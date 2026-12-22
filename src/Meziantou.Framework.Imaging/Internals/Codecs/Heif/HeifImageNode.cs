@@ -10,8 +10,8 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// <remarks>
 /// The tree is built when the <c>meta</c> box is read, before any item data: a derivation that refers to itself is not
 /// valid, and a tree deeper than <see cref="MaxDepth"/>, or of more than <see cref="MaxImages"/> images, is not
-/// supported. An item that several derivations use is one node, an input of each of them: it is built once, and it is
-/// decoded once for each use.
+/// supported. An item that several derivations use is one node, an input of each of them: it is built once, and
+/// its pixels count once for each use.
 /// </remarks>
 internal sealed class HeifImageNode
 {
@@ -168,7 +168,7 @@ internal sealed class HeifImageNode
         }
 
         // A node that is used again is the same image: only its depth under this use is new
-        if (builder.Nodes.TryGetValue(item, out var existing))
+        if (meta.ImageNodes.TryGetValue(item, out var existing))
         {
             if (ancestors.Count + existing._height > MaxDepth)
                 throw binding.Unsupported($"The {binding.Name} image is derived through more than {MaxDepth} derivations.", "derivation depth");
@@ -181,8 +181,8 @@ internal sealed class HeifImageNode
         HeifImageNode node;
         if (binding.IsCodedItemType(item.Type) || (item.Type is HeifFormat.Grid && IsCodedGrid(binding, meta, item)))
         {
-            node = new HeifImageNode(HeifImageNodeKind.Coded, HeifCodedImage.Create(binding, meta, payload, item, limits), []);
-            node.ReadAlpha(meta, payload, limits);
+            node = new HeifImageNode(HeifImageNodeKind.Coded, HeifCodedImage.Create(binding, meta, payload, item, limits, builder.CancellationToken), []);
+            node.ReadAlpha(meta, payload, limits, builder.CancellationToken);
         }
         else if (item.Type is HeifFormat.Iden or HeifFormat.Grid or HeifFormat.Iovl)
         {
@@ -199,6 +199,8 @@ internal sealed class HeifImageNode
             if (reference.ToItemIds.Length > MaxInputs)
                 throw binding.Unsupported($"A derived image of the {binding.Name} file has more than {MaxInputs} input images.", "derived image input count");
 
+            meta.CountImageUses(binding, reference.ToItemIds.Length);
+
             // The canvas of a grid and of an overlay is allocated: its size is checked against the limits. An identity
             // derivation allocates nothing of its own
             var image = HeifCodedImage.CreateDerivation(binding, meta, payload, item, limits, enforceLimits: item.Type is not HeifFormat.Iden);
@@ -213,7 +215,7 @@ internal sealed class HeifImageNode
 
                 var inputNode = Create(binding, meta, payload, input, builder);
 
-                // Every input counts its whole tree, whether it is used elsewhere or not: it is rendered for each use
+                // Every input counts its whole tree, whether it is used elsewhere or not: it may be rendered for each use
                 imageCount += inputNode._imageCount;
                 if (imageCount > MaxImages)
                     throw binding.Unsupported($"The {binding.Name} image is built from more than {MaxImages} images.", "derived image count");
@@ -231,9 +233,9 @@ internal sealed class HeifImageNode
 
             // The alpha plane of an image that is built is the one of its inputs: an auxiliary image of the derivation
             // would have to be built the same way
-            foreach (var candidate in meta.GetReferencesTo(item.Id))
+            foreach (var candidate in meta.GetReferencesTo(item))
             {
-                if (candidate.Type is HeifFormat.Auxl && meta.Items.TryGetValue(candidate.FromItemId, out var auxiliary) && HeifImagePlan.IsAlphaAuxiliary(binding, meta, payload, auxiliary))
+                if (candidate.Type is HeifFormat.Auxl && meta.Items.TryGetValue(candidate.FromItemId, out var auxiliary) && meta.IsAlphaAuxiliary(binding, payload, auxiliary))
                     throw binding.Unsupported($"A derived image of the {binding.Name} file has an alpha plane of its own.", "alpha plane of a derived image");
             }
         }
@@ -256,7 +258,7 @@ internal sealed class HeifImageNode
             }
         }
 
-        builder.Nodes.Add(item, node);
+        meta.ImageNodes.Add(item, node);
         return node;
     }
 
@@ -296,19 +298,11 @@ internal sealed class HeifImageNode
         }
     }
 
-    private static HeifItemReference? FindInputs(HeifCodecBinding binding, HeifMetaBox meta, HeifItem item)
+    internal static HeifItemReference? FindInputs(HeifCodecBinding binding, HeifMetaBox meta, HeifItem item)
     {
-        HeifItemReference? reference = null;
-        foreach (var candidate in meta.GetReferencesFrom(item.Id))
-        {
-            if (candidate.Type is HeifFormat.Dimg)
-            {
-                if (reference is not null)
-                    throw binding.Invalid("a derived image has two lists of input images.");
-
-                reference = candidate;
-            }
-        }
+        var reference = meta.GetInputs(item, out var hasSeveral);
+        if (hasSeveral)
+            throw binding.Invalid("a derived image has two lists of input images.");
 
         return reference;
     }
@@ -319,33 +313,41 @@ internal sealed class HeifImageNode
         if (FindInputs(binding, meta, item) is not { } reference)
             return true;
 
-        foreach (var id in reference.ToItemIds)
+        if (!meta.AreGridsCoded.TryGetValue(item, out var isCoded))
         {
-            if (meta.Items.TryGetValue(id, out var tile) && tile.Type is HeifFormat.Iden or HeifFormat.Grid or HeifFormat.Iovl)
-                return false;
+            isCoded = true;
+            foreach (var id in reference.ToItemIds)
+            {
+                if (meta.Items.TryGetValue(id, out var tile) && tile.Type is HeifFormat.Iden or HeifFormat.Grid or HeifFormat.Iovl)
+                {
+                    isCoded = false;
+                    break;
+                }
+            }
+
+            meta.AreGridsCoded.Add(item, isCoded);
         }
 
-        return true;
+        return isCoded;
     }
 
     // The alpha plane of a coded image is its auxiliary image: a coded image of the same size, transformed as it is or not
     // at all
-    private void ReadAlpha(HeifMetaBox meta, ReadOnlySpan<byte> payload, ImageResourceLimits limits)
+    private void ReadAlpha(HeifMetaBox meta, ReadOnlySpan<byte> payload, ImageResourceLimits limits, CancellationToken cancellationToken)
     {
         var binding = Image.Binding;
-        var id = Image.Item.Id;
-        foreach (var reference in meta.GetReferencesTo(id))
+        foreach (var reference in meta.GetReferencesTo(Image.Item))
         {
             if (reference.Type is not HeifFormat.Auxl || Alpha is not null)
                 continue;
 
-            if (!meta.Items.TryGetValue(reference.FromItemId, out var auxiliary) || !HeifImagePlan.IsAlphaAuxiliary(binding, meta, payload, auxiliary))
+            if (!meta.Items.TryGetValue(reference.FromItemId, out var auxiliary) || !meta.IsAlphaAuxiliary(binding, payload, auxiliary))
                 continue;
 
             if (!(binding.IsCodedItemType(auxiliary.Type) || auxiliary.Type is HeifFormat.Grid) || !IsCodedGrid(binding, meta, auxiliary))
                 throw binding.Unsupported($"The alpha plane of an input image of the {binding.Name} file is a derived image.", "alpha plane of a derived image");
 
-            Alpha = HeifCodedImage.Create(binding, meta, payload, auxiliary, limits);
+            Alpha = HeifCodedImage.Create(binding, meta, payload, auxiliary, limits, cancellationToken);
             if (Alpha.Size != Image.Size)
                 throw binding.Unsupported($"The alpha plane of the {binding.Name} image does not have the size of the color image.", "alpha plane of a different size");
 
@@ -353,7 +355,7 @@ internal sealed class HeifImageNode
                 throw binding.Unsupported($"The alpha plane of the {binding.Name} image is not transformed as the color image.", "alpha plane with other transformations");
         }
 
-        foreach (var reference in meta.GetReferencesFrom(id))
+        foreach (var reference in meta.GetReferencesFrom(Image.Item))
         {
             if (reference.Type is not HeifFormat.Prem)
                 continue;
@@ -365,8 +367,8 @@ internal sealed class HeifImageNode
         }
     }
 
-    // The state of the construction of a tree: the derivations from the image to the item being built, and the node of
-    // each item that was built
+    // The state of the construction of a tree: the derivations from the image to the item being built. The node of each item
+    // that was built is kept with the box, for the other images of the file
     private sealed class TreeBuilder(ImageResourceLimits limits, CancellationToken cancellationToken)
     {
         public ImageResourceLimits Limits { get; } = limits;
@@ -374,8 +376,6 @@ internal sealed class HeifImageNode
         public CancellationToken CancellationToken { get; } = cancellationToken;
 
         public List<HeifItem> Ancestors { get; } = [];
-
-        public Dictionary<HeifItem, HeifImageNode> Nodes { get; } = new(ReferenceEqualityComparer.Instance);
     }
 
     // The transformative properties apply in the order of their association, each to the image that the previous ones give

@@ -24,7 +24,11 @@ internal sealed class Jpeg2000HeaderBoxes
     /// <summary>Gets the number of components the image header box declares.</summary>
     public int ComponentCount { get; private set; }
 
-    /// <summary>Gets the color specifications, in file order.</summary>
+    /// <summary>
+    /// Gets the color specifications that can give the colors of the image, in file order: the first one, which describes the
+    /// file when none can be interpreted, and for each kind of colors the first specification and the first one with an ICC
+    /// profile. The others are never selected, so that a file with many of them does not keep them.
+    /// </summary>
     public List<Jpeg2000ColorSpecification> Colors { get; private set; } = [];
 
     /// <summary>Gets the palette, or <see langword="null"/>.</summary>
@@ -150,21 +154,38 @@ internal sealed class Jpeg2000HeaderBoxes
                 if (box.Length < 7)
                     throw Invalid("a color specification box has no enumerated color space.");
 
-                Colors.Add(new Jpeg2000ColorSpecification(method, BinaryPrimitives.ReadUInt32BigEndian(box[3..]), profile: null));
+                AddColor(new Jpeg2000ColorSpecification(method, BinaryPrimitives.ReadUInt32BigEndian(box[3..]), profile: null));
                 break;
 
             case Jpeg2000ColorSpecification.MethodRestrictedIcc or Jpeg2000ColorSpecification.MethodAnyIcc:
             {
                 var profile = box[3..];
                 metadata.Charge(profile.Length);
-                Colors.Add(new Jpeg2000ColorSpecification(method, enumeratedColorSpace: 0, profile.ToArray()));
+                AddColor(new Jpeg2000ColorSpecification(method, enumeratedColorSpace: 0, profile.ToArray()));
                 break;
             }
 
             default:
-                Colors.Add(new Jpeg2000ColorSpecification(method, enumeratedColorSpace: 0, profile: null));
+                AddColor(new Jpeg2000ColorSpecification(method, enumeratedColorSpace: 0, profile: null));
                 break;
         }
+    }
+
+    private void AddColor(Jpeg2000ColorSpecification color)
+    {
+        if (Colors.Count > 0)
+        {
+            if (color.Kind is null)
+                return;
+
+            foreach (var other in Colors)
+            {
+                if (other.Kind == color.Kind && (color.Profile is null || other.Profile is not null))
+                    return;
+            }
+        }
+
+        Colors.Add(color);
     }
 
     private static Jpeg2000Palette ReadPalette(ReadOnlySpan<byte> box)
@@ -224,6 +245,10 @@ internal sealed class Jpeg2000HeaderBoxes
     {
         if (box.IsEmpty || box.Length % 4 != 0)
             throw Invalid("the length of the component mapping box is not a number of channels.");
+
+        // The count is checked before the channels are kept: a channel is larger than its entry
+        if (box.Length / 4 > Jpeg2000Format.MaxSupportedComponents)
+            throw Jpeg2000Format.Unsupported(string.Create(CultureInfo.InvariantCulture, $"The JPEG 2000 image has {box.Length / 4} channels; at most {Jpeg2000Format.MaxSupportedComponents} are supported."), "channel count");
 
         var mappings = new Jpeg2000ComponentMapping[box.Length / 4];
         for (var i = 0; i < mappings.Length; i++)

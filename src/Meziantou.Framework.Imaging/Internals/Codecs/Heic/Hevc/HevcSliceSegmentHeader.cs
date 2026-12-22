@@ -134,6 +134,23 @@ internal sealed class HevcSliceSegmentHeader
     };
 
     /// <summary>
+    /// Releases what only the decoding of the slice reads, once it is decoded: the rest of the header is kept until the end
+    /// of the picture for the in-loop filters, and a picture may have a slice for each of its coding tree blocks.
+    /// </summary>
+    public void ReleaseDecodingData()
+    {
+        PredWeightTable = null;
+        ShortTermRefPicSet = null;
+        _pocLsbLt = [];
+        _usedByCurrPicLt = [];
+        _deltaPocMsbPresentFlag = [];
+        _deltaPocMsbCycleLt = [];
+        _listEntryL0 = [];
+        _listEntryL1 = [];
+        _entryPointOffsetMinus1 = [];
+    }
+
+    /// <summary>
     /// Reads the first syntax elements of a slice segment header, up to <c>slice_pic_parameter_set_id</c>, which tells the
     /// parameter sets that the rest of the header is read with.
     /// </summary>

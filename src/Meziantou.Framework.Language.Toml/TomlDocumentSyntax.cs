@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using System.Runtime.InteropServices;
 using Meziantou.Framework.Language.InternalSyntax;
 
 namespace Meziantou.Framework.Language.Toml;
@@ -13,6 +12,11 @@ public sealed class TomlDocumentSyntax : TomlSyntaxNode
 {
     private SyntaxNode? _entries;
 
+    // The nodes are immutable, so reading them once is enough.
+    private Dictionary<TomlTableSyntax, ImmutableArray<TomlPropertySyntax>>? _tableProperties;
+    private ImmutableArray<TomlPropertySyntax> _rootProperties;
+    private TomlKeyIndex? _keyIndex;
+
     internal TomlDocumentSyntax(GreenNode green, SyntaxNode? parent, int position)
         : base(green, parent, position)
     {
@@ -24,7 +28,14 @@ public sealed class TomlDocumentSyntax : TomlSyntaxNode
     public SyntaxToken EndOfFileToken => new(this, Green.GetSlot(1), GetChildPosition(1), GetChildIndex(1));
 
     /// <summary>Gets the key/value pairs of the root table: the ones before the first table header.</summary>
-    public ImmutableArray<TomlPropertySyntax> RootProperties => GetProperties(Entries, 0);
+    public ImmutableArray<TomlPropertySyntax> RootProperties
+    {
+        get
+        {
+            _ = GetTableProperties();
+            return _rootProperties;
+        }
+    }
 
     /// <summary>Gets the table and array-of-tables headers, in source order.</summary>
     public IEnumerable<TomlTableSyntax> Tables => Entries.OfType<TomlTableSyntax>();
@@ -44,8 +55,9 @@ public sealed class TomlDocumentSyntax : TomlSyntaxNode
     /// <summary>Returns this document with <paramref name="items"/> added at the end.</summary>
     /// <remarks>
     /// <para>
-    /// Every entry has to end its line, so a line feed is added after the last entry and after each of
-    /// <paramref name="items"/> that does not already end with a line break.
+    /// Every entry has to end its line, so a line break is added after the last entry and after each of
+    /// <paramref name="items"/> that does not already end with one. It is the first line break of the document, which also
+    /// replaces the ones of <paramref name="items"/>, or a line feed when the document has none.
     /// </para>
     /// <para>
     /// Comments after the last entry belong to the end of the document, so the new entries go before them. In a
@@ -60,21 +72,38 @@ public sealed class TomlDocumentSyntax : TomlSyntaxNode
 
         var entries = Entries;
         var endOfFileToken = EndOfFileToken;
-        var added = items.Select(SyntaxFactory.EndLine).ToArray();
+        var endOfLine = DescendantTrivia().FirstOrDefault(trivia => trivia.IsKind(SyntaxKind.EndOfLineTrivia) && trivia.ToFullString() is "\n" or "\r\n");
+        var hasEndOfLine = endOfLine.RawKind != 0;
+        if (!hasEndOfLine)
+        {
+            endOfLine = SyntaxFactory.LineFeed;
+        }
+
+        var added = items.Select(item => SyntaxFactory.EndLine(hasEndOfLine ? ReplaceLineBreaks(item, endOfLine) : item, endOfLine)).ToArray();
         if (entries.Count > 0)
         {
             var last = entries[entries.Count - 1];
-            entries = entries.Replace(last, SyntaxFactory.EndLine(last));
+            entries = entries.Replace(last, SyntaxFactory.EndLine(last, endOfLine));
         }
         else if (endOfFileToken.LeadingTrivia.Any(trivia => trivia.IsKind(SyntaxKind.CommentTrivia)))
         {
             // The comments move to the first new entry, and end their line if the text they came from did not.
-            SyntaxTrivia[] comments = endOfFileToken.LeadingTrivia.Last().IsKind(SyntaxKind.EndOfLineTrivia) ? [.. endOfFileToken.LeadingTrivia] : [.. endOfFileToken.LeadingTrivia, SyntaxFactory.LineFeed];
+            SyntaxTrivia[] comments = endOfFileToken.LeadingTrivia.Last().IsKind(SyntaxKind.EndOfLineTrivia) ? [.. endOfFileToken.LeadingTrivia] : [.. endOfFileToken.LeadingTrivia, endOfLine];
             added[0] = added[0].WithLeadingTrivia([.. comments, .. added[0].GetLeadingTrivia()]);
             endOfFileToken = endOfFileToken.WithLeadingTrivia(default(SyntaxTriviaList));
         }
 
         return Update(entries.AddRange(added), endOfFileToken);
+
+        static TomlEntrySyntax ReplaceLineBreaks(TomlEntrySyntax entry, SyntaxTrivia endOfLine)
+        {
+            ArgumentNullException.ThrowIfNull(entry);
+
+            var text = endOfLine.ToFullString();
+            var others = entry.DescendantTrivia().Where(trivia => trivia.IsKind(SyntaxKind.EndOfLineTrivia) && !string.Equals(trivia.ToFullString(), text, StringComparison.Ordinal)).ToArray();
+
+            return others.Length == 0 ? entry : entry.ReplaceTrivia(others, (_, _) => endOfLine);
+        }
     }
 
     /// <summary>Gets every key/value pair of the document, in source order, with the full key each one defines.</summary>
@@ -111,35 +140,32 @@ public sealed class TomlDocumentSyntax : TomlSyntaxNode
     public IEnumerable<TomlKeyValue> GetKeyValues()
     {
         TomlTableSyntax? table = null;
-        ImmutableArray<string> headerNames = [];
-        ImmutableArray<SyntaxToken> headerParts = [];
-        var pending = new Stack<(TomlPropertySyntax Property, ImmutableArray<string> Names, ImmutableArray<SyntaxToken> Parts)>();
+        TomlKeyPrefix? header = null;
+        var pending = new Stack<(TomlPropertySyntax Property, TomlKeyPrefix? Prefix)>();
         foreach (var entry in Entries)
         {
             switch (entry)
             {
-                case TomlTableSyntax header:
-                    table = header;
-                    headerNames = header.Key.Names;
-                    headerParts = header.Key.Parts;
+                case TomlTableSyntax tableHeader:
+                    table = tableHeader;
+                    header = new TomlKeyPrefix(parent: null, tableHeader.Key);
                     break;
 
                 case TomlPropertySyntax property:
                     // The pairs of inline tables are walked with a stack rather than by recursion, so a document built by
                     // hand as deep as memory allows does not overflow the stack.
-                    pending.Push((property, headerNames, headerParts));
+                    pending.Push((property, header));
                     while (pending.TryPop(out var item))
                     {
-                        var names = item.Names.AddRange(item.Property.Key.Names);
-                        var parts = item.Parts.AddRange(item.Property.Key.Parts);
-                        yield return new TomlKeyValue(table, names, parts, item.Property);
+                        yield return new TomlKeyValue(table, item.Prefix, item.Property);
 
                         if (item.Property.Value is TomlInlineTableSyntax inlineTable)
                         {
+                            var prefix = new TomlKeyPrefix(item.Prefix, item.Property.Key);
                             var properties = inlineTable.Properties;
                             for (var i = properties.Count - 1; i >= 0; i--)
                             {
-                                pending.Push((properties[i], names, parts));
+                                pending.Push((properties[i], prefix));
                             }
                         }
                     }
@@ -170,36 +196,63 @@ public sealed class TomlDocumentSyntax : TomlSyntaxNode
         if (Array.Exists(names, name => name is null))
             throw new ArgumentNullException(nameof(names), "A key cannot have a null part.");
 
-        return GetKeyValues().FirstOrDefault(pair => pair.Names.SequenceEqual(names, StringComparer.Ordinal))?.Value;
+        var index = Volatile.Read(ref _keyIndex);
+        if (index is null)
+        {
+            index = new TomlKeyIndex(this);
+            index = Interlocked.CompareExchange(ref _keyIndex, index, comparand: null) ?? index;
+        }
+
+        return index.GetValue(names);
     }
 
-    internal static ImmutableArray<TomlPropertySyntax> GetProperties(SyntaxList<TomlEntrySyntax> entries, int start)
+    /// <summary>Gets the key/value pairs under each header of this document.</summary>
+    internal Dictionary<TomlTableSyntax, ImmutableArray<TomlPropertySyntax>> GetTableProperties()
     {
-        // The properties are counted first, so the array has their number and is not copied
-        var end = start;
-        var count = 0;
-        for (; end < entries.Count && entries[end] is not TomlTableSyntax; end++)
+        var result = Volatile.Read(ref _tableProperties);
+        if (result is not null)
+            return result;
+
+        result = new(ReferenceEqualityComparer.Instance);
+        TomlTableSyntax? table = null;
+        ImmutableArray<TomlPropertySyntax> rootProperties = [];
+        var properties = ImmutableArray.CreateBuilder<TomlPropertySyntax>();
+        foreach (var entry in Entries)
         {
-            if (entries[end] is TomlPropertySyntax)
+            switch (entry)
             {
-                count++;
+                case TomlTableSyntax header:
+                    AddProperties();
+                    table = header;
+                    break;
+
+                case TomlPropertySyntax property:
+                    properties.Add(property);
+                    break;
             }
         }
 
-        if (count == 0)
-            return [];
+        AddProperties();
 
-        var result = new TomlPropertySyntax[count];
-        var index = 0;
-        for (var i = start; i < end; i++)
+        // Written before the dictionary, which tells the other threads that both are there
+        ImmutableInterlocked.InterlockedExchange(ref _rootProperties, rootProperties);
+        Volatile.Write(ref _tableProperties, result);
+        return result;
+
+        void AddProperties()
         {
-            if (entries[i] is TomlPropertySyntax property)
+            // ToImmutable copies the properties to an array of their size, and Clear keeps the buffer for the next table
+            if (table is null)
             {
-                result[index++] = property;
+                rootProperties = properties.ToImmutable();
             }
-        }
+            else
+            {
+                result.Add(table, properties.ToImmutable());
+            }
 
-        return ImmutableCollectionsMarshal.AsImmutableArray(result);
+            properties.Clear();
+        }
     }
 
     internal override SyntaxNode? GetNodeSlot(int index) => index == 0 ? GetRedAtZero(ref _entries) : null;

@@ -32,7 +32,7 @@ internal static class Utf8TomlStringDecoder
         {
             if (rented is not null)
             {
-                ArrayPool<byte>.Shared.Return(rented);
+                TomlBufferPool.Return(rented, raw.Length);
             }
         }
     }
@@ -62,7 +62,7 @@ internal static class Utf8TomlStringDecoder
         {
             if (rented is not null)
             {
-                ArrayPool<byte>.Shared.Return(rented);
+                TomlBufferPool.Return(rented, raw.Length);
             }
         }
     }
@@ -85,7 +85,7 @@ internal static class Utf8TomlStringDecoder
         {
             if (rented is not null)
             {
-                ArrayPool<byte>.Shared.Return(rented);
+                TomlBufferPool.Return(rented, raw.Length);
             }
         }
     }
@@ -125,7 +125,7 @@ internal static class Utf8TomlStringDecoder
         {
             if (rented is not null)
             {
-                ArrayPool<byte>.Shared.Return(rented);
+                TomlBufferPool.Return(rented, raw.Length);
             }
         }
     }
@@ -167,7 +167,7 @@ internal static class Utf8TomlStringDecoder
         {
             if (rented is not null)
             {
-                ArrayPool<byte>.Shared.Return(rented);
+                TomlBufferPool.Return(rented, (int)maxBytes);
             }
         }
     }

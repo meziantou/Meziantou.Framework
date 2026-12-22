@@ -108,7 +108,7 @@ internal sealed class HeifImagePlan
         }
 
         var derivations = new List<HeifCodedImage>();
-        plan.Color = ResolveImage(binding, meta, payload, primary, limits, derivations);
+        plan.Color = ResolveImage(binding, meta, payload, primary, limits, derivations, cancellationToken);
         ReadTransforms(binding, payload, plan.Color, derivations, out var crop, out var orientation);
         plan.Crop = crop;
         plan.Size = new Size(crop.Width, crop.Height);
@@ -116,17 +116,17 @@ internal sealed class HeifImagePlan
 
         // The alpha plane is an auxiliary image of the primary item
         HeifItem? alphaItem = null;
-        foreach (var reference in meta.References)
+        foreach (var reference in meta.GetReferencesTo(primary))
         {
-            if (reference.Type is not HeifFormat.Auxl || !reference.ToItemIds.AsSpan().Contains(primaryId) || plan.Alpha is not null)
+            if (reference.Type is not HeifFormat.Auxl || plan.Alpha is not null)
                 continue;
 
-            if (!meta.Items.TryGetValue(reference.FromItemId, out var auxiliary) || !IsAlphaAuxiliary(binding, meta, payload, auxiliary))
+            if (!meta.Items.TryGetValue(reference.FromItemId, out var auxiliary) || !meta.IsAlphaAuxiliary(binding, payload, auxiliary))
                 continue;
 
             alphaItem = auxiliary;
             var alphaDerivations = new List<HeifCodedImage>();
-            plan.Alpha = ResolveImage(binding, meta, payload, auxiliary, limits, alphaDerivations);
+            plan.Alpha = ResolveImage(binding, meta, payload, auxiliary, limits, alphaDerivations, cancellationToken);
             if (plan.Alpha.Size != plan.Color.Size)
                 throw binding.Unsupported($"The alpha plane of the {binding.Name} image does not have the size of the color image.", "alpha plane of a different size");
 
@@ -146,13 +146,13 @@ internal sealed class HeifImagePlan
                 throw binding.Unsupported($"The alpha plane of the {binding.Name} image is not transformed as the color image.", "alpha plane with other transformations");
         }
 
-        // The colors of the primary item are premultiplied by the alpha plane that it refers to, which is its own
-        foreach (var reference in meta.References)
-        {
-            if (reference.Type is HeifFormat.Prem && !binding.Supports(HeifContainerFeatures.PremultipliedAlpha) && (reference.FromItemId == primaryId || reference.ToItemIds.AsSpan().Contains(primaryId)))
-                throw binding.Unsupported($"The {binding.Name} image has premultiplied alpha.", "premultiplied alpha");
+        if (!binding.Supports(HeifContainerFeatures.PremultipliedAlpha) && (HasPremultiplication(meta.GetReferencesFrom(primary)) || HasPremultiplication(meta.GetReferencesTo(primary))))
+            throw binding.Unsupported($"The {binding.Name} image has premultiplied alpha.", "premultiplied alpha");
 
-            if (reference.Type is not HeifFormat.Prem || reference.FromItemId != primaryId)
+        // The colors of the primary item are premultiplied by the alpha plane that it refers to, which is its own
+        foreach (var reference in meta.GetReferencesFrom(primary))
+        {
+            if (reference.Type is not HeifFormat.Prem)
                 continue;
 
             if (alphaItem is null || !reference.ToItemIds.AsSpan().Contains(alphaItem.Id))
@@ -173,8 +173,19 @@ internal sealed class HeifImagePlan
             plan.ReadDescriptions(meta, payload, plan.Color.Item);
 
         limits.EnsureCanvasWithinLimits(plan.Size.Width, plan.Size.Height);
-        plan.ReadMetadataItems(meta, primaryId);
+        plan.ReadMetadataItems(meta, primary);
         return plan;
+
+        static bool HasPremultiplication(ReadOnlySpan<HeifItemReference> references)
+        {
+            foreach (var reference in references)
+            {
+                if (reference.Type is HeifFormat.Prem)
+                    return true;
+            }
+
+            return false;
+        }
     }
 
     // An image that is built from other images: the transformations of the primary item apply to the image that is
@@ -206,6 +217,11 @@ internal sealed class HeifImagePlan
         ReadDescriptions(meta, payload, primary);
         var nodes = new List<HeifImageNode>();
         root.ForEach(nodes.Add);
+        foreach (var node in nodes)
+        {
+            // The trees of several images of the file (its thumbnails) may share their nodes
+            meta.CountImageUses(binding, node.Inputs.Length);
+        }
 
         // The images usually share their profile: each property is compared once
         var sameProfiles = new HashSet<(int Offset, int Length)>();
@@ -228,14 +244,14 @@ internal sealed class HeifImagePlan
         if (Nclx is { } nclx)
             Nclx = new CicpColorDescription(nclx.ColorPrimaries, nclx.TransferCharacteristics, 0, fullRange: true);
 
-        ReadMetadataItems(meta, primary.Id);
+        ReadMetadataItems(meta, primary);
     }
 
-    private void ReadMetadataItems(HeifMetaBox meta, uint primaryId)
+    private void ReadMetadataItems(HeifMetaBox meta, HeifItem primary)
     {
-        foreach (var reference in meta.References)
+        foreach (var reference in meta.GetReferencesTo(primary))
         {
-            if (reference.Type is not HeifFormat.Cdsc || !reference.ToItemIds.AsSpan().Contains(primaryId) || !meta.Items.TryGetValue(reference.FromItemId, out var item))
+            if (reference.Type is not HeifFormat.Cdsc || !meta.Items.TryGetValue(reference.FromItemId, out var item))
                 continue;
 
             if (item.Type is HeifFormat.Exif)
@@ -260,8 +276,9 @@ internal sealed class HeifImagePlan
     /// <param name="item">The item that is presented.</param>
     /// <param name="limits">The resource limits of the operation.</param>
     /// <param name="derivations">Receives the identity derivations, from <paramref name="item"/> to the one whose input is the coded image.</param>
+    /// <param name="cancellationToken">The cancellation token of the operation.</param>
     /// <returns>The coded image: a coded item or a grid of coded items.</returns>
-    private static HeifCodedImage ResolveImage(HeifCodecBinding binding, HeifMetaBox meta, ReadOnlySpan<byte> payload, HeifItem item, ImageResourceLimits limits, List<HeifCodedImage> derivations)
+    private static HeifCodedImage ResolveImage(HeifCodecBinding binding, HeifMetaBox meta, ReadOnlySpan<byte> payload, HeifItem item, ImageResourceLimits limits, List<HeifCodedImage> derivations, CancellationToken cancellationToken)
     {
         while (item.Type is HeifFormat.Iden && binding.Supports(HeifContainerFeatures.DerivedImages))
         {
@@ -275,18 +292,7 @@ internal sealed class HeifImagePlan
                 throw binding.Unsupported($"The {binding.Name} image is derived through more than {MaxDerivationDepth} derivations.", "derivation depth");
 
             derivations.Add(HeifCodedImage.CreateIdentityDerivation(binding, meta, payload, item, limits));
-            HeifItemReference? reference = null;
-            foreach (var candidate in meta.References)
-            {
-                if (candidate.Type is HeifFormat.Dimg && candidate.FromItemId == item.Id)
-                {
-                    if (reference is not null)
-                        throw binding.Invalid("a derived image has two lists of input images.");
-
-                    reference = candidate;
-                }
-            }
-
+            var reference = HeifImageNode.FindInputs(binding, meta, item);
             if (reference is null || reference.ToItemIds.Length is not 1)
                 throw binding.Invalid("an identity derivation does not have one input image.");
 
@@ -296,7 +302,7 @@ internal sealed class HeifImagePlan
             item = input;
         }
 
-        return HeifCodedImage.Create(binding, meta, payload, item, limits);
+        return HeifCodedImage.Create(binding, meta, payload, item, limits, cancellationToken);
     }
 
     /// <summary>
@@ -314,9 +320,9 @@ internal sealed class HeifImagePlan
                 return false;
 
             HeifItem? input = null;
-            foreach (var reference in meta.References)
+            foreach (var reference in meta.GetReferencesFrom(item))
             {
-                if (reference.Type is HeifFormat.Dimg && reference.FromItemId == item.Id && reference.ToItemIds.Length > 0)
+                if (reference.Type is HeifFormat.Dimg && reference.ToItemIds.Length > 0)
                 {
                     meta.Items.TryGetValue(reference.ToItemIds[0], out input);
                     break;
@@ -330,22 +336,6 @@ internal sealed class HeifImagePlan
         }
 
         return binding.IsCodedItemType(item.Type);
-    }
-
-    internal static bool IsAlphaAuxiliary(HeifCodecBinding binding, HeifMetaBox meta, ReadOnlySpan<byte> payload, HeifItem item)
-    {
-        foreach (var (index, _) in item.Properties)
-        {
-            var (type, offset, length) = meta.Properties[index - 1];
-            if (type is not HeifFormat.AuxC)
-                continue;
-
-            var reader = new HeifBoxReader(payload.Slice(offset, length), binding);
-            reader.ReadFullBoxHeader();
-            return binding.IsAlphaAuxiliaryType(reader.ReadCString());
-        }
-
-        return false;
     }
 
     // The transformative properties apply in the order of their association (ISO/IEC 23008-12, section 6.5): MIAF orders

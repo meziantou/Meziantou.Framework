@@ -499,11 +499,11 @@ public sealed class PosixParserTests
     }
 
     [Theory]
-    [InlineData("! ! true", 2)]
-    [InlineData("echo a | ! cat", 9)]
-    public void BangInsideAPipeline_IsReported(string text, int position)
+    [InlineData("! ! true", 2, "sh,zsh")]
+    [InlineData("echo a | ! cat", 9, "sh,bash,zsh")]
+    public void BangInsideAPipeline_IsReported(string text, int position, string dialects)
     {
-        foreach (var dialect in new[] { "sh", "bash", "zsh" })
+        foreach (var dialect in dialects.Split(','))
         {
             var diagnostic = ReportsSingleError(text, dialect, "SHELL0002");
             Assert.Equal("Unexpected '!'.", diagnostic.Message);
@@ -1042,5 +1042,508 @@ public sealed class PosixParserTests
         {
             ReportsSingleError(text, dialect, "SHELL0001");
         }
+    }
+
+    /// <summary>
+    /// Checks that the tree shows exactly the commands that bash runs, wherever they are, separated by <c>;</c> in
+    /// <paramref name="commands"/>. A word whose value depends on an expansion shows as it is written.
+    /// </summary>
+    private static ShellSyntaxTree HasCommands(string text, string commands, string dialectName = "bash")
+    {
+        var tree = ParseDialect(text, dialectName);
+        Assert.Equal(commands, string.Join(';', CommandsOf(tree)));
+
+        return tree;
+    }
+
+    private static IEnumerable<string> CommandsOf(ShellSyntaxTree tree)
+    {
+        return tree.GetRoot().DescendantNodes()
+            .OfType<ShellCommandSyntax>()
+            .Where(command => command.Name is not null)
+            .Select(command => string.Join(' ', command.Arguments.Prepend(command.Name!).Select(word => word.Value ?? word.ToString())));
+    }
+
+    [Theory]
+    [InlineData("cat <<EOF\nE\\\nOF\nevil x\nEOF", "cat;evil x;EOF")]
+    [InlineData("cat <<EOF\n\\\nEOF\nevil x", "cat;evil x")]
+    [InlineData("cat <<-EOF\n\tE\\\nOF\nevil x", "cat;evil x")]
+    [InlineData("cat <<EOF\na \\\nEOF\nevil x\nEOF", "cat")]
+    // Two backslashes are an escaped one, and a quoted delimiter keeps the lines as they are.
+    [InlineData("cat <<EOF\na \\\\\nEOF\nevil x", "cat;evil x")]
+    [InlineData("cat <<'EOF'\na \\\nEOF\nevil x", "cat;evil x")]
+    [InlineData("cat <<'EOF'\nE\\\nOF\nevil x\nEOF", "cat")]
+    public void HereDocument_LineContinuationsAreRemovedBeforeTheDelimiterIsCompared(string text, string commands)
+    {
+        foreach (var dialect in new[] { "sh", "bash", "zsh" })
+        {
+            var tree = HasCommands(text, commands, dialect);
+            Assert.Empty(tree.GetDiagnostics());
+        }
+    }
+
+    [Theory]
+    [InlineData("[[ x =~ $(echo a|evil b) ]]", "echo a;evil b")]
+    [InlineData("[[ x =~ `echo a|evil b` ]]", "echo a;evil b")]
+    [InlineData("[[ x =~ (a$(evil -r /)|b) ]]", "evil -r /")]
+    [InlineData("[[ x =~ <(echo a|evil b) ]]", "echo a;evil b")]
+    [InlineData("[[ x =~ (<(echo a|evil b);) ]]", "echo a;evil b")]
+    [InlineData("[[ x =~ ${y:-$(echo a|evil b)} ]]", "echo a;evil b")]
+    [InlineData("[[ x =~ \"$(echo a|evil b)\" ]]", "echo a;evil b")]
+    [InlineData("[[ x == a$(echo a|evil b)c ]]", "echo a;evil b")]
+    public void RegexOperand_ItsSubstitutionsHoldOrdinaryCommands(string text, string commands)
+    {
+        Assert.Empty(HasCommands(text, commands).GetDiagnostics());
+    }
+
+    [Theory]
+    [InlineData("case $1 in\n  a) cat <<EOF ;;\nusage: it's evil x\nEOF\n  b) echo b ;;\nesac", "cat;echo b")]
+    [InlineData("case $1 in\n  a) cat <<EOF\nevil x\nEOF\n  ;;\n  b) echo b ;;\nesac", "cat;echo b")]
+    [InlineData("case $1 in\n  a) cat <<A <<B ;; # it's\nevil a\nA\nevil b\nB\n  b) echo b ;;\nesac", "cat;echo b")]
+    [InlineData("case $1 in a) cat <<EOF ;; esac\nevil x\nEOF\necho b", "cat;echo b")]
+    [InlineData("cat <<EOF | for x in a b\nevil x\nEOF\ndo echo $x; done", "cat;echo $x")]
+    [InlineData("cat <<EOF | for x\nevil x\nEOF\ndo echo $x; done", "cat;echo $x")]
+    [InlineData("cat <<EOF | for ((;;))\nevil x\nEOF\ndo echo; done", "cat;echo")]
+    [InlineData("cat <<EOF | case $1 in\nevil x\nEOF\na) echo a;; esac", "cat;echo a")]
+    [InlineData("cat <<EOF | while\nevil x\nEOF\nread x; do echo; done", "cat;read x;echo")]
+    [InlineData("cat <<EOF |\nevil x\nEOF\nsort", "cat;sort")]
+    [InlineData("cat <<EOF &&\nevil x\nEOF\nsort", "cat;sort")]
+    [InlineData("cat <<EOF; f()\nevil x\nEOF\n{ echo; }", "cat;echo")]
+    [InlineData("if cat <<EOF; then\nevil x\nEOF\necho; fi", "cat;echo")]
+    public void HereDocument_ItsBodyIsReadAtTheNextLineOfAnyConstruct(string text, string commands)
+    {
+        var tree = HasCommands(text, commands);
+        Assert.Empty(tree.GetDiagnostics());
+
+        foreach (var hereDocument in tree.GetRoot().DescendantNodes().OfType<PosixHereDocumentSyntax>())
+        {
+            Assert.Contains("evil", hereDocument.BodyText, StringComparison.Ordinal);
+            Assert.Same(hereDocument, hereDocument.Redirection?.HereDocument);
+        }
+    }
+
+    [Theory]
+    [InlineData("echo $(cat <<EOF\nfoo\nEOF)\nevil x", "echo $(cat <<EOF\nfoo\nEOF);cat;evil x")]
+    [InlineData("a=$(cat <<EOF\nfoo\nEOF); evil x", "cat;evil x")]
+    [InlineData("a=$(cat <<EOF\nfoo)\nevil x\nEOF)", "cat")]
+    public void HereDocument_EndsWithTheSubstitutionThatHoldsIt(string text, string commands)
+    {
+        var tree = HasCommands(text, commands);
+
+        var diagnostic = Assert.Single(tree.GetDiagnostics());
+        Assert.Equal("SHELL0011", diagnostic.Id);
+        Assert.Equal(DiagnosticSeverity.Warning, diagnostic.Severity);
+    }
+
+    // The body of a here-document is only parsed when it is expanded: what it leaves open ends with it
+    [Theory]
+    [InlineData(": <<OUT\n$(: <<:)\nOUT\nevil x\nevil y\n:\n", ":;:;evil x;evil y;:")]
+    [InlineData(": <<OUT\n`: <<:`\nOUT\nevil x\nevil y\n:\n", ":;:;evil x;evil y;:")]
+    [InlineData(": <<OUT\n${x:-$(: <<:)}\nOUT\nevil x\nevil y\n:\n", ":;:;evil x;evil y;:")]
+    [InlineData(": <<A <<B\n$(: <<:)\nA\n$(: <<Z)\nB\nevil x\n:\nevil y\nZ\n", ":;:;:;evil x;:;evil y;Z")]
+    [InlineData("x=$(: <<A\n$(: <<:)\nA\nevil x\nevil y\n:\n)", ":;:;evil x;evil y;:")]
+    [InlineData("evil $(( '$(: <<X)' ))\nevil y\nX\n", "evil $(( '$(: <<X)' ));:;evil y;X")]
+    public void HereDocument_InTheBodyOfAnother_EndsWithIt(string text, string commands)
+    {
+        var diagnostics = HasCommands(text, commands).GetDiagnostics();
+        Assert.All(diagnostics, diagnostic => Assert.Equal("SHELL0011", diagnostic.Id));
+        Assert.NotEmpty(diagnostics);
+    }
+
+    [Theory]
+    [InlineData("[[ $x == $'\\'' ]]; evil x", "evil x")]
+    [InlineData("[[ $x == $'\\'' && a ]]; evil x", "evil x")]
+    [InlineData("echo ${x//$'\\''/}; evil x; echo 'a'", "echo ${x//$'\\''/};evil x;echo a")]
+    [InlineData("echo $(( $(echo $'\\'') + 1 )); evil x", "echo $(( $(echo $'\\'') + 1 ));echo ';evil x")]
+    // Between double quotes, `$'` starts nothing.
+    [InlineData("[[ $x == \"$'\" ]]; evil x", "evil x")]
+    [InlineData("[[ a && # it's ]]\nb ]]; evil x", "evil x")]
+    [InlineData("[[ $(foo # it's )\n) == x ]]; evil x", "foo;evil x")]
+    [InlineData("a=$(( $(foo # it's ))\n) + 1 )); evil x", "foo;evil x")]
+    [InlineData("a=${x:-$(foo # it's }\n)}; evil x", "foo;evil x")]
+    [InlineData("a=(b # it's )\nc); evil x", "evil x")]
+    // A `#` in a word is not a comment.
+    [InlineData("[[ a#' ]] ' == b ]]; evil x", "evil x")]
+    [InlineData("a=${x#'}'}; evil x", "evil x")]
+    public void LookAhead_KnowsTheQuotesAndTheComments(string text, string commands)
+    {
+        Assert.Empty(HasCommands(text, commands).GetDiagnostics());
+    }
+
+    [Theory]
+    [InlineData("a=${x:-$(evil x)}", "evil x")]
+    [InlineData("a=\"${x:-`evil`}\"", "evil")]
+    [InlineData("a=\"${x:-\"$(evil x)\"}\"", "evil x")]
+    [InlineData("a=${x:-${y:-$(evil x)}}", "evil x")]
+    [InlineData("a=${x/$(evil x)/$(evil y)}", "evil x;evil y")]
+    [InlineData("a=${x:$(evil x):`evil y`}", "evil x;evil y")]
+    [InlineData("a=${x:-<(evil x)}", "evil x")]
+    [InlineData("a=${#a[$(evil x)]}", "evil x")]
+    [InlineData("a=${!a[$(evil x)]}", "evil x")]
+    [InlineData("a=${a[$(evil)]}", "evil")]
+    [InlineData("a=\"${a['$(evil)']}\"", "evil")]
+    [InlineData("a[$(evil x)]=1", "evil x")]
+    [InlineData("a[\"$(evil x)\"]+=1", "evil x")]
+    [InlineData("a=([$(evil x)]=1)", "evil x")]
+    [InlineData("declare a[$(evil x)]=1", "declare a[$(evil x)]=1;evil x")]
+    [InlineData("[[ -v a[$(evil x)] ]]", "evil x")]
+    [InlineData("echo @(a|$(evil))", "echo @(a|$(evil));evil")]
+    [InlineData("echo [a$(evil)]", "echo [a$(evil)];evil")]
+    [InlineData("case x in @(a|$(evil))) ;; esac", "evil")]
+    [InlineData("cat <<EOF\n$(evil x) `evil y` ${x:-$(evil z)} $((1+$(evil t)))\nEOF", "cat;evil x;evil y;evil z;evil t")]
+    [InlineData("cat <<EOF\nit's $(evil x) \"\nEOF", "cat;evil x")]
+    [InlineData("cat <<EOF\n\\$(evil x) \\`evil y\\`\nEOF", "cat")]
+    [InlineData("cat <<'EOF'\n$(evil x)\nEOF", "cat")]
+    [InlineData("cat <<<$(evil x)", "cat;evil x")]
+    [InlineData("a=$'$(evil x)'", "")]
+    [InlineData("a='${x:-$(evil x)}'", "")]
+    [InlineData("a=${x:-'$(evil x)'}", "")]
+    // The single quotes are ordinary characters in an expansion between double quotes, except after a pattern operator.
+    [InlineData("a=\"${x:-'$(evil x)'}\"", "evil x")]
+    [InlineData("a=\"${x#'$(evil x)'}\"", "")]
+    public void CommandsNestedInWords_AreInTheTree(string text, string commands)
+    {
+        Assert.Empty(HasCommands(text, commands).GetDiagnostics());
+    }
+
+    [Theory]
+    [InlineData("sh")]
+    [InlineData("zsh")]
+    public void CommandsNestedInWords_AreInTheTreeOfTheOtherDialects(string dialect)
+    {
+        const string Text = "a=${x:-$(evil x)}\ncat <<EOF\n$(evil y)\nEOF\necho $(( $(evil z) foo bar ))";
+
+        HasCommands(Text, "evil x;cat;evil y;echo $(( $(evil z) foo bar ));evil z", dialect);
+    }
+
+    [Fact]
+    public void VariableReference_NameKeepsItsTextWhenItHoldsParts()
+    {
+        var tree = ParsesWithoutDiagnostics("echo ${x:-a$(evil x)b}", "bash");
+        var reference = Assert.Single(tree.GetRoot().DescendantNodes().OfType<ShellVariableReferenceSyntax>());
+
+        Assert.Equal("x:-a$(evil x)b", reference.Name);
+        Assert.Contains(reference.NameParts, part => part is ShellCommandSubstitutionSyntax);
+    }
+
+    [Theory]
+    [InlineData("a=$(( foo bar ))")]
+    [InlineData("(( foo bar ))")]
+    [InlineData("a=$[ foo bar ]")]
+    [InlineData("for ((i=0;1 foo;)); do echo; done")]
+    public void TextThatIsNotArithmetic_IsReported(string text)
+    {
+        var diagnostic = Assert.Single(ParseDialect(text, "bash").GetDiagnostics());
+        Assert.Equal("SHELL0016", diagnostic.Id);
+        Assert.Equal(DiagnosticSeverity.Warning, diagnostic.Severity);
+    }
+
+    // The expansion could produce the missing operator, as in `$(( a $operator b ))`, so these are not reported.
+    [Theory]
+    [InlineData("a=$(( $(evil x) foo bar ))", "evil x")]
+    [InlineData("a=$(( `evil x` foo bar ))", "evil x")]
+    [InlineData("(( \"$(evil x)\" foo bar ))", "evil x")]
+    [InlineData("a=$[ $(evil x) foo bar ]", "evil x")]
+    [InlineData("a=(${x[$(evil x) foo bar]})", "evil x")]
+    [InlineData("for ((i=0;$(evil x) foo;)); do echo; done", "evil x;echo")]
+    public void TextWithExpansionsThatIsNotArithmetic_KeepsItsCommands(string text, string commands)
+    {
+        Assert.Empty(HasCommands(text, commands).GetDiagnostics());
+    }
+
+    [Fact]
+    public void ArithmeticSubscript_MayHaveBlanks()
+    {
+        Assert.Empty(HasCommands("a=$(( a[ $(evil x) ] + a[i + 1] ))", "evil x").GetDiagnostics());
+    }
+
+    [Theory]
+    [InlineData("a=$((", "))")]
+    [InlineData("[[ ", " ]]")]
+    public void ExpressionNestedPastTheLimit_IsReportedAndKeepsItsCommands(string open, string close)
+    {
+        var text = open + string.Concat(Enumerable.Repeat("( ", 200)) + "$(evil x)" + string.Concat(Enumerable.Repeat(" )", 200)) + close;
+        var tree = HasCommands(text, "evil x");
+
+        Assert.Equal("SHELL0100", Assert.Single(tree.GetDiagnostics()).Id);
+    }
+
+    [Theory]
+    [InlineData("echo `echo 'a`; evil x; echo `b'`", "evil x")]
+    [InlineData("echo `ls # list` a; evil b\necho `x`", "evil b")]
+    [InlineData("echo `# don't` a; evil b", "evil b")]
+    [InlineData("echo `echo \\`evil x\\``", "evil x")]
+    [InlineData("echo `echo \\`echo \\\\\\`evil x\\\\\\`\\``", "evil x")]
+    [InlineData("echo \"`echo \"a\"; evil x`\"", "evil x")]
+    [InlineData("echo `echo $(evil x`; evil y", "evil y")]
+    [InlineData("echo ${x:-`evil x # }`}", "evil x")]
+    [InlineData("cat <<EOF\n`evil x`\nEOF", "evil x")]
+    public void Backquotes_AreFoundBeforeTheirContentIsRead(string text, string command)
+    {
+        Assert.Contains(command, CommandsOf(ParseDialect(text, "bash")));
+    }
+
+    [Fact]
+    public void Backquotes_RemoveTheEscapesOfTheirContent()
+    {
+        var tree = HasCommands("a=\"`echo \\\"a b\\\" \\$x`\"", "echo a b \\$x");
+
+        // The shell removes the backslash of `\$x` in front of the command, which then expands the variable.
+        Assert.Equal("x", Assert.Single(tree.GetRoot().DescendantNodes().OfType<ShellVariableReferenceSyntax>()).Name);
+    }
+
+    [Theory]
+    [InlineData("a &\\\n& b", "a;b")]
+    [InlineData("a |\\\n| b", "a;b")]
+    [InlineData("a |\\\n& b", "a;b")]
+    [InlineData("a >\\\n> /dev/null; b", "a;b")]
+    [InlineData("i\\\nf a; then b; f\\\ni", "a;b")]
+    [InlineData("echo \"$\\\n(evil x)\"", "echo \"$\\\n(evil x)\";evil x")]
+    [InlineData("echo $\\\n{x:-$(evil x)}", "echo $\\\n{x:-$(evil x)};evil x")]
+    [InlineData("a=$(\\\n(1)\\\n)", "")]
+    [InlineData("case x in a) b ;\\\n; c) d;; esac", "b;d")]
+    [InlineData("cat <\\\n<EOF\nevil x\nEOF", "cat")]
+    [InlineData("cat <(\\\nevil x)", "cat <(\\\nevil x);evil x")]
+    [InlineData("a\\\n=1 evil x", "evil x")]
+    [InlineData("ev\\\nil x", "evil x")]
+    public void LineContinuation_IsRemovedInsideOperatorsAndKeywords(string text, string commands)
+    {
+        Assert.Empty(HasCommands(text, commands).GetDiagnostics());
+    }
+
+    [Theory]
+    [InlineData("echo a \\\r\nevil x")]
+    [InlineData("cat <<EOF\na\nEOF\r\nevil x")]
+    public void CarriageReturnThatChangesTheScriptOnLinux_IsReported(string text)
+    {
+        foreach (var dialect in new[] { "sh", "bash", "zsh" })
+        {
+            var tree = ParseDialect(text, dialect);
+            var diagnostics = tree.GetDiagnostics();
+
+            Assert.NotEmpty(diagnostics);
+            Assert.All(diagnostics, diagnostic => Assert.Equal(("SHELL0017", DiagnosticSeverity.Warning), (diagnostic.Id, diagnostic.Severity)));
+        }
+
+        Assert.DoesNotContain(ParseDialect(text.ReplaceLineEndings("\n"), "bash").GetDiagnostics(), diagnostic => diagnostic.Id == "SHELL0017");
+    }
+
+    [Theory]
+    [InlineData("echo ${ evil x; }")]
+    [InlineData("echo ${| evil x; }")]
+    [InlineData("echo ${\nevil x\n}")]
+    [InlineData("echo ${\tevil x; }")]
+    [InlineData("echo \"${ evil x; }\"")]
+    [InlineData("cat <<EOF\n${ evil x; }\nEOF")]
+    public void BracedCommandSubstitution_HoldsCommands(string text)
+    {
+        var tree = ParsesWithoutDiagnostics(text, "bash");
+
+        Assert.Contains("evil x", CommandsOf(tree));
+        Assert.Empty(tree.GetRoot().DescendantNodes().OfType<ShellVariableReferenceSyntax>());
+    }
+
+    [Theory]
+    [InlineData("a[1 + 2]=3 evil", "evil")]
+    [InlineData("a[$x $y]=3 evil", "evil")]
+    [InlineData("a[1 + 2]+=3 evil", "evil")]
+    [InlineData("a[ b[1 ] ]=3 evil", "evil")]
+    [InlineData("a[1\n+ 2]=3 evil", "evil")]
+    [InlineData("a[1;evil]=3", "")]
+    [InlineData("a=([1 + 2]=3 [ 4 ]=5)", "")]
+    public void SubscriptWithBlanks_IsAnAssignment(string text, string commands)
+    {
+        var tree = HasCommands(text, commands);
+
+        Assert.Empty(tree.GetDiagnostics());
+        Assert.Contains(tree.GetRoot().DescendantNodes(), node => node is ShellAssignmentSyntax or PosixArrayAssignmentSyntax);
+    }
+
+    [Theory]
+    [InlineData("coproc foo while read x; do echo; done")]
+    [InlineData("coproc foo if true; then echo; fi")]
+    [InlineData("coproc foo { echo; }")]
+    [InlineData("for x in do done; do echo; done")]
+    [InlineData("[[ a =~ (a;b) ]]")]
+    [InlineData("[[ a =~ (a&&b) ]]")]
+    [InlineData("[[ a =~ (a b) ]]")]
+    [InlineData("case >() in esac")]
+    [InlineData("[[ >() ]]")]
+    [InlineData("alias a=(b)")]
+    [InlineData("eval a=(b)")]
+    [InlineData("let a=(1+2)")]
+    [InlineData("function 'a' { echo; }")]
+    [InlineData("\"f\"() { echo; }")]
+    [InlineData("! ! true")]
+    [InlineData("time time true")]
+    [InlineData("echo @(a b|c;d)")]
+    public void ValidBashScript_IsAccepted(string text)
+    {
+        ParsesWithoutDiagnostics(text, "bash");
+    }
+
+    [Theory]
+    [InlineData("case x in ) echo;; esac")]
+    [InlineData("case x in a|) echo;; esac")]
+    [InlineData("a && fi")]
+    [InlineData("x || esac")]
+    [InlineData("if a; then b | fi; fi")]
+    [InlineData("if a; then b && fi")]
+    [InlineData("for x in a b do echo; done")]
+    [InlineData("; a")]
+    [InlineData("& a")]
+    [InlineData("a\n; b")]
+    [InlineData("for\nx in a; do echo; done")]
+    [InlineData("function\nf { echo; }")]
+    public void InvalidScript_IsReported(string text)
+    {
+        foreach (var dialect in new[] { "sh", "bash" })
+        {
+            Assert.Contains(ParseDialect(text, dialect).GetDiagnostics(), diagnostic => diagnostic.Severity is DiagnosticSeverity.Error);
+        }
+    }
+
+    [Theory]
+    [InlineData("[[ a\n]]")]
+    [InlineData("[[ a <= b ]]")]
+    [InlineData("\\declare a=(b)")]
+    [InlineData("coproc do")]
+    [InlineData("coproc")]
+    [InlineData("]]")]
+    [InlineData("for ((a;b)); do echo; done")]
+    [InlineData("for ((a;b;c;d)); do echo; done")]
+    public void InvalidBashScript_IsReported(string text)
+    {
+        Assert.Contains(ParseDialect(text, "bash").GetDiagnostics(), diagnostic => diagnostic.Severity is DiagnosticSeverity.Error);
+    }
+
+    [Fact]
+    public void OperatorBeforeAReservedWord_IsWhatIsReported()
+    {
+        var diagnostics = ParseDialect("if a; then b && fi", "bash").GetDiagnostics();
+
+        Assert.Equal("SHELL0001", Assert.Single(diagnostics).Id);
+    }
+
+    [Theory]
+    [InlineData("time -p ls", "ls")]
+    [InlineData("time -- ls", "ls")]
+    [InlineData("time -p -- ls -l", "ls -l")]
+    [InlineData("time -p ! ls", "ls")]
+    [InlineData("a=<(b) c", "c;b")]
+    [InlineData("echo $[ 1 | evil ]", "echo $[ 1 | evil ]")]
+    [InlineData("echo $[1 > 2]", "echo $[1 > 2]")]
+    [InlineData("a=$(( $(case x in a) echo 1;; esac) + 1 ))", "echo 1")]
+    // Only the start of a pipeline has the reserved word: bash runs a program here.
+    [InlineData("echo a | time ls", "echo a;time ls")]
+    public void CommandNames_AreTheOnesThatBashRuns(string text, string commands)
+    {
+        Assert.Empty(HasCommands(text, commands).GetDiagnostics());
+    }
+
+    [Fact]
+    public void Time_OptionsAreOnTheStatement()
+    {
+        var tree = ParsesWithoutDiagnostics("time -p -- ls", "bash");
+        var time = Assert.IsType<PosixPrefixedStatementSyntax>(Assert.Single(tree.GetRoot().Statements.Statements));
+
+        Assert.Equal(["-p", "--"], time.OptionTokens.Select(token => token.Text));
+    }
+
+    [Theory]
+    [InlineData("exec {fd}>file", "{fd}")]
+    [InlineData("exec {fd}<<<file", "{fd}")]
+    [InlineData("exec {a[1]}<file", "{a[1]}")]
+    [InlineData("exec 3>file", "3")]
+    public void RedirectionHandle_MayBeAVariable(string text, string handle)
+    {
+        var tree = HasCommands(text, "exec");
+        Assert.Empty(tree.GetDiagnostics());
+
+        var redirection = Assert.Single(tree.GetRoot().DescendantNodes().OfType<ShellRedirectionSyntax>());
+        Assert.Equal(handle, redirection.IoNumberToken.Text);
+    }
+
+    [Theory]
+    [InlineData("exec {fd} >file", "exec {fd}")]
+    [InlineData("exec {1}>file", "exec {1}")]
+    public void RedirectionHandle_IsAnArgumentWhenItIsNotAVariable(string text, string commands)
+    {
+        HasCommands(text, commands);
+    }
+
+    // These inputs took minutes with an algorithm that reads the rest of the text again for each character.
+    [Theory]
+    [InlineData("echo ", "[")]
+    [InlineData("", "a[")]
+    [InlineData("", "a[\"")]
+    [InlineData("", "a[$(")]
+    [InlineData("echo ", "@(")]
+    [InlineData("echo ", "${x:-")]
+    [InlineData("echo ", "$((")]
+    [InlineData("echo ", "`\\`")]
+    [InlineData("", "[[ ")]
+    [InlineData("", "((")]
+    [InlineData("", "a[1 ")]
+    [InlineData("", "cat <<a\n")]
+    public void RepeatedOpenings_AreParsedInLinearTime(string prefix, string unit)
+    {
+        ParseDialect(prefix + string.Concat(Enumerable.Repeat(unit, 100_000 / unit.Length)), "bash");
+    }
+
+    [Fact]
+    public void PendingHereDocuments_AreNotCopiedForEachSubstitution()
+    {
+        const int Count = 16_000;
+        var text = "cat" + string.Concat(Enumerable.Repeat(" <<a", Count)) + " " + string.Concat(Enumerable.Repeat("$()", Count));
+
+        var allocatedBytes = GC.GetAllocatedBytesForCurrentThread();
+        ShellSyntaxTree.ParseText(text, ShellDialect.Bash);
+        allocatedBytes = GC.GetAllocatedBytesForCurrentThread() - allocatedBytes;
+
+        // The copies took 2 GB.
+        Assert.True(allocatedBytes < 200_000_000, $"{allocatedBytes} bytes were allocated.");
+    }
+
+    [Fact]
+    public void HereDocuments_ReadingTheirRedirectionsDoesNotWalkTheTreeEachTime()
+    {
+        const int Count = 20_000;
+        var tree = ShellSyntaxTree.ParseText(string.Concat(Enumerable.Repeat("cat <<-'E'\n\ta\nE\n", Count)), ShellDialect.Bash);
+
+        var hereDocuments = tree.GetRoot().DescendantNodes().OfType<PosixHereDocumentSyntax>().ToArray();
+        Assert.HasCount(Count, hereDocuments);
+        Assert.All(hereDocuments, hereDocument =>
+        {
+            Assert.True(hereDocument.IsQuotedDelimiter);
+            Assert.True(hereDocument.StripsLeadingTabs);
+            Assert.Same(hereDocument, hereDocument.Redirection?.HereDocument);
+        });
+    }
+
+    [Fact]
+    public void Arguments_AreBuiltOnce()
+    {
+        var command = Assert.IsType<ShellCommandSyntax>(ShellSyntaxTree.ParseCommand("a=1 echo a b >c", ShellDialect.Bash));
+
+        Assert.Equal(command.Arguments, command.Arguments);
+        Assert.Equal(["a", "b"], command.Arguments.Select(argument => argument.Value));
+        Assert.Single(command.Assignments);
+        Assert.Single(command.Redirections);
+    }
+
+    [Fact]
+    public void NestedSubstitutions_DoNotExhaustASmallStack()
+    {
+        string[] units = ["<(a=(", "a=(<(", "echo $(", "${x:-$(", "@(<("];
+        var thread = new Thread(() =>
+        {
+            foreach (var unit in units)
+            {
+                ShellSyntaxTree.ParseText(string.Concat(Enumerable.Repeat(unit, 2_000)), ShellDialect.Bash);
+            }
+        }, maxStackSize: 1024 * 1024);
+        thread.Start();
+        thread.Join();
     }
 }

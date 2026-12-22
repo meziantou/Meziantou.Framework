@@ -15,6 +15,9 @@ internal sealed class JsonElementNavigator : JsonPathNavigator<JsonElement>
 
     public static JsonElementNavigator Instance { get; } = new(cacheNames: false);
 
+    /// <summary>Gets the element that stands for a missing document: JSON <c>null</c>.</summary>
+    public static JsonElement NullElement { get; } = JsonElement.Parse("null");
+
     private JsonElementNavigator(bool cacheNames)
     {
         _cacheNames = cacheNames;
@@ -57,11 +60,33 @@ internal sealed class JsonElementNavigator : JsonPathNavigator<JsonElement>
         if (value.ValueKind is not JsonValueKind.Object)
             yield break;
 
-        var names = _cacheNames ? _names ??= new PropertyNameCache() : null;
         foreach (var property in value.EnumerateObject())
         {
-            yield return new JsonPathProperty<JsonElement>(names is null ? property.Name : names.GetName(property), property.Value);
+            yield return new JsonPathProperty<JsonElement>(GetName(property), property.Value);
         }
+    }
+
+    /// <summary>Gets the name of a property, sharing the strings of the names that are repeated.</summary>
+    public string GetName(JsonProperty property)
+    {
+        if (!_cacheNames)
+            return property.Name;
+
+        _names ??= new PropertyNameCache();
+        return _names.GetName(property);
+    }
+
+    internal override bool TryGetPropertyCount(JsonElement value, out int count)
+    {
+        count = value.ValueKind is JsonValueKind.Object ? value.GetPropertyCount() : 0;
+        return true;
+    }
+
+    internal override bool IsSameInstance(JsonElement left, JsonElement right)
+    {
+        // The operator compares the addresses and the lengths, not the content: it is true for two elements read from the
+        // same place of the same document
+        return JsonMarshal.GetRawUtf8Value(left) == JsonMarshal.GetRawUtf8Value(right);
     }
 
     public override int GetArrayLength(JsonElement value)

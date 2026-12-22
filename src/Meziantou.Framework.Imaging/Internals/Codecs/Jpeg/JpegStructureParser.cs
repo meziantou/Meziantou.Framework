@@ -44,7 +44,8 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// bit after each byte 0xFF instead of a zero byte: a byte below 0x80 after 0xFF is data. LSE segments (0xF8) of preset
 /// coding parameters are read by the decoder; mapping tables (palettes), the dimensions of LSE segments of type 4, the
 /// extensions of T.870 are <see cref="UnsupportedImageFeatureException"/>, and so are the HP color transforms (APP8
-/// <c>mrfx</c>) other than 1, 2 and 3 of three 8-bit components of the same size.
+/// <c>mrfx</c>) other than 1, 2 and 3 of three 8-bit components of the same size, a transform that changes after the
+/// first scan, and a JPEG-LS frame in a hierarchical image, which T.87 does not define.
 /// </para>
 /// <para>
 /// Lenient decoding (<see cref="ImageCodecContext.IsLenient"/>, JPEG files only): the input may end without EOI marker, or
@@ -556,7 +557,7 @@ internal sealed class JpegStructureParser : ImageParser<ImageInfo>
             case MarkerApp8:
                 if (payload.Length >= 5 && payload.StartsWith("mrfx"u8))
                 {
-                    JpegLsColorTransform = payload[4];
+                    ProcessJpegLsColorTransform(payload[4]);
                 }
 
                 break;
@@ -622,6 +623,22 @@ internal sealed class JpegStructureParser : ImageParser<ImageInfo>
         }
     }
 
+    /// <summary>
+    /// Reads the HP color transform of an APP8 <c>mrfx</c> segment. The transform applies to the whole frame and is
+    /// validated when the first scan starts: it cannot change after it.
+    /// </summary>
+    private void ProcessJpegLsColorTransform(byte transform)
+    {
+        if (!_firstScanReached)
+        {
+            JpegLsColorTransform = transform;
+            return;
+        }
+
+        if (IsJpegLs && transform != JpegLsColorTransform)
+            throw Unsupported("A JPEG-LS HP color transform (APP8 mrfx) that changes after the first scan is not supported.", "JPEG-LS HP color transform");
+    }
+
     /// <summary>Reads an EXP segment (T.81 B.3.3): the expansion of the reference of the next differential frame.</summary>
     private void ProcessExpansion(ReadOnlySpan<byte> payload)
     {
@@ -642,6 +659,9 @@ internal sealed class JpegStructureParser : ImageParser<ImageInfo>
     private void ProcessFrameHeader(byte marker, ReadOnlySpan<byte> payload)
     {
         var differential = marker is MarkerSof5 or MarkerSof6 or MarkerSof7 or MarkerSof13 or MarkerSof14 or MarkerSof15;
+        if (marker == MarkerJpegLsFrame && IsHierarchical)
+            throw Unsupported("JPEG-LS frames in a hierarchical JPEG image are not supported.", "JPEG-LS hierarchical");
+
         if (marker == MarkerDhp)
         {
             if (IsHierarchical || FrameMarker != 0)

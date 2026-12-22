@@ -30,6 +30,7 @@ public sealed class XmlDocumentTypeSyntax : XmlNodeSyntax
     }
 
     /// <exception cref="ArgumentNullException"><paramref name="name"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="name"/> is not a valid XML name.</exception>
     public XmlDocumentTypeSyntax WithName(string name)
     {
         ArgumentNullException.ThrowIfNull(name);
@@ -38,12 +39,31 @@ public sealed class XmlDocumentTypeSyntax : XmlNodeSyntax
     }
 
     /// <summary>Returns this declaration with different content. The name is taken from the front of the value.</summary>
+    /// <remarks>
+    /// A value that starts with an external identifier (<c>SYSTEM "uri"</c>, <c>PUBLIC "id" "uri"</c>) or with an internal
+    /// subset (<c>[…]</c>) has no name in front, so the declaration keeps the one it has. The value is written as given.
+    /// </remarks>
     public XmlDocumentTypeSyntax WithValue(string? value)
     {
         if (string.Equals(value, Value, StringComparison.Ordinal))
             return this;
 
-        return SyntaxFactory.XmlDocumentType(Name, value).WithAnnotationsFrom(this);
+        value = value?.Trim(' ', '\t', '\r', '\n');
+        if (string.IsNullOrEmpty(value))
+            return SyntaxFactory.XmlDocumentType(Name).WithAnnotationsFrom(this);
+
+        var nameLength = value.AsSpan().IndexOfAny(" \t\r\n[\"'");
+        var name = nameLength < 0 ? value : value[..nameLength];
+        var content = value[name.Length..];
+        var isContentOnly = name.Length == 0 || (name is "SYSTEM" or "PUBLIC" && content.AsSpan().TrimStart(" \t\r\n") is ['"' or '\'', ..]);
+        if (isContentOnly)
+            return SyntaxFactory.XmlDocumentType(Name, value).WithAnnotationsFrom(this);
+
+        return SyntaxFactory.XmlDocumentType(
+            SyntaxFactory.Token(SyntaxKind.DocumentTypeStartToken),
+            SyntaxFactory.Identifier(name).WithLeadingTrivia(SyntaxFactory.Space),
+            SyntaxFactory.Token(SyntaxKind.DocumentTypeContentToken, content),
+            SyntaxFactory.Token(SyntaxKind.GreaterThanToken)).WithAnnotationsFrom(this);
     }
 
     /// <summary>Returns this node with the given parts, or itself when nothing changed.</summary>

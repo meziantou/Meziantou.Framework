@@ -17,8 +17,8 @@ public sealed record RegexParseOptions
 
     /// <summary>
     /// The maximum number of nested groups and character classes the parser descends into before reporting
-    /// <c>REGEX0200</c> and treating the remaining text as skipped text. Guards against stack overflow on deeply
-    /// nested input.
+    /// <c>REGEX0200</c> and treating the remaining text as skipped text. A quantifier applied to a quantified term, such as the
+    /// second one of <c>a**</c>, counts as one level too. Guards against stack overflow on deeply nested input.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is less than one.</exception>
     public int MaxRecursionDepth

@@ -1,4 +1,5 @@
 using Meziantou.Framework.WebPlatform.Css.Layout;
+using Meziantou.Framework.WebPlatform.Infra;
 using Meziantou.Framework.WebPlatform.Rendering;
 using AffineTransform = Meziantou.Framework.Imaging.AffineTransform;
 using D = Meziantou.Framework.Imaging.Drawing;
@@ -116,6 +117,14 @@ internal sealed partial class DisplayListRasterizer
     /// </summary>
     private void RunScope(D.DrawingCanvas canvas)
     {
+        // Each clip, transform and layer nests a scope of the canvas: the depth comes from the document. The canvas and the
+        // walker are only used by the thread that draws, and the current thread waits
+        if (!StackGuard.HasSufficientStack)
+        {
+            RunScopeOnNewStack(canvas);
+            return;
+        }
+
         var items = _list.Items;
         while (_index < items.Length)
         {
@@ -207,6 +216,17 @@ internal sealed partial class DisplayListRasterizer
                     break;
             }
         }
+    }
+
+    private void RunScopeOnNewStack(D.DrawingCanvas canvas)
+    {
+        // The canvas is a ref struct over its session, which is valid until this callback returns
+        var session = canvas.GetSession();
+        StackGuard.RunOnNewStack(() =>
+        {
+            RunScope(new D.DrawingCanvas(session));
+            return true;
+        });
     }
 
     /// <summary>The start of the rest of the current scope, for the callback of a scope of the canvas that draws it.</summary>

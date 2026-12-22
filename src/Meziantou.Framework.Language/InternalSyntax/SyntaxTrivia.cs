@@ -30,8 +30,8 @@ internal sealed class SyntaxTrivia : GreenNode
     internal override GreenNode? GetSlot(int index) => throw new InvalidOperationException("Trivia has no children.");
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => this;
 
-    internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new SyntaxTrivia(RawKind, Text, diagnostics, GetAnnotations());
-    internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new SyntaxTrivia(RawKind, Text, GetDiagnostics(), annotations);
+    internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => Copy(diagnostics, GetAnnotations());
+    internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => Copy(GetDiagnostics(), annotations);
 
     protected internal override void WriteTo(TextWriter writer, bool leading, bool trailing) => writer.Write(Text);
 
@@ -40,8 +40,15 @@ internal sealed class SyntaxTrivia : GreenNode
     /// <summary>Marks this trivia as covering text the parser could not otherwise use.</summary>
     internal SyntaxTrivia AsSkippedText()
     {
-        SetFlags(NodeFlags.ContainsSkippedText);
+        SetFlags(NodeFlags.ContainsSkippedText | NodeFlags.IsSkippedText);
 
         return this;
+    }
+
+    private SyntaxTrivia Copy(SyntaxDiagnosticInfo[]? diagnostics, SyntaxAnnotation[]? annotations)
+    {
+        var copy = new SyntaxTrivia(RawKind, Text, diagnostics, annotations);
+
+        return IsSkippedText ? copy.AsSkippedText() : copy;
     }
 }

@@ -13,7 +13,12 @@ public sealed record CsvReaderOptions
     public const char DefaultQuote = '"';
 
     internal const int DefaultBufferSize = 16 * 1024;
+    internal const int FileBufferSize = 64 * 1024;
     internal const int DefaultMaxRowLength = 16 * 1024 * 1024;
+    internal const int DefaultMaxColumnCount = 16 * 1024;
+
+    // Null when the caller did not set the size
+    private readonly int? _bufferSize;
 
     /// <summary>Gets the default options: comma separator, double quote, a header row.</summary>
     public static CsvReaderOptions Default { get; } = new();
@@ -22,7 +27,8 @@ public sealed record CsvReaderOptions
     /// <remarks>
     /// When <see langword="null"/>, the separator is detected from the first record of the data, after the comments and the empty lines that are skipped: the
     /// most frequent character among <c>,</c>, <c>;</c>, tab and <c>|</c> outside quoted values, or <c>,</c> when the record contains none of them
-    /// (<c>;</c> when the quote character is <c>,</c>). Only the first 65536 characters or bytes of the record are searched.
+    /// (<c>;</c> when the quote or the comment character is <c>,</c>). The quote and the comment characters are never the separator. Only the first 65536
+    /// characters or bytes of the record are searched.
     /// <see cref="Utf8CsvReader"/> requires an ASCII separator.
     /// </remarks>
     public char? Separator { get; init; } = DefaultSeparator;
@@ -39,14 +45,20 @@ public sealed record CsvReaderOptions
     public CsvTrimOptions Trim { get; init; }
 
     /// <summary>Gets the character that starts a comment line, or <see langword="null"/> when the data has no comments. Default is <see langword="null"/>.</summary>
-    /// <remarks>A line is a comment when its first character is this character. Comment lines are skipped, including before the header row.</remarks>
+    /// <remarks>
+    /// A line is a comment when its first character is this character. Comment lines are skipped, whatever their length, including before the header row.
+    /// The character must differ from <see cref="Separator"/> and <see cref="Quote"/>.
+    /// </remarks>
     public char? CommentCharacter { get; init; }
 
     /// <summary>Gets a value indicating whether empty lines are skipped. Default is <see langword="false"/>: an empty line is a record without columns.</summary>
     public bool SkipEmptyLines { get; init; }
 
     /// <summary>Gets a value indicating whether every record must have the same number of columns as the header row, or as the first record when there is no header row.</summary>
-    /// <remarks>A record with a different number of columns throws a <see cref="CsvException"/>, unless <see cref="BadDataHandler"/> decides otherwise.</remarks>
+    /// <remarks>
+    /// A record with a different number of columns throws a <see cref="CsvException"/>, unless <see cref="BadDataHandler"/> decides otherwise. The next call
+    /// to <c>Read</c> continues with the next record.
+    /// </remarks>
     public bool ValidateColumnCount { get; init; }
 
     /// <summary>Gets the comparer used to find a column by name. Default is <see cref="StringComparer.Ordinal"/>.</summary>
@@ -62,6 +74,8 @@ public sealed record CsvReaderOptions
     /// Otherwise, a quote character inside a value that is not quoted is part of the value, the characters after a closing quote are part of the value, and an
     /// unterminated quoted value ends at the end of the data.
     /// When <see cref="BadDataHandler"/> is set, it decides what happens to these errors, and this property is not used.
+    /// After an error, the next call to <c>Read</c> continues as when <see cref="BadDataHandler"/> skips the record: it reads the next record, or the next
+    /// row as the header row when the header row has the error.
     /// </remarks>
     public bool Strict { get; init; }
 
@@ -77,11 +91,13 @@ public sealed record CsvReaderOptions
     /// <para>
     /// The handler is called in the order of the data, once every record before the malformed one has been read, and before the reader returns the malformed
     /// record. A record can have several errors, reported one by one until the handler returns <see cref="CsvBadDataAction.Skip"/>.
-    /// The handler must not call the methods of the reader. It may throw its own exception, which ends the reading.
+    /// The handler must not call the methods of the reader. It may throw its own exception: calling <c>Read</c> again then continues with the next record,
+    /// as after <see cref="CsvBadDataAction.Throw"/>.
     /// </para>
     /// <para>
-    /// The handler does not change how the data is read when it is valid, and it is not called for a row longer than <see cref="MaxRowLength"/>, which always
-    /// throws. The quoting errors of such a row can be reported before the reader finds that the row is too long.
+    /// The handler does not change how the data is read when it is valid, and it is not called for a row longer than <see cref="MaxRowLength"/> or with more
+    /// columns than <see cref="MaxColumnCount"/>, which always throws. The quoting errors of such a row can be reported before the reader finds that the row
+    /// is too long.
     /// </para>
     /// </remarks>
     /// <example>
@@ -123,15 +139,34 @@ public sealed record CsvReaderOptions
     public int MaxPooledStringLength { get; init; } = CsvStringPool.DefaultMaxLength;
 
     /// <summary>Gets the initial size, in characters or in bytes, of the buffer of the reader. Default is 16384.</summary>
-    /// <remarks>The buffer grows when a row does not fit, up to <see cref="MaxRowLength"/>.</remarks>
-    public int BufferSize { get; init; } = DefaultBufferSize;
+    /// <remarks>
+    /// The buffer grows when a row does not fit, up to <see cref="MaxRowLength"/>. The readers of a file use a larger buffer when the size is not set.
+    /// </remarks>
+    public int BufferSize
+    {
+        get => _bufferSize ?? DefaultBufferSize;
+        init => _bufferSize = value;
+    }
 
     /// <summary>Gets the maximum length, in characters or in bytes, of a row read from a <see cref="TextReader"/> or a <see cref="Stream"/>. Default is 16777216.</summary>
-    /// <remarks>A longer row throws a <see cref="CsvException"/>. This limits the memory used by malformed data, such as a quote that is never closed.</remarks>
+    /// <remarks>
+    /// A longer row throws a <see cref="CsvException"/>, which ends the reading: reading again throws the same exception. This limits the memory used by
+    /// malformed data, such as a quote that is never closed. The length of the comment lines is not limited: the reader does not keep them.
+    /// </remarks>
     public int MaxRowLength { get; init; } = DefaultMaxRowLength;
+
+    /// <summary>Gets the maximum number of columns of a row. Default is 16384.</summary>
+    /// <remarks>
+    /// A row with more columns throws a <see cref="CsvException"/>, which ends the reading: reading again throws the same exception. Each column uses much
+    /// more memory than its separator in the data: this limits the memory used by malformed data, such as a header row made of separators.
+    /// </remarks>
+    public int MaxColumnCount { get; init; } = DefaultMaxColumnCount;
 
     // Number of elements processed per SIMD block: 0 for the scalar path, 16, 32 or 64. -1 selects the widest accelerated path. Used by tests to cover every path.
     internal int VectorSize { get; init; } = -1;
+
+    // The options to read a file: a read of a file costs much more than a larger buffer
+    internal CsvReaderOptions ForFile() => _bufferSize is null ? this with { BufferSize = FileBufferSize } : this;
 
     internal static void Validate(CsvReaderOptions options, bool utf8)
     {
@@ -161,6 +196,12 @@ public sealed record CsvReaderOptions
             if (comment is '\r' or '\n')
                 throw new ArgumentException("The comment character cannot be a line terminator.", nameof(options));
 
+            if (comment == options.Separator)
+                throw new ArgumentException("The comment character and the separator must be different.", nameof(options));
+
+            if (comment == options.Quote)
+                throw new ArgumentException("The comment character and the quote character must be different.", nameof(options));
+
             if (utf8 && comment > 0x7F)
                 throw new ArgumentException("The comment character must be an ASCII character to read UTF-8 data.", nameof(options));
         }
@@ -170,6 +211,9 @@ public sealed record CsvReaderOptions
 
         if (options.MaxRowLength < 1)
             throw new ArgumentOutOfRangeException(nameof(options), options.MaxRowLength, "The maximum row length must be positive.");
+
+        if (options.MaxColumnCount < 1)
+            throw new ArgumentOutOfRangeException(nameof(options), options.MaxColumnCount, "The maximum column count must be positive.");
 
         if (options.MaxPooledStringLength is < 1 or > CsvStringPool.MaxMaxLength)
             throw new ArgumentOutOfRangeException(nameof(options), options.MaxPooledStringLength, "The maximum length of the pooled strings must be from 1 to 1024.");

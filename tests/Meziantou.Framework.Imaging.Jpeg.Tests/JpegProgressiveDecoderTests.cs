@@ -277,6 +277,52 @@ public sealed class JpegProgressiveDecoderTests
         }
     }
 
+    [Fact]
+    public void TheRepeatedScansOfAFrameAreBounded()
+    {
+        // Each scan is a few bytes and visits every block: the scans of a file may visit them as often as its pixels allow
+        using (var decoded = Image.Load(JpegTestImage.EncodeEmptyProgression(1024, 1024, scanCount: 300)))
+        {
+            Assert.Equal(new Size(1024, 1024), decoded.Size);
+        }
+
+        var data = JpegTestImage.EncodeEmptyProgression(1024, 1024, scanCount: 883);
+        Assert.InRange(data.Length, 0, 12_000);
+        Assert.Contains("repeats", Assert.Throws<ImageResourceLimitException>(() => Image.Load(data)).Message, StringComparison.Ordinal);
+
+        // An identification reads the scan headers only
+        Assert.Equal(1024, Image.Identify(data, new ImageIdentifyOptions { Mode = ImageIdentifyMode.FullScan }).Width);
+    }
+
+    [Fact]
+    public void TheFramesOfAHierarchicalImageShareTheBoundOfTheRepeatedScans()
+    {
+        using (var decoded = Image.Load(JpegTestImage.EncodeEmptyProgression(1024, 1024, scanCount: 20, frameCount: 4)))
+        {
+            Assert.Equal(new Size(1024, 1024), decoded.Size);
+        }
+
+        // One frame of 300 scans is accepted (TheRepeatedScansOfAFrameAreBounded)
+        var data = JpegTestImage.EncodeEmptyProgression(1024, 1024, scanCount: 300, frameCount: 3);
+        Assert.Contains("repeats", Assert.Throws<ImageResourceLimitException>(() => Image.Load(data)).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnAreaOrAReducedImageOfALargeFrameNeedsEveryScan()
+    {
+        // The bound of the repeated scans follows the blocks of the frame, not the pixels of the area
+        var data = JpegTestImage.EncodeEmptyProgression(4096, 4096, scanCount: 20);
+        using (var decoded = Image.Load(data, new ImageDecodeOptions { Region = new Rectangle(4000, 4000, 16, 16) }))
+        {
+            Assert.Equal(new Size(16, 16), decoded.Size);
+        }
+
+        using (var decoded = Image.Load(data, new ImageDecodeOptions { ScaleDenominator = 8 }))
+        {
+            Assert.Equal(new Size(512, 512), decoded.Size);
+        }
+    }
+
     public static TheoryData<string, string, string> ScanParameterDefects => new()
     {
         { "Ss greater than Se", "0,1,2: 0 0 0 0; 0: 5 3 0 0", "invalid spectral selection (Ss = 5, Se = 3)" },

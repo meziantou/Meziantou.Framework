@@ -23,7 +23,8 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// in the convex hull of its control points, where nothing is seen either, and the winding number of a point of the
 /// canvas does not depend on them. Such a curve gets the smallest factor, and so do the parts of the plane that the
 /// transformation reduces a lot (beyond the horizon of what is seen, curves are cut no finer than a factor of
-/// <see cref="MinScale"/>); the factor is at most <see cref="MaxScale"/>.
+/// <see cref="MinScale"/>); the factor is at most <see cref="MaxScale"/>,
+/// unless the transformation is affine and asks for its own (<see cref="WithoutMaxScale"/>).
 /// </para>
 /// <para>
 /// What a pen draws around the inside of a curve is within half its width (or the corners of its square caps, at the
@@ -65,18 +66,26 @@ internal readonly struct ProjectiveView
     private readonly double _outlineAcross;
     private readonly double _outlineAlong;
 
+    // Whether the curve itself is drawn too, not only the outline of its stroke
+    private readonly bool _isCurveDrawn;
+
+    // The largest factor: MaxScale, or the one of a transformation that is the same everywhere
+    private readonly double _maxScale;
+
     public ProjectiveView(in ProjectiveTransform transform, double left, double top, double right, double bottom, double reach)
         : this(transform, left, top, right, bottom, reach, reach)
     {
     }
 
     public ProjectiveView(in ProjectiveTransform transform, double left, double top, double right, double bottom, double reach, double endReach)
-        : this(transform, left, top, right, bottom, reach, endReach, outlineAcross: -1, outlineAlong: 0)
+        : this(transform, left, top, right, bottom, reach, endReach, outlineAcross: -1, outlineAlong: 0, isCurveDrawn: false, MaxScale)
     {
     }
 
-    private ProjectiveView(in ProjectiveTransform transform, double left, double top, double right, double bottom, double reach, double endReach, double outlineAcross, double outlineAlong)
+    private ProjectiveView(in ProjectiveTransform transform, double left, double top, double right, double bottom, double reach, double endReach, double outlineAcross, double outlineAlong, bool isCurveDrawn, double maxScale)
     {
+        _isCurveDrawn = isCurveDrawn;
+        _maxScale = maxScale;
         _outlineAcross = outlineAcross;
         _outlineAlong = outlineAlong;
         Transform = transform;
@@ -120,7 +129,7 @@ internal readonly struct ProjectiveView
     /// <param name="margin">The distance on the canvas around the rectangle that is seen.</param>
     /// <param name="reach">The distance in the plane around a curve.</param>
     /// <param name="endReach">The distance in the plane around the ends of a curve.</param>
-    public ProjectiveView Inflate(double margin, double reach, double endReach) => new(Transform, Left - margin, Top - margin, Right + margin, Bottom + margin, Reach + reach, EndReach + endReach);
+    public ProjectiveView Inflate(double margin, double reach, double endReach) => new(Transform, Left - margin, Top - margin, Right + margin, Bottom + margin, Reach + reach, EndReach + endReach, outlineAcross: -1, outlineAlong: 0, isCurveDrawn: false, _maxScale);
 
     /// <summary>
     /// Gets the same view of the stroke of a pen whose outline, around the inside of a curve, is at a distance from the
@@ -129,7 +138,14 @@ internal readonly struct ProjectiveView
     /// </summary>
     /// <param name="across">The distance along the normals of the curve: half the width of the pen.</param>
     /// <param name="along">The distance along the tangents: the square caps of the dashes that end inside the curve, 0 otherwise.</param>
-    public ProjectiveView WithOutline(double across, double along) => new(Transform, Left, Top, Right, Bottom, Reach, EndReach, across, along);
+    /// <param name="isCurveDrawn">Whether the curve itself is drawn too, as the border of a fill or of a clip.</param>
+    public ProjectiveView WithOutline(double across, double along, bool isCurveDrawn = false) => new(Transform, Left, Top, Right, Bottom, Reach, EndReach, across, along, isCurveDrawn, _maxScale);
+
+    /// <summary>
+    /// Gets the same view of an affine transformation, whose factor is the same everywhere: it is not limited to
+    /// <see cref="MaxScale"/>, so that what is seen of a curve is cut as finely as the whole curve would be.
+    /// </summary>
+    public ProjectiveView WithoutMaxScale() => new(Transform, Left, Top, Right, Bottom, Reach, EndReach, _outlineAcross, _outlineAlong, _isCurveDrawn, double.MaxValue);
 
     /// <summary>Gets the same view of the shape of what is drawn itself, with nothing around it.</summary>
     public ProjectiveView WithoutReach() => new(Transform, Left, Top, Right, Bottom, reach: 0);
@@ -166,6 +182,11 @@ internal readonly struct ProjectiveView
             return scale;
 
         var second = GetScaleOfRectangle(minX - normalX - extentX, minY - normalY - extentY, maxX - normalX + extentX, maxY - normalY + extentY);
+        if (_isCurveDrawn)
+        {
+            second = Math.Max(second, GetScaleOfRectangle(minX, minY, maxX, maxY));
+        }
+
         return Math.Min(Math.Max(first, second), scale);
     }
 
@@ -277,7 +298,7 @@ internal readonly struct ProjectiveView
 
         // Written so that a value that is not a number gives the largest factor
         var bound = _numerator / smallestW;
-        return smallestW > 0 && bound < MaxScale ? Math.Max(bound, MinScale) : MaxScale;
+        return smallestW > 0 && bound < _maxScale ? Math.Max(bound, MinScale) : _maxScale;
     }
 
     /// <summary>Gets the value of the function of a half-plane at a point: positive or zero where its image is on the side of the rectangle.</summary>

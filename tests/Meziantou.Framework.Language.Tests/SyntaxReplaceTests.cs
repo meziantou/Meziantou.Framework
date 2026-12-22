@@ -1,3 +1,4 @@
+using Meziantou.Framework.Language.InternalSyntax;
 using Meziantou.Framework.Language.Tests.TestLanguage;
 
 namespace Meziantou.Framework.Language.Tests;
@@ -656,4 +657,226 @@ public sealed class SyntaxReplaceTests
         // The only element of a list is still in a list, and takes as many nodes as ever.
         Assert.Equal("(a,b)", root.InsertNodesAfter(only, [TestSyntax.Atom("b")]).ToFullString());
     }
+
+    /// <summary>Without a separator in the text, a copy of the missing one would make one element of the two around it.</summary>
+    [Fact]
+    public void AddingAnElement_DoesNotReuseAMissingSeparator()
+    {
+        var root = ListWithAMissingSeparator("a ", "b");
+        var values = Assert.IsType<TestListSyntax>(root.Value).Values;
+
+        Assert.Equal("(a b,c)", root.ReplaceNode(root.Value, WithValues(root, values.Add(TestSyntax.Atom("c")))).ToFullString());
+        Assert.Equal("(a b,c,d)", WithValues(root, values.AddRange([TestSyntax.Atom("c"), TestSyntax.Atom("d")])).ToFullString());
+        Assert.Equal("(a b,c)", root.InsertNodesAfter(values[1], [TestSyntax.Atom("c")]).ToFullString());
+        Assert.Equal("(c,a b)", root.InsertNodesBefore(values[0], [TestSyntax.Atom("c")]).ToFullString());
+    }
+
+    /// <summary>An element put next to a separator the text does not have needs one on both sides.</summary>
+    [Fact]
+    public void InsertingAnElement_NextToAMissingSeparator_WritesTheSeparator()
+    {
+        var root = ListWithAMissingSeparator("a ", "b");
+        var values = Assert.IsType<TestListSyntax>(root.Value).Values;
+
+        Assert.Equal("(a ,c,b)", root.InsertNodesAfter(values[0], [TestSyntax.Atom("c")]).ToFullString());
+        Assert.Equal("(a ,c,b)", root.InsertNodesBefore(values[1], [TestSyntax.Atom("c")]).ToFullString());
+        Assert.Equal("(a ,c,b)", WithValues(root, values.Insert(1, TestSyntax.Atom("c"))).ToFullString());
+    }
+
+    [Fact]
+    public void AddingAnElement_KeepsTheLayoutOfTheSeparatorButNotItsAnnotationsNorItsDiagnostics()
+    {
+        var annotation = new SyntaxAnnotation("test");
+        var root = TestSyntax.ParseRoot("(a ,\n b)");
+        var separator = Assert.IsType<TestListSyntax>(root.Value).Values.GetSeparator(0);
+        root = root.ReplaceToken(separator, separator.WithAdditionalAnnotations(annotation));
+
+        var values = Assert.IsType<TestListSyntax>(root.Value).Values;
+        var updated = root.InsertNodesAfter(values[1], [TestSyntax.Atom("c")]);
+
+        Assert.Equal("(a ,\n b,\nc)", updated.ToFullString());
+        Assert.Single(updated.GetAnnotatedTokens(annotation));
+    }
+
+    [Fact]
+    public void AddRange_CopiesTheListOnce()
+    {
+        var values = Assert.IsType<TestListSyntax>(TestSyntax.ParseRoot("(a)").Value).Values;
+        var added = Enumerable.Range(0, 4000).Select(_ => TestSyntax.Atom("b")).ToArray();
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var updated = values.AddRange(added);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal(4001, updated.Count);
+
+        // Copying the list for each element allocates more than 400 MB
+        Assert.InRange(allocated, 0, 10_000_000);
+    }
+
+    [Fact]
+    public void AddRange_WithNothingToAdd_GivesTheListBack()
+    {
+        var values = Assert.IsType<TestListSyntax>(TestSyntax.ParseRoot("(a,b)").Value).Values;
+
+        Assert.Equal(values, values.AddRange([]));
+        Assert.Throws<ArgumentNullException>(() => values.AddRange([null!]));
+    }
+
+    [Fact]
+    public void ReplaceNodes_WithANodeAndSomethingInsideIt_AppliesBoth()
+    {
+        var root = TestSyntax.ParseRoot("((a,b),c)");
+        var outer = Assert.IsType<TestListSyntax>(root.Value);
+        var inner = Assert.IsType<TestListSyntax>(outer.Values[0]);
+
+        var updated = root.ReplaceNodes<TestRootSyntax, SyntaxNode>([inner, inner.Values[0], outer.Values[1]], (original, rewritten) =>
+        {
+            if (original is TestAtomSyntax)
+            {
+                Assert.Same(original, rewritten);
+
+                return TestSyntax.Atom(original.ToString() + "1");
+            }
+
+            Assert.Same(inner, original);
+            Assert.Equal("(a1,b)", rewritten.ToFullString());
+
+            return rewritten.InsertNodesAfter(((TestListSyntax)rewritten).Values[1], [TestSyntax.Atom("z")]);
+        });
+
+        Assert.Equal("((a1,b,z),c1)", updated.ToFullString());
+    }
+
+    [Fact]
+    public void ReplaceNode_WithANodeOfAnotherType_IsRejected()
+    {
+        var root = TestSyntax.ParseRoot("(a,[b])");
+        var list = Assert.IsType<TestListSyntax>(root.Value);
+        var block = Assert.IsType<TestBlockSyntax>(list.Values[1]);
+
+        Assert.Throws<ArgumentException>(() => root.ReplaceNode(list, root));
+        Assert.Throws<ArgumentException>(() => root.ReplaceNode(list.Values[0], root));
+        Assert.Throws<ArgumentException>(() => root.ReplaceNode(block.Values[0], root));
+        Assert.Throws<ArgumentException>(() => root.ReplaceNodes([list.Values[0]], (_, _) => root));
+        Assert.Throws<ArgumentException>(() => root.ReplaceNode(list.Values[0], [TestSyntax.Atom("z"), root]));
+        Assert.Throws<ArgumentException>(() => root.InsertNodesAfter(list.Values[0], [root]));
+        Assert.Throws<ArgumentException>(() => root.InsertNodesBefore(block.Values[0], [root]));
+    }
+
+    [Fact]
+    public void AToken_StaysSkippedTextWhenItIsCopied()
+    {
+        var token = new SyntaxToken(parent: null, TestGreen.Token(TestSyntaxKind.IdentifierToken, "x").AsSkippedText(), position: 0, index: 0);
+        var space = new SyntaxTrivia(default, TestGreen.Trivia(TestSyntaxKind.WhitespaceTrivia, " "), position: 0, index: 0);
+
+        Assert.True(token.WithLeadingTrivia([space]).ContainsSkippedText);
+        Assert.True(token.WithTrailingTrivia([space]).ContainsSkippedText);
+        Assert.True(token.WithAdditionalAnnotations(new SyntaxAnnotation("test")).ContainsSkippedText);
+    }
+
+    /// <summary>A token does not become skipped text because of its trivia: it stops containing some when they go.</summary>
+    [Fact]
+    public void AToken_WithSkippedTextInItsTrivia_LosesItWithTheTrivia()
+    {
+        var skipped = TestGreen.Trivia(TestSyntaxKind.WhitespaceTrivia, " ").AsSkippedText();
+        var token = new SyntaxToken(parent: null, TestGreen.Token(TestSyntaxKind.IdentifierToken, "x", leading: skipped), position: 0, index: 0);
+
+        Assert.True(token.ContainsSkippedText);
+        Assert.True(token.WithAdditionalAnnotations(new SyntaxAnnotation("test")).ContainsSkippedText);
+        Assert.False(token.WithLeadingTrivia([]).ContainsSkippedText);
+    }
+
+    /// <summary>A node without a token has nowhere to put trivia, so the trivia go to what is next to it.</summary>
+    [Theory]
+    [InlineData(0, "[ b]")]
+    [InlineData(1, "[b ]")]
+    public void RemoveNode_KeepingTrivia_PassesOverAnElementWithoutToken(int removed, string expected)
+    {
+        var space = TestGreen.Trivia(TestSyntaxKind.WhitespaceTrivia, " ");
+        var a = new TestGreen.Atom(TestGreen.Token(TestSyntaxKind.IdentifierToken, "a", leading: space));
+        var b = new TestGreen.Atom(TestGreen.Token(TestSyntaxKind.IdentifierToken, "b"));
+        var empty = new TestGreen.Atom(identifierToken: null);
+        var values = InternalSyntax.SyntaxList.ListNode(removed == 0 ? [a, empty, b] : [b, empty, a]);
+        var block = new TestGreen.Block(TestGreen.Token(TestSyntaxKind.OpenBracketToken, "["), values, TestGreen.Token(TestSyntaxKind.CloseBracketToken, "]")).CreateRed();
+
+        var updated = block.RemoveNode(Assert.IsType<TestBlockSyntax>(block).Values[removed == 0 ? 0 : 2], SyntaxRemoveOptions.KeepLeadingTrivia);
+
+        Assert.Equal(expected, updated.ToFullString());
+    }
+
+    /// <summary>A diagnostic of a node moves with the text it is about, and goes away when that text is changed.</summary>
+    [Theory]
+    [InlineData("(a,b,c)", 5, 1, 0, "longer", 10)]
+    [InlineData("(a,b,c)", 5, 1, 2, "z", null)]
+    [InlineData("(a,b,c)", 1, 1, 2, "longer", 1)]
+    [InlineData("(a,b,c)", 1, 3, 2, "z", 1)]
+    [InlineData("(a,b,c)", 1, 3, 1, "z", null)]
+    [InlineData("(a,b,c)", 6, 1, 1, "longer", 11)]
+    [InlineData("(a,b,c)", 7, 0, 1, "longer", 12)]
+    [InlineData("(a,b,c)", 0, 1, 0, "longer", 0)]
+    public void ReplaceNode_MovesTheDiagnosticsOfTheNodesAroundIt(string text, int start, int length, int replaced, string name, int? expected)
+    {
+        var root = WithDiagnostic(text, start, length);
+        var values = Assert.IsType<TestListSyntax>(root.Value).Values;
+
+        var updated = root.ReplaceNode(values[replaced], TestSyntax.Atom(name));
+
+        TextSpan[] expectedSpans = expected is { } position ? [new TextSpan(position, length)] : [];
+        Assert.Equal(expectedSpans, updated.GetDiagnostics().Select(diagnostic => diagnostic.Location.SourceSpan));
+    }
+
+    [Fact]
+    public void InsertingAndRemovingNodes_MovesTheDiagnosticsOfTheNodesAroundThem()
+    {
+        var root = WithDiagnostic("(a,b,c)", 5, 1);
+        var values = Assert.IsType<TestListSyntax>(root.Value).Values;
+
+        Assert.Equal([new TextSpan(9, 1)], GetSpans(root.InsertNodesBefore(values[1], [TestSyntax.Atom("new")])));
+        Assert.Equal([new TextSpan(5, 1)], GetSpans(root.InsertNodesAfter(values[2], [TestSyntax.Atom("new")])));
+        Assert.Equal([new TextSpan(3, 1)], GetSpans(root.RemoveNode(values[0], SyntaxRemoveOptions.KeepNoTrivia)));
+        Assert.Empty(GetSpans(root.RemoveNode(values[2], SyntaxRemoveOptions.KeepNoTrivia)));
+
+        static IEnumerable<TextSpan> GetSpans(SyntaxNode node) => node.GetDiagnostics().Select(diagnostic => diagnostic.Location.SourceSpan);
+    }
+
+    [Theory]
+    [InlineData(2, 2, 0)]
+    [InlineData(0, 1, null)]
+    [InlineData(4, 1, 2)]
+    public void WithLeadingTrivia_MovesTheDiagnosticsOfTheToken(int offset, int width, int? expected)
+    {
+        var green = TestGreen.Token(TestSyntaxKind.IdentifierToken, "ab", TestGreen.Trivia(TestSyntaxKind.WhitespaceTrivia, "  "), TestGreen.Trivia(TestSyntaxKind.WhitespaceTrivia, " "));
+        var token = new SyntaxToken(parent: null, green.WithAdditionalDiagnostics(new SyntaxDiagnosticInfo(offset, width, TestDescriptor)), position: 0, index: 0);
+
+        var diagnostics = token.WithLeadingTrivia([]).Node!.GetDiagnostics();
+
+        int[] expectedOffsets = expected is { } position ? [position] : [];
+        Assert.Equal(expectedOffsets, diagnostics.Select(diagnostic => diagnostic.Offset));
+    }
+
+    private static readonly DiagnosticDescriptor TestDescriptor = new("TEST0001", "Test", "Test", DiagnosticSeverity.Error);
+
+    private static TestRootSyntax WithDiagnostic(string text, int start, int length)
+    {
+        var root = TestSyntax.ParseRoot(text);
+        var list = root.Value!.Green.WithAdditionalDiagnostics(new SyntaxDiagnosticInfo(start, length, TestDescriptor));
+
+        return (TestRootSyntax)new TestGreen.Root(list, root.Green.GetSlot(1)!).CreateRed();
+    }
+
+    private static TestRootSyntax ListWithAMissingSeparator(string left, string right)
+    {
+        var values = InternalSyntax.SyntaxList.ListNode([
+            TestSyntax.ParseRoot(left).Value!.Green,
+            TestGreen.Token(TestSyntaxKind.CommaToken, "", isMissing: true),
+            TestSyntax.ParseRoot(right).Value!.Green,
+        ]);
+        var list = new TestGreen.List(TestGreen.Token(TestSyntaxKind.OpenParenToken, "("), values, TestGreen.Token(TestSyntaxKind.CloseParenToken, ")"));
+
+        return (TestRootSyntax)new TestGreen.Root(list, TestGreen.Token(TestSyntaxKind.EndOfFileToken, "")).CreateRed();
+    }
+
+    private static TestListSyntax WithValues(TestRootSyntax root, SeparatedSyntaxList<TestValueSyntax> values)
+        => (TestListSyntax)root.Value!.Green.WithSlots([root.Value.Green.GetSlot(0), values.Green, root.Value.Green.GetSlot(2)])!.CreateRed();
 }

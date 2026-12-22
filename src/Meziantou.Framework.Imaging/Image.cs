@@ -652,8 +652,10 @@ public abstract partial class Image : IDisposable
     /// <param name="frames">Every frame that is converted (the displayed frames and the poster of an image).</param>
     /// <param name="workers">The number of workers that split the rows of each frame.</param>
     /// <exception cref="UnsupportedImageFeatureException">A pixel cannot be converted.</exception>
+    /// <exception cref="ImageResourceLimitException">The conversion of the colors is too costly.</exception>
     internal static void PrepareConversion(PixelConversionPlan plan, IReadOnlyList<ImageFrame> frames, int workers = 1)
     {
+        plan.EnsureWithinBudget(frames.Sum(frame => (long)frame.Width * frame.Height));
         if (plan.RequiresPeak)
         {
             // The largest of the largest values of the bands: the same value whatever the bands

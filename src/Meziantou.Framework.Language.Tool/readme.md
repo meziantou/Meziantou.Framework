@@ -61,7 +61,6 @@ The JSON is written on a single line. The document is the same shape for every l
     "type": "ShellCommandSyntax",
     "span": { "start": 0, "length": 7 },
     "fullSpan": { "start": 0, "length": 8 },
-    "text": "echo hi",
     "children": [
       { "kind": "IdentifierToken", "type": "SyntaxToken", "text": "echo",
         "span": { "start": 0, "length": 4 }, "fullSpan": { "start": 0, "length": 4 },
@@ -73,7 +72,7 @@ The JSON is written on a single line. The document is the same shape for every l
 
 `children` holds the node's nodes **and** tokens in source order, the way the tree itself stores them. A token is told apart by its `type`, which is always `SyntaxToken`; a node's `type` is its own class name.
 
-`span` and `fullSpan` differ the way they do everywhere in the tree: `fullSpan` covers the trivia, `span` does not. So a node's `text` — its full text — is sliced by `fullSpan`, while a token's `text` excludes its trivia and is sliced by `span`.
+`span` and `fullSpan` differ the way they do everywhere in the tree: `fullSpan` covers the trivia, `span` does not. A token's `text` excludes its trivia and is sliced by `span`. A node has no `text`, because it repeats the one of its tokens; `--node-text` adds it, with the trivia, and it is sliced by `fullSpan`.
 
 Empty collections and default values are left out, and `valueText` appears only when it differs from `text`.
 
@@ -114,7 +113,8 @@ Options:
   --language <language>  Language to parse the input as. If omitted, it is detected from the extension of --input, which is why it is required when reading from stdin. One of: css, ini, json, toml, xml, regex, regex-dotnet, regex-javascript, regex-pcre, regex-ere, regex-bre, sh, bash, zsh, powershell, pwsh, cmd
   --no-tokens            Omit the tokens of each node, and the trivia they carry
   --no-trivia            Omit the leading and trailing trivia of each token
-  --no-text              Omit the source text of each node, token, and trivia
+  --no-text              Omit the source text of each token and trivia
+  --node-text            Include the source text of each node, which repeats the text of everything below it. Ignored with --no-text
   --no-spans             Omit the source spans of each node, token, and trivia
   -?, -h, --help         Show help and usage information
 ```

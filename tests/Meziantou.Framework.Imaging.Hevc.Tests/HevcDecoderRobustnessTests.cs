@@ -630,4 +630,180 @@ public sealed class HevcDecoderRobustnessTests
             return high;
         }
     }
+
+    /// <summary>
+    /// Writes an intra picture, then a picture of skipped blocks with weighted prediction, of 512x512 gray samples in 1,024
+    /// coding tree blocks: the parameter sets, and each picture as NAL units preceded by their length.
+    /// </summary>
+    private static (byte[][] ParameterSets, byte[][] Pictures) CreateSkippedPicture(bool slicePerBlock)
+    {
+        const int Size = 512;
+        const int BlocksPerRow = Size / 16;
+        const int BlockCount = BlocksPerRow * BlocksPerRow;
+        var scope = new AllocationScope(ImageResourceLimits.Default);
+        var parameters = HevcSequenceParameters.Create(new HevcEncoderSettings(Size, Size, 8, 0, 1, 13, 6, true, 0, false, false, 50, 0)) with { MinCbLog2SizeY = 4, CtbLog2SizeY = 4, MaxTbLog2SizeY = 4, MaxTransformHierarchyDepthInter = 0, MaxTransformHierarchyDepthIntra = 0 };
+        byte[][] parameterSets =
+        [
+            WriteNalUnit(HevcConstants.NalVps, payload => HevcHeaderWriter.WriteVideoParameterSet(payload, parameters)),
+            WriteNalUnit(HevcConstants.NalSps, payload => HevcHeaderWriter.WriteSequenceParameterSet(payload, parameters)),
+            WriteNalUnit(HevcConstants.NalPps, WritePictureParameterSet),
+        ];
+        var sps = HevcSequenceParameterSet.Parse(scope, parameterSets[1]);
+        return (parameterSets, [WritePicture(isIntra: true), WritePicture(isIntra: false)]);
+
+        byte[] WriteNalUnit(int type, Action<PooledPayloadWriter> write)
+        {
+            using var payload = new PooledPayloadWriter(scope);
+            using var nal = new PooledPayloadWriter(scope);
+            write(payload);
+            HevcNalWriter.WriteNalUnit(nal, type, 0, payload.WrittenSpan);
+            return nal.WrittenSpan.ToArray();
+        }
+
+        // Clause 7.3.2.3: weighted_pred_flag and weighted_bipred_flag are 1, and the deblocking filter is disabled
+        static void WritePictureParameterSet(PooledPayloadWriter payload)
+        {
+            var writer = new HevcBitWriter(payload);
+            writer.WriteUE(0);
+            writer.WriteUE(0);
+            writer.WriteBits(0, 7);
+            writer.WriteUE(0);
+            writer.WriteUE(0);
+            writer.WriteSE(0);
+            writer.WriteBits(0, 3);
+            writer.WriteSE(0);
+            writer.WriteSE(0);
+            writer.WriteBits(0b011000, 6);
+            writer.WriteBits(0b0101, 4);
+            writer.WriteBits(0, 2);
+            writer.WriteUE(0);
+            writer.WriteBits(0, 2);
+            writer.WriteRbspTrailingBits();
+        }
+
+        byte[] WritePicture(bool isIntra)
+        {
+            using var picture = new PooledPayloadWriter(scope);
+            using var payload = new PooledPayloadWriter(scope);
+            var blocksPerSlice = slicePerBlock ? 1 : BlockCount;
+            for (var first = 0; first < BlockCount; first += blocksPerSlice)
+            {
+                payload.Reset();
+                var writer = new HevcBitWriter(payload);
+                writer.WriteFlag(first is 0);
+                if (isIntra)
+                {
+                    writer.WriteFlag(false);
+                }
+
+                writer.WriteUE(0);
+                if (first > 0)
+                {
+                    writer.WriteBits((uint)first, 10);
+                }
+
+                writer.WriteUE(isIntra ? (uint)HevcConstants.SliceI : HevcConstants.SliceP);
+                if (!isIntra)
+                {
+                    writer.WriteBits(1, sps.Log2MaxPicOrderCntLsb);
+                    writer.WriteFlag(true);
+                    if (sps.SpsTemporalMvpEnabledFlag)
+                    {
+                        writer.WriteFlag(false);
+                    }
+                }
+
+                if (sps.SampleAdaptiveOffsetEnabledFlag)
+                {
+                    writer.WriteFlag(false);
+                }
+
+                if (!isIntra)
+                {
+                    // The default number of references, pred_weight_table( ) without weight, one merge candidate
+                    writer.WriteFlag(false);
+                    writer.WriteUE(0);
+                    writer.WriteFlag(false);
+                    writer.WriteUE(4);
+                }
+
+                writer.WriteSE(0);
+                writer.WriteByteAlignment();
+
+                var decoder = new HevcCabacDecoder();
+                decoder.InitializeContexts(isIntra ? 0 : 1, 26);
+                var contexts = decoder.Contexts;
+                var encoder = new HevcCabacEncoder();
+                encoder.Initialize(payload);
+                for (var i = first; i < first + blocksPerSlice; i++)
+                {
+                    if (isIntra)
+                    {
+                        encoder.EncodeDecision(ref contexts[HevcContextLayout.PartMode], 1);
+                        encoder.EncodeDecision(ref contexts[HevcContextLayout.PrevIntraLumaPredFlag], 1);
+                        encoder.EncodeBypass(0);
+                        encoder.EncodeDecision(ref contexts[HevcContextLayout.CbfLuma + 1], 0);
+                    }
+                    else
+                    {
+                        // The skipped neighbors of the same slice select the context (clause 9.3.4.2.2)
+                        var neighbors = slicePerBlock ? 0 : (i % BlocksPerRow > 0 ? 1 : 0) + (i >= BlocksPerRow ? 1 : 0);
+                        encoder.EncodeDecision(ref contexts[HevcContextLayout.CuSkipFlag + neighbors], 1);
+                    }
+
+                    encoder.EncodeTerminate(i == first + blocksPerSlice - 1 ? 1 : 0);
+                }
+
+                HevcNalWriter.WriteLengthPrefixed(picture, isIntra ? 19 : 1, 0, payload.WrittenSpan);
+            }
+
+            return picture.WrittenSpan.ToArray();
+        }
+    }
+
+    [Fact]
+    public void WhatTheSlicesOfAPictureKeepIsBounded()
+    {
+        // The first decoding fills the pools
+        _ = Decode(slicePerBlock: true);
+        var (oneSliceLiveBytes, oneSliceAllocated) = Decode(slicePerBlock: false);
+        var (liveBytes, allocated) = Decode(slicePerBlock: true);
+
+        // 1,024 slices of about 300 bytes, less the first ones, which are not charged
+        Assert.InRange(liveBytes - oneSliceLiveBytes, 150_000, 600_000);
+
+        // What each of the 2,048 slices allocates, whether it is kept or not
+        Assert.InRange((allocated - oneSliceAllocated) / 2048, 0, 1_200);
+
+        static (long PeakLiveBytes, long Allocated) Decode(bool slicePerBlock)
+        {
+            var (parameterSets, pictures) = CreateSkippedPicture(slicePerBlock);
+            var scope = new AllocationScope(ImageResourceLimits.Default);
+            var allocated = GC.GetAllocatedBytesForCurrentThread();
+            var count = 0;
+            using (var decoder = new HevcDecoder(scope, null))
+            {
+                foreach (var parameterSet in parameterSets)
+                {
+                    decoder.AddParameterSet(parameterSet);
+                }
+
+                foreach (var picture in pictures)
+                {
+                    decoder.SetInput(picture, 0, picture.Length, 4);
+                    while (decoder.DecodeNextOutputPicture(TestContext.Current.CancellationToken) is { } decoded)
+                    {
+                        Assert.Equal(512, decoded.Sps.OutputWidth);
+                        decoded.Release();
+                        count++;
+                    }
+                }
+            }
+
+            Assert.Equal(2, count);
+            allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+            Assert.Equal(0, scope.LiveBytes);
+            return (scope.GetDiagnostics().PeakLiveBytes, allocated);
+        }
+    }
 }

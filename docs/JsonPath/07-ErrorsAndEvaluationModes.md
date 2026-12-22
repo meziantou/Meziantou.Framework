@@ -22,7 +22,7 @@ Assert.False(JsonPath.TryParse("$[?@.name =~ /^A/]", out _));          // use ma
 ```
 <!-- endref -->
 
-The message of the `FormatException` describes the problem. Use [TryParse](cref:Meziantou.Framework.Json.JsonPath.TryParse) for queries that users type or that come from configuration files, and [Parse](cref:Meziantou.Framework.Json.JsonPath.Parse) for queries written in your code. The rules for comparisons and functions are in [Filters](04-Filters.md#rules-for-the-queries-in-a-test) and [Functions](05-Functions.md#type-rules).
+The message of the `FormatException` describes the problem. Use [TryParse](cref:Meziantou.Framework.Json.JsonPath.TryParse) for queries that users type or that come from configuration files, and [Parse](cref:Meziantou.Framework.Json.JsonPath.Parse) for queries written in your code. A query whose regular expression is not valid is still a valid query: set [ValidatePatterns](05-Functions.md#find-the-mistakes-in-patterns) to reject it. The rules for comparisons and functions are in [Filters](04-Filters.md#rules-for-the-queries-in-a-test) and [Functions](05-Functions.md#type-rules).
 
 ## Lax and strict evaluation
 
@@ -77,8 +77,10 @@ The message gives the normalized path of the node where the selector failed. The
 
 | Exception | Thrown by | When |
 | --- | --- | --- |
-| `FormatException` | [Parse](cref:Meziantou.Framework.Json.JsonPath.Parse) | The query is not valid JSONPath, or nests filters and function calls more than 64 levels deep |
+| `FormatException` | [Parse](cref:Meziantou.Framework.Json.JsonPath.Parse) | The query is not valid JSONPath, nests filters and function calls more than 64 levels deep, or has a pattern that [ValidatePatterns](cref:Meziantou.Framework.Json.JsonPathParseOptions.ValidatePatterns) rejects |
 | `ArgumentNullException` | [Parse](cref:Meziantou.Framework.Json.JsonPath.Parse), [Evaluate](cref:Meziantou.Framework.Json.JsonPath.Evaluate), [EvaluateValue](cref:Meziantou.Framework.Json.JsonPath.EvaluateValue) | The query or the navigator is `null` |
-| [JsonPathEvaluationException](cref:Meziantou.Framework.Json.JsonPathEvaluationException) | [Evaluate](cref:Meziantou.Framework.Json.JsonPath.Evaluate), [EvaluateValue](cref:Meziantou.Framework.Json.JsonPath.EvaluateValue) | A path error in strict mode; in both modes, a descendant segment or a comparison that goes more than 256 levels deep |
+| [JsonPathEvaluationException](cref:Meziantou.Framework.Json.JsonPathEvaluationException) | Every evaluation method | A path error in strict mode; in both modes, a document or a query beyond the [limits](09-Limitations.md#limits), a limit of the [options](06-EvaluatingQueries.md#cancel-or-bound-evaluation), a [pattern that is too large](05-Functions.md#limits-of-the-patterns), or [repeated names](09-Limitations.md#repeated-names) |
+| `OperationCanceledException` | Every evaluation method | The cancellation token of the options is canceled |
+| `JsonException` | The streaming methods | The document is not valid JSON |
 
 [JsonPathEvaluationException](cref:Meziantou.Framework.Json.JsonPathEvaluationException) derives from `InvalidOperationException`. The depth limits are described in [Limitations](09-Limitations.md#limits).

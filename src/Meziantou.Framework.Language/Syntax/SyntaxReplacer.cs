@@ -19,17 +19,35 @@ namespace Meziantou.Framework.Language.Syntax;
 /// </remarks>
 internal sealed class SyntaxReplacer
 {
-    private readonly Dictionary<SyntaxNode, GreenNode?> _nodes = [];
+    private readonly Dictionary<SyntaxNode, Func<SyntaxNode, GreenNode?>> _nodes = [];
     private readonly Dictionary<(GreenNode Green, int Position), GreenNode?> _tokens = [];
     private readonly Dictionary<(GreenNode Green, int Position), GreenNode?> _trivia = [];
     private readonly Dictionary<SyntaxNode, Func<GreenNode?[], GreenNode?[]>> _slotEdits = [];
+
+    // The nodes that have a target below them
+    private readonly HashSet<SyntaxNode> _spine = [];
     private TextSpan? _bounds;
     private bool _replacedAnything;
 
-    public void ReplaceNode(SyntaxNode oldNode, GreenNode? newGreen)
+    /// <summary>
+    /// Gets a description of the first replacement that cannot go where it was asked to, or <see langword="null"/> when
+    /// every one of them can.
+    /// </summary>
+    public string? InvalidReplacement { get; private set; }
+
+    /// <summary>Registers what takes the place of <paramref name="oldNode"/>.</summary>
+    /// <param name="oldNode">The node to replace.</param>
+    /// <param name="computeReplacement">
+    /// Called with the node once everything below it has been rebuilt, which is <paramref name="oldNode"/> itself when
+    /// nothing below it changes.
+    /// </param>
+    public void ReplaceNode(SyntaxNode oldNode, Func<SyntaxNode, GreenNode?> computeReplacement)
     {
-        _nodes[oldNode] = newGreen;
+        _nodes[oldNode] = computeReplacement;
         Extend(oldNode.FullSpan);
+        for (var ancestor = oldNode.Parent; ancestor is not null && _spine.Add(ancestor); ancestor = ancestor.Parent)
+        {
+        }
     }
 
     public void ReplaceToken(SyntaxToken oldToken, GreenNode? newGreen)
@@ -161,12 +179,19 @@ internal sealed class SyntaxReplacer
     /// </summary>
     private Frame? StartFrame(SyntaxNode node, out GreenNode? resolved)
     {
-        if (_nodes.TryGetValue(node, out var replacement))
+        if (_nodes.TryGetValue(node, out var computeReplacement))
         {
             _replacedAnything = true;
-            resolved = replacement;
+            if (!_spine.Contains(node))
+            {
+                resolved = computeReplacement(node);
 
-            return null;
+                return null;
+            }
+
+            resolved = null;
+
+            return new Frame(node, edit: null, computeReplacement);
         }
 
         var hasSlotEdit = _slotEdits.TryGetValue(node, out var edit);
@@ -179,7 +204,7 @@ internal sealed class SyntaxReplacer
 
         resolved = null;
 
-        return new Frame(node, hasSlotEdit ? edit : null);
+        return new Frame(node, hasSlotEdit ? edit : null, computeReplacement: null);
     }
 
     private GreenNode? Finish(Frame frame)
@@ -191,7 +216,43 @@ internal sealed class SyntaxReplacer
             _replacedAnything = true;
         }
 
-        return newSlots is null ? frame.Green : frame.Green.WithSlots(newSlots);
+        if (newSlots is null)
+            return frame.ComputeReplacement is { } compute ? compute(frame.Node) : frame.Green;
+
+        CheckSlots(frame.Green, newSlots);
+        if (InvalidReplacement is not null)
+            return frame.Green;
+
+        var rebuilt = frame.Green.WithEditedSlots(newSlots);
+
+        return frame.ComputeReplacement is { } computeReplacement ? computeReplacement(rebuilt!.CreateRed()) : rebuilt;
+    }
+
+    /// <summary>Checks that the nodes an edit puts in the slots of <paramref name="node"/> are ones that can go there.</summary>
+    private void CheckSlots(GreenNode node, GreenNode?[] newSlots)
+    {
+        // The parent of a list answers for its elements, once the list is rebuilt
+        if (node.IsList || InvalidReplacement is not null)
+            return;
+
+        for (var slot = 0; slot < newSlots.Length; slot++)
+        {
+            var oldChild = node.GetSlot(slot);
+            var newChild = newSlots[slot];
+            if (newChild is null || ReferenceEquals(newChild, oldChild))
+                continue;
+
+            var count = GreenNodeList.Count(newChild);
+            for (var i = 0; i < count; i++)
+            {
+                var item = GreenNodeList.ElementAt(newChild, i)!;
+                if (item.IsToken || ReferenceEquals(item, i < GreenNodeList.Count(oldChild) ? GreenNodeList.ElementAt(oldChild, i) : null) || node.CanContain(slot, item))
+                    continue;
+
+                InvalidReplacement = $"A {node.KindText} cannot hold a {item.KindText} there.";
+                return;
+            }
+        }
     }
 
     /// <summary>
@@ -223,7 +284,7 @@ internal sealed class SyntaxReplacer
             newSlots[i] = newChild;
         }
 
-        return newSlots is null ? green : green.WithSlots(newSlots);
+        return newSlots is null ? green : green.WithEditedSlots(newSlots);
     }
 
     private GreenNode? RebuildToken(SyntaxNode parent, int slot, GreenNode green) => RebuildTokenAt(green, parent.GetChildPosition(slot));
@@ -281,13 +342,16 @@ internal sealed class SyntaxReplacer
     }
 
     /// <summary>One node part-way through being rebuilt: which slot the walk is at, and what it has produced so far.</summary>
-    private sealed class Frame(SyntaxNode node, Func<GreenNode?[], GreenNode?[]>? edit)
+    private sealed class Frame(SyntaxNode node, Func<GreenNode?[], GreenNode?[]>? edit, Func<SyntaxNode, GreenNode?>? computeReplacement)
     {
         public SyntaxNode Node { get; } = node;
 
         public GreenNode Green { get; } = node.Green;
 
         public Func<GreenNode?[], GreenNode?[]>? Edit { get; } = edit;
+
+        /// <summary>What replaces the node once it is rebuilt, when the node is to be replaced as well as something below it.</summary>
+        public Func<SyntaxNode, GreenNode?>? ComputeReplacement { get; } = computeReplacement;
 
         /// <summary>The slot the walk is at, which is the one a result coming back belongs in.</summary>
         public int Slot { get; set; }

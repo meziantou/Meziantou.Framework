@@ -10,6 +10,8 @@ internal sealed class Jpeg2000HeaderSet
     private Jpeg2000CodingStyle?[]? _componentStyles;
     private Jpeg2000Quantization?[]? _componentQuantizations;
     private int[]? _regionShifts;
+    private Jpeg2000Tools _progressionTools;
+    private int _progressionToolCount;
 
     public Jpeg2000HeaderSet(int componentCount)
     {
@@ -24,6 +26,27 @@ internal sealed class Jpeg2000HeaderSet
 
     /// <summary>Gets the progressions of the POC marker segments, or <see langword="null"/> when there is none.</summary>
     public List<Jpeg2000ProgressionChange>? Progressions { get; private set; }
+
+    /// <summary>
+    /// Gets the features of <see cref="Progressions"/>. The progressions of the main header apply to every tile: each one is
+    /// looked at once, not once per tile.
+    /// </summary>
+    public Jpeg2000Tools ProgressionTools
+    {
+        get
+        {
+            if (Progressions is { } progressions)
+            {
+                _progressionTools |= Jpeg2000Tools.ProgressionChange;
+                for (; _progressionToolCount < progressions.Count; _progressionToolCount++)
+                {
+                    _progressionTools |= Jpeg2000TileCoding.GetProgressionTool(progressions[_progressionToolCount].Progression);
+                }
+            }
+
+            return _progressionTools;
+        }
+    }
 
     /// <summary>Gets the list the POC marker segments are appended to.</summary>
     public List<Jpeg2000ProgressionChange> GetOrCreateProgressions() => Progressions ??= [];

@@ -38,17 +38,30 @@ internal sealed class TdsSmpConnection : IDisposable
     private readonly HashSet<Task> _sessionTasks = [];
     private readonly int _maxSessions;
     private readonly Func<CancellationToken, Task> _beforeSessionOpenedAsync;
+    private readonly Action<Task> _onSessionClosedByClient;
 
     /// <summary>Cancels the packets being written. A session shares the connection, so it can only cancel its own waits.</summary>
     private CancellationToken _connectionCancellationToken;
 
-    public TdsSmpConnection(Stream input, Stream output, ILogger logger, int maxSessions, Func<CancellationToken, Task> beforeSessionOpenedAsync, Func<Stream, CancellationToken, Task> sessionHandler)
+    /// <summary>Initializes a new instance of the <see cref="TdsSmpConnection"/> class.</summary>
+    /// <param name="input">The stream to read the packets from.</param>
+    /// <param name="output">The stream to write the packets to.</param>
+    /// <param name="logger">The logger.</param>
+    /// <param name="maxSessions">The number of sessions that the client can open at the same time.</param>
+    /// <param name="beforeSessionOpenedAsync">Called before a session is opened. The connection does not read other packets until it completes.</param>
+    /// <param name="onSessionClosedByClient">
+    /// Called when the client closes a session, before the next packet is read, with the task of the session: the session
+    /// notices that it is closed, and stops its request, later.
+    /// </param>
+    /// <param name="sessionHandler">Runs a session.</param>
+    public TdsSmpConnection(Stream input, Stream output, ILogger logger, int maxSessions, Func<CancellationToken, Task> beforeSessionOpenedAsync, Action<Task> onSessionClosedByClient, Func<Stream, CancellationToken, Task> sessionHandler)
     {
         _input = input;
         _output = output;
         _logger = logger;
         _maxSessions = maxSessions;
         _beforeSessionOpenedAsync = beforeSessionOpenedAsync;
+        _onSessionClosedByClient = onSessionClosedByClient;
         _sessionHandler = sessionHandler;
     }
 
@@ -133,7 +146,8 @@ internal sealed class TdsSmpConnection : IDisposable
                             }
                         }
 
-                        TrackSessionTask(RunSessionAsync(newSession, sessionsCancellation.Token));
+                        newSession.Task = RunSessionAsync(newSession, sessionsCancellation.Token);
+                        TrackSessionTask(newSession.Task);
                         break;
 
                     case SmpFlags.Data:
@@ -153,6 +167,7 @@ internal sealed class TdsSmpConnection : IDisposable
                     case SmpFlags.Fin:
                         if (RemoveSession(sessionId) is { } closedSession)
                         {
+                            _onSessionClosedByClient(closedSession.Task);
                             closedSession.OnFinReceived();
 
                             // SqlClient forgets a session when it receives its FIN, which it waits for
@@ -386,6 +401,9 @@ internal sealed class TdsSmpConnection : IDisposable
         public TdsSmpConnection Connection { get; }
 
         public ushort Id { get; }
+
+        /// <summary>Gets or sets the task that runs the session. Only the loop that reads the packets uses it.</summary>
+        public Task Task { get; set; } = Task.CompletedTask;
 
         public ChannelReader<byte[]> Incoming => _incoming.Reader;
 

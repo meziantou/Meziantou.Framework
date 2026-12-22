@@ -45,12 +45,23 @@ public static class SyntaxFactory
     }
 
     /// <summary>Creates a token of <paramref name="kind"/> spelled <paramref name="text"/>.</summary>
+    /// <remarks>
+    /// <paramref name="text"/> is written exactly as given, without checking that it is valid for a token of this kind.
+    /// The <see cref="SyntaxToken.ValueText"/> of an attribute value or of character data is what an XML processor reads.
+    /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="text"/> is <see langword="null"/>.</exception>
     public static SyntaxToken Token(SyntaxKind kind, string text)
     {
         ArgumentNullException.ThrowIfNull(text);
 
-        return new SyntaxToken(parent: null, Green.SyntaxFactory.Token(leading: null, kind, text), position: 0, index: 0);
+        var token = kind switch
+        {
+            SyntaxKind.AttributeValueToken => Green.SyntaxFactory.TokenWithValue(leading: null, kind, text, Green.CharacterData.Decode(text, isAttribute: true)),
+            SyntaxKind.TextToken => Green.SyntaxFactory.TokenWithValue(leading: null, kind, text, Green.CharacterData.Decode(text, isAttribute: false)),
+            _ => Green.SyntaxFactory.Token(leading: null, kind, text),
+        };
+
+        return new SyntaxToken(parent: null, token, position: 0, index: 0);
     }
 
     /// <summary>Creates a token of <paramref name="kind"/>, spelled the only way that kind can be.</summary>
@@ -61,13 +72,23 @@ public static class SyntaxFactory
 
     /// <summary>Creates a name token.</summary>
     /// <exception cref="ArgumentNullException"><paramref name="name"/> is <see langword="null"/>.</exception>
-    public static SyntaxToken Identifier(string name) => Token(SyntaxKind.IdentifierToken, name);
+    /// <exception cref="ArgumentException"><paramref name="name"/> is not a qualified name (<c>name</c> or <c>prefix:name</c>).</exception>
+    public static SyntaxToken Identifier(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        if (!IsQualifiedName(name))
+            throw new ArgumentException($"'{name}' is not a valid XML name.", nameof(name));
+
+        return Token(SyntaxKind.IdentifierToken, name);
+    }
 
     /// <summary>Creates an attribute value token, escaping what has to be escaped inside <paramref name="quote"/>.</summary>
     /// <exception cref="ArgumentNullException"><paramref name="value"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="value"/> contains a character XML does not allow.</exception>
     public static SyntaxToken AttributeValue(string value, char quote = '"')
     {
         ArgumentNullException.ThrowIfNull(value);
+        ThrowIfInvalidCharacter(value, nameof(value));
 
         var text = EscapeAttributeValue(value, quote);
 
@@ -173,11 +194,12 @@ public static class SyntaxFactory
     public static XmlAttributeSyntax XmlAttribute(SyntaxToken nameToken, SyntaxToken equalsToken, SyntaxToken startQuoteToken, SyntaxToken valueToken, SyntaxToken endQuoteToken)
         => (XmlAttributeSyntax)new Green.XmlAttributeSyntax(Required(nameToken), Required(equalsToken), Required(startQuoteToken), Required(valueToken), Required(endQuoteToken)).CreateRed();
 
-    /// <exception cref="ArgumentNullException"><paramref name="text"/> is <see langword="null"/>.</exception>
+    /// <summary>Creates character data written <paramref name="text"/>.</summary>
     /// <remarks>
     /// <paramref name="text"/> is written exactly as given, so a reference it holds stays a reference; the node's
-    /// <see cref="XmlTextSyntax.Value"/> is what that text reads as.
+    /// <see cref="XmlTextSyntax.Value"/> is what that text reads as. Use <see cref="XmlTextValue"/> to escape a text.
     /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="text"/> is <see langword="null"/>.</exception>
     public static XmlTextSyntax XmlText(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
@@ -185,26 +207,30 @@ public static class SyntaxFactory
         return XmlText(TextToken(text));
     }
 
+    /// <summary>Creates character data that reads as <paramref name="value"/>, escaping what has to be escaped.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="value"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="value"/> contains a character XML does not allow.</exception>
+    public static XmlTextSyntax XmlTextValue(string value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+
+        return XmlText(TextValueToken(value));
+    }
+
     public static XmlTextSyntax XmlText(SyntaxToken textToken) => (XmlTextSyntax)new Green.XmlTextSyntax(Required(textToken)).CreateRed();
 
+    /// <summary>Creates a comment.</summary>
     /// <exception cref="ArgumentNullException"><paramref name="text"/> is <see langword="null"/>.</exception>
-    public static XmlCommentSyntax XmlComment(string text)
-    {
-        ArgumentNullException.ThrowIfNull(text);
-
-        return XmlComment(Token(SyntaxKind.XmlCommentStartToken), Token(SyntaxKind.CommentToken, text), Token(SyntaxKind.XmlCommentEndToken));
-    }
+    /// <exception cref="ArgumentException"><paramref name="text"/> contains <c>--</c>, ends with <c>-</c>, or contains a character XML does not allow.</exception>
+    public static XmlCommentSyntax XmlComment(string text) => XmlComment(Token(SyntaxKind.XmlCommentStartToken), CommentText(text), Token(SyntaxKind.XmlCommentEndToken));
 
     public static XmlCommentSyntax XmlComment(SyntaxToken startCommentToken, SyntaxToken textToken, SyntaxToken endCommentToken)
         => (XmlCommentSyntax)new Green.XmlCommentSyntax(Required(startCommentToken), Required(textToken), Required(endCommentToken)).CreateRed();
 
+    /// <summary>Creates a CDATA section.</summary>
     /// <exception cref="ArgumentNullException"><paramref name="text"/> is <see langword="null"/>.</exception>
-    public static XmlCDataSectionSyntax XmlCDataSection(string text)
-    {
-        ArgumentNullException.ThrowIfNull(text);
-
-        return XmlCDataSection(Token(SyntaxKind.CDataStartToken), Token(SyntaxKind.CDataToken, text), Token(SyntaxKind.CDataEndToken));
-    }
+    /// <exception cref="ArgumentException"><paramref name="text"/> contains <c>]]&gt;</c>, which ends a section, or a character XML does not allow.</exception>
+    public static XmlCDataSectionSyntax XmlCDataSection(string text) => XmlCDataSection(Token(SyntaxKind.CDataStartToken), CDataText(text), Token(SyntaxKind.CDataEndToken));
 
     public static XmlCDataSectionSyntax XmlCDataSection(SyntaxToken startCDataToken, SyntaxToken textToken, SyntaxToken endCDataToken)
         => (XmlCDataSectionSyntax)new Green.XmlCDataSectionSyntax(Required(startCDataToken), Required(textToken), Required(endCDataToken)).CreateRed();
@@ -234,14 +260,17 @@ public static class SyntaxFactory
     public static XmlDeclarationSyntax XmlDeclaration(SyntaxToken startDeclarationToken, SyntaxList<XmlAttributeSyntax> attributes, SyntaxToken endDeclarationToken)
         => (XmlDeclarationSyntax)new Green.XmlDeclarationSyntax(Required(startDeclarationToken), attributes.Green, Required(endDeclarationToken)).CreateRed();
 
+    /// <summary>Creates a processing instruction.</summary>
     /// <exception cref="ArgumentNullException"><paramref name="target"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="target"/> is not a name, contains a colon, or is the reserved <c>xml</c>; or <paramref name="data"/> contains
+    /// <c>?&gt;</c>, which ends an instruction, or a character XML does not allow.
+    /// </exception>
     public static XmlProcessingInstructionSyntax XmlProcessingInstruction(string target, string? data)
     {
-        ArgumentNullException.ThrowIfNull(target);
-
         return XmlProcessingInstruction(
             Token(SyntaxKind.LessThanQuestionToken),
-            Identifier(target),
+            ProcessingInstructionTarget(target),
             ProcessingInstructionData(data),
             Token(SyntaxKind.QuestionGreaterThanToken));
     }
@@ -249,7 +278,11 @@ public static class SyntaxFactory
     public static XmlProcessingInstructionSyntax XmlProcessingInstruction(SyntaxToken startProcessingInstructionToken, SyntaxToken nameToken, SyntaxToken dataToken, SyntaxToken endProcessingInstructionToken)
         => (XmlProcessingInstructionSyntax)new Green.XmlProcessingInstructionSyntax(Required(startProcessingInstructionToken), Required(nameToken), Required(dataToken), Required(endProcessingInstructionToken)).CreateRed();
 
+    /// <summary>Creates a document type declaration.</summary>
+    /// <param name="name">The name of the root element.</param>
+    /// <param name="value">What follows the name, such as <c>SYSTEM "a.dtd"</c>, written exactly as given. It may start with the name.</param>
     /// <exception cref="ArgumentNullException"><paramref name="name"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="name"/> is not a valid XML name.</exception>
     public static XmlDocumentTypeSyntax XmlDocumentType(string name, string? value = null)
     {
         ArgumentNullException.ThrowIfNull(name);
@@ -289,13 +322,108 @@ public static class SyntaxFactory
     }
 
     /// <summary>Creates a character data token whose value is what <paramref name="text"/> reads as.</summary>
-    internal static SyntaxToken TextToken(string text)
-        => new(parent: null, Green.SyntaxFactory.TokenWithValue(leading: null, SyntaxKind.TextToken, text, Green.CharacterData.Decode(text, isAttribute: false)), position: 0, index: 0);
+    internal static SyntaxToken TextToken(string text) => Token(SyntaxKind.TextToken, text);
+
+    /// <summary>Creates a character data token that reads as <paramref name="value"/>.</summary>
+    internal static SyntaxToken TextValueToken(string value)
+    {
+        ThrowIfInvalidCharacter(value, nameof(value));
+
+        return new SyntaxToken(parent: null, Green.SyntaxFactory.TokenWithValue(leading: null, SyntaxKind.TextToken, EscapeText(value), value), position: 0, index: 0);
+    }
+
+    /// <summary>Creates the text of a comment, refusing the one that would end it.</summary>
+    internal static SyntaxToken CommentText(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        if (text.Contains("--", StringComparison.Ordinal) || text is [.., '-'])
+            throw new ArgumentException("A comment cannot contain '--' nor end with '-'.", nameof(text));
+
+        ThrowIfInvalidCharacter(text, nameof(text));
+
+        return Token(SyntaxKind.CommentToken, text);
+    }
+
+    /// <summary>Creates the text of a CDATA section, refusing the one that would end it.</summary>
+    internal static SyntaxToken CDataText(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        if (text.Contains("]]>", StringComparison.Ordinal))
+            throw new ArgumentException("A CDATA section cannot contain ']]>'. Split the text into two sections, or use character data.", nameof(text));
+
+        ThrowIfInvalidCharacter(text, nameof(text));
+
+        return Token(SyntaxKind.CDataToken, text);
+    }
+
+    internal static SyntaxToken ProcessingInstructionTarget(string target)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        if (!IsQualifiedName(target) || target.Contains(':', StringComparison.Ordinal))
+            throw new ArgumentException($"'{target}' is not a valid processing instruction target.", nameof(target));
+
+        if (string.Equals(target, "xml", StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException($"The processing instruction target '{target}' is reserved.", nameof(target));
+
+        return Token(SyntaxKind.IdentifierToken, target);
+    }
 
     /// <summary>Creates the data of a processing instruction, separated from its target by a space.</summary>
     /// <remarks>An instruction carrying no data is written without one, which is also how the parser reads it back.</remarks>
     internal static SyntaxToken ProcessingInstructionData(string? data)
-        => string.IsNullOrEmpty(data) ? MissingToken(SyntaxKind.ProcessingInstructionDataToken) : Token(SyntaxKind.ProcessingInstructionDataToken, data).WithLeadingTrivia(Space);
+    {
+        if (string.IsNullOrEmpty(data))
+            return MissingToken(SyntaxKind.ProcessingInstructionDataToken);
+
+        if (data.Contains("?>", StringComparison.Ordinal))
+            throw new ArgumentException("The data of a processing instruction cannot contain '?>'.", nameof(data));
+
+        ThrowIfInvalidCharacter(data, nameof(data));
+
+        return Token(SyntaxKind.ProcessingInstructionDataToken, data).WithLeadingTrivia(Space);
+    }
+
+    /// <summary>Determines whether <paramref name="name"/> is a <c>QName</c>: a name with at most one prefix.</summary>
+    private static bool IsQualifiedName(string name)
+    {
+        if (name.Length == 0 || !Green.LanguageParser.IsQualifiedName(name))
+            return false;
+
+        var position = 0;
+        while (position < name.Length)
+        {
+            if (!Green.CharacterData.TryReadScalar(name, position, name.Length, out var scalar, out var length))
+                return false;
+
+            if (position == 0 ? !SyntaxFacts.IsNameStartCharacter(scalar) : !SyntaxFacts.IsNameCharacter(scalar))
+                return false;
+
+            position += length;
+        }
+
+        return true;
+    }
+
+    private static void ThrowIfInvalidCharacter(string value, string parameterName)
+    {
+        var index = Green.CharacterData.IndexOfInvalidCharacter(value, 0);
+        if (index >= 0)
+            throw new ArgumentException($"The character U+{(int)value[index]:X4} is not allowed in XML.", parameterName);
+    }
+
+    /// <summary>Escapes what character data cannot hold literally.</summary>
+    /// <remarks>A carriage return is written as a character reference: written literally, XML reads it back as a line feed.</remarks>
+    private static string EscapeText(string value)
+    {
+        if (!value.AsSpan().ContainsAny("&<>\r"))
+            return value;
+
+        return value
+            .Replace("&", "&amp;", StringComparison.Ordinal)
+            .Replace("<", "&lt;", StringComparison.Ordinal)
+            .Replace(">", "&gt;", StringComparison.Ordinal)
+            .Replace("\r", "&#xD;", StringComparison.Ordinal);
+    }
 
     /// <summary>Escapes what an attribute value cannot hold literally.</summary>
     /// <remarks>

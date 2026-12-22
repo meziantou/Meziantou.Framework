@@ -14,7 +14,7 @@ namespace Meziantou.Framework.JsonPath.Fuzz;
 /// <summary>
 /// An invalid JSONPath expression must only throw <see cref="FormatException"/>, and the four parsing overloads must agree.
 /// A valid one never throws in <see cref="JsonPathEvaluationMode.Lax"/> mode on a document of System.Text.Json (whose depth
-/// is far below the evaluation limit), gives the same matches over <see cref="JsonNode"/> and <see cref="JsonDocument"/>, and
+/// is far below the evaluation limit) unless a pattern is too large, gives the same matches over <see cref="JsonNode"/> and <see cref="JsonDocument"/>, and
 /// the normalized path of every match selects exactly that value (RFC 9535 section 2.7). Strict mode either throws
 /// <see cref="JsonPathEvaluationException"/> or gives the matches of Lax mode, and it reports an error on a
 /// <see cref="JsonDocument"/> exactly when it does on a <see cref="JsonNode"/>. A custom <see cref="JsonPathNavigator{TValue}"/>
@@ -35,7 +35,9 @@ public static class JsonPathFuzzTargets
 
     private const string WorkBudgetExceededMessage = "The maximum evaluation work budget was exceeded.";
 
-    private static readonly string[] Tokens =
+    private const string PatternTooLargeMessage = "A regular expression of the query or of the document is too large to be evaluated.";
+
+    internal static readonly string[] Tokens =
     [
         "$", "@", ".", "..", "*", "[", "]", "[*]", "[0]", "[-1]", "[1:3]", "[::-1]", "[::2]", ":", ",", "?", "[?", "(", ")", "'", "\"", "\\", "\\'", "\\u0041", "\\uD83D\\uDE00", "\\b", "\\f", "\\n", "\\r", "\\t", "\\/",
         "==", "!=", "<", "<=", ">", ">=", "&&", "||", "!", "true", "false", "null", "length(", "count(", "match(", "search(", "value(", "1e3", "-0", "0.5", "9007199254740991", "-9007199254740991",
@@ -43,7 +45,7 @@ public static class JsonPathFuzzTargets
         "{", "}", "\":", "{\"a\":1}", "[1,2]", "\"a\"", "1.5", "[]", "{}",
     ];
 
-    private static readonly string[] NumberTokens = ["-", "0", "1", "9", ".", "e", "E", "e+", "e-", "00", "9007199254740993", "1e400", "1e-400", "0.1", "0.10000000000000001"];
+    private static readonly string[] NumberTokens = ["-", "0", "1", "9", ".", "e", "E", "e+", "e-", "00", "99999999999999999999", "100000000000000000000", "e-9999999999", "e10000000000", "9007199254740993", "1e400", "1e-400", "0.1", "0.10000000000000001"];
 
     private static readonly string[] NameTokens = ["\0", "\\", "\\\\", "\\\"", "\\/", "\\n", "\\u0061", "\\u00e9", "\\uD83D\\uDE00", "\\uD83D", "'", "id", "name", "category", "a", "é", "名前", "😀", "e\u0301", "abcdefgh"];
 
@@ -191,6 +193,7 @@ public static class JsonPathFuzzTargets
             var firstElement = path.EvaluateValue(document);
             FuzzAssert.Equal(elementMatches.Count > 0, firstElement.HasValue, "EvaluateValue(JsonDocument) does not return the first match");
 
+            CheckFirstMatch(path, node, document, nodeMatches);
             CheckToJsonArray(nodeMatches);
             var strictFails = CheckStrictMode(path, node, nodeMatches);
             CheckStrictModeOnDocument(path, document, elementMatches, strictFails);
@@ -200,6 +203,38 @@ public static class JsonPathFuzzTargets
             var locations = GetLocations(node);
             CheckStreaming(path, json, locations, nodeMatches);
             CheckModifications(path, json, locations, nodeMatches);
+        }
+    }
+
+    // TryEvaluateFirst gives the first match of Evaluate, with or without options, which take other code paths
+    private static void CheckFirstMatch(JsonPathQuery path, JsonNode? node, JsonDocument document, JsonPathResult nodeMatches)
+    {
+        var options = new JsonPathEvaluationOptions { MaximumWork = 2 * MaximumWork, MaximumResults = nodeMatches.Count, MaximumIntermediateResults = int.MaxValue };
+        CheckNode("TryEvaluateFirst(JsonNode)", path.TryEvaluateFirst(node, out var match), match);
+        CheckNode("TryEvaluateFirst(JsonNode, options)", path.TryEvaluateFirst(node, options, JsonPathEvaluationMode.Lax, out match), match);
+        CheckElement("TryEvaluateFirst(JsonDocument)", path.TryEvaluateFirst(document, out var elementMatch), elementMatch);
+        CheckElement("TryEvaluateFirst(JsonDocument, options)", path.TryEvaluateFirst(document, options, JsonPathEvaluationMode.Lax, out elementMatch), elementMatch);
+        FuzzAssert.Equal(Format(nodeMatches), Format(path.Evaluate(node, options)), "The options change the matches of the JsonNode navigator");
+        FuzzAssert.Equal(nodeMatches.Count, path.Evaluate(document, options).Count, "The options change the matches of the JsonDocument navigator");
+
+        void CheckNode(string method, bool found, JsonPathMatch actual)
+        {
+            FuzzAssert.Equal(nodeMatches.Count > 0, found, $"{method} and Evaluate disagree on whether there is a match");
+            if (found)
+            {
+                FuzzAssert.Equal(nodeMatches[0].Path, actual.Path, $"{method} does not return the path of the first match");
+                FuzzAssert.True(ReferenceEquals(nodeMatches[0].Value, actual.Value), $"{method} does not return the first match");
+            }
+        }
+
+        void CheckElement(string method, bool found, JsonPathMatch<JsonElement> actual)
+        {
+            FuzzAssert.Equal(nodeMatches.Count > 0, found, $"{method} and Evaluate disagree on whether there is a match");
+            if (found)
+            {
+                FuzzAssert.Equal(nodeMatches[0].Path, actual.Path, $"{method} does not return the path of the first match");
+                FuzzAssert.True(DeepEquals(nodeMatches[0].Value, actual.Value), $"{method} does not return the first match");
+            }
         }
     }
 
@@ -279,8 +314,8 @@ public static class JsonPathFuzzTargets
         {
             var document = JsonNode.Parse(json, documentOptions: DocumentOptions);
             var documentLocations = GetLocations(document);
-            var removed = outerPaths.Select(path => documentLocations[path]).GroupBy(location => location.Parent!, ReferenceEqualityComparer.Instance).ToArray();
-            var counts = removed.Select(group => group.Key is JsonArray array ? array.Count : 0).ToArray();
+            var removed = outerPaths.Select(path => documentLocations[path]).Where(location => location.Parent is not null).GroupBy(location => location.Parent!, ReferenceEqualityComparer.Instance).ToArray();
+            var kept = removed.Select(group => GetKeptValues(group.Key, group)).ToArray();
             int count;
             try
             {
@@ -296,15 +331,22 @@ public static class JsonPathFuzzTargets
             FuzzAssert.Equal(paths.Length, count, "Remove does not return the number of selected locations");
             for (var i = 0; i < removed.Length; i++)
             {
-                switch (removed[i].Key)
+                var remaining = GetKeptValues(removed[i].Key, []);
+                FuzzAssert.True(kept[i].SequenceEqual(remaining), "Remove does not keep the other values of an array or of an object, in the same order");
+                FuzzAssert.True(remaining.All(item => item.Value is null || ReferenceEquals(item.Value.Parent, removed[i].Key)), "Remove detaches a value that the query does not select");
+            }
+
+            // The names and the values of an object or of an array, without the ones of some locations
+            static List<(string? Name, JsonNode? Value)> GetKeptValues(object? container, IEnumerable<Location> except)
+            {
+                if (container is JsonObject obj)
                 {
-                    case JsonArray array:
-                        FuzzAssert.Equal(counts[i] - removed[i].Count(), array.Count, "Remove does not remove the selected elements of an array");
-                        break;
-                    case JsonObject obj:
-                        FuzzAssert.False(removed[i].Any(location => obj.ContainsKey(location.Name!)), "Remove does not remove a selected member");
-                        break;
+                    var names = except.Select(location => location.Name!).ToHashSet(StringComparer.Ordinal);
+                    return [.. obj.Where(property => !names.Contains(property.Key)).Select(property => ((string?)property.Key, property.Value))];
                 }
+
+                var indexes = except.Select(location => location.Index).ToHashSet();
+                return [.. ((JsonArray)container!).Where((_, index) => !indexes.Contains(index)).Select(value => ((string?)null, value))];
             }
         }
 
@@ -370,6 +412,9 @@ public static class JsonPathFuzzTargets
             ("0.1", "0.10000000000000001"), ("12", "125e-1"), ("-1", "1"), ("1e-400", "0"), ("-1e-400", "0"), ("-1.5", "-1.25"),
             ("1e400", "1e500"), ("1e400", "10e399"), ("123456789012345678901234567890", "123456789012345678901234567891"),
             ("1e-2147483648", "1"), ("1e2147483647", "1"), ("0.5e-2000", "0"),
+            ("10e999999999999999999", "1e1000000000000000000"), ("0.01e1000000000000000001", "1.1e999999999999999999"),
+            ("100e-1000000000000000000", "1e-999999999999999998"), ("-1e99999999999999999999", "-1e-99999999999999999999"),
+            ("1e00000000000000000000000000001", "10"), ("0e99999999999999999999", "-0e-99999999999999999999"),
             ("9007199254740993", "9007199254740993.000000000000000000"),
         ];
 
@@ -531,7 +576,8 @@ public static class JsonPathFuzzTargets
         return builder.ToString();
     }
 
-    // Lax mode never throws on a document of System.Text.Json, so any other error still fails the target
+    // Apart from the patterns that are too large, Lax mode never throws on a document of System.Text.Json, so any other
+    // error still fails the target
     private static bool CompletesWithinWorkBudget(Action<JsonPathEvaluationOptions> evaluate)
     {
         try
@@ -539,7 +585,7 @@ public static class JsonPathFuzzTargets
             evaluate(new JsonPathEvaluationOptions { MaximumWork = MaximumWork });
             return true;
         }
-        catch (JsonPathEvaluationException ex) when (ex.Message is WorkBudgetExceededMessage)
+        catch (JsonPathEvaluationException ex) when (ex.Message is WorkBudgetExceededMessage || ex.Message.StartsWith(PatternTooLargeMessage, StringComparison.Ordinal))
         {
             return false;
         }
@@ -915,11 +961,8 @@ public static class JsonPathFuzzTargets
     }
 
     /// <summary>A JSON number as an integer significand and a power of ten: an oracle independent of the library.</summary>
-    private readonly record struct ExactNumber(BigInteger Significand, int Exponent)
+    private readonly record struct ExactNumber(BigInteger Significand, BigInteger Exponent)
     {
-        // The exponents of the two numbers are aligned by multiplying by a power of ten, which this bounds
-        private const int MaxExponent = 2000;
-
         public static bool TryParse(string text, out ExactNumber result)
         {
             result = default;
@@ -927,14 +970,7 @@ public static class JsonPathFuzzTargets
                 return false;
 
             var exponentIndex = text.IndexOfAny(['e', 'E']);
-            var exponent = 0;
-            if (exponentIndex >= 0 && !int.TryParse(text.AsSpan(exponentIndex + 1), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out exponent))
-                return false;
-
-            // Checked before the fraction moves it: an exponent such as int.MinValue would overflow
-            if (exponent is < -MaxExponent or > MaxExponent)
-                return false;
-
+            var exponent = exponentIndex >= 0 ? BigInteger.Parse(text.AsSpan(exponentIndex + 1), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture) : BigInteger.Zero;
             var mantissa = exponentIndex >= 0 ? text[..exponentIndex] : text;
             var dot = mantissa.IndexOf('.', StringComparison.Ordinal);
             if (dot >= 0)
@@ -943,19 +979,23 @@ public static class JsonPathFuzzTargets
                 mantissa = mantissa.Remove(dot, 1);
             }
 
-            // The fraction has at most 200 digits, so this cannot overflow
-            if (exponent is < -MaxExponent - 200 or > MaxExponent)
-                return false;
-
             result = new ExactNumber(BigInteger.Parse(mantissa, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture), exponent);
             return true;
         }
 
         public static int Compare(ExactNumber left, ExactNumber right)
         {
-            var exponent = Math.Min(left.Exponent, right.Exponent);
-            var leftValue = left.Significand * BigInteger.Pow(10, left.Exponent - exponent);
-            var rightValue = right.Significand * BigInteger.Pow(10, right.Exponent - exponent);
+            if (left.Significand.Sign != right.Significand.Sign || left.Significand.IsZero)
+                return left.Significand.Sign.CompareTo(right.Significand.Sign);
+
+            // The significands have at most 200 digits, so the number with the larger exponent is the larger one when the
+            // exponents differ more than that. This bounds the power of ten that aligns the other ones.
+            var difference = left.Exponent - right.Exponent;
+            if (BigInteger.Abs(difference) > 200)
+                return difference.Sign * left.Significand.Sign;
+
+            var leftValue = left.Significand * BigInteger.Pow(10, Math.Max(0, (int)difference));
+            var rightValue = right.Significand * BigInteger.Pow(10, Math.Max(0, -(int)difference));
             return leftValue.CompareTo(rightValue);
         }
 

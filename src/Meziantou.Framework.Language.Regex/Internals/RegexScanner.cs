@@ -42,6 +42,7 @@ internal sealed class RegexScanner
     private int _triviaStart = -1;
     private int _triviaEnd;
     private RegexPatternOptions _triviaOptions;
+    private bool _triviaIgnoresEmptyQuotes;
     private List<GreenNode?>? _triviaCache;
     private List<Diagnostic>? _triviaDiagnostics;
 
@@ -138,18 +139,38 @@ internal sealed class RegexScanner
     public ScannedToken MissingToken(SyntaxKind kind, GreenNode? leadingTrivia = null)
         => new(SyntaxFactory.MissingToken(kind, leadingTrivia), Position, Position);
 
-    /// <summary>Reports where the trivia at the reading position ends, without claiming it.</summary>
-    public int PeekTriviaEnd(RegexPatternOptions options, RegexDialect dialect)
+    /// <summary>
+    /// The length of the PCRE quote at <paramref name="position"/> that quotes nothing: <c>\Q\E</c>, or an <c>\E</c> that
+    /// closes nothing. Returns 0 when there is none.
+    /// </summary>
+    public int EmptyQuoteLength(int position)
     {
-        EnsureTrivia(options, dialect);
+        if (CharAt(position) != '\\')
+            return 0;
+
+        if (CharAt(position + 1) == 'E')
+            return 2;
+
+        return Text.AsSpan(position).StartsWith("\\Q\\E", StringComparison.Ordinal) ? 4 : 0;
+    }
+
+    /// <summary>Reports where the trivia at the reading position ends, without claiming it.</summary>
+    /// <param name="options">The options in effect, which decide whether whitespace is trivia.</param>
+    /// <param name="dialect">The dialect of the pattern.</param>
+    /// <param name="ignoresEmptyQuotes">
+    /// Whether a quote that quotes nothing (see <see cref="EmptyQuoteLength"/>) is trivia, as it is between a term and its quantifier.
+    /// </param>
+    public int PeekTriviaEnd(RegexPatternOptions options, RegexDialect dialect, bool ignoresEmptyQuotes = false)
+    {
+        EnsureTrivia(options, dialect, ignoresEmptyQuotes);
 
         return _triviaEnd;
     }
 
     /// <summary>Claims the trivia at the reading position and reports whatever went wrong inside it.</summary>
-    public GreenNode? TakeTrivia(RegexPatternOptions options, RegexDialect dialect)
+    public GreenNode? TakeTrivia(RegexPatternOptions options, RegexDialect dialect, bool ignoresEmptyQuotes = false)
     {
-        EnsureTrivia(options, dialect);
+        EnsureTrivia(options, dialect, ignoresEmptyQuotes);
         Position = _triviaEnd;
 
         if (_triviaDiagnostics is not null)
@@ -165,28 +186,33 @@ internal sealed class RegexScanner
         return trivia;
     }
 
-    private void EnsureTrivia(RegexPatternOptions options, RegexDialect dialect)
+    private void EnsureTrivia(RegexPatternOptions options, RegexDialect dialect, bool ignoresEmptyQuotes)
     {
-        if (_triviaStart == Position && _triviaOptions == options)
+        if (_triviaStart == Position && _triviaOptions == options && _triviaIgnoresEmptyQuotes == ignoresEmptyQuotes)
             return;
 
         _triviaStart = Position;
         _triviaOptions = options;
+        _triviaIgnoresEmptyQuotes = ignoresEmptyQuotes;
         _triviaCache = null;
         _triviaDiagnostics = null;
-        _triviaEnd = ScanTrivia(Position, options, dialect);
+        _triviaEnd = ScanTrivia(Position, options, dialect, ignoresEmptyQuotes);
     }
 
     /// <summary>Scans the trivia starting at <paramref name="start"/> and returns where it ends.</summary>
     /// <remarks>
-    /// Ported from the engine's <c>ScanBlank</c>, with its two conditions kept as they are. Whitespace and <c>#</c>
+    /// Ported from the engine's <c>ScanBlank</c>, with its two conditions kept as they are. PCRE ignores more characters. Whitespace and <c>#</c>
     /// comments are trivia only in extended mode, but a <c>(?#…)</c> comment is trivia in every mode, which is why its
     /// test is the <c>else</c> of the extended-mode one rather than nested inside it. A <c>#</c> comment ends at a line
     /// feed and does not include it, so the line feed is picked up by the whitespace pass on the next turn.
     /// </remarks>
-    private int ScanTrivia(int start, RegexPatternOptions options, RegexDialect dialect)
+    private int ScanTrivia(int start, RegexPatternOptions options, RegexDialect dialect, bool ignoresEmptyQuotes)
     {
-        var extended = (options & RegexPatternOptions.IgnorePatternWhitespace) != RegexPatternOptions.None &&
+        var isPcre = dialect.Family == RegexDialectFamily.Pcre;
+        var extendedOptions = isPcre
+            ? RegexPatternOptions.IgnorePatternWhitespace | RegexPatternOptions.IgnoreClassWhitespace
+            : RegexPatternOptions.IgnorePatternWhitespace;
+        var extended = (options & extendedOptions) != RegexPatternOptions.None &&
             dialect.HasFeature(RegexDialectFeatures.IgnorePatternWhitespace);
         var comments = dialect.HasFeature(RegexDialectFeatures.CommentGroups);
         var position = start;
@@ -196,7 +222,7 @@ internal sealed class RegexScanner
             if (extended)
             {
                 var whitespaceStart = position;
-                while (position < Text.Length && RegexCharacterTables.IsSpace(Text[position]))
+                while (position < Text.Length && (RegexCharacterTables.IsSpace(Text[position]) || (isPcre && RegexCharacterTables.IsPcreUnicodeSpace(Text[position]))))
                 {
                     position++;
                 }
@@ -230,6 +256,11 @@ internal sealed class RegexScanner
                 }
 
                 Add(SyntaxFactory.Trivia(SyntaxKind.InlineCommentTrivia, Text[commentStart..position]));
+            }
+            else if (ignoresEmptyQuotes && EmptyQuoteLength(position) is var length && length > 0)
+            {
+                Add(SyntaxFactory.Trivia(SyntaxKind.IgnoredQuoteTrivia, Text.Substring(position, length)));
+                position += length;
             }
             else
             {

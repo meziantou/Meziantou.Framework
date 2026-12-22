@@ -31,21 +31,19 @@ internal sealed class JsonSyntaxNodeNavigator : JsonPathNavigator<JsonSyntaxNode
         if (value is JsonDocumentSyntax document)
             return TryGetPropertyValue(document.Value, name, out result);
 
-        if (value is JsonObjectSyntax obj)
+        // The last of several members with the same name, as the other navigators do
+        if (value is JsonObjectSyntax obj && obj.GetMember(name) is { } member)
         {
-            foreach (var member in obj.Members)
-            {
-                if (string.Equals(member.Name, name, StringComparison.Ordinal))
-                {
-                    result = member.Value;
-                    return true;
-                }
-            }
+            result = member.Value;
+            return true;
         }
 
         result = null;
         return false;
     }
+
+    /// <summary>The members of an object are searched one by one, so looking up each of them would take quadratic time.</summary>
+    public override bool HasConstantTimePropertyLookup => false;
 
     public override IEnumerable<JsonPathProperty<JsonSyntaxNode>> GetProperties(JsonSyntaxNode? value)
     {

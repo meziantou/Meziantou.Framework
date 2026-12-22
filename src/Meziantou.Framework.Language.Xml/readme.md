@@ -101,6 +101,9 @@ Assert.True(root.Content[0].IsIncrementallyIdenticalTo(((XmlElementSyntax)update
 ```
 <!-- endref -->
 
+`WithInnerText` writes markup as it is given; `WithValue` and `SyntaxFactory.XmlTextValue` escape a text. A text or a name
+XML cannot represent, such as `--` in a comment, throws an `ArgumentException`.
+
 There is a `WithX` method for every slot of every node, `SyntaxFactory` to build nodes from scratch, and
 `RemoveNode` with `SyntaxRemoveOptions` to take one out.
 
@@ -125,8 +128,10 @@ Assert.Equal("1.0.0", ((XmlAttributeSyntax)version!).Value);
 ```
 <!-- endref -->
 
-`SelectNodes` returns `XPathNavigator`s, `SelectSyntaxNodes` returns the syntax nodes behind them, and
-`CreateNavigator()` gives an `XPathNavigator` over the whole document. Or, without XPath:
+An expression is evaluated from the node it is called on. `SelectNodes` returns `XPathNavigator`s, `SelectSyntaxNodes`
+returns the syntax nodes behind them, and `CreateNavigator()` gives an `XPathNavigator` positioned on the node. They
+follow the XPath data model: a namespace declaration is a namespace node rather than an attribute, adjacent text and
+CDATA sections are one text node, and the XML declaration is not a node. Or, without XPath:
 `root.DescendantNodes()`, `DescendantTokens()`, `DescendantTrivia()`, `FindToken(position)`, `FindNode(span)`.
 
 ## Finding a node again after an edit
@@ -155,10 +160,12 @@ Assert.Equal("<a>1</a>", found.ToFullString());
 Nothing is thrown for bad input; it is reported instead, in the order it appears in the text, with a location you
 can turn into line and character positions.
 
-The checks are those of a non-validating XML processor: every well-formedness constraint of XML 1.0 (Fifth Edition)
-and of Namespaces in XML 1.0. A document System.Xml can read produces no diagnostic, with two deliberate exceptions
+The checks are those of a non-validating XML processor: the well-formedness constraints of XML 1.0 (Fifth Edition)
+and of Namespaces in XML 1.0, except those on the content of the markup declarations of a document type declaration
+and on the replacement text of the entities. A document System.Xml can read produces no diagnostic, with two deliberate exceptions
 where the specifications are stricter than it is — an encoding name that is not an `EncName`, and an element name
-with the `xmlns` prefix — and one where they are more permissive: any `1.x` version is accepted.
+with the `xmlns` prefix — and two where they are more permissive: any `1.x` version is accepted, and so is a value
+of `xml:space` other than `default` and `preserve`, which has no effect.
 
 <!-- ref:../../tests/Meziantou.Framework.Language.Xml.Tests/XmlSyntaxTreeTests.cs;region=XmlSyntaxTree_Diagnostics;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -185,14 +192,14 @@ Assert.Equal(["XML0001 (1,2): Missing end tag for 'item'."], messages);
 | `XML0008` | An unterminated comment |
 | `XML0009` | An unterminated CDATA section |
 | `XML0010` | An invalid start tag or attribute: text a tag cannot use, a missing `>`, a missing or unquoted value, or attributes not separated by whitespace |
-| `XML0011` | An unterminated document type declaration |
+| `XML0011` | An unterminated document type declaration, or an internal subset without its `]` |
 | `XML0012` | An unterminated processing instruction |
 | `XML0013` | An invalid or misplaced XML declaration |
 | `XML0014` | A document that does not have exactly one root element, or holds text, a CDATA section, or a document type declaration where it cannot |
 | `XML0015` | A comment containing `--` |
 | `XML0016` | A processing instruction with no target, the reserved target `xml`, or no whitespace after its target |
 | `XML0017` | A namespace error: an undeclared prefix, a name that is not a qualified name, or a reserved prefix misused |
-| `XML0018` | A malformed document type declaration |
+| `XML0018` | A malformed document type declaration: an invalid name or external identifier, or text where a declaration is expected |
 
 An entity reference counts as declared when the internal subset declares it, or when the document has an external
 subset or a parameter entity reference, which could declare it where the parser cannot see.
@@ -208,7 +215,8 @@ The parser keeps the shape the author most likely meant, so one mistake produces
   of its attributes are read as usual.
 - An attribute value that meets what looks like the next tag before its closing quote stops there.
 - A `<` that starts no markup, as in `a < b`, is skipped on its own rather than swallowing the text up to the next `>`.
-- An unterminated XML declaration, document type declaration, or end tag stops at the next `<`.
+- An unterminated XML declaration, document type declaration, or end tag stops at the next `<`. In an internal subset,
+  which holds declarations, it stops at the next tag.
 
 ## Walking a tree
 
@@ -244,7 +252,7 @@ Assert.Equal(3, counter.Count);
 ## Formatting
 
 `Formatter.Format` lays a document out again, with `XmlFormattingOptions` controlling indentation, line breaks, attribute wrapping, the spacing inside tags, and whether elements written on one line stay that way.
-It is the one thing here that does reformat, and it is opt-in. It never changes text: an element that contains text keeps its content as written, and so does an element under `xml:space="preserve"`.
+It is the one thing here that does reformat, and it is opt-in. It never changes text: an element that contains text keeps its whitespace, and so does an element under `xml:space="preserve"`. References, prefixes, the XML declaration and the document type declaration stay as written. A document that has a diagnostic is returned as it is.
 
 ## Editing by text
 

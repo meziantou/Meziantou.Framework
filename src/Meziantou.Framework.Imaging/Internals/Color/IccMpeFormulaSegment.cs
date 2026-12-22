@@ -12,6 +12,14 @@ internal sealed class IccMpeFormulaSegment : IccMpeSegment
         _p = parameters;
     }
 
+    // The powers, the logarithm and the exponential of the formula, then its additions and multiplications
+    public override long Cost => 4 + (IccMpeParseContext.TranscendentalCost * _function switch
+    {
+        0 or 2 or 3 => 1,
+        1 or 4 or 5 => 2,
+        _ => 4,
+    });
+
     public override double Evaluate(double value)
     {
         var p = _p;

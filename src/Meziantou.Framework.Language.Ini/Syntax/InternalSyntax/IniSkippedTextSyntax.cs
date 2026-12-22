@@ -13,7 +13,7 @@ internal sealed class IniSkippedTextSyntax : IniEntrySyntax
     }
 
     private IniSkippedTextSyntax(GreenNode? tokens, SyntaxDiagnosticInfo[]? diagnostics, SyntaxAnnotation[]? annotations)
-        : base(SyntaxKind.IniSkippedText, diagnostics, annotations)
+        : base(SyntaxKind.IniSkippedText, options: null, diagnostics, annotations)
     {
         SlotCount = 1;
         AdjustFlagsAndWidth(tokens);

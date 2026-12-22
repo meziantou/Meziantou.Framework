@@ -42,7 +42,11 @@ public sealed class XmlElementSyntax : XmlNodeSyntax
     /// <summary>Gets the text between the two tags, exactly as it was written.</summary>
     public string GetInnerText() => Content.ToFullString();
 
-    /// <summary>Returns this element with <paramref name="text"/> as its only content.</summary>
+    /// <summary>Returns this element with <paramref name="text"/> as its only content, written exactly as given.</summary>
+    /// <remarks>
+    /// <paramref name="text"/> is markup, like the result of <see cref="GetInnerText"/>: it is not escaped, and an element it
+    /// holds becomes a node only when the text of the document is parsed again. Use <see cref="WithValue"/> to escape a text.
+    /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="text"/> is <see langword="null"/>.</exception>
     public XmlElementSyntax WithInnerText(string text)
     {
@@ -54,8 +58,25 @@ public sealed class XmlElementSyntax : XmlNodeSyntax
         return WithContent(new SyntaxList<XmlNodeSyntax>(SyntaxFactory.XmlText(text)));
     }
 
+    /// <summary>Returns this element with character data that reads as <paramref name="value"/> as its only content, escaped as it has to be.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="value"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="value"/> contains a character XML does not allow.</exception>
+    public XmlElementSyntax WithValue(string value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+
+        if (value.Length == 0)
+            return WithContent(default);
+
+        if (Content is [XmlTextSyntax text] && string.Equals(text.Value, value, StringComparison.Ordinal))
+            return this;
+
+        return WithContent(new SyntaxList<XmlNodeSyntax>(SyntaxFactory.XmlTextValue(value)));
+    }
+
     /// <summary>Returns this element renamed, in both of its tags.</summary>
     /// <exception cref="ArgumentNullException"><paramref name="name"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="name"/> is not a valid XML name.</exception>
     public XmlElementSyntax WithName(string name)
     {
         ArgumentNullException.ThrowIfNull(name);

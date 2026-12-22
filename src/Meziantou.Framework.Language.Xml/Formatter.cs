@@ -1,5 +1,7 @@
-using System.Xml;
-using System.Xml.Linq;
+using System.Runtime.InteropServices;
+using Meziantou.Framework.Language.InternalSyntax;
+using Green = Meziantou.Framework.Language.Xml.Syntax.InternalSyntax;
+using GreenToken = Meziantou.Framework.Language.InternalSyntax.SyntaxToken;
 
 namespace Meziantou.Framework.Language.Xml;
 
@@ -7,9 +9,19 @@ namespace Meziantou.Framework.Language.Xml;
 /// Formats XML syntax trees/documents using <see cref="XmlFormattingOptions"/>.
 /// </summary>
 /// <remarks>
+/// <para>
 /// Each element whose content is only elements, comments and processing instructions gets each child on its own line,
 /// indented one level deeper. Text is never changed: an element that contains text or CDATA, its descendants, and
-/// elements under <c>xml:space="preserve"</c> are written as they are.
+/// elements under <c>xml:space="preserve"</c> keep their whitespace.
+/// </para>
+/// <para>
+/// Tags are written with double quotes and a single space between attributes, and line breaks as <c>\n</c>, which is what
+/// an XML processor reads them as. Everything else stays as it was written: names and prefixes, character and entity
+/// references, the XML declaration, and the document type declaration.
+/// </para>
+/// <para>
+/// A document that has a diagnostic is returned as it is, as its layout cannot be told from its content.
+/// </para>
 /// </remarks>
 /// <example>
 /// <code xmlns:ref="urn:meziantou:file-referencer" ref:source="../../tests/Meziantou.Framework.Language.Xml.Tests/XmlSyntaxTreeTests.cs" ref:region="Formatter_Format" ref:dedent="true">
@@ -20,428 +32,449 @@ namespace Meziantou.Framework.Language.Xml;
 /// </example>
 public static class Formatter
 {
-    private static readonly XName XmlSpaceName = XNamespace.Xml + "space";
+    private static readonly GreenNode Space = Green.SyntaxFactory.Trivia(SyntaxKind.WhitespaceTrivia, " ");
 
-    /// <summary>Marks the nodes this formatter produced, so a later pass can find them again.</summary>
+    /// <summary>Marks the text nodes that hold the line breaks and the indentation this formatter wrote, so a later pass can find them again.</summary>
     public static SyntaxAnnotation Annotation { get; } = new("Formatter");
 
+    /// <summary>Returns the document of <paramref name="syntaxTree"/> laid out with the default options, or the same document when it has a diagnostic.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="syntaxTree"/> is <see langword="null"/>.</exception>
     public static XmlDocumentSyntax Format(XmlSyntaxTree syntaxTree)
     {
         ArgumentNullException.ThrowIfNull(syntaxTree);
         return Format(syntaxTree.GetRoot(), XmlFormattingOptions.Default);
     }
 
+    /// <summary>Returns <paramref name="document"/> laid out with the default options, or <paramref name="document"/> itself when it has a diagnostic.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="document"/> is <see langword="null"/>.</exception>
     public static XmlDocumentSyntax Format(XmlDocumentSyntax document)
     {
         return Format(document, XmlFormattingOptions.Default);
     }
 
+    /// <summary>Returns <paramref name="document"/> laid out with <paramref name="options"/>, or <paramref name="document"/> itself when it has a diagnostic.</summary>
+    /// <remarks>
+    /// The annotations of the nodes and tokens are kept. An edited document whose nodes are not those its text reads as, such
+    /// as one with two text nodes in a row, is read again first, and loses them.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="document"/> is <see langword="null"/>.</exception>
     public static XmlDocumentSyntax Format(XmlDocumentSyntax document, XmlFormattingOptions? options)
     {
         ArgumentNullException.ThrowIfNull(document);
         options ??= XmlFormattingOptions.Default;
-        var text = document.ToFullString();
-        if (text.Length == 0)
+
+        var source = GetFormattableDocument(document);
+        if (source is null)
             return document;
 
-        try
-        {
-            var loadOptions = options.PreserveSingleLineElements ? LoadOptions.PreserveWhitespace | LoadOptions.SetLineInfo : LoadOptions.PreserveWhitespace;
-            var source = XDocument.Parse(NormalizeLineBreaks(text), loadOptions);
-            EscapeCarriageReturns(source);
-            var layout = new Layout(options, options.PreserveSingleLineElements ? FindSingleLineElements(document, text) : null);
-            layout.LayOutDocument(source);
+        var formatted = new DocumentFormatter(options, source).Format();
 
-            // The layout pass already wrote the line breaks and the indentation, so XmlWriter must not add its own.
-            var settings = new XmlWriterSettings
-            {
-                OmitXmlDeclaration = source.Declaration is null,
-                Indent = false,
-                NewLineHandling = NewLineHandling.None,
-                Encoding = Encoding.UTF8,
-            };
-
-            using var writer = new Utf8StringWriter();
-            using (var xmlWriter = XmlWriter.Create(writer, settings))
-            {
-                source.Save(xmlWriter);
-            }
-
-            var formatted = XmlSyntaxTree.ParseText(writer.ToString()).GetRoot();
-            if (options.SpaceAroundEquals || !options.SpaceBeforeSelfClosingSlash || options.AttributeWrapping || HasAttributeValueToEscape(source))
-            {
-                formatted = FormatTags(formatted, options, layout.GetAttributeIndentations(source));
-            }
-
-            return formatted;
-        }
-        catch (Exception exception) when (exception is XmlException or ArgumentException)
-        {
-            // XmlWriter refuses some documents XDocument reads, such as an element whose prefix is the reserved
-            // "xmlns", and reports them with an ArgumentException.
-            return document;
-        }
+        return XmlSyntaxTree.Create(formatted).GetRoot();
     }
 
-    // An XML processor turns each "\r\n" and each lone "\r" into "\n" before parsing (XML 1.0, section 2.11), but XmlReader
-    // does not do it in the internal subset of the document type: it can keep a "\r", or turn "\r\r\n" into "\r\n", so each
-    // pass would change the line breaks of an entity value. Normalizing them first does not change the line and column of
-    // the elements, as XmlReader counts each line break as one line.
-    private static string NormalizeLineBreaks(string text)
+    /// <summary>
+    /// Returns the document to format, whose nodes are those its text reads as, or <see langword="null"/> when that text is malformed.
+    /// </summary>
+    private static Green.XmlDocumentSyntax? GetFormattableDocument(XmlDocumentSyntax document)
     {
-        if (!text.Contains('\r', StringComparison.Ordinal))
-            return text;
+        var green = (Green.XmlDocumentSyntax)document.Green;
 
-        return text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
-    }
+        // The root of a tree is always what the parser read from its text. An edited document can hold anything.
+        if (document.SyntaxTree is XmlSyntaxTree)
+            return green.ContainsDiagnostics ? null : green;
 
-    /// <summary>Finds the elements written on a single line, by the line and column of their name as <see cref="IXmlLineInfo"/> reports them.</summary>
-    private static HashSet<(int Line, int Column)> FindSingleLineElements(XmlDocumentSyntax document, string text)
-    {
-        var result = new HashSet<(int Line, int Column)>();
-        List<int>? lineStarts = null;
-        var offset = document.FullSpan.Start;
-        foreach (var node in document.DescendantNodes())
-        {
-            if (node is not XmlElementSyntax element)
-                continue;
-
-            var span = element.Span;
-            if (text.AsSpan(span.Start - offset, span.Length).ContainsAny('\r', '\n'))
-                continue;
-
-            lineStarts ??= GetLineStarts(text);
-            var position = element.StartTag.NameToken.SpanStart - offset;
-            var line = lineStarts.BinarySearch(position);
-            if (line < 0)
-            {
-                line = ~line - 1;
-            }
-
-            result.Add((line + 1, position - lineStarts[line] + 1));
-        }
-
-        return result;
-    }
-
-    // XmlReader counts "\r\n", "\r" and "\n" as one line break each, and columns in UTF-16 code units.
-    private static List<int> GetLineStarts(string text)
-    {
-        var result = new List<int> { 0 };
-        for (var i = 0; i < text.Length; i++)
-        {
-            var c = text[i];
-            if (c is '\r' && i + 1 < text.Length && text[i + 1] is '\n')
-            {
-                i++;
-            }
-
-            if (c is '\r' or '\n')
-            {
-                result.Add(i + 1);
-            }
-        }
-
-        return result;
-    }
-
-    // NewLineHandling.None writes a tab or a line break of an attribute value as it is, and reading it back turns it into
-    // a space. The other modes would also change the line breaks of the text content and of the indentation.
-    private static bool HasAttributeValueToEscape(XDocument document)
-    {
-        foreach (var element in document.Descendants())
-        {
-            foreach (var attribute in element.Attributes())
-            {
-                if (attribute.Value.AsSpan().ContainsAny('\t', '\r', '\n'))
-                    return true;
-            }
-        }
-
-        return false;
-    }
-
-    // The parser turns the line breaks of text into "\n", so a carriage return in text can only come from a character
-    // reference. NewLineHandling.None writes it as it is, and reading it back would turn it into a line feed.
-    private static void EscapeCarriageReturns(XDocument document)
-    {
-        // Replacing the nodes one by one would walk the siblings of each one, so each container is rebuilt at once.
-        foreach (var container in document.Descendants().Prepend<XContainer>(document).ToList())
-        {
-            List<XNode>? content = null;
-            var index = 0;
-            foreach (var node in container.Nodes())
-            {
-                if (node is XText text and not XCData && text.Value.Contains('\r', StringComparison.Ordinal))
-                {
-                    content ??= [.. container.Nodes().Take(index)];
-                    content.Add(new CarriageReturnText(text.Value));
-                }
-                else
-                {
-                    content?.Add(node);
-                }
-
-                index++;
-            }
-
-            if (content is not null)
-            {
-                container.ReplaceNodes(content);
-            }
-        }
-    }
-
-    // A tab or a line break written as it is in an attribute value can only come from a character reference, as the
-    // parser turns the other ones into spaces. Writing the reference again keeps the value.
-    private static void AppendAttributeValue(StringBuilder result, string value)
-    {
-        foreach (var c in value)
-        {
-            _ = c switch
-            {
-                '\t' => result.Append("&#x9;"),
-                '\n' => result.Append("&#xA;"),
-                '\r' => result.Append("&#xD;"),
-                _ => result.Append(c),
-            };
-        }
-    }
-
-    /// <summary>Rewrites every tag for the options XmlWriter has no setting for, and writes the tabs and line breaks of attribute values as character references.</summary>
-    /// <param name="document">A document XmlWriter wrote, so each tag is written as <c>&lt;name a="v" b="v"&gt;</c> or <c>&lt;name a="v" /&gt;</c>.</param>
-    /// <param name="attributeIndentations">For each element in document order, the indentation of its attributes when they go on their own line, or <see langword="null"/>.</param>
-    private static XmlDocumentSyntax FormatTags(XmlDocumentSyntax document, XmlFormattingOptions options, List<string?> attributeIndentations)
-    {
         var text = document.ToFullString();
-        var result = new StringBuilder(text.Length);
-        var copied = 0;
-        var elementIndex = 0;
-        foreach (var node in document.DescendantNodes())
-        {
-            var (tag, nameToken, attributes, isEmpty) = node switch
-            {
-                XmlElementStartTagSyntax startTag => ((XmlSyntaxNode)startTag, startTag.NameToken, startTag.Attributes, false),
-                XmlEmptyElementSyntax emptyElement => (emptyElement, emptyElement.NameToken, emptyElement.Attributes, true),
-                _ => default,
-            };
+        var parsed = new Green.LanguageParser(SourceText.From(text)).ParseDocument();
+        if (parsed.ContainsDiagnostics)
+            return null;
 
-            if (tag is null)
-                continue;
-
-            // The output elements match the XDocument elements one to one, as they were written from them.
-            var indentation = elementIndex < attributeIndentations.Count && attributes.Count > 1 ? attributeIndentations[elementIndex] : null;
-            elementIndex++;
-
-            result.Append(text, copied, tag.SpanStart - copied);
-            result.Append('<').Append(nameToken.Text);
-            foreach (var attribute in attributes)
-            {
-                if (indentation is null)
-                {
-                    result.Append(' ');
-                }
-                else
-                {
-                    result.Append(options.NewLine).Append(indentation);
-                }
-
-                result.Append(attribute.NameToken.Text)
-                    .Append(options.SpaceAroundEquals ? " = " : "=")
-                    .Append(attribute.StartQuoteToken.Text);
-                AppendAttributeValue(result, attribute.ValueToken.Text);
-                result.Append(attribute.EndQuoteToken.Text);
-            }
-
-            result.Append(isEmpty ? (options.SpaceBeforeSelfClosingSlash ? " />" : "/>") : ">");
-            copied = tag.Span.End;
-        }
-
-        result.Append(text, copied, text.Length - copied);
-        return XmlSyntaxTree.ParseText(result.ToString()).GetRoot();
+        return !green.ContainsDiagnostics && green.IsEquivalentTo(parsed) ? green : parsed;
     }
 
-    private sealed class Layout(XmlFormattingOptions options, HashSet<(int Line, int Column)>? singleLineElements)
+    private sealed class DocumentFormatter
     {
+        private readonly XmlFormattingOptions _options;
+        private readonly Green.XmlDocumentSyntax _document;
+        private readonly GreenNode? _equalsTrivia;
         private readonly List<string> _indentations = [string.Empty];
-        private readonly Dictionary<XElement, string> _attributeIndentations = [];
+        private readonly Dictionary<int, GreenNode?> _lineBreaks = [];
+        private readonly Dictionary<int, GreenNode?> _attributeTrivia = [];
 
-        public void LayOutDocument(XDocument document)
+        /// <summary>The position of each line break of the source, when the elements written on a single line have to be found.</summary>
+        private readonly List<int>? _lineBreakPositions;
+
+        public DocumentFormatter(XmlFormattingOptions options, Green.XmlDocumentSyntax document)
         {
-            var endsWithLineBreak = document.LastNode is XText last && last.Value.AsSpan().ContainsAny('\r', '\n');
-            var children = GetNonWhitespaceNodes(document);
-
-            // XNode only links to the next node, so inserting before a node or removing it walks the siblings from the
-            // first one. Rebuilding the whole content at once keeps the layout linear in the number of siblings.
-            var content = new List<XNode>(children.Count * 2 + 1);
-            var isFirst = document.Declaration is null;
-            foreach (var node in children)
+            _options = options;
+            _document = document;
+            _equalsTrivia = options.SpaceAroundEquals ? Space : null;
+            if (options.PreserveSingleLineElements)
             {
-                if (!isFirst)
+                _lineBreakPositions = GetLineBreakPositions(document.ToFullString());
+            }
+        }
+
+        public Green.XmlDocumentSyntax Format()
+        {
+            var nodes = _document.GetSlot(0);
+            var count = XmlLayout.GetCount(nodes);
+            var content = new List<GreenNode?>((count * 2) + 1);
+            var isFirst = true;
+            var endsWithLineBreak = false;
+            var position = 0;
+            for (var i = 0; i < count; i++)
+            {
+                var node = XmlLayout.GetItem(nodes, i);
+                if (IsKind(node, SyntaxKind.XmlText))
                 {
-                    content.Add(new XText(options.NewLine));
+                    // Only whitespace can stand there, and a byte order mark before anything else
+                    var text = XmlLayout.GetText(node, 0);
+                    if (text is ['\uFEFF', ..])
+                    {
+                        content.Add(new Green.XmlTextSyntax(Green.SyntaxFactory.Token(leading: null, SyntaxKind.TextToken, "\uFEFF")));
+                    }
+
+                    endsWithLineBreak = i == count - 1 && text.AsSpan().ContainsAny('\r', '\n');
+                }
+                else
+                {
+                    if (!isFirst)
+                    {
+                        content.Add(GetLineBreak(depth: 0));
+                    }
+
+                    isFirst = false;
+                    content.Add(FormatNode(node, position));
                 }
 
-                isFirst = false;
-                content.Add(node);
+                position += node.FullWidth;
             }
 
             if (endsWithLineBreak)
             {
-                content.Add(new XText(options.NewLine));
+                content.Add(GetLineBreak(depth: 0));
             }
 
-            document.ReplaceNodes(content);
-            foreach (var node in children)
+            return WithAnnotationsOf(_document, new Green.XmlDocumentSyntax(Green.SyntaxFactory.List(CollectionsMarshal.AsSpan(content)), _document.GetRequiredSlot(1)));
+        }
+
+        /// <summary>Formats a top-level node and everything below it.</summary>
+        private GreenNode FormatNode(GreenNode root, int position)
+        {
+            if (!IsKind(root, SyntaxKind.XmlElement))
+                return FormatLeaf(root, depth: 0);
+
+            // A stack rather than recursion, so a deep document cannot overflow the call stack.
+            var pending = new Stack<ElementFrame>();
+            var frame = CreateFrame(root, position, depth: 0);
+            while (true)
             {
-                if (node is XElement element)
+                if (frame.NextChild < frame.ChildCount)
                 {
-                    LayOutElement(element, depth: 0);
+                    var child = XmlLayout.GetItem(frame.Source.GetSlot(1), frame.NextChild);
+                    var childPosition = frame.NextChildPosition;
+                    frame.NextChild++;
+                    frame.NextChildPosition += child.FullWidth;
+
+                    if (frame.IsLaidOut)
+                    {
+                        if (IsKind(child, SyntaxKind.XmlText))
+                            continue;
+
+                        frame.Content.Add(GetLineBreak(frame.Depth + 1));
+                    }
+
+                    var childDepth = frame.IsLaidOut ? frame.Depth + 1 : NotLaidOut;
+                    if (IsKind(child, SyntaxKind.XmlElement))
+                    {
+                        pending.Push(frame);
+                        frame = CreateFrame(child, childPosition, childDepth);
+                    }
+                    else
+                    {
+                        frame.Content.Add(FormatLeaf(child, childDepth));
+                    }
+
+                    continue;
                 }
+
+                if (frame.IsLaidOut)
+                {
+                    frame.Content.Add(GetLineBreak(frame.Depth));
+                }
+
+                var element = WithAnnotationsOf(frame.Source, new Green.XmlElementSyntax(
+                    frame.StartTag,
+                    Green.SyntaxFactory.List(CollectionsMarshal.AsSpan(frame.Content)),
+                    FormatEndTag(frame.Source.GetRequiredSlot(2))));
+                if (!pending.TryPop(out var parent))
+                    return element;
+
+                parent.Content.Add(element);
+                frame = parent;
             }
         }
 
-        public List<string?> GetAttributeIndentations(XDocument document)
+        private ElementFrame CreateFrame(GreenNode element, int position, int depth)
         {
-            var result = new List<string?>();
-            foreach (var element in document.Descendants())
+            var startTag = element.GetRequiredSlot(0);
+            var canLayOut = depth != NotLaidOut && depth < _options.MaxDepth && !IsSingleLine(position, element.FullWidth);
+
+            return new ElementFrame
             {
-                result.Add(_attributeIndentations.GetValueOrDefault(element));
+                Source = element,
+                StartTag = FormatTag(startTag, canLayOut ? depth : NotLaidOut),
+                Depth = depth,
+                IsLaidOut = canLayOut && XmlLayout.HasLayoutWhitespace(element),
+                ChildCount = XmlLayout.GetCount(element.GetSlot(1)),
+                NextChildPosition = position + startTag.FullWidth,
+            };
+        }
+
+        private GreenNode FormatLeaf(GreenNode node, int depth)
+        {
+            switch ((SyntaxKind)node.RawKind)
+            {
+                case SyntaxKind.XmlEmptyElement:
+                    return FormatTag(node, depth < _options.MaxDepth ? depth : NotLaidOut);
+
+                case SyntaxKind.XmlDeclaration:
+                    var attributes = FormatAttributes(node.GetSlot(1), Space, equalsTrivia: null);
+                    return WithAnnotationsOf(node, new Green.XmlDeclarationSyntax(WithTrivia(node.GetSlot(0), leading: null), attributes, WithTrivia(node.GetSlot(2), leading: null)));
+
+                case SyntaxKind.XmlProcessingInstruction:
+                    var data = node.GetRequiredSlot(2);
+                    return WithAnnotationsOf(node, new Green.XmlProcessingInstructionSyntax(
+                        WithTrivia(node.GetSlot(0), leading: null),
+                        WithTrivia(node.GetSlot(1), leading: null),
+                        WithTrivia(NormalizeLineBreaks(data), leading: data.Width == 0 ? null : Space),
+                        WithTrivia(node.GetSlot(3), leading: null)));
+
+                case SyntaxKind.XmlText:
+                    return WithAnnotationsOf(node, new Green.XmlTextSyntax(NormalizeLineBreaks(node.GetRequiredSlot(0))));
+
+                case SyntaxKind.XmlComment:
+                    return WithAnnotationsOf(node, new Green.XmlCommentSyntax(node.GetRequiredSlot(0), NormalizeLineBreaks(node.GetRequiredSlot(1)), node.GetRequiredSlot(2)));
+
+                case SyntaxKind.XmlCDataSection:
+                    return WithAnnotationsOf(node, new Green.XmlCDataSectionSyntax(node.GetRequiredSlot(0), NormalizeLineBreaks(node.GetRequiredSlot(1)), node.GetRequiredSlot(2)));
+
+                case SyntaxKind.XmlDocumentType:
+                    return WithAnnotationsOf(node, new Green.XmlDocumentTypeSyntax(
+                        NormalizeLineBreaks(node.GetRequiredSlot(0)),
+                        NormalizeLineBreaks(node.GetRequiredSlot(1)),
+                        NormalizeLineBreaks(node.GetRequiredSlot(2)),
+                        NormalizeLineBreaks(node.GetRequiredSlot(3))));
+
+                default:
+                    return node;
+            }
+        }
+
+        /// <summary>Formats a start tag or a self-closing tag.</summary>
+        /// <param name="tag">The tag, both kinds of which hold the same four parts.</param>
+        /// <param name="depth">The depth of the element when its attributes may go on their own line, or <see cref="NotLaidOut"/>.</param>
+        private GreenNode FormatTag(GreenNode tag, int depth)
+        {
+            var lessThanToken = WithTrivia(tag.GetSlot(0), leading: null);
+            var nameToken = WithTrivia(tag.GetSlot(1), leading: null);
+            var isWrapped = _options.AttributeWrapping && depth != NotLaidOut && XmlLayout.GetCount(tag.GetSlot(2)) > 1;
+            var attributes = FormatAttributes(tag.GetSlot(2), isWrapped ? GetAttributeTrivia(depth + 1) : Space, _equalsTrivia);
+            if (IsKind(tag, SyntaxKind.XmlElementStartTag))
+                return WithAnnotationsOf(tag, new Green.XmlElementStartTagSyntax(lessThanToken, nameToken, attributes, WithTrivia(tag.GetSlot(3), leading: null)));
+
+            var slashGreaterThanToken = WithTrivia(tag.GetSlot(3), _options.SpaceBeforeSelfClosingSlash ? Space : null);
+
+            return WithAnnotationsOf(tag, new Green.XmlEmptyElementSyntax(lessThanToken, nameToken, attributes, slashGreaterThanToken));
+        }
+
+        private static Green.XmlElementEndTagSyntax FormatEndTag(GreenNode tag)
+        {
+            return WithAnnotationsOf(tag, new Green.XmlElementEndTagSyntax(
+                WithTrivia(tag.GetSlot(0), leading: null),
+                WithTrivia(tag.GetSlot(1), leading: null),
+                skippedTokens: null,
+                WithTrivia(tag.GetSlot(3), leading: null)));
+        }
+
+        private static GreenNode? FormatAttributes(GreenNode? attributes, GreenNode? leading, GreenNode? equalsTrivia)
+        {
+            var count = XmlLayout.GetCount(attributes);
+            if (count == 0)
+                return null;
+
+            var result = new GreenNode?[count];
+            for (var i = 0; i < count; i++)
+            {
+                var attribute = XmlLayout.GetItem(attributes, i);
+                result[i] = WithAnnotationsOf(attribute, new Green.XmlAttributeSyntax(
+                    WithTrivia(attribute.GetSlot(0), leading),
+                    WithTrivia(attribute.GetSlot(1), equalsTrivia),
+                    FormatQuote(attribute.GetRequiredSlot(2), equalsTrivia),
+                    FormatAttributeValue(attribute.GetRequiredSlot(3)),
+                    FormatQuote(attribute.GetRequiredSlot(4), leading: null)));
+            }
+
+            return Green.SyntaxFactory.List(result);
+        }
+
+        private static GreenToken FormatQuote(GreenNode quote, GreenNode? leading)
+        {
+            var token = IsKind(quote, SyntaxKind.DoubleQuoteToken) ? quote : WithAnnotationsOf(quote, Green.SyntaxFactory.Token(SyntaxKind.DoubleQuoteToken));
+
+            return WithTrivia(token, leading);
+        }
+
+        /// <summary>Returns the value as it was written, with a double quote escaped as double quotes surround it.</summary>
+        private static GreenToken FormatAttributeValue(GreenNode value)
+        {
+            var token = NormalizeLineBreaks(value);
+            if (token.Text.Contains('"', StringComparison.Ordinal))
+            {
+                var text = token.Text.Replace("\"", "&quot;", StringComparison.Ordinal);
+                token = WithAnnotationsOf(token, Green.SyntaxFactory.TokenWithValue(leading: null, SyntaxKind.AttributeValueToken, text, token.ValueText));
+            }
+
+            return WithTrivia(token, leading: null);
+        }
+
+        private GreenNode? GetLineBreak(int depth)
+        {
+            if (!_lineBreaks.TryGetValue(depth, out var result))
+            {
+                var text = _options.NewLine + GetIndentation(depth);
+                if (text.Length > 0)
+                {
+                    result = new Green.XmlTextSyntax(CreateTextToken(text)).WithAdditionalAnnotations(Annotation);
+                }
+
+                _lineBreaks.Add(depth, result);
             }
 
             return result;
         }
 
-        /// <summary>Lays out the content of an element that starts on its own line, and of its descendants.</summary>
-        /// <param name="depth">The indentation level of <paramref name="root"/>, which is its depth minus one.</param>
-        private void LayOutElement(XElement root, int depth)
+        private GreenNode? GetAttributeTrivia(int depth)
         {
-            // A stack rather than recursion, so a deep document cannot overflow the call stack.
-            var pending = new Stack<(XElement Element, int Depth)>();
-            pending.Push((root, depth));
-            while (pending.TryPop(out var item))
+            if (!_attributeTrivia.TryGetValue(depth, out var result))
             {
-                (var element, depth) = item;
-                if (depth >= options.MaxDepth || (singleLineElements is not null && IsSingleLine(element)))
-                    continue;
-
-                if (options.AttributeWrapping)
-                {
-                    _attributeIndentations[element] = GetIndentation(depth + 1);
-                }
-
-                if (!HasElementOnlyContent(element) || string.Equals((string?)element.Attribute(XmlSpaceName), "preserve", StringComparison.Ordinal))
-                    continue;
-
-                var children = GetNonWhitespaceNodes(element);
-                var childIndentation = options.NewLine + GetIndentation(depth + 1);
-                var content = new List<XNode>(children.Count * 2 + 1);
-                foreach (var child in children)
-                {
-                    content.Add(new XText(childIndentation));
-                    content.Add(child);
-                }
-
-                content.Add(new XText(options.NewLine + GetIndentation(depth)));
-                element.ReplaceNodes(content);
-                foreach (var child in children)
-                {
-                    if (child is XElement childElement)
-                    {
-                        pending.Push((childElement, depth + 1));
-                    }
-                }
+                // Something has to separate the attributes, even when neither the line break nor the indentation is written
+                result = Green.SyntaxFactory.WhitespaceTrivia(_options.NewLine + GetIndentation(depth)) ?? Space;
+                _attributeTrivia.Add(depth, result);
             }
-        }
 
-        private bool IsSingleLine(XElement element)
-        {
-            var lineInfo = (IXmlLineInfo)element;
-            return lineInfo.HasLineInfo() && singleLineElements!.Contains((lineInfo.LineNumber, lineInfo.LinePosition));
+            return result;
         }
 
         private string GetIndentation(int depth)
         {
             while (_indentations.Count <= depth)
             {
-                _indentations.Add(options.UseTabs
+                _indentations.Add(_options.UseTabs
                     ? new string('\t', _indentations.Count)
-                    : new string(' ', Math.Max(0, options.IndentationSize) * _indentations.Count));
+                    : new string(' ', Math.Max(0, _options.IndentationSize) * _indentations.Count));
             }
 
             return _indentations[depth];
         }
 
-        // Whitespace between child elements only lays them out. Text or CDATA makes it part of the content.
-        private static bool HasElementOnlyContent(XElement element)
+        private bool IsSingleLine(int position, int length)
         {
-            var hasNonText = false;
-            foreach (var node in element.Nodes())
+            if (_lineBreakPositions is null)
+                return false;
+
+            var index = _lineBreakPositions.BinarySearch(position);
+            if (index < 0)
             {
-                if (node is XText text)
-                {
-                    if (node is XCData || !IsWhitespace(text.Value))
-                        return false;
-                }
-                else
-                {
-                    hasNonText = true;
-                }
+                index = ~index;
             }
 
-            return hasNonText;
+            return index == _lineBreakPositions.Count || _lineBreakPositions[index] >= position + length;
         }
 
-        private static List<XNode> GetNonWhitespaceNodes(XContainer container)
+        private static List<int> GetLineBreakPositions(string text)
         {
-            var result = new List<XNode>();
-            foreach (var node in container.Nodes())
+            var result = new List<int>();
+            var position = 0;
+            while (true)
             {
-                if (node is not XText text || node is XCData || !IsWhitespace(text.Value))
-                {
-                    result.Add(node);
-                }
+                var offset = text.AsSpan(position).IndexOfAny('\r', '\n');
+                if (offset < 0)
+                    return result;
+
+                result.Add(position + offset);
+                position += offset + 1;
+            }
+        }
+
+        private static GreenToken CreateTextToken(string text)
+            => Green.SyntaxFactory.TokenWithValue(leading: null, SyntaxKind.TextToken, text, Green.CharacterData.NormalizeLineBreaks(text));
+
+        /// <summary>Returns a token with its line breaks written as an XML processor reads them (XML 1.0, section 2.11), which leaves its value as it is.</summary>
+        private static GreenToken NormalizeLineBreaks(GreenNode node)
+        {
+            var token = (GreenToken)node;
+            var leading = token.LeadingTrivia;
+            if (leading is not null && leading.ToFullString() is var trivia && trivia.Contains('\r', StringComparison.Ordinal))
+            {
+                token = token.WithTrivia(Green.SyntaxFactory.WhitespaceTrivia(Green.CharacterData.NormalizeLineBreaks(trivia)), trailingTrivia: null);
             }
 
-            return result;
+            if (!token.Text.Contains('\r', StringComparison.Ordinal))
+                return token;
+
+            var text = Green.CharacterData.NormalizeLineBreaks(token.Text);
+            var kind = (SyntaxKind)token.RawKind;
+            var result = kind is SyntaxKind.TextToken or SyntaxKind.AttributeValueToken
+                ? Green.SyntaxFactory.TokenWithValue(token.LeadingTrivia, kind, text, token.ValueText)
+                : Green.SyntaxFactory.Token(token.LeadingTrivia, kind, text);
+
+            return WithAnnotationsOf(token, result);
         }
 
-        private static bool IsWhitespace(string value) => !value.AsSpan().ContainsAnyExcept(" \t\r\n");
+        private static GreenToken WithTrivia(GreenNode? node, GreenNode? leading)
+        {
+            var token = (GreenToken)node!;
+            if (ReferenceEquals(token.LeadingTrivia, leading) && token.TrailingTrivia is null)
+                return token;
+
+            return token.WithTrivia(leading, trailingTrivia: null);
+        }
+
+        private static TNode WithAnnotationsOf<TNode>(GreenNode source, TNode node)
+            where TNode : GreenNode
+        {
+            var annotations = source.GetAnnotations();
+
+            return annotations.Length == 0 ? node : (TNode)node.SetAnnotations(annotations);
+        }
+
+        private static bool IsKind(GreenNode node, SyntaxKind kind) => node.RawKind == (int)kind;
     }
 
-    /// <summary>Text that writes its carriage returns as character references.</summary>
-    private sealed class CarriageReturnText(string value) : XText(value)
+    /// <summary>The depth of an element whose whitespace is part of the content of one of its ancestors.</summary>
+    private const int NotLaidOut = -1;
+
+    /// <summary>An element whose content is being formatted.</summary>
+    private sealed class ElementFrame
     {
-        public override void WriteTo(XmlWriter writer)
-        {
-            var remaining = Value.AsSpan();
-            while (!remaining.IsEmpty)
-            {
-                var index = remaining.IndexOf('\r');
-                if (index < 0)
-                {
-                    writer.WriteString(remaining.ToString());
-                    break;
-                }
+        public required GreenNode Source { get; init; }
 
-                if (index > 0)
-                {
-                    writer.WriteString(remaining[..index].ToString());
-                }
+        public required GreenNode StartTag { get; init; }
 
-                writer.WriteCharEntity('\r');
-                remaining = remaining[(index + 1)..];
-            }
-        }
-    }
+        /// <summary>Gets the indentation level of the element, which is its depth minus one, or <see cref="NotLaidOut"/>.</summary>
+        public required int Depth { get; init; }
 
-    private sealed class Utf8StringWriter : StringWriter
-    {
-        public override Encoding Encoding => Encoding.UTF8;
+        /// <summary>Gets a value indicating whether each child goes on its own line.</summary>
+        public required bool IsLaidOut { get; init; }
 
-        public Utf8StringWriter()
-            : base(CultureInfo.InvariantCulture)
-        {
-        }
+        public required int ChildCount { get; init; }
+
+        public int NextChild { get; set; }
+
+        /// <summary>Gets or sets the position of the next child in the source.</summary>
+        public required int NextChildPosition { get; set; }
+
+        public List<GreenNode?> Content { get; } = [];
     }
 }

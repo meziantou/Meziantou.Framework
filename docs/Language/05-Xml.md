@@ -93,7 +93,7 @@ Assert.Equal("<note title='Tom &amp; Jerry&apos;s'>1 &lt; 2</note>", updated.ToF
 ```
 <!-- endref -->
 
-[WithValue](cref:Meziantou.Framework.Language.Xml.XmlAttributeSyntax.WithValue) escapes what XML requires, and writes a tab or a line break as a character reference, so the value it sets is the value read back.
+[WithValue](cref:Meziantou.Framework.Language.Xml.XmlAttributeSyntax.WithValue) escapes what XML requires, and writes a tab or a line break as a character reference, so the value it sets is the value read back. When a malformed document left out the `=` or the quotes, as in `<a b=c>`, it writes them.
 
 ## Find nodes with XPath
 
@@ -136,11 +136,25 @@ Assert.Equal("1.0.0", ((XmlAttributeSyntax)version!).Value);
 ```
 <!-- endref -->
 
-[SelectNodes](cref:Meziantou.Framework.Language.Xml.XmlSyntaxNode.SelectNodes) and [SelectSingleNode](cref:Meziantou.Framework.Language.Xml.XmlSyntaxNode.SelectSingleNode) return `XPathNavigator`s instead, and [CreateNavigator()](cref:Meziantou.Framework.Language.Xml.XmlSyntaxNode.CreateNavigator) returns a navigator over a node. An [XmlDocumentSyntax](cref:Meziantou.Framework.Language.Xml.XmlDocumentSyntax) is an `IXPathNavigable`, so it can be passed to the .NET APIs that take one.
+An expression starts from the node you call the method on: `element.SelectSyntaxNodes("item")` returns the children of `element`, and `//item` searches the whole document. On a node that is not in a document, it searches the nodes above and below that node.
+
+[SelectNodes](cref:Meziantou.Framework.Language.Xml.XmlSyntaxNode.SelectNodes) and [SelectSingleNode](cref:Meziantou.Framework.Language.Xml.XmlSyntaxNode.SelectSingleNode) return `XPathNavigator`s instead, and [CreateNavigator()](cref:Meziantou.Framework.Language.Xml.XmlSyntaxNode.CreateNavigator) returns a navigator positioned on a node. An [XmlDocumentSyntax](cref:Meziantou.Framework.Language.Xml.XmlDocumentSyntax) is an `IXPathNavigable`, so it can be passed to the .NET APIs that take one, such as `XslCompiledTransform`.
+
+The first query on a document reads all of it, and the next ones reuse the result. An edit creates another document, whose first query reads it again.
+
+### What XPath sees
+
+XPath has its own view of a document, which is not the syntax tree:
+
+- A namespace declaration is a namespace node, not an attribute: `//@*` does not return `xmlns:p="…"`. `//namespace::p` returns the [XmlAttributeSyntax](cref:Meziantou.Framework.Language.Xml.XmlAttributeSyntax) that declares it.
+- Text and CDATA sections next to each other are a single text node. [SelectSyntaxNodes](cref:Meziantou.Framework.Language.Xml.XmlSyntaxNode.SelectSyntaxNodes) returns every node it is made of.
+- The XML declaration, the document type declaration, and the whitespace around the root element are not nodes. To reach them, use [Nodes](cref:Meziantou.Framework.Language.Xml.XmlDocumentSyntax.Nodes).
+- Whitespace between tags is a text node, as in an `XmlDocument` that preserves it.
+- The document type declaration is not applied: an entity reference is seen as the text `&name;`, default attributes are not added, and `id()` returns nothing.
 
 ## Edit a document
 
-Every node has a `With…` method for each of its parts: [XmlAttributeSyntax.WithValue](cref:Meziantou.Framework.Language.Xml.XmlAttributeSyntax.WithValue) and [WithName](cref:Meziantou.Framework.Language.Xml.XmlAttributeSyntax.WithName), [XmlElementSyntax.WithInnerText](cref:Meziantou.Framework.Language.Xml.XmlElementSyntax.WithInnerText), [WithName](cref:Meziantou.Framework.Language.Xml.XmlElementSyntax.WithName) and [WithContent](cref:Meziantou.Framework.Language.Xml.XmlElementSyntax.WithContent), and so on. `SyntaxFactory` builds new nodes:
+Every node has a `With…` method for each of its parts: [XmlAttributeSyntax.WithValue](cref:Meziantou.Framework.Language.Xml.XmlAttributeSyntax.WithValue) and [WithName](cref:Meziantou.Framework.Language.Xml.XmlAttributeSyntax.WithName), [XmlElementSyntax.WithValue](cref:Meziantou.Framework.Language.Xml.XmlElementSyntax.WithValue), [WithInnerText](cref:Meziantou.Framework.Language.Xml.XmlElementSyntax.WithInnerText), [WithName](cref:Meziantou.Framework.Language.Xml.XmlElementSyntax.WithName) and [WithContent](cref:Meziantou.Framework.Language.Xml.XmlElementSyntax.WithContent), and so on. `SyntaxFactory` builds new nodes:
 
 <!-- ref:../../tests/Meziantou.Framework.Language.Xml.Tests/XmlSyntaxTreeTests.cs;region=SyntaxFactory_XmlDocument;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -152,9 +166,29 @@ Assert.Equal("<package version=\"1.0.0\" />", document.ToFullString());
 
 A replacement does not take the trivia of the node it replaces: use [WithTriviaFrom](cref:Meziantou.Framework.Language.SyntaxNodeExtensions.WithTriviaFrom) to keep it. See [Editing trees](03-Concepts/06-EditingTrees.md).
 
+### Text and markup
+
+[XmlElementSyntax.WithValue](cref:Meziantou.Framework.Language.Xml.XmlElementSyntax.WithValue), [XmlTextSyntax.WithValue](cref:Meziantou.Framework.Language.Xml.XmlTextSyntax.WithValue) and [SyntaxFactory.XmlTextValue](cref:Meziantou.Framework.Language.Xml.SyntaxFactory.XmlTextValue) take a text and escape it. [WithInnerText](cref:Meziantou.Framework.Language.Xml.XmlElementSyntax.WithInnerText), [XmlTextSyntax.WithText](cref:Meziantou.Framework.Language.Xml.XmlTextSyntax.WithText) and [SyntaxFactory.XmlText](cref:Meziantou.Framework.Language.Xml.SyntaxFactory.XmlText) take markup and write it as it is, so do not give them a text you do not control:
+
+<!-- ref:../../tests/Meziantou.Framework.Language.Xml.Tests/XmlSyntaxTreeTests.cs;region=XmlSyntaxTree_TextValue;format=md-fenced-code-block;dedent=true -->
+```csharp
+var root = XmlSyntaxTree.ParseText("<note>draft</note>").GetRoot();
+var note = (XmlElementSyntax)root.Nodes[0];
+
+// WithValue escapes the text, and WithInnerText writes markup as it is
+Assert.Equal("<note>1 &lt; 2</note>", note.WithValue("1 < 2").ToFullString());
+Assert.Equal("<note>1 &lt; <b>2</b></note>", note.WithInnerText("1 &lt; <b>2</b>").ToFullString());
+
+// The same for a new node
+Assert.Equal("1 &lt; 2", SyntaxFactory.XmlTextValue("1 < 2").ToFullString());
+```
+<!-- endref -->
+
+What XML cannot represent throws an `ArgumentException`: a name that is not valid, `--` in a comment, `]]>` in a CDATA section, `?>` in a processing instruction, or a character such as U+0001. The methods that take tokens do not check them.
+
 ## Format a document
 
-[Formatter.Format](cref:Meziantou.Framework.Language.Xml.Formatter.Format) lays a document out again: each element whose content is only elements, comments and processing instructions gets each child on its own line, indented one level deeper. It is the only API of these packages that reformats, and it never changes text: an element that contains text or CDATA, and the elements under `xml:space="preserve"`, are kept as they are. Like an XML processor, it writes each line break of the document (`\r\n`, `\r` or `\n`) as `\n`, in the internal subset of the document type too, while a carriage return written as a character reference (`&#xD;`) stays one.
+[Formatter.Format](cref:Meziantou.Framework.Language.Xml.Formatter.Format) lays a document out again: each element whose content is only elements, comments and processing instructions gets each child on its own line, indented one level deeper. It is the only API of these packages that reformats, and it never changes text: an element that contains text or CDATA, and the elements under `xml:space="preserve"`, keep their whitespace.
 
 <!-- ref:../../tests/Meziantou.Framework.Language.Xml.Tests/XmlSyntaxTreeTests.cs;region=Formatter_Format;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -163,6 +197,15 @@ var formatted = Formatter.Format(tree);
 Assert.Equal("<root>\n  <item />\n</root>", formatted.ToFullString());
 ```
 <!-- endref -->
+
+Besides the whitespace between tags, it changes only how the tags and the line breaks are written:
+
+- An attribute value is written between double quotes, with a double quote it contains written as `&quot;`, and a single space separates the attributes.
+- Each line break of the document (`\r\n`, `\r` or `\n`) becomes `\n`, which is how an XML processor reads it.
+
+Everything else stays as you wrote it: the prefixes, the character and entity references, `<a></a>` rather than `<a />`, the encoding of the XML declaration, and the document type declaration.
+
+A document that has a [diagnostic](#diagnostics) is returned as it is, as the same instance: fix it first. The annotations of the nodes are kept, and the line breaks and indentation the formatter writes have [Formatter.Annotation](cref:Meziantou.Framework.Language.Xml.Formatter.Annotation).
 
 [XmlFormattingOptions](cref:Meziantou.Framework.Language.Xml.XmlFormattingOptions) sets the layout:
 
@@ -198,9 +241,18 @@ Assert.Equal("<root>\n  <a>\n    <b><c /></b>\n  </a>\n  <d>\n    <e />\n  </d>\
 
 [XmlDocumentSyntax.NormalizeWhitespace()](cref:Meziantou.Framework.Language.Xml.XmlDocumentSyntax.NormalizeWhitespace) formats a document with the default options.
 
+## Compare two documents
+
+[XmlSyntaxTree.IsEquivalentTo](cref:Meziantou.Framework.Language.Xml.XmlSyntaxTree.IsEquivalentTo) tells whether two trees differ only by their layout. It ignores the whitespace the formatter can change (never the one inside an element that contains text or has `xml:space="preserve"`, at any depth), the quotes around the values, the way a character is escaped, and the XML declaration. Anything else is a difference: the prefix of a name, the order of the attributes, an entity reference and the text it stands for, a CDATA section and text, `<a/>` and `<a></a>`. When a document has a diagnostic, the texts are compared, and only the length of each run of whitespace is ignored.
+
 ## Diagnostics
 
-The checks are those of a non-validating XML processor: the well-formedness constraints of XML 1.0 (Fifth Edition) and of Namespaces in XML 1.0. Any `1.x` version is accepted. The parser does not validate a document against a DTD or a schema.
+The checks are those of a non-validating XML processor: the well-formedness constraints of XML 1.0 (Fifth Edition) and of Namespaces in XML 1.0. Any `1.x` version is accepted, and a value of `xml:space` other than `default` and `preserve` is ignored. The parser does not validate a document against a DTD or a schema.
+
+In a document type declaration, the parser checks the name, the external identifier, and that the internal subset holds only declarations, comments, processing instructions and parameter entity references. It does not check:
+
+- the content of the `<!ENTITY>`, `<!ELEMENT>`, `<!ATTLIST>` and `<!NOTATION>` declarations;
+- the replacement text of the entities: an entity that refers to itself, whose text is not well-formed, or that is external and used in an attribute value.
 
 <!-- ref:../../tests/Meziantou.Framework.Language.Xml.Tests/XmlSyntaxTreeTests.cs;region=XmlSyntaxTree_Diagnostics;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -227,14 +279,14 @@ Assert.Equal(["XML0001 (1,2): Missing end tag for 'item'."], messages);
 | `XML0008` | An unterminated comment |
 | `XML0009` | An unterminated CDATA section |
 | `XML0010` | An invalid start tag or attribute: text a tag cannot use, a missing `>`, a missing or unquoted value, or attributes not separated by whitespace |
-| `XML0011` | An unterminated document type declaration |
+| `XML0011` | An unterminated document type declaration, or an internal subset without its `]` |
 | `XML0012` | An unterminated processing instruction |
 | `XML0013` | An invalid or misplaced XML declaration |
 | `XML0014` | A document that does not have exactly one root element, or holds text, a CDATA section, or a document type declaration where it cannot |
 | `XML0015` | A comment containing `--` |
 | `XML0016` | A processing instruction with no target, the reserved target `xml`, or no whitespace after its target |
 | `XML0017` | A namespace error: an undeclared prefix, a name that is not a qualified name, or a reserved prefix misused |
-| `XML0018` | A malformed document type declaration |
+| `XML0018` | A malformed document type declaration: an invalid name or external identifier, or text where a declaration is expected |
 
 An entity reference counts as declared when the internal subset declares it, or when the document has an external subset or a parameter entity reference, which could declare it where the parser cannot see.
 
@@ -247,7 +299,7 @@ The parser keeps the shape the author most likely meant, so one mistake gives on
 - Text a tag cannot use, as in `<a @ b="1">`, is kept as skipped text trivia, and the rest of the attributes are read as usual.
 - An attribute value that meets what looks like the next tag before its closing quote stops there.
 - A `<` that starts no markup, as in `a < b`, is skipped on its own.
-- An unterminated XML declaration, document type declaration, or end tag stops at the next `<`.
+- An unterminated XML declaration, document type declaration, or end tag stops at the next `<`. In an internal subset, which holds declarations, it stops at the next tag.
 
 ## Walk a tree
 

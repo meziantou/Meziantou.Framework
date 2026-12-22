@@ -76,10 +76,510 @@ public sealed class JpegXlDecoderTests
         color[32] = 1;
         var sigma = new float[32];
         sigma[0] = 1;
-        JpegXlSplines.DrawSpline(frame, 2, 2, [1 << 23, 0, -(1 << 24), 0], color, sigma, TestContext.Current.CancellationToken);
+        JpegXlSplines.DrawSpline(frame, 2, 2, [1 << 23, 0, -(1 << 24), 0], color, sigma, new WorkBudget(), TestContext.Current.CancellationToken);
         Assert.True(frame.GetRow(1, 2)[2] > 0);
         Assert.True(frame.GetRow(1, 2)[7] > 0);
         Assert.Equal(0, frame.GetRow(0, 2)[2]);
+    }
+
+    /// <summary>A spline shorter than the interval of its steps, each of which paints the whole frame, stops at the budget.</summary>
+    [Fact]
+    public void TheSpotsOfASplineAreChargedBeforeTheyAreDrawn()
+    {
+        const int Side = 64;
+        var all = Draw(new WorkBudget());
+
+        // Every spot adds about the same value to the center: 1,000 of them take 25 million units
+        var work = new WorkBudget();
+        work.Charge(WorkBudget.MinimumAllowance - 3_000_000);
+        Assert.InRange(Draw(work), 0, all / 5);
+
+        static float Draw(WorkBudget work)
+        {
+            using var frame = new JpegXlImageBuffer(Side, Side, colorChannelCount: 3, extraChannelCount: 0);
+            var scope = AllocationScope.Create(ImageConfiguration.Default, nameof(TheSpotsOfASplineAreChargedBeforeTheyAreDrawn));
+            for (var channel = 0; channel < 3; channel++)
+            {
+                frame.Allocate(channel, scope);
+                for (var y = 0; y < Side; y++)
+                {
+                    frame.GetRow(channel, y).Clear();
+                }
+            }
+
+            var color = new float[96];
+            color[32] = 1;
+            var sigma = new float[32];
+            sigma[0] = 1000;
+            void DrawSpline() => JpegXlSplines.DrawSpline(frame, Side / 2, Side / 2, [500, 0, -1000, 0], color, sigma, work, TestContext.Current.CancellationToken);
+            if (work.Used == 0)
+            {
+                DrawSpline();
+            }
+            else
+            {
+                Assert.Throws<ImageResourceLimitException>(DrawSpline);
+            }
+
+            return frame.GetRow(1, Side / 2)[Side / 2];
+        }
+    }
+
+    /// <summary>
+    /// A tree shared by many channels that have far fewer samples than it has nodes: copying it for each channel would take
+    /// some 50 times as long as reading it.
+    /// </summary>
+    [Fact]
+    public void ATreeIsNotCopiedForChannelsSmallerThanIt()
+    {
+        const int Channels = 1200;
+        const int Side = 16;
+        var scope = AllocationScope.Create(ImageConfiguration.Default, nameof(ATreeIsNotCopiedForChannelsSmallerThanIt));
+        var stream = new JpegXlHandwrittenCodestream();
+        stream.WriteTree(depth: 17);
+        stream.WriteBits(0b0011, 4);
+        stream.WriteSamples(packedValue: 14, Side * Side * Channels);
+        var data = stream.ToArray();
+        var reader = new JpegXlBitReader(data, 0, data.Length);
+        using var globalTree = JpegXlMaTree.Read(reader, scope, maxNodeCount: 1 << 20);
+        using var image = new JpegXlModularImage(8);
+        for (var channel = 0; channel < Channels; channel++)
+        {
+            image.AddChannel(Side, Side, 0, 0);
+        }
+
+        JpegXlModularDecoder.CopiedNodesOnCurrentThread = 0;
+        JpegXlModularDecoder.Decode(reader, image, streamIndex: 0, globalTree, int.MaxValue, undoTransforms: false, new WorkBudget(), scope, TestContext.Current.CancellationToken);
+        Assert.Equal(7, image.Channels[^1].Samples[^1]);
+        Assert.True(globalTree.NodeCount > 1 << 17);
+        Assert.True(JpegXlModularDecoder.CopiedNodesOnCurrentThread <= globalTree.NodeCount, $"{JpegXlModularDecoder.CopiedNodesOnCurrentThread} nodes are copied for a tree of {globalTree.NodeCount} nodes.");
+    }
+
+    /// <summary>
+    /// A tree larger than its channels is walked as it is, with its decisions on the channel and on the sub-bitstream: the
+    /// samples are those of the tree copied for each channel, which larger channels have.
+    /// </summary>
+    [Fact]
+    public void ATreeGivesTheSameSamplesWhetherItIsCopiedOrNot()
+    {
+        // The leaves of the first channel are under the decision on the channel. Every decision of the other half is on the
+        // property of its level: channel, sub-bitstream, row, column, then the neighbors
+        var scope = AllocationScope.Create(ImageConfiguration.Default, nameof(ATreeGivesTheSameSamplesWhetherItIsCopiedOrNot));
+        var samples = new List<int[]>();
+        foreach (var width in new[] { 5, 700 })
+        {
+            var stream = new JpegXlHandwrittenCodestream();
+            stream.WriteBits(0, 1);
+            stream.WriteBits(1, 1);
+            stream.WriteBits(0, 2);
+            stream.WriteTree(depth: 9, firstProperty: 0);
+            for (var i = 0; i < 2 * width; i++)
+            {
+                stream.WriteValue((uint)(i % width * 7 % 100));
+            }
+
+            using var image = new JpegXlModularImage(8);
+            image.AddChannel(width, 1, 0, 0);
+            image.AddChannel(width, 1, 0, 0);
+            var data = stream.ToArray();
+            JpegXlModularDecoder.Decode(new JpegXlBitReader(data, 0, data.Length), image, streamIndex: 1, globalTree: null, int.MaxValue, undoTransforms: false, new WorkBudget(), scope, TestContext.Current.CancellationToken);
+            samples.Add([.. image.Channels[1].Samples[..5]]);
+        }
+
+        Assert.Equal(samples[1], samples[0]);
+        Assert.Equal([0, -4, 7, -11, 14], samples[0]);
+    }
+
+    /// <summary>Successive decisions on a property are searched: the search gives the leaf of the walk, on trees of every shape.</summary>
+    [Fact]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void TheSearchOfATreeGivesTheLeafOfTheWalk()
+    {
+        var scope = AllocationScope.Create(ImageConfiguration.Default, nameof(TheSearchOfATreeGivesTheLeafOfTheWalk));
+        var random = new Random(42);
+        var longestRun = 0;
+        for (var iteration = 0; iteration < 200; iteration++)
+        {
+            // Each leaf that is split restricts the range of values of a property, so that no decision is redundant. The
+            // chains split the leaf that was just added
+            var propertyCount = random.Next(1, 5);
+            var isChain = random.Next(2) == 0;
+            var nodes = new List<JpegXlMaTreeNode> { new() { Property = -1 } };
+            var ranges = new List<(int Low, int High)[]> { Enumerable.Repeat((-100, 100), propertyCount).ToArray() };
+            for (var split = random.Next(1, 90); split > 0; split--)
+            {
+                var index = isChain ? nodes.Count - 1 - random.Next(Math.Min(2, nodes.Count)) : random.Next(nodes.Count);
+                var property = random.Next(4) == 0 ? random.Next(propertyCount) : 0;
+                var (low, high) = ranges[index][property];
+                if (!nodes[index].IsLeaf || low == high)
+                    continue;
+
+                var value = isChain ? (random.Next(2) == 0 ? low : high - 1) : random.Next(low, high);
+                nodes[index] = new JpegXlMaTreeNode { Property = property, ValueOrOffset = value, LeftOrContext = nodes.Count, RightOrPredictor = nodes.Count + 1 };
+                foreach (var range in new[] { (value + 1, high), (low, value) })
+                {
+                    nodes.Add(new JpegXlMaTreeNode { Property = -1 });
+                    var child = ranges[index].ToArray();
+                    child[property] = range;
+                    ranges.Add(child);
+                }
+            }
+
+            if (nodes[0].IsLeaf)
+                continue;
+
+            var tree = nodes.ToArray();
+            var work = new int[tree.Length];
+            var profile = JpegXlMaTreeProfile.Create(tree, work);
+            longestRun = Math.Max(longestRun, profile.LongestRun);
+            using var buffer = JpegXlMaTreeSearch.Create(tree, profile.Height, work, scope, out var search);
+            var properties = new int[propertyCount];
+            for (var sample = 0; sample < 200; sample++)
+            {
+                for (var i = 0; i < properties.Length; i++)
+                {
+                    properties[i] = random.Next(-105, 106);
+                }
+
+                var leaf = 0;
+                while (!tree[leaf].IsLeaf)
+                {
+                    leaf = properties[tree[leaf].Property] > tree[leaf].ValueOrOffset ? tree[leaf].LeftOrContext : tree[leaf].RightOrPredictor;
+                }
+
+                long decisionCount = 0;
+                Assert.Equal(leaf, search.GetLeaf(properties, ref decisionCount));
+                Assert.True(decisionCount > 0);
+            }
+        }
+
+        Assert.True(longestRun > JpegXlMaTreeSearch.MinRun);
+    }
+
+    /// <summary>
+    /// A tree that compares a property with two thousand values one after the other takes a few comparisons per sample; when
+    /// the property changes at each decision there is nothing to search, and the walk is charged to the budget of the input.
+    /// </summary>
+    [Fact]
+    public void TheDecisionsOfATallTreeAreSearchedOrCharged()
+    {
+        var context = DecodeInContext(CreateFile(6));
+        Assert.InRange(context.Tracker.Work.Used, 0, 10_000);
+
+        Assert.Throws<ImageResourceLimitException>(() => DecodeInContext(CreateFile(6, 7)));
+
+        static byte[] CreateFile(params ReadOnlySpan<uint> properties)
+        {
+            const int Side = 512;
+            var file = JpegXlHandwrittenCodestream.CreateImage(Side, Side);
+            var section = new JpegXlHandwrittenCodestream();
+            section.BeginModularSection();
+            section.WriteBits(0, 2);
+            section.WriteChain(length: 2000, properties);
+
+            // Every sample is below all the values: it reaches the end of the chain
+            section.WriteSamples(packedValue: 99_999, 3 * Side * Side);
+            file.WriteFrame(section, isLast: true);
+            return file.ToArray();
+        }
+    }
+
+    [Fact]
+    public void ASplineThatDrawsNothingIsNotWalked()
+    {
+        // A spline that goes back and forth over the image 20,000 times, without thickness
+        const uint Side = 1024;
+        var file = JpegXlHandwrittenCodestream.CreateImage((int)Side, (int)Side);
+        file.WriteFrame(CreateSplineSection(Side, controlPointCount: 20_000, sigma: 0), isLast: true, flags: JpegXlFrameHeader.FlagSplines);
+        var context = DecodeInContext(file.ToArray());
+        Assert.InRange(context.Tracker.Work.Used, 0, 10_000);
+    }
+
+    [Fact]
+    public void TheStepsOfTheSplinesAreCharged()
+    {
+        // The format allows splines of billions of samples for this image: the steps of the two walks, then the 4 functions
+        // and the spot of each one
+        const uint Side = 256;
+        const int StepCount = 100 * 255;
+        var file = JpegXlHandwrittenCodestream.CreateImage((int)Side, (int)Side);
+        file.WriteFrame(CreateSplineSection(Side, controlPointCount: 100, sigma: 1), isLast: true, flags: JpegXlFrameHeader.FlagSplines);
+        var context = DecodeInContext(file.ToArray());
+        Assert.InRange(context.Tracker.Work.Used, 30 * StepCount, 200 * StepCount);
+    }
+
+    /// <summary>Many palettes of one color of the same channel, each with the weighted predictor: each processes the samples again.</summary>
+    [Fact]
+    public void TheTransformsThatProcessTheSamplesAgainAreCharged()
+    {
+        // 24 units per sample for each palette, but 32 for each sample of the three channels
+        const int Side = 64;
+        var context = DecodeInContext(CreatePalettes(Side, count: 100));
+        Assert.InRange(context.Tracker.Work.Used - (((100 * 24) - (3 * 32)) * Side * Side), 0, 100_000);
+
+        // As many transforms as an encoder writes: nothing is charged beyond the channels
+        context = DecodeInContext(CreatePalettes(Side, count: 4));
+        Assert.InRange(context.Tracker.Work.Used, 0, 10_000);
+    }
+
+    [Fact]
+    public void UndoingModularTransformsChecksCancellation()
+    {
+        var scope = AllocationScope.Create(ImageConfiguration.Default, nameof(UndoingModularTransformsChecksCancellation));
+        var data = WriteModularTransforms(withPalette: true, []);
+        using var image = new JpegXlModularImage(8);
+        image.AddChannel(1, 1, 0, 0);
+        JpegXlModularDecoder.ReadTransforms(new JpegXlBitReader(data, 0, data.Length), image, TestContext.Current.CancellationToken);
+        foreach (var channel in image.Channels)
+        {
+            channel.Allocate(scope);
+        }
+
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+        Assert.Throws<OperationCanceledException>(() => JpegXlModularDecoder.UndoTransforms(image, new WorkBudget(), scope, cancellation.Token));
+        JpegXlModularDecoder.UndoTransforms(image, new WorkBudget(), scope, TestContext.Current.CancellationToken);
+        Assert.Single(image.Channels);
+    }
+
+    /// <summary>A palette may be far larger than its image: 50 palettes of 70,000 colors of an image of one sample.</summary>
+    [Fact]
+    public void ThePalettesLargerThanTheImageAreCharged()
+    {
+        var context = DecodeInContext(CreatePalettes(side: 1, count: 50, colorCount: 70_000));
+        Assert.InRange(context.Tracker.Work.Used - (50L * 70_000 * 16), 0, 100_000);
+    }
+
+    /// <summary>The frames received at once are read from where they are: what follows them is not moved for each of them.</summary>
+    [Fact]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void DiscardingWhatIsReadMovesEachByteAtMostOnce()
+    {
+        var scope = AllocationScope.Create(ImageConfiguration.Default, nameof(DiscardingWhatIsReadMovesEachByteAtMostOnce));
+        var data = new byte[100_000];
+        new Random(1).NextBytes(data);
+        using (var buffer = new JpegXlCodestreamBuffer(scope))
+        {
+            buffer.Append(data);
+            for (var position = 0; position < data.Length; position += 20)
+            {
+                Assert.True(buffer.Span[..20].SequenceEqual(data.AsSpan(position, 20)));
+                Assert.Equal(data[position], buffer.Data[buffer.Offset]);
+                buffer.Discard(20);
+            }
+
+            Assert.Equal(0, buffer.Length);
+            Assert.Equal(0, buffer.MovedBytes);
+        }
+
+        // The bytes that arrive in parts, with a rest that is kept
+        using (var buffer = new JpegXlCodestreamBuffer(scope))
+        {
+            buffer.Append(data.AsSpan(0, 1000));
+            var position = 0;
+            for (var received = 1000; received < data.Length; received += 100)
+            {
+                buffer.Append(data.AsSpan(received, 100));
+                buffer.Discard(100);
+                position += 100;
+                Assert.True(buffer.Span.SequenceEqual(data.AsSpan(position, 1000)));
+            }
+
+            Assert.InRange(buffer.MovedBytes, 1, data.Length);
+        }
+    }
+
+    /// <summary>The frames that are not shown are not counted by the limit of frames: each is charged, whatever its size.</summary>
+    [Fact]
+    public void TheHiddenFramesAreCharged()
+    {
+        var file = JpegXlHandwrittenCodestream.CreateImage(1, 1);
+        var section = new JpegXlHandwrittenCodestream();
+        section.BeginModularSection();
+        section.WriteBits(0, 2);
+        section.WriteTree(depth: 0);
+        section.WriteSamples(packedValue: 2, 3);
+        for (var i = 0; i < 1000; i++)
+        {
+            file.WriteFrame(section, isLast: false);
+        }
+
+        file.WriteFrame(section, isLast: true);
+        var context = DecodeInContext(file.ToArray());
+        Assert.InRange(context.Tracker.Work.Used, 1000 * 4096, 1000 * 16_384);
+        Assert.Equal(1, context.Tracker.Frames);
+    }
+
+    /// <summary>
+    /// A layer that is not shown is blended in the reference frame that it replaces: a thousand layers of one sample do not
+    /// copy the image a thousand times.
+    /// </summary>
+    [Fact]
+    public void TheHiddenLayersAreBlendedInPlace()
+    {
+        const int Side = 1024;
+        var file = JpegXlHandwrittenCodestream.CreateImage(Side, Side);
+        file.WriteFrame(CreateSection(packedValue: 200, Side * Side), isLast: false);
+        for (uint i = 0; i < 1000; i++)
+        {
+            file.WriteFrame(CreateSection(packedValue: 2, 1), isLast: false, sampleAdded: (i % 100, i / 200));
+        }
+
+        file.WriteFrame(CreateSection(packedValue: 4, 1), isLast: true, sampleAdded: (3, 0));
+        var data = file.ToArray();
+        var context = DecodeInContext(data);
+        Assert.InRange(context.Tracker.Work.Used, 0, 20_000_000);
+
+        // Two layers add 1 to each of the first samples, and the last frame adds 2 to one of them
+        using var image = Image.Load<Rgb24>(data);
+        Assert.Equal(new Rgb24(102, 102, 102), image.Frames[0][0, 0]);
+        Assert.Equal(new Rgb24(104, 104, 104), image.Frames[0][3, 0]);
+        Assert.Equal(new Rgb24(102, 102, 102), image.Frames[0][99, 4]);
+        Assert.Equal(new Rgb24(100, 100, 100), image.Frames[0][99, 5]);
+        Assert.Equal(new Rgb24(100, 100, 100), image.Frames[0][100, 0]);
+
+        static JpegXlHandwrittenCodestream CreateSection(uint packedValue, int sampleCount)
+        {
+            var section = new JpegXlHandwrittenCodestream();
+            section.BeginModularSection();
+            section.WriteBits(0, 2);
+            section.WriteTree(depth: 0);
+            section.WriteSamples(packedValue, 3 * sampleCount);
+            return section;
+        }
+    }
+
+    /// <summary>
+    /// A frame may store the orders of the coefficients of every transform, whatever the ones it uses: only those of its
+    /// transforms are computed, and the values that are read are charged.
+    /// </summary>
+    [Fact]
+    public void TheCoefficientOrdersAreComputedWhenTheyAreUsed()
+    {
+        var scope = AllocationScope.Create(ImageConfiguration.Default, nameof(TheCoefficientOrdersAreComputedWhenTheyAreUsed));
+        var stream = new JpegXlHandwrittenCodestream();
+        stream.WriteU32(3, 0x1FFF, 13);
+        stream.WriteCode();
+        var valueCount = 0;
+        for (var order = 0; order < JpegXlVarDctTables.OrderCount; order++)
+        {
+            for (var channel = 0; channel < 3; channel++)
+            {
+                // The first coefficient after the lowest frequencies takes the last place
+                var size = (uint)JpegXlCoefficientOrders.GetSize(order);
+                var count = size - (size / 64);
+                stream.WriteValues(count, count - 1, 0, 0);
+                stream.WriteCopy(count - 3, distance: 0);
+                valueCount += (int)size;
+            }
+        }
+
+        var budget = new WorkBudget();
+        using var orders = new JpegXlCoefficientOrders(1, scope, new JpegXlWorkMeter(budget, freeUnits: 0));
+        var data = stream.ToArray();
+        orders.ReadPass(new JpegXlBitReader(data, 0, data.Length), pass: 0);
+        var read = budget.Used;
+        Assert.Equal(valueCount * 5, read);
+
+        for (var order = 0; order < JpegXlVarDctTables.OrderCount; order++)
+        {
+            var size = JpegXlCoefficientOrders.GetSize(order);
+            var natural = new int[size];
+            JpegXlCoefficientOrders.ComputeNaturalOrder(JpegXlVarDctTables.OrderRows[order], JpegXlVarDctTables.OrderColumns[order], natural);
+            var first = size / 64;
+            int[] expected = [.. natural[..first], natural[^1], .. natural[first..^1]];
+            Assert.Equal(expected, orders.GetOrder(0, order, 1).ToArray());
+            Assert.Equal(expected, orders.GetOrder(0, order, 1).ToArray());
+        }
+
+        // Each order of one channel out of three was computed, once
+        Assert.Equal(valueCount / 3 * 40, budget.Used - read);
+    }
+
+    private static ImageCodecContext DecodeInContext(byte[] data)
+    {
+        var context = new ImageCodecContext(ImageConfiguration.Default, "test", TestContext.Current.CancellationToken);
+        using var parser = JpegXlCodec.Instance.CreateDecodeParser(ImageDecodeRequest.Create(new ImageDecodeOptions(), pixelFormat: null), context);
+        ImageInputPump.Run(data, parser, context).Dispose();
+        return context;
+    }
+
+    /// <summary>Writes a Modular frame with palettes of the first channel of samples, which have the weighted predictor.</summary>
+    private static byte[] CreatePalettes(int side, int count, int colorCount = 0)
+    {
+        var file = JpegXlHandwrittenCodestream.CreateImage(side, side);
+        var section = new JpegXlHandwrittenCodestream();
+        section.BeginModularSection();
+        if (count >= 18)
+        {
+            section.WriteU32(3, (uint)count - 18, 8);
+        }
+        else
+        {
+            section.WriteU32(2, (uint)count - 2, 4);
+        }
+
+        for (uint i = 0; i < count; i++)
+        {
+            // Each palette is a new first channel
+            section.WriteBits(1, 2);
+            if (i < 8)
+            {
+                section.WriteU32(0, i, 3);
+            }
+            else if (i < 72)
+            {
+                section.WriteU32(1, i - 8, 6);
+            }
+            else
+            {
+                section.WriteU32(2, i - 72, 10);
+            }
+
+            section.WriteBits(0, 2);
+            if (colorCount == 0)
+            {
+                section.WriteU32(0, 0, 8);
+            }
+            else
+            {
+                section.WriteU32(3, (uint)colorCount - 5376, 16);
+            }
+
+            section.WriteU32(1, 0, 8);
+            section.WriteBits(6, 4);
+        }
+
+        section.WriteTree(depth: 0);
+        section.WriteSamples(packedValue: 0, ((long)count * (colorCount + 1)) + (3L * side * side));
+        file.WriteFrame(section, isLast: true);
+        return file.ToArray();
+    }
+
+    /// <summary>Writes the section of a frame of zeros with a spline whose control points are on the two sides of the frame, in turn.</summary>
+    private static JpegXlHandwrittenCodestream CreateSplineSection(uint side, uint controlPointCount, uint sigma)
+    {
+        // One spline from (0, 0); its control points are the differences of the differences of their positions
+        var section = new JpegXlHandwrittenCodestream();
+        var distance = side - 1;
+        section.WriteCode();
+        section.WriteValues(0, 0, 0, 0, controlPointCount);
+        section.WriteValues(2 * distance, 0, (4 * distance) - 1, 0, 4 * distance, 0);
+        section.WriteCopy((2 * controlPointCount) - 6, distance: 3);
+
+        // The first coefficient of Y, then of the thickness: the others are zeros
+        section.WriteValue(0);
+        section.WriteCopy(31, distance: 0);
+        section.WriteValues(20, 0);
+        section.WriteCopy(62, distance: 0);
+        section.WriteValues(sigma, 0);
+        section.WriteCopy(30, distance: 0);
+
+        section.WriteBits(0b11, 2);
+        section.WriteTree(depth: 0);
+        section.WriteBits(0b0011, 4);
+        section.WriteSamples(packedValue: 0, 3L * side * side);
+        return section;
     }
 
     [Fact]
@@ -957,7 +1457,7 @@ public sealed class JpegXlDecoderTests
         }
 
         var reader = new JpegXlBitReader(data, 0, data.Length);
-        JpegXlModularDecoder.Decode(reader, image, StreamIndex, globalTree: null, int.MaxValue, undoTransforms: false, scope, TestContext.Current.CancellationToken);
+        JpegXlModularDecoder.Decode(reader, image, StreamIndex, globalTree: null, int.MaxValue, undoTransforms: false, new WorkBudget(), scope, TestContext.Current.CancellationToken);
         reader.EnsureNotOverrun();
         for (var c = 0; c < sizes.Length; c++)
         {
@@ -1906,8 +2406,9 @@ public sealed class JpegXlDecoderTests
         reader.EnsureNotOverrun();
         Assert.Equal(4, image.MetaChannelCount);
 
-        image.Transforms[4].Undo(image, scope);
-        image.Transforms[3].Undo(image, scope);
+        var meter = new JpegXlWorkMeter(new WorkBudget(), freeUnits: 0);
+        image.Transforms[4].Undo(image, meter, scope, TestContext.Current.CancellationToken);
+        image.Transforms[3].Undo(image, meter, scope, TestContext.Current.CancellationToken);
         Assert.Equal(3, image.MetaChannelCount);
         Assert.All(image.Channels.Take(3), channel => channel.HorizontalShift == -1 && channel.VerticalShift == -1);
     }

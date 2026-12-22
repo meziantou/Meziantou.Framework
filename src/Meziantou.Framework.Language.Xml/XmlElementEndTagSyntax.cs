@@ -25,6 +25,7 @@ public sealed class XmlElementEndTagSyntax : XmlSyntaxNode
 
     /// <summary>Returns this tag closing a different name.</summary>
     /// <exception cref="ArgumentNullException"><paramref name="name"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="name"/> is not a valid XML name.</exception>
     public XmlElementEndTagSyntax WithName(string name)
     {
         ArgumentNullException.ThrowIfNull(name);

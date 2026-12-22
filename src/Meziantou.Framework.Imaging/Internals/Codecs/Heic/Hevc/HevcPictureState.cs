@@ -38,6 +38,12 @@ internal sealed class HevcPictureState : IDisposable
     /// <summary>The bit of <see cref="EdgeFlags"/> of a 4x4 block of a luma transform block that has a transform coefficient level that is not zero.</summary>
     public const byte CodedLuma = 16;
 
+    // The bytes that a slice header and its places in the lists take
+    private const int SliceHeaderBytes = 272;
+
+    // The bytes of the slices that are not charged to the live allocations, as the other small objects of an operation
+    private const int UnchargedSliceBytes = 64 * 1024;
+
     /// <summary>The number of values of a coding tree block in <see cref="Sao"/>: 6 per colour component.</summary>
     public const int SaoValuesPerCtb = 18;
 
@@ -49,6 +55,10 @@ internal sealed class HevcPictureState : IDisposable
     private readonly Av1PooledArray<sbyte> _sao;
     private readonly AllocationScope _scope;
     private Av1PooledArray<HevcMotion>? _motion;
+
+    // The approximate number of bytes that the slices of the picture take, and their charge
+    private long _sliceBytes;
+    private AllocationCharge? _sliceCharge;
 
     private HevcPictureState(AllocationScope scope, HevcSequenceParameterSet sps, Av1PooledArray<byte> cuFlags, Av1PooledArray<sbyte> qpY, Av1PooledArray<byte> intraPredModeY, Av1PooledArray<byte> edgeFlags, Av1PooledArray<int> sliceIndex, Av1PooledArray<sbyte> sao)
     {
@@ -110,6 +120,43 @@ internal sealed class HevcPictureState : IDisposable
 
     /// <summary>Gets the reference picture lists of the slices of the picture, in decoding order: <see langword="null"/> for an I slice.</summary>
     public List<HevcReferencePictureLists?> SliceReferences { get; } = [];
+
+    /// <summary>Adds a slice, after the previous one is decoded: its header and its reference picture lists are kept until the end of the picture.</summary>
+    /// <exception cref="ImageResourceLimitException">The slices exceed the live-allocation limit.</exception>
+    public void AddSlice(HevcSliceSegmentHeader header, HevcReferencePictureLists? references)
+    {
+        _sliceBytes += SliceHeaderBytes;
+        if (references is not null && (SliceReferences.Count is 0 || !ReferenceEquals(SliceReferences[^1], references)))
+        {
+            _sliceBytes += references.RetainedBytes;
+        }
+
+        if (_sliceBytes > UnchargedSliceBytes + (_sliceCharge?.Bytes ?? 0))
+        {
+            // The slices that follow are charged with this one, up to a quarter more
+            _sliceCharge?.Dispose();
+            _sliceCharge = null;
+            _sliceCharge = _scope.Charge(_sliceBytes + (_sliceBytes / 4) - UnchargedSliceBytes, AllocationKind.DecoderState);
+        }
+
+        if (Slices.Count > 0)
+        {
+            Slices[^1].ReleaseDecodingData();
+        }
+
+        Slices.Add(header);
+        SliceReferences.Add(references);
+    }
+
+    /// <summary>Releases the slices of the picture, once it is filtered.</summary>
+    public void ReleaseSlices()
+    {
+        Slices.Clear();
+        SliceReferences.Clear();
+        _sliceBytes = 0;
+        _sliceCharge?.Dispose();
+        _sliceCharge = null;
+    }
 
     /// <summary>Rents the motion of the picture being decoded, before its first P or B slice.</summary>
     /// <exception cref="ImageResourceLimitException">The motion exceeds the live-allocation limit.</exception>
@@ -237,8 +284,7 @@ internal sealed class HevcPictureState : IDisposable
         _edgeFlags.Span.Clear();
         _sliceIndex.Span.Clear();
         _sao.Span.Clear();
-        Slices.Clear();
-        SliceReferences.Clear();
+        ReleaseSlices();
         HasMotion = false;
         NextCtbAddrInTs = 0;
         LastQpY = 0;
@@ -297,5 +343,6 @@ internal sealed class HevcPictureState : IDisposable
         _sao.Dispose();
         _motion?.Dispose();
         _motion = null;
+        ReleaseSlices();
     }
 }

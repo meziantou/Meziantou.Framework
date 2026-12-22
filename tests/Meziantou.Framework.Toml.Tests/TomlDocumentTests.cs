@@ -305,6 +305,184 @@ public sealed class TomlDocumentTests
         return Encoding.UTF8.GetString(buffer.WrittenSpan);
     }
 
+    [Fact]
+    public void Parse_LastWins_ReplacesTheValueAtItsPosition()
+    {
+        using var document = TomlDocument.Parse("a = 1\nb = {x = 1, y = {z = 2}}\nc = 3\nb = {y = 4, w = 5}\nc = [6, 7]\nc = 8\n", new TomlDocumentOptions { DuplicateKeyHandling = TomlDuplicateKeyHandling.LastWins });
+
+        var root = document.RootElement;
+        Assert.Equal(["a", "b", "c"], root.EnumerateTable().Select(property => property.Name));
+        var b = root.GetProperty("b");
+        Assert.Equal(["y", "w"], b.EnumerateTable().Select(property => property.Name));
+        Assert.Equal(2, b.GetPropertyCount());
+        Assert.False(b.TryGetProperty("x", out _));
+        Assert.Equal(4, b.GetProperty("y").GetInt64());
+        Assert.Equal(5, b.GetProperty("w").GetInt64());
+        Assert.Equal(8, root.GetProperty("c").GetInt64());
+        Assert.Equal("a = 1\nb = {y = 4, w = 5}\nc = 8\n", WriteToString(root).ReplaceLineEndings("\n"));
+    }
+
+    // The keys of a replaced inline table are removed from the hash table, whether it grows after that or not
+    [Theory]
+    [InlineData(1)]
+    [InlineData(10)]
+    [InlineData(3_000)]
+    public void Parse_LastWins_ReplacedInlineTables_DoNotKeepTheirKeys(int count)
+    {
+        var builder = new StringBuilder();
+        for (var i = 0; i < count; i++)
+        {
+            builder.Append(CultureInfo.InvariantCulture, $"t = {{ a{i} = 1, common = {i}, b{i} = {{ common = 0 }} }}\n");
+        }
+
+        for (var i = 0; i < count; i++)
+        {
+            builder.Append(CultureInfo.InvariantCulture, $"k{i} = {i}\n");
+        }
+
+        using var document = TomlDocument.Parse(builder.ToString(), new TomlDocumentOptions { DuplicateKeyHandling = TomlDuplicateKeyHandling.LastWins });
+        foreach (var root in new[] { document.RootElement, document.RootElement.Clone() })
+        {
+            Assert.Equal(count + 1, root.GetPropertyCount());
+            var table = root.GetProperty("t");
+            Assert.Equal(3, table.GetPropertyCount());
+            Assert.Equal(count - 1, table.GetProperty("common").GetInt64());
+            for (var i = 0; i < count; i++)
+            {
+                Assert.Equal(i == count - 1, table.TryGetProperty(FormattableString.Invariant($"a{i}"), out _));
+                Assert.Equal(i == count - 1, table.TryGetProperty(FormattableString.Invariant($"b{i}"), out _));
+                Assert.Equal(i, root.GetProperty(FormattableString.Invariant($"k{i}")).GetInt64());
+            }
+        }
+    }
+
+    // It took minutes when a replacement walked the previous keys of the table
+    [Fact]
+    public void Parse_LastWins_ManyKeysAndReplacements()
+    {
+        const int Count = 200_000;
+        var builder = new StringBuilder();
+        for (var i = 0; i < Count; i++)
+        {
+            builder.Append(CultureInfo.InvariantCulture, $"k{i} = 0\n");
+        }
+
+        for (var i = 0; i < Count; i++)
+        {
+            builder.Append(CultureInfo.InvariantCulture, $"k{Count - 1} = {i}\n");
+        }
+
+        using var document = TomlDocument.Parse(builder.ToString(), new TomlDocumentOptions { DuplicateKeyHandling = TomlDuplicateKeyHandling.LastWins });
+        Assert.Equal(Count, document.RootElement.GetPropertyCount());
+        Assert.Equal(Count - 1, document.RootElement.GetProperty(FormattableString.Invariant($"k{Count - 1}")).GetInt64());
+    }
+
+    // The columns are counted from the previous position of the same line, in both directions
+    [Fact]
+    public void GetSourceSpan_LongLine()
+    {
+        const int Count = 1000;
+        var toml = "first = 'é'\nvalues = [" + string.Concat(Enumerable.Repeat("'é😀', ", Count)) + "]\nlast = 1";
+        using var document = TomlDocument.Parse(toml);
+        var values = document.RootElement.GetProperty("values");
+        var elements = values.EnumerateArray().ToArray();
+        var lineStart = toml.IndexOf("values", StringComparison.Ordinal);
+        var random = new Random(42);
+#pragma warning disable CA5394 // Random is an insecure random number generator
+        int[] indexes = [.. Enumerable.Range(0, Count), .. Enumerable.Range(0, Count).Reverse(), .. Enumerable.Range(0, Count).Select(_ => random.Next(Count))];
+#pragma warning restore CA5394
+        foreach (var index in indexes)
+        {
+            var span = elements[index].GetSourceSpan()!.Value;
+            var column = "values = [".Length + (index * "'é😀', ".Length);
+            Assert.Equal(1, span.Start.Line);
+            Assert.Equal(column, span.Start.Column);
+            Assert.Equal(lineStart + column, span.Start.Offset);
+            Assert.Equal(1, span.End.Line);
+            Assert.Equal(column + "'é😀".Length, span.End.Column);
+        }
+
+        Assert.Equal(2, document.RootElement.GetProperty("last").GetSourceSpan()!.Value.Start.Line);
+        Assert.Equal("last = ".Length, document.RootElement.GetProperty("last").GetSourceSpan()!.Value.Start.Column);
+        Assert.Equal(8, document.RootElement.GetProperty("first").GetSourceSpan()!.Value.Start.Column);
+    }
+
+    // The pool detects an array that is returned twice only by chance, so the arrays rented after are compared
+    [Fact]
+    public void Dispose_Concurrently_ReturnsTheArraysOnce()
+    {
+        var utf8 = Encoding.UTF8.GetBytes("a = 1\nb = [1, 2]\n");
+        for (var i = 0; i < 1000; i++)
+        {
+            var document = TomlDocument.Parse(new MemoryStream(utf8));
+            Parallel.Invoke(document.Dispose, document.Dispose, document.Dispose);
+            Assert.Throws<ObjectDisposedException>(() => document.RootElement.GetPropertyCount());
+        }
+
+        var arrays = Enumerable.Range(0, 100).Select(_ => ArrayPool<byte>.Shared.Rent(utf8.Length)).ToArray();
+        Assert.HasCount(arrays.Length, arrays.Distinct(ReferenceEqualityComparer.Instance));
+    }
+
+    [Fact]
+    public void PooledArrays_DoNotKeepTheText()
+    {
+        var password = Guid.NewGuid().ToString();
+        var toml = "password = '" + password + "'\nescaped = \"" + password + "\\n\"\n\"" + password + "\\n\" = 1\n";
+        var utf8 = Encoding.UTF8.GetBytes(toml);
+        AssertNotInPool(() => TomlDocument.Parse(toml).Dispose());
+        AssertNotInPool(() => TomlDocument.Parse(new MemoryStream(utf8)).Dispose());
+        AssertNotInPool(() => TomlSerializer.Deserialize<Dictionary<string, object>>(toml));
+        AssertNotInPool(() => TomlSerializer.Deserialize<Dictionary<string, object>>(new MemoryStream(utf8)));
+        AssertNotInPool(() => TomlSerializer.Serialize(new Dictionary<string, string>(StringComparer.Ordinal) { ["password"] = password, [password + "\n"] = password + "\n" }));
+        AssertNotInPool(() => Assert.Throws<TomlException>(() => TomlDocument.Parse(toml + "invalid")));
+        AssertNotInPool(() => Assert.Throws<TomlException>(() => TomlDocument.Parse(toml + "a = '\uD800'")));
+
+        void AssertNotInPool(Action action)
+        {
+            // The pool does not clear the arrays it creates, which can contain what is left of any object. Only the arrays that
+            // were cleared before the action are checked.
+            var clearedArrays = RentArrays();
+            foreach (var array in clearedArrays)
+            {
+                array.AsSpan().Clear();
+            }
+
+            ReturnArrays(clearedArrays);
+            action();
+
+            var secret = Encoding.UTF8.GetBytes(password);
+            var arrays = RentArrays();
+            foreach (var array in arrays.Intersect(clearedArrays, ReferenceEqualityComparer.Instance).Cast<byte[]>())
+            {
+                Assert.Equal(-1, array.AsSpan().IndexOf(secret));
+            }
+
+            ReturnArrays(arrays);
+        }
+
+        static List<byte[]> RentArrays()
+        {
+            var arrays = new List<byte[]>();
+            for (var length = 16; length <= 1 << 16; length *= 2)
+            {
+                for (var i = 0; i < 4; i++)
+                {
+                    arrays.Add(ArrayPool<byte>.Shared.Rent(length));
+                }
+            }
+
+            return arrays;
+        }
+
+        static void ReturnArrays(List<byte[]> arrays)
+        {
+            foreach (var array in arrays)
+            {
+                ArrayPool<byte>.Shared.Return(array);
+            }
+        }
+    }
+
     internal static JsonNode ToTomlTestJson(TomlElement element)
     {
         switch (element.ValueKind)

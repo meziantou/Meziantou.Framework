@@ -16,7 +16,9 @@ public static class SyntaxNodeExtensions
     /// <paramref name="root"/>, so editing a document gives back a document. Nothing is re-parsed.
     /// </remarks>
     /// <exception cref="ArgumentNullException">Any argument is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentException"><paramref name="oldNode"/> is not part of <paramref name="root"/>.</exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="oldNode"/> is not part of <paramref name="root"/>, or <paramref name="newNode"/> is not a node that can go in its place.
+    /// </exception>
     public static TRoot ReplaceNode<TRoot>(this TRoot root, SyntaxNode oldNode, SyntaxNode newNode)
         where TRoot : SyntaxNode
     {
@@ -26,12 +28,23 @@ public static class SyntaxNodeExtensions
     }
 
     /// <summary>Returns <paramref name="root"/> with each of <paramref name="nodes"/> replaced by what <paramref name="computeReplacement"/> returns for it.</summary>
-    /// <remarks>An empty sequence asks for nothing, and gives <paramref name="root"/> back unchanged.</remarks>
+    /// <remarks>
+    /// <para>An empty sequence asks for nothing, and gives <paramref name="root"/> back unchanged.</para>
+    /// <para>
+    /// When <paramref name="nodes"/> has both a node and something below it, the inner one is replaced first. Build the
+    /// replacement of the outer one from the second argument of <paramref name="computeReplacement"/> to keep that change.
+    /// </para>
+    /// </remarks>
     /// <param name="root">The tree to rebuild.</param>
     /// <param name="nodes">The nodes to replace.</param>
-    /// <param name="computeReplacement">Given the original node twice, returns what to put in its place.</param>
+    /// <param name="computeReplacement">
+    /// Given the original node, and the same node with what is below it already replaced, returns what to put in its place.
+    /// Both are the original node when nothing below it is replaced.
+    /// </param>
     /// <exception cref="ArgumentNullException">Any argument is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentException">One of <paramref name="nodes"/> is not part of <paramref name="root"/>.</exception>
+    /// <exception cref="ArgumentException">
+    /// One of <paramref name="nodes"/> is not part of <paramref name="root"/>, or a replacement is not a node that can go in its place.
+    /// </exception>
     public static TRoot ReplaceNodes<TRoot, TNode>(this TRoot root, IEnumerable<TNode> nodes, Func<TNode, TNode, SyntaxNode> computeReplacement)
         where TRoot : SyntaxNode
         where TNode : SyntaxNode
@@ -46,7 +59,7 @@ public static class SyntaxNodeExtensions
         {
             ArgumentNullException.ThrowIfNull(node, nameof(nodes));
             EnsureInTree(root, node, "One of the nodes is not part of this tree.", nameof(nodes));
-            replacer.ReplaceNode(node, computeReplacement(node, node).Green);
+            replacer.ReplaceNode(node, rewritten => computeReplacement(node, (TNode)rewritten).Green);
             any = true;
         }
 
@@ -284,20 +297,26 @@ public static class SyntaxNodeExtensions
         }
 
         // Only a run with nothing left beside it can have trivia to hand upward, and there is at most one of those.
+        // A neighbour without a token has nowhere to put trivia, so the next one is used. Going from the last run to the
+        // first one keeps the trivia of the runs that end up on the same token in the order of the text.
         GreenNode? residual = null;
-        foreach (var (index, runResidual) in attachments)
+        for (var i = attachments.Count - 1; i >= 0; i--)
         {
-            if (index < kept.Count)
+            var (index, runResidual) = attachments[i];
+            if (kept.FindIndex(index, item => item is { ContainsToken: true }) is var following and >= 0)
             {
-                kept[index] = SyntaxNodeRemover.PrependLeadingTrivia(kept[index]!, runResidual);
+                kept[following] = SyntaxNodeRemover.PrependLeadingTrivia(kept[following]!, runResidual);
             }
-            else if (kept.Count > 0)
+            else if (index > 0 && kept.FindLastIndex(index - 1, item => item is { ContainsToken: true }) is var preceding and >= 0)
             {
-                kept[^1] = SyntaxNodeRemover.AppendTrailingTrivia(kept[^1]!, runResidual);
+                // The runs after this one are already on that token
+                var moved = residual is null ? runResidual : InternalSyntax.SyntaxList.Concat(runResidual, residual);
+                kept[preceding] = SyntaxNodeRemover.AppendTrailingTrivia(kept[preceding]!, moved);
+                residual = null;
             }
             else
             {
-                residual = runResidual;
+                residual = InternalSyntax.SyntaxList.Concat(runResidual, residual);
             }
         }
 
@@ -314,7 +333,7 @@ public static class SyntaxNodeExtensions
 
         for (var i = slot + 1; i < slots.Length; i++)
         {
-            if (slots[i] is { } following)
+            if (slots[i] is { ContainsToken: true } following)
             {
                 slots[i] = SyntaxNodeRemover.PrependLeadingTrivia(following, residual);
 
@@ -324,7 +343,7 @@ public static class SyntaxNodeExtensions
 
         for (var i = slot - 1; i >= 0; i--)
         {
-            if (slots[i] is { } preceding)
+            if (slots[i] is { ContainsToken: true } preceding)
             {
                 slots[i] = SyntaxNodeRemover.AppendTrailingTrivia(preceding, residual);
 
@@ -462,22 +481,22 @@ public static class SyntaxNodeExtensions
         // Asked of the parent rather than read off the contents: a list of one holds no separator to observe yet, and
         // it does not even look like a list, because a list collapses to its only element.
         var isSeparated = parent.Green.IsSeparatedListSlot(slot);
-        var spliced = Splice(items, start, replacements, removeOriginal, insertBefore, parent.Green, slot, isSeparated);
+        var createSeparator = isSeparated ? parent.Green.GetSeparatorFactory(slot, items, parent.SyntaxTree) : null;
+        if (isSeparated && createSeparator is null)
+            throw new InvalidOperationException("The language does not define a separator for its lists, so nodes cannot be spliced into one.");
 
-        var newSlots = new GreenNode?[parent.Green.SlotCount];
-        for (var i = 0; i < newSlots.Length; i++)
-        {
-            newSlots[i] = parent.Green.GetSlot(i);
-        }
-
-        newSlots[slot] = InternalSyntax.SyntaxList.ListNode(spliced);
+        var spliced = Splice(items, start, replacements, removeOriginal, insertBefore, createSeparator);
 
         var replacer = new SyntaxReplacer();
-        replacer.ReplaceNode(parent, parent.Green.WithSlots(newSlots));
+        replacer.EditSlots(parent, slots =>
+        {
+            slots[slot] = InternalSyntax.SyntaxList.ListNode(spliced);
+
+            return slots;
+        });
 
         return Rebuild(root, replacer, "The node is not part of this tree.", nameof(nodeInList));
     }
-
 
     /// <summary>
     /// Splices nodes into the contents of a slot, adding the separators a separated list needs to stay alternating.
@@ -485,16 +504,14 @@ public static class SyntaxNodeExtensions
     /// <remarks>
     /// A separated list holds tokens between its nodes. Adding a node to one means adding a separator with it, and
     /// taking a node out means taking its separator too, or the list stops alternating and can no longer be read.
-    /// Which kind of list this is comes from <paramref name="isSeparated"/>, because a list of one element has no
-    /// separator in it to go by. The separator to add is the one the list already holds, so its spacing carries over;
-    /// failing that it is the one <paramref name="owner"/> declares for this slot, because a language may separate
-    /// one kind of list differently from another.
+    /// The list is a separated one when there is a <paramref name="createSeparator"/>: a list of one element has no
+    /// separator in it to go by.
     /// </remarks>
-    private static GreenNode?[] Splice(GreenNode?[] items, int index, GreenNode?[] replacements, bool removeOriginal, bool insertBefore, GreenNode owner, int slot, bool isSeparated)
+    private static GreenNode?[] Splice(GreenNode?[] items, int index, GreenNode?[] replacements, bool removeOriginal, bool insertBefore, Func<GreenNode?, GreenNode>? createSeparator)
     {
         var result = new List<GreenNode?>(items);
 
-        if (!isSeparated)
+        if (createSeparator is null)
         {
             if (removeOriginal)
             {
@@ -505,9 +522,6 @@ public static class SyntaxNodeExtensions
 
             return [.. result];
         }
-
-        var separator = FindSeparator(items) ?? owner.CreateSeparator(slot)
-            ?? throw new InvalidOperationException("The language does not define a separator for its lists, so nodes cannot be spliced into one.");
 
         if (removeOriginal)
         {
@@ -527,41 +541,34 @@ public static class SyntaxNodeExtensions
                 return [.. result];
             }
 
-            result.InsertRange(index, Interleave(replacements, separator, separatorAtEnd: false));
+            result.InsertRange(index, Interleave(replacements, createSeparator));
 
             return [.. result];
         }
 
         if (insertBefore)
         {
-            result.InsertRange(index, Interleave(replacements, separator, separatorAtEnd: true));
-
-            return [.. result];
+            SeparatorHelper.InsertBefore(result, index, replacements, createSeparator);
         }
-
-        result.InsertRange(index + 1, [separator, .. Interleave(replacements, separator, separatorAtEnd: false)]);
+        else
+        {
+            SeparatorHelper.InsertAfter(result, index, replacements, createSeparator);
+        }
 
         return [.. result];
     }
 
-    private static GreenNode? FindSeparator(GreenNode?[] items) => Array.Find(items, item => item is { IsToken: true });
-
-    private static List<GreenNode?> Interleave(GreenNode?[] nodes, GreenNode separator, bool separatorAtEnd)
+    private static List<GreenNode?> Interleave(GreenNode?[] nodes, Func<GreenNode?, GreenNode> createSeparator)
     {
         var result = new List<GreenNode?>((nodes.Length * 2) - 1);
         for (var i = 0; i < nodes.Length; i++)
         {
             if (i > 0)
             {
-                result.Add(separator);
+                result.Add(createSeparator(nodes[i - 1]));
             }
 
             result.Add(nodes[i]);
-        }
-
-        if (separatorAtEnd && nodes.Length > 0)
-        {
-            result.Add(separator);
         }
 
         return result;
@@ -633,6 +640,9 @@ public static class SyntaxNodeExtensions
         where TRoot : SyntaxNode
     {
         var green = replacer.Rebuild(root, out var replacedAnything);
+        if (replacer.InvalidReplacement is { } invalidReplacement)
+            throw new ArgumentException(invalidReplacement, parameterName);
+
         if (!replacedAnything)
             throw new ArgumentException(message, parameterName);
 

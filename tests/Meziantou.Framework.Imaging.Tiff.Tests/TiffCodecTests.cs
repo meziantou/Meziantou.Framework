@@ -2699,6 +2699,101 @@ public sealed class TiffCodecTests
         Assert.Throws<InvalidImageContentException>(() => Image.Load(new TiffFileBuilder().AddPage(Page([.. tables.AsSpan(0, tables.Length - 6)])).Build()));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PagesThatReadTheSameJpegHeaderShareIt(bool oldJpeg)
+    {
+        // 100 pages whose JPEG header or JPEGTables is at the same place of the file, with an application segment of 60,000
+        // bytes in it: a collection keeps the header of its pages, and one copy fits in the limit
+        const int PageCount = 100;
+        const int Offset = 8;
+        var jpeg = JpegTestImage.CreateRandom(8, 8, [(1, 1)], seed: 7);
+        var datastream = jpeg.Encode();
+        byte[] application = [0xFF, 0xE5, 0xEA, 0x60, .. new byte[59998]];
+        byte[] header;
+        byte[] block;
+        if (oldJpeg)
+        {
+            var headerLength = ParseJpeg(datastream).HeaderLength;
+            header = [0xFF, 0xD8, .. application, .. datastream.AsSpan(2, headerLength - 2)];
+            block = datastream[headerLength..^2];
+        }
+        else
+        {
+            (var tables, block) = SplitJpegTables(datastream);
+            header = [0xFF, 0xD8, .. application, .. tables.AsSpan(2)];
+        }
+
+        var configuration = new ImageConfiguration { Limits = new ImageResourceLimits { MaxLiveAllocationBytes = 1024 * 1024 } };
+        var data = Build(static _ => 0);
+        ImageCollection.Load(data, configuration).Dispose();
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        using (var pages = ImageCollection.Load(data, configuration))
+        {
+            Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, PageCount * header.Length / 4);
+            Assert.Equal(PageCount, pages.Count);
+            foreach (var index in (int[])[0, PageCount - 1])
+            {
+                using var image = pages[index].Decode();
+                Assert.Equal(jpeg.GetExpectedPixels(), GetBytes(image));
+            }
+        }
+
+        if (!oldJpeg)
+        {
+            // Tables of other lengths are other tables: each page has its own
+            var exception = Assert.Throws<ImageResourceLimitException>(() => ImageCollection.Load(Build(static page => page), configuration));
+            Assert.Equal(ImageResourceLimitKind.LiveAllocationBytes, exception.Kind);
+        }
+
+        byte[] Build(Func<int, int> getMissingBytes)
+        {
+            var builder = new TiffFileBuilder { Gap = header.Length };
+            for (var i = 0; i < PageCount; i++)
+            {
+                var page = new TiffPageSpec { Width = 8, Height = 8, Compression = oldJpeg ? 6 : 7, EncodedBlocks = [block], Samples = [] };
+                if (oldJpeg)
+                {
+                    page.ExtraFields.Add(TiffFieldSpec.Long(513, Offset));
+                    page.ExtraFields.Add(TiffFieldSpec.Long(514, (uint)header.Length));
+                }
+                else
+                {
+                    // The four bytes of the entry are the offset of its values
+                    page.ExtraFields.Add(new TiffFieldSpec(347, 7, [Offset, 0, 0, 0]) { CountOverride = (ulong)(header.Length - getMissingBytes(i)) });
+                }
+
+                builder.AddPage(page);
+            }
+
+            var file = builder.Build();
+            header.CopyTo(file, Offset);
+            return file;
+        }
+    }
+
+    [Fact]
+    public void TheColorMapsOfThePagesAreLiveAllocations()
+    {
+        // 100 pages that read the color map of 256 colors at the same place of the file: each keeps the 1,536 bytes
+        var builder = new TiffFileBuilder { Gap = 1536 };
+        for (var i = 0; i < 100; i++)
+        {
+            var page = new TiffPageSpec { Width = 1, Height = 1, Photometric = 3, Samples = [0] };
+            page.ExtraFields.Add(new TiffFieldSpec(320, 3, [8, 0]) { CountOverride = 768 });
+            builder.AddPage(page);
+        }
+
+        var data = builder.Build();
+        var exception = Assert.Throws<ImageResourceLimitException>(() => ImageCollection.Load(data, WithLimit(data.Length + 150_000)));
+        Assert.Equal(ImageResourceLimitKind.LiveAllocationBytes, exception.Kind);
+        using var pages = ImageCollection.Load(data, WithLimit(data.Length + 300_000));
+        Assert.Equal(100, pages.Count);
+
+        static ImageConfiguration WithLimit(long limit) => new() { Limits = new ImageResourceLimits { MaxLiveAllocationBytes = limit } };
+    }
+
     [Fact]
     public void JpegTilesAreDecodedOneDatastreamEach()
     {
@@ -2719,6 +2814,26 @@ public sealed class TiffCodecTests
                     Assert.Fail($"The pixel ({x}, {y}) differs from the pixel of its tile.");
             }
         }
+    }
+
+    [Fact]
+    public void TheRepeatedScansOfTheJpegTilesOfAPageShareOneBound()
+    {
+        static byte[] Create(int scanCount)
+        {
+            var tile = JpegTestImage.EncodeEmptyProgression(64, 64, scanCount);
+            return new TiffFileBuilder().AddPage(new TiffPageSpec { Width = 1024, Height = 1024, Photometric = 1, Compression = 7, TileWidth = 64, TileLength = 64, EncodedBlocks = [.. Enumerable.Repeat(tile, 256)], Samples = [] }).Build();
+        }
+
+        using (var image = Image.Load(Create(scanCount: 20)))
+        {
+            Assert.Equal(new Size(1024, 1024), image.Size);
+        }
+
+        // Each tile alone is far below the bound
+        Image.Load(JpegTestImage.EncodeEmptyProgression(64, 64, scanCount: 883)).Dispose();
+        var data = Create(scanCount: 883);
+        Assert.Contains("repeats", Assert.Throws<ImageResourceLimitException>(() => Image.Load(data)).Message, StringComparison.Ordinal);
     }
 
     [Fact]

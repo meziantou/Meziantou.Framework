@@ -1,4 +1,5 @@
 using System.Collections.Frozen;
+using System.Runtime.InteropServices;
 using Meziantou.Framework.Language.InternalSyntax;
 using GreenToken = Meziantou.Framework.Language.InternalSyntax.SyntaxToken;
 using GreenTrivia = Meziantou.Framework.Language.InternalSyntax.SyntaxTrivia;
@@ -68,6 +69,32 @@ internal static class SyntaxFactory
 
     /// <summary>Creates trivia from a run of the source text, allocating its text only when the trivia is not shared.</summary>
     public static GreenTrivia Trivia(SyntaxKind kind, ReadOnlySpan<char> text) => GetCommonTrivia(kind, text) ?? new GreenTrivia((int)kind, text.ToString());
+
+    /// <summary>Creates the trivia the parser reads from <paramref name="text"/>, which holds only whitespace.</summary>
+    public static GreenNode? WhitespaceTrivia(string text)
+    {
+        var pieces = new List<GreenNode?>();
+        var index = 0;
+        while (index < text.Length)
+        {
+            var start = index;
+            if (text[index] is '\r' or '\n')
+            {
+                index += text.AsSpan(index).StartsWith("\r\n", StringComparison.Ordinal) ? 2 : 1;
+                pieces.Add(Trivia(SyntaxKind.EndOfLineTrivia, text.AsSpan(start, index - start)));
+                continue;
+            }
+
+            while (index < text.Length && text[index] is not ('\r' or '\n'))
+            {
+                index++;
+            }
+
+            pieces.Add(Trivia(SyntaxKind.WhitespaceTrivia, text.AsSpan(start, index - start)));
+        }
+
+        return List(CollectionsMarshal.AsSpan(pieces));
+    }
 
     private static GreenTrivia? GetCommonTrivia(SyntaxKind kind, ReadOnlySpan<char> text)
     {

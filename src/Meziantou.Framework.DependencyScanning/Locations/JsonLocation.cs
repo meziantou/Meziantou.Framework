@@ -36,6 +36,10 @@ internal sealed class JsonLocation : Location
 
     protected internal override async Task UpdateCoreAsync(string? oldValue, string newValue, CancellationToken cancellationToken)
     {
+        // JSON can only write half of a surrogate pair as an escape sequence, and the file could not be read back
+        if (ContainsLoneSurrogate(newValue))
+            throw new ArgumentException("The new value contains an unpaired surrogate", nameof(newValue));
+
         if (oldValue is null)
             throw new DependencyScannerException("The value expected at the location is unknown, so the file cannot be updated safely. Provide the expected value.");
 
@@ -93,6 +97,22 @@ internal sealed class JsonLocation : Location
         {
             StartPosition += newLength - oldLength;
         }
+    }
+
+    private static bool ContainsLoneSurrogate(string value)
+    {
+        for (var i = 0; i < value.Length; i++)
+        {
+            if (!char.IsSurrogate(value[i]))
+                continue;
+
+            if (i + 1 >= value.Length || !char.IsSurrogatePair(value[i], value[i + 1]))
+                return true;
+
+            i++;
+        }
+
+        return false;
     }
 
     private int FindOldValue(string currentValue, string oldValue)

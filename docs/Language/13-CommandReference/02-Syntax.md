@@ -24,6 +24,7 @@ Dump the syntax tree of a CSS, INI, JSON, TOML, XML, regular expression, or shel
 | `--language <language>` | Language to parse the input as. If omitted, it is detected from the extension of --input, which is why it is required when reading from stdin. One of: css, ini, json, toml, xml, regex, regex-dotnet, regex-javascript, regex-pcre, regex-ere, regex-bre, sh, bash, zsh, powershell, pwsh, cmd |
 | `--no-tokens` | Omit the tokens of each node, and the trivia they carry |
 | `--no-trivia` | Omit the leading and trailing trivia of each token |
-| `--no-text` | Omit the source text of each node, token, and trivia |
+| `--no-text` | Omit the source text of each token and trivia |
+| `--node-text` | Include the source text of each node, which repeats the text of everything below it. Ignored with --no-text |
 | `--no-spans` | Omit the source spans of each node, token, and trivia |
 | `-?`, `-h`, `--help` | Show help and usage information |

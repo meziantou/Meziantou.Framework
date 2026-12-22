@@ -85,14 +85,14 @@ internal static class Ktx2Decoder
     }
 
     /// <summary>Decodes one subresource into a still image.</summary>
-    public static Image DecodeSubresource(RandomAccessSource source, Ktx2Texture texture, Ktx2Subresource subresource, ImageDecodeRequest request, ImageCodecContext context)
+    public static Image DecodeSubresource(RandomAccessSource source, Ktx2Texture texture, Ktx2Subresource subresource, ImageDecodeRequest request, ImageCodecContext context, Ktx2CollectionCache? cache = null)
     {
         var output = Ktx2Output.Create(texture);
         var metadata = Ktx2Output.CreateMetadata(texture);
         var size = new Size(texture.GetLevelWidth(subresource.MipLevel), texture.GetLevelHeight(subresource.MipLevel));
         context.Limits.EnsureCanvasWithinLimits(size.Width, size.Height);
         using var sink = DecodedFrameSink.Create(context, request, ImageFormat.Ktx2, size, output.DefaultPixelFormat, output.SourcePixelFormat, iccProfile: null);
-        using var level = Ktx2LevelData.Open(source, texture, subresource.MipLevel, context);
+        using var level = Ktx2LevelData.Open(source, texture, subresource, context, cache);
         if (NeedsStaging(sink, output))
         {
             using var staging = CreateStaging(output, size, context);
@@ -172,18 +172,25 @@ internal static class Ktx2Decoder
         return sink.Build(metadata, CreateAnimationMetadata(animation));
     }
 
-    /// <summary>Decodes the image of a subresource whose BasisLZ data are P-frames: the frames before it are decoded first, without pixels.</summary>
-    public static Image DecodeCollectionEntry(RandomAccessSource source, Ktx2Texture texture, Ktx2Subresource subresource, ImageDecodeRequest request, ImageCodecContext context)
+    /// <summary>
+    /// Decodes an entry of a collection. The frames before a BasisLZ P-frame are decoded first, without pixels, from the last
+    /// one the collection keeps.
+    /// </summary>
+    public static Image DecodeCollectionEntry(RandomAccessSource source, Ktx2Texture texture, Ktx2Subresource subresource, ImageDecodeRequest request, ImageCodecContext context, Ktx2CollectionCache cache)
     {
-        if (texture.Scheme != Ktx2Format.SchemeBasisLz || !texture.BasisImages[texture.GetBasisImageIndex(subresource)].IsPFrame)
-            return DecodeSubresource(source, texture, subresource, request, context);
+        cache.Work.AddPixels((long)texture.GetLevelWidth(subresource.MipLevel) * texture.GetLevelHeight(subresource.MipLevel));
+
+        // Only the frames of an animation of one level, face and slice can refer to each other: the images of any other
+        // texture are independent, and have the size of their level
+        if (texture.Scheme != Ktx2Format.SchemeBasisLz || texture.Animation is null || texture.Levels != 1 || texture.FaceCount != 1 || texture.PixelDepth != 0)
+            return DecodeSubresource(source, texture, subresource, request, context, cache);
 
         // A P-frame refers to the indices of the frame before it, and so on back to an I-frame (Appendix D.5.3)
         var output = Ktx2Output.Create(texture);
         var metadata = Ktx2Output.CreateMetadata(texture);
         var size = new Size(texture.GetLevelWidth(0), texture.GetLevelHeight(0));
         using var sink = DecodedFrameSink.Create(context, request, ImageFormat.Ktx2, size, output.DefaultPixelFormat, output.SourcePixelFormat, iccProfile: null);
-        using var level = Ktx2LevelData.Open(source, texture, 0, context);
+        using var level = Ktx2LevelData.Open(source, texture, subresource, context, cache);
         var first = subresource.ArrayLayer;
         while (first > 0 && texture.BasisImages[texture.GetBasisImageIndex(new Ktx2Subresource(0, first, 0, 0))].IsPFrame)
         {
@@ -193,17 +200,36 @@ internal static class Ktx2Decoder
         Etc1SIndices? previous = null;
         try
         {
+            var start = first;
+            if (first < subresource.ArrayLayer && cache.FindFrame(first, subresource.ArrayLayer, context) is { } kept)
+            {
+                previous = kept.Indices;
+                start = kept.Layer + 1;
+            }
+
             for (var layer = first; layer < subresource.ArrayLayer; layer++)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
                 context.Tracker.ChargeHiddenPixels(size.Area);
-                var indices = level.DecodeEtc1S(new Ktx2Subresource(0, layer, 0, 0), previous, context);
+                var hidden = new Ktx2Subresource(0, layer, 0, 0);
+                if (layer < start)
+                {
+                    // The limits of the operation do not depend on the entries decoded before
+                    var image = texture.BasisImages[texture.GetBasisImageIndex(hidden)];
+                    source.ChargeRead(image.RgbLength + (texture.BasisSecondChannelId >= 0 ? image.AlphaLength : 0));
+                    continue;
+                }
+
+                cache.ChargeHiddenFrame(layer, size.Area, context.CancellationToken);
+                var indices = level.DecodeEtc1S(hidden, previous, context);
                 previous?.Dispose();
                 previous = indices;
+                cache.AddFrame(layer, indices, isLast: false, context.CancellationToken);
             }
 
             sink.BeginFrame(FrameDuration.Zero);
-            WriteImage(sink, texture, output, level, subresource, previous, context)?.Dispose();
+            using var last = WriteImage(sink, texture, output, level, subresource, previous, context);
+            cache.AddFrame(subresource.ArrayLayer, last!, isLast: true, context.CancellationToken);
         }
         finally
         {

@@ -13,6 +13,8 @@ internal static class CssDiagnosticDescriptors
     public static readonly DiagnosticDescriptor UnterminatedUrl = Error("CSS0003", "Unterminated URL", "The URL has no closing ')'.");
     public static readonly DiagnosticDescriptor InvalidEscape = Error("CSS0004", "Invalid escape", "A backslash followed by a line break is not an escape outside a string.");
 
+    public static readonly DiagnosticDescriptor UnusualIdentifierCharacter = Warning("CSS0005", "Unusual character in identifier", "The character {0} is part of an identifier, where the current specification does not allow it.");
+
     public static readonly DiagnosticDescriptor ExpectedToken = Error("CSS0010", "Expected a token", "Expected '{0}'.");
     public static readonly DiagnosticDescriptor InvalidDeclaration = Error("CSS0011", "Invalid declaration", "'{0}' is neither a declaration nor a rule.");
     public static readonly DiagnosticDescriptor CustomPropertyLikeRule = Error("CSS0011", "Invalid rule", "A rule cannot start with what looks like a custom property.");
@@ -39,6 +41,8 @@ internal static class CssDiagnosticDescriptors
     public static readonly DiagnosticDescriptor UnknownPseudoElement = Warning("CSS0028", "Unknown pseudo-element", "Unknown pseudo-element '::{0}'.");
     public static readonly DiagnosticDescriptor InvalidPseudoArgument = Error("CSS0029", "Invalid pseudo-class argument", "Invalid argument for '{0}': {1}.");
     public static readonly DiagnosticDescriptor IgnoredForgivingSelector = Warning("CSS0030", "Selector ignored", "This selector does not parse, so it matches nothing: {0}");
+
+    public static readonly DiagnosticDescriptor MisplacedPseudo = Error("CSS0031", "Misplaced pseudo-class or pseudo-element", "{0}.");
 
     public static readonly DiagnosticDescriptor InvalidPrelude = Error("CSS0040", "Invalid prelude", "Invalid prelude for '@{0}': {1}.");
     public static readonly DiagnosticDescriptor InvalidMediaQuery = Error("CSS0041", "Invalid media query", "This media query does not parse, so it matches nothing: {0}.");

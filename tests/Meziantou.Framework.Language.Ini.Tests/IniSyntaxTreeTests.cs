@@ -359,7 +359,7 @@ key without separator
     [Fact]
     public void ParseText_TextAfterSectionHeader_IsOneError()
     {
-        const string Text = "[a] b=1 c\n[b]]";
+        const string Text = "[a] b=1 c\n[b]] d";
         var tree = IniSyntaxTree.ParseText(Text);
 
         Assert.Equal(Text, tree.GetRoot().ToFullString());
@@ -368,11 +368,11 @@ key without separator
             entry => Assert.IsType<IniSectionSyntax>(entry),
             entry => Assert.Equal("b=1 c", Assert.IsType<IniSkippedTextSyntax>(entry).Tokens.Single().Text),
             entry => Assert.IsType<IniSectionSyntax>(entry),
-            entry => Assert.Equal("]", Assert.IsType<IniSkippedTextSyntax>(entry).Tokens.Single().Text));
+            entry => Assert.Equal("] d", Assert.IsType<IniSkippedTextSyntax>(entry).Tokens.Single().Text));
         Assert.Collection(
             tree.GetDiagnostics(),
             diagnostic => Assert.Equal("Expected the end of the line after a section header, found 'b=1 c'.", diagnostic.Message),
-            diagnostic => Assert.Equal("Expected the end of the line after a section header, found ']'.", diagnostic.Message));
+            diagnostic => Assert.Equal("Expected the end of the line after a section header, found '] d'.", diagnostic.Message));
     }
 
     [Fact]
@@ -520,7 +520,7 @@ key without separator
     }
 
     [Theory]
-    [InlineData("a]")]
+    [InlineData("a] ;b")]
     [InlineData("a ;b")]
     [InlineData("")]
     [InlineData("a\nb")]
@@ -1007,6 +1007,17 @@ key without separator
     }
 
     [Fact]
+    public void RemoveProperties_KeepsALineWithoutAKeyOutOfTheValueAboveIt()
+    {
+        var root = IniSyntaxTree.ParseText("S = d\n\n; head\n\n; b\nb\n   \n  :x\n", new IniParseOptions { AllowMultilineValues = true }).GetRoot();
+
+        var updated = root.RemoveProperties(section: null, "b");
+
+        Assert.Equal("S = d\n\n; head\n\n:x\n", updated.ToFullString());
+        Assert.Equal("d", IniSyntaxTree.ParseText(updated.ToFullString(), root.Options).GetRoot().GetValue(section: null, "S"));
+    }
+
+    [Fact]
     public void ReplaceToken_EndsTheLinesOfAMultilineValue()
     {
         var root = IniSyntaxTree.ParseText("[s]\nk=a\n  b\nx=1\n", new IniParseOptions { AllowMultilineValues = true }).GetRoot();
@@ -1217,7 +1228,8 @@ key without separator
         Assert.True(SyntaxFacts.IsValidKey("C#", IniParseOptions.Default));
         Assert.False(SyntaxFacts.IsValidKey("a=b", IniParseOptions.Default));
         Assert.True(SyntaxFacts.IsValidSectionName("remote \"origin\""));
-        Assert.False(SyntaxFacts.IsValidSectionName("a]"));
+        Assert.True(SyntaxFacts.IsValidSectionName("a]"));
+        Assert.False(SyntaxFacts.IsValidSectionName("a] ;b", new IniParseOptions { InlineComments = IniInlineCommentMode.None }));
         Assert.True(SyntaxFacts.IsValidValue("a;b"));
         Assert.False(SyntaxFacts.IsValidValue("both \" and ' ;"));
         Assert.False(SyntaxFacts.IsValidValue("a\nb"));
@@ -1367,7 +1379,7 @@ key without separator
     {
         var root = IniSyntaxTree.ParseText("a=1\nb=2\n").GetRoot();
 
-        Assert.Throws<InvalidCastException>(() => new ReplaceWithDocumentRewriter().Visit(root));
+        Assert.Throws<InvalidOperationException>(() => new ReplaceWithDocumentRewriter().Visit(root));
     }
 
     [Fact]
@@ -1517,6 +1529,15 @@ key without separator
     [InlineData("k = b\\", "b")]
     [InlineData("k =", "")]
     [InlineData("k", "")]
+    [InlineData("k \t\r\n", "")]
+    [InlineData("k = \u00A0b\u00A0", "\u00A0b\u00A0")]
+    [InlineData("k = \vb \f", "\vb \f")]
+    [InlineData("k = 1\rb = 2", "1\rb = 2")]
+    [InlineData("k = 1\r", "1")]
+    [InlineData("k = \r 1\r\r\n", "1")]
+    [InlineData("k = \"a\rb\"", "a\rb")]
+    [InlineData("\r k = 1", "1")]
+    [InlineData("; comment\rk = 0\nk = 1", "1")]
     public void ParseText_Git_Values(string text, string expected)
     {
         var tree = IniSyntaxTree.ParseText(text, IniParseOptions.Git);
@@ -1540,6 +1561,26 @@ key without separator
     [InlineData("k = b\\x", "INI0009")]
     [InlineData("k = \"b", "INI0010")]
     [InlineData("[remote \"origin]", "INI0010", "INI0002")]
+    [InlineData("k = b\\\r", "INI0009")]
+    [InlineData("url: foo = bar", "INI0011")]
+    [InlineData("url:foo", "INI0011")]
+    [InlineData("my key = 1", "INI0011")]
+    [InlineData("my_key = 1", "INI0011")]
+    [InlineData("1k = 1", "INI0011")]
+    [InlineData("k\r= 1", "INI0011")]
+    [InlineData("k \r= 1", "INI0011")]
+    [InlineData("flag\r", "INI0011")]
+    [InlineData("\fk = 1", "INI0011")]
+    [InlineData("flag ; comment", "INI0004")]
+    [InlineData("flag#comment\n", "INI0004")]
+    [InlineData("= 1", "INI0003")]
+    [InlineData("[]", "INI0001")]
+    [InlineData("[a_b]", "INI0012")]
+    [InlineData("[ a ]", "INI0012")]
+    [InlineData("[a \"b\" ]", "INI0012")]
+    [InlineData("[remote\"origin\"]", "INI0012")]
+    [InlineData("[remote \"origin\" x]", "INI0012")]
+    [InlineData("[a]]", "INI0005")]
     public void ParseText_Git_Errors(string text, params string[] expected)
     {
         var tree = IniSyntaxTree.ParseText(text, IniParseOptions.Git);
@@ -1556,8 +1597,11 @@ key without separator
     [InlineData("[remote \"x]y\"]", "remote.x]y")]
     [InlineData("[remote \"\"]", "remote.")]
     [InlineData("[branch.main]", "branch.main")]
-    [InlineData("[remote\"origin\"]", "remote\"origin\"")]
-    [InlineData("[remote \"origin\" x]", "remote \"origin\" x")]
+    [InlineData("[Branch.Main]", "Branch.main")]
+    [InlineData("[Branch.Main \"Sub.X\"]", "Branch.main.Sub.X")]
+    [InlineData("[remote\t\"origin\"]", "remote.origin")]
+    [InlineData("[remote \"a\rb\"]", "remote.a\rb")]
+    [InlineData("[1a-b]", "1a-b")]
     public void ParseText_Git_SectionNames(string text, string expected)
     {
         var tree = IniSyntaxTree.ParseText(text, IniParseOptions.Git);
@@ -1595,6 +1639,11 @@ key without separator
     [InlineData("C:\\path", "C:\\\\path")]
     [InlineData("say \"hi\"", "say \\\"hi\\\"")]
     [InlineData("one\ntwo\tthree", "one\\ntwo\\tthree")]
+    [InlineData("\ttab", "\\ttab")]
+    [InlineData("a\rb", "\"a\rb\"")]
+    [InlineData("\r", "\"\r\"")]
+    [InlineData("a\r\nb", "\"a\r\\nb\"")]
+    [InlineData("\u00A0a", "\u00A0a")]
     [InlineData("", "")]
     public void SetValue_Git_WritesValuesAsGitDoes(string value, string expected)
     {
@@ -1607,12 +1656,33 @@ key without separator
     }
 
     [Fact]
-    public void SetValue_Git_RejectsCarriageReturns()
+    public void ParseText_Git_ReadsTheSubsectionOfTheOldFormAsLowerCase()
+    {
+        var root = IniSyntaxTree.ParseText("[Branch.Main]\nremote = origin\n", IniParseOptions.Git).GetRoot();
+
+        Assert.Equal("origin", root.GetValue("branch.main", "remote"));
+        Assert.Null(root.GetValue("Branch.Main", "remote"));
+        Assert.Equal("[Branch.Main]\nremote = origin\n\n[Branch \"Main\"]\nremote=fork\n", root.SetValue("Branch.Main", "remote", "fork").ToFullString());
+    }
+
+    [Fact]
+    public void ParseText_Git_ReportsAMissingEqualsOnly()
+    {
+        var diagnostic = Assert.Single(IniSyntaxTree.ParseText("flag ; comment", IniParseOptions.Git).GetDiagnostics());
+
+        Assert.Equal("Expected '='.", diagnostic.Message);
+        Assert.Equal(new TextSpan(4, 0), diagnostic.Location.SourceSpan);
+        Assert.Equal("Expected '=' or ':'.", Assert.Single(IniSyntaxTree.ParseText("flag").GetDiagnostics()).Message);
+        Assert.Equal("'\\<CR>' is not an escape sequence of git configuration files.", Assert.Single(IniSyntaxTree.ParseText("k = b\\\r", IniParseOptions.Git).GetDiagnostics()).Message);
+    }
+
+    [Fact]
+    public void SetValue_Git_ChecksNewNames()
     {
         var root = IniSyntaxTree.ParseText("[core]\n", IniParseOptions.Git).GetRoot();
 
-        Assert.Throws<ArgumentException>(() => root.SetValue("core", "k", "a\rb"));
-        Assert.False(SyntaxFacts.IsValidValue("a\rb", IniParseOptions.Git));
+        Assert.Throws<ArgumentException>(() => root.SetValue("core", "my_key", "1"));
+        Assert.Throws<ArgumentException>(() => root.SetValue("my_section", "k", "1"));
         Assert.True(SyntaxFacts.IsValidValue("a\nb", IniParseOptions.Git));
     }
 
@@ -1742,5 +1812,333 @@ key without separator
         var root = IniSyntaxTree.ParseText("", new IniParseOptions { AllowEscapes = true, AllowQuotedValues = false }).GetRoot();
 
         Assert.Throws<ArgumentException>(() => root.SetValue(section: null, "k", " a"));
+    }
+
+    [Theory]
+    [InlineData("C:\\dir\\", "y = C:\\\\dir\\\\")]
+    [InlineData("C:\\new", "y = C:\\\\new")]
+    [InlineData("say \"hi\"", "y = say \\\"hi\\\"")]
+    [InlineData("a;\"b", "y = \"a;\\\"b\"")]
+    [InlineData("one\ntwo", "y = one\\ntwo")]
+    public void ChainedEdits_Git_WriteTheValueForTheDocument(string value, string expected)
+    {
+        var root = IniSyntaxTree.ParseText("[a]\nx = 1\nsafe = true\n", IniParseOptions.Git).GetRoot();
+        var property = root.Sections[0].Properties[0];
+
+        var edited = root.ReplaceNode(property, property.WithKey("y").WithValue(value));
+
+        Assert.Equal("[a]\n" + expected + "\nsafe = true\n", edited.ToFullString());
+        Assert.Equal(edited.ToFullString(), root.ReplaceNode(property, property.WithValue(value).WithKey("y")).ToFullString());
+        var reparsed = IniSyntaxTree.ParseText(edited.ToFullString(), IniParseOptions.Git);
+        Assert.Empty(reparsed.GetDiagnostics());
+        Assert.Equal(value, reparsed.GetRoot().GetValue("a", "y"));
+        Assert.Equal("true", reparsed.GetRoot().GetValue("a", "safe"));
+    }
+
+    [Fact]
+    public void ChainedEdits_KeepTheOptionsOfTheDocument()
+    {
+        var python = new IniParseOptions { InlineComments = IniInlineCommentMode.None, AllowQuotedValues = false, AllowMultilineValues = true };
+        var root = IniSyntaxTree.ParseText("[a]\r\n  x = 1\r\n", python).GetRoot();
+        var property = root.Sections[0].Properties[0];
+
+        Assert.Equal("  z = a;b\r\n", property.WithKey("z").WithValue("a;b").ToFullString());
+        Assert.Equal("  C# = 1\r\n", property.WithValue("1").WithKey("C#").ToFullString());
+        Assert.Equal("  z = a\r\n      b\r\n", property.WithKey("z").WithValue("a\nb").ToFullString());
+        Assert.Equal("  z = 2\r\n", property.WithKey("z").WithValue("a\nb").WithValue("2").ToFullString());
+        Assert.Equal("[C#]\r\n", root.Sections[0].WithName("b").WithName("C#").ToFullString());
+        Assert.Equal("z=a;b\n", SyntaxFactory.IniProperty("y", "1", python).WithKey("z").WithValue("a;b").ToFullString());
+    }
+
+    [Fact]
+    public void ChainedEdits_Git_KeepTheOptionsOfTheSection()
+    {
+        var root = IniSyntaxTree.ParseText("[remote \"origin\"]\nurl = 1\n", IniParseOptions.Git).GetRoot();
+
+        var edited = root.ReplaceNode(root.Sections[0], root.Sections[0].WithName("remote.a").WithName("remote.b\"c"));
+
+        Assert.Equal("[remote \"b\\\"c\"]\nurl = 1\n", edited.ToFullString());
+        Assert.Equal("1", edited.GetValue("remote.b\"c", "url"));
+    }
+
+    [Fact]
+    public void InsertedEntries_AreWrittenForTheDocument()
+    {
+        var root = IniSyntaxTree.ParseText("[a]\nsafe = true\n", IniParseOptions.Git).GetRoot();
+        var property = SyntaxFactory.IniProperty("dir", "C:\\tmp\\");
+
+        var edited = root.InsertNodesBefore(root.Entries[1], [property]);
+
+        Assert.Equal("[a]\ndir=C:\\\\tmp\\\\\nsafe = true\n", edited.ToFullString());
+        Assert.Equal(edited.ToFullString(), root.WithEntries(root.Entries.Insert(1, property)).ToFullString());
+        Assert.Equal("C:\\tmp\\", edited.GetValue("a", "dir"));
+        Assert.Equal("true", edited.GetValue("a", "safe"));
+        Assert.Equal("[a]\nsafe = true\ndir=C:\\\\tmp\\\\\n", root.AddEntries(property).ToFullString());
+
+        // The text reads back as the same value, so it is kept, and so are the entries around it.
+        Assert.Equal("[a]\nk=\"a;b\"\nsafe = true\n", root.InsertNodesBefore(root.Entries[1], [SyntaxFactory.IniProperty("k", "a;b")]).ToFullString());
+    }
+
+    [Fact]
+    public void InsertedEntries_OfAnotherDocument_AreWrittenForTheDocument()
+    {
+        var git = IniSyntaxTree.ParseText("[a \"b\"]\nx = say \\\"hi\\\"\n", IniParseOptions.Git).GetRoot();
+        var multiline = IniSyntaxTree.ParseText("k : a\n  b\nc : d ; e\n", new IniParseOptions { AllowMultilineValues = true }).GetRoot();
+
+        Assert.Equal("[a.b]\nx = say \"hi\"\n", IniSyntaxTree.ParseText("").GetRoot().AddEntries([.. git.Entries]).ToFullString());
+        Assert.Equal("[a \"b\"]\nx = say \\\"hi\\\"\nk = a\\nb\nc = d ; e\n", git.AddEntries([.. multiline.Entries]).ToFullString());
+
+        var equalsOnly = IniSyntaxTree.ParseText("", new IniParseOptions { AllowColonSeparator = false, AllowMultilineValues = true }).GetRoot();
+        Assert.Equal("k = a\n  b\nc = d ; e\n", equalsOnly.AddEntries([.. multiline.Entries]).ToFullString());
+    }
+
+    [Fact]
+    public void InsertedEntries_ThatCannotBeWrittenForTheDocument_Throw()
+    {
+        var root = IniSyntaxTree.ParseText("[a]\n").GetRoot();
+        var git = IniSyntaxTree.ParseText("[a]\n", IniParseOptions.Git).GetRoot();
+        var none = new IniParseOptions { InlineComments = IniInlineCommentMode.None };
+
+        Assert.Throws<ArgumentException>(() => root.AddEntries(SyntaxFactory.IniProperty("C #", "1", none)));
+        Assert.Throws<ArgumentException>(() => root.AddEntries(SyntaxFactory.IniProperty("k", "a\nb", IniParseOptions.Git)));
+        Assert.Throws<ArgumentException>(() => git.AddEntries(SyntaxFactory.IniSection("a \"b\" c]", none)));
+
+        // Git refuses this key, but it reads back as the same one, so it is kept and reported.
+        var edited = git.AddEntries(SyntaxFactory.IniProperty("my_key", "1"));
+        Assert.Equal("[a]\nmy_key=1\n", edited.ToFullString());
+        Assert.Equal("INI0011", Assert.Single(IniSyntaxTree.Create(edited).GetDiagnostics()).Id);
+    }
+
+    [Fact]
+    public void IniDocument_KeepsTheEntriesForTheOptionsGivenLater()
+    {
+        var document = SyntaxFactory.IniDocument([SyntaxFactory.IniSection("remote.origin", IniParseOptions.Git), SyntaxFactory.IniProperty("url", "a\\b", IniParseOptions.Git)], SyntaxFactory.Token(SyntaxKind.EndOfFileToken));
+        var root = IniSyntaxTree.Create(document, IniParseOptions.Git).GetRoot();
+
+        Assert.Equal("[remote \"origin\"]\nurl=a\\\\b\n", document.ToFullString());
+        Assert.Equal("a\\b", root.GetValue("remote.origin", "url"));
+    }
+
+    [Fact]
+    public void InsertAtStart_KeepsTheByteOrderMarkFirst()
+    {
+        var root = IniSyntaxTree.ParseText("\uFEFFa=1\n").GetRoot();
+        var property = SyntaxFactory.IniProperty("b", "2");
+
+        Assert.Equal("\uFEFFb=2\na=1\n", root.InsertNodesBefore(root.Entries[0], [property]).ToFullString());
+        Assert.Equal("\uFEFFb=2\na=1\n", root.WithEntries(root.Entries.Insert(0, property)).ToFullString());
+
+        var section = IniSyntaxTree.ParseText("\uFEFF[s]\na=1\n").GetRoot();
+        var edited = section.InsertNodesBefore(section.Entries[0], [property]);
+        Assert.Equal("\uFEFFb=2\n[s]\na=1\n", edited.ToFullString());
+        Assert.Equal("1", IniSyntaxTree.ParseText(edited.ToFullString()).GetRoot().GetValue("s", "a"));
+
+        var empty = IniSyntaxTree.ParseText("\uFEFF").GetRoot();
+        Assert.Equal("\uFEFFb=2\n", empty.WithEntries(empty.Entries.Add(property)).ToFullString());
+
+        var commented = IniSyntaxTree.ParseText("\uFEFF; c\na=1\n").GetRoot();
+        Assert.Equal("\uFEFFb=2\n; c\na=1\n", commented.InsertNodesBefore(commented.Entries[0], [property]).ToFullString());
+    }
+
+    [Fact]
+    public void SetValues_ManyNewProperties()
+    {
+        const int Count = 100_000;
+        var values = Enumerable.Range(0, Count).Select(i => ((string?)(i % 2 == 0 ? "a" : "new"), "k" + i.ToString(CultureInfo.InvariantCulture), i.ToString(CultureInfo.InvariantCulture))).ToArray();
+        var root = IniSyntaxTree.ParseText("[a]\nx = 1\n[b]\ny = 1\n").GetRoot();
+
+        var edited = root.SetValues(values);
+
+        Assert.HasCount(Count + 5, edited.Entries);
+        Assert.StartsWith("[a]\nx = 1\nk0 = 0\nk2 = 2\n", edited.ToFullString());
+        Assert.EndsWith("\nk99997=99997\nk99999=99999\n", edited.ToFullString());
+        Assert.Equal("99998", edited.GetValue("a", "k99998"));
+        Assert.Equal("1", edited.GetValue("b", "y"));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("\uFEFF; head\n\n; first\n[a]\n  x : 1\n[b]\ny = 1\n; end")]
+    [InlineData("g = 1\n[a]\nx=1\n[a]\nz=1")]
+    [InlineData("[a]\r\n[b]\r\n  y = 1\r\n")]
+    public void SetValues_WritesTheSameTextAsSetValue(string text)
+    {
+        (string? Section, string Key, string Value)[] values = [("b", "n1", "1"), (null, "n2", "2"), ("a", "n3", "3"), ("c", "n4", "4"), ("b", "n5", "5"), ("d", "n6", "6"), ("c", "n7", "7"), (null, "n8", "8"), ("C", "N4", "9")];
+        foreach (var options in new[] { IniParseOptions.Default, IniParseOptions.Git, new IniParseOptions { AllowMultilineValues = true } })
+        {
+            var root = IniSyntaxTree.ParseText(text, options).GetRoot();
+            foreach (var comparer in new[] { null, StringComparer.Ordinal })
+            {
+                var expected = values.Aggregate(root, (current, item) => current.SetValue(item.Section, item.Key, item.Value, comparer));
+
+                Assert.Equal(expected.ToFullString(), root.SetValues(values, comparer).ToFullString());
+            }
+        }
+    }
+
+    [Fact]
+    public void SetValues_ChecksEveryValueFirst()
+    {
+        var root = IniSyntaxTree.ParseText("[a]\nx = 1\n").GetRoot();
+
+        Assert.Throws<ArgumentNullException>("values", () => root.SetValues([("a", "x", "2"), ("a", null!, "1")]));
+        Assert.Throws<ArgumentNullException>("values", () => root.SetValues([("a", "y", null!)]));
+        Assert.Throws<ArgumentException>("values", () => root.SetValues([("a", "y=", "1")]));
+        Assert.Throws<ArgumentException>("values", () => root.SetValues([("a", "y", "1\n2")]));
+        Assert.Throws<ArgumentException>("values", () => root.SetValues([("b\n", "y", "1")]));
+    }
+
+    [Theory]
+    [InlineData("[[Mm]akefile]", "[Mm]akefile")]
+    [InlineData("[[abc].cs]", "[abc].cs")]
+    [InlineData("[*.[!a]]", "*.[!a]")]
+    [InlineData("[a]b] ; comment", "a]b")]
+    [InlineData("[a]b]  # c]", "a]b")]
+    [InlineData("[*.{cs,vb}]", "*.{cs,vb}")]
+    [InlineData("[a ] ]", "a ]")]
+    public void ParseText_SectionNameWithBrackets(string header, string expected)
+    {
+        var tree = IniSyntaxTree.ParseText(header + "\nk = tab\n");
+
+        Assert.Empty(tree.GetDiagnostics());
+        Assert.Equal(header + "\nk = tab\n", tree.GetRoot().ToFullString());
+        Assert.Equal("tab", tree.GetRoot().GetValue(expected, "k"));
+        Assert.Equal("[" + expected + "]\nk=tab\n", IniSyntaxTree.ParseText("").GetRoot().SetValue(expected, "k", "tab").ToFullString());
+    }
+
+    [Fact]
+    public void ReadmeExample_EditorConfigOptions()
+    {
+        #region IniSyntaxTree_EditorConfigOptions
+        var editorConfig = new IniParseOptions
+        {
+            InlineComments = IniInlineCommentMode.None,
+            AllowQuotedValues = false,
+            AllowColonSeparator = false,
+            SectionNameComparer = StringComparer.Ordinal,
+        };
+
+        var root = IniSyntaxTree.ParseText("[[Mm]akefile]\nindent_style = tab\n", editorConfig).GetRoot();
+        Assert.Equal("tab", root.GetValue("[Mm]akefile", "Indent_Style"));
+        Assert.Null(root.GetValue("[mm]akefile", "indent_style"));
+        #endregion
+    }
+
+    [Fact]
+    public void ParseText_EditorConfigOptions()
+    {
+        var options = new IniParseOptions { InlineComments = IniInlineCommentMode.None, AllowQuotedValues = false, AllowColonSeparator = false, SectionNameComparer = StringComparer.Ordinal, ReportDuplicates = true };
+        var tree = IniSyntaxTree.ParseText("[Makefile]\nindent_style = tab\n[makefile]\nindent_style = space\n", options);
+        var root = tree.GetRoot();
+
+        Assert.Empty(tree.GetDiagnostics());
+        Assert.Equal("tab", root.GetValue("Makefile", "Indent_Style"));
+        Assert.Equal("space", root.GetValue("makefile", "indent_style"));
+        Assert.Null(root.GetValue("MAKEFILE", "indent_style"));
+        Assert.Single(root.GetSections("Makefile"));
+        Assert.Equal("[Makefile]\nindent_style = tab\n", root.RemoveSections("makefile").ToFullString());
+        Assert.Equal(root.ToFullString() + "\n[MAKEFILE]\nindent_style=x\n", root.SetValues([("MAKEFILE", "indent_style", "x")]).ToFullString());
+    }
+
+    [Fact]
+    public void SectionNameComparer_DefaultsToNameComparer()
+    {
+        Assert.Same(StringComparer.OrdinalIgnoreCase, IniParseOptions.Default.SectionNameComparer);
+        Assert.Same(StringComparer.Ordinal, new IniParseOptions { NameComparer = StringComparer.Ordinal }.SectionNameComparer);
+        Assert.Same(StringComparer.Ordinal, new IniParseOptions { SectionNameComparer = StringComparer.Ordinal }.SectionNameComparer);
+        Assert.Throws<ArgumentNullException>(() => new IniParseOptions { SectionNameComparer = null! });
+    }
+
+    [Fact]
+    public void ParseText_AllowColonSeparator()
+    {
+        var options = new IniParseOptions { AllowColonSeparator = false };
+        var root = IniSyntaxTree.ParseText("C:\\path=1\n", options).GetRoot();
+
+        Assert.Equal("1", root.GetValue(section: null, "C:\\path"));
+        Assert.Equal("C:\\path=1\nD:=2\n", root.SetValue(section: null, "D:", "2").ToFullString());
+        Assert.Equal("Expected '='.", Assert.Single(IniSyntaxTree.ParseText("a: 1", options).GetDiagnostics()).Message);
+        Assert.True(SyntaxFacts.IsValidKey("a:b", options));
+        Assert.False(SyntaxFacts.IsValidKey("a:b"));
+    }
+
+    [Theory]
+    [InlineData("[s]\na = x\\\r")]
+    [InlineData("[s]\na = x\\")]
+    [InlineData("[s]\na = x\r")]
+    [InlineData("[s]\na = x\\\r\r")]
+    public void Insert_Git_AfterAnUnfinishedLine_KeepsBothEntries(string text)
+    {
+        var root = IniSyntaxTree.ParseText(text, IniParseOptions.Git).GetRoot();
+        var added = SyntaxFactory.IniProperty("b", "1");
+        var value = root.GetValue("s", "a");
+
+        foreach (var edited in new[] { root.InsertNodesAfter(root.Entries[^1], [added]), root.WithEntries(root.Entries.Add(added)), root.AddEntries(added), root.SetValue("s", "b", "1") })
+        {
+            var reparsed = IniSyntaxTree.ParseText(edited.ToFullString(), IniParseOptions.Git).GetRoot();
+            Assert.Equal(value, reparsed.GetValue("s", "a"));
+            Assert.Equal("1", reparsed.GetValue("s", "b"));
+        }
+    }
+
+    [Fact]
+    public void GetValue_ManySectionsOfTheSameName()
+    {
+        const int Count = 50_000;
+        var root = IniSyntaxTree.ParseText(string.Concat(Enumerable.Range(0, Count).Select(i => string.Create(CultureInfo.InvariantCulture, $"[s]\nk{i}={i}\nk=x{i}\n")))).GetRoot();
+
+        for (var i = 0; i < Count; i++)
+        {
+            Assert.Equal(i.ToString(CultureInfo.InvariantCulture), root.GetValue("S", string.Create(CultureInfo.InvariantCulture, $"K{i}")));
+        }
+
+        Assert.Equal("x49999", root.GetValue("s", "k"));
+        Assert.HasCount(Count, root.GetProperties("s", "k"));
+    }
+
+    [Fact]
+    public void GetDiagnostics_AfterAnEdit_AreThoseOfTheEditedText()
+    {
+        var options = new IniParseOptions { AllowMultilineValues = true, AllowKeysWithoutValue = true, ReportDuplicates = true };
+        var tree = IniSyntaxTree.ParseText("first = 1\nsecond = 2\nk\n  x = 1\nk = 2\n[a]\n[a]\n= 1\n", options);
+        var root = tree.GetRoot();
+        var key = root.GlobalProperties[2];
+        Assert.Equal(["INI0008", "INI0007", "INI0006", "INI0003"], tree.GetDiagnostics().Select(diagnostic => diagnostic.Id));
+
+        IniDocumentSyntax?[] edits =
+        [
+            root.SetValue(section: null, "first", "a much longer value than before"),
+            root.ReplaceNode(key, key.WithValue("v")),
+            root.RemoveNodes([root.GlobalProperties[1], key, root.GlobalProperties[3]], SyntaxRemoveOptions.KeepNoTrivia),
+            root.RemoveProperties(section: null, "k"),
+            root.SetValue("b", "new", "1"),
+            root.RemoveNode(root.Sections[0], SyntaxRemoveOptions.KeepNoTrivia),
+        ];
+        foreach (var edited in edits)
+        {
+            Assert.NotNull(edited);
+            var editedTree = tree.WithRoot(edited);
+            var expected = IniSyntaxTree.ParseText(edited.ToFullString(), options);
+
+            Assert.Equal(expected.GetDiagnostics().Select(diagnostic => diagnostic.ToString()), editedTree.GetDiagnostics().Select(diagnostic => diagnostic.ToString()));
+            Assert.Equal(expected.GetDiagnostics().Select(diagnostic => diagnostic.ToString()), editedTree.GetDiagnostics(editedTree.GetRoot()).Select(diagnostic => diagnostic.ToString()));
+        }
+    }
+
+    [Fact]
+    public void GetDiagnostics_OfANode_IncludesTheNamesItUsesAgain()
+    {
+        var tree = IniSyntaxTree.ParseText("a=1\na=2\nb\n", new IniParseOptions { ReportDuplicates = true });
+        var properties = tree.GetRoot().GlobalProperties;
+
+        Assert.Empty(tree.GetDiagnostics(properties[0]));
+        Assert.Equal("INI0007", Assert.Single(tree.GetDiagnostics(properties[1])).Id);
+        Assert.Equal("INI0007", Assert.Single(tree.GetDiagnostics(properties[1].KeyToken)).Id);
+        Assert.Empty(tree.GetDiagnostics(properties[1].ValueToken));
+        Assert.Equal("INI0004", Assert.Single(tree.GetDiagnostics(properties[2])).Id);
+
+        var edited = tree.WithRoot(tree.GetRoot().RemoveNode(properties[0], SyntaxRemoveOptions.KeepNoTrivia)!);
+        Assert.Empty(edited.GetDiagnostics(edited.GetRoot().GlobalProperties[0]));
+        Assert.Equal("INI0004", Assert.Single(edited.GetDiagnostics(edited.GetRoot().GlobalProperties[1])).Id);
     }
 }

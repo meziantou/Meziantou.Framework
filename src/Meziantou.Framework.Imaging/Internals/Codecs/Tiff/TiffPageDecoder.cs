@@ -84,6 +84,7 @@ internal static class TiffPageDecoder
         }
 
         var area = request.GetRegion(page.Size, ImageFormat.Tiff);
+        inkConversion?.EnsureWithinBudget(area.Size.Area);
         var window = TiffBlockWindow.Create(page, area);
         var sourcePixelFormat = nativeInks ? TiffRowExpander.GetCmykPixelFormat(page) : page.SourcePixelFormat;
         using var sink = DecodedFrameSink.Create(context, request, ImageFormat.Tiff, area.Size, page.DefaultPixelFormat, sourcePixelFormat, profile);

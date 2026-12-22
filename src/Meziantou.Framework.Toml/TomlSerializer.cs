@@ -74,7 +74,7 @@ public static partial class TomlSerializer
         }
         catch
         {
-            ArrayPool<byte>.Shared.Return(rentedBuffer);
+            Helpers.TomlBufferPool.Return(rentedBuffer, length);
             throw;
         }
 

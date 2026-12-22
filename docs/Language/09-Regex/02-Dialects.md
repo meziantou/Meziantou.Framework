@@ -47,7 +47,7 @@ It follows the current .NET engine, which changes between releases: .NET 10 reje
 
 ## JavaScript
 
-The [JavaScript](cref:Meziantou.Framework.Language.Regex.RegexDialect.JavaScript) dialect follows the grammar the flags select. Without `u` or `v`, the web-compatible grammar applies: a malformed escape stands for its own letter, and `\x4` matches `x4`. With them, the grammar is strict and the same text is an error. `u` makes the pattern a sequence of code points and enables `\u{…}`; `v` adds nested classes, `&&`, `--`, and `\q{…}` string disjunctions. The names of `\p{…}` are checked against the specification.
+The [JavaScript](cref:Meziantou.Framework.Language.Regex.RegexDialect.JavaScript) dialect follows the grammar the flags select. Without `u` or `v`, the web-compatible grammar applies: a malformed escape stands for its own letter, and `\x4` matches `x4`. With them, the grammar is strict and the same text is an error. `u` makes the pattern a sequence of code points and enables `\u{…}`; `v` adds nested classes, `&&`, `--`, and `\q{…}` string disjunctions, whose decoded strings are in [Alternatives](cref:Meziantou.Framework.Language.Regex.RegexClassStringLiteralSyntax.Alternatives). The names of `\p{…}` are checked against the specification.
 
 Once the pattern has a group name, `\k` is a named backreference in both grammars. `\k` alone, and `\k` inside a class such as `[\k]`, are then errors, while they stand for the letter `k` in a pattern without group names.
 
@@ -57,7 +57,11 @@ There is no `\A`, `\Z`, `\z` or `\G`, no atomic group, and no extended mode in J
 
 ## PCRE
 
-The [PcrePerl](cref:Meziantou.Framework.Language.Regex.RegexDialect.PcrePerl) dialect covers recursion and subroutine calls in every spelling (`(?R)`, `(?1)`, `(?-1)`, `(?&name)`, `(?P>name)`, `\g<name>`), the `\g` references, `(?P=name)`, callouts, backtracking verbs, start-of-pattern options, alpha assertions such as `(*plb:…)`, every PCRE condition (`(?(<name>)…)`, `(?(R1)…)`, `(?(DEFINE)…)`, `(?(VERSION>=10.4)…)`, assertions), `\Q…\E` inside and outside a class, the `J`, `U`, `^`, `r` and `aD` options, and loosely matched `\p{…}` names. A lookbehind must have a bounded length.
+The [PcrePerl](cref:Meziantou.Framework.Language.Regex.RegexDialect.PcrePerl) dialect covers recursion and subroutine calls in every spelling (`(?R)`, `(?1)`, `(?-1)`, `(?&name)`, `(?P>name)`, `\g<name>`), the `\g` references, `(?P=name)`, callouts, backtracking verbs, start-of-pattern options, alpha assertions such as `(*plb:…)`, every PCRE condition (`(?(<name>)…)`, `(?(R1)…)`, `(?(DEFINE)…)`, `(?(VERSION>=10.4)…)`, assertions), non-atomic lookarounds (`(?*…)`, `(?<*…)`), scans of a captured substring (`(*scs:(1)…)`), the word boundaries `[[:<:]]` and `[[:>:]]`, `\Q…\E` inside and outside a class, the `J`, `U`, `^`, `r`, `xx` and `aD` options, and loosely matched `\p{…}` names. A lookbehind must have a bounded length.
+
+A quantifier after a `\Q…\E` run repeats its last character, not the run, so the tree has two literals: `\Qab\E+` is `\Qa` followed by `b\E+`. The same goes for a range in a class, such as `[\Qab\E-z]`. An `\E` that closes nothing, or an empty `\Q\E`, is ignored between a term and its quantifier, as in `a\E+`: it is then trivia, of the kind [IgnoredQuoteTrivia](cref:Meziantou.Framework.Language.Regex.SyntaxKind.IgnoredQuoteTrivia).
+
+The extended character classes of PCRE2, `(?[…])`, are not supported: they are reported.
 
 Where PCRE and Perl differ, it follows PCRE: `{2}` with nothing to repeat, `[a-\d]` and `{5,2}` are errors.
 

@@ -9,7 +9,9 @@ namespace Meziantou.Framework.Language.Fuzz;
 /// must read back from the edited document and from its text parsed again, without changing the other values. The same
 /// goes for <see cref="IniDocumentSyntax.SetValues"/>, and for <see cref="IniDocumentSyntax.RemoveProperties"/> and
 /// <see cref="IniDocumentSyntax.RemoveSections"/>, whose keys are gone from the text they write. A second target reads
-/// the git dialect and the escapes of the generic one, where every value, line breaks included, reads back exactly.
+/// the git dialect and the escapes of the generic one, where every value, line breaks included, reads back exactly. The
+/// edits of a property that is not part of a document any more, and the entries inserted in a document they were not
+/// written for, read back as well.
 /// </summary>
 public static class IniFuzzTargets
 {
@@ -27,9 +29,9 @@ public static class IniFuzzTargets
 
     /// <summary>
     /// Byte 0: the options (bits 0-1 inline comments, 2 keys without value, 3 multiline values, 4 no quoted values, 5 report
-    /// duplicates, 6 ordinal names, 7 the other edits). Byte 1: bit 0 sets a value, the other bits pick the property; with
-    /// bit 7 of byte 0, bits 0-1 pick SetValue, SetValues, RemoveProperties, or RemoveSections, and the other bits what they
-    /// edit. Then the document, then 0xFF and the value to set.
+    /// duplicates and only '=' as a separator, 6 ordinal section names, 7 the other edits). Byte 1: bit 0 sets a value, the
+    /// other bits pick the property; with bit 7 of byte 0, bits 0-1 pick SetValue, SetValues, RemoveProperties, or
+    /// RemoveSections, and the other bits what they edit. Then the document, then 0xFF and the value to set.
     /// </summary>
     [FuzzTarget("language-ini")]
     [FuzzSeedSource(nameof(GetSeeds))]
@@ -45,7 +47,8 @@ public static class IniFuzzTargets
             AllowMultilineValues = (flags & 8) != 0,
             AllowQuotedValues = (flags & 16) == 0,
             ReportDuplicates = (flags & 32) != 0,
-            NameComparer = (flags & 64) == 0 ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal,
+            AllowColonSeparator = (flags & 32) == 0,
+            SectionNameComparer = (flags & 64) == 0 ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal,
         };
 
         Run(options, otherEdits: (flags & 128) != 0, edit, text, value, newSection: "fuzz-section");
@@ -87,7 +90,10 @@ public static class IniFuzzTargets
     private static void Run(IniParseOptions options, bool otherEdits, byte edit, string text, string value, string newSection)
     {
         var tree = IniSyntaxTree.ParseText(text, options);
-        var shape = SyntaxTreeInvariants.Check(tree, text, "INI", diagnosticsOnNodes: true, diagnosticsInSourceOrder: true);
+
+        // No node carries the diagnostics that depend on several entries: the names used twice, and the lines indented under a key without a value
+        var diagnosticsOnNodes = !options.ReportDuplicates && !(options.AllowMultilineValues && options.AllowKeysWithoutValue);
+        var shape = SyntaxTreeInvariants.Check(tree, text, "INI", diagnosticsOnNodes, diagnosticsInSourceOrder: true);
         var root = tree.GetRoot();
         FuzzAssert.True(root.Options == options, "The document does not keep the options it was parsed with");
 
@@ -95,7 +101,7 @@ public static class IniFuzzTargets
         var pairs = SampleLookups(layout);
         foreach (var (section, key) in pairs)
         {
-            FuzzAssert.Equal(ExpectedValue(layout, options.NameComparer, section, key), root.GetValue(section, key), $"GetValue({FuzzAssert.Format(section)}, {FuzzAssert.Format(key)}) does not return the value of the last matching property");
+            FuzzAssert.Equal(ExpectedValue(layout, options, section, key), root.GetValue(section, key), $"GetValue({FuzzAssert.Format(section)}, {FuzzAssert.Format(key)}) does not return the value of the last matching property");
         }
 
         var walker = new CountingWalker();
@@ -115,6 +121,8 @@ public static class IniFuzzTargets
             {
                 case 0:
                     SetValue(root, options, layout, pairs, edit >> 2, value, newSection);
+                    EditDetached(tree, pairs, edit >> 2, value);
+                    InsertEntry(tree, pairs, edit >> 2, value);
                     break;
                 case 1:
                     SetValues(root, options, pairs, edit >> 2, value);
@@ -146,6 +154,13 @@ public static class IniFuzzTargets
             values.Add((section, key, i == 0 ? value : value + FormattableString.Invariant($"{i}")));
         }
 
+        if (choice >= 32)
+        {
+            // Only new properties, in a section of the document and in a new one
+            var section = pairs[choice % pairs.Count].Section;
+            values = [(section, "fuzz-a", value), ("fuzz-section", "fuzz-b", "b"), (section, "fuzz-c", "c"), ("fuzz-section", "fuzz-d", value)];
+        }
+
         values.Add((null, "fuzz-new-key", "new"));
 
         IniDocumentSyntax edited;
@@ -165,12 +180,96 @@ public static class IniFuzzTargets
         foreach (var (section, key, _) in values)
         {
             // When a property is set more than once, the last value wins
-            var expected = ReadBack(options, values.Last(item => SameSection(options.NameComparer, section, item.Section) && options.NameComparer.Equals(key, item.Key)).Value);
+            var expected = ReadBack(options, values.Last(item => SameSection(options.SectionNameComparer, section, item.Section) && options.NameComparer.Equals(key, item.Key)).Value);
             FuzzAssert.Equal(expected, edited.GetValue(section, key), $"The document returned by {setText} does not have the value of {FuzzAssert.Format(section)}/{FuzzAssert.Format(key)}");
             FuzzAssert.Equal(expected, reparsed.GetValue(section, key), $"The text written by {setText} does not read back as the value of {FuzzAssert.Format(section)}/{FuzzAssert.Format(key)}: {FuzzAssert.Format(editedText)}");
         }
 
-        AssertOtherValuesUnchanged(root, reparsed, pairs, pair => values.Exists(item => SameSection(options.NameComparer, pair.Section, item.Section) && options.NameComparer.Equals(pair.Key, item.Key)), setText, editedText);
+        var added = values.Where(item => root.GetValue(item.Section, item.Key) is null).ToList();
+        if (added.Count == values.Count)
+        {
+            // Properties that are all new are written in one edit as they are one at a time
+            var expected = values.Aggregate(root, (document, item) => document.SetValue(item.Section, item.Key, item.Value)).ToFullString();
+            FuzzAssert.Equal(expected, editedText, $"{setText} does not write the text that SetValue writes for each value");
+        }
+
+        AssertOtherValuesUnchanged(root, reparsed, pairs, pair => values.Exists(item => SameSection(options.SectionNameComparer, pair.Section, item.Section) && options.NameComparer.Equals(pair.Key, item.Key)), setText, editedText);
+    }
+
+    /// <summary>
+    /// Renames a property, then sets the value of the result, which no document holds: the document it goes back into reads
+    /// both, and its other entries do not change.
+    /// </summary>
+    private static void EditDetached(IniSyntaxTree tree, List<(string? Section, string Key)> pairs, int choice, string value)
+    {
+        const string NewKey = "fuzz-renamed-key";
+        var root = tree.GetRoot();
+        var (section, key) = pairs[choice % pairs.Count];
+        if (HoldsKey(root, NewKey) || root.GetProperties(section, key).LastOrDefault() is not { } property)
+            return;
+
+        IniDocumentSyntax edited;
+        try
+        {
+            edited = root.ReplaceNode(property, property.WithKey(NewKey).WithValue(value));
+        }
+        catch (ArgumentException)
+        {
+            // Documented for a value that cannot be written the way the options read it
+            return;
+        }
+
+        CheckEditedEntries(tree, edited, section, NewKey, value, pairs, (section, key), $"WithKey({FuzzAssert.Format(NewKey)}).WithValue({FuzzAssert.Format(value)}) on {FuzzAssert.Format(section)}/{FuzzAssert.Format(key)}");
+    }
+
+    /// <summary>Inserts a property built without the options of the document before each entry in turn, up to a few: it reads back, and the other entries do not change.</summary>
+    private static void InsertEntry(IniSyntaxTree tree, List<(string? Section, string Key)> pairs, int choice, string value)
+    {
+        const string NewKey = "fuzz-inserted-key";
+        var root = tree.GetRoot();
+        if (HoldsKey(root, NewKey) || !SyntaxFacts.IsValidValue(value))
+            return;
+
+        var index = choice % (root.Entries.Count + 1);
+
+        // What follows a header on its line stays there, so nothing goes in between
+        if (index < root.Entries.Count && root.Entries[index] is IniSkippedTextSyntax)
+            return;
+
+        IniDocumentSyntax edited;
+        try
+        {
+            edited = root.WithEntries(root.Entries.Insert(index, SyntaxFactory.IniProperty(NewKey, value)));
+        }
+        catch (ArgumentException)
+        {
+            // Documented for an entry that cannot be written the way the options read it
+            return;
+        }
+
+        var section = root.Entries.Take(index).OfType<IniSectionSyntax>().LastOrDefault();
+        if (section is { NameToken.IsMissing: true })
+            return;
+
+        CheckEditedEntries(tree, edited, section?.Name, NewKey, value, pairs, editedPair: null, $"Inserting {FuzzAssert.Format(NewKey)} = {FuzzAssert.Format(value)} at {index}");
+    }
+
+    /// <summary>Whether the document may already hold the key that an edit adds, which the fuzzer takes from the target.</summary>
+    private static bool HoldsKey(IniDocumentSyntax root, string key) => root.ToFullString().Contains(key, StringComparison.OrdinalIgnoreCase);
+
+    private static void CheckEditedEntries(IniSyntaxTree tree, IniDocumentSyntax edited, string? section, string key, string value, List<(string? Section, string Key)> pairs, (string? Section, string Key)? editedPair, string editText)
+    {
+        var options = tree.Options;
+        var editedText = edited.ToFullString();
+        var reparsedTree = IniSyntaxTree.ParseText(editedText, options);
+        var reparsed = reparsedTree.GetRoot();
+        var expected = ReadBack(options, value);
+        FuzzAssert.Equal(expected, edited.GetValue(section, key), $"{editText} does not set the value");
+        FuzzAssert.Equal(expected, reparsed.GetValue(section, key), $"The text written by {editText} does not read back as the value: {FuzzAssert.Format(editedText)}");
+        AssertOtherValuesUnchanged(tree.GetRoot(), reparsed, pairs, pair => editedPair is { } item && SameSection(options.SectionNameComparer, pair.Section, item.Section) && options.NameComparer.Equals(pair.Key, item.Key), editText, editedText);
+
+        var expectedDiagnostics = string.Join('\n', reparsedTree.GetDiagnostics());
+        FuzzAssert.Equal(expectedDiagnostics, string.Join('\n', tree.WithRoot(edited).GetDiagnostics()), $"The diagnostics after {editText} are not those of the edited text: {FuzzAssert.Format(editedText)}");
     }
 
     /// <summary>Removes the properties of a pair of the document: none is left after a reparse, and the other values do not change.</summary>
@@ -184,7 +283,7 @@ public static class IniFuzzTargets
 
         var reparsed = IniSyntaxTree.ParseText(editedText, options).GetRoot();
         FuzzAssert.True(reparsed.GetValue(section, key) is null, $"The text written by {removeText} still has the property: {FuzzAssert.Format(editedText)}");
-        AssertOtherValuesUnchanged(root, reparsed, pairs, pair => SameSection(options.NameComparer, pair.Section, section) && options.NameComparer.Equals(pair.Key, key), removeText, editedText);
+        AssertOtherValuesUnchanged(root, reparsed, pairs, pair => SameSection(options.SectionNameComparer, pair.Section, section) && options.NameComparer.Equals(pair.Key, key), removeText, editedText);
     }
 
     /// <summary>Removes the sections of a name of the document: none of their properties is left after a reparse, and the other values do not change.</summary>
@@ -195,19 +294,19 @@ public static class IniFuzzTargets
         var edited = root.RemoveSections(name);
         var editedText = edited.ToFullString();
         var removeText = $"RemoveSections({FuzzAssert.Format(name)})";
-        FuzzAssert.True(edited.Sections.All(section => !options.NameComparer.Equals(section.Name, name)), $"The document returned by {removeText} still has the section");
+        FuzzAssert.True(edited.Sections.All(section => !options.SectionNameComparer.Equals(section.Name, name)), $"The document returned by {removeText} still has the section");
 
         var reparsed = IniSyntaxTree.ParseText(editedText, options).GetRoot();
-        FuzzAssert.True(reparsed.Sections.All(section => section.NameToken.IsMissing || !options.NameComparer.Equals(section.Name, name)), $"The text written by {removeText} still has the section: {FuzzAssert.Format(editedText)}");
+        FuzzAssert.True(reparsed.Sections.All(section => section.NameToken.IsMissing || !options.SectionNameComparer.Equals(section.Name, name)), $"The text written by {removeText} still has the section: {FuzzAssert.Format(editedText)}");
         foreach (var (section, key) in pairs)
         {
-            if (section is not null && options.NameComparer.Equals(section, name))
+            if (section is not null && options.SectionNameComparer.Equals(section, name))
             {
                 FuzzAssert.True(reparsed.GetValue(section, key) is null, $"The text written by {removeText} still has {FuzzAssert.Format(key)}: {FuzzAssert.Format(editedText)}");
             }
         }
 
-        AssertOtherValuesUnchanged(root, reparsed, pairs, pair => pair.Section is not null && options.NameComparer.Equals(pair.Section, name), removeText, editedText);
+        AssertOtherValuesUnchanged(root, reparsed, pairs, pair => pair.Section is not null && options.SectionNameComparer.Equals(pair.Section, name), removeText, editedText);
     }
 
     private static void AssertOtherValuesUnchanged(IniDocumentSyntax root, IniDocumentSyntax reparsed, List<(string? Section, string Key)> pairs, Func<(string? Section, string Key), bool> isEdited, string editText, string editedText)
@@ -294,12 +393,12 @@ public static class IniFuzzTargets
     }
 
     /// <summary>Gets the value of the last property named <paramref name="key"/> of the sections named <paramref name="section"/>, by scanning the entries.</summary>
-    private static string? ExpectedValue(Layout layout, StringComparer comparer, string? section, string key)
+    private static string? ExpectedValue(Layout layout, IniParseOptions options, string? section, string key)
     {
         IEnumerable<IniPropertySyntax> properties = section is null
             ? layout.Global
-            : layout.Sections.Where(item => !item.Section.NameToken.IsMissing && comparer.Equals(item.Section.Name, section)).SelectMany(item => item.Properties);
-        return properties.LastOrDefault(property => !property.KeyToken.IsMissing && comparer.Equals(property.Key, key))?.Value;
+            : layout.Sections.Where(item => !item.Section.NameToken.IsMissing && options.SectionNameComparer.Equals(item.Section.Name, section)).SelectMany(item => item.Properties);
+        return properties.LastOrDefault(property => !property.KeyToken.IsMissing && options.NameComparer.Equals(property.Key, key))?.Value;
     }
 
     /// <summary>Gets what a value set in a document reads back as.</summary>
@@ -337,7 +436,7 @@ public static class IniFuzzTargets
         FuzzAssert.Equal(expected, reparsed.GetValue(section, key), $"The text written by {setText} does not read back as the value: {FuzzAssert.Format(editedText)}");
         foreach (var (otherSection, otherKey) in pairs)
         {
-            if (SameSection(options.NameComparer, section, otherSection) && options.NameComparer.Equals(key, otherKey))
+            if (SameSection(options.SectionNameComparer, section, otherSection) && options.NameComparer.Equals(key, otherKey))
                 continue;
 
             FuzzAssert.Equal(root.GetValue(otherSection, otherKey), reparsed.GetValue(otherSection, otherKey), $"{setText} changes the value of {FuzzAssert.Format(otherSection)}/{FuzzAssert.Format(otherKey)}: {FuzzAssert.Format(editedText)}");
@@ -367,6 +466,14 @@ public static class IniFuzzTargets
         yield return Seed("remove-properties-multiline", 128 | 8 | 4, 2, "key\n    continued\nother=1\n  more\n[s]\nflag\n", "");
         yield return Seed("remove-sections", 128, 3, Edited, "");
         yield return Seed("remove-sections-ordinal", 128 | 64, 3 | (2 << 2), Edited, "");
+        yield return Seed("set-values-new", 128, 1 | (33 << 2), Edited, "v");
+        yield return Seed("set-values-new-multiline", 128 | 8, 1 | (32 << 2), "\uFEFF; head\n\n; first\n  k = a\n    b\n[s]\nx:1", "x\ny");
+        yield return Seed("detached-no-quotes", 128 | 16, 0, "[a]\nx = 1\nsafe = true\n", "a;b");
+        yield return Seed("insert-byte-order-mark", 128, 0, "\uFEFFa=1\n", "2");
+        yield return Seed("insert-byte-order-mark-section", 128, 0, "\uFEFF[s]\na=1\n", "2");
+        yield return Seed("section-brackets", 128 | 64, 0, "[[Mm]akefile]\nindent_style = tab\n[makefile]\na=1\n[Makefile]\na=2\n[a]b] c\n[x ] ; ]\n", "space");
+        yield return Seed("equals-only", 32 | 1, 1, "[Service]\nC:\\path=1\nExecStart=/bin/a \\\n  --b=1 \\\na: b\n", "x");
+        yield return Seed("continuation-without-value", 128 | 8 | 4 | 32, 0, "first = 1\nsecond = 2\nk\n  x = 1\n", "a much longer value than before");
         yield return Seed("remove-sections-missing", 128 | 2, 3 | (63 << 2), "[s] # c\nk=v # c\n[t]\n", "");
     }
 
@@ -380,6 +487,12 @@ public static class IniFuzzTargets
         yield return Seed("git-errors", 1 | 64, 0, "[remote \"a\"]\nk = b\\x\nk = \"open\n[remote \"a\"]\n[remote \"b]\n", "");
         yield return Seed("git-edits", 1 | 128, 3, "[remote \"a\"]\nk = 1\n[Remote \"A\"]\nk = 2\n[remote \"a\"]\nk = 3\\", "");
         yield return Seed("git-dangling-backslash", 1 | 128, 1 | (1 << 2), "[s]\nk = b \\", "v");
+
+        yield return Seed("git-detached", 1 | 128, 0, "[a]\nx = 1\nsafe = true\n", "C:\\dir\\");
+        yield return Seed("git-detached-quotes", 1 | 128, 0, "[a]\nx = 1\nsafe = true\n", "a;\"b");
+        yield return Seed("git-insert-last", 1 | 128, 2 << 2, "[s]\na = x\\\r", "1");
+        yield return Seed("git-whitespace", 1, 1, "[a]\nx = \u00A0v\u00A0\ny = \u000Bv\nz = 1\rb = 2\nw = \"a\rb\" \r", "a\rb");
+        yield return Seed("git-names", 1, 1, "[a.B]\nx = 1\nurl: foo = bar\nflag ; comment\nflag\nmy_key = 1\n[a_b]\n[ a ]\n[a.B \"C\"]\nx = 2\n", "v");
 
         const string Escapes = "path = C:\\\\temp\nquote = \"say \\\"hi\\\"\"\nhash = a \\# b\nsingle = 'it\\'s'\nraw = C:\\path\\x\n";
         yield return Seed("escapes", 0, 0, Escapes, "");

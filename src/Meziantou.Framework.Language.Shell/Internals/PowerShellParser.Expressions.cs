@@ -8,20 +8,48 @@ namespace Meziantou.Framework.Language.Shell.Syntax.InternalSyntax;
 /// <summary>PowerShell expressions, in precedence order from assignment down to primary expressions.</summary>
 internal sealed partial class PowerShellParser
 {
-    private static readonly string[] LogicalOperators = ["and", "or", "xor"];
-    private static readonly string[] BitwiseOperators = ["band", "bor", "bxor", "shl", "shr"];
+    // From the loosest to the tightest. The ternary operator is looser than all of them, and the comma is tighter: the
+    // operands of these operators are lists, as in `$x -replace 'a', 'b'`.
+    private const int LogicalPrecedence = 1;
+    private const int BitwisePrecedence = 2;
+    private const int ComparisonPrecedence = 3;
+    private const int NullCoalescingPrecedence = 4;
+    private const int AdditivePrecedence = 5;
+    private const int MultiplicativePrecedence = 6;
+    private const int FormatPrecedence = 7;
+    private const int RangePrecedence = 8;
 
-    private static readonly string[] ComparisonOperators =
+    /// <summary>
+    /// The comparison operators, which also exist with an <c>i</c> or a <c>c</c> in front. The operators that have no
+    /// such form are in <see cref="GetWordOperatorPrecedence"/>.
+    /// </summary>
+    private static readonly string[] CaseSensitiveOperators =
     [
-        "eq", "ne", "gt", "ge", "lt", "le", "like", "notlike", "match", "notmatch", "contains", "notcontains",
-        "in", "notin", "is", "isnot", "replace", "split", "join", "f", "as",
-        "ieq", "ine", "igt", "ige", "ilt", "ile", "ilike", "inotlike", "imatch", "inotmatch", "icontains",
-        "inotcontains", "iin", "inotin", "ireplace", "isplit",
-        "ceq", "cne", "cgt", "cge", "clt", "cle", "clike", "cnotlike", "cmatch", "cnotmatch", "ccontains",
-        "cnotcontains", "cin", "cnotin", "creplace", "csplit",
+        "eq", "ne", "gt", "ge", "lt", "le", "like", "notlike", "match", "notmatch", "contains", "notcontains", "in", "notin", "replace", "split",
     ];
 
-    private static readonly string[] UnaryWordOperators = ["not", "bnot", "split", "join"];
+    // Set in the arguments of a method or of an attribute, and in the default value of a parameter, where a comma
+    // separates the arguments instead of building an array.
+    private bool _commaDisabled;
+
+    // Set in the branches of a ternary expression, where `?` and `:` end a number: `$a ? 1:2`.
+    private bool _inTernaryBranch;
+
+    /// <summary>The state that depends on the innermost brackets.</summary>
+    [StructLayout(LayoutKind.Auto)]
+    private readonly record struct ExpressionContext(bool CommaDisabled, bool InTernaryBranch);
+
+    /// <summary>Enters brackets, and returns what <see cref="LeaveBrackets"/> needs to leave them.</summary>
+    private ExpressionContext EnterBrackets(bool commaDisabled = false)
+    {
+        var context = new ExpressionContext(_commaDisabled, _inTernaryBranch);
+        _commaDisabled = commaDisabled;
+        _inTernaryBranch = false;
+
+        return context;
+    }
+
+    private void LeaveBrackets(ExpressionContext context) => (_commaDisabled, _inTernaryBranch) = (context.CommaDisabled, context.InTernaryBranch);
 
     /// <summary>
     /// Reads a single expression from the start of the text, for <c>ShellSyntaxTree.ParseExpression</c>.
@@ -40,6 +68,11 @@ internal sealed partial class PowerShellParser
         }
 
         var expression = ParseExpression();
+        AccumulateInlineTrivia();
+        if (GetAssignmentOperatorLength() is var length and > 0)
+        {
+            expression = ParseAssignment(expression, length);
+        }
 
         AccumulateStatementTrivia();
         hasTrailingContent = !_lexer.IsAtEnd;
@@ -47,116 +80,84 @@ internal sealed partial class PowerShellParser
         return expression;
     }
 
-    private ShellExpressionSyntax ParseExpression()
+    private PowerShellAssignmentExpressionSyntax ParseAssignment(ShellExpressionSyntax target, int operatorLength)
     {
-        if (!TryEnterRecursion(new TextSpan(_lexer.Position, 0)))
-            return new ShellRawExpressionSyntax(ConsumeRestAsToken());
-
-        try
-        {
-            return ParseAssignmentExpression();
-        }
-        finally
-        {
-            _depth--;
-        }
-    }
-
-    private ShellExpressionSyntax ParseAssignmentExpression()
-    {
-        // Recurses into itself for a right-associative chain, so it needs the guard even though ParseExpression above
-        // already applied one: a chain never goes back through ParseExpression.
-        if (!TryEnterRecursion(new TextSpan(_lexer.Position, 0)))
-            return new ShellRawExpressionSyntax(ConsumeRestAsToken());
-
-        try
-        {
-            return ParseAssignmentExpressionCore();
-        }
-        finally
-        {
-            _depth--;
-        }
-    }
-
-    private ShellExpressionSyntax ParseAssignmentExpressionCore()
-    {
-        var left = ParseArrayLiteralExpression();
-
-        AccumulateInlineTrivia();
-        var length = GetAssignmentOperatorLength();
-        if (length == 0)
-            return left;
-
-        var operatorToken = ReadOperatorToken(SyntaxKind.OperatorToken, length);
-        if (!IsAssignable(left))
+        var operatorToken = ReadOperatorToken(SyntaxKind.OperatorToken, operatorLength);
+        if (!IsAssignable(target))
         {
             AddDiagnostic(operatorToken.Span, "SHELL0027", "The left-hand side of an assignment must be a variable, a property, or an array element.");
+        }
+        else if (operatorLength > 1 && IsList(target))
+        {
+            AddDiagnostic(operatorToken.Span, "SHELL0027", $"The '{operatorToken.Text}' operator cannot assign to a list.");
         }
 
         AccumulateStatementTrivia();
 
-        // The value of an assignment is a statement, so `$x = if ($a) { 1 }` and `$x = foreach (…) { }` assign what
-        // the statement outputs.
-        ShellSyntaxNode value;
-        if (IsExpressionStart())
-        {
-            value = ParseAssignmentExpression();
-        }
-        else if (IsAtStatementKeyword())
-        {
-            value = ParseStatement();
-        }
-        else
-        {
-            value = ParseCommand();
-        }
-
-        return new PowerShellAssignmentExpressionSyntax(left, operatorToken, value);
+        return new PowerShellAssignmentExpressionSyntax(target, operatorToken, ParseStatementValue());
     }
 
     /// <summary>
     /// Returns whether <paramref name="target"/> can be assigned to. PowerShell checks this while parsing, so
     /// <c>1 = 2</c> and <c>-$x = 1</c> are syntax errors, while <c>[int]$x, $y = 1, 2</c> is not.
     /// </summary>
-    private static bool IsAssignable(ShellSyntaxNode? target) => target switch
+    private static bool IsAssignable(GreenNode? target)
     {
-        PowerShellVariableExpressionSyntax or PowerShellMemberAccessExpressionSyntax or PowerShellIndexExpressionSyntax
-            or PowerShellInvocationExpressionSyntax or PowerShellParenthesizedExpressionSyntax => true,
-        PowerShellCastExpressionSyntax cast => IsAssignable(cast.GetSlot(1) as ShellSyntaxNode),
-
-        // `,$x = 1` assigns to a one-element array of assignable targets.
-        PowerShellUnaryExpressionSyntax unary when unary.GetSlot(0)?.ToString() == "," => IsAssignable(unary.GetSlot(1) as ShellSyntaxNode),
-        PowerShellArrayLiteralSyntax array => AllAssignable(array.GetSlot(0)),
-        _ => false,
-    };
-
-    private static bool AllAssignable(GreenNode? elements)
-    {
-        if (elements is null)
-            return false;
-
-        if (!elements.IsList)
-            return IsAssignable(elements as ShellSyntaxNode);
-
-        for (var index = 0; index < elements.SlotCount; index += 2)
+        // The loop goes through the casts, whose number the nesting limit bounds but which take no stack this way.
+        while (true)
         {
-            if (!IsAssignable(elements.GetSlot(index) as ShellSyntaxNode))
-                return false;
+            switch (target)
+            {
+                case PowerShellVariableExpressionSyntax or PowerShellMemberAccessExpressionSyntax or PowerShellIndexExpressionSyntax
+                    or PowerShellInvocationExpressionSyntax:
+                    return true;
+
+                // `($x) = 1` assigns to what the parentheses hold.
+                case PowerShellParenthesizedExpressionSyntax:
+                    target = GetParenthesizedExpression(target);
+                    continue;
+
+                case PowerShellCastExpressionSyntax or PowerShellAttributedExpressionSyntax:
+                    target = target.GetSlot(1);
+                    continue;
+
+                // `,$x = 1` assigns to a one-element array of assignable targets.
+                case PowerShellUnaryExpressionSyntax when IsUnaryComma(target):
+                    target = target.GetSlot(1);
+                    continue;
+
+                case PowerShellArrayLiteralSyntax when target.GetSlot(0) is { IsList: true } elements:
+                    for (var index = 0; index < elements.SlotCount; index += 2)
+                    {
+                        if (!IsAssignable(elements.GetSlot(index)))
+                            return false;
+                    }
+
+                    return true;
+
+                default:
+                    return false;
+            }
+        }
+    }
+
+    /// <summary>Returns the expression in parentheses, or <see langword="null"/> when they hold something else, such as a command.</summary>
+    private static ShellExpressionSyntax? GetParenthesizedExpression(GreenNode node)
+    {
+        var statement = node.GetSlot(1)?.GetSlot(0);
+        if (statement is { IsList: true })
+        {
+            statement = statement.GetSlot(0);
         }
 
-        return true;
+        return statement is PowerShellExpressionStatementSyntax && statement.GetSlot(1) is null && statement.GetSlot(0) is ShellExpressionSyntax expression and not PowerShellAssignmentExpressionSyntax
+            ? expression
+            : null;
     }
 
-    /// <summary>Returns whether a keyword that starts a statement other than a pipeline is at the current position.</summary>
-    private bool IsAtStatementKeyword()
-    {
-        if (_lexer.Current == ':' && PowerShellLexer.IsNameStart(_lexer.Peek(1)) && IsLabelOnALoop())
-            return true;
+    private static bool IsUnaryComma(GreenNode node) => node.GetSlot(0)?.RawKind == (int)SyntaxKind.CommaToken;
 
-        return PeekKeyword() is "if" or "while" or "do" or "for" or "foreach" or "switch" or "try" or "trap" or "function" or "filter"
-            or "workflow" or "class" or "enum" or "data" or "using" or "return" or "throw" or "exit" or "break" or "continue";
-    }
+    private static bool IsList(GreenNode? node) => node is PowerShellArrayLiteralSyntax || (node is PowerShellUnaryExpressionSyntax && IsUnaryComma(node));
 
     private int GetAssignmentOperatorLength()
     {
@@ -165,16 +166,166 @@ internal sealed partial class PowerShellParser
         return (a, b, c) switch
         {
             ('?', '?', '=') when _options.Dialect.HasFeature(ShellDialectFeatures.NullCoalescing) => 3,
-            ('+', '=', _) or ('-', '=', _) or ('*', '=', _) or ('/', '=', _) or ('%', '=', _) => 2,
+            ('+' or '*' or '/' or '%', '=', _) => 2,
+            (_, '=', _) when PowerShellLexer.IsDash(a) => 2,
+
             // PowerShell has no `==` operator: `$a == 1` assigns the result of a command named `=`.
             ('=', _, _) => 1,
             _ => 0,
         };
     }
 
+    /// <summary>Reads an expression, without the assignment that only a statement can hold.</summary>
+    private ShellExpressionSyntax ParseExpression()
+    {
+        var condition = ParseBinaryExpression(LogicalPrecedence);
+        if (!_options.Dialect.HasFeature(ShellDialectFeatures.TernaryOperator))
+            return condition;
+
+        AccumulateInlineTrivia();
+        if (_lexer.Current != '?' || _lexer.Peek(1) == '?')
+            return condition;
+
+        // The branches can be ternary expressions too, without any brackets in between.
+        if (!TryEnterRecursion(new TextSpan(_lexer.Position, 0)))
+            return condition;
+
+        var wasInTernaryBranch = _inTernaryBranch;
+        _inTernaryBranch = true;
+        try
+        {
+            var questionToken = ReadOperatorToken(SyntaxKind.QuestionToken, length: 1);
+            AccumulateStatementTrivia();
+            var whenTrue = ParseExpression();
+            var colonToken = ExpectCharacter(':', SyntaxKind.ColonToken);
+            AccumulateStatementTrivia();
+
+            return new PowerShellTernaryExpressionSyntax(condition, questionToken, whenTrue, colonToken, ParseExpression());
+        }
+        finally
+        {
+            _inTernaryBranch = wasInTernaryBranch;
+            _depth--;
+        }
+    }
+
+    /// <summary>
+    /// Reads the binary operators at least as tight as <paramref name="minimumPrecedence"/>. All of them are
+    /// left-associative, so a chain of any length only takes the stack of its tightest operand.
+    /// </summary>
+    private ShellExpressionSyntax ParseBinaryExpression(int minimumPrecedence)
+    {
+        var left = ParseArrayLiteralExpression();
+        while (true)
+        {
+            AccumulateInlineTrivia();
+            var (precedence, length) = PeekBinaryOperator();
+            if (precedence < minimumPrecedence)
+                return left;
+
+            var operatorToken = ReadOperatorToken(precedence == NullCoalescingPrecedence ? SyntaxKind.QuestionQuestionToken : SyntaxKind.OperatorToken, length);
+            AccumulateStatementTrivia();
+            var right = ParseBinaryExpression(precedence + 1);
+            left = new PowerShellBinaryExpressionSyntax(precedence == RangePrecedence ? SyntaxKind.PowerShellRangeExpression : SyntaxKind.PowerShellBinaryExpression, left, operatorToken, right);
+        }
+    }
+
+    /// <summary>Returns the precedence and the length of the binary operator at the current position, or zeros when there is none.</summary>
+    private (int Precedence, int Length) PeekBinaryOperator()
+    {
+        var current = _lexer.Current;
+        var next = _lexer.Peek(1);
+        if (PowerShellLexer.IsDash(current))
+        {
+            if (PeekWordOperator() is { Length: > 0 } name)
+                return GetWordOperatorPrecedence(name) is var precedence and > 0 ? (precedence, name.Length + 1) : default;
+
+            return PowerShellLexer.IsDash(next) || next == '=' || !IsAtOperatorDash() ? default : (AdditivePrecedence, 1);
+        }
+
+        return (current, next) switch
+        {
+            ('+', '+' or '=') => default,
+            ('+', _) => (AdditivePrecedence, 1),
+            ('*' or '/' or '%', '=') or ('*', '>') => default,
+            ('*' or '/' or '%', _) => (MultiplicativePrecedence, 1),
+            ('.', '.') => (RangePrecedence, 2),
+            ('?', '?') when _lexer.Peek(2) != '=' && _options.Dialect.HasFeature(ShellDialectFeatures.NullCoalescing) => (NullCoalescingPrecedence, 2),
+            _ => default,
+        };
+    }
+
+    /// <summary>Returns the letters after the dash at the current position, which name an operator such as <c>-eq</c> when they are known.</summary>
+    private ReadOnlySpan<char> PeekWordOperator()
+    {
+        var text = _lexer.Text;
+        var start = _lexer.Position + 1;
+        var scan = start;
+        while (scan < text.Length && char.IsAsciiLetter(text[scan]))
+        {
+            scan++;
+        }
+
+        return start >= text.Length ? default : text.AsSpan(start, scan - start);
+    }
+
+    /// <summary>Returns whether the dash at the current position is an operator rather than the start of a word such as <c>-_a</c>.</summary>
+    private bool IsAtOperatorDash() => !PowerShellLexer.IsNameStart(_lexer.Peek(1)) || _lexer.Peek(1) == '_';
+
+    private static int GetWordOperatorPrecedence(ReadOnlySpan<char> name)
+    {
+        switch (name.Length)
+        {
+            case 1 when Is(name, "f"):
+                return FormatPrecedence;
+            case 2 when Is(name, "or"):
+            case 3 when Is(name, "and") || Is(name, "xor"):
+                return LogicalPrecedence;
+            case 3 when Is(name, "bor"):
+            case 4 when Is(name, "band") || Is(name, "bxor"):
+                return BitwisePrecedence;
+            case 2 when Is(name, "is") || Is(name, "as"):
+            case 3 when Is(name, "shl") || Is(name, "shr"):
+            case 4 when Is(name, "join"):
+            case 5 when Is(name, "isnot"):
+                return ComparisonPrecedence;
+        }
+
+        if (IsAny(name) || (name.Length > 2 && name[0] is 'i' or 'I' or 'c' or 'C' && IsAny(name[1..])))
+            return ComparisonPrecedence;
+
+        return 0;
+
+        static bool Is(ReadOnlySpan<char> name, string value) => name.Equals(value, StringComparison.OrdinalIgnoreCase);
+
+        static bool IsAny(ReadOnlySpan<char> name)
+        {
+            foreach (var value in CaseSensitiveOperators)
+            {
+                if (value.Length == name.Length && Is(name, value))
+                    return true;
+            }
+
+            return false;
+        }
+    }
+
+    /// <summary>Returns whether <paramref name="name"/> is an operator that stands in front of its operand, such as <c>-not</c>.</summary>
+    private static bool IsUnaryWordOperator(ReadOnlySpan<char> name) => name.Length switch
+    {
+        3 => name.Equals("not", StringComparison.OrdinalIgnoreCase),
+        4 => name.Equals("bnot", StringComparison.OrdinalIgnoreCase) || name.Equals("join", StringComparison.OrdinalIgnoreCase),
+        5 => name.Equals("split", StringComparison.OrdinalIgnoreCase),
+        6 => name.Equals("isplit", StringComparison.OrdinalIgnoreCase) || name.Equals("csplit", StringComparison.OrdinalIgnoreCase),
+        _ => false,
+    };
+
+    /// <summary>Reads a comma-separated list, which binds tighter than any binary operator, or a single element.</summary>
     private ShellExpressionSyntax ParseArrayLiteralExpression()
     {
-        var first = ParseTernaryExpression();
+        var first = ParseUnaryExpression();
+        if (_commaDisabled)
+            return first;
 
         AccumulateInlineTrivia();
         if (_lexer.Current != ',')
@@ -186,331 +337,201 @@ internal sealed partial class PowerShellParser
         {
             separators.Add(ReadOperatorToken(SyntaxKind.CommaToken, length: 1));
             AccumulateStatementTrivia();
-            elements.Add(ParseTernaryExpression());
+            elements.Add(ParseUnaryExpression());
             AccumulateInlineTrivia();
         }
 
         return new PowerShellArrayLiteralSyntax(ParserHelpers.Separated(elements, separators));
     }
 
-    private ShellExpressionSyntax ParseTernaryExpression()
+    /// <param name="followsCast">Set for the operand of a cast, where <c>+1</c> is an operator and its operand, unlike <c>-1</c>.</param>
+    private ShellExpressionSyntax ParseUnaryExpression(bool followsCast = false)
     {
-        // Recurses into itself for a right-associative chain, so it needs the guard even though ParseExpression above
-        // already applied one: a chain never goes back through ParseExpression.
-        if (!TryEnterRecursion(new TextSpan(_lexer.Position, 0)))
-            return new ShellRawExpressionSyntax(ConsumeRestAsToken());
+        AccumulateStatementTrivia();
 
-        try
+        var (kind, length) = PeekUnaryOperator(followsCast);
+        if (length > 0)
         {
-            return ParseTernaryExpressionCore();
-        }
-        finally
-        {
+            var operatorToken = ReadOperatorToken(kind, length);
+            if (!TryEnterRecursion(new TextSpan(_lexer.Position, 0)))
+                return new PowerShellUnaryExpressionSyntax(SyntaxKind.PowerShellPrefixUnaryExpression, operatorToken, new ShellRawExpressionSyntax(ConsumeRestAsToken()), postfixOperatorToken: null);
+
+            var operand = ParseUnaryExpression();
             _depth--;
+            if (kind == SyntaxKind.OperatorToken && length == 2 && !PowerShellLexer.IsNameCharacter(operatorToken.Text[1]))
+            {
+                CheckIncrementOperand(operand, operatorToken);
+            }
+
+            return new PowerShellUnaryExpressionSyntax(SyntaxKind.PowerShellPrefixUnaryExpression, operatorToken, operand, postfixOperatorToken: null);
         }
+
+        if (_lexer.Current == '[')
+            return ParseBracketedExpression();
+
+        return ParsePostfixIncrement(ParsePostfixOperators(ParsePrimaryExpression()));
     }
 
-    private ShellExpressionSyntax ParseTernaryExpressionCore()
+    private ShellExpressionSyntax ParsePostfixIncrement(ShellExpressionSyntax expression)
     {
-        var condition = ParseNullCoalescingExpression();
-        if (!_options.Dialect.HasFeature(ShellDialectFeatures.TernaryOperator))
-            return condition;
-
+        // `$x++` and `$x ++` are both postfix increments; the whitespace becomes the operator's leading trivia.
         AccumulateInlineTrivia();
-        if (_lexer.Current != '?' || _lexer.Peek(1) == '?')
-            return condition;
+        if (!IsAtIncrementOperator())
+            return expression;
 
-        var questionToken = ReadOperatorToken(SyntaxKind.QuestionToken, length: 1);
-        AccumulateStatementTrivia();
-        var whenTrue = ParseTernaryExpression();
-        var colonToken = ExpectCharacter(':', SyntaxKind.ColonToken);
-        AccumulateStatementTrivia();
+        var incrementToken = ReadOperatorToken(SyntaxKind.OperatorToken, length: 2);
+        CheckIncrementOperand(expression, incrementToken);
 
-        return new PowerShellTernaryExpressionSyntax(condition, questionToken, whenTrue, colonToken, ParseTernaryExpression());
+        return new PowerShellUnaryExpressionSyntax(SyntaxKind.PowerShellPostfixUnaryExpression, prefixOperatorToken: null, expression, incrementToken);
     }
 
-    private ShellExpressionSyntax ParseNullCoalescingExpression()
+    private void CheckIncrementOperand(ShellExpressionSyntax operand, ScannedToken operatorToken)
     {
-        var left = ParseWordOperatorExpression(LogicalOperators, ParseBitwiseExpression);
-        if (!_options.Dialect.HasFeature(ShellDialectFeatures.NullCoalescing))
-            return left;
-
-        while (true)
+        GreenNode? target = operand;
+        while (target is PowerShellParenthesizedExpressionSyntax)
         {
-            AccumulateInlineTrivia();
-            if (_lexer.Current != '?' || _lexer.Peek(1) != '?' || _lexer.Peek(2) == '=')
-                break;
-
-            var operatorToken = ReadOperatorToken(SyntaxKind.QuestionQuestionToken, length: 2);
-            AccumulateStatementTrivia();
-            left = new PowerShellBinaryExpressionSyntax(SyntaxKind.PowerShellBinaryExpression, left, operatorToken, ParseWordOperatorExpression(LogicalOperators, ParseBitwiseExpression));
+            target = GetParenthesizedExpression(target);
         }
 
-        return left;
-    }
-
-    private ShellExpressionSyntax ParseBitwiseExpression() => ParseWordOperatorExpression(BitwiseOperators, ParseComparisonExpression);
-
-    private ShellExpressionSyntax ParseComparisonExpression() => ParseWordOperatorExpression(ComparisonOperators, ParseRangeExpression);
-
-    /// <summary>Handles the <c>-name</c> style operators, which all share the same shape.</summary>
-    private ShellExpressionSyntax ParseWordOperatorExpression(string[] operators, Func<ShellExpressionSyntax> parseOperand)
-    {
-        var left = parseOperand();
-
-        while (true)
+        if (!operand.IsMissing && (!IsAssignable(target) || IsList(target)))
         {
-            AccumulateInlineTrivia();
-            var name = PeekWordOperator();
-            if (name is null || Array.IndexOf(operators, name) < 0)
-                break;
-
-            var operatorToken = ReadOperatorToken(SyntaxKind.OperatorToken, name.Length + 1);
-            AccumulateStatementTrivia();
-            left = new PowerShellBinaryExpressionSyntax(SyntaxKind.PowerShellBinaryExpression, left, operatorToken, parseOperand());
-        }
-
-        return left;
-    }
-
-    /// <summary>Returns the lowercase name of a <c>-eq</c> style operator at the current position, without consuming it.</summary>
-    private string? PeekWordOperator()
-    {
-        if (_lexer.Current != '-')
-            return null;
-
-        var text = _lexer.Text;
-        var scan = _lexer.Position + 1;
-        var start = scan;
-        while (scan < text.Length && char.IsAsciiLetter(text[scan]))
-        {
-            scan++;
-        }
-
-        if (scan == start)
-            return null;
-
-        // `-eqx` is not an operator; the name has to end the token.
-        if (scan < text.Length && PowerShellLexer.IsNameCharacter(text[scan]))
-            return null;
-
-        return text[start..scan].ToLowerInvariant();
-    }
-
-    private ShellExpressionSyntax ParseRangeExpression()
-    {
-        var left = ParseAdditiveExpression();
-
-        while (true)
-        {
-            AccumulateInlineTrivia();
-            if (_lexer.Current != '.' || _lexer.Peek(1) != '.')
-                break;
-
-            var operatorToken = ReadOperatorToken(SyntaxKind.OperatorToken, length: 2);
-            AccumulateStatementTrivia();
-            left = new PowerShellBinaryExpressionSyntax(SyntaxKind.PowerShellRangeExpression, left, operatorToken, ParseAdditiveExpression());
-        }
-
-        return left;
-    }
-
-    private ShellExpressionSyntax ParseAdditiveExpression()
-    {
-        var left = ParseMultiplicativeExpression();
-
-        while (true)
-        {
-            AccumulateInlineTrivia();
-            if (_lexer.Current is not ('+' or '-') || _lexer.Peek(1) is '=' || _lexer.Peek(1) == _lexer.Current)
-                break;
-
-            // `-f` and `-eq` are operators in their own right, not a minus applied to a bare word.
-            if (PeekWordOperator() is not null)
-                break;
-
-            var operatorToken = ReadOperatorToken(SyntaxKind.OperatorToken, length: 1);
-            AccumulateStatementTrivia();
-            left = new PowerShellBinaryExpressionSyntax(SyntaxKind.PowerShellBinaryExpression, left, operatorToken, ParseMultiplicativeExpression());
-        }
-
-        return left;
-    }
-
-    private ShellExpressionSyntax ParseMultiplicativeExpression()
-    {
-        var left = ParseUnaryExpression();
-
-        while (true)
-        {
-            AccumulateInlineTrivia();
-            if (_lexer.Current is not ('*' or '/' or '%') || _lexer.Peek(1) == '=')
-                break;
-
-            var operatorToken = ReadOperatorToken(SyntaxKind.OperatorToken, length: 1);
-            AccumulateStatementTrivia();
-            left = new PowerShellBinaryExpressionSyntax(SyntaxKind.PowerShellBinaryExpression, left, operatorToken, ParseUnaryExpression());
-        }
-
-        return left;
-    }
-
-    private ShellExpressionSyntax ParseUnaryExpression()
-    {
-        if (!TryEnterRecursion(new TextSpan(_lexer.Position, 0)))
-            return new ShellRawExpressionSyntax(ConsumeRestAsToken());
-
-        try
-        {
-            return ParseUnaryExpressionCore();
-        }
-        finally
-        {
-            _depth--;
+            AddDiagnostic(operatorToken.Span, "SHELL0027", $"The '{operatorToken.Text}' operator works only on variables, properties, and array elements.");
         }
     }
 
-    private ShellExpressionSyntax ParseUnaryExpressionCore()
+    private bool IsAtIncrementOperator()
     {
-        AccumulateStatementTrivia();
+        var (current, next) = (_lexer.Current, _lexer.Peek(1));
+
+        return (current == '+' && next == '+') || (PowerShellLexer.IsDash(current) && PowerShellLexer.IsDash(next));
+    }
+
+    /// <summary>Returns the operator at the current position that stands in front of its operand, with a length of 0 when there is none.</summary>
+    private (SyntaxKind Kind, int Length) PeekUnaryOperator(bool followsCast)
+    {
+        var current = _lexer.Current;
+        if (current == '!')
+            return (SyntaxKind.OperatorToken, 1);
 
         // The unary comma wraps its operand in a one-element array: `,1`.
-        if (_lexer.Current == ',')
+        if (current == ',')
+            return _commaDisabled ? default : (SyntaxKind.CommaToken, 1);
+
+        var isDash = PowerShellLexer.IsDash(current);
+        if (!isDash && current != '+')
+            return default;
+
+        if (IsAtIncrementOperator())
+            return (SyntaxKind.OperatorToken, 2);
+
+        // The sign that touches a number belongs to the number.
+        if ((isDash || !followsCast) && IsNumberStart(1))
+            return GetNumberLength(_lexer.Position) > 0 ? default : (SyntaxKind.OperatorToken, 1);
+
+        if (isDash && PeekWordOperator() is { Length: > 0 } name)
+            return IsUnaryWordOperator(name) ? (SyntaxKind.OperatorToken, name.Length + 1) : default;
+
+        return _lexer.Peek(1) == '=' || (isDash && !IsAtOperatorDash()) ? default : (SyntaxKind.OperatorToken, 1);
+    }
+
+    /// <summary>Reads what starts with a <c>[</c>: a type literal, a cast, or an attribute with the expression it applies to.</summary>
+    private ShellExpressionSyntax ParseBracketedExpression()
+    {
+        var (type, attribute) = ParseTypeOrAttribute();
+        if (attribute is not null)
         {
-            var commaToken = ReadOperatorToken(SyntaxKind.CommaToken, length: 1);
-
-            return new PowerShellUnaryExpressionSyntax(SyntaxKind.PowerShellPrefixUnaryExpression, commaToken, ParseUnaryExpression(), postfixOperatorToken: null);
-        }
-
-        if (_lexer.Current is '+' or '-' && _lexer.Peek(1) == _lexer.Current)
-        {
-            var incrementToken = ReadOperatorToken(SyntaxKind.OperatorToken, length: 2);
-
-            return new PowerShellUnaryExpressionSyntax(SyntaxKind.PowerShellPrefixUnaryExpression, incrementToken, ParseUnaryExpression(), postfixOperatorToken: null);
-        }
-
-        // A word operator has to be recognized before the single-character `-`, or `-not $x` reads as `-(not $x)`.
-        if (PeekWordOperator() is { } wordOperator)
-        {
-            if (Array.IndexOf(UnaryWordOperators, wordOperator) < 0)
-                return ParsePostfixExpression();
-
-            var wordOperatorToken = ReadOperatorToken(SyntaxKind.OperatorToken, wordOperator.Length + 1);
-
-            return new PowerShellUnaryExpressionSyntax(SyntaxKind.PowerShellPrefixUnaryExpression, wordOperatorToken, ParseUnaryExpression(), postfixOperatorToken: null);
-        }
-
-        if (_lexer.Current is '!' or '+' or '-' && _lexer.Peek(1) != '=')
-        {
-            var operatorToken = ReadOperatorToken(SyntaxKind.OperatorToken, length: 1);
-
-            return new PowerShellUnaryExpressionSyntax(SyntaxKind.PowerShellPrefixUnaryExpression, operatorToken, ParseUnaryExpression(), postfixOperatorToken: null);
-        }
-
-        // `[type]` followed by a value is a cast; on its own it is a type literal.
-        if (_lexer.Current == '[')
-        {
-            var type = ParseTypeLiteral();
-
-            // An attribute such as `[Parameter()]` may stand on its own line above what it applies to; a plain type
-            // literal cannot, so `[int]` followed by a line break is a statement of its own.
-            var isAttribute = type.GetSlot(1)?.ToString().Contains('(', StringComparison.Ordinal) == true;
-            if (isAttribute)
-            {
-                AccumulateStatementTrivia();
-            }
-            else
-            {
-                AccumulateInlineTrivia();
-            }
-
-            if (!_lexer.IsAtEnd && IsCastOperandStart())
-                return new PowerShellCastExpressionSyntax(type, ParseUnaryExpression());
-
-            if (isAttribute && type.GetSlot(2) is { IsMissing: false })
+            // An attribute may stand on its own line above what it applies to; a plain type literal cannot, so `[int]`
+            // followed by a line break is a statement of its own.
+            AccumulateStatementTrivia();
+            if (_lexer.IsAtEnd || !IsOperandStart())
             {
                 AddDiagnostic(new TextSpan(_lexer.Position, 0), "SHELL0002", "An attribute has to be followed by the expression it applies to.");
-            }
 
-            return ParsePostfixOperators(type);
+                return new PowerShellAttributedExpressionSyntax(attribute, MissingExpression());
+            }
+        }
+        else
+        {
+            var typeEnd = _lexer.Position;
+            AccumulateInlineTrivia();
+            if (_lexer.IsAtEnd || type!.GetSlot(2) is { IsMissing: true } || !IsOperandStart())
+                return _lexer.Position == typeEnd ? ParsePostfixIncrement(ParsePostfixOperators(type!)) : type!;
         }
 
-        return ParsePostfixExpression();
+        var operandStart = new TextSpan(_lexer.Position, 0);
+        ShellExpressionSyntax operand;
+        if (TryEnterRecursion(operandStart))
+        {
+            operand = ParseUnaryExpression(followsCast: true);
+            _depth--;
+        }
+        else
+        {
+            operand = new ShellRawExpressionSyntax(ConsumeRestAsToken());
+        }
+
+        if (attribute is null)
+            return new PowerShellCastExpressionSyntax(type!, operand);
+
+        GreenNode? target = operand;
+        while (target is PowerShellCastExpressionSyntax)
+        {
+            target = target.GetSlot(1);
+        }
+
+        if (target is not (PowerShellVariableExpressionSyntax or PowerShellAttributedExpressionSyntax or ShellRawExpressionSyntax))
+        {
+            AddDiagnostic(operandStart, "SHELL0002", "An attribute can only be applied to a variable.");
+        }
+
+        return new PowerShellAttributedExpressionSyntax(attribute, operand);
     }
 
     /// <summary>Returns whether what follows a type literal is the operand of a cast, as in <c>[int]$x</c> or <c>[int] -1</c>.</summary>
-    private bool IsCastOperandStart()
+    private bool IsOperandStart()
     {
         var current = _lexer.Current;
-        if (current is '$' or '(' or '@' or '[' or '!' or '{' || PowerShellLexer.IsQuote(current) || char.IsAsciiDigit(current))
-            return true;
-
-        // A binary operator such as `-and` or `-is` is not an operand: `$x -is [int] -and $y`.
-        if (current is '-' or '+')
+        switch (current)
         {
-            if (PeekWordOperator() is { } wordOperator)
-                return current == '-' && Array.IndexOf(UnaryWordOperators, wordOperator) >= 0;
+            case '(' or '{':
+                return true;
+            case '$':
+                return IsVariableNameStart(_lexer.Peek(1));
+            case '@':
+                return _lexer.Peek(1) is '(' or '{' || PowerShellLexer.IsQuote(_lexer.Peek(1)) || PowerShellLexer.IsNameCharacter(_lexer.Peek(1));
 
-            var next = _lexer.Peek(1);
-
-            return char.IsAsciiDigit(next) || next is '$' or '(' or '@' or '[' || PowerShellLexer.IsQuote(next) || (next == '.' && char.IsAsciiDigit(_lexer.Peek(2)));
+            // A comma continues the list the type is in, as in `[int], 1`.
+            case ',':
+                return false;
+            case '[':
+                return _lexer.SkipTrivia(_lexer.Position + 1, includeLineBreaks: true) is var name && name < _lexer.Text.Length && PowerShellLexer.IsNameStart(_lexer.Text[name]);
         }
 
-        return false;
+        // A binary operator such as `-and` or `-is` is not an operand: `$x -is [int] -and $y`.
+        return PowerShellLexer.IsQuote(current) || PeekUnaryOperator(followsCast: true).Length > 0 || GetNumberLength(_lexer.Position, isOperand: true) > 0;
     }
-
-    private ShellExpressionSyntax ParsePostfixExpression() => ParsePostfixOperators(ParsePrimaryExpression());
 
     /// <param name="expression">The expression the operators apply to.</param>
     /// <param name="argumentMode">
     /// Set for an expression inside a command argument, as in <c>Write-Host $a.b.c()</c>. There, a member name has to
-    /// touch its <c>.</c> and <c>++</c> is plain text.
+    /// touch its <c>.</c>, and <c>..</c> starts another argument.
     /// </param>
     private ShellExpressionSyntax ParsePostfixOperators(ShellExpressionSyntax expression, bool argumentMode = false)
     {
-        var nullConditional = _options.Dialect.HasFeature(ShellDialectFeatures.NullCoalescing);
         while (true)
         {
-            // A `.` that touches the expression accesses a member, and in expression mode the name may follow after
-            // whitespace, as in `$x. y`. Two dots are the range operator instead.
-            if (_lexer.Current is '.' && _lexer.Peek(1) != '.' && (!argumentMode || !IsSpaceOrLineEnd(1)))
+            var length = GetMemberAccessOperatorLength(argumentMode);
+            if (length > 0)
             {
-                var operatorToken = ReadOperatorToken(SyntaxKind.DotToken, length: 1);
-                expression = ContinueMemberAccess(expression, operatorToken);
+                var operatorToken = ReadOperatorToken(_lexer.Current == ':' ? SyntaxKind.ColonColonToken : SyntaxKind.DotToken, length);
+                expression = ContinueMemberAccess(expression, operatorToken, argumentMode);
                 continue;
             }
 
-            // `$x?.y` and `$x?[0]` only null-conditional when the `?` touches the accessor; `$x ?.y` is an error in
-            // PowerShell, and a detached `?` belongs to the ternary operator.
-            if (nullConditional && _lexer.Current == '?' && _lexer.Peek(1) == '.' && (PowerShellLexer.IsNameStart(_lexer.Peek(2)) || _lexer.Peek(2) == '$'))
+            // A type literal has no elements: the `[` in `[int][0]` starts a type that misses its name.
+            if (GetIndexOperatorLength() is var indexLength and > 0 && expression is not PowerShellTypeLiteralSyntax)
             {
-                var operatorToken = ReadOperatorToken(SyntaxKind.DotToken, length: 2);
-                expression = ContinueMemberAccess(expression, operatorToken);
-                continue;
-            }
-
-            if (_lexer.Current == ':' && _lexer.Peek(1) == ':')
-            {
-                var operatorToken = ReadOperatorToken(SyntaxKind.ColonColonToken, length: 2);
-                expression = ContinueMemberAccess(expression, operatorToken);
-                continue;
-            }
-
-            if (_lexer.Current == '[' || (nullConditional && _lexer.Current == '?' && _lexer.Peek(1) == '['))
-            {
-                var openBracket = ReadOperatorToken(SyntaxKind.OpenBracketToken, _lexer.Current == '?' ? 2 : 1);
-                AccumulateStatementTrivia();
-                var index = ParseArrayLiteralExpression();
-                expression = new PowerShellIndexExpressionSyntax(expression, openBracket, index, ExpectCharacter(']', SyntaxKind.CloseBracketToken));
-                continue;
-            }
-
-            // `$x++` and `$x ++` are both postfix increments; the whitespace becomes the operator's leading trivia.
-            if (!argumentMode && IsAtPostfixIncrement())
-            {
-                AccumulateInlineTrivia();
-                var operatorToken = ReadOperatorToken(SyntaxKind.OperatorToken, length: 2);
-                expression = new PowerShellUnaryExpressionSyntax(SyntaxKind.PowerShellPostfixUnaryExpression, prefixOperatorToken: null, expression, operatorToken);
+                expression = ParseIndex(expression, indexLength);
                 continue;
             }
 
@@ -518,43 +539,101 @@ internal sealed partial class PowerShellParser
         }
     }
 
-    /// <summary>Returns whether a <c>++</c> or <c>--</c> follows, possibly after inline whitespace.</summary>
-    private bool IsAtPostfixIncrement()
+    /// <summary>
+    /// Returns the length of the <c>.</c>, <c>::</c> or <c>?.</c> at the current position, or 0. The operator has to touch
+    /// the expression it applies to; a detached <c>?</c> belongs to the ternary operator.
+    /// </summary>
+    private int GetMemberAccessOperatorLength(bool argumentMode) => (_lexer.Current, _lexer.Peek(1)) switch
     {
-        var text = _lexer.Text;
-        var scan = _lexer.Position;
-        while (scan < text.Length && text[scan] is ' ' or '\t')
-        {
-            scan++;
-        }
+        // Two dots are the range operator instead.
+        ('.', '.') => 0,
 
-        return scan + 1 < text.Length && text[scan] is '+' or '-' && text[scan + 1] == text[scan];
+        // In expression mode, the name may follow after whitespace, as in `$x. y`.
+        ('.', _) => argumentMode && IsSpaceOrLineEnd(1) ? 0 : 1,
+        (':', ':') => argumentMode && IsSpaceOrLineEnd(2) ? 0 : 2,
+        ('?', '.') when _options.Dialect.HasFeature(ShellDialectFeatures.NullCoalescing) => 2,
+        _ => 0,
+    };
+
+    /// <summary>Returns the length of the <c>[</c> or <c>?[</c> at the current position, or 0.</summary>
+    private int GetIndexOperatorLength() => (_lexer.Current, _lexer.Peek(1)) switch
+    {
+        ('[', _) => 1,
+        ('?', '[') when _options.Dialect.HasFeature(ShellDialectFeatures.NullCoalescing) => 2,
+        _ => 0,
+    };
+
+    private PowerShellIndexExpressionSyntax ParseIndex(ShellExpressionSyntax target, int operatorLength)
+    {
+        var openBracket = ReadOperatorToken(SyntaxKind.OpenBracketToken, operatorLength);
+        var context = EnterBrackets();
+        var index = ParseNestedExpression();
+        LeaveBrackets(context);
+
+        return new PowerShellIndexExpressionSyntax(target, openBracket, index, ExpectCharacter(']', SyntaxKind.CloseBracketToken));
     }
 
-    private ShellExpressionSyntax ContinueMemberAccess(ShellExpressionSyntax target, ScannedToken operatorToken)
+    /// <summary>Reads an expression between brackets, which counts for one level of nesting.</summary>
+    private ShellExpressionSyntax ParseNestedExpression()
     {
-        var memberNameToken = ReadMemberNameToken();
-        var access = new PowerShellMemberAccessExpressionSyntax(target, operatorToken, memberNameToken);
+        AccumulateStatementTrivia();
+        if (!TryEnterRecursion(new TextSpan(_lexer.Position, 0)))
+            return new ShellRawExpressionSyntax(ConsumeRestAsToken());
+
+        try
+        {
+            return ParseExpression();
+        }
+        finally
+        {
+            _depth--;
+        }
+    }
+
+    private ShellExpressionSyntax ContinueMemberAccess(ShellExpressionSyntax target, ScannedToken operatorToken, bool argumentMode)
+    {
+        var (nameToken, nameExpression) = ReadMemberName(argumentMode);
+        ShellExpressionSyntax access = new PowerShellMemberAccessExpressionSyntax(target, operatorToken, nameToken, nameExpression);
+        if (nameToken.Green is { IsMissing: true })
+            return access;
+
+        // `$x.Convert[int]('1')` gives the type arguments of a generic method.
+        if (!argumentMode && TryParseTypeArguments(access) is { } genericMethod)
+        {
+            access = genericMethod;
+        }
 
         // `$items.Where{ $_ }` calls the method with a script block and no parentheses at all.
-        if (_lexer.Current == '{' && memberNameToken.Green is { IsMissing: false })
+        if (_lexer.Current == '{')
         {
-            var blockStart = _lexer.Position;
-            var scriptBlock = ParseScriptBlock();
+            var missingOpen = MissingToken(SyntaxKind.OpenParenToken);
 
-            return new PowerShellInvocationExpressionSyntax(
-                access,
-                MissingToken(SyntaxKind.OpenParenToken, blockStart),
-                ParserHelpers.Separated(new List<ShellExpressionSyntax> { scriptBlock }, separators: null),
-                MissingToken(SyntaxKind.CloseParenToken, _lexer.Position));
+            return new PowerShellInvocationExpressionSyntax(access, missingOpen, ParserHelpers.Separated([ParseScriptBlock()], separators: null), MissingToken(SyntaxKind.CloseParenToken));
         }
 
         if (_lexer.Current != '(')
             return access;
 
         var openParen = ReadOperatorToken(SyntaxKind.OpenParenToken, length: 1);
+        var (arguments, separators) = ParseArgumentList(ParseExpression);
+
+        return new PowerShellInvocationExpressionSyntax(access, openParen, ParserHelpers.Separated(arguments, separators), ExpectCharacter(')', SyntaxKind.CloseParenToken));
+    }
+
+    /// <summary>Reads the arguments of a method, a constructor, or an attribute, up to the <c>)</c> that closes them.</summary>
+    private (List<ShellExpressionSyntax> Arguments, List<ScannedToken> Separators) ParseArgumentList(Func<ShellExpressionSyntax> parseArgument)
+    {
         var arguments = new List<ShellExpressionSyntax>();
         var separators = new List<ScannedToken>();
+        AccumulateStatementTrivia();
+        if (!TryEnterRecursion(new TextSpan(_lexer.Position, 0)))
+        {
+            arguments.Add(new ShellRawExpressionSyntax(ConsumeRestAsToken()));
+
+            return (arguments, separators);
+        }
+
+        var context = EnterBrackets(commaDisabled: true);
         while (true)
         {
             AccumulateStatementTrivia();
@@ -575,138 +654,90 @@ internal sealed partial class PowerShellParser
                 break;
             }
 
-            arguments.Add(ParseTernaryExpression());
+            arguments.Add(parseArgument());
             AccumulateStatementTrivia();
-            if (_lexer.Current == ',')
-            {
-                separators.Add(ReadOperatorToken(SyntaxKind.CommaToken, length: 1));
-                continue;
-            }
 
-            // Nothing was consumed, so the argument list is malformed. Stopping here leaves the text to the caller;
-            // skipping the character would drop it from the tree entirely.
-            break;
+            // Anything but a comma ends the argument list. The caller reports it when it is not a `)`; skipping it here
+            // would drop it from the tree.
+            if (_lexer.Current != ',')
+                break;
+
+            separators.Add(ReadOperatorToken(SyntaxKind.CommaToken, length: 1));
         }
 
-        return new PowerShellInvocationExpressionSyntax(access, openParen, ParserHelpers.Separated(arguments, separators), ExpectCharacter(')', SyntaxKind.CloseParenToken));
-    }
+        LeaveBrackets(context);
+        _depth--;
 
-    private ScannedToken ReadMemberNameToken()
-    {
-        AccumulateStatementTrivia();
-        var text = _lexer.Text;
-        var start = _lexer.Position;
-        var scan = start;
-
-        // A member name may be computed, as in `$x.($name)`, `$x.$($name)`, or `$x.{ $name }`. The tree keeps the
-        // whole group as the name.
-        if (scan < text.Length && (text[scan] is '(' or '{' || (text[scan] is '$' or '@' && scan + 1 < text.Length && text[scan + 1] == '(')))
-        {
-            if (text[scan] is not ('(' or '{'))
-            {
-                scan++;
-            }
-
-            var end = SkipBalancedGroup(text, scan);
-            if (end < 0)
-            {
-                // Taking the rest of the line keeps an unclosed group from swallowing the statements after it.
-                AddDiagnostic(new TextSpan(start, 1), "SHELL0009", "Missing closing delimiter in member name.");
-                end = scan;
-                while (end < text.Length && SourceText.GetLineBreakLength(text, end) == 0)
-                {
-                    end++;
-                }
-            }
-
-            return ReadOperatorToken(SyntaxKind.GenericToken, end - start);
-        }
-
-        // A member name may be quoted when it is not a valid identifier, as in `$xml.results.'test-case'`.
-        if (scan < text.Length && PowerShellLexer.IsQuote(text[scan]))
-        {
-            var quote = text[scan];
-            scan++;
-            while (scan < text.Length && !PowerShellLexer.IsMatchingQuote(quote, text[scan]))
-            {
-                scan++;
-            }
-
-            if (scan < text.Length)
-            {
-                scan++;
-            }
-
-            return ReadOperatorToken(SyntaxKind.GenericToken, scan - start);
-        }
-
-        // A member name given by a variable keeps its scope prefix, as in `$info.$script:Version`.
-        var variable = scan < text.Length && text[scan] == '$';
-        if (variable)
-        {
-            scan++;
-        }
-
-        while (scan < text.Length && (variable ? PowerShellLexer.IsVariableNameCharacter(text[scan]) : PowerShellLexer.IsNameCharacter(text[scan])))
-        {
-            scan++;
-        }
-
-        if (scan == start)
-        {
-            AddDiagnostic(new TextSpan(start, 0), "SHELL0021", "Expected a member name.");
-            var (trivia, fullStart) = TakeTrivia();
-
-            return MissingToken(SyntaxKind.GenericToken, fullStart, trivia);
-        }
-
-        return ReadOperatorToken(SyntaxKind.GenericToken, scan - start);
+        return (arguments, separators);
     }
 
     /// <summary>
-    /// Returns the index just past the <c>( )</c> or <c>{ }</c> group that starts at <paramref name="index"/>, skipping
-    /// over quoted strings, or <c>-1</c> when the group is not closed.
+    /// Reads the name of a member. A name that is a plain word, a constant string, or a plain variable is a token; any
+    /// other one is computed, as in <c>$x.$(foo)</c>, and is an expression, so that the commands in it are in the tree.
     /// </summary>
-    private static int SkipBalancedGroup(string text, int index)
+    private (ScannedToken Token, ShellExpressionSyntax? Expression) ReadMemberName(bool argumentMode)
     {
-        var depth = 0;
-        while (index < text.Length)
+        // In an argument, only a comment may separate the name from its operator.
+        if (!argumentMode || _lexer.Current == '#' || (_lexer.Current == '<' && _lexer.Peek(1) == '#'))
         {
-            var current = text[index];
-            if (PowerShellLexer.IsQuote(current))
-            {
-                var quote = current;
-                index++;
-                while (index < text.Length && !PowerShellLexer.IsMatchingQuote(quote, text[index]))
-                {
-                    index += text[index] == '`' && PowerShellLexer.IsDoubleQuote(quote) ? 2 : 1;
-                }
-
-                index++;
-                continue;
-            }
-
-            if (current == '`')
-            {
-                index += 2;
-                continue;
-            }
-
-            if (current is '(' or '{')
-            {
-                depth++;
-            }
-            else if (current is ')' or '}')
-            {
-                depth--;
-                if (depth == 0)
-                    return index + 1;
-            }
-
-            index++;
+            AccumulateStatementTrivia();
         }
 
-        return -1;
+        var current = _lexer.Current;
+        if (PowerShellLexer.IsNameStart(current))
+            return (ReadIdentifierToken(), null);
+
+        if (IsNumberStart(0))
+        {
+            var length = GetNumberLength(_lexer.Position);
+            if (length > 0)
+            {
+                return _lexer.Text.AsSpan(_lexer.Position, length).ContainsAnyExceptInRange('0', '9')
+                    ? (default, ParseNumberLiteral(length))
+                    : (ReadOperatorToken(SyntaxKind.GenericToken, length), null);
+            }
+        }
+        else if (PowerShellLexer.IsSingleQuote(current))
+        {
+            var literal = ParseVerbatimStringExpression();
+
+            // The name keeps its quotes in the text of the token.
+            var token = (Meziantou.Framework.Language.InternalSyntax.SyntaxToken)literal.GetSlot(0)!;
+
+            return (new ScannedToken(token, _lexer.Position - token.Text.Length, _lexer.Position), null);
+        }
+        else if (PowerShellLexer.IsDoubleQuote(current))
+        {
+            var start = _lexer.Position;
+            var fullStart = _pendingTrivia.Count == 0 ? start : _pendingTriviaStart;
+            var trivia = _pendingTrivia.Count == 0 ? null : GreenFactory.List(CollectionsMarshal.AsSpan(_pendingTrivia));
+            var expandable = ParseExpandableString();
+            if (GetConstantValue(expandable) is { } value)
+                return (new ScannedToken(SyntaxKind.GenericToken, _lexer.Text[start.._lexer.Position], value, leadingTrivia: trivia, fullStart: fullStart), null);
+
+            return (default, expandable);
+        }
+        else if (current == '$' && PowerShellLexer.IsNameCharacter(_lexer.Peek(1)))
+        {
+            // A member name given by a variable keeps its scope prefix, as in `$info.$script:Version`.
+            var end = ScanVariableName(_lexer.Position + 1);
+            if (_lexer.Text[end - 1] != ':')
+                return (ReadOperatorToken(SyntaxKind.GenericToken, end - _lexer.Position), null);
+
+            return (default, ParseVariableExpression());
+        }
+        else if (current is '(' or '{' or '$' or '@' && IsOperandStart())
+        {
+            return (default, ParsePrimaryExpression());
+        }
+        else if (current == '[' && !argumentMode)
+        {
+            return (default, ParseTypeOrAttribute() is var (type, attribute) && type is not null ? type : new PowerShellAttributedExpressionSyntax(attribute!, MissingExpression()));
+        }
+
+        AddDiagnostic(new TextSpan(_lexer.Position, 0), "SHELL0021", "Expected a member name.");
+
+        return (MissingToken(SyntaxKind.GenericToken), null);
     }
 
     // ---- primary expressions ----
@@ -718,76 +749,110 @@ internal sealed partial class PowerShellParser
         switch (_lexer.Current)
         {
             case '$' when _lexer.Peek(1) == '(':
-                return ParseSubExpression(SyntaxKind.PowerShellSubExpression, openLength: 2);
-            case '$':
+                return ParseSubExpression(SyntaxKind.PowerShellSubExpression);
+            case '$' when IsVariableNameStart(_lexer.Peek(1)):
                 return ParseVariableExpression();
             case '@' when _lexer.Peek(1) == '(':
-                return ParseSubExpression(SyntaxKind.PowerShellArrayExpression, openLength: 2);
+                return ParseSubExpression(SyntaxKind.PowerShellArrayExpression);
             case '@' when _lexer.Peek(1) == '{':
                 return ParseHashLiteral();
-            case '@' when IsAtHereStringStart():
-                return ParseHereString();
             case '@' when PowerShellLexer.IsQuote(_lexer.Peek(1)):
-                return ParseMalformedHereStringHeader();
-            case '@' when PowerShellLexer.IsVariableNameCharacter(_lexer.Peek(1)):
-                // `@args` splats, which only an argument of a command can do.
-                AddDiagnostic(new TextSpan(_lexer.Position, 1), "SHELL0002", "A splatted variable can only be used as a command argument.");
-                return ParseVariableExpression();
+                return IsAtHereStringStart() ? ParseHereString() : ParseMalformedHereStringHeader();
             case '@':
+                if (ScanVariableName(_lexer.Position + 1) > _lexer.Position + 1)
+                {
+                    // `@args` splats, which only an argument of a command can do.
+                    AddDiagnostic(new TextSpan(_lexer.Position, 1), "SHELL0002", "A splatted variable can only be used as a command argument.");
+                }
+
                 return ParseVariableExpression();
             case '(':
                 return ParseParenthesizedExpression();
             case '{':
                 return ParseScriptBlock();
+            case '[':
+                return ParseBracketedExpression();
             case var quote when PowerShellLexer.IsDoubleQuote(quote):
                 return ParseExpandableString();
             case var quote when PowerShellLexer.IsSingleQuote(quote):
                 return ParseVerbatimStringExpression();
-            case '[':
-                return ParseTypeLiteral();
         }
 
-        if (char.IsAsciiDigit(_lexer.Current) || (_lexer.Current == '.' && char.IsAsciiDigit(_lexer.Peek(1))))
-            return ParseNumberLiteral();
+        if (GetNumberLength(_lexer.Position, isOperand: true) is var length and > 0)
+            return ParseNumberLiteral(length);
 
         // Expression mode has no bare words: in `1 + abc` the operand is missing and `abc` is left for the statement
         // list, which reports it as unexpected. Not consuming it is what keeps `$x = 1 +` from swallowing the next
         // line's command.
         AddDiagnostic(new TextSpan(_lexer.Position, 0), "SHELL0023", "Expected an expression.");
-        var (trivia, fullStart) = TakeTrivia();
 
-        return new PowerShellLiteralExpressionSyntax(SyntaxKind.PowerShellBareWord, MissingToken(SyntaxKind.GenericToken, fullStart, trivia));
+        return MissingExpression();
     }
 
     private PowerShellParenthesizedExpressionSyntax ParseParenthesizedExpression()
     {
-        AccumulateStatementTrivia();
-        var openParen = ReadOperatorToken(SyntaxKind.OpenParenToken, length: 1);
-        var (statements, closeParen) = ParseParenthesizedPipeline();
+        var (openParen, statements, closeParen) = ParseParenthesizedPipeline();
 
         return new PowerShellParenthesizedExpressionSyntax(openParen, statements, closeParen);
     }
 
-    private PowerShellSubExpressionSyntax ParseSubExpression(SyntaxKind kind, int openLength)
+    private PowerShellSubExpressionSyntax ParseSubExpression(SyntaxKind kind)
     {
-        var openToken = ReadOperatorToken(kind == SyntaxKind.PowerShellArrayExpression ? SyntaxKind.AtParenToken : SyntaxKind.DollarOpenParenToken, openLength);
-        var statements = ParseStatementList(stopCharacter: ')');
+        var openToken = ReadOperatorToken(kind == SyntaxKind.PowerShellArrayExpression ? SyntaxKind.AtParenToken : SyntaxKind.DollarOpenParenToken, length: 2);
+        var statements = ParseNestedStatementList(')', StatementListKind.SubExpression);
 
         return new PowerShellSubExpressionSyntax(kind, openToken, statements, ExpectCharacter(')', SyntaxKind.CloseParenToken));
+    }
+
+    /// <summary>Reads the statements between brackets, which count for one level of nesting.</summary>
+    private ShellStatementListSyntax ParseNestedStatementList(char stopCharacter, StatementListKind kind)
+    {
+        AccumulateStatementTrivia();
+        if (!TryEnterRecursion(new TextSpan(_lexer.Position, 0)))
+            return new ShellStatementListSyntax(ParserHelpers.Separated<ShellStatementSyntax>([ConsumeRestAsSkippedText()], separators: null));
+
+        var context = EnterBrackets();
+        try
+        {
+            return ParseStatementList(stopCharacter, kind);
+        }
+        finally
+        {
+            LeaveBrackets(context);
+            _depth--;
+        }
     }
 
     private PowerShellHashLiteralSyntax ParseHashLiteral()
     {
         var openToken = ReadOperatorToken(SyntaxKind.AtBraceToken, length: 2);
         var entries = new List<PowerShellHashEntrySyntax>();
+        AccumulateStatementTrivia();
+        if (TryEnterRecursion(new TextSpan(_lexer.Position, 0)))
+        {
+            var context = EnterBrackets();
+            ParseHashEntries(entries);
+            LeaveBrackets(context);
+            _depth--;
+        }
+        else
+        {
+            entries.Add(new PowerShellHashEntrySyntax(new ShellRawExpressionSyntax(ConsumeRestAsToken()), MissingToken(SyntaxKind.EqualsToken), MissingExpression(), separatorToken: null));
+        }
 
+        return new PowerShellHashLiteralSyntax(openToken, ParserHelpers.List(entries), ExpectCharacter('}', SyntaxKind.CloseBraceToken));
+    }
+
+    private void ParseHashEntries(List<PowerShellHashEntrySyntax> entries)
+    {
+        HashSet<string>? keys = null;
         while (true)
         {
             AccumulateStatementTrivia();
             if (_lexer.IsAtEnd || _lexer.Current == '}')
                 break;
 
-            if (_lexer.Current is ';' or ')')
+            if (_lexer.Current is ';' or ',' or ')')
             {
                 // A separator with no entry in front of it is an error in PowerShell too. Leaving it unread ends the
                 // literal here and keeps the text, which consuming the token would drop.
@@ -797,7 +862,7 @@ internal sealed partial class PowerShellParser
 
             var positionBefore = _lexer.Position;
             var isBareWord = PowerShellLexer.IsNameStart(_lexer.Current);
-            var keyStart = new HashKeyStart(positionBefore, _pendingTrivia.Count > 0, FollowsLineBreakTrivia(), _allowEmptyParentheses, _paramBlockAllowed);
+            var keyStart = new HashKeyStart(positionBefore, _pendingTrivia.Count > 0, FollowsLineBreakTrivia(), _lexer.QuoteDoublingLevel);
             if (!isBareWord && IsKnownFailedHashKey(keyStart))
             {
                 AddMissingHashEntryEqualsDiagnostic(positionBefore);
@@ -808,11 +873,11 @@ internal sealed partial class PowerShellParser
             var deepestBefore = _deepestRecursion;
             _deepestRecursion = -1;
 
-            // A key may be a bare word or any simple expression, as in `@{ $parameter.Name = $parameter.Value }`, and
-            // a value may be an array or a whole pipeline, as in `@{ Names = $items | Sort-Object }`.
+            // A key may be a bare word or an expression with no binary operator, as in `@{ $parameter.Name = $parameter.Value }`
+            // or `@{ -1 = 2 }`, and a value may be any statement, as in `@{ Names = $items | Sort-Object }`.
             var key = isBareWord
                 ? new PowerShellLiteralExpressionSyntax(SyntaxKind.PowerShellBareWord, ReadIdentifierToken())
-                : ParseHashKeyExpression();
+                : ParseUnaryExpression();
 
             var deepest = _deepestRecursion;
             _deepestRecursion = Math.Max(deepestBefore, deepest);
@@ -821,16 +886,29 @@ internal sealed partial class PowerShellParser
             AccumulateInlineTrivia();
             if (_lexer.Current != '=')
             {
+                if (deepest >= _options.MaxRecursionDepth)
+                {
+                    // The key goes deeper than the nesting limit, and so do the same characters when they are read as
+                    // statements. Reading them again at each level above would only take time.
+                    entries.Add(new PowerShellHashEntrySyntax(key, MissingToken(SyntaxKind.EqualsToken), MissingExpression(), separatorToken: null));
+                    break;
+                }
+
                 // Without the `=` this is not an entry. Going back to where the key started and ending the literal
                 // there leaves what follows, often the statements after a forgotten `}`, to be read as statements.
                 Restore(checkpoint);
                 if (!isBareWord)
                 {
-                    _failedHashKeys[keyStart] = new FailedHashKey(_depth, deepest < 0 ? -1 : deepest - _depth, deepest >= _options.MaxRecursionDepth);
+                    _failedHashKeys[keyStart] = new FailedHashKey(deepest < 0 ? -1 : deepest - _depth);
                 }
 
                 AddMissingHashEntryEqualsDiagnostic(positionBefore);
                 break;
+            }
+
+            if (GetConstantKey(key) is { } constantKey && !(keys ??= new HashSet<string>(StringComparer.OrdinalIgnoreCase)).Add(constantKey))
+            {
+                AddDiagnostic(TextSpan.FromBounds(positionBefore, positionBefore + key.Width), "SHELL0029", $"The hash literal already has an entry for '{constantKey}'.");
             }
 
             var equalsToken = ReadOperatorToken(SyntaxKind.EqualsToken, length: 1);
@@ -839,28 +917,24 @@ internal sealed partial class PowerShellParser
             if (_lexer.IsAtEnd || _lexer.Current is ';' or '}' or ')')
             {
                 AddDiagnostic(new TextSpan(_lexer.Position, 0), "SHELL0023", "Expected a value after '='.");
-                var (trivia, fullStart) = TakeTrivia();
-                value = new PowerShellLiteralExpressionSyntax(SyntaxKind.PowerShellBareWord, MissingToken(SyntaxKind.GenericToken, fullStart, trivia));
-            }
-            else if (IsAtStatementKeyword())
-            {
-                // Like an assignment, an entry takes a whole statement: `@{ a = if ($x) { 1 } else { 2 } }`.
-                value = ParseStatement();
+                value = MissingExpression();
             }
             else
             {
-                value = ParseClause(ParseArrayLiteralExpression);
+                value = ParseStatementValue();
             }
 
             // Entries are separated by `;` or by line breaks, and a `;` may start the next line.
+            var isTerminated = FollowsLineBreakTrivia();
             AccumulateInlineTrivia();
             var separator = default(ScannedToken);
-            if (_lexer.Current == ';' || IsAtSemicolonOnNextLines())
+            var next = _lexer.SkipTrivia(_lexer.Position, includeLineBreaks: true);
+            if (next < _lexer.Text.Length && _lexer.Text[next] == ';')
             {
                 AccumulateStatementTrivia();
                 separator = ReadSemicolonRun();
             }
-            else if (!_lexer.IsAtEnd && _lexer.Current != '}' && SourceText.GetLineBreakLength(_lexer.Text, _lexer.Position) == 0)
+            else if (!isTerminated && !_lexer.IsAtEnd && _lexer.Current != '}' && !IsAtLineBreak())
             {
                 AddUnexpectedTokenDiagnostic();
                 entries.Add(new PowerShellHashEntrySyntax(key, equalsToken, value, separator));
@@ -868,41 +942,19 @@ internal sealed partial class PowerShellParser
             }
 
             entries.Add(new PowerShellHashEntrySyntax(key, equalsToken, value, separator));
-
-            if (_lexer.Position == positionBefore)
-                break;
-        }
-
-        return new PowerShellHashLiteralSyntax(openToken, ParserHelpers.List(entries), ExpectCharacter('}', SyntaxKind.CloseBraceToken));
-    }
-
-    private ShellExpressionSyntax ParseHashKeyExpression()
-    {
-        _hashKeySpeculations++;
-        try
-        {
-            // A key that is itself a hash literal, as in `@{ @{ @{`, nests without going through any other guarded
-            // parse. The other keys go through one before they can nest, so they are left at the depth they always had.
-            if (_lexer.Current != '@' || _lexer.Peek(1) != '{')
-                return ParsePostfixExpression();
-
-            if (!TryEnterRecursion(new TextSpan(_lexer.Position, 0)))
-                return new ShellRawExpressionSyntax(ConsumeRestAsToken());
-
-            try
-            {
-                return ParsePostfixExpression();
-            }
-            finally
-            {
-                _depth--;
-            }
-        }
-        finally
-        {
-            _hashKeySpeculations--;
         }
     }
+
+    /// <summary>The position of a hash literal key, and the state of the parser that the parse of the key can depend on.</summary>
+    [StructLayout(LayoutKind.Auto)]
+    private readonly record struct HashKeyStart(int Position, bool HasPendingTrivia, bool FollowsLineBreak, int QuoteDoublingLevel);
+
+    /// <summary>
+    /// A hash literal key that no <c>=</c> followed, and that did not reach the nesting limit. Only the limit makes the
+    /// parse depend on the depth, and reaching it leaves no <c>=</c> either, so the key fails at any other level too.
+    /// <paramref name="RelativeDeepest"/> tells how much deeper than its start it went, or -1 for not at all.
+    /// </summary>
+    private readonly record struct FailedHashKey(int RelativeDeepest);
 
     /// <summary>
     /// Returns whether the key that starts at <paramref name="keyStart"/> was already found to be followed by no
@@ -910,14 +962,10 @@ internal sealed partial class PowerShellParser
     /// </summary>
     private bool IsKnownFailedHashKey(HashKeyStart keyStart)
     {
-        if (!_failedHashKeys.TryGetValue(keyStart, out var failure) || !failure.AppliesAt(_depth))
+        if (!_failedHashKeys.TryGetValue(keyStart, out var failure))
             return false;
 
-        if (failure.ReachedLimit)
-        {
-            _deepestRecursion = Math.Max(_deepestRecursion, _options.MaxRecursionDepth);
-        }
-        else if (failure.RelativeDeepest >= 0)
+        if (failure.RelativeDeepest >= 0)
         {
             _deepestRecursion = Math.Max(_deepestRecursion, _depth + failure.RelativeDeepest);
         }
@@ -925,44 +973,29 @@ internal sealed partial class PowerShellParser
         return true;
     }
 
+    /// <summary>Returns the value of a key that is a constant, for finding the keys that are written twice.</summary>
+    private static string? GetConstantKey(ShellExpressionSyntax key)
+    {
+        if (key is PowerShellExpandableStringSyntax expandable)
+            return GetConstantValue(expandable);
+
+        if (key is not PowerShellLiteralExpressionSyntax || key.GetSlot(0) is not Meziantou.Framework.Language.InternalSyntax.SyntaxToken token)
+            return null;
+
+        // `1`, `0x1` and `'1'` are the same key.
+        return key.Kind == SyntaxKind.PowerShellNumberLiteral && TryParseInteger(token.Text, out var number)
+            ? number.ToString(CultureInfo.InvariantCulture)
+            : token.ValueText;
+    }
+
+    private static bool TryParseInteger(string text, out long value) =>
+        text.StartsWith("0x", StringComparison.OrdinalIgnoreCase)
+            ? long.TryParse(text.AsSpan(2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out value)
+            : long.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out value);
+
     private void AddMissingHashEntryEqualsDiagnostic(int position)
     {
         AddDiagnostic(new TextSpan(position, 0), "SHELL0012", "Expected '=' after the key of a hash literal entry, or '}' to close the hash literal.");
-    }
-
-    /// <summary>Returns whether a <c>;</c> comes next once whitespace, line breaks, and comments are skipped.</summary>
-    private bool IsAtSemicolonOnNextLines()
-    {
-        var text = _lexer.Text;
-        var scan = _lexer.Position;
-        while (scan < text.Length)
-        {
-            if (char.IsWhiteSpace(text[scan]))
-            {
-                scan++;
-            }
-            else if (text[scan] == '<' && scan + 1 < text.Length && text[scan + 1] == '#')
-            {
-                var end = text.IndexOf("#>", scan + 2, StringComparison.Ordinal);
-                if (end < 0)
-                    return false;
-
-                scan = end + 2;
-            }
-            else if (text[scan] == '#')
-            {
-                while (scan < text.Length && SourceText.GetLineBreakLength(text, scan) == 0)
-                {
-                    scan++;
-                }
-            }
-            else
-            {
-                return text[scan] == ';';
-            }
-        }
-
-        return false;
     }
 
     /// <summary>Reads an identifier, which unlike a command word stops at <c>-</c>, <c>.</c>, and <c>:</c>.</summary>
@@ -983,489 +1016,230 @@ internal sealed partial class PowerShellParser
     /// </summary>
     private ScannedToken ReadSemicolonRun()
     {
-        var length = 1;
-        var scan = 1;
+        var text = _lexer.Text;
+        var end = _lexer.Position + 1;
         while (true)
         {
-            while (_lexer.Peek(scan) is ' ' or '\t' or '\r' or '\n')
-            {
-                scan++;
-            }
-
-            if (_lexer.Peek(scan) != ';')
+            var next = _lexer.SkipTrivia(end, includeLineBreaks: true);
+            if (next >= text.Length || text[next] != ';')
                 break;
 
-            scan++;
-            length = scan;
+            end = next + 1;
         }
 
-        return ReadOperatorToken(SyntaxKind.SemicolonToken, length);
+        return ReadOperatorToken(SyntaxKind.SemicolonToken, end - _lexer.Position);
+    }
+
+    /// <summary>Returns whether <paramref name="value"/> can follow a <c>$</c> and still name a variable.</summary>
+    private static bool IsVariableNameStart(char value) =>
+        PowerShellLexer.IsNameCharacter(value) || value is '{' or '(' or '$' or '?' or '^' or ':';
+
+    /// <summary>
+    /// Returns the end of the variable name that starts at <paramref name="index"/>, just after the <c>$</c> or the
+    /// <c>@</c>. The name is empty when no variable starts there.
+    /// </summary>
+    private int ScanVariableName(int index)
+    {
+        var text = _lexer.Text;
+        if (index >= text.Length)
+            return index;
+
+        // `$$`, `$?` and `$^` are complete: `$?a` is not a name.
+        if (text[index] is '$' or '?' or '^')
+            return index + 1;
+
+        // `::` is the static member operator, not part of a scope-qualified name: `$type::Name`. A `?` continues
+        // the name, so `$a?.b` reads the member `b` of the variable `a?`; the null-conditional operators need the
+        // braced form, `${a}?.b`.
+        var start = index;
+        while (index < text.Length
+            && (PowerShellLexer.IsVariableNameCharacter(text[index]) || (text[index] == '?' && index > start))
+            && !(text[index] == ':' && index > start && index + 1 < text.Length && text[index + 1] == ':'))
+        {
+            index++;
+        }
+
+        return index;
     }
 
     private PowerShellVariableExpressionSyntax ParseVariableExpression()
     {
-        AccumulateInlineTrivia();
-        var (trivia, fullStart) = TakeTrivia();
         var sigilStart = _lexer.Position;
-        _lexer.Position++;
-        var sigilToken = _lexer.CreateToken(SyntaxKind.DollarToken, sigilStart, trivia, fullStart);
+        var sigilToken = ReadOperatorToken(SyntaxKind.DollarToken, length: 1);
+        if (_lexer.Current == '{')
+            return new PowerShellVariableExpressionSyntax(sigilToken, ReadBracedVariableName(sigilToken));
 
         var nameStart = _lexer.Position;
-        if (_lexer.Current == '{')
-        {
-            _lexer.Position++;
-            while (!_lexer.IsAtEnd && _lexer.Current != '}')
-            {
-                if (_lexer.Current == '`' && _lexer.Peek(1) != '\0')
-                {
-                    // A backtick escapes the next character, which is how `${a`}b}` names `a}b`.
-                    _lexer.Position += 2;
-                    continue;
-                }
-
-                if (_lexer.Current == '{')
-                {
-                    AddDiagnostic(new TextSpan(_lexer.Position, 1), "SHELL0002", "A '{' in a braced variable name must be escaped with a backtick.");
-                }
-
-                _lexer.Position++;
-            }
-
-            _lexer.Position = Math.Min(_lexer.Position, _lexer.Text.Length);
-
-            if (_lexer.IsAtEnd)
-            {
-                AddDiagnostic(sigilToken.Span, "SHELL0005", "Unterminated variable name.");
-            }
-            else
-            {
-                _lexer.Position++;
-            }
-        }
-        else if (PowerShellLexer.IsVariableNameCharacter(_lexer.Current))
-        {
-            // `::` is the static member operator, not part of a scope-qualified name: `$type::Name`. A `?` continues
-            // the name, so `$a?.b` reads the member `b` of the variable `a?`, and `$global:?` keeps its scope prefix;
-            // the null-conditional operators need the braced form, `${a}?.b`. `$global:^` is an error, unlike `$^`.
-            while (!_lexer.IsAtEnd && (PowerShellLexer.IsVariableNameCharacter(_lexer.Current) || _lexer.Current == '?') && !(_lexer.Current == ':' && _lexer.Peek(1) == ':'))
-            {
-                _lexer.Position++;
-            }
-
-            if (_lexer.Peek(-1) == ':')
-            {
-                // `"$name: value"` names a drive and then nothing; `${name}:` is how to write the variable.
-                AddDiagnostic(TextSpan.FromBounds(sigilStart, _lexer.Position), "SHELL0013", "Expected a variable name after the scope or drive qualifier.");
-            }
-        }
-        else if (!_lexer.IsAtEnd && _lexer.Current is '?' or '^' or '$' or '_')
-        {
-            _lexer.Position++;
-        }
-
-        var rawName = _lexer.Text[nameStart..Math.Clamp(_lexer.Position, nameStart, _lexer.Text.Length)];
-        if (rawName.Length == 0 && sigilToken.Text == "@")
+        _lexer.Position = ScanVariableName(nameStart);
+        if (_lexer.Position == nameStart)
         {
             // `@` splats a variable, so on its own, as in `@-Recurse`, it is not a token PowerShell knows.
-            AddDiagnostic(sigilToken.Span, "SHELL0002", "Unexpected '@'.");
+            AddDiagnostic(sigilToken.Span, "SHELL0002", $"Unexpected '{sigilToken.Text}'.");
         }
-
-        var nameToken = _lexer.CreateToken(SyntaxKind.VariableNameToken, nameStart, null, nameStart, rawName.Trim('{', '}'));
-
-        return new PowerShellVariableExpressionSyntax(sigilToken, nameToken);
-    }
-
-    private PowerShellTypeLiteralSyntax ParseTypeLiteral()
-    {
-        var openBracket = ExpectCharacter('[', SyntaxKind.OpenBracketToken);
-        var nameToken = ReadTypeNameToken(includeArgumentList: true, insideBrackets: true);
-        if (openBracket.Green is { IsMissing: false } && (nameToken.Green is { IsMissing: true } || !PowerShellLexer.IsNameStart(nameToken.Text[0])))
+        else if (_lexer.Peek(-1) == ':' && _lexer.Peek(-2) != ':')
         {
-            // A type name is an identifier, so `[0]` names no type.
-            AddDiagnostic(new TextSpan(nameToken.Start, 0), "SHELL0013", "Expected a type name.");
+            // `"$name: value"` names a drive and then nothing; `${name}:` is how to write the variable.
+            AddDiagnostic(TextSpan.FromBounds(sigilStart, _lexer.Position), "SHELL0013", "Expected a variable name after the scope or drive qualifier.");
         }
 
-        // A type name cannot continue on the next line, so neither can its `]`.
-        AccumulateInlineTrivia();
-        if (_lexer.Current == ']')
-            return new PowerShellTypeLiteralSyntax(openBracket, nameToken, ReadOperatorToken(SyntaxKind.CloseBracketToken, length: 1));
-
-        AddDiagnostic(new TextSpan(_lexer.Position, 0), "SHELL0012", "Expected ']'.");
-        var (trivia, fullStart) = TakeTrivia();
-
-        return new PowerShellTypeLiteralSyntax(openBracket, nameToken, MissingToken(SyntaxKind.CloseBracketToken, fullStart, trivia));
+        return new PowerShellVariableExpressionSyntax(sigilToken, _lexer.CreateToken(SyntaxKind.VariableNameToken, nameStart, leadingTrivia: null, nameStart));
     }
 
-    private PowerShellLiteralExpressionSyntax ParseNumberLiteral()
+    /// <summary>Reads the <c>{name}</c> of <c>${name}</c>. The value of the token is the name without its braces and its escapes.</summary>
+    private ScannedToken ReadBracedVariableName(ScannedToken sigilToken)
     {
-        AccumulateInlineTrivia();
-        var text = _lexer.Text;
         var start = _lexer.Position;
-        var scan = start;
-
-        if (scan + 1 < text.Length && text[scan] == '0' && (text[scan + 1] is 'x' or 'X' or 'b' or 'B'))
-        {
-            scan += 2;
-            while (scan < text.Length && (char.IsAsciiLetterOrDigit(text[scan]) || text[scan] == '_'))
-            {
-                scan++;
-            }
-        }
-        else
-        {
-            while (scan < text.Length && (char.IsAsciiDigit(text[scan]) || text[scan] == '_'))
-            {
-                scan++;
-            }
-
-            // A dot only continues the number when it is not the range operator or a member access. A trailing dot
-            // with nothing after it, as in `1.`, still belongs to the number.
-            if (scan < text.Length && text[scan] == '.' && scan + 1 < text.Length && char.IsAsciiDigit(text[scan + 1]))
-            {
-                scan++;
-                while (scan < text.Length && char.IsAsciiDigit(text[scan]))
-                {
-                    scan++;
-                }
-            }
-            else if (scan < text.Length && text[scan] == '.' && (scan + 1 >= text.Length || char.IsWhiteSpace(text[scan + 1]) || text[scan + 1] is ';' or ')' or '}' or ']' or ',' or '|'))
-            {
-                scan++;
-            }
-
-            if (scan < text.Length && text[scan] is 'e' or 'E' && scan + 1 < text.Length && (char.IsAsciiDigit(text[scan + 1]) || text[scan + 1] is '+' or '-'))
-            {
-                scan += 2;
-                while (scan < text.Length && char.IsAsciiDigit(text[scan]))
-                {
-                    scan++;
-                }
-            }
-
-            // Multiplier and type suffixes: 10kb, 5mb, 3L, 2d.
-            while (scan < text.Length && char.IsAsciiLetter(text[scan]))
-            {
-                scan++;
-            }
-        }
-
-        return new PowerShellLiteralExpressionSyntax(SyntaxKind.PowerShellNumberLiteral, ReadOperatorToken(SyntaxKind.NumberToken, scan - start));
-    }
-
-    private PowerShellLiteralExpressionSyntax ParseVerbatimStringExpression()
-    {
-        var (trivia, fullStart) = TakeTrivia();
-        var quoted = ParseVerbatimString(trivia, fullStart);
-        var value = quoted.PartCount() == 0 ? string.Empty : (quoted.FirstPart() as ShellLiteralWordPartSyntax)?.GetSlot(0) is Meziantou.Framework.Language.InternalSyntax.SyntaxToken firstPart ? firstPart.ValueText : string.Empty;
-        // The node's own text, without the trivia the token will carry instead.
-        var text = quoted.ToString();
-        var token = new ScannedToken(SyntaxKind.GenericToken, text, value, leadingTrivia: trivia, fullStart: fullStart);
-
-        return new PowerShellLiteralExpressionSyntax(SyntaxKind.PowerShellStringLiteral, token);
-    }
-
-    /// <summary>Reads a double-quoted string, keeping embedded variables and subexpressions as child nodes.</summary>
-    private PowerShellExpandableStringSyntax ParseExpandableString()
-    {
-        AccumulateInlineTrivia();
-        var (trivia, fullStart) = TakeTrivia();
-        var quoteStart = _lexer.Position;
         _lexer.Position++;
-        var openToken = _lexer.CreateToken(SyntaxKind.DoubleQuoteToken, quoteStart, trivia, fullStart);
-
-        var parts = new List<ShellSyntaxNode>();
-        var terminated = false;
-        while (!_lexer.IsAtEnd)
+        var value = new StringBuilder();
+        while (!_lexer.IsAtEnd && _lexer.Current != '}')
         {
-            if (PowerShellLexer.IsDoubleQuote(_lexer.Current))
+            if (_lexer.Current == '`' && _lexer.Position + 1 < _lexer.Text.Length)
             {
-                // Two double quotes stand for one literal quote inside an expandable string: the second one, which is
-                // the one PowerShell keeps.
-                if (PowerShellLexer.IsDoubleQuote(_lexer.Peek(1)))
-                {
-                    var escapeStart = _lexer.Position;
-                    var escapedQuote = _lexer.Peek(1).ToString();
-                    _lexer.Position += 2;
-                    parts.Add(new ShellLiteralWordPartSyntax(_lexer.CreateToken(SyntaxKind.BareTextToken, escapeStart, null, escapeStart, escapedQuote)));
-                    continue;
-                }
-
-                terminated = true;
-                break;
+                // A backtick escapes the next character, which is how `${a`}b}` names `a}b`.
+                value.Append(ReadEscapeValue());
+                continue;
             }
 
-            var positionBefore = _lexer.Position;
-            if (_lexer.Current == '`')
+            if (_lexer.Current == '{')
             {
-                parts.Add(ParseEscapeSequence(null, _lexer.Position));
-            }
-            else if (_lexer.Current == '$' && _lexer.Peek(1) == '(')
-            {
-                parts.Add(ParseSubExpression(SyntaxKind.PowerShellSubExpression, openLength: 2));
-            }
-            else if (_lexer.Current == '$' && (PowerShellLexer.IsVariableNameCharacter(_lexer.Peek(1)) || _lexer.Peek(1) == '{'))
-            {
-                parts.Add(ParseVariableExpression());
-            }
-            else
-            {
-                parts.Add(ReadStringLiteralRun(1));
+                AddDiagnostic(new TextSpan(_lexer.Position, 1), "SHELL0002", "A '{' in a braced variable name must be escaped with a backtick.");
             }
 
-            if (_lexer.Position == positionBefore)
-            {
-                _lexer.Position++;
-            }
+            var length = Math.Max(1, _lexer.GetDoubleQuoteLength(_lexer.Position));
+            _lexer.Position += length;
+            value.Append(_lexer.Peek(-1));
         }
 
-        ScannedToken closeToken;
-        if (!terminated)
-        {
-            AddDiagnostic(openToken.Span, "SHELL0003", "Unterminated double-quoted string.");
-            closeToken = MissingToken(SyntaxKind.DoubleQuoteToken, _lexer.Position);
-        }
-        else
-        {
-            var closeStart = _lexer.Position;
-            _lexer.Position++;
-            closeToken = _lexer.CreateToken(SyntaxKind.DoubleQuoteToken, closeStart, null, closeStart);
-        }
-
-        return new PowerShellExpandableStringSyntax(SyntaxKind.PowerShellExpandableString, openToken, ParserHelpers.List(parts), closeToken);
-    }
-
-    private ShellLiteralWordPartSyntax ReadStringLiteralRun(int minimumLength)
-    {
-        var start = _lexer.Position;
-        _lexer.Position += minimumLength;
-        while (!_lexer.IsAtEnd && _lexer.Current is not '`' and not '$' && !PowerShellLexer.IsDoubleQuote(_lexer.Current))
-        {
-            _lexer.Position++;
-        }
-
-        return new ShellLiteralWordPartSyntax(_lexer.CreateToken(SyntaxKind.BareTextToken, start, null, start));
-    }
-
-    /// <summary>Reads a here-string, <c>@" ... "@</c> or <c>@' ... '@</c>, whose body is kept verbatim.</summary>
-    private PowerShellExpandableStringSyntax ParseHereString()
-    {
-        AccumulateInlineTrivia();
-        var (trivia, fullStart) = TakeTrivia();
-        var quote = _lexer.Peek(1);
-        var start = _lexer.Position;
-        _lexer.Position += 2;
-        var openToken = _lexer.CreateToken(SyntaxKind.HereStringStartToken, start, trivia, fullStart);
-
-        var bodyStart = _lexer.Position;
-        var closeStart = FindHereStringTerminator(bodyStart, quote, depth: 0);
-        _lexer.Position = closeStart < 0 ? _lexer.Text.Length : closeStart;
-
-        if (closeStart < 0)
-        {
-            AddDiagnostic(openToken.Span, "SHELL0022", "Unterminated here-string.");
-            closeStart = _lexer.Position;
-        }
-
-        var bodyText = _lexer.Text[bodyStart..closeStart];
-        var body = new ShellLiteralWordPartSyntax(new ScannedToken(SyntaxKind.BareTextToken, bodyText, StripHereStringDelimiterLineBreaks(bodyText), fullStart: bodyStart));
-
-        ScannedToken closeToken;
         if (_lexer.IsAtEnd)
         {
-            closeToken = MissingToken(SyntaxKind.HereStringEndToken, _lexer.Position);
+            AddDiagnostic(sigilToken.Span, "SHELL0005", "Unterminated variable name.");
         }
         else
         {
-            _lexer.Position += 2;
-            closeToken = _lexer.CreateToken(SyntaxKind.HereStringEndToken, closeStart, null, closeStart);
+            _lexer.Position++;
+            if (value.Length == 0)
+            {
+                AddDiagnostic(TextSpan.FromBounds(sigilToken.Start, _lexer.Position), "SHELL0013", "Expected a variable name between the braces.");
+            }
         }
 
-        var kind = PowerShellLexer.IsDoubleQuote(quote) ? SyntaxKind.PowerShellHereString : SyntaxKind.PowerShellStringLiteral;
-
-        return new PowerShellExpandableStringSyntax(kind, openToken, (bodyText.Length == 0 ? null : (GreenNode?)body), closeToken);
+        return _lexer.CreateToken(SyntaxKind.VariableNameToken, start, leadingTrivia: null, start, value.ToString());
     }
+
+    // ---- numbers ----
+
+    /// <summary>Returns whether a digit, or a dot and a digit, is at <paramref name="offset"/>.</summary>
+    private bool IsNumberStart(int offset) =>
+        char.IsAsciiDigit(_lexer.Peek(offset)) || (_lexer.Peek(offset) == '.' && char.IsAsciiDigit(_lexer.Peek(offset + 1)));
 
     /// <summary>
-    /// Reports an <c>@"</c> or <c>@'</c> followed by more text on its line. PowerShell reads it as a here-string
-    /// header, which has to end its line. The rest of the line is kept as one bad token, so that it does not become
-    /// the body of a here-string that never ends and the next line still parses.
+    /// Returns the length of the number that starts at <paramref name="start"/>, sign included, or 0 when there is none. A
+    /// number has to be a whole token: <c>1kb</c> is a number, but <c>1abc</c>, <c>1.a</c> and <c>1[0]</c> are words.
     /// </summary>
-    private ShellRawExpressionSyntax ParseMalformedHereStringHeader()
+    private int GetNumberLength(int start, bool isOperand = false)
     {
-        AccumulateInlineTrivia();
-        AddDiagnostic(new TextSpan(_lexer.Position, 2), "SHELL0022", "A here-string header must be the last thing on its line.");
-
-        var text = _lexer.Text;
-        var end = _lexer.Position;
-        while (end < text.Length && SourceText.GetLineBreakLength(text, end) == 0)
-        {
-            end++;
-        }
-
-        return new ShellRawExpressionSyntax(ReadOperatorToken(SyntaxKind.BadToken, end - _lexer.Position));
-    }
-
-    /// <summary>
-    /// Removes the line break that follows the opening delimiter and the one that precedes the closing delimiter.
-    /// Both belong to the delimiters rather than the content, so they are dropped from the value but kept in the text.
-    /// </summary>
-    private static string StripHereStringDelimiterLineBreaks(string bodyText)
-    {
-        var start = 0;
-        var end = bodyText.Length;
-
-        if (start < end && SourceText.GetLineBreakLength(bodyText, start) is var leading && leading > 0)
-        {
-            start += leading;
-        }
-
-        if (end > start && bodyText[end - 1] == '\n')
-        {
-            end--;
-            if (end > start && bodyText[end - 1] == '\r')
-            {
-                end--;
-            }
-        }
-        else if (end > start && bodyText[end - 1] == '\r')
-        {
-            end--;
-        }
-
-        return bodyText[start..end];
-    }
-
-    private bool IsAtLineStart(int position)
-    {
-        if (position == 0)
-            return true;
-
-        var previous = _lexer.Text[position - 1];
-
-        return previous is '\n' or '\r';
-    }
-
-    /// <summary>
-    /// Returns the index of the <c>"@</c> that ends a here-string body, or <c>-1</c> when there is none. An expandable
-    /// here-string may embed a <c>$( … )</c> that itself contains a here-string, and the inner terminator must not be
-    /// mistaken for the outer one.
-    /// </summary>
-    private int FindHereStringTerminator(int index, char quote, int depth)
-    {
-        var text = _lexer.Text;
-        var expandable = PowerShellLexer.IsDoubleQuote(quote);
-        while (index < text.Length)
-        {
-            if (PowerShellLexer.IsMatchingQuote(quote, text[index]) && index + 1 < text.Length && text[index + 1] == '@' && IsAtLineStart(index))
-                return index;
-
-            if (expandable && depth < _options.MaxRecursionDepth && text[index] == '$' && index + 1 < text.Length && text[index + 1] == '(')
-            {
-                index = SkipSubexpression(index + 1, depth + 1);
-                continue;
-            }
-
-            index++;
-        }
-
-        return -1;
-    }
-
-    /// <summary>Returns the index just past the <c>( … )</c> that starts at <paramref name="index"/>.</summary>
-    private int SkipSubexpression(int index, int depth)
-    {
-        var text = _lexer.Text;
-        var parenDepth = 0;
-        while (index < text.Length)
-        {
-            var current = text[index];
-            if (current == '`')
-            {
-                index += 2;
-                continue;
-            }
-
-            if (current == '(')
-            {
-                parenDepth++;
-            }
-            else if (current == ')')
-            {
-                parenDepth--;
-                if (parenDepth == 0)
-                    return index + 1;
-            }
-            else if (current == '@' && index + 1 < text.Length && PowerShellLexer.IsQuote(text[index + 1]) && IsHereStringOpenAt(index))
-            {
-                var innerQuote = text[index + 1];
-                var terminator = depth < _options.MaxRecursionDepth ? FindHereStringTerminator(index + 2, innerQuote, depth + 1) : -1;
-                index = terminator < 0 ? text.Length : terminator + 2;
-                continue;
-            }
-            else if (PowerShellLexer.IsQuote(current))
-            {
-                index = SkipQuotedString(index);
-                continue;
-            }
-
-            index++;
-        }
-
-        return index;
-    }
-
-    /// <summary>Returns the index just past the single-line quoted string that starts at <paramref name="index"/>.</summary>
-    private int SkipQuotedString(int index)
-    {
-        var text = _lexer.Text;
-        var quote = text[index];
-        index++;
-        while (index < text.Length)
-        {
-            if (PowerShellLexer.IsDoubleQuote(quote) && text[index] == '`')
-            {
-                index += 2;
-                continue;
-            }
-
-            if (PowerShellLexer.IsMatchingQuote(quote, text[index]))
-            {
-                // A doubled quote is an escaped quote, not the end of the string.
-                if (index + 1 < text.Length && PowerShellLexer.IsMatchingQuote(quote, text[index + 1]))
-                {
-                    index += 2;
-                    continue;
-                }
-
-                return index + 1;
-            }
-
-            index++;
-        }
-
-        return index;
-    }
-
-    /// <summary>Returns whether the <c>@"</c> at <paramref name="index"/> opens a here-string rather than a splat.</summary>
-    private bool IsHereStringOpenAt(int index)
-    {
-        var text = _lexer.Text;
-        var scan = index + 2;
-        while (scan < text.Length && text[scan] is ' ' or '\t')
+        var text = _lexer.Text.AsSpan();
+        var scan = start;
+        if (scan < text.Length && (text[scan] == '+' || PowerShellLexer.IsDash(text[scan])))
         {
             scan++;
         }
 
-        return scan >= text.Length || SourceText.GetLineBreakLength(text, scan) > 0;
+        if (scan >= text.Length || !(char.IsAsciiDigit(text[scan]) || (text[scan] == '.' && scan + 1 < text.Length && char.IsAsciiDigit(text[scan + 1]))))
+            return 0;
+
+        if (text[scan] == '0' && scan + 1 < text.Length && text[scan + 1] is 'x' or 'X')
+        {
+            var digits = scan + 2;
+            scan = digits;
+            while (scan < text.Length && char.IsAsciiHexDigit(text[scan]))
+            {
+                scan++;
+            }
+
+            if (scan == digits && !IsPowerShellCore)
+                return 0;
+        }
+        else if (IsPowerShellCore && text[scan] == '0' && scan + 2 < text.Length && text[scan + 1] is 'b' or 'B' && text[scan + 2] is '0' or '1')
+        {
+            scan += 2;
+            while (scan < text.Length && text[scan] is '0' or '1')
+            {
+                scan++;
+            }
+        }
+        else
+        {
+            scan = SkipDigits(text, scan);
+
+            // Two dots are the range operator: `1..2`.
+            if (scan < text.Length && text[scan] == '.' && !(scan + 1 < text.Length && text[scan + 1] == '.'))
+            {
+                scan = SkipDigits(text, scan + 1);
+            }
+
+            if (scan < text.Length && text[scan] is 'e' or 'E')
+            {
+                var exponent = scan + 1;
+                if (exponent < text.Length && (text[exponent] == '+' || PowerShellLexer.IsDash(text[exponent])))
+                {
+                    exponent++;
+                }
+
+                if (exponent < text.Length && char.IsAsciiDigit(text[exponent]))
+                {
+                    scan = SkipDigits(text, exponent);
+                }
+            }
+        }
+
+        var suffixStart = scan;
+        while (scan < text.Length && char.IsAsciiLetter(text[scan]))
+        {
+            scan++;
+        }
+
+        if (!IsNumberSuffix(text[suffixStart..scan]))
+            return 0;
+
+        var endsToken = scan >= text.Length
+            || PowerShellLexer.IsWordBoundary(text[scan]) || PowerShellLexer.IsDash(text[scan])
+            || text[scan] is '.' or ']' or '+' or '*' or '/' or '%' or '=' or '!' or '<' or '>' or '#'
+            || (_inTernaryBranch && text[scan] is '?' or ':')
+            || (isOperand && IsPowerShellCore && text[scan] == ':' && scan + 1 < text.Length && text[scan + 1] == ':');
+
+        return endsToken ? scan - start : 0;
+
+        static int SkipDigits(ReadOnlySpan<char> text, int index)
+        {
+            while (index < text.Length && char.IsAsciiDigit(text[index]))
+            {
+                index++;
+            }
+
+            return index;
+        }
     }
 
-    private ScannedToken ConsumeRestAsToken()
+    /// <summary>Returns whether <paramref name="suffix"/> is a numeric type suffix, a multiplier, or both, as in <c>1lkb</c>.</summary>
+    private bool IsNumberSuffix(ReadOnlySpan<char> suffix)
     {
-        var (trivia, fullStart) = TakeTrivia();
-        var start = _lexer.Position;
-        _lexer.Position = _lexer.Text.Length;
-        var text = GetRestOfText(start);
+        if (suffix.Length >= 2 && suffix[^1] is 'b' or 'B' && suffix[^2] is 'k' or 'K' or 'm' or 'M' or 'g' or 'G' or 't' or 'T' or 'p' or 'P')
+        {
+            suffix = suffix[..^2];
+        }
 
-        return new ScannedToken(SyntaxKind.BadToken, text, text, leadingTrivia: trivia, fullStart: fullStart);
+        if (suffix.Length == 0 || (suffix.Length == 1 && suffix[0] is 'l' or 'L' or 'd' or 'D'))
+            return true;
+
+        // Windows PowerShell only has the two suffixes above.
+        return IsPowerShellCore && suffix.Length switch
+        {
+            1 => suffix[0] is 'u' or 'U' or 's' or 'S' or 'y' or 'Y' or 'n' or 'N',
+            2 => suffix[0] is 'u' or 'U' && suffix[1] is 'l' or 'L' or 's' or 'S' or 'y' or 'Y',
+            _ => false,
+        };
     }
+
+    private PowerShellLiteralExpressionSyntax ParseNumberLiteral(int length) => new(SyntaxKind.PowerShellNumberLiteral, ReadOperatorToken(SyntaxKind.NumberToken, length));
 }

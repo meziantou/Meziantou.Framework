@@ -41,6 +41,14 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// </remarks>
 internal sealed class JpegXlDecoder : JpegXlDecodeObserver, IPartialFrameRenderer
 {
+    // The units (WorkBudget) of a frame after the first one: its sections and tables, those of an extra channel, and the
+    // samples of the extra channels beyond the first ones
+    private const int UnitsPerFrame = 8192;
+    private const int UnitsPerVarDctFrame = 40_000;
+    private const int UnitsPerExtraChannel = 1024;
+    private const int UnitsPerExtraSample = 4;
+    private const int FreeExtraChannels = 4;
+
     private readonly ImageDecodeRequest _request;
     private readonly ImageCodecContext _context;
     private JpegXlStructureParser? _structure;
@@ -54,6 +62,7 @@ internal sealed class JpegXlDecoder : JpegXlDecodeObserver, IPartialFrameRendere
     // Scaled decoding: whether the image may be decoded from the LF image of its frame (the sink is then created with the
     // first frame), and the format and the profile of the sink
     private bool _mayDecodeLfImage;
+    private bool _hasDecodedFrame;
     private PixelFormat _defaultPixelFormat;
     private IccProfile? _profile;
     private uint _invisibleFrameIndex;
@@ -114,6 +123,7 @@ internal sealed class JpegXlDecoder : JpegXlDecodeObserver, IPartialFrameRendere
             // the one that labels the image
             var conversion = _request.CmykConversion ?? throw JpegXlFormat.Unsupported("The JPEG XL image has a black channel (CMYK): CMYK images are only loaded with a color conversion; set the CmykConversion property of the decode or reader options.", "CMYK");
             var transform = conversion.CreateTransform(profile) ?? throw JpegXlFormat.Unsupported("The JPEG XL image has a black channel (CMYK) and no CMYK color profile, and CmykConversionOptions.AssumedSourceProfile is null.", "CMYK without color profile");
+            transform.Pipeline.EnsureWithinBudget(structure.Size.Area);
             _inkConversion?.ReleaseLookupTables();
             _inkConversion = transform.Pipeline.BindLookupTables(_context.Scope);
             profile = conversion.DestinationProfile;
@@ -223,8 +233,15 @@ internal sealed class JpegXlDecoder : JpegXlDecodeObserver, IPartialFrameRendere
             _context.Tracker.ChargeHiddenPixels(hiddenPixels);
         }
 
-        var duration = header.HasAnimation ? new FrameDuration((long)frame.Duration * header.TicksPerSecondDenominator, header.TicksPerSecondNumerator) : FrameDuration.Zero;
-        using (var decoded = JpegXlFrameDecoder.Decode(header, frame, toc, sections.Data, _renderer?.GetLfFrame(frame.LfLevel), _context.Configuration.MaxDegreeOfParallelism, _context.Scope, _context.CancellationToken))
+        if (isDisplayed)
+        {
+            // Before the frame is decoded: its pixels count for the budget of the work of its transforms, trees and splines
+            sink.ChargeNextFrame();
+        }
+
+        ChargeFollowingFrame(header, frame);
+        var duration = structure.GetDuration(frame);
+        using (var decoded = JpegXlFrameDecoder.Decode(header, frame, toc, sections.Data, _renderer?.GetLfFrame(frame.LfLevel), _context.Configuration.MaxDegreeOfParallelism, _context.Tracker.Work, _context.Scope, _context.CancellationToken))
         {
             if (isDisplayed && _inkConversion is null && !PixelFormats.IsFloatingPoint(sink.SourcePixelFormat) && CanWriteSamplesAsStored(header, frame, decoded, canBeReferenced))
             {
@@ -233,7 +250,7 @@ internal sealed class JpegXlDecoder : JpegXlDecodeObserver, IPartialFrameRendere
             }
             else
             {
-                _renderer ??= new JpegXlFrameRenderer(header, structure.XybIccOutput, _context.Scope, _context.CancellationToken, _context.Configuration.MaxDegreeOfParallelism);
+                _renderer ??= new JpegXlFrameRenderer(header, structure.XybIccOutput, _context.Tracker.Work, _context.Scope, _context.CancellationToken, _context.Configuration.MaxDegreeOfParallelism);
                 using var canvas = _renderer.Render(decoded, frame, isDisplayed, _visibleFrameIndex, _invisibleFrameIndex);
                 if (canvas is null)
                     return true;
@@ -249,6 +266,23 @@ internal sealed class JpegXlDecoder : JpegXlDecodeObserver, IPartialFrameRendere
         // The still image ends in OnEnd, after the metadata boxes that follow the codestream
         _stillFramePending = true;
         return true;
+    }
+
+    /// <summary>
+    /// Charges what a frame costs whatever its size, for each frame after the first one: a file may have as many frames of
+    /// one sample, hidden or not, as it has times some 30 bytes. The samples of the extra channels are counted here too,
+    /// since the pixels that are charged to the limits do not depend on the number of channels.
+    /// </summary>
+    private void ChargeFollowingFrame(JpegXlImageHeader header, JpegXlFrameHeader frame)
+    {
+        if (!_hasDecodedFrame)
+        {
+            _hasDecodedFrame = true;
+            return;
+        }
+
+        var extraChannelCount = header.ExtraChannels.Length;
+        _context.Tracker.Work.Charge((frame.IsModular ? UnitsPerFrame : UnitsPerVarDctFrame) + ((long)extraChannelCount * UnitsPerExtraChannel) + ((long)frame.Width * frame.Height * Math.Max(0, extraChannelCount - FreeExtraChannels) * UnitsPerExtraSample));
     }
 
     /// <summary>
@@ -290,12 +324,13 @@ internal sealed class JpegXlDecoder : JpegXlDecodeObserver, IPartialFrameRendere
             _context.Tracker.ChargeHiddenPixels((long)frame.Width * frame.Height);
         }
 
+        ChargeFollowingFrame(header, frame);
         JpegXlImageBuffer? layer = null;
         try
         {
-            using (var decoded = JpegXlFrameDecoder.Decode(header, frame, toc, sections.Data, _renderer?.GetLfFrame(frame.LfLevel), _context.Configuration.MaxDegreeOfParallelism, _context.Scope, _context.CancellationToken))
+            using (var decoded = JpegXlFrameDecoder.Decode(header, frame, toc, sections.Data, _renderer?.GetLfFrame(frame.LfLevel), _context.Configuration.MaxDegreeOfParallelism, _context.Tracker.Work, _context.Scope, _context.CancellationToken))
             {
-                _renderer ??= new JpegXlFrameRenderer(header, structure.XybIccOutput, _context.Scope, _context.CancellationToken, _context.Configuration.MaxDegreeOfParallelism);
+                _renderer ??= new JpegXlFrameRenderer(header, structure.XybIccOutput, _context.Tracker.Work, _context.Scope, _context.CancellationToken, _context.Configuration.MaxDegreeOfParallelism);
                 using var canvas = _renderer.Render(decoded, frame, isDisplayed, _visibleFrameIndex, _invisibleFrameIndex, layerCapture: isLayer ? buffer => layer = buffer.Clone(_context.Scope) : null);
             }
 
@@ -412,9 +447,9 @@ internal sealed class JpegXlDecoder : JpegXlDecodeObserver, IPartialFrameRendere
         CreateSink(new Size(ImageDecodeRequest.GetScaledLength(structure.Size.Width, 8), ImageDecodeRequest.GetScaledLength(structure.Size.Height, 8)));
         var sink = _sink!;
         _visibleFrameIndex++;
-        using (var decoded = JpegXlFrameDecoder.DecodeLfImage(header, frame, toc, sections.Data, _context.Scope, _context.CancellationToken))
+        using (var decoded = JpegXlFrameDecoder.DecodeLfImage(header, frame, toc, sections.Data, _context.Tracker.Work, _context.Scope, _context.CancellationToken))
         {
-            _renderer ??= new JpegXlFrameRenderer(header, structure.XybIccOutput, _context.Scope, _context.CancellationToken, _context.Configuration.MaxDegreeOfParallelism);
+            _renderer ??= new JpegXlFrameRenderer(header, structure.XybIccOutput, _context.Tracker.Work, _context.Scope, _context.CancellationToken, _context.Configuration.MaxDegreeOfParallelism);
             using var canvas = _renderer.RenderLfImage(decoded, frame);
             sink.BeginFrame(FrameDuration.Zero);
             WriteCanvas(sink, header, canvas, _renderer.OutputColorChannelCount);
@@ -494,7 +529,7 @@ internal sealed class JpegXlDecoder : JpegXlDecodeObserver, IPartialFrameRendere
 
         // An intermediate rendering decodes the frame once more: its pixels count like the ones of a frame that is not shown
         _context.Tracker.ChargeHiddenPixels((long)frame.Width * frame.Height);
-        using var decoded = JpegXlFrameDecoder.DecodePartial(structure.Header, frame, toc, sections.Data, passCount, _renderer?.GetLfFrame(frame.LfLevel), _context.Configuration.MaxDegreeOfParallelism, _context.Scope, _context.CancellationToken);
+        using var decoded = JpegXlFrameDecoder.DecodePartial(structure.Header, frame, toc, sections.Data, passCount, _renderer?.GetLfFrame(frame.LfLevel), _context.Configuration.MaxDegreeOfParallelism, _context.Tracker.Work, _context.Scope, _context.CancellationToken);
         if (decoded is null)
             return;
 
@@ -507,7 +542,7 @@ internal sealed class JpegXlDecoder : JpegXlDecodeObserver, IPartialFrameRendere
     private void WriteRefinement(JpegXlStructureParser structure, JpegXlFrameHeader frame, JpegXlDecodedFrame decoded, DecodedFrameSink sink, int downsampling, int passCount)
     {
         var header = structure.Header;
-        var duration = header.HasAnimation ? new FrameDuration((long)frame.Duration * header.TicksPerSecondDenominator, header.TicksPerSecondNumerator) : FrameDuration.Zero;
+        var duration = structure.GetDuration(frame);
         if (_inkConversion is null && !PixelFormats.IsFloatingPoint(sink.SourcePixelFormat) && CanWriteSamplesAsStored(header, frame, decoded, canBeReferenced: false))
         {
             sink.BeginRefinement(duration);
@@ -542,7 +577,7 @@ internal sealed class JpegXlDecoder : JpegXlDecodeObserver, IPartialFrameRendere
         {
             // An intermediate rendering decodes the frame once more: its pixels count like the ones of a frame that is not shown
             _context.Tracker.ChargeHiddenPixels((long)frame.Width * frame.Height);
-            using var decoded = JpegXlFrameDecoder.DecodeIncomplete(header, frame, toc!, sections, _renderer?.GetLfFrame(frame.LfLevel), _renderedPassCount, _context.Configuration.MaxDegreeOfParallelism, _context.Scope, _context.CancellationToken, out var passCount);
+            using var decoded = JpegXlFrameDecoder.DecodeIncomplete(header, frame, toc!, sections, _renderer?.GetLfFrame(frame.LfLevel), _renderedPassCount, _context.Configuration.MaxDegreeOfParallelism, _context.Tracker.Work, _context.Scope, _context.CancellationToken, out var passCount);
             if (decoded is not null && frame.Type != JpegXlFrameHeader.TypeLf)
             {
                 WriteRefinement(structure, frame, decoded, sink, passCount == 0 ? 8 : 1 << frame.GetModularShiftBracket(passCount - 1).MinShift, passCount);
@@ -583,7 +618,7 @@ internal sealed class JpegXlDecoder : JpegXlDecodeObserver, IPartialFrameRendere
     }
 
     private JpegXlFrameRenderer GetRenderer(JpegXlStructureParser structure)
-        => _renderer ??= new JpegXlFrameRenderer(structure.Header, structure.XybIccOutput, _context.Scope, _context.CancellationToken, _context.Configuration.MaxDegreeOfParallelism);
+        => _renderer ??= new JpegXlFrameRenderer(structure.Header, structure.XybIccOutput, _context.Tracker.Work, _context.Scope, _context.CancellationToken, _context.Configuration.MaxDegreeOfParallelism);
 
     /// <summary>Gets a value indicating whether the samples of a frame are integer samples that are shown as they are stored: no floating-point value is involved.</summary>
     private static bool CanWriteSamplesAsStored(JpegXlImageHeader header, JpegXlFrameHeader frame, JpegXlDecodedFrame decoded, bool canBeReferenced)

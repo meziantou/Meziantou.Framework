@@ -28,6 +28,21 @@ internal abstract class CsvPropertyInfo<TDeclaring> : CsvPropertyInfo
 
     public abstract void ReadInto(CsvArgumentSlot slot, ReadOnlySpan<byte> utf8Value, CsvParser<byte> parser, int column);
 
+    // The same methods, which return false when the value is not valid. The converters can still throw: see CsvConverter<T>.TryRead.
+    public abstract bool TryReadAndSet(ref TDeclaring obj, ReadOnlySpan<char> value, CsvParser<char> parser, int column, ref bool converted);
+
+    public abstract bool TryReadAndSet(ref TDeclaring obj, ReadOnlySpan<byte> utf8Value, CsvParser<byte> parser, int column, ref bool converted);
+
+    public abstract bool TryReadInto(CsvArgumentSlot slot, ReadOnlySpan<char> value, CsvParser<char> parser, int column);
+
+    public abstract bool TryReadInto(CsvArgumentSlot slot, ReadOnlySpan<byte> utf8Value, CsvParser<byte> parser, int column);
+
+    /// <summary>Gets the exception that the converter throws for a value that is not valid, or <see langword="null"/> when it does not throw.</summary>
+    public abstract Exception? GetReadException(ReadOnlySpan<char> value);
+
+    /// <summary>Gets the exception that the converter throws for a value that is not valid, or <see langword="null"/> when it does not throw.</summary>
+    public abstract Exception? GetReadException(ReadOnlySpan<byte> utf8Value);
+
     public abstract void Write(CsvWriterCore<char> writer, TDeclaring obj);
 
     public abstract void Write(CsvWriterCore<byte> writer, TDeclaring obj);

@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace Meziantou.Framework.VectorGraphics;
 
 /// <summary>The rectangles that contain what the elements draw: the filter regions of SVG, the groups and the links of PDF, the filters of the images.</summary>
@@ -43,6 +45,8 @@ internal static class SceneGeometry
 
     private static SceneBounds? GetBoundsCore(SceneElement element, Func<SceneText, SceneBounds?> measureText, bool applyClips)
     {
+        // The depth is the one of the groups of the application: an exception it can catch, not a stack overflow
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         if (!(element.Opacity > 0))
             return null;
 
@@ -126,6 +130,7 @@ internal static class SceneGeometry
     // without their strokes, the glyphs of the texts; not the lines and the images
     private static SceneBounds? GetClipContentBounds(SceneElement element, Func<SceneText, SceneBounds?> measureText)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         SceneBounds? bounds;
         switch (element)
         {

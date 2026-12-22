@@ -15,7 +15,15 @@ internal sealed class JavaScriptRegexParser : PerlStyleRegexParser
     private const string ClassSetReservedPunctuators = "&-!#%,:;<=>@`~";
 
     private readonly JavaScriptLiteral? _literal;
-    private readonly Dictionary<string, List<(int Alternation, int Branch)[]>> _groupNames = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Where each name is declared in each branch: the alternation of the branch that has the declarations, or
+    /// <see cref="DeclaredInWholeBranch"/>. See <see cref="CheckGroupNameDeclaration"/>.
+    /// </summary>
+    private readonly Dictionary<(string Name, int Alternation, int Branch), int> _groupNames = [];
+
+    /// <summary>A declaration of a name that takes part in the match whenever the branch does, whatever the alternations in it.</summary>
+    private const int DeclaredInWholeBranch = -1;
 
     public JavaScriptRegexParser(SourceText source, RegexParseOptions parseOptions, JavaScriptLiteral? literal)
         : base(source, parseOptions)
@@ -79,26 +87,30 @@ internal sealed class JavaScriptRegexParser : PerlStyleRegexParser
     }
 
     /// <summary>Two groups may share a name only when they are in different alternatives, so at most one takes part.</summary>
+    /// <remarks>
+    /// Two groups are in different alternatives when the innermost branch that contains both has them in the same
+    /// alternation, so in two of its branches. For each branch around the group, it is therefore enough to know which alternation
+    /// of the branch has the other declarations: the cost does not depend on how many there are.
+    /// </remarks>
     protected override void CheckGroupNameDeclaration(string name, int number, TextSpan span)
     {
         var path = CurrentAlternativePath;
-        if (!_groupNames.TryGetValue(name, out var declared))
+        var isDuplicate = false;
+        for (var index = 0; index < path.Count; index++)
         {
-            _groupNames[name] = [path];
-
-            return;
-        }
-
-        foreach (var other in declared)
-        {
-            if (MightBothParticipate(other, path))
+            var branch = (name, path[index].Alternation, path[index].Branch);
+            var alternation = index + 1 < path.Count ? path[index + 1].Alternation : DeclaredInWholeBranch;
+            if (!_groupNames.TryAdd(branch, alternation) && (alternation == DeclaredInWholeBranch || _groupNames[branch] != alternation))
             {
-                AddDiagnostic(span, RegexDiagnosticIds.DuplicateGroupName, $"The group name '{name}' is already used by a group that can take part in the same match.");
-                break;
+                isDuplicate = true;
+                _groupNames[branch] = DeclaredInWholeBranch;
             }
         }
 
-        declared.Add(path);
+        if (isDuplicate)
+        {
+            AddDiagnostic(span, RegexDiagnosticIds.DuplicateGroupName, $"The group name '{name}' is already used by a group that can take part in the same match.");
+        }
     }
 
     /// <summary>
@@ -229,7 +241,7 @@ internal sealed class JavaScriptRegexParser : PerlStyleRegexParser
 
         var body = ParseAlternation(insideGroup: true);
         var closeParenToken = ReadCloseParen(openParenToken);
-        var group = new RegexOptionsGroupSyntax(openParenToken, questionToken, optionsToken, colonToken, body, closeParenToken, Options, body.Options);
+        var group = new RegexOptionsGroupSyntax(openParenToken, questionToken, optionsToken, colonToken, body, closeParenToken, GroupOptions, body.Options);
         RestoreOptions();
 
         return group;
@@ -260,8 +272,14 @@ internal sealed class JavaScriptRegexParser : PerlStyleRegexParser
 
         if (position + 2 < Text.Length && Text[position + 2] == '{')
         {
-            var end = Text.IndexOf('}', position + 3, StringComparison.Ordinal);
-            if (end <= position + 3 || !int.TryParse(Text.AsSpan(position + 3, end - position - 3), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out codePoint) || codePoint > 0x10FFFF)
+            // Only the digits are read, so a brace that is not closed does not send the search to the end of the pattern
+            var end = position + 3;
+            while (end < Text.Length && char.IsAsciiHexDigit(Text[end]))
+            {
+                end++;
+            }
+
+            if (Scanner.CharAt(end) != '}' || !int.TryParse(Text.AsSpan(position + 3, end - position - 3), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out codePoint) || codePoint is < 0 or > 0x10FFFF)
                 return false;
 
             length = end + 1 - position;
@@ -407,6 +425,13 @@ internal sealed class JavaScriptRegexParser : PerlStyleRegexParser
 
         Scanner.Position++;
         var closeSlashToken = Scanner.Token(SyntaxKind.SlashToken, slashStart);
+        if (_literal.BodyStart == _literal.BodyEnd)
+        {
+            AddDiagnostic(
+                TextSpan.FromBounds(0, Scanner.Position),
+                RegexDiagnosticIds.EmptyLiteral,
+                "'//' starts a comment; an empty regular expression is written '/(?:)/'.");
+        }
 
         ScannedToken flagsToken = default;
         if (Scanner.Position < _literal.FlagsEnd)

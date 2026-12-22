@@ -23,8 +23,7 @@ internal partial class PerlStyleRegexParser
     /// </summary>
     private bool SupportsUnicodeCategories =>
         Dialect.HasFeature(RegexDialectFeatures.UnicodeCategories) &&
-        (!Dialect.HasFeature(RegexDialectFeatures.UnicodeCategoriesRequireUnicodeFlag) ||
-            (Options & RegexPatternOptions.Unicode) != RegexPatternOptions.None);
+        (!Dialect.HasFeature(RegexDialectFeatures.UnicodeCategoriesRequireUnicodeFlag) || UsesUnicodeMode);
 
     /// <summary>Parses a backslash escape used as an atom of a sequence.</summary>
     private RegexAtomSyntax ParseBackslashAtom(GreenNode? leadingTrivia)
@@ -76,8 +75,7 @@ internal partial class PerlStyleRegexParser
 
             // "\E" with no "\Q" in front of it closes nothing and matches nothing, which the engines simply ignore.
             case 'E' when Dialect.HasFeature(RegexDialectFeatures.QuotedLiterals):
-                Scanner.Position += 2;
-                return new RegexCharacterEscapeSyntax(Scanner.Token(SyntaxKind.EscapeToken, start, leadingTrivia, string.Empty), Options);
+                return ParseStrayQuoteEnd(leadingTrivia);
 
             default:
                 return TryParseDialectEscape(leadingTrivia) ?? ParseBackreferenceOrEscape(leadingTrivia);
@@ -86,7 +84,7 @@ internal partial class PerlStyleRegexParser
 
     /// <summary>Parses a <c>\Q…\E</c> run, in which every character stands for itself.</summary>
     /// <remarks>An unterminated run reaches the end of the pattern, which is what the engines that have it do.</remarks>
-    private RegexQuotedLiteralSyntax ParseQuotedLiteral(GreenNode? leadingTrivia)
+    private protected RegexQuotedLiteralSyntax ParseQuotedLiteral(GreenNode? leadingTrivia)
     {
         var start = Scanner.Position;
         Scanner.Position += 2;
@@ -254,7 +252,7 @@ internal partial class PerlStyleRegexParser
 
                 var openStart = Scanner.Position;
                 ch = Text[Scanner.Position++];
-                if (ch is '<' or '\'')
+                if (ch == '<' || (ch == '\'' && Dialect.HasFeature(RegexDialectFeatures.QuoteNamedGroups)))
                 {
                     angled = true;
                     close = ch == '\'' ? '\'' : '>';
@@ -391,15 +389,18 @@ internal partial class PerlStyleRegexParser
 
         if (UsesEcmaScriptBehavior)
         {
-            // ECMAScript takes the longest prefix of the digits that names a group declared before this point.
+            // ECMAScript takes the longest prefix of the digits that names a group declared before this point. The engine
+            // stops before the digit that makes the number greater than the capture count, which is one more than the
+            // highest number: what is left of the digits is ordinary text.
             var capnum = -1;
-            var newcapnum = Scanner.Current - '0';
+            long newcapnum = Scanner.Current - '0';
             var pos = Scanner.Position;
-            while (true)
+            var captop = CaptureTable.Numbers is [.., var highest] ? highest + 1L : 1L;
+            while (newcapnum <= captop)
             {
-                if (CaptureTable.ContainsNumber(newcapnum) && CaptureTable.GetPosition(newcapnum) < pos)
+                if (newcapnum <= int.MaxValue && CaptureTable.ContainsNumber((int)newcapnum) && CaptureTable.GetPosition((int)newcapnum) < pos)
                 {
-                    capnum = newcapnum;
+                    capnum = (int)newcapnum;
                 }
 
                 Scanner.Position++;
@@ -533,7 +534,7 @@ internal partial class PerlStyleRegexParser
     /// </summary>
     private protected virtual string? TryScanDialectCharacterEscape(char letter, int escapeStart) => null;
 
-    /// <summary>Reads up to three octal digits, stopping before the value exceeds 0377.</summary>
+    /// <summary>Reads up to three octal digits.</summary>
     private string ScanOctal()
     {
         var octalStart = Scanner.Position;
@@ -561,8 +562,9 @@ internal partial class PerlStyleRegexParser
                 "Octal escapes are not allowed in this mode.");
         }
 
-        // Octal codes only go up to 255; Perl truncates the high bits and so does the engine.
-        return ((char)(value & 0xFF)).ToString();
+        // The .NET engine truncates the high bits of a code over 255, as old versions of Perl do. PCRE reads a pattern of
+        // code points, so there "\400" is U+0100.
+        return ((char)(Dialect.Family == RegexDialectFamily.Dotnet ? value & 0xFF : value)).ToString();
     }
 
     /// <summary>Reads <c>{HHHH}</c> after <c>\u</c> and returns the code point it names.</summary>

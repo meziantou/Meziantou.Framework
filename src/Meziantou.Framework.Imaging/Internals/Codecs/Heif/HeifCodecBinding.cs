@@ -127,7 +127,17 @@ internal abstract class HeifCodecBinding
     /// <param name="data">The data, or the part of them that <see cref="TryLocateBitstreamHeader"/> delimits.</param>
     /// <param name="operatingPoint">The operating point that the image selects.</param>
     /// <exception cref="InvalidImageContentException">The bitstream does not have the header, or it is not valid.</exception>
-    public abstract HeifBitstreamFormat ReadBitstreamFormat(AllocationScope scope, ReadOnlySpan<byte> configuration, ReadOnlySpan<byte> data, int operatingPoint);
+    public HeifBitstreamFormat ReadBitstreamFormat(AllocationScope scope, ReadOnlySpan<byte> configuration, ReadOnlySpan<byte> data, int operatingPoint)
+        => ReadBitstreamFormatOfRecord(scope, configuration) ?? ReadBitstreamFormatOfData(scope, configuration, data, operatingPoint);
+
+    /// <summary>
+    /// Reads what <see cref="ReadBitstreamFormat"/> reads from the configuration record alone, which many items may share, or
+    /// <see langword="null"/> when the record does not have the header of the bitstream.
+    /// </summary>
+    public virtual HeifBitstreamFormat? ReadBitstreamFormatOfRecord(AllocationScope scope, ReadOnlySpan<byte> configuration) => null;
+
+    /// <summary>Reads what <see cref="ReadBitstreamFormat"/> reads from the data, for a configuration record that does not have the header of the bitstream.</summary>
+    public abstract HeifBitstreamFormat ReadBitstreamFormatOfData(AllocationScope scope, ReadOnlySpan<byte> configuration, ReadOnlySpan<byte> data, int operatingPoint);
 
     /// <summary>Creates the pixel decoder of a file of the format.</summary>
     public abstract HeifDecodeObserver CreateDecodeObserver(ImageDecodeRequest request, ImageCodecContext context);

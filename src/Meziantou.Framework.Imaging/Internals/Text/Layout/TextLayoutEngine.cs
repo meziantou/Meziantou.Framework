@@ -97,6 +97,28 @@ internal sealed partial class TextLayoutEngine
     /// <summary>The fewest characters of the text after a line that are shaped again for the next line.</summary>
     private const int MinShapingLength = 64;
 
+    /// <summary>
+    /// The places a line can end at that are looked at for one after a space, where the text shaped again for the next
+    /// line ends: a text whose places are not after spaces (ideographs, soft hyphens) ends at the first of them.
+    /// </summary>
+    private const int MaxShapingEndCandidates = 32;
+
+    /// <summary>The longest word that is hyphenated, in characters.</summary>
+    private const int MaxHyphenatedWordLength = 64;
+
+    /// <summary>
+    /// Gets or sets, on the current thread, the characters that layouts shaped and measured, and the places to break they
+    /// looked at: the tests use it to check that the work of a layout grows with the length of its text, not with its square.
+    /// </summary>
+    internal static long WorkOnCurrentThread
+    {
+        get => s_work;
+        set => s_work = value;
+    }
+
+    [ThreadStatic]
+    private static long s_work;
+
     private readonly string _text;
     private readonly TextSpan[] _spans;
     private readonly TextLayoutOptions _options;
@@ -832,11 +854,19 @@ internal sealed partial class TextLayoutEngine
     {
         item.IsPending = false;
         item.NeedsShaping = false;
+        item.HasAdvancesOfLongerText = false;
 
         // The glyphs of the item are already those shaping its characters gives.
         if (suffix is null && item.Shaping != 0)
             return;
 
+        ShapeCharacters(paragraph, item, suffix);
+        UpdateNarrowings(paragraph, item.Start, item.End);
+        s_work += item.End - item.Start;
+    }
+
+    private void ShapeCharacters(Paragraph paragraph, Item item, string? suffix)
+    {
         item.Shaping = 0;
         item.GlyphCount = 0;
         ReclaimGlyphs(paragraph, item.End - item.Start + (suffix?.Length ?? 0));
@@ -1256,22 +1286,25 @@ internal sealed partial class TextLayoutEngine
         var lastFit = -1;
         var lastFitIsHyphenated = false;
         var breaks = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(paragraph.Breaks);
-        foreach (var candidate in breaks[FindFirstBreakAfter(breaks, from)..])
+        var isFull = false;
+        for (var index = FindFirstBreakAfter(breaks, from); index < breaks.Length; index++)
         {
-            // A soft hyphen is a place to break only when words are hyphenated, and the line then ends with a hyphen.
+            // A soft hyphen is a place to break only when words are hyphenated, and the line then ends with a hyphen. Once
+            // no later character can fit, the soft hyphens are not looked at one by one either: a word can have thousands.
+            if (isFull || !withHyphens)
+            {
+                index = FindBreakWithoutHyphen(paragraph, index);
+            }
+
+            s_work++;
+            var candidate = breaks[index];
             var isSoftHyphen = candidate < paragraph.End && _text[candidate - 1] == SoftHyphen;
-            if (isSoftHyphen && !withHyphens)
-                continue;
 
             // Once the line is wider than the room, no later opportunity fits, unless a negative advance narrows it: the
             // rest of the paragraph is not measured
-            if (paragraph.HasNegativeAdvances)
+            if (!isFull)
             {
-                Measure(paragraph, previous, candidate, ref pen, ref contentWidth);
-            }
-            else if (contentWidth <= available)
-            {
-                Measure(paragraph, previous, candidate, ref pen, ref contentWidth, available);
+                isFull = Measure(paragraph, previous, candidate, ref pen, ref contentWidth, available);
             }
 
             previous = candidate;
@@ -1614,17 +1647,84 @@ internal sealed partial class TextLayoutEngine
 
     /// <summary>
     /// Adds the advances of the characters of a range to the width of a line, as <see cref="Measure(Paragraph, int, int, ref LinePen, ref double)"/>
-    /// does, until the width of its content exceeds a limit.
+    /// does, until the width of its content exceeds a limit whatever text of the range or after it is added.
     /// </summary>
-    private void Measure(Paragraph paragraph, int from, int to, ref LinePen pen, ref double contentWidth, double limit)
+    /// <returns><see langword="true"/> when the content of the line exceeds the limit wherever it ends from here.</returns>
+    private bool Measure(Paragraph paragraph, int from, int to, ref LinePen pen, ref double contentWidth, double limit)
     {
-        for (var i = from; i < to && contentWidth <= limit; i++)
+        if (IsFull(paragraph, from, pen, contentWidth, limit))
+            return true;
+
+        for (var i = from; i < to; i++)
         {
             Measure(paragraph, i, i + 1, ref pen);
             if (!IsBreakingSpace(_text[i]) || IsInsideCombined(paragraph, i))
             {
                 contentWidth = pen.Width;
             }
+
+            if (IsFull(paragraph, i + 1, pen, contentWidth, limit))
+            {
+                s_work += i + 1 - from;
+                return true;
+            }
+        }
+
+        s_work += to - from;
+        return false;
+    }
+
+    /// <summary>
+    /// Determines whether the content of a line measured up to a position is wider than a limit, and stays so whatever
+    /// characters after the position are added to the line.
+    /// </summary>
+    private static bool IsFull(Paragraph paragraph, int position, in LinePen pen, double contentWidth, double limit)
+    {
+        if (!(contentWidth > limit))
+            return false;
+
+        if (!paragraph.HasNegativeAdvances)
+            return true;
+
+        // The text after an aligned tabulation can widen the line by less than its advance
+        return !pen.IsAligned && pen.Width + GetNarrowing(paragraph, position) > limit;
+    }
+
+    /// <summary>
+    /// Gets a bound of how much the characters from a position can narrow a line: the lowest sum of the advances of the
+    /// characters from the position to any later one (0 for none), with a margin for the rounding of the sums. A tabulation
+    /// never narrows a line.
+    /// </summary>
+    private static double GetNarrowing(Paragraph paragraph, int position)
+    {
+        if (paragraph.Narrowings is null)
+        {
+            var total = 0.0;
+            foreach (var advance in paragraph.Advances)
+            {
+                total += Math.Abs(advance);
+            }
+
+            paragraph.NarrowingMargin = total * 1e-9;
+            paragraph.Narrowings = new double[paragraph.Advances.Length + 1];
+            UpdateNarrowings(paragraph, paragraph.Start, paragraph.End);
+        }
+
+        return paragraph.Narrowings[position - paragraph.Start] - paragraph.NarrowingMargin;
+    }
+
+    /// <summary>
+    /// Computes the narrowings (<see cref="GetNarrowing"/>) of a range whose advances changed again, from those of the text
+    /// after it. Those of the text before it are not updated: a line never starts before a range that is shaped again.
+    /// </summary>
+    private static void UpdateNarrowings(Paragraph paragraph, int start, int end)
+    {
+        if (paragraph.Narrowings is not { } narrowings)
+            return;
+
+        for (var i = end - paragraph.Start - 1; i >= start - paragraph.Start; i--)
+        {
+            narrowings[i] = Math.Min(0, paragraph.Advances[i] + narrowings[i + 1]);
         }
     }
 
@@ -1712,8 +1812,9 @@ internal sealed partial class TextLayoutEngine
     private int FindHyphenation(Paragraph paragraph, int from, int start, int end, double available)
     {
         var best = -1;
+        end = FindHyphenationEnd(paragraph, from, start, end, available);
         var segment = _text.AsSpan(start, end - start);
-        Span<int> positions = stackalloc int[64];
+        Span<int> positions = stackalloc int[MaxHyphenatedWordLength];
 
         // The line is measured once, from its start to each word and each point in turn; the words that start beyond
         // the room are not hyphenated
@@ -1756,6 +1857,41 @@ internal sealed partial class TextLayoutEngine
         }
 
         return best;
+    }
+
+    /// <summary>
+    /// Finds where the text whose words can be hyphenated at the end of a line ends, before the next break opportunity: the
+    /// words that start where the line is already full are not hyphenated, nor the words too long for it. The text after the
+    /// end does not change the words that start before it, unless they are too long.
+    /// </summary>
+    /// <remarks>Without it, each line of a word of many lines would read the word up to its end.</remarks>
+    private int FindHyphenationEnd(Paragraph paragraph, int from, int start, int end, double available)
+    {
+        var pen = default(LinePen);
+        Measure(paragraph, from, start, ref pen);
+        var position = start;
+        while (position < end && !IsFull(paragraph, position, pen, pen.Width, available))
+        {
+            Measure(paragraph, position, position + 1, ref pen);
+            position++;
+        }
+
+        s_work += position - from;
+
+        // A word boundary depends on the character that follows it and, after a letter and a punctuation mark, on the one
+        // after them; the marks and the formatting characters after a character are not seen.
+        var result = position + MaxHyphenatedWordLength + 1;
+        for (var context = 0; result < end && context < 3;)
+        {
+            Rune.DecodeFromUtf16(_text.AsSpan(result, end - result), out var rune, out var consumed);
+            result += consumed;
+            if (UnicodeProperties.GetWordBreak(rune.Value) is not (UnicodeWordBreak.Extend or UnicodeWordBreak.Format or UnicodeWordBreak.ZWJ))
+            {
+                context++;
+            }
+        }
+
+        return Math.Min(result, end);
     }
 
     /// <summary>Finds the last cluster boundary before a position that fits a width; a line has at least one cluster.</summary>
@@ -1919,6 +2055,9 @@ internal sealed partial class TextLayoutEngine
                 break;
             }
 
+            if (item.Start > to)
+                break;
+
             if (item.Start < from || item.End > to || item.Start >= item.End)
                 continue;
 
@@ -1927,6 +2066,13 @@ internal sealed partial class TextLayoutEngine
             {
                 MergeGlyphs(item, next);
                 paragraph.Items.RemoveAt(i + 1);
+                isMerged = true;
+            }
+
+            if (item.HasAdvancesOfLongerText)
+            {
+                // The line ends where the part shaped for it does: its last characters have the advances of a longer text
+                item.Shaping = 0;
                 isMerged = true;
             }
 
@@ -2180,6 +2326,8 @@ internal sealed partial class TextLayoutEngine
 
             var second = new Item { Start = position, End = item.End, Style = item.Style, Font = item.Font, Level = item.Level, Script = item.Script, IsTabulation = item.IsTabulation, Placeholder = item.Placeholder, Ruby = item.Ruby, IsUpright = item.IsUpright, IsCombined = item.IsCombined, IsCombinedRightToLeft = item.IsCombinedRightToLeft };
             CutGlyphs(paragraph, item, second, position);
+            second.HasAdvancesOfLongerText = item.HasAdvancesOfLongerText;
+            item.HasAdvancesOfLongerText = false;
             item.End = position;
             paragraph.Items.Insert(i + 1, second);
             if (item.Start >= lineStart)
@@ -2236,8 +2384,9 @@ internal sealed partial class TextLayoutEngine
             paragraph.Items.RemoveAt(index + 1);
         }
 
-        var end = FindShapingEnd(paragraph, item);
-        if (end < item.End)
+        var end = FindShapingEnd(paragraph, item, out var isAfterSpace);
+        var isCut = end < item.End;
+        if (isCut)
         {
             var rest = new Item { Start = end, End = item.End, Style = item.Style, Font = item.Font, Level = item.Level, Script = item.Script, IsPending = true, Ruby = item.Ruby, IsUpright = item.IsUpright, IsCombined = item.IsCombined, IsCombinedRightToLeft = item.IsCombinedRightToLeft };
             CutGlyphs(paragraph, item, rest, end);
@@ -2245,7 +2394,31 @@ internal sealed partial class TextLayoutEngine
             item.End = end;
         }
 
-        Shape(paragraph, item);
+        if (!isCut || isAfterSpace || item.Shaping != 0)
+        {
+            Shape(paragraph, item);
+            return;
+        }
+
+        // Where the text is shaped differently at the cut, the characters near it keep the advances they have in the whole
+        // text: the breaks of the lines after the next one are chosen from them (FindOptimalBreaks). Those at the start of the
+        // part are the ones of the start of a line.
+        var middle = item.Start + ((end - item.Start) / 2);
+        var advances = paragraph.Advances.AsSpan(middle - paragraph.Start, end - middle);
+        var buffer = System.Buffers.ArrayPool<double>.Shared.Rent(advances.Length);
+        try
+        {
+            advances.CopyTo(buffer);
+            Shape(paragraph, item);
+            buffer.AsSpan(0, advances.Length).CopyTo(advances);
+        }
+        finally
+        {
+            System.Buffers.ArrayPool<double>.Shared.Return(buffer);
+        }
+
+        UpdateNarrowings(paragraph, item.Start, end);
+        item.HasAdvancesOfLongerText = true;
     }
 
     /// <summary>
@@ -2364,11 +2537,18 @@ internal sealed partial class TextLayoutEngine
     }
 
     /// <summary>
-    /// Finds where the part of an item that is shaped for the next line ends: after a space, where a line can end,
-    /// once the text is twice as wide as a line and at least <see cref="MinShapingLength"/> characters long.
+    /// Finds where the part of an item that is shaped for the next line ends, once the text is twice as wide as a line and
+    /// at least <see cref="MinShapingLength"/> characters long: after a space, where a line can end, or, when there is none
+    /// near, at the first place a line can end at, or at the end of a cluster.
     /// </summary>
-    private int FindShapingEnd(Paragraph paragraph, Item item)
+    /// <remarks>
+    /// The text is not shaped differently around a space. Anywhere else, the last characters of the part may be shaped
+    /// differently than in the whole text (joined letters, kerning), but they are a line away from the end of the next line,
+    /// which does not depend on them; the lines that get to them shape them again.
+    /// </remarks>
+    private int FindShapingEnd(Paragraph paragraph, Item item, out bool isAfterSpace)
     {
+        isAfterSpace = false;
         if (!_wraps || item.IsTabulation || item.IsCombined || item.End - item.Start < 2 * MinShapingLength)
             return item.End;
 
@@ -2381,16 +2561,40 @@ internal sealed partial class TextLayoutEngine
             width += paragraph.Advances[position - paragraph.Start];
         }
 
-        // A place a line can end at, after a space: the text is not shaped differently around it.
+        s_work += position - item.Start;
+        var last = item.End - MinShapingLength;
+        if (position >= last)
+            return item.End;
+
         var breaks = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(paragraph.Breaks);
         var first = breaks.BinarySearch(position);
-        for (var i = first < 0 ? ~first : first; i < breaks.Length && breaks[i] < item.End - MinShapingLength; i++)
+        first = first < 0 ? ~first : first;
+        var end = Math.Min(breaks.Length, first + MaxShapingEndCandidates);
+        for (var i = first; i < end && breaks[i] < last; i++)
         {
             if (_text[breaks[i] - 1] == ' ')
+            {
+                isAfterSpace = true;
                 return breaks[i];
+            }
         }
 
-        return item.End;
+        if (first < breaks.Length && breaks[first] < last)
+            return breaks[first];
+
+        // No line ends in the rest of the item unless a word is cut: the part ends with a cluster. The base of a ruby is
+        // never cut.
+        if (item.Ruby >= 0)
+            return item.End;
+
+        var text = _text.AsSpan(0, item.End);
+        var cluster = item.Start;
+        while (cluster < position)
+        {
+            cluster = GetUnitEnd(paragraph, text, cluster);
+        }
+
+        return cluster < last ? cluster : item.End;
     }
 
     private static Item? FindItem(Paragraph paragraph, int position)
@@ -2470,6 +2674,28 @@ internal sealed partial class TextLayoutEngine
         }
 
         return low;
+    }
+
+    /// <summary>
+    /// Finds the first place a line can end at, from a place of the paragraph, that is not a soft hyphen. The result is kept
+    /// for the lines of the same word, so that they do not all look at its soft hyphens.
+    /// </summary>
+    private int FindBreakWithoutHyphen(Paragraph paragraph, int index)
+    {
+        var (first, last) = paragraph.SoftHyphenBreaks;
+        if (index >= first && index < last)
+            return last;
+
+        var breaks = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(paragraph.Breaks);
+        var result = index;
+        while (result < breaks.Length - 1 && breaks[result] < paragraph.End && _text[breaks[result] - 1] == SoftHyphen)
+        {
+            result++;
+        }
+
+        s_work += result - index;
+        paragraph.SoftHyphenBreaks = (index, result);
+        return result;
     }
 
     /// <summary>
@@ -3269,6 +3495,12 @@ internal sealed partial class TextLayoutEngine
         /// its characters are those of its extent before the cut until the line shapes it.
         /// </summary>
         public bool NeedsShaping;
+
+        /// <summary>
+        /// The item is the start of a longer text, shaped for the next line and cut where the text is shaped differently: its
+        /// last characters have the advances they have in the longer text, not those of its glyphs.
+        /// </summary>
+        public bool HasAdvancesOfLongerText;
         public int GlyphStart;
         public int GlyphCount;
     }
@@ -3297,6 +3529,21 @@ internal sealed partial class TextLayoutEngine
         /// the width of a line can then decrease as characters are added, and is measured to the end of each range.
         /// </summary>
         public bool HasNegativeAdvances { get; set; }
+
+        /// <summary>
+        /// Gets or sets, for each character and the end, how much the text from it can narrow a line (<see cref="GetNarrowing"/>);
+        /// <see langword="null"/> until a line of a paragraph with negative advances needs it.
+        /// </summary>
+        public double[]? Narrowings { get; set; }
+
+        /// <summary>Gets or sets the margin of <see cref="Narrowings"/> for the rounding of the sums of advances.</summary>
+        public double NarrowingMargin { get; set; }
+
+        /// <summary>
+        /// Gets or sets the last result of <see cref="FindBreakWithoutHyphen"/>: the places from the first index to the last one,
+        /// excluded, are all soft hyphens.
+        /// </summary>
+        public (int First, int Last) SoftHyphenBreaks { get; set; }
 
         public List<Item> Items { get; } = [];
 

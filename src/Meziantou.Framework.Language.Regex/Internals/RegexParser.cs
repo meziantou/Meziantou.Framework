@@ -30,6 +30,12 @@ internal abstract class RegexParser
     private int _nextAlternationId;
     private int _depth;
 
+    /// <summary>
+    /// How deeply the terms read since the last reset nest: a group counts for one more than its body, and a quantifier
+    /// applied to a quantified term for one more than that term.
+    /// </summary>
+    private int _height;
+
     protected RegexParser(SourceText source, RegexParseOptions parseOptions)
     {
         Source = source;
@@ -54,6 +60,13 @@ internal abstract class RegexParser
     /// names were allowed, which PCRE scopes the same way.
     /// </summary>
     protected Stack<(RegexPatternOptions Options, bool DuplicateNamesAllowed)> OptionsStack { get; } = new();
+
+    /// <summary>The options in effect at the parenthesis of the innermost open group, which are those of its node.</summary>
+    /// <remarks>
+    /// The options at the reading position are not: the header of the group, or an inline option in its body, may have
+    /// changed them by the time the node is built. The options inside a group are those of its alternation.
+    /// </remarks>
+    protected RegexPatternOptions GroupOptions => OptionsStack.Peek().Options;
 
     /// <summary>Whether a group name may be declared again, as PCRE's <c>(?J)</c> allows, at the reading position.</summary>
     protected bool DuplicateNamesAllowed { get; set; }
@@ -227,6 +240,9 @@ internal abstract class RegexParser
         var completedBefore = _completedCaptures.Count;
         List<int>? completedInEarlierBranches = null;
 
+        // An inline option such as "(?i)" changes the options part-way through, and a node has the ones where it starts
+        var options = Options;
+
         while (true)
         {
             _alternativePath.Add((alternationId, branches.Count));
@@ -272,7 +288,7 @@ internal abstract class RegexParser
             AutoCaptureNumber = nextCaptureNumber;
         }
 
-        return new RegexAlternationSyntax(Interleave(branches, barTokens), Options);
+        return new RegexAlternationSyntax(Interleave(branches, barTokens), options);
     }
 
     /// <summary>
@@ -282,21 +298,7 @@ internal abstract class RegexParser
     /// Two constructs can never both take part in a match when their paths first differ at the same alternation, which
     /// is the only case in which JavaScript lets two groups share a name.
     /// </remarks>
-    protected (int Alternation, int Branch)[] CurrentAlternativePath => [.. _alternativePath];
-
-    /// <summary>Whether two constructs, located by <see cref="CurrentAlternativePath"/>, can take part in the same match.</summary>
-    protected static bool MightBothParticipate((int Alternation, int Branch)[] first, (int Alternation, int Branch)[] second)
-    {
-        for (var index = 0; index < first.Length && index < second.Length; index++)
-        {
-            if (first[index] == second[index])
-                continue;
-
-            return first[index].Alternation != second[index].Alternation;
-        }
-
-        return true;
-    }
+    protected IReadOnlyList<(int Alternation, int Branch)> CurrentAlternativePath => _alternativePath;
 
     /// <summary>Parses one branch: the terms that must match one after another.</summary>
     /// <remarks>
@@ -305,6 +307,8 @@ internal abstract class RegexParser
     /// </remarks>
     protected RegexSequenceSyntax ParseSequence(bool insideGroup)
     {
+        var options = Options;
+        var height = _height;
         var terms = new List<RegexTermSyntax>();
         var supportsAlternation = Dialect.HasFeature(RegexDialectFeatures.Alternation);
 
@@ -322,11 +326,23 @@ internal abstract class RegexParser
 
             var before = Scanner.Position;
             IsAtSequenceStart = terms.Count == 0;
+            _height = 0;
             var atom = ParseAtom(TakeTrivia());
 
             // An inline option setter matches nothing, so a quantifier after it has nothing to repeat. Leaving the
-            // quantifier for the next turn is what reports it, because an atom position is where that is diagnosed.
-            terms.Add(atom is RegexInlineOptionsSyntax ? atom : ParseQuantifiers(atom));
+            // quantifier for the next turn is what reports it, because an atom position is where that is diagnosed. The same is
+            // true of a quote that quotes nothing, and looking for a quantifier after each of them would read a run of them again
+            // for each one.
+            if (atom is RegexInlineOptionsSyntax or RegexQuotedLiteralSyntax { Text.Length: 0 } || IsStrayQuoteEnd(atom))
+            {
+                terms.Add(atom);
+            }
+            else
+            {
+                ParseQuantifiers(atom, terms);
+            }
+
+            height = Math.Max(height, _height);
 
             if (Scanner.Position <= before)
             {
@@ -336,7 +352,9 @@ internal abstract class RegexParser
             }
         }
 
-        return new RegexSequenceSyntax(SyntaxFactory.ListNode([.. terms]), Options);
+        _height = height;
+
+        return new RegexSequenceSyntax(SyntaxFactory.ListNode([.. terms]), options);
     }
 
     /// <summary>
@@ -345,21 +363,50 @@ internal abstract class RegexParser
     /// </summary>
     protected virtual bool IsQuantifiable(RegexTermSyntax term) => true;
 
-    /// <summary>Applies every quantifier that follows <paramref name="atom"/>, innermost first.</summary>
-    protected RegexTermSyntax ParseQuantifiers(RegexAtomSyntax atom)
+    /// <summary>
+    /// Adds <paramref name="atom"/> to <paramref name="terms"/>, with every quantifier that follows it applied, innermost
+    /// first.
+    /// </summary>
+    /// <remarks>
+    /// Each quantifier after the first one nests the term one level deeper, so they count against
+    /// <see cref="RegexParseOptions.MaxRecursionDepth"/> as the groups do: a tree is then never deeper than what the code
+    /// that visits it recursively can handle, however long the run of quantifiers.
+    /// </remarks>
+    private void ParseQuantifiers(RegexAtomSyntax atom, List<RegexTermSyntax> terms)
     {
         RegexTermSyntax term = atom;
 
         while (true)
         {
-            var triviaEnd = PeekTriviaEnd();
+            var triviaEnd = PeekQuantifierTriviaEnd();
             if (IsAtBodyEnd(triviaEnd) || !IsQuantifierAt(triviaEnd))
-                return term;
+                break;
 
-            var trivia = TakeTrivia();
+            // A quantifier repeats the last character of a quote rather than the quote
+            if (term is RegexQuotedLiteralSyntax quote && quote.TrySplit(atEnd: true, out var beforeLast, out var last))
+            {
+                terms.Add(beforeLast);
+                term = last;
+            }
+
+            var trivia = TakeQuantifierTrivia();
+            if (term is RegexQuantifiedSyntax)
+            {
+                if (_depth + _height >= ParseOptions.MaxRecursionDepth)
+                {
+                    ReportMaxRecursionDepthExceeded(new TextSpan(Scanner.Position, 1));
+                    terms.Add(term);
+                    terms.Add(ConsumeRestAsText(Scanner.Position, trivia));
+
+                    return;
+                }
+
+                _height++;
+            }
+
             var quantifier = ParseQuantifier(trivia);
             if (quantifier is null)
-                return term;
+                break;
 
             if (term is RegexQuantifiedSyntax && !AllowsStackedQuantifier(quantifier))
             {
@@ -376,9 +423,15 @@ internal abstract class RegexParser
                     $"Quantifier '{quantifier.ToString().Trim()}' has nothing to repeat.");
             }
 
-            term = new RegexQuantifiedSyntax(term, quantifier, Options);
+            term = new RegexQuantifiedSyntax(term, quantifier, atom.Options);
         }
+
+        terms.Add(term);
     }
+
+    /// <summary>Whether <paramref name="term"/> is an <c>\E</c> that closes no quote.</summary>
+    private static bool IsStrayQuoteEnd(RegexTermSyntax term) =>
+        term is RegexCharacterEscapeSyntax && term.GetSlot(0) is Meziantou.Framework.Language.InternalSyntax.SyntaxToken { Text: "\\E", ValueText.Length: 0 };
 
     /// <summary>Whether <paramref name="quantifier"/> may apply to a term that is already quantified.</summary>
     protected virtual bool AllowsStackedQuantifier(RegexQuantifierSyntax quantifier) => false;
@@ -602,7 +655,7 @@ internal abstract class RegexParser
     /// </remarks>
     private ScannedToken ReadQuantifierModifier()
     {
-        var triviaEnd = PeekTriviaEnd();
+        var triviaEnd = PeekQuantifierTriviaEnd();
         var next = Scanner.CharAt(triviaEnd);
 
         var kind = next switch
@@ -615,7 +668,7 @@ internal abstract class RegexParser
         if (kind == SyntaxKind.None)
             return default;
 
-        var trivia = TakeTrivia();
+        var trivia = TakeQuantifierTrivia();
         var start = Scanner.Position;
         Scanner.Position++;
 
@@ -655,6 +708,14 @@ internal abstract class RegexParser
     protected bool UsesUnicodeMode => (Options & (RegexPatternOptions.Unicode | RegexPatternOptions.UnicodeSets)) != RegexPatternOptions.None;
 
     protected int PeekTriviaEnd() => Scanner.PeekTriviaEnd(Options, Dialect);
+
+    /// <summary>
+    /// Where the trivia between a term and its quantifier, or between a quantifier and its modifier, ends. PCRE ignores a quote that
+    /// quotes nothing there, so <c>a\E+</c> repeats the "a".
+    /// </summary>
+    private int PeekQuantifierTriviaEnd() => Scanner.PeekTriviaEnd(Options, Dialect, Dialect.HasFeature(RegexDialectFeatures.QuotedLiterals));
+
+    private GreenNode? TakeQuantifierTrivia() => Scanner.TakeTrivia(Options, Dialect, Dialect.HasFeature(RegexDialectFeatures.QuotedLiterals));
 
     protected GreenNode? TakeTrivia() => Scanner.TakeTrivia(Options, Dialect);
 
@@ -714,7 +775,7 @@ internal abstract class RegexParser
     {
         if (_depth >= ParseOptions.MaxRecursionDepth)
         {
-            AddDiagnostic(span, RegexDiagnosticIds.MaxRecursionDepthExceeded, "The pattern nests more deeply than the configured maximum.");
+            ReportMaxRecursionDepthExceeded(span);
 
             return false;
         }
@@ -725,6 +786,16 @@ internal abstract class RegexParser
     }
 
     protected void ExitRecursion() => _depth--;
+
+    /// <summary>Leaves a group, which nests its content one level deeper than the terms around it.</summary>
+    protected void ExitGroup()
+    {
+        ExitRecursion();
+        _height++;
+    }
+
+    private void ReportMaxRecursionDepthExceeded(TextSpan span) =>
+        AddDiagnostic(span, RegexDiagnosticIds.MaxRecursionDepthExceeded, "The pattern nests more deeply than the configured maximum.");
 
     /// <summary>Folds everything that is left into one skipped-text atom so the pattern still round-trips.</summary>
     protected RegexSkippedTextSyntax ConsumeRestAsText(int start, GreenNode? leadingTrivia = null)

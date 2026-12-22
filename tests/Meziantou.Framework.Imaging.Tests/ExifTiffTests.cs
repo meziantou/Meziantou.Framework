@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Text;
+using Meziantou.Framework.Imaging.Formats;
 using Meziantou.Framework.Imaging.Internals;
 using Meziantou.Framework.Imaging.Metadata;
 
@@ -338,6 +339,105 @@ public sealed class ExifTiffTests
         Assert.Equal(ExifOrientation.LeftTop, ExifTiff.ReadOrientation(result));
         Assert.False(ExifTiff.HasThumbnail(result));
         Assert.DoesNotContain("THUMB", Encoding.ASCII.GetString(result), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void ThumbnailsWithoutAUsableLengthAreZeroed(int layout)
+    {
+        // IFD1 has the offset of its image, but no length (0), a length of 0 (1), or strips without their sizes (2). The
+        // values of the IFD0 that follow the image are kept.
+        List<byte> data = [.. "II*\0"u8, 8, 0, 0, 0];
+        const int Ifd1 = 8 + 2 + 24 + 4;
+        const int Image = Ifd1 + 2 + 24 + 4;
+        var software = Image + "OLD-IMAGE".Length;
+        AddUInt16(2);
+        AddEntry(0x0112, 3, 1, 1);
+        AddEntry(0x0131, 2, 8, (uint)software);
+        AddUInt32(Ifd1);
+        AddUInt16(2);
+        AddEntry(0x0103, 3, 1, 6);
+        if (layout is 1)
+        {
+            AddEntry(ExifTiff.JpegInterchangeFormatTag, 4, 1, Image);
+            data.RemoveRange(Ifd1 + 2, 12);
+            AddEntry(ExifTiff.JpegInterchangeFormatLengthTag, 4, 1, 0);
+        }
+        else
+        {
+            AddEntry(layout is 0 ? ExifTiff.JpegInterchangeFormatTag : ExifTiff.StripOffsetsTag, 4, 1, Image);
+        }
+
+        AddUInt32(0);
+        data.AddRange("OLD-IMAGE"u8);
+        data.AddRange("KEEP-ME\0"u8);
+        data.AddRange("OLD-IMAGE-END"u8);
+        var metadata = new ImageMetadata { ExifProfile = new ExifProfile(new MetadataBlob(data.ToArray())) };
+        metadata.ReconcileGeometry(new Size(2, 1));
+
+        var result = metadata.ExifProfile!.Data.ToArray();
+        Assert.False(ExifTiff.HasThumbnail(result));
+        var text = Encoding.ASCII.GetString(result);
+        Assert.DoesNotContain("OLD-IMAGE", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("-END", text, StringComparison.Ordinal);
+        Assert.Contains("KEEP-ME", text, StringComparison.Ordinal);
+
+        void AddUInt16(ushort value) => data.AddRange([(byte)value, (byte)(value >> 8)]);
+        void AddUInt32(uint value) => data.AddRange([(byte)value, (byte)(value >> 8), (byte)(value >> 16), (byte)(value >> 24)]);
+        void AddEntry(ushort tag, ushort type, uint count, uint value)
+        {
+            AddUInt16(tag);
+            AddUInt16(type);
+            AddUInt32(count);
+            AddUInt32(value);
+        }
+    }
+
+    [Theory]
+    [InlineData(ImageFormat.Jpeg)]
+    [InlineData(ImageFormat.Avif)]
+    [InlineData(ImageFormat.Heic)]
+    [InlineData(ImageFormat.Jpeg2000)]
+    public void LoadingAnAreaRemovesTheThumbnailOfTheWholeImage(ImageFormat format)
+    {
+        var exif = new TiffBuilder(bigEndian: false).Ifd0(TiffBuilder.Short(0x0112, 1)).ExifIfd(TiffBuilder.Short(0xA002, 64), TiffBuilder.Short(0xA003, 64)).Thumbnail("OLD-THUMBNAIL"u8.ToArray()).Build();
+        using var file = new MemoryStream();
+        using (var image = new Image<Rgb24>(64, 64, new Rgb24(200, 100, 50)))
+        {
+            image.Metadata.ExifProfile = new ExifProfile(new MetadataBlob(exif));
+            image.Save(file, format switch
+            {
+                ImageFormat.Jpeg => new JpegEncoder(),
+                ImageFormat.Avif => new AvifEncoder(),
+                ImageFormat.Heic => new HeicEncoder(),
+                _ => new Jpeg2000Encoder(),
+            });
+        }
+
+        var data = file.ToArray();
+        using (var whole = Image.Load(data))
+        {
+            Assert.True(ExifTiff.HasThumbnail(whole.Metadata.ExifProfile!.Data.Span));
+        }
+
+        using var area = Image.Load(data, new ImageDecodeOptions { Region = new Rectangle(8, 8, 16, 24) });
+        Check(area);
+
+        using var saved = new MemoryStream();
+        area.Save(saved, new JpegEncoder());
+        using var reloaded = Image.Load(saved.ToArray());
+        Check(reloaded);
+
+        static void Check(Image image)
+        {
+            Assert.Equal(new Size(16, 24), image.Size);
+            var profile = image.Metadata.ExifProfile!.Data.ToArray();
+            Assert.False(ExifTiff.HasThumbnail(profile));
+            Assert.Equal((16u, 24u), ExifTiff.ReadPixelDimensions(profile));
+            Assert.DoesNotContain("OLD-THUMBNAIL", Encoding.ASCII.GetString(profile), StringComparison.Ordinal);
+        }
     }
 
     [Fact]

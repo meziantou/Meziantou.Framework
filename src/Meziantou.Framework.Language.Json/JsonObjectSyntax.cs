@@ -27,16 +27,21 @@ public sealed class JsonObjectSyntax : JsonValueSyntax
 
     public SyntaxToken CloseBraceToken => new(this, Green.GetSlot(2), GetChildPosition(2), GetChildIndex(2));
 
-    /// <summary>Gets the first member called <paramref name="name"/>, or <see langword="null"/> when there is none.</summary>
+    /// <summary>Gets the member called <paramref name="name"/>, or <see langword="null"/> when there is none.</summary>
+    /// <remarks>
+    /// When several members have the same name, this is the last one, whose value is the one <c>System.Text.Json</c> and most
+    /// other readers keep. The parser reports the names that are used twice.
+    /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="name"/> is <see langword="null"/>.</exception>
     public JsonMemberSyntax? GetMember(string name)
     {
         ArgumentNullException.ThrowIfNull(name);
 
-        foreach (var member in Members)
+        var members = Members;
+        for (var i = members.Count - 1; i >= 0; i--)
         {
-            if (string.Equals(member.Name, name, StringComparison.Ordinal))
-                return member;
+            if (string.Equals(members[i].Name, name, StringComparison.Ordinal))
+                return members[i];
         }
 
         return null;

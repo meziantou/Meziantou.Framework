@@ -124,6 +124,7 @@ internal sealed class PsdDecoder : IImageDecodeObserver
                     var conversion = _request.CmykConversion;
                     var transform = conversion.CreateTransform(profile) ?? throw PsdFormat.Unsupported("The CMYK PSD file has no CMYK color profile and CmykConversionOptions.AssumedSourceProfile is null.", "CMYK samples without color profile");
                     _colorConversion = transform.Pipeline;
+                    _colorConversion.EnsureWithinBudget(structure.Size.Area);
                     profile = conversion.DestinationProfile;
                     _layout = Layout.CmykConverted;
                     sourceFormat = is16Bit ? PixelFormat.Rgba64 : hasAlpha ? PixelFormat.Rgba32 : PixelFormat.Rgb24;

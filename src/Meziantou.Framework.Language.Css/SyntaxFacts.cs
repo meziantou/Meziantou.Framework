@@ -116,6 +116,8 @@ public static class SyntaxFacts
             "view-transition" => SyntaxKind.ViewTransitionRule,
             "custom-media" => SyntaxKind.CustomMediaRule,
             "function" => SyntaxKind.FunctionRule,
+            "color-profile" => SyntaxKind.ColorProfileRule,
+            "custom-selector" => SyntaxKind.CustomSelectorRule,
             _ => SyntaxKind.UnknownAtRule,
         };
     }
@@ -207,13 +209,20 @@ public static class SyntaxFacts
     }
 
     /// <summary>Determines whether <paramref name="name"/> is a keyword every property accepts, such as <c>inherit</c>.</summary>
+    /// <remarks>
+    /// <c>default</c> is not one: no property accepts it. It is only excluded, like these keywords, from the names an
+    /// author can give, such as the one of a <c>@keyframes</c> rule.
+    /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="name"/> is <see langword="null"/>.</exception>
     public static bool IsCssWideKeyword(string name)
     {
         ArgumentNullException.ThrowIfNull(name);
 
-        return CssIdentifier.ToAsciiLowerCase(name) is "initial" or "inherit" or "unset" or "revert" or "revert-layer" or "default";
+        return CssIdentifier.ToAsciiLowerCase(name) is "initial" or "inherit" or "unset" or "revert" or "revert-layer" or "revert-rule";
     }
+
+    /// <summary>Determines whether <paramref name="name"/> is a keyword a <c>&lt;custom-ident&gt;</c> cannot be: a CSS-wide keyword, or <c>default</c>.</summary>
+    internal static bool IsReservedCustomIdentifier(string name) => IsCssWideKeyword(name) || CssIdentifier.EqualsIgnoreAsciiCase(name, "default");
 
     /// <summary>Determines whether <paramref name="name"/> is an identifier that needs no escaping in CSS.</summary>
     /// <exception cref="ArgumentNullException"><paramref name="name"/> is <see langword="null"/>.</exception>

@@ -15,6 +15,28 @@ internal static class GreenAccessors
     /// <summary>How many parts a word has, without materialising them.</summary>
     public static int PartCount(this ShellWordSyntax word) => SlotCount(word.GetSlot(0));
 
+    /// <summary>The part of a word at an index lower than <see cref="PartCount(ShellWordSyntax)"/>.</summary>
+    public static GreenNode? Part(this ShellWordSyntax word, int index) => word.GetSlot(0) is { IsList: true } list ? list.GetSlot(index) : word.GetSlot(0);
+
+    /// <summary>
+    /// The text of a word that is written without quotes, escapes, or expansions, or <see langword="null"/>. The shells only
+    /// give a special grammar to a command whose name is written that way.
+    /// </summary>
+    public static string? UnquotedValue(this ShellWordSyntax word)
+    {
+        var builder = new StringBuilder();
+        foreach (var part in Parts(word.GetSlot(0)))
+        {
+            var value = (part.GetSlot(0) as GreenToken)?.ValueText;
+            if (part is not ShellLiteralWordPartSyntax && !(part is ShellEscapeSequenceSyntax && value is ""))
+                return null;
+
+            builder.Append(value);
+        }
+
+        return builder.ToString();
+    }
+
     /// <summary>How many parts a quoted string has.</summary>
     public static int PartCount(this ShellQuotedStringSyntax quoted) => SlotCount(quoted.GetSlot(1));
 

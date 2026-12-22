@@ -443,8 +443,8 @@ internal sealed class HevcEncoder : IDisposable
         HevcReferencePictureLists? references = null;
         if (!isKeyFrame)
         {
-            references = new HevcReferencePictureLists();
-            references.Add(0, previous!, isLongTerm: false);
+            references = new HevcReferencePictureLists(countL0: 1, countL1: 0);
+            references.Add(previous!, isLongTerm: false);
             references.Complete(picOrderCnt);
             if (header.SliceTemporalMvpEnabledFlag)
             {
@@ -453,8 +453,7 @@ internal sealed class HevcEncoder : IDisposable
         }
 
         state.BeginPicture();
-        state.Slices.Add(header);
-        state.SliceReferences.Add(references);
+        state.AddSlice(header, references);
         if (references is not null)
         {
             state.EnsureMotion();

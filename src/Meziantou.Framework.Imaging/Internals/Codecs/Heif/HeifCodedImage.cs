@@ -66,11 +66,27 @@ internal sealed class HeifCodedImage
     /// <summary>Returns whether a bitstream has the sample format that the configuration record of the image declares.</summary>
     public bool HasSampleFormat(in HeifBitstreamFormat format) => format.HasSampleFormat(BitDepth, IsMonochrome, SubsamplingX, SubsamplingY);
 
-    /// <summary>Gets the transformative properties of the item (<c>clap</c>, <c>irot</c>, <c>imir</c>), as the ranges of their boxes in the <c>meta</c> payload.</summary>
+    /// <summary>
+    /// Gets the transformative properties of the item (<c>clap</c>, <c>irot</c>, <c>imir</c>), as the ranges of their fields
+    /// in the <c>meta</c> payload: their size is fixed, and what may follow the fields in a box is not part of them.
+    /// </summary>
     public List<(uint Type, int Offset, int Length)> Transforms { get; } = [];
 
-    public static HeifCodedImage Create(HeifCodecBinding binding, HeifMetaBox meta, ReadOnlySpan<byte> payload, HeifItem item, ImageResourceLimits limits)
+    /// <summary>
+    /// Resolves a coded image: a coded item, or a grid whose tiles are coded items. A grid that several images use, such as
+    /// the alpha plane of several images or the input of several identity derivations, is resolved once.
+    /// </summary>
+    /// <param name="binding">The codec of the file.</param>
+    /// <param name="meta">The parsed box.</param>
+    /// <param name="payload">The payload of the box.</param>
+    /// <param name="item">The item.</param>
+    /// <param name="limits">The resource limits of the operation.</param>
+    /// <param name="cancellationToken">The cancellation token of the operation.</param>
+    public static HeifCodedImage Create(HeifCodecBinding binding, HeifMetaBox meta, ReadOnlySpan<byte> payload, HeifItem item, ImageResourceLimits limits, CancellationToken cancellationToken)
     {
+        if (meta.CodedGrids.TryGetValue(item, out var existing))
+            return existing;
+
         HeifItem[] tiles;
         if (binding.IsCodedItemType(item.Type))
         {
@@ -78,21 +94,14 @@ internal sealed class HeifCodedImage
         }
         else if (item.Type is HeifFormat.Grid)
         {
-            HeifItemReference? reference = null;
-            foreach (var candidate in meta.References)
-            {
-                if (candidate.Type is HeifFormat.Dimg && candidate.FromItemId == item.Id)
-                {
-                    if (reference is not null)
-                        throw binding.Invalid("a grid has two lists of tiles.");
-
-                    reference = candidate;
-                }
-            }
+            var reference = meta.GetInputs(item, out var hasSeveral);
+            if (hasSeveral)
+                throw binding.Invalid("a grid has two lists of tiles.");
 
             if (reference is null || reference.ToItemIds.Length is 0)
                 throw binding.Invalid("a grid has no tile.");
 
+            meta.CountImageUses(binding, reference.ToItemIds.Length);
             tiles = new HeifItem[reference.ToItemIds.Length];
             for (var i = 0; i < tiles.Length; i++)
             {
@@ -122,13 +131,22 @@ internal sealed class HeifCodedImage
         }
         else
         {
-            // The tiles usually share one configuration record, and a grid can list the same item many times: each record is
-            // read once, whatever its size
-            var configurations = new Dictionary<int, HeifSampleFormat>();
+            // A grid can list the same item many times: the properties of an item are read at its first use
+            var firstUses = new Dictionary<HeifItem, int>(ReferenceEqualityComparer.Instance);
             for (var i = 0; i < tiles.Length; i++)
             {
+                if (!firstUses.TryAdd(tiles[i], i))
+                {
+                    var first = firstUses[tiles[i]];
+                    image.OperatingPoints[i] = image.OperatingPoints[first];
+                    image.Layers[i] = image.Layers[first];
+                    image.ConfigurationRecords[i] = image.ConfigurationRecords[first];
+                    continue;
+                }
+
+                cancellationToken.ThrowIfCancellationRequested();
                 var tile = new HeifCodedImage(binding, tiles[i], [tiles[i]]);
-                var tileSize = ReadProperties(binding, meta, payload, tiles[i], limits, isCodedItem: true, tile, configurations: configurations);
+                var tileSize = ReadProperties(binding, meta, payload, tiles[i], limits, isCodedItem: true, tile);
                 image.OperatingPoints[i] = tile.OperatingPoints[0];
                 image.Layers[i] = tile.Layers[0];
                 image.ConfigurationRecords[i] = tile.ConfigurationRecords[0];
@@ -151,6 +169,8 @@ internal sealed class HeifCodedImage
                 if (tile.Transforms.Count is not 0 && !HasSameTransforms(image, tile, payload))
                     throw binding.Unsupported($"A tile of the {binding.Name} grid is not transformed as the grid.", "transformed grid tiles");
             }
+
+            meta.CodedGrids.Add(item, image);
         }
 
         return image;
@@ -202,7 +222,7 @@ internal sealed class HeifCodedImage
     }
 
     // Reads the properties of an image item: the size of the item is returned, the sample format is stored in the image
-    private static Size ReadProperties(HeifCodecBinding binding, HeifMetaBox meta, ReadOnlySpan<byte> payload, HeifItem item, ImageResourceLimits limits, bool isCodedItem, HeifCodedImage image, bool enforceLimits = true, Dictionary<int, HeifSampleFormat>? configurations = null)
+    private static Size ReadProperties(HeifCodecBinding binding, HeifMetaBox meta, ReadOnlySpan<byte> payload, HeifItem item, ImageResourceLimits limits, bool isCodedItem, HeifCodedImage image, bool enforceLimits = true)
     {
         Size? size = null;
         var hasConfiguration = false;
@@ -239,7 +259,7 @@ internal sealed class HeifCodedImage
                 }
 
                 case HeifFormat.Clap or HeifFormat.Irot or HeifFormat.Imir:
-                    image.Transforms.Add((type, offset, length));
+                    image.Transforms.Add((type, offset, Math.Min(length, type is HeifFormat.Clap ? HeifCleanAperture.Length : 1)));
                     break;
                 case HeifFormat.Pixi or HeifFormat.Colr or HeifFormat.Pasp or HeifFormat.AuxC or HeifFormat.Clli or HeifFormat.Mdcv or HeifFormat.Cclv or HeifFormat.Free:
                     break;
@@ -249,13 +269,7 @@ internal sealed class HeifCodedImage
                         // The configuration record of a derived image describes nothing
                         if (isCodedItem)
                         {
-                            if (configurations is null || !configurations.TryGetValue(index, out var configuration))
-                            {
-                                configuration = binding.ReadConfigurationRecord(ref reader);
-                                configurations?.Add(index, configuration);
-                            }
-
-                            (image.BitDepth, image.IsMonochrome, image.SubsamplingX, image.SubsamplingY) = configuration;
+                            (image.BitDepth, image.IsMonochrome, image.SubsamplingX, image.SubsamplingY) = meta.GetSampleFormat(binding, payload, index);
                             image.ConfigurationRecords[0] = (offset, length);
                             hasConfiguration = true;
                         }

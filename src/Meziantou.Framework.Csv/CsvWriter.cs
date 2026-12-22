@@ -68,7 +68,7 @@ public sealed class CsvWriter : IDisposable, IAsyncDisposable
     public static CsvWriter Create(Stream stream, Encoding? encoding = null, CsvWriterOptions? options = null, bool leaveOpen = false)
     {
         ArgumentNullException.ThrowIfNull(stream);
-        var writer = new StreamWriter(stream, encoding ?? new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), bufferSize: -1, leaveOpen: leaveOpen);
+        var writer = new StreamWriter(stream, encoding ?? new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), CsvStreamBuffers.GetWriterBufferSize(stream), leaveOpen: leaveOpen);
         return Create(writer, options, leaveOpen: false);
     }
 
@@ -105,7 +105,7 @@ public sealed class CsvWriter : IDisposable, IAsyncDisposable
         var stream = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None, bufferSize: 1, FileOptions.Asynchronous);
         try
         {
-            return Create(stream, encoding, options, leaveOpen: false);
+            return Create(stream, encoding, (options ?? CsvWriterOptions.Default).ForFile(), leaveOpen: false);
         }
         catch
         {
@@ -127,7 +127,7 @@ public sealed class CsvWriter : IDisposable, IAsyncDisposable
     /// <param name="value">The value.</param>
     /// <param name="format">The format string, or an empty span for the default format.</param>
     /// <param name="formatProvider">The format provider, or <see langword="null"/> to use <see cref="CsvWriterOptions.FormatProvider"/>.</param>
-    /// <remarks>The value is formatted directly in the buffer of the writer, without allocating a string. <see cref="CsvWriterOptions.EscapeFormulas"/> does not apply.</remarks>
+    /// <remarks>The value is formatted directly in the buffer of the writer, without allocating a string. <see cref="CsvWriterOptions.EscapeFormulas"/> does not apply to numbers, dates and times, Boolean values, <see cref="Guid"/> and enumerations. When formatting the value throws, the row is as it was before the call.</remarks>
     public void WriteField<T>(T value, ReadOnlySpan<char> format = default, IFormatProvider? formatProvider = null)
         where T : ISpanFormattable
     {

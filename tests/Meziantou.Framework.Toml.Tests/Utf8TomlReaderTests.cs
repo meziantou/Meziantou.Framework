@@ -307,6 +307,53 @@ public sealed class Utf8TomlReaderTests
         return result;
     }
 
+    // The kinds of the containers past the 64th are in an array, which the copies of the reader share
+    [Theory]
+    [InlineData(5)]
+    [InlineData(33)]
+    [InlineData(62)]
+    [InlineData(63)]
+    [InlineData(64)]
+    [InlineData(65)]
+    [InlineData(66)]
+    [InlineData(130)]
+    [InlineData(200)]
+    public void Read_CopyOfTheReader_DoesNotChangeTheOriginal(int depth)
+    {
+        var options = new Utf8TomlReaderOptions { MaxDepth = 1000 };
+        var toml = Encoding.UTF8.GetBytes("a = " + new string('[', depth) + "1, 2], {x = {y = [3]}}" + new string(']', depth - 1) + "\nb = 1");
+        var expected = ReadAll(toml, options);
+
+        var tokenCount = 0;
+        var reader = new Utf8TomlReader(toml, options);
+        do
+        {
+            // The copy reads up to the end, then the original and a reader created from its state read the same tokens
+            var copy = reader;
+            var state = reader.CurrentState;
+            var consumed = (int)reader.BytesConsumed;
+            Assert.Equal(expected[tokenCount..], ReadToEnd(ref copy));
+
+            var resumed = new Utf8TomlReader(toml.AsSpan(consumed), isFinalBlock: true, state);
+            Assert.Equal(expected[tokenCount..], ReadToEnd(ref resumed));
+            tokenCount++;
+        }
+        while (reader.Read());
+
+        Assert.Equal(expected.Count + 1, tokenCount);
+
+        static List<TokenInfo> ReadToEnd(ref Utf8TomlReader reader)
+        {
+            var result = new List<TokenInfo>();
+            while (reader.Read())
+            {
+                result.Add(CreateToken(ref reader));
+            }
+
+            return result;
+        }
+    }
+
     internal static List<TokenInfo> ReadInBlocks(byte[] utf8, Utf8TomlReaderOptions options, int blockSize)
     {
         var result = new List<TokenInfo>();

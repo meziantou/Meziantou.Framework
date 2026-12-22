@@ -50,15 +50,16 @@ Assert.Equal("5432", root.GetValue("database", "port"));
 ```
 <!-- endref -->
 
-Section names and keys are compared with the `NameComparer` the document was parsed with, case-insensitively by default,
-unless you pass a comparer. When a key is there more than once, `GetValue` returns the last one; `GetProperties` returns
+Keys are compared with the `NameComparer` the document was parsed with, and section names with its `SectionNameComparer`,
+both case-insensitively by default, unless you pass a comparer. When a key is there more than once, `GetValue` returns the last one; `GetProperties` returns
 them all.
 
 ## Supported syntax
 
 INI has no specification. The parser reads what the common dialects agree on:
 
-- section headers such as `[section]`, `[my section]`, or `[remote "origin"]`
+- section headers such as `[section]`, `[my section]`, or `[remote "origin"]`; the name ends at the first `]` that only
+  whitespace or a comment follows, so `[[Mm]akefile]` is the section `[Mm]akefile`
 - key/value pairs with `=` or `:`; a key runs up to the separator, so `my key` and `Name[fr]` are keys
 - comments on their own line, starting with `;` or `#`
 - values wholly in double or single quotes, such as `"a;b"`, where `;` and `#` are not comments; `Value` leaves the
@@ -77,8 +78,10 @@ Where the dialects differ, `IniParseOptions` chooses:
 | `AllowMultilineValues` | `false` | Whether lines indented more than the key continue its value, as Python's `configparser` reads them: comment lines between them are skipped, and blank lines between them are empty lines of the value. Each line is a token of `ContinuationTokens`, so comments stay trivia. A line indented under a key without a value is reported (`INI0008`), as `configparser` rejects it. |
 | `AllowQuotedValues` | `true` | Whether a value wholly in quotes is read without them. Turn it off for dialects where quotes are ordinary characters, such as Python's `configparser`. |
 | `AllowEscapes` | `false` | Whether a backslash escapes the character after it in a value: `\\`, `\'`, `\"`, `\;`, `\#`, `\=`, `\:`, `\0`, `\a`, `\b`, `\t`, `\r`, and `\n`. A backslash in front of another character is an ordinary character. Edits then write every value on one line, line breaks included. |
+| `AllowColonSeparator` | `true` | Whether `:` separates a key from its value, as `=` does. Turn it off for the formats that only have `=`, such as systemd units, `.editorconfig`, or desktop entries. |
 | `ReportDuplicates` | `false` | Whether a section name used twice, or a key used twice in a section, is reported as a warning. |
-| `NameComparer` | `OrdinalIgnoreCase` | How names are compared to find duplicates, and by `GetValue` and the other lookups, which find a name without reading every entry when they use it. |
+| `NameComparer` | `OrdinalIgnoreCase` | How keys are compared to find duplicates, and by `GetValue` and the other lookups, which find a name without reading every entry when they use it. |
+| `SectionNameComparer` | `NameComparer` | How section names are compared. Python's `configparser` and `.editorconfig` compare them with case. |
 
 The options travel with the document: `IniDocumentSyntax.Options` is what the tree was parsed with, and every document an
 edit makes from it keeps them, as does `IniSyntaxTree.WithRoot`. `IniSyntaxTree.Create(root, options)` with other options
@@ -134,8 +137,9 @@ Assert.EndsWith("lines = one\\ntwo\n", root.ToFullString());
 
 `IniParseOptions.Git` reads git configuration files as git does: `[remote "origin"]` is the section `remote.origin`
 (the section name compared ignoring case, the subsection with case), double quotes can open and close anywhere in a
-value, `;` and `#` start a comment anywhere outside quotes, `\"`, `\\`, `\n`, `\t`, and `\b` are the escapes (any other is
-reported as `INI0009`), and a line ending with `\` continues the value on the next one. Edits write values and
+value, `;` and `#` start a comment anywhere outside quotes, only `=` separates a key from its value, `\"`, `\\`, `\n`, `\t`, and `\b` are the escapes (any other is
+reported as `INI0009`), a line ending with `\` continues the value on the next one, and a name git refuses is reported
+(`INI0011` for a key, `INI0012` for a section). Edits write values and
 subsections as `git config` does.
 
 <!-- ref:../../tests/Meziantou.Framework.Language.Ini.Tests/IniSyntaxTreeTests.cs;region=IniSyntaxTree_GitConfig;format=md-fenced-code-block;dedent=true -->
@@ -184,8 +188,9 @@ they require it: when a `;` or `#` would start a comment, when it has whitespace
 quote, which a quote in the comment after it could otherwise close. When `AllowQuotedValues` is off, it never adds
 quotes and throws instead, and it throws too when the comment it keeps would read as part of the value. A value with
 line breaks continues on indented lines, which needs `AllowMultilineValues`; its lines read back joined with `\n`,
-whichever of `\r\n`, `\r`, or `\n` separated them. A property that is not part of a document quotes the value so that
-it reads back whatever the comment mode, as `SyntaxFactory.Value(value)` does; `SyntaxFactory.Value(value, options)` and
+whichever of `\r\n`, `\r`, or `\n` separated them. The property an edit returns keeps the options of its document, so
+edits can be chained: `property.WithKey("path").WithValue(@"C:\dir\")`. A property built without options quotes the value so
+that it reads back whatever the comment mode, as `SyntaxFactory.Value(value)` does; `SyntaxFactory.Value(value, options)` and
 `SyntaxFactory.IniProperty(key, value, options)` write for given options.
 
 The factory methods that take a key, a section name, or a value throw when the text would read back as something else,
@@ -202,7 +207,10 @@ and read back as they are in the tree:
   so is each line of a value that continues on the lines below it;
 - skipped text stays on the line of the section header it follows, and goes with it when the header is removed;
 - with `AllowMultilineValues`, an entry after a property is indented no more than its key, so that it does not continue
-  its value, and the lines a value continues on are indented more than its key.
+  its value, and the lines a value continues on are indented more than its key;
+- an entry that was built without options, or for another document, is written again when the options of the document would
+  read it as something else, and the edit throws when that is not possible;
+- a byte order mark stays at the start of the document.
 
 `AddEntries` writes the new entries with the line breaks of the document, after the header comment of a document that
 has nothing else.
@@ -226,7 +234,8 @@ A new section goes at the end of the document, after the comments that end it. T
 property or section go with it; comment lines that a blank line separates from it head a group of entries, and stay.
 
 Every edit of an immutable document rebuilds it, so setting many properties one at a time costs as much as the document
-for each of them. `SetValues` sets every property the document already has in one edit:
+for each of them. `SetValues` sets the properties the document already has in one edit, and adds the others in a
+second one:
 
 <!-- ref:../../tests/Meziantou.Framework.Language.Ini.Tests/IniSyntaxTreeTests.cs;region=IniSyntaxTree_SetValues;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -237,13 +246,19 @@ Assert.Equal("[database]\nhost = db1\nport = 5433\n", root.ToFullString());
 ```
 <!-- endref -->
 
+## Diagnostics
+
+`IniSyntaxTree.GetDiagnostics` reports what is wrong with the text. The names defined twice and the lines indented under a
+key without a value depend on several entries, so no node carries them and `ContainsDiagnostics` does not tell about them.
+The tree of an edited root reports the diagnostics of the edited text, which it parses the first time it is asked.
+
 ## Limitations
 
 - Without escapes, a value that needs quotes and holds both kinds of quote, or a value with a line break outside
   `AllowMultilineValues`, cannot be written.
-- The git dialect does not check the characters git allows in names, and reads `[section] key = value`, which git
-  allows, as a header followed by skipped text.
-- Keys are separated from values by `=` or `:` only, so a key cannot hold either.
-- A property whose value continues on several lines reads back as one only in a document read with
-  `AllowMultilineValues`; putting one in another document writes lines that it reads as entries of their own.
+- The git dialect reads `[section] key = value`, which git allows, as a header followed by skipped text.
+- Keys are separated from values by `=` or `:` only, so a key cannot hold `=`, nor `:` unless `AllowColonSeparator` is off.
+- A `\` at the end of a line continues a value in the git dialect only: in a systemd unit, the line below it is read as
+  another property, usually without a diagnostic.
+- With `IniInlineCommentMode.Anywhere`, `;` and `#` also start a comment in a name: `[C#]` is the section `C`, not closed.
 - `WithChanges` parses the whole text again.

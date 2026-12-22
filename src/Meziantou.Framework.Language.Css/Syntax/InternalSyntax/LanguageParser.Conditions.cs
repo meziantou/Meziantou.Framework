@@ -186,9 +186,11 @@ internal sealed partial class LanguageParser
                 // A feature, as in "(min-width: 600px)" or "(display: grid)".
                 var featurePoint = Mark();
                 _failure = null;
+                _depth++;
                 var feature = ParseFeatureInParens(flavor, close);
                 if (feature is not null)
                 {
+                    _depth--;
                     _failure = featurePoint.Failure;
                     return feature;
                 }
@@ -209,7 +211,16 @@ internal sealed partial class LanguageParser
 
                 var kind = GetConditionFunctionKind(flavor, Current.ValueText);
                 if (kind == SyntaxKind.None)
-                    return ParseGeneralEnclosed(failure: null, reportFailure: false);
+                {
+                    // An unknown function may only be newer than this parser. An operator that touches its parenthesis is a
+                    // function too, but a mistake.
+                    var name = Current.ValueText;
+                    if (CssIdentifier.ToAsciiLowerCase(name) is not ("not" or "and" or "or"))
+                        return ParseGeneralEnclosed(failure: null, reportFailure: false);
+
+                    var missingSpace = new PendingDiagnostic(TextStart(openIndex), Current.Text.Length, CssDiagnosticDescriptors.InvalidCondition, ["'" + Current.Text + "' is a function, because no space is between '" + name + "' and '('"]);
+                    return ParseGeneralEnclosed(missingSpace, reportFailure: true);
+                }
 
                 var point = Mark();
                 _failure = null;
@@ -254,28 +265,12 @@ internal sealed partial class LanguageParser
         return (CssGeneralEnclosedSyntax)Finish(new CssGeneralEnclosedSyntax(value), _starts[start], mark);
     }
 
-    private static SyntaxKind GetConditionFunctionKind(ConditionFlavor flavor, string name)
+    private static SyntaxKind GetConditionFunctionKind(ConditionFlavor flavor, string name) => (flavor, NodeKinds.GetConditionFunctionKind(name)) switch
     {
-        var lower = CssIdentifier.ToAsciiLowerCase(name);
-        return flavor switch
-        {
-            ConditionFlavor.Supports => lower switch
-            {
-                "selector" => SyntaxKind.SelectorFunction,
-                "font-tech" => SyntaxKind.FontTechFunction,
-                "font-format" => SyntaxKind.FontFormatFunction,
-                "at-rule" => SyntaxKind.AtRuleFunction,
-                _ => SyntaxKind.None,
-            },
-            ConditionFlavor.Container => lower switch
-            {
-                "style" => SyntaxKind.StyleQuery,
-                "scroll-state" => SyntaxKind.ScrollStateQuery,
-                _ => SyntaxKind.None,
-            },
-            _ => SyntaxKind.None,
-        };
-    }
+        (ConditionFlavor.Supports, SyntaxKind.SelectorFunction or SyntaxKind.FontTechFunction or SyntaxKind.FontFormatFunction or SyntaxKind.AtRuleFunction) result => result.Item2.Value,
+        (ConditionFlavor.Container, SyntaxKind.StyleQuery or SyntaxKind.ScrollStateQuery) result => result.Item2.Value,
+        _ => SyntaxKind.None,
+    };
 
     private GreenNode? ParseConditionFunctionArgument(SyntaxKind kind)
     {
@@ -327,6 +322,9 @@ internal sealed partial class LanguageParser
         if (AtEnd)
             return Fail<GreenNode>(_index, CssDiagnosticDescriptors.InvalidCondition, "expected a feature or a condition");
 
+        if (flavor == ConditionFlavor.Style && HasComparison())
+            return ParseRangeFeature(flavor, open: null, _limit);
+
         return ParseCondition(flavor, allowOr: true);
     }
 
@@ -355,6 +353,9 @@ internal sealed partial class LanguageParser
                 return new CssBooleanFeatureSyntax(open, name, EatToken());
             }
 
+            if (flavor == ConditionFlavor.Style && HasComparison())
+                return ParseRangeFeature(flavor, open, savedLimit);
+
             return Fail<GreenNode>(_index, CssDiagnosticDescriptors.InvalidCondition, "expected a declaration");
         }
 
@@ -377,16 +378,30 @@ internal sealed partial class LanguageParser
             return new CssBooleanFeatureSyntax(open, name, EatToken());
         }
 
-        return ParseRangeFeature(open, savedLimit);
+        return ParseRangeFeature(flavor, open, savedLimit);
+    }
+
+    /// <summary>Determines whether what remains of the range has a comparison outside its functions and blocks.</summary>
+    private bool HasComparison()
+    {
+        for (var i = _index; i < _limit; i = SkipComponentValue(i))
+        {
+            if (KindAt(i) is SyntaxKind.LessThanToken or SyntaxKind.GreaterThanToken or SyntaxKind.EqualsToken)
+                return true;
+        }
+
+        return false;
     }
 
     /// <summary>Parses a range feature, such as <c>(width &gt;= 600px)</c> or <c>(400px &lt;= width &lt; 800px)</c>, whose opening parenthesis is <paramref name="open"/>.</summary>
-    /// <param name="open">The opening parenthesis.</param>
+    /// <param name="flavor">Which grammar the feature follows. A <c>style()</c> range compares any two values, neither of which has to be a name.</param>
+    /// <param name="open">The opening parenthesis, or <see langword="null"/> for a range that is the whole argument of <c>style()</c>.</param>
     /// <param name="outerLimit">The end of the range outside the parentheses, which the closing parenthesis is read with.</param>
-    private CssRangeFeatureSyntax? ParseRangeFeature(GreenToken open, int outerLimit)
+    private CssRangeFeatureSyntax? ParseRangeFeature(ConditionFlavor flavor, GreenToken? open, int outerLimit)
     {
+        var isStyle = flavor == ConditionFlavor.Style;
         var leftIndex = _index;
-        var left = ParseFeatureValue();
+        var left = isStyle ? ParseStyleRangeValue() : ParseFeatureValue();
         if (left is null)
             return null;
 
@@ -395,7 +410,7 @@ internal sealed partial class LanguageParser
             return null;
 
         var middleIndex = _index;
-        var middle = ParseFeatureValue();
+        var middle = isStyle ? ParseStyleRangeValue() : ParseFeatureValue();
         if (middle is null)
             return null;
 
@@ -407,7 +422,7 @@ internal sealed partial class LanguageParser
             if (rightComparison is null)
                 return null;
 
-            right = ParseFeatureValue();
+            right = isStyle ? ParseStyleRangeValue() : ParseFeatureValue();
             if (right is null)
                 return null;
 
@@ -415,7 +430,7 @@ internal sealed partial class LanguageParser
                 return Fail<CssRangeFeatureSyntax>(_index, CssDiagnosticDescriptors.UnexpectedToken, Current.Text);
 
             // "a < name < b" and "a > name > b" are the only ranges with two comparisons.
-            if (!IsSingleIdent(middleIndex, middle))
+            if (!isStyle && !IsSingleIdent(middleIndex, middle))
                 return Fail<CssRangeFeatureSyntax>(middleIndex, CssDiagnosticDescriptors.InvalidRange, "expected a feature name between the two comparisons");
 
             var first = leftComparison.Kind;
@@ -425,13 +440,13 @@ internal sealed partial class LanguageParser
             if (!bothLess && !bothGreater)
                 return Fail<CssRangeFeatureSyntax>(middleIndex, CssDiagnosticDescriptors.InvalidRange, "both comparisons must point the same way, and neither can be '='");
         }
-        else if (!IsSingleIdent(leftIndex, left) && !IsSingleIdent(middleIndex, middle))
+        else if (!isStyle && !IsSingleIdent(leftIndex, left) && !IsSingleIdent(middleIndex, middle))
         {
             return Fail<CssRangeFeatureSyntax>(leftIndex, CssDiagnosticDescriptors.InvalidRange, "expected a feature name");
         }
 
         _limit = outerLimit;
-        return new CssRangeFeatureSyntax(open, left, leftComparison, middle, rightComparison, right, EatToken());
+        return new CssRangeFeatureSyntax(open, left, leftComparison, middle, rightComparison, right, open is null ? null : EatToken());
     }
 
     private bool IsSingleIdent(int index, CssFeatureValueSyntax value) => KindAt(index) == SyntaxKind.IdentToken && value.FullWidth == _tokens[index].FullWidth;
@@ -459,6 +474,24 @@ internal sealed partial class LanguageParser
         return new CssFeatureValueSyntax(PooledList(values));
     }
 
+    /// <summary>Parses a side of a <c>style()</c> range: a custom property name, or any value a declaration can hold without a comparison.</summary>
+    private CssFeatureValueSyntax? ParseStyleRangeValue()
+    {
+        if (AtEnd || IsComparisonStart())
+            return Fail<CssFeatureValueSyntax>(_index, CssDiagnosticDescriptors.InvalidCondition, "expected a value");
+
+        var values = RentList();
+        while (!AtEnd && !IsComparisonStart())
+        {
+            if (CurrentKind is SyntaxKind.SemicolonToken or SyntaxKind.ExclamationToken or SyntaxKind.CloseParenToken or SyntaxKind.CloseBracketToken or SyntaxKind.CloseBraceToken)
+                return Fail<CssFeatureValueSyntax>(_index, CssDiagnosticDescriptors.UnexpectedToken, Current.Text);
+
+            values.Add(ParseComponentValue());
+        }
+
+        return new CssFeatureValueSyntax(PooledList(values));
+    }
+
     private bool IsComparisonStart() => CurrentKind is SyntaxKind.LessThanToken or SyntaxKind.GreaterThanToken or SyntaxKind.EqualsToken;
 
     private CssComparisonSyntax? ParseComparison()
@@ -477,13 +510,7 @@ internal sealed partial class LanguageParser
             equals = EatToken();
         }
 
-        var comparison = (kind, equals is not null) switch
-        {
-            (SyntaxKind.LessThanToken, false) => SyntaxKind.LessThanComparison,
-            (SyntaxKind.LessThanToken, true) => SyntaxKind.LessThanOrEqualComparison,
-            (_, false) => SyntaxKind.GreaterThanComparison,
-            _ => SyntaxKind.GreaterThanOrEqualComparison,
-        };
+        var comparison = NodeKinds.GetComparisonKind(kind, hasEquals: equals is not null) ?? SyntaxKind.EqualComparison;
 
         return new CssComparisonSyntax(comparison, operatorToken, equals);
     }

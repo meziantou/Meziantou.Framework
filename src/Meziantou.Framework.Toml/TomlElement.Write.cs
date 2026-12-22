@@ -39,25 +39,26 @@ public readonly partial struct TomlElement
     {
         TomlDepthHelper.EnsureSufficientExecutionStack();
         var buffer = document.Buffer;
-        ref var tableRow = ref document.GetRow(table);
+        var firstChild = document.GetContainer(document.GetRow(table)).FirstChild;
 
         // 1) The key/value pairs, 2) the sub-tables, 3) the arrays of tables
-        for (var child = tableRow.FirstChild; child >= 0; child = document.GetRow(child).NextSibling)
+        for (var child = firstChild; child >= 0; child = document.GetRow(child).NextSibling)
         {
             ref var childRow = ref document.GetRow(child);
             if (childRow.Kind is TomlDocument.RowKind.Value or TomlDocument.RowKind.Array or TomlDocument.RowKind.InlineTable)
             {
-                writer.WritePropertyNameRaw(buffer.Slice(childRow.KeyTokenStart, childRow.KeyTokenLength));
+                writer.WritePropertyNameRaw(GetRawKey(document, childRow));
                 WriteValue(writer, document, child);
             }
         }
 
-        for (var child = tableRow.FirstChild; child >= 0; child = document.GetRow(child).NextSibling)
+        for (var child = firstChild; child >= 0; child = document.GetRow(child).NextSibling)
         {
             ref var childRow = ref document.GetRow(child);
             if (childRow.Kind == TomlDocument.RowKind.Table)
             {
-                path.Add((childRow.KeyTokenStart, childRow.KeyTokenLength));
+                ref var childKey = ref document.GetKey(childRow);
+                path.Add((childKey.KeyTokenStart, childKey.KeyTokenLength));
                 if (NeedsHeader(document, childRow))
                 {
                     writer.WriteHeaderRaw(buffer, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(path), isArrayOfTables: false);
@@ -68,13 +69,14 @@ public readonly partial struct TomlElement
             }
         }
 
-        for (var child = tableRow.FirstChild; child >= 0; child = document.GetRow(child).NextSibling)
+        for (var child = firstChild; child >= 0; child = document.GetRow(child).NextSibling)
         {
             ref var childRow = ref document.GetRow(child);
             if (childRow.Kind == TomlDocument.RowKind.ArrayOfTables)
             {
-                path.Add((childRow.KeyTokenStart, childRow.KeyTokenLength));
-                for (var element = childRow.FirstChild; element >= 0; element = document.GetRow(element).NextSibling)
+                ref var childKey = ref document.GetKey(childRow);
+                path.Add((childKey.KeyTokenStart, childKey.KeyTokenLength));
+                for (var element = document.GetContainer(childRow).FirstChild; element >= 0; element = document.GetRow(element).NextSibling)
                 {
                     writer.WriteHeaderRaw(buffer, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(path), isArrayOfTables: true);
                     WriteTableBody(writer, document, element, path);
@@ -88,12 +90,13 @@ public readonly partial struct TomlElement
     // A table that only contains tables does not need a header: the headers of its sub-tables define it
     private static bool NeedsHeader(TomlDocument document, in TomlDocument.Row table)
     {
-        if (table.FirstChild < 0)
+        var firstChild = document.GetContainer(table).FirstChild;
+        if (firstChild < 0)
         {
             return true;
         }
 
-        for (var child = table.FirstChild; child >= 0; child = document.GetRow(child).NextSibling)
+        for (var child = firstChild; child >= 0; child = document.GetRow(child).NextSibling)
         {
             if (document.GetRow(child).Kind is TomlDocument.RowKind.Value or TomlDocument.RowKind.Array or TomlDocument.RowKind.InlineTable)
             {
@@ -102,6 +105,12 @@ public readonly partial struct TomlElement
         }
 
         return false;
+    }
+
+    private static ReadOnlySpan<byte> GetRawKey(TomlDocument document, in TomlDocument.Row row)
+    {
+        ref var key = ref document.GetKey(row);
+        return document.Buffer.Slice(key.KeyTokenStart, key.KeyTokenLength);
     }
 
     // A loop rather than a recursion: a value can be nested as deep as MaxDepth allows
@@ -113,10 +122,9 @@ public readonly partial struct TomlElement
             return;
         }
 
-        var buffer = document.Buffer;
         var stack = new Stack<(int Row, int Child)>();
         WriteStart(writer, document, index);
-        stack.Push((index, document.GetRow(index).FirstChild));
+        stack.Push((index, document.GetContainer(document.GetRow(index)).FirstChild));
         while (stack.Count > 0)
         {
             var (container, child) = stack.Pop();
@@ -140,13 +148,13 @@ public readonly partial struct TomlElement
             stack.Push((container, childRow.NextSibling));
             if (isTable)
             {
-                writer.WritePropertyNameRaw(buffer.Slice(childRow.KeyTokenStart, childRow.KeyTokenLength));
+                writer.WritePropertyNameRaw(GetRawKey(document, childRow));
             }
 
             if (IsContainer(childRow.Kind))
             {
                 WriteStart(writer, document, child);
-                stack.Push((child, childRow.FirstChild));
+                stack.Push((child, document.GetContainer(childRow).FirstChild));
             }
             else
             {
@@ -190,7 +198,7 @@ public readonly partial struct TomlElement
                 }
                 finally
                 {
-                    ArrayPool<byte>.Shared.Return(rented);
+                    TomlBufferPool.Return(rented, value.Length);
                 }
 
                 return;

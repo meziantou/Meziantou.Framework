@@ -27,6 +27,18 @@ internal sealed class IccPipeline
     // The value of _byteOutputTables when a curve does not match its thresholds: the last stage is evaluated
     private static readonly QuantizationThresholds[] NoByteOutputTables = [];
 
+    /// <summary>
+    /// The cost that the processing elements may have for the colors of any image, in units of <see cref="IccMpeElement.Cost"/>:
+    /// 10 to 25 seconds of one core, a unit taking 2 to 6 nanoseconds. A small image may use a profile of any cost.
+    /// </summary>
+    internal const long MinimumConversionAllowance = 1L << 32;
+
+    /// <summary>
+    /// The cost each color of the image adds to the allowance. The costliest profile of the fixtures, a calculator of about
+    /// 1,000 units, converts an image of any size.
+    /// </summary>
+    internal const long ConversionAllowancePerColor = 2048;
+
     private readonly IccStage[] _stages;
 
     // The curves of the first stage when it is one curve per source channel (ByteInputTables): the tone curves, or the
@@ -133,6 +145,29 @@ internal sealed class IccPipeline
     /// than a matrix-based one, so remembering the colors already converted pays (<see cref="ColorConversionKernels"/>).
     /// </summary>
     public bool HasLookupTable { get; }
+
+    /// <summary>
+    /// Checks the work of a conversion before its first color, against <see cref="MinimumConversionAllowance"/> and
+    /// <see cref="ConversionAllowancePerColor"/>: the processing elements of a profile are functions of any cost up to
+    /// <see cref="IccMpeParseContext.MaxCost"/>, evaluated for each distinct color. The other stages have a small fixed cost.
+    /// </summary>
+    /// <param name="colors">The number of colors of the image.</param>
+    /// <exception cref="ImageResourceLimitException">The conversion is too costly.</exception>
+    public void EnsureWithinBudget(long colors)
+    {
+        long cost = 0;
+        foreach (var stage in _stages)
+        {
+            if (stage is IccMpeStage elements)
+            {
+                cost += elements.Cost;
+            }
+        }
+
+        // (cost - perColor) x colors > minimum, without overflow
+        if (cost - ConversionAllowancePerColor > MinimumConversionAllowance / Math.Max(colors, 1))
+            throw new ImageResourceLimitException(string.Create(CultureInfo.InvariantCulture, $"The processing elements of an ICC profile are too costly to convert {colors} colors."));
+    }
 
     /// <summary>
     /// Gets the conversion of one owner, whose lookup tables decode their entries once enough colors use them

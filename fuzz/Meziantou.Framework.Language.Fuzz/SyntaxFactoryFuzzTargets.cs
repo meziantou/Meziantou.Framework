@@ -155,6 +155,9 @@ public static class SyntaxFactoryFuzzTargets
     private static void ShellWord(string value, byte flags)
     {
         var dialect = FuzzReader.Pick(ShellDialects, (byte)(flags & 0x7F));
+        if (dialect.Family == ShellDialectFamily.Cmd && value.AsSpan().IndexOfAny("\r\n\x1A") >= 0)
+            return; // Documented: cmd cannot write a line break or a Ctrl-Z in a word
+
         var alwaysQuote = (flags & 0x80) != 0;
         var word = alwaysQuote ? ShellFactory.Word(ShellFactory.QuotedString(value, dialect)) : ShellFactory.Word(value, dialect);
         var context = $"{(alwaysQuote ? "QuotedString" : "Word")}({FuzzAssert.Format(value)}, {dialect.Name})";

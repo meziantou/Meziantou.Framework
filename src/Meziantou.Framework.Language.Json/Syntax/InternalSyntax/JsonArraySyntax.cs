@@ -37,6 +37,7 @@ internal sealed class JsonArraySyntax : JsonValueSyntax
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new JsonArraySyntax(RequiredSlot(slots[0]), slots[1], RequiredSlot(slots[2]), GetDiagnostics(), GetAnnotations());
 
     internal override bool IsSeparatedListSlot(int index) => index is 1;
+    internal override bool CanContain(int index, GreenNode child) => index is 1 && child is JsonValueSyntax;
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new JsonArraySyntax(_openBracketToken, _elements, _closeBracketToken, diagnostics, GetAnnotations());
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new JsonArraySyntax(_openBracketToken, _elements, _closeBracketToken, GetDiagnostics(), annotations);

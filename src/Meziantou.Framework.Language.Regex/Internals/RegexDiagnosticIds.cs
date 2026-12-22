@@ -83,4 +83,5 @@ internal static class RegexDiagnosticIds
     public const string ConflictingFlags = "REGEX0207";
     public const string LineTerminatorInLiteral = "REGEX0208";
     public const string UnterminatedLiteral = "REGEX0209";
+    public const string EmptyLiteral = "REGEX0210";
 }

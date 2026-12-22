@@ -1072,7 +1072,7 @@ internal sealed class JpegProgressiveScanDecoder : JpegScanDecoder
 
     /// <summary>Gets the bits <paramref name="first"/> to <paramref name="last"/> (inclusive) of a mask; none when <paramref name="first"/> is greater.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static ulong GetBandMask(int first, int last) => first > last ? 0 : (ulong.MaxValue << first) & (ulong.MaxValue >> (63 - last));
+    internal static ulong GetBandMask(int first, int last) => first > last ? 0 : (ulong.MaxValue << first) & (ulong.MaxValue >> (63 - last));
 
     /// <summary>Gets the mask of the nonzero coefficients of a block, in zig-zag order.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -1080,7 +1080,7 @@ internal sealed class JpegProgressiveScanDecoder : JpegScanDecoder
 
     /// <summary>Converts a mask of coefficients in natural order (bit <c>i</c>: the coefficient <c>i</c>) to zig-zag order.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static ulong ToZigZagMask(ulong natural)
+    internal static ulong ToZigZagMask(ulong natural)
     {
         var tables = ZigZagMasks;
         return tables[(int)(natural & 0xFF)]

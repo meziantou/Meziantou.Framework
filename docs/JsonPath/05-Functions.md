@@ -70,7 +70,29 @@ The patterns are [I-Regexp (RFC 9485)](https://www.rfc-editor.org/rfc/rfc9485) r
 - `^` and `$` are ordinary characters, not anchors: `match()` is already anchored, and `search()` is not.
 - `.` matches any character except a line feed and a carriage return.
 
-A pattern that is not a valid I-Regexp does not throw: the function is false for every value.
+### Find the mistakes in patterns
+
+As RFC 9535 requires, a query whose pattern is not a valid I-Regexp is valid, and the function is false for every value. A filter with `\d` thus silently selects nothing. Set [ValidatePatterns](cref:Meziantou.Framework.Json.JsonPathParseOptions.ValidatePatterns) to make [Parse](cref:Meziantou.Framework.Json.JsonPath.Parse) report the pattern:
+
+<!-- ref:../../tests/Meziantou.Framework.JsonPath.Tests/JsonPathEvaluateTests.cs;region=JsonPath_ValidatePatterns;format=md-fenced-code-block;dedent=true -->
+```csharp
+// \d is not part of I-Regexp: the query is valid, but its filter selects nothing
+var expression = @"$[?match(@.code, '\\d+')]";
+Assert.Empty(JsonPath.Parse(expression).Evaluate(JsonNode.Parse("""[{"code":"12"}]""")));
+
+// With ValidatePatterns, Parse reports the pattern
+var options = new JsonPathParseOptions { ValidatePatterns = true };
+var exception = Assert.Throws<FormatException>(() => JsonPath.Parse(expression, options));
+Assert.Equal(@"The pattern of function 'match' at position 17 cannot be used. The I-Regexp is not valid at position 2: '\d' is not an I-Regexp escape.", exception.Message);
+```
+<!-- endref -->
+
+- Only the patterns written in the query are checked. The ones that come from the document are not known yet.
+- [JsonPathParseOptions](cref:Meziantou.Framework.Json.JsonPathParseOptions) also takes the [custom functions](#register-custom-functions).
+
+### Limits of the patterns
+
+Some valid patterns are too large to be evaluated: more than 65,536 characters, groups nested more than 64 levels deep, or many repetitions, such as `a{1000000}`. Up to about 1,000 repetitions of one character, a class or a category always work. A pattern that is too large throws a [JsonPathEvaluationException](cref:Meziantou.Framework.Json.JsonPathEvaluationException) during the evaluation, because the result of the function is not known. So does a match that takes more than one second. The syntax of a pattern of more than 65,536 characters is not checked, so it throws even when it is not valid.
 
 ## Use the value of a query
 

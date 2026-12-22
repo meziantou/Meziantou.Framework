@@ -1881,6 +1881,183 @@ public sealed class ImageRendererTests
         }
     }
 
+    [Theory]
+    [InlineData(20_000, 1)]
+    [InlineData(1, 20_000)]
+    [InlineData(3000, 40)]
+    public void ScanLines_AreSampledInTheImageOnly(int width, int height)
+    {
+        // The lines at an angle have the length of the projection of the image, but cross a few pixels of a thin one
+        using var image = new Image<Rgba32>(width, height, Colors.White);
+        for (var i = 0; i < Math.Max(width, height); i += 2)
+        {
+            image.Frames[0][Math.Min(i, width - 1), Math.Min(i, height - 1)] = Colors.Black;
+        }
+
+        using var luminance = Internal.Luminance.Create(image);
+        using var binary = Internal.BinaryImage.CreateOtsu(luminance, CancellationToken.None);
+        foreach (var source in new Internal.ScanLineSource[] { new Internal.BinaryScanLineSource(binary), Internal.GrayScaleScanLineSource.Create(luminance) })
+        {
+            var results = new List<BarcodeImageResult>();
+            Internal.LinearLocator.Locate(source, Internal.LinearLocator.Angles, _ => true, results, 10, TestContext.Current.CancellationToken);
+            Assert.Empty(results);
+
+            // Without the clipping, 200 million samples for the images of a pixel in height
+            Assert.InRange(source.SampleCount, Math.Max(width, height), 100L * width * height);
+        }
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void ScanLines_ClippedToTheImage_HaveTheRunsOfThePixels()
+    {
+        // The runs of the clipped lines are those of the samples of the whole lines
+        var random = new Random(42);
+        foreach (var (width, height) in new[] { (60, 40), (200, 7), (9, 150), (33, 33) })
+        {
+            using var binary = CreateBinaryImage(width, height, (x, y) => random.Next(3) is 0);
+            var source = new Internal.BinaryScanLineSource(binary);
+            for (var iteration = 0; iteration < 200; iteration++)
+            {
+                var angle = iteration < 6 ? Internal.LinearLocator.Angles[iteration] * Math.PI / 180 : random.NextDouble() * Math.PI;
+                var direction = new PointD(Math.Cos(angle), Math.Sin(angle));
+                var normal = new PointD(-direction.Y, direction.X);
+                var offset = (random.NextDouble() * 2 * (width + height)) - (width + height);
+                var start = -(random.NextDouble() * 2 * (width + height));
+                var length = 4 * (width + height);
+                bool IsDark(int i)
+                {
+                    var along = start + 0.5 + i;
+                    return binary.IsDark((direction.X * along) + (normal.X * offset), (direction.Y * along) + (normal.Y * offset));
+                }
+
+                var inside = Enumerable.Range(0, length).Count(i =>
+                {
+                    var along = start + 0.5 + i;
+                    var (x, y) = ((direction.X * along) + (normal.X * offset), (direction.Y * along) + (normal.Y * offset));
+                    return x >= 0 && y >= 0 && x < width && y < height;
+                });
+
+                // A line that only crosses a corner of the image is light
+                var runs = source.GetRuns(direction, normal, offset, start, start + length);
+                if (inside >= 8 || runs.Length > 1)
+                {
+                    Assert.Equal(GetRuns(length, IsDark), runs);
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void ReadQRCodes_ManyFinderPatterns_KeepsTheMostLikelyTriples()
+    {
+        // 900 finder patterns: every one of them can be in the same symbol as most of the others, and their right isosceles
+        // triangles are millions
+        using var image = CreateFinderPatternTiles(240, 240);
+        using var luminance = Internal.Luminance.Create(image);
+        using var binary = Internal.BinaryImage.CreateOtsu(luminance, CancellationToken.None);
+        var finders = Internal.PatternFinder.Find(binary, Internal.PatternFinder.FinderRatios, TestContext.Current.CancellationToken);
+        Assert.HasCount(900, finders);
+
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        var triples = Internal.QRCodeLocator.FindTriples(finders, TestContext.Current.CancellationToken);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocated, 0, 64 * 1024 * 1024);
+        Assert.InRange(triples.Count, 10_000, 131_072);
+
+        // The best ones first, in the order of their patterns
+        for (var i = 1; i < triples.Count; i++)
+        {
+            Assert.True(triples[i - 1].CompareTo(triples[i]) < 0);
+        }
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void CenterGrid_FindsTheFirstCenterAroundAPoint()
+    {
+        var random = new Random(42);
+        var centers = new List<(double X, double Y, double Radius)>();
+        var grid = new Internal.CenterGrid();
+        var tests = 0;
+        for (var i = 0; i < 20_000; i++)
+        {
+            var (x, y) = (random.NextDouble() * 3000, random.NextDouble() * 3000);
+            bool Matches(int index) => Math.Abs(centers[index].X - x) <= centers[index].Radius && Math.Abs(centers[index].Y - y) <= centers[index].Radius;
+            var actual = grid.FindFirst(x, y, index =>
+            {
+                tests++;
+                return Matches(index);
+            });
+
+            // All the centers are compared for some of the points only
+            if (i < 1000 || i % 50 is 0)
+            {
+                Assert.Equal(Enumerable.Range(0, centers.Count).FirstOrDefault(Matches, -1), actual);
+            }
+
+            if (actual < 0)
+            {
+                var radius = random.Next(100) is 0 ? 100 * random.NextDouble() : 6 * random.NextDouble();
+                grid.Add(centers.Count, x, y, radius);
+                centers.Add((x, y, radius));
+            }
+            else
+            {
+                var previous = centers[actual];
+                var current = ((previous.X + x) / 2, (previous.Y + y) / 2, Math.Max(0.1, previous.Radius * (0.5 + random.NextDouble())));
+                grid.Move(actual, previous, current);
+                centers[actual] = current;
+            }
+        }
+
+        // A few centers are tested for each point, not all of those found before it
+        Assert.InRange(centers.Count, 2000, 20_000);
+        Assert.InRange(tests, 1000, 5 * 20_000);
+    }
+
+    [Fact]
+    public void ReadBarcodes2D_Pdf417StopPatternIsLookedForInTheWidestSymbol()
+    {
+        // The start pattern of a PDF417 symbol, over and over: the stop pattern of each one is looked for as far as the
+        // widest symbol, 706 modules (42 start patterns of 4 dark runs), not up to the end of the row
+        using var binary = CreateBinaryImage(8, 8, (_, _) => false);
+        int[] start = [8, 1, 1, 1, 1, 1, 1, 3];
+        const int Count = 3000;
+        int[] runs = [4, .. Enumerable.Repeat(start, Count).SelectMany(pattern => pattern)];
+        var positions = new double[runs.Length + 1];
+        for (var i = 0; i < runs.Length; i++)
+        {
+            positions[i + 1] = positions[i] + runs[i];
+        }
+
+        List<(int Line, double Start, double End, int Columns, bool[] Modules)> rows = [];
+        Assert.InRange(Internal.Barcode2DLocator.FindPdf417Rows(binary, runs, positions, line: 0, vertical: false, rows), 100 * Count, 200 * Count);
+        Assert.Empty(rows);
+
+        // The widest symbol, with 30 data columns, is read
+        using var widest = Barcode2D.CreatePdf417(new string('A', 1000), new Pdf417Options { Columns = 30 }).ToImage(new Barcode2DRenderOptions { ModuleSize = 2 });
+        Assert.Equal(new string('A', 1000), Assert.Single(widest.ReadBarcodes2D(cancellationToken: TestContext.Current.CancellationToken)).Text);
+    }
+
+    // An image tiled with finder patterns of QR codes, with modules of a pixel
+    private static Image<Rgba32> CreateFinderPatternTiles(int width, int height)
+    {
+        var image = new Image<Rgba32>(width, height, Colors.White);
+        for (var y = 0; y < height; y++)
+        {
+            for (var x = 0; x < width; x++)
+            {
+                var (column, row) = (x % 8, y % 8);
+                if (column < 7 && row < 7 && Math.Max(Math.Abs(column - 3), Math.Abs(row - 3)) is not 2)
+                {
+                    image.Frames[0][x, y] = Colors.Black;
+                }
+            }
+        }
+
+        return image;
+    }
+
     // The runs of a line of pixels, from a light run (0 wide when the first pixel is dark)
     private static List<int> GetRuns(int length, Func<int, bool> isDark)
     {

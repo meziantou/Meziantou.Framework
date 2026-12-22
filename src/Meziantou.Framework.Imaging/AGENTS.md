@@ -101,6 +101,16 @@ rendering also changes the images of the pages (`DocumentationImageTests`).
 - **Resource limits** (`ImageResourceLimits`) are enforced incrementally, before allocating or consuming. They are
   inclusive and always positive (no zero-as-unlimited). A limit failure is never turned into a truncation error or a
   success. Test each limit at the boundary and one over.
+- **Repeated work is budgeted.** The limits bound the pixels and the bytes, not how often a few bytes ask to process
+  them again (scans, transforms, layers, a tile listed many times). `InputResourceTracker.Work` (`WorkBudget`) is the
+  shared bound of the decoders: about 1 ns of one core per unit, 2^28 units per input, 256 more per pixel charged to the
+  tracker, plus what a codec adds for its encoded bytes. In order of preference: process a repeated item once, use an
+  algorithm of the right complexity, then charge what is left, before doing it and in aggregate (per scan, per channel),
+  never the ordinary decoding of the samples. Charge counts read from the file, never a time or a number of workers, so
+  that an input is accepted or rejected everywhere alike, and measure the margin on the fixtures. An embedded
+  datastream and the workers share the budget of their input: a new `InputResourceTracker(limits)` for a part of an input
+  would give it a new one. It throws with `ImageResourceLimitKind.Unknown`: a public limit was not needed. Check the
+  cancellation token in every loop whose length comes from the file.
 - **Atomicity.** Geometry-changing operations (crop, auto-crop, resize, rotate, skew, transform, auto-orient) are transactional across all frames and
   the poster. Pixel-only edits (flip, grayscale, convolve, draw) may be partially applied on failure but leave the image
   valid and disposable. A failed operation releases every resource it acquired.
@@ -352,6 +362,18 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
     codec of its primary item, or of its color track. A generic major brand (`mif1`, `msf1`, `miaf`) is claimed by
     `AvifCodec`; `ImageCodec.GetDetectedFormat` refines what `Image.DetectFormat` reports when the prefix holds the
     whole file type box. The pixel decoder is created by `HeifDecoder` once the format is resolved.
+  - Items, properties and references are shared: a few bytes can make thousands of tiles or images use the same long
+    property or the same coded item. `HeifMetaBox` indexes the references by item, keeps what was read of a property and
+    the grids and nodes that were resolved, and counts the uses (`CountImageUses`); never loop over `References` or read
+    a property again for each use. The walker inspects each coded item once (`GetBitstreamFormat`), and `HeifGridTiles`
+    copies a tile whose item is already in the planes instead of decoding it again. What must be decoded again (a row of
+    tiles that was already written, an image of a tree that was not kept) is charged to the `WorkBudget` by
+    `HeifDecodeObserver.ChargeDecoding`.
+  - The workers of `HeifGridTiles` use a part of the budget of the input (`WorkBudget.CreatePart`), committed on the
+    calling thread in the order of the tiles: the same files are rejected whatever the number of workers.
+  - The sample table of a track takes no byte per sample when every sample has the same size: the captures of the samples
+    are charged to the allocation scope before they are created, and the samples located beyond the frame limit (the ones
+    that an edit list hides) to the `WorkBudget`.
   - A sequence gives its samples to the decoder in decoding order (`OnSequenceSample`) and asks for its images in
     presentation order (`TryWriteSequenceFrame`): a codec that reorders its images needs later samples first.
   - The rules of a format that the other one does not have are tested in its own project (`AvifDecoderTests`,
@@ -468,6 +490,10 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
     extended-precision extensions, inter pictures of more than 12 bits (only the intra profiles allow 13 to 16 bits,
     and the fractional sample interpolation keeps 16-bit intermediate samples) and separate color planes are
     `UnsupportedImageFeatureException`. Only the base layer is decoded.
+  - A picture may have a slice for each of its coding tree blocks: `HevcPictureState.AddSlice` keeps of a decoded slice
+    only what the in-loop filters and the motion storage read, shares the reference picture lists that do not change, and
+    charges what it keeps to the allocation scope until the picture ends. What only the decoding of a slice reads goes in
+    `HevcSliceSegmentHeader.ReleaseDecodingData`.
   - The decoder is given access units in decoding order and outputs pictures in output order (clause C.5.2): the
     container feeds the samples of a track until the decoder outputs the next image, and the composition offsets of the
     track give the durations of the images in that order. The caller releases each picture it is given.
@@ -538,6 +564,18 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
     (`GetFilteredRuns`), and Gaborish reads the planes instead of a ring when another filter writes them.
   - Measured and dropped: selecting the ANS alias entry without a branch (the load then depends on the previous one: 3 to
     18 % slower on lossless files, no gain on lossy ones), and converting the colors in the last filter (no gain).
+- **Repeated work of the JPEG XL decoder.** A few bytes of a codestream can ask for work that has no relation with its
+  pixels. What is left after the work is done once is charged to `WorkBudget` (`JpegXlWorkMeter` gives a first set for
+  free, so that a normal file charges almost nothing: at most 0.4 % of the allowance over the fixtures and libjxl files):
+  - A tree is copied for a channel only when it has at most 4 nodes per sample of the channel; otherwise the shared
+    tree is walked. Successive decisions on one property are searched (`JpegXlMaTreeSearch`), and the decisions of a tree
+    higher than 32 are counted and charged beyond 32 per sample. The format allows a height of 2,048: do not reject one.
+  - The transforms are charged beyond 32 units per sample, and check the cancellation token. The coefficient orders of a
+    pass are read when the pass is, but computed when a block uses them.
+  - A spline without thickness or color is not walked; the others are charged per step and per sample of their spots. The limit
+    on their area is the one of the format, which is far too large to bound the time.
+  - Each frame after the first one is charged a fixed cost, since hidden frames are not counted by `MaxFrames`, and a hidden
+    layer is blended in the reference frame that it replaces instead of a copy of the canvas.
 - **JPEG XL encoder** (`JpegXlEncoderCodec`, `Internals/Codecs/JpegXl/Encoding`). The headers are written, then parsed
   back by the readers of the decoder: the geometry of a frame is never derived twice. The lossy encoder
   (`JpegXlVarDctEncoder`) mirrors `JpegXlVarDctDecoder`: its forward DCT undoes the halving steps of the inverse DCT
@@ -867,7 +905,15 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
   component uses is described as a copy of the table before it in the file, whatever its slot (the only form cjxl
   writes and djxl rebuilds), and any other unused table is refused. cjxl refuses a slot that is used again for other
   values between two scans, which the library writes and djxl rebuilds. The JPEG entropy coding shares `JpegBitWriter` and `JpegHuffmanEncoder` with the JPEG
-  encoder: there is still one JPEG implementation of each direction of pixels, and one of coefficients.
+  encoder: there is still one JPEG implementation of each direction of pixels, and one of coefficients. What a file may
+  repeat for every block (reset points, extra zero runs, padding bits) is in `JpegBitstreamList<T>`, rented from the scope
+  of the operation, so the model and the scans are disposed; `JpegBitstreamReader` stops at the counts the `jbrd` box can
+  hold (`JpegBitstreamScan.MaxListLength`, `JpegBitstreamModel.MaxMarkerCount` and `MaxHuffmanTableCount`) instead of
+  reading the rest of a file that cannot be described. The scans are repeated work, as in the decoder: the reader and the
+  writer each add the pixels of the frame to the `WorkBudget` and charge `JpegBitstreamModel.GetRepeatedWork`, the writer
+  for all its scans before the first one. The writer finds the blocks without coefficients in the band of an AC scan from
+  a mask of 8 bytes per block, which makes such a scan about 10 times faster; the blocks that have some go through the
+  same choices as before, and the bytes must stay the same.
 - **Lossless JPEG** (`JpegLosslessScanDecoder`, T.81 Annex H, SOF3). It is the sequential decoder with a data unit of
   one sample instead of a block (`JpegFrameComponent.DataUnitSize`): the same scan structure, restart handling, planes,
   band ring and row writers, so an MCU row is `Vmax` lines. A scan decoder keeps the differences of an MCU row and
@@ -892,7 +938,17 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
 - **JPEG-LS** (`JpegLsScanDecoder`): the T.87 conformance streams (CharLS at the commit of
   `InteropTests/JpegLsConformance/corpus.json`, fetched like the JPEG XL corpus) are the
   oracle. FFmpeg 9.0.2 misreads the sample-interleaved mode (ILV 2) and ignores the HP transforms of separate scans; the
-  ISO reference decoder misreads near-lossless and 16-bit streams that CharLS, FFmpeg and the library agree on.
+  ISO reference decoder misreads near-lossless and 16-bit streams that CharLS, FFmpeg and the library agree on. The HP
+  transform is a property of the frame, validated once at the first scan: an APP8 `mrfx` segment that changes it later is
+  rejected, not ignored, since the samples would be wrong either way. A SOF55 frame after a DHP segment is rejected (T.87
+  defines no hierarchical image, and `EndJpegLsScan` writes the rows itself).
+- Repeated scans: every progressive scan but the first DC scan of a component charges `Tracker.Work` with
+  `JpegScanDecoder.WorkUnitsPerBlock` (96) for each block it visits, before it is decoded. An empty block costs about 10 ns
+  only, but at that weight the 256 units of a pixel would pay for more scans than T.81 allows (896 per component), so nothing
+  would be bounded. The allowance follows the blocks of the frame, not the pixels of a `Region` or of a reduced image
+  (`OnHeaderComplete` adds the difference). A datastream embedded in a TIFF page adds 32 units per pixel only (a normal
+  progression): the pixels of the page are the allowance, whatever the number of blocks that share a datastream. The full
+  scan identification decodes no entropy-coded data and charges nothing.
 - **Scaled JPEG decoding** (`ImageDecodeRequest.ScaleDenominator`/`TargetSize`, `JpegFrameComponent.SetGeometry`,
   `JpegIdct.TransformReduced`). A codec opts in with `ImageCodec.SupportsScaledDecoding`; the drivers reject an exact scale
   for the others before decoding (`ImageDecodeRequest.For`), and a decoder picks its denominator with
@@ -912,6 +968,13 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
   arrives (`Jpeg2000TileDecoder`: geometry, every packet, the planes, the code-blocks, the inverse transformations),
   then released. A header identification stops at the first SOT marker, and the EOC marker is required: truncation is
   never a clean end.
+  - `Jpeg2000PacketReader` bounds the packets by the data of the tile: every step of its loops that reads no packet is a
+    visit (a precinct, a progression change), and a tile that makes more than 64 per byte and precinct ends there, as if
+    its data ended. Levels without precinct are left out once per tile, and the precincts are sorted once per order. The
+    packets of a real file never get close: a packet header skips the nodes of the inclusion tree that it leaves
+    undecided, not the code-blocks one by one. What a tile cannot see goes to the `WorkBudget` of the input (the
+    progression changes looked at again by each tile, the nodes met again in a header). TIFF and OpenEXR (HTJ2K) decode
+    their codestreams with this reader and their own budget.
   - A block decoder returns a coefficient as its sign and twice its magnitude, with the bit-planes that are not coded
     replaced by half of their range (`Jpeg2000Tier1Decoder` and `Jpeg2000HtBlockDecoder` share this contract). The
     reversible path halves it, the irreversible path multiplies it by half of the step size: missing coding passes are
@@ -1064,7 +1127,9 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
   rejection also comes from `Identify`, except the ones of the compressed data. The entries of a `TiffDirectory` and the
   tables of the blocks of its page (`ReadTable`) are charged to the scope until the directory is disposed: whoever reads a
   directory disposes it when nothing retains it or its page anymore (the collection reader when it is disposed, a
-  `DngDocument` with all of its directories, a `DngRawImage` with its document). `TiffBlockReader` turns a strip or a
+  `DngDocument` with all of its directories, a `DngRawImage` with its document). What else a page retains goes through
+  `TiffDirectory.Retain` or `ChargeRetained`: every page of a document can point at the same JPEG header or tables, so a
+  collection keeps one copy per place of the file (`TiffSharedValues`). `TiffBlockReader` turns a strip or a
   tile into rows of samples (fill order, compression, predictor, YCbCr data units) and `TiffRowExpander` turns the rows
   into pixels (packed samples, palette, inks). The decompressed size of a block is always known first: a decompressor
   fills a buffer of that size, it never grows one, and it never repairs data. LZW, PackBits and the CCITT compressions
@@ -1107,6 +1172,10 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
   (`ExrHeader.ImageWindow`: the display window, or the data window with `OpenExrWindowMode.DataWindow`). With a layer
   (`OpenExrDecodingOptions.Layer`), `ExrHeader.ResolveRoles` gives the other channels the role `Ignored`: they are
   decompressed with the chunk and skipped, line by line, since a scan-line channel that is ignored may be sub-sampled.
+  These passes are charged to the `WorkBudget` beyond 128 units per pixel (`ChargeIgnoredChannels`: nothing unless a chunk
+  is narrower than a sixteenth of the number of ignored channels). The header charges 64 bytes per attribute and channel
+  and 512 per part to `MaxMetadataBytes` on top of the values, since empty ones cost memory too. The limits only apply to
+  the selected level, so `ExrHeader.SelectLevel` checks first that the full-resolution window fits in integers.
   The options live on `ImageConfiguration` so that `Identify`, loads, readers and collections report the same image; a
   layer never falls back to another one. When the frame is not in the source layout, it decodes
   into a staging image and converts it at the end (`Image.PrepareConversion`: a tone mapping needs the peak of the whole
@@ -1199,7 +1268,10 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
   file, a tracker of their own). `DngPipeline` holds the stages (stored values, linear values, demosaicing) as
   `DngPlanes`, single precision computed in double; `DngOpcodeList` and `DngColorProfile` document the choices the
   specification leaves open, and `ReferenceDng` of the test harness mirrors them: the corpus compares the two exactly,
-  so a change of a stage changes both, and the generator (`DngCorpus.cs`) is rerun. A directory or a tag value is never
+  so a change of a stage changes both, and the generator (`DngCorpus.cs`) is rerun. An opcode costs a few bytes and may
+  process the whole image: the samples each one touches, weighted by their cost, are charged to the `WorkBudget`
+  beyond two passes of the image per kind of opcode and list, which no camera reaches. The opcodes run before the frame
+  is charged to the tracker, so `ReadStage1` credits the pixels of the raw image. A directory or a tag value is never
   charged twice (`TiffDirectory.CachesValues`): reads of a seekable stream are charged to the encoded-byte limit one by
   one, and a tag read again is read without a charge, into a buffer of the scope (no copy is kept). The canvas limits apply to the stored raw image, which the default crop makes smaller. Oracles: `dng_validate`
   of the DNG SDK (stages 1 and 2 exact; its rendering, with the identity `ProfileToneCurve` and `DefaultBlackRender` 1
@@ -1211,6 +1283,9 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
   `JpegEncoderCodec` (one tile image, never larger than the image: LibRaw misreads wider tiles). The directory follows the
   data (seekable destination). Oracles: `dng_validate` (no warning, stages 1 and 2, its rendering within 0.003 of sRGB)
   and LibRaw `dcraw_emu -4 -o 0` (linear values; no float DNG, a gain of its own on monochrome data).
+- **ICO and CUR** (`Internals/Codecs/Ico`). Entries may share a payload: the chunks before the image data of a PNG
+  payload are walked once per offset (`IcoPngChunkProbe`), in blocks of 512 bytes. Overlapping payloads that start at
+  different offsets are walked again, so each block is charged to the `WorkBudget`.
 - **DDS** (`Internals/Codecs/Dds`, read only). `DdsHeader` validates the headers and computes the size and the offset of
   every surface (never from `dwPitchOrLinearSize`, which strict mode only checks against them); `DdsPixelLayout` resolves
   the pixel format to the lossless representation it decodes to; `DdsRowDecoder` turns a stored row (of pixels or of
@@ -1305,6 +1380,13 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
   - ETC1S blocks are ETC1 blocks (section 21.1): their texels are computed from the codebooks directly, the selector
     value indexing the modifiers in the order -b, -a, +a, +b. P-frames of a video need the indices of the previous
     frame: a collection entry decodes the frames before it without pixels (charged as hidden pixels).
+  - The entries of a collection share a level stream, the codebooks and the frames before a P-frame, so
+    `Ktx2CollectionCache` keeps them until the collection is disposed (decoding N entries would otherwise inflate N times
+    N images). It keeps every level, not the last one, since the order of the entries alternates the levels. It gives copies
+    under a lock and charges a decode as if nothing was kept, so that neither the lifetime of a buffer nor a limit depends
+    on the other decodes. The frames are kept at an interval that doubles when they take too much memory: any order of the
+    entries stays bounded. What must be repeated is charged to a `WorkBudget` of the collection.
+  - `Image.Load` inflates the whole base level for its first image, to check the length and the checksum of the stream.
   - Premultiplied alpha is rejected, never un-premultiplied. The color model 167 that basisu 2 writes for UASTC HDR
     (not in the specification) is `UnsupportedImageFeatureException`.
 - `ZLibStream` reports truncation as a clean end: check that the expected number of bytes was produced.
@@ -1409,7 +1491,12 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
   to single precision, as iccDEV computes. The calculator is compiled once: the stack depth after each operation is
   static (streams that may not run must not change it, else `UnsupportedImageFeatureException`), which sizes the scratch
   memory of the stage (stack-allocated up to 256 values, rented above) and bounds the work (`IccMpeParseContext.MaxCost`
-  operations per color, 16 levels of nested calculators). Two values that are not numbers are equal for `eq` (section
+  units per color, 16 levels of nested calculators). `IccMpeElement.Cost` weighs the operations by their time (8 or 16
+  units for a transcendental function, rows x columns + rows³ for `solv`, which also writes its values when it does not
+  solve the system), where `OperationCount` counts them, only for the limits a calculator declares (`clmt`).
+  `IccPipeline.EnsureWithinBudget` bounds the cost times the pixels of an image by an allowance that follows the pixels
+  (2,048 units per pixel, twice the costliest fixture, plus 2^32 so that a small image may use any profile): every
+  conversion of an image calls it before its first row. Two values that are not numbers are equal for `eq` (section
   11.2.1.1, as in iccDEV); `solv` solves square systems only. A value that is not a number at the end of a tag is 0.
 - The iccMAX references are colors converted by iccApplyNamedCmm of iccDEV (the reference implementation, from the
   pinned Meziantou.Prebuilt release) on profiles written as XML (`Common/IccMaxProfileXml.cs` of the corpus generator)
@@ -1694,7 +1781,8 @@ is under `Internals/Drawing`. A draw call goes through: path or shortcut -> `Pat
 - A shadow (`DrawingSession.Shadows.cs`) is a layer whose alpha is blurred, moved and painted before the layer is
   drawn: the layer covers a margin around the bounds of the clip (the reach of the blur and of the offset), and the
   blur reads beyond it as its edge pixels (a shape that leaves the canvas keeps its shadow along the edge). The
-  weights are those of `GaussianKernel`, shared with `GaussianBlur`: computed without `Math.Exp`. A shadow and a blur
+  weights are those of `GaussianKernel`, shared with `GaussianBlur`: computed without `Math.Exp`, whose argument is
+  infinite for the smallest accepted deviations (the weights of the neighbors are then 0). A shadow and a blur
   read only the rows and the columns of the layer their passes reach; a row that is transparent there adds nothing
   and is skipped, which is exact because compositing a zero coverage, or a transparent paint with `Source` over a
   transparent pixel, changes nothing.
@@ -1772,6 +1860,12 @@ is under `Internals/Drawing`. A draw call goes through: path or shortcut -> `Pat
   (`DrawingSession.Projections.cs`), then drawn in perspective; a plane seen from its edge (`IsFlat`) draws nothing,
   since its pieces on one line would cross each other everywhere. Transformations of space nest in 4x4
   (`_transform3D`), so that z is kept.
+- Under an affine transformation that enlarges, a curve that would get more than `MaxUniformSegmentCount` chords is cut
+  adaptively too (`PathSink.LargeCurveView`): a fill for what the canvas sees of it, a stroke for where its outline lands
+  (`SetLargeCurves`), or for all the pen reaches with round dashes and markers. When what is seen depends on the length
+  of the rest of the curve (dashes, markers), its parts are never longer than 1/65,536 of an ellipse
+  (`KeepsLargeCurveLengths`), and the parts of a curve whose whole stroke is seen are limited (`MaxLargeCurveParts`).
+  Smaller curves are cut as they always were, bit for bit.
 - Every rental of a draw call happens before its first pixel write (edges, then the sweep and gradient scratch in
   `Render`). Draw calls allocate nothing once the scratch of the session has grown (`PerformanceContractTests`).
 - The cost of a shape follows its edges and their crossings. Keep the events of the sweep logarithmic: no pass over
@@ -1850,9 +1944,14 @@ thin public types over its `FontFace`.
   order. An item is cut where shaping could differ, never where only the paint differs. A line break inside an item
   cuts it, and both parts are shaped again: no ligature or kerning pair spans two lines. The advance of each character
   (`Paragraph.Advances`) is what line breaking measures; it is refreshed whenever an item is shaped. Of the text
-  after a line, only the start is shaped again (`ShapeStart`: two line widths, cut after a space), and the rest is a
-  pending item that keeps its advances: shaping the whole rest after each line made a layout quadratic. A line is
-  still shaped as a whole: `BuildLine` merges the parts of a run that such a cut separated.
+  after a line, only the start is shaped again (`ShapeStart`: two line widths, cut after a space, or at the first place
+  a line can end at when none of the next 32 is after a space), and the rest is a pending item that keeps its advances:
+  shaping the whole rest after each line made a layout quadratic. A cut that is not after a space can change the glyphs
+  around it: the second half of the start keeps the advances of the longer text (`Item.HasAdvancesOfLongerText`), and is
+  shaped again by the line that gets there. A line is still shaped as a whole: `BuildLine` merges the parts of a run that
+  such a cut separated. Nothing a line does may read the rest of the paragraph: `FindBreak` stops once no later
+  character can fit (`IsFull`, from the lowest sums of the advances that follow when some are negative), and jumps over
+  the soft hyphens that follow. `TextLayoutTests.TheWorkOfALayoutGrowsWithTheLengthOfItsText` counts the characters read.
 - **Shaped glyphs are kept where shaping them again gives them** (`Item.Shaping`, `CutGlyphs`, `MergeGlyphs`). An item
   whose glyphs are those shaping its characters alone gives keeps them when it is cut before the first glyph of a
   cluster the shaper did not mark unsafe to break (`GlyphInfo.IsUnsafeToBreak`): each part gets its glyphs, and
@@ -1966,6 +2065,11 @@ thin public types over its `FontFace`.
   paint that refers to a glyph or a layer that is being painted. Drawing runs the list on a `ColorSurface`: layers of
   premultiplied single precision colors and clip masks over the box of the glyph on the canvas, filled row by row
   from the unchanged `CoverageRasterizer`, then composited onto the frames as a paint with a color per pixel.
+  - **The surface a glyph paints is charged before it is drawn**, by the walk (`ColrTable.Builder`) and by
+    `SvgGlyphRenderer.ChargePaintedSurface`: a few hundred bytes nest layers that cover the glyph a million times. It is
+    counted in squares of an em, not in pixels, so that a glyph that loads at a size loads at every size; the first 32
+    squares are free, and the default budget holds 154. The glyphs of the emoji fonts of the corpus paint 15.2 at most
+    (Noto, median 4). A layer of an SVG glyph covers what is drawn on it, not the whole glyph.
   - `FillText` prepares every color glyph (`paint: false`: the surface of the largest one, the sweep of every
     outline) before any shape of the call is painted, then paints them after the shapes of the brushes.
   - Angles go through `DeterministicAngle` (series and square roots, in half turns), never `Math.Sin`, `Cos` or

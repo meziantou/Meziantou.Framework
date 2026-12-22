@@ -38,6 +38,12 @@ internal sealed partial class RegexAlternationSyntax : RegexSyntaxNode
 
     internal override bool IsListSlot(int index) => index is 0;
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        0 => child is RegexSequenceSyntax,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new RegexAlternationSyntax(_branches, Options, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new RegexAlternationSyntax(_branches, Options, GetDiagnostics(), annotations);
@@ -145,6 +151,12 @@ internal sealed partial class RegexAtomicGroupSyntax : RegexGroupSyntax
     };
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new RegexAtomicGroupSyntax(RequiredSlot(slots[0]), RequiredSlot(slots[1]), RequiredSlot(slots[2]), RequiredSlot(slots[3]), Options, InnerOptions, GetDiagnostics(), GetAnnotations());
+
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        2 => child is RegexAlternationSyntax,
+        _ => false,
+    };
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new RegexAtomicGroupSyntax(_openParenToken, _groupKindToken, _alternation, _closeParenToken, Options, InnerOptions, diagnostics, GetAnnotations());
 
@@ -281,6 +293,12 @@ internal sealed partial class RegexBalancingGroupSyntax : RegexGroupSyntax
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new RegexBalancingGroupSyntax(RequiredSlot(slots[0]), RequiredSlot(slots[1]), slots[2], RequiredSlot(slots[3]), slots[4], slots[5], RequiredSlot(slots[6]), RequiredSlot(slots[7]), Options, InnerOptions, Number, GetDiagnostics(), GetAnnotations());
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        6 => child is RegexAlternationSyntax,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new RegexBalancingGroupSyntax(_openParenToken, _groupKindToken, _nameToken, _hyphenToken, _previousNameToken, _closeNameToken, _alternation, _closeParenToken, Options, InnerOptions, Number, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new RegexBalancingGroupSyntax(_openParenToken, _groupKindToken, _nameToken, _hyphenToken, _previousNameToken, _closeNameToken, _alternation, _closeParenToken, Options, InnerOptions, Number, GetDiagnostics(), annotations);
@@ -324,6 +342,12 @@ internal sealed partial class RegexBranchResetGroupSyntax : RegexGroupSyntax
     };
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new RegexBranchResetGroupSyntax(RequiredSlot(slots[0]), RequiredSlot(slots[1]), RequiredSlot(slots[2]), RequiredSlot(slots[3]), Options, InnerOptions, GetDiagnostics(), GetAnnotations());
+
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        2 => child is RegexAlternationSyntax,
+        _ => false,
+    };
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new RegexBranchResetGroupSyntax(_openParenToken, _groupKindToken, _alternation, _closeParenToken, Options, InnerOptions, diagnostics, GetAnnotations());
 
@@ -412,6 +436,12 @@ internal sealed partial class RegexCapturingGroupSyntax : RegexGroupSyntax
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new RegexCapturingGroupSyntax(RequiredSlot(slots[0]), RequiredSlot(slots[1]), RequiredSlot(slots[2]), Options, InnerOptions, Number, GetDiagnostics(), GetAnnotations());
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        1 => child is RegexAlternationSyntax,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new RegexCapturingGroupSyntax(_openParenToken, _alternation, _closeParenToken, Options, InnerOptions, Number, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new RegexCapturingGroupSyntax(_openParenToken, _alternation, _closeParenToken, Options, InnerOptions, Number, GetDiagnostics(), annotations);
@@ -490,6 +520,12 @@ internal sealed partial class RegexCharacterClassSyntax : RegexAtomSyntax
 
     internal override bool IsListSlot(int index) => index is 2;
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        2 => child is RegexSyntaxNode,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new RegexCharacterClassSyntax(_openBracketToken, _caretToken, _members, _closeBracketToken, Options, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new RegexCharacterClassSyntax(_openBracketToken, _caretToken, _members, _closeBracketToken, Options, GetDiagnostics(), annotations);
@@ -562,6 +598,13 @@ internal sealed partial class RegexCharacterRangeSyntax : RegexSyntaxNode
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new RegexCharacterRangeSyntax(RequiredSlot(slots[0]), RequiredSlot(slots[1]), slots[2], Options, GetDiagnostics(), GetAnnotations());
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        0 => child is RegexSyntaxNode,
+        2 => child is RegexSyntaxNode,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new RegexCharacterRangeSyntax(_start, _hyphenToken, _end, Options, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new RegexCharacterRangeSyntax(_start, _hyphenToken, _end, Options, GetDiagnostics(), annotations);
@@ -597,6 +640,12 @@ internal sealed partial class RegexClassSetOperationSyntax : RegexSyntaxNode
     internal override bool IsSeparatedListSlot(int index) => index is 0;
 
     internal override bool IsListSlot(int index) => index is 0;
+
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        0 => child is RegexSyntaxNode,
+        _ => false,
+    };
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new RegexClassSetOperationSyntax(_operands, Options, diagnostics, GetAnnotations());
 
@@ -673,6 +722,12 @@ internal sealed partial class RegexClassSubtractionSyntax : RegexSyntaxNode
     };
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new RegexClassSubtractionSyntax(RequiredSlot(slots[0]), RequiredSlot(slots[1]), Options, GetDiagnostics(), GetAnnotations());
+
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        1 => child is RegexCharacterClassSyntax,
+        _ => false,
+    };
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new RegexClassSubtractionSyntax(_hyphenToken, _subtracted, Options, diagnostics, GetAnnotations());
 
@@ -802,6 +857,13 @@ internal sealed partial class RegexConditionalSyntax : RegexGroupSyntax
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new RegexConditionalSyntax(RequiredSlot(slots[0]), RequiredSlot(slots[1]), slots[2], RequiredSlot(slots[3]), RequiredSlot(slots[4]), Options, InnerOptions, GetDiagnostics(), GetAnnotations());
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        2 => child is RegexSyntaxNode,
+        3 => child is RegexAlternationSyntax,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new RegexConditionalSyntax(_openParenToken, _questionToken, _condition, _alternation, _closeParenToken, Options, InnerOptions, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new RegexConditionalSyntax(_openParenToken, _questionToken, _condition, _alternation, _closeParenToken, Options, InnerOptions, GetDiagnostics(), annotations);
@@ -925,6 +987,12 @@ internal sealed partial class RegexLookaroundSyntax : RegexGroupSyntax
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new RegexLookaroundSyntax(RequiredSlot(slots[0]), RequiredSlot(slots[1]), RequiredSlot(slots[2]), RequiredSlot(slots[3]), Options, InnerOptions, GetDiagnostics(), GetAnnotations());
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        2 => child is RegexAlternationSyntax,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new RegexLookaroundSyntax(_openParenToken, _groupKindToken, _alternation, _closeParenToken, Options, InnerOptions, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new RegexLookaroundSyntax(_openParenToken, _groupKindToken, _alternation, _closeParenToken, Options, InnerOptions, GetDiagnostics(), annotations);
@@ -1024,6 +1092,12 @@ internal sealed partial class RegexNamedGroupSyntax : RegexGroupSyntax
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new RegexNamedGroupSyntax(RequiredSlot(slots[0]), RequiredSlot(slots[1]), slots[2], slots[3], RequiredSlot(slots[4]), RequiredSlot(slots[5]), Options, InnerOptions, Number, GetDiagnostics(), GetAnnotations());
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        4 => child is RegexAlternationSyntax,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new RegexNamedGroupSyntax(_openParenToken, _groupKindToken, _nameToken, _closeNameToken, _alternation, _closeParenToken, Options, InnerOptions, Number, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new RegexNamedGroupSyntax(_openParenToken, _groupKindToken, _nameToken, _closeNameToken, _alternation, _closeParenToken, Options, InnerOptions, Number, GetDiagnostics(), annotations);
@@ -1067,6 +1141,12 @@ internal sealed partial class RegexNonCapturingGroupSyntax : RegexGroupSyntax
     };
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new RegexNonCapturingGroupSyntax(RequiredSlot(slots[0]), RequiredSlot(slots[1]), RequiredSlot(slots[2]), RequiredSlot(slots[3]), Options, InnerOptions, GetDiagnostics(), GetAnnotations());
+
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        2 => child is RegexAlternationSyntax,
+        _ => false,
+    };
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new RegexNonCapturingGroupSyntax(_openParenToken, _groupKindToken, _alternation, _closeParenToken, Options, InnerOptions, diagnostics, GetAnnotations());
 
@@ -1120,6 +1200,12 @@ internal sealed partial class RegexOptionsGroupSyntax : RegexGroupSyntax
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new RegexOptionsGroupSyntax(RequiredSlot(slots[0]), RequiredSlot(slots[1]), slots[2], slots[3], RequiredSlot(slots[4]), RequiredSlot(slots[5]), Options, InnerOptions, GetDiagnostics(), GetAnnotations());
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        4 => child is RegexAlternationSyntax,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new RegexOptionsGroupSyntax(_openParenToken, _questionToken, _optionsToken, _colonToken, _alternation, _closeParenToken, Options, InnerOptions, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new RegexOptionsGroupSyntax(_openParenToken, _questionToken, _optionsToken, _colonToken, _alternation, _closeParenToken, Options, InnerOptions, GetDiagnostics(), annotations);
@@ -1171,6 +1257,12 @@ internal sealed partial class RegexPatternSyntax : RegexSyntaxNode
     };
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new RegexPatternSyntax(slots[0], RequiredSlot(slots[1]), slots[2], slots[3], slots[4], RequiredSlot(slots[5]), Options, GetDiagnostics(), GetAnnotations());
+
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        1 => child is RegexAlternationSyntax,
+        _ => false,
+    };
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new RegexPatternSyntax(_openSlashToken, _alternation, _closeSlashToken, _flagsToken, _trailingToken, _endOfPatternToken, Options, diagnostics, GetAnnotations());
 
@@ -1248,6 +1340,13 @@ internal sealed partial class RegexQuantifiedSyntax : RegexTermSyntax
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new RegexQuantifiedSyntax(RequiredSlot(slots[0]), RequiredSlot(slots[1]), Options, GetDiagnostics(), GetAnnotations());
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        0 => child is RegexTermSyntax,
+        1 => child is RegexQuantifierSyntax,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new RegexQuantifiedSyntax(_term, _quantifier, Options, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new RegexQuantifiedSyntax(_term, _quantifier, Options, GetDiagnostics(), annotations);
@@ -1257,16 +1356,16 @@ internal sealed partial class RegexQuantifiedSyntax : RegexTermSyntax
 
 internal sealed partial class RegexQuotedLiteralSyntax : RegexAtomSyntax
 {
-    private readonly GreenNode _startToken;
+    private readonly GreenNode? _startToken;
     private readonly GreenNode? _textToken;
     private readonly GreenNode? _endToken;
 
-    public RegexQuotedLiteralSyntax(GreenNode startToken, GreenNode? textToken, GreenNode? endToken, RegexPatternOptions options)
+    public RegexQuotedLiteralSyntax(GreenNode? startToken, GreenNode? textToken, GreenNode? endToken, RegexPatternOptions options)
         : this(startToken, textToken, endToken, options, diagnostics: null, annotations: null)
     {
     }
 
-    private RegexQuotedLiteralSyntax(GreenNode startToken, GreenNode? textToken, GreenNode? endToken, RegexPatternOptions options, SyntaxDiagnosticInfo[]? diagnostics, SyntaxAnnotation[]? annotations)
+    private RegexQuotedLiteralSyntax(GreenNode? startToken, GreenNode? textToken, GreenNode? endToken, RegexPatternOptions options, SyntaxDiagnosticInfo[]? diagnostics, SyntaxAnnotation[]? annotations)
         : base(SyntaxKind.QuotedLiteral, options, diagnostics, annotations)
     {
         SlotCount = 3;
@@ -1286,7 +1385,7 @@ internal sealed partial class RegexQuotedLiteralSyntax : RegexAtomSyntax
         _ => null,
     };
 
-    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new RegexQuotedLiteralSyntax(RequiredSlot(slots[0]), slots[1], slots[2], Options, GetDiagnostics(), GetAnnotations());
+    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new RegexQuotedLiteralSyntax(slots[0], slots[1], slots[2], Options, GetDiagnostics(), GetAnnotations());
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new RegexQuotedLiteralSyntax(_startToken, _textToken, _endToken, Options, diagnostics, GetAnnotations());
 
@@ -1417,6 +1516,12 @@ internal sealed partial class RegexSequenceSyntax : RegexSyntaxNode
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new RegexSequenceSyntax(slots[0], Options, GetDiagnostics(), GetAnnotations());
 
     internal override bool IsListSlot(int index) => index is 0;
+
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        0 => child is RegexTermSyntax,
+        _ => false,
+    };
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new RegexSequenceSyntax(_terms, Options, diagnostics, GetAnnotations());
 
@@ -4273,7 +4378,7 @@ public static partial class SyntaxFactory
 
     /// <summary>Builds a <see cref="RegexQuotedLiteralSyntax"/> from its parts.</summary>
     public static RegexQuotedLiteralSyntax QuotedLiteral(SyntaxToken startToken, SyntaxToken textToken, SyntaxToken endToken, RegexPatternOptions options)
-        => (RegexQuotedLiteralSyntax)new Syntax.InternalSyntax.RegexQuotedLiteralSyntax(SyntaxFactory.Required(startToken), textToken.Node, endToken.Node, options).CreateRed();
+        => (RegexQuotedLiteralSyntax)new Syntax.InternalSyntax.RegexQuotedLiteralSyntax(startToken.Node, textToken.Node, endToken.Node, options).CreateRed();
 
     /// <summary>Builds a <see cref="RegexRangeQuantifierSyntax"/> from its parts.</summary>
     public static RegexRangeQuantifierSyntax RangeQuantifier(SyntaxToken openBraceToken, SyntaxToken minToken, SyntaxToken commaToken, SyntaxToken maxToken, SyntaxToken closeBraceToken, SyntaxToken modifierToken, RegexPatternOptions options)

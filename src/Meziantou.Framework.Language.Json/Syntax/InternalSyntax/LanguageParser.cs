@@ -369,49 +369,15 @@ internal sealed class LanguageParser
     }
 
     /// <summary>Reports every member whose name an earlier member of the same object already has.</summary>
-    /// <remarks>
-    /// RFC 8259 only says names should be unique, and readers disagree on which of two values they keep, so this is a
-    /// warning rather than an error. The positions are worked out from the widths of the members, which is why a
-    /// member taken from the previous tree is checked like any other.
-    /// </remarks>
     private void ReportDuplicateNames(int membersStart, List<GreenNode?> members)
     {
-        var memberCount = (members.Count + 1) / 2;
-        if (memberCount < 2)
+        if (JsonObjectSyntax.FindDuplicateNames(CollectionsMarshal.AsSpan(members), membersStart) is not { } duplicates)
             return;
 
-        // Comparing each name with the ones before it costs nothing for the small objects most documents are made of.
-        HashSet<string>? seen = memberCount > 8 ? new(StringComparer.Ordinal) : null;
-        var position = membersStart;
-        for (var i = 0; i < members.Count; i++)
+        foreach (var (position, nameToken) in duplicates)
         {
-            var item = members[i];
-            if (i % 2 == 0 && GetNameToken(item) is { } nameToken)
-            {
-                var name = nameToken.ValueText;
-                if (seen is null ? IsNameUsedBefore(members, i, name) : !seen.Add(name))
-                {
-                    _pending.Add(new PendingDiagnostic(position + nameToken.GetLeadingTriviaWidth(), nameToken.Text.Length, JsonDiagnosticDescriptors.DuplicatePropertyName, [name]));
-                }
-            }
-
-            position += item?.FullWidth ?? 0;
+            _pending.Add(new PendingDiagnostic(position, nameToken.Text.Length, JsonDiagnosticDescriptors.DuplicatePropertyName, [nameToken.ValueText]));
         }
-
-        static bool IsNameUsedBefore(List<GreenNode?> members, int index, string name)
-        {
-            for (var i = 0; i < index; i += 2)
-            {
-                if (GetNameToken(members[i]) is { } other && string.Equals(other.ValueText, name, StringComparison.Ordinal))
-                    return true;
-            }
-
-            return false;
-        }
-
-        // A name that is missing, or too broken to have a reliable value, is already reported for that.
-        static GreenToken? GetNameToken(GreenNode? member)
-            => member is JsonMemberSyntax && member.GetSlot(0) is GreenToken { IsMissing: false } token && token.GetDiagnostics().Length == 0 ? token : null;
     }
 
     private static GreenToken AsStringToken(GreenToken token)

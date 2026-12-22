@@ -24,8 +24,17 @@ internal abstract class IccMpeElement
     /// <summary>Gets the number of values of the scratch memory <see cref="Apply"/> needs.</summary>
     public virtual int ScratchSize => 0;
 
-    /// <summary>Gets an upper bound of the operations of one evaluation, which bounds the cost of nested calculator elements.</summary>
-    public virtual long Cost => InputCount + OutputCount;
+    /// <summary>
+    /// Gets an upper bound of the operations of one evaluation, each one counted once whatever it computes: what the limits
+    /// that a calculator element declares are compared with.
+    /// </summary>
+    public virtual long OperationCount => InputCount + OutputCount;
+
+    /// <summary>
+    /// Gets an upper bound of the cost of one evaluation: the operations weighted by the time they take, a unit being an
+    /// addition or the copy of a value (<see cref="IccMpeParseContext.MaxCost"/>).
+    /// </summary>
+    public virtual long Cost => OperationCount;
 
     /// <summary>Evaluates the element.</summary>
     /// <param name="input">The <see cref="InputCount"/> input values.</param>

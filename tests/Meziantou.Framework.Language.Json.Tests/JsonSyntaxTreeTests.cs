@@ -1626,4 +1626,190 @@ public sealed class JsonSyntaxTreeTests
         Assert.Equal(TextSpan.FromBounds(1, 5), member.Span);
         Assert.Equal(":", member.GetLastToken().Text);
     }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(" 1")]
+    [InlineData("1 ")]
+    [InlineData("01")]
+    [InlineData("1.")]
+    [InlineData("+1")]
+    [InlineData("1,2")]
+    [InlineData("1/*c*/")]
+    [InlineData("NaN")]
+    [InlineData("true")]
+    public void SyntaxFactory_RejectsTextThatIsNotOneNumber(string text)
+    {
+        Assert.Throws<ArgumentException>(() => SyntaxFactory.NumberToken(text));
+        Assert.Throws<ArgumentException>(() => SyntaxFactory.JsonNumber(text));
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("-0")]
+    [InlineData("1.50")]
+    [InlineData("-12.5E+10")]
+    public void SyntaxFactory_KeepsTheSpellingOfANumber(string text)
+    {
+        Assert.Equal(text, SyntaxFactory.JsonNumber(text).ToFullString());
+    }
+
+    [Theory]
+    [InlineData("// a\n1")]
+    [InlineData("// a\r")]
+    [InlineData("/*")]
+    [InlineData("/*/")]
+    [InlineData("/* a")]
+    [InlineData("/* a */ 1")]
+    [InlineData("/* a */ /* b */")]
+    [InlineData("a")]
+    [InlineData("")]
+    public void SyntaxFactory_RejectsTextThatIsNotOneComment(string text)
+    {
+        Assert.Throws<ArgumentException>(() => SyntaxFactory.Comment(text));
+    }
+
+    [Theory]
+    [InlineData("//")]
+    [InlineData("// a */ b")]
+    [InlineData("/**/")]
+    [InlineData("/* a\n * b */")]
+    public void SyntaxFactory_AcceptsOneWholeComment(string text)
+    {
+        Assert.Equal(text, SyntaxFactory.Comment(text).ToFullString());
+    }
+
+    [Fact]
+    public void SyntaxFactory_EscapesHalvesOfSurrogatePairs()
+    {
+        Assert.Equal("\"\\ud83d\"", SyntaxFactory.JsonString("\uD83D").ToFullString());
+        Assert.Equal("\"\\ude00\\ud83d\"", SyntaxFactory.JsonString("\uDE00\uD83D").ToFullString());
+        Assert.Equal("\"\uD83D\uDE00\"", SyntaxFactory.JsonString("\uD83D\uDE00").ToFullString());
+
+        var tree = JsonSyntaxTree.ParseText(SyntaxFactory.JsonString("a\uD83D").ToFullString());
+        Assert.Equal("a\uD83D", Assert.IsType<JsonStringSyntax>(tree.GetRoot().Value).Value);
+    }
+
+    [Fact]
+    public void DocumentValue_SkipsTheTextThatIsNotAValue()
+    {
+        var document = JsonSyntaxTree.ParseText("] 1").GetRoot();
+
+        Assert.IsType<JsonSkippedTextSyntax>(document.Values[0]);
+        Assert.Equal("1", Assert.IsType<JsonNumberSyntax>(document.Value).ToString());
+        Assert.Null(JsonSyntaxTree.ParseText("]").GetRoot().Value);
+    }
+
+    [Fact]
+    public void DuplicateNames_TheLastMemberIsUsed()
+    {
+        const string Text = """{"a":1,"b":2,"a":3}""";
+        var tree = JsonSyntaxTree.ParseText(Text);
+        var obj = Assert.IsType<JsonObjectSyntax>(tree.GetRoot().Value);
+
+        Assert.Equal("3", obj.GetMember("a")?.Value.ToString());
+        Assert.Equal("3", JsonPath.Parse("$.a").EvaluateValue(tree)?.ToString());
+        Assert.Equal("3", System.Text.Json.JsonDocument.Parse(Text).RootElement.GetProperty("a").GetRawText());
+    }
+
+    [Fact]
+    public void Edit_RenamingADuplicateMemberRemovesItsDiagnostic()
+    {
+        var tree = JsonSyntaxTree.ParseText("""{"a":1, "a":2}""");
+        var obj = Assert.IsType<JsonObjectSyntax>(tree.GetRoot().Value);
+        Assert.Equal("JSON0015", Assert.Single(tree.GetDiagnostics()).Id);
+
+        var renamed = tree.GetRoot().ReplaceToken(obj.Members[1].NameToken, SyntaxFactory.Literal("b"));
+
+        Assert.Empty(renamed.GetDiagnostics());
+    }
+
+    [Fact]
+    public void Edit_RenamingAMemberToAUsedNameReportsIt()
+    {
+        var tree = JsonSyntaxTree.ParseText("""{"a":1, "b":2}""");
+        var obj = Assert.IsType<JsonObjectSyntax>(tree.GetRoot().Value);
+
+        var renamed = tree.GetRoot().ReplaceToken(obj.Members[1].NameToken, SyntaxFactory.Literal("a").WithTriviaFrom(obj.Members[1].NameToken));
+
+        var expected = Assert.Single(JsonSyntaxTree.ParseText(renamed.ToFullString()).GetDiagnostics());
+        var actual = Assert.Single(renamed.GetDiagnostics());
+        Assert.Equal(expected.Id, actual.Id);
+        Assert.Equal(expected.Location.SourceSpan, actual.Location.SourceSpan);
+    }
+
+    [Fact]
+    public void Edit_KeepsTheDiagnosticsOfTheRestOfTheDocument()
+    {
+        var tree = JsonSyntaxTree.ParseText("""{"a":1, "b": , "c":3}""");
+        var obj = Assert.IsType<JsonObjectSyntax>(tree.GetRoot().Value);
+
+        var updated = tree.GetRoot().ReplaceNode(obj.Members[0].Value, SyntaxFactory.JsonNumber("12345"));
+
+        var expected = Assert.Single(JsonSyntaxTree.ParseText(updated.ToFullString()).GetDiagnostics());
+        var actual = Assert.Single(updated.GetDiagnostics());
+        Assert.Equal(expected.Id, actual.Id);
+        Assert.Equal(expected.Location.SourceSpan, actual.Location.SourceSpan);
+    }
+
+    [Fact]
+    public void ReplaceNode_RejectsANodeThatCannotBeThere()
+    {
+        var root = JsonSyntaxTree.ParseText("""{"a":1}""").GetRoot();
+        var member = Assert.IsType<JsonObjectSyntax>(root.Value).Members[0];
+
+        Assert.Throws<ArgumentException>(() => root.ReplaceNode(member, SyntaxFactory.JsonNumber("1")));
+        Assert.Throws<ArgumentException>(() => root.ReplaceNode(member.Value, member));
+    }
+
+    [Theory]
+    [InlineData("[1, 2, 3]", "1", "[2, 3]")]
+    [InlineData("[1, 2, 3]", "2", "[1, 3]")]
+    [InlineData("[1, 2, 3]", "3", "[1, 2]")]
+    [InlineData("[1]", "1", "[]")]
+    [InlineData("[1, 1]", "1", "[]")]
+    [InlineData("[1, 2,]", "2", "[1, ]")]
+    public void Rewriter_NullRemovesTheElementWithASeparator(string text, string removed, string expected)
+    {
+        var rewritten = new ElementRewriter(node => node.ToString() == removed ? null : node).Visit(JsonSyntaxTree.ParseText(text).GetRoot());
+
+        Assert.Equal(expected, rewritten?.ToFullString());
+    }
+
+    [Fact]
+    public void Rewriter_ANodeOfAnotherTypeThrows()
+    {
+        var tree = JsonSyntaxTree.ParseText("[1]");
+        var member = SyntaxFactory.JsonMember("a", SyntaxFactory.JsonNumber("1"));
+
+        Assert.Throws<InvalidOperationException>(() => new ElementRewriter(_ => member).Visit(tree.GetRoot()));
+    }
+
+    private sealed class ElementRewriter(Func<JsonNumberSyntax, SyntaxNode?> rewrite) : JsonSyntaxRewriter
+    {
+        public override SyntaxNode? VisitJsonNumber(JsonNumberSyntax node) => rewrite(node);
+    }
+
+    [Fact]
+    public void Rewriter_RemoveNullsDocumentationExample()
+    {
+        #region JsonSyntaxTree_RemoveNullsUsage
+        var tree = JsonSyntaxTree.ParseText("""{ "a": 1, "b": null, "c": [null, 2] }""");
+
+        var rewritten = new RemoveNulls().Visit(tree.GetRoot());
+
+        Assert.Equal("""{ "a": 1, "c": [2] }""", rewritten?.ToFullString());
+        #endregion
+    }
+
+    #region JsonSyntaxRewriter_RemoveNulls
+    private sealed class RemoveNulls : JsonSyntaxRewriter
+    {
+        public override SyntaxNode? VisitJsonMember(JsonMemberSyntax node)
+            => node.Value.IsKind(SyntaxKind.JsonNullLiteral) ? null : base.VisitJsonMember(node);
+
+        public override SyntaxNode? VisitJsonLiteral(JsonLiteralSyntax node)
+            => node.IsKind(SyntaxKind.JsonNullLiteral) ? null : node;
+    }
+    #endregion
 }

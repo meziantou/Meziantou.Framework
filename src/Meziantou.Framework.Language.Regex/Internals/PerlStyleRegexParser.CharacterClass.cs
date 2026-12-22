@@ -64,7 +64,8 @@ internal abstract partial class PerlStyleRegexParser
     /// </summary>
     /// <remarks>
     /// Whitespace and <c>#</c> are ordinary characters in here even in extended mode, because the engine never scans
-    /// trivia from inside a class. Nothing below may call the trivia scanner.
+    /// trivia from inside a class. Nothing below may call the trivia scanner. Only PCRE has a mode, <c>(?xx)</c>, that
+    /// ignores spaces and tabs here, and it reads the members with its own method.
     /// </remarks>
     private RegexCharacterClassSyntax ParseCharacterClassBody(ScannedToken openBracketToken)
     {
@@ -81,7 +82,7 @@ internal abstract partial class PerlStyleRegexParser
         }
     }
 
-    private RegexCharacterClassSyntax ParseCharacterClassMembers(ScannedToken openBracketToken)
+    private protected virtual RegexCharacterClassSyntax ParseCharacterClassMembers(ScannedToken openBracketToken)
     {
         ScannedToken caretToken = default;
         var firstChar = true;
@@ -104,8 +105,6 @@ internal abstract partial class PerlStyleRegexParser
             // then runs out of pattern looking for the real one.
             firstChar = false;
         }
-
-        ReportPosixSyntaxOutsideClass(openBracketToken.Span.Start);
 
         var members = new List<RegexSyntaxNode>();
         RegexSyntaxNode? rangeStart = null;
@@ -147,25 +146,14 @@ internal abstract partial class PerlStyleRegexParser
                 continue;
             }
 
-            // "\Q…\E" quotes inside a class too, and a "\E" with nothing to close is simply ignored.
-            if (Dialect.HasFeature(RegexDialectFeatures.QuotedLiterals) && !inRange && Scanner.Current == '\\' && Scanner.Peek() is 'Q' or 'E')
-            {
-                var isEmpty = Scanner.Peek() == 'E' || Text.AsSpan(Scanner.Position + 2).StartsWith("\\E", StringComparison.Ordinal);
-                members.Add(Scanner.Peek() == 'Q' ? ParseQuotedLiteral(leadingTrivia: null) : ParseStrayQuoteEnd());
-
-                // An empty quote contributes nothing, so a "]" after it is still the first character of the class.
-                firstChar = firstChar && isEmpty;
-                continue;
-            }
-
-            if (Dialect.HasFeature(RegexDialectFeatures.PosixBracketExpressions) && TryParsePosixBracket(out var bracket, out var isCollatingSymbol))
+            if (Dialect.HasFeature(RegexDialectFeatures.PosixBracketExpressions) && TryParsePosixBracket(leadingTrivia: null, out var bracket, out var isCollatingSymbol))
             {
                 afterRange = inRange;
                 if (inRange)
                 {
                     // A collating symbol stands for one character, so it may end a range. A class or an equivalence
                     // class stands for many and may not.
-                    if (isCollatingSymbol && Dialect.Family == RegexDialectFamily.Posix)
+                    if (isCollatingSymbol)
                     {
                         var range = new RegexCharacterRangeSyntax(rangeStart!, rangeHyphen!, bracket, Options);
                         if (rangeStartValue > CollatingSymbolValue(bracket))
@@ -184,7 +172,7 @@ internal abstract partial class PerlStyleRegexParser
 
                     inRange = false;
                 }
-                else if (isCollatingSymbol && Dialect.Family == RegexDialectFamily.Posix && TryStartRange(bracket, CollatingSymbolValue(bracket)))
+                else if (isCollatingSymbol && TryStartRange(bracket, CollatingSymbolValue(bracket)))
                 {
                     rangeStart = bracket;
                 }
@@ -333,37 +321,19 @@ internal abstract partial class PerlStyleRegexParser
     }
 
     /// <summary>Keeps a <c>\E</c> that closes no quote, which the engines ignore.</summary>
-    private RegexCharacterEscapeSyntax ParseStrayQuoteEnd()
+    private protected RegexCharacterEscapeSyntax ParseStrayQuoteEnd(GreenNode? leadingTrivia)
     {
         var start = Scanner.Position;
         Scanner.Position += 2;
 
-        return new RegexCharacterEscapeSyntax(Scanner.Token(SyntaxKind.EscapeToken, start, leadingTrivia: null, string.Empty), Options);
-    }
-
-    /// <summary>
-    /// Reports <c>[:alpha:]</c> written without the brackets around it, which PCRE rejects rather than reading as a
-    /// class of five characters.
-    /// </summary>
-    private void ReportPosixSyntaxOutsideClass(int openBracket)
-    {
-        if (Dialect.Family != RegexDialectFamily.Pcre || Scanner.Position != openBracket + 1 || Scanner.Current is not (':' or '.' or '='))
-            return;
-
-        if (FindPcrePosixTerminator(openBracket, Scanner.Current) is var terminator && terminator >= 0)
-        {
-            AddDiagnostic(
-                TextSpan.FromBounds(openBracket, terminator + 2),
-                RegexDiagnosticIds.InvalidPosixBracketExpression,
-                Scanner.Current == ':' ? "A POSIX named class is only allowed inside a character class." : "POSIX collating elements are not supported.");
-        }
+        return new RegexCharacterEscapeSyntax(Scanner.Token(SyntaxKind.EscapeToken, start, leadingTrivia, string.Empty), Options);
     }
 
     /// <summary>
     /// Finds the <c>:]</c>, <c>.]</c>, or <c>=]</c> that closes the POSIX construct opened at <paramref name="open"/>,
     /// the way PCRE looks for it, or returns -1.
     /// </summary>
-    private int FindPcrePosixTerminator(int open, char terminator)
+    private protected int FindPcrePosixTerminator(int open, char terminator)
     {
         for (var index = open + 2; index < Text.Length; index++)
         {
@@ -617,13 +587,20 @@ internal abstract partial class PerlStyleRegexParser
         // A backslash escapes the character after it, the closing brace included, so the scan cannot simply stop at
         // the first "}".
         var textStart = Scanner.Position;
+        var mayHaveBrace = true;
         while (!IsAtBodyEnd(Scanner.Position) && Scanner.Current != '}')
         {
-            if (Scanner.Current == '\\' && Scanner.Peek() == 'u' && Scanner.Peek(2) == '{' && Text.IndexOf('}', Scanner.Position, StringComparison.Ordinal) is var codePointEnd && codePointEnd >= 0 && !IsAtBodyEnd(codePointEnd))
+            if (mayHaveBrace && Scanner.Current == '\\' && Scanner.Peek() == 'u' && Scanner.Peek(2) == '{')
             {
-                // "\u{…}" has a closing brace of its own, which does not close the disjunction.
-                Scanner.Position = codePointEnd + 1;
-                continue;
+                // "\u{…}" has a closing brace of its own, which does not close the disjunction. When there is no brace, there is
+                // none for the next escape either, and searching again for each one would take a time quadratic in their number.
+                var codePointEnd = Text.IndexOf('}', Scanner.Position, StringComparison.Ordinal);
+                mayHaveBrace = codePointEnd >= 0 && !IsAtBodyEnd(codePointEnd);
+                if (mayHaveBrace)
+                {
+                    Scanner.Position = codePointEnd + 1;
+                    continue;
+                }
             }
 
             Scanner.Position += Scanner.Current == '\\' && !IsAtBodyEnd(Scanner.Position + 1) ? 2 : 1;
@@ -852,7 +829,7 @@ internal abstract partial class PerlStyleRegexParser
     /// error there. PCRE only treats the text as one when the terminator can be found, and otherwise reads the bracket
     /// as an ordinary character.
     /// </remarks>
-    private bool TryParsePosixBracket(out RegexSyntaxNode node, out bool isCollatingSymbol)
+    private protected bool TryParsePosixBracket(GreenNode? leadingTrivia, out RegexSyntaxNode node, out bool isCollatingSymbol)
     {
         node = null!;
         isCollatingSymbol = false;
@@ -884,7 +861,7 @@ internal abstract partial class PerlStyleRegexParser
         }
 
         Scanner.Position += 2;
-        var startToken = Scanner.Token(SyntaxKind.PosixClassStartToken, start);
+        var startToken = Scanner.Token(SyntaxKind.PosixClassStartToken, start, leadingTrivia);
 
         var nameStart = Scanner.Position;
         Scanner.Position = closeIndex;
@@ -939,7 +916,7 @@ internal abstract partial class PerlStyleRegexParser
     }
 
     /// <summary>Reads one member of a class: a shorthand, a category, an escape, or a single character.</summary>
-    private ClassElement ReadClassElement()
+    private protected ClassElement ReadClassElement(GreenNode? leadingTrivia = null)
     {
         var start = Scanner.Position;
 
@@ -949,15 +926,15 @@ internal abstract partial class PerlStyleRegexParser
             {
                 case var letter when IsShorthandClassLetterInClass(letter):
                     Scanner.Position += 2;
-                    return new ClassElement(new RegexCharacterClassEscapeSyntax(Scanner.Token(SyntaxKind.ClassEscapeToken, start), Options), 0, IsClassEscape: true, IsDashEscape: false);
+                    return new ClassElement(new RegexCharacterClassEscapeSyntax(Scanner.Token(SyntaxKind.ClassEscapeToken, start, leadingTrivia), Options), 0, IsClassEscape: true, IsDashEscape: false);
 
                 case 'p' or 'P' when SupportsUnicodeCategories:
                     LastSetMemberMayContainStrings = false;
-                    return new ClassElement(ParseUnicodeCategory(leadingTrivia: null), 0, IsClassEscape: true, IsDashEscape: false);
+                    return new ClassElement(ParseUnicodeCategory(leadingTrivia), 0, IsClassEscape: true, IsDashEscape: false);
 
                 case '-':
                     Scanner.Position += 2;
-                    return new ClassElement(new RegexCharacterEscapeSyntax(Scanner.Token(SyntaxKind.EscapeToken, start, leadingTrivia: null, "-"), Options), '-', IsClassEscape: false, IsDashEscape: true);
+                    return new ClassElement(new RegexCharacterEscapeSyntax(Scanner.Token(SyntaxKind.EscapeToken, start, leadingTrivia, "-"), Options), '-', IsClassEscape: false, IsDashEscape: true);
 
                 default:
                     Scanner.Position++;
@@ -971,7 +948,7 @@ internal abstract partial class PerlStyleRegexParser
                     }
 
                     return new ClassElement(
-                        new RegexCharacterEscapeSyntax(Scanner.Token(SyntaxKind.EscapeToken, start, leadingTrivia: null, value), Options),
+                        new RegexCharacterEscapeSyntax(Scanner.Token(SyntaxKind.EscapeToken, start, leadingTrivia, value), Options),
                         FirstCodePoint(value),
                         IsClassEscape: false,
                         IsDashEscape: false);
@@ -984,11 +961,11 @@ internal abstract partial class PerlStyleRegexParser
             Scanner.Position++;
         }
 
-        return new ClassElement(new RegexLiteralSyntax(Scanner.Token(SyntaxKind.LiteralToken, start), Options), FirstCodePoint(Text[start..Scanner.Position]), IsClassEscape: false, IsDashEscape: false);
+        return new ClassElement(new RegexLiteralSyntax(Scanner.Token(SyntaxKind.LiteralToken, start, leadingTrivia), Options), FirstCodePoint(Text[start..Scanner.Position]), IsClassEscape: false, IsDashEscape: false);
     }
 
     /// <summary>The first code point of <paramref name="value"/>, or 0 when it is empty.</summary>
-    private static int FirstCodePoint(string value) => value.Length switch
+    private protected static int FirstCodePoint(string value) => value.Length switch
     {
         0 => 0,
         >= 2 when char.IsSurrogatePair(value[0], value[1]) => char.ConvertToUtf32(value[0], value[1]),
@@ -997,7 +974,7 @@ internal abstract partial class PerlStyleRegexParser
 
     /// <summary>One member of a class, with what the parser needs to know about it to read the next one.</summary>
     /// <param name="Value">The code point the member stands for, which is what a range compares.</param>
-    private readonly record struct ClassElement(RegexSyntaxNode Node, int Value, bool IsClassEscape, bool IsDashEscape);
+    private protected readonly record struct ClassElement(RegexSyntaxNode Node, int Value, bool IsClassEscape, bool IsDashEscape);
 
     /// <summary>One member of a class set, with whether it may match a string and whether it is a range.</summary>
     private readonly record struct ClassSetMember(RegexSyntaxNode Node, bool MayContainStrings, bool IsRange);

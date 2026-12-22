@@ -35,41 +35,7 @@ internal static class QRCodeLocator
 
     private static void LocateStandard(BinaryImage image, List<PatternCenter> finders, bool[] used, List<QRCodeImageResult> results, int maximumResults, CancellationToken cancellationToken)
     {
-        // The finder patterns of a symbol have the same module size and are 10 to 200 modules apart along the legs of the
-        // triangle, about √2 times more along its hypotenuse: only these pairs, with some slack, can be in a triple
-        var neighbors = new List<int>[finders.Count];
-        var neighborSets = new HashSet<int>[finders.Count];
-        for (var a = 0; a < finders.Count; a++)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            neighbors[a] = [];
-            neighborSets[a] = [];
-            for (var b = a + 1; b < finders.Count; b++)
-            {
-                if (CanBeInSameSymbol(finders[a], finders[b]))
-                {
-                    neighbors[a].Add(b);
-                    neighborSets[a].Add(b);
-                }
-            }
-        }
-
-        // The triples whose finder patterns form a right isosceles triangle
-        var triples = new List<(double Score, int A, int B, int C)>();
-        for (var a = 0; a < finders.Count; a++)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            foreach (var b in neighbors[a])
-            {
-                foreach (var c in neighbors[b])
-                {
-                    if (neighborSets[a].Contains(c) && GetTriangleScore(finders[a], finders[b], finders[c]) is { } score)
-                    {
-                        triples.Add((score, a, b, c));
-                    }
-                }
-            }
-        }
+        var triples = FindTriples(finders, cancellationToken);
 
         // The outer corners of each finder pattern, found once
         var rawCorners = new Dictionary<PatternCenter, PointD[]?>(ReferenceEqualityComparer.Instance);
@@ -87,8 +53,84 @@ internal static class QRCodeLocator
 
         // The best triangles first; the textures of a photograph can give many finder-like patterns, and their triangles
         // are not all tried
+        var attempts = 0;
+        var maximumAttempts = 64 + (4 * Math.Min(finders.Count, MaximumFinders));
+        var sampledModules = 0L;
+        foreach (var (_, a, b, c) in triples)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (results.Count >= maximumResults)
+                return;
+
+            if (used[a] || used[b] || used[c])
+                continue;
+
+            if (++attempts > maximumAttempts || sampledModules > MaximumSampledModules)
+                return;
+
+            var (topLeft, topRight, bottomLeft) = Orient(finders[a], finders[b], finders[c]);
+            if (TryDecodeStandard(image, topLeft, topRight, bottomLeft, GetRawCorners, ref sampledModules) is { } result && Add(results, result))
+            {
+                used[a] = used[b] = used[c] = true;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Finds the triples of finder patterns that form a right isosceles triangle, the best ones first.
+    /// </summary>
+    /// <remarks>
+    /// The patterns, their neighbors and the triples are all of them in an image of a hundred symbols or so. In an image tiled
+    /// with patterns, where the triples would be the cube of the patterns, they are the most likely ones: the patterns that the
+    /// most rows cross, their nearest neighbors, and the triangles with the best scores.
+    /// </remarks>
+    internal static List<(double Score, int A, int B, int C)> FindTriples(List<PatternCenter> finders, CancellationToken cancellationToken)
+    {
+        // The patterns, in the order they were found
+        var candidates = Enumerable.Range(0, finders.Count).ToArray();
+        if (candidates.Length > MaximumFinders)
+        {
+            candidates = [.. candidates.OrderByDescending(index => finders[index].Count).Take(MaximumFinders).Order()];
+        }
+
+        var neighbors = FindNeighbors(finders, candidates, cancellationToken);
+        var triples = new List<(double Score, int A, int B, int C)>();
+        var maximumScore = double.PositiveInfinity;
+        var stamps = new int[candidates.Length];
+        for (var a = 0; a < candidates.Length; a++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            foreach (var b in neighbors[a])
+            {
+                stamps[b] = a + 1;
+            }
+
+            foreach (var b in neighbors[a])
+            {
+                foreach (var c in neighbors[b])
+                {
+                    if (stamps[c] != a + 1 || !CanBeRightIsosceles(finders[candidates[a]], finders[candidates[b]], finders[candidates[c]]))
+                        continue;
+
+                    if (GetTriangleScore(finders[candidates[a]], finders[candidates[b]], finders[candidates[c]]) is not { } score || score > maximumScore)
+                        continue;
+
+                    triples.Add((score, candidates[a], candidates[b], candidates[c]));
+                    if (triples.Count == 2 * MaximumTriples)
+                    {
+                        triples.Sort(CompareTriples);
+                        triples.RemoveRange(MaximumTriples, triples.Count - MaximumTriples);
+                        maximumScore = triples[^1].Score;
+                    }
+                }
+            }
+        }
+
+        triples.Sort(CompareTriples);
+        return triples;
+
         // The triples are in the order of their finder patterns: they break the ties of the scores, as a stable sort does
-        triples.Sort(static (x, y) =>
+        static int CompareTriples((double Score, int A, int B, int C) x, (double Score, int A, int B, int C) y)
         {
             var order = x.Score.CompareTo(y.Score);
             if (order is 0)
@@ -102,28 +144,69 @@ internal static class QRCodeLocator
             }
 
             return order is 0 ? x.C.CompareTo(y.C) : order;
-        });
+        }
+    }
 
-        var attempts = 0;
-        var maximumAttempts = 64 + (4 * finders.Count);
-        foreach (var (_, a, b, c) in triples)
+    // More than a thousand symbols in an image
+    private const int MaximumFinders = 4096;
+
+    // The triples kept: many more than those that are tried, as those of the symbols already read are left out
+    private const int MaximumTriples = 1 << 16;
+
+    // The modules sampled in an image: 500 symbols of the largest version, or 38,000 of the smallest one. The textures of a
+    // photograph that pass the checks before the sampling take a hundredth of it.
+    private const long MaximumSampledModules = 1 << 24;
+
+    // The triples looked at: all those of 350 patterns that can all be in the same symbol
+    private const long MaximumTripleTests = 1 << 23;
+
+    // The patterns after each one that can be in the same symbol, in order: the finder patterns of a symbol have the same module
+    // size and are 10 to 200 modules apart along the legs of the triangle, about √2 times more along its hypotenuse: only these
+    // pairs, with some slack, can be in a triple
+    private static int[][] FindNeighbors(List<PatternCenter> finders, int[] candidates, CancellationToken cancellationToken)
+    {
+        // Count them first: the lists of all the pairs of an image tiled with patterns would take gigabytes
+        var counts = new int[candidates.Length];
+        var tests = 0L;
+        for (var a = candidates.Length - 1; a >= 0; a--)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (results.Count >= maximumResults)
-                return;
-
-            if (used[a] || used[b] || used[c])
-                continue;
-
-            if (++attempts > maximumAttempts)
-                return;
-
-            var (topLeft, topRight, bottomLeft) = Orient(finders[a], finders[b], finders[c]);
-            if (TryDecodeStandard(image, topLeft, topRight, bottomLeft, GetRawCorners) is { } result && Add(results, result))
+            for (var b = a + 1; b < candidates.Length; b++)
             {
-                used[a] = used[b] = used[c] = true;
+                if (CanBeInSameSymbol(finders[candidates[a]], finders[candidates[b]]))
+                {
+                    counts[a]++;
+                    tests += counts[b];
+                }
             }
         }
+
+        var maximumNeighbors = tests <= MaximumTripleTests ? int.MaxValue : Math.Max(1, (int)Math.Sqrt(MaximumTripleTests / candidates.Length));
+        var neighbors = new int[candidates.Length][];
+        var nearest = new List<(double Distance, int Index)>();
+        for (var a = 0; a < candidates.Length; a++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            nearest.Clear();
+            for (var b = a + 1; b < candidates.Length && nearest.Count < counts[a]; b++)
+            {
+                if (CanBeInSameSymbol(finders[candidates[a]], finders[candidates[b]]))
+                {
+                    nearest.Add((finders[candidates[a]].Point.DistanceTo(finders[candidates[b]].Point), b));
+                }
+            }
+
+            if (nearest.Count > maximumNeighbors)
+            {
+                nearest.Sort();
+                nearest.RemoveRange(maximumNeighbors, nearest.Count - maximumNeighbors);
+                nearest.Sort(static (x, y) => x.Index.CompareTo(y.Index));
+            }
+
+            neighbors[a] = [.. nearest.Select(item => item.Index)];
+        }
+
+        return neighbors;
     }
 
     private static bool CanBeInSameSymbol(PatternCenter a, PatternCenter b)
@@ -133,6 +216,21 @@ internal static class QRCodeLocator
 
         var modules = a.Point.DistanceTo(b.Point) / ((a.ModuleSize + b.ModuleSize) / 2);
         return modules is >= 8 and <= 400;
+    }
+
+    // A quick test, without a square root, that leaves out most of the triples GetTriangleScore refuses: legs within 30%, and an
+    // hypotenuse within 15%, with a margin for the rounding
+    private static bool CanBeRightIsosceles(PatternCenter a, PatternCenter b, PatternCenter c)
+    {
+        var ab = GetSquaredDistance(a, b);
+        var bc = GetSquaredDistance(b, c);
+        var ac = GetSquaredDistance(a, c);
+        var hypotenuse = Math.Max(ab, Math.Max(bc, ac));
+        var shortLeg = Math.Min(ab, Math.Min(bc, ac));
+        var longLeg = ab + bc + ac - hypotenuse - shortLeg;
+        return shortLeg >= longLeg * 0.489 && shortLeg + longLeg >= hypotenuse * 0.722 && shortLeg + longLeg <= hypotenuse * 1.323;
+
+        static double GetSquaredDistance(PatternCenter x, PatternCenter y) => ((x.X - y.X) * (x.X - y.X)) + ((x.Y - y.Y) * (x.Y - y.Y));
     }
 
     // The lower the better: how far the triangle is from a right isosceles triangle, or null when it is too far
@@ -170,7 +268,7 @@ internal static class QRCodeLocator
         return cross > 0 ? (corner, first, second) : (corner, second, first);
     }
 
-    private static QRCodeImageResult? TryDecodeStandard(BinaryImage image, PatternCenter topLeft, PatternCenter topRight, PatternCenter bottomLeft, Func<PatternCenter, PointD[]?> getRawCorners)
+    private static QRCodeImageResult? TryDecodeStandard(BinaryImage image, PatternCenter topLeft, PatternCenter topRight, PatternCenter bottomLeft, Func<PatternCenter, PointD[]?> getRawCorners, ref long sampledModules)
     {
         // The finder patterns are 3.5 modules from the edges: their distance gives the number of modules, then the version
         var moduleSize = (topLeft.ModuleSize + topRight.ModuleSize + bottomLeft.ModuleSize) / 3;
@@ -197,7 +295,7 @@ internal static class QRCodeLocator
                     transform = Homography.Create([new(3.5, 3.5), new(size - 3.5, 3.5), new(3.5, size - 3.5), new(size - 6.5, size - 6.5)], [topLeft.Point, topRight.Point, bottomLeft.Point, alignment]) ?? affine;
                 }
 
-                if (TryDecode(image, transform, size, candidate) is { } result)
+                if (TryDecode(image, transform, size, candidate, ref sampledModules) is { } result)
                     return result;
             }
 
@@ -207,7 +305,7 @@ internal static class QRCodeLocator
             if (FitToFinderCorners(finderCorners, size) is { } fitted && GetTimingPatternScore(image, fitted, size) >= 0.65)
             {
                 fitted = RefineWithAlignmentPatterns(image, fitted, finderCorners, size, candidate);
-                if (TryDecode(image, fitted, size, candidate) is { } fittedResult)
+                if (TryDecode(image, fitted, size, candidate, ref sampledModules) is { } fittedResult)
                     return fittedResult;
             }
         }
@@ -215,8 +313,9 @@ internal static class QRCodeLocator
         return null;
     }
 
-    private static QRCodeImageResult? TryDecode(BinaryImage image, Homography transform, int size, int version)
+    private static QRCodeImageResult? TryDecode(BinaryImage image, Homography transform, int size, int version, ref long sampledModules)
     {
+        sampledModules += size * size;
         var modules = Sample(image, transform, size, size);
         if (QRCodeDecoder.TryDecode(modules, out var result) && HasData(result) && result.Type is QRCodeType.Standard && result.Version == version)
             return new QRCodeImageResult(result, GetCorners(transform, size, size));

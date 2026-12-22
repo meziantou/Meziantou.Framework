@@ -17,12 +17,14 @@ public sealed class XmlCommentSyntax : XmlNodeSyntax
     /// <summary>Gets the text between the comment delimiters.</summary>
     public string Text => TextToken.Text;
 
+    /// <summary>Returns this comment holding a different text.</summary>
     /// <exception cref="ArgumentNullException"><paramref name="text"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="text"/> contains <c>--</c>, ends with <c>-</c>, or contains a character XML does not allow.</exception>
     public XmlCommentSyntax WithText(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
 
-        return string.Equals(text, Text, StringComparison.Ordinal) ? this : WithTextToken(SyntaxFactory.Token(SyntaxKind.CommentToken, text).WithTriviaFrom(TextToken));
+        return string.Equals(text, Text, StringComparison.Ordinal) ? this : WithTextToken(SyntaxFactory.CommentText(text).WithTriviaFrom(TextToken));
     }
 
     /// <summary>Returns this node with the given parts, or itself when nothing changed.</summary>

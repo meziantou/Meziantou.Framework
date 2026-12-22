@@ -31,19 +31,23 @@ internal static class TestGreen
 
         internal override GreenNode? CreateSeparator() => Token(TestSyntaxKind.CommaToken, ",");
 
+        /// <summary>Every slot that holds a node holds a value.</summary>
+        internal override bool CanContain(int index, GreenNode child) => child is Atom or List or Block;
+
         internal override bool IsEndOfLineTrivia(GreenNode trivia) => trivia.RawKind == (int)TestSyntaxKind.EndOfLineTrivia;
     }
 
     public sealed class Atom : Node
     {
-        private readonly GreenNode _identifierToken;
+        private readonly GreenNode? _identifierToken;
 
-        public Atom(GreenNode identifierToken)
+        /// <summary>Creates an atom, which has no token at all when <paramref name="identifierToken"/> is <see langword="null"/>.</summary>
+        public Atom(GreenNode? identifierToken)
             : this(identifierToken, diagnostics: null, annotations: null)
         {
         }
 
-        private Atom(GreenNode identifierToken, SyntaxDiagnosticInfo[]? diagnostics, SyntaxAnnotation[]? annotations)
+        private Atom(GreenNode? identifierToken, SyntaxDiagnosticInfo[]? diagnostics, SyntaxAnnotation[]? annotations)
             : base(TestSyntaxKind.TestAtom, diagnostics, annotations)
         {
             SlotCount = 1;

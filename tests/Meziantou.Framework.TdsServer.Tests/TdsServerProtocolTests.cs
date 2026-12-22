@@ -5790,9 +5790,11 @@ public sealed class TdsServerProtocolTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task RawClient_Mars_ClosingSessionsWhoseRequestsIgnoreTheirCancellation_IsLimited(bool hosted)
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task RawClient_Mars_ClosingSessionsWhoseRequestsIgnoreTheirCancellation_IsLimited(bool hosted, bool hasQueuedRequest)
     {
         const byte Syn = 0x01, Fin = 0x04, Data = 0x08;
         using var started = new SemaphoreSlim(0);
@@ -5820,7 +5822,13 @@ public sealed class TdsServerProtocolTests
                 await client.SendSmpAsync(Syn, sessionId, sequenceNumber: 0, window: 4);
                 await client.SendSmpAsync(Data, sessionId, sequenceNumber: 1, window: 4, RawTdsConnection.CreateTdsMessage(0x01, RawTdsConnection.CreateSqlBatch("canceled")));
                 Assert.True(await started.WaitAsync(TimeSpan.FromSeconds(30)));
-                await client.SendSmpAsync(Fin, sessionId, sequenceNumber: 1, window: 4);
+                if (hasQueuedRequest)
+                {
+                    // The session waits for the running request to serve this one, instead of noticing that it is closed
+                    await client.SendSmpAsync(Data, sessionId, sequenceNumber: 2, window: 4, RawTdsConnection.CreateTdsMessage(0x01, RawTdsConnection.CreateSqlBatch("queued")));
+                }
+
+                await client.SendSmpAsync(Fin, sessionId, sequenceNumber: hasQueuedRequest ? 2u : 1u, window: 4);
                 Assert.Equal((Fin, sessionId), await ReadFinAsync());
             }
 

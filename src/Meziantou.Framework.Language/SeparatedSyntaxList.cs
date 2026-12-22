@@ -163,13 +163,7 @@ public readonly struct SeparatedSyntaxList<TNode> : IReadOnlyList<TNode>, IEquat
     {
         ArgumentNullException.ThrowIfNull(nodes);
 
-        var result = this;
-        foreach (var node in nodes)
-        {
-            result = result.Add(node);
-        }
-
-        return result;
+        return InsertRange(Count, [.. nodes]);
     }
 
     /// <summary>
@@ -177,6 +171,7 @@ public readonly struct SeparatedSyntaxList<TNode> : IReadOnlyList<TNode>, IEquat
     /// alternation needs.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="node"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is negative or greater than <see cref="Count"/>.</exception>
     /// <exception cref="InvalidOperationException">The language does not define a separator for its lists.</exception>
     public SeparatedSyntaxList<TNode> Insert(int index, TNode node)
     {
@@ -184,64 +179,74 @@ public readonly struct SeparatedSyntaxList<TNode> : IReadOnlyList<TNode>, IEquat
         ArgumentOutOfRangeException.ThrowIfNegative(index);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(index, Count, nameof(index));
 
-        if (Count == 0)
-            return new SeparatedSyntaxList<TNode>(new SyntaxNodeOrTokenList([node]));
+        return InsertRange(index, [node]);
+    }
 
-        var separator = CreateSeparator(node);
-        var items = new List<SyntaxNodeOrToken>(_list);
+    private SeparatedSyntaxList<TNode> InsertRange(int index, TNode[] nodes)
+    {
+        if (nodes.Length == 0)
+            return this;
 
+        foreach (var node in nodes)
+        {
+            ArgumentNullException.ThrowIfNull(node, nameof(nodes));
+        }
+
+        if (Count == 0 && nodes.Length == 1)
+            return new SeparatedSyntaxList<TNode>(new SyntaxNodeOrTokenList([nodes[0]]));
+
+        var existing = GreenNodeList.ToArray(Green);
+        var createSeparator = GetSeparatorFactory(existing, nodes[0]);
+        var added = new GreenNode?[nodes.Length];
+        for (var i = 0; i < nodes.Length; i++)
+        {
+            added[i] = nodes[i].Green;
+        }
+
+        var items = new List<GreenNode?>(existing.Length + (nodes.Length << 1));
+        items.AddRange(existing);
         if (index == Count)
         {
-            // A separator already at the end becomes an interior one, so only add another when there is none.
-            if (!HasTrailingSeparator)
-            {
-                items.Add(separator);
-            }
-
-            items.Add(node);
+            SeparatorHelper.Append(items, added, createSeparator);
         }
         else
         {
-            items.Insert(index << 1, separator);
-            items.Insert(index << 1, node);
+            SeparatorHelper.InsertBefore(items, index << 1, added, createSeparator);
         }
 
-        return new SeparatedSyntaxList<TNode>(new SyntaxNodeOrTokenList(items));
+        return new SeparatedSyntaxList<TNode>(new SyntaxNodeOrTokenList(InternalSyntax.SyntaxList.List([.. items])?.CreateRed(), index: 0));
     }
 
-    /// <summary>The separator to put between the elements when one is added.</summary>
+    /// <summary>Gets what gives the separator to put between the elements when some are added.</summary>
     /// <remarks>
-    /// A list that already holds one says what it looks like, spacing and all. One that does not -- a list of a
-    /// single element, which is where this matters -- asks the node that owns the slot, because the same language
-    /// separates different lists differently: a shell joins the commands of a pipeline with <c>|</c> and the
-    /// statements of a list with <c>;</c>, and taking the element's language-wide default would quietly turn one
-    /// into the other.
+    /// The node that owns the list answers, because the same language separates different lists differently: a shell joins
+    /// the commands of a pipeline with <c>|</c> and the statements of a list with <c>;</c>, and taking the language-wide
+    /// default of the element would quietly turn one into the other.
     /// </remarks>
-    private SyntaxNodeOrToken CreateSeparator(TNode node)
+    private Func<GreenNode?, GreenNode> GetSeparatorFactory(GreenNode?[] items, TNode node)
     {
-        if (SeparatorCount > 0)
-            return GetSeparator(0);
-
         if (Node?.Parent is { } owner)
         {
             for (var slot = 0; slot < owner.Green.SlotCount; slot++)
             {
-                if (ReferenceEquals(owner.Green.GetSlot(slot), Green) && owner.Green.CreateSeparator(slot) is { } fromSlot)
-                    return new SyntaxToken(parent: null, fromSlot, position: 0, index: 0);
+                if (ReferenceEquals(owner.Green.GetSlot(slot), Green) && owner.Green.GetSeparatorFactory(slot, items, owner.SyntaxTree) is { } fromSlot)
+                    return fromSlot;
             }
         }
 
-        return CreateLanguageSeparator(node);
+        return node.Green.GetSeparatorFactory(index: -1, items, tree: null) ?? throw NoSeparator(node);
     }
 
     /// <summary>The separator the language of <paramref name="node"/> puts between the elements of its lists.</summary>
     internal static SyntaxToken CreateLanguageSeparator(TNode node)
     {
         if (node.Green.CreateSeparator() is not { } separator)
-            throw new InvalidOperationException($"The language of '{node.GetType().Name}' does not define a separator for its lists; build the list with its separators instead.");
+            throw NoSeparator(node);
 
         return new SyntaxToken(parent: null, separator, position: 0, index: 0);
     }
+
+    private static InvalidOperationException NoSeparator(TNode node) => new($"The language of '{node.GetType().Name}' does not define a separator for its lists; build the list with its separators instead.");
 
     /// <summary>Returns a detached list without the node at <paramref name="index"/> and its separator.</summary>
     public SeparatedSyntaxList<TNode> RemoveAt(int index)

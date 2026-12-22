@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Runtime.InteropServices;
 using Meziantou.Framework.Imaging.Internals;
 using Meziantou.Framework.Imaging.Metadata;
@@ -897,6 +898,83 @@ public sealed class JpegLosslessDecoderTests
             using var decoded = Image.Load(data);
             AssertPixels(image.GetExpectedPixels(), decoded, $"{precision} bits, {(color ? "RGB" : "gray")}, {(arithmetic ? "arithmetic" : "Huffman")}, {width}x{height}, expanded {horizontal}/{vertical}");
         }
+    }
+
+    [Theory]
+    [InlineData("gray", 46341, 46341)]
+    [InlineData("gray", 65535, 65535)]
+    [InlineData("4:4:4", 46341, 46341)]
+    [InlineData("4:4:4", 65535, 40000)]
+    public void ALosslessFrameOfMoreSamplesThanAnIntCountsIsDecoded(string layout, int width, int height)
+    {
+        // The header of a tiny file declares more than 2^31 samples, which raised limits allow: with a region, only a few rows
+        // are allocated. The scan is far shorter than the frame, so the file is truncated, not complete
+        var data = JpegLosslessTestImage.CreateRandom(16, 16, Layouts[layout], 8, seed: 1).Encode(new JpegLosslessTestOptions { Predictor = 1 });
+        var frame = FindSegment(data, 0xC3);
+        BinaryPrimitives.WriteUInt16BigEndian(data.AsSpan(frame + 5), (ushort)height);
+        BinaryPrimitives.WriteUInt16BigEndian(data.AsSpan(frame + 7), (ushort)width);
+        var options = new ImageDecodeOptions
+        {
+            Configuration = new ImageConfiguration { Limits = new ImageResourceLimits { MaxWidth = 65535, MaxHeight = 65535, MaxFramePixels = 5_000_000_000, MaxTotalPixels = 5_000_000_000 } },
+            Region = new Rectangle(0, 0, 64, 3),
+        };
+        Assert.Contains("truncated", Assert.Throws<InvalidImageContentException>(() => Image.Load(data, options)).Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(false, 8, 0)]
+    [InlineData(true, 8, 1)]
+    [InlineData(true, 8, 2)]
+    [InlineData(true, 12, 1)]
+    public void AJpegLsFrameInAHierarchicalImageIsNotSupported(bool color, int precision, int interleave)
+    {
+        // T.87 defines no hierarchical image: a DHP segment before the frame header of a valid JPEG-LS file
+        var data = JpegLsTestImage.CreateRandom(20, 13, Layouts[color ? "4:4:4" : "gray"], precision, seed: 1).Encode(new JpegLsTestOptions { Interleave = interleave });
+        Image.Load(data).Dispose();
+        var frame = FindSegment(data, 0xF7);
+        var header = data.AsSpan(frame, 2 + ((data[frame + 2] << 8) | data[frame + 3])).ToArray();
+        header[1] = 0xDE;
+        byte[] hierarchical = [.. data.AsSpan(0, frame), .. header, .. data.AsSpan(frame)];
+        Assert.Equal("JPEG-LS hierarchical", Assert.Throws<UnsupportedImageFeatureException>(() => Image.Load(hierarchical)).Feature);
+        Assert.Equal("JPEG-LS hierarchical", Assert.Throws<UnsupportedImageFeatureException>(() => Image.Identify(hierarchical)).Feature);
+        Assert.Equal("JPEG-LS hierarchical", Assert.Throws<UnsupportedImageFeatureException>(() => Image.Identify(hierarchical, new ImageIdentifyOptions { Mode = ImageIdentifyMode.FullScan })).Feature);
+    }
+
+    [Theory]
+    [InlineData(8, false)]
+    [InlineData(8, true)]
+    [InlineData(12, false)]
+    public void AJpegLsColorTransformDoesNotChangeAfterTheFirstScan(int precision, bool subsampled)
+    {
+        // The first component in a scan of its own, then the two other ones in an interleaved scan
+        var sampling = Layouts[subsampled ? "4:2:0" : "4:4:4"];
+        var first = JpegLsTestImage.CreateRandom(20, 13, sampling, precision, seed: 1).Encode();
+        var others = JpegLsTestImage.CreateRandom(subsampled ? 10 : 20, subsampled ? 7 : 13, [(1, 1), (1, 1)], precision, seed: 2).Encode(new JpegLsTestOptions { Interleave = 1 });
+        var firstScan = FindSegment(first, 0xDA);
+        var secondScan = firstScan + 2 + first.AsSpan(firstScan + 2).IndexOf((ReadOnlySpan<byte>)[0xFF, 0xDA]);
+        var interleaved = others.AsSpan(FindSegment(others, 0xDA)).ToArray();
+        interleaved[5] = 2;
+        interleaved[7] = 3;
+        byte[] expected;
+        using (var decoded = Image.Load(Create([])))
+        {
+            expected = GetBytes(decoded);
+        }
+
+        // The transform the frame has (none) may be repeated
+        using (var decoded = Image.Load(Create(JpegTestImage.Segment(0xE8, [.. "mrfx"u8, 0]))))
+        {
+            AssertPixels(expected, decoded, "no transform");
+        }
+
+        foreach (var transform in new byte[] { 1, 2, 3, 200 })
+        {
+            var data = Create(JpegTestImage.Segment(0xE8, [.. "mrfx"u8, transform]));
+            Assert.Equal("JPEG-LS HP color transform", Assert.Throws<UnsupportedImageFeatureException>(() => Image.Load(data)).Feature);
+            Assert.Equal("JPEG-LS HP color transform", Assert.Throws<UnsupportedImageFeatureException>(() => Image.Identify(data, new ImageIdentifyOptions { Mode = ImageIdentifyMode.FullScan })).Feature);
+        }
+
+        byte[] Create(byte[] segment) => [.. first.AsSpan(0, secondScan), .. segment, .. interleaved];
     }
 
     [Fact]

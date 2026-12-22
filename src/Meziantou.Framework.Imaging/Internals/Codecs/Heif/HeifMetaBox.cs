@@ -1,3 +1,5 @@
+using System.Runtime.ExceptionServices;
+
 namespace Meziantou.Framework.Imaging.Internals;
 
 /// <summary>
@@ -14,8 +16,24 @@ internal sealed class HeifMetaBox
     private readonly Dictionary<uint, HeifItem> _items = [];
     private readonly List<HeifItemReference> _references = [];
     private readonly List<(uint Type, int Offset, int Length)> _properties = [];
-    private Dictionary<uint, List<HeifItemReference>>? _referencesFrom;
-    private Dictionary<uint, List<HeifItemReference>>? _referencesTo;
+
+    // The images of a file are built from its images: the tiles and the input images that are resolved, each counted once
+    // for each use. A file whose images each have their own items, as real files have, uses each item once
+    private const int MaxImageUses = 1 << 20;
+
+    // The references of each item, by the ordinal of the item: the references of the item i are the elements
+    // [starts[i], starts[i + 1]) of the array
+    private (int[] Starts, HeifItemReference[] References)? _referencesFrom;
+    private (int[] Starts, HeifItemReference[] References)? _referencesTo;
+
+    // The input images of each item, by its ordinal: its first 'dimg' reference, and whether it has several ones
+    private (HeifItemReference? Reference, bool HasSeveral)[]? _inputs;
+
+    // What was read of a property that items share, by the index of the property. Its size is not bounded: a property that
+    // many items or references lead to is read once
+    private readonly Dictionary<int, (HeifSampleFormat Format, ExceptionDispatchInfo? Error)> _sampleFormats = [];
+    private readonly Dictionary<int, bool?> _alphaAuxiliaryTypes = [];
+    private int _imageUses;
 
     private HeifMetaBox()
     {
@@ -28,54 +46,182 @@ internal sealed class HeifMetaBox
 
     public IReadOnlyList<HeifItemReference> References => _references;
 
+    /// <summary>Gets the coded grids that were resolved (<see cref="HeifCodedImage.Create"/>): several images may use the same one.</summary>
+    public Dictionary<HeifItem, HeifCodedImage> CodedGrids { get; } = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>Gets the images of the trees that were built (<see cref="HeifImageNode"/>): several trees may use the same one.</summary>
+    public Dictionary<HeifItem, HeifImageNode> ImageNodes { get; } = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>Gets whether every tile of the grids that were looked at is a coded item (<see cref="HeifImageNode.IsDirect"/>).</summary>
+    public Dictionary<HeifItem, bool> AreGridsCoded { get; } = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>Gets the list of the input images of a derived image, or of the tiles of a grid: its <c>dimg</c> reference.</summary>
+    /// <param name="item">The item.</param>
+    /// <param name="hasSeveral">Whether the item has several lists, which is not valid.</param>
+    /// <returns>The first list, or <see langword="null"/> for an item without input image.</returns>
+    public HeifItemReference? GetInputs(HeifItem item, out bool hasSeveral)
+    {
+        BuildReferenceIndex();
+        (var reference, hasSeveral) = _inputs![item.Ordinal];
+        return reference;
+    }
+
     /// <summary>Gets the references from an item, in the order of the <c>iref</c> box.</summary>
-    public IReadOnlyList<HeifItemReference> GetReferencesFrom(uint id)
+    public ReadOnlySpan<HeifItemReference> GetReferencesFrom(HeifItem item)
     {
         BuildReferenceIndex();
-        return _referencesFrom!.TryGetValue(id, out var references) ? references : [];
+        return GetReferences(_referencesFrom!.Value, item);
     }
 
-    /// <summary>Gets the references to an item, in the order of the <c>iref</c> box: each one once, however many times it lists the item.</summary>
-    public IReadOnlyList<HeifItemReference> GetReferencesTo(uint id)
+    /// <summary>
+    /// Gets the references to an item, in the order of the <c>iref</c> box, each one once, however many times it lists the
+    /// item. The references from a derived image to its input images are left out: they are only followed from the image.
+    /// </summary>
+    public ReadOnlySpan<HeifItemReference> GetReferencesTo(HeifItem item)
     {
         BuildReferenceIndex();
-        return _referencesTo!.TryGetValue(id, out var references) ? references : [];
+        return GetReferences(_referencesTo!.Value, item);
     }
 
-    // The references of each item, found once: the images of a tree of derivations each look for theirs
+    private static ReadOnlySpan<HeifItemReference> GetReferences((int[] Starts, HeifItemReference[] References) index, HeifItem item)
+        => index.References.AsSpan(index.Starts[item.Ordinal]..index.Starts[item.Ordinal + 1]);
+
+    // The references of each item, found once: every image that is resolved looks for its own
     private void BuildReferenceIndex()
     {
         if (_referencesFrom is not null)
             return;
 
-        var from = new Dictionary<uint, List<HeifItemReference>>();
-        var to = new Dictionary<uint, List<HeifItemReference>>();
-        foreach (var reference in _references)
+        var fromStarts = new int[_items.Count + 1];
+        var toStarts = new int[_items.Count + 1];
+
+        // A reference that lists an item several times is listed once for it
+        var lastReference = new int[_items.Count];
+        for (var i = 0; i < _references.Count; i++)
         {
-            Add(from, reference.FromItemId, reference);
+            var reference = _references[i];
+            if (_items.TryGetValue(reference.FromItemId, out var from))
+                fromStarts[from.Ordinal + 1]++;
+
+            if (reference.Type is HeifFormat.Dimg)
+                continue;
+
             foreach (var id in reference.ToItemIds)
             {
-                // A reference that lists an item several times is listed once for it
-                if (!to.TryGetValue(id, out var list) || !ReferenceEquals(list[^1], reference))
+                if (_items.TryGetValue(id, out var to) && lastReference[to.Ordinal] != i + 1)
                 {
-                    Add(to, id, reference);
+                    lastReference[to.Ordinal] = i + 1;
+                    toStarts[to.Ordinal + 1]++;
                 }
             }
         }
 
-        _referencesFrom = from;
-        _referencesTo = to;
-
-        static void Add(Dictionary<uint, List<HeifItemReference>> index, uint id, HeifItemReference reference)
+        for (var i = 0; i < _items.Count; i++)
         {
-            if (!index.TryGetValue(id, out var list))
+            fromStarts[i + 1] += fromStarts[i];
+            toStarts[i + 1] += toStarts[i];
+        }
+
+        var fromReferences = new HeifItemReference[fromStarts[^1]];
+        var toReferences = new HeifItemReference[toStarts[^1]];
+        var fromNext = fromStarts.AsSpan(0, _items.Count).ToArray();
+        var toNext = toStarts.AsSpan(0, _items.Count).ToArray();
+        var inputs = new (HeifItemReference? Reference, bool HasSeveral)[_items.Count];
+        Array.Clear(lastReference);
+        for (var i = 0; i < _references.Count; i++)
+        {
+            var reference = _references[i];
+            if (_items.TryGetValue(reference.FromItemId, out var from))
             {
-                list = [];
-                index.Add(id, list);
+                fromReferences[fromNext[from.Ordinal]++] = reference;
+                if (reference.Type is HeifFormat.Dimg)
+                {
+                    ref var input = ref inputs[from.Ordinal];
+                    input = input.Reference is null ? (reference, false) : (input.Reference, true);
+                }
             }
 
-            list.Add(reference);
+            if (reference.Type is HeifFormat.Dimg)
+                continue;
+
+            foreach (var id in reference.ToItemIds)
+            {
+                if (_items.TryGetValue(id, out var to) && lastReference[to.Ordinal] != i + 1)
+                {
+                    lastReference[to.Ordinal] = i + 1;
+                    toReferences[toNext[to.Ordinal]++] = reference;
+                }
+            }
         }
+
+        _referencesFrom = (fromStarts, fromReferences);
+        _referencesTo = (toStarts, toReferences);
+        _inputs = inputs;
+    }
+
+    /// <summary>
+    /// Counts images that an image is built from, each one for each of its uses, before they are resolved: a few bytes can
+    /// make many images use the same ones.
+    /// </summary>
+    /// <param name="binding">The format of the file.</param>
+    /// <param name="count">The number of tiles or of input images.</param>
+    /// <exception cref="UnsupportedImageFeatureException">The images of the file use more images than any real file does.</exception>
+    public void CountImageUses(HeifCodecBinding binding, int count)
+    {
+        _imageUses = Math.Min(_imageUses, MaxImageUses) + count;
+        if (_imageUses > MaxImageUses)
+            throw binding.Unsupported($"The images of the {binding.Name} file are built from more than {MaxImageUses} images.", "derived image count");
+    }
+
+    /// <summary>Gets the sample format of a configuration record, read once whatever the number of items that share it.</summary>
+    /// <param name="binding">The format of the file.</param>
+    /// <param name="payload">The payload of the box.</param>
+    /// <param name="index">The index of the property, from 1.</param>
+    /// <exception cref="ImageException">The record is not valid, or not supported.</exception>
+    public HeifSampleFormat GetSampleFormat(HeifCodecBinding binding, ReadOnlySpan<byte> payload, int index)
+    {
+        if (!_sampleFormats.TryGetValue(index, out var configuration))
+        {
+            var (_, offset, length) = _properties[index - 1];
+            var reader = new HeifBoxReader(payload.Slice(offset, length), binding);
+            try
+            {
+                configuration = (binding.ReadConfigurationRecord(ref reader), null);
+            }
+            catch (ImageException exception)
+            {
+                configuration = (default, ExceptionDispatchInfo.Capture(exception));
+            }
+
+            _sampleFormats.Add(index, configuration);
+        }
+
+        configuration.Error?.Throw();
+        return configuration.Format;
+    }
+
+    /// <summary>Returns whether the auxiliary type of an item (<c>auxC</c>) is the one of an alpha plane; <see langword="false"/> without auxiliary type.</summary>
+    /// <exception cref="InvalidImageContentException">The property is not valid.</exception>
+    public bool IsAlphaAuxiliary(HeifCodecBinding binding, ReadOnlySpan<byte> payload, HeifItem item)
+    {
+        foreach (var (index, _) in item.Properties)
+        {
+            var (type, offset, length) = _properties[index - 1];
+            if (type is not HeifFormat.AuxC)
+                continue;
+
+            if (!_alphaAuxiliaryTypes.TryGetValue(index, out var isAlpha))
+            {
+                var reader = new HeifBoxReader(payload.Slice(offset, length), binding);
+                reader.ReadFullBoxHeader();
+                isAlpha = reader.TryReadCString(out var auxiliaryType) ? binding.IsAlphaAuxiliaryType(auxiliaryType) : null;
+                _alphaAuxiliaryTypes.Add(index, isAlpha);
+            }
+
+            return isAlpha ?? throw binding.Invalid("a string is not terminated.");
+        }
+
+        return false;
     }
 
     /// <summary>Gets the properties of <c>ipco</c>, in order: the type and the range of the payload of each one in the <c>meta</c> payload.</summary>
@@ -155,7 +301,7 @@ internal sealed class HeifMetaBox
             if (_items.Count is MaxItems)
                 throw binding.Unsupported($"The {binding.Name} file has more than {MaxItems} items.", "item count");
 
-            item = new HeifItem(id);
+            item = new HeifItem(id, _items.Count);
             _items.Add(id, item);
         }
 

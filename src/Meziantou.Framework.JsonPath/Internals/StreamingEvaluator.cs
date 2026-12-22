@@ -31,22 +31,30 @@ internal sealed class StreamingEvaluator
     private readonly bool[] _hasFilter;
     private readonly bool[] _needsLength;
     private readonly bool _needsRoot;
-    private readonly EvaluationNavigator<JsonNode> _navigator = new(JsonNodeNavigator.Instance, options: null);
+    private readonly bool[] _isDescendant;
+    private readonly EvaluationNavigator<JsonNode> _navigator;
     private readonly List<long[]> _counts = [];
     private readonly List<Frame> _frames = [];
+
+    // The names of the selected members of the object being read at each depth, to find the ones that are repeated
+    private readonly List<SelectedNames?> _names = [];
     private JsonNode? _root;
     private bool _hasPendingName;
     private string? _pendingName;
+    private long _matchCount;
 
-    public StreamingEvaluator(JsonPathExpression expression)
+    public StreamingEvaluator(JsonPathExpression expression, JsonPathEvaluationOptions? options = null)
     {
+        _navigator = new(JsonNodeNavigator.Instance, options);
         _segments = expression.Segments;
         _utf8Names = new byte[]?[_segments.Length][];
         _hasFilter = new bool[_segments.Length];
         _needsLength = new bool[_segments.Length];
+        _isDescendant = new bool[_segments.Length];
         for (var i = 0; i < _segments.Length; i++)
         {
             var selectors = _segments[i].Selectors;
+            _isDescendant[i] = _segments[i].Kind is SegmentKind.Descendant;
             _utf8Names[i] = new byte[]?[selectors.Length];
             for (var j = 0; j < selectors.Length; j++)
             {
@@ -73,6 +81,11 @@ internal sealed class StreamingEvaluator
 
     /// <summary>Gets whether the root value has been read entirely.</summary>
     public bool IsCompleted { get; private set; }
+
+    /// <summary>Gets or sets whether all the data of the next value to parse is known to be available.</summary>
+    public bool IsNextValueComplete { get; set; }
+
+    public void ThrowIfCancellationRequested() => _navigator.ThrowIfCancellationRequested();
 
     /// <summary>Reads tokens until the root value ends, a match is found, or the reader runs out of data.</summary>
     /// <returns>
@@ -135,6 +148,7 @@ internal sealed class StreamingEvaluator
 
     private bool HandleToken(ref Utf8JsonReader reader)
     {
+        _navigator.Check();
         switch (reader.TokenType)
         {
             case JsonTokenType.PropertyName:
@@ -169,7 +183,34 @@ internal sealed class StreamingEvaluator
         _hasPendingName = ComputeChildCounts(GetCounts(frame.Depth), counts, key, length: -1) || frame.FiltersChildren;
         if (_hasPendingName)
         {
-            _pendingName = key.Name ?? reader.GetString();
+            _pendingName = key.Name ?? reader.GetString()!;
+            AddName(frame.Depth, _pendingName);
+        }
+    }
+
+    /// <summary>Checks that the query did not already select a member with the same name in the object.</summary>
+    /// <remarks>
+    /// The matches of the first member are already returned when the second one is read, so none of the usual rules for
+    /// repeated names, such as keeping the last one, can apply.
+    /// </remarks>
+    private void AddName(int depth, string name)
+    {
+        while (_names.Count <= depth)
+        {
+            _names.Add(null);
+        }
+
+        var names = _names[depth] ??= new SelectedNames();
+        if (!names.Add(name))
+            throw new JsonPathEvaluationException($"The object at {NormalizedPathBuilder.Build(_frames[^1].Path)} has several members with the name '{name}'.");
+    }
+
+    // The names of the previous object at the same depth
+    private void ClearNames(int depth)
+    {
+        if (depth < _names.Count)
+        {
+            _names[depth]?.Clear();
         }
     }
 
@@ -182,6 +223,7 @@ internal sealed class StreamingEvaluator
         bool isLive;
         var filtersValue = false;
         var depth = 0;
+        var descendantDepth = 0;
         if (_frames.Count is 0)
         {
             counts = GetCounts(0);
@@ -195,7 +237,7 @@ internal sealed class StreamingEvaluator
                     return false;
 
                 _root = root;
-                Walk(root, path: null, depth: 0);
+                Walk(root, path: null, depth: 0, descendantDepth: 0);
                 IsCompleted = true;
                 return true;
             }
@@ -204,6 +246,7 @@ internal sealed class StreamingEvaluator
         {
             var parent = _frames[^1];
             depth = parent.Depth + 1;
+            descendantDepth = parent.ChildDescendantDepth;
             counts = GetCounts(depth);
             if (parent.IsArray)
             {
@@ -232,7 +275,7 @@ internal sealed class StreamingEvaluator
                 AddFilterCounts(GetCounts(parent.Depth), GetCounts(depth), node);
             }
 
-            Walk(node, path, depth);
+            Walk(node, path, depth, descendantDepth);
             Advance();
             return true;
         }
@@ -245,7 +288,8 @@ internal sealed class StreamingEvaluator
             }
 
             isLive &= HasLiveCounts(counts);
-            _frames.Add(new Frame(depth, isArray, isLive, isLive ? path : null, isLive && HasFilter(counts), NextIndex: 0));
+            ClearNames(depth);
+            _frames.Add(new Frame(depth, isArray, isLive, isLive ? path : null, isLive && HasAny(counts, _hasFilter), isLive ? GetChildDescendantDepth(counts, descendantDepth) : 0, NextIndex: 0));
             return true;
         }
 
@@ -265,9 +309,12 @@ internal sealed class StreamingEvaluator
         _frames[^1] = _frames[^1].WithNextIndex();
     }
 
-    private static bool TryParse(ref Utf8JsonReader reader, bool isContainer, out JsonNode? node)
+    private bool TryParse(ref Utf8JsonReader reader, bool isContainer, out JsonNode? node)
     {
-        if (isContainer)
+        // Parsing the value throws when it is incomplete at the end of the data
+        var isComplete = IsNextValueComplete || reader.IsFinalBlock;
+        IsNextValueComplete = false;
+        if (isContainer && !isComplete)
         {
             var probe = reader;
             if (!probe.TrySkip())
@@ -285,9 +332,15 @@ internal sealed class StreamingEvaluator
     /// <param name="node">The value.</param>
     /// <param name="path">The location of the value.</param>
     /// <param name="depth">The depth of the value, whose counts are <c>GetCounts(depth)</c>.</param>
-    private void Walk(JsonNode? node, PathNode? path, int depth)
+    /// <param name="descendantDepth">The depth of the value from the first input of a descendant segment, which is limited as in <see cref="JsonPathEvaluator"/>.</param>
+    private void Walk(JsonNode? node, PathNode? path, int depth, int descendantDepth)
     {
-        if (depth > JsonPathEvaluator.MaxRecursionDepth)
+        if (depth % JsonPathEvaluator.StackCheckInterval is 0)
+        {
+            JsonPathEvaluator.EnsureSufficientExecutionStack();
+        }
+
+        if (descendantDepth > JsonPathEvaluator.MaxRecursionDepth)
             throw new JsonPathEvaluationException($"Maximum recursion depth of {JsonPathEvaluator.MaxRecursionDepth} exceeded at {NormalizedPathBuilder.Build(path)}. The value is too deeply nested.");
 
         var counts = GetCounts(depth);
@@ -299,6 +352,11 @@ internal sealed class StreamingEvaluator
 
             for (var i = 0; i < matchCount; i++)
             {
+                if (_navigator.MaximumResults is { } maximum && _matchCount >= maximum)
+                    throw new JsonPathEvaluationException("The maximum result count was exceeded.");
+
+                _matchCount++;
+                _navigator.Check();
                 Matches.Add(new JsonPathMatch(node, path));
             }
         }
@@ -307,6 +365,7 @@ internal sealed class StreamingEvaluator
             return;
 
         var childCounts = GetCounts(depth + 1);
+        var childDescendantDepth = GetChildDescendantDepth(GetCounts(depth), descendantDepth);
         switch (_navigator.GetKind(node))
         {
             case JsonPathNodeKind.Array:
@@ -318,7 +377,7 @@ internal sealed class StreamingEvaluator
                     hasCounts |= AddFilterCounts(GetCounts(depth), childCounts, element);
                     if (hasCounts)
                     {
-                        Walk(element, PathNode.FromIndex(path, i), depth + 1);
+                        Walk(element, PathNode.FromIndex(path, i), depth + 1, childDescendantDepth);
                     }
                 }
 
@@ -331,7 +390,7 @@ internal sealed class StreamingEvaluator
                     hasCounts |= AddFilterCounts(GetCounts(depth), childCounts, property.Value);
                     if (hasCounts)
                     {
-                        Walk(property.Value, PathNode.FromName(path, property.Name), depth + 1);
+                        Walk(property.Value, PathNode.FromName(path, property.Name), depth + 1, childDescendantDepth);
                     }
                 }
 
@@ -409,16 +468,10 @@ internal sealed class StreamingEvaluator
     }
 
     // The selectors of a live segment need the length of the array to select its elements
-    private bool NeedsLength(ReadOnlySpan<long> counts)
-    {
-        for (var i = 0; i < _segments.Length; i++)
-        {
-            if (counts[i] is not 0 && _needsLength[i])
-                return true;
-        }
+    private bool NeedsLength(ReadOnlySpan<long> counts) => HasAny(counts, _needsLength);
 
-        return false;
-    }
+    // Every child of an input of a descendant segment is an input of the segment too
+    private int GetChildDescendantDepth(ReadOnlySpan<long> counts, int descendantDepth) => HasAny(counts, _isDescendant) ? descendantDepth + 1 : 0;
 
     // Whether the children of the value can be selected: a count of a segment other than the last one is not zero
     private static bool HasLiveCounts(ReadOnlySpan<long> counts)
@@ -426,11 +479,12 @@ internal sealed class StreamingEvaluator
         return counts[..^1].ContainsAnyExcept(0);
     }
 
-    private bool HasFilter(ReadOnlySpan<long> counts)
+    // Whether the value is an input of a segment that has a property
+    private static bool HasAny(ReadOnlySpan<long> counts, bool[] segmentProperty)
     {
-        for (var i = 0; i < _segments.Length; i++)
+        for (var i = 0; i < segmentProperty.Length; i++)
         {
-            if (counts[i] is not 0 && _hasFilter[i])
+            if (counts[i] is not 0 && segmentProperty[i])
                 return true;
         }
 
@@ -505,9 +559,57 @@ internal sealed class StreamingEvaluator
     }
 
     /// <summary>A container being read, whose members are decided as their tokens come.</summary>
-    private readonly record struct Frame(int Depth, bool IsArray, bool IsLive, PathNode? Path, bool FiltersChildren, int NextIndex)
+    private readonly record struct Frame(int Depth, bool IsArray, bool IsLive, PathNode? Path, bool FiltersChildren, int ChildDescendantDepth, int NextIndex)
     {
         public Frame WithNextIndex() => this with { NextIndex = NextIndex + 1 };
+    }
+
+    /// <summary>The names of the selected members of an object. Most queries select a few of them, which are compared without a hash table.</summary>
+    private sealed class SelectedNames
+    {
+        private const int MaxReusedSetCapacity = 256;
+
+        private readonly string[] _firstNames = new string[4];
+        private int _firstNameCount;
+        private HashSet<string>? _otherNames;
+
+        /// <returns><see langword="false"/> when the name was already added.</returns>
+        public bool Add(string name)
+        {
+            foreach (var firstName in _firstNames.AsSpan(0, _firstNameCount))
+            {
+                if (string.Equals(firstName, name, StringComparison.Ordinal))
+                    return false;
+            }
+
+            if (_firstNameCount < _firstNames.Length)
+            {
+                _firstNames[_firstNameCount] = name;
+                _firstNameCount++;
+                return true;
+            }
+
+            _otherNames ??= new HashSet<string>(StringComparer.Ordinal);
+            return _otherNames.Add(name);
+        }
+
+        /// <summary>Removes the names, to serve the next object at the same depth.</summary>
+        public void Clear()
+        {
+            _firstNameCount = 0;
+            if (_otherNames is not { Count: > 0 })
+                return;
+
+            // Clearing a set takes a time proportional to its capacity, so a large one is not kept for the small objects
+            if (_otherNames.Capacity > MaxReusedSetCapacity)
+            {
+                _otherNames = null;
+            }
+            else
+            {
+                _otherNames.Clear();
+            }
+        }
     }
 
     /// <summary>The name or the index of a child.</summary>

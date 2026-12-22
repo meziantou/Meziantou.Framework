@@ -78,6 +78,11 @@ internal sealed class CsvParallelDeserializer<T, TChar> : IDisposable, IAsyncDis
                 {
                     if (!parser.Read())
                     {
+                        if (_binder is null)
+                        {
+                            CsvRecordBinder<T>.ValidateHeader(_typeInfo, parser);
+                        }
+
                         EndOfRecords(error: null);
                         break;
                     }
@@ -123,6 +128,11 @@ internal sealed class CsvParallelDeserializer<T, TChar> : IDisposable, IAsyncDis
                 {
                     if (!await parser.ReadAsync(cancellationToken).ConfigureAwait(false))
                     {
+                        if (_binder is null)
+                        {
+                            CsvRecordBinder<T>.ValidateHeader(_typeInfo, parser);
+                        }
+
                         EndOfRecords(error: null);
                         break;
                     }

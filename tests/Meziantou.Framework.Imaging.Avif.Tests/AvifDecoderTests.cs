@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using Meziantou.Framework.Imaging.Formats;
 using Meziantou.Framework.Imaging.Internals;
 using Meziantou.Framework.Imaging.Metadata;
@@ -833,6 +834,165 @@ public sealed class AvifDecoderTests
         Assert.Throws<UnsupportedImageFeatureException>(() => Image.Load(data).Dispose());
     }
 
+    [Fact]
+    public void TheTransformationsOfTheTilesAreComparedByValue()
+    {
+        // A rotation is one byte: what follows it in the box is not a part of it, whatever its length
+        byte[] Grid(int secondRotation)
+        {
+            var builder = new HeifFileBuilder { PrimaryItemId = 1 };
+            var size = builder.AddProperty(HeifFileBuilder.ImageSize(8, 6));
+            var configuration = builder.AddProperty(HeifFileBuilder.Av1Configuration(1, 0, 8, monochrome: false, 0, 0));
+            builder.AddItem(1, "grid", HeifFileBuilder.GridDescriptor(1, 2, 16, 6), builder.AddProperty(HeifFileBuilder.ImageSize(16, 6)), -builder.AddProperty(HeifFileBuilder.Rotation(1)));
+            builder.AddItem(2, "av01", Payload, size, -configuration, -builder.AddProperty(HeifFileBuilder.Box("irot", [1, .. new byte[100_000]]))).IsHidden = true;
+            builder.AddItem(3, "av01", Payload, size, -configuration, -builder.AddProperty(HeifFileBuilder.Box("irot", [(byte)secondRotation, 5, 6]))).IsHidden = true;
+            builder.References.Add(("dimg", 1, [2, 3]));
+            return builder.Build();
+        }
+
+        Assert.Equal((16, 6), Image.Identify(Grid(1)) is var info ? (info.Width, info.Height) : default);
+        Assert.Throws<UnsupportedImageFeatureException>(() => Image.Identify(Grid(3)));
+    }
+
+    [Fact]
+    public void TheAuxiliaryTypeOfAnItemIsReadOnceWhateverItsReferences()
+    {
+        // 200 references from an item whose auxiliary type is a string of 100,000 characters, which is not a type of the library
+        var builder = HeifFileBuilder.From(EncodeSmoothImage());
+        var auxiliary = builder.AddItem(100, "av01", Payload, builder.AddProperty(HeifFileBuilder.AuxiliaryType(new string('a', 100_000))));
+        for (var i = 0; i < 200; i++)
+        {
+            builder.References.Add(("auxl", auxiliary.Id, [builder.PrimaryItemId!.Value]));
+        }
+
+        var data = builder.Build();
+        Assert.Equal((8, 4), Image.Identify(data) is var info ? (info.Width, info.Height) : default);
+        _ = AuxiliaryImageCollection.Load(data);
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        _ = AuxiliaryImageCollection.Load(data);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocated, 0, 5_000_000);
+
+        // The type is not read from the box again
+        var file = data.AsSpan();
+        var start = file.IndexOf("meta"u8) + 4;
+        var length = BinaryPrimitives.ReadInt32BigEndian(file[(start - 8)..]) - 8;
+        var payload = file.Slice(start, length).ToArray();
+        var meta = HeifMetaBox.Parse(payload, AvifBinding.Instance, TestContext.Current.CancellationToken);
+        Assert.False(meta.IsAlphaAuxiliary(AvifBinding.Instance, payload, meta.Items[auxiliary.Id]));
+        Assert.False(meta.IsAlphaAuxiliary(AvifBinding.Instance, default, meta.Items[auxiliary.Id]));
+    }
+
+    [Fact]
+    public void TheDerivedImagesOfAListingShareTheImageTheyDeriveFrom()
+    {
+        // 200 thumbnails that are identity derivations of one grid of 64 x 64 uses of a coded image
+        var builder = HeifFileBuilder.From(EncodeSmoothImage());
+        var coded = builder.Items.Single(item => item.Type == "av01");
+        var size = builder.AddProperty(HeifFileBuilder.ImageSize(512, 256));
+        builder.AddItem(100, "grid", HeifFileBuilder.GridDescriptor(64, 64, 512, 256), size).IsHidden = true;
+        builder.References.Add(("dimg", 100, [.. Enumerable.Repeat(coded.Id, 4096)]));
+        for (var id = 101u; id <= 300; id++)
+        {
+            builder.AddItem(id, "iden", [], size).Storage = HeifFileBuilder.ItemStorage.None;
+            builder.References.Add(("dimg", id, [100]));
+            builder.References.Add(("thmb", id, [coded.Id]));
+        }
+
+        var data = builder.Build();
+        _ = AuxiliaryImageCollection.Load(data);
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        var images = AuxiliaryImageCollection.Load(data);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocated, 0, 20_000_000);
+        Assert.HasCount(200, images);
+    }
+
+    // A copy of a file whose grid lists some of its tiles several times, or the same image from an item for each tile
+    private static byte[] RepeatTiles(byte[] data, bool distinctItems)
+    {
+        var builder = HeifFileBuilder.From(data);
+        foreach (var (_, _, tiles) in builder.References.Where(reference => reference.Type is "dimg").ToArray())
+        {
+            var sources = tiles.ToArray();
+            for (var i = 0; i < tiles.Length; i++)
+            {
+                var source = builder.GetItem(sources[i * i % 7 % 3]);
+                tiles[i] = source.Id;
+                if (!distinctItems)
+                    continue;
+
+                var item = builder.AddItem(builder.Items.Max(other => other.Id) + 1, source.Type, source.Data);
+                item.IsHidden = true;
+                foreach (var association in source.Associations)
+                {
+                    item.Associations.Add(association);
+                }
+
+                tiles[i] = item.Id;
+            }
+        }
+
+        return builder.Build();
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    [InlineData(16)]
+    public void ATileThatAGridRepeatsIsDecodedOnce(int workers)
+    {
+        // A grid of 5 x 4 tiles, and the one of its alpha plane, which use three items each
+        var data = CreateLargeGrid(transparent: true);
+        using var expected = Image.Load(RepeatTiles(data, distinctItems: true), WithWorkers(workers));
+        var repeated = RepeatTiles(data, distinctItems: false);
+        using var image = Image.Load(repeated, WithWorkers(workers));
+        Assert.Equal(GetFrameBytes(expected.Frames[0]), GetFrameBytes(image.Frames[0]));
+        Assert.True(image.Owner.Scope.GetDiagnostics().TotalAllocations * 3 < expected.Owner.Scope.GetDiagnostics().TotalAllocations);
+        AssertRegionsAreCropsOfTheFullDecode(repeated);
+    }
+
+    [Fact]
+    public void ACodedItemIsInspectedOnceWhateverTheImagesThatUseIt()
+    {
+        // An overlay of two grids of 32 x 32 uses of the same item, by the two walks that inspect the items
+        var data = CreateOverlayOfGrids(uses: 2, tiles: 32);
+        var context = new ImageCodecContext(ImageConfiguration.Default, "test", TestContext.Current.CancellationToken);
+        using var parser = new HeifStructureParser(context, AvifBinding.Instance, StructureWalk.FullScan);
+        Assert.Equal(ParseStatus.Complete, parser.Parse(data, isEndOfInput: true, out _));
+        Assert.Equal((256, 128), (parser.GetResult().Width, parser.GetResult().Height));
+        Assert.Equal(1, parser.InspectedItemCount);
+    }
+
+    // An overlay of several uses of a grid whose tiles are all the same coded image
+    private static byte[] CreateOverlayOfGrids(int uses, int tiles)
+    {
+        var builder = HeifFileBuilder.From(EncodeSmoothImage());
+        var coded = builder.Items.Single(item => item.Type == "av01");
+        coded.IsHidden = true;
+        var size = builder.AddProperty(HeifFileBuilder.ImageSize((uint)tiles * 8, (uint)tiles * 4));
+        builder.AddItem(100, "iovl", OverlayDescriptor((ushort)(tiles * 8), (ushort)(tiles * 4), [.. Enumerable.Range(0, uses).Select(i => ((short)(i * 3), (short)i))]), size);
+        builder.AddItem(101, "grid", HeifFileBuilder.GridDescriptor(tiles, tiles, (uint)tiles * 8, (uint)tiles * 4), size).IsHidden = true;
+        builder.References.Add(("dimg", 100, [.. Enumerable.Repeat(101u, uses)]));
+        builder.References.Add(("dimg", 101, [.. Enumerable.Repeat(coded.Id, tiles * tiles)]));
+        builder.PrimaryItemId = 100;
+        return builder.Build();
+    }
+
+    [Fact]
+    public void AnImageThatSeveralDerivationsUseIsBuiltOnceWhenItsSamplesCanBeKept()
+    {
+        // The overlay has the same image when the memory of the operation does not hold the samples of its input for the
+        // next use: the input is then decoded again
+        var once = CreateOverlayOfGrids(uses: 1, tiles: 32);
+        var data = CreateOverlayOfGrids(uses: 16, tiles: 32);
+        using var single = Image.Load(once);
+        using var expected = Image.Load(data);
+        Assert.InRange(expected.Owner.Scope.GetDiagnostics().TotalAllocations, 0, 2 * single.Owner.Scope.GetDiagnostics().TotalAllocations);
+
+        using var image = Image.Load(data, new ImageDecodeOptions { Configuration = new ImageConfiguration { Limits = new ImageResourceLimits { MaxLiveAllocationBytes = 1_000_000 } } });
+        Assert.Equal(GetFrameBytes(expected.Frames[0]), GetFrameBytes(image.Frames[0]));
+        Assert.True(image.Owner.Scope.GetDiagnostics().TotalAllocations > 4 * expected.Owner.Scope.GetDiagnostics().TotalAllocations);
+    }
+
     [Theory]
     [InlineData("iovl", 1024, false)]
     [InlineData("iovl", 1025, true)]
@@ -1518,6 +1678,43 @@ public sealed class AvifDecoderTests
         }).Build();
 
         Assert.Equal(1, Image.Identify(data).FrameCount);
+    }
+
+    // A sequence that declares any number of samples of one byte in a few boxes, without their data, and whose edit list
+    // starts after the first image
+    private static byte[] CreateSequenceWithoutData(int samples)
+    {
+        var data = Sequence(3, track => track.EditList = Edits(repeating: false, segmentDuration: 100, mediaTime: 100)).Build();
+        Patch("stts"u8, 8, samples);
+        Patch("stsz"u8, 4, 1);
+        Patch("stsz"u8, 8, samples);
+        Patch("stsc"u8, 12, samples);
+        return data;
+
+        void Patch(ReadOnlySpan<byte> box, int offset, int value)
+            => BinaryPrimitives.WriteInt32BigEndian(data.AsSpan(data.AsSpan().IndexOf(box) + 4 + offset), value);
+    }
+
+    [Fact]
+    public void TheSamplesThatAnEditListLeavesOutAreBounded()
+    {
+        var fullScan = new ImageIdentifyOptions { Mode = ImageIdentifyMode.FullScan };
+        var data = CreateSequenceWithoutData(100_000);
+        Assert.Equal(1, Image.Identify(data).FrameCount);
+        Assert.Throws<InvalidImageContentException>(() => Image.Load(data).Dispose());
+        Assert.Throws<InvalidImageContentException>(() => Image.Identify(data, fullScan));
+
+        // What follows each sample is charged to the memory of the operation, before it is allocated
+        var configuration = new ImageConfiguration { Limits = new ImageResourceLimits { MaxLiveAllocationBytes = 10_000_000 } };
+        var exception = Assert.Throws<ImageResourceLimitException>(() => Image.Load(data, new ImageDecodeOptions { Configuration = configuration }).Dispose());
+        Assert.Equal(ImageResourceLimitKind.LiveAllocationBytes, exception.Kind);
+        exception = Assert.Throws<ImageResourceLimitException>(() => Image.Identify(data, new ImageIdentifyOptions { Mode = ImageIdentifyMode.FullScan, Configuration = configuration }));
+        Assert.Equal(ImageResourceLimitKind.LiveAllocationBytes, exception.Kind);
+
+        // The number of samples does not depend on the size of the file
+        data = CreateSequenceWithoutData(1_000_000);
+        Assert.Throws<ImageResourceLimitException>(() => Image.Load(data).Dispose());
+        Assert.Throws<ImageResourceLimitException>(() => Image.Identify(data, fullScan));
     }
 
     [Fact]

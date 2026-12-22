@@ -13,4 +13,9 @@ public sealed partial class PosixForStatementSyntax
     [EditorBrowsable(EditorBrowsableState.Never)]
     public PosixForStatementSyntax Update(SyntaxToken keyword, SyntaxToken variableToken, SyntaxToken inKeyword, SyntaxList<ShellWordSyntax> items, SyntaxToken listTerminatorToken, SyntaxToken doKeyword, ShellStatementListSyntax body, SyntaxToken doneKeyword)
         => Update(keyword, variableToken, AdditionalVariableTokens, inKeyword, items, listTerminatorToken, doKeyword, body, doneKeyword);
+
+    /// <summary>The signature from before <see cref="HereDocuments"/> was added; the value is kept.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public PosixForStatementSyntax Update(SyntaxToken keyword, SyntaxToken variableToken, SyntaxTokenList additionalVariableTokens, SyntaxToken inKeyword, SyntaxList<ShellWordSyntax> items, SyntaxToken listTerminatorToken, SyntaxToken doKeyword, ShellStatementListSyntax body, SyntaxToken doneKeyword)
+        => Update(keyword, variableToken, additionalVariableTokens, inKeyword, items, listTerminatorToken, HereDocuments, doKeyword, body, doneKeyword);
 }

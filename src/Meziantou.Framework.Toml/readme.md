@@ -806,7 +806,8 @@ Assert.Equal(["Hammer", "Nail"], names);
 element to the mutable model.
 
 `TomlDocumentOptions` sets `MaxDepth`, `DuplicateKeyHandling`, `SourceName`, and `MaxInputLength`, which rejects a
-document that is too long before it is parsed: a `Stream` is not read further. Set it when the document comes from a user.
+document that is too long before it is parsed: a `Stream` is not read further. Set it when the document comes from a user:
+the pooled memory of a document can be up to 200 times its length when its keys and values are very short.
 
 ## UTF-8 reader
 

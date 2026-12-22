@@ -1,4 +1,4 @@
-using System.Collections.Immutable;
+using System.Buffers;
 using System.Runtime.InteropServices;
 using Meziantou.Framework.Language.InternalSyntax;
 using static Meziantou.Framework.Language.Xml.Syntax.InternalSyntax.XmlDiagnosticDescriptors;
@@ -14,7 +14,8 @@ namespace Meziantou.Framework.Language.Xml.Syntax.InternalSyntax;
 /// </para>
 /// <para>
 /// The checks are those of a non-validating processor: the well-formedness constraints of XML 1.0 and of Namespaces
-/// in XML 1.0. The DTD is read only far enough to know where it ends and which general entities it declares.
+/// in XML 1.0. The document type declaration is read down to its markup declarations, to know where it ends and which
+/// general entities it declares, but what each markup declaration holds is not checked.
 /// </para>
 /// <para>
 /// Recovery aims to keep the shape the author meant. A tag missing its <c>&gt;</c> still opens its element, text a
@@ -30,11 +31,25 @@ internal sealed class LanguageParser : ICharacterDataReporter
     private static readonly TagDiagnostics ElementTagDiagnostics = new(UnexpectedTextInStartTag, MissingAttributeValue, UnquotedAttributeValue, UnterminatedAttributeValue, MissingWhitespaceBeforeAttribute);
     private static readonly TagDiagnostics DeclarationDiagnostics = new(UnexpectedTextInDeclaration, DeclarationMissingAttributeValue, DeclarationUnquotedAttributeValue, DeclarationUnterminatedAttributeValue, DeclarationMissingWhitespaceBeforeAttribute);
 
-    private readonly SourceText _source;
+    /// <summary>The characters a public identifier may hold (the <c>PubidChar</c> production).</summary>
+    private static readonly SearchValues<char> PublicIdentifierCharacters = SearchValues.Create(" \r\nabcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-'()+,./:=?;!*#@$_%");
+
     private readonly string _text;
-    private readonly List<Diagnostic> _diagnostics = [];
     private readonly List<GreenNode?> _documentNodes = [];
     private readonly Stack<ElementBuilder> _elementStack = new();
+
+    // How many of the open elements have each name, so that an end tag that matches none of them does not walk the stack.
+    private readonly Dictionary<string, int> _openElementCounts = new(StringComparer.Ordinal);
+
+    // The namespaces each prefix is bound to by the open elements, the innermost last.
+    private readonly Dictionary<string, List<string>> _namespaceBindings = new(StringComparer.Ordinal);
+
+    // What is wrong with the text read since the last node was built. Building a node takes them, see Finish.
+    private readonly List<PendingDiagnostic> _pendingDiagnostics = [];
+
+    // The characters XML does not allow, in the order of the text, and how many of them a node has taken.
+    private readonly List<PendingDiagnostic> _invalidCharacters = [];
+    private int _reportedInvalidCharacters;
 
     // Reused by every tag: the syntax list copies the attributes, and nothing keeps either list once the tag is built.
     private readonly List<GreenNode?> _attributes = [];
@@ -51,18 +66,11 @@ internal sealed class LanguageParser : ICharacterDataReporter
     private HashSet<string>? _declaredEntities;
     private bool _mayDeclareEntitiesElsewhere;
 
-    public LanguageParser(SourceText source)
-    {
-        _source = source;
-        _text = source.Text;
-    }
-
-    /// <summary>Gets everything wrong with the document, in the order it appears in the text.</summary>
-    public ImmutableArray<Diagnostic> Diagnostics { get; private set; } = [];
+    public LanguageParser(SourceText source) => _text = source.Text;
 
     public XmlDocumentSyntax ParseDocument()
     {
-        ReportInvalidCharacters();
+        FindInvalidCharacters();
 
         while (!IsAtEnd)
         {
@@ -114,10 +122,7 @@ internal sealed class LanguageParser : ICharacterDataReporter
             AddDiagnostic(_text.Length, 0, MissingRootElement);
         }
 
-        // The checks run in several passes, so the order they found things in is not the order of the text.
-        Diagnostics = _diagnostics.Count == 0 ? [] : [.. _diagnostics.OrderBy(diagnostic => diagnostic.Location.SourceSpan.Start)];
-
-        return new XmlDocumentSyntax(SyntaxFactory.List(CollectionsMarshal.AsSpan(_documentNodes)), SyntaxFactory.Token(SyntaxKind.EndOfFileToken));
+        return Finish(new XmlDocumentSyntax(SyntaxFactory.List(CollectionsMarshal.AsSpan(_documentNodes)), SyntaxFactory.Token(SyntaxKind.EndOfFileToken)), start: 0);
     }
 
     private bool IsAtEnd => _position >= _text.Length;
@@ -127,45 +132,52 @@ internal sealed class LanguageParser : ICharacterDataReporter
 
     void ICharacterDataReporter.Report(int start, int length, DiagnosticDescriptor descriptor, params object?[] arguments) => AddDiagnostic(start, length, descriptor, arguments);
 
-    /// <summary>Reports every run of UTF-16 units that is not an XML character, wherever it stands.</summary>
-    private void ReportInvalidCharacters()
+    /// <summary>Attaches to <paramref name="node"/> what is wrong with the text it covers and that no node below it took.</summary>
+    /// <param name="node">The node, which covers the text up to the reading position.</param>
+    /// <param name="start">Where the node starts, trivia included.</param>
+    /// <param name="mark">How many of the pending diagnostics were there before the node, and belong to another one.</param>
+    private TNode Finish<TNode>(TNode node, int start, int mark = 0)
+        where TNode : GreenNode
+    {
+        while (_reportedInvalidCharacters < _invalidCharacters.Count && _invalidCharacters[_reportedInvalidCharacters].Start < _position)
+        {
+            _pendingDiagnostics.Add(_invalidCharacters[_reportedInvalidCharacters]);
+            _reportedInvalidCharacters++;
+        }
+
+        if (_pendingDiagnostics.Count == mark)
+            return node;
+
+        var diagnostics = new SyntaxDiagnosticInfo[_pendingDiagnostics.Count - mark];
+        for (var i = 0; i < diagnostics.Length; i++)
+        {
+            diagnostics[i] = _pendingDiagnostics[mark + i].ToInfo(start);
+        }
+
+        _pendingDiagnostics.RemoveRange(mark, diagnostics.Length);
+
+        return (TNode)node.WithAdditionalDiagnostics(diagnostics);
+    }
+
+    /// <summary>Finds every run of UTF-16 units that is not an XML character, wherever it stands.</summary>
+    private void FindInvalidCharacters()
     {
         var index = 0;
-        while (index < _text.Length)
+        while (true)
         {
-            var offset = CharacterData.IndexOfPossiblyInvalidCharacter(_text.AsSpan(index));
-            if (offset < 0)
+            var start = CharacterData.IndexOfInvalidCharacter(_text, index);
+            if (start < 0)
                 return;
 
-            index += offset;
-            if (!IsInvalidUnit(index))
-            {
-                // Half of a well-formed surrogate pair, which is a character outside the basic plane.
-                index += 2;
-                continue;
-            }
-
-            var start = index;
+            index = start;
             do
             {
                 index++;
             }
-            while (index < _text.Length && IsInvalidUnit(index));
+            while (index < _text.Length && CharacterData.IsInvalidUnit(_text, index));
 
-            AddDiagnostic(start, index - start, InvalidCharacter, ((int)_text[start]).ToString("X4", CultureInfo.InvariantCulture));
+            _invalidCharacters.Add(new(start, index - start, InvalidCharacter, [((int)_text[start]).ToString("X4", CultureInfo.InvariantCulture)]));
         }
-    }
-
-    private bool IsInvalidUnit(int index)
-    {
-        var value = _text[index];
-        if (char.IsHighSurrogate(value))
-            return index + 1 >= _text.Length || !char.IsLowSurrogate(_text[index + 1]);
-
-        if (char.IsLowSurrogate(value))
-            return index == 0 || !char.IsHighSurrogate(_text[index - 1]);
-
-        return !CharacterData.IsXmlCharacter(value);
     }
 
     private void ParseText()
@@ -183,6 +195,11 @@ internal sealed class LanguageParser : ICharacterDataReporter
     private void ParseComment()
     {
         var start = _position;
+        AddNode(ReadComment(), start);
+    }
+
+    private XmlCommentSyntax ReadComment()
+    {
         var (textStart, textEnd, terminated) = ReadDelimited("<!--", "-->", UnterminatedComment);
         var endToken = terminated ? SyntaxFactory.Token(SyntaxKind.XmlCommentEndToken) : SyntaxFactory.MissingToken(SyntaxKind.XmlCommentEndToken);
 
@@ -196,7 +213,7 @@ internal sealed class LanguageParser : ICharacterDataReporter
             AddDiagnostic(textEnd - 1, 4, HyphenBeforeCommentEnd);
         }
 
-        AddNode(new XmlCommentSyntax(SyntaxFactory.Token(SyntaxKind.XmlCommentStartToken), SyntaxFactory.Token(leading: null, SyntaxKind.CommentToken, _text[textStart..textEnd]), endToken), start);
+        return new XmlCommentSyntax(SyntaxFactory.Token(SyntaxKind.XmlCommentStartToken), SyntaxFactory.Token(leading: null, SyntaxKind.CommentToken, _text[textStart..textEnd]), endToken);
     }
 
     private void ParseCData()
@@ -268,6 +285,7 @@ internal sealed class LanguageParser : ICharacterDataReporter
         while (true)
         {
             var tagEnd = _position;
+            var mark = _pendingDiagnostics.Count;
             var trivia = LexTagTrivia(isDeclaration: true, "xml", out var followsSkippedText);
             if (Match("?>"))
             {
@@ -283,8 +301,8 @@ internal sealed class LanguageParser : ICharacterDataReporter
                 break;
             }
 
-            attributes.Add(ParseAttribute(trivia, DeclarationDiagnostics, followsSkippedText, out var info));
-            infos.Add(info);
+            attributes.Add(Finish(ParseAttribute(trivia, DeclarationDiagnostics, followsSkippedText, out var info), tagEnd, mark));
+            infos.Add(info with { FullStart = tagEnd });
         }
 
         ValidateDeclaration(start, infos);
@@ -300,8 +318,9 @@ internal sealed class LanguageParser : ICharacterDataReporter
         }
 
         var stage = 0;
-        foreach (var attribute in attributes)
+        for (var i = 0; i < attributes.Count; i++)
         {
+            var attribute = attributes[i];
             var order = attribute.Name switch
             {
                 "version" => 1,
@@ -312,7 +331,7 @@ internal sealed class LanguageParser : ICharacterDataReporter
 
             if (order <= stage)
             {
-                AddDiagnostic(attribute.NameStart, attribute.Name.Length, UnexpectedDeclarationAttribute, attribute.Name);
+                AddAttributeDiagnostic(i, attribute.NameStart, attribute.Name.Length, UnexpectedDeclarationAttribute, attribute.Name);
                 continue;
             }
 
@@ -325,15 +344,15 @@ internal sealed class LanguageParser : ICharacterDataReporter
             switch (order)
             {
                 case 1 when !IsVersionNumber(value):
-                    AddDiagnostic(attribute.ValueStart, value.Length, InvalidVersion, value);
+                    AddAttributeDiagnostic(i, attribute.ValueStart, value.Length, InvalidVersion, value);
                     break;
 
                 case 2 when !IsEncodingName(value):
-                    AddDiagnostic(attribute.ValueStart, value.Length, InvalidEncoding, value);
+                    AddAttributeDiagnostic(i, attribute.ValueStart, value.Length, InvalidEncoding, value);
                     break;
 
                 case 3 when value is not ("yes" or "no"):
-                    AddDiagnostic(attribute.ValueStart, value.Length, InvalidStandalone, value);
+                    AddAttributeDiagnostic(i, attribute.ValueStart, value.Length, InvalidStandalone, value);
                     break;
             }
         }
@@ -357,6 +376,12 @@ internal sealed class LanguageParser : ICharacterDataReporter
     }
 
     private void ParseProcessingInstruction()
+    {
+        var start = _position;
+        AddNode(ReadProcessingInstruction(), start);
+    }
+
+    private XmlProcessingInstructionSyntax ReadProcessingInstruction()
     {
         var start = _position;
         _position += 2;
@@ -416,7 +441,7 @@ internal sealed class LanguageParser : ICharacterDataReporter
             AddDiagnostic(start, _position - start, UnterminatedProcessingInstruction);
         }
 
-        AddNode(new XmlProcessingInstructionSyntax(startToken, nameToken, dataToken, endToken), start);
+        return new XmlProcessingInstructionSyntax(startToken, nameToken, dataToken, endToken);
     }
 
     private void ParseDocumentType()
@@ -465,95 +490,20 @@ internal sealed class LanguageParser : ICharacterDataReporter
             AddDiagnostic(start, startText.Length, MissingWhitespaceInDocumentType);
         }
 
-        // The internal subset may hold quoted text, nested brackets, comments and processing instructions, and a '>'
-        // inside any of them does not end the declaration -- nor does a quote inside a comment start a literal.
+        if (name.Length > 0)
+        {
+            if (!IsNameStart(nameStart))
+            {
+                AddDiagnostic(nameStart, name.Length, InvalidDocumentTypeName, name);
+            }
+            else if (!IsQualifiedName(name))
+            {
+                AddDiagnostic(nameStart, name.Length, InvalidQualifiedName, name);
+            }
+        }
+
         var contentStart = _position;
-        var depth = 0;
-        var quote = '\0';
-        var terminated = false;
-        while (!IsAtEnd)
-        {
-            var current = Current;
-            if (quote != '\0')
-            {
-                if (current == quote)
-                {
-                    quote = '\0';
-                }
-
-                _position++;
-                continue;
-            }
-
-            if (depth > 0 && current == '<')
-            {
-                if (Match("<!--"))
-                {
-                    SkipPast("-->", "<!--".Length);
-                    continue;
-                }
-
-                if (Match("<?"))
-                {
-                    SkipPast("?>", "<?".Length);
-                    continue;
-                }
-
-                if (Match("<!ENTITY") && _position + "<!ENTITY".Length < _text.Length && SyntaxFacts.IsWhitespace(_text[_position + "<!ENTITY".Length]))
-                {
-                    _position += "<!ENTITY".Length;
-                    _ = LexWhitespaceTrivia();
-
-                    // A parameter entity, written with a '%', is not one a document's content can refer to.
-                    var entityNameStart = _position;
-                    if (IsAtNameStart())
-                    {
-                        SkipNameCharacters();
-                        _declaredEntities.Add(_text[entityNameStart.._position]);
-                    }
-
-                    continue;
-                }
-            }
-
-            if (depth > 0 && current == '%' && CharacterData.TryReadScalar(_text, _position + 1, _text.Length, out var scalar, out _) && SyntaxFacts.IsNameStartCharacter(scalar))
-            {
-                // A parameter entity reference can pull in declarations from anywhere.
-                _mayDeclareEntitiesElsewhere = true;
-            }
-            else if (current is '\'' or '"')
-            {
-                quote = current;
-            }
-            else if (current == '[')
-            {
-                depth++;
-            }
-            else if (current == ']')
-            {
-                depth = Math.Max(0, depth - 1);
-            }
-            else if (depth == 0 && current == '>')
-            {
-                terminated = true;
-                break;
-            }
-            else if (depth == 0 && current == '<')
-            {
-                // Outside the internal subset a '<' can only be the next tag, so the declaration was never closed.
-                break;
-            }
-
-            _position++;
-        }
-
-        var content = _text.AsSpan(contentStart, _position - contentStart).TrimStart(" \t\r\n");
-        if (content.StartsWith("SYSTEM", StringComparison.Ordinal) || content.StartsWith("PUBLIC", StringComparison.Ordinal))
-        {
-            // Declarations in the external subset cannot be seen without reading it.
-            _mayDeclareEntitiesElsewhere = true;
-        }
-
+        var terminated = ReadDocumentTypeContent();
         var contentToken = SyntaxFactory.Token(leading: null, SyntaxKind.DocumentTypeContentToken, _text[contentStart.._position]);
         GreenToken greaterThanToken;
         if (terminated)
@@ -563,17 +513,344 @@ internal sealed class LanguageParser : ICharacterDataReporter
         }
         else
         {
-            AddDiagnostic(start, _position - start, UnterminatedDocumentType);
+            // A comment or a processing instruction that never ends takes the rest of the document, and is reported for it.
+            if (!IsAtEnd || !_pendingDiagnostics.Exists(diagnostic => diagnostic.Descriptor == UnterminatedComment || diagnostic.Descriptor == UnterminatedProcessingInstruction))
+            {
+                AddDiagnostic(start, _position - start, UnterminatedDocumentType);
+            }
+
             greaterThanToken = SyntaxFactory.MissingToken(SyntaxKind.GreaterThanToken);
         }
 
         AddNode(new XmlDocumentTypeSyntax(startToken, nameToken, contentToken, greaterThanToken), start);
     }
 
-    private void SkipPast(string terminator, int openingLength)
+    /// <summary>Reads what follows the name of a document type declaration: an external identifier and an internal subset, both optional.</summary>
+    /// <returns><see langword="true"/> at the <c>&gt;</c> that ends the declaration; <see langword="false"/> where a declaration without one stops, at the next tag or at the end of the text.</returns>
+    private bool ReadDocumentTypeContent()
     {
-        var end = _text.IndexOf(terminator, _position + openingLength, StringComparison.Ordinal);
-        _position = end < 0 ? _text.Length : end + terminator.Length;
+        var hasExternalIdentifier = false;
+        var hasInternalSubset = false;
+        var hasUnexpectedText = false;
+        while (true)
+        {
+            var hasWhitespace = SkipWhitespace();
+            if (IsAtEnd || Current == '<')
+                return false;
+
+            if (Current == '>')
+                return true;
+
+            if (!hasExternalIdentifier && !hasInternalSubset && !hasUnexpectedText && (IsAtWord("SYSTEM") || IsAtWord("PUBLIC")))
+            {
+                hasExternalIdentifier = true;
+
+                // Declarations in the external subset cannot be seen without reading it.
+                _mayDeclareEntitiesElsewhere = true;
+                if (!hasWhitespace)
+                {
+                    AddDiagnostic(_position, "SYSTEM".Length, MissingWhitespaceBeforeText, _text.Substring(_position, "SYSTEM".Length));
+                }
+
+                ReadExternalIdentifier();
+                continue;
+            }
+
+            if (Current == '[' && !hasInternalSubset)
+            {
+                hasInternalSubset = true;
+                _position++;
+                if (!ReadInternalSubset())
+                    return false;
+
+                continue;
+            }
+
+            // The first text that cannot be there is the mistake, and what follows is most likely a part of it.
+            var start = _position;
+            if (Current is '"' or '\'')
+            {
+                _ = SkipDocumentTypeLiteral();
+            }
+            else
+            {
+                do
+                {
+                    _position++;
+                }
+                while (!IsAtEnd && !SyntaxFacts.IsWhitespace(Current) && Current is not ('<' or '>' or '"' or '\'' or '['));
+            }
+
+            if (!hasUnexpectedText)
+            {
+                hasUnexpectedText = true;
+                AddDiagnostic(start, _position - start, UnexpectedTextInDocumentType, _text[start.._position]);
+            }
+        }
+    }
+
+    /// <summary>Reads <c>SYSTEM "uri"</c> or <c>PUBLIC "id" "uri"</c>.</summary>
+    private void ReadExternalIdentifier()
+    {
+        var keywordStart = _position;
+        var isPublic = Current == 'P';
+        _position += "SYSTEM".Length;
+        var keyword = _text[keywordStart.._position];
+        if (!TryReadLiteral(keyword, out var literalStart))
+            return;
+
+        if (!isPublic)
+            return;
+
+        var identifier = _text.AsSpan(literalStart + 1, _position - literalStart - 2);
+        var invalidCharacter = identifier.IndexOfAnyExcept(PublicIdentifierCharacters);
+        if (invalidCharacter >= 0)
+        {
+            AddDiagnostic(literalStart + 1 + invalidCharacter, 1, InvalidPublicIdentifier);
+        }
+
+        _ = TryReadLiteral(keyword, out _);
+
+        bool TryReadLiteral(string keyword, out int start)
+        {
+            var hasWhitespace = SkipWhitespace();
+            start = _position;
+            if (Current is not ('"' or '\''))
+            {
+                AddDiagnostic(keywordStart, keyword.Length, MissingExternalIdentifier, keyword);
+                return false;
+            }
+
+            var isTerminated = SkipDocumentTypeLiteral();
+            if (isTerminated && !hasWhitespace)
+            {
+                AddDiagnostic(start, _position - start, MissingWhitespaceBeforeText, _text[start.._position]);
+            }
+
+            return isTerminated;
+        }
+    }
+
+    /// <summary>Advances past the literal at the reading position, outside of the internal subset.</summary>
+    /// <remarks>
+    /// A system identifier may hold a <c>&lt;</c>, but the quote that ends one is followed by the internal subset or by the
+    /// end of the declaration. Any other quote after a <c>&lt;</c> is one of a tag: the literal was never closed, and
+    /// stopping at that tag keeps the rest of the document out of the declaration.
+    /// </remarks>
+    /// <returns><see langword="false"/> when the literal was never closed.</returns>
+    private bool SkipDocumentTypeLiteral()
+    {
+        var start = _position + 1;
+        var length = _text.AsSpan(start).IndexOf(_text[_position]);
+        if (length >= 0)
+        {
+            var next = start + length + 1;
+            if (_text.AsSpan(start, length).Contains('<'))
+            {
+                while (next < _text.Length && SyntaxFacts.IsWhitespace(_text[next]))
+                {
+                    next++;
+                }
+
+                if (next < _text.Length && _text[next] is not ('>' or '['))
+                {
+                    length = -1;
+                }
+            }
+        }
+
+        if (length >= 0)
+        {
+            _position = start + length + 1;
+
+            return true;
+        }
+
+        var tag = _text.AsSpan(start).IndexOf('<');
+        _position = tag < 0 ? _text.Length : start + tag;
+
+        return false;
+    }
+
+    /// <summary>Reads the internal subset, from the text after its <c>[</c> to the one after its <c>]</c>.</summary>
+    /// <returns><see langword="false"/> when the subset, and so the declaration, stops at the next tag or at the end of the text.</returns>
+    private bool ReadInternalSubset()
+    {
+        while (true)
+        {
+            _ = SkipWhitespace();
+            if (IsAtEnd)
+                return false;
+
+            if (Current == ']')
+            {
+                _position++;
+
+                return true;
+            }
+
+            if (Match("<!--"))
+            {
+                _ = ReadComment();
+            }
+            else if (Match("<?"))
+            {
+                _ = ReadProcessingInstruction();
+            }
+            else if (Match("<!"))
+            {
+                ReadMarkupDeclaration();
+            }
+            else if (Current == '<')
+            {
+                // The internal subset holds no tag, so this one is the content of the document.
+                return false;
+            }
+            else if (Current == '>' && IsFollowedByTag(_position + 1))
+            {
+                AddDiagnostic(_position, 1, UnterminatedInternalSubset);
+
+                return true;
+            }
+            else if (!TryReadParameterEntityReference())
+            {
+                var start = _position;
+                do
+                {
+                    _position++;
+                }
+                while (!IsAtEnd && Current is not ('<' or '>' or ']' or '%'));
+
+                var text = _text.AsSpan(start, _position - start).TrimEnd(" \t\r\n").ToString();
+                AddDiagnostic(start, text.Length, UnexpectedTextInInternalSubset, text);
+            }
+        }
+    }
+
+    /// <summary>Reads a declaration of the internal subset, such as <c>&lt;!ENTITY name "value"&gt;</c>.</summary>
+    /// <remarks>
+    /// Only the names of the general entities it declares are read. A declaration without its <c>&gt;</c> stops at the
+    /// <c>&lt;</c> of the next one or at the <c>]</c> that ends the subset, neither of which it can hold outside of a literal.
+    /// </remarks>
+    private void ReadMarkupDeclaration()
+    {
+        var start = _position;
+        _position += "<!".Length;
+        while (char.IsAsciiLetter(Current))
+        {
+            _position++;
+        }
+
+        var keyword = _text[start.._position];
+        if (keyword is not ("<!ENTITY" or "<!ELEMENT" or "<!ATTLIST" or "<!NOTATION"))
+        {
+            AddDiagnostic(start, keyword.Length, UnknownMarkupDeclaration, keyword);
+        }
+        else if (!SkipWhitespace())
+        {
+            AddDiagnostic(start, keyword.Length, MissingWhitespaceAfterKeyword, keyword);
+        }
+        else if (keyword is "<!ENTITY" && IsAtNameStart())
+        {
+            // A parameter entity, written with a '%', is not one a document's content can refer to.
+            var nameStart = _position;
+            SkipNameCharacters();
+            _declaredEntities!.Add(_text[nameStart.._position]);
+        }
+
+        while (!IsAtEnd)
+        {
+            switch (Current)
+            {
+                case '>':
+                    _position++;
+                    return;
+
+                case '<' or ']':
+                    AddDiagnostic(start, _position - start, UnterminatedMarkupDeclaration, keyword);
+                    return;
+
+                case '"' or '\'':
+                    SkipMarkupDeclarationLiteral();
+                    break;
+
+                case '%' when TryReadParameterEntityReference():
+                    break;
+
+                default:
+                    _position++;
+                    break;
+            }
+        }
+    }
+
+    /// <summary>Advances past the literal at the reading position, or only past its quote when nothing closes it.</summary>
+    /// <remarks>
+    /// The value of an entity may hold any markup, but the quote that ends it is followed by whitespace or by the end of
+    /// the declaration. When it is not, the literal was most likely never closed and the quote is one of the content.
+    /// </remarks>
+    private void SkipMarkupDeclarationLiteral()
+    {
+        var start = _position + 1;
+        var length = _text.AsSpan(start).IndexOf(_text[_position]);
+        var end = start + length + 1;
+        var isTerminated = length >= 0
+            && (end >= _text.Length || SyntaxFacts.IsWhitespace(_text[end]) || _text[end] == '>' || !_text.AsSpan(start, length).ContainsAny('<', '>'));
+
+        if (!isTerminated)
+        {
+            AddDiagnostic(_position, 1, UnterminatedLiteral);
+        }
+
+        _position = isTerminated ? end : start;
+    }
+
+    private bool TryReadParameterEntityReference()
+    {
+        if (Current != '%' || !IsNameStart(_position + 1))
+            return false;
+
+        var position = _position;
+        _position++;
+        SkipNameCharacters();
+        if (Current != ';')
+        {
+            _position = position;
+
+            return false;
+        }
+
+        _position++;
+
+        // A parameter entity reference can pull in declarations from anywhere.
+        _mayDeclareEntitiesElsewhere = true;
+
+        return true;
+    }
+
+    /// <summary>Determines whether the first thing after <paramref name="position"/>, besides whitespace, is a tag.</summary>
+    private bool IsFollowedByTag(int position)
+    {
+        while (position < _text.Length && SyntaxFacts.IsWhitespace(_text[position]))
+        {
+            position++;
+        }
+
+        return position < _text.Length && _text[position] == '<' && IsNameStart(position + 1);
+    }
+
+    private bool IsAtWord(string word)
+        => Match(word) && !(CharacterData.TryReadScalar(_text, _position + word.Length, _text.Length, out var scalar, out _) && SyntaxFacts.IsNameCharacter(scalar));
+
+    private bool SkipWhitespace()
+    {
+        var start = _position;
+        while (SyntaxFacts.IsWhitespace(Current))
+        {
+            _position++;
+        }
+
+        return _position > start;
     }
 
     private void ParseEndTag()
@@ -626,8 +903,7 @@ internal sealed class LanguageParser : ICharacterDataReporter
             greaterThanToken = SyntaxFactory.Token(greaterThanTrivia, SyntaxKind.GreaterThanToken);
         }
 
-        var depth = name.Length > 0 ? FindOpenElement(name) : -1;
-        if (depth < 0)
+        if (name.Length == 0 || !_openElementCounts.TryGetValue(name, out var openCount) || openCount == 0)
         {
             if (name.Length == 0)
             {
@@ -652,37 +928,39 @@ internal sealed class LanguageParser : ICharacterDataReporter
             AddDiagnostic(pending.Start, pending.Length, pending.Descriptor, pending.Arguments);
         }
 
+        var endTag = Finish(new XmlElementEndTagSyntax(lessThanSlashToken, nameToken, skippedTokens, greaterThanToken), start);
+
         // The end tag belongs to an element further up, so the ones opened since were never closed.
-        for (var i = 0; i < depth; i++)
+        while (!string.Equals(_elementStack.Peek().Name, name, StringComparison.Ordinal))
         {
             CloseUnclosedElement();
         }
 
-        var element = _elementStack.Pop();
-        var endTag = new XmlElementEndTagSyntax(lessThanSlashToken, nameToken, skippedTokens, greaterThanToken);
+        var element = PopElement();
         var node = new XmlElementSyntax(element.StartTag, SyntaxFactory.List(CollectionsMarshal.AsSpan(element.Content)), endTag);
         ReturnContent(element.Content);
         AddNode(node, element.Start);
     }
 
-    /// <summary>Returns how many open elements stand above the innermost one called <paramref name="name"/>, or -1.</summary>
-    private int FindOpenElement(string name)
+    private void PushElement(ElementBuilder element)
     {
-        var depth = 0;
-        foreach (var element in _elementStack)
-        {
-            if (string.Equals(element.Name, name, StringComparison.Ordinal))
-                return depth;
+        _elementStack.Push(element);
+        CollectionsMarshal.GetValueRefOrAddDefault(_openElementCounts, element.Name, out _)++;
+    }
 
-            depth++;
-        }
+    /// <summary>Takes the innermost open element off the stack, along with the prefixes it declares.</summary>
+    private ElementBuilder PopElement()
+    {
+        var element = _elementStack.Pop();
+        CollectionsMarshal.GetValueRefOrAddDefault(_openElementCounts, element.Name, out _)--;
+        RemoveNamespaceBindings(element.NamespaceBindings);
 
-        return -1;
+        return element;
     }
 
     private void CloseUnclosedElement()
     {
-        var unclosed = _elementStack.Pop();
+        var unclosed = PopElement();
         AddDiagnostic(unclosed.Start, unclosed.StartTag.FullWidth, MissingEndTag, unclosed.Name);
         var node = new XmlElementSyntax(unclosed.StartTag, SyntaxFactory.List(CollectionsMarshal.AsSpan(unclosed.Content)), endTag: null);
         ReturnContent(unclosed.Content);
@@ -736,11 +1014,12 @@ internal sealed class LanguageParser : ICharacterDataReporter
         while (true)
         {
             var tagEnd = _position;
+            var mark = _pendingDiagnostics.Count;
             var trivia = LexTagTrivia(isDeclaration: false, name, out var followsSkippedText);
             if (Match("/>"))
             {
                 _position += 2;
-                _ = ValidateElement(nameStart, name, infos);
+                RemoveNamespaceBindings(ValidateElement(nameStart, name, infos));
                 AddNode(new XmlEmptyElementSyntax(lessThanToken, nameToken, SyntaxFactory.List(CollectionsMarshal.AsSpan(attributes)), SyntaxFactory.Token(trivia, SyntaxKind.SlashGreaterThanToken)), start);
 
                 return;
@@ -761,15 +1040,15 @@ internal sealed class LanguageParser : ICharacterDataReporter
                     greaterThanToken = WithLeading(SyntaxFactory.MissingToken(SyntaxKind.GreaterThanToken), trivia);
                 }
 
-                var scope = ValidateElement(nameStart, name, infos);
-                var startTag = new XmlElementStartTagSyntax(lessThanToken, nameToken, SyntaxFactory.List(CollectionsMarshal.AsSpan(attributes)), greaterThanToken);
-                _elementStack.Push(new ElementBuilder(start, name, startTag, scope, RentContent()));
+                var namespaceBindings = ValidateElement(nameStart, name, infos);
+                var startTag = Finish(new XmlElementStartTagSyntax(lessThanToken, nameToken, SyntaxFactory.List(CollectionsMarshal.AsSpan(attributes)), greaterThanToken), start);
+                PushElement(new ElementBuilder(start, name, startTag, namespaceBindings, RentContent()));
 
                 return;
             }
 
-            attributes.Add(ParseAttribute(trivia, ElementTagDiagnostics, followsSkippedText, out var info));
-            infos.Add(info);
+            attributes.Add(Finish(ParseAttribute(trivia, ElementTagDiagnostics, followsSkippedText, out var info), tagEnd, mark));
+            infos.Add(info with { FullStart = tagEnd });
         }
     }
 
@@ -881,10 +1160,12 @@ internal sealed class LanguageParser : ICharacterDataReporter
     /// Checks the constraints a start tag can break once all of it is read: unique attributes, and the Namespaces in
     /// XML rules for its names and declarations.
     /// </summary>
-    /// <returns>The namespaces in scope for the element's content.</returns>
-    private NamespaceScope? ValidateElement(int nameStart, string name, List<AttributeInfo> attributes)
+    /// <returns>
+    /// The prefixes the tag declares, which are in scope until <see cref="RemoveNamespaceBindings"/> takes them, or
+    /// <see langword="null"/> when it declares none.
+    /// </returns>
+    private Dictionary<string, string>? ValidateElement(int nameStart, string name, List<AttributeInfo> attributes)
     {
-        var parentScope = _elementStack.Count > 0 ? _elementStack.Peek().Scope : null;
         Dictionary<string, string>? bindings = null;
 
         // Most tags have a handful of attributes, where comparing each pair costs less than hashing them.
@@ -894,16 +1175,22 @@ internal sealed class LanguageParser : ICharacterDataReporter
             var attribute = attributes[i];
             if (seenNames is null ? IsNameUsedBefore(attributes, i) : !seenNames.Add(attribute.Name))
             {
-                AddDiagnostic(attribute.NameStart, attribute.Name.Length, DuplicateAttribute, attribute.Name);
+                AddAttributeDiagnostic(i, attribute.NameStart, attribute.Name.Length, DuplicateAttribute, attribute.Name);
             }
 
-            if (!ValidateQualifiedNameSyntax(attribute.NameStart, attribute.Name) || !TryGetNamespaceDeclarationPrefix(attribute.Name, out var prefix) || !attribute.HasValue)
+            if (!IsQualifiedName(attribute.Name))
+            {
+                AddAttributeDiagnostic(i, attribute.NameStart, attribute.Name.Length, InvalidQualifiedName, attribute.Name);
+                continue;
+            }
+
+            if (!TryGetNamespaceDeclarationPrefix(attribute.Name, out var prefix) || !attribute.HasValue)
                 continue;
 
             var namespaceUri = attribute.Value;
             if (string.Equals(prefix, "xmlns", StringComparison.Ordinal))
             {
-                AddDiagnostic(attribute.NameStart, attribute.Name.Length, XmlnsPrefixDeclaration);
+                AddAttributeDiagnostic(i, attribute.NameStart, attribute.Name.Length, XmlnsPrefixDeclaration);
                 continue;
             }
 
@@ -911,7 +1198,7 @@ internal sealed class LanguageParser : ICharacterDataReporter
             {
                 if (!string.Equals(namespaceUri, XmlNamespaceUri, StringComparison.Ordinal))
                 {
-                    AddDiagnostic(attribute.NameStart, attribute.Name.Length, XmlPrefixBinding);
+                    AddAttributeDiagnostic(i, attribute.NameStart, attribute.Name.Length, XmlPrefixBinding);
                 }
 
                 continue;
@@ -919,26 +1206,30 @@ internal sealed class LanguageParser : ICharacterDataReporter
 
             if (namespaceUri is XmlNamespaceUri or XmlnsNamespaceUri)
             {
-                AddDiagnostic(attribute.NameStart, attribute.Name.Length, ReservedNamespace, namespaceUri, attribute.Name);
+                AddAttributeDiagnostic(i, attribute.NameStart, attribute.Name.Length, ReservedNamespace, namespaceUri, attribute.Name);
             }
             else if (prefix.Length > 0 && namespaceUri.Length == 0)
             {
-                AddDiagnostic(attribute.NameStart, attribute.Name.Length, EmptyPrefixedNamespace, prefix);
+                AddAttributeDiagnostic(i, attribute.NameStart, attribute.Name.Length, EmptyPrefixedNamespace, prefix);
             }
 
             bindings ??= new(StringComparer.Ordinal);
             bindings[prefix] = namespaceUri;
         }
 
-        var scope = bindings is null ? parentScope : new NamespaceScope(parentScope, bindings);
+        AddNamespaceBindings(bindings);
 
-        if (ValidateQualifiedNameSyntax(nameStart, name) && TryGetPrefix(name, out var elementPrefix))
+        if (!IsQualifiedName(name))
+        {
+            AddDiagnostic(nameStart, name.Length, InvalidQualifiedName, name);
+        }
+        else if (TryGetPrefix(name, out var elementPrefix))
         {
             if (string.Equals(elementPrefix, "xmlns", StringComparison.Ordinal))
             {
                 AddDiagnostic(nameStart, name.Length, XmlnsElementPrefix);
             }
-            else if (ResolvePrefix(scope, elementPrefix) is null)
+            else if (ResolvePrefix(elementPrefix) is null)
             {
                 AddDiagnostic(nameStart, elementPrefix.Length, UndeclaredPrefix, elementPrefix);
             }
@@ -946,15 +1237,16 @@ internal sealed class LanguageParser : ICharacterDataReporter
 
         // Two attributes can share a namespace and a local name under different prefixes.
         Dictionary<(string NamespaceUri, string LocalName), string>? qualified = null;
-        foreach (var attribute in attributes)
+        for (var i = 0; i < attributes.Count; i++)
         {
+            var attribute = attributes[i];
             if (TryGetNamespaceDeclarationPrefix(attribute.Name, out _) || !IsQualifiedName(attribute.Name) || !TryGetPrefix(attribute.Name, out var attributePrefix))
                 continue;
 
-            var namespaceUri = ResolvePrefix(scope, attributePrefix);
+            var namespaceUri = ResolvePrefix(attributePrefix);
             if (namespaceUri is null)
             {
-                AddDiagnostic(attribute.NameStart, attributePrefix.Length, UndeclaredPrefix, attributePrefix);
+                AddAttributeDiagnostic(i, attribute.NameStart, attributePrefix.Length, UndeclaredPrefix, attributePrefix);
                 continue;
             }
 
@@ -963,11 +1255,11 @@ internal sealed class LanguageParser : ICharacterDataReporter
             qualified ??= [];
             if (!qualified.TryAdd(expandedName, attribute.Name) && !string.Equals(qualified[expandedName], attribute.Name, StringComparison.Ordinal))
             {
-                AddDiagnostic(attribute.NameStart, attribute.Name.Length, DuplicateExpandedAttribute, qualified[expandedName], attribute.Name);
+                AddAttributeDiagnostic(i, attribute.NameStart, attribute.Name.Length, DuplicateExpandedAttribute, qualified[expandedName], attribute.Name);
             }
         }
 
-        return scope;
+        return bindings;
 
         static bool IsNameUsedBefore(List<AttributeInfo> attributes, int index)
         {
@@ -981,18 +1273,37 @@ internal sealed class LanguageParser : ICharacterDataReporter
         }
     }
 
-    /// <summary>Reports a name that is not a <c>QName</c>: at most one colon, with a name on each side of it.</summary>
-    private bool ValidateQualifiedNameSyntax(int start, string name)
+    private void AddNamespaceBindings(Dictionary<string, string>? bindings)
     {
-        if (IsQualifiedName(name))
-            return true;
+        if (bindings is null)
+            return;
 
-        AddDiagnostic(start, name.Length, InvalidQualifiedName, name);
+        foreach (var (prefix, namespaceUri) in bindings)
+        {
+            if (!_namespaceBindings.TryGetValue(prefix, out var namespaceUris))
+            {
+                namespaceUris = [];
+                _namespaceBindings.Add(prefix, namespaceUris);
+            }
 
-        return false;
+            namespaceUris.Add(namespaceUri);
+        }
     }
 
-    private static bool IsQualifiedName(string name)
+    private void RemoveNamespaceBindings(Dictionary<string, string>? bindings)
+    {
+        if (bindings is null)
+            return;
+
+        foreach (var prefix in bindings.Keys)
+        {
+            var namespaceUris = _namespaceBindings[prefix];
+            namespaceUris.RemoveAt(namespaceUris.Count - 1);
+        }
+    }
+
+    /// <summary>Determines whether a name is a <c>QName</c>: at most one colon, with a name on each side of it.</summary>
+    internal static bool IsQualifiedName(string name)
     {
         var colon = name.IndexOf(':', StringComparison.Ordinal);
         if (colon < 0)
@@ -1033,14 +1344,21 @@ internal sealed class LanguageParser : ICharacterDataReporter
         return false;
     }
 
-    private static string? ResolvePrefix(NamespaceScope? scope, string prefix)
-        => string.Equals(prefix, "xml", StringComparison.Ordinal) ? XmlNamespaceUri : scope?.Resolve(prefix);
+    private string? ResolvePrefix(string prefix)
+    {
+        if (string.Equals(prefix, "xml", StringComparison.Ordinal))
+            return XmlNamespaceUri;
+
+        return _namespaceBindings.TryGetValue(prefix, out var namespaceUris) && namespaceUris.Count > 0 ? namespaceUris[^1] : null;
+    }
 
     private XmlSkippedTextSyntax SkippedText(int start, int end)
         => new(SyntaxFactory.BadToken(leading: null, _text[start..end]));
 
     /// <summary>Determines whether an XML name begins at the reading position.</summary>
-    private bool IsAtNameStart() => CharacterData.TryReadScalar(_text, _position, _text.Length, out var scalar, out _) && SyntaxFacts.IsNameStartCharacter(scalar);
+    private bool IsAtNameStart() => IsNameStart(_position);
+
+    private bool IsNameStart(int position) => CharacterData.TryReadScalar(_text, position, _text.Length, out var scalar, out _) && SyntaxFacts.IsNameStartCharacter(scalar);
 
     /// <summary>Determines whether the reading position is a '&lt;' that starts a tag, a comment, or the like.</summary>
     private bool IsAtMarkupStart()
@@ -1048,9 +1366,7 @@ internal sealed class LanguageParser : ICharacterDataReporter
         if (Current != '<' || _position + 1 >= _text.Length)
             return false;
 
-        var next = _text[_position + 1];
-
-        return next is '/' or '!' or '?' || (CharacterData.TryReadScalar(_text, _position + 1, _text.Length, out var scalar, out _) && SyntaxFacts.IsNameStartCharacter(scalar));
+        return _text[_position + 1] is '/' or '!' or '?' || IsNameStart(_position + 1);
     }
 
     /// <summary>Advances past the name characters at the reading position.</summary>
@@ -1183,12 +1499,11 @@ internal sealed class LanguageParser : ICharacterDataReporter
     {
         if (_elementStack.Count > 0)
         {
-            _elementStack.Peek().Content.Add(node);
+            _elementStack.Peek().Content.Add(Finish(node, start));
 
             return;
         }
 
-        _documentNodes.Add(node);
         switch ((SyntaxKind)node.RawKind)
         {
             case SyntaxKind.XmlElement or SyntaxKind.XmlEmptyElement:
@@ -1216,6 +1531,8 @@ internal sealed class LanguageParser : ICharacterDataReporter
                 _hasMisplacedContent = true;
                 break;
         }
+
+        _documentNodes.Add(Finish(node, start));
     }
 
     /// <summary>Reports what a run of text between top-level nodes holds besides whitespace, which is all it may hold.</summary>
@@ -1241,7 +1558,11 @@ internal sealed class LanguageParser : ICharacterDataReporter
     }
 
     private void AddDiagnostic(int start, int length, DiagnosticDescriptor descriptor, params object?[] arguments)
-        => _diagnostics.Add(Diagnostic.Create(descriptor, new Location(new TextSpan(start, length), _source), arguments));
+        => _pendingDiagnostics.Add(new(start, length, descriptor, arguments));
+
+    /// <summary>Attaches a diagnostic to an attribute of the tag being read, which is already built.</summary>
+    private void AddAttributeDiagnostic(int index, int start, int length, DiagnosticDescriptor descriptor, params object?[] arguments)
+        => _attributes[index] = _attributes[index]!.WithAdditionalDiagnostics(new PendingDiagnostic(start, length, descriptor, arguments).ToInfo(_attributeInfos[index].FullStart));
 
     private bool Match(string token)
     {
@@ -1259,9 +1580,17 @@ internal sealed class LanguageParser : ICharacterDataReporter
         return string.Compare(_text, _position, token, 0, token.Length, StringComparison.OrdinalIgnoreCase) == 0;
     }
 
-    private readonly record struct AttributeInfo(int NameStart, string Name, int ValueStart, string RawValue, string Value, bool HasValue);
+    private readonly record struct AttributeInfo(int NameStart, string Name, int ValueStart, string RawValue, string Value, bool HasValue)
+    {
+        /// <summary>Gets where the attribute starts, including the trivia in front of its name.</summary>
+        public int FullStart { get; init; }
+    }
 
-    private readonly record struct PendingDiagnostic(int Start, int Length, DiagnosticDescriptor Descriptor, object?[] Arguments);
+    /// <summary>A diagnostic waiting for the node it is about, positioned in the text.</summary>
+    private readonly record struct PendingDiagnostic(int Start, int Length, DiagnosticDescriptor Descriptor, object?[] Arguments)
+    {
+        public SyntaxDiagnosticInfo ToInfo(int nodeStart) => new(Start - nodeStart, Length, Descriptor, Arguments);
+    }
 
     private sealed record TagDiagnostics(
         DiagnosticDescriptor UnexpectedText,
@@ -1270,30 +1599,12 @@ internal sealed class LanguageParser : ICharacterDataReporter
         DiagnosticDescriptor UnterminatedValue,
         DiagnosticDescriptor MissingWhitespace);
 
-    /// <summary>The prefixes an element declares, chained to the ones it inherits.</summary>
-    private sealed class NamespaceScope(NamespaceScope? parent, Dictionary<string, string> bindings)
-    {
-        public NamespaceScope? Parent { get; } = parent;
-        public Dictionary<string, string> Bindings { get; } = bindings;
-
-        public string? Resolve(string prefix)
-        {
-            for (var scope = this; scope is not null; scope = scope.Parent)
-            {
-                if (scope.Bindings.TryGetValue(prefix, out var namespaceUri))
-                    return namespaceUri;
-            }
-
-            return null;
-        }
-    }
-
-    private readonly struct ElementBuilder(int start, string name, GreenNode startTag, NamespaceScope? scope, List<GreenNode?> content)
+    private readonly struct ElementBuilder(int start, string name, GreenNode startTag, Dictionary<string, string>? namespaceBindings, List<GreenNode?> content)
     {
         public int Start { get; } = start;
         public string Name { get; } = name;
         public GreenNode StartTag { get; } = startTag;
-        public NamespaceScope? Scope { get; } = scope;
+        public Dictionary<string, string>? NamespaceBindings { get; } = namespaceBindings;
         public List<GreenNode?> Content { get; } = content;
     }
 }

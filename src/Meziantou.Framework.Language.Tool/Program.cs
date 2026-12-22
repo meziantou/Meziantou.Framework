@@ -21,6 +21,10 @@ internal static class Program
         return MainImpl(args, configure, input: null);
     }
 
+    /// <summary>Reads text the way a file is read: as UTF-8, unless a byte order mark says otherwise.</summary>
+    /// <remarks><see cref="Console.In"/> decodes with the code page of the console, which is rarely UTF-8 on Windows.</remarks>
+    internal static TextReader CreateInputReader(Stream stream) => new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+
     internal static Task<int> MainImpl(string[] args, Action<InvocationConfiguration>? configure, TextReader? input)
     {
         var rootCommand = new RootCommand("Inspect CSS, INI, JSON, TOML, XML, regular expression, and shell documents");
@@ -56,7 +60,11 @@ internal static class Program
         };
         var noTextOption = new Option<bool>("--no-text")
         {
-            Description = "Omit the source text of each node, token, and trivia",
+            Description = "Omit the source text of each token and trivia",
+        };
+        var nodeTextOption = new Option<bool>("--node-text")
+        {
+            Description = "Include the source text of each node, which repeats the text of everything below it. Ignored with --no-text",
         };
         var noSpansOption = new Option<bool>("--no-spans")
         {
@@ -73,6 +81,7 @@ internal static class Program
         syntaxCommand.Options.Add(noTokensOption);
         syntaxCommand.Options.Add(noTriviaOption);
         syntaxCommand.Options.Add(noTextOption);
+        syntaxCommand.Options.Add(nodeTextOption);
         syntaxCommand.Options.Add(noSpansOption);
         syntaxCommand.SetAction((parseResult, cancellationToken) =>
         {
@@ -82,6 +91,7 @@ internal static class Program
                 IncludeTokens = !noTokens,
                 IncludeTrivia = !noTokens && !parseResult.GetValue(noTriviaOption),
                 IncludeText = !parseResult.GetValue(noTextOption),
+                IncludeNodeText = parseResult.GetValue(nodeTextOption) && !parseResult.GetValue(noTextOption),
                 IncludeSpans = !parseResult.GetValue(noSpansOption),
             };
 
@@ -118,7 +128,8 @@ internal static class Program
                 return 1;
             }
 
-            text = await (input ?? Console.In).ReadToEndAsync(cancellationToken).ConfigureAwait(false);
+            using var standardInput = input is null ? CreateInputReader(Console.OpenStandardInput()) : null;
+            text = await (input ?? standardInput!).ReadToEndAsync(cancellationToken).ConfigureAwait(false);
         }
         else
         {
@@ -138,30 +149,40 @@ internal static class Program
             text = await File.ReadAllTextAsync(inputPath, cancellationToken).ConfigureAwait(false);
         }
 
+        var tree = language.ParseText(text);
         if (string.IsNullOrEmpty(outputFile))
         {
             var buffer = new ArrayBufferWriter<byte>();
             using (var writer = new Utf8JsonWriter(buffer, SyntaxTreeJsonWriter.CreateWriterOptions()))
             {
-                SyntaxTreeJsonWriter.Write(writer, language.ParseText(text), language, options);
+                SyntaxTreeJsonWriter.Write(writer, tree, language, options);
             }
 
             await output.WriteLineAsync(Encoding.UTF8.GetString(buffer.WrittenSpan).AsMemory(), cancellationToken);
             return 0;
         }
 
-        var outputPath = FullPath.FromPath(outputFile);
-        outputPath.CreateParentDirectory();
-        var stream = new FileStream(outputPath, FileMode.Create, FileAccess.Write, FileShare.None, bufferSize: 4096, useAsync: true);
-        await using (stream.ConfigureAwait(false))
+        // Opening the output file empties it, so the whole JSON is written elsewhere first: a failure leaves the file as it was.
+        // It is then copied rather than renamed, which keeps the permissions of the file and also works on a link or a device.
+        var temporaryStream = new FileStream(Path.GetTempFileName(), FileMode.Open, FileAccess.ReadWrite, FileShare.None, bufferSize: 4096, FileOptions.Asynchronous | FileOptions.DeleteOnClose);
+        await using (temporaryStream.ConfigureAwait(false))
         {
-            var writer = new Utf8JsonWriter(stream, SyntaxTreeJsonWriter.CreateWriterOptions());
+            var writer = new Utf8JsonWriter(temporaryStream, SyntaxTreeJsonWriter.CreateWriterOptions());
             await using (writer.ConfigureAwait(false))
             {
-                SyntaxTreeJsonWriter.Write(writer, language.ParseText(text), language, options);
+                SyntaxTreeJsonWriter.Write(writer, tree, language, options);
             }
 
-            await stream.WriteAsync("\n"u8.ToArray(), cancellationToken).ConfigureAwait(false);
+            await temporaryStream.WriteAsync("\n"u8.ToArray(), cancellationToken).ConfigureAwait(false);
+            temporaryStream.Position = 0;
+
+            var outputPath = FullPath.FromPath(outputFile);
+            outputPath.CreateParentDirectory();
+            var stream = new FileStream(outputPath, FileMode.Create, FileAccess.Write, FileShare.None, bufferSize: 4096, useAsync: true);
+            await using (stream.ConfigureAwait(false))
+            {
+                await temporaryStream.CopyToAsync(stream, cancellationToken).ConfigureAwait(false);
+            }
         }
 
         return 0;

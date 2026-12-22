@@ -25,7 +25,7 @@ internal sealed class ImageCodecContext
     private ImageCodecContext(ImageCodecContext parent)
     {
         Configuration = parent.Configuration;
-        Tracker = new InputResourceTracker(parent.Configuration.Limits);
+        Tracker = new InputResourceTracker(parent.Configuration.Limits, parent.Tracker.Work);
         Scope = parent.Scope;
         CancellationToken = parent.CancellationToken;
     }
@@ -75,7 +75,8 @@ internal sealed class ImageCodecContext
     /// <summary>
     /// Creates the context of a datastream embedded in the input of this one and decoded by the decoder of another format
     /// (a JPEG XL tile of a DNG raw image): its buffers are charged to the scope of this context, and its own frames, pixels
-    /// and bytes to a tracker of its own, since the embedded image is not an image of the input.
+    /// and bytes to a tracker of its own, since the embedded image is not an image of the input. The two trackers share one
+    /// work budget, so that a file does not get a new one for each datastream it embeds.
     /// </summary>
     public ImageCodecContext ForEmbeddedDatastream() => new(this);
 }

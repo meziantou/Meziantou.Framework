@@ -184,7 +184,10 @@ internal static class TomlNodeWriter
             case char c:
                 writer.WriteStringValue([c]);
                 return;
-            case Guid or Uri or Version:
+            case Uri uri:
+                writer.WriteStringValue(uri.OriginalString);
+                return;
+            case Guid or Version:
                 writer.WriteStringValue(value.ToString()!);
                 return;
             case TimeSpan timeSpan:

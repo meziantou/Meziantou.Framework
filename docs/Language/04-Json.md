@@ -31,7 +31,7 @@ Assert.Equal(tree.GetText().Text, tree.GetRoot().ToFullString());
 
 ## The shape of a tree
 
-A [JsonDocumentSyntax](cref:Meziantou.Framework.Language.Json.JsonDocumentSyntax) holds the root value in `Value`. A document with several values, which is an error, keeps them all in [Values](cref:Meziantou.Framework.Language.Json.JsonDocumentSyntax.Values).
+A [JsonDocumentSyntax](cref:Meziantou.Framework.Language.Json.JsonDocumentSyntax) holds the root value in `Value`: the first value the parser could read. A document with several values, which is an error, keeps them all in [Values](cref:Meziantou.Framework.Language.Json.JsonDocumentSyntax.Values), with the text that is not a value.
 
 | Node | Is | Holds |
 | --- | --- | --- |
@@ -46,6 +46,8 @@ A [JsonDocumentSyntax](cref:Meziantou.Framework.Language.Json.JsonDocumentSyntax
 The commas belong to the lists, not to the values: see [Lists](03-Concepts/02-NodesAndTokens.md#lists). A member name is a token of its member, not a [JsonStringSyntax](cref:Meziantou.Framework.Language.Json.JsonStringSyntax).
 
 Whitespace and comments up to the end of a line belong to the token that ends the line, and the rest to the next token, so a comment on its own line goes with the member below it. See [Trivia](03-Concepts/03-Trivia.md).
+
+When a name is used twice in an object, `GetMember` and the JSONPath queries give the last member, as `System.Text.Json` does. The parser reports it as `JSON0015`, a warning.
 
 ## Query with JSONPath
 
@@ -80,6 +82,7 @@ Assert.Equal("""{ "version": "2.0.0", "other": 1 }""", updated.ToFullString());
 <!-- endref -->
 
 - [SyntaxFactory.JsonString](cref:Meziantou.Framework.Language.Json.SyntaxFactory.JsonString), [JsonNumber](cref:Meziantou.Framework.Language.Json.SyntaxFactory.JsonNumber), [JsonObject](cref:Meziantou.Framework.Language.Json.SyntaxFactory.JsonObject), [JsonMember](cref:Meziantou.Framework.Language.Json.SyntaxFactory.JsonMember), [JsonArray](cref:Meziantou.Framework.Language.Json.SyntaxFactory.JsonArray) and [JsonLiteral](cref:Meziantou.Framework.Language.Json.SyntaxFactory.JsonLiteral) build values; [JsonString](cref:Meziantou.Framework.Language.Json.SyntaxFactory.JsonString) escapes what JSON requires. [SyntaxFactory.ParseValue](cref:Meziantou.Framework.Language.Json.SyntaxFactory.ParseValue) reads a value written as text.
+- A number is written exactly as you give it, so `JsonNumber` throws an `ArgumentException` when the text is not one JSON number, and `Comment` when it is not one whole comment.
 - [JsonMemberSyntax.WithName](cref:Meziantou.Framework.Language.Json.JsonMemberSyntax.WithName) renames a member, [JsonStringSyntax.WithValue](cref:Meziantou.Framework.Language.Json.JsonStringSyntax.WithValue) and [JsonNumberSyntax.WithText](cref:Meziantou.Framework.Language.Json.JsonNumberSyntax.WithText) change a value, and [AddMembers](cref:Meziantou.Framework.Language.Json.JsonObjectSyntax.AddMembers) and [AddElements](cref:Meziantou.Framework.Language.Json.JsonArraySyntax.AddElements) add to an object or an array.
 - Removing a member or an element removes its comma, and [SyntaxRemoveOptions](cref:Meziantou.Framework.Language.SyntaxRemoveOptions) says what to do with its comments. See [Remove a node](03-Concepts/06-EditingTrees.md#remove-a-node).
 

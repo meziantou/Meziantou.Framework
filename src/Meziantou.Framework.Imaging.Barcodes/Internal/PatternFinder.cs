@@ -12,6 +12,7 @@ internal static class PatternFinder
     {
         var modules = ratios.Sum();
         var centers = new List<PatternCenter>();
+        var grid = new CenterGrid();
         Span<int> counts = stackalloc int[5];
         var buffer = new int[image.RunBufferLength];
         for (var y = 0; y < image.Height; y++)
@@ -39,7 +40,7 @@ internal static class PatternFinder
                 var total = counts[0] + counts[1] + counts[2] + counts[3] + counts[4];
                 if (TryConfirm(image, centerX, y + 0.5, ratios, modules, total) is { } center)
                 {
-                    Add(centers, center);
+                    Add(centers, grid, center);
                 }
             }
         }
@@ -151,23 +152,29 @@ internal static class PatternFinder
     }
 
     // Merges the detections of the same pattern on consecutive rows
-    private static void Add(List<PatternCenter> centers, PatternCenter center)
+    private static void Add(List<PatternCenter> centers, CenterGrid grid, PatternCenter center)
     {
-        for (var i = 0; i < centers.Count; i++)
+        var index = grid.FindFirst(center.X, center.Y, index =>
         {
-            var existing = centers[i];
-            if (Math.Abs(existing.X - center.X) <= existing.ModuleSize * 1.5 && Math.Abs(existing.Y - center.Y) <= existing.ModuleSize * 1.5 && Math.Abs(existing.ModuleSize - center.ModuleSize) <= existing.ModuleSize * 0.5)
-            {
-                var count = existing.Count + 1;
-                centers[i] = new PatternCenter(
-                    ((existing.X * existing.Count) + center.X) / count,
-                    ((existing.Y * existing.Count) + center.Y) / count,
-                    ((existing.ModuleSize * existing.Count) + center.ModuleSize) / count,
-                    count);
-                return;
-            }
+            var existing = centers[index];
+            return Math.Abs(existing.X - center.X) <= existing.ModuleSize * 1.5 && Math.Abs(existing.Y - center.Y) <= existing.ModuleSize * 1.5 && Math.Abs(existing.ModuleSize - center.ModuleSize) <= existing.ModuleSize * 0.5;
+        });
+
+        if (index < 0)
+        {
+            grid.Add(centers.Count, center.X, center.Y, center.ModuleSize * 1.5);
+            centers.Add(center);
+            return;
         }
 
-        centers.Add(center);
+        var existing = centers[index];
+        var count = existing.Count + 1;
+        var merged = new PatternCenter(
+            ((existing.X * existing.Count) + center.X) / count,
+            ((existing.Y * existing.Count) + center.Y) / count,
+            ((existing.ModuleSize * existing.Count) + center.ModuleSize) / count,
+            count);
+        grid.Move(index, (existing.X, existing.Y, existing.ModuleSize * 1.5), (merged.X, merged.Y, merged.ModuleSize * 1.5));
+        centers[index] = merged;
     }
 }

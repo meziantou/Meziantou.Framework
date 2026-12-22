@@ -26,6 +26,9 @@ internal static class DngPipeline
     /// <summary>Reads the stored samples and applies opcode list 1: stage 1.</summary>
     public static DngPlanes ReadStage1(RandomAccessSource source, DngRawDescriptor raw, ImageCodecContext context)
     {
+        // The frame is charged to the tracker once it is rendered: the opcodes run before, on the pixels of the raw image
+        var size = raw.Page.Size;
+        context.Tracker.Work.AddPixels((long)size.Width * size.Height);
         var stage1 = DngSampleReader.Read(source, raw, context);
         try
         {

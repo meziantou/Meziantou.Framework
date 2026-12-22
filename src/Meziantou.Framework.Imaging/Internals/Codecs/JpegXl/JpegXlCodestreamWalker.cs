@@ -237,7 +237,7 @@ internal sealed class JpegXlCodestreamWalker : IDisposable
         if (!ShouldAttempt(isEndOfCodestream))
             return false;
 
-        _reader.Reset(_pending.Data, 0, _pending.Length);
+        _reader.Reset(_pending.Data, _pending.Offset, _pending.Length);
         JpegXlImageHeader header;
         byte[]? icc = null;
         try
@@ -277,7 +277,7 @@ internal sealed class JpegXlCodestreamWalker : IDisposable
         if (!ShouldAttempt(isEndOfCodestream))
             return false;
 
-        _reader.Reset(_pending.Data, 0, _pending.Length);
+        _reader.Reset(_pending.Data, _pending.Offset, _pending.Length);
         JpegXlFrameHeader header;
         JpegXlToc toc;
         try

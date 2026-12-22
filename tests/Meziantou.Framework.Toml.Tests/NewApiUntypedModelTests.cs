@@ -389,4 +389,92 @@ public sealed class NewApiUntypedModelTests
             Assert.True(TomlNode.DeepEquals(table, TomlTable.Parse(table.ToTomlString())));
         }
     }
+
+    // The table is compared to a list: the lookups use an index past a few keys, which the removals keep up to date
+    [Theory]
+    [InlineData(1, 6)]
+    [InlineData(2, 14)]
+    [InlineData(3, 200)]
+    public void Table_AddAndRemove_KeepsTheOrderAndFindsTheKeys(int seed, int keyCount)
+    {
+#pragma warning disable CA5394 // Random is an insecure random number generator
+        var random = new Random(seed);
+        var table = new TomlTable();
+        var expected = new List<KeyValuePair<string, long>>();
+        for (var i = 0; i < 5000; i++)
+        {
+            var key = "k" + random.Next(keyCount);
+            var index = expected.FindIndex(pair => pair.Key == key);
+            Assert.Equal(index >= 0, table.ContainsKey(key));
+            switch (random.Next(5))
+            {
+                case 0 or 1:
+                    Assert.Equal(index >= 0, table.Remove(key));
+                    if (index >= 0)
+                    {
+                        expected.RemoveAt(index);
+                    }
+
+                    break;
+
+                case 2 when index < 0:
+                    table.Add(key, i);
+                    expected.Add(new(key, i));
+                    break;
+
+                case 3 when i % 500 == 0:
+                    table.Clear();
+                    expected.Clear();
+                    break;
+
+                case 4 when i % 100 == 0:
+                    table = (TomlTable)table.DeepClone();
+                    break;
+
+                default:
+                    table[key] = i;
+                    if (index >= 0)
+                    {
+                        expected[index] = new(key, i);
+                    }
+                    else
+                    {
+                        expected.Add(new(key, i));
+                    }
+
+                    break;
+            }
+
+            if (i % 50 == 0)
+            {
+                Assert.Equal(expected, table.Select(pair => new KeyValuePair<string, long>(pair.Key, pair.Value.GetValue<long>())));
+                foreach (var pair in expected)
+                {
+                    Assert.Equal(pair.Value, table[pair.Key]!.GetValue<long>());
+                }
+            }
+        }
+#pragma warning restore CA5394
+    }
+
+    // It took 40 seconds when each removal rebuilt the index of the table
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Table_RemoveEveryKey(bool fromTheEnd)
+    {
+        const int Count = 50_000;
+        var table = new TomlTable();
+        for (var i = 0; i < Count; i++)
+        {
+            table.Add("k" + i, i);
+        }
+
+        for (var i = 0; i < Count; i++)
+        {
+            Assert.True(table.Remove("k" + (fromTheEnd ? Count - 1 - i : i)));
+        }
+
+        Assert.Empty(table);
+    }
 }

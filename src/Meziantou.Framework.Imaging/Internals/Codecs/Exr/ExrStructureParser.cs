@@ -44,6 +44,10 @@ internal sealed class ExrStructureParser : ImageParser<ImageInfo>
     // A name, its null byte, a type, its null byte and the 4-byte size
     private const int MaxAttributeHeaderLength = (2 * (ExrFormat.LongNameMaxLength + 1)) + 4;
 
+    // The metadata bytes charged for the header of each part after the first one, on top of its attributes: the objects that
+    // hold a header cost memory even when it is almost empty
+    private const int HeaderOverheadBytes = 512;
+
     private readonly ImageCodecContext _context;
     private readonly StructureWalk _walk;
     private readonly ExrDecoder? _decoder;
@@ -177,6 +181,7 @@ internal sealed class ExrStructureParser : ImageParser<ImageInfo>
                         Advance(ref consumed, 1);
                         if (_current.IsMultipart && _current.HasAttributes)
                         {
+                            _metadata.Charge(HeaderOverheadBytes);
                             _current = new ExrHeader(_current.VersionField, _headers.Count);
                             _headers.Add(_current);
                             break;
@@ -340,10 +345,10 @@ internal sealed class ExrStructureParser : ImageParser<ImageInfo>
         if (size < 0)
             throw ExrFormat.Invalid(string.Create(CultureInfo.InvariantCulture, $"the attribute '{name}' has the size {size}."));
 
-        // Every value counts as metadata, before it is buffered or skipped
+        // Every attribute counts as metadata, before its value is buffered or skipped: its name is kept, whatever its size
         if (_chargedAttribute != _position)
         {
-            _metadata.Charge(size);
+            _metadata.Charge((long)size + nameLength + typeLength + DecodedMetadataBuilder.EntryOverheadBytes);
             _chargedAttribute = _position;
         }
 
@@ -361,7 +366,7 @@ internal sealed class ExrStructureParser : ImageParser<ImageInfo>
             }
             else
             {
-                _current.ReadAttribute(name, type, default);
+                _current.ReadAttribute(name, type, default, _metadata);
             }
 
             Advance(ref consumed, headerLength);
@@ -381,7 +386,7 @@ internal sealed class ExrStructureParser : ImageParser<ImageInfo>
             ChargePreview(_previewScope!, size);
         }
 
-        _current.ReadAttribute(name, type, remaining.Slice(headerLength, size));
+        _current.ReadAttribute(name, type, remaining.Slice(headerLength, size), _metadata);
         Advance(ref consumed, headerLength + size);
         return ParseStatus.Complete;
     }
@@ -465,7 +470,7 @@ internal sealed class ExrStructureParser : ImageParser<ImageInfo>
                 throw ExrFormat.Invalid($"the file has two parts named '{part.Name}'.");
         }
 
-        var list = string.Join(", ", _headers.Select(part => $"'{part.Name}'"));
+        var list = ExrHeader.JoinNames(_headers.Select(part => $"'{part.Name}'"), _headers.Count);
         if (name is null)
             throw ExrFormat.Unsupported(string.Create(CultureInfo.InvariantCulture, $"The OpenEXR file has {_headers.Count} parts ({list}): the other parts would be lost. Set the Part of ImageConfiguration.OpenExrDecoding to decode one of them."), "Multi-part file");
 

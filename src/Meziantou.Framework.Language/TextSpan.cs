@@ -14,10 +14,15 @@ namespace Meziantou.Framework.Language;
 [StructLayout(LayoutKind.Auto)]
 public readonly struct TextSpan : IEquatable<TextSpan>, IComparable<TextSpan>
 {
+    /// <summary>Creates the range of <paramref name="length"/> characters that starts at <paramref name="start"/>.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="start"/> or <paramref name="length"/> is negative, or the range ends after <see cref="int.MaxValue"/>.
+    /// </exception>
     public TextSpan(int start, int length)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(start);
         ArgumentOutOfRangeException.ThrowIfNegative(length);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(length, int.MaxValue - start);
 
         Start = start;
         Length = length;

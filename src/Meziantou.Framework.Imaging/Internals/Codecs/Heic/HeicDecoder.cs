@@ -194,11 +194,13 @@ internal sealed class HeicDecoder : HeifDecodeObserver
     {
         if (!image.IsGrid)
         {
+            ChargeDecoding(_context, structure, image, 0);
             var picture = DecodePreparedTile(image, PrepareTile(structure, image, 0), _context.Tracker, GetItemWorkerCount(image, image.Tiles.Length), out var format, decodeWindow);
             return HeicPlanarImage.FromPicture(_context.Scope, picture, format);
         }
 
         HeicPlanarImage? result = null;
+        var canCopyTiles = HeifPlanarImage.CanCopyTiles(image);
         try
         {
             DecodeTiles(structure, image, (i, picture, format) =>
@@ -207,13 +209,21 @@ internal sealed class HeicDecoder : HeifDecodeObserver
                 {
                     // The planes hold whole tiles: the tiles of the last row and column may exceed the image
                     result ??= HeicPlanarImage.Create(_context.Scope, format, window.Columns * image.TileSize.Width, window.Rows * image.TileSize.Height);
-                    result.CopyPicture(picture, ((i % image.Columns) - window.FirstColumn) * image.TileSize.Width, ((i / image.Columns) - window.FirstRow) * image.TileSize.Height);
+                    var (x, y) = GetPosition(i);
+                    result.CopyPicture(picture, x, y);
                 }
                 finally
                 {
                     picture.Release();
                 }
-            }, window.IsAll(image) ? null : window.GetTiles(image));
+            },
+            canCopy: (_, _) => canCopyTiles,
+            copy: (from, to, _) =>
+            {
+                var (source, target) = (GetPosition(from), GetPosition(to));
+                result!.CopyTile(source.X, source.Y, target.X, target.Y, image.TileSize);
+            },
+            window.IsAll(image) ? null : window.GetTiles(image));
 
             var planes = result!;
             result = null;
@@ -223,6 +233,10 @@ internal sealed class HeicDecoder : HeifDecodeObserver
         {
             result?.Dispose();
         }
+
+        // The position of a tile in the planes
+        (int X, int Y) GetPosition(int index)
+            => (((index % image.Columns) - window.FirstColumn) * image.TileSize.Width, ((index / image.Columns) - window.FirstRow) * image.TileSize.Height);
     }
 
     // Decodes the tiles of a grid without alpha plane and writes the rows of the image as soon as the rows of tiles that
@@ -236,6 +250,7 @@ internal sealed class HeicDecoder : HeifDecodeObserver
         ExceptionDispatchInfo? conversionError = null;
         var tileHeight = image.TileSize.Height;
         var nextRow = 0;
+        var canCopyTiles = HeifPlanarImage.CanCopyTiles(image);
         try
         {
             DecodeTiles(structure, image, (i, picture, format) =>
@@ -256,11 +271,30 @@ internal sealed class HeicDecoder : HeifDecodeObserver
                     picture.Release();
                 }
 
+                EndTile(i, format);
+            },
+
+            // The band holds the tiles of one row
+            canCopy: (from, to) => canCopyTiles && from / image.Columns == to / image.Columns,
+            copy: (from, to, format) =>
+            {
+                var y = to / image.Columns * tileHeight;
+                band!.CopyTile(from % image.Columns * image.TileSize.Width, y, to % image.Columns * image.TileSize.Width, y, image.TileSize);
+                EndTile(to, format);
+            });
+
+            structure.SetBitstreamColorDescription(band!.Format);
+            conversionError?.Throw();
+
+            // Writes the rows of the image that the last tile of a row of tiles completes
+            void EndTile(int i, in HeifBitstreamFormat format)
+            {
                 if (i % image.Columns != image.Columns - 1 || conversionError is not null)
                     return;
 
                 // The chroma of the last two luma rows of a row of tiles may be interpolated with the first chroma row of the
                 // next row of tiles, when it is subsampled vertically
+                var tileRow = i / image.Columns;
                 var end = tileRow == image.Rows - 1 ? crop.Height : Math.Min(crop.Height, ((tileRow + 1) * tileHeight) - (format.SubsamplingY is 0 ? 0 : HeicPlanarImage.BandOverlap) - crop.Y);
                 if (end <= nextRow)
                     return;
@@ -275,10 +309,7 @@ internal sealed class HeicDecoder : HeifDecodeObserver
                 {
                     conversionError = ExceptionDispatchInfo.Capture(ex);
                 }
-            });
-
-            structure.SetBitstreamColorDescription(band!.Format);
-            conversionError?.Throw();
+            }
         }
         finally
         {
@@ -288,16 +319,17 @@ internal sealed class HeicDecoder : HeifDecodeObserver
     }
 
     // Decodes the tiles of a grid and hands their pictures to consume, on the calling thread and in the order of the tiles:
-    // consume releases each picture. With several workers (ImageConfiguration.MaxDegreeOfParallelism), up to that many
+    // consume releases each picture, and copy places a tile whose item was already placed (HeifGridTiles). With several workers (ImageConfiguration.MaxDegreeOfParallelism), up to that many
     // consecutive tiles that share a configuration record are decoded at once: the decoders of a batch copy the parameter
     // sets of the same template. The pictures, the checks and the errors are those of a sequential decoding.
-    private void DecodeTiles(HeifStructureParser structure, HeifCodedImage image, Action<int, HevcPicture, HeifBitstreamFormat> consume, int[]? selection = null)
+    private void DecodeTiles(HeifStructureParser structure, HeifCodedImage image, Action<int, HevcPicture, HeifBitstreamFormat> consume, Func<int, int, bool> canCopy, Action<int, int, HeifBitstreamFormat> copy, int[]? selection = null)
     {
         HeifBitstreamFormat? first = null;
         var itemWorkers = GetItemWorkerCount(image, selection?.Length ?? image.Tiles.Length);
         HeifGridTiles.Decode(
             _context,
             image,
+            index => ChargeDecoding(_context, structure, image, index),
             index => PrepareTile(structure, image, index),
             (tile, tracker) => new DecodedTile(DecodePreparedTile(image, tile, tracker, itemWorkers, out var format), format),
             static tile => tile.Picture.Release(),
@@ -311,6 +343,12 @@ internal sealed class HeicDecoder : HeifDecodeObserver
 
                 first ??= tile.Format;
                 consume(index, tile.Picture, tile.Format);
+            },
+            canCopy,
+            (from, to) =>
+            {
+                copy(from, to, first!.Value);
+                FinishItemTemplate(image, to);
             },
             (start, index) => image.ConfigurationRecords[start] == image.ConfigurationRecords[index],
             selection);
@@ -375,12 +413,18 @@ internal sealed class HeicDecoder : HeifDecodeObserver
             _itemTemplates.Add(record, template);
         }
 
+        FinishItemTemplate(image, index);
+        return template;
+    }
+
+    // Marks the template of the configuration record of a tile as not needed any more when the tile is the last one that uses it
+    private void FinishItemTemplate(HeifCodedImage image, int index)
+    {
+        var record = image.ConfigurationRecords[index];
         if (_itemTemplateLastUses!.TryGetValue(record, out var lastUse) && lastUse == index)
         {
             _finishedItemTemplates.Add(record);
         }
-
-        return template;
     }
 
     // Decodes a prepared coded item and checks the picture against the file. It uses no state of the decoder but the

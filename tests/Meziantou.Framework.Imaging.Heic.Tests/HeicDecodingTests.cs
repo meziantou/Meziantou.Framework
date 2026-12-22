@@ -366,6 +366,87 @@ public sealed class HeicDecodingTests
     [MemberData(nameof(RegionFiles))]
     public void ARegionHasThePixelsOfTheFullDecodeInThatArea(string name) => AssertRegionsAreCropsOfTheFullDecode(GetRegionFile(name));
 
+    // A copy of a file whose grid lists some of its tiles several times, or the same image from an item for each tile
+    private static byte[] RepeatTiles(byte[] data, bool distinctItems)
+    {
+        var builder = HeifFileBuilder.From(data);
+        foreach (var (_, _, tiles) in builder.References.Where(reference => reference.Type is "dimg").ToArray())
+        {
+            var sources = tiles.ToArray();
+            for (var i = 0; i < tiles.Length; i++)
+            {
+                var source = builder.GetItem(sources[i * i % 7 % 3]);
+                tiles[i] = source.Id;
+                if (!distinctItems)
+                    continue;
+
+                var item = builder.AddItem(builder.Items.Max(other => other.Id) + 1, source.Type, source.Data);
+                item.IsHidden = true;
+                foreach (var association in source.Associations)
+                {
+                    item.Associations.Add(association);
+                }
+
+                tiles[i] = item.Id;
+            }
+        }
+
+        return builder.Build();
+    }
+
+    [Theory]
+    [InlineData("grid", 1)]
+    [InlineData("large-grid", 1)]
+    [InlineData("large-grid", 16)]
+    [InlineData("lossy-grid", 1)]
+    [InlineData("lossy-grid", 3)]
+    [InlineData("transparent-grid", 1)]
+    [InlineData("transparent-grid", 3)]
+    public void ATileThatAGridRepeatsIsCopied(string name, int workers)
+    {
+        var options = new ImageDecodeOptions { Configuration = new ImageConfiguration { MaxDegreeOfParallelism = workers } };
+        using var expected = Image.Load(RepeatTiles(GetRegionFile(name), distinctItems: true), options);
+        var repeated = RepeatTiles(GetRegionFile(name), distinctItems: false);
+        using var image = Image.Load(repeated, options);
+        Assert.Equal(GetFrameBytes(expected.Frames[0]), GetFrameBytes(image.Frames[0]));
+        Assert.True(image.Owner.Scope.GetDiagnostics().TotalAllocations * 5 < expected.Owner.Scope.GetDiagnostics().TotalAllocations * 4);
+        AssertRegionsAreCropsOfTheFullDecode(repeated);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(4)]
+    [InlineData(16)]
+    public void TheDecodingOfATileThatIsNotKeptIsBoundedWhateverTheNumberOfWorkers(int workers)
+    {
+        // A grid of 64 rows of the same tile of 16 x 16 pixels, which starts with 50,000 empty NAL units. The samples of a
+        // row are written before the ones of the next row are decoded: each row decodes the tile again
+        using var source = new Image<Rgba32>(16, 16);
+        using var stream = new MemoryStream();
+        source.Save(stream, new HeicEncoder { ChromaSubsampling = HeicChromaSubsampling.Ratio444 });
+        byte[] Grid(int units)
+        {
+            var builder = HeifFileBuilder.From(stream.ToArray());
+            var coded = builder.GetItem(builder.PrimaryItemId!.Value);
+            coded.IsHidden = true;
+            coded.Data = [.. Enumerable.Repeat<byte[]>([0, 0, 0, 3, 0x46, 1, 0x50], units).SelectMany(unit => unit), .. coded.Data];
+            builder.AddItem(100, "grid", HeifFileBuilder.GridDescriptor(64, 16, 256, 1024), builder.AddProperty(HeifFileBuilder.ImageSize(256, 1024)));
+            builder.References.Clear();
+            builder.References.Add(("dimg", 100, [.. Enumerable.Repeat(coded.Id, 64 * 16)]));
+            builder.PrimaryItemId = 100;
+            return builder.Build();
+        }
+
+        var options = new ImageDecodeOptions { Configuration = new ImageConfiguration { MaxDegreeOfParallelism = workers } };
+        using (var image = Image.Load(Grid(units: 10), options))
+        {
+            Assert.Equal((256, 1024), (image.Width, image.Height));
+        }
+
+        var exception = Assert.Throws<ImageResourceLimitException>(() => Image.Load(Grid(units: 50_000), options).Dispose());
+        Assert.Equal(ImageResourceLimitKind.Unknown, exception.Kind);
+    }
+
     [Theory]
     [InlineData(1)]
     [InlineData(16)]

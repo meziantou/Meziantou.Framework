@@ -49,8 +49,22 @@ Assert.Equal("echo 'two words' plain", command.ToFullString());
 | Family | Quoting |
 | --- | --- |
 | POSIX | Single quotes. A value that holds a `'` is double-quoted instead, with `$`, `` ` ``, `"` and `\` escaped. A NUL character is quoted, but no POSIX shell runs a script that holds one |
-| PowerShell | Single quotes, with every single quote doubled: `'` and the typographic `‘`, `’`, `‚` and `‛`, which PowerShell also reads as the end of the string. A value that holds any PowerShell quote, typographic double quotes included, a `,` or a NUL character is always quoted, and so are a value that starts with `@` and the values `--` and `--%` |
-| Cmd | Double quotes, with every `"` doubled. Cmd has no escape for a quote, so such a value does not read back as itself |
+| PowerShell | Single quotes, with every single quote doubled: `'` and the typographic `‘`, `’`, `‚` and `‛`, which PowerShell also reads as the end of the string. A value that holds any PowerShell quote, typographic double quotes included, a `,` or a NUL character is always quoted, and so are a value that starts with `@`, the values `--` and `--%`, and the parameters that PowerShell would split, such as `-a.b` |
+| Cmd | Double quotes, with every `"` doubled. Cmd has no escape for a quote, so such a value does not read back as itself. A value that holds a line break or a Ctrl-Z (U+001A) throws an `ArgumentException`: cmd would run the text after the line break as a command, and stops reading the script at the Ctrl-Z |
+
+Cmd also replaces the variables between double quotes, and nothing prevents it both in a batch file and on the command line. A value such as `%PATH%`, or `!x!` when the delayed expansion is enabled, is written as it is and can reach the command as another value. Reject the values that hold `%` or `!` when they come from someone else.
+
+In PowerShell, a value that looks like a parameter, such as `-Force`, is written without quotes, so the command reads it as a parameter. One that ends with a colon, such as `-Path:`, takes the next argument as its value. Reject the values that start with a dash when they come from someone else.
+
+[Command](cref:Meziantou.Framework.Language.Shell.SyntaxFactory.Command) also quotes a name that the shell would not read as the name of a command:
+
+| Family | Names that are always quoted |
+| --- | --- |
+| POSIX | The reserved words of the dialect, such as `if`, `in` or `time`, and the names that hold a `=`, which are assignments |
+| PowerShell | None. A quoted name is a string and not a command, so a name that needs quotes, such as `a b`, also needs the `&` operator: write it with the overload that takes words, where `SyntaxFactory.Word(SyntaxFactory.Literal("&"))` is the first one |
+| Cmd | `if`, `for`, the names that start with `:` or `@`, and the ones that hold `=`, `,`, `;` or `/`. The built-in commands, such as `set`, `call`, `rem` or `goto`, stay unquoted because the quotes would run a program with that name, and they give their arguments a meaning of their own |
+
+The overload that takes words writes them as they are, and [Word](cref:Meziantou.Framework.Language.Shell.SyntaxFactory.Word) quotes an argument, not the name of a command. [Comment](cref:Meziantou.Framework.Language.Shell.SyntaxFactory.Comment) throws an `ArgumentException` when the text holds a line break, which would end the comment, or a Ctrl-Z in a cmd script.
 
 The tokens `--` and `--%` are quoted because PowerShell acts on them: `--` ends the parameters and `--%` passes the rest of the line to the command as is, up to the first `|` or `&&` outside double quotes. To pass the token itself, build its word from a literal part, `SyntaxFactory.Word(SyntaxFactory.Literal("--%"))`, and give it to the overload of `Command` that takes words.
 

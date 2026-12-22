@@ -32,6 +32,12 @@ internal abstract class GreenNode
 
     private NodeFlags _flags;
 
+    // The trivia at the outer edges, taken from the children as they are added. Looking for the first and last tokens each
+    // time instead would cost the depth of the node, so reading the span of every node of a long operator chain would be
+    // quadratic.
+    private int _leadingTriviaWidth;
+    private int _trailingTriviaWidth;
+
     protected GreenNode(int rawKind) => RawKind = rawKind;
 
     protected GreenNode(int rawKind, int fullWidth)
@@ -68,6 +74,15 @@ internal abstract class GreenNode
         /// </summary>
         IsNotMissing = 1 << 3,
 
+        /// <summary>Set on a node that has a token below it. A token itself does not need it.</summary>
+        ContainsToken = 1 << 4,
+
+        /// <summary>
+        /// Set on the terminal that is itself skipped text, whereas <see cref="ContainsSkippedText"/> is also set on what
+        /// contains it, such as a token whose trivia is skipped text.
+        /// </summary>
+        IsSkippedText = 1 << 5,
+
         InheritMask = ContainsDiagnostics | ContainsAnnotations | ContainsSkippedText | IsNotMissing,
     }
 
@@ -90,8 +105,8 @@ internal abstract class GreenNode
     /// <summary>Gets the number of characters this node covers, excluding the trivia at both of its ends.</summary>
     public virtual int Width => FullWidth - GetLeadingTriviaWidth() - GetTrailingTriviaWidth();
 
-    public virtual int GetLeadingTriviaWidth() => FullWidth == 0 ? 0 : GetFirstTerminal()?.GetLeadingTriviaWidth() ?? 0;
-    public virtual int GetTrailingTriviaWidth() => FullWidth == 0 ? 0 : GetLastTerminal()?.GetTrailingTriviaWidth() ?? 0;
+    public virtual int GetLeadingTriviaWidth() => _leadingTriviaWidth;
+    public virtual int GetTrailingTriviaWidth() => _trailingTriviaWidth;
 
     public int SlotCount { get; protected set; }
 
@@ -161,9 +176,47 @@ internal abstract class GreenNode
     /// </remarks>
     internal virtual GreenNode? CreateSeparator(int index) => CreateSeparator();
 
+    /// <summary>
+    /// Returns what gives the separator to put after an element when elements are added to a separated list, or
+    /// <see langword="null"/> when the language has no separator.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A list that already holds a separator says what it looks like, so its spacing carries over, but not its comments:
+    /// they are about the elements around it. A separator the text does not have separates nothing, so it is not reused.
+    /// </para>
+    /// <para>
+    /// The node that owns the list answers, or, when the list is not part of a node, one of its elements.
+    /// </para>
+    /// </remarks>
+    /// <param name="index">The slot of the list, or -1 when the list is not part of a node.</param>
+    /// <param name="items">The elements and the separators of the list, before the change.</param>
+    /// <param name="tree">The tree the list belongs to, when there is one.</param>
+    /// <returns>A function that takes the element the separator follows.</returns>
+    internal virtual Func<GreenNode?, GreenNode>? GetSeparatorFactory(int index, IReadOnlyList<GreenNode?> items, SyntaxTree? tree)
+    {
+        var separator = SeparatorHelper.FindReusable(items) ?? (index < 0 ? CreateSeparator() : CreateSeparator(index));
+
+        return separator is null ? null : _ => separator;
+    }
+
+    /// <summary>Determines whether <paramref name="child"/> has a type that slot <paramref name="index"/> can hold.</summary>
+    /// <remarks>
+    /// For a slot that holds a list, <paramref name="child"/> is one of its nodes. An edit asks before it puts a node of
+    /// another type there, which would build a tree whose typed properties throw when they are read.
+    /// </remarks>
+    internal virtual bool CanContain(int index, GreenNode child) => true;
+
     public bool ContainsDiagnostics => (_flags & NodeFlags.ContainsDiagnostics) != NodeFlags.None;
     public bool ContainsAnnotations => (_flags & NodeFlags.ContainsAnnotations) != NodeFlags.None;
     public bool ContainsSkippedText => (_flags & NodeFlags.ContainsSkippedText) != NodeFlags.None;
+
+    /// <summary>Gets a value indicating whether this is a token, or has one below it.</summary>
+    internal bool ContainsToken => IsToken || (_flags & NodeFlags.ContainsToken) != NodeFlags.None;
+
+    /// <summary>Gets a value indicating whether this is a terminal marked as text the parser could not use.</summary>
+    internal bool IsSkippedText => (_flags & NodeFlags.IsSkippedText) != NodeFlags.None;
+
     public bool IsMissing => (_flags & NodeFlags.IsNotMissing) == NodeFlags.None;
 
     /// <summary>Gets a value indicating whether the node is anonymous enough to be shared between trees and positions.</summary>
@@ -176,6 +229,17 @@ internal abstract class GreenNode
     {
         if (node is null)
             return;
+
+        if (node.ContainsToken)
+        {
+            if ((_flags & NodeFlags.ContainsToken) == NodeFlags.None)
+            {
+                _flags |= NodeFlags.ContainsToken;
+                _leadingTriviaWidth = node.GetLeadingTriviaWidth();
+            }
+
+            _trailingTriviaWidth = node.GetTrailingTriviaWidth();
+        }
 
         _flags |= node._flags & NodeFlags.InheritMask;
         FullWidth += node.FullWidth;
@@ -195,6 +259,42 @@ internal abstract class GreenNode
 
     /// <summary>Returns a copy of this node carrying <paramref name="annotations"/> instead of its own.</summary>
     internal abstract GreenNode SetAnnotations(SyntaxAnnotation[]? annotations);
+
+    /// <summary>
+    /// Returns a copy of this node whose slots are <paramref name="slots"/>, for an edit: its diagnostics move with the text
+    /// they are about, and the ones whose text was changed go away.
+    /// </summary>
+    internal GreenNode? WithEditedSlots(ReadOnlySpan<GreenNode?> slots)
+    {
+        var result = WithSlots(slots);
+        if (result is null || result.IsToken || ReferenceEquals(result, this))
+            return result;
+
+        // A list of one collapses to its element, which has diagnostics of its own.
+        if (IsList != result.IsList)
+            return result;
+
+        return result.WithDiagnosticsOf(this);
+    }
+
+    /// <summary>
+    /// Returns a copy of this node, which was built to replace <paramref name="original"/>, that carries the annotations of
+    /// the original, and its diagnostics about what is still there.
+    /// </summary>
+    internal GreenNode WithStateOf(GreenNode original) => WithDiagnosticsOf(original).WithAdditionalAnnotations(original.GetAnnotations());
+
+    private GreenNode WithDiagnosticsOf(GreenNode original)
+    {
+        var updated = RefreshDiagnostics(DiagnosticMapper.Map(original, this, original.GetDiagnostics()));
+
+        return updated.Length == 0 && GetDiagnostics().Length == 0 ? this : SetDiagnostics(updated);
+    }
+
+    /// <summary>
+    /// Replaces, in the diagnostics an edited node keeps, the ones that depend on several of its children with the ones its
+    /// children give now.
+    /// </summary>
+    internal virtual SyntaxDiagnosticInfo[] RefreshDiagnostics(SyntaxDiagnosticInfo[] diagnostics) => diagnostics;
 
     internal GreenNode WithAdditionalDiagnostics(params SyntaxDiagnosticInfo[] diagnostics)
     {

@@ -1,3 +1,5 @@
+using System.Runtime.Intrinsics;
+
 namespace Meziantou.Framework.Imaging.Internals;
 
 /// <summary>
@@ -14,7 +16,9 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// <item><description>
 /// The curves are walked twice, once to measure them, and the spots are drawn as they are produced: nothing is stored per
 /// step, since a few bytes can describe a very long curve. The total area of the spots is bounded as the reference
-/// decoder bounds it.
+/// decoder bounds it. That bound is of billions of samples even for a small frame, and does not count the steps of a spline
+/// that draws nothing: the work is also charged to the <see cref="WorkBudget"/> of the input, and a spline without
+/// thickness or without color is not walked.
 /// </description></item>
 /// <item><description>
 /// The spots are computed with the error function of libjxl, accurate to 7e-4, which jxl-oxide and jxl-rs use too: an exact
@@ -44,6 +48,19 @@ internal sealed class JpegXlSplines : IDisposable
     /// <summary>The number of points computed between two control points.</summary>
     private const int PointsPerSegment = 16;
 
+    // The units of the work budget: reading and checking a spline, a step of a curve, a coefficient of the functions at a
+    // step, and a sample of a spot
+    private const int UnitsPerSpline = 1024;
+    private const int UnitsPerStep = 4;
+    private const int UnitsPerCoefficient = 5;
+    private const int UnitsPerSpotSample = 6;
+
+    // The number of steps between two charges: a power of two
+    private const int ChargeInterval = 4096;
+
+    // The units after which the spots are charged, about a millisecond: a spot can cover the whole frame
+    private const long MaxPendingUnits = 1L << 20;
+
     private readonly AllocationScope _scope;
     private Av1PooledArray<int>? _startingPoints;
     private Av1PooledArray<int>? _controlPointOffsets;
@@ -59,8 +76,9 @@ internal sealed class JpegXlSplines : IDisposable
     /// <summary>Reads the splines of a frame, in <c>LfGlobal</c>.</summary>
     /// <param name="reader">The reader.</param>
     /// <param name="pixelCount">The number of samples of a channel of the frame.</param>
+    /// <param name="work">The budget of the work that the input repeats.</param>
     /// <param name="scope">The scope of the splines.</param>
-    public static JpegXlSplines Read(JpegXlBitReader reader, long pixelCount, AllocationScope scope)
+    public static JpegXlSplines Read(JpegXlBitReader reader, long pixelCount, WorkBudget work, AllocationScope scope)
     {
         ArgumentNullException.ThrowIfNull(reader);
         ArgumentNullException.ThrowIfNull(scope);
@@ -68,7 +86,7 @@ internal sealed class JpegXlSplines : IDisposable
         try
         {
             var result = owned = new JpegXlSplines(scope);
-            result.ReadCore(reader, pixelCount);
+            result.ReadCore(reader, pixelCount, work);
             owned = null;
             return result;
         }
@@ -82,8 +100,10 @@ internal sealed class JpegXlSplines : IDisposable
     /// <param name="frame">The samples of the frame: X, Y and B.</param>
     /// <param name="baseCorrelationX">The base factor of the prediction of X from Y of the frame.</param>
     /// <param name="baseCorrelationB">The base factor of the prediction of B from Y of the frame.</param>
+    /// <param name="work">The budget of the work that the input repeats.</param>
     /// <param name="cancellationToken">The token checked between steps.</param>
-    public void Draw(JpegXlImageBuffer frame, float baseCorrelationX, float baseCorrelationB, CancellationToken cancellationToken)
+    /// <exception cref="ImageResourceLimitException">The splines are too long or cover too many samples.</exception>
+    public void Draw(JpegXlImageBuffer frame, float baseCorrelationX, float baseCorrelationB, WorkBudget work, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(frame);
         if (frame.ColorChannelCount != 3)
@@ -132,7 +152,7 @@ internal sealed class JpegXlSplines : IDisposable
                     sigma[k] = quantized[(3 * CoefficientCount) + k] * (k == 0 ? 0.70710678118654752440f : 1f) * ChannelWeights[3] * inverseQuant;
                 }
 
-                DrawSpline(frame, startX, startY, deltas, color, sigma, cancellationToken);
+                DrawSpline(frame, startX, startY, deltas, color, sigma, work, cancellationToken);
             }
         }
     }
@@ -149,7 +169,7 @@ internal sealed class JpegXlSplines : IDisposable
         _coefficients = null;
     }
 
-    private void ReadCore(JpegXlBitReader reader, long pixelCount)
+    private void ReadCore(JpegXlBitReader reader, long pixelCount, WorkBudget work)
     {
         using var code = JpegXlEntropyCode.Read(reader, ContextCount, _scope);
         using var decoder = new JpegXlEntropyDecoder(code, _scope);
@@ -161,6 +181,7 @@ internal sealed class JpegXlSplines : IDisposable
         if (count > maxControlPoints)
             throw JpegXlFormat.Invalid("a frame has too many splines.");
 
+        work.Charge(count * UnitsPerSpline);
         _splineCount = (int)count;
         _startingPoints = Av1PooledArray<int>.Rent(_scope, 2L * _splineCount, clear: false);
         _controlPointOffsets = Av1PooledArray<int>.Rent(_scope, _splineCount + 1L, clear: false);
@@ -290,8 +311,12 @@ internal sealed class JpegXlSplines : IDisposable
     }
 
     /// <summary>Draws a spline: its control points are given by the deltas of their deltas.</summary>
-    internal static void DrawSpline(JpegXlImageBuffer frame, int startX, int startY, ReadOnlySpan<int> deltas, ReadOnlySpan<float> color, ReadOnlySpan<float> sigma, CancellationToken cancellationToken)
+    internal static void DrawSpline(JpegXlImageBuffer frame, int startX, int startY, ReadOnlySpan<int> deltas, ReadOnlySpan<float> color, ReadOnlySpan<float> sigma, WorkBudget work, CancellationToken cancellationToken)
     {
+        // Spots without thickness or without color add nothing, however long the curve is
+        if (!sigma.ContainsAnyExcept(0f) || !color.ContainsAnyExcept(0f))
+            return;
+
         // The curve is measured first: the color and the thickness depend on the fraction of its length
         var walker = new Walker(startX, startY, deltas);
         long stepCount = 0;
@@ -300,9 +325,10 @@ internal sealed class JpegXlSplines : IDisposable
         {
             stepCount++;
             lastStep = walker.Multiplier;
-            if ((stepCount & 0xFFFF) == 0)
+            if ((stepCount & (ChargeInterval - 1)) == 0)
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                work.Charge(ChargeInterval * UnitsPerStep);
             }
         }
 
@@ -318,14 +344,33 @@ internal sealed class JpegXlSplines : IDisposable
         var maxY = frame.Height + reach;
         walker = new Walker(startX, startY, deltas);
         long step = 0;
-        Span<float> spotColor = stackalloc float[3];
+
+        // The four functions are evaluated together, on the coefficients that are not zero for all of them
+        Span<Vector128<float>> coefficients = stackalloc Vector128<float>[CoefficientCount];
+        Span<int> frequencies = stackalloc int[CoefficientCount];
+        var frequencyCount = 0;
+        for (var k = 0; k < CoefficientCount; k++)
+        {
+            var values = Vector128.Create(color[k], color[CoefficientCount + k], color[(2 * CoefficientCount) + k], sigma[k]);
+            if (values != Vector128<float>.Zero)
+            {
+                coefficients[frequencyCount] = values;
+                frequencies[frequencyCount++] = k;
+            }
+        }
+
+        coefficients = coefficients[..frequencyCount];
+        frequencies = frequencies[..frequencyCount];
+        long units = 0;
         while (walker.MoveNext())
         {
             var progress = MathF.Min(1f, step * inverseArcLength);
             step++;
-            if ((step & 0xFFF) == 0)
+            if ((step & (ChargeInterval - 1)) == 0)
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                work.Charge(units + (ChargeInterval * UnitsPerStep));
+                units = 0;
             }
 
             // A spot whose center is further from the frame than any spot of the spline reaches adds nothing: its color and
@@ -333,19 +378,25 @@ internal sealed class JpegXlSplines : IDisposable
             if (walker.X < minX || walker.X > maxX || walker.Y < minY || walker.Y > maxY)
                 continue;
 
-            var position = (CoefficientCount - 1) * progress;
-            for (var c = 0; c < 3; c++)
+            var spot = Evaluate(coefficients, frequencies, (CoefficientCount - 1) * progress);
+            var area = GetSpotArea(frame, walker.X, walker.Y, walker.Multiplier, spot);
+            units += ((long)frequencyCount * UnitsPerCoefficient) + ((long)area.Width * area.Height * UnitsPerSpotSample);
+            if (units >= MaxPendingUnits)
             {
-                spotColor[c] = Evaluate(color.Slice(c * CoefficientCount, CoefficientCount), position);
+                cancellationToken.ThrowIfCancellationRequested();
+                work.Charge(units);
+                units = 0;
             }
 
-            DrawSpot(frame, walker.X, walker.Y, walker.Multiplier, spotColor, Evaluate(sigma, position));
+            DrawSpot(frame, area, walker.X, walker.Y, walker.Multiplier, spot);
         }
+
+        work.Charge(units);
     }
 
     /// <summary>
     /// Gets a distance from its center beyond which no spot of a spline adds anything, whatever its position along the
-    /// curve: the one <see cref="DrawSpot"/> computes for the largest color and thickness the coefficients can give (a
+    /// curve: the one <see cref="GetSpotArea"/> computes for the largest color and thickness the coefficients can give (a
     /// value is at most <c>sqrt(2)</c> times the sum of the magnitudes of the coefficients, and the intensity at most 1),
     /// plus a margin for the rounding. Infinite when nothing bounds it.
     /// </summary>
@@ -373,60 +424,84 @@ internal sealed class JpegXlSplines : IDisposable
         }
     }
 
-    /// <summary>The value at a position, which may be between two samples, of a function given by the DCT of 32 samples.</summary>
-    private static float Evaluate(ReadOnlySpan<float> coefficients, float position)
+    /// <summary>
+    /// The values at a position, which may be between two samples, of the four functions of a spline, each given by the DCT
+    /// of 32 samples: the three colors, then the thickness.
+    /// </summary>
+    /// <param name="coefficients">The coefficients of the four functions for each frequency.</param>
+    /// <param name="frequencies">The frequencies, in increasing order.</param>
+    /// <param name="position">The position, from 0 to 31.</param>
+    private static Vector128<float> Evaluate(ReadOnlySpan<Vector128<float>> coefficients, ReadOnlySpan<int> frequencies, float position)
     {
-        var sum = 0f;
+        var sum = Vector128<float>.Zero;
         var scaled = position + 0.5f;
-        for (var i = 0; i < CoefficientCount; i++)
+        for (var i = 0; i < frequencies.Length; i++)
         {
-            sum += 1.41421356237309504880f * (coefficients[i] * MathF.Cos(MathF.PI / 32 * i * scaled));
+            sum += Vector128.Create(1.41421356237309504880f) * (coefficients[i] * Vector128.Create(MathF.Cos(MathF.PI / 32 * frequencies[i] * scaled)));
         }
 
         return sum;
     }
 
-    /// <summary>Adds a Gaussian spot: the integral of the Gaussian over each sample, approximated in one dimension along the distance to the center.</summary>
-    private static void DrawSpot(JpegXlImageBuffer frame, float centerX, float centerY, float intensity, ReadOnlySpan<float> color, float sigma)
+    /// <summary>Gets the samples of the frame that a spot changes; the rectangle is empty when it changes none.</summary>
+    private static Rectangle GetSpotArea(JpegXlImageBuffer frame, float centerX, float centerY, float intensity, Vector128<float> spot)
     {
+        var colorX = spot.GetElement(0);
+        var colorY = spot.GetElement(1);
+        var colorB = spot.GetElement(2);
+        var sigma = spot.GetElement(3);
         if (!float.IsFinite(sigma) || sigma == 0 || !float.IsFinite(1f / sigma) || !float.IsFinite(intensity))
-            return;
+            return default;
 
         // Beyond this distance the spot adds less than a hundred-thousandth
-        var maxColor = 0.01f;
-        for (var c = 0; c < 3; c++)
-        {
-            maxColor = MathF.Max(maxColor, MathF.Abs(color[c] * intensity));
-        }
+        var maxColor = MathF.Max(0.01f, MathF.Abs(colorX * intensity));
+        maxColor = MathF.Max(maxColor, MathF.Abs(colorY * intensity));
+        maxColor = MathF.Max(maxColor, MathF.Abs(colorB * intensity));
 
         var maxDistance = MathF.Sqrt(-2f * sigma * sigma * ((MathF.Log(0.1f) * 5) - MathF.Log(maxColor)));
         if (!float.IsFinite(maxDistance))
-            return;
+            return default;
 
         var top = Math.Max(0L, (long)MathF.Round(centerY - maxDistance, MidpointRounding.AwayFromZero));
         var bottom = Math.Min(frame.Height, (long)MathF.Round(centerY + maxDistance, MidpointRounding.AwayFromZero) + 1);
         var left = Math.Max(0L, (long)MathF.Round(centerX - maxDistance, MidpointRounding.AwayFromZero));
         var right = Math.Min(frame.Width, (long)MathF.Round(centerX + maxDistance, MidpointRounding.AwayFromZero) + 1);
         if (bottom <= top || right <= left)
+            return default;
+
+        return new Rectangle((int)left, (int)top, (int)(right - left), (int)(bottom - top));
+    }
+
+    /// <summary>
+    /// Adds a Gaussian spot to the samples it changes (<see cref="GetSpotArea"/>): the integral of the Gaussian over each
+    /// sample, approximated in one dimension along the distance to the center.
+    /// </summary>
+    private static void DrawSpot(JpegXlImageBuffer frame, Rectangle area, float centerX, float centerY, float intensity, Vector128<float> spot)
+    {
+        if (area.IsEmpty)
             return;
 
+        var colorX = spot.GetElement(0);
+        var colorY = spot.GetElement(1);
+        var colorB = spot.GetElement(2);
+        var sigma = spot.GetElement(3);
         var inverseSigma = 1f / sigma;
         var scale = 0.25f * sigma * intensity;
-        for (var y = (int)top; y < (int)bottom; y++)
+        for (var y = area.Y; y < area.Bottom; y++)
         {
             var rowX = frame.GetRow(0, y);
             var rowY = frame.GetRow(1, y);
             var rowB = frame.GetRow(2, y);
             var dy = y - centerY;
-            for (var x = (int)left; x < (int)right; x++)
+            for (var x = area.X; x < area.Right; x++)
             {
                 var dx = x - centerX;
                 var distance = MathF.Sqrt((dx * dx) + (dy * dy));
                 var factor = Erf(((distance * 0.5f) + 0.353553391f) * inverseSigma) - Erf(((distance * 0.5f) - 0.353553391f) * inverseSigma);
                 var local = scale * (factor * factor);
-                rowX[x] += color[0] * local;
-                rowY[x] += color[1] * local;
-                rowB[x] += color[2] * local;
+                rowX[x] += colorX * local;
+                rowY[x] += colorY * local;
+                rowB[x] += colorB * local;
             }
         }
     }

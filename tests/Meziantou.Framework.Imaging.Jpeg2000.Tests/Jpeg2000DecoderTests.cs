@@ -694,6 +694,40 @@ public sealed class Jpeg2000DecoderTests
     }
 
     [Fact]
+    public void OnlyTheColorSpecificationsThatCanBeSelectedAreKept()
+    {
+        // 10,000 color specifications of a vendor method, then the ones the library knows, twice, and one more vendor box
+        var vendor = Jp2FileBuilder.Box("colr", [9, 0, 0]);
+        var gray = Jp2FileBuilder.EnumeratedColor(Jp2FileBuilder.ColorSpaceGray);
+        var rgb = Jp2FileBuilder.EnumeratedColor(Jp2FileBuilder.ColorSpaceSrgb);
+        var rgbProfile = new byte[128];
+        "RGB "u8.CopyTo(rgbProfile.AsSpan(16));
+        var profile = Jp2FileBuilder.ProfileColor(3, rgbProfile);
+        byte[][] boxes = [.. Enumerable.Repeat(vendor, 10_000), rgb, gray, profile, rgb, gray, profile, vendor];
+
+        var metadata = new DecodedMetadataBuilder(new InputResourceTracker(ImageResourceLimits.Default), ImageFormat.Jpeg2000);
+        var header = new Jpeg2000HeaderBoxes();
+        header.Read(Jp2FileBuilder.Concat(boxes), metadata);
+        Assert.Equal([(9, null), (1, Jpeg2000ColorKind.Rgb), (1, Jpeg2000ColorKind.Gray), (3, Jpeg2000ColorKind.Rgb)], header.Colors.Select(color => (color.Method, color.Kind)).ToArray());
+
+        // The image has the pixels and the profile of a file with the useful boxes only
+        byte[] codestream = Jpeg2000TestFiles.Rgb;
+        using var image = Image.Load(Jp2FileBuilder.File(codestream, [Jp2FileBuilder.ImageHeader(5, 3, 3, 7), .. boxes]));
+        using var expected = Image.Load(Jp2FileBuilder.File(codestream, Jp2FileBuilder.ImageHeader(5, 3, 3, 7), rgb, profile));
+        Assert.Equal(GetBytes(expected), GetBytes(image));
+        Assert.Equal(expected.Metadata.IccProfile?.Data.ToArray(), image.Metadata.IccProfile?.Data.ToArray());
+    }
+
+    [Fact]
+    public void TheChannelsOfAComponentMappingAreCountedBeforeTheyAreRead()
+    {
+        var mapping = Jp2FileBuilder.Box("cmap", new byte[4 * 200_000]);
+        var data = Jp2FileBuilder.File(Jpeg2000TestFiles.Rgb, Jp2FileBuilder.ImageHeader(5, 3, 3, 7), Jp2FileBuilder.EnumeratedColor(Jp2FileBuilder.ColorSpaceSrgb), mapping);
+        var exception = Assert.Throws<UnsupportedImageFeatureException>(() => Image.Identify(data));
+        Assert.Equal("channel count", exception.Feature);
+    }
+
+    [Fact]
     public void RegionOfInterestMarkerSegmentsAreValidated()
     {
         // A RGN marker segment (A.6.3) of this codestream of one component: Crgn on one byte, Srgn (0 for the Maxshift

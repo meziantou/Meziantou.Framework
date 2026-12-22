@@ -63,7 +63,7 @@ public sealed class CsvReader : IDisposable, IAsyncDisposable
         ArgumentNullException.ThrowIfNull(stream);
 
         // StreamReader looks for a byte order mark after the start of the data when the first read of the stream is too short
-        var reader = new StreamReader(new ByteOrderMarkDetectionStream(stream), encoding ?? Encoding.UTF8, detectEncodingFromByteOrderMarks: true, bufferSize: -1, leaveOpen: true);
+        var reader = new StreamReader(new ByteOrderMarkDetectionStream(stream), encoding ?? Encoding.UTF8, detectEncodingFromByteOrderMarks: true, CsvStreamBuffers.GetReaderBufferSize(stream), leaveOpen: true);
         return new CsvReader(new CsvParser<char>(options ?? CsvReaderOptions.Default, new TextReaderCsvSource(reader, leaveOpen: false, leaveOpen ? null : stream), default));
     }
 
@@ -100,7 +100,7 @@ public sealed class CsvReader : IDisposable, IAsyncDisposable
         var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 1, FileOptions.SequentialScan | FileOptions.Asynchronous);
         try
         {
-            return Create(stream, encoding, options, leaveOpen: false);
+            return Create(stream, encoding, (options ?? CsvReaderOptions.Default).ForFile(), leaveOpen: false);
         }
         catch
         {
@@ -143,6 +143,8 @@ public sealed class CsvReader : IDisposable, IAsyncDisposable
     /// <exception cref="CsvException">The data is invalid.</exception>
     public bool Read()
     {
+        // There is no current record after an exception
+        _hasCurrent = false;
         return _hasCurrent = _parser.Read();
     }
 

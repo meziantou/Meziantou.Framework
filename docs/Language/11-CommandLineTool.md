@@ -27,7 +27,7 @@ Add `--output` to write the JSON to a file instead:
 Meziantou.Framework.Language.Tool syntax --input appsettings.json --output tree.json
 ```
 
-Without `--input`, the tool reads the standard input. It cannot detect the language then, so set it with `--language`:
+Without `--input`, the tool reads the standard input, as UTF-8 unless it starts with another byte order mark. It cannot detect the language then, so set it with `--language`:
 
 ```bash
 echo '{"a":[1,2]}' | Meziantou.Framework.Language.Tool syntax --language json
@@ -77,7 +77,6 @@ gives this tree, formatted here for reading:
       "start": 0,
       "length": 12
     },
-    "text": "true // yes\n",
     "children": [
       {
         "kind": "JsonTrueLiteral",
@@ -90,7 +89,6 @@ gives this tree, formatted here for reading:
           "start": 0,
           "length": 12
         },
-        "text": "true // yes\n",
         "children": [
           {
             "kind": "TrueKeyword",
@@ -153,10 +151,14 @@ gives this tree, formatted here for reading:
 <!-- endref -->
 
 - `language` is `css`, `ini`, `json`, `toml`, `xml`, `regex` or `shell`, and `dialect` gives the dialect of a regular expression or a script.
-- Each node has its `kind`, its `type` (its class name), its `span` and `fullSpan`, its `text`, and its `children`: its nodes and tokens in the order of the text. A token has the `type` `SyntaxToken`, and its trivia in `leadingTrivia` and `trailingTrivia`.
-- `fullSpan` covers the trivia and `span` does not. The `text` of a node is its full text, with its trivia; the `text` of a token is its text without its trivia.
+- Each node has its `kind`, its `type` (its class name), its `span` and `fullSpan`, and its `children`: its nodes and tokens in the order of the text. A token has the `type` `SyntaxToken`, and its trivia in `leadingTrivia` and `trailingTrivia`.
+- `fullSpan` covers the trivia and `span` does not. The `text` of a token is its text without its trivia. A node has no `text`, because it is the text of its tokens: add `--node-text` to get it.
 - Empty collections and default values are left out, and `valueText` appears only when it differs from `text`.
 - A regular expression adds its `captures`, and its `patternOptions` when an option is in effect.
+
+## Write the text of the nodes
+
+`--node-text` adds to each node its full `text`, with its trivia. Each level then repeats the text of the levels below it, so the output of a deeply nested document can be much larger than the document.
 
 ## Keep only what you need
 
@@ -166,7 +168,7 @@ Four options remove parts of the output:
 | --- | --- |
 | `--no-tokens` | The tokens of each node, and their trivia |
 | `--no-trivia` | The trivia of each token |
-| `--no-text` | The text of each node, token and trivia |
+| `--no-text` | The text of each token and trivia |
 | `--no-spans` | The spans of each node, token and trivia |
 
 With `--no-tokens --no-spans`, the output shows the shape of the tree and the diagnostics. This file has a missing value:
@@ -195,23 +197,19 @@ Meziantou.Framework.Language.Tool syntax --input MissingValue.json --no-tokens -
   "root": {
     "kind": "JsonDocument",
     "type": "JsonDocumentSyntax",
-    "text": "{\"port\": }\n",
     "children": [
       {
         "kind": "JsonObject",
         "type": "JsonObjectSyntax",
-        "text": "{\"port\": }\n",
         "children": [
           {
             "kind": "JsonMember",
             "type": "JsonMemberSyntax",
-            "text": "\"port\": ",
             "children": [
               {
                 "kind": "JsonSkippedText",
                 "type": "JsonSkippedTextSyntax",
-                "isMissing": true,
-                "text": ""
+                "isMissing": true
               }
             ]
           }

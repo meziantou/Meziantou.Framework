@@ -49,6 +49,12 @@ internal static class RegexCharacterTables
     /// <summary>Returns true for whitespace.</summary>
     public static bool IsSpace(char ch) => ch <= ' ' && Category[ch] == W;
 
+    /// <summary>
+    /// Returns true for the characters outside ASCII that PCRE ignores in extended mode: the rest of the Unicode
+    /// <c>Pattern_White_Space</c> property.
+    /// </summary>
+    public static bool IsPcreUnicodeSpace(char ch) => ch is '\u0085' or '\u200E' or '\u200F' or '\u2028' or '\u2029';
+
     /// <summary>Returns whether the character is the <c>#</c> that starts an extended-mode comment.</summary>
     public static bool IsCommentStart(char ch) => ch <= '|' && Category[ch] == Z;
 

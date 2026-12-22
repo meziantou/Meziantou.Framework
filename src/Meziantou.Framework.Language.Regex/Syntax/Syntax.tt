@@ -44,7 +44,7 @@
         Node("RegexPatternSyntax", "RegexSyntaxNode", "Pattern", "t?:OpenSlashToken", "n:Alternation:RegexAlternationSyntax", "t?:CloseSlashToken", "t?:FlagsToken", "t?:TrailingToken", "t:EndOfPatternToken"),
         Node("RegexPosixCharacterClassSyntax", "RegexSyntaxNode", "PosixCharacterClass", "t:StartToken", "t?:NameToken", "t?:EndToken"),
         Node("RegexQuantifiedSyntax", "RegexTermSyntax", "Quantified", "n:Term:RegexTermSyntax", "n:Quantifier:RegexQuantifierSyntax"),
-        Node("RegexQuotedLiteralSyntax", "RegexAtomSyntax", "QuotedLiteral", "t:StartToken", "t?:TextToken", "t?:EndToken"),
+        Node("RegexQuotedLiteralSyntax", "RegexAtomSyntax", "QuotedLiteral", "t?:StartToken", "t?:TextToken", "t?:EndToken"),
         Node("RegexRangeQuantifierSyntax", "RegexQuantifierSyntax", "RangeQuantifier", "t:OpenBraceToken", "t:MinToken", "t?:CommaToken", "t?:MaxToken", "t:CloseBraceToken", "t?:ModifierToken"),
         Node("RegexRecursionSyntax", "RegexAtomSyntax", "Recursion", "t:OpenParenToken", "t:QuestionToken", "t?:TargetToken", "t:CloseParenToken"),
         Node("RegexSequenceSyntax", "RegexSyntaxNode", "Sequence", "l:Terms:RegexTermSyntax"),
@@ -118,6 +118,16 @@ internal sealed partial class <#= node.Name #> : <#= node.Base #>
     internal override bool IsListSlot(int index) => index is <#= lists #>;
 <# } #>
 
+<# if (Array.Exists(node.Slots, slot => slot.Kind is "n" or "n?" or "l" or "s")) { #>
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+<# for (var i = 0; i < node.Slots.Length; i++) { if (node.Slots[i].Kind is "n" or "n?" or "l" or "s") { #>
+        <#= i #> => child is <#= node.Slots[i].Type #>,
+<# } } #>
+        _ => false,
+    };
+
+<# } #>
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new <#= node.Name #>(<#= GreenArguments(node, "diagnostics, GetAnnotations()") #>);
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new <#= node.Name #>(<#= GreenArguments(node, "GetDiagnostics(), annotations") #>);

@@ -98,6 +98,9 @@ internal sealed class JpegXlStructureParser : ImageParser<ImageInfo>
     /// <summary>Gets the image header, once it is read.</summary>
     public JpegXlImageHeader Header => _walker.ImageHeader ?? throw new InvalidOperationException("The JPEG XL image header was not parsed.");
 
+    /// <summary>Gets the list that a full scan adds the duration of each displayed frame of an animation to, when a caller needs them.</summary>
+    public List<FrameDuration>? FrameDurations { get; init; }
+
     /// <summary>Gets the size of the image, as it is stored (the orientation is not applied).</summary>
     public Size Size => new((int)Header.Width, (int)Header.Height);
 
@@ -181,6 +184,13 @@ internal sealed class JpegXlStructureParser : ImageParser<ImageInfo>
     {
         ArgumentNullException.ThrowIfNull(frame);
         return frame.IsRegular && (frame.IsLast || (Header.HasAnimation && frame.Duration > 0));
+    }
+
+    /// <summary>Gets the time that a displayed frame is shown for: zero for a still image.</summary>
+    public FrameDuration GetDuration(JpegXlFrameHeader frame)
+    {
+        ArgumentNullException.ThrowIfNull(frame);
+        return Header.HasAnimation ? new FrameDuration((long)frame.Duration * Header.TicksPerSecondDenominator, Header.TicksPerSecondNumerator) : FrameDuration.Zero;
     }
 
     protected override void Dispose(bool disposing)
@@ -705,6 +715,7 @@ internal sealed class JpegXlStructureParser : ImageParser<ImageInfo>
             {
                 _context.Tracker.ChargeScannedFrame();
                 _frameCount++;
+                FrameDurations?.Add(GetDuration(frame));
             }
         }
 

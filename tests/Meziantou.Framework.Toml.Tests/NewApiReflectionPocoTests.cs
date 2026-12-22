@@ -523,6 +523,37 @@ public class NewApiReflectionPocoTests
         Assert.Equal(40, model.InitOnly);
     }
 
+    // The names of a table are first compared to the ones of the previous table, in the same order
+    [Fact]
+    public void CaseInsensitiveNames_WrittenDifferentlyInEachTable()
+    {
+        const string Toml = """
+            Items = [
+                { name = "a", count = 1 },
+                { name = "b", count = 2 },
+                { COUNT = 3, NAME = "c" },
+                { Name = "d", unknown = 0, Count = 4 },
+                { count = 5, name = "e", counts = 0 },
+                { "na\u006De" = "f", cOUNT = 6 },
+                { count = 7 },
+                { name = "h" },
+            ]
+            """;
+
+        var model = TomlSerializer.Deserialize<Dictionary<string, List<CaseInsensitiveItem>>>(Toml, new TomlSerializerOptions { PropertyNameCaseInsensitive = true });
+
+        Assert.Equal(
+            [("a", 1), ("b", 2), ("c", 3), ("d", 4), ("e", 5), ("f", 6), (null, 7), ("h", 0)],
+            model!["Items"].Select(item => (item.Name, item.Count)));
+    }
+
+    private sealed class CaseInsensitiveItem
+    {
+        public string? Name { get; set; }
+
+        public int Count { get; set; }
+    }
+
     [Fact]
     public void UnmappedMembers_AreSkippedByDefault()
     {

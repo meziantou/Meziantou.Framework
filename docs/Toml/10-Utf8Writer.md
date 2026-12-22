@@ -61,14 +61,20 @@ TOML requires the keys of a table to come before its sub-tables, and a key to be
 
 [WriteComment](cref:Meziantou.Framework.Toml.Utf8TomlWriter.WriteComment) writes a comment: after a key/value pair or a header, on the same line, and otherwise on its own line. [WriteBlankLine](cref:Meziantou.Framework.Toml.Utf8TomlWriter.WriteBlankLine) separates the parts of a document.
 
+## Invalid keys and values
+
+A key or a value that TOML cannot represent throws an exception, such as a string with an unpaired surrogate, or a text given to [WriteRawValue](cref:Meziantou.Framework.Toml.Utf8TomlWriter.WriteRawValue) that is not a single value. The call that throws writes nothing: when you catch the exception, write another key or value and continue the document.
+
 ## Options and flushing
 
-[Utf8TomlWriterOptions](cref:Meziantou.Framework.Toml.Utf8TomlWriterOptions) sets the new line, the maximum depth of the arrays and inline tables, and [SkipValidation](cref:Meziantou.Framework.Toml.Utf8TomlWriterOptions.SkipValidation) to skip the checks of the structure, such as a value written without a key.
+[Utf8TomlWriterOptions](cref:Meziantou.Framework.Toml.Utf8TomlWriterOptions) sets the new line, the maximum depth of the arrays and inline tables, including the ones of a raw value, and [SkipValidation](cref:Meziantou.Framework.Toml.Utf8TomlWriterOptions.SkipValidation) to skip the checks of the structure, such as a value written without a key.
 
 The output only uses TOML 1.0 syntax, so TOML 1.0 and 1.1 readers can read it. [AllowHexEscapes](cref:Meziantou.Framework.Toml.Utf8TomlWriterOptions.AllowHexEscapes) writes the control characters with the `\e` and `\xHH` escapes of TOML 1.1 instead.
 
 The writer buffers what it writes. [Flush](cref:Meziantou.Framework.Toml.Utf8TomlWriter.Flush) or dispose it to write the buffer to the destination: it ends the line of the last key/value pair first. [BytesPending](cref:Meziantou.Framework.Toml.Utf8TomlWriter.BytesPending) and [BytesCommitted](cref:Meziantou.Framework.Toml.Utf8TomlWriter.BytesCommitted) tell how much is buffered and written.
 
 When the destination is a `Stream`, the writer only writes to it when it is flushed or disposed, whatever the size of the document. [FlushAsync](cref:Meziantou.Framework.Toml.Utf8TomlWriter.FlushAsync) and [DisposeAsync](cref:Meziantou.Framework.Toml.Utf8TomlWriter.DisposeAsync) only use the asynchronous methods of the stream, so the writer works with a stream that does not allow synchronous I/O, such as an ASP.NET Core response. To limit the memory a large document uses, flush the writer regularly. An `IBufferWriter<byte>` receives the bytes in blocks of about 64 KiB, without waiting for a flush.
+
+When the destination fails, [Dispose](cref:Meziantou.Framework.Toml.Utf8TomlWriter.Dispose) throws its exception and the writer is disposed: a second call does nothing.
 
 To write your own types, a [TomlTable](cref:Meziantou.Framework.Toml.Nodes.TomlTable) or a [TomlDocument](cref:Meziantou.Framework.Toml.TomlDocument), call [WriteTo](cref:Meziantou.Framework.Toml.Nodes.TomlNode.WriteTo) or use [TomlSerializer](cref:Meziantou.Framework.Toml.TomlSerializer), which also writes UTF-8 to an `IBufferWriter<byte>` or a `Stream`.

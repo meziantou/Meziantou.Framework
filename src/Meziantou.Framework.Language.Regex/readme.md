@@ -45,8 +45,9 @@ Every dialect parses its own grammar into its own node types, not into a pile of
 - **`PcrePerl`** covers recursion and subroutine calls in every spelling (`(?R)`, `(?1)`, `(?-1)`, `(?&name)`,
   `(?P>name)`, `\g<name>`), the `\g` reference family including relative ones, `(?P=name)`, callouts, backtracking
   verbs, start-of-pattern options, alpha assertions such as `(*plb:…)`, every condition PCRE has (`(?(<name>)…)`,
-  `(?(R1)…)`, `(?(DEFINE)…)`, `(?(VERSION>=10.4)…)`, assertions), `\Q…\E` inside and outside a class, the
-  `J`, `U`, `^`, `r`, and `aD` options, and loosely matched `\p{…}` names. A lookbehind must have a bounded length.
+  `(?(R1)…)`, `(?(DEFINE)…)`, `(?(VERSION>=10.4)…)`, assertions), non-atomic lookarounds, `(*scs:(1)…)`, `[[:<:]]` and
+  `[[:>:]]`, `\Q…\E` inside and outside a class, the `J`, `U`, `^`, `r`, `xx`, and `aD` options, and loosely matched
+  `\p{…}` names. A lookbehind must have a bounded length. The extended classes `(?[…])` are not supported.
 - **`PosixExtended`** and **`PosixBasic`** cover bracket expressions, collating elements, and equivalence classes, in
   which a backslash is an ordinary character. A basic expression's `\(…\)` groups, `\{n,m\}` bounds, and
   backreferences are all in the tree, as are the GNU `\|`, `\+`, and `\?` extensions, and the positional rules that
@@ -154,7 +155,7 @@ Assert.Equal(RegexPatternOptions.IgnoreCase, patternOptions);
 ```
 <!-- endref -->
 
-`MaxRecursionDepth` bounds how deeply the parser descends. Input that nests beyond it reports `REGEX0200`, and the
+`MaxRecursionDepth` bounds how deeply the parser descends, stacked quantifiers such as `a***` included. Input that nests beyond it reports `REGEX0200`, and the
 remainder is kept as skipped text — which usually means a second diagnostic for the groups that never got closed — so
 deeply nested input cannot overflow the stack. A value below one is rejected where it is set.
 
@@ -240,7 +241,8 @@ Assert.Equal(["1: (?#note)"], comments);
 ```
 <!-- endref -->
 
-Inside a character class, whitespace and `#` stay literal even under `(?x)`.
+Inside a character class, whitespace and `#` stay literal even under `(?x)`. Only the PCRE `(?xx)` makes spaces and tabs trivia
+there.
 
 ## Editing without reparsing
 
@@ -323,6 +325,23 @@ var pattern = SyntaxFactory.Sequence(
     SyntaxFactory.Literal('.', RegexDialect.Net));
 
 Assert.Equal(@"^\d{1,3}\.", pattern.ToFullString());
+```
+<!-- endref -->
+
+Inside a character class the characters to escape are not the same: use `ClassLiteral` there. A POSIX basic expression spells
+its groups, bounds and some operators with a backslash, so pass the dialect to `Group`, `Alternation` and `Quantified`:
+
+<!-- ref:../../tests/Meziantou.Framework.Language.Regex.Tests/RegexSyntaxTreeTests.cs;region=RegexSyntaxTree_SyntaxFactoryDialect;format=md-fenced-code-block;dedent=true -->
+```csharp
+var dialect = RegexDialect.PosixBasic;
+var brackets = SyntaxFactory.CharacterClass(
+    negated: false,
+    SyntaxFactory.ClassLiteral('[', dialect),
+    SyntaxFactory.ClassLiteral(']', dialect));
+var group = SyntaxFactory.Group(SyntaxFactory.Alternation(SyntaxFactory.LiteralText("(a)", dialect)), dialect);
+var pattern = SyntaxFactory.Sequence(brackets, SyntaxFactory.Quantified(group, min: 1, max: 3, dialect));
+
+Assert.Equal(@"[[.[.][.].]]\((a)\)\{1,3\}", pattern.ToFullString());
 ```
 <!-- endref -->
 

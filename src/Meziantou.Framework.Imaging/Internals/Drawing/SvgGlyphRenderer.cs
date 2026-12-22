@@ -28,7 +28,9 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// like the images of <c>sbix</c> and <c>CBDT</c>. A document that is not well-formed, or that has no element for the
 /// glyph, gives no glyph: the outline of the glyph is drawn instead. A value that is not valid is ignored, as SVG says.
 /// Every element read, every element drawn (the ones <c>use</c> repeats included), every character of path data and
-/// every 16 pixels of the images of <c>image</c> elements are charged to the <see cref="GlyphBudget"/> of the glyph. An
+/// every 16 pixels of the images of <c>image</c> elements are charged to the <see cref="GlyphBudget"/> of the glyph, and so
+/// is the surface that is painted, before it is (<see cref="ChargePaintedSurface"/>): a few <c>use</c> elements repeat a
+/// shape, or a layer, over the whole image as many times as the budget has operations. A layer only covers what is drawn on it. An
 /// <c>image</c> element is decoded once, however many <c>use</c> elements repeat it.
 /// </para>
 /// </remarks>
@@ -48,6 +50,16 @@ internal static class SvgGlyphRenderer
 
     // The shapes of a clipping path that are united: each union goes over the shapes before it
     private const int MaxClipShapes = 256;
+
+    // The surface a glyph paints: the boxes of its shapes, of its images, of its clips and of its layers, one over another,
+    // in squares of an em. The time to draw the glyph is in proportion to it, at every size. The emoji fonts
+    // paint up to 16 squares of an em: the first ones are free, so that they load under any budget, and each one after
+    // them costs an operation of the budget for every 1/8192 of it (154 squares with the default budget).
+    private const int FreeEmSquares = 32;
+    private const int OperationsPerEmSquare = 8192;
+
+    // A layer is an image of its own, however small
+    private const int LayerCost = 16;
 
     // More operations than any budget holds
     private const long MaxCharge = long.MaxValue / 4;
@@ -81,7 +93,7 @@ internal static class SvgGlyphRenderer
         {
             var ops = builder.Build(element);
             budget = builder.Budget;
-            return Rasterize(face, ops, size);
+            return Rasterize(face, ops, size, ref budget);
         }
         catch (ArgumentException)
         {
@@ -95,7 +107,7 @@ internal static class SvgGlyphRenderer
         }
     }
 
-    private static ColorGlyph Rasterize(FontFace face, List<Op> ops, double size)
+    private static ColorGlyph Rasterize(FontFace face, List<Op> ops, double size, ref GlyphBudget budget)
     {
         var bounds = Bounds.Empty;
         AddBounds(ops, ref bounds);
@@ -117,6 +129,8 @@ internal static class SvgGlyphRenderer
             height = Math.Min(height, MaxImageSide);
         }
 
+        // Charged before anything is drawn
+        ChargePaintedSurface(ops, bounds, 1 / scale, em * em, ref budget);
         var transform = AffineTransform.CreateScale(scale, scale).Then(AffineTransform.CreateTranslation(-left, -top));
         using var image = new Image<Rgba32>(width, height, new Rgba32(0, 0, 0, 0), ImageFontEnvironment.GetConfiguration(face));
         image.Draw((ops, transform), (canvas, state) => canvas.Transform(state.transform, state.ops, Draw));
@@ -136,6 +150,7 @@ internal static class SvgGlyphRenderer
         }
     }
 
+    /// <summary>Finds the box of what each operation draws, in the space of the glyph, and adds it to a box.</summary>
     private static void AddBounds(List<Op> ops, ref Bounds bounds)
     {
         foreach (var op in ops)
@@ -150,11 +165,11 @@ internal static class SvgGlyphRenderer
                         box = box.IsEmpty ? stroke : RectangleD.Union(box, stroke);
                     }
 
-                    bounds = bounds.Union(Bounds.From(shape.Transform.TransformBounds(box)));
+                    op.Box = Bounds.From(shape.Transform.TransformBounds(box));
                     break;
 
                 case ImageOp image:
-                    bounds = bounds.Union(Bounds.From(image.Transform.TransformBounds(image.Destination)));
+                    op.Box = Bounds.From(image.Transform.TransformBounds(image.Destination));
                     break;
 
                 case GroupOp group:
@@ -165,8 +180,89 @@ internal static class SvgGlyphRenderer
                         inner = inner.Intersect(Bounds.From(group.Clip.Bounds));
                     }
 
-                    bounds = bounds.Union(inner);
+                    op.Box = inner;
                     break;
+            }
+
+            bounds = bounds.Union(op.Box);
+        }
+    }
+
+    /// <summary>
+    /// Charges the surface the operations of a glyph paint, and finds the part of the image each layer is drawn on. What is
+    /// charged does not depend on the size of the text: it leaves out the pixels added around a layer.
+    /// </summary>
+    /// <param name="ops">The operations, whose boxes are known.</param>
+    /// <param name="visible">The box of the image, or of the part of it the clips and the layers above the operations let through.</param>
+    /// <param name="pixel">The size of a pixel of the image, in the space of the glyph.</param>
+    /// <param name="emSquare">The surface of a square of an em, in the space of the glyph.</param>
+    /// <param name="budget">The complexity budget of the glyph.</param>
+    /// <exception cref="FontResourceLimitException">The glyph exceeds the complexity limit.</exception>
+    private static void ChargePaintedSurface(List<Op> ops, Bounds visible, double pixel, double emSquare, ref GlyphBudget budget)
+    {
+        double painted = 0;
+        long charged = 0;
+        Add(ops, visible, visible, ref budget);
+
+        void Add(List<Op> ops, Bounds visible, Bounds chargedVisible, ref GlyphBudget budget)
+        {
+            foreach (var op in ops)
+            {
+                var box = op.Box.Intersect(chargedVisible);
+                switch (op)
+                {
+                    case ShapeOp { Fill: not null, Pen: not null }:
+                        Charge(box, count: 2, ref budget);
+                        break;
+
+                    case GroupOp group:
+                        var inner = visible;
+                        var chargedInner = chargedVisible;
+                        if (group.Clip is not null)
+                        {
+                            var clip = Bounds.From(group.Clip.Bounds);
+                            inner = inner.Intersect(clip);
+                            chargedInner = chargedInner.Intersect(clip);
+                            Charge(chargedInner, count: 1, ref budget);
+                        }
+
+                        if (group.Opacity < 1)
+                        {
+                            // The box of a stroke comes from its chords: a margin around it holds the curve itself
+                            var visibleBox = op.Box.Intersect(visible);
+                            inner = inner.Intersect(Inflate(visibleBox, GetMargin(visibleBox) + (2 * pixel)));
+                            chargedInner = chargedInner.Intersect(Inflate(box, GetMargin(box)));
+                            group.LayerBox = inner;
+                            budget.Charge(LayerCost);
+                            Charge(chargedInner, count: 1, ref budget);
+                        }
+
+                        Add(group.Children, inner, chargedInner, ref budget);
+                        break;
+
+                    default:
+                        Charge(box, count: 1, ref budget);
+                        break;
+                }
+            }
+        }
+
+        static double GetMargin(Bounds box) => box.IsEmpty ? 0 : (box.Right - box.Left + box.Bottom - box.Top) / 32;
+
+        static Bounds Inflate(Bounds box, double margin) => new(box.Left - margin, box.Top - margin, box.Right + margin, box.Bottom + margin);
+
+        void Charge(Bounds box, int count, ref GlyphBudget budget)
+        {
+            if (box.IsEmpty)
+                return;
+
+            painted += (box.Right - box.Left) * (box.Bottom - box.Top) / emSquare * count;
+            var cost = Math.Ceiling((painted - FreeEmSquares) * OperationsPerEmSquare);
+            if (cost > charged)
+            {
+                var total = cost < MaxCharge ? (long)cost : MaxCharge;
+                budget.Charge(total - charged);
+                charged = total;
             }
         }
     }
@@ -213,7 +309,11 @@ internal static class SvgGlyphRenderer
     {
         if (group.Opacity < 1)
         {
-            canvas.Layer(group.Opacity, group.Children, Draw);
+            // Nothing of the group is in the image, or in the clips around it
+            if (group.LayerBox.IsEmpty)
+                return;
+
+            canvas.Layer(RectangleD.FromLTRB(group.LayerBox.Left, group.LayerBox.Top, group.LayerBox.Right, group.LayerBox.Bottom), group.Opacity, group.Children, Draw);
         }
         else
         {
@@ -1154,7 +1254,11 @@ internal static class SvgGlyphRenderer
         public Bounds Intersect(Bounds other) => new(Math.Max(Left, other.Left), Math.Max(Top, other.Top), Math.Min(Right, other.Right), Math.Min(Bottom, other.Bottom));
     }
 
-    private abstract class Op;
+    private abstract class Op
+    {
+        /// <summary>Gets or sets the box of what the operation draws, in the space of the glyph (<see cref="AddBounds"/>).</summary>
+        public Bounds Box { get; set; }
+    }
 
     /// <summary>A shape: its outline in its user space, the transformation to the space of the glyph, its fill and its stroke.</summary>
     private sealed class ShapeOp(VectorPath path, AffineTransform transform, Brush? fill, FillRule fillRule, Pen? pen) : Op
@@ -1189,5 +1293,8 @@ internal static class SvgGlyphRenderer
         public FillRule ClipRule { get; } = clipRule;
 
         public List<Op> Children { get; } = [];
+
+        /// <summary>Gets or sets the box of the layer the group is drawn on when it has an opacity, in the space of the glyph (<see cref="ChargePaintedSurface"/>).</summary>
+        public Bounds LayerBox { get; set; }
     }
 }

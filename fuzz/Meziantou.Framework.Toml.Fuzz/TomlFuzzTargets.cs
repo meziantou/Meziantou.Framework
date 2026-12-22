@@ -57,7 +57,11 @@ public static partial class TomlFuzzTargets
         new() { UnmappedMemberHandling = TomlUnmappedMemberHandling.Disallow },
     ];
 
-    private static IEnumerable<(string Name, byte[] Data)> GetUtf8ReaderSeeds() => GetSeeds(index => [(byte)(index * 37)]);
+    private static IEnumerable<(string Name, byte[] Data)> GetUtf8ReaderSeeds() =>
+    [
+        .. GetSeeds(index => [(byte)(index * 37)]),
+        ("deep-nesting", [0x60, .. Encoding.UTF8.GetBytes("a = " + new string('[', 100) + "1, {x = [2]}" + new string(']', 100))]),
+    ];
 
     private static IEnumerable<(string Name, byte[] Data)> GetDocumentSeeds() => GetSeeds(index => [(byte)index]);
 
@@ -70,8 +74,9 @@ public static partial class TomlFuzzTargets
     /// <summary>
     /// Byte 0: the options of the reader and the size of the blocks. Then the UTF-8 bytes of a document. Reading the document
     /// in blocks of any size gives the same tokens, flags, absolute offsets and errors as reading it in one block, the spans
-    /// of the tokens are within the input and do not overlap, the getters of a token agree with each other, and
-    /// <see cref="Utf8TomlReader.Skip"/> lands on a token of the first pass.
+    /// of the tokens are within the input and do not overlap, the getters of a token agree with each other,
+    /// <see cref="Utf8TomlReader.Skip"/> lands on a token of the first pass, and reading a copy of the reader does not change
+    /// the original.
     /// </summary>
     [FuzzTarget("toml-utf8-reader")]
     [FuzzSeedSource(nameof(GetUtf8ReaderSeeds))]
@@ -97,6 +102,14 @@ public static partial class TomlFuzzTargets
         }
 
         CheckUtf8Skip(data, options, expected, expectedError, phase: (flags >> 5) & 3);
+        CheckUtf8Copy(data, options, expected, expectedError, phase: (flags >> 5) & 3);
+        if (options.MaxDepth == 0)
+        {
+            // The kinds of the containers past the 64th are not kept in the reader itself
+            var deepOptions = options with { MaxDepth = 256 };
+            var deepTokens = ReadUtf8Tokens(data, deepOptions, blockSize: 0, out var deepError);
+            CheckUtf8Copy(data, deepOptions, deepTokens, deepError, phase: (flags >> 5) & 3);
+        }
     }
 
     // blockSize 0 reads the input in one block, with the constructor for a complete document
@@ -346,6 +359,26 @@ public static partial class TomlFuzzTargets
 
         FuzzAssert.True(error is null, $"Skip reads to the end a document that Read rejects: {error}");
         FuzzAssert.Equal(tokens.Count, index, "Skip ends before the last token");
+    }
+
+    // Copies the reader at a token selected by the phase, reads the copy to the end, then the original
+    private static void CheckUtf8Copy(ReadOnlySpan<byte> data, Utf8TomlReaderOptions options, List<string> tokens, string? error, int phase)
+    {
+        var maxTokens = (2 * data.Length) + 16;
+        var copyIndex = tokens.Count * (phase + 1) / 5;
+        var reader = new Utf8TomlReader(data, options);
+        for (var i = 0; i < copyIndex; i++)
+        {
+            FuzzAssert.True(reader.Read(), "The reader reads fewer tokens than the first pass");
+        }
+
+        var copy = reader;
+        ReadUtf8Block(ref copy, data, offset: 0, tokens: [], maxTokens);
+
+        var actual = tokens[..copyIndex];
+        var actualError = ReadUtf8Block(ref reader, data, offset: 0, actual, maxTokens);
+        AssertSameTokens(tokens, actual, "Reading a copy of the reader changes the tokens of the original");
+        FuzzAssert.Equal(error, actualError, "Reading a copy of the reader changes the error of the original");
     }
 
     private static void AssertSameTokens(List<string> expected, List<string> actual, string message)
@@ -957,20 +990,42 @@ public static partial class TomlFuzzTargets
     private static void AssertWriteThrows<TException>(Action<Utf8TomlWriter> write, Utf8TomlWriterOptions options, string message)
         where TException : Exception
     {
-        var buffer = new ArrayBufferWriter<byte>();
-        using var writer = new Utf8TomlWriter(buffer, options);
-        try
-        {
-            write(writer);
-        }
-        catch (TException)
-        {
-            // The writer is left in the middle of a key/value pair
-            writer.Reset();
-            return;
-        }
+        var hasThrown = false;
+        var written = WriteToBytes(
+            writer =>
+            {
+                writer.WritePropertyName("before");
+                writer.WriteIntegerValue(1);
+                try
+                {
+                    write(writer);
+                }
+                catch (TException)
+                {
+                    hasThrown = true;
+                }
 
-        FuzzAssert.Fail(message);
+                // The call that throws writes nothing: when it is the value, its key still needs one
+                try
+                {
+                    writer.WriteIntegerValue(2);
+                }
+                catch (InvalidOperationException)
+                {
+                    writer.WritePropertyName("after");
+                    writer.WriteIntegerValue(2);
+                }
+            },
+            options);
+        FuzzAssert.True(hasThrown, message);
+
+        var text = Encoding.UTF8.GetString(written);
+        using var document = ParseWritten(written, text);
+        FuzzAssert.Equal(2, document.RootElement.GetPropertyCount(), $"A call that throws changes the document: {FuzzAssert.Format(text)}");
+        foreach (var property in document.RootElement.EnumerateTable())
+        {
+            FuzzAssert.Equal(property.NameEquals("before") ? 1L : 2L, property.Value.GetInt64(), $"A call that throws changes the values: {FuzzAssert.Format(text)}");
+        }
     }
 
     private static bool HasUnpairedSurrogate(string text)
@@ -1007,6 +1062,7 @@ public static partial class TomlFuzzTargets
         };
 
         CheckScalars(data);
+        CheckTableOperations(data);
 
         TomlTable table;
         try
@@ -1047,6 +1103,46 @@ public static partial class TomlFuzzTargets
 
         clone.Add(key, 1);
         FuzzAssert.False(TomlNode.DeepEquals(table, clone), "DeepEquals is true for tables that do not have the same keys");
+    }
+
+    // Each byte adds, replaces or removes a key: the table has the same keys as a list, in the same order
+    private static void CheckTableOperations(ReadOnlySpan<byte> data)
+    {
+        var table = new TomlTable();
+        var expected = new List<(string Key, long Value)>();
+        foreach (var operation in data[..Math.Min(data.Length, 256)])
+        {
+            var key = "k" + (operation & 0x1F).ToString(CultureInfo.InvariantCulture);
+            var index = expected.FindIndex(entry => entry.Key == key);
+            FuzzAssert.Equal(index >= 0, table.ContainsKey(key), "The table does not have the keys that were added");
+            if ((operation & 0x60) == 0)
+            {
+                FuzzAssert.Equal(index >= 0, table.Remove(key), "Remove does not return whether the key was in the table");
+                if (index >= 0)
+                {
+                    expected.RemoveAt(index);
+                }
+            }
+            else if (index >= 0)
+            {
+                table[key] = operation;
+                expected[index] = (key, operation);
+            }
+            else
+            {
+                table.Add(key, operation);
+                expected.Add((key, operation));
+            }
+        }
+
+        FuzzAssert.Equal(expected.Count, table.Count, "The table does not have the number of keys that were added");
+        var position = 0;
+        foreach (var (key, value) in table)
+        {
+            FuzzAssert.Equal(expected[position], (key, value.GetValue<long>()), "The table does not keep the order of the keys");
+            FuzzAssert.True(ReferenceEquals(value, table[key]), "The table finds the value of another key");
+            position++;
+        }
     }
 
     // A root inline table writes the same document as a root table

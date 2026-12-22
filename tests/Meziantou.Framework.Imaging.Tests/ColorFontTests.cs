@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Runtime.InteropServices;
 using Meziantou.Framework.Imaging.CorpusGenerator.Common;
 using Meziantou.Framework.Imaging.Drawing;
+using Meziantou.Framework.Imaging.TestHarness.Fixtures;
 using Meziantou.Framework.Imaging.Typography;
 
 namespace Meziantou.Framework.Imaging.Tests;
@@ -587,6 +588,23 @@ public sealed class ColorFontTests
         var unknown = Font.Load(FontBuilder.WriteSfnt(new SortedDictionary<string, byte[]>(tables, StringComparer.Ordinal) { ["COLR"] = colr }));
         Assert.False(unknown.HasColorGlyphs);
         AssertGlyph(unknown, "A", Black, 0, (Black, Outer));
+    }
+
+    [Fact]
+    public void TheSurfaceAColorGlyphPaintsIsChargedBeforeItIsDrawn()
+    {
+        // Groups of ten layers of ten: a small table fills the whole glyph with 100 composites of two fills each
+        FontColorPaint square = new FontColorPaint.Glyph(3, new FontColorPaint.Solid(0, 0.5));
+        FontColorPaint composite = new FontColorPaint.Composite(square, 3, square);
+        var ten = new FontColorPaint.Layers([.. Enumerable.Repeat(composite, 10)]);
+        var hundred = new FontColorPaint.Layers([.. Enumerable.Repeat<FontColorPaint>(ten, 10)]);
+        foreach (var size in (double[])[16, 2000])
+        {
+            // Ten of them load, whatever the size
+            Assert.True(TextLayout.Create("D", FontTestSupport.Load(FontSamples.ColorPaints(('D', ten))), size).HasColorGlyphs);
+            var exception = Assert.Throws<ImageResourceLimitException>(() => TextLayout.Create("D", FontTestSupport.Load(FontSamples.ColorPaints(('D', hundred))), size));
+            Assert.Equal(ImageResourceLimitKind.GlyphComplexity, exception.Kind);
+        }
     }
 
     [Fact]
@@ -1553,6 +1571,81 @@ public sealed class ColorFontTests
         }
 
         FontFace Load(long complexity) => FontTestSupport.Load(builder, new FontLoadOptions { Configuration = new ImageConfiguration { Limits = new ImageResourceLimits { MaxGlyphComplexity = complexity } } }).Face;
+    }
+
+    [Theory]
+    [InlineData("<rect id='l0' y='-1024' width='1024' height='1024' fill='red' opacity='.5'/>")]
+    [InlineData("<rect id='l0' y='-1024' width='1024' height='1024' fill='red' stroke='blue'/>")]
+    [InlineData("<clipPath id='c'><rect y='-1024' width='1024' height='1024'/></clipPath><g id='l0' clip-path='url(#c)'><rect y='-1024' width='1024' height='1024' fill='red'/></g>")]
+    public void TheSurfaceAnSvgGlyphPaintsIsChargedBeforeItIsDrawn(string leaf)
+    {
+        // Groups of ten uses of the group before: a few elements paint the whole glyph 10, then 1,000 times
+        foreach (var size in (double[])[16, 400])
+        {
+            Assert.True(TextLayout.Create("A", CreateFont(1), size).HasColorGlyphs);
+            var exception = Assert.Throws<ImageResourceLimitException>(() => TextLayout.Create("A", CreateFont(3), size));
+            Assert.Equal(ImageResourceLimitKind.GlyphComplexity, exception.Kind);
+        }
+
+        Font CreateFont(int levels)
+        {
+            var groups = string.Concat(Enumerable.Range(1, levels).Select(level => $"<g id='l{level}'>{string.Concat(Enumerable.Repeat($"<use href='#l{level - 1}'/>", 10))}</g>"));
+            var font = FontSamples.Boxes();
+            font.RawTables["SVG "] = FontSamples.WriteSvgTable([(FontSamples.BoxA, FontSamples.BoxA, System.Text.Encoding.UTF8.GetBytes(
+                $"<svg xmlns='http://www.w3.org/2000/svg'><defs>{leaf}{groups}</defs><use id='glyph{FontSamples.BoxA}' href='#l{levels}'/></svg>"))]);
+            return FontTestSupport.Load(font);
+        }
+    }
+
+    [Theory]
+    [InlineData("noto-color-emoji/Noto-COLRv1.subset.ttf")]
+    [InlineData("color-fonts/test_glyphs-glyf_colr_1.ttf")]
+    [InlineData("color-fonts/twemoji_smiley-glyf_colr_1.ttf")]
+    public void TheGlyphsOfEmojiFontsAreFarFromTheDefaultComplexityLimit(string path)
+    {
+        // What a glyph paints is measured in its em: it does not depend on the size of the text
+        var face = Font.Load(FixtureRoot.GetDirectory() / "fonts" / path).Face;
+        using var scratch = new GlyphScratch(face.Data.Environment.CreateAllocator("Tests"));
+        var count = 0;
+        for (var glyph = 0; glyph < face.GlyphCount; glyph++)
+        {
+            if (!face.IsColorGlyph(glyph))
+                continue;
+
+            var budget = new GlyphBudget(face.Data.Limits);
+            Assert.NotNull(face.BuildColorGlyph(glyph, palette: 0, scratch, ref budget));
+            Assert.InRange(budget.Used, 1, ImageResourceLimits.Default.MaxGlyphComplexity / 8);
+            count++;
+        }
+
+        Assert.InRange(count, 1, face.GlyphCount);
+    }
+
+    [Fact]
+    public void ALayerOfAnSvgGlyphCoversWhatIsDrawnOnIt()
+    {
+        // Many small translucent groups, as the shadows of an emoji, paint a small part of the glyph: they are not charged
+        // for the whole of it. Each one is drawn as a rectangle of the same opacity.
+        var groups = new System.Text.StringBuilder();
+        var rectangles = new System.Text.StringBuilder();
+        for (var i = 0; i < 1024; i++)
+        {
+            var rectangle = $"x='{(i % 32) * 32}' y='{((i / 32) * 32) - 1024}' width='32' height='32' fill='#{i * 4:x6}'";
+            groups.Append(CultureInfo.InvariantCulture, $"<g opacity='.5'><rect {rectangle}/></g>");
+            rectangles.Append(CultureInfo.InvariantCulture, $"<rect {rectangle} fill-opacity='.5'/>");
+        }
+
+        var expected = DrawSvgDocument($"<svg xmlns='http://www.w3.org/2000/svg'><g id='glyph{FontSamples.BoxA}'>{rectangles}</g></svg>");
+        AssertClose(expected, DrawSvgDocument($"<svg xmlns='http://www.w3.org/2000/svg'><g id='glyph{FontSamples.BoxA}'>{groups}</g></svg>"), 2);
+        Assert.NotEqual(Draw(20, 20, _ => { }), expected);
+
+        // The pixels around the layers are larger than the groups at small sizes: they are not charged
+        var font = FontSamples.Boxes();
+        font.RawTables["SVG "] = FontSamples.WriteSvgTable([(FontSamples.BoxA, FontSamples.BoxA, System.Text.Encoding.UTF8.GetBytes($"<svg xmlns='http://www.w3.org/2000/svg'><g id='glyph{FontSamples.BoxA}'>{groups}</g></svg>"))]);
+        foreach (var size in (double[])[1, 4, 8, 16, 400])
+        {
+            Assert.True(TextLayout.Create("A", FontTestSupport.Load(font), size).HasColorGlyphs);
+        }
     }
 
     /// <summary>Draws A at 16 pixels per em with a font whose SVG table has one document for A.</summary>

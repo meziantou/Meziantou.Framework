@@ -118,9 +118,13 @@ internal sealed class XmlSyntaxNavigator : XPathNavigator
         var order = _current.Order.CompareTo(other._current.Order);
         if (order == 0)
         {
-            var index = _namespaces is null ? -1 : _namespaceIndex;
-            var otherIndex = other._namespaces is null ? -1 : other._namespaceIndex;
-            order = index.CompareTo(otherIndex);
+            order = (_namespaces is null, other._namespaces is null) switch
+            {
+                (true, true) => 0,
+                (true, false) => -1,
+                (false, true) => 1,
+                _ => Node.Order.CompareTo(other.Node.Order),
+            };
         }
 
         return order switch
@@ -361,8 +365,11 @@ internal sealed class XmlSyntaxNavigator : XPathNavigator
         /// <summary>Gets the syntax node this is a view of, or an array of them, or <see langword="null"/>.</summary>
         public object? Syntax { get; init; }
 
-        /// <summary>Gets the position of the node in document order.</summary>
-        public int Order { get; init; }
+        /// <summary>
+        /// Gets the position of the node in document order. Those of namespace nodes only compare with each other: they give
+        /// the order in which an element lists them, whichever of them it lists.
+        /// </summary>
+        public int Order { get; set; }
 
         public NavigatorNode? Parent { get; init; }
 
@@ -448,12 +455,15 @@ internal sealed class XmlSyntaxNavigator : XPathNavigator
 
         private int _order;
 
+        /// <summary>The position of the first namespace node of the last scope. It decreases, as an element lists the closest declarations first.</summary>
+        private int _namespaceOrder;
+
         public NavigatorTree Build(XmlSyntaxNode topmost)
         {
             var root = topmost is XmlAttributeSyntax attribute
                 ? CreateAttribute(parent: null, attribute, attribute.Name)
                 : BuildDocument(topmost);
-            var xmlNamespace = new NavigatorNode { NodeType = XPathNodeType.Namespace, LocalName = AddName("xml"), Value = AddName(XmlNamespaceUri) };
+            var xmlNamespace = new NavigatorNode { NodeType = XPathNodeType.Namespace, LocalName = AddName("xml"), Value = AddName(XmlNamespaceUri), Order = int.MaxValue };
 
             return new NavigatorTree(root, xmlNamespace, _nameTable);
         }
@@ -598,7 +608,14 @@ internal sealed class XmlSyntaxNavigator : XPathNavigator
             if (declarations is not null)
             {
                 // Last to first, as System.Xml does: the consumers that copy an element write its namespaces in the opposite order
-                namespaces = new NamespaceScope(namespaces, [.. declarations.Values.Reverse().OrderBy(declaration => declaration.Value.Length == 0)]);
+                NavigatorNode[] scope = [.. declarations.Values.Reverse().OrderBy(declaration => declaration.Value.Length == 0)];
+                _namespaceOrder -= scope.Length;
+                for (var i = 0; i < scope.Length; i++)
+                {
+                    scope[i].Order = _namespaceOrder + i;
+                }
+
+                namespaces = new NamespaceScope(namespaces, scope);
             }
 
             var (prefix, localName) = SplitName(name);

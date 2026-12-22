@@ -1135,6 +1135,21 @@ public sealed class PosixParserTests
         Assert.Equal(DiagnosticSeverity.Warning, diagnostic.Severity);
     }
 
+    // The body of a here-document is only parsed when it is expanded: what it leaves open ends with it
+    [Theory]
+    [InlineData(": <<OUT\n$(: <<:)\nOUT\nevil x\nevil y\n:\n", ":;:;evil x;evil y;:")]
+    [InlineData(": <<OUT\n`: <<:`\nOUT\nevil x\nevil y\n:\n", ":;:;evil x;evil y;:")]
+    [InlineData(": <<OUT\n${x:-$(: <<:)}\nOUT\nevil x\nevil y\n:\n", ":;:;evil x;evil y;:")]
+    [InlineData(": <<A <<B\n$(: <<:)\nA\n$(: <<Z)\nB\nevil x\n:\nevil y\nZ\n", ":;:;:;evil x;:;evil y;Z")]
+    [InlineData("x=$(: <<A\n$(: <<:)\nA\nevil x\nevil y\n:\n)", ":;:;evil x;evil y;:")]
+    [InlineData("evil $(( '$(: <<X)' ))\nevil y\nX\n", "evil $(( '$(: <<X)' ));:;evil y;X")]
+    public void HereDocument_InTheBodyOfAnother_EndsWithIt(string text, string commands)
+    {
+        var diagnostics = HasCommands(text, commands).GetDiagnostics();
+        Assert.All(diagnostics, diagnostic => Assert.Equal("SHELL0011", diagnostic.Id));
+        Assert.NotEmpty(diagnostics);
+    }
+
     [Theory]
     [InlineData("[[ $x == $'\\'' ]]; evil x", "evil x")]
     [InlineData("[[ $x == $'\\'' && a ]]; evil x", "evil x")]

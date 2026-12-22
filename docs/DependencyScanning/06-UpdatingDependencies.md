@@ -41,7 +41,7 @@ Assert.Equal("13.0.1", dependency.Version);
 
 - Check `VersionLocation?.IsUpdatable` first. [UpdateVersionAsync](cref:Meziantou.Framework.DependencyScanning.Dependency.UpdateVersionAsync) throws an `InvalidOperationException` when the dependency has no version location or when the location is not updatable, such as an entry of a lock file. See [Updatable or not](05-SupportedFiles/01-Overview.md#rules-shared-by-the-scanners).
 - [Dependency.Name](cref:Meziantou.Framework.DependencyScanning.Dependency.Name) and [Dependency.Version](cref:Meziantou.Framework.DependencyScanning.Dependency.Version) keep the values found by the scan. Scan again to read the file as it is now.
-- The new value is written as text: pass a value that has the format of the file, such as `^2.0.0` to keep an npm range. A value that the file cannot hold, such as a line break in a line of text or a control character in an XML file, throws an `ArgumentException`.
+- The new value is written as text: pass a value that has the format of the file, such as `^2.0.0` to keep an npm range. A value that the file cannot hold, such as a line break in a line of text, a control character in an XML file, or half of a surrogate pair in a JSON or XML file, throws an `ArgumentException`.
 
 To update many dependencies, scan once and update them one after the other:
 

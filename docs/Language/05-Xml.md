@@ -243,7 +243,7 @@ Assert.Equal("<root>\n  <a>\n    <b><c /></b>\n  </a>\n  <d>\n    <e />\n  </d>\
 
 ## Compare two documents
 
-[XmlSyntaxTree.IsEquivalentTo](cref:Meziantou.Framework.Language.Xml.XmlSyntaxTree.IsEquivalentTo) tells whether two trees differ only by their layout. It ignores the whitespace the formatter can change, the quotes around the values, the way a character is escaped, and the XML declaration. Anything else is a difference: the prefix of a name, the order of the attributes, an entity reference and the text it stands for, a CDATA section and text, `<a/>` and `<a></a>`. When a document has a diagnostic, the texts are compared, and only the length of each run of whitespace is ignored.
+[XmlSyntaxTree.IsEquivalentTo](cref:Meziantou.Framework.Language.Xml.XmlSyntaxTree.IsEquivalentTo) tells whether two trees differ only by their layout. It ignores the whitespace the formatter can change (never the one inside an element that contains text or has `xml:space="preserve"`, at any depth), the quotes around the values, the way a character is escaped, and the XML declaration. Anything else is a difference: the prefix of a name, the order of the attributes, an entity reference and the text it stands for, a CDATA section and text, `<a/>` and `<a></a>`. When a document has a diagnostic, the texts are compared, and only the length of each run of whitespace is ignored.
 
 ## Diagnostics
 

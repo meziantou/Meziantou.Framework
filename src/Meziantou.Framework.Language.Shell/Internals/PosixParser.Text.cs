@@ -396,6 +396,7 @@ internal sealed partial class PosixParser
     private void ReadExpandedText(TextParts parts, int start, int end)
     {
         var state = EnterRegion(_lexer.EnterRegion(start, end));
+        var outerHereDocuments = EnterHereDocumentScope('\0');
         while (!_lexer.IsAtEnd)
         {
             var partStart = _lexer.Position;
@@ -404,6 +405,7 @@ internal sealed partial class PosixParser
             parts.Add(part, start + partStart, _commandCount != commandCount);
         }
 
+        LeaveExpandedTextHereDocumentScope(outerHereDocuments);
         LeaveRegion(state, end);
     }
 
@@ -631,6 +633,16 @@ internal sealed partial class PosixParser
         return unread;
     }
 
+    /// <summary>
+    /// Goes back to the scope around a text that the shell only parses when it expands it. The here-documents whose body was
+    /// not found in it end with it: their body is not in the lines after the text. They are already reported.
+    /// </summary>
+    private void LeaveExpandedTextHereDocumentScope(HereDocumentScope outer)
+    {
+        TakePendingHereDocuments();
+        _hereDocumentScope = outer;
+    }
+
     private PendingHereDocument[] TakePendingHereDocuments()
     {
         if (!HasPendingHereDocuments)
@@ -788,7 +800,9 @@ internal sealed partial class PosixParser
         else
         {
             var region = EnterRegion(_lexer.EnterRegion(bodyStart, delimiterStart));
+            var outerHereDocuments = EnterHereDocumentScope('\0');
             (bodyToken, bodyParts) = ReadText(SyntaxKind.BareTextToken, trivia, _lexer.Text.Length, TextMode.HereDocument);
+            LeaveExpandedTextHereDocumentScope(outerHereDocuments);
             LeaveRegion(region, delimiterStart);
         }
 

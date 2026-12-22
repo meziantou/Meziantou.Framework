@@ -187,6 +187,7 @@ public static class XmlFuzzTargets
         foreach (var element in expected.Take(10))
         {
             FuzzAssert.True(ReferenceEquals(element, ((XmlSyntaxNode)element).SelectSingleSyntaxNode(".")), "A query on an element does not start from it");
+            CheckNamespacePositions(((XmlSyntaxNode)element).CreateNavigator());
         }
 
         CheckXPathAgainstSystemXml(root, text);
@@ -204,6 +205,42 @@ public static class XmlFuzzTargets
         catch (InsufficientExecutionStackException)
         {
             // Documented by the rewriter for a tree nested too deeply to rewrite: the parser does not limit the depth
+        }
+    }
+
+    /// <summary>The namespace nodes of an element compare in the order it lists them, whichever of them it lists.</summary>
+    private static void CheckNamespacePositions(XPathNavigator element)
+    {
+        var all = GetNamespaces(element, XPathNamespaceScope.All);
+        var local = GetNamespaces(element, XPathNamespaceScope.Local);
+        CheckOrder(all);
+        CheckOrder(local);
+        foreach (var left in all.Take(20))
+        {
+            foreach (var right in local.Take(20))
+            {
+                FuzzAssert.Equal(left.IsSamePosition(right), left.ComparePosition(right) == XmlNodeOrder.Same, $"The namespace nodes '{left.Name}' and '{right.Name}' of <{element.Name}> do not compare as they should");
+            }
+        }
+
+        static List<XPathNavigator> GetNamespaces(XPathNavigator element, XPathNamespaceScope scope)
+        {
+            var result = new List<XPathNavigator>();
+            var navigator = element.Clone();
+            for (var found = navigator.MoveToFirstNamespace(scope); found; found = navigator.MoveToNextNamespace(scope))
+            {
+                result.Add(navigator.Clone());
+            }
+
+            return result;
+        }
+
+        static void CheckOrder(List<XPathNavigator> nodes)
+        {
+            for (var i = 1; i < nodes.Count; i++)
+            {
+                FuzzAssert.True(nodes[i - 1].ComparePosition(nodes[i]) == XmlNodeOrder.Before, $"The namespace node '{nodes[i - 1].Name}' is not before '{nodes[i].Name}', which is listed after it");
+            }
         }
     }
 

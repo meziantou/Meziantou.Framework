@@ -2877,6 +2877,8 @@ public sealed class XmlSyntaxTreeTests
     [InlineData("<a>x<b/></a>", "<a>x <b/></a>")]
     [InlineData("<a><b/></a>", "<a>&#32;<b/></a>")]
     [InlineData("<a xml:space='preserve'><b/></a>", "<a xml:space='preserve'> <b/></a>")]
+    [InlineData("<a xml:space='preserve'><b><c/></b></a>", "<a xml:space='preserve'><b> <c/></b></a>")]
+    [InlineData("<a>x<b><c><d/></c></b></a>", "<a>x<b><c> <d/></c></b></a>")]
     [InlineData("<a>x</a>", "<a><![CDATA[x]]></a>")]
     [InlineData("<a><b/><c/></a>", "<a><b><c/></b></a>")]
     [InlineData("<a><!--x--></a>", "<a><!--x --></a>")]
@@ -2934,6 +2936,41 @@ public sealed class XmlSyntaxTreeTests
             }
 
             return result.ToString();
+        }
+    }
+
+    [Theory]
+    [InlineData("<a xmlns:p='u'><b xmlns='' xmlns:q='w'/></a>")]
+    [InlineData("<a xmlns='u' xmlns:p='v' xmlns:q='w'><b xmlns:p='x' xmlns:r='y'/></a>")]
+    [InlineData("<a><b/></a>")]
+    public void XPathNavigator_ComparesTheNamespaceNodesOfEveryScope(string text)
+    {
+        var element = XmlSyntaxTree.ParseText(text).GetRoot().DescendantNodes().OfType<XmlEmptyElementSyntax>().Single().CreateNavigator();
+        var lists = new List<List<XPathNavigator>>();
+        foreach (var scope in new[] { XPathNamespaceScope.All, XPathNamespaceScope.ExcludeXml, XPathNamespaceScope.Local })
+        {
+            var list = new List<XPathNavigator> { element };
+            var navigator = element.Clone();
+            for (var found = navigator.MoveToFirstNamespace(scope); found; found = navigator.MoveToNextNamespace(scope))
+            {
+                list.Add(navigator.Clone());
+            }
+
+            for (var i = 1; i < list.Count; i++)
+            {
+                Assert.Equal(XmlNodeOrder.Before, list[i - 1].ComparePosition(list[i]));
+                Assert.Equal(XmlNodeOrder.After, list[i].ComparePosition(list[i - 1]));
+            }
+
+            lists.Add(list);
+        }
+
+        foreach (var left in lists.SelectMany(list => list))
+        {
+            foreach (var right in lists.SelectMany(list => list))
+            {
+                Assert.Equal(left.IsSamePosition(right), left.ComparePosition(right) == XmlNodeOrder.Same);
+            }
         }
     }
 

@@ -50,7 +50,8 @@ internal static class XmlDocumentComparer
                         yield return item;
 
                     pending.Push(current);
-                    current = new Container(node.GetSlot(1), XmlLayout.HasLayoutWhitespace(node), Index: 0);
+                    // As in the formatter, what is inside an element whose whitespace counts is content too
+                    current = new Container(node.GetSlot(1), current.IsWhitespaceIgnored && XmlLayout.HasLayoutWhitespace(node), Index: 0);
                     break;
 
                 case SyntaxKind.XmlEmptyElement:

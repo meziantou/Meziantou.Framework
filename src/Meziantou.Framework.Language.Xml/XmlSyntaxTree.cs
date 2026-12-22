@@ -77,7 +77,7 @@ public sealed class XmlSyntaxTree : SyntaxTree
     /// </para>
     /// <para>
     /// Whitespace inside tags, and between the children of an element that contains no text, is ignored, unless the
-    /// element has <c>xml:space="preserve"</c> or is inside text. So are the XML declaration, the quotes around a value, and
+    /// element has <c>xml:space="preserve"</c>, or is inside an element whose whitespace counts. So are the XML declaration, the quotes around a value, and
     /// the way a character is escaped. Everything else counts, including the prefix of a name, the order of the attributes, an entity
     /// reference against the text it stands for, a CDATA section against text, and a self-closing tag against an empty element.
     /// </para>

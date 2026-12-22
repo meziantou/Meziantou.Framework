@@ -707,6 +707,19 @@ public sealed class MimeMessageTests
     }
 
     [Fact]
+    public void EncodeHeaderText_UnpairedSurrogateIsWrittenAsItIsRead()
+    {
+        // The unpaired surrogate is at the end of an encoded word
+        for (var length = 38; length < 48; length++)
+        {
+            var formatted = MimeEncoding.EncodeHeaderText(new string('a', length) + "\uD843bcdefgh");
+            var read = MimeEncoding.DecodeHeaderValue(formatted);
+            Assert.Equal(new string('a', length) + "\uFFFDbcdefgh", read);
+            Assert.Equal(formatted, MimeEncoding.EncodeHeaderText(read));
+        }
+    }
+
+    [Fact]
     public void ContentType_ParametersKeepTheirOrder()
     {
         var contentType = MimeContentType.Parse("text/plain; name=a; filename*=utf-8''%C3%A9; charset=x; title*0=b; NAME*=utf-8''c; title*1=d");

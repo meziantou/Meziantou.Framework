@@ -638,7 +638,7 @@ internal static class MimeEncoding
         while (position < text.Length)
         {
             // Never split a surrogate pair: each word must be a complete UTF-8 sequence
-            var length = char.IsHighSurrogate(text[position]) && position + 1 < text.Length ? 2 : 1;
+            var length = position + 1 < text.Length && char.IsSurrogatePair(text[position], text[position + 1]) ? 2 : 1;
             var candidate = Encoding.UTF8.GetByteCount(text.AsSpan(chunkStart, position + length - chunkStart));
             if (candidate > 45 && position > chunkStart)
             {

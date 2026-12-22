@@ -18,7 +18,7 @@ public sealed partial class JsRealm
     /// <item><description>null is <c>null</c>; a <see cref="JsValue"/> and a <see cref="JsObject"/> are not converted;</description></item>
     /// <item><description>a boolean, a string and a char are a boolean and a string; the numeric types are a number (a <see cref="long"/>, a <see cref="decimal"/> or a decimal floating-point number such as <c>Decimal128</c> may lose precision), a <see cref="BigInteger"/> is a BigInt;</description></item>
     /// <item><description>a <see cref="DateTimeOffset"/> and a <see cref="DateTime"/> are a Date (a <see cref="DateTime"/> whose kind is unspecified is a UTC date);</description></item>
-    /// <item><description>a <see cref="JsonElement"/> and a <see cref="JsonNode"/> are the value that <c>JSON.parse</c> would create;</description></item>
+    /// <item><description>a <see cref="JsonElement"/> and a <see cref="JsonNode"/>, parsed or created by .NET code, are the value that <c>JSON.parse</c> would create from their JSON text;</description></item>
     /// <item><description>an instance of a class marked with <see cref="JsExportAttribute"/> is an object of its JavaScript class (always the same object for the same instance, see <see cref="GetClass(JsClass)"/>);</description></item>
     /// <item><description>a dictionary whose keys are strings (<see cref="IDictionary{TKey, TValue}"/>, <see cref="IReadOnlyDictionary{TKey, TValue}"/> or <see cref="IDictionary"/>) is an ordinary object;</description></item>
     /// <item><description>any other <see cref="IEnumerable"/> is an array.</description></item>
@@ -271,6 +271,9 @@ public sealed partial class JsRealm
             throw new NotSupportedException($"A value of type '{value.GetType().FullName}' cannot be converted to a JavaScript value");
         }
 
+        // The maximum depth that Utf8JsonWriter writes by default
+        private const int MaxJsonValueDepth = 1000;
+
         /// <summary>Throws a RangeError, which the scripts can catch, instead of overflowing the stack of the thread.</summary>
         private void EnsureSufficientStack()
         {
@@ -348,8 +351,38 @@ public sealed partial class JsRealm
 
                     return array;
                 default:
-                    return ConvertJson(node.GetValue<JsonElement>());
+                    return ConvertJson(node.AsValue());
             }
+        }
+
+        private JsValue ConvertJson(JsonValue value)
+        {
+            // A parsed value contains an element, and a value created by .NET code contains the .NET value
+            if (value.TryGetValue<JsonElement>(out var element))
+                return ConvertJson(element);
+
+            if (value.TryGetValue<string>(out var text))
+                return JsValue.FromString(text);
+
+            if (value.TryGetValue<bool>(out var boolean))
+                return boolean;
+
+            if (value.TryGetValue<int>(out var integer))
+                return integer;
+
+            // The JSON text that .NET 10 writes does not always give the same number (2^-25)
+            if (value.TryGetValue<double>(out var number))
+                return number;
+
+            // The other types, which can be the objects of the application, have the value of their JSON text
+            using var stream = new MemoryStream();
+            using (var writer = new Utf8JsonWriter(stream))
+            {
+                value.WriteTo(writer);
+            }
+
+            var reader = new Utf8JsonReader(stream.GetBuffer().AsSpan(0, (int)stream.Length), new JsonReaderOptions { MaxDepth = MaxJsonValueDepth });
+            return ConvertJson(JsonElement.ParseValue(ref reader));
         }
     }
 }

@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Numerics;
+using System.Text.Json.Nodes;
 
 namespace Meziantou.Framework.JavaScriptEngine.Tests;
 
@@ -941,7 +942,7 @@ public sealed class JsEngineEmbeddingTests
 
             var json = System.Text.Json.JsonDocument.Parse("""{ "a": [1, "two", true, null, { "b": 2.5 }] }""").RootElement;
             realm.GlobalObject.SetProperty("fromElement", realm.FromDotNet(json));
-            realm.GlobalObject.SetProperty("fromNode", realm.FromDotNet(System.Text.Json.Nodes.JsonNode.Parse("""{ "a": [1, "two", true, null, { "b": 2.5 }] }""")));
+            realm.GlobalObject.SetProperty("fromNode", realm.FromDotNet(JsonNode.Parse("""{ "a": [1, "two", true, null, { "b": 2.5 }] }""")));
 
             var cyclic = new List<object?>();
             cyclic.Add(cyclic);
@@ -1073,7 +1074,7 @@ public sealed class JsEngineEmbeddingTests
                 var options = new System.Text.Json.JsonDocumentOptions { MaxDepth = 20_000 };
                 using var document = System.Text.Json.JsonDocument.Parse(json, options);
                 Assert.StartsWith("RangeError", Assert.Throws<JsException>(() => realm.FromDotNet(document.RootElement)).Message);
-                Assert.StartsWith("RangeError", Assert.Throws<JsException>(() => realm.FromDotNet(System.Text.Json.Nodes.JsonNode.Parse(json, documentOptions: options))).Message);
+                Assert.StartsWith("RangeError", Assert.Throws<JsException>(() => realm.FromDotNet(JsonNode.Parse(json, documentOptions: options))).Message);
             }
             catch (Exception ex)
             {
@@ -1252,6 +1253,46 @@ public sealed class JsEngineEmbeddingTests
         Assert.True(System.Numerics.Decimal128.IsNaN(engine.ToDotNet<System.Numerics.Decimal128>(double.NaN)));
         Assert.Equal(System.Numerics.Decimal128.PositiveInfinity, engine.ToDotNet<System.Numerics.Decimal128>(double.PositiveInfinity));
 #endif
+    }
+
+    [Fact]
+    public void Marshalling_FromDotNet_JsonNodeCreatedByCode()
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        var node = new JsonObject
+        {
+            ["int"] = 1,
+            ["long"] = 1L << 53,
+            ["double"] = 1.5,
+            ["float"] = 0.1f,
+            ["decimal"] = 19.99m,
+            ["byte"] = (byte)255,
+            ["string"] = "a\"\u00e9<",
+            ["char"] = 'c',
+            ["true"] = true,
+            ["null"] = null,
+            ["guid"] = new Guid("8c1a8b0e-3c50-4f0e-8a53-7e7c0b0d4a11"),
+            ["date"] = new DateTimeOffset(2025, 1, 2, 3, 4, 5, TimeSpan.Zero),
+            ["array"] = new JsonArray(1, "b", null, new JsonObject { ["c"] = false }),
+            ["custom"] = JsonValue.Create(new Dictionary<string, int[]> { ["x"] = [1, 2] }),
+            ["parsed"] = JsonNode.Parse("""[1, { "a": "b" }]"""),
+        };
+
+        using (engine.Enter())
+        {
+            realm.GlobalObject.SetProperty("node", realm.FromDotNet(node));
+            realm.GlobalObject.SetProperty("scalar", realm.FromDotNet(JsonValue.Create(42)));
+            Assert.Equal(Math.ScaleB(1, -25), realm.FromDotNet(JsonValue.Create(Math.ScaleB(1, -25))).AsNumber());
+            realm.GlobalObject.SetProperty("text", node.ToJsonString());
+        }
+
+        Assert.Equal("42", realm.Execute("JSON.stringify(scalar)").AsString());
+        Assert.Equal(realm.Execute("JSON.stringify(JSON.parse(text))").AsString(), realm.Execute("JSON.stringify(node)").AsString());
+        Assert.Equal("number,number,number,number,number,number,string,string,boolean,object,string,string,object,object,object", realm.Execute("Object.values(node).map(value => typeof value).join()").AsString());
+        Assert.Equal(19.99, realm.Execute("node.decimal").AsNumber());
+        Assert.Equal(0.1, realm.Execute("node.float").AsNumber());
+        Assert.Equal(2d, realm.Execute("node.custom.x[1]").AsNumber());
     }
 
     [Fact]

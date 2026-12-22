@@ -43,7 +43,7 @@ Assert.Equal("A-12,2024,7,true", realm.Execute("""
 | The numeric types, including `Half`, and on .NET 11 `BFloat16`, `Decimal32`, `Decimal64` and `Decimal128` | a number: a `long`, a `decimal` or a decimal floating-point number can lose precision |
 | `BigInteger` | a BigInt |
 | `DateTimeOffset`, `DateTime` | a `Date` (a `DateTime` whose kind is unspecified is UTC) |
-| `JsonElement`, `JsonNode` | the value that `JSON.parse` would create |
+| `JsonElement`, `JsonNode` (parsed or created by .NET code) | the value that `JSON.parse` would create from the JSON text |
 | A dictionary with string keys | an object with a property for each entry |
 | An object of a class marked with `[JsExport]` | its JavaScript object, always the same one in a realm. See [Exposing .NET objects](05-ExposingDotNetObjects.md#generate-the-class-with-jsexport) |
 | Another `IEnumerable` | an array |

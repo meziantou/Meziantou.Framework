@@ -380,8 +380,12 @@ internal sealed class FontSelector
 
         if (!_systemFallbackFonts.TryGetValue((family, description), out var font))
         {
-            font = CreateInstalledEntry(family, description)?.Font;
-            _systemFallbackFonts[(family, description)] = font;
+            // (the font of a file that cannot be read now is searched again for the next character)
+            font = CreateInstalledEntry(family, description, out var hasUnreadableFile)?.Font;
+            if (!hasUnreadableFile)
+            {
+                _systemFallbackFonts[(family, description)] = font;
+            }
         }
 
         return font is not null && font.HasGlyph(codePoint) ? font : null;
@@ -395,7 +399,7 @@ internal sealed class FontSelector
 
         foreach (var fallback in installedFonts.Fallbacks)
         {
-            if (CreateMatchedFont([fallback.Font], description) is { } matched)
+            if (CreateMatchedFont([fallback.Font], description, out _) is { } matched)
             {
                 entries.Add(new FontFallbackList.FallbackFontEntry(matched, fallback.Ranges));
             }
@@ -462,8 +466,15 @@ internal sealed class FontSelector
     /// metric-compatible with it (<see cref="BundledFonts.GetMetricCompatibleFamily"/>, e.g. Arimo for Arial); null when the
     /// family is not installed.
     /// </summary>
-    private FontFallbackList.InstalledFamilyEntry? CreateInstalledEntry(string family, FontDescription description)
+    private FontFallbackList.InstalledFamilyEntry? CreateInstalledEntry(string family, FontDescription description) => CreateInstalledEntry(family, description, out _);
+
+    /// <inheritdoc cref="CreateInstalledEntry(string, FontDescription)"/>
+    /// <param name="family">The name of the family.</param>
+    /// <param name="description">The font properties.</param>
+    /// <param name="hasUnreadableFile">Whether the family is installed by the host but the file of its face cannot be read now: the entry can change.</param>
+    private FontFallbackList.InstalledFamilyEntry? CreateInstalledEntry(string family, FontDescription description, out bool hasUnreadableFile)
     {
+        hasUnreadableFile = false;
         var bundled = BundledFonts.GetFamilyFonts(family);
         if (bundled.Count > 0)
         {
@@ -478,7 +489,7 @@ internal sealed class FontSelector
             return new FontFallbackList.InstalledFamilyEntry(CreateMatchedFont(fonts, capabilities, description));
         }
 
-        if (_document.InstalledFonts?.GetFamilyFonts(family) is { Count: > 0 } installed && CreateMatchedFont(installed, description) is { } matched)
+        if (_document.InstalledFonts?.GetFamilyFonts(family) is { Count: > 0 } installed && CreateMatchedFont(installed, description, out hasUnreadableFile) is { } matched)
             return new FontFallbackList.InstalledFamilyEntry(matched);
 
         if (BundledFonts.GetMetricCompatibleFamily(family) is { } alias)
@@ -490,9 +501,9 @@ internal sealed class FontSelector
     /// <summary>
     /// Selects the face of a family installed by the host for a description. Only the selected face is loaded: a font
     /// installed on the machine is read from its file on first use, and a family whose selected face can no longer be
-    /// loaded is not installed (the result is the same for every description of the family, as the font is cached).
+    /// loaded is not installed.
     /// </summary>
-    private static MatchedFont? CreateMatchedFont(IReadOnlyList<InstalledFont> fonts, FontDescription description)
+    private static MatchedFont? CreateMatchedFont(IReadOnlyList<InstalledFont> fonts, FontDescription description, out bool hasUnreadableFile)
     {
         var capabilities = new FontSelectionCapabilities[fonts.Count];
         for (var i = 0; i < fonts.Count; i++)
@@ -502,7 +513,8 @@ internal sealed class FontSelector
 
         var indices = new List<int>(fonts.Count);
         var selected = FontMatcher.Select(capabilities, description.Weight, description.Style, description.Width, indices, description.SynthesizeStyle);
-        return fonts[indices[0]].Font is { } font ? new MatchedFont(font, face: null, description, selected, FontFaceDescriptorValues.Default, capabilities[indices[0]]) : null;
+        hasUnreadableFile = !fonts[indices[0]].TryGetFont(out var font);
+        return font is not null ? new MatchedFont(font, face: null, description, selected, FontFaceDescriptorValues.Default, capabilities[indices[0]]) : null;
     }
 
     /// <summary>Selects the face of an installed family for a description (https://drafts.csswg.org/css-fonts-4/#font-style-matching).</summary>

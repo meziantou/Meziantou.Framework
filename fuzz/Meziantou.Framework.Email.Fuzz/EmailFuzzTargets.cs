@@ -205,6 +205,7 @@ public static partial class EmailFuzzTargets
         var again = MapiRecurrencePattern.Parse(bytes);
         FuzzAssert.True(again.ToByteArray().AsSpan().SequenceEqual(bytes), "Writing the parsed recurrence again gives other bytes");
         FuzzAssert.Equal(pattern.Exceptions.Count, again.Exceptions.Count, "The number of exceptions changed");
+        ConvertRecurrence(pattern);
     }
 
     /// <summary>Returns a description of the items of a folder and its subfolders, which reads every part of them.</summary>
@@ -235,6 +236,7 @@ public static partial class EmailFuzzTargets
 
     private static void DescribeItem(MapiMessage item, List<string> result, string indent, int depth)
     {
+        ConvertItem(item);
         result.Add($"{indent}{item.GetType().Name}|{item.MessageClass}|{item.Subject}|{item.Body?.Length}|{item.BodyHtml?.Length}|{item.Recipients.Count}|{item.Attachments.Count}|{item.ClientSubmitTime:O}|{item.Categories.Count}");
         if (item.HasRtfBody)
         {

@@ -164,7 +164,9 @@ internal sealed partial class LanguageParser
     /// <remarks>
     /// This is what CSS Syntax calls trying to consume a declaration and falling back to a rule. A name and a colon
     /// start a declaration, which a custom property always is. Any other one is a rule instead when its value holds a
-    /// <c>{}</c> block together with anything else -- <c>a:hover { }</c> -- since no property allows that.
+    /// <c>{}</c> block together with anything else -- <c>a:hover { }</c> -- since no property allows that. The look-ahead
+    /// stops as soon as the answer is known: reading up to the end of the block would read all the sibling rules again
+    /// for each of them.
     /// </remarks>
     private bool LooksLikeDeclaration(int index)
     {
@@ -189,6 +191,10 @@ internal sealed partial class LanguageParser
             {
                 others++;
             }
+
+            // Only the block alone, or the block and "!important", is still a declaration
+            if (braceBlocks > 0 && braceBlocks + others > 3)
+                return false;
 
             beforeLast = last;
             last = i;

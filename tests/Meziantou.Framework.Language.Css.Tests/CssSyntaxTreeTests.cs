@@ -580,6 +580,10 @@ public sealed class CssSyntaxTreeTests
     [InlineData("font: { a };", SyntaxKind.Declaration)]
     [InlineData("font: { a } !important;", SyntaxKind.Declaration)]
     [InlineData("font: { a } b;", SyntaxKind.StyleRule)]
+    [InlineData("font: { a } b !important;", SyntaxKind.StyleRule)]
+    [InlineData("font: b { a } !important;", SyntaxKind.StyleRule)]
+    [InlineData("font: { a } ! important c;", SyntaxKind.StyleRule)]
+    [InlineData("font: { a } ! important { b };", SyntaxKind.StyleRule)]
     [InlineData("--x: { a } b;", SyntaxKind.Declaration)]
     [InlineData("--x:hover { }", SyntaxKind.Declaration)]
     [InlineData("foo bar;", SyntaxKind.BadDeclaration)]
@@ -866,6 +870,27 @@ public sealed class CssSyntaxTreeTests
         var tree = CssSyntaxAssert.TextIsFaithful(text, new CssParseOptions { MaxDepth = 3 });
 
         Assert.Contains(tree.GetDiagnostics(), diagnostic => diagnostic.Id == "CSS0016");
+    }
+
+    [Theory]
+    [InlineData("p{", "a:b{}", "}", CssSourceKind.StyleSheet)]
+    [InlineData("p{", "b:{}", "}", CssSourceKind.StyleSheet)]
+    [InlineData("@foo{", "a:hover{color:red}", "}", CssSourceKind.StyleSheet)]
+    [InlineData("", "a:b{}", "", CssSourceKind.DeclarationList)]
+    public void ParseText_ManyNestedRulesThatStartLikeDeclarations_IsLinear(string start, string rule, string end, CssSourceKind sourceKind)
+    {
+        // Looking for the end of the block from each rule takes minutes
+        const int Count = 200_000;
+        var tree = CssSyntaxTree.ParseText(start + string.Concat(Enumerable.Repeat(rule, Count)) + end, new CssParseOptions { SourceKind = sourceKind });
+
+        var statements = tree.GetRoot().Statements;
+        if (sourceKind == CssSourceKind.StyleSheet)
+        {
+            statements = ((CssRuleSyntax)statements[0]).GetBlock()!.Statements;
+        }
+
+        Assert.Equal(Count, statements.Count);
+        Assert.IsType<CssQualifiedRuleSyntax>(statements[0]);
     }
 
     [Fact]

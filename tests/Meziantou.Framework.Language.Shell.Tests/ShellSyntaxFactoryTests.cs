@@ -147,6 +147,9 @@ public sealed class ShellSyntaxFactoryTests
     [InlineData("--%", true)]
     [InlineData("-a.b", true)]
     [InlineData("-Path:@a", true)]
+    [InlineData("-a:-b:c", true)]
+    [InlineData("-a:-b", false)]
+    [InlineData("-a:b:c", false)]
     [InlineData("-Path", false)]
     [InlineData("a.b", false)]
     [InlineData("a\0b", true)]
@@ -461,7 +464,9 @@ public sealed class ShellSyntaxFactoryTests
     [InlineData("a\rb")]
     [InlineData("a\r\nb")]
     [InlineData("\n")]
-    public void LineBreak_CannotBeWrittenInCmd(string value)
+    [InlineData("a\x1A")]
+    [InlineData("a b\x1A c")]
+    public void LineBreakOrCtrlZ_CannotBeWrittenInCmd(string value)
     {
         Assert.Throws<ArgumentException>(() => SyntaxFactory.QuotedString(value, ShellDialect.Cmd));
         Assert.Throws<ArgumentException>(() => SyntaxFactory.Word(value, ShellDialect.Cmd));
@@ -472,6 +477,13 @@ public sealed class ShellSyntaxFactoryTests
         {
             AssertReadsBack(SyntaxFactory.Command(dialect, "echo", value, "x"), dialect, "echo", value, "x");
         }
+    }
+
+    [Fact]
+    public void Comment_CannotHoldACtrlZInCmd()
+    {
+        Assert.Throws<ArgumentException>(() => SyntaxFactory.Comment("a\x1A", ShellDialect.Cmd));
+        Assert.Equal("# a\x1A", SyntaxFactory.Comment("a\x1A", ShellDialect.Bash).ToFullString());
     }
 
     [Theory]

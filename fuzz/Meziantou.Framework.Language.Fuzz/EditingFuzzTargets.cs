@@ -180,7 +180,13 @@ public static class EditingFuzzTargets
         FuzzAssert.Equal(string.Join('\n', expected), string.Join('\n', parsed.Select(Describe)), $"Adding a command after the statement {index} of {FuzzAssert.Format(text)} gives {FuzzAssert.Format(updated)}");
 
         // The delimiter that ends a here-document gets a line break when the command after it needs one
-        static string Describe(ShellStatementSyntax statement) => $"{statement.Kind()} {statement.ToString().Trim()}";
+        string Describe(ShellStatementSyntax statement)
+        {
+            var statementText = statement.ToString().Trim();
+
+            // The delimiters that end a cmd command hold nothing, and go with the command in front of them
+            return $"{statement.Kind()} {(dialect.Family == ShellDialectFamily.Cmd ? statementText.TrimEnd(',', ';', '=') : statementText)}";
+        }
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetTextSeeds()

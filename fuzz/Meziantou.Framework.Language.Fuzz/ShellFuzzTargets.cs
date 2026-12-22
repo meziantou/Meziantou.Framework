@@ -135,9 +135,9 @@ public static class ShellFuzzTargets
         {
             command = SyntaxFactory.Command(dialect, name, arguments);
         }
-        catch (ArgumentException) when (dialect.Family == ShellDialectFamily.Cmd && text.AsSpan().IndexOfAny('\r', '\n') >= 0)
+        catch (ArgumentException) when (dialect.Family == ShellDialectFamily.Cmd && text.AsSpan().IndexOfAny("\r\n\x1A") >= 0)
         {
-            // Documented: cmd cannot write a line break in a word
+            // Documented: cmd cannot write a line break or a Ctrl-Z in a word
             return;
         }
 

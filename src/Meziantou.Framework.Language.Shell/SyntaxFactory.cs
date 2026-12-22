@@ -37,7 +37,9 @@ public static partial class SyntaxFactory
 
     /// <summary>Creates comment trivia, adding the dialect's comment marker when <paramref name="text"/> omits it.</summary>
     /// <exception cref="ArgumentNullException"><paramref name="text"/> or <paramref name="dialect"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentException"><paramref name="text"/> holds a line break, which would end the comment.</exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="text"/> holds a line break, which would end the comment, or, for cmd, a Ctrl-Z (U+001A), which ends the script.
+    /// </exception>
     public static SyntaxTrivia Comment(string text, ShellDialect dialect)
     {
         ArgumentNullException.ThrowIfNull(text);
@@ -45,6 +47,9 @@ public static partial class SyntaxFactory
 
         if (HasLineBreak(text))
             throw new ArgumentException("A comment cannot hold a line break: the text after it would be a command.", nameof(text));
+
+        if (dialect.Family == ShellDialectFamily.Cmd && text.Contains(CmdEndOfFile, StringComparison.Ordinal))
+            throw new ArgumentException("A cmd comment cannot hold a Ctrl-Z: cmd stops reading the script there.", nameof(text));
 
         var marker = dialect.Family == ShellDialectFamily.Cmd ? "::" : "#";
         var content = text.StartsWith(marker, StringComparison.Ordinal) ? text : marker + " " + text;
@@ -89,7 +94,7 @@ public static partial class SyntaxFactory
     /// <see cref="Command(ShellDialect, string, string[])"/> also quotes these.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="text"/> or <paramref name="dialect"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentException"><paramref name="dialect"/> is cmd, and <paramref name="text"/> holds a line break.</exception>
+    /// <exception cref="ArgumentException"><paramref name="dialect"/> is cmd, and <paramref name="text"/> holds a line break or a Ctrl-Z (U+001A).</exception>
     public static ShellWordSyntax Word(string text, ShellDialect dialect)
         => RequiresQuoting(text, dialect) ? Word(QuotedString(text, dialect)) : Word(Literal(text));
 
@@ -103,8 +108,8 @@ public static partial class SyntaxFactory
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="value"/> or <paramref name="dialect"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">
-    /// <paramref name="dialect"/> is cmd, and <paramref name="value"/> holds a line break. Cmd has no way to write one in a
-    /// word: it would run the text after it as a command.
+    /// <paramref name="dialect"/> is cmd, and <paramref name="value"/> holds a line break or a Ctrl-Z (U+001A). Cmd has no way
+    /// to write one in a word: it would run the text after a line break as a command, and stops reading the script at a Ctrl-Z.
     /// </exception>
     public static ShellQuotedStringSyntax QuotedString(string value, ShellDialect dialect)
     {
@@ -113,6 +118,9 @@ public static partial class SyntaxFactory
 
         if (dialect.Family == ShellDialectFamily.Cmd && HasLineBreak(value))
             throw new ArgumentException("Cmd has no way to write a line break in a word: it would run the text after it as a command.", nameof(value));
+
+        if (dialect.Family == ShellDialectFamily.Cmd && value.Contains(CmdEndOfFile, StringComparison.Ordinal))
+            throw new ArgumentException("Cmd has no way to write a Ctrl-Z in a word: it stops reading the script there.", nameof(value));
 
         return dialect.Family switch
         {
@@ -161,7 +169,7 @@ public static partial class SyntaxFactory
     /// <see cref="Command(ShellWordSyntax, ShellWordSyntax[])"/> can write.
     /// </remarks>
     /// <exception cref="ArgumentNullException">Any argument is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentException"><paramref name="dialect"/> is cmd, and the name or an argument holds a line break.</exception>
+    /// <exception cref="ArgumentException"><paramref name="dialect"/> is cmd, and the name or an argument holds a line break or a Ctrl-Z (U+001A).</exception>
     public static ShellCommandSyntax Command(ShellDialect dialect, string name, params string[] arguments)
     {
         ArgumentNullException.ThrowIfNull(dialect);
@@ -259,12 +267,13 @@ public static partial class SyntaxFactory
         if (dialect.Family == ShellDialectFamily.PowerShell && (text is "--" or "--%" || text[0] == '@'))
             return true;
 
-        // PowerShell splits what looks like a parameter at a dot or a colon: `-a.b` is the two arguments `-a` and `.b`.
+        // PowerShell splits what looks like a parameter at a dot, and at the second colon of two parameters: `-a.b` is the
+        // two arguments `-a` and `.b`, and `-a:-b:c` is `-a:-b:` and `c`.
         if (dialect.Family == ShellDialectFamily.PowerShell
             && text.Length > 1
             && Green.PowerShellLexer.IsDash(text[0])
             && (char.IsLetter(text[1]) || text[1] is '_')
-            && (text.Contains('.', StringComparison.Ordinal) || text.Contains(":@", StringComparison.Ordinal)))
+            && (text.Contains('.', StringComparison.Ordinal) || text.Contains(":@", StringComparison.Ordinal) || HoldsTwoParameters(text)))
         {
             return true;
         }
@@ -276,7 +285,7 @@ public static partial class SyntaxFactory
 
             var isSpecial = dialect.Family switch
             {
-                ShellDialectFamily.Cmd => character is '%' or '!' or '^' or '&' or '|' or '<' or '>' or '(' or ')' or '"' or '\0',
+                ShellDialectFamily.Cmd => character is '%' or '!' or '^' or '&' or '|' or '<' or '>' or '(' or ')' or '"' or '\0' or CmdEndOfFile,
 
                 // PowerShell reads the typographic quotes U+2018 to U+201E as quotes too, even in the middle of a bare
                 // word, and a comma builds an array.
@@ -310,6 +319,20 @@ public static partial class SyntaxFactory
             || name.Equals("for", StringComparison.OrdinalIgnoreCase),
         _ => false,
     };
+
+    /// <summary>The Ctrl-Z that ends a cmd script, whatever comes after it.</summary>
+    private const char CmdEndOfFile = '\x1A';
+
+    /// <summary>Returns whether the value after the first colon of a PowerShell parameter looks like a parameter with a value.</summary>
+    private static bool HoldsTwoParameters(string text)
+    {
+        var colon = text.IndexOf(':', StringComparison.Ordinal);
+
+        return colon >= 0
+            && colon + 1 < text.Length
+            && Green.PowerShellLexer.IsDash(text[colon + 1])
+            && text.IndexOf(':', colon + 1) >= 0;
+    }
 
     private static bool HasLineBreak(string text) => text.AsSpan().IndexOfAny('\r', '\n') >= 0;
 

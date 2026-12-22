@@ -205,7 +205,7 @@ public static class IniFuzzTargets
         const string NewKey = "fuzz-renamed-key";
         var root = tree.GetRoot();
         var (section, key) = pairs[choice % pairs.Count];
-        if (root.GetProperties(section, key).LastOrDefault() is not { } property)
+        if (HoldsKey(root, NewKey) || root.GetProperties(section, key).LastOrDefault() is not { } property)
             return;
 
         IniDocumentSyntax edited;
@@ -227,7 +227,7 @@ public static class IniFuzzTargets
     {
         const string NewKey = "fuzz-inserted-key";
         var root = tree.GetRoot();
-        if (!SyntaxFacts.IsValidValue(value))
+        if (HoldsKey(root, NewKey) || !SyntaxFacts.IsValidValue(value))
             return;
 
         var index = choice % (root.Entries.Count + 1);
@@ -253,6 +253,9 @@ public static class IniFuzzTargets
 
         CheckEditedEntries(tree, edited, section?.Name, NewKey, value, pairs, editedPair: null, $"Inserting {FuzzAssert.Format(NewKey)} = {FuzzAssert.Format(value)} at {index}");
     }
+
+    /// <summary>Whether the document may already hold the key that an edit adds, which the fuzzer takes from the target.</summary>
+    private static bool HoldsKey(IniDocumentSyntax root, string key) => root.ToFullString().Contains(key, StringComparison.OrdinalIgnoreCase);
 
     private static void CheckEditedEntries(IniSyntaxTree tree, IniDocumentSyntax edited, string? section, string key, string value, List<(string? Section, string Key)> pairs, (string? Section, string Key)? editedPair, string editText)
     {

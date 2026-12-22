@@ -61,7 +61,10 @@ public static partial class CompressionFuzzTargets
 
         // The content is the same when the entries are read in reverse order (each folder is decoded again from its start)
         AssertSameEntries(first, ReadSevenZip(bytes, readerOptions, reverse: true));
-        if ((options & 2) is not 0)
+
+        // The stub contains the signature too. It is the start of an archive when valid headers follow it, which the signature of
+        // the archive is not
+        if ((options & 2) is not 0 && bytes.AsSpan().StartsWith(SevenZipConstants.Signature))
         {
             AssertSameEntries(first, ReadSevenZip([.. "MZ, 7z\u00BC\u00AF'\u001C"u8, .. SevenZipConstants.Signature, .. bytes], readerOptions, reverse: false));
         }

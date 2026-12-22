@@ -170,6 +170,10 @@ public static partial class CompressionFuzzTargets
             using var reader = new TarReader(new MemoryStream(bytes, writable: false));
             while (reader.GetNextEntry() is { } entry)
             {
+                // TarReader does not expand the sparse files of GNU tar, and reads the rest of their map as an entry
+                if (entry.EntryType is TarEntryType.SparseFile)
+                    return;
+
                 if (entry.EntryType is TarEntryType.RegularFile or TarEntryType.V7RegularFile or TarEntryType.ContiguousFile)
                 {
                     using var content = new MemoryStream();

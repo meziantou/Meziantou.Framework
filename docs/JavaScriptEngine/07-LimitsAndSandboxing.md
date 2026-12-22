@@ -54,7 +54,7 @@ Assert.Equal("RangeError", realm.Execute("function f() { return 1 + f(); } try {
 
 An entry includes everything the engine does for it, not only the JavaScript code:
 
-- The parsing and the compilation of the source of [Execute](cref:Meziantou.Framework.JavaScriptEngine.JsRealm.Execute), [ParseModule](cref:Meziantou.Framework.JavaScriptEngine.JsRealm.ParseModule), `eval` and `new Function`: the parser and the compiler check the limits periodically, so a huge source is stopped by `Timeout`, `MemoryLimit` or the cancellation like a long loop. [JsPreparedScript.Parse](cref:Meziantou.Framework.JavaScriptEngine.JsPreparedScript.Parse) runs outside any entry: parse it in an execution scope (below) to bound it. Bound the length of the source yourself when you do not want to parse a huge one at all.
+- The parsing and the compilation of the source of [Execute](cref:Meziantou.Framework.JavaScriptEngine.JsRealm.Execute), [Evaluate](cref:Meziantou.Framework.JavaScriptEngine.JsRealm.Evaluate), [ParseModule](cref:Meziantou.Framework.JavaScriptEngine.JsRealm.ParseModule), [CreateJsonModule](cref:Meziantou.Framework.JavaScriptEngine.JsRealm.CreateJsonModule), `eval` and `new Function`: the parser and the compiler check the limits periodically, so a huge source is stopped by `Timeout`, `MemoryLimit` or the cancellation like a long loop. [JsPreparedScript.Parse](cref:Meziantou.Framework.JavaScriptEngine.JsPreparedScript.Parse) runs outside any entry: parse it in an execution scope (below) to bound it. Bound the length of the source yourself when you do not want to parse a huge one at all.
 - The built-ins called by .NET: `engine.Call(repeat, "abcd", 1 << 26)` is stopped by `MemoryLimit` as `'abcd'.repeat(1 << 26)` is in a script.
 - The long operations of the built-ins (sorting a large typed array, normalizing or splitting a long string, joining or searching a large array, reading the list of arguments of `apply`...), which check the limits while they run.
 - `Atomics.wait`: a blocking wait is bounded by the time left to the entry, and stops when the execution is canceled. Set [CanBlock](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.CanBlock) to `false` to forbid the blocking waits: `Atomics.wait` then throws a `TypeError`, as on the main thread of a browser. When the engine itself runs on the browser (WebAssembly), it never blocks, whatever the value.
@@ -104,6 +104,41 @@ Assert.Equal(2, realm.Execute("1 + 1").AsNumber());
 - The token of the scope can be canceled from any thread. The engine and the .NET functions that call `engine.CheckInterrupt()` check it with the limits.
 - The scopes nest: an inner scope adds its limits until it is disposed. Dispose them in the reverse order, on the thread that entered them.
 - A scope also makes the engine the engine of the thread, as [Enter](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.Enter) does.
+- A scope belongs to one thread: do not `await` in it (see [Threads](03-EnginesAndRealms.md#threads)).
+
+### Limit asynchronous work
+
+[RunUntilSettledAsync](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.RunUntilSettledAsync) runs the jobs on several threads, and waits between them. Give it a [JsExecutionLimits](cref:Meziantou.Framework.JavaScriptEngine.JsExecutionLimits) to bound the whole operation:
+
+<!-- ref:../../tests/Meziantou.Framework.JavaScriptEngine.Tests/JsEngineEmbeddingTests.cs;region=JavaScriptEngine_AsyncLimits;format=md-fenced-code-block;dedent=true -->
+```csharp
+using var engine = new JsEngine();
+var realm = engine.CreateRealm();
+using (engine.Enter())
+{
+    realm.GlobalObject.SetProperty("delay", realm.CreateFunction("delay", 1, (_, arguments) =>
+        realm.CreatePromise(Task.Delay(TimeSpan.FromMilliseconds(engine.ToNumber(arguments[0]))))));
+}
+
+// The jobs keep enqueuing jobs, each one after a .NET task: the limits apply to all of them, on any thread
+var promise = realm.Execute("(async () => { for (;;) await delay(1); })()");
+var limits = new JsExecutionLimits { MaxStatements = 20, Timeout = TimeSpan.FromMinutes(1) };
+var exception = await Assert.ThrowsAsync<JsTerminationException>(() => engine.RunUntilSettledAsync(promise, limits));
+Assert.Equal(JsTerminationReason.StatementLimit, exception.Reason);
+
+// The timeout includes the waits
+promise = realm.Execute("new Promise(() => {})");
+limits = new JsExecutionLimits { Timeout = TimeSpan.FromMilliseconds(50) };
+exception = await Assert.ThrowsAsync<JsTerminationException>(() => engine.RunUntilSettledAsync(promise, limits));
+Assert.Equal(JsTerminationReason.Timeout, exception.Reason);
+```
+<!-- endref -->
+
+- `Timeout` includes the waits for the .NET tasks and for the timers.
+- `MemoryLimit` and [MaxStatements](cref:Meziantou.Framework.JavaScriptEngine.JsExecutionLimits.MaxStatements) count the jobs that the operation runs, on every thread. They do not count the code that you run yourself between the jobs.
+- The limits of the options still apply to each job.
+- The exception is a [JsTerminationException](cref:Meziantou.Framework.JavaScriptEngine.JsTerminationException), also when the token of the limits is canceled. The overload that takes a `CancellationToken` throws an `OperationCanceledException`.
+- The promise stays pending when the operation stops during a wait: another call can wait for it.
 
 ## Change the limits of an engine
 
@@ -214,7 +249,7 @@ Assert.Equal(JsTerminationReason.Canceled, exception.Reason);
 The limits are cooperative, not an isolation of the process:
 
 - The engine checks them while JavaScript code runs and while the built-ins work. Your .NET functions are not interrupted: call `engine.CheckInterrupt()` in the long ones, and bound the work they do for a script.
-- They apply to each entry into JavaScript. [RunJobs](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.RunJobs) runs each job as an entry, so a script that keeps enqueuing short jobs never exceeds them: bound the whole work with the cancellation token, and bound the number of times your event loop runs the jobs.
+- They apply to each entry into JavaScript. [RunJobs](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.RunJobs) runs each job as an entry, so a script that keeps enqueuing short jobs never exceeds them: bound the whole work with the cancellation token or with the limits of [RunUntilSettledAsync](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.RunUntilSettledAsync), and bound the number of times your event loop runs the jobs.
 - The memory limit counts the allocations of the thread; it does not protect the process from a script that keeps a lot of memory alive in the realm between two entries. Discard the realm, or the engine, once the work is done.
 - A stack overflow or an out-of-memory condition of the process cannot be caught: to contain a script completely, run it in another process.
 

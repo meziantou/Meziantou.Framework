@@ -1,14 +1,23 @@
+using System.Diagnostics;
+
 namespace Meziantou.Framework.JavaScriptEngine;
 
 // The asynchronous embedding API: the work posted by the host, the promises of .NET tasks and the tasks of promises, the
 // event loop that waits for them, and the reporting of the unhandled rejections.
 public sealed partial class JsEngine
 {
+    // The longest delay of CancellationTokenSource.CancelAfter is 2^32 - 2 milliseconds
+    private static readonly TimeSpan MaxCancelDelay = TimeSpan.FromDays(49);
+
     private volatile bool _isDisposed;
 
-    // Completed when a job is queued from outside the engine (the posted work, the generic and timeout jobs): wakes
-    // WaitForJobsAsync. Created by the first waiter.
+    // Completed when a job is ready: a job queued from outside the engine (the posted work, the generic and timeout jobs), or
+    // the promise jobs that a thread leaves in the queue when it leaves the engine. Wakes WaitForJobsAsync. Created by the
+    // first waiter.
     private TaskCompletionSource? _jobSignal;
+
+    // Completed when a thread leaves the engine: wakes RunUntilSettledAsync when another thread used the engine
+    private TaskCompletionSource? _releaseSignal;
 
     // The tasks of ToTask that are not completed yet: canceled when the engine is disposed
     private readonly Lock _pendingTasksLock = new();
@@ -55,54 +64,71 @@ public sealed partial class JsEngine
     /// <summary>
     /// Waits until a job is ready to run: a promise job, work posted by <see cref="Post"/>, a generic job, or a timeout job
     /// whose delay has elapsed. It completes at once when one is already queued. A host calls it between two calls to
-    /// <see cref="RunJobs"/>, while the engine does not run, to implement its event loop.
+    /// <see cref="RunJobs"/>, while the engine does not run, to implement its event loop. The promise jobs that code run by
+    /// the host queues during the wait are ready once the thread that ran the code has left the engine.
     /// </summary>
     /// <exception cref="ObjectDisposedException">The engine is disposed.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> is canceled.</exception>
     public async Task WaitForJobsAsync(CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_isDisposed, this);
-        var signal = GetJobSignal();
-        if (HasPendingJobs)
+        await WaitForJobsCoreAsync(settled: null, cancellationToken).ConfigureAwait(false);
+        ObjectDisposedException.ThrowIf(_isDisposed, this);
+    }
+
+    /// <summary>Waits until a job is ready, <paramref name="settled"/> completes, or the engine is disposed.</summary>
+    private async Task WaitForJobsCoreAsync(Task? settled, CancellationToken cancellationToken)
+    {
+        // The signal is created before the queue is read, and the thread that leaves jobs in the queue reads the signal after
+        // it wrote them (SignalPendingJobs): one of them sees the other
+        var signal = GetSignal(ref _jobSignal);
+        if (_isDisposed || HasPendingJobs)
             return;
 
         var delay = GetDelayUntilNextTimeoutJob();
         if (delay == TimeSpan.Zero)
             return;
 
+        Task ready = settled is null ? signal.Task : Task.WhenAny(signal.Task, settled);
         if (delay is null)
         {
-            await signal.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+            await ready.WaitAsync(cancellationToken).ConfigureAwait(false);
         }
         else
         {
             try
             {
-                await signal.Task.WaitAsync(delay.Value, Options.TimeProvider, cancellationToken).ConfigureAwait(false);
+                await ready.WaitAsync(delay.Value, Options.TimeProvider, cancellationToken).ConfigureAwait(false);
             }
             catch (TimeoutException)
             {
                 // A timeout job is due
             }
         }
-
-        ObjectDisposedException.ThrowIf(_isDisposed, this);
     }
 
     /// <summary>
     /// Gets a task that completes when the promise settles: its result is the value of a fulfilled promise, and the
     /// <see cref="JsException"/> of the rejection reason for a rejected promise. A value that is not a promise is resolved as
     /// <c>Promise.resolve</c> does. The promise settles while the engine runs its jobs (<see cref="RunJobs"/>, or
-    /// <see cref="RunUntilSettledAsync"/>), and the continuations of the task run on the thread pool, after the job. The
-    /// task is canceled when the engine is disposed first.
+    /// <see cref="RunUntilSettledAsync(JsValue, CancellationToken)"/>), and the continuations of the task run on the thread
+    /// pool, after the job. The task is canceled when the engine is disposed first.
     /// </summary>
     /// <exception cref="InvalidOperationException">The promise belongs to another engine, or the engine has no realm to resolve a value that is not a promise.</exception>
+    /// <exception cref="JsTerminationException">The execution is canceled, or a getter of the value exceeded a limit.</exception>
     public Task<JsValue> ToTask(JsValue promise)
+    {
+        return CreatePromiseTask(promise).Task;
+    }
+
+    private PromiseTaskSource CreatePromiseTask(JsValue promise)
     {
         JsObject.CheckValueOwner(this, promise);
         ObjectDisposedException.ThrowIf(_isDisposed, this);
         var source = new PromiseTaskSource(this);
-        using (Enter())
+
+        // The properties "constructor" and "then" of the value may run code: the limits apply to it
+        using (EnterHostEntry())
         {
             if (promise.Cell is not JsPromise jsPromise)
             {
@@ -122,7 +148,7 @@ public sealed partial class JsEngine
                 source);
         }
 
-        return source.Task;
+        return source;
     }
 
     /// <summary>
@@ -130,21 +156,210 @@ public sealed partial class JsEngine
     /// posted work and timeout jobs (<see cref="WaitForJobsAsync"/>) while the promise is pending. The engine is free between
     /// two runs of the jobs: the work of the host (e.g. the continuations of its tasks) reaches it with <see cref="Post"/>.
     /// </summary>
+    /// <remarks>
+    /// The limits of <see cref="JsEngineOptions"/> apply to each job: use
+    /// <see cref="RunUntilSettledAsync(JsValue, JsExecutionLimits)"/> to bound the jobs and the waits as a whole. A
+    /// cancellation stops the running job, whose code does not resume; the other jobs stay in the queue, and the engine can
+    /// be used again. Do not call it in a scope of the engine (<see cref="Enter"/>, <see cref="EnterExecutionScope"/>) that is
+    /// open during the <c>await</c>: the jobs run on another thread.
+    /// </remarks>
+    /// <param name="promise">The promise. A value that is not a promise is resolved as <c>Promise.resolve</c> does.</param>
+    /// <param name="cancellationToken">A token that stops the running job and the wait.</param>
     /// <returns>The value of the fulfilled promise.</returns>
     /// <exception cref="JsException">The promise is rejected, or a job threw an exception that the host does not handle.</exception>
+    /// <exception cref="JsTerminationException">A job exceeded a limit of the options, or <see cref="JsEngineOptions.CancellationToken"/> is canceled (also while the engine waits).</exception>
     /// <exception cref="ObjectDisposedException">The engine is disposed.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> is canceled.</exception>
-    public async Task<JsValue> RunUntilSettledAsync(JsValue promise, CancellationToken cancellationToken = default)
+    [System.Runtime.CompilerServices.OverloadResolutionPriority(1)] // RunUntilSettledAsync(promise, default)
+    public Task<JsValue> RunUntilSettledAsync(JsValue promise, CancellationToken cancellationToken = default)
     {
-        var task = ToTask(promise);
-        while (true)
-        {
-            RunJobs();
-            if (task.IsCompleted)
-                return await task.ConfigureAwait(false);
+        var limits = cancellationToken.CanBeCanceled ? new JsExecutionLimits { CancellationToken = cancellationToken } : null;
+        return RunUntilSettledCoreAsync(promise, limits, cancellationToken);
+    }
 
-            await WaitForJobsAsync(cancellationToken).ConfigureAwait(false);
+    /// <summary>
+    /// Runs the event loop of the engine until the promise settles, as
+    /// <see cref="RunUntilSettledAsync(JsValue, CancellationToken)"/> does. The limits apply to the operation as a whole, in
+    /// addition to the limits of <see cref="JsEngineOptions"/>, which apply to each job.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="JsExecutionLimits.Timeout"/> bounds the duration of the operation, including the waits for the tasks and
+    /// the timers. <see cref="JsExecutionLimits.MemoryLimit"/> and <see cref="JsExecutionLimits.MaxStatements"/> count the
+    /// jobs that the operation runs, on any thread. Unlike an execution scope (<see cref="EnterExecutionScope"/>), which
+    /// belongs to one thread, the limits follow the operation when it resumes on another thread.
+    /// </remarks>
+    /// <param name="promise">The promise. A value that is not a promise is resolved as <c>Promise.resolve</c> does.</param>
+    /// <param name="limits">The limits of the operation.</param>
+    /// <returns>The value of the fulfilled promise.</returns>
+    /// <exception cref="JsException">The promise is rejected, or a job threw an exception that the host does not handle.</exception>
+    /// <exception cref="JsTerminationException">A limit is exceeded, or a cancellation token (of <paramref name="limits"/> or of the options) is canceled, while a job runs or while the engine waits.</exception>
+    /// <exception cref="ObjectDisposedException">The engine is disposed.</exception>
+    public Task<JsValue> RunUntilSettledAsync(JsValue promise, JsExecutionLimits limits)
+    {
+        ArgumentNullException.ThrowIfNull(limits);
+        return RunUntilSettledCoreAsync(promise, limits, cancellationToken: default);
+    }
+
+    private async Task<JsValue> RunUntilSettledCoreAsync(JsValue promise, JsExecutionLimits? limits, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        // The scope is not an entry into JavaScript: each job is an entry, with the full limits of the options
+#pragma warning disable CA2000 // Dispose exits the scope, and this one is not entered: RunWithLimits applies its limits
+        var scope = limits is null ? null : new JsExecutionScope(this, previousEngine: null, ownsEngine: false, limits, Stopwatch.GetTimestamp(), startCounter: 0, startAllocatedBytes: 0);
+#pragma warning restore CA2000
+        PromiseTaskSource? source = null;
+        try
+        {
+            // A caller that keeps the engine until the promise settles (an await in a scope) would never leave it
+            var isEngineKeptByCaller = !AcquireOwnership();
+            using (EnterCore(!isEngineKeptByCaller))
+            {
+                RunWithLimits(scope, () =>
+                {
+                    source = CreatePromiseTask(promise);
+                    RunJobsCore(scope);
+                });
+            }
+
+            var task = source!.Task;
+            var isEngineBusy = false;
+            while (!task.IsCompleted)
+            {
+                await WaitAsync(task, isEngineBusy, limits, scope, cancellationToken).ConfigureAwait(false);
+
+                // The jobs were run by the host, or by another call of this method
+                if (task.IsCompleted)
+                    break;
+
+                // The host can use the engine during the wait: the jobs run once it leaves the engine
+                isEngineBusy = !TryEnter(out var engineScope);
+                if (isEngineBusy)
+                {
+                    if (isEngineKeptByCaller)
+                        ThrowConcurrentAccess();
+                }
+                else
+                {
+                    using (engineScope)
+                    {
+                        RunWithLimits(scope, () => RunJobsCore(scope));
+                    }
+                }
+            }
+
+            return await task.ConfigureAwait(false);
         }
+        catch (JsTerminationException ex) when (ex.Reason is JsTerminationReason.Canceled && cancellationToken.IsCancellationRequested)
+        {
+            throw new OperationCanceledException(ex.Message, ex, cancellationToken);
+        }
+        finally
+        {
+            // The operation stopped before the promise settled: nobody waits for the task anymore
+            source?.Abandon();
+        }
+    }
+
+    /// <summary>
+    /// Waits until the promise settles, or until a job is ready (or, when another thread uses the engine, until it leaves
+    /// it). The cancellations and the timeout of the limits stop the wait.
+    /// </summary>
+    private async Task WaitAsync(Task<JsValue> task, bool isEngineBusy, JsExecutionLimits? limits, JsExecutionScope? scope, CancellationToken cancellationToken)
+    {
+        // The token of the options can be replaced between two entries
+        var engineToken = Options.CancellationToken;
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(engineToken, limits?.CancellationToken ?? default);
+        if (limits?.Timeout is { } timeout)
+        {
+            var remaining = timeout - Stopwatch.GetElapsedTime(scope!.StartTimestamp);
+            if (remaining < MaxCancelDelay)
+            {
+                stop.CancelAfter(remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero);
+            }
+        }
+
+        var isStopped = false;
+        try
+        {
+            await (isEngineBusy ? WaitForReleaseAsync(stop.Token) : WaitForJobsCoreAsync(task, stop.Token)).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested)
+        {
+            isStopped = true;
+        }
+
+        if (task.IsCompleted && !task.IsCanceled)
+            return;
+
+        ObjectDisposedException.ThrowIf(_isDisposed, this);
+        if (!isStopped)
+            return;
+
+        cancellationToken.ThrowIfCancellationRequested();
+        throw engineToken.IsCancellationRequested || limits?.CancellationToken.IsCancellationRequested is true
+            ? new JsTerminationException(JsTerminationReason.Canceled, "The script was canceled")
+            : new JsTerminationException(JsTerminationReason.Timeout, "The script exceeded its time limit");
+    }
+
+    /// <summary>
+    /// Runs an action on the thread of the engine with the limits of an operation that spans several runs. The memory and the
+    /// statements of the other runs (possibly on other threads) are counted; the ones of the host in between are not.
+    /// </summary>
+    private void RunWithLimits(JsExecutionScope? scope, Action action)
+    {
+        if (scope is null)
+        {
+            action();
+            return;
+        }
+
+        // Between two runs, the scope holds what the runs used, as negative starts
+        scope.StartCounter += _interruptCounter;
+        scope.StartAllocatedBytes += GetAllocatedBytesForCurrentThread();
+        _executionScopes.Add(scope);
+        _nextInterruptCheck = GetNextInterruptCheck(Options);
+        try
+        {
+            CheckScopeLimits(scope, additionalBytes: 0);
+            action();
+        }
+        finally
+        {
+            _executionScopes.Remove(scope);
+            scope.StartCounter -= _interruptCounter;
+            scope.StartAllocatedBytes -= GetAllocatedBytesForCurrentThread();
+        }
+    }
+
+    /// <summary>Enters the engine as <see cref="Enter"/>, or returns false when another thread uses it.</summary>
+    private bool TryEnter(out JsEngineScope scope)
+    {
+        if (TryAcquireOwnershipCore(out var ownsEngine))
+        {
+            scope = EnterCore(ownsEngine);
+            return true;
+        }
+
+        if (Volatile.Read(ref _ownerThreadId) == AbandonedOwnerThreadId)
+            ThrowConcurrentAccess();
+
+        scope = default;
+        return false;
+    }
+
+    /// <summary>Waits until the thread that uses the engine leaves it (another thread can enter it in the meantime).</summary>
+    private async Task WaitForReleaseAsync(CancellationToken cancellationToken)
+    {
+        var signal = GetSignal(ref _releaseSignal);
+
+        // ReleaseOwnership runs for each entry, and this method almost never: the cost of the barrier between the release and
+        // the read of the signal is paid here
+        Interlocked.MemoryBarrierProcessWide();
+        if (Volatile.Read(ref _ownerThreadId) is 0 or AbandonedOwnerThreadId)
+            return;
+
+        await signal.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Releases the resources of the engine: the posted work no longer runs, and the tasks of the promises are canceled.</summary>
@@ -169,20 +384,44 @@ public sealed partial class JsEngine
         }
     }
 
-    private TaskCompletionSource GetJobSignal()
+    /// <summary>Gets a signal, or creates it: the continuations of its task do not run on the thread that completes it.</summary>
+    private static TaskCompletionSource GetSignal(ref TaskCompletionSource? field)
     {
-        var signal = Volatile.Read(ref _jobSignal);
+        var signal = Volatile.Read(ref field);
         if (signal is null)
         {
             var created = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            signal = Interlocked.CompareExchange(ref _jobSignal, created, comparand: null) ?? created;
+            signal = Interlocked.CompareExchange(ref field, created, comparand: null) ?? created;
         }
 
         return signal;
     }
 
-    /// <summary>Wakes the waiters of <see cref="WaitForJobsAsync"/>: a job was queued from outside the engine.</summary>
+    /// <summary>Wakes the waiters of <see cref="WaitForJobsAsync"/>: a job is ready.</summary>
     internal void SignalJobs() => Interlocked.Exchange(ref _jobSignal, null)?.TrySetResult();
+
+    /// <summary>Wakes the waiters of <see cref="WaitForReleaseAsync"/>, if any: the engine is released.</summary>
+    private void SignalRelease()
+    {
+        if (Volatile.Read(ref _releaseSignal) is not null)
+        {
+            Interlocked.Exchange(ref _releaseSignal, null)?.TrySetResult();
+        }
+    }
+
+    /// <summary>
+    /// Wakes the waiters, if any, when the thread leaves the engine with jobs in the queue. They are not woken when the
+    /// job is queued: they would run the jobs while the script that queued it still uses the engine.
+    /// </summary>
+    private void SignalPendingJobs()
+    {
+        // The jobs must be visible to a waiter that creates the signal after this read
+        Interlocked.MemoryBarrier();
+        if (Volatile.Read(ref _jobSignal) is not null)
+        {
+            SignalJobs();
+        }
+    }
 
     /// <summary>Tracks the promises rejected without a handler for <see cref="UnhandledRejection"/> (HostPromiseRejectionTracker).</summary>
     private void TrackUnhandledRejection(JsPromise promise, JsPromiseRejectionOperation operation)
@@ -250,12 +489,27 @@ public sealed partial class JsEngine
 
     private sealed class PromiseTaskSource(JsEngine engine) : TaskCompletionSource<JsValue>(TaskCreationOptions.RunContinuationsAsynchronously)
     {
-        public void Complete(JsValue value, JsException? exception)
+        /// <summary>Cancels the task when the promise has not settled it: a later rejection is not an unobserved exception.</summary>
+        public void Abandon()
+        {
+            if (Task.IsCompleted)
+                return;
+
+            Remove();
+            TrySetCanceled();
+        }
+
+        private void Remove()
         {
             lock (engine._pendingTasksLock)
             {
                 engine._pendingTasks?.Remove(this);
             }
+        }
+
+        public void Complete(JsValue value, JsException? exception)
+        {
+            Remove();
 
             if (exception is null)
             {
@@ -312,7 +566,7 @@ public sealed partial class JsRealm
     /// <summary>
     /// Creates a promise of the realm that settles when the task completes. The task can complete on any thread: the
     /// engine settles the promise on its own thread, as work posted by <see cref="JsEngine.Post"/>, so the host runs the
-    /// jobs (<see cref="JsEngine.RunJobs"/>, or <see cref="JsEngine.RunUntilSettledAsync"/>). The promise is:
+    /// jobs (<see cref="JsEngine.RunJobs"/>, or <see cref="JsEngine.RunUntilSettledAsync(JsValue, CancellationToken)"/>). The promise is:
     /// <list type="bullet">
     /// <item><description>fulfilled with the result converted by <paramref name="convertResult"/>, which runs on the thread of the engine (it can create objects);</description></item>
     /// <item><description>rejected with the value of a <see cref="JsException"/> thrown by the task or by <paramref name="convertResult"/>;</description></item>

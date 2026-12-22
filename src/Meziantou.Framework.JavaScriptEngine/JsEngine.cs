@@ -192,12 +192,23 @@ public sealed partial class JsEngine : IDisposable
         return true;
     }
 
-    /// <summary>Releases the ownership taken by the outermost <see cref="Enter"/> of the thread.</summary>
+    /// <summary>
+    /// Releases the ownership taken by the outermost <see cref="Enter"/> of the thread, and wakes the waiters of
+    /// <see cref="WaitForJobsAsync"/> when the thread leaves jobs in the queue.
+    /// </summary>
     internal void ReleaseOwnership()
     {
+        // Read before the release: another thread can use the queue afterwards
+        var hasPendingJobs = HasPendingJobs;
         if (Volatile.Read(ref _ownerThreadId) is not AbandonedOwnerThreadId)
         {
             Volatile.Write(ref _ownerThreadId, 0);
+        }
+
+        SignalRelease();
+        if (hasPendingJobs)
+        {
+            SignalPendingJobs();
         }
     }
 
@@ -222,6 +233,9 @@ public sealed partial class JsEngine : IDisposable
             {
                 Volatile.Write(ref _ownerThreadId, 0);
             }
+
+            SignalRelease();
+            SignalPendingJobs();
         }
 
         throw new InvalidOperationException("The scope of the engine is disposed on another thread than the one that entered it: do not use 'await' in the scope of an engine (enter the engine again after the 'await')");

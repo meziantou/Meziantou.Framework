@@ -1,9 +1,10 @@
 namespace Meziantou.Framework.JavaScriptEngine;
 
 /// <summary>
-/// The limits of an execution scope (<see cref="JsEngine.EnterExecutionScope"/>): they apply to all the code that runs
-/// in the scope as a whole (the scripts, the calls, the jobs, the parsing of the sources), in addition to the limits of
-/// <see cref="JsEngineOptions"/>. A limit that is exceeded stops the code with a <see cref="JsTerminationException"/>.
+/// The limits of an execution scope (<see cref="JsEngine.EnterExecutionScope"/>) or of an asynchronous operation
+/// (<see cref="JsEngine.RunUntilSettledAsync(JsValue, JsExecutionLimits)"/>): they apply to all the
+/// code that runs in it as a whole (the scripts, the calls, the jobs, the parsing of the sources), in addition to the limits
+/// of <see cref="JsEngineOptions"/>. A limit that is exceeded stops the code with a <see cref="JsTerminationException"/>.
 /// </summary>
 public sealed class JsExecutionLimits
 {

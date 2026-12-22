@@ -181,6 +181,9 @@ from any thread) / `EnqueueTimeoutJob` go through the host hooks (`JsHost`, `eng
 implementations queue the jobs in the engine. `engine.RunJobs()` runs the promise jobs first, then the generic jobs and
 the due timeout jobs (on the `TimeProvider` of the options), until the queue is empty; it clears the WeakRef kept
 objects after each job. A job exception goes to `JsHost.ReportJobException` (default: rethrown by `RunJobs`).
+`WaitForJobsAsync` waits for a signal, completed when a job comes from outside the engine, or when a thread leaves the
+engine with jobs in the queue (`ReleaseOwnership`): not when a promise job is queued, because the waiter would run the jobs
+while the script still uses the engine.
 `EnterNestedJobQueue()` redirects the new jobs to a separate queue until it is disposed. A host that has its own event
 loop overrides `EnqueueGenericJob` / `EnqueueTimeoutJob`: it gets a `JsHostJob`, which it runs later with `Run()` (in
 the realm of the job; the promise jobs it enqueues wait for the next `RunJobs`). The other hooks:

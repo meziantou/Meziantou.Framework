@@ -988,6 +988,258 @@ public sealed class JsEngineEmbeddingTests
     }
 
     [Fact]
+    public async Task WaitForJobsAsync_CompletesWhenAPromiseJobIsQueued()
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        realm.Execute("globalThis.ran = 0; const pending = new Promise(r => globalThis.res = r); pending.then(() => ran++);");
+        engine.RunJobs();
+
+        // The job is ready when the script that queued it is over, not before: the waiter can run it
+        var wait = engine.WaitForJobsAsync();
+        var isCompletedInScript = true;
+        using (engine.Enter())
+        {
+            realm.GlobalObject.SetProperty("check", realm.CreateFunction("check", 0, (_, _) =>
+            {
+                isCompletedInScript = wait.IsCompleted;
+                return JsValue.Undefined;
+            }));
+        }
+
+        Assert.False(wait.IsCompleted);
+        realm.Execute("res(42); check();");
+        Assert.False(isCompletedInScript);
+        await wait.WaitAsync(TimeSpan.FromMinutes(1));
+        engine.RunJobs();
+        Assert.Equal(1, realm.Execute("ran").AsNumber());
+
+        // EnqueueJob, and the jobs queued in a scope
+        wait = engine.WaitForJobsAsync();
+        engine.EnqueueJob(() => { });
+        await wait.WaitAsync(TimeSpan.FromMinutes(1));
+        engine.RunJobs();
+        wait = engine.WaitForJobsAsync();
+        using (engine.Enter())
+        {
+            realm.CreatePromise(Task.CompletedTask);
+            realm.Execute("Promise.resolve().then(() => {})");
+        }
+
+        await wait.WaitAsync(TimeSpan.FromMinutes(1));
+        engine.RunJobs();
+        Assert.False(engine.WaitForJobsAsync().IsCompleted);
+    }
+
+    [Fact]
+    public async Task RunUntilSettledAsync_PromiseSettledByTheHostDuringTheWait()
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+
+        // The host resolves the promise: the operation runs the jobs
+        var promise = realm.Execute("new Promise(r => globalThis.res = r)");
+        var task = engine.RunUntilSettledAsync(promise);
+        Assert.False(task.IsCompleted);
+        realm.Execute("res(42)");
+        Assert.Equal(42, (await task.WaitAsync(TimeSpan.FromMinutes(1))).AsNumber());
+
+        // The host also runs the jobs: no job is left when it leaves the engine
+        promise = realm.Execute("new Promise(r => globalThis.res = r)");
+        task = engine.RunUntilSettledAsync(promise);
+        using (engine.Enter())
+        {
+            realm.Execute("res(43)");
+            engine.RunJobs();
+        }
+
+        Assert.Equal(43, (await task.WaitAsync(TimeSpan.FromMinutes(1))).AsNumber());
+    }
+
+    [Fact]
+    public async Task RunUntilSettledAsync_WaitsForTheHostToLeaveTheEngine()
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        var promise = realm.Execute("new Promise(r => globalThis.res = r)");
+        using var host = new WorkerThread();
+        var task = engine.RunUntilSettledAsync(promise);
+
+        // The posted work wakes the operation while another thread uses the engine
+        var scope = await host.RunAsync(engine.Enter);
+        Assert.True(engine.Post(() => realm.Execute("res(1)")));
+        await Task.Delay(100);
+        Assert.False(task.IsCompleted);
+        await host.RunAsync(scope.Dispose);
+        Assert.Equal(1, (await task.WaitAsync(TimeSpan.FromMinutes(1))).AsNumber());
+
+        // A caller that keeps the engine during the wait would never leave it: it is an error, not a deadlock
+        scope = engine.Enter();
+        task = engine.RunUntilSettledAsync(realm.Execute("new Promise(() => {})"));
+        engine.Post(() => { });
+        var exception = Assert.Throws<InvalidOperationException>(() => task.WaitAsync(TimeSpan.FromMinutes(1)).GetAwaiter().GetResult());
+        Assert.StartsWith("The engine is used by another thread", exception.Message);
+        scope.Dispose();
+    }
+
+    [Fact]
+    public async Task RunUntilSettledAsync_NoLostWakeUp()
+    {
+        // The operation goes to sleep while another thread queues the job that settles the promise
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        var script = JsPreparedScript.Parse("res(1)");
+        var create = JsPreparedScript.Parse("new Promise(r => globalThis.res = r)");
+        for (var i = 0; i < 2_000; i++)
+        {
+            var promise = realm.Execute(create);
+            var task = engine.RunUntilSettledAsync(promise);
+            realm.Execute(script);
+            Assert.Equal(1, (await task.WaitAsync(TimeSpan.FromMinutes(1))).AsNumber());
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RunUntilSettledAsync_CancellationStopsTheJobs(bool longJob)
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        using var cancellation = new CancellationTokenSource();
+        using (engine.Enter())
+        {
+            realm.GlobalObject.SetProperty("cancel", realm.CreateFunction("cancel", 0, (_, _) =>
+            {
+                cancellation.Cancel();
+                return JsValue.Undefined;
+            }));
+        }
+
+        // One job that never ends, or short jobs that queue jobs
+        realm.Execute(longJob
+            ? "globalThis.isStopped = true; Promise.resolve().then(() => { cancel(); for (;;) { } }).finally(() => { isStopped = false; }); Promise.resolve().then(() => { globalThis.next = true; });"
+            : "globalThis.count = 0; (function spin() { if (++count === 1000) cancel(); Promise.resolve().then(spin); })()");
+        var pending = realm.Execute("new Promise(() => {})");
+        var exception = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => engine.RunUntilSettledAsync(pending, cancellation.Token));
+        Assert.Equal(cancellation.Token, exception.CancellationToken);
+        Assert.Equal(JsTerminationReason.Canceled, Assert.IsType<JsTerminationException>(exception.InnerException).Reason);
+
+        // The engine can be used again: the other jobs are still in the queue
+        if (longJob)
+        {
+            Assert.Equal("undefined", realm.Execute("typeof next").AsString());
+            engine.RunJobs();
+            Assert.Equal("true,true", realm.Execute("[isStopped, next].join()").AsString());
+        }
+        else
+        {
+            Assert.Equal(1000, realm.Execute("count").AsNumber());
+        }
+
+        // A token that is already canceled
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => engine.RunUntilSettledAsync(5, cancellation.Token));
+    }
+
+    [Fact]
+    public async Task RunUntilSettledAsync_CancellationStopsTheWait()
+    {
+        using var engineCancellation = new CancellationTokenSource();
+        using var engine = new JsEngine(new JsEngineOptions { CancellationToken = engineCancellation.Token });
+        var realm = engine.CreateRealm();
+        var pending = realm.Execute("new Promise(() => {})");
+
+        using var cancellation = new CancellationTokenSource();
+        var task = engine.RunUntilSettledAsync(pending, cancellation.Token);
+        await cancellation.CancelAsync();
+        var canceled = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => task.WaitAsync(TimeSpan.FromMinutes(1)));
+        Assert.Equal(cancellation.Token, canceled.CancellationToken);
+
+        using var limitsCancellation = new CancellationTokenSource();
+        task = engine.RunUntilSettledAsync(pending, new JsExecutionLimits { CancellationToken = limitsCancellation.Token });
+        await limitsCancellation.CancelAsync();
+        var exception = await Assert.ThrowsAsync<JsTerminationException>(() => task.WaitAsync(TimeSpan.FromMinutes(1)));
+        Assert.Equal(JsTerminationReason.Canceled, exception.Reason);
+
+        // The token of the options
+        task = engine.RunUntilSettledAsync(pending);
+        await engineCancellation.CancelAsync();
+        exception = await Assert.ThrowsAsync<JsTerminationException>(() => task.WaitAsync(TimeSpan.FromMinutes(1)));
+        Assert.Equal(JsTerminationReason.Canceled, exception.Reason);
+    }
+
+    [Fact]
+    public async Task RunUntilSettledAsync_Limits()
+    {
+        #region JavaScriptEngine_AsyncLimits
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        using (engine.Enter())
+        {
+            realm.GlobalObject.SetProperty("delay", realm.CreateFunction("delay", 1, (_, arguments) =>
+                realm.CreatePromise(Task.Delay(TimeSpan.FromMilliseconds(engine.ToNumber(arguments[0]))))));
+        }
+
+        // The jobs keep enqueuing jobs, each one after a .NET task: the limits apply to all of them, on any thread
+        var promise = realm.Execute("(async () => { for (;;) await delay(1); })()");
+        var limits = new JsExecutionLimits { MaxStatements = 20, Timeout = TimeSpan.FromMinutes(1) };
+        var exception = await Assert.ThrowsAsync<JsTerminationException>(() => engine.RunUntilSettledAsync(promise, limits));
+        Assert.Equal(JsTerminationReason.StatementLimit, exception.Reason);
+
+        // The timeout includes the waits
+        promise = realm.Execute("new Promise(() => {})");
+        limits = new JsExecutionLimits { Timeout = TimeSpan.FromMilliseconds(50) };
+        exception = await Assert.ThrowsAsync<JsTerminationException>(() => engine.RunUntilSettledAsync(promise, limits));
+        Assert.Equal(JsTerminationReason.Timeout, exception.Reason);
+        #endregion
+
+        // The memory of all the jobs; the engine and its limits are as before afterwards
+        realm.Execute("(function spin() { new Array(1000).fill(1); Promise.resolve().then(spin); })()");
+        exception = await Assert.ThrowsAsync<JsTerminationException>(() => engine.RunUntilSettledAsync(promise, new JsExecutionLimits { MemoryLimit = 16 * 1024 * 1024 }));
+        Assert.Equal(JsTerminationReason.MemoryLimit, exception.Reason);
+        Assert.Equal(100_000, realm.Execute("let n = 0; for (let i = 0; i < 100_000; i++) n++; n").AsNumber());
+
+        // The code that reads the promise is bounded too
+        var thenable = realm.Execute("({ get then() { for (;;) { } } })");
+        exception = await Assert.ThrowsAsync<JsTerminationException>(() => engine.RunUntilSettledAsync(thenable, new JsExecutionLimits { MaxStatements = 1000 }));
+        Assert.Equal(JsTerminationReason.StatementLimit, exception.Reason);
+        Assert.Throws<ArgumentNullException>(() => { _ = engine.RunUntilSettledAsync(promise, limits: null!); });
+    }
+
+    [Fact]
+    public async Task RunUntilSettledAsync_OptionsLimitsApplyToEachJob()
+    {
+        using var engine = new JsEngine(new JsEngineOptions { MaxStatements = 100 });
+        var realm = engine.CreateRealm();
+        var promise = realm.Execute("(async () => { let n = 0; for (let j = 0; j < 50; j++) { await null; for (let i = 0; i < 50; i++) n++; } return n; })()");
+        using var cancellation = new CancellationTokenSource();
+        Assert.Equal(2500, (await engine.RunUntilSettledAsync(promise, cancellation.Token)).AsNumber());
+    }
+
+    [Fact]
+    public void Limits_ApplyToEvaluateAndCreateJsonModule()
+    {
+        // The parsing of the source
+        using var engine = new JsEngine(new JsEngineOptions { MemoryLimit = 4 * 1024 * 1024 });
+        var realm = engine.CreateRealm();
+        var source = string.Concat(Enumerable.Repeat("x = [1, 2, 3];\n", 100_000));
+        var exception = Assert.Throws<JsTerminationException>(() => realm.Evaluate(source));
+        Assert.Equal(JsTerminationReason.MemoryLimit, exception.Reason);
+        Assert.Equal(2, realm.Evaluate("1 + 1").AsNumber());
+
+        var json = "[" + string.Join(',', Enumerable.Repeat("1", 1_000_000)) + "]";
+        exception = Assert.Throws<JsTerminationException>(() => realm.CreateJsonModule(json));
+        Assert.Equal(JsTerminationReason.MemoryLimit, exception.Reason);
+        realm.CreateJsonModule("[1]");
+
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+        engine.Options.CancellationToken = cancellation.Token;
+        Assert.Equal(JsTerminationReason.Canceled, Assert.Throws<JsTerminationException>(() => realm.CreateJsonModule("[1]")).Reason);
+        Assert.Equal(JsTerminationReason.Canceled, Assert.Throws<JsTerminationException>(() => realm.Evaluate("1")).Reason);
+    }
+
+    [Fact]
     public async Task CreatePromise_FailureOfTheConversionRejectsThePromise()
     {
         using var engine = new JsEngine();

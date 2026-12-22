@@ -103,6 +103,7 @@ Dispose a scope on the thread that entered it. The code after an `await` can run
 
 - Disposing the scope on another thread throws an `InvalidOperationException`, and releases the engine: the thread that entered the scope can no longer use the objects of the engine without entering it again.
 - When the first thread runs code in the engine at that moment, the engine cannot be given to another thread: every later use of the engine throws an `InvalidOperationException`. Create a new engine.
+- To bound asynchronous work, give the limits to [RunUntilSettledAsync](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.RunUntilSettledAsync) instead of opening an execution scope around the `await`: see [Limit asynchronous work](07-LimitsAndSandboxing.md#limit-asynchronous-work).
 
 The objects of an engine cannot be given to another engine, even on the same thread:
 

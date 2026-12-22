@@ -4,7 +4,8 @@ namespace Meziantou.Framework.JavaScriptEngine;
 /// The scope returned by <see cref="JsEngine.EnterExecutionScope"/>: the calls made until it is disposed are one entry
 /// into JavaScript, bounded by its <see cref="JsExecutionLimits"/>. Dispose the scopes in the reverse order they were
 /// entered, on the thread that entered them: do not <c>await</c> in a scope, unless the continuation runs on the same
-/// thread.
+/// thread. To bound a script that waits for .NET tasks, give the limits to
+/// <see cref="JsEngine.RunUntilSettledAsync(JsValue, JsExecutionLimits)"/>.
 /// </summary>
 public sealed class JsExecutionScope : IDisposable
 {
@@ -36,9 +37,9 @@ public sealed class JsExecutionScope : IDisposable
 
     internal long StartTimestamp { get; }
 
-    internal long StartCounter { get; }
+    internal long StartCounter { get; set; }
 
-    internal long StartAllocatedBytes { get; }
+    internal long StartAllocatedBytes { get; set; }
 
     /// <summary>Ends the scope.</summary>
     /// <exception cref="InvalidOperationException">An inner scope is not disposed yet, or another thread entered the scope (e.g. the code after an <c>await</c> runs on another thread).</exception>

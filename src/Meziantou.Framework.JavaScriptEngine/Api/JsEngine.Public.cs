@@ -130,9 +130,13 @@ public sealed partial class JsEngine
     /// <summary>Enqueues a job in the promise job queue (a microtask): it runs from <see cref="RunJobs"/>, after the jobs already in the queue.</summary>
     /// <param name="job">The job.</param>
     /// <param name="realm">The realm that is current while the job runs, or null to keep the current realm.</param>
+    /// <exception cref="InvalidOperationException">Another thread is using the engine (use <see cref="Post"/> from another thread).</exception>
     public void EnqueueJob(Action job, JsRealm? realm = null)
     {
         ArgumentNullException.ThrowIfNull(job);
+
+        // The queue belongs to the thread of the engine. Leaving the engine wakes the waiters of WaitForJobsAsync
+        using var scope = Enter();
         EnqueuePromiseJob(static (state, _) => ((Action)state!)(), job, default, realm);
     }
 

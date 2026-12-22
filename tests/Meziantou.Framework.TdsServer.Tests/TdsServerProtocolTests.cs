@@ -5717,6 +5717,154 @@ public sealed class TdsServerProtocolTests
         await canceled.Task.WaitAsync(TimeSpan.FromSeconds(30));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RawClient_AuthenticationHandlerThatIgnoresItsToken_TheConnectionClosesAfterTheLoginTimeout(bool hosted)
+    {
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var itemDisposed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var server = await ConnectionServer.StartAsync(
+            hosted,
+            new TdsServerOptions { LoginTimeout = TimeSpan.FromMilliseconds(500) },
+            async (context, cancellationToken) =>
+            {
+                context.Items["item"] = new DisposeRecorder(itemDisposed);
+
+                // The handler ignores its cancellation token
+                await release.Task;
+                Assert.False(itemDisposed.Task.IsCompleted);
+                return TdsAuthenticationResult.Success("master");
+            },
+            (context, cancellationToken) => ValueTask.FromResult(new TdsQueryResult()));
+
+        try
+        {
+            using var client = await RawTdsConnection.ConnectAsync(server.Port);
+            await client.SendMessageAsync(0x10, RawTdsConnection.CreateLogin7());
+
+            // The connection closes while the handler is still running, and its items live until it returns
+            _ = await Assert.ThrowsAnyAsync<IOException>(() => client.ReadMessageAsync());
+            Assert.False(itemDisposed.Task.IsCompleted);
+        }
+        finally
+        {
+            release.TrySetResult();
+        }
+
+        await itemDisposed.Task.WaitAsync(TimeSpan.FromSeconds(30));
+    }
+
+    [Fact]
+    public async Task RawClient_ClientThatSendsDataDuringTheAuthentication_CancelsTheAuthenticationHandler()
+    {
+        var canceled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var server = await ConnectionServer.StartAsync(
+            hosted: false,
+            new TdsServerOptions { LoginTimeout = Timeout.InfiniteTimeSpan },
+            async (context, cancellationToken) =>
+            {
+                started.TrySetResult();
+                try
+                {
+                    await Task.Delay(Timeout.Infinite, cancellationToken);
+                }
+                catch (OperationCanceledException)
+                {
+                    canceled.TrySetResult();
+                    throw;
+                }
+
+                return TdsAuthenticationResult.Success("master");
+            },
+            (context, cancellationToken) => ValueTask.FromResult(new TdsQueryResult()));
+
+        // A client that sends a byte, then disconnects, must not leave the handler running
+        using var client = await RawTdsConnection.ConnectAsync(server.Port);
+        await client.SendMessageAsync(0x10, RawTdsConnection.CreateLogin7());
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        await client.SendAsync([0x01]);
+        await canceled.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        _ = await Assert.ThrowsAnyAsync<IOException>(() => client.ReadMessageAsync());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RawClient_Mars_ClosingSessionsWhoseRequestsIgnoreTheirCancellation_IsLimited(bool hosted)
+    {
+        const byte Syn = 0x01, Fin = 0x04, Data = 0x08;
+        using var started = new SemaphoreSlim(0);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var server = await ConnectionServer.StartAsync(
+            hosted,
+            new TdsServerOptions { MaxMarsSessions = 1 },
+            (context, cancellationToken) => ValueTask.FromResult(TdsAuthenticationResult.Success("master")),
+            async (context, cancellationToken) =>
+            {
+                started.Release();
+
+                // The handler ignores its cancellation token
+                await release.Task;
+                return CreateScalarResultSet(TdsColumnType.NVarChar, context.CommandText!);
+            });
+
+        using var client = await RawTdsConnection.LoginAsync(server.Port, mars: true);
+        try
+        {
+            ushort sessionId = 0;
+            for (; sessionId < TdsConnectionProcessor.MaxAbandonedRequests; sessionId++)
+            {
+                // Closing the session abandons its request, and frees its slot
+                await client.SendSmpAsync(Syn, sessionId, sequenceNumber: 0, window: 4);
+                await client.SendSmpAsync(Data, sessionId, sequenceNumber: 1, window: 4, RawTdsConnection.CreateTdsMessage(0x01, RawTdsConnection.CreateSqlBatch("canceled")));
+                Assert.True(await started.WaitAsync(TimeSpan.FromSeconds(30)));
+                await client.SendSmpAsync(Fin, sessionId, sequenceNumber: 1, window: 4);
+                Assert.Equal((Fin, sessionId), await ReadFinAsync());
+            }
+
+            // The connection does not open the next session until a canceled request completes
+            await client.SendSmpAsync(Syn, sessionId, sequenceNumber: 0, window: 4);
+            await client.SendSmpAsync(Data, sessionId, sequenceNumber: 1, window: 4, RawTdsConnection.CreateTdsMessage(0x01, RawTdsConnection.CreateSqlBatch("next")));
+            Assert.False(await started.WaitAsync(TimeSpan.FromMilliseconds(500)));
+
+            release.SetResult();
+            Assert.True(await started.WaitAsync(TimeSpan.FromSeconds(30)));
+            while (true)
+            {
+                var response = await client.ReadSmpAsync();
+                if (response.Flags is Data)
+                {
+                    Assert.Equal(sessionId, response.SessionId);
+                    Assert.True(ContainsUtf16(response.Data, "next"));
+                    break;
+                }
+            }
+        }
+        finally
+        {
+            release.TrySetResult();
+        }
+
+        async Task<(byte Flags, ushort SessionId)> ReadFinAsync()
+        {
+            while (true)
+            {
+                var packet = await client.ReadSmpAsync();
+                if (packet.Flags is Fin)
+                {
+                    return (packet.Flags, packet.SessionId);
+                }
+            }
+        }
+    }
+
+    private sealed class DisposeRecorder(TaskCompletionSource disposed) : IDisposable
+    {
+        public void Dispose() => disposed.TrySetResult();
+    }
+
     [Fact]
     public async Task RawClient_SlowAuthenticationHandler_TheClientLogsInAndSendsRequests()
     {
@@ -5748,9 +5896,16 @@ public sealed class TdsServerProtocolTests
         using (var first = await RawTdsConnection.LoginAsync(server.Port))
         {
             using var second = new TcpClient();
-            await second.ConnectAsync(IPAddress.Loopback, server.Port);
             using var cancellationTokenSource = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-            Assert.Equal(0, await ReadUntilClosedAsync(second.GetStream(), cancellationTokenSource.Token));
+            try
+            {
+                await second.ConnectAsync(IPAddress.Loopback, server.Port, cancellationTokenSource.Token);
+                Assert.Equal(0, await ReadUntilClosedAsync(second.GetStream(), cancellationTokenSource.Token));
+            }
+            catch (SocketException)
+            {
+                // On Linux, the reset can reach the client before its connection completes
+            }
 
             // The first connection still works
             await first.SendMessageAsync(0x01, RawTdsConnection.CreateSqlBatch("SELECT 1"));

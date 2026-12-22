@@ -56,16 +56,26 @@ internal sealed partial class TdsConnectionProcessor
         }
         finally
         {
-            foreach (var value in context.Items.Values)
+            // An abandoned handler may still use the items: they are disposed when it completes
+            if (!_authenticationHandlerAbandoned)
             {
-                (value as IDisposable)?.Dispose();
+                DisposeItems(context);
             }
         }
     }
 
+    private static void DisposeItems(TdsAuthenticationContext context)
+    {
+        foreach (var value in context.Items.Values)
+        {
+            (value as IDisposable)?.Dispose();
+        }
+    }
+
     /// <summary>
-    /// Runs the authentication handler, and cancels its token when the client disconnects. Returns <see langword="null"/>
-    /// when the client disconnected.
+    /// Runs the authentication handler, and stops waiting for it when the client disconnects or when the login times out,
+    /// so a handler that ignores its token does not keep the connection open. Returns <see langword="null"/> when the client
+    /// disconnected, or sent data before the server answered.
     /// </summary>
     /// <remarks>
     /// Kestrel cancels the token of the connection when the client disconnects. The standalone server notices it with a
@@ -74,24 +84,50 @@ internal sealed partial class TdsConnectionProcessor
     /// </remarks>
     private async Task<TdsAuthenticationResult?> RunAuthenticationHandlerAsync(TdsAuthenticationContext context, CancellationToken cancellationToken)
     {
-        if (_socket is null)
-        {
-            return await _authenticationHandler(context, cancellationToken).ConfigureAwait(false);
-        }
-
-        using var handlerCancellationTokenSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        // Disposed once the handler completes, as it may still hold the token after the connection stops waiting for it
+        CancellationTokenSource? handlerCancellationTokenSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         using var watchCancellationTokenSource = new CancellationTokenSource();
-        var watchTask = WatchForDisconnectionAsync(_socket, handlerCancellationTokenSource, watchCancellationTokenSource.Token);
+        var watchTask = _socket is null ? Task.CompletedTask : WatchForDisconnectionAsync(_socket, handlerCancellationTokenSource, watchCancellationTokenSource.Token);
+        Task<TdsAuthenticationResult> handlerTask;
         try
         {
-            return await _authenticationHandler(context, handlerCancellationTokenSource.Token).ConfigureAwait(false);
+            handlerTask = _authenticationHandler(context, handlerCancellationTokenSource.Token).AsTask();
         }
-        catch (OperationCanceledException ex) when (handlerCancellationTokenSource.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        catch
         {
-            _logger.LogDebug(ex, "The client disconnected during the authentication");
+            await StopWatchingAsync().ConfigureAwait(false);
+            handlerCancellationTokenSource.Dispose();
+            throw;
+        }
+
+        try
+        {
+            return await handlerTask.WaitAsync(handlerCancellationTokenSource.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException ex) when (handlerCancellationTokenSource.IsCancellationRequested)
+        {
+            if (!handlerTask.IsCompleted)
+            {
+                AbandonAuthenticationHandler(handlerTask, handlerCancellationTokenSource, context);
+                handlerCancellationTokenSource = null;
+            }
+
+            if (cancellationToken.IsCancellationRequested)
+            {
+                // The login timed out, or the connection is closing
+                throw;
+            }
+
+            _logger.LogDebug(ex, "The client disconnected, or sent data, during the authentication");
             return null;
         }
         finally
+        {
+            await StopWatchingAsync().ConfigureAwait(false);
+            handlerCancellationTokenSource?.Dispose();
+        }
+
+        async Task StopWatchingAsync()
         {
             // The next read must not run concurrently with the zero-byte receive
             await watchCancellationTokenSource.CancelAsync().ConfigureAwait(false);
@@ -99,17 +135,35 @@ internal sealed partial class TdsConnectionProcessor
         }
     }
 
+    /// <summary>
+    /// Stops waiting for an authentication handler that did not stop when its token was canceled. The connection waits for
+    /// it when it closes, after the socket is closed, and its items are disposed once it completes.
+    /// </summary>
+    private void AbandonAuthenticationHandler(Task handlerTask, CancellationTokenSource handlerCancellationTokenSource, TdsAuthenticationContext context)
+    {
+        _authenticationHandlerAbandoned = true;
+        _abandonedRequests.Add(handlerTask);
+        _ = handlerTask.ContinueWith(
+            completedTask =>
+            {
+                _ = completedTask.Exception;
+                DisposeItems(context);
+                _abandonedRequests.Remove(completedTask);
+                handlerCancellationTokenSource.Dispose();
+            },
+            CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
+    }
+
     private async Task WatchForDisconnectionAsync(Socket socket, CancellationTokenSource handlerCancellationTokenSource, CancellationToken cancellationToken)
     {
         try
         {
-            // Completes when data arrives or when the client closes or resets the connection
+            // Completes when data arrives or when the client closes or resets the connection. The client has nothing to
+            // send before the server answers, so data ends the login too: the connection is not read again until the
+            // handler returns, and could not notice a disconnection after it.
             await socket.ReceiveAsync(Memory<byte>.Empty, SocketFlags.None, cancellationToken).ConfigureAwait(false);
-            if (socket.Available > 0)
-            {
-                // The client sent something: the login goes on, and the next read handles it
-                return;
-            }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {

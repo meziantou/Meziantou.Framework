@@ -35,6 +35,9 @@ internal sealed partial class TdsConnectionProcessor : IAsyncDisposable
     // The socket of the connection, when the server accepted it itself, to notice that the client disconnects during the login
     private readonly Socket? _socket;
 
+    // Set when the authentication handler did not stop when its token was canceled, so its items are disposed when it completes
+    private bool _authenticationHandlerAbandoned;
+
     // Set once the client is authenticated
     private TdsTransactionManager? _transactions;
     private TdsConnectionClosedContext? _connectionClosedContext;

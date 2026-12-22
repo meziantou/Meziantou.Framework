@@ -37,16 +37,18 @@ internal sealed class TdsSmpConnection : IDisposable
     /// <summary>The tasks of the sessions that did not complete yet, accessed under <see cref="_sessionsLock"/>.</summary>
     private readonly HashSet<Task> _sessionTasks = [];
     private readonly int _maxSessions;
+    private readonly Func<CancellationToken, Task> _beforeSessionOpenedAsync;
 
     /// <summary>Cancels the packets being written. A session shares the connection, so it can only cancel its own waits.</summary>
     private CancellationToken _connectionCancellationToken;
 
-    public TdsSmpConnection(Stream input, Stream output, ILogger logger, int maxSessions, Func<Stream, CancellationToken, Task> sessionHandler)
+    public TdsSmpConnection(Stream input, Stream output, ILogger logger, int maxSessions, Func<CancellationToken, Task> beforeSessionOpenedAsync, Func<Stream, CancellationToken, Task> sessionHandler)
     {
         _input = input;
         _output = output;
         _logger = logger;
         _maxSessions = maxSessions;
+        _beforeSessionOpenedAsync = beforeSessionOpenedAsync;
         _sessionHandler = sessionHandler;
     }
 
@@ -112,6 +114,10 @@ internal sealed class TdsSmpConnection : IDisposable
                 switch (flags)
                 {
                     case SmpFlags.Syn:
+                        // A session the client closes while its request runs abandons the request: wait until the
+                        // connection can take more before opening another one, so closing and opening sessions does not
+                        // pile them up
+                        await _beforeSessionOpenedAsync(cancellationToken).ConfigureAwait(false);
                         var newSession = new Session(this, sessionId, window);
                         lock (_sessionsLock)
                         {

@@ -1907,6 +1907,72 @@ public sealed class PdfPageTests
     }
 
     [Theory]
+    [InlineData("BI /W 9440 /H 10010 ID \0 EI", false)]
+    [InlineData("BI /W 9000 /H 9000 /CS /RGB /BPC 8 ID \0 EI", false)]
+    [InlineData("BI /W 9440 /H 10010 /IM true ID \0 EI", false)]
+    [InlineData("/Im1 Do", false)]
+    [InlineData("BI /W 9440 /H 10010 ID \0 EI", true)]
+    [InlineData("/Im1 Do", true)]
+    public void Redact_ALargeImageWithoutDataIsRefusedBeforeItsPixelsAreAllocated(string image, bool isClippedOut)
+    {
+        // A few bytes declare 94 million pixels (81 for RGB, below the limit of the samples), which took more than 1 GB (fuzz regression)
+        var bbox = isClippedOut ? "110 110 200 200" : "0 0 200 200";
+        var page = CreateRedactionDocument(
+            "/Fm1 Do",
+            "/XObject << /Fm1 6 0 R >>",
+            HandWrittenPdf.Stream($"q 100 0 0 100 0 0 cm {image} Q", $" /Type /XObject /Subtype /Form /BBox [{bbox}] /Resources << /XObject << /Im1 7 0 R >> >>"),
+            HandWrittenPdf.Stream("0", " /Type /XObject /Subtype /Image /Width 9440 /Height 10010 /ColorSpace /DeviceGray /BitsPerComponent 8")).Pages[0];
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Throws<PdfResourceLimitException>(() => page.Redact([new PdfRectangle(20, 20, 60, 120)]));
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.True(allocated < 16 * 1024 * 1024, $"{allocated} bytes allocated");
+    }
+
+    [Theory]
+    [InlineData(4097, 525_312, true)]
+    [InlineData(4097, 525_311, false)]
+    [InlineData(4096, 0, true)]
+    public void Redact_ALargeDamagedImageNeedsAQuarterOfItsData(int width, int length, bool isRedacted)
+    {
+        // Rows of 513 bytes for the width of 4097: a quarter of the data is 525312 bytes. 4096 x 4096 pixels need no data
+        var document = CreateRedactionDocument(
+            "q 100 0 0 100 0 0 cm /Im1 Do Q",
+            "/XObject << /Im1 6 0 R >>",
+            HandWrittenPdf.Stream(new string('0', length), $" /Type /XObject /Subtype /Image /Width {width} /Height 4096 /ColorSpace /DeviceGray /BitsPerComponent 1"));
+        PdfRectangle[] areas = [new PdfRectangle(0, 0, 50, 200)];
+
+        if (isRedacted)
+        {
+            Assert.Equal(1, document.Pages[0].Redact(areas).RedactedImageCount);
+        }
+        else
+        {
+            Assert.Throws<PdfResourceLimitException>(() => document.Pages[0].Redact(areas));
+        }
+    }
+
+    [Fact]
+    public void Redact_ErasesThePixelsOfTheDecodedImageInPlace()
+    {
+        // A pixel takes 4 bytes decoded, then 3 for its color and 1 for its alpha in the new image, and 3 for the samples
+        // of the file: the decoded image is not copied (4 more bytes)
+        const int Size = 1000;
+        using var pixels = new Image<Rgba32>(Size, Size, new Rgba32(255, 0, 0, 255));
+        var document = new PdfDocument();
+        document.Pages.Add(new PdfSize(200, 200)).CreateContentBuilder().DrawImage(PdfImage.FromImage(pixels), 0, 0, 100, 100);
+        var page = PdfDocument.Open(document.ToByteArray(new PdfSaveOptions { CompressStreams = false })).Pages[0];
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var result = page.Redact([new PdfRectangle(50, 0, 200, 200)]);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal(1, result.RedactedImageCount);
+        Assert.True(allocated < 12 * Size * Size, $"{allocated} bytes allocated");
+    }
+
+    [Theory]
     [InlineData("JPXDecode")]
     [InlineData("DCTDecode")]
     public void Redact_AnImageThatImagingCannotDecodeThrowsAPdfException(string filter)

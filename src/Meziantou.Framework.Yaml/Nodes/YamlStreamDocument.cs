@@ -43,10 +43,10 @@ public class YamlStreamDocument : IYamlModelNode
         return Load(eventReader, CreateContext(options));
     }
 
-    internal static YamlModelLoadContext CreateContext(YamlSerializerOptions? options, YamlModelLoadContext.AliasExpansionBudget? budget = null)
+    internal static YamlModelLoadContext CreateContext(YamlSerializerOptions? options, YamlModelLoadContext.AliasExpansionBudget? budget = null, int depth = 0)
     {
         var effectiveOptions = options ?? YamlSerializerOptions.Default;
-        return new YamlModelLoadContext(effectiveOptions.EffectiveMaxAliasExpansionNodeCount, effectiveOptions.EffectiveMaxDepth, effectiveOptions.AllowAnchors, effectiveOptions.AllowAliases, budget);
+        return new YamlModelLoadContext(effectiveOptions.EffectiveMaxAliasExpansionNodeCount, effectiveOptions.EffectiveMaxDepth, effectiveOptions.AllowAnchors, effectiveOptions.AllowAliases, budget, depth);
     }
 
     internal static YamlStreamDocument Load(EventReader eventReader, YamlModelLoadContext context)

@@ -512,8 +512,9 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
             ValidateClosedTypePolymorphism(knownTypes, diagnostics, named, derivedTypeMappings, model.SourceGenerationOptions);
 
             // An unsupported type is reported as a whole, not through the members it would be written with, and a type
-            // with a type-level converter is not written with its members.
-            if (IsYamlNodeType(knownTypes, named) || IsKnownScalar(knownTypes, named) || GetUnsupportedTypeReason(knownTypes, named) is not null || HasYamlConverterAttribute(knownTypes, named))
+            // with a converter, of the type or of the context, is not written with its members.
+            if (IsYamlNodeType(knownTypes, named) || IsKnownScalar(knownTypes, named) || GetUnsupportedTypeReason(knownTypes, named) is not null ||
+                IsTypeHandledByConverter(knownTypes, named, model.SourceGenerationOptions.ConverterTypes, compilation))
             {
                 continue;
             }
@@ -3916,8 +3917,10 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
 
                 var isPublic = member is IPropertySymbol property ? property.GetMethod is { DeclaredAccessibility: Accessibility.Public } : member.DeclaredAccessibility == Accessibility.Public;
                 var canRead = isPublic || HasAttribute(knownTypes, member, knownTypes.YamlIncludeAttribute);
-                if (IsIgnoredAlways(knownTypes, member, canRead ? declaredIgnoreCondition : null))
+                if (IsIgnoredAlways(knownTypes, member, canRead ? declaredIgnoreCondition : null) ||
+                    (!canRead && TryGetIgnoreCondition(knownTypes, member, out var condition) && condition == IgnoreWhenReading))
                 {
+                    // A member that can be read and that is only ignored when reading is a member of the contract
                     names.Add(member.Name);
                 }
                 else if (canRead)

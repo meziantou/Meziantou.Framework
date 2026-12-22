@@ -291,6 +291,56 @@ public sealed class YamlObjectCreationHandlingTests
         Assert.Equal([5], value.Replaced);
     }
 
+    // The nodes that follow a value read later can use its anchors again
+    [Theory]
+    [InlineData("First: &a [1]\nItems: [*a]\nignored: &a 2\n")]
+    [InlineData("First: &a [1]\nItems: [*a]\nignored: &a [2]\n")]
+    [InlineData("First: &a [1]\nItems: [*a]\nname: &a b\n")]
+    [InlineData("First: &a [1]\nItems: [*a]\nValues: &a [2]\n")]
+    [InlineData("First: &a [1]\nItems: [[3]]\nItems: [*a]\nValues: &a [2]\n")]
+    public void Populate_AliasReadLater_RefersToTheNodeBeforeIt(string yaml)
+    {
+        var options = new YamlSerializerOptions { ReferenceHandling = YamlReferenceHandling.Preserve, DuplicateKeyHandling = YamlDuplicateKeyHandling.LastWins };
+        foreach (var useSourceGeneration in new[] { false, true })
+        {
+            var value = Read<PopulateNestedModel>(yaml, useSourceGeneration, options)!;
+            Assert.Equal([1], Assert.Single(value.Items));
+            Assert.Same(value.First, value.Items[0]);
+
+            var constructed = Read<PopulateNestedWithConstructorModel>(yaml, useSourceGeneration, options)!;
+            Assert.Equal([1], Assert.Single(constructed.Items));
+            Assert.Same(constructed.First, constructed.Items[0]);
+        }
+    }
+
+    [Theory]
+    [InlineData("Items: [*a]\nValues: &a [2]\n")]
+    [InlineData("Items: [*a]\nname: &a b\n")]
+    public void Populate_AliasReadLater_DoesNotReferToTheNodeAfterIt(string yaml)
+    {
+        var options = new YamlSerializerOptions { ReferenceHandling = YamlReferenceHandling.Preserve };
+        foreach (var useSourceGeneration in new[] { false, true })
+        {
+            Assert.Throws<YamlException>(() => Read<PopulateNestedModel>(yaml, useSourceGeneration, options));
+            Assert.Throws<YamlException>(() => Read<PopulateNestedWithConstructorModel>(yaml, useSourceGeneration, options));
+        }
+    }
+
+    // An alias to an anchor of the same value, whose name is used again by a value that is read before
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Populate_AliasReadLater_RefersToTheNodeOfTheSameValue(bool useSourceGeneration)
+    {
+        var options = new YamlSerializerOptions { ReferenceHandling = YamlReferenceHandling.Preserve };
+        var value = Read<PopulateNestedWithConstructorModel>("Items: [&a [1], *a]\nValues: &a [2]\n", useSourceGeneration, options)!;
+
+        Assert.HasCount(2, value.Items);
+        Assert.Equal([1], value.Items[0]);
+        Assert.Same(value.Items[0], value.Items[1]);
+        Assert.Equal([2], value.Values);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -413,6 +463,28 @@ internal sealed class PopulateModel
     public Dictionary<string, object?> Extra { get; set; } = [];
 }
 
+internal sealed class PopulateNestedModel
+{
+    public List<int>? First { get; set; }
+
+    [YamlObjectCreationHandling(YamlObjectCreationHandling.Populate)]
+    public List<List<int>> Items { get; set; } = [];
+
+    public List<int>? Values { get; set; }
+}
+
+internal sealed class PopulateNestedWithConstructorModel(string? name = null, List<int>? values = null)
+{
+    public string? Name { get; } = name;
+
+    public List<int>? Values { get; } = values;
+
+    public List<int>? First { get; set; }
+
+    [YamlObjectCreationHandling(YamlObjectCreationHandling.Populate)]
+    public List<List<int>> Items { get; set; } = [];
+}
+
 internal sealed class PopulateChildModel
 {
     public int Value { get; set; }
@@ -436,6 +508,8 @@ internal sealed class PopulateInitOnlyModel(string name)
 }
 
 [YamlSerializable(typeof(PopulateModel))]
+[YamlSerializable(typeof(PopulateNestedModel))]
+[YamlSerializable(typeof(PopulateNestedWithConstructorModel))]
 [YamlSerializable(typeof(PopulateInitOnlyModel))]
 [YamlSerializable(typeof(PopulateWithConstructorModel))]
 internal sealed partial class PopulateWithConstructorContext : YamlSerializerContext

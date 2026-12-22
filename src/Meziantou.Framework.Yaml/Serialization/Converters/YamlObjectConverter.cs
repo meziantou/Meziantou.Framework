@@ -2003,7 +2003,7 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
                         AddDiscoveredMember(discoveredMembers, discoveredMemberIndexByName, property, isIgnored);
                         UpdateIgnoredMemberNames(ignoredMemberNames, property, isIgnored);
                     }
-                    else if (GetIgnoreCondition(property) == YamlIgnoreCondition.Always)
+                    else if (GetIgnoreCondition(property) is YamlIgnoreCondition.Always or YamlIgnoreCondition.WhenReading)
                     {
                         ignoredMemberNames.Add(property.Name);
                     }
@@ -2025,7 +2025,7 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
                         AddDiscoveredMember(discoveredMembers, discoveredMemberIndexByName, field, isIgnored);
                         UpdateIgnoredMemberNames(ignoredMemberNames, field, isIgnored);
                     }
-                    else if ((field.IsPublic ? GetIgnoreCondition(field, type) : GetIgnoreCondition(field)) == YamlIgnoreCondition.Always)
+                    else if ((field.IsPublic ? GetIgnoreCondition(field, type) : GetIgnoreCondition(field)) is YamlIgnoreCondition.Always or YamlIgnoreCondition.WhenReading)
                     {
                         ignoredMemberNames.Add(field.Name);
                     }

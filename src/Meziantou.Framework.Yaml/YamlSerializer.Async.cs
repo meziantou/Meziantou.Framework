@@ -341,10 +341,11 @@ public static partial class YamlSerializer
     // exact length is checked when the text is converted
     private static void CheckEncodedLength(ReadOnlySpan<byte> content, YamlSerializerOptions options)
     {
-        if (options.MaxInputLength == 0)
+        // The first reads can return a part of the byte order mark. An input that ends there is checked when it is converted.
+        if (options.MaxInputLength == 0 || content.Length < 4)
             return;
 
-        var prefix = content[..Math.Min(content.Length, 4)];
+        var prefix = content[..4];
         long length = content.Length;
         if (Utf8YamlTokenSource.GetUnicodeEncoding(prefix) is { } encoding)
         {

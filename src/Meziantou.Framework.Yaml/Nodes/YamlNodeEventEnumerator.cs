@@ -13,6 +13,7 @@ public sealed class YamlNodeEventEnumerator : IEnumerable<ParsingEvent>, IEnumer
     private int _currentIndex;
     private Stack<IYamlModelNode>? _nodePath;
     private Stack<int>? _indexPath;
+    private bool _isCycleChecked;
 
     internal YamlNodeEventEnumerator(IYamlModelNode root)
     {
@@ -171,9 +172,11 @@ public sealed class YamlNodeEventEnumerator : IEnumerable<ParsingEvent>, IEnumer
 
         Debug.Assert(_currentNode is not null);
         Debug.Assert(_indexPath is not null);
-        if (_nodePath.Count == YamlModelText.CycleCheckDepth)
+        if (_nodePath.Count == YamlModelText.CycleCheckDepth && !_isCycleChecked)
         {
+            // The check visits every node: it is done once, not for each node at this depth
             YamlModelText.ThrowIfCyclic(_root);
+            _isCycleChecked = true;
         }
 
         _nodePath.Push(_currentNode);
@@ -203,6 +206,7 @@ public sealed class YamlNodeEventEnumerator : IEnumerable<ParsingEvent>, IEnumer
         Current = null!;
         _nodePath?.Clear();
         _indexPath?.Clear();
+        _isCycleChecked = false;
         _currentNode = _root;
         _currentIndex = -1;
     }

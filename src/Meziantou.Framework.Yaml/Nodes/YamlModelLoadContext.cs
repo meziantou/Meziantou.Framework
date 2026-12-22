@@ -28,11 +28,13 @@ internal sealed class YamlModelLoadContext
     /// <param name="allowAnchors">Whether the document can have anchors.</param>
     /// <param name="allowAliases">Whether the document can have aliases.</param>
     /// <param name="budget">The nodes already created by the aliases of the same input, or <see langword="null"/> when the context loads all of it.</param>
-    public YamlModelLoadContext(int maxAliasExpansionNodeCount, int maxDepth, bool allowAnchors, bool allowAliases, AliasExpansionBudget? budget = null)
+    /// <param name="depth">The number of collections of the input that contain the loaded nodes.</param>
+    public YamlModelLoadContext(int maxAliasExpansionNodeCount, int maxDepth, bool allowAnchors, bool allowAliases, AliasExpansionBudget? budget = null, int depth = 0)
     {
         _maxAliasExpansionNodeCount = maxAliasExpansionNodeCount;
         _maxDepth = maxDepth;
         _budget = budget ?? new AliasExpansionBudget();
+        _depth = depth;
         AllowAnchors = allowAnchors;
         AllowAliases = allowAliases;
     }

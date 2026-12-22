@@ -707,6 +707,44 @@ public class YamlSerializerContextGeneratorDiagnosticTests
         Assert.Empty(diagnostics);
     }
 
+    // The converter reads the whole value: the constructor and the members of the type are not used
+    [Theory]
+    [InlineData("public Item(ReadOnlySpan<int> x) => X = x.Length; public int X { get; set; }")]
+    [InlineData("public Item(ref int x) => X = x; public int X { get; set; }")]
+    [InlineData("public Action? Callback { get; set; }")]
+    public void TypeWithAContextConverter_IsNotValidatedAsAnObject(string members)
+    {
+        var source = $$"""
+            #nullable enable
+            global using System;
+            global using System.Collections.Generic;
+            using Meziantou.Framework.Yaml;
+            using Meziantou.Framework.Yaml.Serialization;
+
+            public class Item { {{members}} }
+
+            public sealed class ItemConverter : YamlConverter<Item>
+            {
+                public override Item? Read(YamlReader reader) { reader.Skip(); return null; }
+
+                public override void Write(YamlWriter writer, Item? value) => writer.WriteNullValue();
+            }
+
+            public class Holder { public Item? Value { get; set; } }
+
+            [YamlSourceGenerationOptions(Converters = [typeof(ItemConverter)])]
+            [YamlSerializable(typeof(Item))]
+            [YamlSerializable(typeof(Holder))]
+            public partial class SampleContext : YamlSerializerContext;
+            """;
+
+        Assert.Empty(RunAnalyzer(source));
+        var result = RunGenerator(source);
+        Assert.Empty(result.GeneratorDiagnostics);
+        Assert.DoesNotContain(result.Diagnostics, static diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+        Assert.DoesNotContain("MFY0", result.GeneratedSource);
+    }
+
     [Fact]
     public void FileLocalContext_IsReportedAndTheOtherContextsAreGenerated()
     {

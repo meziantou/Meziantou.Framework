@@ -244,6 +244,33 @@ public sealed class YamlSerializerStreamTests
         }
     }
 
+    // The first reads can return a part of the byte order mark
+    [Fact]
+    public async Task Deserialize_InputLimits_IgnoreASplitByteOrderMark()
+    {
+        var options = new YamlSerializerOptions { MaxInputLength = 1 };
+        foreach (var encoding in (Encoding[])[new UTF8Encoding(encoderShouldEmitUTF8Identifier: true), Encoding.Unicode, Encoding.BigEndianUnicode, Encoding.UTF32])
+        {
+            byte[] accepted = [.. encoding.GetPreamble(), .. encoding.GetBytes("1")];
+            byte[] rejected = [.. encoding.GetPreamble(), .. encoding.GetBytes("12")];
+
+            using (var stream = new ParserTests.TrickleStream(accepted, readLength: 2))
+            {
+                Assert.Equal(1, YamlSerializer.Deserialize<int>(stream, options));
+            }
+
+            using (var stream = new ParserTests.TrickleStream(accepted, readLength: 2))
+            {
+                Assert.Equal(1, await YamlSerializer.DeserializeAsync<int>(stream, options));
+            }
+
+            Assert.Throws<YamlException>(() => YamlSerializer.Deserialize<int>(new ParserTests.TrickleStream(rejected, readLength: 2), options));
+            await Assert.ThrowsAsync<YamlException>(async () => await YamlSerializer.DeserializeAsync<int>(new ParserTests.TrickleStream(rejected, readLength: 2), options));
+        }
+
+        await Assert.ThrowsAsync<YamlException>(async () => await YamlSerializer.DeserializeAsync<int>(new ParserTests.TrickleStream("12"u8.ToArray()), options));
+    }
+
     [Fact]
     public async Task Deserialize_MaxInputLength_StopsReadingAnEndlessStream()
     {

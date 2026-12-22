@@ -166,6 +166,23 @@ field2: *data
 
     private sealed class NodeHolderItem : NodeHolder;
 
+    // The collections that contain the value read as a node count too
+    [Theory]
+    [InlineData(YamlReferenceHandling.None)]
+    [InlineData(YamlReferenceHandling.Preserve)]
+    public void Deserialize_NestedNode_AliasExpansionIsLimitedByMaxDepth(YamlReferenceHandling referenceHandling)
+    {
+        const string Yaml = "first: [[x]]\nroot: [&a [x], [*a]]\n";
+        const string YamlInList = "- first: [[x]]\n  root: [&a [x], [*a]]\n";
+        var options = new YamlSerializerOptions { MaxDepth = 4, ReferenceHandling = referenceHandling };
+        Assert.HasCount(2, YamlSerializer.Deserialize<Dictionary<string, YamlNode>>(Yaml, options)!);
+        Assert.Single(YamlSerializer.Deserialize<List<Dictionary<string, YamlNode>>>(YamlInList, options with { MaxDepth = 5 })!);
+        Assert.Contains("maximum nesting depth", Assert.Throws<YamlException>(() => YamlSerializer.Deserialize<List<Dictionary<string, YamlNode>>>(YamlInList, options)).Message);
+
+        options = options with { MaxDepth = 3 };
+        Assert.Contains("maximum nesting depth", Assert.Throws<YamlException>(() => YamlSerializer.Deserialize<Dictionary<string, YamlNode>>(Yaml, options)).Message);
+    }
+
     [Theory]
     [InlineData("- &a [[x]]\n- [*a]\n", 4)]
     [InlineData("- &a {k: [x]}\n- {k: *a}\n", 4)]

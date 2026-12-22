@@ -26,7 +26,7 @@ internal sealed class YamlModelNodeConverter : YamlConverter
         var start = reader.Start;
         var end = reader.End;
 
-        var node = ReadNode(reader, YamlStreamDocument.CreateContext(reader.Options, reader.AliasExpansionBudget));
+        var node = ReadNode(reader, YamlStreamDocument.CreateContext(reader.Options, reader.AliasExpansionBudget, reader.ParentDepth));
         if (node is null)
         {
             return null;

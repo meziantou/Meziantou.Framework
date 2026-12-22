@@ -1,0 +1,14 @@
+	- &n Re Rex}
+- {$type:#cat, Friend: *a, Name: *n}
+- &a
+- [Sammy Sosa  , 63, ,.Not indented:
+  By one space: |
+    By four
+      spaces
+  Flow style:
+    - By two
+    - Also by two
+    - Still by two]x}
+- {$type:#cat, Friend: *a, Name: *n}
+- *aû
+- [Sammy Sosa  , 63, 0.288]

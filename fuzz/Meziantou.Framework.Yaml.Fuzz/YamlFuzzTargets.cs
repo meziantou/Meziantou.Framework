@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Buffers;
 using System.Globalization;
 using System.Text;
@@ -71,7 +72,8 @@ public static class YamlFuzzTargets
     /// The reader of the events of a buffered node, which polymorphic values are read from, reads the tokens that the reader
     /// of the node written back to text reads, finds the same discriminator and reports the same errors. Its positions
     /// are positions of the input. The node written back to text cannot have a key that is not a scalar: the events keep
-    /// it.
+    /// it. Its aliases are resolved once all its anchors are read, so it reads an alias as a scalar that is after it and
+    /// that has the same anchor: the events keep the alias.
     /// </summary>
     [FuzzTarget("yaml-buffered-node")]
     [FuzzSeedSource(nameof(GetBufferedNodeSeeds))]
@@ -121,11 +123,12 @@ public static class YamlFuzzTargets
 
         do
         {
-            string expected;
+            string? expectedDiscriminator;
+            List<BufferedToken> expected;
             try
             {
-                var buffered = YamlReader.BufferCurrentNodeToStringAndRemoveDiscriminator(fromText, discriminatorPropertyName, removeTag, out var expectedDiscriminator);
-                expected = expectedDiscriminator + "\n" + ReadBufferedTokens(fromText.CreateReader(buffered), yaml.Length, checkPositions: false);
+                var buffered = YamlReader.BufferCurrentNodeToStringAndRemoveDiscriminator(fromText, discriminatorPropertyName, removeTag, out expectedDiscriminator);
+                expected = ReadBufferedTokens(fromText.CreateReader(buffered), yaml.Length, checkPositions: false);
             }
             catch (YamlException exception)
             {
@@ -148,25 +151,49 @@ public static class YamlFuzzTargets
             }
 
             var reader = fromEvents.BufferCurrentNodeAndRemoveDiscriminator(discriminatorPropertyName, removeTag, out var discriminator);
-            FuzzAssert.Equal(expected, discriminator + "\n" + ReadBufferedTokens(reader, yaml.Length, checkPositions: true), "The events of the node and the node written back to text read different tokens");
+            var actual = ReadBufferedTokens(reader, yaml.Length, checkPositions: true);
+            for (var i = 0; i < Math.Min(expected.Count, actual.Count); i++)
+            {
+                if (actual[i].Alias is { } alias && expected[i].Type is YamlTokenType.Scalar && yaml.IndexOf("&" + alias, actual[i].Index, StringComparison.Ordinal) >= 0)
+                {
+                    expected[i] = actual[i];
+                }
+            }
+
+            FuzzAssert.Equal(expectedDiscriminator, discriminator, "The events of the node and the node written back to text have different discriminators");
+            FuzzAssert.Equal(string.Join('\n', expected), string.Join('\n', actual), "The events of the node and the node written back to text read different tokens");
             FuzzAssert.Equal(fromText.TokenType, fromEvents.TokenType, "The readers are not after the node");
         }
         while (readsItems && fromText.TokenType is not (YamlTokenType.EndSequence or YamlTokenType.None));
 
-        static string ReadBufferedTokens(YamlReader reader, int length, bool checkPositions)
+        static List<BufferedToken> ReadBufferedTokens(YamlReader reader, int length, bool checkPositions)
         {
-            var tokens = new StringBuilder();
+            var tokens = new List<BufferedToken>();
             while (reader.Read())
             {
-                tokens.Append(CultureInfo.InvariantCulture, $"{reader.TokenType}|{reader.ScalarValue}|{reader.Tag}|{reader.Anchor}|{reader.Alias}\n");
+                tokens.Add(new BufferedToken(reader.TokenType, reader.ScalarValue, reader.Tag, reader.Anchor, reader.Alias) { Index = checkPositions ? reader.Start.Index : 0 });
                 if (checkPositions)
                 {
                     FuzzAssert.True(reader.Start.Index >= 0 && reader.Start.Index <= reader.End.Index && reader.End.Index <= length, $"The token {reader.TokenType} is at {reader.Start.Index}..{reader.End.Index}, outside of the input");
                 }
             }
 
-            return tokens.ToString();
+            return tokens;
         }
+    }
+
+    [StructLayout(LayoutKind.Auto)]
+    private readonly record struct BufferedToken(YamlTokenType Type, string? Value, string? Tag, string? Anchor, string? Alias)
+    {
+        /// <summary>Gets the position of the token in the input, which is not compared.</summary>
+        public int Index { get; init; }
+
+        public bool Equals(BufferedToken other)
+            => Type == other.Type && Value == other.Value && Tag == other.Tag && Anchor == other.Anchor && Alias == other.Alias;
+
+        public override int GetHashCode() => HashCode.Combine(Type, Value, Tag, Anchor, Alias);
+
+        public override string ToString() => $"{Type}|{Value}|{Tag}|{Anchor}|{Alias}";
     }
 
     // The error of the node written back to text when it has a key that is not a scalar, such as "? [a]: b" or "*a : b"

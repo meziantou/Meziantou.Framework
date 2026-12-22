@@ -825,8 +825,8 @@ internal sealed class Utf8YamlTokenSource
             _documentMarkerRead = false;
         }
 
-        // A marker can be cut by the end of the text already read
-        var searchStart = _length - "\n---\r".Length;
+        // A marker, which can follow a byte order mark, can be cut by the end of the text already read
+        var searchStart = _length - "\n\uFEFF---\r"u8.Length;
         while (true)
         {
             Fill();
@@ -841,7 +841,8 @@ internal sealed class Utf8YamlTokenSource
         }
     }
 
-    // Looks for a line that is "---" or "...". searchStart moves to where the search of the text read next starts.
+    // Looks for a line that starts with a marker, like Utf8YamlReader.DocumentMarkerAt. searchStart moves to where the
+    // search of the text read next starts.
     private bool ContainsDocumentMarkerLine(ref int searchStart)
     {
         var text = _buffer.AsSpan(_start, _length);
@@ -856,6 +857,12 @@ internal sealed class Utf8YamlTokenSource
 
             var lineStart = searchStart + lineBreak + 1;
             var line = text[lineStart..];
+            var afterByteOrderMark = line.StartsWith((ReadOnlySpan<byte>)[0xEF, 0xBB, 0xBF]);
+            if (afterByteOrderMark)
+            {
+                line = line[3..];
+            }
+
             if (line.Length < "---\n".Length || (line[3] == '\r' && line.Length < "---\r\n".Length))
             {
                 // The line is looked at again, from the line break before it, when more text is read
@@ -863,7 +870,7 @@ internal sealed class Utf8YamlTokenSource
                 return false;
             }
 
-            if ((line.StartsWith("---"u8) || line.StartsWith("..."u8)) && line[3] is (byte)'\r' or (byte)'\n')
+            if ((line.StartsWith("---"u8) || (!afterByteOrderMark && line.StartsWith("..."u8))) && line[3] is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n')
                 return true;
 
             searchStart = lineStart;

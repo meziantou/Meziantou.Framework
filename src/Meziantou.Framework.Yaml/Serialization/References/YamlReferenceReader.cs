@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Meziantou.Framework.Yaml.Events;
 
 namespace Meziantou.Framework.Yaml.Serialization.References;
@@ -9,8 +10,12 @@ internal sealed class YamlReferenceReader
     // The position of each declaration of an anchor, by the instance of its name: every declaration has its own instance,
     // so the name a converter registers a value with tells which declaration it read, even when the node contains another
     // node with the same anchor
-    private readonly Dictionary<string, int> _declarations = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<string, Declaration> _declarations = new(ReferenceEqualityComparer.Instance);
     private int _nextDeclaration;
+
+    // The recording of each anchored mapping and sequence, by its start: a buffered node declares its anchors again when it is
+    // read, and the aliases that were read before that refer to the recording
+    private readonly Dictionary<ParsingEvent, NodeRecording> _recordings = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<string, NodeRecording> _nodeAnchors = new(StringComparer.Ordinal);
     private readonly List<NodeRecording> _activeRecordings = [];
     private readonly long _maxReplayedNodeCount;
@@ -61,6 +66,7 @@ internal sealed class YamlReferenceReader
                 recording.Depth = 1;
                 recording.NodeCount = 1;
                 _nodeAnchors[anchor] = recording;
+                _recordings[parsingEvent] = recording;
                 _activeRecordings.Add(recording);
             }
             else
@@ -105,14 +111,26 @@ internal sealed class YamlReferenceReader
         return recording.Events;
     }
 
-    /// <summary>Declares the anchor of the node the reader moved to.</summary>
-    /// <returns>The instance of the name to register the value of the node with.</returns>
-    public string Declare(string anchor)
+    /// <summary>Tells that <paramref name="replacement"/> is the start of the same node as <paramref name="original"/>.</summary>
+    public void ReplaceNode(ParsingEvent original, ParsingEvent replacement)
     {
-        if (!_declarations.TryAdd(anchor, _nextDeclaration))
+        if (_recordings.TryGetValue(original, out var recording))
+        {
+            _recordings[replacement] = recording;
+        }
+    }
+
+    /// <summary>Declares the anchor of the node the reader moved to.</summary>
+    /// <param name="anchor">The name of the anchor.</param>
+    /// <param name="node">The event of the node, or <see langword="null"/> when the events are not recorded.</param>
+    /// <returns>The instance of the name to register the value of the node with.</returns>
+    public string Declare(string anchor, ParsingEvent? node)
+    {
+        var declaration = new Declaration(_nextDeclaration, node is null ? null : _recordings.GetValueOrDefault(node), IsNodeKnown: node is not null);
+        if (!_declarations.TryAdd(anchor, declaration))
         {
             anchor = new string(anchor.AsSpan());
-            _declarations.Add(anchor, _nextDeclaration);
+            _declarations.Add(anchor, declaration);
         }
 
         _nextDeclaration++;
@@ -127,10 +145,15 @@ internal sealed class YamlReferenceReader
     {
         if (!_declarations.TryGetValue(anchor, out var declaration))
         {
-            declaration = _nextDeclaration++;
+            declaration = new Declaration(_nextDeclaration++, Recording: null, IsNodeKnown: false);
         }
 
-        if (!_anchors.TryGetValue(anchor, out var existing) || existing.Declaration <= declaration)
+        if (value is not null && declaration.Recording is not null)
+        {
+            declaration.Recording.Value = value;
+        }
+
+        if (!_anchors.TryGetValue(anchor, out var existing) || existing.Declaration.Position <= declaration.Position)
         {
             _anchors[anchor] = new Binding(declaration, value, scalar);
         }
@@ -160,8 +183,16 @@ internal sealed class YamlReferenceReader
     /// <exception cref="InvalidOperationException">The alias is unknown, or refers to a node that contains it and that has no value yet.</exception>
     public bool TryResolve(string alias, NodeRecording? recording, [NotNullWhen(true)] out object? value)
     {
-        // The value of an earlier node that has the same anchor is not the value of the recorded node
-        if (_anchors.TryGetValue(alias, out var binding) && binding.Value is not null && (recording is null || binding.Declaration >= recording.Declaration))
+        if (recording?.Value is not null)
+        {
+            value = recording.Value;
+            return true;
+        }
+
+        // The value of another node that has the same anchor, before or after it, is not the value of the recorded node. The
+        // node is not known when a converter registers a value with a name that the reader did not give.
+        if (_anchors.TryGetValue(alias, out var binding) && binding.Value is not null &&
+            !binding.Declaration.IsNodeKnown && (recording is null || binding.Declaration.Position >= recording.Position))
         {
             value = binding.Value;
             return true;
@@ -176,12 +207,19 @@ internal sealed class YamlReferenceReader
         throw new InvalidOperationException($"Unknown YAML alias '*{alias}'.");
     }
 
-    private readonly record struct Binding(int Declaration, object? Value, Scalar? Scalar);
+    [StructLayout(LayoutKind.Auto)]
+    private readonly record struct Declaration(int Position, NodeRecording? Recording, bool IsNodeKnown);
 
-    internal sealed class NodeRecording(int declaration, bool isMapping)
+    [StructLayout(LayoutKind.Auto)]
+    private readonly record struct Binding(Declaration Declaration, object? Value, Scalar? Scalar);
+
+    internal sealed class NodeRecording(int position, bool isMapping)
     {
         /// <summary>Gets the position of the declaration of the anchor of the node.</summary>
-        public int Declaration { get; } = declaration;
+        public int Position { get; } = position;
+
+        /// <summary>Gets or sets the value the node was read into, or <see langword="null"/> when no value is registered for it.</summary>
+        public object? Value { get; set; }
 
         public bool IsMapping { get; } = isMapping;
 

@@ -392,6 +392,12 @@ public class ParserTests : ParserTestHelper
     [InlineData("...\n")]
     [InlineData("---\n")]
     [InlineData("...\r\n")]
+    [InlineData("... # end\n")]
+    [InlineData("...\t# end\r\n")]
+    [InlineData("--- next\n")]
+    [InlineData("---\tnext\n")]
+    [InlineData("\uFEFF---\n")]
+    [InlineData("\uFEFF--- next\n")]
     public void TokenSource_LongScalarBeforeADocumentMarker_DoesNotReadMuchFurther(string marker)
     {
         var scalar = "|\n" + string.Concat(Enumerable.Repeat("  0123456789\n", 300));
@@ -415,8 +421,8 @@ public class ParserTests : ParserTestHelper
         public override int Read() => Position < text.Length ? text[Position++] : -1;
     }
 
-    /// <summary>A read-only stream that returns between 1 and 3 bytes per read.</summary>
-    internal sealed class TrickleStream(byte[] data) : Stream
+    /// <summary>A read-only stream that returns between 1 and 3 bytes per read, or at most <paramref name="readLength"/> bytes.</summary>
+    internal sealed class TrickleStream(byte[] data, int? readLength = null) : Stream
     {
         private int _position;
 
@@ -434,7 +440,7 @@ public class ParserTests : ParserTestHelper
 
         public override int Read(Span<byte> buffer)
         {
-            var length = Math.Min(Math.Min(buffer.Length, 1 + (_position % 3)), data.Length - _position);
+            var length = Math.Min(Math.Min(buffer.Length, readLength ?? (1 + (_position % 3))), data.Length - _position);
             data.AsSpan(_position, length).CopyTo(buffer);
             _position += length;
             return length;

@@ -250,6 +250,46 @@ public class YamlNodeTest
         static void AssertReported(Action action) => Assert.Contains("contains itself", Assert.Throws<YamlException>(action).Message);
     }
 
+    // The check of the cycles visits every node: it runs once per enumeration, whatever the number of nested collections
+    [Fact]
+    public void EnumerateEvents_DeepNode_ChecksTheCyclesOnce()
+    {
+        // The time is quadratic when each of the items is checked again: billions of visits instead of thousands
+        const int ItemCount = 50_000;
+        var items = new YamlSequence();
+        for (var i = 0; i < ItemCount; i++)
+        {
+            items.Add(new YamlSequence());
+        }
+
+        YamlNode node = items;
+        for (var i = 0; i < 256; i++)
+        {
+            node = new YamlSequence { node };
+        }
+
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        var enumerator = node.EnumerateEvents().GetEnumerator();
+        Assert.Equal((ItemCount + 257) * 2, Count(enumerator));
+        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(20), $"The enumeration took {stopwatch.Elapsed}");
+
+        // The nodes can change between two enumerations
+        items.Add(node);
+        enumerator.Reset();
+        Assert.Contains("contains itself", Assert.Throws<YamlException>(() => Count(enumerator)).Message);
+
+        static int Count(IEnumerator<ParsingEvent> enumerator)
+        {
+            var count = 0;
+            while (enumerator.MoveNext())
+            {
+                count++;
+            }
+
+            return count;
+        }
+    }
+
     [Fact]
     public void NodeAddedSeveralTimes_IsNotACycle()
     {

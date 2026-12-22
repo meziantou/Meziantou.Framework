@@ -181,7 +181,8 @@ public sealed class YamlIgnoreAttributeTests
         Assert.Equal("a", record.Name);
         Assert.False(record.IsAdmin);
 
-        var defaults = ReadIgnoredParameter<IgnoredParameterDefaultModel>("Name: a\nRole: admin\nrole: admin\nLevel: 9\nCode: 9\n", useSourceGeneration)!;
+        var defaults = ReadIgnoredParameter<IgnoredParameterDefaultModel>("Name: a\nRole: admin\nrole: admin\nLevel: 9\nCode: 9\nIsAdmin: true\nisAdmin: true\n", useSourceGeneration)!;
+        Assert.False(defaults.GetIsAdmin());
         Assert.Equal("a", defaults.Name);
         Assert.Equal("user", defaults.Role);
         Assert.Equal(1, defaults.Level);
@@ -431,7 +432,7 @@ internal sealed class ReadOnlyNonNullableIgnoreModel(string name, List<int> item
 
 internal sealed record IgnoredParameterRecord(string Name, [property: YamlIgnore] bool IsAdmin);
 
-internal sealed class IgnoredParameterDefaultModel(string name, int code, string role = "user", int level = 1)
+internal sealed class IgnoredParameterDefaultModel(string name, int code, string role = "user", int level = 1, bool isAdmin = false)
 {
     public string Name { get; } = name;
 
@@ -444,7 +445,12 @@ internal sealed class IgnoredParameterDefaultModel(string name, int code, string
     [YamlIgnore]
     private int Code { get; } = code;
 
+    [YamlIgnore(Condition = YamlIgnoreCondition.WhenReading)]
+    private bool IsAdmin { get; } = isAdmin;
+
     public int GetCode() => Code;
+
+    public bool GetIsAdmin() => IsAdmin;
 }
 
 internal class HiddenIgnoredParameterModel

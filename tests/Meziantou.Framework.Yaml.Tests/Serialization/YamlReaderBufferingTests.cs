@@ -133,7 +133,7 @@ public sealed class YamlReaderBufferingTests
     [InlineData("- $type: dog\n  Name: Rex\n- $type: cat\n  Name: Mittens\n")]
     [InlineData("- Name: Rex\n  $type: dog\n  Tags: [a, b, {c: d}]\n  Notes: |\n    line 1\n    line 2\n  Folded: >\n    a\n    b\n")]
     [InlineData("- &a {$type: dog, Name: &n Rex}\n- {$type: cat, Friend: *a, Name: *n}\n- *a\n")]
-    [InlineData("- &x [1, 2]\n- $type: dog\n  Values: *x\n  Other: &y {k: v}\n  Again: *y\n  Name: &x again\n- *x\n")]
+    [InlineData("- &x [1, 2]\n- $type: dog\n  Values: *x\n  Other: &y {k: v}\n  Again: *y\n  Name: &z again\n- *x\n")]
     [InlineData("- &s one\n- {$type: dog, A: *s, B: &s two, C: *s}\n")]
     [InlineData("- $type: dog\n  Nothing: ~\n  Empty:\n  Text: 'single'\n  More: \"double\\n\"\n  Tagged: !!str 12\n  Number: 0x1F\n")]
     [InlineData("- !dog\n  Name: Rex\n  Multi: a\n    b\n\n    c\n- plain scalar\n- [1, [2, [3]]]\n- {}\n- []\n- !!str\n")]
@@ -176,6 +176,21 @@ public sealed class YamlReaderBufferingTests
                 }
             }
         }
+    }
+
+    // The node is read after all its anchors are known: an alias still refers to the node that is before it
+    [Fact]
+    public void BufferCurrentNodeAndRemoveDiscriminator_AliasRefersToTheNodeBeforeIt()
+    {
+        var options = new YamlSerializerOptions { ReferenceHandling = YamlReferenceHandling.Preserve };
+        var reader = YamlReader.Create("- &x [1, 2]\n- {$type: dog, Values: *x, Name: &x again, Other: *x}\n", options);
+        Assert.True(reader.Read() && reader.Read());
+        reader.Skip();
+
+        var buffered = reader.BufferCurrentNodeAndRemoveDiscriminator("$type", removeTag: false, out var discriminator);
+
+        Assert.Equal("dog", discriminator);
+        Assert.Equal("StartMapping||||\nScalar|Values|||\nAlias||||x\nScalar|Name|||\nScalar|again||x|\nScalar|Other|||\nScalar|again|||\nEndMapping||||", ReadTokens(buffered));
     }
 
     [Theory]

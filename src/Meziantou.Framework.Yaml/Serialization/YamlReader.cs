@@ -248,6 +248,10 @@ public sealed class YamlReader : YamlReaderWriterBase
 
     internal YamlReferenceReader? ReferenceReader => _state.ReferenceReader;
 
+    /// <summary>Gets the number of mappings and sequences that contain the current node.</summary>
+    // The node the reader is on is already counted when it is a collection
+    internal int ParentDepth => TokenType is YamlTokenType.StartMapping or YamlTokenType.StartSequence ? Math.Max(_state.Depth - 1, 0) : _state.Depth;
+
     /// <summary>Gets the nodes that the aliases created in the values of the document read as <see cref="YamlNode"/>, which <see cref="YamlSerializerOptions.MaxAliasExpansionNodeCount"/> limits together.</summary>
     internal YamlModelLoadContext.AliasExpansionBudget AliasExpansionBudget => _aliasExpansionBudget ??= new();
 
@@ -560,8 +564,7 @@ public sealed class YamlReader : YamlReaderWriterBase
         var comparer = Options.PropertyNameCaseInsensitive ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
         discriminatorValue = null;
 
-        // The node the reader is on is already counted when it is a collection
-        var parentDepth = TokenType is YamlTokenType.StartMapping or YamlTokenType.StartSequence ? Math.Max(_state.Depth - 1, 0) : _state.Depth;
+        var parentDepth = ParentDepth;
 
         // A node inside a buffered node is a part of its events: they are not copied again at each level
         if (_state.TryGetCurrentRecordedMapping(out var recorded))
@@ -613,7 +616,9 @@ public sealed class YamlReader : YamlReaderWriterBase
         var root = node.Root;
         if (removeTag && root is { Tag: not null })
         {
-            root = CreateUntaggedMappingStart(root);
+            var untaggedRoot = CreateUntaggedMappingStart(root);
+            _state.ReferenceReader?.ReplaceNode(root, untaggedRoot);
+            root = untaggedRoot;
         }
 
         _state.LeaveRecordedMapping(node.End);
@@ -701,6 +706,7 @@ public sealed class YamlReader : YamlReaderWriterBase
                     if (depth == 0 && removeTag && parsingEvent is MappingStart { Tag: not null } mappingStart)
                     {
                         parsingEvent = CreateUntaggedMappingStart(mappingStart);
+                        referenceReader?.ReplaceNode(mappingStart, parsingEvent);
                     }
 
                     depth++;
@@ -1155,10 +1161,7 @@ public sealed class YamlReader : YamlReaderWriterBase
 
         public ParsingEvent? CurrentEvent => _fromSource && _currentEvent is null && TokenType is not YamlTokenType.None ? _currentEvent = Source.CreateEvent() : _currentEvent;
 
-        /// <summary>
-        /// Gets the number of open mappings and sequences. It is only tracked by the readers that can replay a node, which
-        /// read events.
-        /// </summary>
+        /// <summary>Gets the number of open mappings and sequences.</summary>
         public int Depth { get; private set; }
 
         public ParsingEvent? DerivedTypeResolvedEvent { get; set; }
@@ -1266,21 +1269,26 @@ public sealed class YamlReader : YamlReaderWriterBase
             switch (kind)
             {
                 case Utf8YamlTokenKind.MappingStart:
+                    // The source checks the limit of the depth
                     TokenType = YamlTokenType.StartMapping;
+                    Depth++;
                     ReadSourceProperties();
                     return true;
 
                 case Utf8YamlTokenKind.MappingEnd:
                     TokenType = YamlTokenType.EndMapping;
+                    Depth--;
                     return true;
 
                 case Utf8YamlTokenKind.SequenceStart:
                     TokenType = YamlTokenType.StartSequence;
+                    Depth++;
                     ReadSourceProperties();
                     return true;
 
                 case Utf8YamlTokenKind.SequenceEnd:
                     TokenType = YamlTokenType.EndSequence;
+                    Depth--;
                     return true;
 
                 case Utf8YamlTokenKind.Scalar:
@@ -1312,7 +1320,7 @@ public sealed class YamlReader : YamlReaderWriterBase
 
             if (source.Anchor is { } anchor)
             {
-                Anchor = DeclareAnchor(anchor);
+                Anchor = DeclareAnchor(anchor, node: null);
             }
         }
 
@@ -1339,7 +1347,7 @@ public sealed class YamlReader : YamlReaderWriterBase
                 case MappingStart mappingStart:
                     TokenType = YamlTokenType.StartMapping;
                     Tag = mappingStart.Tag;
-                    Anchor = ReadAnchor(mappingStart.Anchor, anchors);
+                    Anchor = ReadAnchor(mappingStart, anchors);
                     EnterCollection();
                     return true;
 
@@ -1351,7 +1359,7 @@ public sealed class YamlReader : YamlReaderWriterBase
                 case SequenceStart sequenceStart:
                     TokenType = YamlTokenType.StartSequence;
                     Tag = sequenceStart.Tag;
-                    Anchor = ReadAnchor(sequenceStart.Anchor, anchors);
+                    Anchor = ReadAnchor(sequenceStart, anchors);
                     EnterCollection();
                     return true;
 
@@ -1365,7 +1373,7 @@ public sealed class YamlReader : YamlReaderWriterBase
                     _scalarValue = scalar.Value;
                     ScalarStyle = scalar.Style;
                     Tag = scalar.Tag;
-                    Anchor = ReadAnchor(scalar.Anchor, anchors);
+                    Anchor = ReadAnchor(scalar, anchors);
                     ThrowIfInvalidJsonSchemaScalar();
                     if (Anchor is not null)
                     {
@@ -1388,8 +1396,10 @@ public sealed class YamlReader : YamlReaderWriterBase
                 throw new YamlException(SourceName, Start, End, "YAML aliases are not allowed.");
 
             // An alias to a scalar is presented as that scalar, so every converter reads it as the type
-            // it expects instead of the type the anchored occurrence produced.
-            if (ReferenceReader is not null && ReferenceReader.TryResolveScalar(alias, out var anchoredScalar))
+            // it expects instead of the type the anchored occurrence produced. The alias of a buffered node did not refer to
+            // a scalar, which would be buffered instead of it: a scalar that has the anchor now is another node.
+            var isBufferedAlias = !_fromSource && _bufferedAlias is not null && ReferenceEquals(_currentEvent, _bufferedAlias);
+            if (!isBufferedAlias && ReferenceReader is not null && ReferenceReader.TryResolveScalar(alias, out var anchoredScalar))
             {
                 if (_fromSource)
                 {
@@ -1429,14 +1439,14 @@ public sealed class YamlReader : YamlReaderWriterBase
             }
         }
 
-        private string? ReadAnchor(string? anchor, ReplayedAnchors anchors) => anchors switch
+        private string? ReadAnchor(NodeEvent node, ReplayedAnchors anchors) => anchors switch
         {
-            ReplayedAnchors.Declared => DeclareAnchor(anchor),
-            ReplayedAnchors.Kept => anchor,
+            ReplayedAnchors.Declared => DeclareAnchor(node.Anchor, node),
+            ReplayedAnchors.Kept => node.Anchor,
             _ => null,
         };
 
-        private string? DeclareAnchor(string? anchor)
+        private string? DeclareAnchor(string? anchor, NodeEvent? node)
         {
             if (anchor is null)
                 return null;
@@ -1446,7 +1456,7 @@ public sealed class YamlReader : YamlReaderWriterBase
                 throw new YamlException(SourceName, Start, End, "YAML anchors are not allowed.");
             }
 
-            return ReferenceReader is null ? anchor : ReferenceReader.Declare(anchor);
+            return ReferenceReader is null ? anchor : ReferenceReader.Declare(anchor, node);
         }
 
         /// <summary>Gets the number of items of the sequence the reader is on, by reading its events ahead.</summary>

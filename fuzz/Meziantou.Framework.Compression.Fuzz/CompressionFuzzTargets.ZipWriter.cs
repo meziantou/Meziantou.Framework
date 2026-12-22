@@ -251,6 +251,111 @@ public static partial class CompressionFuzzTargets
         }
     }
 
+    /// <summary>
+    /// <c>options, position, content</c>: an archive that is created, or updated (bit 0), is aborted after <c>position</c>
+    /// bytes of the content of its second entry (16 bits, little-endian), before (bit 1) or after the stream of the entry is
+    /// disposed. The method is the bits 2-3, the output is seekable or not (bit 4), and the archive is written asynchronously
+    /// or not (bit 5). Nothing is written after the archive is aborted, and an updated archive is not changed.
+    /// </summary>
+    [FuzzTarget("zip-abort", MaxLength = 128 * 1024)]
+    [FuzzSeedSource(nameof(GetZipAbortSeeds))]
+    internal static void ZipAbortTarget(byte flags, byte positionLow, byte positionHigh, ReadOnlySpan<byte> data)
+    {
+        AbortZipFuzzAsync(flags, positionLow | (positionHigh << 8), data.ToArray()).GetAwaiter().GetResult();
+    }
+
+    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The archive and its streams are disposed by DisposeZipFuzzAsync")]
+    private static async Task AbortZipFuzzAsync(byte flags, int position, byte[] content)
+    {
+        var update = (flags & 1) != 0;
+        var abortsOpenEntry = (flags & 2) != 0;
+        var async = (flags & 32) != 0;
+        position = Math.Min(position, content.Length);
+        var options = new ZipCompressionOptions
+        {
+            CompressionMethod = ((flags >> 2) & 3) switch
+            {
+                0 => ZipCompressionMethod.Stored,
+                1 => ZipCompressionMethod.Lzma,
+                2 => ZipCompressionMethod.BZip2,
+                _ => ZipCompressionMethod.Deflate,
+            },
+            CompressionLevel = CompressionLevel.Fastest,
+        };
+
+        using var output = new MemoryStream();
+        if (update)
+        {
+            using var original = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true);
+            using var stream = original.CreateEntry("original").Open();
+            stream.Write(content);
+        }
+
+        using var writeStream = new ZipFuzzWriteStream(output, seekable: (flags & 16) != 0, async);
+        var archive = new ZipArchive(update ? output : writeStream, update ? ZipArchiveMode.Update : ZipArchiveMode.Create, leaveOpen: true, readerOptions: null, options);
+        byte[] expected;
+        try
+        {
+            if (update)
+            {
+                archive.GetEntry("original")!.Delete();
+            }
+
+            archive.CreateEntry("directory/");
+            await WriteZipFuzzEntryAsync(archive, new ZipFuzzEntry("first", Kind: 0, content), async).ConfigureAwait(false);
+            var second = archive.CreateEntry("second").Open();
+            if (async)
+            {
+                await second.WriteAsync(content.AsMemory(0, position)).ConfigureAwait(false);
+            }
+            else
+            {
+                second.Write(content.AsSpan(0, position));
+            }
+
+            if (!abortsOpenEntry)
+            {
+                await DisposeZipFuzzAsync(second, async).ConfigureAwait(false);
+            }
+
+            archive.Abort();
+            expected = output.ToArray();
+            if (abortsOpenEntry)
+            {
+                AssertZipFuzzAborted(() => second.Write(content.AsSpan(position)));
+                await DisposeZipFuzzAsync(second, async).ConfigureAwait(false);
+            }
+
+            AssertZipFuzzAborted(() => archive.CreateEntry("third"));
+        }
+        finally
+        {
+            await DisposeZipFuzzAsync(archive, async).ConfigureAwait(false);
+        }
+
+        FuzzAssert.True(output.ToArray().AsSpan().SequenceEqual(expected), "Data are written after the archive is aborted");
+        if (update)
+        {
+            using var reader = new ZipArchive(output, ZipArchiveMode.Read, leaveOpen: true);
+            using var stream = reader.GetEntry("original")!.Open();
+            FuzzAssert.True(ReadAllZipFuzz(stream).AsSpan().SequenceEqual(content), "An aborted update changes the archive");
+        }
+
+        static void AssertZipFuzzAborted(Action action)
+        {
+            try
+            {
+                action();
+            }
+            catch (InvalidOperationException)
+            {
+                return;
+            }
+
+            FuzzAssert.True(condition: false, "An aborted archive can be written");
+        }
+    }
+
     private static void AssertZipRoundTrip(byte[] bytes, List<ZipFuzzEntry> entries, ZipCompressionMethod method, ZipEncryption encryption, ArchiveReaderOptions readerOptions)
     {
         using (var archive = new ZipArchive(new MemoryStream(bytes, writable: false), ZipArchiveMode.Read, leaveOpen: false, readerOptions, compressionOptions: null))
@@ -405,6 +510,17 @@ public static partial class CompressionFuzzTargets
             foreach (var position in new byte[] { 0, 45, 90, 200 })
             {
                 yield return ($"flags{flags}-position{position}", [(byte)flags, position, 0, .. contents]);
+            }
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetZipAbortSeeds()
+    {
+        for (var flags = 0; flags < 64; flags++)
+        {
+            foreach (var position in new byte[] { 0, 10, 255 })
+            {
+                yield return ($"flags{flags}-position{position}", [(byte)flags, position, 0, .. "content of the entries"u8]);
             }
         }
     }

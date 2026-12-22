@@ -122,6 +122,30 @@ Assert.Equal("file.txt", archive.Entries[0].FullName);
 ```
 <!-- endref -->
 
+### Files and failures
+
+[ZipFile.Open](cref:Meziantou.Framework.Compression.ZipFile.Open) and [ZipFile.CreateFromDirectory](cref:Meziantou.Framework.Compression.ZipFile.CreateFromDirectory) write a new archive to a temporary file in the same directory, which replaces the destination when the archive is complete. The permissions of the replaced file are kept, but not its owner. When the directory is not writable, the destination is written directly.
+
+After a failed write, the destination is not replaced. Call [Abort](cref:Meziantou.Framework.Compression.ZipArchive.Abort) to abandon an archive for another reason, such as a missing source file. Otherwise, disposing it completes it with the entries it has:
+
+<!-- ref:../../tests/Meziantou.Framework.Compression.Tests/ZipArchiveWriteTests.cs;region=ZipArchive_Abort;format=md-fenced-code-block;dedent=true -->
+```csharp
+using var archive = ZipFile.Open(archivePath, ZipArchiveMode.Create);
+try
+{
+    archive.CreateEntryFromFile(sourcePath, "file.txt");
+}
+catch
+{
+    // Do not replace the previous archive by an incomplete one
+    archive.Abort();
+    throw;
+}
+```
+<!-- endref -->
+
+`CreateFromDirectory` aborts the archive when a file cannot be read. An archive written to a stream has no temporary file: when it is aborted, it is left without its central directory, so it cannot be opened.
+
 ## Write an encrypted archive
 
 [ZipCompressionOptions.Password](cref:Meziantou.Framework.Compression.ZipCompressionOptions.Password) encrypts the content of the entries, with WinZip AES-256 by default; [Encryption](cref:Meziantou.Framework.Compression.ZipCompressionOptions.Encryption) selects AES-128, AES-192, or ZipCrypto for the tools that do not read AES:
@@ -179,7 +203,7 @@ using (var archive = ZipFile.OpenRead(path))
 ```
 <!-- endref -->
 
-- The archive is rewritten when it is disposed, if it is modified; otherwise it is not written to.
+- The archive is rewritten when it is disposed, if it is modified; otherwise it is not written to. [Abort](cref:Meziantou.Framework.Compression.ZipArchive.Abort) discards the changes.
 - An archive opened with [ZipFile.Open](cref:Meziantou.Framework.Compression.ZipFile.Open) is written to a new file of the same directory, which then replaces the archive: when the update fails, the archive is not changed. The new file has the Unix permissions of the archive, but not its owner, and the other hard links to the archive keep the previous content. When the path is a symbolic link, its target is replaced.
 - An archive opened from a stream, or in a directory where a file cannot be created, is written to a temporary file, then copied over the stream. The stream is extended first, so that a full disk is detected before the archive is changed. If the copy fails, the temporary file is kept, and the message of the `IOException` gives its path: it is then the only valid archive.
 - The entries that are kept are copied as they are, without being decoded: the encrypted entries need no password.

@@ -148,6 +148,9 @@ internal sealed class ZipWriter
             throw new IOException("The zip archive cannot be written anymore: a previous write failed.", _failure.SourceException);
     }
 
+    /// <summary>Makes the next writes fail. The stream of the current entry releases its codecs when it is disposed.</summary>
+    public void Abort() => Fail(new InvalidOperationException("The zip archive is aborted."));
+
     private void Fail(Exception exception) => _failure ??= ExceptionDispatchInfo.Capture(exception);
 
     /// <summary>Copies an entry written by another <see cref="ZipWriter"/> (the staging area of the Update mode): its local header, its content and its data descriptor.</summary>

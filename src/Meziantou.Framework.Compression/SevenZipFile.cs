@@ -1,4 +1,5 @@
 using System.Globalization;
+using Meziantou.Framework.Compression.Internals.IO;
 using Meziantou.Framework.Compression.Internals.SevenZip;
 
 namespace Meziantou.Framework.Compression;
@@ -67,35 +68,9 @@ public static class SevenZipFile
         // Nothing is written with invalid options
         _ = new SevenZipWriterSettings(compressionOptions ?? new SevenZipCompressionOptions());
 
-        // The current file stays open, so that it cannot change until it is replaced
-        var path = Path.GetFullPath(archiveFileName);
-        var isDevice = IsDevice(path);
-        var file = isDevice || File.Exists(path) ? new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None) : null;
-        var target = new SevenZipFileTarget(path, file, created: false);
+        var target = ArchiveFileTarget.OpenCreate(archiveFileName, async: false, out var stream);
         try
         {
-            FileStream? stream = null;
-            if (!isDevice)
-            {
-                try
-                {
-                    stream = target.CreateTemporary();
-                }
-                catch (UnauthorizedAccessException) when (file is not null)
-                {
-                    // The file can be written, but not its directory
-                }
-            }
-
-            if (stream is null)
-            {
-                stream = file!;
-                if (stream.Length > 0)
-                {
-                    stream.SetLength(0);
-                }
-            }
-
             return new SevenZipArchive(stream, SevenZipArchiveMode.Create, leaveOpen: false, readerOptions, compressionOptions) { FileTarget = target };
         }
         catch
@@ -108,10 +83,8 @@ public static class SevenZipFile
     private static SevenZipArchive OpenUpdate(string archiveFileName, ArchiveReaderOptions? readerOptions, SevenZipCompressionOptions? compressionOptions)
     {
         _ = new SevenZipWriterSettings(compressionOptions ?? new SevenZipCompressionOptions());
-        var path = Path.GetFullPath(archiveFileName);
-        var created = !File.Exists(path);
-        var file = new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-        var target = new SevenZipFileTarget(path, file, created);
+        var target = ArchiveFileTarget.OpenUpdate(archiveFileName, async: false);
+        var file = target.File!;
         try
         {
             if (file.Length > 0)
@@ -129,12 +102,6 @@ public static class SevenZipFile
             target.Dispose();
             throw;
         }
-    }
-
-    /// <summary>Gets a value indicating whether a path is a device, such as <c>/dev/null</c> or <c>NUL</c>, which must not be replaced by a file.</summary>
-    private static bool IsDevice(string fullPath)
-    {
-        return fullPath.StartsWith(OperatingSystem.IsWindows() ? @"\\.\" : "/dev/", StringComparison.Ordinal);
     }
 
     /// <summary>

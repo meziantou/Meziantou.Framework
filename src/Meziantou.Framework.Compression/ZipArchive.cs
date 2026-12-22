@@ -33,6 +33,7 @@ namespace Meziantou.Framework.Compression;
 /// <para>
 /// When a write fails, the next ones throw the same exception, and the archive is not completed: it has no central
 /// directory, and disposing it does not throw. In <see cref="ZipArchiveMode.Update"/> mode, the archive is not modified.
+/// Call <see cref="Abort"/> to abandon the archive for another reason: otherwise, disposing it completes it.
 /// </para>
 /// <para>
 /// An archive whose entries overlap in the file is rejected with an <see cref="InvalidDataException"/> when it is opened.
@@ -90,9 +91,10 @@ public sealed class ZipArchive : Archive
     // The bytes of the comment of the archive, until it is changed
     private byte[]? _originalComment;
 
-    // The path of an archive opened in Update mode by ZipFile: the updated archive replaces the file
-    private readonly string? _archivePath;
+    // The file of an archive opened by ZipFile to be written: the new archive replaces it
+    private readonly ArchiveFileTarget? _fileTarget;
     private bool _modified;
+    private bool _aborted;
     private bool _closed;
 
     /// <summary>Initializes a new instance of the <see cref="ZipArchive"/> class that reads an archive.</summary>
@@ -134,13 +136,13 @@ public sealed class ZipArchive : Archive
     /// <exception cref="InvalidDataException">The stream is not a zip archive, or the archive is corrupted.</exception>
     /// <exception cref="NotSupportedException">The central directory of the archive is encrypted.</exception>
     public ZipArchive(Stream stream, ZipArchiveMode mode, bool leaveOpen, ArchiveReaderOptions? readerOptions, ZipCompressionOptions? compressionOptions)
-        : this(stream, mode, leaveOpen, readerOptions, compressionOptions, mode is ZipArchiveMode.Read ? readerOptions?.VolumeResolver : null, archivePath: null)
+        : this(stream, mode, leaveOpen, readerOptions, compressionOptions, mode is ZipArchiveMode.Read ? readerOptions?.VolumeResolver : null, fileTarget: null)
     {
         InitializeAsync(async: false, CancellationToken.None).AsTask().GetAwaiter().GetResult();
     }
 
     /// <summary>Sets the fields of the archive, without reading it (<see cref="InitializeAsync"/>).</summary>
-    private ZipArchive(Stream stream, ZipArchiveMode mode, bool leaveOpen, ArchiveReaderOptions? readerOptions, ZipCompressionOptions? compressionOptions, Func<int, Stream?>? volumeResolver, string? archivePath)
+    private ZipArchive(Stream stream, ZipArchiveMode mode, bool leaveOpen, ArchiveReaderOptions? readerOptions, ZipCompressionOptions? compressionOptions, Func<int, Stream?>? volumeResolver, ArchiveFileTarget? fileTarget)
     {
         ArgumentNullException.ThrowIfNull(stream);
         switch (mode)
@@ -173,7 +175,7 @@ public sealed class ZipArchive : Archive
         }
 
         Mode = mode;
-        _archivePath = archivePath;
+        _fileTarget = fileTarget;
         _options = readerOptions ?? new ArchiveReaderOptions();
         _compressionOptions = compressionOptions?.Clone() ?? new ZipCompressionOptions();
         if (volumeResolver is not null)
@@ -222,13 +224,13 @@ public sealed class ZipArchive : Archive
     /// </example>
     public static Task<ZipArchive> CreateAsync(Stream stream, ZipArchiveMode mode = ZipArchiveMode.Read, bool leaveOpen = false, ArchiveReaderOptions? readerOptions = null, ZipCompressionOptions? compressionOptions = null, CancellationToken cancellationToken = default)
     {
-        return CreateAsync(async: true, stream, mode, leaveOpen, readerOptions, compressionOptions, mode is ZipArchiveMode.Read ? readerOptions?.VolumeResolver : null, archivePath: null, cancellationToken).AsTask();
+        return CreateAsync(async: true, stream, mode, leaveOpen, readerOptions, compressionOptions, mode is ZipArchiveMode.Read ? readerOptions?.VolumeResolver : null, fileTarget: null, cancellationToken).AsTask();
     }
 
-    internal static async ValueTask<ZipArchive> CreateAsync(bool async, Stream stream, ZipArchiveMode mode, bool leaveOpen, ArchiveReaderOptions? readerOptions, ZipCompressionOptions? compressionOptions, Func<int, Stream?>? volumeResolver, string? archivePath, CancellationToken cancellationToken)
+    internal static async ValueTask<ZipArchive> CreateAsync(bool async, Stream stream, ZipArchiveMode mode, bool leaveOpen, ArchiveReaderOptions? readerOptions, ZipCompressionOptions? compressionOptions, Func<int, Stream?>? volumeResolver, ArchiveFileTarget? fileTarget, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var archive = new ZipArchive(stream, mode, leaveOpen, readerOptions, compressionOptions, volumeResolver, archivePath);
+        var archive = new ZipArchive(stream, mode, leaveOpen, readerOptions, compressionOptions, volumeResolver, fileTarget);
         await archive.InitializeAsync(async, cancellationToken).ConfigureAwait(false);
         return archive;
     }
@@ -331,7 +333,7 @@ public sealed class ZipArchive : Archive
     /// legacy methods, and Zstandard before .NET 11).
     /// </exception>
     /// <exception cref="PlatformNotSupportedException">The compression method is Zstandard and the code runs on the browser (WebAssembly).</exception>
-    /// <exception cref="InvalidOperationException">The content of another entry is being written.</exception>
+    /// <exception cref="InvalidOperationException">The content of another entry is being written, or the archive is aborted.</exception>
     /// <exception cref="IOException">A previous write failed: the archive cannot be completed.</exception>
     public ZipArchiveEntry CreateEntry(string entryName, ZipEntryOptions? options = null)
     {
@@ -386,7 +388,7 @@ public sealed class ZipArchive : Archive
         }
         catch (Exception ex)
         {
-            Abort(entry, destination, ex);
+            RemoveFailedEntry(entry, destination, ex);
             throw;
         }
 
@@ -421,7 +423,7 @@ public sealed class ZipArchive : Archive
                 }
                 catch (Exception ex)
                 {
-                    Abort(link, linkStream, ex);
+                    RemoveFailedEntry(link, linkStream, ex);
                     throw;
                 }
             }
@@ -443,7 +445,7 @@ public sealed class ZipArchive : Archive
                 }
                 catch (Exception ex)
                 {
-                    Abort(entry, destination, ex);
+                    RemoveFailedEntry(entry, destination, ex);
                     throw;
                 }
             }
@@ -452,8 +454,46 @@ public sealed class ZipArchive : Archive
         }
     }
 
+    /// <summary>
+    /// Abandons the archive: disposing it does not complete it. An archive in <see cref="ZipArchiveMode.Create"/> mode is
+    /// left without its central directory, so it cannot be opened, and an archive in <see cref="ZipArchiveMode.Update"/> mode
+    /// is not changed. The file of an archive opened from a path is not created nor replaced.
+    /// </summary>
+    /// <remarks>Call it when an exception is thrown between two entries: disposing the archive would otherwise complete it with the entries it has.</remarks>
+    /// <example>
+    /// <code xmlns:ref="urn:meziantou:file-referencer" ref:source="../../tests/Meziantou.Framework.Compression.Tests/ZipArchiveWriteTests.cs" ref:region="ZipArchive_Abort" ref:dedent="true">
+    /// using var archive = ZipFile.Open(archivePath, ZipArchiveMode.Create);
+    /// try
+    /// {
+    ///     archive.CreateEntryFromFile(sourcePath, "file.txt");
+    /// }
+    /// catch
+    /// {
+    ///     // Do not replace the previous archive by an incomplete one
+    ///     archive.Abort();
+    ///     throw;
+    /// }
+    /// </code>
+    /// </example>
+    /// <exception cref="NotSupportedException">The archive is in <see cref="ZipArchiveMode.Read"/> mode.</exception>
+    public void Abort()
+    {
+        ObjectDisposedException.ThrowIf(IsDisposed, this);
+        if (Mode is ZipArchiveMode.Read)
+            throw new NotSupportedException("An archive opened in Read mode cannot be aborted.");
+
+        _aborted = true;
+        _writer?.Abort();
+    }
+
+    private void ThrowIfAborted()
+    {
+        if (_aborted)
+            throw new InvalidOperationException("The zip archive is aborted.");
+    }
+
     /// <summary>Removes a new entry whose source cannot be read.</summary>
-    private void Abort(ZipArchiveEntry entry, ZipWriter.EntryWriteStream stream, Exception exception)
+    private void RemoveFailedEntry(ZipArchiveEntry entry, ZipWriter.EntryWriteStream stream, Exception exception)
     {
         if (stream.Abort(exception))
         {
@@ -503,6 +543,7 @@ public sealed class ZipArchive : Archive
 
     private ZipWriter.EntryWriteStream OpenWriteCore(ZipArchiveEntry entry)
     {
+        ThrowIfAborted();
         var writer = GetWriter();
         if (writer.OpenStream is not null)
             throw new InvalidOperationException("Another entry of the archive is being written: dispose its stream before opening another entry.");
@@ -523,6 +564,7 @@ public sealed class ZipArchive : Archive
         if (entryName.Contains('\0', StringComparison.Ordinal))
             throw new ArgumentException("The name of an entry cannot contain a null character.", nameof(entryName));
 
+        ThrowIfAborted();
         _writer?.ThrowIfFailed();
         if (_writer?.OpenStream is not null)
             throw new InvalidOperationException("Another entry of the archive is being written: dispose its stream before creating another entry.");
@@ -628,9 +670,16 @@ public sealed class ZipArchive : Archive
             finally
             {
                 _stagingStream?.Dispose();
-                if (_ownsStream)
+                try
                 {
-                    _stream.Dispose();
+                    if (_ownsStream)
+                    {
+                        _stream.Dispose();
+                    }
+                }
+                finally
+                {
+                    _fileTarget?.Dispose();
                 }
             }
         }
@@ -653,9 +702,16 @@ public sealed class ZipArchive : Archive
                 await _stagingStream.DisposeAsync().ConfigureAwait(false);
             }
 
-            if (_ownsStream)
+            try
             {
-                await _stream.DisposeAsync().ConfigureAwait(false);
+                if (_ownsStream)
+                {
+                    await _stream.DisposeAsync().ConfigureAwait(false);
+                }
+            }
+            finally
+            {
+                _fileTarget?.Dispose();
             }
 
             await base.DisposeAsyncCore().ConfigureAwait(false);
@@ -680,9 +736,9 @@ public sealed class ZipArchive : Archive
             }
         }
 
-        // The exception of the failed write is already thrown: the data in the archive are incomplete, and a central directory
-        // would make them look valid
-        if (_writer is { HasFailed: true })
+        // The archive is aborted, or the exception of the failed write is already thrown: the data in the archive are
+        // incomplete, and a central directory would make them look valid
+        if (_aborted || _writer is { HasFailed: true })
             return;
 
         foreach (var entry in _entries)
@@ -706,6 +762,15 @@ public sealed class ZipArchive : Archive
         {
             var records = _entries.ConvertAll(GetRecord);
             await _writer!.WriteCentralDirectoryAsync(async, records, comment, cancellationToken).ConfigureAwait(false);
+            if (_fileTarget is { TemporaryFileName: not null })
+            {
+                await _fileTarget.CommitAsync((FileStream)_stream, async).ConfigureAwait(false);
+            }
+            else
+            {
+                _fileTarget?.SetWritten();
+            }
+
             return;
         }
 
@@ -716,10 +781,19 @@ public sealed class ZipArchive : Archive
                 await _writer.FlushAsync(async, cancellationToken).ConfigureAwait(false);
             }
 
-            if (_archivePath is null || !await TryReplaceFileAsync(async, _archivePath, comment, cancellationToken).ConfigureAwait(false))
+            if (_fileTarget?.TryCreateTemporary() is { } temporary)
             {
-                await RewriteStreamAsync(async, comment, cancellationToken).ConfigureAwait(false);
+                await using (temporary.ConfigureAwait(false))
+                {
+                    await WriteUpdatedArchiveAsync(async, temporary, comment, cancellationToken).ConfigureAwait(false);
+                    await _fileTarget.CommitAsync(temporary, async).ConfigureAwait(false);
+                }
+
+                return;
             }
+
+            await RewriteStreamAsync(async, comment, cancellationToken).ConfigureAwait(false);
+            _fileTarget?.SetWritten();
         }
     }
 
@@ -789,52 +863,6 @@ public sealed class ZipArchive : Archive
             UncompressedSize = info.UncompressedSize,
             PreservedCentralExtra = ZipWriter.RemoveZip64Extra(extra),
         };
-    }
-
-    /// <summary>Writes the updated archive to a file next to the archive, which then replaces the archive: the archive is never partly written.</summary>
-    /// <returns><see langword="false"/> when a file cannot be created in the directory of the archive: nothing is done.</returns>
-    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The file is disposed")]
-    private async ValueTask<bool> TryReplaceFileAsync(bool async, string archivePath, byte[] comment, CancellationToken cancellationToken)
-    {
-        FileStream temporary;
-        try
-        {
-            temporary = AtomicFile.CreateTemporary(archivePath);
-        }
-        catch (UnauthorizedAccessException)
-        {
-            return false;
-        }
-
-        var temporaryPath = temporary.Name;
-        try
-        {
-            await using (temporary.ConfigureAwait(false))
-            {
-                await WriteUpdatedArchiveAsync(async, temporary, comment, cancellationToken).ConfigureAwait(false);
-
-                // The data must be on the disk before the file takes the name of the archive
-                temporary.Flush(flushToDisk: true);
-            }
-
-            if (async)
-            {
-                await _stream.DisposeAsync().ConfigureAwait(false);
-            }
-            else
-            {
-                _stream.Dispose();
-            }
-        }
-        catch
-        {
-            File.Delete(temporaryPath);
-            throw;
-        }
-
-        // Replace deletes the temporary file when it fails, unless it is the only copy of the archive
-        AtomicFile.Replace(temporaryPath, archivePath);
-        return true;
     }
 
     /// <summary>

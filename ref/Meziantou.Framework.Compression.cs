@@ -560,6 +560,7 @@ namespace Meziantou.Framework.Compression
         public ZipArchive(System.IO.Stream stream) { }
         public ZipArchive(System.IO.Stream stream, System.IO.Compression.ZipArchiveMode mode, bool leaveOpen = false) { }
         public ZipArchive(System.IO.Stream stream, System.IO.Compression.ZipArchiveMode mode, bool leaveOpen, Meziantou.Framework.Compression.ArchiveReaderOptions? readerOptions, Meziantou.Framework.Compression.ZipCompressionOptions? compressionOptions) { }
+        public void Abort() { }
         public static System.Threading.Tasks.Task<Meziantou.Framework.Compression.ZipArchive> CreateAsync(System.IO.Stream stream, System.IO.Compression.ZipArchiveMode mode = System.IO.Compression.ZipArchiveMode.Read, bool leaveOpen = false, Meziantou.Framework.Compression.ArchiveReaderOptions? readerOptions = null, Meziantou.Framework.Compression.ZipCompressionOptions? compressionOptions = null, System.Threading.CancellationToken cancellationToken = default) => throw null;
         public Meziantou.Framework.Compression.ZipArchiveEntry CreateEntry(string entryName, Meziantou.Framework.Compression.ZipEntryOptions? options = null) => throw null;
         public Meziantou.Framework.Compression.ZipArchiveEntry CreateEntryFromFile(string sourceFileName, string entryName, Meziantou.Framework.Compression.ZipEntryOptions? options = null) => throw null;

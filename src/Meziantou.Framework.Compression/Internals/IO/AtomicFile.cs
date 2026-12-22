@@ -10,7 +10,7 @@ internal static class AtomicFile
     /// Creates a file in the directory of <paramref name="path"/>. On Unix, it is not readable by more users than the file it
     /// replaces. The caller deletes it when it does not call <see cref="Replace"/>.
     /// </summary>
-    public static FileStream CreateTemporary(string path)
+    public static FileStream CreateTemporary(string path, bool async = false)
     {
         var target = ResolveTarget(path);
         var options = new FileStreamOptions
@@ -19,6 +19,7 @@ internal static class AtomicFile
             Access = FileAccess.ReadWrite,
             Share = FileShare.None,
             BufferSize = 81920,
+            Options = async ? FileOptions.Asynchronous : FileOptions.None,
         };
 
         if (!OperatingSystem.IsWindows() && File.Exists(target))

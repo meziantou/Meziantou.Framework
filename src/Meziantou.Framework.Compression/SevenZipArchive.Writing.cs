@@ -23,7 +23,7 @@ public sealed partial class SevenZipArchive
     private bool _changesPassword;
 
     /// <summary>Gets the file to write the archive to when it is opened from a path, or <see langword="null"/> to write to the stream.</summary>
-    internal SevenZipFileTarget? FileTarget { get; init; }
+    internal ArchiveFileTarget? FileTarget { get; init; }
 
     /// <summary>Gets or sets a value indicating whether an update appends to the archive whatever its size (for the tests).</summary>
     internal bool AppendsToSmallArchives { get; set; }
@@ -460,7 +460,7 @@ public sealed partial class SevenZipArchive
             return;
         }
 
-        if (FileTarget is not null && TryCreateTemporary(FileTarget) is { } temporary)
+        if (FileTarget?.TryCreateTemporary() is { } temporary)
         {
             await using (new AsyncDisposableStream(temporary, async).ConfigureAwait(false))
             {
@@ -473,19 +473,6 @@ public sealed partial class SevenZipArchive
 
         await RewriteInPlaceAsync(FileTarget?.File ?? _stream, async).ConfigureAwait(false);
         FileTarget?.SetWritten();
-    }
-
-    private static FileStream? TryCreateTemporary(SevenZipFileTarget target)
-    {
-        try
-        {
-            return target.CreateTemporary();
-        }
-        catch (UnauthorizedAccessException)
-        {
-            // The file can be written, but not its directory
-            return null;
-        }
     }
 
     /// <summary>Gets a value indicating whether a folder of the archive can be copied when its entries are all kept.</summary>

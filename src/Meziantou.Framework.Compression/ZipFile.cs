@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using Meziantou.Framework.Compression.Internals.IO;
 using Meziantou.Framework.Compression.Internals.Zip;
 
 namespace Meziantou.Framework.Compression;
@@ -38,11 +39,11 @@ public static class ZipFile
         ArgumentNullException.ThrowIfNull(archiveFileName);
         cancellationToken.ThrowIfCancellationRequested();
         if (options?.VolumeResolver is { } volumeResolver)
-            return ZipArchive.CreateAsync(async, OpenVolume(archiveFileName), ZipArchiveMode.Read, leaveOpen: false, options, compressionOptions: null, volumeResolver, archivePath: null, cancellationToken);
+            return ZipArchive.CreateAsync(async, OpenVolume(archiveFileName), ZipArchiveMode.Read, leaveOpen: false, options, compressionOptions: null, volumeResolver, fileTarget: null, cancellationToken);
 
         var volumes = ZipVolumes.Find(Path.GetFullPath(archiveFileName));
         Func<int, Stream?>? resolver = volumes.Count > 1 ? index => index < volumes.Count ? OpenVolume(volumes[index]) : null : null;
-        return ZipArchive.CreateAsync(async, OpenVolume(volumes[0]), ZipArchiveMode.Read, leaveOpen: false, options, compressionOptions: null, resolver, archivePath: null, cancellationToken);
+        return ZipArchive.CreateAsync(async, OpenVolume(volumes[0]), ZipArchiveMode.Read, leaveOpen: false, options, compressionOptions: null, resolver, fileTarget: null, cancellationToken);
 
         FileStream OpenVolume(string path) => new(path, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 4096, useAsync: async);
     }
@@ -51,12 +52,16 @@ public static class ZipFile
     /// <param name="archiveFileName">The path of the archive.</param>
     /// <param name="mode">
     /// The mode: <see cref="ZipArchiveMode.Read"/> opens an existing file (as <see cref="OpenRead"/>), <see cref="ZipArchiveMode.Create"/>
-    /// creates or replaces it, and <see cref="ZipArchiveMode.Update"/> opens it, or creates it when it does not exist. The
-    /// updated archive is written next to the file, then replaces it when it is complete: a failure keeps the previous archive.
+    /// creates or replaces it, and <see cref="ZipArchiveMode.Update"/> opens it, or creates it when it does not exist.
     /// </param>
     /// <param name="readerOptions">The options to read the archive, such as its password.</param>
     /// <param name="compressionOptions">The options of the new entries.</param>
     /// <returns>The archive.</returns>
+    /// <remarks>
+    /// The archive is written to a temporary file in the same directory, which replaces the file when the archive is disposed:
+    /// the file is unchanged when the archive cannot be written, or when it is aborted (<see cref="ZipArchive.Abort"/>). The
+    /// permissions of the replaced file are kept. When the directory is not writable, the file is written directly.
+    /// </remarks>
     public static ZipArchive Open(string archiveFileName, ZipArchiveMode mode, ArchiveReaderOptions? readerOptions = null, ZipCompressionOptions? compressionOptions = null)
     {
         return OpenAsync(async: false, archiveFileName, mode, readerOptions, compressionOptions, CancellationToken.None).AsTask().GetAwaiter().GetResult();
@@ -81,24 +86,31 @@ public static class ZipFile
         if (mode is ZipArchiveMode.Read)
             return await OpenReadAsync(async, archiveFileName, readerOptions, cancellationToken).ConfigureAwait(false);
 
-        var fileMode = mode switch
-        {
-            ZipArchiveMode.Create => FileMode.Create,
-            ZipArchiveMode.Update => FileMode.OpenOrCreate,
-            _ => throw new ArgumentOutOfRangeException(nameof(mode)),
-        };
+        if (mode is not (ZipArchiveMode.Create or ZipArchiveMode.Update))
+            throw new ArgumentOutOfRangeException(nameof(mode));
 
-        // Before the existing file is truncated
+        // Nothing is written with invalid options
         ZipCompressionOptions.Validate(compressionOptions);
-        var stream = new FileStream(archiveFileName, fileMode, FileAccess.ReadWrite, FileShare.None, bufferSize: 4096, useAsync: async);
+        FileStream stream;
+        ArchiveFileTarget target;
+        if (mode is ZipArchiveMode.Create)
+        {
+            target = ArchiveFileTarget.OpenCreate(archiveFileName, async, out stream);
+        }
+        else
+        {
+            target = ArchiveFileTarget.OpenUpdate(archiveFileName, async);
+            stream = target.File!;
+        }
+
         try
         {
-            var archivePath = mode is ZipArchiveMode.Update ? Path.GetFullPath(archiveFileName) : null;
-            return await ZipArchive.CreateAsync(async, stream, mode, leaveOpen: false, readerOptions, compressionOptions, volumeResolver: null, archivePath, cancellationToken).ConfigureAwait(false);
+            return await ZipArchive.CreateAsync(async, stream, mode, leaveOpen: false, readerOptions, compressionOptions, volumeResolver: null, target, cancellationToken).ConfigureAwait(false);
         }
         catch
         {
             await stream.DisposeAsync().ConfigureAwait(false);
+            target.Dispose();
             throw;
         }
     }
@@ -106,7 +118,7 @@ public static class ZipFile
     /// <summary>
     /// Creates an archive from the files and the directories of a directory: their content, their last write time and, on
     /// Unix, their permissions (on Windows, their attributes). The symbolic links are stored as links, as Info-ZIP does with
-    /// its <c>-y</c> option.
+    /// its <c>-y</c> option. An existing archive is replaced once the new one is complete.
     /// </summary>
     /// <param name="sourceDirectoryName">The directory to archive.</param>
     /// <param name="destinationArchiveFileName">The path of the archive to create.</param>
@@ -132,23 +144,31 @@ public static class ZipFile
         ArgumentNullException.ThrowIfNull(destinationArchiveFileName);
         var entries = SevenZipFile.EnumerateDirectory(sourceDirectoryName, includeBaseDirectory);
         using var archive = Open(destinationArchiveFileName, ZipArchiveMode.Create, readerOptions: null, options);
-        foreach (var (info, entryName) in entries)
+        try
         {
-            if (info is DirectoryInfo directory && directory.LinkTarget is null)
+            foreach (var (info, entryName) in entries)
             {
-                archive.CreateEntry(entryName + "/", ZipArchive.GetFileOptions(directory, options: null));
+                if (info is DirectoryInfo directory && directory.LinkTarget is null)
+                {
+                    archive.CreateEntry(entryName + "/", ZipArchive.GetFileOptions(directory, options: null));
+                }
+                else
+                {
+                    archive.CreateEntryFromFile(info.FullName, entryName);
+                }
             }
-            else
-            {
-                archive.CreateEntryFromFile(info.FullName, entryName);
-            }
+        }
+        catch
+        {
+            archive.Abort();
+            throw;
         }
     }
 
     /// <summary>
     /// Creates an archive from the files and the directories of a directory: their content, their last write time and, on
     /// Unix, their permissions (on Windows, their attributes). The symbolic links are stored as links, as Info-ZIP does with
-    /// its <c>-y</c> option.
+    /// its <c>-y</c> option. An existing archive is replaced once the new one is complete.
     /// </summary>
     /// <param name="sourceDirectoryName">The directory to archive.</param>
     /// <param name="destinationArchiveFileName">The path of the archive to create.</param>
@@ -164,17 +184,25 @@ public static class ZipFile
         var archive = await OpenAsync(destinationArchiveFileName, ZipArchiveMode.Create, readerOptions: null, options, cancellationToken).ConfigureAwait(false);
         await using (archive.ConfigureAwait(false))
         {
-            foreach (var (info, entryName) in entries)
+            try
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                if (info is DirectoryInfo directory && directory.LinkTarget is null)
+                foreach (var (info, entryName) in entries)
                 {
-                    archive.CreateEntry(entryName + "/", ZipArchive.GetFileOptions(directory, options: null));
+                    cancellationToken.ThrowIfCancellationRequested();
+                    if (info is DirectoryInfo directory && directory.LinkTarget is null)
+                    {
+                        archive.CreateEntry(entryName + "/", ZipArchive.GetFileOptions(directory, options: null));
+                    }
+                    else
+                    {
+                        await archive.CreateEntryFromFileAsync(info.FullName, entryName, options: null, cancellationToken).ConfigureAwait(false);
+                    }
                 }
-                else
-                {
-                    await archive.CreateEntryFromFileAsync(info.FullName, entryName, options: null, cancellationToken).ConfigureAwait(false);
-                }
+            }
+            catch
+            {
+                archive.Abort();
+                throw;
             }
         }
     }

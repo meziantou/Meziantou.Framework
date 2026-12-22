@@ -720,6 +720,317 @@ public sealed class ZipArchiveWriteTests
     }
 
     [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task Create_Abort(bool async, bool seekable)
+    {
+        using var stream = new FailingStream(seekable, maxLength: long.MaxValue, new IOException());
+        var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true);
+        var files = CreateFiles();
+        using (var content = archive.CreateEntry("a.bin").Open())
+        {
+            content.Write(files["random.bin"]);
+        }
+
+        var notOpened = archive.CreateEntry("not-opened.txt");
+        var open = archive.CreateEntry("b.bin").Open();
+        open.Write(files["random.bin"]);
+        archive.Abort();
+        archive.Abort();
+        var expected = stream.ToArray();
+        Assert.Throws<InvalidOperationException>(() => open.Write(files["random.bin"]));
+        await Assert.ThrowsAsync<InvalidOperationException>(async () => await open.WriteAsync(files["random.bin"]));
+        Assert.Throws<InvalidOperationException>(open.Flush);
+        Assert.Throws<InvalidOperationException>(() => archive.CreateEntry("c.txt"));
+        Assert.Throws<InvalidOperationException>(() => archive.CreateEntry("directory/"));
+        if (async)
+        {
+            await open.DisposeAsync();
+            Assert.Throws<InvalidOperationException>(notOpened.Open);
+            await archive.DisposeAsync();
+        }
+        else
+        {
+            // The archive releases the stream of the entry
+            archive.Dispose();
+            open.Dispose();
+        }
+
+        Assert.Throws<ObjectDisposedException>(archive.Abort);
+        Assert.Equal(expected, stream.ToArray());
+        Assert.Throws<InvalidDataException>(() => new ZipArchive(new MemoryStream(expected)));
+    }
+
+    [Fact]
+    public void Abort_ReadMode()
+    {
+        using var archive = new ZipArchive(new MemoryStream(Write(CreateFiles(), new ZipCompressionOptions(), seekable: true)));
+        Assert.Throws<NotSupportedException>(archive.Abort);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Update_Abort_KeepsTheStream(bool createsEntry)
+    {
+        var data = Write(CreateFiles(), new ZipCompressionOptions(), seekable: true);
+        using var stream = new WriteCountingStream(data);
+        using (var archive = new ZipArchive(stream, ZipArchiveMode.Update, leaveOpen: true))
+        {
+            archive.GetEntry("text.txt")!.Delete();
+            if (createsEntry)
+            {
+                using var content = archive.CreateEntry("new.txt").Open();
+                content.Write("new"u8);
+            }
+
+            archive.Abort();
+            Assert.Throws<InvalidOperationException>(() => archive.CreateEntry("other.txt"));
+
+            // The entries can still be read
+            Assert.Equal("small"u8.ToArray(), ZipTestData.ReadAll(archive.GetEntry("small.txt")!.Open()));
+        }
+
+        Assert.Equal(0, stream.WriteCount);
+        Assert.Equal(data, stream.ToArray());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ZipFile_Open_ReplacesTheFileOnceItIsComplete(bool async)
+    {
+        var root = Directory.CreateTempSubdirectory("mfc-zip-").FullName;
+        try
+        {
+            var path = Path.Combine(root, "archive.zip");
+            foreach (var mode in new[] { ZipArchiveMode.Update, ZipArchiveMode.Create, ZipArchiveMode.Create, ZipArchiveMode.Update })
+            {
+                const UnixFileMode Mode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupWrite;
+                var previous = File.Exists(path) ? File.ReadAllBytes(path) : null;
+                if (previous is not null && !OperatingSystem.IsWindows())
+                {
+                    File.SetUnixFileMode(path, Mode);
+                }
+
+                // An aborted archive leaves the previous file, and no other file
+                await WriteArchive(mode, abort: true);
+                Assert.Equal(previous is null ? [] : [path], Directory.GetFiles(root));
+                if (previous is not null)
+                {
+                    Assert.Equal(previous, File.ReadAllBytes(path));
+                }
+
+                await WriteArchive(mode, abort: false);
+                Assert.Equal([path], Directory.GetFiles(root));
+                using (var archive = ZipFile.OpenRead(path))
+                {
+                    Assert.Equal("a.txt", Assert.Single(archive.Entries).FullName);
+                }
+
+                if (previous is not null && !OperatingSystem.IsWindows())
+                {
+                    Assert.Equal(Mode, File.GetUnixFileMode(path));
+                }
+
+                // The next mode starts without a file too
+                if (mode is ZipArchiveMode.Update && previous is null)
+                {
+                    File.Delete(path);
+                }
+            }
+
+            async Task WriteArchive(ZipArchiveMode mode, bool abort)
+            {
+                if (async)
+                {
+                    await using var archive = await ZipFile.OpenAsync(path, mode, cancellationToken: TestContext.Current.CancellationToken);
+                    AddEntry(archive, abort);
+                }
+                else
+                {
+                    using var archive = ZipFile.Open(path, mode);
+                    AddEntry(archive, abort);
+                }
+            }
+
+            static void AddEntry(ZipArchive archive, bool abort)
+            {
+                if (archive.Mode is ZipArchiveMode.Update)
+                {
+                    archive.GetEntry("a.txt")?.Delete();
+                }
+
+                using (var content = archive.CreateEntry("a.txt").Open())
+                {
+                    content.Write("content"u8);
+                }
+
+                if (abort)
+                {
+                    archive.Abort();
+                }
+            }
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(ZipArchiveMode.Create)]
+    [InlineData(ZipArchiveMode.Update)]
+    public void ZipFile_Open_SymbolicLinkAndReadOnlyDirectory(ZipArchiveMode mode)
+    {
+        // The permissions and the links need Unix
+        if (OperatingSystem.IsWindows())
+            return;
+
+        var root = Directory.CreateTempSubdirectory("mfc-zip-").FullName;
+        var target = Directory.CreateDirectory(Path.Combine(root, "target")).FullName;
+        try
+        {
+            var path = Path.Combine(target, "archive.zip");
+            var link = Path.Combine(root, "link.zip");
+            File.WriteAllBytes(path, []);
+            File.CreateSymbolicLink(link, "target/archive.zip");
+            using (var archive = ZipFile.Open(link, mode))
+            {
+                archive.CreateEntry("a.txt");
+            }
+
+            Assert.NotNull(new FileInfo(link).LinkTarget);
+            using (var archive = ZipFile.OpenRead(path))
+            {
+                Assert.Equal("a.txt", Assert.Single(archive.Entries).FullName);
+            }
+
+            // The file can be written, but not replaced (the permissions do not apply to root)
+            File.SetUnixFileMode(target, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+            using (var archive = ZipFile.Open(path, mode))
+            {
+                archive.CreateEntry("b.txt");
+            }
+
+            using (var archive = ZipFile.OpenRead(path))
+            {
+                Assert.Equal("b.txt", archive.Entries[^1].FullName);
+            }
+        }
+        finally
+        {
+            File.SetUnixFileMode(target, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ZipFile_Open_InvalidPath()
+    {
+        var root = Directory.CreateTempSubdirectory("mfc-zip-").FullName;
+        try
+        {
+            // The path of a directory is rejected before anything is written
+            Assert.Throws<UnauthorizedAccessException>(() => ZipFile.Open(root, ZipArchiveMode.Create));
+            Assert.Throws<DirectoryNotFoundException>(() => ZipFile.Open(Path.Combine(root, "missing", "archive.zip"), ZipArchiveMode.Create));
+            Assert.Throws<ArgumentOutOfRangeException>(() => ZipFile.Open(Path.Combine(root, "archive.zip"), (ZipArchiveMode)42));
+            Assert.Empty(Directory.GetFileSystemEntries(root));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ZipFile_Open_Device()
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+
+        using (var archive = ZipFile.Open("/dev/null", ZipArchiveMode.Create))
+        {
+            using var content = archive.CreateEntry("a.txt").Open();
+            content.Write("content"u8);
+        }
+
+        Assert.Empty(File.ReadAllBytes("/dev/null"));
+        Assert.Empty(Directory.GetFiles("/dev", ".mfc-*"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CreateFromDirectory_LockedFile_KeepsThePreviousArchive(bool async)
+    {
+        var root = Directory.CreateTempSubdirectory("mfc-zip-").FullName;
+        try
+        {
+            var source = Directory.CreateDirectory(Path.Combine(root, "source")).FullName;
+            File.WriteAllText(Path.Combine(source, "a.txt"), "a");
+            File.WriteAllText(Path.Combine(source, "b.txt"), "b");
+            var path = Path.Combine(root, "archive.zip");
+            ZipFile.CreateFromDirectory(source, path);
+            var expected = File.ReadAllBytes(path);
+            using (new FileStream(Path.Combine(source, "b.txt"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                if (async)
+                {
+                    await Assert.ThrowsAsync<IOException>(() => ZipFile.CreateFromDirectoryAsync(source, path, cancellationToken: TestContext.Current.CancellationToken));
+                }
+                else
+                {
+                    Assert.Throws<IOException>(() => ZipFile.CreateFromDirectory(source, path));
+                }
+            }
+
+            Assert.Equal(expected, File.ReadAllBytes(path));
+            Assert.Equal([path], Directory.GetFiles(root));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ZipArchive_Abort()
+    {
+        var root = Directory.CreateTempSubdirectory("mfc-zip-").FullName;
+        var archivePath = Path.Combine(root, "archive.zip");
+        var sourcePath = Path.Combine(root, "missing.txt");
+        try
+        {
+            void CreateArchive()
+            {
+                #region ZipArchive_Abort
+                using var archive = ZipFile.Open(archivePath, ZipArchiveMode.Create);
+                try
+                {
+                    archive.CreateEntryFromFile(sourcePath, "file.txt");
+                }
+                catch
+                {
+                    // Do not replace the previous archive by an incomplete one
+                    archive.Abort();
+                    throw;
+                }
+                #endregion
+            }
+
+            Assert.Throws<FileNotFoundException>(CreateArchive);
+            Assert.Empty(Directory.GetFiles(root));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public void Update_Stream_NoSpace_KeepsTheArchive(bool partialExtension)

@@ -45,6 +45,27 @@ public sealed class YamlSerializerAotTests
         Assert.Contains("name: generic", yaml, StringComparison.Ordinal);
     }
 
+    // The init-only members are set through [UnsafeAccessor] stubs once the constructor is called
+    [Fact]
+    public void ConstructorAndInitMembers()
+    {
+        var typeInfo = SmokeYamlContext.Default.SmokeInitConfig;
+        var model = YamlSerializer.Deserialize("Id: 1\nName: aot\n", typeInfo);
+        Assert.NotNull(model);
+        Assert.Equal(1, model.Id);
+        Assert.Equal("aot", model.Name);
+        Assert.Equal(5, model.Retries);
+
+        var generic = YamlSerializer.Deserialize("Id: 1\nValue:\n  Name: aot\n", SmokeYamlContext.Default.SmokeGenericInitConfigSmokeConfig);
+        Assert.NotNull(generic);
+        Assert.Equal(1, generic.Id);
+        Assert.Equal("aot", generic.Value.Name);
+
+        var structure = YamlSerializer.Deserialize("Id: 1\nRetries: 3\n", SmokeYamlContext.Default.SmokeInitStruct);
+        Assert.Equal(1, structure.Id);
+        Assert.Equal(3, structure.Retries);
+    }
+
     // The elements of collections, the values of dictionaries, and populated members are objects of
     // generated types: they must not need the reflection-based converters
     [Fact]
@@ -130,6 +151,33 @@ internal sealed class SmokeGenericConfig<T>
     public string GetName() => _name;
 }
 
+internal sealed class SmokeInitConfig(int id)
+{
+    public int Id { get; } = id;
+
+    public required string Name { get; init; }
+
+    public int Retries { get; init; } = 5;
+}
+
+internal sealed class SmokeGenericInitConfig<T>(int id)
+    where T : notnull, new()
+{
+    public int Id { get; } = id;
+
+    public required T Value { get; init; }
+}
+
+internal readonly struct SmokeInitStruct
+{
+    [YamlConstructor]
+    public SmokeInitStruct(int id) => Id = id;
+
+    public int Id { get; }
+
+    public int Retries { get; init; }
+}
+
 internal sealed class SmokeContainer
 {
     public List<SmokeConfig> Items { get; set; } = [];
@@ -146,6 +194,9 @@ internal sealed class SmokeContainer
 [YamlSerializable(typeof(SmokeContainer))]
 [YamlSerializable(typeof(SmokeRestrictedConfig))]
 [YamlSerializable(typeof(SmokeGenericConfig<SmokeConfig>))]
+[YamlSerializable(typeof(SmokeInitConfig))]
+[YamlSerializable(typeof(SmokeGenericInitConfig<SmokeConfig>))]
+[YamlSerializable(typeof(SmokeInitStruct))]
 internal sealed partial class SmokeYamlContext : YamlSerializerContext
 {
 }

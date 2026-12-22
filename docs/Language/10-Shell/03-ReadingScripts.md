@@ -65,6 +65,22 @@ Assert.Equal(3, commandCount);
 ```
 <!-- endref -->
 
+In a cmd script, `for /f` can run a command that is written between quotes. The items of the loop are the words of this text, so the search above does not find the command. Parse [CmdForStatementSyntax.CommandText](cref:Meziantou.Framework.Language.Shell.CmdForStatementSyntax.CommandText) to read it:
+
+<!-- ref:../../../tests/Meziantou.Framework.Language.Shell.Tests/CmdParserTests.cs;region=CmdForStatementSyntax_CommandText;format=md-fenced-code-block;dedent=true -->
+```csharp
+var tree = ShellSyntaxTree.ParseText("for /f %%i in ('dir /b ^| findstr log') do echo %%i", ShellDialect.Cmd);
+var loop = tree.GetRoot().DescendantNodes().OfType<CmdForStatementSyntax>().Single();
+
+// The caret protects the pipe from the first cmd.exe, not from the one that runs the command
+Assert.Equal("dir /b | findstr log", loop.CommandText);
+
+var commandTree = ShellSyntaxTree.ParseText(loop.CommandText!, ShellDialect.Cmd);
+var commands = commandTree.GetRoot().DescendantNodes().OfType<ShellCommandSyntax>();
+Assert.Equal(["dir", "findstr"], commands.Select(command => command.NameValue));
+```
+<!-- endref -->
+
 ## Expressions
 
 What an expression is differs between shells, so there is no entry point to parse one. Reach them through the nodes that contain them:

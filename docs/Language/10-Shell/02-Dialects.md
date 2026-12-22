@@ -40,6 +40,32 @@ The PowerShell dialects read the typographic quotes as PowerShell does: `‘`, `
 
 The PowerShell dialects also read the stop-parsing token `--%` as PowerShell does: what follows it is a single literal argument, with no variable, redirection or `;` in it, up to the end of the line or to the first `|` or `&&` outside double quotes. So `cmd --% /c echo $x & more | sort` is a pipeline of two commands, and `cmd` receives the argument `/c echo $x & more`.
 
+## What cmd.exe runs
+
+The cmd dialect shows the commands that cmd.exe runs, also where a line does not look like it runs them:
+
+| Text | How it is read |
+| --- | --- |
+| `;echo a`, `if,1==1,echo a` | `,`, `;` and `=` separate words like spaces, except in the arguments of a command |
+| `echo;a`, `cmd/c dir`, `cd..` | The name of the command ends at the first delimiter or `/`. For the commands cmd.exe implements, such as `cd` or `echo`, it also ends at `.`, `:`, `\`, `+`, `[` and `]` |
+| `i^f 1==1 echo a` | Carets are removed before cmd.exe looks for a keyword |
+| `@@echo a` | The `@` are elements of the command with an empty value, not a part of its name |
+| `:a & echo b` | A label hides the rest of its line at the start of a line and after `&` |
+| `build && :a & echo b` | Elsewhere, a label is a command that does nothing, and the line goes on at the next operator |
+| `build \|\| rem x & echo b` | `rem` hides the rest of its line. It is a comment at the start of a line and after `&`, and elsewhere a command named `rem`, whose argument is the rest of the line |
+| `>out.txt (echo a & echo b)` | The redirections in front of a block are its [LeadingRedirections](cref:Meziantou.Framework.Language.Shell.CmdParenthesizedBlockSyntax.LeadingRedirections) |
+| `echo 12>out.txt` | The handle of a redirection is a single digit that starts a word, so this writes `12` |
+| `>&2echo a` | The handle after `>&` is a single digit, and the text after it goes on with the command |
+
+A label or a `::` comment in a block takes the next line as its command, so an operator on that line is not hidden, even after another label. When that line has no command, cmd.exe rejects the script, which is reported as `SHELL0001`.
+
+The tree is less precise than cmd.exe in these cases:
+
+- A command after a redirection, as in `>out.txt set A=b` or `>out.txt call other.bat`, is always a [ShellCommandSyntax](cref:Meziantou.Framework.Language.Shell.ShellCommandSyntax). Look at its name to find `set`, `goto` and `call`.
+- A redirection that is not at the end of a `set` stays in the value, and the redirections of a `goto` stay in the text of its label token. The commands after them are not affected.
+- What cmd.exe reads between two `%` depends on whether the variable is defined when the line runs. `%A:x=1& echo b%` is read as a reference to `A`, but cmd.exe runs `echo b` when `A` is not defined.
+- The text of the variables is not known, so the operators and commands they hold are not in the tree.
+
 ## One tree for every dialect
 
 Every dialect builds the same kind of tree, with node types shared where the shells agree, such as [ShellCommandSyntax](cref:Meziantou.Framework.Language.Shell.ShellCommandSyntax), [ShellPipelineSyntax](cref:Meziantou.Framework.Language.Shell.ShellPipelineSyntax) or [ShellWordSyntax](cref:Meziantou.Framework.Language.Shell.ShellWordSyntax), and node types of their own where they do not:

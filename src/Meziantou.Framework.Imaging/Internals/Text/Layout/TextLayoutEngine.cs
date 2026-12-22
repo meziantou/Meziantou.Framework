@@ -2406,10 +2406,17 @@ internal sealed partial class TextLayoutEngine
         var middle = item.Start + ((end - item.Start) / 2);
         var advances = paragraph.Advances.AsSpan(middle - paragraph.Start, end - middle);
         var buffer = System.Buffers.ArrayPool<double>.Shared.Rent(advances.Length);
-        advances.CopyTo(buffer);
-        Shape(paragraph, item);
-        buffer.AsSpan(0, advances.Length).CopyTo(advances);
-        System.Buffers.ArrayPool<double>.Shared.Return(buffer);
+        try
+        {
+            advances.CopyTo(buffer);
+            Shape(paragraph, item);
+            buffer.AsSpan(0, advances.Length).CopyTo(advances);
+        }
+        finally
+        {
+            System.Buffers.ArrayPool<double>.Shared.Return(buffer);
+        }
+
         UpdateNarrowings(paragraph, item.Start, end);
         item.HasAdvancesOfLongerText = true;
     }

@@ -176,6 +176,7 @@ internal sealed class ZipWriter
 
         var nameLength = BinaryPrimitives.ReadUInt16LittleEndian(fixedHeader.AsSpan(26));
         var variable = new byte[nameLength + BinaryPrimitives.ReadUInt16LittleEndian(fixedHeader.AsSpan(28))];
+        info.ThrowIfOverlapping(info.LocalHeaderOffset + fixedHeader.Length + variable.Length);
         await ReadExactlyAsync(async, source, variable, cancellationToken).ConfigureAwait(false);
         record.LocalZip64 = HasZip64Extra(variable.AsSpan(nameLength));
         record.LocalHeaderOffset = _position;
@@ -414,7 +415,7 @@ internal sealed class ZipWriter
         return (ushort)version;
     }
 
-    private static Stream? CreateCompressor(ZipEntrySettings settings, Stream output)
+    internal static Stream? CreateCompressor(ZipEntrySettings settings, Stream output)
     {
         var level = settings.Level;
         switch (settings.Method)
@@ -426,7 +427,7 @@ internal sealed class ZipWriter
                 return new DeflateStream(output, level, leaveOpen: true);
 
             case ZipCompressionMethod.BZip2:
-                return new BZip2Stream(output, level, leaveOpen: true);
+                return new BZip2Stream(output, new BZip2CompressionOptions { BlockSize = BZip2Stream.GetBlockSize(level), MaxDegreeOfParallelism = settings.MaxDegreeOfParallelism }, leaveOpen: true);
 
             case ZipCompressionMethod.Xz:
                 return new XzStream(output, level, leaveOpen: true);

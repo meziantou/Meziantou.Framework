@@ -63,7 +63,7 @@ The PKWARE strong encryption and the encryption of the central directory throw a
 
 ## Invalid and untrusted archives
 
-- An archive whose entries overlap throws an `InvalidDataException` when it is opened. Such an archive, where several records of the central directory give the same data, can decompress to much more than its size (a zip bomb). The data before the archive, after it and between its entries are ignored.
+- An archive whose entries overlap throws an `InvalidDataException` when it is opened, or when the content of an entry is opened if only its local header shows it. Such an archive, where several records of the central directory give the same data, can decompress to much more than its size (a zip bomb). The data before the archive, after it and between its entries are ignored.
 - [ArchiveReaderOptions.MaxEntryCount](cref:Meziantou.Framework.Compression.ArchiveReaderOptions.MaxEntryCount) limits the number of entries. It is checked before the entries are created; the forward-only reader throws when it moves past the limit.
 
 See [Untrusted archives](07-Security.md) for the limits of the extraction.

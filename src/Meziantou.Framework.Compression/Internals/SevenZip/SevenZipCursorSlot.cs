@@ -16,6 +16,9 @@ internal sealed class SevenZipCursorSlot : IDisposable
     /// <summary>Gets the pool that keeps the memory of the PPMd model between the folders.</summary>
     public PpmdMemoryPool PpmdMemoryPool { get; init; } = new();
 
+    /// <summary>Gets the memory that the dictionaries of a folder can use, when other threads decode folders.</summary>
+    public long MaxDictionaryMemory { get; init; } = long.MaxValue;
+
     /// <summary>Gets the token that stops the synchronous reads.</summary>
     public CancellationToken CancellationToken { get; init; }
 

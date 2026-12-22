@@ -61,8 +61,7 @@ internal sealed class SevenZipParallelExtractor
 
             if (!result._groupsByFolder.TryGetValue(folder, out var group))
             {
-                var (dictionaries, buffers) = SevenZipFolderDecoder.GetMemoryUsage(folder);
-                group = new Group(result._groups.Count, dictionaries + buffers);
+                group = new Group(result._groups.Count, SevenZipFolderDecoder.GetMemoryUsage(folder));
                 result._groups.Add(group);
                 result._groupsByFolder.Add(folder, group);
             }
@@ -130,7 +129,7 @@ internal sealed class SevenZipParallelExtractor
         {
             try
             {
-                using var slot = new SevenZipCursorSlot { SourceLock = _sourceLock, PpmdMemoryPool = memoryPool, CancellationToken = cancellationTokenSource.Token };
+                using var slot = new SevenZipCursorSlot { SourceLock = _sourceLock, PpmdMemoryPool = memoryPool, MaxDictionaryMemory = group.MaxDictionaryMemory, CancellationToken = cancellationTokenSource.Token };
                 group.Slot = slot;
                 foreach (var entry in group.Entries)
                 {
@@ -175,11 +174,17 @@ internal sealed class SevenZipParallelExtractor
                     return null;
 
                 var group = _groups[_nextGroup];
-                if (_runningGroups is 0 || _memoryUsage + group.MemoryUsage <= _maxMemoryUsage)
+
+                // The dictionaries grow in arrays of the pool when there is enough memory; otherwise, they are allocated at once
+                var usage = group.MemoryUsage;
+                var minMemory = usage.Dictionaries + usage.Buffers;
+                var availableMemory = _runningGroups is 0 ? Math.Max(minMemory, _maxMemoryUsage) : _maxMemoryUsage - _memoryUsage;
+                if (availableMemory >= minMemory)
                 {
                     _nextGroup++;
                     _runningGroups++;
-                    _memoryUsage += group.MemoryUsage;
+                    group.ReservedMemory = Math.Min(availableMemory, usage.PeakDictionaries + usage.Buffers);
+                    _memoryUsage += group.ReservedMemory;
                     return group;
                 }
 
@@ -194,7 +199,7 @@ internal sealed class SevenZipParallelExtractor
         lock (_scheduler)
         {
             _runningGroups--;
-            _memoryUsage -= group.MemoryUsage;
+            _memoryUsage -= group.ReservedMemory;
             Monitor.PulseAll(_scheduler);
         }
     }
@@ -213,11 +218,16 @@ internal sealed class SevenZipParallelExtractor
     }
 
     /// <summary>The entries of a folder.</summary>
-    private sealed class Group(int index, long memoryUsage)
+    private sealed class Group(int index, SevenZipMemoryUsage memoryUsage)
     {
         public int Index { get; } = index;
 
-        public long MemoryUsage { get; } = memoryUsage;
+        public SevenZipMemoryUsage MemoryUsage { get; } = memoryUsage;
+
+        /// <summary>Gets or sets the memory that the decoders of the folder can use, while it is extracted.</summary>
+        public long ReservedMemory { get; set; }
+
+        public long MaxDictionaryMemory => ReservedMemory - MemoryUsage.Buffers;
 
         public List<SevenZipArchiveEntry> Entries { get; } = [];
 

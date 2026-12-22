@@ -23,13 +23,14 @@ internal static class SevenZipFolderDecoder
     /// <param name="context">The password and the limits.</param>
     /// <param name="sourceLock">The lock to hold to use <paramref name="archive"/>, or <see langword="null"/> when no other thread uses it.</param>
     /// <param name="memoryPool">The pool that keeps the memory of the PPMd model of the previous folder, or <see langword="null"/>.</param>
+    /// <param name="maxDictionaryMemory">The memory that the dictionaries can use, when other folders are decoded at the same time: at least their size.</param>
     /// <exception cref="InvalidDataException">The folder exceeds a limit, or the properties of a coder are invalid.</exception>
-    public static Stream Open(Stream archive, SevenZipFolder folder, SevenZipDecoderContext context, Lock? sourceLock = null, PpmdMemoryPool? memoryPool = null)
+    public static Stream Open(Stream archive, SevenZipFolder folder, SevenZipDecoderContext context, Lock? sourceLock = null, PpmdMemoryPool? memoryPool = null, long maxDictionaryMemory = long.MaxValue)
     {
-        CheckMemoryUsage(folder, context.MaxMemoryUsage);
+        var growthMemory = GetGrowthMemory(folder, context.MaxMemoryUsage, maxDictionaryMemory);
         CheckInnerOutputs(folder);
         memoryPool?.Trim(GetLargestPpmdModelSize(folder));
-        return OpenCoder(archive, folder, folder.MainOutStream, context, sourceLock, memoryPool);
+        return OpenCoder(archive, folder, folder.MainOutStream, context, growthMemory, sourceLock, memoryPool);
     }
 
     /// <summary>Gets the size of the largest PPMd model of a folder, or 0.</summary>
@@ -47,19 +48,17 @@ internal static class SevenZipFolderDecoder
         return result;
     }
 
-    /// <summary>Gets the memory that all the decoders of a folder allocate: the dictionaries and the models, and the buffers.</summary>
-    public static (long Dictionaries, long Buffers) GetMemoryUsage(SevenZipFolder folder)
+    /// <summary>Gets the memory that all the decoders of a folder allocate.</summary>
+    public static SevenZipMemoryUsage GetMemoryUsage(SevenZipFolder folder)
     {
-        long dictionaries = 0;
-        long buffers = 0;
+        var result = default(SevenZipMemoryUsage);
         for (var i = 0; i < folder.Coders.Length; i++)
         {
-            var usage = SevenZipCoders.GetMemoryUsage(folder.Coders[i], folder.UnpackSizes[i]);
-            dictionaries += usage.Dictionary;
-            buffers += usage.Buffers + (2L * PackBufferSize * folder.Coders[i].InStreamCount);
+            result += SevenZipCoders.GetMemoryUsage(folder.Coders[i], folder.UnpackSizes[i]);
+            result += new SevenZipMemoryUsage(0, 0, Buffers: 2L * PackBufferSize * folder.Coders[i].InStreamCount, 0);
         }
 
-        return (dictionaries, buffers);
+        return result;
     }
 
     /// <summary>
@@ -67,12 +66,17 @@ internal static class SevenZipFolderDecoder
     /// decoders allocate the dictionary as the output grows, so a dictionary larger than the output only uses the size of
     /// the output.
     /// </summary>
-    private static void CheckMemoryUsage(SevenZipFolder folder, long maxMemoryUsage)
+    /// <returns>The part of the memory that is left for each dictionary that grows: it is then in larger arrays, or in two arrays.</returns>
+    private static long GetGrowthMemory(SevenZipFolder folder, long maxMemoryUsage, long maxDictionaryMemory)
     {
-        var (dictionaries, buffers) = GetMemoryUsage(folder);
-        var total = dictionaries + Math.Max(0, buffers - UncountedBufferSize);
+        var usage = GetMemoryUsage(folder);
+        var countedBuffers = Math.Max(0, usage.Buffers - UncountedBufferSize);
+        var total = usage.Dictionaries + countedBuffers;
         if (total > maxMemoryUsage)
             throw new InvalidDataException($"The coders of a folder of the 7z archive need {total} bytes of memory, more than the {maxMemoryUsage} bytes allowed by MaxMemoryUsage.");
+
+        var available = Math.Min(maxMemoryUsage - countedBuffers, maxDictionaryMemory) - usage.Dictionaries;
+        return available / Math.Max(1, usage.GrowingDictionaryCount);
     }
 
     /// <summary>
@@ -99,7 +103,7 @@ internal static class SevenZipFolderDecoder
             throw new InvalidDataException($"The inner coders of a folder of the 7z archive decode {total} bytes, for a content of {folder.UnpackSize} bytes.");
     }
 
-    private static SevenZipLimitedStream OpenCoder(Stream archive, SevenZipFolder folder, int coderIndex, SevenZipDecoderContext context, Lock? sourceLock, PpmdMemoryPool? memoryPool)
+    private static SevenZipLimitedStream OpenCoder(Stream archive, SevenZipFolder folder, int coderIndex, SevenZipDecoderContext context, long growthMemory, Lock? sourceLock, PpmdMemoryPool? memoryPool)
     {
         var coder = folder.Coders[coderIndex];
         var inputs = new Stream[coder.InStreamCount];
@@ -113,7 +117,7 @@ internal static class SevenZipFolderDecoder
                 if (pairIndex >= 0)
                 {
                     var innerIndex = folder.BindPairs[pairIndex].OutIndex;
-                    inputs[i] = OpenCoder(archive, folder, innerIndex, context, sourceLock, memoryPool);
+                    inputs[i] = OpenCoder(archive, folder, innerIndex, context, growthMemory, sourceLock, memoryPool);
                 }
                 else
                 {
@@ -123,7 +127,7 @@ internal static class SevenZipFolderDecoder
             }
 
             var unpackSize = folder.UnpackSizes[coderIndex];
-            var decoder = SevenZipCoders.CreateDecoder(coder, inputs, unpackSize, context, memoryPool);
+            var decoder = SevenZipCoders.CreateDecoder(coder, inputs, unpackSize, context, growthMemory, memoryPool);
             return new SevenZipLimitedStream(decoder, unpackSize);
         }
         catch

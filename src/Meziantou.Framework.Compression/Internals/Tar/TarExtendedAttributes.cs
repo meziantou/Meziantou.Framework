@@ -5,8 +5,11 @@ namespace Meziantou.Framework.Compression.Internals.Tar;
 /// <summary>The attributes of a PAX extended header (<c>length key=value\n</c> records) that the library uses.</summary>
 internal sealed class TarExtendedAttributes
 {
+    private readonly long _maxMemoryUsage;
     private List<TarSparseSegment>? _sparseSegments;
     private long _sparseOffset = -1;
+
+    private TarExtendedAttributes(long maxMemoryUsage) => _maxMemoryUsage = maxMemoryUsage;
 
     public string? Path { get; private set; }
 
@@ -36,9 +39,11 @@ internal sealed class TarExtendedAttributes
     /// <summary>Gets the map of a sparse file, in the formats 0.0 and 0.1, or <see langword="null"/>.</summary>
     public List<TarSparseSegment>? SparseSegments => _sparseSegments;
 
-    public static TarExtendedAttributes Parse(ReadOnlySpan<byte> data)
+    /// <param name="data">The content of the extended header.</param>
+    /// <param name="maxMemoryUsage">The maximum size of the map of a sparse file.</param>
+    public static TarExtendedAttributes Parse(ReadOnlySpan<byte> data, long maxMemoryUsage)
     {
-        var attributes = new TarExtendedAttributes();
+        var attributes = new TarExtendedAttributes(maxMemoryUsage);
 
         // Some writers pad the records with zeros
         data = data.TrimEnd((byte)0);
@@ -106,18 +111,18 @@ internal sealed class TarExtendedAttributes
                 if (_sparseOffset < 0)
                     throw Invalid();
 
-                (_sparseSegments ??= []).Add(new TarSparseSegment(_sparseOffset, ParseLength(text) ?? throw Invalid()));
+                TarSparseSegment.Add(_sparseSegments ??= [], new TarSparseSegment(_sparseOffset, ParseLength(text) ?? throw Invalid()), _maxMemoryUsage);
                 _sparseOffset = -1;
                 break;
 
             // The format 0.1: the offsets and the lengths of all the segments
             case "GNU.sparse.map":
-                _sparseSegments = ParseSparseMap(text);
+                _sparseSegments = ParseSparseMap(text, _maxMemoryUsage);
                 break;
         }
     }
 
-    private static List<TarSparseSegment> ParseSparseMap(string? map)
+    private static List<TarSparseSegment> ParseSparseMap(string? map, long maxMemoryUsage)
     {
         var segments = new List<TarSparseSegment>();
         var offset = -1L;
@@ -136,7 +141,7 @@ internal sealed class TarExtendedAttributes
             }
             else
             {
-                segments.Add(new TarSparseSegment(offset, value));
+                TarSparseSegment.Add(segments, new TarSparseSegment(offset, value), maxMemoryUsage);
                 offset = -1;
             }
         }

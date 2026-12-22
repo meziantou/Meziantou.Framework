@@ -422,6 +422,48 @@ public sealed class ZipArchiveTests
     }
 
     [Fact]
+    public void OverlappingEntries_HiddenByTheLocalHeader()
+    {
+        var stream = new MemoryStream();
+        using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            foreach (var name in new[] { "a", "b" })
+            {
+                using var entry = archive.CreateEntry(name, new ZipEntryOptions { CompressionMethod = ZipCompressionMethod.Stored }).Open();
+                entry.Write("content"u8);
+            }
+        }
+
+        // The extra fields of the first local header go up to the content of the second entry
+        var data = stream.ToArray();
+        var second = data.AsSpan(1).IndexOf("PK\u0003\u0004"u8) + 1;
+        var extraLength = BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(28));
+        BinaryPrimitives.WriteUInt16LittleEndian(data.AsSpan(28), (ushort)(extraLength + second));
+
+        using (var archive = new ZipArchive(new MemoryStream(data)))
+        {
+            Assert.Equal("content"u8.ToArray(), ZipTestData.ReadAll(archive.Entries[1].Open()));
+            var exception = Assert.Throws<InvalidDataException>(() => archive.Entries[0].Open());
+            Assert.Contains("overlap", exception.Message);
+        }
+
+        // An update that copies the entry fails, and one that deletes it does not
+        using var updated = new MemoryStream();
+        updated.Write(data);
+        using var update = new ZipArchive(updated, ZipArchiveMode.Update, leaveOpen: true);
+        update.Entries[1].Delete();
+        Assert.Throws<InvalidDataException>(update.Dispose);
+        Assert.Equal(data, updated.ToArray());
+        using (var archive = new ZipArchive(updated, ZipArchiveMode.Update, leaveOpen: true))
+        {
+            archive.Entries[0].Delete();
+        }
+
+        using var result = new ZipArchive(updated);
+        Assert.Equal("content"u8.ToArray(), ZipTestData.ReadAll(Assert.Single(result.Entries).Open()));
+    }
+
+    [Fact]
     public void EntriesInAnotherOrder_WithDataBetweenThem()
     {
         // The entries of the central directory are not in the order of the local headers, and a deleted entry leaves its data

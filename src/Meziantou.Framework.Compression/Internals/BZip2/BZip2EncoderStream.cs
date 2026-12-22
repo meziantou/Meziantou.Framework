@@ -92,6 +92,9 @@ internal sealed class BZip2EncoderStream : WriteOnlyStreamBase
         return (int)Math.Clamp(maxThreads, 1, threads);
     }
 
+    /// <summary>Gets the maximum number of threads that compress blocks, including the calling thread.</summary>
+    public int MaxThreads => _maxThreads;
+
     public override void Write(ReadOnlySpan<byte> buffer)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);

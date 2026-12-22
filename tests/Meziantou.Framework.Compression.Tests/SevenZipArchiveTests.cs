@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Globalization;
 using System.Text;
 using Meziantou.Framework.Compression.Internals;
+using Meziantou.Framework.Compression.Internals.Lzma;
 using Meziantou.Framework.Compression.Internals.Ppmd;
 using Meziantou.Framework.Compression.Internals.SevenZip;
 
@@ -1001,6 +1002,53 @@ public sealed class SevenZipArchiveTests
 
         // The archive can still be read
         Assert.Equal(entries[5].Content, ReadAll(archive.GetEntry(entries[5].Name)!));
+    }
+
+    [Theory]
+    [InlineData(1000)] // The largest window is smaller than the first one
+    [InlineData(65_536)]
+    [InlineData(200_000)]
+    [InlineData(1_048_576)]
+    [InlineData(1_500_000)]
+    public void LzmaDecoder_MemoryOfTheWindow(int windowSize)
+    {
+        var peak = LzmaDecoder.GetPeakMemoryUsage(windowSize);
+        Assert.InRange(peak, windowSize, 3L * windowSize);
+        foreach (var limit in new[] { windowSize, windowSize + 1, windowSize + 65_536, (windowSize + peak) / 2, peak - 1, peak, long.MaxValue })
+        {
+            if (limit < windowSize)
+                continue;
+
+            using var decoder = new LzmaDecoder((uint)windowSize, windowSize, limit);
+            long maximum = decoder.Window.Length;
+            while (decoder.WindowCapacity < windowSize)
+            {
+                var previous = decoder.Window.Length;
+                decoder.AppendUncompressed(new byte[decoder.WindowCapacity - decoder.WindowPosition]);
+                decoder.MakeRoom();
+                maximum = Math.Max(maximum, previous + (long)decoder.Window.Length);
+            }
+
+            Assert.InRange(maximum, windowSize, Math.Min(limit, peak));
+        }
+    }
+
+    [Theory]
+    [InlineData(SevenZipCompressionMethod.Lzma, 700_000)] // One folder at a time
+    [InlineData(SevenZipCompressionMethod.Lzma, 1_500_000)] // The windows of several folders fit when they do not grow
+    [InlineData(SevenZipCompressionMethod.Lzma2, 1_500_000)]
+    [InlineData(SevenZipCompressionMethod.Lzma2, 100_000_000)]
+    public void ExtractInParallel_LzmaWindowsWithinTheMemoryLimit(SevenZipCompressionMethod method, int maxMemoryUsage)
+    {
+        var entries = Enumerable.Range(0, 12).Select(i => ($"{i}.bin", (byte[]?)[.. CreateRandomContent(100_000, seed: i), .. new byte[i * 45_000]])).ToArray();
+        var data = CreateArchive(new SevenZipCompressionOptions { Method = method, DictionarySize = 600_000, Solid = false }, entries);
+        using var directory = new ExtractionDirectory();
+        using var archive = OpenRaw(data, new ArchiveReaderOptions { MaxMemoryUsage = maxMemoryUsage });
+        Assert.True(TryExtractInParallel(archive, directory, 4, TestContext.Current.CancellationToken));
+        foreach (var (name, content) in entries)
+        {
+            Assert.Equal<byte>(content!, File.ReadAllBytes(Path.Combine(directory.FullPath, name)));
+        }
     }
 
     [Fact]

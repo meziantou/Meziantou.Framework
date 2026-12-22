@@ -93,7 +93,7 @@ public sealed class BZip2Stream : Stream
     /// </param>
     /// <param name="leaveOpen">Whether <paramref name="stream"/> stays open when this stream is disposed.</param>
     public BZip2Stream(Stream stream, CompressionLevel compressionLevel, bool leaveOpen = false)
-        : this(stream, new BZip2CompressionOptions { BlockSize = compressionLevel is CompressionLevel.Fastest or CompressionLevel.NoCompression ? 1 : 9 }, leaveOpen)
+        : this(stream, new BZip2CompressionOptions { BlockSize = GetBlockSize(compressionLevel) }, leaveOpen)
     {
     }
 
@@ -113,6 +113,12 @@ public sealed class BZip2Stream : Stream
         _output = new PendingWriteStream();
         _encoder = new BZip2EncoderStream(_output, options.BlockSize, leaveOpen: true, maxDegreeOfParallelism: options.MaxDegreeOfParallelism);
     }
+
+    /// <summary>Gets the maximum number of threads that compress the data, or 0 when the stream decompresses.</summary>
+    internal int MaxCompressionThreads => _encoder?.MaxThreads ?? 0;
+
+    /// <summary>Gets the size of the blocks of a compression level, in hundreds of kB.</summary>
+    internal static int GetBlockSize(CompressionLevel compressionLevel) => compressionLevel is CompressionLevel.Fastest or CompressionLevel.NoCompression ? 1 : 9;
 
     /// <summary>Gets the stream the compressed data are read from or written to.</summary>
     public Stream BaseStream => _stream;

@@ -77,7 +77,7 @@ After the last entry of a compressed tar archive, the reader reads the compresse
 
 ### Read the stream asynchronously
 
-[ArchiveReader.CreateAsync](cref:Meziantou.Framework.Compression.ArchiveReader.CreateAsync) reads the start of the stream asynchronously, and [MoveToNextEntryAsync](cref:Meziantou.Framework.Compression.ArchiveReader.MoveToNextEntryAsync) and the asynchronous reads of the content read the rest. Use them for the streams that refuse synchronous reads, such as the body of an ASP.NET Core request:
+[ArchiveReader.CreateAsync](cref:Meziantou.Framework.Compression.ArchiveReader.CreateAsync) reads the start of the stream asynchronously, and [MoveToNextEntryAsync](cref:Meziantou.Framework.Compression.ArchiveReader.MoveToNextEntryAsync), [ArchiveEntry.OpenAsync](cref:Meziantou.Framework.Compression.ArchiveEntry.OpenAsync) and the asynchronous reads of the content read the rest. Use them for the streams that refuse synchronous reads, such as the body of an ASP.NET Core request:
 
 <!-- ref:../../tests/Meziantou.Framework.Compression.Tests/ArchiveFileTests.cs;region=ArchiveReader_Async;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -89,7 +89,7 @@ while (await reader.MoveToNextEntryAsync(cancellationToken))
     if (entry.IsDirectory)
         continue;
 
-    await using var content = reader.OpenEntryStream();
+    await using var content = await entry.OpenAsync(cancellationToken);
     using var copy = new MemoryStream();
     await content.CopyToAsync(copy, cancellationToken);
     names.Add(entry.FullName);

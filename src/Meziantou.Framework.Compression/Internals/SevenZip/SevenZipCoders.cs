@@ -13,7 +13,13 @@ namespace Meziantou.Framework.Compression.Internals.SevenZip;
 internal static class SevenZipCoders
 {
     /// <summary>Creates the decoder of a coder. The decoder owns its inputs.</summary>
-    public static Stream CreateDecoder(SevenZipCoder coder, Stream[] inputs, long unpackSize, SevenZipDecoderContext context, PpmdMemoryPool? memoryPool)
+    /// <param name="coder">The coder.</param>
+    /// <param name="inputs">The streams that the decoder reads.</param>
+    /// <param name="unpackSize">The size of the output.</param>
+    /// <param name="context">The password and the limits.</param>
+    /// <param name="growthMemory">The memory that a dictionary that grows can use in addition to its size.</param>
+    /// <param name="memoryPool">The pool that keeps the memory of the PPMd model of the previous folder, or <see langword="null"/>.</param>
+    public static Stream CreateDecoder(SevenZipCoder coder, Stream[] inputs, long unpackSize, SevenZipDecoderContext context, long growthMemory, PpmdMemoryPool? memoryPool)
     {
         var id = coder.MethodId;
         var expectedInputs = id == SevenZipMethodId.Bcj2 ? 4 : 1;
@@ -33,8 +39,8 @@ internal static class SevenZipCoders
             SevenZipMethodId.Deflate => new DeflateStream(input, CompressionMode.Decompress, leaveOpen: false),
             SevenZipMethodId.Deflate64 => new Deflate64DecoderStream(input, deflate64: true, leaveOpen: false),
             SevenZipMethodId.BZip2 => new BZip2Stream(input, CompressionMode.Decompress, leaveOpen: false),
-            SevenZipMethodId.Lzma => CreateLzmaDecoder(input, properties, unpackSize, context),
-            SevenZipMethodId.Lzma2 => CreateLzma2Decoder(input, properties, unpackSize, context),
+            SevenZipMethodId.Lzma => CreateLzmaDecoder(input, properties, unpackSize, growthMemory),
+            SevenZipMethodId.Lzma2 => CreateLzma2Decoder(input, properties, unpackSize, growthMemory),
             SevenZipMethodId.Ppmd => CreatePpmdDecoder(input, properties, unpackSize, context, memoryPool),
             SevenZipMethodId.Delta => new DeltaDecoderStream(input, properties.Length > 0 ? properties[0] + 1 : 1, leaveOpen: false),
             SevenZipMethodId.Swap2 => new SwapDecoderStream(input, unitSize: 2, leaveOpen: false),
@@ -50,35 +56,43 @@ internal static class SevenZipCoders
     /// Gets the memory that the decoder of a coder allocates: its dictionary or its model, which the archive chooses, and its
     /// buffers. The invalid coders use nothing: creating their decoder fails.
     /// </summary>
-    public static (long Dictionary, long Buffers) GetMemoryUsage(SevenZipCoder coder, long unpackSize)
+    public static SevenZipMemoryUsage GetMemoryUsage(SevenZipCoder coder, long unpackSize)
     {
         var properties = coder.Properties;
         switch (coder.MethodId)
         {
             case SevenZipMethodId.Lzma when properties.Length >= 5 && LzmaDecoder.TryDecodeProperties(properties[0], out var lc, out var lp, out _):
-                return (Math.Min(BinaryPrimitives.ReadUInt32LittleEndian(properties.AsSpan(1)), unpackSize), 2L * (0x300 << (lc + lp)));
+                return GetLzmaMemoryUsage(BinaryPrimitives.ReadUInt32LittleEndian(properties.AsSpan(1)), lc, lp);
             case SevenZipMethodId.Lzma2 when properties.Length >= 1 && properties[0] <= 40:
-                return (Math.Min(LzmaConstants.GetLzma2DictionarySize(properties[0]), unpackSize), 0);
+                return GetLzmaMemoryUsage(LzmaConstants.GetLzma2DictionarySize(properties[0]), lc: 4, lp: 0);
             case SevenZipMethodId.Ppmd when properties.Length >= 5:
-                return (unpackSize is 0 ? 0 : BinaryPrimitives.ReadUInt32LittleEndian(properties.AsSpan(1)), 0);
+                var modelSize = unpackSize is 0 ? 0 : BinaryPrimitives.ReadUInt32LittleEndian(properties.AsSpan(1));
+                return new(modelSize, modelSize, Buffers: 0, GrowingDictionaryCount: 0);
             case SevenZipMethodId.BZip2:
-                return (0, 4 * 900_000);
+                return new(0, 0, 4 * 900_000, 0);
             case SevenZipMethodId.Deflate64 or SevenZipMethodId.Aes:
-                return (0, 2 * 64 * 1024);
+                return new(0, 0, 2 * 64 * 1024, 0);
             default:
-                return (0, 0);
+                return default;
+        }
+
+        SevenZipMemoryUsage GetLzmaMemoryUsage(uint dictionarySize, int lc, int lp)
+        {
+            var windowSize = LzmaDecoder.GetWindowSize(dictionarySize, unpackSize);
+            return new(windowSize, LzmaDecoder.GetPeakMemoryUsage(windowSize), LzmaDecoder.GetProbabilitiesMemoryUsage(lc, lp), GrowingDictionaryCount: 1);
         }
     }
 
-    private static LzmaDecoderStream CreateLzmaDecoder(Stream input, byte[] properties, long unpackSize, SevenZipDecoderContext context)
+    private static LzmaDecoderStream CreateLzmaDecoder(Stream input, byte[] properties, long unpackSize, long growthMemory)
     {
         if (properties.Length < 5)
             throw new InvalidDataException("The LZMA properties of the 7z archive are truncated.");
 
-        return new LzmaDecoderStream(input, properties, unpackSize, leaveOpen: false, context.MaxMemoryUsage);
+        var windowSize = LzmaDecoder.GetWindowSize(BinaryPrimitives.ReadUInt32LittleEndian(properties.AsSpan(1)), unpackSize);
+        return new LzmaDecoderStream(input, properties, unpackSize, leaveOpen: false, windowSize + growthMemory);
     }
 
-    private static Lzma2DecoderStream CreateLzma2Decoder(Stream input, byte[] properties, long unpackSize, SevenZipDecoderContext context)
+    private static Lzma2DecoderStream CreateLzma2Decoder(Stream input, byte[] properties, long unpackSize, long growthMemory)
     {
         if (properties.Length < 1)
             throw new InvalidDataException("The LZMA2 properties of the 7z archive are missing.");
@@ -87,7 +101,8 @@ internal static class SevenZipCoders
         if (property > 40)
             throw new InvalidDataException("The LZMA2 dictionary size of the 7z archive is invalid.");
 
-        return new Lzma2DecoderStream(input, property, leaveOpen: false, unpackSize, context.MaxMemoryUsage);
+        var windowSize = LzmaDecoder.GetWindowSize(LzmaConstants.GetLzma2DictionarySize(property), unpackSize);
+        return new Lzma2DecoderStream(input, property, leaveOpen: false, unpackSize, windowSize + growthMemory);
     }
 
     private static Ppmd7DecoderStream CreatePpmdDecoder(Stream input, byte[] properties, long unpackSize, SevenZipDecoderContext context, PpmdMemoryPool? memoryPool)

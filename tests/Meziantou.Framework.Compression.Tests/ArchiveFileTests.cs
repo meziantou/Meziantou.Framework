@@ -601,6 +601,52 @@ public sealed class ArchiveFileTests
     }
 
     [Theory]
+    [InlineData("GNU.sparse.offset=0", "GNU.sparse.numbytes=0", "GNU.sparse.offset=0", "GNU.sparse.numbytes=0")]
+    [InlineData("GNU.sparse.map=0,0,0,0")]
+    public void Tar_SparseFile_MapOfTheExtendedAttributesLargerThanTheMemoryLimit_Throws(params string[] attributes)
+    {
+        var content = new StringBuilder();
+        foreach (var attribute in attributes.Prepend("GNU.sparse.size=0"))
+        {
+            // The length of the record includes its two digits
+            content.Append(CultureInfo.InvariantCulture, $"{attribute.Length + 4} {attribute}\n");
+        }
+
+        // The extended attributes, then an empty file
+        var data = new byte[5 * 512];
+        WriteHeader(0, (byte)'x', content.Length);
+        Encoding.ASCII.GetBytes(content.ToString()).CopyTo(data, 512);
+        WriteHeader(1024, (byte)'0', 0);
+
+        // The map has two segments of 16 bytes
+        var options = new ArchiveReaderOptions { MaxMemoryUsage = 31 };
+        Assert.Throws<InvalidDataException>(() => ArchiveFile.Open(new MemoryStream(data), options));
+        using (var reader = ArchiveReader.Create(new MemoryStream(data), options))
+        {
+            Assert.Throws<InvalidDataException>(() => reader.MoveToNextEntry());
+        }
+
+        using var archive = ArchiveFile.Open(new MemoryStream(data), new ArchiveReaderOptions { MaxMemoryUsage = 32 });
+        Assert.Equal(0L, Assert.Single(archive.Entries).Length);
+
+        void WriteHeader(int position, byte type, int length)
+        {
+            var header = data.AsSpan(position, 512);
+            "file"u8.CopyTo(header);
+            Encoding.ASCII.GetBytes("0000644\0" + "0000000\0" + "0000000\0" + Convert.ToString(length, 8).PadLeft(11, '0') + "\0" + "00000000000\0" + "        ").CopyTo(header[100..]);
+            header[156] = type;
+            "ustar\000"u8.CopyTo(header[257..]);
+            var checksum = 0;
+            foreach (var value in header)
+            {
+                checksum += value;
+            }
+
+            Encoding.ASCII.GetBytes(Convert.ToString(checksum, 8).PadLeft(6, '0') + "\0 ").CopyTo(header[148..]);
+        }
+    }
+
+    [Theory]
     [InlineData(System.Formats.Tar.TarEntryFormat.V7)]
     [InlineData(System.Formats.Tar.TarEntryFormat.Ustar)]
     [InlineData(System.Formats.Tar.TarEntryFormat.Pax)]
@@ -2211,7 +2257,7 @@ public sealed class ArchiveFileTests
             if (entry.IsDirectory)
                 continue;
 
-            await using var content = reader.OpenEntryStream();
+            await using var content = await entry.OpenAsync(cancellationToken);
             using var copy = new MemoryStream();
             await content.CopyToAsync(copy, cancellationToken);
             names.Add(entry.FullName);

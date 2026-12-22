@@ -1831,6 +1831,17 @@ public sealed class ZipArchiveWriteTests
         }
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    public void Write_BZip2_UsesTheThreads(int maxDegreeOfParallelism)
+    {
+        var options = new ZipCompressionOptions { CompressionMethod = ZipCompressionMethod.BZip2, CompressionLevel = CompressionLevel.Fastest, MaxDegreeOfParallelism = maxDegreeOfParallelism };
+        using var archive = new ZipArchive(new MemoryStream(), ZipArchiveMode.Create, leaveOpen: false, readerOptions: null, options);
+        using var compressor = Meziantou.Framework.Compression.Internals.Zip.ZipWriter.CreateCompressor(archive.CreateEntry("a").Settings!, new MemoryStream());
+        Assert.Equal(OperatingSystem.IsBrowser() ? 1 : maxDegreeOfParallelism, Assert.IsType<BZip2Stream>(compressor).MaxCompressionThreads);
+    }
+
     [Fact]
     public void MaxDegreeOfParallelism_InvalidValue()
     {

@@ -238,7 +238,7 @@ internal sealed class TarHeaderReader
                 return null;
 
             case State.ExtendedAttributes:
-                _attributes = TarExtendedAttributes.Parse(data);
+                _attributes = TarExtendedAttributes.Parse(data, _maxMemoryUsage);
                 EndMetadata();
                 return null;
 
@@ -443,13 +443,7 @@ internal sealed class TarHeaderReader
         return null;
     }
 
-    private void AddSegment(TarSparseSegment segment)
-    {
-        if (_segments!.Count >= _maxMemoryUsage / 16)
-            throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture, $"The map of a sparse file of the tar archive needs more than the memory limit ({_maxMemoryUsage} bytes)."));
-
-        _segments.Add(segment);
-    }
+    private void AddSegment(TarSparseSegment segment) => TarSparseSegment.Add(_segments!, segment, _maxMemoryUsage);
 
     private TarEntryHeader CreateEntry(List<TarSparseSegment>? segments, long? sparseLength)
     {

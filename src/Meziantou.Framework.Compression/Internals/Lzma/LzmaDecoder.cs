@@ -73,11 +73,7 @@ internal sealed class LzmaDecoder : IDisposable
     /// <exception cref="InvalidDataException">The window the data need is larger than <paramref name="maxMemoryUsage"/>.</exception>
     public LzmaDecoder(uint dictionarySize, long maxOutputLength, long maxMemoryUsage = long.MaxValue)
     {
-        var max = (long)Math.Max(dictionarySize, 4096u);
-        if (maxOutputLength >= 0)
-        {
-            max = Math.Min(max, Math.Max(maxOutputLength, 1));
-        }
+        var max = GetWindowSize(dictionarySize, maxOutputLength);
 
         // Arrays are limited to about 2 GB: a larger dictionary is useless with a window of the data actually produced
         _maxWindowSize = (int)Math.Min(max, Array.MaxLength);
@@ -88,6 +84,23 @@ internal sealed class LzmaDecoder : IDisposable
         _windowCapacity = GetNextWindowCapacity(0);
         _window = AllocateWindow(_windowCapacity, maxMemoryUsage, out _windowIsPooled);
     }
+
+    /// <summary>Gets the size of the window of a decoder: the smallest memory limit that it accepts.</summary>
+    public static long GetWindowSize(uint dictionarySize, long maxOutputLength)
+    {
+        var result = (long)Math.Max(dictionarySize, 4096u);
+        return maxOutputLength >= 0 ? Math.Min(result, Math.Max(maxOutputLength, 1)) : result;
+    }
+
+    /// <summary>Gets the memory that a decoder without a limit uses at most: the array of the pool for its window, and the one it replaces.</summary>
+    public static long GetPeakMemoryUsage(long windowSize)
+    {
+        var length = (long)BitOperations.RoundUpToPowerOf2((ulong)windowSize);
+        return windowSize > InitialWindowSize ? length + (length / 2) : length;
+    }
+
+    /// <summary>Gets the size of the array of the pool for the probabilities, in bytes.</summary>
+    public static long GetProbabilitiesMemoryUsage(int lc, int lp) => sizeof(ushort) * (long)BitOperations.RoundUpToPowerOf2((uint)(Literal + (0x300 << (lc + lp))));
 
     /// <summary>Gets the window that contains the decoded data.</summary>
     public byte[] Window => _window;

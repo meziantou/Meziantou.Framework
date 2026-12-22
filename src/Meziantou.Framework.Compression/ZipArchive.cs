@@ -36,7 +36,8 @@ namespace Meziantou.Framework.Compression;
 /// Call <see cref="Abort"/> to abandon the archive for another reason: otherwise, disposing it completes it.
 /// </para>
 /// <para>
-/// An archive whose entries overlap in the file is rejected with an <see cref="InvalidDataException"/> when it is opened.
+/// An archive whose entries overlap in the file is rejected with an <see cref="InvalidDataException"/> when it is opened, or
+/// when the content of an entry is opened or copied, if only its local header shows it.
 /// </para>
 /// <para>
 /// The names that are not marked as UTF-8 (general purpose flag bit 11) nor have an Info-ZIP Unicode path extra field are
@@ -1097,6 +1098,7 @@ public sealed class ZipArchive : Archive
     /// <summary>
     /// Rejects the archives whose entries share data: a small archive could have a very large content. An entry has at least
     /// a local header without a name and its compressed data. The entries can be in any order, and can have data between them.
+    /// The lengths of the name and of the extra fields of a local header are checked when it is read, with the content.
     /// </summary>
     private void ThrowIfOverlappingEntries()
     {
@@ -1117,6 +1119,8 @@ public sealed class ZipArchive : Archive
             var current = entries[i].Info;
             if (current.LocalHeaderOffset - previous.LocalHeaderOffset - ZipEntryInfo.LocalHeaderLength < previous.CompressedSize)
                 throw new InvalidDataException($"The zip entries '{previous.FullName}' and '{current.FullName}' overlap: the archive is corrupted or malicious.");
+
+            previous.MaxDataEnd = current.LocalHeaderOffset;
         }
     }
 
@@ -1250,6 +1254,7 @@ public sealed class ZipArchive : Archive
         if (info.CompressedSize > _stream.Length - dataStart)
             throw new InvalidDataException($"The content of the zip entry '{info.FullName}' is truncated.");
 
+        info.ThrowIfOverlapping(dataStart);
         var raw = new BoundedReadStream(_stream, dataStart, info.CompressedSize);
         return await ZipEntryOpener.OpenAsync(async, info, raw, info.UncompressedSize, _options, onEnd: null, isValid: null, createDecoder: null, cancellationToken).ConfigureAwait(false);
     }

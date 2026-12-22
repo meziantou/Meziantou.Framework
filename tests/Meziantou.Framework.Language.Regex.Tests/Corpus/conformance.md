@@ -24,7 +24,4 @@ A handful of engine behaviours are not what the parser does, and the records tha
   `(?<b>(?<b>a)|)`, where both groups can take part in the same match. The parser reports both, as ECMA-262 requires.
 - **V8 clamps quantifier bounds before comparing them**, so it accepts `a{99999999999,2147483648}`. The parser
   compares the numbers as written and reports the range as reversed.
-- **PCRE2 ignores an empty `\Q\E` or a stray `\E` completely**, so a quantifier after one applies to what came before
-  (`[\w]\E+`), and a `^` after one at the start of a class still negates it. The parser keeps them as atoms of their
-  own, so the quantifier is reported as having nothing to repeat.
 - **glibc reads `\,` as a comma inside an interval**, so `a{2\,}` is `a{2,}` there. The parser does not.

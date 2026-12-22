@@ -311,6 +311,28 @@ public sealed class RegexDialectTests
         Assert.Single(tree.GetDiagnostics(), diagnostic => diagnostic.Id == "REGEX0204");
     }
 
+    /// <summary>In JavaScript <c>//</c> starts a comment, so a literal cannot be empty.</summary>
+    [Theory]
+    [InlineData("//")]
+    [InlineData("//g")]
+    public void ParseJavaScriptLiteral_ReportsAnEmptyBody(string literal)
+    {
+        var tree = RegexSyntaxTree.ParseJavaScriptLiteral(literal);
+        RegexSyntaxAssert.TextIsFaithful(literal, tree);
+
+        Assert.True(tree.GetRoot().IsJavaScriptLiteral);
+        var diagnostic = Assert.Single(tree.GetDiagnostics());
+        Assert.Equal("REGEX0210", diagnostic.Id);
+        Assert.Equal(new TextSpan(0, 2), diagnostic.Location.SourceSpan);
+    }
+
+    [Theory]
+    [InlineData("/(?:)/")]
+    [InlineData("/|/")]
+    [InlineData("")]
+    public void ParseJavaScriptLiteral_AcceptsAPatternThatMatchesNothing(string literal) =>
+        Assert.Empty(RegexSyntaxTree.ParseJavaScriptLiteral(literal).GetDiagnostics());
+
     [Fact]
     public void ParseJavaScriptLiteral_AcceptsABarePattern()
     {

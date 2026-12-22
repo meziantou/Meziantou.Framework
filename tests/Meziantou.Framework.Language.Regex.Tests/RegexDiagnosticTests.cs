@@ -163,6 +163,56 @@ public sealed class RegexDiagnosticTests
         Assert.NotEmpty(tree.GetDiagnostics());
     }
 
+    /// <summary>
+    /// Each quantifier applied to a quantified term nests it one level deeper, so a run of them has to be bounded like the
+    /// groups are: only POSIX extended expressions accept one, but the other dialects build the same tree to recover.
+    /// </summary>
+    [Theory]
+    [InlineData("net")]
+    [InlineData("javascript")]
+    [InlineData("pcre")]
+    [InlineData("ere")]
+    [InlineData("bre")]
+    public void ALongRunOfQuantifiersIsReportedAndStillRoundTrips(string dialectName)
+    {
+        Assert.True(RegexDialect.TryParse(dialectName, out var dialect));
+        var options = new RegexParseOptions(dialect) { MaxRecursionDepth = 8 };
+
+        // The first quantifier does not nest anything, so 9 of them are 8 levels deep
+        var accepted = RegexSyntaxAssert.TextIsFaithful("a" + new string('*', 9), options);
+        Assert.DoesNotContain(accepted.GetDiagnostics(), diagnostic => diagnostic.Id == "REGEX0200");
+
+        var rejected = RegexSyntaxAssert.TextIsFaithful("a" + new string('*', 10_000), options);
+        Assert.Single(rejected.GetDiagnostics(), diagnostic => diagnostic.Id == "REGEX0200");
+        Assert.HasCount(9, rejected.GetRoot().DescendantNodes().OfType<RegexQuantifiedSyntax>());
+        Assert.Equal(new string('*', 10_000 - 9), Assert.Single(rejected.GetRoot().DescendantNodes().OfType<RegexSkippedTextSyntax>()).ToString());
+    }
+
+    [Theory]
+    [InlineData("(((a***)***)***)***")]
+    [InlineData("a|(b|(c**)**)**")]
+    [InlineData("((((a**))))**")]
+    public void TheDepthOfGroupsAndOfQuantifiersIsLimitedTogether(string pattern)
+    {
+        for (var maxDepth = 1; maxDepth < 16; maxDepth++)
+        {
+            var tree = RegexSyntaxAssert.TextIsFaithful(pattern, new RegexParseOptions(RegexDialect.PosixExtended) { MaxRecursionDepth = maxDepth });
+            var depth = tree.GetRoot().DescendantNodes().Max(node =>
+                node.AncestorsAndSelf().Count(ancestor => ancestor is RegexGroupSyntax or RegexQuantifiedSyntax { Term: RegexQuantifiedSyntax }));
+
+            Assert.True(depth <= maxDepth, $"[{pattern}] is {depth} levels deep with a limit of {maxDepth}");
+            Assert.Equal(depth < maxDepth || tree.GetDiagnostics().IsEmpty, tree.GetDiagnostics().IsEmpty);
+        }
+    }
+
+    [Fact]
+    public void ARunOfTermsWithAQuantifierIsNotDeep()
+    {
+        var pattern = string.Concat(Enumerable.Repeat("a**(b*)", 5000));
+
+        Assert.Empty(RegexSyntaxTree.ParseText(pattern, RegexDialect.PosixExtended).GetDiagnostics());
+    }
+
     [Fact]
     public void ALongChainOfTermsIsAcceptedAtAnyLength()
     {

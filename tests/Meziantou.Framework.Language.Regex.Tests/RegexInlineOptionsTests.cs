@@ -115,6 +115,124 @@ public sealed class RegexInlineOptionsTests
         Assert.Equal(RegexPatternOptions.None, literals[1].Options);
     }
 
+    /// <summary>An option changes what follows it, not the options of the nodes it is in, which start before it.</summary>
+    [Theory]
+    [InlineData("net", "a(?i)b")]
+    [InlineData("pcre", "a(?i)b")]
+    public void ANodeHasTheOptionsInEffectWhereItStarts(string dialectName, string pattern)
+    {
+        Assert.True(RegexDialect.TryParse(dialectName, out var dialect));
+        var root = RegexSyntaxAssert.TextIsFaithful(pattern, dialect).GetRoot();
+        var terms = root.Alternation.Branches[0].Terms;
+
+        Assert.Equal(RegexPatternOptions.None, root.Alternation.Options);
+        Assert.Equal(RegexPatternOptions.None, root.Alternation.Branches[0].Options);
+        Assert.Equal(RegexPatternOptions.None, terms[0].Options);
+
+        var inlineOptions = Assert.IsType<RegexInlineOptionsSyntax>(terms[1]);
+        Assert.Equal(RegexPatternOptions.None, inlineOptions.Options);
+        Assert.Equal(RegexPatternOptions.IgnoreCase, inlineOptions.AppliedOptions);
+        Assert.Equal(RegexPatternOptions.IgnoreCase, terms[2].Options);
+    }
+
+    [Theory]
+    [InlineData("net", "(?i:a(?m)b)", RegexPatternOptions.IgnoreCase)]
+    [InlineData("net", "(a(?m)b)", RegexPatternOptions.None)]
+    [InlineData("net", "(?:a(?m)b)", RegexPatternOptions.None)]
+    [InlineData("net", "(?<n>a(?m)b)", RegexPatternOptions.None)]
+    [InlineData("net", "(?<=a(?m)b)", RegexPatternOptions.None)]
+    [InlineData("net", "(?>a(?m)b)", RegexPatternOptions.None)]
+    [InlineData("net", "(?(?=a)a(?m)b)", RegexPatternOptions.None)]
+    [InlineData("pcre", "(?|a(?m)b)", RegexPatternOptions.None)]
+    [InlineData("pcre", "(*pla:a(?m)b)", RegexPatternOptions.None)]
+    [InlineData("pcre", "(?i:a(?m)b)", RegexPatternOptions.IgnoreCase)]
+    [InlineData("javascript", "(?i:ab)", RegexPatternOptions.IgnoreCase)]
+    public void AGroupHasTheOptionsOfItsParenthesisAndOfTheStartOfItsBody(string dialectName, string pattern, RegexPatternOptions inner)
+    {
+        Assert.True(RegexDialect.TryParse(dialectName, out var dialect));
+        var tree = RegexSyntaxAssert.TextIsFaithful(pattern + "+", dialect);
+        Assert.Empty(tree.GetDiagnostics());
+
+        var quantified = Assert.IsType<RegexQuantifiedSyntax>(tree.GetRoot().Alternation.Branches[0].Terms[0]);
+        var group = (RegexGroupSyntax)quantified.Term;
+
+        Assert.Equal(RegexPatternOptions.None, quantified.Options);
+        Assert.Equal(RegexPatternOptions.None, group.Options);
+        Assert.Equal(inner, group.InnerOptions);
+    }
+
+    /// <summary>The conformance to the engines of <c>(?xx)</c> was checked with PCRE2 10.49.</summary>
+    [Theory]
+    [InlineData("(?xx)[a b]", 2)]
+    [InlineData("(?xx)[\ta ]", 1)]
+    [InlineData("(?xx)[a - z]", 1)]
+    [InlineData("(?xx)[ ^ a]", 1)]
+    [InlineData("(?xx)[ ] a]", 2)]
+    [InlineData("(?xx)[a\\ b]", 3)]
+    [InlineData("(?xx)[a\nb]", 3)]
+    [InlineData("(?xx)[a#b]", 3)]
+    [InlineData("(?xx)[\\Qa b\\E]", 1)]
+    [InlineData("(?xx)[a -]", 2)]
+    [InlineData("(?^xx)[a b]", 2)]
+    [InlineData("(?xx:[a b])", 2)]
+    [InlineData("(?x)[a b]", 3)]
+    [InlineData("(?xx)(?x)[a b]", 3)]
+    [InlineData("(?xix)[a b]", 3)]
+    [InlineData("(?xx)(?-x)[a b]", 3)]
+    [InlineData("(?xx)(?^)[a b]", 3)]
+    [InlineData("(?:(?xx))[a b]", 3)]
+    public void ADoubledXMakesSpacesAndTabsOfAClassInsignificantInPcre(string pattern, int members)
+    {
+        var tree = RegexSyntaxAssert.TextIsFaithful(pattern, RegexDialect.PcrePerl);
+
+        Assert.Empty(tree.GetDiagnostics());
+        Assert.HasCount(members, Assert.Single(tree.GetRoot().DescendantNodes().OfType<RegexCharacterClassSyntax>()).Members);
+    }
+
+    [Theory]
+    [InlineData("(?xx)[ ]", "REGEX0003")]
+    [InlineData("(?xx)[\\d - z]", "REGEX0016")]
+    [InlineData("(?xx)[a - \\d]", "REGEX0016")]
+    [InlineData("(?xx)[a-\\ z]", "REGEX0009")]
+    public void ASpaceIgnoredInAClassDoesNotHideAnError(string pattern, string id)
+    {
+        var tree = RegexSyntaxAssert.TextIsFaithful(pattern, RegexDialect.PcrePerl);
+
+        Assert.Equal([id], tree.GetDiagnostics().Select(diagnostic => diagnostic.Id));
+    }
+
+    [Fact]
+    public void TheOptionOfADoubledXCanBeSetForTheWholePattern()
+    {
+        const string Pattern = "a b[a b]";
+        var pcre = RegexSyntaxAssert.TextIsFaithful(Pattern, new RegexParseOptions(RegexDialect.PcrePerl) { PatternOptions = RegexPatternOptions.IgnoreClassWhitespace });
+        var net = RegexSyntaxAssert.TextIsFaithful(Pattern, new RegexParseOptions(RegexDialect.Net) { PatternOptions = RegexPatternOptions.IgnoreClassWhitespace });
+
+        Assert.Equal("a|b|[a b]", string.Join("|", pcre.GetRoot().Alternation.Branches[0].Terms));
+        Assert.HasCount(2, Assert.Single(pcre.GetRoot().DescendantNodes().OfType<RegexCharacterClassSyntax>()).Members);
+        Assert.Equal("a| |b|[a b]", string.Join("|", net.GetRoot().Alternation.Branches[0].Terms));
+        Assert.HasCount(3, Assert.Single(net.GetRoot().DescendantNodes().OfType<RegexCharacterClassSyntax>()).Members);
+    }
+
+    /// <summary>PCRE ignores the characters of Unicode's Pattern_White_Space; .NET and the others only the ASCII ones.</summary>
+    [Theory]
+    [InlineData('\u0085', true)]
+    [InlineData('\u200E', true)]
+    [InlineData('\u200F', true)]
+    [InlineData('\u2028', true)]
+    [InlineData('\u2029', true)]
+    [InlineData('\u00A0', false)]
+    [InlineData('\u2000', false)]
+    public void PcreIgnoresTheUnicodePatternWhitespaceInExtendedMode(char space, bool isIgnored)
+    {
+        var pattern = $"(?x)a{space}+";
+        var pcre = RegexSyntaxAssert.TextIsFaithful(pattern, RegexDialect.PcrePerl).GetRoot();
+        var net = RegexSyntaxAssert.TextIsFaithful(pattern, RegexDialect.Net).GetRoot();
+
+        Assert.Equal(isIgnored ? "a" : space.ToString(), Assert.Single(pcre.DescendantNodes().OfType<RegexQuantifiedSyntax>()).Term.ToString());
+        Assert.Equal(space.ToString(), Assert.Single(net.DescendantNodes().OfType<RegexQuantifiedSyntax>()).Term.ToString());
+    }
+
     [Fact]
     public void ExplicitCaptureStopsUnnamedGroupsFromCapturing()
     {

@@ -160,4 +160,10 @@ public enum SyntaxKind
 
     /// <summary>A <c>(?#…)</c> comment. Recognized in every mode, not only in extended mode.</summary>
     InlineCommentTrivia,
+
+    /// <summary>
+    /// A PCRE <c>\Q\E</c> that quotes nothing, or an <c>\E</c> that closes nothing, inside a construct that ignores it: between a
+    /// term and its quantifier, as in <c>a\E+</c>, or inside a range, as in <c>[a\E-z]</c>.
+    /// </summary>
+    IgnoredQuoteTrivia,
 }

@@ -1257,16 +1257,16 @@ internal sealed partial class RegexQuantifiedSyntax : RegexTermSyntax
 
 internal sealed partial class RegexQuotedLiteralSyntax : RegexAtomSyntax
 {
-    private readonly GreenNode _startToken;
+    private readonly GreenNode? _startToken;
     private readonly GreenNode? _textToken;
     private readonly GreenNode? _endToken;
 
-    public RegexQuotedLiteralSyntax(GreenNode startToken, GreenNode? textToken, GreenNode? endToken, RegexPatternOptions options)
+    public RegexQuotedLiteralSyntax(GreenNode? startToken, GreenNode? textToken, GreenNode? endToken, RegexPatternOptions options)
         : this(startToken, textToken, endToken, options, diagnostics: null, annotations: null)
     {
     }
 
-    private RegexQuotedLiteralSyntax(GreenNode startToken, GreenNode? textToken, GreenNode? endToken, RegexPatternOptions options, SyntaxDiagnosticInfo[]? diagnostics, SyntaxAnnotation[]? annotations)
+    private RegexQuotedLiteralSyntax(GreenNode? startToken, GreenNode? textToken, GreenNode? endToken, RegexPatternOptions options, SyntaxDiagnosticInfo[]? diagnostics, SyntaxAnnotation[]? annotations)
         : base(SyntaxKind.QuotedLiteral, options, diagnostics, annotations)
     {
         SlotCount = 3;
@@ -1286,7 +1286,7 @@ internal sealed partial class RegexQuotedLiteralSyntax : RegexAtomSyntax
         _ => null,
     };
 
-    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new RegexQuotedLiteralSyntax(RequiredSlot(slots[0]), slots[1], slots[2], Options, GetDiagnostics(), GetAnnotations());
+    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new RegexQuotedLiteralSyntax(slots[0], slots[1], slots[2], Options, GetDiagnostics(), GetAnnotations());
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new RegexQuotedLiteralSyntax(_startToken, _textToken, _endToken, Options, diagnostics, GetAnnotations());
 
@@ -4273,7 +4273,7 @@ public static partial class SyntaxFactory
 
     /// <summary>Builds a <see cref="RegexQuotedLiteralSyntax"/> from its parts.</summary>
     public static RegexQuotedLiteralSyntax QuotedLiteral(SyntaxToken startToken, SyntaxToken textToken, SyntaxToken endToken, RegexPatternOptions options)
-        => (RegexQuotedLiteralSyntax)new Syntax.InternalSyntax.RegexQuotedLiteralSyntax(SyntaxFactory.Required(startToken), textToken.Node, endToken.Node, options).CreateRed();
+        => (RegexQuotedLiteralSyntax)new Syntax.InternalSyntax.RegexQuotedLiteralSyntax(startToken.Node, textToken.Node, endToken.Node, options).CreateRed();
 
     /// <summary>Builds a <see cref="RegexRangeQuantifierSyntax"/> from its parts.</summary>
     public static RegexRangeQuantifierSyntax RangeQuantifier(SyntaxToken openBraceToken, SyntaxToken minToken, SyntaxToken commaToken, SyntaxToken maxToken, SyntaxToken closeBraceToken, SyntaxToken modifierToken, RegexPatternOptions options)

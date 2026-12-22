@@ -19,8 +19,11 @@ namespace Meziantou.Framework.Language.Regex.Syntax.InternalSyntax;
 /// characters rather than of bytes.
 /// </para>
 /// </remarks>
-internal sealed class PcreRegexParser : PerlStyleRegexParser
+internal sealed partial class PcreRegexParser : PerlStyleRegexParser
 {
+    /// <summary>The options <c>x</c> and <c>xx</c> set.</summary>
+    private const RegexPatternOptions ExtendedOptions = RegexPatternOptions.IgnorePatternWhitespace | RegexPatternOptions.IgnoreClassWhitespace;
+
     /// <summary>The longest group name PCRE2 accepts, in code units.</summary>
     private const int MaxGroupNameLength = 128;
 
@@ -29,11 +32,23 @@ internal sealed class PcreRegexParser : PerlStyleRegexParser
 
     private readonly Dictionary<string, int> _numbersByName = new(StringComparer.Ordinal);
     private readonly Dictionary<int, string> _namesByNumber = [];
-    private readonly Dictionary<int, (RegexGroupSyntax Group, TextSpan Span)> _captureGroups = [];
+    private readonly Dictionary<int, (RegexGroupSyntax Group, int End)> _captureGroups = [];
     private readonly List<(RegexAlternationSyntax Body, TextSpan Span, int BodyStart)> _lookbehinds = [];
 
+    /// <summary>The number each relative reference, such as <c>\g{-1}</c>, stands for, by the position it starts at.</summary>
+    private readonly Dictionary<int, int> _relativeReferences = [];
+
     /// <summary>The length of each group a lookbehind references, measured once (see <see cref="MeasureGroup"/>).</summary>
-    private Dictionary<int, (long Min, long? Max)>? _groupLengths;
+    private readonly Dictionary<int, (long Min, long? Max)> _groupLengths = [];
+
+    /// <summary>The groups whose measurement started and waits for the length of a group they reference.</summary>
+    private readonly HashSet<int> _groupsBeingMeasured = [];
+
+    /// <summary>The groups the measurement in progress needs and that are not measured yet.</summary>
+    private readonly List<int> _groupsToMeasure = [];
+
+    /// <summary>Where the options at the start of the pattern, such as <c>(*UTF)</c>, end.</summary>
+    private int _startOptionsEnd;
 
     public PcreRegexParser(SourceText source, RegexParseOptions parseOptions)
         : base(source, parseOptions)
@@ -55,6 +70,8 @@ internal sealed class PcreRegexParser : PerlStyleRegexParser
 
     protected override bool AllowsEmptyOptionGroup => true;
 
+    protected override bool AllowsNonAtomicLookaround => true;
+
     protected override bool AllowsShortHexEscape => true;
 
     protected override bool AllowsAnyControlEscapeCharacter => true;
@@ -69,8 +86,6 @@ internal sealed class PcreRegexParser : PerlStyleRegexParser
 
     protected override bool AllowsNumberedGroups => false;
 
-    protected override bool ReportsShorthandClassAsRangeStart => true;
-
     protected override long? MaxBoundValue => 65535;
 
     protected override bool AllowsSpacesInBounds => true;
@@ -80,8 +95,7 @@ internal sealed class PcreRegexParser : PerlStyleRegexParser
     private protected override bool ConditionMayStartWithComment => true;
 
     /// <summary>A name may not start with a digit, which is what tells <c>(?&amp;1)</c> apart from a name.</summary>
-    protected override bool IsGroupNameStartAt(int position) =>
-        NameCharacterLength(position) > 0 && !char.IsAsciiDigit(Scanner.CharAt(position));
+    protected override bool IsGroupNameStartAt(int position) => NameCharacterLength(position) > 0 && !IsDigitAt(Text, position);
 
     /// <summary>A name is made of word characters, which in UTF mode include letters outside the Basic Multilingual Plane.</summary>
     protected override string ReadGroupName()
@@ -95,10 +109,15 @@ internal sealed class PcreRegexParser : PerlStyleRegexParser
         return Text[start..Scanner.Position];
     }
 
-    /// <summary>The number of code units of the word character at <paramref name="position"/>, or 0 when there is none.</summary>
-    private int NameCharacterLength(int position)
+    private int NameCharacterLength(int position) => NameCharacterLength(Text, position);
+
+    /// <summary>
+    /// The number of code units of the word character of <paramref name="text"/> at <paramref name="position"/>, or 0 when
+    /// there is none.
+    /// </summary>
+    private static int NameCharacterLength(string text, int position)
     {
-        if (position >= Text.Length || !Rune.TryGetRuneAt(Text, position, out var rune))
+        if (position >= text.Length || !Rune.TryGetRuneAt(text, position, out var rune))
             return 0;
 
         return rune.IsAscii
@@ -111,6 +130,25 @@ internal sealed class PcreRegexParser : PerlStyleRegexParser
                 : 0;
     }
 
+    /// <summary>Whether a decimal digit, of any script, is at <paramref name="position"/> of <paramref name="text"/>.</summary>
+    private static bool IsDigitAt(string text, int position) =>
+        position < text.Length && Rune.TryGetRuneAt(text, position, out var rune) && Rune.GetUnicodeCategory(rune) == UnicodeCategory.DecimalDigitNumber;
+
+    /// <summary>Whether <paramref name="name"/> is a group name: word characters, the first of which is not a digit.</summary>
+    private static bool IsGroupName(string name)
+    {
+        if (name.Length == 0 || IsDigitAt(name, 0))
+            return false;
+
+        var position = 0;
+        while (NameCharacterLength(name, position) is var length && length > 0)
+        {
+            position += length;
+        }
+
+        return position == name.Length;
+    }
+
     /// <summary>
     /// A backslash before anything that is not an ASCII letter or digit stands for that character. Inside a class a few
     /// letters that mean something elsewhere are ordinary too.
@@ -121,13 +159,19 @@ internal sealed class PcreRegexParser : PerlStyleRegexParser
     /// <summary>An assertion, a callout, and most verbs match nothing, so there is nothing for a quantifier to repeat.</summary>
     protected override bool IsQuantifiable(RegexTermSyntax term) => term switch
     {
-        RegexAnchorSyntax => false,
+        RegexAnchorSyntax anchor => IsWordBracket(anchor),
         RegexCalloutSyntax => false,
         RegexBacktrackingVerbSyntax verb => verb.GetSlot(1) is GreenToken { Text: ['*', 'A', 'C', 'C', 'E', 'P', 'T', ..] },
         RegexCharacterEscapeSyntax escape => escape.GetSlot(0) is not GreenToken { ValueText.Length: 0 },
         RegexQuotedLiteralSyntax quoted => quoted.GetSlot(1) is not null,
         _ => true,
     };
+
+    /// <summary>
+    /// Whether <paramref name="anchor"/> is <c>[[:&lt;:]]</c> or <c>[[:&gt;:]]</c>. PCRE reads them as <c>\b(?=\w)</c> and
+    /// <c>\b(?&lt;=\w)</c>, and a quantifier then repeats the lookaround.
+    /// </summary>
+    private static bool IsWordBracket(RegexAnchorSyntax anchor) => anchor.GetSlot(0) is GreenToken { Text: ['[', ..] };
 
     protected override void CheckGroupNameDeclaration(string name, int number, TextSpan span)
     {
@@ -157,7 +201,9 @@ internal sealed class PcreRegexParser : PerlStyleRegexParser
         }
     }
 
-    private protected override void OnCaptureGroupParsed(int number, RegexGroupSyntax group) => _captureGroups.TryAdd(number, (group, JustParsedSpan(group)));
+    private protected override void OnRelativeReferenceParsed(int position, int number) => _relativeReferences[position] = number;
+
+    private protected override void OnCaptureGroupParsed(int number, RegexGroupSyntax group) => _captureGroups.TryAdd(number, (group, Scanner.Position));
 
     /// <summary>
     /// Reads the option letters PCRE has, including <c>^</c>, which turns off the options a pattern can set before the
@@ -166,9 +212,10 @@ internal sealed class PcreRegexParser : PerlStyleRegexParser
     private protected override ScannedToken ScanInlineOptions(int start)
     {
         var off = false;
+        var ignoresClassWhitespace = false;
         if (Scanner.Current == '^')
         {
-            Options &= ~(RegexPatternOptions.IgnoreCase | RegexPatternOptions.Multiline | RegexPatternOptions.ExplicitCapture | RegexPatternOptions.Singleline | RegexPatternOptions.IgnorePatternWhitespace);
+            Options &= ~(RegexPatternOptions.IgnoreCase | RegexPatternOptions.Multiline | RegexPatternOptions.ExplicitCapture | RegexPatternOptions.Singleline | ExtendedOptions);
             Scanner.Position++;
             if (Scanner.Current == '-')
             {
@@ -194,6 +241,21 @@ internal sealed class PcreRegexParser : PerlStyleRegexParser
             {
                 // "aD", "aT", "aP", and "aS" restrict one class each to ASCII; the letter after "a" belongs to it.
                 Scanner.Position++;
+            }
+            else if (ch == 'x')
+            {
+                // "xx" is one option, and an "x" alone turns off the part of it that concerns classes.
+                Options &= ~ExtendedOptions;
+                if (!off)
+                {
+                    if (Scanner.Peek() == 'x')
+                    {
+                        Scanner.Position++;
+                        ignoresClassWhitespace = true;
+                    }
+
+                    Options |= ignoresClassWhitespace ? ExtendedOptions : RegexPatternOptions.IgnorePatternWhitespace;
+                }
             }
             else if (ch == 'J')
             {
@@ -307,7 +369,7 @@ internal sealed class PcreRegexParser : PerlStyleRegexParser
 
         var name = Text[(verbStart + 1)..Scanner.Position];
         if (Scanner.Current == ':' && name.Length > 0 && TryGetAlphaAssertionKind(name) is { } kind)
-            return ParseAlphaAssertion(openParenToken, verbStart, kind);
+            return ParseAlphaAssertion(openParenToken, verbStart, name, kind);
 
         var hasArgument = false;
         if (Scanner.Current == ':')
@@ -355,9 +417,15 @@ internal sealed class PcreRegexParser : PerlStyleRegexParser
                 {
                     AddDiagnostic(verbSpan, RegexDiagnosticIds.InvalidBacktrackingVerb, $"(*{name}) is malformed.");
                 }
-                else if (!IsAtStartOfPatternOptions(openParenToken.Span.Start))
+                else if (openParenToken.Span.Start != _startOptionsEnd)
                 {
                     AddDiagnostic(verbSpan, RegexDiagnosticIds.InvalidBacktrackingVerb, $"(*{name}) is only allowed at the start of the pattern.");
+                }
+
+                // Only another option may come first; anything else, a verb such as "(*MARK:x)" included, ends the prefix.
+                if (openParenToken.Span.Start == _startOptionsEnd)
+                {
+                    _startOptionsEnd = Scanner.Position;
                 }
 
                 break;
@@ -368,31 +436,6 @@ internal sealed class PcreRegexParser : PerlStyleRegexParser
         }
 
         return new RegexBacktrackingVerbSyntax(openParenToken, verbToken, closeParenToken, Options);
-    }
-
-    /// <summary>Whether only start-of-pattern options such as <c>(*UTF)</c> stand before <paramref name="position"/>.</summary>
-    private bool IsAtStartOfPatternOptions(int position)
-    {
-        var index = 0;
-        while (index < position)
-        {
-            if (Text[index] != '(' || index + 1 >= Text.Length || Text[index + 1] != '*')
-                return false;
-
-            var close = Text.IndexOf(')', index, StringComparison.Ordinal);
-            if (close < 0 || close >= position)
-                return false;
-
-            // Only another option may come first; a verb such as "(*MARK:x)" ends the prefix.
-            var name = Text.AsSpan(index + 2, close - index - 2);
-            var equals = name.IndexOf('=');
-            if (!IsStartOfPatternOption((equals < 0 ? name : name[..equals]).ToString()))
-                return false;
-
-            index = close + 1;
-        }
-
-        return true;
     }
 
     private static bool IsStartOfPatternOption(string name) => name is
@@ -406,21 +449,35 @@ internal sealed class PcreRegexParser : PerlStyleRegexParser
         "napla" or "non_atomic_positive_lookahead" or "naplb" or "non_atomic_positive_lookbehind" => SyntaxKind.Lookaround,
         "atomic" => SyntaxKind.AtomicGroup,
         "sr" or "script_run" or "asr" or "atomic_script_run" => SyntaxKind.NonCapturingGroup,
+        _ when IsScanSubstring(name) => SyntaxKind.NonCapturingGroup,
         _ => null,
     };
 
+    /// <summary>Whether <paramref name="name"/> introduces a group that matches against what other groups captured.</summary>
+    private static bool IsScanSubstring(string name) => name is "scs" or "scan_substring";
+
     /// <summary>Parses <c>(*pla:…)</c> and the other alpha assertions, which are groups spelled as verbs.</summary>
-    private RegexGroupSyntax ParseAlphaAssertion(ScannedToken openParenToken, int kindStart, SyntaxKind kind)
+    /// <remarks>
+    /// <c>(*scs:(1,&lt;name&gt;)…)</c> matches its body against the text of a captured group. The list of the groups is a part of the
+    /// header, like the name of the assertion.
+    /// </remarks>
+    private RegexGroupSyntax ParseAlphaAssertion(ScannedToken openParenToken, int kindStart, string name, SyntaxKind kind)
     {
         Scanner.Position++;
+        var isScanSubstring = IsScanSubstring(name);
+        if (isScanSubstring)
+        {
+            ReadScanSubstringGroups();
+        }
+
         var groupKindToken = Scanner.Token(SyntaxKind.GroupKindToken, kindStart);
-        var name = groupKindToken.Text[1..^1];
         var isLookbehind = name is "plb" or "positive_lookbehind" or "nlb" or "negative_lookbehind" or "naplb" or "non_atomic_positive_lookbehind";
 
-        LookaroundDepth += kind == SyntaxKind.Lookaround ? 1 : 0;
+        var isLookaround = isScanSubstring || kind == SyntaxKind.Lookaround;
+        LookaroundDepth += isLookaround ? 1 : 0;
         LookbehindDepth += isLookbehind ? 1 : 0;
         var body = ParseAlternation(insideGroup: true);
-        LookaroundDepth -= kind == SyntaxKind.Lookaround ? 1 : 0;
+        LookaroundDepth -= isLookaround ? 1 : 0;
         LookbehindDepth -= isLookbehind ? 1 : 0;
         var closeParenToken = ReadCloseParen(openParenToken);
 
@@ -431,14 +488,80 @@ internal sealed class PcreRegexParser : PerlStyleRegexParser
 
         RegexGroupSyntax group = kind switch
         {
-            SyntaxKind.Lookaround => new RegexLookaroundSyntax(openParenToken, groupKindToken, body, closeParenToken, Options, body.Options),
-            SyntaxKind.AtomicGroup => new RegexAtomicGroupSyntax(openParenToken, groupKindToken, body, closeParenToken, Options, body.Options),
-            _ => new RegexNonCapturingGroupSyntax(openParenToken, groupKindToken, body, closeParenToken, Options, body.Options),
+            SyntaxKind.Lookaround => new RegexLookaroundSyntax(openParenToken, groupKindToken, body, closeParenToken, GroupOptions, body.Options),
+            SyntaxKind.AtomicGroup => new RegexAtomicGroupSyntax(openParenToken, groupKindToken, body, closeParenToken, GroupOptions, body.Options),
+            _ => new RegexNonCapturingGroupSyntax(openParenToken, groupKindToken, body, closeParenToken, GroupOptions, body.Options),
         };
 
         RestoreOptions();
 
         return group;
+    }
+
+    /// <summary>
+    /// Reads the parenthesized list of groups of a <c>(*scs:</c>: numbers, relative ones included, and names in angle brackets or
+    /// quotes, separated by commas.
+    /// </summary>
+    private void ReadScanSubstringGroups()
+    {
+        if (Scanner.Current != '(')
+        {
+            AddDiagnostic(new TextSpan(Scanner.Position, 0), RegexDiagnosticIds.MalformedNamedReference, "A parenthesized list of groups is expected.");
+
+            return;
+        }
+
+        do
+        {
+            Scanner.Position++;
+            var start = Scanner.Position;
+            while (!Scanner.IsAtEnd && Scanner.Current is not (',' or ')'))
+            {
+                Scanner.Position++;
+            }
+
+            ReportUnknownScanSubstringGroup(Text[start..Scanner.Position], TextSpan.FromBounds(start, Scanner.Position));
+        }
+        while (Scanner.Current == ',');
+
+        if (Scanner.IsAtEnd)
+        {
+            AddDiagnostic(new TextSpan(Scanner.Position, 0), RegexDiagnosticIds.MalformedNamedReference, "The list of groups is missing its ')'.");
+
+            return;
+        }
+
+        Scanner.Position++;
+    }
+
+    private void ReportUnknownScanSubstringGroup(string group, TextSpan span)
+    {
+        switch (group)
+        {
+            case ['<', .. var angled, '>'] when IsGroupName(angled):
+                ReportUndefinedName(angled);
+                break;
+
+            case ['\'', .. var quoted, '\''] when IsGroupName(quoted):
+                ReportUndefinedName(quoted);
+                break;
+
+            case ['-' or '+' or (>= '0' and <= '9'), ..]:
+                ReportUnknownReference(group, span, numbersAllowed: true);
+                break;
+
+            default:
+                AddDiagnostic(span, RegexDiagnosticIds.MalformedNamedReference, $"'{group}' is not a group number, nor a group name in angle brackets or quotes.");
+                break;
+        }
+
+        void ReportUndefinedName(string name)
+        {
+            if (!CaptureTable.TryGetNumber(name, out _))
+            {
+                AddDiagnostic(span, RegexDiagnosticIds.UndefinedNamedReference, $"Reference to undefined group name '{name}'.");
+            }
+        }
     }
 
     /// <summary>A PCRE conditional names a group, a recursion, <c>DEFINE</c>, or a version, or it is an assertion.</summary>
@@ -518,7 +641,10 @@ internal sealed class PcreRegexParser : PerlStyleRegexParser
                 nameEnd++;
             }
 
-            if (nameEnd < Text.Length && Text[nameEnd] == ':' && TryGetAlphaAssertionKind(Text[(position + 2)..nameEnd]) == SyntaxKind.Lookaround)
+            // A non-atomic assertion cannot be a condition, however it is spelled.
+            var name = Text[(position + 2)..nameEnd];
+            if (nameEnd < Text.Length && Text[nameEnd] == ':' && TryGetAlphaAssertionKind(name) == SyntaxKind.Lookaround &&
+                name is not ("napla" or "non_atomic_positive_lookahead" or "naplb" or "non_atomic_positive_lookbehind"))
                 return;
         }
 
@@ -586,7 +712,7 @@ internal sealed class PcreRegexParser : PerlStyleRegexParser
 
     private void ValidateReferencedName(TextSpan span, string name)
     {
-        if (name.Length == 0 || char.IsAsciiDigit(name[0]) || !name.All(RegexCharacterTables.IsWordChar))
+        if (!IsGroupName(name))
         {
             AddDiagnostic(span, RegexDiagnosticIds.AlternationHasMalformedReference, $"'{name}' is not a valid group name.");
         }
@@ -650,6 +776,10 @@ internal sealed class PcreRegexParser : PerlStyleRegexParser
             {
                 closeToken = Scanner.MissingToken(SyntaxKind.CloseNameToken);
             }
+            else if (!target.IsPresent)
+            {
+                AddDiagnostic(TextSpan.FromBounds(start, Scanner.Position), RegexDiagnosticIds.MalformedNamedReference, "A group name or number is expected.");
+            }
 
             return new RegexRecursionSyntax(startToken, openToken, target, closeToken, Options);
         }
@@ -663,6 +793,10 @@ internal sealed class PcreRegexParser : PerlStyleRegexParser
             var name = ReadUntil('}', SyntaxKind.NameToken);
             var closeToken = ReadExpected('}', SyntaxKind.CloseNameToken, startToken);
             ReportUnknownReference(name, nameStart);
+            if (closeToken.IsPresent && !name.IsPresent)
+            {
+                AddDiagnostic(TextSpan.FromBounds(start, Scanner.Position), RegexDiagnosticIds.MalformedNamedReference, "A group name or number is expected.");
+            }
 
             return new RegexNamedBackreferenceSyntax(startToken, openToken, name, closeToken, Options);
         }
@@ -707,7 +841,7 @@ internal sealed class PcreRegexParser : PerlStyleRegexParser
         var closeToken = ReadExpected('}', SyntaxKind.CloseNameToken, startToken);
         if (name.IsPresent)
         {
-            ReportUnknownReference(name, nameStart, trimSpaces: true, numbersAllowed: false);
+            ReportUnknownReference(name, nameStart, numbersAllowed: false);
         }
         else
         {
@@ -762,7 +896,7 @@ internal sealed class PcreRegexParser : PerlStyleRegexParser
         var name = ReadGroupNameToken(SyntaxKind.NameToken);
         var closeToken = ReadCloseParen(openParenToken);
         RestoreOptions();
-        ReportUnknownReference(name, nameStart, trimSpaces: false, numbersAllowed: false);
+        ReportUnknownReference(name, nameStart, numbersAllowed: false);
 
         return new RegexNamedBackreferenceSyntax(openParenToken, markerToken, name, closeToken, Options);
     }
@@ -771,16 +905,12 @@ internal sealed class PcreRegexParser : PerlStyleRegexParser
     private ScannedToken ReadGroupNameToken(SyntaxKind kind)
     {
         var start = Scanner.Position;
-        if (char.IsAsciiDigit(Scanner.Current))
+        if (IsDigitAt(Text, start))
         {
             AddDiagnostic(new TextSpan(start, 1), RegexDiagnosticIds.CaptureGroupNameInvalid, "A group name must not start with a digit.");
         }
 
-        while (!Scanner.IsAtEnd && RegexCharacterTables.IsWordChar(Scanner.Current))
-        {
-            Scanner.Position++;
-        }
-
+        _ = ReadGroupName();
         if (Scanner.Position == start)
         {
             AddDiagnostic(new TextSpan(start, 0), RegexDiagnosticIds.CaptureGroupNameInvalid, "A group name is expected.");
@@ -875,12 +1005,9 @@ internal sealed class PcreRegexParser : PerlStyleRegexParser
             Scanner.Position++;
         }
 
-        // "\x{…}" and "\o{…}" may pad their digits with spaces; "\N{U+…}" may not.
-        var digits = Text[digitsStart..Scanner.Position];
-        if (octal || hexOnly)
-        {
-            digits = digits.Trim(' ');
-        }
+        // Spaces and tabs are ignored just inside the braces, and nowhere else: "\N{ U+41 }" is an "A" and "\N{U+ 41}" is
+        // malformed.
+        var digits = Text[digitsStart..Scanner.Position].Trim(' ', '\t');
 
         var closed = Scanner.Current == '}';
         if (closed)
@@ -939,6 +1066,9 @@ internal sealed class PcreRegexParser : PerlStyleRegexParser
     }
 
     /// <summary>Reads everything up to <paramref name="terminator"/>, without consuming it.</summary>
+    /// <remarks>
+    /// Spaces and tabs are ignored just inside braces, as in <c>\k{ name }</c>, so the value of the token does not have them.
+    /// </remarks>
     private ScannedToken ReadUntil(char terminator, SyntaxKind kind)
     {
         var start = Scanner.Position;
@@ -947,7 +1077,12 @@ internal sealed class PcreRegexParser : PerlStyleRegexParser
             Scanner.Position++;
         }
 
-        return Scanner.Position > start ? Scanner.Token(kind, start) : default;
+        if (Scanner.Position == start)
+            return default;
+
+        var value = terminator == '}' ? Text[start..Scanner.Position].Trim(' ', '\t') : null;
+
+        return Scanner.Token(kind, start, leadingTrivia: null, value is null ? null : ValueIfDifferent(value, start));
     }
 
     private ScannedToken ReadExpected(char expected, SyntaxKind kind, ScannedToken owner)
@@ -966,14 +1101,16 @@ internal sealed class PcreRegexParser : PerlStyleRegexParser
     }
 
     /// <summary>Reports a reference that names neither an existing group number nor an existing group name.</summary>
-    private void ReportUnknownReference(ScannedToken nameToken, int nameStart, bool trimSpaces = true, bool numbersAllowed = true)
+    private void ReportUnknownReference(ScannedToken nameToken, int nameStart, bool numbersAllowed = true)
     {
-        if (!nameToken.IsPresent)
-            return;
+        if (nameToken.IsPresent)
+        {
+            ReportUnknownReference(nameToken.ValueText, new TextSpan(nameStart, nameToken.Text.Length), numbersAllowed);
+        }
+    }
 
-        var name = trimSpaces ? nameToken.Text.Trim(' ') : nameToken.Text;
-        var span = new TextSpan(nameStart, nameToken.Text.Length);
-
+    private void ReportUnknownReference(string name, TextSpan span, bool numbersAllowed)
+    {
         if (numbersAllowed && name is ['-' or '+', _, ..] && name.AsSpan(1).IndexOfAnyExceptInRange('0', '9') < 0)
         {
             ReportUnknownRelativeReference(span, int.TryParse(name, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var relative) ? relative : int.MaxValue);
@@ -987,6 +1124,10 @@ internal sealed class PcreRegexParser : PerlStyleRegexParser
             {
                 AddDiagnostic(span, RegexDiagnosticIds.MalformedNamedReference, $"'{name}' is not a valid group name or number.");
             }
+            else if (name.AsSpan().IndexOfAnyExcept('0') < 0)
+            {
+                AddDiagnostic(span, RegexDiagnosticIds.UndefinedNumberedReference, "A numbered reference cannot be zero.");
+            }
             else if (!int.TryParse(name, NumberStyles.None, CultureInfo.InvariantCulture, out var number) || !CaptureTable.ContainsNumber(number))
             {
                 AddDiagnostic(span, RegexDiagnosticIds.UndefinedNumberedReference, $"Reference to undefined group number {name}.");
@@ -995,7 +1136,7 @@ internal sealed class PcreRegexParser : PerlStyleRegexParser
             return;
         }
 
-        if (name.Length == 0 || !name.All(RegexCharacterTables.IsWordChar))
+        if (!IsGroupName(name))
         {
             AddDiagnostic(span, RegexDiagnosticIds.MalformedNamedReference, $"'{name}' is not a valid group name.");
         }
@@ -1024,7 +1165,7 @@ internal sealed class PcreRegexParser : PerlStyleRegexParser
             var red = (Red.RegexAlternationSyntax)body.CreateRed();
             foreach (var branch in red.Branches)
             {
-                var (min, max) = MeasureLength(branch, bodyStart, []);
+                var (min, max) = MeasureBranch(branch, bodyStart);
                 if (max is null)
                 {
                     AddDiagnostic(span, RegexDiagnosticIds.UnboundedLookbehind, "The length of a lookbehind assertion must be limited.");
@@ -1049,8 +1190,72 @@ internal sealed class PcreRegexParser : PerlStyleRegexParser
         }
     }
 
+    /// <summary>The fewest and most characters a branch of a lookbehind can match, the most being null when unbounded.</summary>
+    /// <param name="branch">The branch to measure.</param>
+    /// <param name="offset">Where the tree <paramref name="branch"/> is in starts in the pattern.</param>
+    private (long Min, long? Max) MeasureBranch(SyntaxNode branch, int offset)
+    {
+        while (true)
+        {
+            _groupsToMeasure.Clear();
+            var length = MeasureLength(branch, offset);
+            if (_groupsToMeasure.Count == 0)
+                return length;
+
+            MeasureReferencedGroups();
+        }
+    }
+
+    /// <summary>
+    /// Measures the groups of <see cref="_groupsToMeasure"/>, and those they reference in turn.
+    /// </summary>
+    /// <remarks>
+    /// The groups wait on a stack of their own rather than on the one of the thread: nothing has to nest for each group of
+    /// a pattern to reference the next one, so <see cref="RegexParseOptions.MaxRecursionDepth"/> does not bound how long
+    /// such a chain is. A group is measured a first time to find the groups it references, and again once those have been
+    /// measured, unless they were already.
+    /// </remarks>
+    private void MeasureReferencedGroups()
+    {
+        var waiting = new Stack<int>(_groupsToMeasure);
+        while (waiting.TryPeek(out var number))
+        {
+            if (_groupLengths.ContainsKey(number))
+            {
+                _ = waiting.Pop();
+                continue;
+            }
+
+            _ = _groupsBeingMeasured.Add(number);
+            _groupsToMeasure.Clear();
+            var (group, end) = _captureGroups[number];
+            var length = MeasureLength(group.CreateRed(), end - group.FullWidth);
+            if (_groupsToMeasure.Count > 0)
+            {
+                foreach (var referenced in _groupsToMeasure)
+                {
+                    waiting.Push(referenced);
+                }
+
+                continue;
+            }
+
+            _groupLengths.Add(number, length);
+            _ = _groupsBeingMeasured.Remove(number);
+            _ = waiting.Pop();
+        }
+    }
+
+    /// <summary>Whether <paramref name="term"/> asserts something without matching any character itself.</summary>
+    private static bool IsAssertion(SyntaxNode term) =>
+        term is Red.RegexLookaroundSyntax or Red.RegexAnchorSyntax ||
+        (term is Red.RegexNonCapturingGroupSyntax { GroupKindToken.Text: ['*', .. var kind] } && kind.IndexOf(':', StringComparison.Ordinal) is var colon and > 0 && IsScanSubstring(kind[..colon]));
+
     /// <summary>The fewest and most characters <paramref name="node"/> can match, the most being null when unbounded.</summary>
-    private (long Min, long? Max) MeasureLength(SyntaxNode node, int offset, HashSet<int> calling)
+    /// <remarks>
+    /// The length is not usable when this adds groups to <see cref="_groupsToMeasure"/>: they have to be measured first.
+    /// </remarks>
+    private (long Min, long? Max) MeasureLength(SyntaxNode node, int offset)
     {
         switch (node)
         {
@@ -1060,7 +1265,7 @@ internal sealed class PcreRegexParser : PerlStyleRegexParser
                 long? max = 0;
                 foreach (var branch in alternation.Branches)
                 {
-                    var (branchMin, branchMax) = MeasureLength(branch, offset, calling);
+                    var (branchMin, branchMax) = MeasureLength(branch, offset);
                     min = min is null ? branchMin : Math.Min(min.Value, branchMin);
                     max = max is null || branchMax is null ? null : Math.Max(max.Value, branchMax.Value);
                 }
@@ -1074,7 +1279,7 @@ internal sealed class PcreRegexParser : PerlStyleRegexParser
                 long? max = 0;
                 foreach (var term in sequence.Terms)
                 {
-                    var (termMin, termMax) = MeasureLength(term, offset, calling);
+                    var (termMin, termMax) = MeasureLength(term, offset);
                     min = Math.Min(min + termMin, int.MaxValue);
                     max = max is null || termMax is null ? null : Math.Min(max.Value + termMax.Value, int.MaxValue);
                 }
@@ -1084,32 +1289,45 @@ internal sealed class PcreRegexParser : PerlStyleRegexParser
 
             case Red.RegexQuantifiedSyntax quantified:
             {
+                // Quantifiers may be stacked as deeply as MaxRecursionDepth allows, so they are not worth a call each.
+                var quantifiers = new Stack<Red.RegexQuantifierSyntax>();
+                Red.RegexTermSyntax term = quantified;
+                while (term is Red.RegexQuantifiedSyntax inner)
+                {
+                    quantifiers.Push(inner.Quantifier);
+                    term = inner.Term;
+                }
+
                 // An assertion matches nothing however often it is repeated. Anything else repeated without limit is
                 // unbounded, even when it happens to match nothing.
-                if (quantified.Term is Red.RegexLookaroundSyntax or Red.RegexAnchorSyntax)
+                if (IsAssertion(term))
                     return (0, 0);
 
-                var (termMin, termMax) = MeasureLength(quantified.Term, offset, calling);
-                var min = Math.Min(termMin * quantified.Quantifier.MinCount, int.MaxValue);
-                long? max = quantified.Quantifier.MaxCount is { } count && termMax is not null
-                    ? Math.Min(termMax.Value * count, int.MaxValue)
-                    : null;
+                var (min, max) = MeasureLength(term, offset);
+                while (quantifiers.TryPop(out var quantifier))
+                {
+                    min = Math.Min(min * quantifier.MinCount, int.MaxValue);
+                    max = quantifier.MaxCount is { } count && max is not null
+                        ? Math.Min(max.Value * count, int.MaxValue)
+                        : null;
+                }
 
                 return (min, max);
             }
 
-            case Red.RegexLookaroundSyntax or Red.RegexAnchorSyntax or Red.RegexInlineOptionsSyntax or Red.RegexCalloutSyntax or Red.RegexBacktrackingVerbSyntax:
+            case not null when IsAssertion(node):
+            case Red.RegexInlineOptionsSyntax or Red.RegexCalloutSyntax or Red.RegexBacktrackingVerbSyntax:
                 return (0, 0);
 
             case Red.RegexConditionalSyntax conditional:
             {
-                var (min, max) = MeasureLength(conditional.Alternation, offset, calling);
+                var (min, max) = MeasureLength(conditional.Alternation, offset);
 
                 return (conditional.Alternation.Branches.Count < 2 ? 0 : min, max);
             }
 
             case Red.RegexGroupSyntax group:
-                return group.ChildNodes().OfType<Red.RegexAlternationSyntax>().FirstOrDefault() is { } body ? MeasureLength(body, offset, calling) : (0, 0);
+                return group.ChildNodes().OfType<Red.RegexAlternationSyntax>().FirstOrDefault() is { } body ? MeasureLength(body, offset) : (0, 0);
 
             case Red.RegexCharacterClassEscapeSyntax escape:
                 return escape.EscapeToken.Text switch
@@ -1130,13 +1348,13 @@ internal sealed class PcreRegexParser : PerlStyleRegexParser
             }
 
             case Red.RegexBackreferenceSyntax backreference:
-                return MeasureGroup(backreference.Number, offset + backreference.SpanStart, calling);
+                return MeasureGroup(backreference.Number, offset + backreference.SpanStart);
 
             case Red.RegexNamedBackreferenceSyntax namedBackreference:
-                return MeasureGroup(ResolveReference(namedBackreference.Name, offset + namedBackreference.SpanStart), offset + namedBackreference.SpanStart, calling);
+                return MeasureGroup(ResolveReference(namedBackreference.Name, offset + namedBackreference.NameToken.SpanStart), offset + namedBackreference.SpanStart);
 
             case Red.RegexRecursionSyntax recursion:
-                return recursion.TargetToken.Text is "R" or "0" ? (0, null) : MeasureGroup(ResolveReference(recursion.TargetToken.Text, offset + recursion.SpanStart), offset + recursion.SpanStart, calling);
+                return recursion.TargetToken.Text is "R" or "0" ? (0, null) : MeasureGroup(ResolveReference(recursion.TargetToken.Text, offset + recursion.TargetToken.SpanStart), offset + recursion.SpanStart);
 
             default:
                 return (1, 1);
@@ -1152,7 +1370,7 @@ internal sealed class PcreRegexParser : PerlStyleRegexParser
     /// <para>
     /// The length of a group does not depend on the reference that measures it: the body is measured at the absolute
     /// positions of the group, so whether a reference inside it lies in the group it names is fixed by the pattern. Only
-    /// <paramref name="calling"/> varies, and it changes a length only where a reference reaches a group whose
+    /// <see cref="_groupsBeingMeasured"/> varies, and it changes a length only where a reference reaches a group whose
     /// measurement is in progress. That group reaches the reference in turn, so the group being measured reaches a
     /// cycle of references. Then every measurement of it meets the cycle, whichever reference starts it, and has no
     /// maximum: a missing maximum makes the maximum of everything that encloses it missing too. Its minimum may differ,
@@ -1161,44 +1379,31 @@ internal sealed class PcreRegexParser : PerlStyleRegexParser
     /// when the branch reaches no cycle. So a stored length is exact wherever it is read.
     /// </para>
     /// </remarks>
-    private (long Min, long? Max) MeasureGroup(int number, int referencePosition, HashSet<int> calling)
+    private (long Min, long? Max) MeasureGroup(int number, int referencePosition)
     {
         if (!_captureGroups.TryGetValue(number, out var group))
             return (0, 0);
 
         // A reference from inside the group it names depends on its own length, which is never fixed.
-        if (group.Span.Contains(referencePosition))
+        if (referencePosition >= group.End - group.Group.Width && referencePosition < group.End)
             return (0, null);
 
-        if (_groupLengths is not null && _groupLengths.TryGetValue(number, out var length))
+        if (_groupLengths.TryGetValue(number, out var length))
             return length;
 
-        if (!calling.Add(number))
+        if (_groupsBeingMeasured.Contains(number))
             return (0, null);
 
-        length = MeasureLength(group.Group.CreateRed(), group.Span.Start, calling);
-        calling.Remove(number);
-        (_groupLengths ??= []).Add(number, length);
+        _groupsToMeasure.Add(number);
 
-        return length;
+        return (0, 0);
     }
 
-    /// <summary>The group number a reference names, relative ones included.</summary>
+    /// <summary>The group number <paramref name="reference"/>, which starts at <paramref name="position"/>, names, or 0 when it names none.</summary>
     private int ResolveReference(string reference, int position)
     {
-        if (reference is ['-' or '+', _, ..] && int.TryParse(reference, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var relative))
-        {
-            var opened = 0;
-            foreach (var number in CaptureTable.Numbers)
-            {
-                if (CaptureTable.GetPosition(number) < position)
-                {
-                    opened = number;
-                }
-            }
-
-            return relative < 0 ? opened + relative + 1 : opened + relative;
-        }
+        if (reference is ['-' or '+', ..])
+            return _relativeReferences.GetValueOrDefault(position);
 
         if (int.TryParse(reference, NumberStyles.None, CultureInfo.InvariantCulture, out var absolute))
             return absolute;

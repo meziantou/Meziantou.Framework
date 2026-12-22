@@ -217,4 +217,18 @@ public sealed class RegexEditingTests
 
         Assert.Equal("c", updated.ToFullString());
     }
+
+    [Fact]
+    public void Rewriter_ThrowsRatherThanOverflowingTheStack()
+    {
+        var options = new RegexParseOptions(RegexDialect.PosixExtended) { MaxRecursionDepth = 100_000 };
+        var root = RegexSyntaxTree.ParseText("a" + new string('*', 20_000), options).GetRoot();
+        Exception? exception = null;
+
+        var thread = new Thread(() => exception = Record.Exception(() => new LiteralRenamer('x', 'y').Visit(root)), maxStackSize: 256 * 1024);
+        thread.Start();
+        thread.Join();
+
+        Assert.IsType<InsufficientExecutionStackException>(exception);
+    }
 }

@@ -30,7 +30,7 @@ Every node has a `With…` method for each of its parts, such as `WithName`, `Wi
 
 [ReplaceNode](cref:Meziantou.Framework.Language.SyntaxNodeExtensions.ReplaceNode) throws an `ArgumentException` when the node is not part of the root: after an edit, look for the nodes in the new root, not in the old one. It also throws when the replacement cannot be there, such as a number in place of a member of a JSON object.
 
-[ReplaceNodes](cref:Meziantou.Framework.Language.SyntaxNodeExtensions.ReplaceNodes) replaces several nodes in one edit. It calls your function with each node and with the same node after the replacements inside it: build the replacement from the second one to keep them. The [ReplaceToken](cref:Meziantou.Framework.Language.SyntaxNodeExtensions.ReplaceToken) and [ReplaceTrivia](cref:Meziantou.Framework.Language.SyntaxNodeExtensions.ReplaceTrivia) replace a token or a trivia.
+[ReplaceNodes](cref:Meziantou.Framework.Language.SyntaxNodeExtensions.ReplaceNodes) replaces several nodes in one edit. It calls your function with each node and with the same node after the replacements inside it: build the replacement from the second one to keep them. [ReplaceToken](cref:Meziantou.Framework.Language.SyntaxNodeExtensions.ReplaceToken) and [ReplaceTrivia](cref:Meziantou.Framework.Language.SyntaxNodeExtensions.ReplaceTrivia) replace a token or a trivia.
 
 ## Keep the comments
 

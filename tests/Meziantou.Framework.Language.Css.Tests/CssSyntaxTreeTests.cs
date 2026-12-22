@@ -484,6 +484,12 @@ public sealed class CssSyntaxTreeTests
     [InlineData("@layer a.b.REVERT-rule {}", "CSS0046@11:11")]
     [InlineData("@import 'a' layer(a.unset);", "CSS0046@20:5")]
     [InlineData("@layer a, b {}", "CSS0040@8:1")]
+    [InlineData("a{color:\u00A0red}", "CSS0005@8:1")]
+    [InlineData("a\u2014b\u2014c{}", "CSS0005@1:1")]
+    [InlineData(" .\u201Ca\u201D{}", "CSS0005@2:1")]
+    [InlineData("a{ b:f\u00D7(#a\u200B) 1p\u2212x; c: \"\u00A0\" url(\u00A0) }", "CSS0005@6:1 CSS0005@10:1 CSS0005@15:1")]
+    [InlineData("@\u2212a;", "CSS0019@0:3 CSS0005@1:1")]
+    [InlineData(".caf\u00E9, .\u65E5\u672C, .\uD83D\uDE00, .a\u00B7b, .\\\u00A0, .\\a0 , .\uD83D {}", "")]
     [InlineData("@supports not(display: grid) {}", "CSS0045@10:18")]
     [InlineData("@media not(color) {}", "CSS0045@7:10")]
     [InlineData("@container OR(width > 1px) {}", "CSS0045@11:15")]
@@ -1273,6 +1279,51 @@ public sealed class CssSyntaxTreeTests
 
         Assert.Equal(expected, newRoot.ToFullString());
         Assert.Equal("", CssSyntaxAssert.Diagnostics(CssSyntaxTree.Create(newRoot)));
+    }
+
+    [Theory]
+    [InlineData("} body { display: none")]
+    [InlineData("a")]
+    [InlineData(" /* */")]
+    [InlineData("\u00A0")]
+    public void SyntaxFactory_Trivia_RejectsOtherText(string text)
+    {
+        Assert.Throws<ArgumentException>(() => SyntaxFactory.Whitespace(text));
+        Assert.Throws<ArgumentException>(() => SyntaxFactory.EndOfLine(text));
+    }
+
+    [Fact]
+    public void SyntaxFactory_Trivia_AcceptsWhitespace()
+    {
+        Assert.Equal(" \t\r\n\f", SyntaxFactory.Whitespace(" \t\r\n\f").ToFullString());
+        Assert.Equal("\r\n", SyntaxFactory.EndOfLine("\r\n").ToFullString());
+        Assert.Throws<ArgumentException>(() => SyntaxFactory.EndOfLine(" "));
+    }
+
+    [Theory]
+    [InlineData("a.png")]
+    [InlineData("a b\")\\(")]
+    [InlineData("a\nb")]
+    [InlineData("")]
+    public void SyntaxFactory_Url_ReadsBackAsItself(string url)
+    {
+        var text = "a{" + SyntaxFactory.Declaration("b", SyntaxFactory.Url(url)).ToFullString() + "}";
+        var root = CssSyntaxAssert.TextIsFaithful(text).GetRoot();
+        Assert.Empty(root.GetDiagnostics());
+
+        var function = root.DescendantNodes().OfType<CssFunctionSyntax>().Single();
+        Assert.Equal("url", function.Name);
+        Assert.Equal(url, function.DescendantTokens().Single(token => token.IsKind(SyntaxKind.StringToken)).ValueText);
+    }
+
+    [Fact]
+    public void SyntaxFactory_Identifier_EscapesUnusualCharacters()
+    {
+        Assert.Equal("\\a0 red", SyntaxFactory.Identifier("\u00A0red").Text);
+        Assert.Equal("a\\2014 b", SyntaxFactory.Identifier("a\u2014b").Text);
+        Assert.Equal("caf\u00E9\uD83D\uDE00", SyntaxFactory.Identifier("caf\u00E9\uD83D\uDE00").Text);
+        Assert.False(SyntaxFacts.IsValidIdentifier("a\u2014b"));
+        Assert.True(SyntaxFacts.IsValidIdentifier("caf\u00E9"));
     }
 
     [Fact]

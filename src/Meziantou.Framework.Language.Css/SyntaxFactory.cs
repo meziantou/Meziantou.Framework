@@ -21,11 +21,29 @@ public static partial class SyntaxFactory
     /// <summary>A single space.</summary>
     public static SyntaxTrivia Space => Whitespace(" ");
 
+    /// <summary>Creates a run of whitespace, such as an indentation.</summary>
     /// <exception cref="ArgumentNullException"><paramref name="text"/> is <see langword="null"/>.</exception>
-    public static SyntaxTrivia Whitespace(string text = " ") => Trivia(SyntaxKind.WhitespaceTrivia, text);
+    /// <exception cref="ArgumentException"><paramref name="text"/> contains anything but the whitespace of CSS: spaces, tabs, and line breaks.</exception>
+    public static SyntaxTrivia Whitespace(string text = " ")
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        if (!text.All(CssIdentifier.IsWhitespace))
+            throw new ArgumentException("The whitespace of CSS only holds spaces, tabs, and line breaks.", nameof(text));
 
+        return Trivia(SyntaxKind.WhitespaceTrivia, text);
+    }
+
+    /// <summary>Creates a line break.</summary>
     /// <exception cref="ArgumentNullException"><paramref name="text"/> is <see langword="null"/>.</exception>
-    public static SyntaxTrivia EndOfLine(string text = "\n") => Trivia(SyntaxKind.EndOfLineTrivia, text);
+    /// <exception cref="ArgumentException"><paramref name="text"/> contains anything but the line breaks of CSS: line feeds, carriage returns, and form feeds.</exception>
+    public static SyntaxTrivia EndOfLine(string text = "\n")
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        if (!text.All(CssIdentifier.IsNewline))
+            throw new ArgumentException("A line break of CSS only holds line feeds, carriage returns, and form feeds.", nameof(text));
+
+        return Trivia(SyntaxKind.EndOfLineTrivia, text);
+    }
 
     /// <summary>Creates a <c>/* ... */</c> comment, adding the delimiters when <paramref name="text"/> does not have them.</summary>
     /// <exception cref="ArgumentNullException"><paramref name="text"/> is <see langword="null"/>.</exception>
@@ -41,6 +59,8 @@ public static partial class SyntaxFactory
         return Trivia(SyntaxKind.MultiLineCommentTrivia, content);
     }
 
+    /// <summary>Creates trivia of <paramref name="kind"/> spelled <paramref name="text"/>.</summary>
+    /// <remarks>The text is used verbatim. Prefer <see cref="Whitespace"/>, <see cref="EndOfLine"/>, and <see cref="Comment"/>, which reject what would not be read back as trivia.</remarks>
     /// <exception cref="ArgumentNullException"><paramref name="text"/> is <see langword="null"/>.</exception>
     public static SyntaxTrivia Trivia(SyntaxKind kind, string text)
     {
@@ -141,6 +161,10 @@ public static partial class SyntaxFactory
     }
 
     /// <summary>Creates a function token, such as <c>rgb(</c>.</summary>
+    /// <remarks>
+    /// A function named <c>url</c> only reads back as one when a quoted string comes right after its parenthesis. With anything
+    /// else, a comment included, the whole text is an unquoted URL. Prefer <see cref="Url"/>.
+    /// </remarks>
     /// <exception cref="ArgumentException"><paramref name="name"/> is <see langword="null"/> or empty.</exception>
     public static SyntaxToken FunctionToken(string name)
     {
@@ -148,6 +172,12 @@ public static partial class SyntaxFactory
 
         return Token(SyntaxKind.FunctionToken, CssIdentifier.SerializeIdentifier(name) + "(", CssIdentifier.Normalize(name));
     }
+
+    /// <summary>Creates a <c>url()</c> function holding <paramref name="value"/> as a quoted string, such as <c>url("image.png")</c>.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="value"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="quote"/> is neither a double nor a single quote.</exception>
+    public static CssFunctionSyntax Url(string value, char quote = '"')
+        => CssFunction(FunctionToken("url"), new SyntaxList<CssComponentValueSyntax>([CssTokenValue(StringToken(value, quote))]), Token(SyntaxKind.CloseParenToken));
 
     /// <summary>Creates a declaration such as <c>color: red;</c>, with a space before each value and a semicolon after the last one.</summary>
     /// <exception cref="ArgumentException"><paramref name="name"/> is <see langword="null"/> or empty.</exception>

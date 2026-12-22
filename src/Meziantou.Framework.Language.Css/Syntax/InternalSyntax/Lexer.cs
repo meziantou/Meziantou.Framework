@@ -24,6 +24,7 @@ internal sealed class Lexer(SourceText source)
     public const char ByteOrderMark = '\uFEFF';
 
     private readonly string _text = source.Text;
+    private readonly bool _isAscii = Ascii.IsValid(source.Text);
 
     // Reused by every token: the trivia is copied into a node before the next run is read.
     private readonly List<GreenNode?> _trivia = [];
@@ -209,12 +210,36 @@ internal sealed class Lexer(SourceText source)
 
     private GreenToken Value(SyntaxKind kind, int start, string value)
     {
+        CheckIdentifierCharacters(start);
+
         // Most names are spelled as their value, which is already a string of its own.
         var text = _text.AsSpan(start, _position - start);
         if (text.SequenceEqual(value))
             return Create(kind, value);
 
         return CreateWithValue(kind, text.ToString(), value, value);
+    }
+
+    /// <summary>Reports the first character of the token from <paramref name="start"/> that the specification does not allow in an identifier.</summary>
+    private void CheckIdentifierCharacters(int start)
+    {
+        if (_isAscii)
+            return;
+
+        for (var i = start; i < _position; i++)
+        {
+            var c = _text[i];
+            if (c == '\\')
+            {
+                // An escape stands for any character
+                i++;
+            }
+            else if (c >= '\u0080' && !CssIdentifier.IsAllowedNonAscii(c))
+            {
+                AddDiagnostic(i, 1, CssDiagnosticDescriptors.UnusualIdentifierCharacter, "U+" + ((int)c).ToString("X4", CultureInfo.InvariantCulture));
+                return;
+            }
+        }
     }
 
     private GreenToken ScanIdentLike()
@@ -244,6 +269,7 @@ internal sealed class Lexer(SourceText source)
             _position = afterParenthesis;
         }
 
+        CheckIdentifierCharacters(start);
         return CreateWithValue(SyntaxKind.FunctionToken, _text[start.._position], name, name);
     }
 
@@ -454,6 +480,7 @@ internal sealed class Lexer(SourceText source)
         if (CssIdentifier.WouldStartIdentSequence(_text, _position))
         {
             CssIdentifier.ConsumeIdentSequence(_text, ref _position);
+            CheckIdentifierCharacters(start);
             kind = SyntaxKind.DimensionToken;
         }
         else if (Peek(0) == '%')

@@ -21,6 +21,16 @@ internal static class CssIdentifier
 
     public static bool IsIdentChar(char c) => IsIdentStart(c) || char.IsAsciiDigit(c) || c == '-';
 
+    /// <summary>Determines whether a character outside ASCII is in the ranges the current specification allows in an identifier.</summary>
+    /// <remarks>
+    /// Browsers still read every character outside ASCII as part of an identifier, as earlier versions of the specification
+    /// say, and so does <see cref="IsIdentChar"/>. What the ranges leave out is most often a mistake: a no-break space, a dash,
+    /// or a curly quote pasted from a document. A surrogate is allowed: every pair is, and a lone one is read as U+FFFD.
+    /// </remarks>
+    public static bool IsAllowedNonAscii(char c) => c is '\u00B7' or (>= '\u00C0' and <= '\u00D6') or (>= '\u00D8' and <= '\u00F6') or (>= '\u00F8' and <= '\u037D') or (>= '\u037F' and <= '\u1FFF')
+        or '\u200C' or '\u200D' or '\u203F' or '\u2040' or (>= '\u2070' and <= '\u218F') or (>= '\u2C00' and <= '\u2FEF') or (>= '\u3001' and <= '\uDFFF')
+        or (>= '\uF900' and <= '\uFDCF') or (>= '\uFDF0' and <= '\uFFFD');
+
     /// <remarks>A NUL is not one: CSS reads it as U+FFFD.</remarks>
     public static bool IsNonPrintable(char c) => c is (>= '\u0001' and <= '\u0008') or '\u000B' or (>= '\u000E' and <= '\u001F') or '\u007F';
 
@@ -291,7 +301,7 @@ internal static class CssIdentifier
         return true;
     }
 
-    /// <summary>Determines whether <paramref name="name"/> reads back as itself when written as an identifier.</summary>
+    /// <summary>Determines whether <paramref name="name"/> reads back as itself, with no diagnostic, when written as an identifier.</summary>
     public static bool IsValidIdentifier(string name)
     {
         if (name.Length == 0 || !WouldStartIdentSequence(name, 0))
@@ -299,7 +309,7 @@ internal static class CssIdentifier
 
         foreach (var c in name)
         {
-            if (!IsIdentChar(c) || c is '\0' || char.IsSurrogate(c))
+            if (!IsIdentChar(c) || c is '\0' || char.IsSurrogate(c) || (c >= '\u0080' && !IsAllowedNonAscii(c)))
                 return false;
         }
 
@@ -307,6 +317,7 @@ internal static class CssIdentifier
     }
 
     /// <summary>Writes <paramref name="value"/> as an identifier, escaping what has to be, as CSSOM serializes one.</summary>
+    /// <remarks>CSSOM keeps every character outside ASCII. Here, those that are not allowed in an identifier are escaped too.</remarks>
     public static string SerializeIdentifier(string value)
     {
         var builder = new StringBuilder(value.Length);
@@ -317,7 +328,7 @@ internal static class CssIdentifier
             {
                 builder.Append(ReplacementCharacter);
             }
-            else if (c is (>= '\u0001' and <= '\u001F') or '\u007F' || (i == 0 && char.IsAsciiDigit(c)) || (i == 1 && char.IsAsciiDigit(c) && value[0] == '-'))
+            else if (c is (>= '\u0001' and <= '\u001F') or '\u007F' || (c >= '\u0080' && !IsAllowedNonAscii(c)) || (i == 0 && char.IsAsciiDigit(c)) || (i == 1 && char.IsAsciiDigit(c) && value[0] == '-'))
             {
                 builder.Append('\\').Append(((int)c).ToString("x", CultureInfo.InvariantCulture)).Append(' ');
             }

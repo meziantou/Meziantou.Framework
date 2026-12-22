@@ -1,4 +1,6 @@
+using System.Buffers;
 using System.Collections.Frozen;
+using Meziantou.Framework.UrlPatternInternal;
 
 namespace Meziantou.Framework;
 
@@ -20,7 +22,9 @@ public static class PublicSuffixList
     // The ASCII form of a label can contain at most 63 characters
     private const int MaxLabelLength = 63;
 
-    private static readonly IdnMapping IdnMapping = new();
+    // The code points that Unicode ToASCII (UTS #46) maps to a dot, and the dot itself
+    private static readonly SearchValues<char> Dots = SearchValues.Create(".\u3002\uFF0E\uFF61");
+
     private static readonly FrozenDictionary<string, RuleEntry>.AlternateLookup<ReadOnlySpan<char>> RulesLookup = LoadRules().GetAlternateLookup<ReadOnlySpan<char>>();
 
     /// <summary>The number of rules of the embedded list.</summary>
@@ -79,7 +83,7 @@ public static class PublicSuffixList
     /// <summary>
     /// Decomposes the domain into its public suffix, registrable domain, and subdomain.
     /// </summary>
-    /// <returns><see langword="false"/> when the domain is not a valid domain name.</returns>
+    /// <returns><see langword="false"/> when the domain is not a valid domain name, such as an IP address.</returns>
     public static bool TryGetDomainInfo(string? domain, out DomainInfo domainInfo, PublicSuffixRuleSources sources = PublicSuffixRuleSources.All)
         => TryGetDomainInfo(domain.AsSpan(), out domainInfo, sources);
 
@@ -150,14 +154,22 @@ public static class PublicSuffixList
             return false;
 
         // Accept fully-qualified domain names such as "www.example.com."
-        if (domain.Length > 0 && domain[^1] is '.')
+        if (domain.Length > 0 && Dots.Contains(domain[^1]))
             domain = domain[..^1];
 
         if (domain.IsEmpty || domain.Length > MaxDomainLength)
             return false;
 
         // The invariant lower-casing does not change the number of UTF-16 code units
-        normalized = buffer[..domain.ToLowerInvariant(buffer)];
+        var normalizedBuffer = buffer[..domain.ToLowerInvariant(buffer)];
+
+        // A browser reads "example\u3002com" as "example.com"
+        if (!Ascii.IsValid(normalizedBuffer))
+        {
+            normalizedBuffer.ReplaceAny(Dots, '.');
+        }
+
+        normalized = normalizedBuffer;
 
         var labelCount = GetLabelStarts(normalized, labelStarts);
         if (labelCount < 0)
@@ -167,7 +179,12 @@ public static class PublicSuffixList
         if (!TryGetAsciiForm(normalized, labelStarts[..labelCount], asciiLabelStarts, out var ascii))
             return false;
 
-        if (!AreLabelLengthsValid(ascii, asciiLabelStarts[..labelCount]))
+        if (ascii.Length > MaxDomainLength || !AreLabelLengthsValid(ascii, asciiLabelStarts[..labelCount]))
+            return false;
+
+        // Such a host is an IPv4 address or is not valid, and no top-level domain is a number. A number starts with a digit,
+        // even in hexadecimal ("0x7f")
+        if (char.IsAsciiDigit(ascii[asciiLabelStarts[labelCount - 1]]) && HostParser.EndsInANumber(ascii))
             return false;
 
         suffixIndex = FindPublicSuffixIndex(ascii, asciiLabelStarts[..labelCount], sources, out source);
@@ -273,15 +290,13 @@ public static class PublicSuffixList
             return true;
         }
 
-        try
-        {
-            ascii = IdnMapping.GetAscii(normalized.ToString());
-        }
-        catch (ArgumentException)
+        if (!HostParser.TryDomainToAscii(normalized.ToString(), out var result))
         {
             ascii = default;
             return false;
         }
+
+        ascii = result;
 
         // The conversion must not change the number of labels
         return GetLabelStarts(ascii, asciiLabelStarts) == labelStarts.Length;
@@ -328,7 +343,7 @@ public static class PublicSuffixList
         return true;
     }
 
-    // Non-ASCII characters are validated by the punycode conversion
+    // Non-ASCII characters are validated by the conversion to ASCII
     private static bool IsValidLabelChar(char c) => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' || !Ascii.IsValid(c);
 
     private static FrozenDictionary<string, RuleEntry> LoadRules()

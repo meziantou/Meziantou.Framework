@@ -1,3 +1,7 @@
+#pragma warning disable CA5394 // Do not use insecure randomness
+using System.Text.RegularExpressions;
+using Meziantou.Framework.UrlPatternInternal;
+
 namespace Meziantou.Framework.Tests;
 
 /// <summary>
@@ -1862,8 +1866,6 @@ public sealed class UrlPatternTests
 
     [Theory]
     [InlineData("café.example.com")]
-    // ToASCII maps a label to lower case before it encodes it, which IdnMapping only does when ICU is
-    // available, so an upper-case label is what tells the two modes apart
     [InlineData("CAFÉ.example.com")]
     [InlineData("xn--caf-dma.example.com")]
     public void IsMatch_HostnameWrittenInUnicode_MatchesTheUnicodeUrl(string hostname)
@@ -1874,6 +1876,56 @@ public sealed class UrlPatternTests
         Assert.True(pattern.IsMatch("https://café.example.com/"));
         Assert.True(pattern.IsMatch("https://CAFÉ.example.com/"));
         Assert.True(pattern.IsMatch("https://xn--caf-dma.example.com/"));
+    }
+
+    [Theory]
+    // The standard only lowercases an ASCII host, even when a label is not valid Punycode
+    [InlineData("XN--a.com", "xn--a.com")]
+    [InlineData("xn--zz.com", "xn--zz.com")]
+    [InlineData("xn--", "xn--")]
+    // A hyphen can start or end a label (CheckHyphens is false)
+    [InlineData("\u00E9-.com", "xn----9fa.com")]
+    [InlineData("--\u00E9.com", "xn-----cja.com")]
+    [InlineData("-a.\u00E9", "-a.xn--9ca")]
+    // An empty label is valid
+    [InlineData("a.\u3002b", "a..b")]
+    [InlineData("a\uFF0Eb\uFF61", "a.b.")]
+    [InlineData("\u00E9..com", "xn--9ca..com")]
+    // Mapped, and ignored code points
+    [InlineData("\uFF25xample.com", "example.com")]
+    [InlineData("ex\u00ADample.com", "example.com")]
+    [InlineData("fa\u00DF.de", "xn--fa-hia.de")]
+    [InlineData("%E2%98%95.example", "xn--53h.example")]
+    [InlineData("\u05D0\u05D1.com", "xn--4dbc.com")]
+    public void Match_InternationalizedHost(string host, string expected)
+    {
+        var result = UrlPattern.Create(new UrlPatternInit()).Match("https://" + host + "/");
+
+        Assert.NotNull(result);
+        Assert.Equal(expected, result.Hostname.Input);
+        Assert.Equal(expected, UrlPattern.Create(new UrlPatternInit { Hostname = host }).Hostname);
+    }
+
+    [Theory]
+    // Breaks the bidirectional rule
+    [InlineData("\u05D0b.com")]
+    [InlineData("1\u05D0.com")]
+    // Breaks the rules of the joiners
+    [InlineData("a\u200Db.com")]
+    // A label that is not valid Punycode, next to a non-ASCII label
+    [InlineData("xn--a.\u00E9")]
+    [InlineData("xn--.\u00E9")]
+    [InlineData("xn--te\u0161la")]
+    // Disallowed code points
+    [InlineData("a\uFFFD.com")]
+    [InlineData("a%FF.com")]
+    [InlineData("a\uFF05.com")]
+    // Nothing is left once the ignored code points are removed
+    [InlineData("\u00AD")]
+    public void Match_InvalidInternationalizedHost(string host)
+    {
+        Assert.Null(UrlPattern.Create(new UrlPatternInit()).Match("https://" + host + "/"));
+        Assert.Throws<UrlPatternException>(() => UrlPattern.Create(new UrlPatternInit { Hostname = host }));
     }
 
     [Fact]
@@ -2448,13 +2500,9 @@ public sealed class UrlPatternTests
                 {
                     Assert.Equal(expected, component.ConfirmMatch(input));
                     Assert.Equal(expected, component.TryMatch(input, out var match));
-                    if (match is not null)
+                    if (expected)
                     {
-                        Assert.Equal(component.RegularExpression.Match(input).Value, match.Value);
-                    }
-                    else
-                    {
-                        Assert.Empty(component.GroupNameList);
+                        AssertSameGroups(component, component.RegularExpression.Match(input), match);
                     }
                 }
                 else
@@ -2463,6 +2511,130 @@ public sealed class UrlPatternTests
                 }
             }
         }
+    }
+
+    private static void AssertSameGroups(UrlPatternComponent component, Match expected, UrlPatternComponentMatch actual)
+    {
+        Assert.HasCount(component.GroupNameList.Count + 1, expected.Groups);
+        for (var i = 0; i < component.GroupNameList.Count; i++)
+        {
+            var group = expected.Groups[i + 1];
+            Assert.Equal(group.Success ? group.Value : null, actual.GetGroup(i));
+        }
+    }
+
+    [Theory]
+    // The patterns that have at most one part that can end at several positions use the regular expression, which is faster
+    [InlineData("/books/:id", false)]
+    [InlineData("/:a/:b/:c", false)]
+    [InlineData("/api/:version/*", false)]
+    [InlineData("/*/foo/*", false)]
+    [InlineData("/items{/:category}?", false)]
+    [InlineData("/:path+", false)]
+    [InlineData("/:path*", false)]
+    [InlineData("/x:a+!", false)]
+    [InlineData("/a{b}*c", false)]
+    [InlineData("/*.:ext", true)]
+    [InlineData("/:a-:b", true)]
+    [InlineData("/*a*b", true)]
+    [InlineData("/{a:x}+", true)]
+    [InlineData("/*+", true)]
+    [InlineData("/{a}*{a}*", true)]
+    [InlineData("/:a?/:b?/:c?", true)]
+    // The time of a custom regular expression cannot be bounded
+    [InlineData("/*a*b(c+)", false)]
+    public void Component_UsesPartListMatcher(string pathname, bool expected)
+    {
+        var component = UrlPattern.Create(new UrlPatternInit { Pathname = pathname }).GetComponents()[5];
+
+        Assert.Equal(expected, component.UsesPartListMatcher);
+        Assert.False(component.IsTrivial);
+    }
+
+    [Fact]
+    public void Component_PartListMatcherGivesTheMatchOfTheRegularExpression()
+    {
+        string[] parts = ["a", "b", "/", "*", "{a}?", "{ab}*", "{/}+", ":x", "{:x}?", "{:x}+", "{:x}*", "{/:x}?", "{/:x}+", "{/:x}*", "{a:x}+", "{:xa}*", "{a:x/}+", "{:x/}*", "{/*}+", "{*a}*", "{b*a}?", "{*}*"];
+        var random = new Random(8817);
+        var matcherCount = 0;
+        var matchCount = 0;
+        for (var i = 0; i < 4000; i++)
+        {
+            var groupIndex = 0;
+            var pattern = "/" + string.Concat(Enumerable.Range(0, random.Next(1, 6)).Select(_ => "{}" + random.GetItems(parts, 1)[0].Replace(":x", ":x" + (groupIndex++).ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)));
+            UrlPatternComponent component;
+            try
+            {
+                component = UrlPatternComponent.Compile(pattern, encodingCallback: null, PatternOptions.Pathname.WithIgnoreCase(i % 2 is 0));
+            }
+            catch (UrlPatternException)
+            {
+                continue;
+            }
+
+            if (!component.UsesPartListMatcher)
+                continue;
+
+            matcherCount++;
+            for (var j = 0; j < 10; j++)
+            {
+                var input = "/" + new string(random.GetItems("aabbA//\n".AsSpan(), random.Next(0, 9)));
+                var expected = component.RegularExpression.Match(input);
+                Assert.Equal(expected.Success, component.IsMatch(input), $"{pattern} on {input}");
+                Assert.Equal(expected.Success, component.TryMatch(input, out var match), $"{pattern} on {input}");
+                if (expected.Success)
+                {
+                    matchCount++;
+                    AssertSameGroups(component, expected, match);
+                }
+            }
+        }
+
+        Assert.True(matcherCount > 1000, "Not enough patterns: " + matcherCount.ToString(CultureInfo.InvariantCulture));
+        Assert.True(matchCount > 1000, "Not enough matches: " + matchCount.ToString(CultureInfo.InvariantCulture));
+    }
+
+    [Theory]
+    [InlineData("/*a*b*", "/xxayybzz", "xx,yy,zz")]
+    [InlineData("/*a*b*", "/aabb", "a,b,")]
+    [InlineData("/:x-:y", "/a-b-c", "a,b-c")]
+    [InlineData("/{a:x}+", "/a1a2a3", "1a2a3")]
+    [InlineData("/{a:x}*b{a:x2}?", "/a1ba2", "1,2")]
+    [InlineData("/{a:x}*b{a:x2}?", "/b", "null,null")]
+    [InlineData("/*+", "/a/b/c", "a/b/c")]
+    public void Match_PatternThatBacktracks_Groups(string pathname, string input, string expected)
+    {
+        var result = UrlPattern.Create(new UrlPatternInit { Pathname = pathname }).Match("https://example.com" + input);
+
+        Assert.NotNull(result);
+        Assert.Equal(expected, string.Join(',', result.Pathname.Groups.Values.Select(value => value ?? "null")));
+    }
+
+    [Theory]
+    [InlineData("https://:sub+.example.com/*", "https://{a63}.example.org/x")]
+    [InlineData("https://{:sub.}+example.com/*", "https://{a63}.{a63}.{a63}.example.org/x")]
+    [InlineData("https://example.com/x:a+!", "https://example.com/x{a5000}")]
+    [InlineData("https://example.com/{a:x}+!", "https://example.com/{a5000}")]
+    [InlineData("https://example.com/*+!", "https://example.com/{/5000}")]
+    [InlineData("https://example.com/*a*a*a*a!", "https://example.com/{a5000}")]
+    [InlineData("https://example.com/{a}*{a}*{a}*{a}*!", "https://example.com/{a5000}")]
+    [InlineData("https://example.com/{a}?{a}?{a}?{a}?{a}?{a}?{a}?{a}?{a}?{a}?{a}?{a}?{a}?{a}?{a}?{a}?{a}?{a}?{a}?{a}?{a}?{a}?{a}?{a}?{a}?{a}?{a}?{a}?{a}?{a}?!", "https://example.com/{a30}")]
+    [InlineData("https://example.com/\\?id=:id*&x", "https://example.com/?id={a5000}")]
+    [InlineData("https://example.com/\\?{&:p}+!", "https://example.com/?{&5000}")]
+    [InlineData("https://example.com/#:a:b:c:d!", "https://example.com/#{a5000}")]
+    public async Task IsMatch_PatternWithoutRegExpGroup_IsFast(string patternString, string url)
+    {
+        // "{a63}" is 63 times "a"
+        url = Regex.Replace(url, @"\{(?<c>.)(?<count>\d+)\}", match => new string(match.Groups["c"].Value[0], int.Parse(match.Groups["count"].Value, CultureInfo.InvariantCulture)), RegexOptions.ExplicitCapture, TimeSpan.FromSeconds(10));
+        var pattern = UrlPattern.Create(patternString);
+        Assert.False(pattern.HasRegExpGroups);
+
+        // The regular expressions of the spec take from minutes to centuries, so the timeout can be generous
+        await Task.Run(() =>
+        {
+            Assert.False(pattern.IsMatch(url));
+            Assert.Null(pattern.Match(url));
+        }, XunitCancellationToken).WaitAsync(TimeSpan.FromSeconds(30), XunitCancellationToken);
     }
 
     [Fact]

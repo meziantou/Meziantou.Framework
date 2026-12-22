@@ -295,7 +295,7 @@ public sealed class QueryStringUtilitiesTests
     [Theory]
     [InlineData("https://example.com/?a%20b", "https://example.com/")]
     [InlineData("https://example.com/?a+b", "https://example.com/")]
-    [InlineData("https://example.com/?a%20b&c%20d", "https://example.com/?c%20d=")]
+    [InlineData("https://example.com/?a%20b&c%20d", "https://example.com/?c%20d")]
     public void RemoveQueryString_NameWithoutEqualsSign(string uri, string expected)
     {
         Assert.Equal(expected, QueryStringUtilities.RemoveQueryString(uri, "a b"));
@@ -303,10 +303,63 @@ public sealed class QueryStringUtilitiesTests
 
     [Theory]
     [InlineData("https://example.com/?a%20b", "https://example.com/?a%20b=1")]
-    [InlineData("https://example.com/?a+b&c+d", "https://example.com/?a%20b=1&c%20d=")]
+    [InlineData("https://example.com/?a+b&c+d", "https://example.com/?a%20b=1&c+d")]
     public void AddOrReplaceQueryString_NameWithoutEqualsSign(string uri, string expected)
     {
         Assert.Equal(expected, QueryStringUtilities.AddOrReplaceQueryString(uri, "a b", "1"));
+    }
+
+    [Theory]
+    // Not valid UTF-8: the bytes of another encoding, or a binary value
+    [InlineData("?x=%FF&p=1", "?x=%FF")]
+    [InlineData("?x=%FF&p=1&y=%E9t%E9", "?x=%FF&y=%E9t%E9")]
+    [InlineData("?%FF&p=1&%E9=%25FF", "?%FF&%E9=%25FF")]
+    [InlineData("?%25FF=%25FF&p", "?%25FF=%25FF")]
+    // Other ways to write the same parameters
+    [InlineData("?q=a+b&debug&p=1&u=http://a/?b&e=%c3%a9%7E&f=\u00E9 '", "?q=a+b&debug&u=http://a/?b&e=%c3%a9%7E&f=\u00E9 '")]
+    [InlineData("?a=1&b=2&p=1&a=3&p=2&=4", "?a=1&b=2&a=3&=4")]
+    [InlineData("?a=1=2&%70=1&b==", "?a=1=2&b==")]
+    [InlineData("?p=1&a=1&&b=2&", "?a=1&b=2")]
+    // The first '?' starts the query, and the next one is a part of the name
+    [InlineData("?p=1&?p=2", "??p=2")]
+    [InlineData("??p=2&p=1", "??p=2")]
+    [InlineData("?a=%FF", "?a=%FF")]
+    [InlineData("?p=1", "")]
+    [InlineData("?&", "?&")]
+    public void AddOrReplaceAndRemoveQueryString_KeepTheOtherParametersAsTheyAreWritten(string query, string expected)
+    {
+        Assert.Equal("https://example.com/" + expected + "#%FF", QueryStringUtilities.RemoveQueryString("https://example.com/" + query + "#%FF", "p"));
+        Assert.Equal("https://example.com/" + expected + "#%FF", QueryStringUtilities.AddOrReplaceQueryString("https://example.com/" + query + "#%FF", [("p", (string?)null)]));
+
+        // The new parameter is written after the other ones
+        Assert.Equal(expected + (expected is "" ? "?" : "&") + "new=%25FF", QueryStringUtilities.AddOrReplaceQueryString(query, [("p", (string?)null), ("new", "%FF")]));
+    }
+
+    [Theory]
+    [InlineData("?x=%FF&y=%E9t%E9", "?x=%FF&y=%E9t%E9&p=1&p=2")]
+    [InlineData("?p=%FF&y=%E9&p=3", "?p=1&p=2&y=%E9")]
+    [InlineData("?y=%E9&%70&z+", "?y=%E9&p=1&p=2&z+")]
+    public void AddOrReplaceQueryString_ReplacesTheFirstOccurrence(string uri, string expected)
+    {
+        Assert.Equal(expected, QueryStringUtilities.AddOrReplaceQueryString(uri, [("p", new StringValues(["1", "2"]))]));
+    }
+
+    [Fact]
+    public void AddOrReplaceQueryString_ManyParameters()
+    {
+        const int Count = 50_000;
+        static string Write(string prefix, int start, int end) => string.Join('&', Enumerable.Range(start, end - start).Select(i => string.Create(CultureInfo.InvariantCulture, $"{prefix}{i}=%FF")));
+
+        var uri = "?" + Write("a", 0, Count);
+        var supplied = Enumerable.Range(Count / 2, Count).Select(i => KeyValuePair.Create("a" + i.ToString(CultureInfo.InvariantCulture), (string?)(i < Count ? null : "\u00FF")));
+        var expected = "?" + Write("a", 0, Count / 2) + "&" + Write("a", Count, Count + (Count / 2)).Replace("%FF", "%C3%BF", StringComparison.Ordinal);
+        Assert.Equal(expected, QueryStringUtilities.AddOrReplaceQueryString(uri, supplied));
+    }
+
+    [Fact]
+    public void SetQueryString_ParsedInvalidUtf8_IsEncodedAsText()
+    {
+        Assert.Equal("?x=%25FF", QueryStringUtilities.SetQueryString("", QueryStringUtilities.ParseQuery("?x=%FF")));
     }
 
     [Theory]
@@ -374,6 +427,9 @@ public sealed class QueryStringUtilitiesTests
 
         Assert.Equal(Uri, QueryStringUtilities.AddQueryString(Uri, [KeyValuePair.Create((string)null!, (string?)null)]));
         Assert.Equal(Uri, QueryStringUtilities.AddQueryString(Uri, [KeyValuePair.Create((string)null!, StringValues.Empty)]));
+
+        Assert.Throws<ArgumentNullException>(() => QueryStringUtilities.AddOrReplaceQueryString(Uri + "?a=1", [KeyValuePair.Create((string)null!, (string?)"1")]));
+        Assert.Equal(Uri + "?a=1", QueryStringUtilities.AddOrReplaceQueryString(Uri + "?a=1", [KeyValuePair.Create((string)null!, (string?)null)]));
     }
 
     [Fact]
@@ -438,8 +494,8 @@ public sealed class QueryStringUtilitiesTests
         Assert.Equal("https://example.com/search?q=novels#results", QueryStringUtilities.AddOrReplaceQueryString(uri, "q", "novels"));
         Assert.Equal("https://example.com/search#results", QueryStringUtilities.AddOrReplaceQueryString(uri, "q", null));
 
-        // The parameters that are kept are written again
-        Assert.Equal("https://example.com/?q=a%20b&debug=&page=2", QueryStringUtilities.AddOrReplaceQueryString("https://example.com/?q=a+b&debug", "page", "2"));
+        // The other parameters stay as they are
+        Assert.Equal("https://example.com/?q=a+b&debug&page=2", QueryStringUtilities.AddOrReplaceQueryString("https://example.com/?q=a+b&debug", "page", "2"));
         #endregion
     }
 

@@ -15,8 +15,9 @@ internal sealed class UrlPatternComponent
 
     private readonly ComponentMatchKind _matchKind;
     private readonly string? _literal;
+    private readonly PartListMatcher? _partListMatcher;
 
-    private UrlPatternComponent(string patternString, Regex regularExpression, List<string> groupNameList, List<bool> emptyGroupIsUnmatchedList, bool hasRegexpGroups, ComponentMatchKind matchKind, string? literal)
+    private UrlPatternComponent(string patternString, Regex regularExpression, List<string> groupNameList, List<bool> emptyGroupIsUnmatchedList, bool hasRegexpGroups, ComponentMatchKind matchKind, string? literal, PartListMatcher? partListMatcher)
     {
         PatternString = patternString;
         RegularExpression = regularExpression;
@@ -25,6 +26,7 @@ internal sealed class UrlPatternComponent
         HasRegexpGroups = hasRegexpGroups;
         _matchKind = matchKind;
         _literal = literal;
+        _partListMatcher = partListMatcher;
     }
 
     /// <summary>How a component decides whether an input matches.</summary>
@@ -32,6 +34,9 @@ internal sealed class UrlPatternComponent
     {
         /// <summary>Only the regular expression can tell.</summary>
         RegularExpression,
+
+        /// <summary>The regular expression could backtrack a lot: <see cref="PartListMatcher"/> gives the same result without running it.</summary>
+        PartList,
 
         /// <summary>The regular expression is <c>\A(.*)\z</c>: it matches any input without a line feed, the only character <c>.</c> excludes.</summary>
         AnyWithoutLineFeed,
@@ -43,7 +48,7 @@ internal sealed class UrlPatternComponent
     /// <summary>Gets the pattern string.</summary>
     public string PatternString { get; }
 
-    /// <summary>Gets the regular expression for matching.</summary>
+    /// <summary>Gets the regular expression of the component. It can take a very long time to run: use <see cref="IsMatch(string)"/> to match an input.</summary>
     public Regex RegularExpression { get; }
 
     /// <summary>Gets the list of group names.</summary>
@@ -105,11 +110,21 @@ internal sealed class UrlPatternComponent
         }
 
         var (matchKind, literal) = GetMatchKind(regexpString, partList, options);
-        return new UrlPatternComponent(patternString, regularExpression, nameList, emptyGroupIsUnmatchedList, hasRegexpGroups, matchKind, literal);
+        PartListMatcher? partListMatcher = null;
+        if (matchKind is ComponentMatchKind.RegularExpression && PartListMatcher.IsRequired(partList, options))
+        {
+            matchKind = ComponentMatchKind.PartList;
+            partListMatcher = PartListMatcher.Create(partList, options);
+        }
+
+        return new UrlPatternComponent(patternString, regularExpression, nameList, emptyGroupIsUnmatchedList, hasRegexpGroups, matchKind, literal, partListMatcher);
     }
 
-    /// <summary>Gets whether <see cref="IsMatch(string)"/> decides without running the regular expression.</summary>
-    public bool IsTrivial => _matchKind is not ComponentMatchKind.RegularExpression;
+    /// <summary>Gets whether <see cref="CanMatch(string)"/> decides, with a simple check.</summary>
+    public bool IsTrivial => _matchKind is ComponentMatchKind.AnyWithoutLineFeed or ComponentMatchKind.Literal;
+
+    /// <summary>Gets whether <see cref="PartListMatcher"/> matches the input instead of the regular expression.</summary>
+    public bool UsesPartListMatcher => _partListMatcher is not null;
 
     /// <summary>Gets whether the input can match the component, without running the regular expression when the component is trivial.</summary>
     /// <param name="input">The component value.</param>
@@ -130,7 +145,13 @@ internal sealed class UrlPatternComponent
     /// <summary>Gets whether an input for which <see cref="CanMatch(string)"/> returned <see langword="true"/> matches the component.</summary>
     /// <param name="input">The component value.</param>
     /// <returns><see langword="true"/> if the input matches; otherwise, <see langword="false"/>.</returns>
-    public bool ConfirmMatch(string input) => _matchKind is not ComponentMatchKind.RegularExpression || RegularExpression.IsMatch(input);
+    public bool ConfirmMatch(string input)
+    {
+        if (_partListMatcher is not null)
+            return _partListMatcher.IsMatch(input);
+
+        return _matchKind is not ComponentMatchKind.RegularExpression || RegularExpression.IsMatch(input);
+    }
 
     /// <summary>Gets whether the input matches the component.</summary>
     /// <param name="input">The component value.</param>
@@ -139,18 +160,22 @@ internal sealed class UrlPatternComponent
 
     /// <summary>Matches an input for which <see cref="CanMatch(string)"/> returned <see langword="true"/>.</summary>
     /// <param name="input">The component value.</param>
-    /// <param name="match">The match of the regular expression, to extract the groups from, or <see langword="null"/> if the component has no group.</param>
+    /// <param name="match">The groups of the match.</param>
     /// <returns><see langword="true"/> if the input matches; otherwise, <see langword="false"/>.</returns>
-    public bool TryMatch(string input, out Match? match)
+    public bool TryMatch(string input, out UrlPatternComponentMatch match)
     {
+        if (_partListMatcher is not null)
+            return _partListMatcher.TryMatch(input, out match);
+
         if (_matchKind is ComponentMatchKind.Literal)
         {
-            match = null;
+            match = default;
             return true;
         }
 
-        match = RegularExpression.Match(input);
-        return match.Success;
+        var regexMatch = RegularExpression.Match(input);
+        match = new UrlPatternComponentMatch(regexMatch);
+        return regexMatch.Success;
     }
 
     /// <summary>Recognizes the components whose regular expression can be replaced with a simpler check.</summary>
@@ -234,11 +259,7 @@ internal sealed class UrlPatternComponent
                 }
                 else
                 {
-                    result.Append("((?:");
-                    result.Append(regexpValue);
-                    result.Append(')');
-                    result.Append(ConvertModifierToString(part.Modifier));
-                    result.Append(')');
+                    result.Append(GenerateRepeatedRegexp(part, options));
                 }
 
                 continue;
@@ -280,6 +301,22 @@ internal sealed class UrlPatternComponent
 
         result.Append("\\z");
         return (result.ToString(), nameList, emptyGroupIsUnmatchedList);
+    }
+
+    /// <summary>Generates the regular expression of a repeated group without prefix and suffix.</summary>
+    /// <remarks>
+    /// The spec writes <c>((?:[^/]+?)+)</c>, a quantifier in a quantifier, which takes an exponential time to reject an input:
+    /// there are 2^n ways to split n characters into repetitions. Without any separator, repeating a wildcard gives a longer
+    /// wildcard, and the outer quantifier makes it greedy, so a single quantifier matches the same strings with the same groups.
+    /// </remarks>
+    private static string GenerateRepeatedRegexp(Part part, PatternOptions options)
+    {
+        return part.Type switch
+        {
+            PartType.FullWildcard => "(.*)",
+            PartType.SegmentWildcard => "(" + GenerateSegmentCharacterClass(options) + ConvertModifierToString(part.Modifier) + ")",
+            _ => "((?:" + part.Value + ")" + ConvertModifierToString(part.Modifier) + ")",
+        };
     }
 
     /// <summary>Generates a pattern string from a part list.</summary>
@@ -393,16 +430,19 @@ internal sealed class UrlPatternComponent
     }
 
     /// <summary>Generates the segment wildcard regexp.</summary>
-    private static string GenerateSegmentWildcardRegexp(PatternOptions options)
+    private static string GenerateSegmentWildcardRegexp(PatternOptions options) => GenerateSegmentCharacterClass(options) + "+?";
+
+    /// <summary>Generates the regexp that matches one character of a segment.</summary>
+    private static string GenerateSegmentCharacterClass(PatternOptions options)
     {
         // Note: In JavaScript regex, [^] matches any character including newline.
         // In .NET regex, [^] is invalid. We use [\s\S] instead which has the same effect.
         if (string.IsNullOrEmpty(options.DelimiterCodePoint))
         {
-            return "[\\s\\S]+?";
+            return "[\\s\\S]";
         }
 
-        return "[^" + PatternParser.EscapeRegexpString(options.DelimiterCodePoint) + "]+?";
+        return "[^" + PatternParser.EscapeRegexpString(options.DelimiterCodePoint) + "]";
     }
 
     /// <summary>Converts a modifier to its string representation.</summary>

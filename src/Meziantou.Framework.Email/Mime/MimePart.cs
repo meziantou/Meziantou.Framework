@@ -8,6 +8,7 @@ public sealed class MimePart : MimeEntity
 {
     private ReadOnlyMemory<byte> _rawContent;
     private byte[]? _content;
+    private bool _isText;
 
     /// <summary>Initializes a new instance of the <see cref="MimePart"/> class with no content.</summary>
     public MimePart()
@@ -32,6 +33,7 @@ public sealed class MimePart : MimeEntity
     }
 
     /// <summary>Gets the file name: the filename parameter of the disposition, or the name parameter of the content type.</summary>
+    /// <remarks>The name is the one the sender wrote. It is not a safe file name: it can contain directory separators, <c>..</c>, a drive or characters that a file name cannot have. Do not combine it with a path without checking it.</remarks>
     public string? FileName => ContentDisposition?.FileName ?? ContentType.Name;
 
     /// <summary>Gets whether the part is an attachment: its disposition is <c>attachment</c>.</summary>
@@ -59,16 +61,17 @@ public sealed class MimePart : MimeEntity
     /// <returns>The text.</returns>
     public string GetText() => MimeEncoding.DecodeText(GetContent(), ContentType.Charset);
 
-    /// <summary>Sets the content. The writer encodes it with the transfer encoding, which it chooses when the part has none.</summary>
+    /// <summary>Sets the content. The writer encodes it with the transfer encoding, which it chooses when the part has none, so that the reader gets the same bytes.</summary>
     /// <param name="content">The content.</param>
     public void SetContent(byte[] content)
     {
         ArgumentNullException.ThrowIfNull(content);
         _content = content;
         _rawContent = default;
+        _isText = false;
     }
 
-    /// <summary>Sets a text content, in UTF-8.</summary>
+    /// <summary>Sets a text content, in UTF-8. The writer encodes it when it is not ASCII or has other line breaks than CRLF, and then writes the line breaks as CRLF, their form in a message ([RFC 2045] 6.7).</summary>
     /// <param name="text">The text.</param>
     /// <param name="mediaSubtype">The subtype of <c>text</c>, such as <c>plain</c> or <c>html</c>.</param>
     public void SetText(string text, string mediaSubtype = "plain")
@@ -78,9 +81,12 @@ public sealed class MimePart : MimeEntity
         contentType.Charset = "utf-8";
         ContentType = contentType;
         SetContent(Encoding.UTF8.GetBytes(text));
+        _isText = true;
     }
 
-    internal override void WriteTo(Stream stream)
+    private protected override bool IsContentUnchanged => _content is null;
+
+    private protected override void FormatTo(Stream stream)
     {
         if (_content is null)
         {
@@ -93,17 +99,48 @@ public sealed class MimePart : MimeEntity
         if ((encoding is null or "7bit" or "8bit" or "binary" && !IsSafe(_content, encoding)) || encoding is not (null or "7bit" or "8bit" or "binary" or "base64" or "quoted-printable"))
         {
             // The content cannot be written as it is, or with its encoding (uuencode): choose an encoding
-            encoding = ContentType.MediaType.Equals("text", StringComparison.OrdinalIgnoreCase) ? "quoted-printable" : "base64";
+            encoding = _isText || IsReadableInQuotedPrintable(_content, ContentType) ? "quoted-printable" : "base64";
             Headers.Set("Content-Transfer-Encoding", MimeHeader.CreateRaw("Content-Transfer-Encoding", encoding));
         }
 
         MimeWriter.WriteHeaders(stream, Headers);
+        if (encoding is "base64" && stream is MimeOutput { IsChecking: true })
+        {
+            // Base64 cannot have a delimiter
+            return;
+        }
+
         stream.Write(encoding switch
         {
             "base64" => MimeEncoding.EncodeBase64(_content),
-            "quoted-printable" => MimeEncoding.EncodeQuotedPrintable(_content),
+            "quoted-printable" => MimeEncoding.EncodeQuotedPrintable(_content, keepLineFeeds: !_isText),
             _ => _content,
         });
+    }
+
+    /// <summary>Returns whether quoted-printable keeps a content readable: a text in a superset of ASCII, whose line breaks are CRLF.</summary>
+    private static bool IsReadableInQuotedPrintable(ReadOnlySpan<byte> content, MimeContentType contentType)
+    {
+        if (!contentType.MediaType.Equals("text", StringComparison.OrdinalIgnoreCase) || (MimeEncoding.GetCharset(contentType.Charset) is { } charset && !charset.GetBytes("\r\n").AsSpan().SequenceEqual("\r\n"u8)))
+        {
+            return false;
+        }
+
+        while (true)
+        {
+            var index = content.IndexOfAny((byte)'\r', (byte)'\n');
+            if (index < 0)
+            {
+                return true;
+            }
+
+            if (!content[index..].StartsWith("\r\n"u8))
+            {
+                return false;
+            }
+
+            content = content[(index + 2)..];
+        }
     }
 
     /// <summary>Returns whether a content can be written without encoding: short lines, and ASCII for 7bit.</summary>

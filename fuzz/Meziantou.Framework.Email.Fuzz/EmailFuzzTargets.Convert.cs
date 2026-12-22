@@ -1,3 +1,4 @@
+using Meziantou.Framework.Email.Internals;
 using Meziantou.Framework.Fuzzing;
 
 namespace Meziantou.Framework.Email.Fuzz;
@@ -26,14 +27,21 @@ public static partial class EmailFuzzTargets
                 return;
             }
 
-            // A message read, without a Status header (Thunderbird), gets one in an mbox file
-            var messages = MboxReader.ReadMessages(source).Select(message => message.Content.ToArray()).ToList();
-            var expected = messages.Select(content => ToMboxLines(MailboxConverter.GetMboxReadState(content) is true && MimeMessage.Load(content).Headers.Find("Status") is null ? [.. "Status: RO\n"u8, .. content] : content)).Order(StringComparer.Ordinal).ToList();
+            // The messages deleted in Thunderbird are counted, and are converted with the option
+            var allMessages = MboxReader.ReadMessages(source).ToList();
+            var messages = allMessages.Where(message => message.ThunderbirdFlags?.HasFlag(ThunderbirdMessageFlags.Expunged) is not true).Select(message => message.Content.ToArray()).ToList();
+            var all = MailboxConverter.Convert(source, Path.Combine(directory, "all"), MailboxFormat.Maildir, new MailboxConversionOptions { IncludeDeletedMessages = true });
+            FuzzAssert.Equal(allMessages.Count, all.MessageCount, "The Maildir folder does not have the deleted messages");
+            FuzzAssert.Equal(0, all.DeletedMessageCount, "The conversion skips the deleted messages");
+
+            // A message read, without a Status header (Thunderbird), gets one in an mbox file, before its headers: it has no byte order mark then
+            var expected = messages.Select(content => ToMboxLines(MailboxConverter.GetMboxReadState(content) is true && MimeMessage.Load(content).Headers.Find("Status") is null ? [.. "Status: RO\n"u8, .. content.AsSpan(content.AsSpan().StartsWith(MimeParser.ByteOrderMark) ? 3 : 0)] : content)).Order(StringComparer.Ordinal).ToList();
 
             var maildir = Path.Combine(directory, "maildir");
             var result = MailboxConverter.Convert(source, maildir, MailboxFormat.Maildir);
             FuzzAssert.Equal(0, result.Errors.Count, "The conversion to a Maildir folder has errors: " + string.Join("; ", result.Errors));
             FuzzAssert.Equal(expected.Count, result.MessageCount, "The Maildir folder does not have every message");
+            FuzzAssert.Equal(allMessages.Count - messages.Count, result.DeletedMessageCount, "The number of deleted messages differs");
             var seen = MaildirFolder.Open(maildir).EnumerateFolders().SelectMany(folder => folder.Folder.EnumerateMessages()).Count(message => message.Flags.HasFlag(MaildirFlags.Seen));
             FuzzAssert.Equal(messages.Count(content => MailboxConverter.GetMboxReadState(content) is true), seen, "The Maildir folder does not have the read state of the messages");
 
@@ -115,5 +123,9 @@ public static partial class EmailFuzzTargets
             stream.CopyTo(memory);
             yield return (name[MailboxSeedPrefix.Length..], memory.ToArray());
         }
+
+        yield return FuzzSeed.FromText("deleted", "From - Thu Jan  1 00:00:00 2026\nX-Mozilla-Status: 0009\nSubject: Deleted\n\nBody\n\nFrom - Thu Jan  1 00:00:00 2026\nX-Mozilla-Status: 0001\nSubject: Read\n\nBody\n");
+        yield return FuzzSeed.FromText("byte-order-mark", "\uFEFFFrom - Thu Jan  1 00:00:00 2026\n\uFEFFSubject: One\nX-Mozilla-Status: 0001\n\nBody\n");
+        yield return FuzzSeed.FromText("same-subjects", string.Concat(new[] { "Hello_2", "Hello", "Hello", "hello" }.Select(subject => $"From - Thu Jan  1 00:00:00 2026\nSubject: {subject}\n\nBody\n\n")));
     }
 }

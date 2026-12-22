@@ -25,6 +25,9 @@ public sealed class MimeMessage
     private const string MimeVersion = "MIME-Version";
 
     private readonly bool _parsed;
+    private ReadOnlyMemory<byte>? _source;
+    private int _sourceHeadersVersion;
+    private MimeEntity? _sourceBody;
 
     /// <summary>Initializes a new instance of the <see cref="MimeMessage"/> class with an empty text body.</summary>
     public MimeMessage()
@@ -155,7 +158,7 @@ public sealed class MimeMessage
     /// <param name="options">The options, or <see langword="null"/> for the default options.</param>
     /// <returns>The message.</returns>
     /// <exception cref="EmailResourceLimitException">The message exceeds a limit of <paramref name="options"/>.</exception>
-    public static MimeMessage Load(ReadOnlyMemory<byte> data, MimeReadOptions? options = null) => MimeParser.ParseMessage(data, options ?? MimeReadOptions.Default, depth: 0);
+    public static MimeMessage Load(ReadOnlyMemory<byte> data, MimeReadOptions? options = null) => MimeParser.ParseMessage(data, options ?? MimeReadOptions.Default);
 
     /// <summary>Reads a message from a stream, until its end.</summary>
     /// <param name="stream">The stream.</param>
@@ -180,18 +183,30 @@ public sealed class MimeMessage
         return Load(stream, options);
     }
 
-    /// <summary>Writes the message. The parts read from a message and not modified are written as they were read.</summary>
+    /// <summary>
+    /// Writes the message. A message that was read and not modified is written byte for byte as it was read, except the byte
+    /// order mark and the separator of an mbox file before its headers. In a modified message, the headers and the parts that
+    /// were not modified are written as they were read.
+    /// </summary>
     /// <param name="stream">The stream.</param>
     public void WriteTo(Stream stream)
     {
         ArgumentNullException.ThrowIfNull(stream);
+
+        // A body that starts as a prefix of a file does would be read without it
+        if (IsUnchanged && MimeParser.GetFilePrefixLength(_source!.Value.Span) == 0)
+        {
+            stream.Write(_source.Value.Span);
+            return;
+        }
+
         if (!_parsed && Headers.Find(MimeVersion) is null && Body.Headers.Count > 0)
         {
             Headers.Add(MimeHeader.CreateRaw(MimeVersion, "1.0"));
         }
 
         MimeWriter.WriteHeaders(stream, Headers, endOfHeaders: false);
-        Body.WriteTo(stream);
+        Body.WriteHeadersAndContentTo(stream);
     }
 
     /// <summary>Writes the message to a file.</summary>
@@ -210,6 +225,17 @@ public sealed class MimeMessage
         using var stream = new MemoryStream();
         WriteTo(stream);
         return stream.ToArray();
+    }
+
+    /// <summary>Gets whether the message was read and not modified since: its headers, its body and its descendants.</summary>
+    internal bool IsUnchanged => _source is not null && Headers.Version == _sourceHeadersVersion && ReferenceEquals(Body, _sourceBody) && Body.IsUnchanged;
+
+    /// <summary>Sets the bytes the message was read from, once it is read.</summary>
+    internal void SetSource(ReadOnlyMemory<byte> data)
+    {
+        _source = data;
+        _sourceHeadersVersion = Headers.Version;
+        _sourceBody = Body;
     }
 
     internal static IEnumerable<MimeEntity> EnumerateLeaves(MimeEntity entity, int depth)

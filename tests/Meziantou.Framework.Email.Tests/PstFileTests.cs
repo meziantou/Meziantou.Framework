@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Text;
+using Meziantou.Framework.Email.Fuzz;
 using Meziantou.Framework.Email.Internals;
 using Meziantou.Framework.Email.Internals.Ndb;
 
@@ -300,6 +302,105 @@ public sealed class PstFileTests
 
         using var corrupted = PstFile.Open(data);
         Assert.NotEmpty(corrupted.Validate());
+    }
+
+    [Fact]
+    public void Validate_SubnodeBlocksWithCycle()
+    {
+        // The two entries of the subnode block refer to the block itself
+        using var file = PstFile.Open(MalformedFiles.PstWithCyclicSubnodes());
+        var issue = Assert.Single(file.Validate(), issue => issue.Message.Contains("refers to itself", StringComparison.Ordinal));
+        Assert.NotNull(issue.NodeId);
+        Assert.NotNull(issue.BlockId);
+    }
+
+    [Fact]
+    public void Validate_ChainOfSharedSubnodeBlocks()
+    {
+        // The entries of each subnode block refer to the same block: there are 2^20 paths to the last one, and each block is read once
+        using var file = PstFile.Open(MalformedFiles.PstWithSharedAttachments(20));
+        _ = file.Validate();
+
+        // With a lower limit on the embedded messages, the subnodes are too deep
+        using var limited = PstFile.Open(MalformedFiles.PstWithSharedAttachments(20), new PstReadOptions { MaxTreeDepth = 5, MaxEmbeddedMessageDepth = 5 });
+        Assert.Contains(limited.Validate(), issue => issue.Message.Contains("nested deeper than the limit", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void EmbeddedMessages_CountLimit()
+    {
+        // The attachments share their content: the file has 2^20 embedded messages
+        using var file = PstFile.Open(MalformedFiles.PstWithSharedAttachments(20), new PstReadOptions { MaxEmbeddedMessageCount = 100 });
+        var item = file.Store.IpmSubtree!.EnumerateItems().Single();
+        Assert.Throws<EmailResourceLimitException>(() => MapiMessageBuilder.FromMessage(item));
+    }
+
+    [Fact]
+    public void Folders_CycleOfTwoFolders()
+    {
+        using var file = PstFile.Open(MalformedFiles.PstWithCyclicFolders());
+        AssertFolderTree(file);
+        Assert.Contains(file.Validate(), issue => issue.Message.Contains("is a subfolder of", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Folders_FolderListedByTwoFolders()
+    {
+        using var file = PstFile.Open(MalformedFiles.PstWithSharedFolder());
+        AssertFolderTree(file);
+
+        // The first folder read that lists it is its parent
+        Assert.Equal("Top of Personal Folders/A/B", file.GetFolder("A/B")!.Path);
+        Assert.Null(file.GetFolder("C/B"));
+        Assert.Contains(file.Validate(), issue => issue.Message.Contains("is a subfolder of", StringComparison.Ordinal));
+    }
+
+    /// <summary>Checks that the tree of the folders is finite, and has each folder once.</summary>
+    private static void AssertFolderTree(PstFile file)
+    {
+        var visited = new HashSet<uint>();
+        var pending = new Queue<PstFolder>([file.RootFolder]);
+        while (pending.TryDequeue(out var folder))
+        {
+            Assert.True(visited.Add(folder.NodeId), $"The folder {folder.Path} is visited twice");
+            foreach (var child in folder.Folders)
+            {
+                Assert.Same(folder, child.Parent);
+                pending.Enqueue(child);
+            }
+        }
+    }
+
+    [Fact]
+    public void Folders_DeepFolders()
+    {
+        using var stream = new MemoryStream();
+        using (var writer = PstWriter.Create(stream, leaveOpen: true))
+        {
+            var folder = writer.RootFolder;
+            for (var i = 1; i <= 40; i++)
+            {
+                folder = folder.CreateFolder("L" + i.ToString(CultureInfo.InvariantCulture));
+            }
+        }
+
+        var path = string.Join('/', Enumerable.Range(1, 40).Select(i => "L" + i.ToString(CultureInfo.InvariantCulture)));
+        using (var file = PstFile.Open(stream.ToArray()))
+        {
+            var folder = file.GetFolder(path);
+            Assert.NotNull(folder);
+            Assert.Equal("L40", folder.DisplayName);
+            Assert.Equal("Top of Personal Folders/" + path, folder.Path);
+            Assert.Same(folder, file.GetFolder(folder.Path));
+            Assert.Empty(file.Validate());
+        }
+
+        // The top of the personal folders is at the depth 1
+        using var limited = PstFile.Open(stream.ToArray(), new PstReadOptions { MaxFolderDepth = 10 });
+        var last = limited.GetFolder("L1/L2/L3/L4/L5/L6/L7/L8/L9");
+        Assert.NotNull(last);
+        Assert.Throws<EmailResourceLimitException>(() => last.Folders);
+        Assert.Contains(limited.Validate(), issue => issue.Message.Contains("nested deeper than the limit", StringComparison.Ordinal));
     }
 
     [Fact]

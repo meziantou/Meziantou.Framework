@@ -62,7 +62,7 @@ public static class MboxReader
         var reader = new LineReader(stream);
         var maxSize = options.MessageOptions.MaxSize;
 
-        // The file starts with the From line of its first message; an empty file has no message
+        // The file starts with the From line of its first message, after an optional byte order mark; an empty file has no message
         ReadOnlySpan<byte> line;
         string? fromLine;
         long offset;
@@ -72,6 +72,12 @@ public static class MboxReader
             if (!reader.ReadLine(out line, maxSize))
             {
                 yield break;
+            }
+
+            if (offset == 0 && line.StartsWith(MimeParser.ByteOrderMark))
+            {
+                offset = MimeParser.ByteOrderMark.Length;
+                line = line[MimeParser.ByteOrderMark.Length..];
             }
 
             if (line.StartsWith(FromPrefix))

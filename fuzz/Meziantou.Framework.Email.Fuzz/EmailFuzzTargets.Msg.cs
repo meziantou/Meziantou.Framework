@@ -31,6 +31,7 @@ public static partial class EmailFuzzTargets
         {
             var item = MsgFile.Load(data.ToArray(), ReadOptions);
             DescribeItem(item, [], "", depth: 0);
+            FuzzAssert.True(CountEmbeddedMessages(item) <= ReadOptions.MaxEmbeddedMessageCount, "The item has more embedded messages than the limit");
         }
         catch (EmailException)
         {
@@ -128,6 +129,21 @@ public static partial class EmailFuzzTargets
         CompareCompoundFile(root, CompoundFile.Read(stream.ToArray(), long.MaxValue).Root, "");
     }
 
+    /// <summary>Returns the number of embedded messages of an item, all levels together.</summary>
+    private static int CountEmbeddedMessages(MapiMessage item)
+    {
+        var result = 0;
+        foreach (var attachment in item.Attachments)
+        {
+            if (attachment.GetEmbeddedMessage() is { } embedded)
+            {
+                result += 1 + CountEmbeddedMessages(embedded);
+            }
+        }
+
+        return result;
+    }
+
     private static void CompareCompoundFile(CfbWriterStorage expected, CfbEntry actual, string path)
     {
         FuzzAssert.Equal(expected.Clsid, actual.Clsid, "The storage '" + path + "' has a different class identifier");
@@ -165,6 +181,9 @@ public static partial class EmailFuzzTargets
         message.Recipients.Add(new MapiRecipientBuilder("Bob", "bob@example.com"));
         message.Attachments.Add(MapiAttachmentBuilder.FromMessage(embedded));
         yield return ("writer", MsgFile.ToByteArray(message));
+        yield return ("shared-storages", MalformedFiles.MsgWithSharedStorages(levels: 7));
+        yield return ("shared-names", MalformedFiles.MsgWithSharedNames(count: 1000, nameLength: 4000, overlap: false));
+        yield return ("overlapping-names", MalformedFiles.MsgWithSharedNames(count: 1000, nameLength: 4000, overlap: true));
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetCompoundFileWriteSeeds()

@@ -69,6 +69,7 @@ public static class MsgFile
     /// <param name="item">The item: a message, a contact, an appointment, a task or a distribution list.</param>
     /// <param name="stream">The stream.</param>
     /// <param name="template"><see langword="true"/> to write an Outlook template (.oft): Outlook creates a new item from it when it opens it.</param>
+    /// <exception cref="ArgumentException">A property has a value that its type cannot store.</exception>
     public static void Save(MapiMessageBuilder item, Stream stream, bool template = false)
     {
         ArgumentNullException.ThrowIfNull(item);
@@ -80,6 +81,7 @@ public static class MsgFile
     /// <param name="item">The item: a message, a contact, an appointment, a task or a distribution list.</param>
     /// <param name="path">The path of the file.</param>
     /// <param name="template"><see langword="true"/> to write an Outlook template (.oft): Outlook creates a new item from it when it opens it.</param>
+    /// <exception cref="ArgumentException">A property has a value that its type cannot store.</exception>
     public static void Save(MapiMessageBuilder item, string path, bool template = false)
     {
         ArgumentNullException.ThrowIfNull(path);
@@ -91,6 +93,7 @@ public static class MsgFile
     /// <param name="item">The item.</param>
     /// <param name="template"><see langword="true"/> to write an Outlook template (.oft).</param>
     /// <returns>The content of the file.</returns>
+    /// <exception cref="ArgumentException">A property has a value that its type cannot store.</exception>
     public static byte[] ToByteArray(MapiMessageBuilder item, bool template = false)
     {
         using var stream = new MemoryStream();

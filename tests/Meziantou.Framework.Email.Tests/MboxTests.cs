@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 
 namespace Meziantou.Framework.Email.Tests;
@@ -258,6 +259,94 @@ public sealed class MboxTests
         }
     }
 
+    [Theory]
+    [InlineData("2,FSab", MaildirFlags.Seen | MaildirFlags.Replied, "2,RSab")]
+    [InlineData("2,Sba", MaildirFlags.None, "2,ab")]
+    [InlineData("2,SX", MaildirFlags.Trashed, "2,TX")]
+    [InlineData("2,S,other=1", MaildirFlags.Flagged, "2,Fehort")]
+    [InlineData("1,experimental", MaildirFlags.Seen, "2,S")]
+    [InlineData(null, MaildirFlags.Seen, "2,S")]
+    [InlineData(null, MaildirFlags.None, "2,")]
+    public void Maildir_FormatInfo(string? previous, MaildirFlags flags, string expected)
+    {
+        Assert.Equal(expected, MaildirFolder.FormatInfo(previous, flags));
+    }
+
+    [Fact]
+    public void Maildir_SetFlags_KeepsTheKeywords()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var folder = MaildirFolder.Create(directory.FullName);
+            File.WriteAllText(Path.Combine(directory.FullName, "cur", "1751359957.M1P2Q3.host" + MaildirFolder.InfoSeparator + "2,Fac"), "Subject: Hello\n\nBody\n");
+            var message = folder.SetFlags(folder.EnumerateMessages().Single(), MaildirFlags.Seen);
+            Assert.Equal("2,Sac", message.Info);
+            message = folder.EnumerateMessages().Single();
+            Assert.Equal("2,Sac", message.Info);
+            Assert.Equal(MaildirFlags.Seen, message.Flags);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData("Sent", "Sent")]
+    [InlineData("Été", "&AMk-t&AOk-")]
+    [InlineData("R&D.2026", "R&-D.2026")]
+    [InlineData("日本語", "&ZeVnLIqe-")]
+    [InlineData("a😀b", "a&2D3eAA-b")]
+    [InlineData("~peter/mail/台北/日本語", "~peter/mail/&U,BTFw-/&ZeVnLIqe-")]
+    public void Maildir_FolderNames(string text, string name)
+    {
+        Assert.Equal(name, MaildirFolder.EncodeFolderName(text));
+        Assert.Equal(text, MaildirFolder.DecodeFolderName(name));
+    }
+
+    [Theory]
+    [InlineData("Été")]
+    [InlineData("R&D")]
+    [InlineData("&AMk")]
+    [InlineData("&AGE-")]
+    [InlineData("&A-")]
+    [InlineData("&AMk-&AOk-")]
+    public void Maildir_DecodeFolderName_NotEncoded(string name)
+    {
+        Assert.Equal(name, MaildirFolder.DecodeFolderName(name));
+    }
+
+    [Fact]
+    public void Read_ByteOrderMark()
+    {
+        const string Text = "From alice@example.com Thu Jan  1 00:00:00 2026\nSubject: One\n\nBody 1\n\nFrom bob@example.com Thu Jan  1 00:00:00 2026\nSubject: Two\n\nBody 2\n\n";
+        byte[] data = [0xEF, 0xBB, 0xBF, .. Encoding.ASCII.GetBytes(Text)];
+        foreach (var format in Enum.GetValues<MboxFormat>())
+        {
+            var options = new MboxReadOptions { Format = format };
+            var expected = MboxReader.ReadMessages(new MemoryStream(Encoding.ASCII.GetBytes(Text)), options).ToList();
+            var messages = MboxReader.ReadMessages(new MemoryStream(data), options).ToList();
+            Assert.Equal(["One", "Two"], messages.Select(message => message.Message.Subject));
+            Assert.Equal(expected.Select(message => message.Offset + 3), messages.Select(message => message.Offset));
+            Assert.Equal(expected.Select(message => Convert.ToHexString(message.Content.Span)), messages.Select(message => Convert.ToHexString(message.Content.Span)));
+        }
+
+        Assert.Equal(EmailFileFormat.Mbox, EmailFormatDetector.Detect(data));
+        Assert.Empty(MboxReader.ReadMessages(new MemoryStream([0xEF, 0xBB, 0xBF])));
+    }
+
+    [Fact]
+    public void Read_ThunderbirdFlags()
+    {
+        const string From = "From - Thu Jan  1 00:00:00 2026\n";
+        const string Text = From + "X-Mozilla-Status: 0009\nX-Mozilla-Status2: 10000000\nSubject: One\n\nX-Mozilla-Status: 0001\n\n"
+            + From + "Subject: Two\n\nX-Mozilla-Status: 0008\n\n"
+            + From + "X-Mozilla-Status: invalid\nSubject: Three\n\nBody\n\n";
+        var messages = MboxReader.ReadMessages(new MemoryStream(Encoding.ASCII.GetBytes(Text))).ToList();
+        Assert.Equal([ThunderbirdMessageFlags.Read | ThunderbirdMessageFlags.Expunged | (ThunderbirdMessageFlags)0x10000000, null, null], messages.Select(message => message.ThunderbirdFlags));
+    }
+
     [Fact]
     public void Maildir_EnumeratesTheMessagesInTheOrderTheyWereAdded()
     {
@@ -368,6 +457,45 @@ public sealed class MboxTests
         ThunderbirdSummary.Create(messages).Save(stream);
         var copy = ThunderbirdSummary.ReadMessages(MorkDocument.Load(stream.ToArray())).ToList();
         Assert.Equal(messages.Select(Describe), copy.Select(Describe));
+    }
+
+    [Fact]
+    public void Mork_LargeTable()
+    {
+        // The number of rows is large enough that a search of each row in the list of the rows takes minutes
+        const int Count = 200_000;
+        var content = new StringBuilder("// <!-- <mdb:mork:z v=\"1.4\"/> -->\n{1:s {(k=x)}\n");
+        for (var i = 1; i <= Count; i++)
+        {
+            content.Append(CultureInfo.InvariantCulture, $"[{i:X}(a=b)]");
+        }
+
+        // Remove the first half of the rows, from the last one
+        content.Append("}\n{1:s ");
+        for (var i = Count / 2; i >= 1; i--)
+        {
+            content.Append(CultureInfo.InvariantCulture, $"-{i:X} ");
+        }
+
+        content.Append('}');
+        var document = MorkDocument.Load(Encoding.ASCII.GetBytes(content.ToString()));
+        var table = Assert.Single(document.Tables);
+        Assert.HasCount(Count / 2, table.Rows);
+        Assert.Equal(((Count / 2) + 1).ToString("X", CultureInfo.InvariantCulture), table.Rows[0].Id);
+        Assert.Equal(Count.ToString("X", CultureInfo.InvariantCulture), table.Rows[^1].Id);
+    }
+
+    [Theory]
+    [InlineData("{1:s 1 2 3 2 1 }", "1 2 3")]
+    [InlineData("{1:s [1(a=b)] 2 [1(a=c)] 3 }", "1 2 3")]
+    [InlineData("{1:s 1 2 3 } {1:s -1 1 }", "2 3 1")]
+    [InlineData("{1:s 1 2 3 } {1:s -[2(a=b)] }", "1 3")]
+    [InlineData("{1:s 1 2 3 } {1:s -4 4 }", "1 2 3 4")]
+    [InlineData("{1:s 1 2 3 } {-1:s 3 4 }", "3 4")]
+    public void Mork_RowsOfTable(string content, string expected)
+    {
+        var document = MorkDocument.Load(Encoding.ASCII.GetBytes("// <!-- <mdb:mork:z v=\"1.4\"/> -->\n" + content));
+        Assert.Equal(expected, string.Join(' ', Assert.Single(document.Tables).Rows.Select(row => row.Id)));
     }
 
     [Fact]

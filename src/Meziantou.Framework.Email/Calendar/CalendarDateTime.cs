@@ -29,6 +29,15 @@ public readonly record struct CalendarDateTime
     /// <summary>Gets whether the value is in UTC.</summary>
     public bool IsUtc => Value.Kind == DateTimeKind.Utc;
 
+    /// <summary>Gets whether two values are the same: the same value in the same basis. A time in UTC and the same local time are different.</summary>
+    /// <param name="other">The other value.</param>
+    /// <returns><see langword="true"/> when the values are the same.</returns>
+    public bool Equals(CalendarDateTime other) => Value == other.Value && IsUtc == other.IsUtc && IsDate == other.IsDate && string.Equals(TimeZoneId, other.TimeZoneId, StringComparison.Ordinal);
+
+    /// <summary>Returns the hash code of the value.</summary>
+    /// <returns>The hash code.</returns>
+    public override int GetHashCode() => HashCode.Combine(Value, IsUtc, IsDate, TimeZoneId);
+
     /// <summary>Creates a date.</summary>
     /// <param name="date">The date.</param>
     /// <returns>The date.</returns>
@@ -85,7 +94,7 @@ public readonly record struct CalendarDateTime
         return Parse(line.Value, line.GetParameter("TZID"));
     }
 
-    /// <summary>Reads a date or a date and time.</summary>
+    /// <summary>Reads a date or a date and time. The second 60, a leap second, is read as the second 59 ([RFC 5545] 3.3.5).</summary>
     /// <param name="value">The value, such as <c>20260115</c>, <c>20260115T090000Z</c> or <c>20260115T090000</c>.</param>
     /// <param name="timeZoneId">The identifier of the time zone of a local time.</param>
     /// <returns>The value, or <see langword="null"/> when it is not a date or a date and time.</returns>
@@ -102,6 +111,11 @@ public readonly record struct CalendarDateTime
         if (utc)
         {
             value = value[..^1];
+        }
+
+        if (value.Length == 15 && value.EndsWith("60", StringComparison.Ordinal))
+        {
+            value = string.Concat(value.AsSpan(0, 13), "59");
         }
 
         if (!DateTime.TryParseExact(value, "yyyyMMdd'T'HHmmss", CultureInfo.InvariantCulture, DateTimeStyles.None, out var dateTime))

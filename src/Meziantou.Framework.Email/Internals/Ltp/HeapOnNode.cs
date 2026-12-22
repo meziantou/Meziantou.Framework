@@ -61,8 +61,7 @@ internal sealed class HeapOnNode
             throw new InvalidEmailDataException($"0x{hid:X} is not a heap identifier (node 0x{Node.Nid:X}).");
         }
 
-        var index = (int)((hid >> 5) & 0x7FF);
-        var blockIndex = (int)(hid >> 16);
+        var (blockIndex, index) = Node.Reader.Layout.SplitHid(hid);
         if (blockIndex >= _blocks.Length)
         {
             throw new InvalidEmailDataException($"The heap identifier 0x{hid:X} refers to block {blockIndex} of node 0x{Node.Nid:X}, which has {_blocks.Length} blocks.");

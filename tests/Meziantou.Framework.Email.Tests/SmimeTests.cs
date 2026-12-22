@@ -91,6 +91,269 @@ public sealed class SmimeTests
     }
 
     [Fact]
+    public void ClearSigned_PreambleAndEpilogue()
+    {
+        var signed = Sign(CreateBody("Signed"), Alice);
+        signed.Preamble = "This is an S/MIME signed message"u8.ToArray();
+        signed.Epilogue = "epilogue"u8.ToArray();
+        var message = MimeMessage.Load(ToBytes(signed));
+        Assert.True(Smime.Verify(message.Body, verifySignatureOnly: true).IsValid);
+        Assert.Equal("Signed", message.TextBody);
+    }
+
+    [Theory]
+    [InlineData("Content-Type: text/plain\r\n\r\nHello")]
+    [InlineData("Content-Type: multipart/mixed; boundary=inner\r\n\r\n--inner\r\n\r\nhi\r\n--inner--\r\n")]
+    [InlineData("Content-Type: multipart/mixed; boundary=inner\r\n\r\n\r\n--inner\r\n\r\nhi\r\n--inner--\r\n")]
+    [InlineData("Content-Type: message/rfc822\r\n\r\nContent-Type: text/plain\r\nSubject: x\r\n\r\nhi")]
+    [InlineData("Content-Type: message/rfc822\r\nContent-Transfer-Encoding: 7bit\r\n\r\nSubject: x\r\n\r\nhi")]
+    public void ClearSigned_WrittenAndReadAgain(string content)
+    {
+        var cms = new SignedCms(new ContentInfo(Encoding.ASCII.GetBytes(content)), detached: true);
+        cms.ComputeSignature(CreateSigner(Alice));
+        var text = "Subject: Signed\r\nContent-Type: multipart/signed; protocol=\"application/pkcs7-signature\"; micalg=sha-256; boundary=outer\r\n\r\n--outer\r\n" + content
+            + "\r\n--outer\r\nContent-Type: application/pkcs7-signature\r\nContent-Transfer-Encoding: base64\r\n\r\n" + Convert.ToBase64String(cms.Encode()) + "\r\n--outer--\r\n";
+        var message = MimeMessage.Load(Encoding.ASCII.GetBytes(text));
+        Assert.True(Smime.Verify(message.Body, verifySignatureOnly: true).IsValid);
+        Assert.True(Smime.Verify(MimeMessage.Load(message.ToByteArray()).Body, verifySignatureOnly: true).IsValid);
+
+        // A header added to the message does not change its signed content
+        message.Headers.Add("X-Note", "added");
+        var copy = MimeMessage.Load(message.ToByteArray());
+        Assert.Equal("added", copy.Headers["X-Note"]);
+        Assert.True(Smime.Verify(copy.Body, verifySignatureOnly: true).IsValid);
+    }
+
+    [Fact]
+    public void ClearSigned_OtherParts()
+    {
+        // RFC 1847 2.1: the signature covers only the first part, a client could show the others with it
+        var signed = Sign(CreateBody("Signed"), Alice);
+        var html = new MimePart();
+        html.SetText("<p>Not signed</p>", "html");
+        signed.Parts.Add(html);
+        Assert.Throws<InvalidEmailDataException>(() => Smime.Verify(MimeMessage.Load(ToBytes(signed)).Body, verifySignatureOnly: true));
+
+        signed.Parts.RemoveAt(1);
+        Assert.Throws<InvalidEmailDataException>(() => Smime.Verify(MimeMessage.Load(ToBytes(signed)).Body, verifySignatureOnly: true));
+
+        signed.Parts.RemoveAt(1);
+        Assert.Throws<InvalidEmailDataException>(() => Smime.Verify(MimeMessage.Load(ToBytes(signed)).Body, verifySignatureOnly: true));
+    }
+
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData("1.3.6.1.5.5.7.3.4", true)]
+    [InlineData("2.5.29.37.0", true)]
+    [InlineData("1.3.6.1.5.5.7.3.1", false)]
+    [InlineData("1.3.6.1.5.5.7.3.1,1.3.6.1.5.5.7.3.4", true)]
+    public void Verify_ChainPolicy_ExtendedKeyUsage(string? usages, bool isValid)
+    {
+        using var certificate = CreateCertificate("alice@example.com", usages);
+        var policy = CreateChainPolicy(certificate);
+        foreach (var body in new MimeEntity[] { Sign(CreateBody("Signed"), certificate), SignOpaque(CreateBody("Signed"), certificate) })
+        {
+            var message = MimeMessage.Load(ToBytes(body));
+            Assert.True(Smime.Verify(message.Body, verifySignatureOnly: true).IsValid);
+            var result = Smime.Verify(message.Body, policy);
+            Assert.Equal(isValid, result.IsValid);
+            Assert.Equal(isValid, result.Signatures.Single().Error is null);
+
+            // Another root, and the one of the system
+            Assert.False(Smime.Verify(message.Body, CreateChainPolicy(Bob)).IsValid);
+            Assert.False(Smime.Verify(message.Body).IsValid);
+        }
+
+        Assert.Empty(policy.ExtraStore);
+    }
+
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData("1.3.6.1.5.5.7.3.4", true)]
+    [InlineData("2.5.29.37.0", true)]
+    [InlineData("1.3.6.1.5.5.7.3.1", false)]
+    [InlineData("1.3.6.1.5.5.7.3.1,1.3.6.1.5.5.7.3.4", true)]
+    public void Verify_ChainPolicy_ExtendedKeyUsageOfTheAuthority(string? usages, bool isValid)
+    {
+        // An authority for web servers cannot issue the certificate of an email signer
+        var start = DateTimeOffset.UtcNow.AddDays(-10);
+        var end = DateTimeOffset.UtcNow.AddDays(30);
+        using var rootKey = RSA.Create(2048);
+        using var root = CreateRequest("CN=Root", rootKey, isAuthority: true, usages: null).CreateSelfSigned(start, end);
+        using var authorityKey = RSA.Create(2048);
+        using var authorityCertificate = CreateRequest("CN=Authority", authorityKey, isAuthority: true, usages).Create(root, start, end, [1]);
+        using var authority = authorityCertificate.CopyWithPrivateKey(authorityKey);
+        using var signerKey = RSA.Create(2048);
+        using var signerCertificate = CreateRequest("E=alice@example.com, CN=Alice", signerKey, isAuthority: false, "1.3.6.1.5.5.7.3.4").Create(authority, start, end, [2]);
+        using var signer = signerCertificate.CopyWithPrivateKey(signerKey);
+        using var certificate = LoadCertificate(signer);
+
+        var message = MimeMessage.Load(ToBytes(Sign(CreateBody("Signed"), certificate)));
+        var policy = CreateChainPolicy(root);
+        var signature = Assert.Single(Smime.Verify(message.Body, policy, [authorityCertificate]).Signatures);
+        Assert.Equal(isValid, signature.Error is null);
+        Assert.Empty(policy.ApplicationPolicy);
+
+        // The policy already has the usage
+        policy.ApplicationPolicy.Add(new Oid("1.3.6.1.5.5.7.3.4"));
+        Assert.Equal(isValid, Smime.Verify(message.Body, policy, [authorityCertificate]).IsValid);
+        Assert.HasCount(1, policy.ApplicationPolicy);
+
+        // The policy ignores the usages
+        policy.VerificationFlags |= X509VerificationFlags.IgnoreWrongUsage;
+        Assert.True(Smime.Verify(message.Body, policy, [authorityCertificate]).IsValid);
+
+        static CertificateRequest CreateRequest(string subject, RSA key, bool isAuthority, string? usages)
+        {
+            var request = new CertificateRequest(subject, key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+            request.CertificateExtensions.Add(new X509BasicConstraintsExtension(isAuthority, hasPathLengthConstraint: false, pathLengthConstraint: 0, critical: true));
+            request.CertificateExtensions.Add(new X509KeyUsageExtension(isAuthority ? X509KeyUsageFlags.KeyCertSign : X509KeyUsageFlags.DigitalSignature, critical: true));
+            if (usages is not null)
+            {
+                request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension([.. usages.Split(',').Select(usage => new Oid(usage))], critical: false));
+            }
+
+            return request;
+        }
+    }
+
+    [Fact]
+    public void Verify_ChainPolicy_KeyUsageAndValidity()
+    {
+        using var encryptionOnly = CreateCertificate("alice@example.com", keyUsages: X509KeyUsageFlags.KeyEncipherment);
+        Assert.False(Smime.Verify(MimeMessage.Load(ToBytes(Sign(CreateBody("Signed"), encryptionOnly))).Body, CreateChainPolicy(encryptionOnly)).IsValid);
+
+        using var nonRepudiation = CreateCertificate("alice@example.com", keyUsages: X509KeyUsageFlags.NonRepudiation);
+        Assert.True(Smime.Verify(MimeMessage.Load(ToBytes(Sign(CreateBody("Signed"), nonRepudiation))).Body, CreateChainPolicy(nonRepudiation)).IsValid);
+
+        using var expired = CreateCertificate("alice@example.com", notAfter: DateTimeOffset.UtcNow.AddDays(-2));
+        var result = Smime.Verify(MimeMessage.Load(ToBytes(Sign(CreateBody("Signed"), expired))).Body, CreateChainPolicy(expired));
+        Assert.False(result.IsValid);
+        Assert.NotEmpty(result.Signatures.Single().Error!);
+
+        // The date of the policy is used
+        var policy = CreateChainPolicy(expired);
+        policy.VerificationTimeIgnored = false;
+        policy.VerificationTime = DateTime.UtcNow.AddDays(-5);
+        Assert.True(Smime.Verify(MimeMessage.Load(ToBytes(Sign(CreateBody("Signed"), expired))).Body, policy).IsValid);
+    }
+
+    [Fact]
+    public void Verify_Sender_Snippet()
+    {
+        var bytes = ToBytes(Sign(CreateBody("Hello"), Alice));
+        var chainPolicy = CreateChainPolicy(Alice);
+
+        #region Smime_VerifySender
+        var message = MimeMessage.Load(bytes);
+
+        // The policy tells which roots are trusted, and whether the revocation is checked
+        var signed = Smime.Verify(message.Body, chainPolicy);
+        Assert.True(signed.IsValid);
+
+        // The signature does not cover the headers: check that the signer is the sender the message shows
+        var sender = message.From.Single();
+        Assert.All(signed.Signatures, signature => Assert.True(signature.MatchesAddress(sender)));
+
+        // Only this content is signed
+        Assert.Equal("Hello", ((MimePart)signed.Content).GetText());
+        #endregion
+
+        var signature = Assert.Single(signed.Signatures);
+        Assert.Equal(["alice@example.com"], signature.EmailAddresses);
+        Assert.True(signature.MatchesAddress(new MailboxAddress("Other name", "Alice@Example.com")));
+        Assert.False(signature.MatchesAddress(new MailboxAddress("alice@example.com", "mallory@example.com")));
+    }
+
+    [Fact]
+    public void EmailAddresses_SubjectAndAlternativeNames()
+    {
+        using var certificate = CreateCertificate("alice@example.com", subject: "E=alice@example.org, CN=Alice");
+        var signature = Assert.Single(Smime.Verify(MimeMessage.Load(ToBytes(Sign(CreateBody("Hello"), certificate))).Body, verifySignatureOnly: true).Signatures);
+        Assert.Equal(["alice@example.com", "alice@example.org"], signature.EmailAddresses);
+        Assert.True(signature.MatchesAddress(new MailboxAddress(null, "alice@example.org")));
+
+        using var withoutAddress = CreateCertificate(email: null, subject: "CN=alice@example.com");
+        signature = Assert.Single(Smime.Verify(MimeMessage.Load(ToBytes(Sign(CreateBody("Hello"), withoutAddress))).Body, verifySignatureOnly: true).Signatures);
+        Assert.Empty(signature.EmailAddresses);
+        Assert.False(signature.MatchesAddress(new MailboxAddress(null, "alice@example.com")));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Verify_MalformedOrUnsupportedCms_ReturnsAnError(bool malformedKey)
+    {
+        var body = CreateBody("Hello");
+        var signed = Sign(body, Alice);
+        var signature = (MimePart)signed.Parts[1];
+        var content = signature.GetContent();
+        if (malformedKey)
+        {
+            // The public key of the certificate is not a SEQUENCE
+            var index = content.AsSpan().IndexOf(Alice.PublicKey.EncodedKeyValue.RawData);
+            Assert.True(index > 0);
+            content[index] = 0x31;
+        }
+        else
+        {
+            // SHA-256 becomes SHAKE256, which .NET does not support for a signature
+            ReadOnlySpan<byte> sha256 = [0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01];
+            for (var index = content.AsSpan().IndexOf(sha256); index >= 0; index = content.AsSpan().IndexOf(sha256))
+            {
+                content[index + 8] = 0x0C;
+            }
+        }
+
+        signature.SetContent(content);
+        foreach (var verifySignatureOnly in new[] { true, false })
+        {
+            var result = Smime.Verify(MimeMessage.Load(ToBytes(signed)).Body, verifySignatureOnly);
+            Assert.False(result.IsValid);
+            Assert.NotNull(Assert.Single(result.Signatures).Error);
+        }
+
+        Assert.False(Smime.Verify(MimeMessage.Load(ToBytes(signed)).Body, CreateChainPolicy(Alice)).IsValid);
+    }
+
+    [Fact]
+    public void ClearSigned_OutlookItem_KeepsTheSignature()
+    {
+        // [MS-OXOSMIME] 2.1.3.1: the only attachment of the item is the multipart/signed
+        var item = MsgFile.Load(MsgFile.ToByteArray(CreateSignedItem("Signed content")));
+        var email = EmailMessage.FromMapi(item);
+        Assert.Equal("multipart/signed", Assert.Single(email.Attachments).ContentType);
+        var message = MimeMessage.Load(email.ToMime().ToByteArray());
+        Assert.Equal("Signed", message.Subject);
+        Assert.Equal(SmimeFormat.ClearSigned, Smime.GetFormat(message.Body));
+        var result = Smime.Verify(message.Body, verifySignatureOnly: true);
+        Assert.True(result.IsValid);
+        Assert.Equal("Signed content", message.TextBody);
+        Assert.Single(message.Headers, header => header.Name.Equals("MIME-Version", StringComparison.OrdinalIgnoreCase));
+
+        // The signature does not cover a modified model
+        email.TextBody = "Modified";
+        message = MimeMessage.Load(email.ToMime().ToByteArray());
+        Assert.Equal(SmimeFormat.None, Smime.GetFormat(message.Body));
+        Assert.Equal("Modified", message.TextBody);
+        Assert.Single(message.Attachments);
+
+        email = EmailMessage.FromMapi(item);
+        email.Attachments.Add(new EmailAttachment { FileName = "a.txt", ContentType = "text/plain", Content = "a"u8.ToArray() });
+        Assert.HasCount(2, MimeMessage.Load(email.ToMime().ToByteArray()).Attachments);
+    }
+
+    private static MapiMessageBuilder CreateSignedItem(string text)
+    {
+        var entity = Encoding.ASCII.GetString(ToEntityBytes(Sign(CreateBody(text), Alice)));
+        var email = new EmailMessage { Subject = "Signed", TextBody = text, From = new MailboxAddress("Alice", "alice@example.com") };
+        email.Attachments.Add(new EmailAttachment { FileName = "smime.p7m", ContentType = "multipart/signed", Content = Encoding.ASCII.GetBytes("MIME-Version: 1.0\r\n" + entity) });
+        var builder = email.ToMapiBuilder();
+        builder.MessageClass = "IPM.Note.SMIME.MultipartSigned";
+        return builder;
+    }
+
+    [Fact]
     public void OpaqueSigned_Valid()
     {
         var message = MimeMessage.Load(ToBytes(SignOpaque(CreateBody("Opaque"), Alice)));
@@ -208,16 +471,37 @@ public sealed class SmimeTests
         return message.ToByteArray();
     }
 
-    private static X509Certificate2 CreateCertificate(string email)
+    private static X509ChainPolicy CreateChainPolicy(X509Certificate2 root) => new()
+    {
+        TrustMode = X509ChainTrustMode.CustomRootTrust,
+        CustomTrustStore = { root },
+        RevocationMode = X509RevocationMode.NoCheck,
+    };
+
+    private static X509Certificate2 CreateCertificate(string? email, string? extendedKeyUsages = null, X509KeyUsageFlags keyUsages = X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.KeyEncipherment, DateTimeOffset? notAfter = null, string? subject = null)
     {
         using var rsa = RSA.Create(2048);
-        var request = new CertificateRequest("CN=" + email, rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
-        request.CertificateExtensions.Add(new X509KeyUsageExtension(System.Security.Cryptography.X509Certificates.X509KeyUsageFlags.DigitalSignature | System.Security.Cryptography.X509Certificates.X509KeyUsageFlags.KeyEncipherment, critical: false));
-        var alternativeNames = new SubjectAlternativeNameBuilder();
-        alternativeNames.AddEmailAddress(email);
-        request.CertificateExtensions.Add(alternativeNames.Build());
-        using var certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(30));
+        var request = new CertificateRequest(subject ?? "CN=" + email, rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        request.CertificateExtensions.Add(new X509KeyUsageExtension(keyUsages, critical: false));
+        if (extendedKeyUsages is not null)
+        {
+            request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension([.. extendedKeyUsages.Split(',').Select(oid => new Oid(oid))], critical: false));
+        }
 
+        if (email is not null)
+        {
+            var alternativeNames = new SubjectAlternativeNameBuilder();
+            alternativeNames.AddDnsName("example.com");
+            alternativeNames.AddEmailAddress(email);
+            request.CertificateExtensions.Add(alternativeNames.Build());
+        }
+
+        using var certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-10), notAfter ?? DateTimeOffset.UtcNow.AddDays(30));
+        return LoadCertificate(certificate);
+    }
+
+    private static X509Certificate2 LoadCertificate(X509Certificate2 certificate)
+    {
         // macOS does not support EphemeralKeySet: the key goes to a temporary keychain instead
         var keyStorageFlags = OperatingSystem.IsMacOS() ? X509KeyStorageFlags.DefaultKeySet : X509KeyStorageFlags.EphemeralKeySet;
         return X509CertificateLoader.LoadPkcs12(certificate.Export(X509ContentType.Pfx, "test"), "test", keyStorageFlags);

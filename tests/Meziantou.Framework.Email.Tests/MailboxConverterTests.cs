@@ -1,3 +1,5 @@
+using Meziantou.Framework.Email.Fuzz;
+
 namespace Meziantou.Framework.Email.Tests;
 
 /// <summary>Converts the mailboxes of TestData between Outlook data files, folders of mbox files and Maildir folders.</summary>
@@ -208,6 +210,119 @@ public sealed class MailboxConverterTests : IDisposable
     }
 
     [Fact]
+    public void Mbox_ToEml_SameSubjects()
+    {
+        // The suffix of a name can be the subject of another message
+        var source = Path.Combine(_directory, "source");
+        File.WriteAllText(source, string.Concat(new[] { "Hello_2", "Hello", "Hello", "hello", "Hello_2" }.Select(subject => CreateMboxMessage(subject, header: null))));
+        var eml = Path.Combine(_directory, "eml");
+        Assert.Equal(5, MailboxConverter.Convert(source, eml, MailboxFormat.Eml).MessageCount);
+        Assert.Equal(["Hello.eml", "Hello_2.eml", "Hello_2_2.eml", "Hello_3.eml", "hello_4.eml"], Directory.EnumerateFiles(Path.Combine(eml, "source")).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("caf\u00e9", "cafe\u0301")]
+    [InlineData("stra\u00dfe", "strasse")]
+    [InlineData("\u6587", "\u6587")]
+    public void Mbox_ToFiles_NamesOfTheFileSystem(string first, string second)
+    {
+        // The last subjects are 360 bytes in UTF-8, more than the 255 bytes of a name on Linux
+        var longSubject = new string('\u6587', 120);
+        string[] subjects = [first, second, longSubject, longSubject, "second"];
+        var source = Path.Combine(_directory, "source");
+        File.WriteAllText(source, string.Concat(subjects.Select(subject => CreateMboxMessage(subject, header: null))));
+        foreach (var format in new[] { MailboxFormat.Eml, MailboxFormat.Msg })
+        {
+            var path = Path.Combine(_directory, format.ToString());
+            var result = MailboxConverter.Convert(source, path, format);
+            Assert.Empty(result.Errors);
+            Assert.Equal(5, result.MessageCount);
+            var files = Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories).ToList();
+            Assert.Equal(subjects.Order(StringComparer.Ordinal), files.Select(file => format is MailboxFormat.Eml ? MimeMessage.Load(file).Subject : MsgFile.Load(file).Subject).Order(StringComparer.Ordinal));
+            Assert.All(files, file => Assert.InRange(System.Text.Encoding.UTF8.GetByteCount(Path.GetFileName(file)), 1, 255));
+        }
+    }
+
+    [Theory]
+    [InlineData("Caf\u00e9", "Cafe\u0301")]
+    [InlineData("stra\u00dfe", "strasse")]
+    [InlineData("Projet", "PROJET")]
+    [InlineData("a.b", "a_b")]
+    public void Pst_FolderNames_AreNotMixed(string first, string second)
+    {
+        // The file system tells whether two names are the same: each folder has its own directory on all of them
+        var pst = CreatePst([first], [second], [first, "Sub"], [second, "Sub"]);
+        foreach (var format in new[] { MailboxFormat.Mbox, MailboxFormat.Maildir, MailboxFormat.Eml, MailboxFormat.Msg })
+        {
+            var path = Path.Combine(_directory, format.ToString());
+            var result = MailboxConverter.Convert(pst, path, format);
+            Assert.Empty(result.Errors);
+            Assert.Equal(4, result.MessageCount);
+            Assert.Equal(4, CountFoldersWithOneMessage(path, format));
+        }
+    }
+
+    [Fact]
+    public void Pst_LongFolderNames()
+    {
+        // 120 Chinese characters are 360 bytes, more than the 255 bytes of a name on Linux
+        var chinese = new string('\u6587', 120);
+        var pst = CreatePst([chinese + "1"], [chinese + "2"], [new string('a', 150), new string('b', 150), new string('c', 150)], [new string('a', 150), new string('b', 150), new string('d', 150)]);
+        foreach (var options in new[] { new MailboxConversionOptions(), new MailboxConversionOptions { MaildirFolderNameEncoding = MaildirFolderNameEncoding.Utf8 } })
+        {
+            var path = Path.Combine(_directory, "maildir-" + options.MaildirFolderNameEncoding);
+            var result = MailboxConverter.Convert(pst, path, MailboxFormat.Maildir, options);
+            Assert.Empty(result.Errors);
+            Assert.Equal(4, result.MessageCount);
+            Assert.Equal(4, CountFoldersWithOneMessage(path, MailboxFormat.Maildir));
+            Assert.All(Directory.EnumerateDirectories(path).Select(directory => Path.GetFileName(directory)), name => Assert.InRange(System.Text.Encoding.UTF8.GetByteCount(name), 1, 255));
+        }
+    }
+
+    [Fact]
+    public void Maildir_FolderNameEncoding()
+    {
+        var pst = CreatePst(["\u00c9t\u00e9"], ["\u00c9t\u00e9", "R&D"], ["Sent"]);
+        var maildir = Path.Combine(_directory, "maildir");
+        MailboxConverter.Convert(pst, maildir, MailboxFormat.Maildir);
+        Assert.Equal(["&AMk-t&AOk-", "&AMk-t&AOk-.R&-D", "Sent"], GetFoldersWithMessages(maildir));
+
+        // The names are decoded when the folder is read
+        var eml = Path.Combine(_directory, "eml");
+        MailboxConverter.Convert(maildir, eml, MailboxFormat.Eml);
+        Assert.True(Directory.Exists(Path.Combine(eml, "\u00c9t\u00e9", "R&D")));
+
+        var utf8 = Path.Combine(_directory, "utf8");
+        var options = new MailboxConversionOptions { MaildirFolderNameEncoding = MaildirFolderNameEncoding.Utf8 };
+        MailboxConverter.Convert(pst, utf8, MailboxFormat.Maildir, options);
+        Assert.Equal(["Sent", "\u00c9t\u00e9", "\u00c9t\u00e9.R&D"], GetFoldersWithMessages(utf8));
+
+        static IEnumerable<string> GetFoldersWithMessages(string path) => MaildirFolder.Open(path).EnumerateFolders().Where(folder => folder.Folder.EnumerateMessages().Any()).Select(folder => folder.Name);
+    }
+
+    [Theory]
+    [InlineData("X-Mozilla-Status: 0008", true)]
+    [InlineData("X-Mozilla-Status: 0009", true)]
+    [InlineData("X-Mozilla-Status: 0001", false)]
+    [InlineData("X-Mozilla-Status: 0000", false)]
+    [InlineData(null, false)]
+    public void Mbox_DeletedMessages(string? header, bool isDeleted)
+    {
+        var source = Path.Combine(_directory, "source");
+        File.WriteAllText(source, CreateMboxMessage("Hello", header) + CreateMboxMessage("Other", header: null));
+        foreach (var format in Enum.GetValues<MailboxFormat>())
+        {
+            var result = MailboxConverter.Convert(source, Path.Combine(_directory, format.ToString()), format);
+            Assert.Equal(isDeleted ? 1 : 2, result.MessageCount);
+            Assert.Equal(isDeleted ? 1 : 0, result.DeletedMessageCount);
+
+            result = MailboxConverter.Convert(source, Path.Combine(_directory, format + "-all"), format, new MailboxConversionOptions { IncludeDeletedMessages = true });
+            Assert.Equal(2, result.MessageCount);
+            Assert.Equal(0, result.DeletedMessageCount);
+        }
+    }
+
+    [Fact]
     public void Pst_ToMsg_KeepsEveryItem()
     {
         // As in an Outlook data file, the contacts, appointments and distribution lists are kept
@@ -237,6 +352,44 @@ public sealed class MailboxConverterTests : IDisposable
         Assert.Equal("Archived", MsgFile.Load(Path.Combine(msg, "Archive", "2026", "Archived.msg")).Subject);
     }
 
+    [Theory]
+    [InlineData(MailboxFormat.Pst)]
+    [InlineData(MailboxFormat.Mbox)]
+    [InlineData(MailboxFormat.Maildir)]
+    [InlineData(MailboxFormat.Eml)]
+    [InlineData(MailboxFormat.Msg)]
+    public void Pst_WithCyclicFolders(MailboxFormat format)
+    {
+        // The folder A/B has the subfolders of the parent of A: each folder is converted once
+        var pstPath = Path.Combine(_directory, "cyclic.pst");
+        File.WriteAllBytes(pstPath, MalformedFiles.PstWithCyclicFolders());
+        var result = MailboxConverter.Convert(pstPath, Path.Combine(_directory, format is MailboxFormat.Pst ? "copy.pst" : "copy"), format);
+        Assert.Equal(1, result.MessageCount);
+        Assert.Empty(result.Errors);
+    }
+
+    [Theory]
+    [InlineData("20260101T090000Z", "FREQ=DAILY;INTERVAL=134217728")]
+    [InlineData("20260101T090000Z", "FREQ=YEARLY;INTERVAL=1073741824")]
+    [InlineData("00010101T000000Z", "FREQ=WEEKLY;WKST=SU")]
+    public void Mbox_InvitationWithUnsupportedRecurrence(string start, string rule)
+    {
+        // The recurrence that Outlook cannot represent does not stop the conversion of the mailbox
+        var mboxPath = Path.Combine(_directory, "mbox");
+        Directory.CreateDirectory(mboxPath);
+        File.WriteAllText(Path.Combine(mboxPath, "Inbox"), "From - Thu Jan  1 09:00:00 2026\r\nSubject: First\r\n\r\nText\r\n\r\n"
+            + "From - Thu Jan  1 09:00:00 2026\r\nSubject: Invitation\r\nMIME-Version: 1.0\r\nContent-Type: text/calendar; method=REQUEST\r\n\r\n"
+            + $"BEGIN:VCALENDAR\r\nVERSION:2.0\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:a\r\nSUMMARY:Invitation\r\nDTSTART:{start}\r\nRRULE:{rule}\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n\r\n"
+            + "From - Thu Jan  1 09:00:00 2026\r\nSubject: Last\r\n\r\nText\r\n");
+        var msgPath = Path.Combine(_directory, "msg");
+        var result = MailboxConverter.Convert(mboxPath, msgPath, MailboxFormat.Msg);
+        Assert.Empty(result.Errors);
+        Assert.Equal(3, result.MessageCount);
+        var messages = Directory.EnumerateFiles(msgPath, "*.msg", SearchOption.AllDirectories).Select(path => MsgFile.Load(path)).OrderBy(message => message.Subject, StringComparer.Ordinal).ToList();
+        Assert.Equal(["First", "Invitation", "Last"], messages.Select(message => message.Subject));
+        Assert.Null(Assert.IsType<MapiMeetingMessage>(messages[1]).GetRecurrence());
+    }
+
     [Fact]
     public void InvalidPaths()
     {
@@ -249,6 +402,41 @@ public sealed class MailboxConverterTests : IDisposable
         Assert.Equal(MailboxFormat.Mbox, MailboxConverter.DetectFormat(source));
         Assert.Equal(MailboxFormat.Pst, MailboxConverter.DetectFormat(Path.Combine(AppContext.BaseDirectory, "TestData", "Pst", "libyal-outlook.pst")));
     }
+
+    /// <summary>Creates an Outlook data file with a message in each folder.</summary>
+    private string CreatePst(params string[][] folders)
+    {
+        var path = Path.Combine(_directory, "source.pst");
+        using var writer = PstWriter.Create(path);
+        var created = new Dictionary<string, PstWriterFolder>(StringComparer.Ordinal);
+        foreach (var folder in folders)
+        {
+            var current = writer.RootFolder;
+            for (var i = 0; i < folder.Length; i++)
+            {
+                var key = string.Join('/', folder[..(i + 1)]);
+                if (!created.TryGetValue(key, out var child))
+                {
+                    child = current.CreateFolder(folder[i]);
+                    created[key] = child;
+                }
+
+                current = child;
+            }
+
+            current.AddItem(EmailMessage.FromMime(CreateMessage("Message")).ToMapiBuilder());
+        }
+
+        writer.Complete();
+        return path;
+    }
+
+    private static int CountFoldersWithOneMessage(string path, MailboxFormat format) => format switch
+    {
+        MailboxFormat.Mbox => Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories).Count(file => MboxReader.ReadMessages(file).Count() == 1),
+        MailboxFormat.Maildir => MaildirFolder.Open(path).EnumerateFolders().Count(folder => folder.Folder.EnumerateMessages().Count() == 1),
+        _ => Directory.EnumerateDirectories(path, "*", SearchOption.AllDirectories).Count(directory => Directory.EnumerateFiles(directory).Count() == 1),
+    };
 
     private static string CreateMboxMessage(string subject, string? header) =>
         "From alice@example.com Thu Jan  1 00:00:00 2026\n" + (header is null ? "" : header + "\n") + "From: alice@example.com\nSubject: " + subject + "\n\n" + subject + "\n\n";

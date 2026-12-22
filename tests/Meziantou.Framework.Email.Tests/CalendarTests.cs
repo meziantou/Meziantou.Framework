@@ -873,6 +873,988 @@ public sealed class CalendarTests
         Assert.Equal(written, copy.ToString());
     }
 
+    private static string CreateDailyTimeZone(int observances) => "BEGIN:VTIMEZONE\r\nTZID:T\r\n"
+        + string.Concat(Enumerable.Repeat("BEGIN:STANDARD\r\nDTSTART:19990101T000000\r\nTZOFFSETFROM:+0100\r\nTZOFFSETTO:+0100\r\nRRULE:FREQ=DAILY\r\nEND:STANDARD\r\n", observances))
+        + "END:VTIMEZONE\r\n";
+
+    [Fact]
+    public void VTimeZone_ManyDates()
+    {
+        // The onsets of the time zone are computed once: 30,000 dates with 9,863 onsets before them
+        var dates = string.Concat(Enumerable.Repeat("EXDATE:20260102T080000Z\r\nRDATE:20260103T080000Z\r\nRDATE;TZID=U:20260104T080000\r\n", 10_000));
+        var calendar = CreateCalendar("BEGIN:VEVENT\r\nDTSTART;TZID=T:20260101T090000\r\n" + dates + "END:VEVENT\r\n" + CreateFixedTimeZone("U", "+0000") + CreateDailyTimeZone(observances: 1));
+        Assert.Equal([new DateTime(2026, 1, 1, 9, 0, 0), new DateTime(2026, 1, 3, 9, 0, 0), new DateTime(2026, 1, 4, 9, 0, 0)], calendar.Events.Single().GetOccurrences());
+    }
+
+    [Fact]
+    public void VTimeZone_ManyObservances_Throws()
+    {
+        // The limit is on the onsets of all the observances
+        var dates = string.Concat(Enumerable.Repeat("EXDATE:20260102T080000Z\r\n", 400));
+        var calendar = CreateCalendar("METHOD:REQUEST\r\n" + CreateDailyTimeZone(observances: 40) + "BEGIN:VEVENT\r\nUID:a\r\nDTSTART;TZID=T:20260101T090000\r\n" + dates + "END:VEVENT\r\n");
+        var ev = calendar.Events.Single();
+        for (var i = 0; i < 1_000; i++)
+        {
+            Assert.Throws<NotSupportedException>(() => ev.GetOccurrences().Count());
+            Assert.Throws<NotSupportedException>(() => ev.ToMapiAppointmentBuilder());
+        }
+
+        // A time with fewer onsets before it is supported, also after another one was rejected
+        Assert.Equal(TimeSpan.FromHours(1), calendar.TimeZones.Single().GetUtcOffset(new DateTime(1999, 2, 1)));
+
+        // The meeting of an email is not converted
+        var message = EmailMessage.FromMime(MimeMessage.Load(Encoding.UTF8.GetBytes("Subject: Meeting\r\nMIME-Version: 1.0\r\nContent-Type: text/calendar; method=REQUEST; charset=utf-8\r\n\r\n" + calendar)));
+        Assert.IsNotType<MapiMeetingMessageBuilder>(message.ToMapiBuilder());
+    }
+
+    [Fact]
+    public void VTimeZone_AfterManyEvents()
+    {
+        var calendar = CreateCalendar(string.Concat(Enumerable.Repeat("BEGIN:VEVENT\r\nDTSTART;TZID=T:20260101T090000\r\nDTEND;TZID=Unknown:20260101T100000\r\nEND:VEVENT\r\n", 40_000)) + CreateFixedTimeZone("T", "+0100"));
+        Assert.All(calendar.Events, ev =>
+        {
+            Assert.Equal(new DateTime(2026, 1, 1, 8, 0, 0, DateTimeKind.Utc), ev.Start!.Value.ToUtc(calendar));
+            Assert.Null(ev.End!.Value.ToUtc(calendar));
+        });
+    }
+
+    [Fact]
+    public void VTimeZone_Changes()
+    {
+        var calendar = CreateCalendar(CreateFixedTimeZone("A", "+0100"));
+        var timeZone = calendar.TimeZones.Single();
+        var date = new DateTime(2026, 7, 1);
+        Assert.Equal(TimeSpan.FromHours(1), timeZone.GetUtcOffset(date));
+        Assert.Same(timeZone, calendar.FindTimeZone("A"));
+
+        var standard = timeZone.Components[0];
+        standard.SetValue("TZOFFSETTO", "+0200");
+        Assert.Equal(TimeSpan.FromHours(2), timeZone.GetUtcOffset(date));
+
+        var daylight = new CalendarComponent("DAYLIGHT");
+        timeZone.Components.Add(daylight);
+        Assert.Equal(TimeSpan.FromHours(2), timeZone.GetUtcOffset(date));
+        daylight.SetValue("DTSTART", "20260601T000000");
+        daylight.SetValue("TZOFFSETTO", "+0300");
+        Assert.Equal(TimeSpan.FromHours(3), timeZone.GetUtcOffset(date));
+        timeZone.Components.Remove(daylight);
+        Assert.Equal(TimeSpan.FromHours(2), timeZone.GetUtcOffset(date));
+
+        // A property that two time zones share
+        var other = calendar.Add(new VTimeZone { Id = "B" });
+        var shared = new CalendarComponent("STANDARD");
+        shared.Properties.Add(standard.GetProperty("DTSTART")!);
+        shared.Properties.Add(standard.GetProperty("TZOFFSETTO")!);
+        other.Components.Add(shared);
+        Assert.Equal(TimeSpan.FromHours(2), other.GetUtcOffset(date));
+        standard.SetValue("TZOFFSETTO", "-0100");
+        Assert.Equal(TimeSpan.FromHours(-1), other.GetUtcOffset(date));
+        Assert.Equal(TimeSpan.FromHours(-1), timeZone.GetUtcOffset(date));
+
+        Assert.Same(other, calendar.FindTimeZone("B"));
+        other.Id = "C";
+        Assert.Null(calendar.FindTimeZone("B"));
+        Assert.Same(other, calendar.FindTimeZone("C"));
+        calendar.Components.Remove(other);
+        Assert.Null(calendar.FindTimeZone("C"));
+        Assert.Same(timeZone, calendar.FindTimeZone("A"));
+    }
+
+    [Theory]
+    [InlineData("FREQ=DAILY;FREQ=DAILY")]
+    [InlineData("FREQ=DAILY;INTERVAL=1;INTERVAL=1")]
+    [InlineData("FREQ=DAILY;COUNT=1;COUNT=1")]
+    [InlineData("FREQ=DAILY;UNTIL=20260101;UNTIL=20260101")]
+    [InlineData("FREQ=DAILY;WKST=MO;WKST=MO")]
+    [InlineData("FREQ=DAILY;BYDAY=MO;BYDAY=MO")]
+    [InlineData("FREQ=DAILY;BYMONTHDAY=1;BYMONTHDAY=1")]
+    [InlineData("FREQ=DAILY;BYMONTH=1;bymonth=1")]
+    [InlineData("FREQ=DAILY;BYSETPOS=1;BYSETPOS=1")]
+    [InlineData("FREQ=DAILY;BYHOUR=1;BYHOUR=1")]
+    [InlineData("FREQ=DAILY;X-A=1;X-A=1")]
+    public void RecurrenceRule_RepeatedPart_Rejected(string rule)
+    {
+        Assert.Null(RecurrenceRule.Parse(rule));
+        Assert.NotNull(RecurrenceRule.Parse(rule[..rule.LastIndexOf(';', StringComparison.Ordinal)]));
+    }
+
+    [Fact]
+    public void RecurrenceRule_ManyRepeatedParts_Rejected()
+    {
+        Assert.Null(RecurrenceRule.Parse("FREQ=DAILY" + string.Concat(Enumerable.Repeat(";BYMONTH=1", 200_000))));
+        Assert.HasCount(200_001, RecurrenceRule.Parse("FREQ=DAILY;BYMONTH=1" + string.Concat(Enumerable.Repeat(",1", 200_000)))!.ByMonth);
+    }
+
+    [Theory]
+    [InlineData("RSCALE=CHINESE;FREQ=YEARLY;COUNT=3")]
+    [InlineData("RSCALE=GREGORIAN;FREQ=MONTHLY;SKIP=FORWARD;COUNT=3")]
+    [InlineData("FREQ=DAILY;BYHOUR=9")]
+    [InlineData("FREQ=DAILY;BYMINUTE=9")]
+    [InlineData("FREQ=DAILY;BYSECOND=9")]
+    [InlineData("FREQ=YEARLY;BYYEARDAY=9")]
+    [InlineData("FREQ=YEARLY;BYWEEKNO=9")]
+    public void RecurrenceRule_UnsupportedPart_Throws(string rule)
+    {
+        Assert.Throws<NotSupportedException>(() => RecurrenceRule.Parse(rule)!.GetOccurrences(new DateTime(2013, 2, 10)));
+    }
+
+    [Fact]
+    public void RecurrenceRule_DefaultScale()
+    {
+        var rule = RecurrenceRule.Parse("RSCALE=GREGORIAN;FREQ=MONTHLY;SKIP=OMIT;COUNT=2")!;
+        Assert.Equal([new DateTime(2026, 1, 31), new DateTime(2026, 3, 31)], rule.GetOccurrences(new DateTime(2026, 1, 31)));
+    }
+
+    [Fact]
+    public void RecurrenceRule_Interval_LessThanOne_Throws()
+    {
+        var rule = new RecurrenceRule();
+        Assert.Throws<ArgumentOutOfRangeException>(() => rule.Interval = 0);
+        Assert.Throws<ArgumentOutOfRangeException>(() => rule.Interval = -1);
+        Assert.Equal(1, rule.Interval);
+    }
+
+    [Fact]
+    public void CalendarDateTime_LeapSecond()
+    {
+        Assert.Equal(new CalendarDateTime(new DateTime(1997, 6, 30, 23, 59, 59, DateTimeKind.Utc)), CalendarDateTime.Parse("19970630T235960Z"));
+        Assert.Equal(new CalendarDateTime(new DateTime(1997, 6, 30, 23, 59, 59), "Europe/Paris"), CalendarDateTime.Parse("19970630T235960", "Europe/Paris"));
+        Assert.Null(CalendarDateTime.Parse("19970630T235961Z"));
+        Assert.Null(CalendarDateTime.Parse("19970630T236060Z"));
+    }
+
+    [Fact]
+    public void CalendarDateTime_Equality()
+    {
+        var value = new DateTime(2026, 1, 1, 9, 0, 0);
+        var utc = new CalendarDateTime(DateTime.SpecifyKind(value, DateTimeKind.Utc));
+        var floating = new CalendarDateTime(value);
+        Assert.NotEqual(utc, floating);
+        Assert.False(utc == floating);
+        Assert.NotEqual(floating, new CalendarDateTime(value, "Europe/Paris"));
+        Assert.NotEqual(new CalendarDateTime(value.Date), new CalendarDateTime(value.Date, isDate: true));
+        Assert.Equal(utc, CalendarDateTime.Parse("20260101T090000Z"));
+        Assert.Equal(utc.GetHashCode(), CalendarDateTime.Parse("20260101T090000Z")!.Value.GetHashCode());
+        Assert.HasCount(2, new HashSet<CalendarDateTime> { utc, floating });
+    }
+
+    [Fact]
+    public void VEvent_SetCategories_ReplacesAllProperties()
+    {
+        var ev = CreateCalendar("BEGIN:VEVENT\r\nCATEGORIES:A\r\nCATEGORIES;LANGUAGE=en:B\r\nEND:VEVENT\r\n").Events.Single();
+        ev.SetCategories(["C", "D,E"]);
+        Assert.Equal(["C", "D,E"], ev.Categories);
+        Assert.Single(ev.GetProperties("CATEGORIES"));
+        ev.SetCategories([]);
+        Assert.Empty(ev.Categories);
+    }
+
+    [Fact]
+    public void ContentLine_InvalidNames_Rejected()
+    {
+        Assert.Throws<ArgumentException>(() => new ContentLine("SUMMARY", "a") { Group = "g\r\nATTENDEE:mailto:x@example.com\r\nX" });
+        Assert.Throws<ArgumentException>(() => new ContentLine("SUMMARY", "a") { Group = "g\r" });
+        Assert.Throws<ArgumentException>(() => new ContentLine("X-A\r\nX-B", "a"));
+        Assert.Throws<ArgumentException>(() => new ContentLine("X-A:b", "a"));
+        Assert.Throws<ArgumentException>(() => new ContentLineParameter("X-A\nX-B", "a"));
+        Assert.Throws<ArgumentException>(() => new ContentLineParameter("", "a"));
+        Assert.Throws<ArgumentException>(() => new ContentLine("X-A", "a").SetParameter("X=Y", "a"));
+        Assert.Throws<ArgumentException>(() => new CalendarComponent("X-A\r\nEND:X-A"));
+        Assert.Throws<ArgumentException>(() => new VCardValue("a") { Group = "g\n" });
+        Assert.Throws<ArgumentException>(() => new VCardAddress { Group = "g\n" });
+
+        // The reader does not create such names
+        var calendar = CreateCalendar("g\rh.X-A:1\r\nBEGIN:X-C\rD\r\nX-E:2\r\nEND:X-C\rD\r\n");
+        Assert.Null(calendar.GetProperty("X-A"));
+        Assert.Equal("X-C D", calendar.Components.Single().Name);
+        Assert.Equal(calendar.ToString(), VCalendar.Parse(calendar.ToString()).Single().ToString());
+    }
+
+    [Theory]
+    [InlineData("DTSTART:19960403T020000Z", "RDATE;VALUE=PERIOD:19960404T020000Z/19960404T040000Z,19960405T010000Z/PT3H", 1)]
+    [InlineData("DTSTART;TZID=T:19960403T030000", "RDATE;VALUE=PERIOD;TZID=T:19960404T030000/19960404T050000,19960405T020000/PT3H", 2)]
+    [InlineData("DTSTART;TZID=T:19960403T030000", "RDATE;VALUE=PERIOD:19960404T020000Z/19960404T040000Z,19960405T010000Z/PT3H", 2)]
+    public void VEvent_RecurrenceDates_Periods(string start, string dates, int lastHour)
+    {
+        var ev = CreateCalendar(CreateFixedTimeZone("T", "+0100") + $"BEGIN:VEVENT\r\n{start}\r\n{dates}\r\nEND:VEVENT\r\n").Events.Single();
+        Assert.HasCount(2, ev.RecurrenceDates);
+        Assert.Equal([new DateTime(1996, 4, 3, lastHour + 1, 0, 0), new DateTime(1996, 4, 4, lastHour + 1, 0, 0), new DateTime(1996, 4, 5, lastHour, 0, 0)], ev.GetOccurrences());
+    }
+
+    private static T RoundTrip<T>(MapiMessageBuilder builder)
+        where T : MapiMessage => Assert.IsAssignableTo<T>(MsgFile.Load(MsgFile.ToByteArray(builder)));
+
+    private static VEvent CreateEvent(string properties) => CreateCalendar("BEGIN:VEVENT\r\nUID:a\r\n" + properties + "\r\nEND:VEVENT\r\n").Events.First();
+
+    [Theory]
+    [InlineData("20260101T090000Z", "FREQ=DAILY;INTERVAL=134217728")]
+    [InlineData("20260101T090000Z", "FREQ=DAILY;INTERVAL=1500000")]
+    [InlineData("20260101T090000Z", "FREQ=DAILY;INTERVAL=1000")]
+    [InlineData("20260101T090000Z", "FREQ=DAILY;BYSETPOS=2")]
+    [InlineData("20260101T090000Z", "FREQ=WEEKLY;BYDAY=MO,TU;BYSETPOS=1")]
+    [InlineData("20260101T090000Z", "FREQ=MONTHLY;BYMONTHDAY=-1;BYSETPOS=2")]
+    [InlineData("20260101T090000Z", "FREQ=WEEKLY;INTERVAL=100")]
+    [InlineData("20260101T090000Z", "FREQ=MONTHLY;INTERVAL=100")]
+    [InlineData("20260101T090000Z", "FREQ=YEARLY;INTERVAL=1073741824")]
+    [InlineData("20260101T090000Z", "FREQ=YEARLY;INTERVAL=9")]
+    [InlineData("00010101T000000Z", "FREQ=WEEKLY;WKST=SU")]
+    [InlineData("16001231T235959Z", "FREQ=DAILY")]
+    [InlineData("45010101T000000Z", "FREQ=DAILY")]
+    public void ToMapiAppointmentBuilder_RuleOutlookCannotRepresent_NoRecurrence(string start, string rule)
+    {
+        var builder = CreateEvent($"DTSTART:{start}\r\nRRULE:{rule}").ToMapiAppointmentBuilder();
+        Assert.Null(builder.Recurrence);
+        Assert.Equal(CalendarDateTime.Parse(start)!.Value.Value, builder.Start);
+    }
+
+    [Theory]
+    [InlineData("20260101T090000Z", "FREQ=DAILY;INTERVAL=999", 999 * 1440)]
+    [InlineData("20260101T090000Z", "FREQ=WEEKLY;INTERVAL=99", 99)]
+    [InlineData("20260101T090000Z", "FREQ=MONTHLY;INTERVAL=99", 99)]
+    [InlineData("20260101T090000Z", "FREQ=YEARLY;INTERVAL=8", 96)]
+    [InlineData("16010101T000000Z", "FREQ=WEEKLY;WKST=SU", 1)]
+    public void ToMapiAppointmentBuilder_IntervalLimits(string start, string rule, int period)
+    {
+        var recurrence = CreateEvent($"DTSTART:{start}\r\nRRULE:{rule}").ToMapiAppointmentBuilder().Recurrence!;
+        Assert.Equal(period, recurrence.Period);
+        Assert.True(recurrence.FirstDateTime >= 0);
+    }
+
+    [Theory]
+    [InlineData("RRULE:FREQ=DAILY;COUNT=10\r\nRDATE:20260102T150000Z,20260103T150000Z,20260104T150000Z", "2026-01-10", 10, "")]
+    [InlineData("RRULE:FREQ=DAILY;COUNT=5\r\nEXDATE:20260105T090000Z", "2026-01-05", 5, "2026-01-05")]
+    [InlineData("RRULE:FREQ=DAILY;UNTIL=20260131T090000Z", "2026-01-31", 31, "")]
+    [InlineData("RRULE:FREQ=DAILY;COUNT=5\r\nEXDATE:20260104T090000Z,20260102T090000Z,20260104T090000Z,20260301T090000Z", "2026-01-05", 5, "2026-01-02,2026-01-04")]
+    [InlineData("RRULE:FREQ=DAILY;COUNT=5\r\nEXDATE:20260104T100000Z", "2026-01-05", 5, "")]
+    [InlineData("RRULE:FREQ=DAILY\r\nEXDATE:20260103T090000Z,20260102T090000Z,20260102T100000Z", "4500-12-31", 10, "2026-01-02,2026-01-03")]
+    [InlineData("RRULE:FREQ=DAILY;UNTIL=90000101T000000Z", "4500-12-31", 10, "")]
+    [InlineData("RRULE:FREQ=YEARLY;COUNT=5000", "4500-12-31", 10, "")]
+    public void ToMapiAppointmentBuilder_EndAndDeletedOccurrences(string properties, string endDate, int count, string deletedDates)
+    {
+        var builder = CreateEvent("DTSTART:20260101T090000Z\r\nDTEND:20260101T100000Z\r\n" + properties).ToMapiAppointmentBuilder();
+        foreach (var recurrence in new[] { builder.Recurrence!, RoundTrip<MapiAppointment>(builder).GetRecurrence()! })
+        {
+            Assert.Equal(endDate, recurrence.EndDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+            Assert.Equal(count, recurrence.OccurrenceCount);
+            Assert.Equal(deletedDates, string.Join(",", recurrence.DeletedInstanceDates.Select(date => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))));
+            if (recurrence.EndType == MapiRecurrenceEndType.NeverEnd)
+            {
+                // [MS-OXOCAL] 2.2.1.44.1: 0x5AE980DF
+                Assert.Equal(new DateTime(4500, 12, 31, 23, 59, 0), recurrence.EndDate);
+            }
+        }
+    }
+
+    [Fact]
+    public void AddAppointment_MalformedValues()
+    {
+        static MapiAppointment Create(MapiRecurrencePattern pattern) => RoundTrip<MapiAppointment>(new MapiAppointmentBuilder
+        {
+            Start = new DateTime(2026, 1, 1, 9, 0, 0, DateTimeKind.Utc),
+            End = new DateTime(2026, 1, 1, 10, 0, 0, DateTimeKind.Utc),
+            Recurrence = pattern,
+        });
+
+        static MapiRecurrencePattern CreatePattern() => new() { Frequency = MapiRecurrenceFrequency.Daily, PatternType = MapiRecurrencePatternType.Day, Period = 1440, StartDate = new(2026, 1, 1) };
+
+        foreach (var day in new[] { -1, 7 })
+        {
+            var pattern = CreatePattern();
+            pattern.FirstDayOfWeek = (DayOfWeek)day;
+            var calendar = new VCalendar();
+            Assert.Throws<InvalidEmailDataException>(() => calendar.AddAppointment(Create(pattern)));
+            Assert.Empty(calendar.Components);
+        }
+
+        foreach (var minutes in new[] { 4294967290L, 1440L })
+        {
+            var pattern = CreatePattern();
+            pattern.EndDate = new(2030, 1, 1);
+            pattern.EndType = MapiRecurrenceEndType.EndAfterDate;
+            pattern.StartTimeOffset = TimeSpan.FromMinutes(minutes);
+            var calendar = new VCalendar();
+            Assert.Throws<InvalidEmailDataException>(() => calendar.AddAppointment(Create(pattern)));
+            Assert.Empty(calendar.Components);
+        }
+
+        // The start of the pattern is not the one of the appointment: the times are in UTC
+        var other = CreatePattern();
+        other.StartDate = new(9700, 1, 1);
+        other.DeletedInstanceDates.Add(new(1700, 1, 1));
+        var ev = new VCalendar().AddAppointment(Create(other));
+        Assert.Equal("20260101T090000Z", ev.Start.ToString());
+        Assert.Equal("17000101T090000Z", ev.ExceptionDates.Single().ToString());
+
+        var last = new DateTime(9999, 12, 31, 23, 0, 0, DateTimeKind.Utc);
+        Assert.Equal("99991231", new VCalendar().AddTask(RoundTrip<MapiTask>(new MapiTaskBuilder { StartDate = last, DueDate = last })).Due.ToString());
+        Assert.Equal(new DateOnly(9999, 12, 31), VCard.FromMapi(RoundTrip<MapiContact>(new MapiContactBuilder { DisplayName = "x", Birthday = last })).Birthday);
+        Assert.Equal("99991231", new VCalendar().AddAppointment(RoundTrip<MapiAppointment>(new MapiAppointmentBuilder { IsAllDay = true, Start = last, End = last })).Start.ToString());
+    }
+
+    /// <summary>Returns a recurring appointment that starts at a local time, with the fixed offset or the time zone of Paris or Los Angeles in PidLidTimeZoneStruct.</summary>
+    private static MapiAppointment CreateRecurringAppointment(DateTime localStart, int offsetInHours, MapiRecurrencePattern pattern, byte[]? timeZone = null)
+    {
+        pattern.StartDate = localStart.Date;
+        pattern.StartTimeOffset = localStart.TimeOfDay;
+        pattern.EndTimeOffset = localStart.TimeOfDay + TimeSpan.FromHours(1);
+        var start = DateTime.SpecifyKind(localStart.AddHours(-offsetInHours), DateTimeKind.Utc);
+        var builder = new MapiAppointmentBuilder { Subject = "Meeting", Start = start, End = start.AddHours(1), Recurrence = pattern };
+        if (timeZone is not null)
+        {
+            builder.Properties.SetValue(Internals.NamedProperties.TimeZoneStruct, timeZone);
+        }
+
+        return RoundTrip<MapiAppointment>(builder);
+    }
+
+    // [MS-OXOCAL] 4.1.5: Pacific Standard Time
+    private static byte[] PacificTimeZone => Convert.FromHexString("E001000000000000C4FFFFFF000000000B00000001000200000000000000000000000300000002000200000000000000");
+
+    [Theory]
+    [InlineData("Weekly", 2026, 1, 5, 17, 0, -8, "2026-01-06 01:00,2026-01-13 01:00,2026-01-20 01:00")]
+    [InlineData("Weekly", 2026, 1, 5, 0, 30, 1, "2026-01-04 23:30,2026-01-11 23:30,2026-01-18 23:30")]
+    [InlineData("Monthly", 2026, 1, 1, 0, 30, 1, "2025-12-31 23:30,2026-01-31 23:30,2026-02-28 23:30")]
+    [InlineData("Monthly", 2026, 1, 1, 17, 0, -8, "2026-01-02 01:00,2026-02-02 01:00,2026-03-02 01:00")]
+    [InlineData("MonthlyNth", 2026, 1, 12, 0, 30, 1, "2026-01-11 23:30,2026-02-08 23:30,2026-03-08 23:30")]
+    [InlineData("MonthlyNth", 2026, 1, 12, 17, 0, -8, "2026-01-13 01:00,2026-02-10 01:00,2026-03-10 01:00")]
+    [InlineData("Yearly", 2026, 3, 1, 0, 30, 1, "2026-02-28 23:30,2027-02-28 23:30,2028-02-29 23:30")]
+    [InlineData("Yearly", 2026, 2, 28, 17, 0, -8, "2026-03-01 01:00,2027-03-01 01:00,2028-02-29 01:00")]
+    public void AddAppointment_LocalDateDiffersFromUtcDate(string type, int year, int month, int day, int hour, int minute, int offset, string expected)
+    {
+        var pattern = new MapiRecurrencePattern
+        {
+            Frequency = type switch { "Weekly" => MapiRecurrenceFrequency.Weekly, "Yearly" => MapiRecurrenceFrequency.Yearly, _ => MapiRecurrenceFrequency.Monthly },
+            PatternType = type switch { "Weekly" => MapiRecurrencePatternType.Week, "MonthlyNth" => MapiRecurrencePatternType.MonthNth, _ => MapiRecurrencePatternType.Month },
+            Period = type == "Yearly" ? 12 : 1,
+            DaysOfWeek = MapiDaysOfWeek.Monday,
+            WeekOfMonth = 2,
+            DayOfMonth = day,
+            EndType = MapiRecurrenceEndType.EndAfterOccurrences,
+            OccurrenceCount = 3,
+        };
+
+        var calendar = new VCalendar();
+        var ev = calendar.AddAppointment(CreateRecurringAppointment(new DateTime(year, month, day, hour, minute, 0), offset, pattern));
+        Assert.Equal(new DateTime(year, month, day, hour, minute, 0), ev.Start!.Value.Value);
+        Assert.Equal(offset < 0 ? "UTC-08:00" : "UTC+01:00", ev.Start.Value.TimeZoneId);
+        Assert.Equal(TimeSpan.FromHours(1), ev.End!.Value.Value - ev.Start.Value.Value);
+        var read = VCalendar.Parse(calendar.ToString()).Single();
+        Assert.Equal(expected, string.Join(",", read.Events.Single().GetOccurrences().Select(date => new CalendarDateTime(date, ev.Start.Value.TimeZoneId).ToUtc(read)!.Value.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture))));
+    }
+
+    [Fact]
+    public void AddAppointment_TimeZone()
+    {
+        // From 17:00 to 18:00 in Los Angeles each Monday, across the change of March 8, 2026, with a deleted and a modified occurrence
+        var pattern = new MapiRecurrencePattern { DaysOfWeek = MapiDaysOfWeek.Monday, EndType = MapiRecurrenceEndType.EndAfterDate, EndDate = new(2026, 3, 23) };
+        pattern.DeletedInstanceDates.Add(new(2026, 3, 9));
+        pattern.DeletedInstanceDates.Add(new(2026, 3, 16));
+        pattern.ModifiedInstanceDates.Add(new(2026, 3, 17));
+        pattern.Exceptions.Add(new MapiRecurrenceException { OriginalStartDate = new(2026, 3, 16, 17, 0, 0), StartDateTime = new(2026, 3, 17, 8, 0, 0), EndDateTime = new(2026, 3, 17, 9, 0, 0) });
+        var appointment = CreateRecurringAppointment(new DateTime(2026, 3, 2, 17, 0, 0), -8, pattern, PacificTimeZone);
+        var calendar = new VCalendar();
+        var ev = calendar.AddAppointment(appointment);
+        Assert.Equal("DTSTART;TZID=\"UTC-08:00\":20260302T170000", ev.GetProperty("DTSTART")!.ToString());
+        Assert.Equal("DTEND;TZID=\"UTC-08:00\":20260302T180000", ev.GetProperty("DTEND")!.ToString());
+        Assert.Equal("EXDATE;TZID=\"UTC-08:00\":20260309T170000", ev.GetProperty("EXDATE")!.ToString());
+        Assert.Equal("FREQ=WEEKLY;UNTIL=20260324T000000Z;BYDAY=MO;WKST=SU", ev.GetProperty("RRULE")!.Value);
+        Assert.Equal([new DateTime(2026, 3, 2, 17, 0, 0), new DateTime(2026, 3, 16, 17, 0, 0), new DateTime(2026, 3, 23, 17, 0, 0)], ev.GetOccurrences());
+        Assert.Equal(new DateTime(2026, 3, 24, 0, 0, 0, DateTimeKind.Utc), new CalendarDateTime(new DateTime(2026, 3, 23, 17, 0, 0), "UTC-08:00").ToUtc(calendar));
+
+        var occurrence = calendar.Events.Last();
+        Assert.Equal("RECURRENCE-ID;TZID=\"UTC-08:00\":20260316T170000", occurrence.GetProperty("RECURRENCE-ID")!.ToString());
+        Assert.Equal(new DateTime(2026, 3, 17, 15, 0, 0, DateTimeKind.Utc), occurrence.Start!.Value.ToUtc(calendar));
+
+        // The same time zone is written once, and another one of the same name has another identifier
+        calendar.AddAppointment(appointment);
+        Assert.Single(calendar.TimeZones);
+        var other = calendar.AddAppointment(CreateRecurringAppointment(new DateTime(2026, 3, 2, 17, 0, 0), -8, new MapiRecurrencePattern { DaysOfWeek = MapiDaysOfWeek.Monday }));
+        Assert.HasCount(2, calendar.TimeZones);
+        Assert.StartsWith("UTC-08:00 (", other.Start!.Value.TimeZoneId, StringComparison.Ordinal);
+        calendar.AddAppointment(CreateRecurringAppointment(new DateTime(2026, 3, 2, 17, 0, 0), -8, new MapiRecurrencePattern { DaysOfWeek = MapiDaysOfWeek.Monday }));
+        Assert.HasCount(2, calendar.TimeZones);
+        Assert.Equal(new DateTime(2026, 3, 24, 1, 0, 0, DateTimeKind.Utc), new CalendarDateTime(new DateTime(2026, 3, 23, 17, 0, 0), other.Start.Value.TimeZoneId).ToUtc(calendar));
+    }
+
+    [Fact]
+    public void AddAppointment_TimeZoneDefinition()
+    {
+        // [MS-OXOCAL] 4.1.4: the effective rule of the definition is the one of 2007, and PidLidTimeZoneStruct has priority
+        var definition = Convert.FromHexString("0201300002001500500061006300690066006900630020005300740061006E0064006100720064002000540069006D006500020002013E000000D6070000000000000000000000000000E001000000000000C4FFFFFF00000A000000050002000000000000000000040000000100020000000000000002013E000200D7070000000000000000000000000000E001000000000000C4FFFFFF00000B0000000100020000000000000000000300000002000200000000000000");
+        var builder = new MapiAppointmentBuilder
+        {
+            Start = new DateTime(2026, 3, 3, 1, 0, 0, DateTimeKind.Utc),
+            End = new DateTime(2026, 3, 3, 2, 0, 0, DateTimeKind.Utc),
+            Recurrence = new MapiRecurrencePattern { DaysOfWeek = MapiDaysOfWeek.Monday, StartDate = new(2026, 3, 2), StartTimeOffset = TimeSpan.FromHours(17), EndTimeOffset = TimeSpan.FromHours(18) },
+        };
+
+        builder.Properties.SetValue(Internals.NamedProperties.TimeZoneDefinitionRecur, definition);
+        var calendar = new VCalendar();
+        Assert.Equal("Pacific Standard Time", calendar.AddAppointment(RoundTrip<MapiAppointment>(builder)).Start!.Value.TimeZoneId);
+        var timeZone = calendar.TimeZones.Single();
+        Assert.Equal(["FREQ=YEARLY;BYMONTH=11;BYDAY=1SU", "FREQ=YEARLY;BYMONTH=3;BYDAY=2SU"], timeZone.Components.Select(component => component.GetProperty("RRULE")!.Value));
+        Assert.Equal(["16011104T020000", "16010311T020000"], timeZone.Components.Select(component => component.GetProperty("DTSTART")!.Value));
+        Assert.Equal(TimeSpan.FromHours(-8), timeZone.GetUtcOffset(new DateTime(2026, 3, 8, 1, 59, 0)));
+        Assert.Equal(TimeSpan.FromHours(-7), timeZone.GetUtcOffset(new DateTime(2026, 3, 8, 3, 0, 0)));
+
+        var fixedOffset = new byte[48];
+        fixedOffset[0] = 0x3C;
+        builder.Properties.SetValue(Internals.NamedProperties.TimeZoneStruct, fixedOffset);
+        builder.Properties.SetValue(Internals.NamedProperties.TimeZoneDescription, "Description");
+        calendar = new VCalendar();
+        Assert.Equal("Description", calendar.AddAppointment(RoundTrip<MapiAppointment>(builder)).Start!.Value.TimeZoneId);
+        Assert.Equal(TimeSpan.FromHours(-1), calendar.TimeZones.Single().GetUtcOffset(new DateTime(2026, 7, 1)));
+
+        // Malformed values are ignored: the offset is the one of the first occurrence
+        definition.AsSpan(definition.Length - 40).Fill(0xFF);
+        builder.Properties.SetValue(Internals.NamedProperties.TimeZoneDefinitionRecur, definition);
+        builder.Properties.SetValue(Internals.NamedProperties.TimeZoneStruct, new byte[47]);
+        builder.Properties.SetValue(Internals.NamedProperties.TimeZoneDescription, null);
+        calendar = new VCalendar();
+        Assert.Equal("UTC-08:00", calendar.AddAppointment(RoundTrip<MapiAppointment>(builder)).Start!.Value.TimeZoneId);
+    }
+
+    [Fact]
+    public void AddAppointment_PstAppointment_TimeZone()
+    {
+        // The time zone of an item written by Outlook: each Tuesday at 8:00 in Los Angeles, across the end of the daylight saving time
+        using var file = PstFile.Open(Path.Combine(AppContext.BaseDirectory, "TestData", "Pst", "java-libpst-dist-list.pst"));
+        var appointment = FindItems<MapiAppointment>(file.RootFolder).First(item => item.IsRecurring);
+        var calendar = new VCalendar();
+        var ev = calendar.AddAppointment(appointment);
+        const string TimeZoneId = "(UTC-08:00) Pacific Time (US & Canada)";
+        Assert.Equal(new CalendarDateTime(new DateTime(2016, 8, 2, 8, 0, 0), TimeZoneId), ev.Start);
+        Assert.Equal(new CalendarDateTime(new DateTime(2016, 8, 2, 8, 30, 0), TimeZoneId), ev.End);
+        Assert.Equal(new CalendarDateTime(new DateTime(2016, 8, 9, 8, 0, 0), TimeZoneId), Assert.Single(ev.ExceptionDates));
+        Assert.Equal([new CalendarDateTime(new DateTime(2016, 8, 23, 8, 0, 0), TimeZoneId), new CalendarDateTime(new DateTime(2016, 8, 30, 8, 0, 0), TimeZoneId)], calendar.Events.Where(item => item.RecurrenceId is not null).Select(item => item.RecurrenceId!.Value));
+        var occurrences = ev.GetOccurrences().Take(100).ToList();
+        Assert.All(occurrences, date => Assert.Equal(new TimeSpan(8, 0, 0), date.TimeOfDay));
+        Assert.Contains(new DateTime(2016, 11, 1, 8, 0, 0), occurrences);
+        Assert.Equal(new DateTime(2016, 11, 1, 15, 0, 0, DateTimeKind.Utc), new CalendarDateTime(new DateTime(2016, 11, 1, 8, 0, 0), TimeZoneId).ToUtc(calendar));
+        Assert.Contains(new DateTime(2016, 11, 8, 8, 0, 0), occurrences);
+        Assert.Equal(new DateTime(2016, 11, 8, 16, 0, 0, DateTimeKind.Utc), new CalendarDateTime(new DateTime(2016, 11, 8, 8, 0, 0), TimeZoneId).ToUtc(calendar));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(0)]
+    [InlineData(-8)]
+    [InlineData(13)]
+    [InlineData(-12)]
+    public void AddAppointment_AllDay_Until(int offset)
+    {
+        var pattern = new MapiRecurrencePattern { Frequency = MapiRecurrenceFrequency.Daily, PatternType = MapiRecurrencePatternType.Day, Period = 1440, StartDate = new(2026, 1, 1), EndTimeOffset = TimeSpan.FromDays(1), EndType = MapiRecurrenceEndType.EndAfterDate, EndDate = new(2026, 1, 5) };
+        pattern.DeletedInstanceDates.Add(new(2026, 1, 3));
+        var start = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddHours(-offset);
+        var calendar = new VCalendar();
+        var ev = calendar.AddAppointment(RoundTrip<MapiAppointment>(new MapiAppointmentBuilder { IsAllDay = true, Start = start, End = start.AddDays(1), Recurrence = pattern }));
+        Assert.Equal("FREQ=DAILY;UNTIL=20260105;WKST=SU", ev.GetProperty("RRULE")!.Value);
+        Assert.Equal(["DTSTART;VALUE=DATE:20260101", "DTEND;VALUE=DATE:20260102", "EXDATE;VALUE=DATE:20260103"], new[] { "DTSTART", "DTEND", "EXDATE" }.Select(name => ev.GetProperty(name)!.ToString()));
+        Assert.Equal([1, 2, 4, 5], ev.GetOccurrences().Select(date => date.Day));
+        Assert.Empty(calendar.TimeZones);
+    }
+
+    [Fact]
+    public void AllDay_Until_RoundTrip()
+    {
+        var ev = CreateEvent("DTSTART;VALUE=DATE:20260101\r\nRRULE:FREQ=DAILY;UNTIL=20260105");
+        var copy = new VCalendar().AddAppointment(RoundTrip<MapiAppointment>(ev.ToMapiAppointmentBuilder()));
+        Assert.Equal("FREQ=DAILY;UNTIL=20260105", copy.GetProperty("RRULE")!.Value);
+        Assert.Equal(ev.GetOccurrences(), copy.GetOccurrences());
+        Assert.Equal("20260102", copy.End.ToString());
+    }
+
+    private static MapiAppointmentBuilder CreateSeries(MapiRecurrenceException exception)
+    {
+        var pattern = new MapiRecurrencePattern { Frequency = MapiRecurrenceFrequency.Daily, PatternType = MapiRecurrencePatternType.Day, Period = 1440, StartDate = new(2026, 1, 1), StartTimeOffset = TimeSpan.FromHours(9), EndTimeOffset = TimeSpan.FromHours(10), EndType = MapiRecurrenceEndType.EndAfterOccurrences, OccurrenceCount = 3, EndDate = new(2026, 1, 3) };
+        pattern.DeletedInstanceDates.Add(new(2026, 1, 2));
+        pattern.ModifiedInstanceDates.Add(new(2026, 1, 2));
+        exception.OriginalStartDate = new(2026, 1, 2, 9, 0, 0);
+        exception.StartDateTime = new(2026, 1, 2, 11, 0, 0);
+        exception.EndDateTime = new(2026, 1, 2, 12, 0, 0);
+        pattern.Exceptions.Add(exception);
+        var builder = new MapiAppointmentBuilder
+        {
+            Subject = "Meeting", Body = "Agenda", Location = "Room 1", BusyStatus = MapiBusyStatus.Free, Categories = ["Team"], IsMeeting = true,
+            SenderName = "Alice", SenderEmailAddress = "alice@example.com", SenderAddressType = "SMTP",
+            Start = new DateTime(2026, 1, 1, 9, 0, 0, DateTimeKind.Utc), End = new DateTime(2026, 1, 1, 10, 0, 0, DateTimeKind.Utc),
+            Reminder = TimeSpan.FromMinutes(30),
+            Recurrence = pattern,
+        };
+        builder.Recipients.Add(new MapiRecipientBuilder("Bob", "bob@example.com", MapiRecipientType.To));
+        return builder;
+    }
+
+    private static string? GetTrigger(VEvent ev) => ev.Components.SingleOrDefault(component => component.Name == "VALARM")?.GetProperty("TRIGGER")?.Value;
+
+    [Fact]
+    public void AddAppointment_ModifiedOccurrence_HasPropertiesOfSeries()
+    {
+        var calendar = new VCalendar();
+        var master = calendar.AddAppointment(RoundTrip<MapiAppointment>(CreateSeries(new MapiRecurrenceException())));
+        var occurrence = calendar.Events.Last();
+        Assert.Equal("20260102T090000Z", occurrence.RecurrenceId.ToString());
+        Assert.Equal("20260102T110000Z", occurrence.Start.ToString());
+        Assert.Equal("20260102T120000Z", occurrence.End.ToString());
+        Assert.Equal("Meeting", occurrence.Summary);
+        Assert.Equal("Agenda", occurrence.Description);
+        Assert.Equal("Room 1", occurrence.Location);
+        Assert.Equal("TRANSPARENT", occurrence.Transparency);
+        Assert.Equal(["Team"], occurrence.Categories);
+        Assert.Equal(new CalendarAttendee("alice@example.com", "Alice"), occurrence.Organizer);
+        Assert.Equal(master.Attendees, occurrence.Attendees);
+        Assert.Equal("bob@example.com", Assert.Single(occurrence.Attendees).Address);
+        Assert.Equal("-PT30M", GetTrigger(occurrence));
+        Assert.Empty(occurrence.GetProperties("RRULE"));
+
+        // The events do not share their properties
+        occurrence.Description = "Other";
+        Assert.Equal("Agenda", master.Description);
+    }
+
+    [Fact]
+    public void AddAppointment_ModifiedOccurrence_Values()
+    {
+        static VEvent Convert(MapiRecurrenceException exception, bool reminder = true)
+        {
+            var builder = CreateSeries(exception);
+            if (!reminder)
+            {
+                builder.Reminder = null;
+            }
+
+            var calendar = new VCalendar();
+            calendar.AddAppointment(RoundTrip<MapiAppointment>(builder));
+            return calendar.Events.Last();
+        }
+
+        Assert.Equal("OPAQUE", Convert(new MapiRecurrenceException { BusyStatus = MapiBusyStatus.Busy }).Transparency);
+        Assert.Null(GetTrigger(Convert(new MapiRecurrenceException { ReminderSet = false })));
+        Assert.Equal("-PT5M", GetTrigger(Convert(new MapiRecurrenceException { ReminderDelta = 5 })));
+        Assert.Equal("-PT15M", GetTrigger(Convert(new MapiRecurrenceException { ReminderDelta = 0x5AE980E1 })));
+        Assert.Null(GetTrigger(Convert(new MapiRecurrenceException(), reminder: false)));
+        Assert.Equal("-PT5M", GetTrigger(Convert(new MapiRecurrenceException { ReminderDelta = 5, ReminderSet = true }, reminder: false)));
+        Assert.Equal("Other", Convert(new MapiRecurrenceException { Subject = "Other" }).Summary);
+        Assert.Equal("Room 2", Convert(new MapiRecurrenceException { Location = "Room 2" }).Location);
+        var allDay = Convert(new MapiRecurrenceException { IsAllDay = true });
+        Assert.Equal("20260102T090000Z", allDay.RecurrenceId.ToString());
+        Assert.Equal("20260102", allDay.Start.ToString());
+        Assert.Equal("20260103", allDay.End.ToString());
+    }
+
+    [Fact]
+    public void ToMapiAppointmentBuilder_ModifiedOccurrences()
+    {
+        var calendar = CreateCalendar(ParisTimeZone + """
+            METHOD:REQUEST
+            BEGIN:VEVENT
+            UID:a
+            DTSTART;TZID=Europe/Paris:20260327T090000
+            DTEND;TZID=Europe/Paris:20260327T100000
+            RRULE:FREQ=DAILY;COUNT=6
+            SUMMARY:Meeting
+            LOCATION:Room 1
+            EXDATE;TZID=Europe/Paris:20260331T090000
+            END:VEVENT
+            BEGIN:VEVENT
+            UID:a
+            RECURRENCE-ID:20260330T070000Z
+            DTSTART:20260330T120000Z
+            DTEND:20260330T130000Z
+            SUMMARY:Moved
+            LOCATION:Room 1
+            TRANSP:TRANSPARENT
+            END:VEVENT
+            BEGIN:VEVENT
+            UID:a
+            RECURRENCE-ID;TZID=Europe/Paris:20260328T090000
+            DTSTART;TZID=Europe/Paris:20260328T090000
+            STATUS:CANCELLED
+            END:VEVENT
+            BEGIN:VEVENT
+            UID:a
+            RECURRENCE-ID;TZID=Europe/Paris:20260501T090000
+            DTSTART;TZID=Europe/Paris:20260502T090000
+            END:VEVENT
+            BEGIN:VEVENT
+            UID:b
+            RECURRENCE-ID;TZID=Europe/Paris:20260329T090000
+            DTSTART;TZID=Europe/Paris:20260329T100000
+            END:VEVENT
+
+            """.ReplaceLineEndings("\r\n"));
+        foreach (var builder in new[] { calendar.Events.First().ToMapiAppointmentBuilder(), calendar.ToMapiMeetingMessageBuilder() })
+        {
+            var recurrence = RoundTrip<MapiAppointment>(builder).GetRecurrence()!;
+            Assert.Equal([new DateTime(2026, 3, 28), new DateTime(2026, 3, 30), new DateTime(2026, 3, 31)], recurrence.DeletedInstanceDates);
+            Assert.Equal([new DateTime(2026, 3, 30)], recurrence.ModifiedInstanceDates);
+            var exception = Assert.Single(recurrence.Exceptions);
+            Assert.Equal(new DateTime(2026, 3, 30, 9, 0, 0), exception.OriginalStartDate);
+            Assert.Equal(new DateTime(2026, 3, 30, 14, 0, 0), exception.StartDateTime);
+            Assert.Equal(new DateTime(2026, 3, 30, 15, 0, 0), exception.EndDateTime);
+            Assert.Equal("Moved", exception.Subject);
+            Assert.Null(exception.Location);
+            Assert.Null(exception.IsAllDay);
+            Assert.Null(exception.ReminderSet);
+            Assert.Equal(MapiBusyStatus.Free, exception.BusyStatus);
+            Assert.Equal(new DateTime(2026, 4, 1), recurrence.EndDate);
+        }
+
+        // And back to iCalendar
+        var copy = new VCalendar();
+        copy.AddAppointment(RoundTrip<MapiAppointment>(calendar.Events.First().ToMapiAppointmentBuilder()));
+        var occurrence = Assert.Single(copy.Events, ev => ev.RecurrenceId is not null);
+        Assert.Equal("RECURRENCE-ID;TZID=Europe/Paris:20260330T090000", occurrence.GetProperty("RECURRENCE-ID")!.ToString());
+        Assert.Equal("DTSTART;TZID=Europe/Paris:20260330T140000", occurrence.GetProperty("DTSTART")!.ToString());
+        Assert.Equal(new DateTime(2026, 3, 30, 12, 0, 0, DateTimeKind.Utc), occurrence.Start!.Value.ToUtc(copy));
+        Assert.Equal("Moved", occurrence.Summary);
+        Assert.Equal("TRANSPARENT", occurrence.Transparency);
+    }
+
+    [Fact]
+    public void ToMapiAppointmentBuilder_CancelledOccurrenceWithoutStart()
+    {
+        // A cancellation needs only the identifier of the occurrence. An occurrence that is not cancelled needs a start.
+        var calendar = CreateCalendar("BEGIN:VEVENT\r\nUID:a\r\nDTSTART:20260101T090000Z\r\nDTEND:20260101T100000Z\r\nRRULE:FREQ=DAILY;COUNT=4\r\nEND:VEVENT\r\n"
+            + "BEGIN:VEVENT\r\nUID:a\r\nRECURRENCE-ID:20260102T090000Z\r\nSTATUS:CANCELLED\r\nEND:VEVENT\r\n"
+            + "BEGIN:VEVENT\r\nUID:a\r\nRECURRENCE-ID:20260103T090000Z\r\nSUMMARY:Moved\r\nEND:VEVENT\r\n");
+        var recurrence = RoundTrip<MapiAppointment>(calendar.Events.First().ToMapiAppointmentBuilder()).GetRecurrence()!;
+        Assert.Equal([new DateTime(2026, 1, 2)], recurrence.DeletedInstanceDates);
+        Assert.Empty(recurrence.Exceptions);
+    }
+
+    [Theory]
+    [InlineData("20260329T013000", "20260329T043000", "20260329T043000")]
+    [InlineData("20261025T013000", "20261025T043000", "20261025T043000")]
+    [InlineData("20260329T040000", "20260329T050000", "20260329T050000")]
+    // 45 minutes until the time that is repeated, whose local time is before the start
+    [InlineData("20261025T003000Z", "20261025T011500Z", "20261025T031500")]
+    public void ToMapiAppointmentBuilder_ModifiedOccurrence_OffsetChange(string start, string end, string expectedEnd)
+    {
+        static string Format(string name, string value) => value[^1] == 'Z' ? name + ":" + value : name + ";TZID=Europe/Paris:" + value;
+        var date = start[..8];
+        var calendar = CreateCalendar(ParisTimeZone + "BEGIN:VEVENT\r\nUID:a\r\nDTSTART;TZID=Europe/Paris:20260101T090000\r\nDTEND;TZID=Europe/Paris:20260101T100000\r\nRRULE:FREQ=DAILY;COUNT=365\r\nEND:VEVENT\r\n"
+            + "BEGIN:VEVENT\r\nUID:a\r\nRECURRENCE-ID;TZID=Europe/Paris:" + date + "T090000\r\n" + Format("DTSTART", start) + "\r\n" + Format("DTEND", end) + "\r\nEND:VEVENT\r\n");
+        var appointment = RoundTrip<MapiAppointment>(calendar.Events.First().ToMapiAppointmentBuilder());
+        var exception = Assert.Single(appointment.GetRecurrence()!.Exceptions);
+        Assert.Equal(DateTime.ParseExact(expectedEnd, "yyyyMMdd'T'HHmmss", CultureInfo.InvariantCulture), exception.EndDateTime);
+
+        var copy = new VCalendar();
+        copy.AddAppointment(appointment);
+        Assert.Equal("DTEND;TZID=Europe/Paris:" + expectedEnd, Assert.Single(copy.Events, ev => ev.RecurrenceId is not null).GetProperty("DTEND")!.ToString());
+    }
+
+    [Fact]
+    public void ToMapiAppointmentBuilder_AdditionalDates_AreNotConverted()
+    {
+        var ev = CreateEvent("DTSTART:20260101T090000Z\r\nRDATE:20260105T090000Z,20260109T090000Z");
+        Assert.HasCount(3, ev.GetOccurrences());
+        Assert.Null(ev.ToMapiAppointmentBuilder().Recurrence);
+    }
+
+    private const string ParisTimeZone = "BEGIN:VTIMEZONE\r\nTZID:Europe/Paris\r\n"
+        + "BEGIN:STANDARD\r\nDTSTART:20201025T030000\r\nTZOFFSETFROM:+0200\r\nTZOFFSETTO:+0100\r\nRRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU\r\nEND:STANDARD\r\n"
+        + "BEGIN:DAYLIGHT\r\nDTSTART:20200329T020000\r\nTZOFFSETFROM:+0100\r\nTZOFFSETTO:+0200\r\nRRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU\r\nEND:DAYLIGHT\r\nEND:VTIMEZONE\r\n";
+
+    private static string CreateTimeZone(string standardStart, string standardRule, string daylightStart, string daylightRule, string standardOffset, string daylightOffset) => "BEGIN:VTIMEZONE\r\nTZID:T\r\n"
+        + $"BEGIN:STANDARD\r\nDTSTART:{standardStart}\r\nTZOFFSETFROM:{daylightOffset}\r\nTZOFFSETTO:{standardOffset}\r\n{standardRule}\r\nEND:STANDARD\r\n"
+        + $"BEGIN:DAYLIGHT\r\nDTSTART:{daylightStart}\r\nTZOFFSETFROM:{standardOffset}\r\nTZOFFSETTO:{daylightOffset}\r\n{daylightRule}\r\nEND:DAYLIGHT\r\nEND:VTIMEZONE\r\n";
+
+    public static TheoryData<string, string, string, string, string> TimeZones => new()
+    {
+        // Paris: the last Sunday of October at 3:00, and the last Sunday of March at 2:00
+        { ParisTimeZone, "DTSTART;TZID=Europe/Paris:20260105T090000", "Europe/Paris", "C4FFFFFF00000000C4FFFFFF", "00000000 0A00000005000300000000000000 0000 00000300000005000200000000000000" },
+
+        // Los Angeles, from the example of [MS-OXOCAL] 4.1.5
+        { CreateTimeZone("20071104T020000", "RRULE:FREQ=YEARLY;BYMONTH=11;BYDAY=1SU", "20070311T020000", "RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=2SU", "-0800", "-0700"), "DTSTART;TZID=T:20260601T090000", "T", "E001000000000000C4FFFFFF", "00000000 0B00000001000200000000000000 0000 00000300000002000200000000000000" },
+
+        // Sydney, in the southern hemisphere: the first Sunday of April at 3:00, and the first Sunday of October at 2:00
+        { CreateTimeZone("20080406T030000", "RRULE:FREQ=YEARLY;BYMONTH=4;BYDAY=1SU", "20081005T020000", "RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=1SU", "+1000", "+1100"), "DTSTART;TZID=T:20260105T090000", "T", "A8FDFFFF00000000C4FFFFFF", "00000000 0400000001000300000000000000 0000 00000A00000001000200000000000000" },
+
+        // The dates of the transitions, without a rule
+        { CreateTimeZone("20261025T030000", "RDATE:20271031T030000,20281029T030000", "20260329T020000", "RDATE:20270328T020000,20280326T020000", "+0100", "+0200"), "DTSTART;TZID=T:20260105T090000", "T", "C4FFFFFF00000000C4FFFFFF", "00000000 0A00000005000300000000000000 0000 00000300000005000200000000000000" },
+
+        // India, without daylight saving time
+        { CreateFixedTimeZone("T", "+0530"), "DTSTART;TZID=T:20260105T090000", "T", "B6FEFFFF0000000000000000", "" },
+
+        // The transitions are on a date, which Outlook cannot store: the offset of the start
+        { CreateTimeZone("20200921T000000", "RRULE:FREQ=YEARLY", "20200322T000000", "RRULE:FREQ=YEARLY", "+0330", "+0430"), "DTSTART;TZID=T:20260105T090000", "T", "2EFFFFFF0000000000000000", "" },
+        { CreateTimeZone("20200921T000000", "RRULE:FREQ=YEARLY", "20200322T000000", "RRULE:FREQ=YEARLY", "+0330", "+0430"), "DTSTART;TZID=T:20260705T090000", "T", "F2FEFFFF0000000000000000", "" },
+
+        // A start in UTC, a date, a floating time, and a time zone that is not defined
+        { ParisTimeZone, "DTSTART:20260105T090000Z", "UTC", "000000000000000000000000", "" },
+        { ParisTimeZone, "DTSTART;VALUE=DATE:20260105", "UTC", "000000000000000000000000", "" },
+        { ParisTimeZone, "DTSTART:20260105T090000", "UTC", "000000000000000000000000", "" },
+        { ParisTimeZone, "DTSTART;TZID=Unknown:20260105T090000", "UTC", "000000000000000000000000", "" },
+    };
+
+    [Theory]
+    [MemberData(nameof(TimeZones))]
+    public void ToMapiAppointmentBuilder_TimeZone(string timeZone, string start, string name, string biases, string transitions)
+    {
+        var calendar = CreateCalendar(timeZone + $"BEGIN:VEVENT\r\nUID:a\r\n{start}\r\nDURATION:PT1H\r\nRRULE:FREQ=WEEKLY\r\nEND:VEVENT\r\n");
+        var ev = calendar.Events.Single();
+        var appointment = RoundTrip<MapiAppointment>(ev.ToMapiAppointmentBuilder());
+        Assert.Equal(name, appointment.TimeZoneDescription);
+        Assert.Equal(ev.Start!.Value.Value.TimeOfDay, appointment.GetRecurrence()!.StartTimeOffset);
+        var value = Convert.ToHexString(appointment.Properties.GetBinary(Internals.NamedProperties.TimeZoneStruct.Name)!);
+        Assert.HasCount(96, value);
+        Assert.Equal(biases, value[..24]);
+
+        // wStandardYear, stStandardDate, wDaylightYear, stDaylightDate
+        Assert.Equal(ParseTransitions(transitions), value[24..]);
+
+        // The occurrences do not change when the appointment is converted back, except when Outlook cannot store the time zone
+        var copy = new VCalendar();
+        var copyEvent = copy.AddAppointment(appointment);
+        Assert.Equal(ev.GetOccurrences().Take(100).Select(date => date.Ticks), copyEvent.GetOccurrences().Take(100).Select(date => date.Ticks));
+        if (transitions.Length > 0)
+        {
+            Assert.Equal(ev.GetOccurrences().Take(100).Select(date => new CalendarDateTime(date, ev.Start.Value.TimeZoneId).ToUtc(calendar)), copyEvent.GetOccurrences().Take(100).Select(date => new CalendarDateTime(date, copyEvent.Start!.Value.TimeZoneId).ToUtc(copy)));
+        }
+
+        static string ParseTransitions(string text)
+        {
+            text = text.Replace(" ", "", StringComparison.Ordinal);
+            return text.Length == 0 ? new string('0', 72) : text;
+        }
+    }
+
+    [Fact]
+    public void ToMapiAppointmentBuilder_TimeZone_ChangeOfRules()
+    {
+        // The rules of the United States changed in 2007: an event of 2006 has the ones of its year
+        var timeZone = "BEGIN:VTIMEZONE\r\nTZID:T\r\n"
+            + "BEGIN:DAYLIGHT\r\nDTSTART:19870405T020000\r\nTZOFFSETFROM:-0800\r\nTZOFFSETTO:-0700\r\nRRULE:FREQ=YEARLY;BYMONTH=4;BYDAY=1SU;UNTIL=20060402T100000Z\r\nEND:DAYLIGHT\r\n"
+            + "BEGIN:DAYLIGHT\r\nDTSTART:20070311T020000\r\nTZOFFSETFROM:-0800\r\nTZOFFSETTO:-0700\r\nRRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=2SU\r\nEND:DAYLIGHT\r\n"
+            + "BEGIN:STANDARD\r\nDTSTART:19671029T020000\r\nTZOFFSETFROM:-0700\r\nTZOFFSETTO:-0800\r\nRRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU;UNTIL=20061029T090000Z\r\nEND:STANDARD\r\n"
+            + "BEGIN:STANDARD\r\nDTSTART:20071104T020000\r\nTZOFFSETFROM:-0700\r\nTZOFFSETTO:-0800\r\nRRULE:FREQ=YEARLY;BYMONTH=11;BYDAY=1SU\r\nEND:STANDARD\r\nEND:VTIMEZONE\r\n";
+        static string[] GetRules(string content)
+        {
+            var calendar = new VCalendar();
+            calendar.AddAppointment(RoundTrip<MapiAppointment>(CreateCalendar(content).Events.Single().ToMapiAppointmentBuilder()));
+            return [.. calendar.TimeZones.Single().Components.Select(component => component.GetProperty("RRULE")!.Value)];
+        }
+
+        Assert.Equal(["FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU", "FREQ=YEARLY;BYMONTH=4;BYDAY=1SU"], GetRules(timeZone + "BEGIN:VEVENT\r\nDTSTART;TZID=T:20060102T090000\r\nRRULE:FREQ=WEEKLY\r\nEND:VEVENT\r\n"));
+        Assert.Equal(["FREQ=YEARLY;BYMONTH=11;BYDAY=1SU", "FREQ=YEARLY;BYMONTH=3;BYDAY=2SU"], GetRules(timeZone + "BEGIN:VEVENT\r\nDTSTART;TZID=T:20260102T090000\r\nRRULE:FREQ=WEEKLY\r\nEND:VEVENT\r\n"));
+    }
+
+    [Theory]
+    [InlineData("DUE;VALUE=DATE:20260105")]
+    [InlineData("DUE:20260105T000000Z")]
+    [InlineData("DUE:20260105T130000Z")]
+    [InlineData("DUE:20260105T235959Z")]
+    [InlineData("DUE:20260105T150000")]
+    [InlineData("DUE;TZID=T:20260105T000000")]
+    [InlineData("DUE;TZID=T:20260105T230000")]
+    public void ToMapiTaskBuilder_DayOfLocalTime(string due)
+    {
+        var start = "DTSTART" + due["DUE".Length..];
+        var calendar = CreateCalendar(CreateFixedTimeZone("T", "-0500") + $"BEGIN:VTODO\r\nUID:a\r\n{start}\r\n{due}\r\nEND:VTODO\r\n");
+        var task = RoundTrip<MapiTask>(calendar.Todos.Single().ToMapiTaskBuilder());
+        Assert.Equal(new DateTime(2026, 1, 5, 0, 0, 0, DateTimeKind.Utc), task.StartDate);
+        Assert.Equal(new DateTime(2026, 1, 5, 0, 0, 0, DateTimeKind.Utc), task.DueDate);
+        var copy = new VCalendar().AddTask(task);
+        Assert.Equal("20260105", copy.Start.ToString());
+        Assert.Equal("20260105", copy.Due.ToString());
+    }
+
+    [Fact]
+    public void AddAppointment_DefaultReminder()
+    {
+        // [MS-OXCICAL]: a PidLidReminderDelta of 0x5AE980E1 is 15 minutes
+        var ev = new VCalendar().AddAppointment(RoundTrip<MapiAppointment>(new MapiAppointmentBuilder { Start = new DateTime(2026, 1, 1, 9, 0, 0, DateTimeKind.Utc), Reminder = TimeSpan.FromMinutes(0x5AE980E1) }));
+        Assert.Equal("-PT15M", GetTrigger(ev));
+    }
+
+    [Theory]
+    [InlineData("TRIGGER:-PT15M", 15)]
+    [InlineData("TRIGGER;RELATED=START:-PT15M", 15)]
+    [InlineData("TRIGGER;RELATED=END:-PT15M", null)]
+    [InlineData("TRIGGER;RELATED=END:-PT2H", 0)]
+    [InlineData("TRIGGER;related=end:-PT3H", 60)]
+    [InlineData("TRIGGER:PT15M", null)]
+    [InlineData("TRIGGER;VALUE=DATE-TIME:20260101T080000Z", null)]
+    public void ToMapiAppointmentBuilder_Reminder(string trigger, int? expectedMinutes)
+    {
+        foreach (var end in new[] { "DTEND:20260101T110000Z", "DURATION:PT2H" })
+        {
+            var ev = CreateEvent($"DTSTART:20260101T090000Z\r\n{end}\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\n{trigger}\r\nEND:VALARM");
+            Assert.Equal(expectedMinutes, ev.ToMapiAppointmentBuilder().Reminder?.TotalMinutes);
+        }
+    }
+
+    [Theory]
+    [InlineData(MapiRecurrencePatternType.Month, 31, "BYMONTHDAY=-1", "31,28,31,30")]
+    [InlineData(MapiRecurrencePatternType.MonthEnd, 31, "BYMONTHDAY=-1", "31,28,31,30")]
+    [InlineData(MapiRecurrencePatternType.Month, 30, "BYMONTHDAY=30", "30,30,30,30")]
+    public void AddAppointment_LastDayOfMonth(MapiRecurrencePatternType type, int day, string expectedPart, string expectedDays)
+    {
+        var pattern = new MapiRecurrencePattern { Frequency = MapiRecurrenceFrequency.Monthly, PatternType = type, DayOfMonth = day };
+        var ev = new VCalendar().AddAppointment(CreateRecurringAppointment(new DateTime(2026, 1, day, 9, 0, 0), 0, pattern));
+        Assert.Equal($"FREQ=MONTHLY;{expectedPart};WKST=SU", ev.GetProperty("RRULE")!.Value);
+        Assert.Equal(expectedDays, string.Join(",", ev.GetOccurrences().Take(4).Select(date => date.Day.ToString(CultureInfo.InvariantCulture))));
+    }
+
+    [Fact]
+    public void VCard_ToMapiContactBuilder_FirstValues()
+    {
+        static MapiContact Convert(string properties) => RoundTrip<MapiContact>(VCard.Parse("BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Ann\r\n" + properties + "END:VCARD\r\n").Single().ToMapiContactBuilder());
+
+        var contact = Convert("TEL;TYPE=pager:111\r\nTEL;TYPE=work,voice:222\r\nTEL;TYPE=work:223\r\nTEL;TYPE=home,fax:444\r\nTEL;TYPE=work,fax:333\r\nTEL;TYPE=work,fax:334\r\n"
+            + "ADR;TYPE=work:;;Street 1;;;;\r\nADR;TYPE=work:;;Street 2;;;;\r\nADR;TYPE=home:;;Street 3;;;;\r\nADR;TYPE=home:;;Street 4;;;;\r\n");
+        Assert.Equal("222", contact.BusinessTelephoneNumber);
+        Assert.Equal("333", contact.BusinessFaxNumber);
+        Assert.Equal("Street 1", contact.BusinessAddress.Street);
+        Assert.Equal("Street 3", contact.HomeAddress.Street);
+
+        contact = Convert("TEL;TYPE=pager:111\r\nTEL;TYPE=home,fax:444\r\nTEL;TYPE=home,fax:445\r\n");
+        Assert.Null(contact.BusinessTelephoneNumber);
+        Assert.Equal("444", contact.BusinessFaxNumber);
+    }
+
+    private static string FormatCard(VCardVersion version, params string[] lines) => "BEGIN:VCARD\r\nVERSION:" + version switch { VCardVersion.V21 => "2.1", VCardVersion.V30 => "3.0", _ => "4.0" } + "\r\n" + string.Concat(lines.Select(line => line + "\r\n")) + "END:VCARD\r\n";
+
+    [Fact]
+    public void VCard_GroupsAndRepeatedProperties_RoundTrip()
+    {
+        string[] lines =
+        [
+            "FN:Ann",
+            "N:Lee;Ann;Philip,Paul;;",
+            "item1.TEL;TYPE=cell:+1 555 0100",
+            "ADR;TYPE=home:;;Street 1,Street 2;Paris;;75001;France",
+            "item2.ORG;LANGUAGE=en:One;Sales;;Europe",
+            "TITLE;LANGUAGE=en:CTO",
+            "ROLE:Engineer",
+            "BDAY;VALUE=date-time:1980-05-06T10:20:30-05:00",
+            "NOTE:First",
+            "UID;VALUE=uri:urn:uuid:1",
+            "item1.X-ABLABEL:Private line",
+            "ORG:Two;Support",
+            "TITLE:Founder",
+            "ROLE:Teacher",
+            "NOTE:Second",
+        ];
+        var text = FormatCard(VCardVersion.V30, lines);
+        var card = VCard.Parse(text).Single();
+        Assert.Equal(text, card.ToString());
+        Assert.Equal("One", card.Organization);
+        Assert.Equal(["Sales", "Europe"], card.OrganizationUnits);
+        Assert.Equal("CTO", card.Title);
+        Assert.Equal("Engineer", card.Role);
+        Assert.Equal("First", card.Note);
+        Assert.Equal("Philip,Paul", card.AdditionalNames);
+        Assert.Equal("item1", card.Phones.Single().Group);
+        Assert.Equal(new DateOnly(1980, 5, 6), card.Birthday);
+
+        // vCard 4.0 has only the basic format of the times
+        Assert.Contains("BDAY;VALUE=date-time:19800506T102030-0500\r\n", card.ToString(VCardVersion.V40), StringComparison.Ordinal);
+
+        // The values that change are written from the members
+        card.AdditionalNames = "Philip, Paul";
+        card.OrganizationUnits.RemoveAt(1);
+        card.Birthday = new DateOnly(1981, 5, 6);
+        card.Addresses[0].Street = "a,b";
+        card.Phones[0].Group = null;
+        var changed = card.ToString();
+        Assert.Contains("\r\nN:Lee;Ann;Philip\\, Paul;;\r\n", changed, StringComparison.Ordinal);
+        Assert.Contains("\r\nitem2.ORG;LANGUAGE=en:One;Sales\r\n", changed, StringComparison.Ordinal);
+        Assert.Contains("\r\nBDAY:1981-05-06\r\n", changed, StringComparison.Ordinal);
+        Assert.Contains("\r\nADR;TYPE=home:;;a\\,b;Paris;;75001;France\r\n", changed, StringComparison.Ordinal);
+        Assert.Contains("\r\nTEL;TYPE=cell:+1 555 0100\r\n", changed, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void VCard_Parameters_RoundTrip()
+    {
+        var text = FormatCard(VCardVersion.V40,
+            "FN:Ann",
+            "EMAIL;PREF=1;TYPE=work:first@example.com",
+            "EMAIL;PREF=2;TYPE=home:second@example.com",
+            "TEL;TYPE=home;VALUE=uri:tel:+33-01-23-45-67",
+            "ADR;TYPE=home;GEO=\"geo:12.3,45.6\";LABEL=\"1 Rue, Paris\":;;1 Rue;Paris;;;",
+            "item1.URL;PREF=50;MEDIATYPE=text/html:https://example.com");
+        var card = VCard.Parse(text).Single();
+        Assert.Equal(text, card.ToString());
+        Assert.All(card.Emails, email => Assert.True(email.HasType("pref")));
+        Assert.Empty(card.Emails[0].Parameters);
+        Assert.Equal("PREF=2", Assert.Single(card.Emails[1].Parameters).ToString());
+        Assert.Equal(["GEO", "LABEL"], card.Addresses.Single().Parameters.Select(parameter => parameter.Name));
+
+        // The order of preference is also kept in the other versions
+        foreach (var version in new[] { VCardVersion.V21, VCardVersion.V30 })
+        {
+            Assert.Equal(text, VCard.Parse(card.ToString(version)).Single().ToString(VCardVersion.V40).Replace("internet,", "", StringComparison.Ordinal).Replace(",internet", "", StringComparison.Ordinal));
+        }
+
+        card.Emails[1].Types.Remove("pref");
+        Assert.Contains("\r\nEMAIL;TYPE=home:second@example.com\r\n", card.ToString(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("BDAY;VALUE=date:1980-05-06", "BDAY;VALUE=date:1981-05-06")]
+    [InlineData("item1.BDAY;X-A=1;VALUE=DATE-TIME:1980-05-06T10:20:30Z", "item1.BDAY;X-A=1:1981-05-06")]
+    public void VCard_ChangedBirthday_HasTheTypeOfADate(string line, string expected)
+    {
+        var text = FormatCard(VCardVersion.V30, "FN:Ann", "N:Lee;Ann;;;", line);
+        var card = VCard.Parse(text).Single();
+        Assert.Equal(text, card.ToString());
+        card.Birthday = new DateOnly(1981, 5, 6);
+        Assert.Equal(FormatCard(VCardVersion.V30, "FN:Ann", "N:Lee;Ann;;;", expected), card.ToString());
+    }
+
+    [Fact]
+    public void VCard_RepeatedLists_KeepTheirParameters()
+    {
+        var text = FormatCard(VCardVersion.V40, "FN:Ann", "NICKNAME;LANGUAGE=en:Annie,A\\,B", "item1.NICKNAME;LANGUAGE=fr:Nanou", "CATEGORIES;LANGUAGE=en:Work", "item2.CATEGORIES;LANGUAGE=fr:Travail,Famille");
+        var card = VCard.Parse(text).Single();
+        Assert.Equal(["Annie", "A,B", "Nanou"], card.Nicknames);
+        Assert.Equal(["Work", "Travail", "Famille"], card.Categories);
+        Assert.Equal(text, card.ToString());
+
+        // The new list does not have the language of one of the lines
+        card.Categories.Add("New");
+        Assert.Contains("\r\nCATEGORIES:Work,Travail,Famille,New\r\n", card.ToString(), StringComparison.Ordinal);
+
+        // A single line keeps its parameters, as the other properties
+        card = VCard.Parse(FormatCard(VCardVersion.V40, "FN:Ann", "CATEGORIES;LANGUAGE=en:Work")).Single();
+        card.Categories.Add("Family");
+        Assert.Contains("\r\nCATEGORIES;LANGUAGE=en:Work,Family\r\n", card.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void VCard_21_LineBreaksAndLongValues()
+    {
+        var card = new VCard { FormattedName = "Ann", Note = "line 1\nline 2" };
+        const string Url = "https://example.com/a/very/long/address/that/does/not/fit/on/a/single/line/of/75/bytes";
+        card.Urls.Add(new VCardValue(Url));
+        card.Photo = new byte[100];
+        var text = card.ToString(VCardVersion.V21);
+        Assert.Contains("\r\nNOTE;ENCODING=QUOTED-PRINTABLE:line=201=0D=0Aline=202\r\n", text, StringComparison.Ordinal);
+        Assert.Contains("\r\nURL;ENCODING=QUOTED-PRINTABLE:https://example.com/a/very/long/address/that/=\r\ndoes/not/fit", text, StringComparison.Ordinal);
+        Assert.All(text.Split("\r\n"), line => Assert.HasCountLessThanOrEqual(76, line));
+        var copy = VCard.Parse(text).Single();
+        Assert.Equal("line 1\nline 2", copy.Note);
+        Assert.Equal(Url, copy.Urls.Single().Value);
+        Assert.Equal(new byte[100], copy.Photo!.Value.ToArray());
+    }
+
+    [Fact]
+    public void VCard_21_FoldedLines()
+    {
+        // vCard 2.1 folds the lines before a white space of the text (RFC 822), which is part of the value
+        var card = VCard.Parse(FormatCard(VCardVersion.V21, "FN:Ann", "NOTE:one two\r\n three\r\n\tfour", "TITLE;ENCODING=QUOTED-PRINTABLE:Caf=C3=A9=\r\n au lait", "PHOTO;ENCODING=BASE64;TYPE=PNG:AAEC\r\n  AwQF\r\n", "KEY;BASE64:AAEC\r\n AwQF")).Single();
+        Assert.Equal("one two three\tfour", card.Note);
+        Assert.Equal("Café au lait", card.Title);
+        Assert.Equal([0, 1, 2, 3, 4, 5], card.Photo!.Value.ToArray());
+        Assert.Equal("AAECAwQF", card.OtherProperties.Single().Value);
+
+        // The next versions remove it
+        Assert.Equal("one twothree", VCard.Parse(FormatCard(VCardVersion.V30, "FN:Ann", "NOTE:one two\r\n three")).Single().Note);
+    }
+
     private static IEnumerable<T> FindItems<T>(PstFolder folder)
         where T : MapiMessage
     {

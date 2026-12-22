@@ -10,6 +10,9 @@ namespace Meziantou.Framework.Email.Fuzz;
 /// many as <c>COUNT</c>; a rule written and read back writes the same text.
 /// The offsets of a time zone are the ones of its observances, the occurrences of the rule of an event are not after its end in
 /// UTC, and a duration written and read back is the same.
+/// The recurrence of Outlook made from an event has its dates in order, and has the same occurrences as the event. The day of a
+/// task is the one of its to-do. The occurrences of the event made from an Outlook appointment are on the days of its pattern, and
+/// a malformed item throws only the documented exception.
 /// </summary>
 public static partial class EmailFuzzTargets
 {
@@ -18,30 +21,40 @@ public static partial class EmailFuzzTargets
     private static readonly string[] CalendarTokens =
     [
         "BEGIN:VCARD\r\n", "END:VCARD\r\n", "VERSION:2.1\r\n", "VERSION:3.0\r\n", "VERSION:4.0\r\n", "FN:", "N:", "EMAIL;TYPE=work:", "TEL;CELL:", "ADR;HOME:", "ORG:", "BDAY:", "PHOTO;ENCODING=b;TYPE=PNG:", "data:image/png;base64,",
-        ";CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:", "=C3=A9", "=\r\n", "item1.",
+        ";CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:", "=C3=A9", "=\r\n", "=0D=0A", "item1.", ";PREF=2", ";VALUE=uri", ";LABEL=\"", ";LANGUAGE=en", "TITLE:", "ROLE:", "NOTE:", "KEY;ENCODING=BASE64:",
         "BEGIN:VCALENDAR\r\n", "END:VCALENDAR\r\n", "BEGIN:VEVENT\r\n", "END:VEVENT\r\n", "BEGIN:VTIMEZONE\r\n", "BEGIN:STANDARD\r\n", "BEGIN:DAYLIGHT\r\n", "TZOFFSETTO:+0100\r\n",
-        "DTSTART;TZID=Europe/Paris:", "DTSTART;VALUE=DATE:", "20260115T090000Z", "RRULE:FREQ=", "WEEKLY", "MONTHLY", "YEARLY", ";BYDAY=", "-1FR", "2MO", ";BYMONTHDAY=", ";BYSETPOS=", ";COUNT=", ";UNTIL=", ";INTERVAL=", "EXDATE:", "RDATE:", "DURATION:PT1H",
+        "DTSTART;TZID=Europe/Paris:", "DTSTART;VALUE=DATE:", "20260115T090000Z", "RRULE:FREQ=", "WEEKLY", "MONTHLY", "YEARLY", ";BYDAY=", "-1FR", "2MO", ";BYMONTHDAY=", ";BYSETPOS=", ";COUNT=", ";UNTIL=", ";INTERVAL=", "EXDATE:", "RDATE:", "DURATION:PT1H", "RDATE;VALUE=PERIOD:", "20260115T090000Z/PT1H", "RECURRENCE-ID:", "UID:", "STATUS:CANCELLED\r\n", "RSCALE=GREGORIAN;", ";SKIP=FORWARD",
+        "BEGIN:VALARM\r\n", "END:VALARM\r\n", "TRIGGER;RELATED=END:-PT15M", "BEGIN:VTODO\r\n", "END:VTODO\r\n", "DUE;TZID=Europe/Paris:",
         "\\n", "\\,", "\\;", "\r\n ", ":", ";", ",", "\"",
     ];
 
-    private static IEnumerable<(string Name, byte[] Data)> GetCalendarVcfSeeds() => GetCalendarSeeds(".vcf");
+    private static IEnumerable<(string Name, byte[] Data)> GetCalendarVcfSeeds() => GetCalendarSeeds(".vcf").Concat(GetCardSeeds());
 
-    private static IEnumerable<(string Name, byte[] Data)> GetICalendarReadSeeds() => GetCalendarSeeds(".ics").Concat(GetTimeZoneSeeds());
+    private static IEnumerable<(string Name, byte[] Data)> GetICalendarReadSeeds() => GetCalendarSeeds(".ics").Concat(GetTimeZoneSeeds()).Concat(GetEventSeeds());
 
     [FuzzTarget("vcard-read")]
     [FuzzSeedSource(nameof(GetCalendarVcfSeeds))]
     [FuzzDictionary(nameof(CalendarTokens))]
     internal static void VCardRead(ReadOnlySpan<byte> data)
     {
-        foreach (var card in VCard.Load(data))
+        var cards = VCard.Load(data);
+        if (cards is [var single])
+        {
+            CheckLists(Internals.ContentLineReader.DecodeFile(data), single);
+        }
+
+        foreach (var card in cards)
         {
             var hasFormattedName = card.FormattedName is not null;
             var expected = DescribeCard(card, hasFormattedName);
             foreach (var version in Enum.GetValues<VCardVersion>())
             {
-                var copies = VCard.Parse(card.ToString(version));
+                var written = card.ToString(version);
+                var copies = VCard.Parse(written);
                 FuzzAssert.Equal(1, copies.Count, "A card written in " + version + " reads as " + copies.Count + " cards");
                 FuzzAssert.Equal(expected, DescribeCard(copies[0], hasFormattedName), "A card written in " + version + " reads back differently");
+
+                FuzzAssert.Equal(DescribeProperties(written), DescribeProperties(copies[0].ToString(version)), "A card written in " + version + " and read back writes different properties");
             }
         }
     }
@@ -73,7 +86,7 @@ public static partial class EmailFuzzTargets
                 try
                 {
                     CheckTimes(calendar, ev);
-                    _ = ev.ToMapiAppointmentBuilder();
+                    CheckRecurrence(ev, ev.ToMapiAppointmentBuilder());
                 }
                 catch (NotSupportedException)
                 {
@@ -84,7 +97,9 @@ public static partial class EmailFuzzTargets
             {
                 try
                 {
-                    _ = todo.ToMapiTaskBuilder();
+                    var task = todo.ToMapiTaskBuilder();
+                    FuzzAssert.Equal(todo.Start?.Value.Date, task.StartDate, "The task does not start on the day of the to-do");
+                    FuzzAssert.Equal(todo.Due?.Value.Date, task.DueDate, "The task is not due on the day of the to-do");
                 }
                 catch (NotSupportedException)
                 {
@@ -92,6 +107,131 @@ public static partial class EmailFuzzTargets
             }
 
             CheckMeetingMessage(calendar);
+        }
+    }
+
+    /// <summary>The dates of a recurrence of Outlook are in order, and the appointment has the same occurrences as its event.</summary>
+    private static void CheckRecurrence(VEvent ev, MapiAppointmentBuilder builder)
+    {
+        if (builder.Recurrence is not { } recurrence || ev.Start is not { } start)
+        {
+            return;
+        }
+
+        FuzzAssert.True(recurrence.EndDate >= recurrence.StartDate, "The recurrence ends before its start");
+        FuzzAssert.True(recurrence.Period > 0 && recurrence.FirstDateTime >= 0, "The recurrence has an invalid period");
+        CheckDates(recurrence.DeletedInstanceDates);
+        CheckDates(recurrence.ModifiedInstanceDates, allowDuplicates: true);
+        FuzzAssert.Equal(recurrence.ModifiedInstanceDates.Count, recurrence.Exceptions.Count, "The number of modified dates is not the number of exceptions");
+        FuzzAssert.True(recurrence.Exceptions.All(exception => recurrence.DeletedInstanceDates.Contains(exception.OriginalStartDate.Date)), "The original date of an exception is not deleted");
+
+        // The day 31 of the pattern is the last day of the shorter months, which the rule skips; the modified occurrences can be cancelled
+        if (recurrence.PatternType is MapiRecurrencePatternType.Month || ev.RecurrenceDates.Count > 0 || start.Value.Year > 4000 || ev.Calendar!.Events.Any(other => other.RecurrenceId is not null))
+        {
+            return;
+        }
+
+        // Outlook has the offsets of a time zone in minutes: the start is the same in UTC, but not in the local time
+        var occurrences = ev.GetOccurrences().Take(20).ToList();
+        if (ev.FindTimeZone(start) is { } timeZone && occurrences.Prepend(start.Value).Any(occurrence => timeZone.GetUtcOffset(occurrence) is { } offset && offset.Ticks % TimeSpan.TicksPerMinute != 0))
+        {
+            return;
+        }
+
+        var appointment = (MapiAppointment)MsgFile.Load(MsgFile.ToByteArray(builder));
+        var copy = new VCalendar().AddAppointment(appointment);
+        FuzzAssert.True(occurrences.SequenceEqual(copy.GetOccurrences().Take(20)), "The appointment does not have the occurrences of its event");
+    }
+
+    private static void CheckDates(IEnumerable<DateTime> dates, bool allowDuplicates = false)
+    {
+        DateTime? previous = null;
+        foreach (var date in dates)
+        {
+            FuzzAssert.True(previous is null || date > previous || (allowDuplicates && date == previous), "The dates of the recurrence are not in order");
+            previous = date;
+        }
+    }
+
+    /// <summary>Converts an item of Outlook to a calendar or a card: a malformed item throws only an <see cref="EmailException"/>, and does not modify the calendar.</summary>
+    private static void ConvertItem(MapiMessage item)
+    {
+        var calendar = new VCalendar();
+        try
+        {
+            switch (item)
+            {
+                case MapiAppointment appointment:
+                    CheckOccurrences(calendar.AddAppointment(appointment).GetOccurrences, start: null);
+                    break;
+                case MapiTask task:
+                    calendar.AddTask(task);
+                    break;
+                case MapiContact contact:
+                    _ = VCard.Parse(VCard.FromMapi(contact).ToString());
+                    return;
+                default:
+                    return;
+            }
+        }
+        catch (EmailException)
+        {
+            FuzzAssert.Equal(0, calendar.Components.Count, "The calendar is modified by an item that is not converted");
+            return;
+        }
+
+        var written = calendar.ToString();
+        FuzzAssert.Equal(written, VCalendar.Parse(written).Single().ToString(), "The calendar of an item reads back differently");
+    }
+
+    /// <summary>The occurrences of the event of an appointment are on the days of its pattern, in the time zone of the appointment.</summary>
+    private static void ConvertRecurrence(MapiRecurrencePattern pattern)
+    {
+        if (pattern.StartDate.Year is < 1602 or > 4000 || pattern.StartTimeOffset < TimeSpan.Zero)
+        {
+            return;
+        }
+
+        var localStart = pattern.StartDate.Date + pattern.StartTimeOffset;
+        foreach (var offset in new[] { -8, 0, 13 })
+        {
+            var start = DateTime.SpecifyKind(localStart.AddHours(-offset), DateTimeKind.Utc);
+            var builder = new MapiAppointmentBuilder { Start = start, End = start.AddHours(1), Recurrence = pattern };
+            var appointment = (MapiAppointment)MsgFile.Load(MsgFile.ToByteArray(builder));
+            ConvertItem(appointment);
+
+            var calendar = new VCalendar();
+            VEvent ev;
+            try
+            {
+                ev = calendar.AddAppointment(appointment);
+            }
+            catch (EmailException)
+            {
+                continue;
+            }
+
+            FuzzAssert.Equal(localStart, ev.Start?.Value, "The event does not start at the local time of the appointment");
+            FuzzAssert.Equal(start, ev.Start?.ToUtc(calendar), "The event does not start at the time of the appointment");
+            if (ev.RecurrenceRule is null)
+            {
+                continue;
+            }
+
+            // The start is always an occurrence
+            foreach (var occurrence in ev.GetOccurrences().Where(occurrence => occurrence != localStart).Take(20))
+            {
+                var isInPattern = pattern.PatternType switch
+                {
+                    MapiRecurrencePatternType.Week or MapiRecurrencePatternType.MonthNth => ((int)pattern.DaysOfWeek & 0x7F) == 0 || ((int)pattern.DaysOfWeek & (1 << (int)occurrence.DayOfWeek)) != 0,
+                    MapiRecurrencePatternType.Month when pattern.DayOfMonth is > 0 and < 31 => occurrence.Day == pattern.DayOfMonth,
+                    MapiRecurrencePatternType.Month when pattern.DayOfMonth >= 31 => occurrence.Day == DateTime.DaysInMonth(occurrence.Year, occurrence.Month),
+                    MapiRecurrencePatternType.MonthEnd => occurrence.Day == DateTime.DaysInMonth(occurrence.Year, occurrence.Month),
+                    _ => true,
+                };
+                FuzzAssert.True(isInPattern, "An occurrence is not on a day of the pattern");
+                FuzzAssert.Equal(localStart.TimeOfDay, occurrence.TimeOfDay, "An occurrence is not at the time of the pattern");
+            }
         }
     }
 
@@ -285,10 +425,10 @@ public static partial class EmailFuzzTargets
         card.NamePrefix,
         card.NameSuffix,
         string.Join(",", card.Nicknames),
-        string.Join(",", card.Emails.Select(email => email.Value + ":" + Types(email.Types))),
-        string.Join(",", card.Phones.Select(phone => phone.Value + ":" + Types(phone.Types))),
-        string.Join(",", card.Addresses.Select(address => address + ":" + Types(address.Types))),
-        string.Join(",", card.Urls.Select(url => url.Value)),
+        string.Join(",", card.Emails.Select(DescribeValue)),
+        string.Join(",", card.Phones.Select(DescribeValue)),
+        string.Join(",", card.Addresses.Select(address => address + ":" + Types(address.Types) + ":" + address.Group + ":" + Parameters(address.Parameters))),
+        string.Join(",", card.Urls.Select(DescribeValue)),
         card.Organization,
         string.Join(",", card.OrganizationUnits),
         card.Title,
@@ -297,7 +437,35 @@ public static partial class EmailFuzzTargets
         card.Note,
         card.Uid,
         string.Join(",", card.Categories),
-        card.Photo is { } photo ? Convert.ToHexString(photo.Span) : null));
+        card.Photo is { } photo ? Convert.ToHexString(photo.Span) : null,
+        string.Join(",", card.OtherProperties.Where(property => property.Name is not ("BEGIN" or "END")).Select(property => property.Group + "." + property.Name + ":" + Parameters(property.Parameters)))));
+
+    /// <summary>The lists of a card that was not modified are written with the group, the parameters and the values of each property.</summary>
+    private static void CheckLists(string text, VCard card)
+    {
+        var lines = Internals.ContentLineReader.Parse(text).ToList();
+        if (lines.Count(line => line.Name is "BEGIN" or "END") != 2 || lines is not [{ Name: "BEGIN" }, .., { Name: "END" }])
+        {
+            // A nested card
+            return;
+        }
+
+        foreach (var name in new[] { "NICKNAME", "CATEGORIES" })
+        {
+            FuzzAssert.Equal(Describe(lines, name), Describe(Internals.ContentLineReader.Parse(card.ToString()), name), "The properties " + name + " are written differently");
+        }
+
+        // The line breaks are normalized before the lines are joined: a CR at the end of a value is not a part of the line break that follows it
+        static string Describe(IEnumerable<ContentLine> lines, string name) => string.Join("\n", lines.Where(line => line.Name == name && line.GetValues().Count > 0).Select(line => NormalizeLineBreaks(line.Group + "." + Parameters(line.Parameters) + ":" + string.Join(",", line.GetValues()))));
+    }
+
+    // The number of properties, and the group and the parameters of each one
+    private static string DescribeProperties(string text) => string.Join("\n", Internals.ContentLineReader.Parse(text).Select(line => NormalizeLineBreaks(line.Group + "." + line.Name + ":" + Parameters(line.Parameters))));
+
+    private static string DescribeValue(VCardValue value) => value.Value + ":" + Types(value.Types) + ":" + value.Group + ":" + Parameters(value.Parameters);
+
+    // The encoding of a value depends on the version, vCard 2.1 writes the types without a name, and the preference is written first
+    private static string Parameters(IEnumerable<ContentLineParameter> parameters) => string.Join("/", parameters.Where(parameter => parameter.Name is not (null or "TYPE" or "ENCODING" or "CHARSET")).Select(parameter => parameter.ToString()).Order(StringComparer.Ordinal));
 
     // The writers write the line breaks of the texts as \n: a CR reads back as LF
     private static string NormalizeLineBreaks(string value) => value.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
@@ -314,6 +482,49 @@ public static partial class EmailFuzzTargets
             using var memory = new MemoryStream();
             stream.CopyTo(memory);
             yield return (name[CalendarSeedPrefix.Length..], memory.ToArray());
+        }
+    }
+
+    /// <summary>The cards whose groups, parameters, repeated properties and folded lines are kept.</summary>
+    private static IEnumerable<(string Name, byte[] Data)> GetCardSeeds()
+    {
+        string[] cards =
+        [
+            "VERSION:3.0\r\nFN:Ann\r\nN:Lee;Ann;Philip,Paul;;\r\nitem1.TEL;TYPE=cell:+1 555 0100\r\nitem1.X-ABLABEL:Private line\r\nORG;LANGUAGE=en:One;Sales;;Europe\r\nORG:Two\r\nTITLE:CTO\r\nTITLE:Founder\r\nBDAY;VALUE=date-time:1980-05-06T10:20:30-05:00",
+            "VERSION:4.0\r\nFN:Ann\r\nNICKNAME:A\r\nCATEGORIES;LANGUAGE=en:Work,A\\,B\r\nitem1.CATEGORIES;LANGUAGE=fr:Travail\r\nitem2.NICKNAME;LANGUAGE=fr:B",
+            "VERSION:4.0\r\nFN:Ann\r\nEMAIL;PREF=1:a@example.com\r\nEMAIL;PREF=2:b@example.com\r\nTEL;VALUE=uri;TYPE=home:tel:+33-1\r\nADR;LABEL=\"1 Rue, Paris\";GEO=\"geo:1,2\":;;1 Rue,Bis;Paris;;;",
+            "VERSION:2.1\r\nFN:Ann\r\nNOTE:one two\r\n three\r\nTITLE;ENCODING=QUOTED-PRINTABLE:Caf=C3=A9=\r\n au=0D=0Alait\r\nPHOTO;ENCODING=BASE64;PNG:AAEC\r\n  AwQF\r\n\r\nKEY;BASE64:AAEC\r\n AwQF",
+            "VERSION:2.1\r\nFN:Ann\r\nURL:https://example.com/a/very/long/address/that/does/not/fit/on/a/single/line/of/75/bytes\r\nADR;WORK:;;1\\,2;Paris;;;",
+        ];
+        for (var i = 0; i < cards.Length; i++)
+        {
+            yield return FuzzSeed.FromText("card-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture), "BEGIN:VCARD\r\n" + cards[i] + "\r\nEND:VCARD\r\n");
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetEventSeeds()
+    {
+        const string DailyObservance = "BEGIN:STANDARD\r\nDTSTART:19990101T000000\r\nTZOFFSETFROM:+0100\r\nTZOFFSETTO:+0100\r\nRRULE:FREQ=DAILY\r\nEND:STANDARD\r\n";
+        const string TimeZone = "BEGIN:VTIMEZONE\r\nTZID:T\r\n" + DailyObservance + "END:VTIMEZONE\r\n";
+        const string Start = "UID:a\r\nDTSTART:20260101T090000Z\r\nDTEND:20260101T100000Z\r\n";
+        (string Name, string Components)[] seeds =
+        [
+            ("observances", "BEGIN:VEVENT\r\nUID:a\r\nDTSTART;TZID=T:20260101T090000\r\nEXDATE:20260102T080000Z\r\nEXDATE:20260103T080000Z\r\nEXDATE:20260104T080000Z\r\nEND:VEVENT\r\nBEGIN:VTIMEZONE\r\nTZID:T\r\n" + DailyObservance + DailyObservance + DailyObservance + "END:VTIMEZONE\r\n"),
+            ("interval-daily", "METHOD:REQUEST\r\nBEGIN:VEVENT\r\n" + Start + "RRULE:FREQ=DAILY;INTERVAL=134217728\r\nEND:VEVENT\r\n"),
+            ("interval-negative", "BEGIN:VEVENT\r\n" + Start + "RRULE:FREQ=DAILY;INTERVAL=1500000\r\nEND:VEVENT\r\n"),
+            ("interval-yearly", "BEGIN:VEVENT\r\n" + Start + "RRULE:FREQ=YEARLY;INTERVAL=1073741824\r\nEND:VEVENT\r\n"),
+            ("first-year", "BEGIN:VEVENT\r\nDTSTART:00010101T000000Z\r\nRRULE:FREQ=WEEKLY;WKST=SU\r\nEND:VEVENT\r\n"),
+            ("period", TimeZone + "BEGIN:VEVENT\r\nDTSTART;TZID=T:20260101T090000\r\nRDATE;VALUE=PERIOD;TZID=T:20260102T090000/PT1H,20260103T090000/20260103T100000\r\nEND:VEVENT\r\n"),
+            ("deleted", "BEGIN:VEVENT\r\n" + Start + "RRULE:FREQ=DAILY;COUNT=5\r\nEXDATE:20260104T090000Z,20260102T090000Z,20260102T090000Z\r\nRDATE:20260103T150000Z\r\nEND:VEVENT\r\n"),
+            ("modified", "METHOD:REQUEST\r\n" + TimeZone + "BEGIN:VEVENT\r\nUID:a\r\nDTSTART;TZID=T:20260101T090000\r\nRRULE:FREQ=DAILY;COUNT=5\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:a\r\nRECURRENCE-ID;TZID=T:20260102T090000\r\nDTSTART:20260102T130000Z\r\nSUMMARY:Moved\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:a\r\nRECURRENCE-ID:20260103T080000Z\r\nDTSTART:20260103T080000Z\r\nSTATUS:CANCELLED\r\nEND:VEVENT\r\n"),
+            ("cancelled-without-start", "BEGIN:VEVENT\r\n" + Start + "RRULE:FREQ=DAILY;COUNT=5\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:a\r\nRECURRENCE-ID:20260103T090000Z\r\nSTATUS:CANCELLED\r\nEND:VEVENT\r\n"),
+            ("modified-offset-change", "BEGIN:VTIMEZONE\r\nTZID:T\r\nBEGIN:STANDARD\r\nDTSTART:20251026T030000\r\nTZOFFSETFROM:+0200\r\nTZOFFSETTO:+0100\r\nEND:STANDARD\r\nBEGIN:DAYLIGHT\r\nDTSTART:20260329T020000\r\nTZOFFSETFROM:+0100\r\nTZOFFSETTO:+0200\r\nEND:DAYLIGHT\r\nEND:VTIMEZONE\r\nBEGIN:VEVENT\r\nUID:a\r\nDTSTART;TZID=T:20260327T090000\r\nRRULE:FREQ=DAILY;COUNT=5\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:a\r\nRECURRENCE-ID;TZID=T:20260329T090000\r\nDTSTART;TZID=T:20260329T013000\r\nDTEND;TZID=T:20260329T043000\r\nEND:VEVENT\r\n"),
+            ("all-day", "BEGIN:VEVENT\r\nDTSTART;VALUE=DATE:20260101\r\nRRULE:FREQ=DAILY;UNTIL=20260105\r\nBEGIN:VALARM\r\nTRIGGER;RELATED=END:-PT15M\r\nEND:VALARM\r\nEND:VEVENT\r\n"),
+            ("task", TimeZone + "BEGIN:VTODO\r\nDTSTART:20260104T230000Z\r\nDUE;TZID=T:20260105T000000\r\nEND:VTODO\r\n"),
+        ];
+        foreach (var (name, components) in seeds)
+        {
+            yield return FuzzSeed.FromText("event-" + name, "BEGIN:VCALENDAR\r\nVERSION:2.0\r\n" + components + "END:VCALENDAR\r\n");
         }
     }
 
@@ -351,6 +562,9 @@ public static partial class EmailFuzzTargets
             "20960229T000000\nFREQ=DAILY;BYMONTH=2;BYMONTHDAY=29;COUNT=2",
             "20260115T090000\nFREQ=DAILY;BYMONTH=2;BYMONTHDAY=30",
             "20260115T090000\nFREQ=WEEKLY;BYDAY=1MO",
+            "20260115T090000\nFREQ=DAILY;BYMONTH=1;BYMONTH=1;BYMONTH=1",
+            "20130210T090000\nRSCALE=CHINESE;FREQ=YEARLY",
+            "20260131T090000\nRSCALE=GREGORIAN;FREQ=MONTHLY;SKIP=FORWARD",
         ];
 
         for (var i = 0; i < rules.Length; i++)

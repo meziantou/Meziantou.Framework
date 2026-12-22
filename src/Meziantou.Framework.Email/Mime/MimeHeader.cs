@@ -18,8 +18,8 @@ public sealed class MimeHeader
     /// <summary>Gets the value as it is in the message: unfolded, with its encoded words ([RFC 2047]) and its comments.</summary>
     public string RawValue { get; }
 
-    /// <summary>Gets the value with its encoded words decoded.</summary>
-    public string Value => MimeEncoding.DecodeHeaderValue(RawValue);
+    /// <summary>Gets the value with its encoded words decoded. It is on one line: the line breaks an encoded word can contain are replaced by spaces.</summary>
+    public string Value => MimeEncoding.DecodeHeaderValue(RawValue).ReplaceLineEndings(" ");
 
     /// <summary>The bytes of the header as read, line breaks included, so that writing a message that was read keeps it unchanged.</summary>
     internal byte[]? RawBytes { get; }

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using Meziantou.Framework.Email.Internals;
 
 namespace Meziantou.Framework.Email.Storage;
 
@@ -25,6 +26,9 @@ public static class MailboxConverter
 {
     private const string InboxName = "Inbox";
     private const string SubfolderSuffix = ".sbd";
+
+    /// <summary>The maximum size of a name in UTF-8, before its suffix and its extension: most file systems limit a name to 255 bytes, or to 255 characters.</summary>
+    private const int MaxNameSize = 200;
 
     /// <summary>Returns the format of a mailbox: a directory with <c>cur</c>, <c>new</c> and <c>tmp</c> is a Maildir folder, another directory a folder of mbox files, and a file is detected from its content.</summary>
     /// <param name="path">The path of the file or of the directory.</param>
@@ -56,7 +60,7 @@ public static class MailboxConverter
     /// <param name="destinationPath">The path of the mailbox to write: the file of an Outlook data file, or the directory of an mbox or a Maildir mailbox. It must not exist, or be an empty directory.</param>
     /// <param name="destinationFormat">The format of the mailbox to write.</param>
     /// <param name="options">The options, or <see langword="null"/> for the default options.</param>
-    /// <returns>The number of folders and messages written, and the messages that could not be converted.</returns>
+    /// <returns>The number of folders and messages written, and the folders and messages that could not be converted.</returns>
     /// <exception cref="InvalidOperationException">The source is not a mailbox the converter reads.</exception>
     /// <exception cref="IOException">The destination exists, or a file cannot be read or written.</exception>
     /// <exception cref="EmailException">The source is malformed, beyond the messages the converter skips.</exception>
@@ -75,7 +79,17 @@ public static class MailboxConverter
         using var destination = CreateDestination(destinationPath, destinationFormat, options);
         foreach (var folder in ReadSource(sourcePath, sourceFormat, options))
         {
-            destination.EnsureFolder(folder.Path, folder.ContainerClass);
+            try
+            {
+                destination.EnsureFolder(folder.Path, folder.ContainerClass);
+            }
+            catch (PathTooLongException ex)
+            {
+                // The file system refuses the path of this folder: the others can be converted
+                result.AddError(folder.Path, ex.Message);
+                continue;
+            }
+
             result.FolderCount++;
             foreach (var load in folder.Messages())
             {
@@ -96,6 +110,12 @@ public static class MailboxConverter
                     continue;
                 }
 
+                if (message.IsDeleted && !options.IncludeDeletedMessages)
+                {
+                    result.DeletedMessageCount++;
+                    continue;
+                }
+
                 if (message.Item is { } item && destinationFormat is not (MailboxFormat.Pst or MailboxFormat.Msg) && !options.IncludeNonMailItems && !IsMail(item))
                 {
                     result.SkippedItemCount++;
@@ -107,7 +127,7 @@ public static class MailboxConverter
                     destination.Add(folder.Path, message);
                     result.MessageCount++;
                 }
-                catch (Exception ex) when (ex is EmailException or InvalidOperationException)
+                catch (Exception ex) when (ex is EmailException or InvalidOperationException or PathTooLongException)
                 {
                     result.AddError(folder.Path, ex.Message);
                 }
@@ -132,7 +152,7 @@ public static class MailboxConverter
                 break;
             }
 
-            if (TryGetHeaderValue(line, "X-Mozilla-Status"u8, out var mozillaStatus))
+            if (MboxMessage.TryGetHeaderValue(line, "X-Mozilla-Status"u8, out var mozillaStatus))
             {
                 // Hexadecimal flags, where 0x0001 is read
                 if (uint.TryParse(mozillaStatus, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var flags))
@@ -140,25 +160,13 @@ public static class MailboxConverter
                     return (flags & 1) != 0;
                 }
             }
-            else if (TryGetHeaderValue(line, "Status"u8, out var value))
+            else if (MboxMessage.TryGetHeaderValue(line, "Status"u8, out var value))
             {
                 status = value.Contains((byte)'R');
             }
         }
 
         return status;
-    }
-
-    private static bool TryGetHeaderValue(ReadOnlySpan<byte> line, ReadOnlySpan<byte> name, out ReadOnlySpan<byte> value)
-    {
-        if (line.Length > name.Length && line[name.Length] == ':' && Ascii.EqualsIgnoreCase(line[..name.Length], name))
-        {
-            value = line[(name.Length + 1)..].Trim(" \t"u8);
-            return true;
-        }
-
-        value = default;
-        return false;
     }
 
     private static bool IsMail(MapiMessage item) => item.GetType() == typeof(MapiMessage) || item is MapiMeetingMessage;
@@ -217,7 +225,13 @@ public static class MailboxConverter
         foreach (var (name, folder) in root.EnumerateFolders())
         {
             // Maildir++: the levels of the name are separated by dots
-            yield return new SourceFolder(name.Split('.', StringSplitOptions.RemoveEmptyEntries), ContainerClass: null, () => ReadMaildirMessages(folder, options));
+            var levels = name.Split('.', StringSplitOptions.RemoveEmptyEntries);
+            if (options.MaildirFolderNameEncoding == MaildirFolderNameEncoding.ModifiedUtf7)
+            {
+                levels = [.. levels.Select(MaildirFolder.DecodeFolderName)];
+            }
+
+            yield return new SourceFolder(levels, ContainerClass: null, () => ReadMaildirMessages(folder, options));
         }
     }
 
@@ -265,14 +279,14 @@ public static class MailboxConverter
     {
         foreach (var message in MboxReader.ReadMessages(path, options))
         {
-            yield return () => new SourceMessage(Item: null, () => message.Content.ToArray(), GetMboxReadState(message.Content.Span), message.Sender, message.Date, options.MessageOptions);
+            yield return () => new SourceMessage(Item: null, () => message.Content.ToArray(), GetMboxReadState(message.Content.Span), message.Sender, message.Date, options.MessageOptions, IsDeleted: message.ThunderbirdFlags?.HasFlag(ThunderbirdMessageFlags.Expunged) is true);
         }
     }
 
     private static Destination CreateDestination(string path, MailboxFormat format, MailboxConversionOptions options) => format switch
     {
         MailboxFormat.Pst => new PstDestination(path, options.PstWriterOptions),
-        MailboxFormat.Maildir => new MaildirDestination(MaildirFolder.Create(path)),
+        MailboxFormat.Maildir => new MaildirDestination(MaildirFolder.Create(path), options.MaildirFolderNameEncoding),
         MailboxFormat.Mbox => new MboxDestination(path, options.MboxFormat),
         MailboxFormat.Eml => new MessageFilesDestination(path, msg: false),
         MailboxFormat.Msg => new MessageFilesDestination(path, msg: true),
@@ -295,8 +309,26 @@ public static class MailboxConverter
         return result.Length == 0 ? "_" : result;
     }
 
-    /// <summary>A message of a source: an item of an Outlook data file, or the bytes of a MIME message, with its read state when the source knows it.</summary>
-    private sealed record SourceMessage(MapiMessage? Item, Func<byte[]>? Content, bool? IsRead, string? Sender, DateTimeOffset? Date, MimeReadOptions MimeOptions)
+    /// <summary>Returns the start of a name that has at most a number of characters and of bytes in UTF-8, without cutting a character.</summary>
+    private static string Truncate(string name, int maxLength, int maxSize)
+    {
+        var length = 0;
+        var size = 0;
+        foreach (var rune in name.EnumerateRunes())
+        {
+            length += rune.Utf16SequenceLength;
+            size += rune.Utf8SequenceLength;
+            if (length > maxLength || size > maxSize)
+            {
+                return name[..(length - rune.Utf16SequenceLength)].TrimEnd();
+            }
+        }
+
+        return name;
+    }
+
+    /// <summary>A message of a source: an item of an Outlook data file, or the bytes of a MIME message, with its read state when the source knows it, and whether it is a deleted message the source still has.</summary>
+    private sealed record SourceMessage(MapiMessage? Item, Func<byte[]>? Content, bool? IsRead, string? Sender, DateTimeOffset? Date, MimeReadOptions MimeOptions, bool IsDeleted = false)
     {
         public MimeMessage GetMime() => Item is not null ? EmailMessage.FromMapi(Item).ToMime() : MimeMessage.Load(Content!(), MimeOptions);
 
@@ -318,13 +350,44 @@ public static class MailboxConverter
     private sealed record SourceFolder(string[] Path, string? ContainerClass, Func<IEnumerable<Func<SourceMessage?>>> Messages);
 
     /// <summary>
+    /// Names that are not used twice, ignoring case: the ones after the first get a suffix (<c>Hello</c>, <c>Hello_2</c>,
+    /// <c>Hello_3</c>). The next suffix of each name is kept, so that many messages with the same subject take a linear time.
+    /// </summary>
+    private sealed class UniqueNames
+    {
+        private readonly HashSet<string> _used = new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, int> _nextSuffixes = new(StringComparer.OrdinalIgnoreCase);
+
+        public string Add(string name)
+        {
+            if (_used.Add(name))
+            {
+                return name;
+            }
+
+            var suffix = _nextSuffixes.GetValueOrDefault(name, 2);
+            string result;
+            do
+            {
+                result = name + "_" + suffix.ToString(CultureInfo.InvariantCulture);
+                suffix++;
+            }
+            while (!_used.Add(result));
+
+            _nextSuffixes[name] = suffix;
+            return result;
+        }
+    }
+
+    /// <summary>
     /// The names of the folders of a destination, valid as file names: two folders whose names give the same file name, such as
     /// <c>Project.A</c> and <c>Project_A</c>, or that differ only in case, get different names (<c>Project_A</c> and <c>Project_A_2</c>).
     /// </summary>
-    private sealed class FolderNames
+    /// <param name="exists">Returns whether a folder exists in the destination, which was empty: the file system considers that its name is the one of another folder, such as the same name with decomposed characters on macOS.</param>
+    private sealed class FolderNames(Func<string[], bool> exists)
     {
         private readonly Dictionary<string, string[]> _names = new(StringComparer.Ordinal);
-        private readonly HashSet<string> _used = new(StringComparer.OrdinalIgnoreCase);
+        private readonly UniqueNames _uniqueNames = new();
 
         public string[] Get(string[] path)
         {
@@ -340,14 +403,14 @@ public static class MailboxConverter
             }
 
             var parent = Get(path[..^1]);
-            var baseName = GetFileName(path[^1]);
-            var name = baseName;
-            for (var i = 2; !_used.Add(string.Join('/', [.. parent, name])); i++)
+            var prefix = string.Concat(parent.Select(name => name + "/"));
+            var baseName = Truncate(GetFileName(path[^1]), int.MaxValue, MaxNameSize);
+            do
             {
-                name = baseName + "_" + i.ToString(CultureInfo.InvariantCulture);
+                names = [.. parent, _uniqueNames.Add(prefix + baseName)[prefix.Length..]];
             }
+            while (exists(names));
 
-            names = [.. parent, name];
             _names[key] = names;
             return names;
         }
@@ -402,10 +465,17 @@ public static class MailboxConverter
         }
     }
 
-    private sealed class MaildirDestination(MaildirFolder root) : Destination
+    private sealed class MaildirDestination(MaildirFolder root, MaildirFolderNameEncoding encoding) : Destination
     {
+        /// <summary>The maximum size of the name of a directory, which has all the levels of the path of the folder, without its first dot and before its suffix.</summary>
+        private const int MaxDirectoryNameSize = 240;
+
+        /// <summary>The size that a level has at least: the last levels before it are removed to make room.</summary>
+        private const int MinLevelSize = 32;
+
         private readonly Dictionary<string, MaildirFolder> _folders = new(StringComparer.Ordinal);
-        private readonly FolderNames _names = new();
+        private readonly Dictionary<string, string> _names = new(StringComparer.Ordinal);
+        private readonly UniqueNames _uniqueNames = new();
 
         public override void EnsureFolder(string[] path, string? containerClass) => GetFolder(path);
 
@@ -435,7 +505,7 @@ public static class MailboxConverter
                 return root;
             }
 
-            var name = string.Join('.', _names.Get(path));
+            var name = GetName(path);
             if (!_folders.TryGetValue(name, out var folder))
             {
                 folder = root.CreateFolder(name);
@@ -443,6 +513,50 @@ public static class MailboxConverter
             }
 
             return folder;
+        }
+
+        /// <summary>Returns the name of the directory of a folder, without its first dot: the name of its parent, a dot, and its last level.</summary>
+        private string GetName(string[] path)
+        {
+            var key = string.Join('\0', path);
+            if (_names.TryGetValue(key, out var name))
+            {
+                return name;
+            }
+
+            var prefix = path.Length > 1 ? GetName(path[..^1]) + "." : "";
+            while (Encoding.UTF8.GetByteCount(prefix) > MaxDirectoryNameSize - MinLevelSize)
+            {
+                prefix = prefix[..(prefix.LastIndexOf(".", prefix.Length - 2, StringComparison.Ordinal) + 1)];
+            }
+
+            var baseName = prefix + EncodeLevel(GetFileName(path[^1]), MaxDirectoryNameSize - Encoding.UTF8.GetByteCount(prefix));
+            do
+            {
+                name = _uniqueNames.Add(baseName);
+            }
+            while (Directory.Exists(Path.Combine(root.FullPath, "." + name)));
+
+            _names[key] = name;
+            return name;
+        }
+
+        /// <summary>Encodes a level of a path, cut so that it has at most a number of bytes once encoded.</summary>
+        private string EncodeLevel(string level, int maxSize)
+        {
+            level = Truncate(level, int.MaxValue, Math.Min(maxSize, MaxNameSize));
+            if (encoding != MaildirFolderNameEncoding.ModifiedUtf7)
+            {
+                return level;
+            }
+
+            var encoded = MaildirFolder.EncodeFolderName(level);
+            for (var size = Encoding.UTF8.GetByteCount(level) - 1; encoded.Length > maxSize; size--)
+            {
+                encoded = MaildirFolder.EncodeFolderName(Truncate(level, int.MaxValue, size));
+            }
+
+            return encoded;
         }
     }
 
@@ -453,13 +567,14 @@ public static class MailboxConverter
 
         private readonly string _directory;
         private readonly bool _msg;
-        private readonly FolderNames _names = new();
-        private readonly Dictionary<string, HashSet<string>> _usedNames = new(StringComparer.Ordinal);
+        private readonly FolderNames _names;
+        private readonly Dictionary<string, UniqueNames> _usedNames = new(StringComparer.Ordinal);
 
         public MessageFilesDestination(string directory, bool msg)
         {
             _directory = directory;
             _msg = msg;
+            _names = new FolderNames(names => Directory.Exists(Path.Combine([directory, .. names])));
             Directory.CreateDirectory(directory);
         }
 
@@ -493,21 +608,26 @@ public static class MailboxConverter
 
         private void WriteFile(string folder, string? subject, string extension, byte[] content)
         {
-            var baseName = string.IsNullOrWhiteSpace(subject) ? "Message" : GetFileName(subject);
-            if (baseName.Length > MaxNameLength)
-            {
-                baseName = baseName[..(char.IsHighSurrogate(baseName[MaxNameLength - 1]) ? MaxNameLength - 1 : MaxNameLength)];
-            }
-
-            var used = _usedNames[folder];
-            var name = baseName;
-            for (var i = 2; !used.Add(name); i++)
-            {
-                name = baseName + "_" + i.ToString(CultureInfo.InvariantCulture);
-            }
-
-            using var file = new FileStream(Path.Combine(folder, name + extension), FileMode.CreateNew, FileAccess.Write);
+            var baseName = string.IsNullOrWhiteSpace(subject) ? "Message" : Truncate(GetFileName(subject), MaxNameLength, MaxNameSize);
+            using var file = CreateFile(folder, baseName, extension);
             file.Write(content);
+        }
+
+        private FileStream CreateFile(string folder, string baseName, string extension)
+        {
+            while (true)
+            {
+                var path = Path.Combine(folder, _usedNames[folder].Add(baseName) + extension);
+                try
+                {
+                    return new FileStream(path, FileMode.CreateNew, FileAccess.Write);
+                }
+                catch (IOException) when (File.Exists(path))
+                {
+                    // The file system considers that the name is the one of another message, such as the same name with decomposed
+                    // characters, or with ss instead of ß, on macOS: try the next name
+                }
+            }
         }
 
         private string GetFolder(string[] path)
@@ -521,7 +641,7 @@ public static class MailboxConverter
             if (!_usedNames.ContainsKey(folder))
             {
                 Directory.CreateDirectory(folder);
-                _usedNames[folder] = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                _usedNames[folder] = new UniqueNames();
             }
 
             return folder;
@@ -531,7 +651,7 @@ public static class MailboxConverter
     private sealed class MboxDestination(string directory, MboxFormat format) : Destination
     {
         private readonly Dictionary<string, MboxWriter> _writers = new(StringComparer.Ordinal);
-        private readonly FolderNames _names = new();
+        private readonly FolderNames _names = new(names => Path.Combine([directory, .. names[..^1].Select(name => name + SubfolderSuffix), names[^1]]) is var path && (File.Exists(path) || Directory.Exists(path + SubfolderSuffix)));
 
         public override void EnsureFolder(string[] path, string? containerClass) => GetWriter(path);
 
@@ -555,6 +675,11 @@ public static class MailboxConverter
             var bytes = content();
             if (addStatus)
             {
+                if (bytes.AsSpan().StartsWith(MimeParser.ByteOrderMark))
+                {
+                    bytes = bytes[MimeParser.ByteOrderMark.Length..];
+                }
+
                 var newLine = bytes.AsSpan().IndexOf((byte)'\n');
                 var lineBreak = newLine > 0 && bytes[newLine - 1] == '\r' ? "\r\n"u8 : "\n"u8;
                 bytes = [.. "Status: RO"u8, .. lineBreak, .. bytes];

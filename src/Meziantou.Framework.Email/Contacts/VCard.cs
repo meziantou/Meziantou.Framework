@@ -4,7 +4,7 @@ using Meziantou.Framework.Email.Internals;
 
 namespace Meziantou.Framework.Email.Contacts;
 
-/// <summary>A contact in the vCard format (<c>.vcf</c>), in the versions 2.1, 3.0 ([RFC 2426]) and 4.0 ([RFC 6350]). The common properties have members; the others are kept in <see cref="OtherProperties"/> and written back.</summary>
+/// <summary>A contact in the vCard format (<c>.vcf</c>), in the versions 2.1, 3.0 ([RFC 2426]) and 4.0 ([RFC 6350]). The common properties have members; the others are kept in <see cref="OtherProperties"/> and written back. The members with a single value have the first property of a card that repeats it, and the next ones are also in <see cref="OtherProperties"/>.</summary>
 /// <example>
 /// <code xmlns:ref="urn:meziantou:file-referencer" ref:source="../../../tests/Meziantou.Framework.Email.Tests/CalendarTests.cs" ref:region="VCard_Usage" ref:dedent="true">
 /// var card = VCard.Load(path).Single();
@@ -22,10 +22,20 @@ public sealed class VCard
 {
     private const long MaxSize = 64 * 1024 * 1024;
 
+    // The first property of each name that has members for a single value: its group, its parameters, and the parts of its value the members do not have
+    private readonly Dictionary<string, ContentLine> _lines = new(StringComparer.Ordinal);
+
+    // The properties of the lists of texts: each one has its group and its parameters, such as its language
+    private readonly List<ContentLine> _nicknameLines = [];
+    private readonly List<ContentLine> _categoryLines = [];
+
+    // The backslashes and the commas do not have the same meaning in vCard 2.1: its values are not written in the other versions as they were read
+    private bool _isReadAsVCard21;
+
     /// <summary>Gets or sets the version the card was read in. <see cref="ToString(VCardVersion)"/> writes any version.</summary>
     public VCardVersion Version { get; set; } = VCardVersion.V40;
 
-    /// <summary>Gets or sets the formatted name (<c>FN</c>), the name to show.</summary>
+    /// <summary>Gets or sets the formatted name (<c>FN</c>), the name to show. The next <c>FN</c> properties of a card, and the next ones of the other members with a single value, are in <see cref="OtherProperties"/>.</summary>
     public string? FormattedName { get; set; }
 
     /// <summary>Gets or sets the family name (the first component of <c>N</c>).</summary>
@@ -34,7 +44,7 @@ public sealed class VCard
     /// <summary>Gets or sets the given name.</summary>
     public string? GivenName { get; set; }
 
-    /// <summary>Gets or sets the additional names, such as the middle name.</summary>
+    /// <summary>Gets or sets the additional names, such as the middle name. Several names are separated by commas.</summary>
     public string? AdditionalNames { get; set; }
 
     /// <summary>Gets or sets the honorific prefixes, such as "Dr.".</summary>
@@ -58,10 +68,10 @@ public sealed class VCard
     /// <summary>Gets the URLs (<c>URL</c>).</summary>
     public IList<VCardValue> Urls { get; } = [];
 
-    /// <summary>Gets or sets the name of the organization (the first component of <c>ORG</c>).</summary>
+    /// <summary>Gets or sets the name of the organization (the first component of the first <c>ORG</c> property).</summary>
     public string? Organization { get; set; }
 
-    /// <summary>Gets the units of the organization (the other components of <c>ORG</c>), such as the department.</summary>
+    /// <summary>Gets the units of the organization (the other components of the first <c>ORG</c> property), such as the department.</summary>
     public IList<string> OrganizationUnits { get; } = [];
 
     /// <summary>Gets or sets the job title (<c>TITLE</c>).</summary>
@@ -70,7 +80,7 @@ public sealed class VCard
     /// <summary>Gets or sets the role (<c>ROLE</c>).</summary>
     public string? Role { get; set; }
 
-    /// <summary>Gets or sets the birthday (<c>BDAY</c>), when it is a complete date.</summary>
+    /// <summary>Gets or sets the birthday (<c>BDAY</c>), when it is a complete date. The time of a birthday that has one is written back while the date does not change.</summary>
     public DateOnly? Birthday { get; set; }
 
     /// <summary>Gets or sets the note (<c>NOTE</c>).</summary>
@@ -144,7 +154,7 @@ public sealed class VCard
         return card;
     }
 
-    /// <summary>Creates the builder of a contact of Outlook from the card. Outlook has two postal addresses (business and home), three email addresses, and a business, home, mobile and fax telephone number: the other values are not converted.</summary>
+    /// <summary>Creates the builder of a contact of Outlook from the card. Outlook has two postal addresses (business and home), three email addresses, and a business, home, mobile and fax telephone number: the first value of each kind is converted, and the other values are not.</summary>
     /// <returns>The builder.</returns>
     public MapiContactBuilder ToMapiContactBuilder() => CalendarConverter.ToContact(this);
 
@@ -174,6 +184,7 @@ public sealed class VCard
             {
                 if (depth > 0 && --depth == 0 && current is not null)
                 {
+                    current._isReadAsVCard21 = current.Version == VCardVersion.V21;
                     result.Add(current);
                     current = null;
                 }
@@ -245,70 +256,106 @@ public sealed class VCard
         // vCard 2.1 escapes the backslashes and the semicolons, not the commas, except in the values of a list
         string Text(string value) => vcard21 ? ContentLineWriter.ReplaceLineBreaks(value.Replace("\\", "\\\\", StringComparison.Ordinal).Replace(";", "\\;", StringComparison.Ordinal), "\\n") : ContentLine.EncodeText(value);
         string ListItem(string value) => vcard21 ? Text(value).Replace(",", "\\,", StringComparison.Ordinal) : ContentLine.EncodeText(value);
-        string Components(params string?[] values) => string.Join(";", values.Select(value => Text(value ?? "")));
+
+        // A part that can be a list (Philip,Paul) and has not changed is written as it was read: its member does not tell a separator from a comma
+        var canWriteRawValues = !vcard21 && !_isReadAsVCard21;
+        string Components(string? rawValue, params string?[] values)
+        {
+            var rawParts = canWriteRawValues && rawValue is not null ? ContentLine.Split(rawValue, ';') : [];
+            return string.Join(";", values.Select((value, index) => index < rawParts.Count && ContentLine.DecodeText(rawParts[index]) == (value ?? "") && IsWellFormed(rawParts[index]) ? rawParts[index] : Text(value ?? "")));
+        }
+
+        // A backslash alone at the end of a value, or before a line break (a lone CR), would escape the separator or the line break written after it
+        static bool IsWellFormed(string value) => value.AsSpan().IndexOfAny('\r', '\n') < 0 && (value.Length - value.AsSpan().TrimEnd('\\').Length) % 2 == 0;
+
+        void Add(string name, string value) => lines.Add(CreateLine(name, value));
+        void AddText(string name, string? value)
+        {
+            if (value is not null)
+            {
+                Add(name, Text(value));
+            }
+        }
+
+        void AddList(string name, IList<string> values, List<ContentLine> sources)
+        {
+            if (values.Count == 0)
+            {
+                return;
+            }
+
+            if (sources.Count > 1 && sources.SelectMany(source => source.GetValues()).SequenceEqual(values, StringComparer.Ordinal))
+            {
+                lines.AddRange(sources.Select(source => CreateLine(name, string.Join(",", source.GetValues().Select(ListItem)), source)));
+                return;
+            }
+
+            // The parameters of one of several properties do not apply to the values of the others
+            lines.Add(CreateLine(name, string.Join(",", values.Select(ListItem)), sources is [var single] ? single : null));
+        }
 
         // vCard 3.0 and 4.0 require FN and 3.0 requires N: they are written even when they are empty
-        lines.Add(new ContentLine("FN", Text(FormattedName ?? string.Join(" ", new[] { NamePrefix, GivenName, AdditionalNames, FamilyName, NameSuffix }.Where(part => !string.IsNullOrEmpty(part))))));
+        Add("FN", Text(FormattedName ?? string.Join(" ", new[] { NamePrefix, GivenName, AdditionalNames, FamilyName, NameSuffix }.Where(part => !string.IsNullOrEmpty(part)))));
         if (FamilyName is not null || GivenName is not null || AdditionalNames is not null || NamePrefix is not null || NameSuffix is not null || version != VCardVersion.V40)
         {
-            lines.Add(new ContentLine("N", Components(FamilyName, GivenName, AdditionalNames, NamePrefix, NameSuffix)));
+            Add("N", Components(_lines.GetValueOrDefault("N")?.Value, FamilyName, GivenName, AdditionalNames, NamePrefix, NameSuffix));
         }
 
-        if (Nicknames.Count > 0)
-        {
-            lines.Add(new ContentLine("NICKNAME", string.Join(",", Nicknames.Select(ListItem))));
-        }
+        AddList("NICKNAME", Nicknames, _nicknameLines);
 
         foreach (var email in Emails)
         {
-            lines.Add(Typed("EMAIL", Text(email.Value), vcard21 && !email.HasType("internet") ? [.. email.Types, "internet"] : email.Types, version));
+            lines.Add(Typed("EMAIL", Text(email.Value), vcard21 && !email.HasType("internet") ? [.. email.Types, "internet"] : email.Types, email.Group, email.Parameters, version));
         }
 
         foreach (var phone in Phones)
         {
-            lines.Add(Typed("TEL", Text(phone.Value), phone.Types, version));
+            lines.Add(Typed("TEL", Text(phone.Value), phone.Types, phone.Group, phone.Parameters, version));
         }
 
         foreach (var address in Addresses)
         {
-            lines.Add(Typed("ADR", Components(address.PostOfficeBox, address.ExtendedAddress, address.Street, address.Locality, address.Region, address.PostalCode, address.Country), address.Types, version));
+            lines.Add(Typed("ADR", Components(address.RawValue, address.PostOfficeBox, address.ExtendedAddress, address.Street, address.Locality, address.Region, address.PostalCode, address.Country), address.Types, address.Group, address.Parameters, version));
         }
 
         foreach (var url in Urls)
         {
-            lines.Add(Typed("URL", Text(url.Value), url.Types, version));
+            lines.Add(Typed("URL", Text(url.Value), url.Types, url.Group, url.Parameters, version));
         }
 
         if (Organization is not null || OrganizationUnits.Count > 0)
         {
-            lines.Add(new ContentLine("ORG", Components([Organization, .. OrganizationUnits])));
+            // The empty units have no member
+            var parts = _lines.GetValueOrDefault("ORG")?.GetComponents();
+            var isUnchanged = canWriteRawValues && parts is not null && IsWellFormed(_lines["ORG"].Value) && Part(parts, 0) == Organization && parts.Skip(1).Where(part => part.Length > 0).SequenceEqual(OrganizationUnits, StringComparer.Ordinal);
+            Add("ORG", isUnchanged ? _lines["ORG"].Value : Components(rawValue: null, [Organization, .. OrganizationUnits]));
         }
 
-        AddText(lines, "TITLE", Title, Text);
-        AddText(lines, "ROLE", Role, Text);
+        AddText("TITLE", Title);
+        AddText("ROLE", Role);
         if (Birthday is { } birthday)
         {
-            lines.Add(new ContentLine("BDAY", birthday.ToString(version == VCardVersion.V40 ? "yyyyMMdd" : "yyyy-MM-dd", CultureInfo.InvariantCulture)));
+            var time = GetBirthdayTime(birthday, version);
+            var line = CreateLine("BDAY", birthday.ToString(version == VCardVersion.V40 ? "yyyyMMdd" : "yyyy-MM-dd", CultureInfo.InvariantCulture) + time);
+            if (time.Length == 0 && line.GetParameter("VALUE") is { } type && !type.Equals("date", StringComparison.OrdinalIgnoreCase))
+            {
+                // The type of the value that was read, such as a date and a time. The default type accepts a date.
+                line.SetParameter("VALUE", value: null);
+            }
+
+            lines.Add(line);
         }
 
-        AddText(lines, "NOTE", Note, Text);
-        AddText(lines, "UID", Uid, Text);
-        if (Categories.Count > 0)
-        {
-            lines.Add(new ContentLine("CATEGORIES", string.Join(",", Categories.Select(ListItem))));
-        }
+        AddText("NOTE", Note);
+        AddText("UID", Uid);
+        AddList("CATEGORIES", Categories, _categoryLines);
 
         if (Photo is { } photo)
         {
             var mediaType = PhotoMediaType ?? "image/jpeg";
-            ContentLine line;
-            if (version == VCardVersion.V40)
+            var line = CreateLine("PHOTO", version == VCardVersion.V40 ? "data:" + mediaType + ";base64," + Convert.ToBase64String(photo.Span) : Convert.ToBase64String(photo.Span));
+            if (version != VCardVersion.V40)
             {
-                line = new ContentLine("PHOTO", "data:" + mediaType + ";base64," + Convert.ToBase64String(photo.Span));
-            }
-            else
-            {
-                line = new ContentLine("PHOTO", Convert.ToBase64String(photo.Span));
                 line.Parameters.Add(new ContentLineParameter("ENCODING", vcard21 ? "BASE64" : "b"));
                 line.Parameters.Add(new ContentLineParameter("TYPE", mediaType.StartsWith("image/", StringComparison.OrdinalIgnoreCase) ? mediaType[6..].ToUpperInvariant() : mediaType));
             }
@@ -334,22 +381,74 @@ public sealed class VCard
         return builder.ToString();
     }
 
-    private static void AddText(List<ContentLine> lines, string name, string? value, Func<string, string> encode)
+    /// <summary>Returns a property with the group and the parameters of the one the card was read from.</summary>
+    private ContentLine CreateLine(string name, string value) => CreateLine(name, value, _lines.GetValueOrDefault(name));
+
+    /// <summary>Returns a property with the group and the parameters of another one.</summary>
+    private static ContentLine CreateLine(string name, string value, ContentLine? source)
     {
-        if (value is not null)
+        var line = new ContentLine(name, value);
+        if (source is not null)
         {
-            lines.Add(new ContentLine(name, encode(value)));
+            line.Group = source.Group;
+            foreach (var parameter in source.Parameters)
+            {
+                // The photo is always written in base64, with the type of its media
+                if (IsKept(parameter) && (name != "PHOTO" || parameter.Name is not ("TYPE" or "VALUE" or "MEDIATYPE")))
+                {
+                    line.Parameters.Add(parameter);
+                }
+                else if (parameter.Name is null && name != "PHOTO" && parameter.Values.Where(ContentLineWriter.IsTypeWithoutName).ToList() is { Count: > 0 } types)
+                {
+                    line.Parameters.Add(new ContentLineParameter("TYPE", types));
+                }
+            }
         }
+
+        return line;
+    }
+
+    /// <summary>Gets whether a parameter is written back: the writer chooses the encoding of the value, and the parameters without a name are the types and the encodings of vCard 2.1.</summary>
+    private static bool IsKept(ContentLineParameter parameter) => parameter.Name is not (null or "ENCODING" or "CHARSET");
+
+    /// <summary>Returns the time the birthday was read with, in the format of a version, or an empty text when the birthday has changed.</summary>
+    private string GetBirthdayTime(DateOnly birthday, VCardVersion version)
+    {
+        if (_lines.GetValueOrDefault("BDAY")?.Value.Trim() is not { } value || ParseDate(value) != birthday)
+        {
+            return "";
+        }
+
+        var index = value.IndexOf('T', StringComparison.Ordinal);
+        if (index < 0)
+        {
+            return "";
+        }
+
+        // vCard 4.0 has only the basic format ([RFC 6350] 4.3)
+        return version == VCardVersion.V40 ? value[index..].Replace(":", "", StringComparison.Ordinal) : value[index..];
     }
 
     /// <summary>Returns a property with its types: <c>TYPE=work,voice</c>, or <c>TYPE=work;PREF=1</c> in vCard 4.0, or <c>WORK;VOICE</c> in vCard 2.1.</summary>
-    private static ContentLine Typed(string name, string value, IEnumerable<string> types, VCardVersion version)
+    private static ContentLine Typed(string name, string value, IEnumerable<string> types, string? group, IEnumerable<ContentLineParameter> parameters, VCardVersion version)
     {
-        var line = new ContentLine(name, value);
+        var line = new ContentLine(name, value) { Group = group };
         var list = types.ToList();
-        if (version == VCardVersion.V40 && list.Remove("pref"))
+        if (list.Contains("pref"))
         {
-            line.Parameters.Add(new ContentLineParameter("PREF", "1"));
+            foreach (var preference in parameters.Where(IsPreference))
+            {
+                line.Parameters.Add(preference);
+            }
+
+            if (version == VCardVersion.V40)
+            {
+                list.RemoveAll(type => type == "pref");
+                if (line.Parameters.Count == 0)
+                {
+                    line.Parameters.Add(new ContentLineParameter("PREF", "1"));
+                }
+            }
         }
 
         // The writer of vCard 2.1 writes the types that are words without a name (TEL;WORK;VOICE)
@@ -358,11 +457,53 @@ public sealed class VCard
             line.Parameters.Add(new ContentLineParameter("TYPE", list));
         }
 
+        foreach (var parameter in parameters)
+        {
+            if (!IsPreference(parameter))
+            {
+                line.Parameters.Add(parameter);
+            }
+        }
+
         return line;
+    }
+
+    private static bool IsPreference(ContentLineParameter parameter) => string.Equals(parameter.Name, "PREF", StringComparison.OrdinalIgnoreCase);
+
+    private static VCardValue ReadValue(ContentLine line)
+    {
+        var value = new VCardValue(line.GetText(), line.GetTypes().Distinct(StringComparer.Ordinal)) { Group = line.Group };
+        ReadParameters(line, value.Parameters);
+        return value;
+    }
+
+    private static void ReadParameters(ContentLine line, IList<ContentLineParameter> parameters)
+    {
+        foreach (var parameter in line.Parameters)
+        {
+            // PREF=1 is the type pref
+            if (IsKept(parameter) && parameter.Name != "TYPE" && !(parameter.Name == "PREF" && parameter.Values is ["1"]))
+            {
+                parameters.Add(parameter);
+            }
+        }
     }
 
     private void Read(ContentLine line)
     {
+        // An empty name (it has 5 parts) or organization has no member, and leaves the place to the next one
+        if (line.Name is "N" or "ORG" && !_lines.ContainsKey(line.Name) && line.GetComponents().Take(line.Name == "N" ? 5 : int.MaxValue).All(part => part.Length == 0))
+        {
+            return;
+        }
+
+        // The members have the first property of these names, and the next ones are kept as they are
+        if (line.Name is "FN" or "N" or "ORG" or "TITLE" or "ROLE" or "NOTE" or "UID" && !_lines.TryAdd(line.Name, line))
+        {
+            OtherProperties.Add(line);
+            return;
+        }
+
         switch (line.Name)
         {
             case "VERSION":
@@ -383,20 +524,17 @@ public sealed class VCard
                 }
 
             case "NICKNAME":
-                foreach (var value in line.GetValues())
-                {
-                    Nicknames.Add(value);
-                }
+                ReadList(line, Nicknames, _nicknameLines);
 
                 break;
             case "EMAIL":
-                Emails.Add(new VCardValue(line.GetText(), line.GetTypes()));
+                Emails.Add(ReadValue(line));
                 break;
             case "TEL":
-                Phones.Add(new VCardValue(line.GetText(), line.GetTypes()));
+                Phones.Add(ReadValue(line));
                 break;
             case "URL":
-                Urls.Add(new VCardValue(line.GetText(), line.GetTypes()));
+                Urls.Add(ReadValue(line));
                 break;
             case "ADR":
                 {
@@ -410,12 +548,16 @@ public sealed class VCard
                         Region = Part(parts, 4),
                         PostalCode = Part(parts, 5),
                         Country = Part(parts, 6),
+                        Group = line.Group,
+                        RawValue = line.Value,
                     };
 
-                    foreach (var type in line.GetTypes())
+                    foreach (var type in line.GetTypes().Distinct(StringComparer.Ordinal))
                     {
                         address.Types.Add(type);
                     }
+
+                    ReadParameters(line, address.Parameters);
 
                     Addresses.Add(address);
                     break;
@@ -446,20 +588,33 @@ public sealed class VCard
                 Uid = line.GetText();
                 break;
             case "CATEGORIES":
-                foreach (var value in line.GetValues())
-                {
-                    Categories.Add(value);
-                }
+                ReadList(line, Categories, _categoryLines);
 
                 break;
-            case "BDAY" when ParseDate(line.Value) is { } date:
+            case "BDAY" when ParseDate(line.Value) is { } date && _lines.TryAdd(line.Name, line):
                 Birthday = date;
                 break;
-            case "PHOTO" when ReadPhoto(line):
+            case "PHOTO" when !_lines.ContainsKey(line.Name) && ReadPhoto(line):
+                _lines.Add(line.Name, line);
                 break;
             default:
                 OtherProperties.Add(line);
                 break;
+        }
+    }
+
+    private static void ReadList(ContentLine line, IList<string> values, List<ContentLine> lines)
+    {
+        var lineValues = line.GetValues();
+        if (lineValues.Count == 0)
+        {
+            return;
+        }
+
+        lines.Add(line);
+        foreach (var value in lineValues)
+        {
+            values.Add(value);
         }
     }
 

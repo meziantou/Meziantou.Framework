@@ -6,9 +6,9 @@ namespace Meziantou.Framework.Email.Internals.Ltp;
 /// <summary>Builds a property context ([MS-PST] 2.3.3) in the content of a node.</summary>
 internal static class PropertyContextWriter
 {
-    public static void Write(NodeContent node, IEnumerable<WriterProperty> properties, int maxBlockSize)
+    public static void Write(NodeContent node, IEnumerable<WriterProperty> properties, NdbLayout layout)
     {
-        var heap = new HeapWriter(PropertyContext.Signature, maxBlockSize);
+        var heap = new HeapWriter(PropertyContext.Signature, layout);
 
         // Outlook allocates the header of the B-tree first (HID 0x20): some readers expect it there
         var headerHid = heap.Allocate(new byte[8]);

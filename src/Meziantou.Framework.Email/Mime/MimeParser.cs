@@ -6,10 +6,16 @@ internal static class MimeParser
     /// <summary>The number of bytes of a delimiter searched in the content of a multipart, before the rest is compared.</summary>
     private const int MaxSearchedDelimiterLength = 32;
 
-    public static MimeMessage ParseMessage(ReadOnlyMemory<byte> data, MimeReadOptions options, int depth)
+    /// <summary>The UTF-8 byte order mark, which some applications write at the start of a file.</summary>
+    public static ReadOnlySpan<byte> ByteOrderMark => [0xEF, 0xBB, 0xBF];
+
+    /// <summary>Parses a message, after the byte order mark and the separator of an mbox file that can precede it in a file.</summary>
+    public static MimeMessage ParseMessage(ReadOnlyMemory<byte> data, MimeReadOptions options) => ParseMessage(data[GetFilePrefixLength(data.Span)..], new MimeParseContext(options), depth: 0);
+
+    private static MimeMessage ParseMessage(ReadOnlyMemory<byte> data, MimeParseContext context, int depth)
     {
         var position = 0;
-        var headers = ReadHeaders(data, ref position, allowMboxFromLine: depth == 0);
+        var headers = ReadHeaders(data, ref position, context.Options.MaxHeaders);
         var message = new MimeMessage(parsed: true);
         var contentHeaders = new List<MimeHeader>();
         foreach (var header in headers)
@@ -24,31 +30,54 @@ internal static class MimeParser
             }
         }
 
-        message.Body = ParseEntity(contentHeaders, data[position..], new MimeContentType("text", "plain"), options, depth);
+        message.Body = ParseEntity(contentHeaders, data[position..], new MimeContentType("text", "plain"), context, depth);
+        message.SetSource(data);
         return message;
+    }
+
+    /// <summary>Returns the length of what a file can have before the headers of its message: a UTF-8 byte order mark, then the separator line of an mbox file.</summary>
+    public static int GetFilePrefixLength(ReadOnlySpan<byte> data)
+    {
+        var length = data.StartsWith(ByteOrderMark) ? ByteOrderMark.Length : 0;
+        data = data[length..];
+        if (!data.StartsWith("From "u8))
+        {
+            return length;
+        }
+
+        var lineEnd = data.IndexOf((byte)'\n');
+        var line = lineEnd < 0 ? data : data[..lineEnd];
+        var colon = line.IndexOf((byte)':');
+        if (colon > 0 && IsFieldName(line[..colon]))
+        {
+            // A From header with a space before its colon
+            return length;
+        }
+
+        return length + (lineEnd < 0 ? data.Length : lineEnd + 1);
     }
 
     /// <summary>Parses an entity: its headers, then its content, such as the content of an S/MIME signature or encryption.</summary>
     public static MimeEntity ParseEntity(ReadOnlyMemory<byte> data, MimeReadOptions options)
     {
         var position = 0;
-        var headers = ReadHeaders(data, ref position, allowMboxFromLine: false);
-        var entity = ParseEntity(headers, data[position..], new MimeContentType("text", "plain"), options, depth: 1);
+        var headers = ReadHeaders(data, ref position, options.MaxHeaders);
+        var entity = ParseEntity(headers, data[position..], new MimeContentType("text", "plain"), new MimeParseContext(options), depth: 1);
         entity.RawData = data;
         return entity;
     }
 
-    private static MimeEntity ParseEntity(List<MimeHeader> headers, ReadOnlyMemory<byte> content, MimeContentType defaultContentType, MimeReadOptions options, int depth)
+    private static MimeEntity ParseEntity(List<MimeHeader> headers, ReadOnlyMemory<byte> content, MimeContentType defaultContentType, MimeParseContext context, int depth)
     {
         var contentTypeHeader = headers.Find(header => header.Name.Equals("Content-Type", StringComparison.OrdinalIgnoreCase));
         var contentType = contentTypeHeader is null ? defaultContentType : MimeContentType.Parse(contentTypeHeader.RawValue);
         MimeEntity entity;
-        if (contentType.IsMimeType("multipart", "*") && depth < options.MaxDepth)
+        if (contentType.IsMimeType("multipart", "*") && depth < context.Options.MaxDepth)
         {
             // A multipart without a boundary has no parts: its content is its preamble
-            entity = string.IsNullOrEmpty(contentType.Boundary) ? new MimeMultipart(parsed: true) { Preamble = content } : ParseMultipart(content, contentType, options, depth);
+            entity = string.IsNullOrEmpty(contentType.Boundary) ? new MimeMultipart(parsed: true) { Preamble = content } : ParseMultipart(content, contentType, context, depth);
         }
-        else if ((contentType.IsMimeType("message", "rfc822") || contentType.IsMimeType("message", "global")) && depth < options.MaxDepth)
+        else if ((contentType.IsMimeType("message", "rfc822") || contentType.IsMimeType("message", "global")) && depth < context.Options.MaxDepth)
         {
             var encoding = headers.Find(header => header.Name.Equals("Content-Transfer-Encoding", StringComparison.OrdinalIgnoreCase))?.Value.Trim().ToLowerInvariant();
             var messageContent = encoding switch
@@ -58,7 +87,8 @@ internal static class MimeParser
                 _ => content,
             };
 
-            entity = new MimeMessagePart(ParseMessage(messageContent, options, depth + 1), parsed: true);
+            context.AddPart();
+            entity = new MimeMessagePart(ParseMessage(messageContent, context, depth + 1), parsed: true);
         }
         else
         {
@@ -71,10 +101,11 @@ internal static class MimeParser
         }
 
         entity.DefaultContentType = defaultContentType;
+        entity.SetSource(content);
         return entity;
     }
 
-    private static MimeMultipart ParseMultipart(ReadOnlyMemory<byte> content, MimeContentType contentType, MimeReadOptions options, int depth)
+    private static MimeMultipart ParseMultipart(ReadOnlyMemory<byte> content, MimeContentType contentType, MimeParseContext context, int depth)
     {
         var multipart = new MimeMultipart(parsed: true);
         var delimiter = System.Text.Encoding.UTF8.GetBytes("--" + contentType.Boundary);
@@ -92,10 +123,11 @@ internal static class MimeParser
             if (partStart < 0)
             {
                 multipart.Preamble = content[..contentEnd];
+                multipart.HasEmptyPreambleLine = contentEnd == 0 && lineStart > 0;
             }
             else
             {
-                AddPart(multipart, content[partStart..Math.Max(partStart, contentEnd)], partDefault, options, depth);
+                AddPart(multipart, content[partStart..Math.Max(partStart, contentEnd)], partDefault, context, depth);
             }
 
             partStart = next;
@@ -115,7 +147,7 @@ internal static class MimeParser
         }
         else if (!closed)
         {
-            AddPart(multipart, content[partStart..], partDefault, options, depth);
+            AddPart(multipart, content[partStart..], partDefault, context, depth);
             multipart.IsClosed = false;
         }
         else if (position < span.Length)
@@ -188,16 +220,17 @@ internal static class MimeParser
         return false;
     }
 
-    private static void AddPart(MimeMultipart multipart, ReadOnlyMemory<byte> part, MimeContentType defaultContentType, MimeReadOptions options, int depth)
+    private static void AddPart(MimeMultipart multipart, ReadOnlyMemory<byte> part, MimeContentType defaultContentType, MimeParseContext context, int depth)
     {
-        if (multipart.Parts.Count >= options.MaxParts)
+        if (multipart.Parts.Count >= context.Options.MaxParts)
         {
-            throw new EmailResourceLimitException($"A multipart has more than {options.MaxParts} parts.");
+            throw new EmailResourceLimitException($"A multipart has more than {context.Options.MaxParts} parts.");
         }
 
+        context.AddPart();
         var position = 0;
-        var headers = ReadHeaders(part, ref position, allowMboxFromLine: false);
-        var entity = ParseEntity(headers, part[position..], defaultContentType, options, depth + 1);
+        var headers = ReadHeaders(part, ref position, context.Options.MaxHeaders);
+        var entity = ParseEntity(headers, part[position..], defaultContentType, context, depth + 1);
         entity.RawData = part;
         multipart.Parts.Add(entity);
     }
@@ -217,13 +250,13 @@ internal static class MimeParser
     }
 
     /// <summary>Reads the header fields until the empty line, which <paramref name="position"/> moves after. A line that is not a header field ends the headers, and starts the body.</summary>
-    public static List<MimeHeader> ReadHeaders(ReadOnlyMemory<byte> data, ref int position, bool allowMboxFromLine)
+    /// <exception cref="EmailResourceLimitException">There are more than <paramref name="maxHeaders"/> headers.</exception>
+    public static List<MimeHeader> ReadHeaders(ReadOnlyMemory<byte> data, ref int position, int maxHeaders = int.MaxValue)
     {
         var span = data.Span;
         var headers = new List<MimeHeader>();
         var headerStart = -1;
         var headerEnd = -1;
-        var first = true;
         while (position < span.Length)
         {
             var lineEnd = span[position..].IndexOf((byte)'\n');
@@ -252,18 +285,14 @@ internal static class MimeParser
             if (colon > 0 && IsFieldName(line[..colon]))
             {
                 AddHeader(headers, data, headerStart, headerEnd);
+                if (headers.Count >= maxHeaders)
+                {
+                    throw new EmailResourceLimitException($"A message or a part has more than {maxHeaders} headers.");
+                }
+
                 headerStart = position;
                 headerEnd = next;
                 position = next;
-                first = false;
-                continue;
-            }
-
-            if (first && allowMboxFromLine && line.StartsWith("From "u8))
-            {
-                // The separator of an mbox file before the message
-                position = next;
-                first = false;
                 continue;
             }
 

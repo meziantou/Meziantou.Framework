@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Buffers.Text;
+using System.Runtime.InteropServices;
 using System.Text;
 
 namespace Meziantou.Framework.Email.Internals;
@@ -7,6 +8,9 @@ namespace Meziantou.Framework.Email.Internals;
 /// <summary>The encodings of MIME: base64 and quoted-printable ([RFC 2045] 6), encoded words ([RFC 2047]) and charsets.</summary>
 internal static class MimeEncoding
 {
+    /// <summary>The length above which a text without a space is encoded or split: a line must not have more than 998 characters ([RFC 5322] 2.1.1), the name of the header included.</summary>
+    public const int MaxUnbrokenLength = 900;
+
     private const string HexDigits = "0123456789ABCDEF";
 
     private static readonly SearchValues<byte> Base64Whitespace = SearchValues.Create(" \t\r\n"u8);
@@ -44,7 +48,11 @@ internal static class MimeEncoding
         }
     }
 
-    /// <summary>Decodes text: with the charset when it is known, as UTF-8 when the bytes are valid UTF-8, as Latin-1 otherwise.</summary>
+    /// <summary>
+    /// Decodes text: with the charset when it is known, as UTF-8 when the bytes are valid UTF-8, as Latin-1 otherwise. A text
+    /// declared as UTF-8 with a few invalid bytes, such as a text cut in the middle of a character, is decoded as UTF-8 with
+    /// replacement characters.
+    /// </summary>
     public static string DecodeText(ReadOnlySpan<byte> bytes, string? charset)
     {
         var encoding = GetCharset(charset);
@@ -53,7 +61,39 @@ internal static class MimeEncoding
             return encoding.GetString(bytes);
         }
 
+        if (encoding is not null && !System.Text.Unicode.Utf8.IsValid(bytes) && IsMostlyUtf8(bytes))
+        {
+            return encoding.GetString(bytes);
+        }
+
         return DecodeUtf8OrLatin1(bytes);
+    }
+
+    /// <summary>Returns whether a text has at least as many valid as invalid UTF-8 sequences, not counting the ASCII characters: a text in Latin-1 has almost no valid sequence.</summary>
+    private static bool IsMostlyUtf8(ReadOnlySpan<byte> bytes)
+    {
+        var valid = 0;
+        var invalid = 0;
+        while (true)
+        {
+            var start = bytes.IndexOfAnyExceptInRange((byte)0, (byte)0x7F);
+            if (start < 0)
+            {
+                return valid > 0 && valid >= invalid;
+            }
+
+            bytes = bytes[start..];
+            if (Rune.DecodeFromUtf8(bytes, out _, out var consumed) == OperationStatus.Done)
+            {
+                valid++;
+            }
+            else
+            {
+                invalid++;
+            }
+
+            bytes = bytes[consumed..];
+        }
     }
 
     public static string DecodeUtf8OrLatin1(ReadOnlySpan<byte> bytes)
@@ -311,8 +351,10 @@ internal static class MimeEncoding
         }
     }
 
-    /// <summary>Encodes quoted-printable with CRLF line breaks and lines of at most 76 characters.</summary>
-    public static byte[] EncodeQuotedPrintable(ReadOnlySpan<byte> data)
+    /// <summary>Encodes quoted-printable with lines of at most 76 characters.</summary>
+    /// <param name="data">The content.</param>
+    /// <param name="keepLineFeeds"><see langword="true"/> to encode a lone LF, so that it is decoded as it is; <see langword="false"/> to write it as the line break of a text, CRLF.</param>
+    public static byte[] EncodeQuotedPrintable(ReadOnlySpan<byte> data, bool keepLineFeeds = false)
     {
         if (data.IsEmpty)
         {
@@ -363,7 +405,7 @@ internal static class MimeEncoding
                     continue;
                 }
 
-                if (c == '\n')
+                if (c == '\n' && !keepLineFeeds)
                 {
                     Write(ref buffer, ref length, "\r\n"u8);
                     lineLength = 0;
@@ -405,15 +447,21 @@ internal static class MimeEncoding
         }
     }
 
-    /// <summary>Decodes the encoded words of a header value ([RFC 2047]). Whitespace between two encoded words is removed.</summary>
+    /// <summary>
+    /// Decodes the encoded words of a header value ([RFC 2047]). Whitespace between two encoded words is removed, and a character
+    /// split between two adjacent words of the same charset is decoded.
+    /// </summary>
     public static string DecodeHeaderValue(string value)
     {
-        if (!value.Contains("=?", StringComparison.Ordinal))
+        // An encoded word that starts after the last "?=" does not end: it is not searched, so that many of them take a linear time
+        var lastEnd = value.LastIndexOf("?=", StringComparison.Ordinal);
+        if (lastEnd < 0 || !value.Contains("=?", StringComparison.Ordinal))
         {
             return value;
         }
 
         var result = new StringBuilder(value.Length);
+        var words = new EncodedWordDecoder(result);
         var position = 0;
         var previousWasEncoded = false;
         while (position < value.Length)
@@ -421,12 +469,12 @@ internal static class MimeEncoding
             var start = value.IndexOf("=?", position, StringComparison.Ordinal);
             if (start < 0)
             {
-                result.Append(value, position, value.Length - position);
                 break;
             }
 
-            if (!TryDecodeEncodedWord(value, start, out var decoded, out var end))
+            if (!TryReadEncodedWord(value, start, lastEnd, out var charset, out var bytes, out var end))
             {
+                words.Flush();
                 result.Append(value, position, start + 2 - position);
                 position = start + 2;
                 previousWasEncoded = false;
@@ -436,20 +484,23 @@ internal static class MimeEncoding
             var between = value.AsSpan(position, start - position);
             if (!(previousWasEncoded && between.IsWhiteSpace()))
             {
+                words.Flush();
                 result.Append(between);
             }
 
-            result.Append(decoded);
+            words.Add(charset, bytes);
             position = end;
             previousWasEncoded = true;
         }
 
-        return result.ToString();
+        words.Flush();
+        return result.Append(value, position, value.Length - position).ToString();
     }
 
-    private static bool TryDecodeEncodedWord(string value, int start, out string decoded, out int end)
+    private static bool TryReadEncodedWord(string value, int start, int lastEnd, out string charset, out byte[] bytes, out int end)
     {
-        decoded = "";
+        charset = "";
+        bytes = [];
         end = 0;
 
         // =?charset?encoding?text?=
@@ -466,13 +517,13 @@ internal static class MimeEncoding
         }
 
         var textStart = charsetEnd + 3;
-        var textEnd = value.IndexOf("?=", textStart, StringComparison.Ordinal);
-        if (textEnd < 0)
+        if (textStart > lastEnd)
         {
             return false;
         }
 
-        var charset = value[(start + 2)..charsetEnd];
+        var textEnd = value.IndexOf("?=", textStart, StringComparison.Ordinal);
+        charset = value[(start + 2)..charsetEnd];
         var language = charset.IndexOf('*', StringComparison.Ordinal);
         if (language >= 0)
         {
@@ -480,16 +531,103 @@ internal static class MimeEncoding
         }
 
         var text = Encoding.Latin1.GetBytes(value[textStart..textEnd]);
-        var bytes = encodingChar == 'B' ? DecodeBase64(text) : DecodeQuotedPrintable(text, encodedWord: true);
-        decoded = DecodeText(bytes, charset);
+        bytes = encodingChar == 'B' ? DecodeBase64(text) : DecodeQuotedPrintable(text, encodedWord: true);
         end = textEnd + 2;
         return true;
     }
 
-    /// <summary>Encodes a text as encoded words when it is not printable ASCII ([RFC 2047]), in words of at most 75 characters.</summary>
+    /// <summary>Returns the number of bytes at the end of a text that are the start of a UTF-8 character without its end.</summary>
+    private static int GetIncompleteUtf8Length(ReadOnlySpan<byte> bytes) =>
+        Rune.DecodeLastFromUtf8(bytes, out _, out var consumed) == OperationStatus.NeedMoreData ? consumed : 0;
+
+    /// <summary>
+    /// Decodes adjacent encoded words. Some senders cut the bytes of a text rather than its characters ([RFC 2047] 5 does not
+    /// allow it): the bytes of the words of the same charset are joined. In UTF-8, a word is joined to the previous one only when
+    /// it completes its last character, so that an invalid word does not change how the others are decoded.
+    /// </summary>
+    private struct EncodedWordDecoder(StringBuilder result)
+    {
+        private readonly List<byte> _bytes = [];
+        private string _charset = "";
+        private int _incompleteLength;
+
+        public void Add(string charset, byte[] bytes)
+        {
+            if (_bytes.Count > 0 && !charset.Equals(_charset, StringComparison.OrdinalIgnoreCase))
+            {
+                Flush();
+            }
+
+            _charset = charset;
+            if (GetCharset(charset) is not (null or UTF8Encoding))
+            {
+                _bytes.AddRange(bytes);
+                return;
+            }
+
+            if (_bytes.Count > 0)
+            {
+                byte[] joined = [.. CollectionsMarshal.AsSpan(_bytes)[^_incompleteLength..], .. bytes];
+                var incompleteLength = GetIncompleteUtf8Length(joined);
+                if (System.Text.Unicode.Utf8.IsValid(joined.AsSpan(0, joined.Length - incompleteLength)))
+                {
+                    _bytes.AddRange(bytes);
+                    _incompleteLength = incompleteLength;
+                    if (incompleteLength == 0)
+                    {
+                        Flush();
+                    }
+
+                    return;
+                }
+
+                Flush();
+            }
+
+            _incompleteLength = GetIncompleteUtf8Length(bytes);
+            _bytes.AddRange(bytes);
+            if (_incompleteLength == 0 || !System.Text.Unicode.Utf8.IsValid(bytes.AsSpan(0, bytes.Length - _incompleteLength)))
+            {
+                Flush();
+            }
+        }
+
+        public void Flush()
+        {
+            if (_bytes.Count > 0)
+            {
+                result.Append(DecodeText(CollectionsMarshal.AsSpan(_bytes), _charset));
+                _bytes.Clear();
+            }
+
+            _incompleteLength = 0;
+        }
+    }
+
+    /// <summary>Returns whether a text must be written as encoded words: it is not printable ASCII, it contains the start of an encoded word, or it has a word that does not fit on a line.</summary>
+    public static bool NeedsEncodedWords(string text) => !IsPrintableAscii(text) || text.Contains("=?", StringComparison.Ordinal) || HasLongWord(text);
+
+    /// <summary>Returns whether a text has more characters without a space, where a line can be folded, than a line can have.</summary>
+    public static bool HasLongWord(ReadOnlySpan<char> text)
+    {
+        while (text.Length > MaxUnbrokenLength)
+        {
+            var space = text.IndexOf(' ');
+            if (space < 0 || space > MaxUnbrokenLength)
+            {
+                return true;
+            }
+
+            text = text[(space + 1)..];
+        }
+
+        return false;
+    }
+
+    /// <summary>Encodes a text as encoded words when it needs it ([RFC 2047]), in words of at most 75 characters.</summary>
     public static string EncodeHeaderText(string text)
     {
-        if (IsPrintableAscii(text) && !text.Contains("=?", StringComparison.Ordinal))
+        if (!NeedsEncodedWords(text))
         {
             return text;
         }
@@ -500,7 +638,7 @@ internal static class MimeEncoding
         while (position < text.Length)
         {
             // Never split a surrogate pair: each word must be a complete UTF-8 sequence
-            var length = char.IsHighSurrogate(text[position]) && position + 1 < text.Length ? 2 : 1;
+            var length = position + 1 < text.Length && char.IsSurrogatePair(text[position], text[position + 1]) ? 2 : 1;
             var candidate = Encoding.UTF8.GetByteCount(text.AsSpan(chunkStart, position + length - chunkStart));
             if (candidate > 45 && position > chunkStart)
             {

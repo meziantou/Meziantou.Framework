@@ -8,7 +8,8 @@ namespace Meziantou.Framework.Email.Fuzz;
 /// <summary>
 /// The S/MIME reader recognizes any input or not, checks the signatures of any signed entity, and decrypts any encrypted
 /// entity, or throws one of the documented exceptions. A verification has a result per signer, valid exactly when the
-/// signature is, and the content of a signed or decrypted entity is checked the same way.
+/// signature is, and the content of a signed or decrypted entity is checked the same way. A valid clear-signed entity has only
+/// its content and its signature, and a signature that is valid with a chain policy is valid without it.
 /// </summary>
 public static partial class EmailFuzzTargets
 {
@@ -48,6 +49,17 @@ public static partial class EmailFuzzTargets
                 }
 
                 FuzzAssert.Equal(result.Signatures.Count > 0 && result.Signatures.All(signature => signature.Error is null), result.IsValid, "The result of the verification does not match its signatures");
+                FuzzAssert.True(format != SmimeFormat.ClearSigned || ((MimeMultipart)entity).Parts.Count == 2, "A clear-signed entity with parts that are not signed was verified");
+                foreach (var signature in result.Signatures)
+                {
+                    FuzzAssert.True(signature.EmailAddresses.All(address => signature.MatchesAddress(new MailboxAddress(null, address))), "A signature does not match an address of its certificate");
+                }
+
+                if (Smime.Verify(entity, CreateSmimeChainPolicy()).IsValid)
+                {
+                    FuzzAssert.True(result.IsValid, "A signature is valid only with a chain policy");
+                }
+
                 if (depth < 4)
                 {
                     CheckSmime(result.Content, depth + 1);
@@ -97,18 +109,27 @@ public static partial class EmailFuzzTargets
         // Clear-signed: the content, then the detached signature
         var detached = new SignedCms(new ContentInfo(contentBytes), detached: true);
         detached.ComputeSignature(new System.Security.Cryptography.Pkcs.CmsSigner(certificate));
-        var signature = new MimePart();
-        signature.SetContent(detached.Encode());
-        signature.ContentType = new MimeContentType("application", "pkcs7-signature");
-        var signed = new MimeMultipart("signed");
-        var contentType = signed.ContentType;
-        contentType.Parameters["protocol"] = "application/pkcs7-signature";
-        contentType.Parameters["micalg"] = "sha-256";
-        contentType.Boundary = "signed-boundary";
-        signed.ContentType = contentType;
-        signed.Parts.Add(content);
-        signed.Parts.Add(signature);
+        var signed = CreateSigned(content, detached.Encode());
         yield return ("clear-signed", CreateMessage(signed));
+
+        // A third part, which the signature does not cover
+        signed.Parts.Add(content);
+        yield return ("clear-signed-three-parts", CreateMessage(signed));
+        signed.Parts.RemoveAt(2);
+
+        // A certificate whose public key is malformed, and a digest algorithm that .NET does not support (SHAKE256 instead of SHA-256)
+        var malformedKey = detached.Encode();
+        malformedKey[malformedKey.AsSpan().IndexOf(certificate.PublicKey.EncodedKeyValue.RawData)] = 0x31;
+        yield return ("malformed-key", CreateMessage(CreateSigned(content, malformedKey)));
+
+        var unsupportedDigest = detached.Encode();
+        ReadOnlyMemory<byte> sha256 = new byte[] { 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01 };
+        for (var index = unsupportedDigest.AsSpan().IndexOf(sha256.Span); index >= 0; index = unsupportedDigest.AsSpan().IndexOf(sha256.Span))
+        {
+            unsupportedDigest[index + 8] = 0x0C;
+        }
+
+        yield return ("unsupported-digest", CreateMessage(CreateSigned(content, unsupportedDigest)));
 
         // Opaque-signed: the content inside the signature
         var opaque = new SignedCms(new ContentInfo(contentBytes));
@@ -124,6 +145,31 @@ public static partial class EmailFuzzTargets
         signedEnvelope.Encrypt(new CmsRecipient(certificate));
         yield return ("signed-encrypted", CreateMessage(CreatePkcs7Part(signedEnvelope.Encode(), "enveloped-data")));
     }
+
+    private static MimeMultipart CreateSigned(MimeEntity content, byte[] signatureContent)
+    {
+        var signature = new MimePart();
+        signature.SetContent(signatureContent);
+        signature.ContentType = new MimeContentType("application", "pkcs7-signature");
+        var signed = new MimeMultipart("signed");
+        var contentType = signed.ContentType;
+        contentType.Parameters["protocol"] = "application/pkcs7-signature";
+        contentType.Parameters["micalg"] = "sha-256";
+        contentType.Boundary = "signed-boundary";
+        signed.ContentType = contentType;
+        signed.Parts.Add(content);
+        signed.Parts.Add(signature);
+        return signed;
+    }
+
+    /// <summary>A policy that trusts only the certificate of the seeds, and does not use the network.</summary>
+    private static X509ChainPolicy CreateSmimeChainPolicy() => new()
+    {
+        TrustMode = X509ChainTrustMode.CustomRootTrust,
+        CustomTrustStore = { SmimeCertificate.Value },
+        RevocationMode = X509RevocationMode.NoCheck,
+        DisableCertificateDownloads = true,
+    };
 
     private static MimePart CreatePkcs7Part(byte[] content, string smimeType)
     {

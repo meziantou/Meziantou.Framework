@@ -6,9 +6,10 @@ namespace Meziantou.Framework.Email.Internals;
 /// <summary>Parses and formats the parameters of Content-Type and Content-Disposition ([RFC 2045] 5.1, [RFC 2231]).</summary>
 internal static class MimeParameters
 {
-    /// <summary>Parses the parameters that follow the value, after the first ';'. Continuations and charsets ([RFC 2231]) are resolved, and encoded words ([RFC 2047]) are decoded.</summary>
+    /// <summary>Parses the parameters that follow the value, after the first ';', in the order in which their names first appear. Continuations and charsets ([RFC 2231]) are resolved, and encoded words ([RFC 2047]) are decoded.</summary>
     public static Dictionary<string, string> Parse(ref MimeTokenizer tokenizer)
     {
+        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var simple = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var sections = new Dictionary<string, SortedDictionary<int, (string Value, bool Encoded)>>(StringComparer.OrdinalIgnoreCase);
         while (!tokenizer.IsAtEnd)
@@ -39,10 +40,17 @@ internal static class MimeParameters
             if (star < 0)
             {
                 simple.TryAdd(name, value);
+                result.TryAdd(name, "");
                 continue;
             }
 
             var baseName = name[..star];
+            if (baseName.Length == 0)
+            {
+                // *=value: a parameter without a name cannot be written
+                continue;
+            }
+
             var rest = name[(star + 1)..];
             var encoded = rest.EndsWith('*', StringComparison.Ordinal) || rest.Length == 0;
             var sectionText = rest.TrimEnd('*');
@@ -56,6 +64,7 @@ internal static class MimeParameters
             {
                 parts = [];
                 sections[baseName] = parts;
+                result.TryAdd(baseName, "");
             }
 
             if (parts.Count < 1000)
@@ -64,15 +73,17 @@ internal static class MimeParameters
             }
         }
 
-        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (name, value) in simple)
+        {
+            if (!sections.ContainsKey(name))
+            {
+                result[name] = MimeEncoding.DecodeHeaderValue(value);
+            }
+        }
+
         foreach (var (name, parts) in sections)
         {
             result[name] = Combine(parts);
-        }
-
-        foreach (var (name, value) in simple)
-        {
-            result.TryAdd(name, MimeEncoding.DecodeHeaderValue(value));
         }
 
         return result;
@@ -123,32 +134,58 @@ internal static class MimeParameters
         return MimeEncoding.DecodeText(bytes.ToArray(), charset);
     }
 
-    /// <summary>Formats parameters: quoted when needed, encoded as UTF-8 ([RFC 2231]) when they are not ASCII.</summary>
+    /// <summary>Formats parameters: quoted when needed, encoded as UTF-8 ([RFC 2231]) when they are not ASCII, and in several sections when they do not fit on a line.</summary>
     public static void Format(StringBuilder builder, IEnumerable<KeyValuePair<string, string>> parameters)
     {
         foreach (var (name, value) in parameters)
         {
             builder.Append("; ");
             // A value that looks like an encoded word is encoded too, as readers decode encoded words in parameters
-            if (MimeEncoding.IsPrintableAscii(value) && !value.Contains("=?", StringComparison.Ordinal))
+            if (MimeEncoding.IsPrintableAscii(value) && !value.Contains("=?", StringComparison.Ordinal) && MimeTokenizer.Quote(value) is var quoted && !MimeEncoding.HasLongWord(quoted))
             {
-                builder.Append(name).Append('=').Append(MimeTokenizer.Quote(value));
+                builder.Append(name).Append('=').Append(quoted);
+                continue;
+            }
+
+            var encoded = Encode(value);
+            if (encoded.Length <= MimeEncoding.MaxUnbrokenLength)
+            {
+                builder.Append(name).Append("*=utf-8''").Append(encoded);
+                continue;
+            }
+
+            var position = 0;
+            for (var section = 0; position < encoded.Length; section++)
+            {
+                var end = Math.Min(position + MimeEncoding.MaxUnbrokenLength, encoded.Length);
+                if (end < encoded.Length)
+                {
+                    // Each section is decoded alone: an encoded byte (%C3) is not split
+                    end -= encoded[end - 1] == '%' ? 1 : encoded[end - 2] == '%' ? 2 : 0;
+                }
+
+                builder.Append(section == 0 ? "" : "; ").Append(name).Append('*').Append(section.ToString(CultureInfo.InvariantCulture)).Append("*=").Append(section == 0 ? "utf-8''" : "");
+                builder.Append(encoded, position, end - position);
+                position = end;
+            }
+        }
+    }
+
+    private static string Encode(string value)
+    {
+        var builder = new StringBuilder(value.Length * 3);
+        foreach (var b in Encoding.UTF8.GetBytes(value))
+        {
+            if (b is (>= (byte)'a' and <= (byte)'z') or (>= (byte)'A' and <= (byte)'Z') or (>= (byte)'0' and <= (byte)'9') or (byte)'-' or (byte)'.' or (byte)'_')
+            {
+                builder.Append((char)b);
             }
             else
             {
-                builder.Append(name).Append("*=utf-8''");
-                foreach (var b in Encoding.UTF8.GetBytes(value))
-                {
-                    if (b is (>= (byte)'a' and <= (byte)'z') or (>= (byte)'A' and <= (byte)'Z') or (>= (byte)'0' and <= (byte)'9') or (byte)'-' or (byte)'.' or (byte)'_')
-                    {
-                        builder.Append((char)b);
-                    }
-                    else
-                    {
-                        builder.Append('%').Append(b.ToString("X2", CultureInfo.InvariantCulture));
-                    }
-                }
+                builder.Append('%').Append(b.ToString("X2", CultureInfo.InvariantCulture));
             }
         }
+
+        return builder.ToString();
     }
 }

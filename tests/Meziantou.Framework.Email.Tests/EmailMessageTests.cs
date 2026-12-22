@@ -89,6 +89,63 @@ public sealed class EmailMessageTests
         Assert.Null(direct.Sender);
     }
 
+    [Theory]
+    [InlineData("multipart/mixed")]
+    [InlineData("multipart/signed; boundary=b")]
+    [InlineData("Multipart/Alternative")]
+    public void ToMime_MultipartAttachment_IsKept(string contentType)
+    {
+        var content = "--b\r\n\r\nHello\r\n--b--\r\n"u8.ToArray();
+        var email = new EmailMessage { Subject = "Attachment", TextBody = "Text" };
+        email.Attachments.Add(new EmailAttachment { FileName = "smime.p7m", ContentType = contentType, Content = content });
+        foreach (var source in new[] { email, EmailMessage.FromMapi(MsgFile.Load(MsgFile.ToByteArray(email.ToMapiBuilder()))) })
+        {
+            var copy = EmailMessage.FromMime(MimeMessage.Load(source.ToMime().ToByteArray()));
+            var attachment = Assert.Single(copy.Attachments);
+            Assert.Equal("smime.p7m", attachment.FileName);
+            Assert.Equal("application/octet-stream", attachment.ContentType);
+            Assert.Equal(content, attachment.Content.ToArray());
+            Assert.Equal("Text", copy.TextBody);
+        }
+    }
+
+    [Theory]
+    [InlineData("Hello\r\nX-Injected: 1")]
+    [InlineData("Hello\rX-Injected: 1")]
+    [InlineData("Hello\nX-Injected: 1")]
+    [InlineData("Hello\r\n\r\nX-Injected: 1")]
+    public void Headers_LineBreaks_DoNotAddHeaders(string value)
+    {
+        // As a value of the model, and in an encoded word of a message
+        var email = new EmailMessage { TextBody = "Text" };
+        email.Headers.Add(new("X-Note", value));
+        var encoded = EmailMessage.FromMime(MimeMessage.Load(System.Text.Encoding.ASCII.GetBytes("X-Note: =?utf-8?B?" + Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(value)) + "?=\r\n\r\nText")));
+        foreach (var message in new[] { email, encoded })
+        {
+            var copy = EmailMessage.FromMapi(MsgFile.Load(MsgFile.ToByteArray(message.ToMapiBuilder())));
+            var header = Assert.Single(copy.Headers);
+            Assert.Equal("X-Note", header.Key);
+            Assert.Equal(["Hello", "X-Injected:", "1"], header.Value.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+
+            header = Assert.Single(EmailMessage.FromMime(MimeMessage.Load(message.ToMime().ToByteArray())).Headers);
+            Assert.Equal("X-Note", header.Key);
+        }
+    }
+
+    [Fact]
+    public void Headers_Addresses_KeepTheirNames()
+    {
+        // The decoded name has a comma, which separates the addresses
+        var email = EmailMessage.FromMime(MimeMessage.Load("Resent-To: =?utf-8?Q?Smith=2C_J=C3=B6rg?= <joerg@example.com>, bob@example.com\r\n\r\nText"u8.ToArray()));
+        var header = Assert.Single(email.Headers);
+        Assert.Equal("\"Smith, J\u00f6rg\" <joerg@example.com>, bob@example.com", header.Value);
+        foreach (var copy in new[] { EmailMessage.FromMime(MimeMessage.Load(email.ToMime().ToByteArray())), EmailMessage.FromMapi(MsgFile.Load(MsgFile.ToByteArray(email.ToMapiBuilder()))) })
+        {
+            var addresses = MailboxAddress.ParseList(Assert.Single(copy.Headers).Value);
+            Assert.Equal([("Smith, J\u00f6rg", "joerg@example.com"), (null, "bob@example.com")], addresses.Select(address => (address.Name, address.Address)));
+        }
+    }
+
     [Fact]
     public void ToMime_InlineCalendar_IsNotReadAsCalendarBody()
     {

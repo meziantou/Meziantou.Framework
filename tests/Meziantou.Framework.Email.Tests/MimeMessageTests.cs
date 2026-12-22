@@ -120,12 +120,289 @@ public sealed class MimeMessageTests
     public void WriteTo_UnchangedMessage_IsIdentical(string fileName)
     {
         var bytes = File.ReadAllBytes(GetPath(fileName));
-        var written = MimeMessage.Load(bytes).ToByteArray();
+        var message = MimeMessage.Load(bytes);
+        Assert.Equal(Encoding.Latin1.GetString(bytes), Encoding.Latin1.GetString(message.ToByteArray()));
 
-        // The multiparts write CRLF before their delimiters: compare the messages with the same line endings
-        Assert.Equal(Normalize(bytes), Normalize(written));
+        // A modified message is formatted again: its multiparts write CRLF before their delimiters
+        var before = Describe(message.Body);
+        MarkAsChanged(message);
+        Assert.Equal(before, Describe(MimeMessage.Load(message.ToByteArray()).Body));
+    }
 
-        static string Normalize(byte[] value) => Encoding.Latin1.GetString(value).ReplaceLineEndings("\n");
+    private static void MarkAsChanged(MimeMessage message)
+    {
+        message.Headers.MarkAsChanged();
+        MarkAsChanged(message.Body);
+
+        static void MarkAsChanged(MimeEntity entity)
+        {
+            entity.Headers.MarkAsChanged();
+            if (entity is MimeMultipart multipart)
+            {
+                foreach (var part in multipart.Parts)
+                {
+                    MarkAsChanged(part);
+                }
+            }
+            else if (entity is MimeMessagePart messagePart)
+            {
+                MimeMessageTests.MarkAsChanged(messagePart.Message);
+            }
+        }
+    }
+
+    private static string Describe(MimeEntity entity) => entity switch
+    {
+        MimeMultipart multipart => multipart.ContentType.MimeType + "(" + string.Join(", ", multipart.Parts.Select(Describe)) + ")",
+        MimeMessagePart part => "message(" + part.Message.Subject + ": " + Describe(part.Message.Body) + ")",
+        MimePart part => part.ContentType + ":" + Convert.ToHexString(part.GetContent()),
+        _ => "",
+    };
+
+    [Theory]
+    [InlineData("Subject: x\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n\r\n--b\r\n\r\nhi\r\n--b--\r\n")]
+    [InlineData("Content-Type: text/plain\r\nSubject: x\r\n\r\nhi\r\n")]
+    [InlineData("Subject: x\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: message/rfc822\r\nContent-Transfer-Encoding: 8bit\r\n\r\nSubject: y\r\n\r\ncafé\r\n--b--\r\n")]
+    [InlineData("Subject: x\r\n")]
+    [InlineData("Subject: x")]
+    [InlineData("")]
+    [InlineData("Content-Type: multipart/mixed; boundary=b\n\npreamble\n--b \n\nhi\n--b--\nepilogue")]
+    public void WriteTo_UnchangedMessage_IsByteIdentical(string text)
+    {
+        var bytes = Encoding.UTF8.GetBytes(text);
+        var message = MimeMessage.Load(bytes);
+        Assert.Equal(text, Encoding.UTF8.GetString(message.ToByteArray()));
+
+        // Reading the members does not change the message
+        _ = message.Attachments.Count();
+        _ = message.TextBody;
+        _ = message.Body.ContentType.Boundary;
+        Assert.Equal(text, Encoding.UTF8.GetString(message.ToByteArray()));
+    }
+
+    [Fact]
+    public void WriteTo_ModifiedMessage_KeepsTheUnchangedParts()
+    {
+        const string SignedPart = "Content-Type: multipart/mixed; boundary=inner\r\n\r\n\r\n--inner \r\n\r\nhi\r\n--inner--\t";
+        const string TextPart = "Content-Type: text/plain\r\n\r\nHello";
+        var message = MimeMessage.Load(Encoding.ASCII.GetBytes($"Subject:   x\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\n{SignedPart}\r\n--b\r\n{TextPart}\r\n--b--\r\n"));
+        message.Headers.Add("X-Note", "added");
+        Assert.Equal($"Subject:   x\r\nX-Note: added\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\n{SignedPart}\r\n--b\r\n{TextPart}\r\n--b--\r\n", Encoding.ASCII.GetString(message.ToByteArray()));
+
+        ((MimePart)((MimeMultipart)message.Body).Parts[1]).SetText("Bye");
+        var written = Encoding.ASCII.GetString(message.ToByteArray());
+        Assert.Contains($"\r\n\r\n--b\r\n{SignedPart}\r\n--b\r\n", written, StringComparison.Ordinal);
+        Assert.Equal("Bye", ((MimePart)((MimeMultipart)MimeMessage.Load(message.ToByteArray()).Body).Parts[1]).GetText());
+
+        ((MimeMultipart)message.Body).Parts.RemoveAt(1);
+        Assert.EndsWith($"--b\r\n{SignedPart}\r\n--b--\r\n", Encoding.ASCII.GetString(message.ToByteArray()), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("7bit", "caf\u00e9", "8bit")]
+    [InlineData(null, "caf\u00e9", "8bit")]
+    [InlineData("8bit", "cafe", "8bit")]
+    [InlineData("7bit", "cafe", "7bit")]
+    [InlineData("binary", "caf\u00e9", "binary")]
+    [InlineData(null, "cafe", null)]
+    [InlineData("invalid", "cafe", null)]
+    [InlineData("invalid", "caf\u00e9", "8bit")]
+    public void WriteTo_ModifiedEmbeddedMessage_HasTheEncodingOfItsContent(string? encoding, string text, string? expected)
+    {
+        var header = encoding is null ? "" : $"Content-Transfer-Encoding: {encoding}\r\n";
+        var message = MimeMessage.Load(Encoding.UTF8.GetBytes($"Content-Type: message/rfc822\r\n{header}\r\nSubject: y\r\n\r\n{text}\r\n"));
+        Assert.IsType<MimeMessagePart>(message.Body).Message.Headers.Add("X-Note", "added");
+        var copy = Assert.IsType<MimeMessagePart>(MimeMessage.Load(message.ToByteArray()).Body);
+        Assert.Equal(expected, copy.Headers["Content-Transfer-Encoding"]);
+        Assert.Equal("added", copy.Message.Headers["X-Note"]);
+        Assert.Equal(text + "\r\n", copy.Message.TextBody);
+    }
+
+    [Theory]
+    [InlineData("Hello\r\n--b\r\nContent-Type: text/html\r\n\r\n<b>injected</b>")]
+    [InlineData("--b--")]
+    [InlineData("a\r\n--b2")]
+    public void WriteTo_ContentWithTheBoundary_WritesAnotherBoundary(string text)
+    {
+        var message = MimeMessage.Load("Content-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\n\r\nTemplate\r\n--b--\r\n"u8.ToArray());
+        Assert.IsType<MimePart>(Assert.IsType<MimeMultipart>(message.Body).Parts[0]).SetText(text);
+        var copy = MimeMessage.Load(message.ToByteArray());
+        Assert.NotEqual("b", copy.Body.ContentType.Boundary);
+        Assert.Single(Assert.IsType<MimeMultipart>(copy.Body).Parts);
+        Assert.Equal(text, copy.TextBody);
+        Assert.Null(copy.HtmlBody);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("base64")]
+    public void WriteTo_NestedMultiparts_WriteOtherBoundaries(string? encoding)
+    {
+        // Each multipart has the boundary of the one that contains it, and a text with its delimiter, 40 levels deep
+        var text = new MimePart();
+        text.SetText("--b\r\ntext\r\n--b--");
+        MimeEntity entity = text;
+        for (var i = 0; i < 20; i++)
+        {
+            var multipart = new MimeMultipart { ContentType = new MimeContentType("multipart", "mixed") { Boundary = "b" }, Preamble = "--b"u8.ToArray() };
+            multipart.Parts.Add(entity);
+            entity = new MimeMessagePart(new MimeMessage { Subject = "Level " + i, Body = multipart });
+            if (encoding is not null)
+            {
+                entity.Headers.Add(MimeHeader.Create("Content-Transfer-Encoding", encoding));
+            }
+
+            // Base64 adds a third to the size at each level
+            if (encoding is not null && i == 5)
+            {
+                break;
+            }
+        }
+
+        var bytes = new MimeMessage { Body = entity }.ToByteArray();
+        entity = MimeMessage.Load(bytes, new MimeReadOptions { MaxDepth = 100 }).Body;
+        while (entity is MimeMessagePart part)
+        {
+            entity = Assert.Single(Assert.IsType<MimeMultipart>(part.Message.Body).Parts);
+        }
+
+        Assert.Equal("--b\r\ntext\r\n--b--", Assert.IsType<MimePart>(entity).GetText());
+    }
+
+    [Fact]
+    public void WriteTo_DelimiterWrittenInSeveralWrites_WritesAnotherBoundary()
+    {
+        // The line that starts with the delimiter is the header of an embedded message, then a line break written apart
+        var message = MimeMessage.Load("Content-Type: multipart/mixed; boundary=\"b: c\"\r\n\r\n--b: c\r\n\r\nText\r\n--b: c--\r\n"u8.ToArray());
+        var multipart = Assert.IsType<MimeMultipart>(message.Body);
+        var embedded = new MimeMessage();
+        embedded.Headers.Add(MimeHeader.CreateRaw("--b", "c"));
+        multipart.Parts.Add(new MimeMessagePart(embedded));
+        var copy = Assert.IsType<MimeMultipart>(MimeMessage.Load(message.ToByteArray()).Body);
+        Assert.NotEqual("b: c", copy.ContentType.Boundary);
+        Assert.HasCount(2, copy.Parts);
+    }
+
+    [Fact]
+    public void WriteTo_Stream_DoesNotKeepTheMultipartInMemory()
+    {
+        // Each part is written alone, also in an embedded message
+        const int PartSize = 100_000;
+        var inner = new MimeMultipart();
+        var outer = new MimeMultipart();
+        foreach (var multipart in new[] { inner, outer })
+        {
+            for (var i = 0; i < 10; i++)
+            {
+                var part = new MimePart { ContentTransferEncoding = "binary" };
+                part.SetContent(new byte[PartSize]);
+                multipart.Parts.Add(part);
+            }
+        }
+
+        outer.Parts.Add(new MimeMessagePart(new MimeMessage { Body = inner }));
+        using var stream = new LargestWriteStream();
+        var message = new MimeMessage { Body = outer };
+        message.WriteTo(stream);
+        Assert.Equal(PartSize, stream.LargestWrite);
+        Assert.Equal(message.ToByteArray(), stream.ToArray());
+    }
+
+    private sealed class LargestWriteStream : MemoryStream
+    {
+        public int LargestWrite { get; private set; }
+
+        // The other overload calls this one in a class derived from MemoryStream
+        public override void Write(byte[] buffer, int offset, int count)
+        {
+            LargestWrite = Math.Max(LargestWrite, count);
+            base.Write(buffer, offset, count);
+        }
+    }
+
+    [Theory]
+    [InlineData("text/csv", "a;b\nc;d\n")]
+    [InlineData("text/csv", "a;b\rc;d\r")]
+    [InlineData("text/csv", "a;b\r\nc;d\r\n")]
+    [InlineData("text/plain; charset=utf-8", "\u00e9\r\nb\nc\rd\n\r\n\r ")]
+    [InlineData("text/plain; charset=utf-16", "a\0\n\0b\0")]
+    [InlineData("text/plain; charset=utf-32", "a\0\0\0\n\0\0\0")]
+    [InlineData("application/octet-stream", "a\nb\r\n\0")]
+    public void SetContent_KeepsTheBytes(string type, string text)
+    {
+        var content = Encoding.Latin1.GetBytes(text);
+        foreach (var encoding in new[] { null, "7bit", "8bit", "binary", "base64", "quoted-printable", "x-uuencode" })
+        {
+            var part = new MimePart { ContentType = MimeContentType.Parse(type), ContentTransferEncoding = encoding };
+            part.SetContent(content);
+            Assert.Equal(content, Assert.IsType<MimePart>(MimeMessage.Load(new MimeMessage { Body = part }.ToByteArray()).Body).GetContent());
+
+            var multipart = new MimeMultipart();
+            multipart.Parts.Add(part);
+            var copy = MimeMessage.Load(new MimeMessage { Body = multipart }.ToByteArray());
+            Assert.Equal(content, Assert.IsType<MimePart>(Assert.IsType<MimeMultipart>(copy.Body).Parts.Single()).GetContent());
+        }
+    }
+
+    [Fact]
+    public void SetText_WritesCanonicalLineBreaks()
+    {
+        var part = new MimePart();
+        part.SetText("a\nb\r\nc");
+        var copy = MimeMessage.Load(new MimeMessage { Body = part }.ToByteArray());
+        Assert.Equal("quoted-printable", Assert.IsType<MimePart>(copy.Body).ContentTransferEncoding);
+        Assert.Equal("a\r\nb\r\nc", copy.TextBody);
+    }
+
+    [Theory]
+    [InlineData("Subject: Hello\r\n\r\nText")]
+    [InlineData("From alice@example.com Thu Jan 15 09:00:00 2026\r\nSubject: Hello\r\n\r\nText")]
+    public void Load_ByteOrderMark(string text)
+    {
+        byte[] bytes = [0xEF, 0xBB, 0xBF, .. Encoding.ASCII.GetBytes(text)];
+        var message = MimeMessage.Load(bytes);
+        Assert.Equal("Hello", message.Subject);
+        Assert.Equal("Text", message.TextBody);
+        Assert.Equal("Subject: Hello\r\n\r\nText", Encoding.ASCII.GetString(message.ToByteArray()));
+    }
+
+    [Fact]
+    public void Load_MaxHeaders()
+    {
+        var headers = string.Concat(Enumerable.Range(0, 11).Select(i => $"X-{i}: 1\r\n"));
+        var options = new MimeReadOptions { MaxHeaders = 10 };
+        foreach (var text in new[]
+        {
+            headers + "\r\nText",
+            "Content-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\n" + headers + "\r\nText\r\n--b--",
+            "Content-Type: message/rfc822\r\n\r\n" + headers + "\r\nText",
+        })
+        {
+            Assert.Throws<EmailResourceLimitException>(() => MimeMessage.Load(Encoding.ASCII.GetBytes(text), options));
+            Assert.NotNull(MimeMessage.Load(Encoding.ASCII.GetBytes(text), new MimeReadOptions { MaxHeaders = 11 }));
+        }
+    }
+
+    [Fact]
+    public void Load_DefaultLimits()
+    {
+        Assert.Throws<EmailResourceLimitException>(() => MimeMessage.Load(Encoding.ASCII.GetBytes(string.Concat(Enumerable.Repeat("a:\n", 875_000)))));
+
+        // 100 multiparts of 9,900 parts, fewer than the limit of each multipart
+        var inner = "--b\nContent-Type: multipart/mixed; boundary=i\n\n" + string.Concat(Enumerable.Repeat("--i\n\n", 9_900)) + "--i--\n";
+        var text = "Content-Type: multipart/mixed; boundary=b\n\n" + string.Concat(Enumerable.Repeat(inner, 100)) + "--b--\n";
+        Assert.Throws<EmailResourceLimitException>(() => MimeMessage.Load(Encoding.ASCII.GetBytes(text)));
+    }
+
+    [Fact]
+    public void Load_MaxTotalParts()
+    {
+        // Two multiparts of three parts, one of them in an embedded message: 8 parts with the message and the multipart
+        const string Inner = "Content-Type: multipart/mixed; boundary=i\r\n\r\n--i\r\n\r\n1\r\n--i\r\n\r\n2\r\n--i\r\n\r\n3\r\n--i--";
+        const string Text = "Content-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\n" + Inner + "\r\n--b\r\nContent-Type: message/rfc822\r\n\r\n" + Inner + "\r\n--b--";
+        var bytes = Encoding.ASCII.GetBytes(Text);
+        Assert.Throws<EmailResourceLimitException>(() => MimeMessage.Load(bytes, new MimeReadOptions { MaxTotalParts = 8 }));
+        Assert.HasCount(2, Assert.IsType<MimeMultipart>(MimeMessage.Load(bytes, new MimeReadOptions { MaxTotalParts = 9, MaxParts = 3 }).Body).Parts);
     }
 
     [Theory]
@@ -155,7 +432,9 @@ public sealed class MimeMessageTests
     {
         var bytes = Encoding.ASCII.GetBytes("Content-Type: multipart/mixed; boundary=mixed\n\n--mixed\nContent-Type: text/plain\n\nHello\n" + closeDelimiter);
 
-        var written = Encoding.ASCII.GetString(MimeMessage.Load(bytes).ToByteArray());
+        var message = MimeMessage.Load(bytes);
+        Assert.IsType<MimeMultipart>(message.Body).Parts[0].ContentId = "text";
+        var written = Encoding.ASCII.GetString(message.ToByteArray());
 
         Assert.EndsWith("Hello\r\n" + expected, written, StringComparison.Ordinal);
     }
@@ -198,7 +477,9 @@ public sealed class MimeMessageTests
         var encoded = encoding is "base64" ? Encoding.ASCII.GetString(MimeEncoding.EncodeBase64(Encoding.ASCII.GetBytes(embedded))) : embedded.Replace("--b", "=2D-b", StringComparison.Ordinal);
         var bytes = Encoding.ASCII.GetBytes($"Content-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: message/rfc822\r\nContent-Transfer-Encoding: {encoding}\r\n\r\n{encoded}\r\n--b--\r\n");
 
-        var read = MimeMessage.Load(MimeMessage.Load(bytes).ToByteArray());
+        var message = MimeMessage.Load(bytes);
+        Assert.IsType<MimeMessagePart>(Assert.Single(Assert.IsType<MimeMultipart>(message.Body).Parts)).Message.Headers.Add("X-Note", "added");
+        var read = MimeMessage.Load(message.ToByteArray());
 
         Assert.Null(read.TextBody);
         var part = Assert.IsType<MimeMessagePart>(Assert.Single(Assert.IsType<MimeMultipart>(read.Body).Parts));
@@ -215,9 +496,64 @@ public sealed class MimeMessageTests
     [InlineData("=?unknown?q?x?=", "x")]
     [InlineData("=?utf-8?x?invalid?=", "=?utf-8?x?invalid?=")]
     [InlineData("no encoded word", "no encoded word")]
+    [InlineData("=?utf-8?q?a?= =?utf-8?q?unterminated", "a =?utf-8?q?unterminated")]
+    // A character split between two words of the same charset, in base64 and in quoted-printable
+    [InlineData("=?utf-8?B?5pel5g==?= =?UTF-8?B?nKw=?=", "日本")]
+    [InlineData("=?utf-8?q?caf=C3?= =?utf-8?q?=A9_ol=C3?= =?utf-8?q?=A9?=", "café olé")]
+    [InlineData("=?shift_jis?B?k/o=?= =?shift_jis?B?lg==?= =?shift_jis?B?ew==?=", "日本")]
+    // The words of another charset or after a text are not joined
+    [InlineData("=?utf-8?q?=C3?= =?iso-8859-1?q?=A9?=", "Ã©")]
+    [InlineData("=?utf-8?q?=C3?= x =?utf-8?q?=A9?=", "Ã x ©")]
+    [InlineData("=?utf-8?q?=E9?= =?utf-8?q?=C3=A9?=", "éé")]
     public void DecodeHeaderValue(string value, string expected)
     {
         Assert.Equal(expected, MimeEncoding.DecodeHeaderValue(value));
+    }
+
+    [Fact]
+    public void DecodeHeaderValue_ManyUnterminatedWords_TakesALinearTime()
+    {
+        // Quadratic, the search of the end of each word would take minutes
+        var value = string.Concat(Enumerable.Repeat("=?utf-8?q?a", 100_000));
+        Assert.Equal(value, MimeEncoding.DecodeHeaderValue(value));
+        Assert.Equal("a " + value, MimeEncoding.DecodeHeaderValue("=?utf-8?q?a?= " + value));
+    }
+
+    [Theory]
+    [InlineData("Réunion à Zürich \xFF", "Réunion à Zürich \uFFFD")]
+    [InlineData("Réunion \xC3", "Réunion \uFFFD")]
+    public void GetText_InvalidUtf8_KeepsTheOtherCharacters(string text, string expected)
+    {
+        // The characters of the text are in UTF-8, except the last one
+        byte[] content = [.. Encoding.UTF8.GetBytes(text[..^1]), (byte)text[^1]];
+        var part = new MimePart { ContentType = MimeContentType.Parse("text/plain; charset=utf-8") };
+        part.SetContent(content);
+        Assert.Equal(expected, part.GetText());
+
+        // A text in Latin-1, whatever its charset says
+        part.SetContent(Encoding.Latin1.GetBytes("Réunion à Zürich"));
+        Assert.Equal("Réunion à Zürich", part.GetText());
+    }
+
+    [Fact]
+    public void WriteTo_LongWords_AreWrittenOnShortLines()
+    {
+        var subject = new string('a', 2000);
+        var fileName = new string('日', 200) + ".pdf";
+        var asciiName = new string('b', 2000) + "%.pdf";
+        var multipart = new MimeMultipart();
+        foreach (var name in new[] { fileName, asciiName })
+        {
+            multipart.Parts.Add(new MimePart { ContentType = new MimeContentType("application", "pdf") { Name = name }, ContentDisposition = new MimeContentDisposition("attachment") { FileName = name } });
+        }
+
+        var bytes = new MimeMessage { Subject = subject, From = [new MailboxAddress(subject, "a@example.com")], Body = multipart }.ToByteArray();
+        Assert.All(Encoding.ASCII.GetString(bytes).Split("\r\n"), line => Assert.InRange(line.Length, 0, 998));
+        var copy = MimeMessage.Load(bytes);
+        Assert.Equal(subject, copy.Subject);
+        Assert.Equal(subject, copy.From.Single().Name);
+        Assert.Equal([fileName, asciiName], copy.Attachments.Select(part => part.ContentDisposition?.FileName));
+        Assert.Equal([fileName, asciiName], copy.Attachments.Select(part => part.ContentType.Name));
     }
 
     [Theory]
@@ -458,6 +794,74 @@ public sealed class MimeMessageTests
     }
 
     [Fact]
+    public void EncodeHeaderText_UnpairedSurrogateIsWrittenAsItIsRead()
+    {
+        // The unpaired surrogate is at the end of an encoded word
+        for (var length = 38; length < 48; length++)
+        {
+            var formatted = MimeEncoding.EncodeHeaderText(new string('a', length) + "\uD843bcdefgh");
+            var read = MimeEncoding.DecodeHeaderValue(formatted);
+            Assert.Equal(new string('a', length) + "\uFFFDbcdefgh", read);
+            Assert.Equal(formatted, MimeEncoding.EncodeHeaderText(read));
+        }
+    }
+
+    [Fact]
+    public void ContentType_ParametersKeepTheirOrder()
+    {
+        var contentType = MimeContentType.Parse("text/plain; name=a; filename*=utf-8''%C3%A9; charset=x; title*0=b; NAME*=utf-8''c; title*1=d");
+        string[] expected = ["name=c", "filename=é", "charset=x", "title=bd"];
+        Assert.Equal(expected, contentType.Parameters.Select(parameter => parameter.Key + "=" + parameter.Value));
+        Assert.Equal(expected, MimeContentType.Parse(contentType.ToString()).Parameters.Select(parameter => parameter.Key + "=" + parameter.Value));
+    }
+
+    [Fact]
+    public void ContentType_ParameterWithoutNameIsIgnored()
+    {
+        var contentType = MimeContentType.Parse("text/plain; *=utf-8''a; *0=b; charset=x");
+        Assert.Equal(["charset=x"], contentType.Parameters.Select(parameter => parameter.Key + "=" + parameter.Value));
+        Assert.Equal("text/plain; charset=x", contentType.ToString());
+    }
+
+    [Theory]
+    [InlineData('\u0085')]
+    [InlineData('\u2028')]
+    [InlineData('\f')]
+    public void MailboxAddress_LineBreakInAddressIsWrittenAsItIsRead(char lineBreak)
+    {
+        var message = new EmailMessage { From = new MailboxAddress("Alice", "a" + lineBreak + "b@example.com") };
+        var first = EmailMessage.FromMime(MimeMessage.Load(message.ToMime().ToByteArray()));
+        var second = EmailMessage.FromMime(MimeMessage.Load(first.ToMime().ToByteArray()));
+        Assert.Equal("\"a b\"@example.com", first.From?.Address);
+        Assert.Equal(first.From, second.From);
+    }
+
+    [Theory]
+    [InlineData("alice@ (", "alice@")]
+    [InlineData("\"alice", "alice")]
+    [InlineData("alice@example.com (a", "alice@example.com a")]
+    public void MailboxAddress_InvalidAddressDoesNotHideTheNextOne(string address, string expected)
+    {
+        var formatted = MailboxAddress.FormatList([new MailboxAddress("A", address), new MailboxAddress("B", "(b)\"@example.com"), new MailboxAddress("C", "c@example.com")]);
+        var addresses = MailboxAddress.ParseList(formatted);
+        Assert.Equal(["A", "B", "C"], addresses.Select(item => item.Name));
+        Assert.Equal(expected, addresses[0].Address);
+        Assert.Equal("c@example.com", addresses[2].Address);
+        Assert.Equal(formatted, MailboxAddress.FormatList(addresses));
+    }
+
+    [Theory]
+    [InlineData("alice@example.com(comment)", "alice@example.com")]
+    [InlineData("alice@example.com(a).org", "alice@example.com.org")]
+    [InlineData("alice(comment)@example.com", "\"alice(comment)\"@example.com")]
+    public void MailboxAddress_InvalidAddressWithCommentIsWrittenAsItIsRead(string address, string expected)
+    {
+        var formatted = new MailboxAddress(name: null, address).ToHeaderValue();
+        Assert.Equal(expected, Assert.Single(MailboxAddress.ParseList(formatted)).Address);
+        Assert.Equal(formatted, MailboxAddress.FormatList(MailboxAddress.ParseList(formatted)));
+    }
+
+    [Fact]
     public void ContentType_FormatNonAscii()
     {
         var contentType = new MimeContentType("text", "plain") { Name = "résumé.txt" };
@@ -484,6 +888,14 @@ public sealed class MimeMessageTests
     [InlineData("<@route.example:john@example.com>", "|john@example.com")]
     [InlineData("=?utf-8?q?J=C3=BCrgen?= <j@example.com>, bob@example.com", "Jürgen|j@example.com;|bob@example.com")]
     [InlineData("", "")]
+    [InlineData("alice@example.com (a (b) c)", "a (b) c|alice@example.com")]
+    [InlineData("alice@example.com (a \\) b)", "a ) b|alice@example.com")]
+    [InlineData("\"(Boss)\"@example.com", "|\"(Boss)\"@example.com")]
+    [InlineData("alice@example.com <bob@example.com>", "alice@example.com|bob@example.com")]
+    [InlineData("john doe@example.com", "|johndoe@example.com")]
+    [InlineData("a..b.@example.com", "|a..b.@example.com")]
+    [InlineData("<@a,@b:\"x:y\"@example.com>, c@example.com", "|\"x:y\"@example.com;|c@example.com")]
+    [InlineData("<alice@example.com", "|alice@example.com")]
     public void Address_ParseList(string value, string expected)
     {
         Assert.Equal(expected, string.Join(';', MailboxAddress.ParseList(value).Select(address => address.Name + "|" + address.Address)));
@@ -502,12 +914,48 @@ public sealed class MimeMessageTests
     [InlineData("a\u2003b@example.com")]
     [InlineData("a\u000Bb@example.com")]
     [InlineData("a b@example.com")]
-    public void Address_FormatWhitespace(string address)
+    [InlineData("a,b@example.com")]
+    [InlineData("a\"b\\c@example.com")]
+    [InlineData("a@b@example.com")]
+    public void Address_FormatLocalPart(string address)
     {
-        // The reader removes the whitespace of a bare address: the writer puts the address in angle brackets
+        // An atom cannot contain these characters: the local part is written as a quoted string
+        var at = address.LastIndexOf('@', StringComparison.Ordinal);
+        var expected = "\"" + address[..at].Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal) + "\"" + address[at..];
         var formatted = new MailboxAddress(name: null, address).ToHeaderValue();
-        Assert.Equal("<" + address + ">", formatted);
-        Assert.Equal(address, MailboxAddress.Parse(formatted)?.Address);
+        Assert.Equal(formatted, MailboxAddress.FormatList(MailboxAddress.ParseList(formatted)));
+        if (address.Contains('\u000B', StringComparison.Ordinal))
+        {
+            // A quoted string cannot contain a control character
+            Assert.Equal("<" + address + ">", formatted);
+            return;
+        }
+
+        Assert.Equal("<" + expected + ">", formatted);
+        Assert.Equal(expected, MailboxAddress.Parse(formatted)?.Address);
+    }
+
+    [Theory]
+    [InlineData("\"john doe\"@example.com", "\"john doe\"@example.com")]
+    [InlineData("\"a,b\"@example.com", "\"a,b\"@example.com")]
+    [InlineData("\"mallory@evil.example x\"@good.example", "\"mallory@evil.example x\"@good.example")]
+    [InlineData("\"alice@good.example>\"@evil.example", "\"alice@good.example>\"@evil.example")]
+    [InlineData("user@[IPv6:2001:db8::1]", "user@[IPv6:2001:db8::1]")]
+    [InlineData("alice@example.com (work)", "alice@example.com")]
+    [InlineData(" alice @ example.com ", "alice@example.com")]
+    [InlineData("a . \"b c\" (>) . d@example . com", "a.\"b c\".d@example.com")]
+    [InlineData("\"a\\\"b\"@example.com", "\"a\\\"b\"@example.com")]
+    [InlineData("jürgen@müller.example", "jürgen@müller.example")]
+    public void Address_ParseStrict(string value, string expected)
+    {
+        // The same address with and without angle brackets, and once written and read again
+        Assert.Equal(expected, Assert.Single(MailboxAddress.ParseList(value)).Address);
+        var address = Assert.Single(MailboxAddress.ParseList("<" + value + ">"));
+        Assert.Equal(expected, address.Address);
+        Assert.Null(address.Name);
+        Assert.Equal([expected, "bob@example.com"], MailboxAddress.ParseList(value + ", bob@example.com").Select(item => item.Address));
+        Assert.Equal(expected, Assert.Single(MailboxAddress.ParseList(address.ToHeaderValue())).Address);
+        Assert.Equal(expected, Assert.Single(MailboxAddress.ParseList(new MailboxAddress("Name", expected).ToHeaderValue())).Address);
     }
 
     [Theory]

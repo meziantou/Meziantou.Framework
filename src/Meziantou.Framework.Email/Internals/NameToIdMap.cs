@@ -12,6 +12,9 @@ internal sealed class NameToIdMap
     public const ushort EntryStreamId = 0x0003;
     public const ushort StringStreamId = 0x0004;
 
+    /// <summary>The maximum length of the name of a named property, in characters. [MS-OXCDATA] 2.6.1 stores the size of a name in one byte, so the names in use are much shorter.</summary>
+    public const int MaxNameLength = 4096;
+
     private readonly Dictionary<ushort, MapiNamedProperty> _byId = [];
     private readonly Dictionary<MapiNamedProperty, ushort> _byName = [];
 
@@ -68,11 +71,21 @@ internal sealed class NameToIdMap
 
         guids ??= [];
         strings ??= [];
+
+        // Several entries can have the same name. The names of a malformed file can also overlap: together, the decoded names are never larger than the stream.
+        var names = new Dictionary<uint, string>();
+        var remainingSize = (long)strings.Length;
         for (var offset = 0; offset + 8 <= entries.Length; offset += 8)
         {
             var value = BinaryPrimitives.ReadUInt32LittleEndian(entries.AsSpan(offset));
             var guidAndKind = BinaryPrimitives.ReadUInt16LittleEndian(entries.AsSpan(offset + 4));
             var index = BinaryPrimitives.ReadUInt16LittleEndian(entries.AsSpan(offset + 6));
+            var id = (ushort)(0x8000 + index);
+            if (index > 0x7FFE || map._byId.ContainsKey(id))
+            {
+                continue;
+            }
+
             var isString = (guidAndKind & 1) != 0;
             var guidIndex = guidAndKind >> 1;
             Guid propertySet;
@@ -101,29 +114,38 @@ internal sealed class NameToIdMap
             MapiNamedProperty name;
             if (isString)
             {
-                if (value > strings.Length - 4)
+                if (!names.TryGetValue(value, out var text))
                 {
-                    continue;
+                    if (value > strings.Length - 4)
+                    {
+                        continue;
+                    }
+
+                    var length = BinaryPrimitives.ReadUInt32LittleEndian(strings.AsSpan((int)value));
+                    if (length > strings.Length - value - 4 || length > (MaxNameLength + 1) * 2 || length > remainingSize)
+                    {
+                        continue;
+                    }
+
+                    text = PropertyValueCodec.DecodeUnicode(strings.AsSpan((int)value + 4, (int)length));
+                    if (text.Length > MaxNameLength)
+                    {
+                        continue;
+                    }
+
+                    names.Add(value, text);
+                    remainingSize -= length;
                 }
 
-                var length = BinaryPrimitives.ReadUInt32LittleEndian(strings.AsSpan((int)value));
-                if (length > strings.Length - value - 4)
-                {
-                    continue;
-                }
-
-                name = new MapiNamedProperty(propertySet, PropertyValueCodec.DecodeUnicode(strings.AsSpan((int)value + 4, (int)length)));
+                name = new MapiNamedProperty(propertySet, text);
             }
             else
             {
                 name = new MapiNamedProperty(propertySet, (int)value);
             }
 
-            var id = (ushort)(0x8000 + index);
-            if (index <= 0x7FFE && map._byId.TryAdd(id, name))
-            {
-                map._byName.TryAdd(name, id);
-            }
+            map._byId.Add(id, name);
+            map._byName.TryAdd(name, id);
         }
 
         return map;

@@ -5,8 +5,8 @@ using Meziantou.Framework.Email.Internals;
 namespace Meziantou.Framework.Email.Fuzz;
 
 /// <summary>
-/// The MIME reader reads any input without throwing (except <see cref="EmailResourceLimitException"/>), and a message written
-/// without changes reads back the same. Converting the model to MIME and back is stable: the first conversion of a malformed
+/// The MIME reader reads any input without throwing (except <see cref="EmailResourceLimitException"/>), a message written
+/// without changes has the same bytes, and a message formatted again reads back the same. Converting the model to MIME and back is stable: the first conversion of a malformed
 /// message can lose what MIME cannot express (an empty address, an invalid name), the next ones change nothing. The encoders
 /// round trip.
 /// </summary>
@@ -19,10 +19,18 @@ public static partial class EmailFuzzTargets
         "From: ", "To: ", "Cc: ", "Subject: ", "Date: ", "Message-ID: ", "MIME-Version: 1.0", "Content-Type: ", "Content-Transfer-Encoding: ", "Content-Disposition: ", "Content-ID: ",
         "multipart/mixed", "multipart/alternative", "multipart/related", "multipart/digest", "message/rfc822", "text/plain", "text/html", "application/octet-stream",
         "; boundary=", "; charset=", "; name=", "; filename=", "filename*0*=", "filename*=utf-8''", "base64", "quoted-printable", "x-uuencode", "8bit", "attachment", "inline",
-        "=?utf-8?B?", "=?iso-8859-1?Q?", "?=", "=\r\n", "=E9", "\r\n\r\n", "\r\n--", "--\r\n", "\r\n ", "<", ">", "\"", "(", ")", ":", ";", ",", "@", "begin 644 ", "end",
+        "=?utf-8?B?", "=?iso-8859-1?Q?", "?=", "=\r\n", "=E9", "\u00EF\u00BB\u00BF", "From - Thu Jan  1 00:00:00 2026\n", "Resent-To: ", "\r\n\r\n", "\r\n--", "--\r\n", "\r\n ", "<", ">", "\"", "(", ")", ":", ";", ",", "@", "begin 644 ", "end",
     ];
 
-    private static readonly string[] MimeEncodingTokens = ["QUJD", "QQ==", "QUI=", "=", "==", "-", "_", "+", "/", "\r\n", "\n", " ", "\t", "=\r\n", "=E9", "=4", "=\r", "= \r\n"];
+    private static readonly string[] MimeEncodingTokens = ["QUJD", "QQ==", "QUI=", "=", "==", "-", "_", "+", "/", "\r\n", "\n", " ", "\t", "=\r\n", "=E9", "=4", "=\r", "= \r\n", "=?utf-8?q?", "=?utf-8?B?", "=?shift_jis?B?", "?=", "?= =?utf-8?q?", "=C3", "=A9"];
+
+    private static readonly string[] MimeContentTypes =
+    [
+        "text/plain", "text/plain; charset=utf-8", "text/plain; charset=utf-16", "text/plain; charset=utf-32", "text/plain; charset=shift_jis", "text/csv", "text/html; charset=us-ascii", "application/octet-stream", "image/png", "invalid",
+        "multipart/mixed", "multipart/signed; boundary=b", "Multipart/Alternative; boundary=XYZ", "message/rfc822", "text/calendar", "application/pkcs7-mime",
+    ];
+
+    private static readonly string?[] MimeTransferEncodings = [null, "7bit", "8bit", "binary", "base64", "quoted-printable", "x-uuencode", "invalid"];
 
     private static readonly string[] MimeBoundaryTokens = ["XYZ", "-", "--", "--XYZ", "--XYZ--", "\r\n", "\n", "\r", " ", "\t"];
 
@@ -43,15 +51,111 @@ public static partial class EmailFuzzTargets
             return;
         }
 
-        var description = DescribeMime(message);
+        // A message written without changes has the same bytes, without what a file can have before the message
+        var content = data[MimeParser.GetFilePrefixLength(data)..];
+        FuzzAssert.True(message.IsUnchanged, "A message that was read is changed");
+        if (MimeParser.GetFilePrefixLength(content) == 0)
+        {
+            FuzzAssert.True(message.ToByteArray().AsSpan().SequenceEqual(content), "The message written without changes has different bytes");
+        }
 
-        // A message written without changes reads back the same
+        var description = DescribeMime(message);
+        FuzzAssert.True(message.IsUnchanged, "Reading the members of a message changes it");
+
+        // A message formatted again reads back the same
+        MarkAsChanged(message, depth: 0);
         var written = message.ToByteArray();
         var reread = MimeMessage.Load(written, MimeOptions);
-        FuzzAssert.Equal(string.Join('\n', description), string.Join('\n', DescribeMime(reread)), "The message written without changes reads differently");
+        FuzzAssert.Equal(string.Join('\n', description), string.Join('\n', DescribeMime(reread)), "The formatted message reads differently");
 
-        // The writer normalizes the delimiter lines once: a written message is written back byte for byte
-        FuzzAssert.True(reread.ToByteArray().AsSpan().SequenceEqual(written), "The written message is not written back byte for byte");
+        // The writer normalizes the delimiter lines once: a formatted message is formatted byte for byte the same
+        MarkAsChanged(reread, depth: 0);
+        FuzzAssert.True(reread.ToByteArray().AsSpan().SequenceEqual(written), "The formatted message is not formatted byte for byte the same");
+    }
+
+    private static void MarkAsChanged(MimeMessage message, int depth)
+    {
+        message.Headers.MarkAsChanged();
+        MarkAsChanged(message.Body, depth);
+    }
+
+    private static void MarkAsChanged(MimeEntity entity, int depth)
+    {
+        entity.Headers.MarkAsChanged();
+        if (entity is MimeMultipart multipart && depth < 32)
+        {
+            foreach (var part in multipart.Parts)
+            {
+                MarkAsChanged(part, depth + 1);
+            }
+        }
+        else if (entity is MimeMessagePart messagePart && depth < 32)
+        {
+            MarkAsChanged(messagePart.Message, depth + 1);
+        }
+    }
+
+    /// <summary>
+    /// The content of a part is read back with the same bytes, whatever its type and its encoding are: alone, in a multipart, and
+    /// as an attachment of the model. The first byte is the type, the second the encoding, and the others the content.
+    /// </summary>
+    [FuzzTarget("mime-content")]
+    [FuzzSeedSource(nameof(GetMimeContentSeeds))]
+    [FuzzDictionary(nameof(MimeBoundaryTokens))]
+    internal static void MimeContent(ReadOnlySpan<byte> data)
+    {
+        if (data.Length < 2)
+        {
+            return;
+        }
+
+        var type = FuzzReader.Pick(MimeContentTypes, data[0]);
+        var encoding = FuzzReader.Pick(MimeTransferEncodings, data[1]);
+        var content = data[2..].ToArray();
+        var contentType = MimeContentType.Parse(type);
+        if (!contentType.IsMimeType("multipart", "*") && !contentType.IsMimeType("message", "*"))
+        {
+            var part = new MimePart { ContentType = contentType, ContentTransferEncoding = encoding };
+            part.SetContent(content);
+            CheckContent(MimeMessage.Load(new MimeMessage { Body = part }.ToByteArray()).Body, content, "alone");
+
+            var multipart = new MimeMultipart { ContentType = new MimeContentType("multipart", "mixed") { Boundary = "XYZ" } };
+            multipart.Parts.Add(part);
+            multipart.Parts.Add(part);
+            var copy = MimeMessage.Load(new MimeMessage { Body = multipart }.ToByteArray()).Body as MimeMultipart;
+            FuzzAssert.Equal(2, copy?.Parts.Count ?? 0, "A multipart does not have its parts");
+            CheckContent(copy!.Parts[0], content, "in a multipart");
+            CheckContent(copy.Parts[1], content, "at the end of a multipart");
+
+            // An embedded message whose multipart has a boundary that starts with the one of the multipart that contains it
+            var inner = new MimeMultipart { ContentType = new MimeContentType("multipart", "mixed") { Boundary = "XYZ-" } };
+            inner.Parts.Add(part);
+            var outer = new MimeMultipart { ContentType = new MimeContentType("multipart", "mixed") { Boundary = "XYZ" } };
+            outer.Parts.Add(new MimeMessagePart(new MimeMessage { Body = inner }) { ContentDisposition = new MimeContentDisposition("inline") });
+            outer.Parts.Add(part);
+            var message = new MimeMessage { Body = outer };
+            var bytes = message.ToByteArray();
+            FuzzAssert.True(bytes.AsSpan().SequenceEqual(message.ToByteArray()), "A message is not written twice with the same bytes");
+            var outerCopy = MimeMessage.Load(bytes).Body as MimeMultipart;
+            FuzzAssert.Equal(2, outerCopy?.Parts.Count ?? 0, "A multipart with an embedded message does not have its parts");
+            CheckContent(outerCopy!.Parts[1], content, "after an embedded message");
+            var innerCopy = (outerCopy.Parts[0] as MimeMessagePart)?.Message.Body as MimeMultipart;
+            FuzzAssert.Equal(1, innerCopy?.Parts.Count ?? 0, "An embedded message does not have its part");
+            CheckContent(innerCopy!.Parts[0], content, "in an embedded message");
+        }
+
+        var email = new EmailMessage { TextBody = "Text" };
+        email.Attachments.Add(new EmailAttachment { FileName = "first.bin", ContentType = type, Content = content });
+        email.Attachments.Add(new EmailAttachment { FileName = "second.bin", ContentType = type, Content = content });
+        var attachments = EmailMessage.FromMime(MimeMessage.Load(email.ToMime().ToByteArray())).Attachments;
+        FuzzAssert.Equal(2, attachments.Count, "The model does not have its attachments");
+        foreach (var attachment in attachments.Where(attachment => attachment.EmbeddedMessage is null))
+        {
+            FuzzAssert.True(attachment.Content.Span.SequenceEqual(content), "The content of an attachment differs");
+        }
+
+        static void CheckContent(MimeEntity entity, byte[] content, string location) =>
+            FuzzAssert.True(entity is MimePart part && part.GetContent().AsSpan().SequenceEqual(content), "The content of a part differs " + location);
     }
 
     [FuzzTarget("mime-roundtrip", MaxLength = 32 * 1024)]
@@ -73,6 +177,20 @@ public static partial class EmailFuzzTargets
         var second = EmailMessage.FromMime(MimeMessage.Load(first.ToMime().ToByteArray(), new MimeReadOptions()));
         FuzzAssert.Equal(string.Join('\n', DescribeEmail(first)), string.Join('\n', DescribeEmail(second)), "The message written from the model reads differently");
         CheckOutlookAddresses(first);
+        CheckOutlookHeaders(first);
+    }
+
+    /// <summary>The other headers of a message are kept in an Outlook item, and a value does not add a header.</summary>
+    private static void CheckOutlookHeaders(EmailMessage email)
+    {
+        var source = new EmailMessage();
+        foreach (var header in email.Headers)
+        {
+            source.Headers.Add(header);
+        }
+
+        var copy = EmailMessage.FromMapi(MsgFile.Load(MsgFile.ToByteArray(source.ToMapiBuilder())));
+        FuzzAssert.Equal(string.Join('|', email.Headers.Select(header => header.Key)), string.Join('|', copy.Headers.Select(header => header.Key)), "The headers differ in an Outlook item");
     }
 
     /// <summary>The author, the sender and the reply addresses of a message are kept in an Outlook item: the sender is dropped when it is the author.</summary>
@@ -124,13 +242,30 @@ public static partial class EmailFuzzTargets
 
         // The parsers of structured values never throw
         _ = MimeDate.Parse(text);
-        _ = MailboxAddress.ParseList(text);
+        CheckAddresses(text);
         _ = MimeContentDisposition.Parse(text).FileName;
+    }
+
+    /// <summary>The addresses written and read again are the same, and a valid address is read the same with and without angle brackets.</summary>
+    private static void CheckAddresses(string text)
+    {
+        var formatted = MailboxAddress.FormatList(MailboxAddress.ParseList(text));
+        FuzzAssert.Equal(formatted, MailboxAddress.FormatList(MailboxAddress.ParseList(formatted)), "The addresses written and read again differ");
+
+        // A comment that does not end would have the closing angle bracket
+        var tokenizer = new MimeTokenizer(text);
+        if (text.Length < 1000 && MailboxAddress.ParseList(text + ",a@b").Count == 2 && tokenizer.TryReadAddress(inAngleBrackets: false, out var address) && tokenizer.IsAtEnd)
+        {
+            FuzzAssert.Equal(address, MailboxAddress.ParseList(text) is [var bare] ? bare.Address : null, "A valid address is read differently");
+            FuzzAssert.Equal(address, MailboxAddress.ParseList("<" + text + ">") is [var angle] ? angle.Address : null, "A valid address is read differently in angle brackets");
+            FuzzAssert.Equal(address, MailboxAddress.ParseList(new MailboxAddress("Name", address).ToHeaderValue()) is [{ Name: "Name" } named] ? named.Address : null, "A valid address written with a name is read differently");
+        }
     }
 
     /// <summary>
     /// The fast paths of base64 and quoted-printable give the bytes of the scalar implementations they replace: the vectorized
-    /// base64 decoder agrees with the lenient one on any input, whatever it falls back on.
+    /// base64 decoder agrees with the lenient one on any input, whatever it falls back on. The encoded words of a header are the
+    /// ones that a search of the end of each word finds.
     /// </summary>
     [FuzzTarget("mime-encodings-reference")]
     [FuzzSeedSource(nameof(GetMimeEncodingReferenceSeeds))]
@@ -145,6 +280,9 @@ public static partial class EmailFuzzTargets
         FuzzAssert.True(MimeEncodingReference.EncodeQuotedPrintable(data).AsSpan().SequenceEqual(MimeEncoding.EncodeQuotedPrintable(data)), "Quoted-printable encodes differently from the reference");
         FuzzAssert.True(MimeEncodingReference.DecodeQuotedPrintable(data).AsSpan().SequenceEqual(MimeEncoding.DecodeQuotedPrintable(data)), "Quoted-printable decodes differently from the reference");
         FuzzAssert.True(MimeEncodingReference.DecodeQuotedPrintable(data, encodedWord: true).AsSpan().SequenceEqual(MimeEncoding.DecodeQuotedPrintable(data, encodedWord: true)), "An encoded word decodes differently from the reference");
+
+        var text = Encoding.Latin1.GetString(data);
+        FuzzAssert.Equal(MimeEncodingReference.DecodeHeaderValue(text), MimeEncoding.DecodeHeaderValue(text), "A header decodes differently from the reference");
     }
 
     /// <summary>
@@ -189,7 +327,14 @@ public static partial class EmailFuzzTargets
     private static void DescribeEntity(MimeEntity entity, List<string> result, string indent, int depth)
     {
         var disposition = entity.ContentDisposition;
-        result.Add(indent + entity.ContentType + "|" + disposition + "|" + entity.ContentId);
+        var contentType = entity.ContentType;
+        if (entity is MimeMultipart && contentType.Boundary is not null)
+        {
+            // The writer changes a boundary that starts a line of a part
+            contentType.Boundary = "b";
+        }
+
+        result.Add(indent + contentType + "|" + disposition + "|" + entity.ContentId);
         switch (entity)
         {
             case MimePart part:
@@ -270,6 +415,29 @@ public static partial class EmailFuzzTargets
             stream.CopyTo(memory);
             yield return (name[MimeSeedPrefix.Length..], memory.ToArray());
         }
+
+        yield return FuzzSeed.FromText("byte-order-mark", "\uFEFFSubject: Hello\r\n\r\nText");
+        yield return FuzzSeed.FromText("byte-order-mark-mbox", "\uFEFFFrom - Thu Jan  1 00:00:00 2026\nSubject: Hello\n\nText\n");
+        yield return FuzzSeed.FromText("empty-preamble", "Subject: x\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n\r\n--b\r\n\r\nhi\r\n--b--\r\n");
+        yield return FuzzSeed.FromText("content-type-first", "Content-Type: text/plain\r\nSubject: x\r\n\r\nhi\r\n");
+        yield return FuzzSeed.FromText("embedded-8bit", "Content-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: message/rfc822\r\nContent-Transfer-Encoding: 8bit\r\n\r\nSubject: y\r\n\r\ncaf\u00E9\r\n--b--\r\n");
+        yield return FuzzSeed.FromText("embedded-with-delimiter", "Content-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: message/rfc822\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nSubject: y\r\n\r\n=2D-b\r\nhidden\r\n--b--\r\n");
+        yield return FuzzSeed.FromText("line-break-in-encoded-word", "X-Note: =?utf-8?B?SGVsbG8NClgtSW5qZWN0ZWQ6IDE=?=\r\n\r\nText");
+        yield return FuzzSeed.FromText("resent-to", "Resent-To: =?utf-8?Q?Smith=2C_J=C3=B6rg?= <joerg@example.com>, bob@example.com\r\n\r\nText");
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetMimeContentSeeds()
+    {
+        // The type, the encoding, then the content
+        for (var type = 0; type < MimeContentTypes.Length; type++)
+        {
+            yield return FuzzSeed.FromText("type-" + type, [(byte)type, 0], "Caf\u00E9\r\nline\n\rend\r\n--XYZ--\r\n ");
+        }
+
+        for (var encoding = 0; encoding < MimeTransferEncodings.Length; encoding++)
+        {
+            yield return FuzzSeed.FromText("encoding-" + encoding, [1, (byte)encoding], "a;b\nc;d\n");
+        }
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetMimeEncodingSeeds()
@@ -279,6 +447,10 @@ public static partial class EmailFuzzTargets
         yield return FuzzSeed.FromText("encoded-word", "=?utf-8?q?caf=C3=A9?=");
         yield return FuzzSeed.FromText("date", "Tue, 1 Jul 2003 10:52:37 +0200");
         yield return FuzzSeed.FromText("addresses", "\"Smith, John\" <john@example.com>, Team: a@example.com;");
+        yield return FuzzSeed.FromText("address-quoted", "\"mallory@evil.example x\"@good.example");
+        yield return FuzzSeed.FromText("address-comments", "a . \"b c\" (>) . d@example . com (work)");
+        yield return FuzzSeed.FromText("address-literal", "user@[IPv6:2001:db8::1]");
+        yield return FuzzSeed.FromText("address-route", "<@a,@b:\"x:y\"@example.com>, john doe@example.com");
         yield return ("binary", Enumerable.Range(0, 256).Select(i => (byte)i).ToArray());
     }
 
@@ -288,6 +460,10 @@ public static partial class EmailFuzzTargets
         {
             yield return seed;
         }
+
+        yield return FuzzSeed.FromText("words-split-character", "=?utf-8?q?caf=C3?= =?UTF-8?q?=A9_ol=C3?=\r\n =?utf-8?q?=A9?= x =?utf-8?q?=C3?= =?iso-8859-1?q?=A9?=");
+        yield return FuzzSeed.FromText("words-shift-jis", "=?shift_jis?B?k/o=?= =?shift_jis?B?lg==?= =?shift_jis?B?ew==?=");
+        yield return FuzzSeed.FromText("words-unterminated", "=?utf-8?q?a?= =?utf-8?q?=?utf-8?q?=?utf-8?q?");
 
         var content = Enumerable.Range(0, 200).Select(i => (byte)(i * 7)).ToArray();
         yield return FuzzSeed.FromText("base64-lines", Convert.ToBase64String(content, Base64FormattingOptions.InsertLineBreaks) + "\r\n");

@@ -21,7 +21,7 @@ internal static class TnefParser
             throw new InvalidEmailDataException("The TNEF stream is truncated.");
         }
 
-        var item = new TnefItemData();
+        var item = new TnefItemData(context.Options.DefaultCodePage);
         var legacy = new List<TnefProperty>();
         var attachmentLegacy = new List<List<TnefProperty>>();
         var position = 6; // The signature, then the legacy key
@@ -216,7 +216,15 @@ internal static class TnefParser
         var length = (int)Math.Min(ReadUInt32(data, ref position), int.MaxValue);
         var name = ReadBytes(data, ref position, length);
         Skip(data, ref position, Padding(length));
-        return new MapiNamedProperty(propertySet, PropertyValueCodec.DecodeUnicode(name));
+
+        // The length counts the terminator
+        var text = length <= (NameToIdMap.MaxNameLength + 1) * 2 ? PropertyValueCodec.DecodeUnicode(name) : null;
+        if (text is null || text.Length > NameToIdMap.MaxNameLength)
+        {
+            throw new EmailResourceLimitException($"The name of a named property of the TNEF stream is longer than the limit of {NameToIdMap.MaxNameLength} characters.");
+        }
+
+        return new MapiNamedProperty(propertySet, text);
     }
 
     /// <summary>Reads a value, and returns it in the format of the values of an Outlook data file.</summary>
@@ -347,11 +355,13 @@ internal static class TnefParser
         return end >= 0 ? value[..end] : value;
     }
 
+    /// <summary>Adds the attributes that have no matching property. The first of several attributes with the same identifier wins.</summary>
     private static void AddMissing(List<TnefProperty> properties, List<TnefProperty> legacy)
     {
+        var ids = new HashSet<ushort>(properties.Select(property => property.Tag.Id));
         foreach (var property in legacy)
         {
-            if (!properties.Exists(existing => existing.Tag.Id == property.Tag.Id))
+            if (ids.Add(property.Tag.Id))
             {
                 properties.Add(property);
             }

@@ -30,24 +30,26 @@ internal static class ContentLineReader
         return result;
     }
 
-    /// <summary>Joins the lines that start with a space or a tab to the previous line, and the soft line breaks (<c>=</c> at the end of a line) of the quoted-printable values of vCard 2.1.</summary>
+    /// <summary>
+    /// Joins the soft line breaks (<c>=</c> at the end of a line) of the quoted-printable values of vCard 2.1, and the lines that
+    /// start with a space or a tab to the previous line. This white space is part of the text in vCard 2.1, which folds the
+    /// lines as RFC 822 does (before a white space of the text), and is removed in the other formats.
+    /// </summary>
     private static IEnumerable<string> Unfold(string text)
     {
         var lines = text.Split('\n');
         var current = new StringBuilder();
         var hasCurrent = false;
+        var isVCard = false;
+        var isVCard21 = false;
 
         // Whether the value of the current line is in quoted-printable, known once the value starts: the text appended after it cannot change it
         bool? isQuotedPrintable = null;
         for (var i = 0; i < lines.Length; i++)
         {
             var line = lines[i] is [.., '\r'] ? lines[i][..^1] : lines[i];
-            if (hasCurrent && line.Length > 0 && (line[0] == ' ' || line[0] == '\t'))
-            {
-                current.Append(line, 1, line.Length - 1);
-                continue;
-            }
 
+            // The line after a soft line break can start with a white space of the text (RFC 2045 6.7)
             if (hasCurrent && current.Length > 0 && current[^1] == '=' && (isQuotedPrintable ??= IsQuotedPrintableValue(current)) is true)
             {
                 current.Length--;
@@ -55,9 +57,27 @@ internal static class ContentLineReader
                 continue;
             }
 
+            if (hasCurrent && line.Length > 0 && (line[0] == ' ' || line[0] == '\t'))
+            {
+                var whiteSpace = isVCard21 ? 0 : 1;
+                current.Append(line, whiteSpace, line.Length - whiteSpace);
+                continue;
+            }
+
             if (hasCurrent)
             {
-                yield return current.ToString();
+                var result = current.ToString();
+                if (result.StartsWith("BEGIN:", StringComparison.OrdinalIgnoreCase))
+                {
+                    isVCard = result.AsSpan("BEGIN:".Length).Trim().Equals("VCARD", StringComparison.OrdinalIgnoreCase);
+                    isVCard21 &= isVCard;
+                }
+                else if (isVCard && result.StartsWith("VERSION:", StringComparison.OrdinalIgnoreCase))
+                {
+                    isVCard21 = result.AsSpan("VERSION:".Length).Trim() is "2.1";
+                }
+
+                yield return result;
             }
 
             current.Clear().Append(line);
@@ -131,7 +151,8 @@ internal static class ContentLineReader
             name = name[(dot + 1)..];
         }
 
-        if (name.Length == 0 || !IsName(name))
+        // A lone CR does not end a line, but it would when the group is written
+        if (!ContentLineName.IsName(name) || ContentLineName.HasLineBreak(group))
         {
             return null;
         }
@@ -164,14 +185,23 @@ internal static class ContentLineReader
 
             result.SetParameter("CHARSET", value: null);
         }
+        else if (IsBase64(result.Parameters))
+        {
+            // The white space of the folded lines is not part of the data
+            result.Value = string.Concat(result.Value.Where(c => !char.IsWhiteSpace(c)));
+        }
 
         return result;
     }
 
+    /// <summary>Gets whether a value is in base64: <c>ENCODING=BASE64</c> or <c>BASE64</c> (vCard 2.1), or <c>ENCODING=b</c> (vCard 3.0).</summary>
+    internal static bool IsBase64(IEnumerable<ContentLineParameter> parameters) => parameters.Any(parameter => parameter.Name is null or "ENCODING" && parameter.Values is [var encoding, ..]
+        && (encoding.Equals("BASE64", StringComparison.OrdinalIgnoreCase) || (parameter.Name is not null && encoding.Equals("b", StringComparison.OrdinalIgnoreCase))));
+
     private static ContentLineParameter ParseParameter(string part)
     {
         var equal = part.IndexOf('=', StringComparison.Ordinal);
-        if (equal < 0 || part[..equal].Trim() is not { Length: > 0 } candidate || !IsName(candidate))
+        if (equal < 0 || part[..equal].Trim() is not { Length: > 0 } candidate || !ContentLineName.IsName(candidate))
         {
             // vCard 2.1: a parameter without a name (TEL;WORK;VOICE), or an encoding (ENCODING is implied). A part
             // whose name is not a name (a quote, a semicolon...) is kept the same way, as it was read
@@ -179,19 +209,6 @@ internal static class ContentLineReader
         }
 
         return new ContentLineParameter(candidate.ToUpperInvariant(), SplitValues(part[(equal + 1)..]));
-    }
-
-    private static bool IsName(string name)
-    {
-        foreach (var c in name)
-        {
-            if (!char.IsAsciiLetterOrDigit(c) && c != '-' && c != '_')
-            {
-                return false;
-            }
-        }
-
-        return true;
     }
 
     /// <summary>Splits the name and the parameters on the semicolons outside quoted values.</summary>

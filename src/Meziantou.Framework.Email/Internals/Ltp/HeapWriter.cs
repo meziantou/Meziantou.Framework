@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using Meziantou.Framework.Email.Internals.Ndb;
 
 namespace Meziantou.Framework.Email.Internals.Ltp;
 
@@ -7,14 +8,14 @@ internal sealed class HeapWriter
 {
     public const int MaxItemSize = 3580;
 
-    private readonly int _maxBlockSize;
+    private readonly NdbLayout _layout;
     private readonly List<List<byte[]>> _blocks = [[]];
     private readonly List<int> _usedSizes = [0];
 
-    public HeapWriter(byte clientSignature, int maxBlockSize)
+    public HeapWriter(byte clientSignature, NdbLayout layout)
     {
         ClientSignature = clientSignature;
-        _maxBlockSize = maxBlockSize;
+        _layout = layout;
     }
 
     public byte ClientSignature { get; }
@@ -32,10 +33,9 @@ internal sealed class HeapWriter
         var blockIndex = _blocks.Count - 1;
         if (!Fits(blockIndex, item.Length))
         {
-            // The HID has 16 bits for the index of the block
-            if (blockIndex >= ushort.MaxValue)
+            if (_blocks.Count >= _layout.MaxHeapBlockCount)
             {
-                throw new InvalidOperationException("A heap cannot have more than 65,536 blocks.");
+                throw new InvalidOperationException($"A heap cannot have more than {_layout.MaxHeapBlockCount} blocks.");
             }
 
             _blocks.Add([]);
@@ -46,13 +46,14 @@ internal sealed class HeapWriter
         var items = _blocks[blockIndex];
         items.Add(item.ToArray());
         _usedSizes[blockIndex] += item.Length;
-        return ((uint)blockIndex << 16) | ((uint)items.Count << 5);
+        return _layout.CreateHid(blockIndex, items.Count);
     }
 
     /// <summary>Replaces the content of an item by bytes of the same size.</summary>
     public void Update(uint hid, ReadOnlySpan<byte> item)
     {
-        var existing = _blocks[(int)(hid >> 16)][(int)((hid >> 5) & 0x7FF) - 1];
+        var (blockIndex, index) = _layout.SplitHid(hid);
+        var existing = _blocks[blockIndex][index - 1];
         if (existing.Length != item.Length)
         {
             throw new InvalidOperationException("An item can only be replaced by an item of the same size.");
@@ -68,7 +69,7 @@ internal sealed class HeapWriter
         var fillLevels = new byte[_blocks.Count];
         for (var i = 0; i < _blocks.Count; i++)
         {
-            fillLevels[i] = GetFillLevel(_maxBlockSize - GetBlockSize(i, _blocks[i].Count, _usedSizes[i]));
+            fillLevels[i] = GetFillLevel(_layout.MaxLeafDataSize - GetBlockSize(i, _blocks[i].Count, _usedSizes[i]));
         }
 
         for (var i = 0; i < _blocks.Count; i++)
@@ -116,9 +117,8 @@ internal sealed class HeapWriter
 
     private bool Fits(int blockIndex, int itemSize)
     {
-        // The HID has 11 bits for the index of the allocation
         var items = _blocks[blockIndex];
-        return items.Count < 2047 && GetBlockSize(blockIndex, items.Count + 1, _usedSizes[blockIndex] + itemSize) <= _maxBlockSize;
+        return items.Count < _layout.MaxHidIndex && GetBlockSize(blockIndex, items.Count + 1, _usedSizes[blockIndex] + itemSize) <= _layout.MaxLeafDataSize;
     }
 
     private static byte GetFillLevel(int free) => free switch

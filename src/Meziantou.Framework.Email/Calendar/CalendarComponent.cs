@@ -9,9 +9,11 @@ public class CalendarComponent
 {
     /// <summary>Creates a component.</summary>
     /// <param name="name">The name of the component, such as <c>VEVENT</c>, <c>VALARM</c> or <c>X-CUSTOM</c>.</param>
+    /// <exception cref="ArgumentException"><paramref name="name"/> is empty or has a line break.</exception>
     public CalendarComponent(string name)
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
+        ContentLineName.ThrowIfLineBreak(name);
         Name = name.ToUpperInvariant();
     }
 
@@ -19,10 +21,14 @@ public class CalendarComponent
     public string Name { get; }
 
     /// <summary>Gets the properties.</summary>
-    public IList<ContentLine> Properties { get; } = [];
+    public IList<ContentLine> Properties => PropertyList;
 
     /// <summary>Gets the components, such as the events of a calendar or the alarms of an event.</summary>
-    public IList<CalendarComponent> Components { get; } = [];
+    public IList<CalendarComponent> Components => ComponentList;
+
+    internal TrackedList<ContentLine> PropertyList { get; } = [];
+
+    internal TrackedList<CalendarComponent> ComponentList { get; } = [];
 
     /// <summary>Gets the calendar the component is in, when it was read from one or added to one.</summary>
     public VCalendar? Calendar { get; internal set; }

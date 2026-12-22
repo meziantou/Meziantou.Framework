@@ -17,12 +17,18 @@ internal sealed class NameToIdMapWriter
     public MapiNamedProperty GetName(ushort id) => _names[id - 0x8000];
 
     /// <summary>Returns the identifier of a named property, and assigns one the first time.</summary>
+    /// <exception cref="ArgumentException">The name is longer than 4,096 characters.</exception>
     /// <exception cref="InvalidOperationException">The file already maps 32,767 named properties.</exception>
     public ushort GetId(MapiNamedProperty name)
     {
         if (_ids.TryGetValue(name, out var id))
         {
             return id;
+        }
+
+        if (name.Name?.Length > NameToIdMap.MaxNameLength)
+        {
+            throw new ArgumentException($"The name of a named property cannot be longer than {NameToIdMap.MaxNameLength} characters.", nameof(name));
         }
 
         if (_names.Count >= 0x7FFF)

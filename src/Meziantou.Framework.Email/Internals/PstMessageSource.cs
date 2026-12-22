@@ -1,3 +1,4 @@
+using System.Text;
 using Meziantou.Framework.Email.Internals.Ltp;
 using Meziantou.Framework.Email.Internals.Ndb;
 
@@ -22,11 +23,11 @@ internal sealed class PstMessageSource : MessageSource
 
     public override bool IsAssociated => Node.NidType == NidType.AssociatedMessage;
 
-    public static MapiMessage Load(PstContext context, NdbNode node, int embeddingDepth)
+    public static MapiMessage Load(PstContext context, NdbNode node, int embeddingDepth, Encoding? defaultEncoding = null)
     {
         MapiMessage.CheckDepth(context.Options, embeddingDepth);
         var pc = new PropertyContext(node);
-        var properties = new MapiPropertyCollection(new PstPropertySource(context, pc.Heap, node), pc.Properties);
+        var properties = new MapiPropertyCollection(new PstPropertySource(context, pc.Heap, node, defaultEncoding), pc.Properties);
         return MapiMessage.Create(new PstMessageSource(context, node), properties, embeddingDepth);
     }
 
@@ -40,7 +41,7 @@ internal sealed class PstMessageSource : MessageSource
         }
 
         var table = new TableContext(node);
-        var source = new PstPropertySource(Context, table.Heap, node);
+        var source = new PstPropertySource(Context, table.Heap, node, message.Properties.Encoding);
         for (var i = 0; i < table.RowCount; i++)
         {
             result.Add(new MapiRecipient(new MapiPropertyCollection(source, table.GetRow(i))));
@@ -63,7 +64,7 @@ internal sealed class PstMessageSource : MessageSource
         {
             var nid = table.GetRowId(i);
             var attachmentNode = Node.GetSubnode(nid) ?? throw new InvalidEmailDataException($"The attachment 0x{nid:X} of message 0x{Node.Nid:X} does not exist.");
-            result.Add(new MapiAttachment(message, new PstAttachmentSource(Context, attachmentNode)));
+            result.Add(new MapiAttachment(message, new PstAttachmentSource(Context, attachmentNode, message.Properties.Encoding)));
         }
 
         return result;

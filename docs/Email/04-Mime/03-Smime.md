@@ -34,13 +34,60 @@ A message that does not say its `smime-type` is recognized from the type of its 
 
 ## Check a signature
 
-[Verify](cref:Meziantou.Framework.Email.Smime.Verify) checks the signatures of a signed entity and returns its [Content](cref:Meziantou.Framework.Email.SmimeSignedContent.Content), with a [signature](cref:Meziantou.Framework.Email.SmimeSignature) per signer: its certificate, its signing time, and its [Error](cref:Meziantou.Framework.Email.SmimeSignature.Error) when it is not valid. By default, the certificates of the signers are checked too: their chain of trust, their validity and their usage; `verifySignatureOnly: true` checks only that the content was signed by the keys of the certificates, and `extraStore` gives the certificates to build the chains.
+[Verify](cref:Meziantou.Framework.Email.Smime.Verify) checks the signatures of a signed entity and returns its [Content](cref:Meziantou.Framework.Email.SmimeSignedContent.Content), with a [signature](cref:Meziantou.Framework.Email.SmimeSignature) per signer: its certificate, its signing time, and its [Error](cref:Meziantou.Framework.Email.SmimeSignature.Error) when it is not valid.
 
-A clear-signed content is checked on the bytes it was read from, with the white space the signature covers, such as the white space after the boundary delimiters of a multipart: a change made to the parsed content after reading does not change the result. A message stored with LF line breaks, such as in an mbox file, is checked in its canonical form too, with CRLF line breaks.
+A `multipart/signed` must have exactly two parts, the content and its signature: an entity with another part, which the signature does not cover, throws an [InvalidEmailDataException](cref:Meziantou.Framework.Email.InvalidEmailDataException).
+
+### Check the certificates
+
+[Verify](cref:Meziantou.Framework.Email.Smime.Verify) checks the certificates of the signers in one of three ways:
+
+| Call | Checks |
+| --- | --- |
+| `Verify(entity)` | The signature, then the certificate: its chain up to a root the system trusts, its validity, its revocation and its usage |
+| `Verify(entity, chainPolicy)` | The same, with your [X509ChainPolicy](https://learn.microsoft.com/dotnet/api/system.security.cryptography.x509certificates.x509chainpolicy): the roots of a company, the date, whether the revocation is checked |
+| `Verify(entity, verifySignatureOnly: true)` | Only that the content was signed by the key of the certificate, which anybody can create |
+
+The usage of a certificate that limits it must allow digital signatures and protecting emails: the certificate of a web server does not sign an email. So must the usage of the authorities of its chain. `extraStore` gives other certificates to build the chains.
+
+`Verify(entity)` checks the revocation online: it sends requests to the addresses that the certificate, and so the sender, gives. In a service, use a chain policy whose `RevocationMode` is `NoCheck` or `Offline` and whose `DisableCertificateDownloads` is `true` when you do not want these requests.
+
+### Check the sender
+
+A signature covers only the [Content](cref:Meziantou.Framework.Email.SmimeSignedContent.Content), not the headers of the message: From, Subject, Date and the others can be changed without breaking it. [IsValid](cref:Meziantou.Framework.Email.SmimeSignedContent.IsValid) tells that a trusted signer signed the content, not that this signer is the sender the message shows. Compare the address of the From header with the ones of the certificate, with [MatchesAddress](cref:Meziantou.Framework.Email.SmimeSignature.MatchesAddress), and show or process only the signed content:
+
+<!-- ref:../../../tests/Meziantou.Framework.Email.Tests/SmimeTests.cs;region=Smime_VerifySender;format=md-fenced-code-block;dedent=true -->
+```csharp
+var message = MimeMessage.Load(bytes);
+
+// The policy tells which roots are trusted, and whether the revocation is checked
+var signed = Smime.Verify(message.Body, chainPolicy);
+Assert.True(signed.IsValid);
+
+// The signature does not cover the headers: check that the signer is the sender the message shows
+var sender = message.From.Single();
+Assert.All(signed.Signatures, signature => Assert.True(signature.MatchesAddress(sender)));
+
+// Only this content is signed
+Assert.Equal("Hello", ((MimePart)signed.Content).GetText());
+```
+<!-- endref -->
+
+[EmailAddresses](cref:Meziantou.Framework.Email.SmimeSignature.EmailAddresses) are the addresses of the certificate: the ones of its subject alternative name, then the ones of its subject.
+
+### Line breaks
+
+A clear-signed content is checked on the bytes it was read from, with the white space the signature covers, such as the white space after the boundary delimiters of a multipart. A content modified after it was read is not valid any more. A message stored with LF line breaks, such as in an mbox file, is checked in its canonical form too, with CRLF line breaks.
 
 ## Decrypt a message
 
 [Decrypt](cref:Meziantou.Framework.Email.Smime.Decrypt) decrypts an encrypted entity with the certificate of one of its recipients, which has its private key; the certificates of the store of the current user are tried too. The decrypted entity is often signed: check it with [Verify](cref:Meziantou.Framework.Email.Smime.Verify). To read a decrypted message as a message, set it as the body: `message.Body = Smime.Decrypt(message.Body, certificates)`.
+
+A malformed content throws an [InvalidEmailDataException](cref:Meziantou.Framework.Email.InvalidEmailDataException), and a content that none of the certificates can decrypt a `CryptographicException`.
+
+## Signed messages of Outlook
+
+A clear-signed message in an Outlook data file or an `.msg` file is an item with one attachment, the `multipart/signed`. [EmailMessage.ToMime](cref:Meziantou.Framework.Email.EmailMessage.ToMime) writes it back as the body of the message, with its original bytes: check the signature of the [Body](cref:Meziantou.Framework.Email.MimeMessage.Body) of the result. When you modify the bodies or the attachments of the [EmailMessage](cref:Meziantou.Framework.Email.EmailMessage), the message is written without the signature, which would not be valid.
 
 The library does not sign or encrypt messages, and does not decrypt the authenticated encryption of RFC 5083 (`authEnveloped-data`).
 

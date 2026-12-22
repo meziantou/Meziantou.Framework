@@ -12,7 +12,10 @@ public sealed class MapiRecurrencePattern
     private const uint ReaderVersion2 = 0x3006;
     private const uint WriterVersion2 = 0x3009;
     private const uint WriterVersion2WithChangeHighlight = 0x3009;
-    private static readonly DateTime Origin = new(1601, 1, 1, 0, 0, 0, DateTimeKind.Unspecified);
+    internal static readonly DateTime Origin = new(1601, 1, 1, 0, 0, 0, DateTimeKind.Unspecified);
+
+    // [MS-OXOCAL] 2.2.1.44.1: 0x5AE980DF
+    internal static readonly DateTime NoEndDate = new(4500, 12, 31, 23, 59, 0, DateTimeKind.Unspecified);
 
     /// <summary>Gets or sets how often the recurrence repeats.</summary>
     public MapiRecurrenceFrequency Frequency { get; set; } = MapiRecurrenceFrequency.Weekly;
@@ -59,8 +62,8 @@ public sealed class MapiRecurrencePattern
     /// <summary>Gets or sets the date of the first occurrence (at midnight).</summary>
     public DateTime StartDate { get; set; } = Origin;
 
-    /// <summary>Gets or sets the date of the last occurrence (at midnight); December 31, 4500 when the recurrence never ends.</summary>
-    public DateTime EndDate { get; set; } = new(4500, 12, 31, 0, 0, 0, DateTimeKind.Unspecified);
+    /// <summary>Gets or sets the date of the last occurrence (at midnight); December 31, 4500 at 23:59 when the recurrence never ends.</summary>
+    public DateTime EndDate { get; set; } = NoEndDate;
 
     /// <summary>Gets or sets the start time of the occurrences, as an offset from midnight.</summary>
     public TimeSpan StartTimeOffset { get; set; }
@@ -114,7 +117,13 @@ public sealed class MapiRecurrencePattern
         var endType = reader.ReadUInt32();
         pattern.EndType = endType == 0xFFFFFFFF ? MapiRecurrenceEndType.NeverEnd : (MapiRecurrenceEndType)endType;
         pattern.OccurrenceCount = reader.ReadInt32();
-        pattern.FirstDayOfWeek = (DayOfWeek)(reader.ReadInt32() % 7);
+        var firstDayOfWeek = reader.ReadUInt32();
+        if (firstDayOfWeek > (uint)DayOfWeek.Saturday)
+        {
+            throw new InvalidEmailDataException($"The recurrence pattern has an unknown first day of the week 0x{firstDayOfWeek:X8}.");
+        }
+
+        pattern.FirstDayOfWeek = (DayOfWeek)firstDayOfWeek;
         var deletedCount = reader.ReadCount(4);
         for (var i = 0; i < deletedCount; i++)
         {
@@ -142,7 +151,13 @@ public sealed class MapiRecurrencePattern
             throw new InvalidEmailDataException($"The appointment recurrence pattern has the version 0x{readerVersion2:X8} instead of 0x3006.");
         }
 
-        pattern.StartTimeOffset = TimeSpan.FromMinutes(reader.ReadUInt32());
+        var startTimeOffset = reader.ReadUInt32();
+        if (startTimeOffset >= 24 * 60)
+        {
+            throw new InvalidEmailDataException($"The occurrences of the recurrence pattern start {startTimeOffset} minutes after midnight, which is not a time of the day.");
+        }
+
+        pattern.StartTimeOffset = TimeSpan.FromMinutes(startTimeOffset);
         pattern.EndTimeOffset = TimeSpan.FromMinutes(reader.ReadUInt32());
         var exceptionCount = reader.ReadUInt16();
         var flags = new List<ushort>(exceptionCount);

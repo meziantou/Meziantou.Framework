@@ -36,17 +36,26 @@ var bytes = message.ToByteArray();
 
 - The headers that are not ASCII are encoded ([RFC 2047]), and so are the display names of the addresses and the parameters ([RFC 2231]). The long headers are folded at 78 characters.
 - The name of a header must contain only printable ASCII characters other than the colon ([RFC 5322] 2.2): [MimeHeader.Create](cref:Meziantou.Framework.Email.MimeHeader.Create), [MimeHeader.CreateRaw](cref:Meziantou.Framework.Email.MimeHeader.CreateRaw) and the methods of [Headers](cref:Meziantou.Framework.Email.MimeMessage.Headers) that take a name throw an `ArgumentException` for another name. The line breaks of a value are replaced by spaces.
-- The writer removes the whitespace at the ends of an address, and the characters a header cannot contain in it (`<`, `>` and the line breaks). An address without a display name is written in angle brackets when it still contains whitespace (Unicode whitespace such as U+00A0 included) or a special character: the reader removes the whitespace of an address written without angle brackets, and keeps it between them.
-- [SetText](cref:Meziantou.Framework.Email.MimePart.SetText) and [SetContent](cref:Meziantou.Framework.Email.MimePart.SetContent) set the content of a part. The writer encodes it with the transfer encoding of the part, or chooses one when the part has none: none for a short ASCII text, quoted-printable for the other texts, base64 for the other contents.
-- A multipart gets a random boundary when it has none, and a message gets `MIME-Version: 1.0`.
+- A word that does not fit on a line of 998 characters, the limit of [RFC 5322], is written as encoded words in a text or a display name, and in sections in a parameter such as a file name.
+- The writer removes the whitespace at the ends of an address, and the characters a header cannot contain in it (`<`, `>` and the line breaks). It quotes a local part that needs it: `john doe@example.com` is written `"john doe"@example.com`. An address without a display name is written in angle brackets when it still contains whitespace (Unicode whitespace such as U+00A0 included) or a special character: the reader removes the whitespace of an address written without angle brackets, and keeps it between them.
+- [SetText](cref:Meziantou.Framework.Email.MimePart.SetText) and [SetContent](cref:Meziantou.Framework.Email.MimePart.SetContent) set the content of a part. The writer encodes it with the transfer encoding of the part, or chooses one when the part has none: none for an ASCII text with short lines, quoted-printable for the other texts, base64 for the other contents.
+- [SetText](cref:Meziantou.Framework.Email.MimePart.SetText) sets a text: its line breaks are written as CRLF, their form in a message. [SetContent](cref:Meziantou.Framework.Email.MimePart.SetContent) sets bytes: the reader gets the same bytes, so a text with LF line breaks, such as a CSV file, is written in base64. A part whose encoding is `8bit` or `7bit` gets another one when its content cannot be written with it.
+- A multipart gets a random boundary when it has none. It gets a new one when a line of its preamble or of one of its parts starts with its delimiter: a text cannot add a part to the message. And a message gets `MIME-Version: 1.0`.
 
 [EmailMessage.ToMime](cref:Meziantou.Framework.Email.EmailMessage.ToMime) creates the usual structure from the model: the text and HTML bodies in a `multipart/alternative`, the inline images in a `multipart/related` with the HTML body, and the attachments in a `multipart/mixed`.
 
 ## Writing a message that was read
 
-A message read and written without changes keeps its bytes: the headers as they were (folding and encoding included), the content of the parts in their transfer encoding, the preamble and the epilogue of the multiparts, and what follows the close delimiter of a multipart on its line (white space and line break). Only the line breaks around the delimiters of the multiparts are written as CRLF, and the white space after a delimiter other than a close delimiter is removed. A message that uses CRLF line breaks and has no white space after its delimiters is written back byte for byte. A part whose content is set again is encoded again.
+A message read and written without changes has the same bytes, whatever its line breaks are. Only what a file has before the message, a byte order mark or the `From ` line of an mbox file, is not written.
 
-An embedded message (`message/rfc822`) is written without a transfer encoding, as [RFC 2046] requires. One that was read in base64 or in quoted-printable is written in base64 instead: its decoded lines could be the delimiters of an enclosing multipart, and change the structure of the message.
+When a message is modified, what was not modified keeps its bytes:
+
+- a header keeps its folding and its encoding;
+- a part keeps its bytes, and so does a multipart or an embedded message with all its descendants: adding a header to a message or an attachment to it does not break the signature of a signed part;
+- a multipart with a modified part, or with a part added or removed, is written again: its delimiters are written with CRLF line breaks and without the white space that followed them;
+- a part whose content is set is encoded again.
+
+A modified embedded message (`message/rfc822`) keeps the transfer encoding `7bit`, `8bit` or `binary`, and gets `8bit` when it is not ASCII any more: [RFC 2046] does not allow another one. One that was read in base64 or in quoted-printable is written in base64: its decoded lines could be the delimiters of an enclosing multipart.
 
 [RFC 2046]: https://www.rfc-editor.org/rfc/rfc2046
 [RFC 2047]: https://www.rfc-editor.org/rfc/rfc2047

@@ -3,6 +3,9 @@ namespace Meziantou.Framework.Email;
 /// <summary>An entity that contains a message (<c>message/rfc822</c>), such as a forwarded message.</summary>
 public sealed class MimeMessagePart : MimeEntity
 {
+    private MimeMessage? _sourceMessage;
+    private string? _sourceEncoding;
+
     /// <summary>Initializes a new instance of the <see cref="MimeMessagePart"/> class.</summary>
     /// <param name="message">The message.</param>
     public MimeMessagePart(MimeMessage message)
@@ -21,15 +24,53 @@ public sealed class MimeMessagePart : MimeEntity
     /// <summary>Gets or sets the message.</summary>
     public MimeMessage Message { get; set; }
 
-    internal override void WriteTo(Stream stream)
+    private string? TransferEncoding => Headers["Content-Transfer-Encoding"]?.Trim().ToLowerInvariant();
+
+    private protected override bool IsContentUnchanged => ReferenceEquals(Message, _sourceMessage) && Message.IsUnchanged && (!AreHeadersChanged || TransferEncoding == _sourceEncoding);
+
+    internal override void SetSource(ReadOnlyMemory<byte> content)
     {
-        var encoding = Headers["Content-Transfer-Encoding"]?.Trim().ToLowerInvariant();
+        base.SetSource(content);
+        _sourceMessage = Message;
+        _sourceEncoding = TransferEncoding;
+    }
+
+    private protected override void FormatTo(Stream stream)
+    {
+        if (stream is Internals.MimeOutput output)
+        {
+            FormatTo(output);
+        }
+        else
+        {
+            Internals.MimeOutput.Write(stream, FormatTo);
+        }
+    }
+
+    private void FormatTo(Internals.MimeOutput output)
+    {
+        var encoding = TransferEncoding;
         if (encoding is not ("base64" or "quoted-printable"))
         {
-            // The message is written as it is: another transfer encoding of the original part does not apply to it
-            Headers.RemoveAll("Content-Transfer-Encoding");
-            Internals.MimeWriter.WriteHeaders(stream, Headers);
-            Message.WriteTo(stream);
+            Internals.MimeWriter.WriteHeaders(output, Headers);
+            var count = output.NonAsciiWriteCount;
+            Message.WriteTo(output);
+            if (!output.IsChecking)
+            {
+                return;
+            }
+
+            // The message is written as it is: only an encoding that does not transform it applies (RFC 2046, section 5.2.1),
+            // and it is 7bit when the part has none. The header is set by the check, before the part is written.
+            if (encoding is not ("8bit" or "binary") && output.NonAsciiWriteCount != count)
+            {
+                Headers.Set("Content-Transfer-Encoding", MimeHeader.CreateRaw("Content-Transfer-Encoding", "8bit"));
+            }
+            else if (encoding is not (null or "7bit" or "8bit" or "binary"))
+            {
+                Headers.RemoveAll("Content-Transfer-Encoding");
+            }
+
             return;
         }
 
@@ -40,9 +81,16 @@ public sealed class MimeMessagePart : MimeEntity
             Headers.Set("Content-Transfer-Encoding", MimeHeader.CreateRaw("Content-Transfer-Encoding", "base64"));
         }
 
+        Internals.MimeWriter.WriteHeaders(output, Headers);
         using var buffer = new MemoryStream();
-        Message.WriteTo(buffer);
-        Internals.MimeWriter.WriteHeaders(stream, Headers);
-        stream.Write(Internals.MimeEncoding.EncodeBase64(buffer.GetBuffer().AsSpan(0, (int)buffer.Length)));
+        using (var nested = output.CreateNested(buffer))
+        {
+            Message.WriteTo(nested);
+        }
+
+        if (!output.IsChecking)
+        {
+            output.Write(Internals.MimeEncoding.EncodeBase64(buffer.GetBuffer().AsSpan(0, (int)buffer.Length)));
+        }
     }
 }

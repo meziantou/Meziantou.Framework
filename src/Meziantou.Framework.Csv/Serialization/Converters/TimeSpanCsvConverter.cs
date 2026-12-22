@@ -1,12 +1,19 @@
 namespace Meziantou.Framework.Csv.Serialization.Converters;
 
-internal sealed class TimeSpanCsvConverter : CsvConverter<TimeSpan>
+internal sealed class TimeSpanCsvConverter : BuiltInCsvConverter<TimeSpan>
 {
     public override TimeSpan Read(ReadOnlySpan<char> value, CsvConverterContext context)
     {
         return context.Format is { } format
             ? TimeSpan.ParseExact(value, format, context.FormatProvider)
             : TimeSpan.Parse(value, context.FormatProvider);
+    }
+
+    public override bool TryRead(ReadOnlySpan<char> value, CsvConverterContext context, out TimeSpan result)
+    {
+        return context.Format is { } format
+            ? TimeSpan.TryParseExact(value, format, context.FormatProvider, out result)
+            : TimeSpan.TryParse(value, context.FormatProvider, out result);
     }
 
     // The default format, the constant format (c), does not depend on the culture

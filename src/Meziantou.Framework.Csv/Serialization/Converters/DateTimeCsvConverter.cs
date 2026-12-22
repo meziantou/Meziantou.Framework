@@ -1,6 +1,6 @@
 namespace Meziantou.Framework.Csv.Serialization.Converters;
 
-internal sealed class DateTimeCsvConverter : CsvConverter<DateTime>
+internal sealed class DateTimeCsvConverter : BuiltInCsvConverter<DateTime>
 {
     public override DateTime Read(ReadOnlySpan<char> value, CsvConverterContext context)
     {
@@ -20,6 +20,22 @@ internal sealed class DateTimeCsvConverter : CsvConverter<DateTime>
             return result;
 
         return base.Read(utf8Value, context);
+    }
+
+    public override bool TryRead(ReadOnlySpan<char> value, CsvConverterContext context, out DateTime result)
+    {
+        if (context.Format is { } format)
+            return DateTime.TryParseExact(value, format, context.FormatProvider, DateTimeStyles.RoundtripKind, out result);
+
+        return Iso8601.TryParse(value, out result) || DateTime.TryParse(value, context.FormatProvider, DateTimeStyles.RoundtripKind, out result);
+    }
+
+    public override bool TryRead(ReadOnlySpan<byte> utf8Value, CsvConverterContext context, out DateTime result)
+    {
+        if (context.Format is null && Iso8601.TryParse(utf8Value, out result))
+            return true;
+
+        return base.TryRead(utf8Value, context, out result);
     }
 
     // The default format, the round-trip format (O), does not depend on the culture

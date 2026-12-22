@@ -171,6 +171,17 @@ internal sealed class CsvRecordBinder<T>
         return new CsvRecordBinder<T>(typeInfo, columns, [.. requiredColumns], throwOnUnmappedColumn: false);
     }
 
+    /// <summary>Checks the header row of data without records, which has no binder.</summary>
+    /// <remarks>Data without any row has no header row to check.</remarks>
+    public static void ValidateHeader<TChar>(CsvTypeInfo<T> typeInfo, CsvParser<TChar> parser)
+        where TChar : unmanaged, IBinaryInteger<TChar>
+    {
+        if (parser.Header is not null)
+        {
+            _ = Create(typeInfo, parser);
+        }
+    }
+
     // Several members can have the same name, because of a naming policy, of explicit names or of a comparison that ignores the case: the columns with
     // this name are bound to these members in the order the serializer writes them
     private static CsvPropertyInfo<T>?[] BindColumns(CsvTypeInfo<T> typeInfo, IReadOnlyList<string> names, StringComparer comparer)
@@ -294,10 +305,17 @@ internal sealed class CsvRecordBinder<T>
                     continue;
 
                 parser.GetField(row, column, out var value, out _, out _);
+                var isValid = true;
                 try
                 {
                     var slot = arguments.GetSlot(property.ParameterIndex);
-                    if (typeof(TChar) == typeof(char))
+                    if (typeof(TMode) == typeof(WithErrorHandler))
+                    {
+                        isValid = typeof(TChar) == typeof(char)
+                            ? property.TryReadInto(slot, unsafe(MemoryMarshal.Cast<TChar, char>(value)), (CsvParser<char>)(object)parser, column)
+                            : property.TryReadInto(slot, unsafe(MemoryMarshal.Cast<TChar, byte>(value)), (CsvParser<byte>)(object)parser, column);
+                    }
+                    else if (typeof(TChar) == typeof(char))
                     {
                         property.ReadInto(slot, unsafe(MemoryMarshal.Cast<TChar, char>(value)), (CsvParser<char>)(object)parser, column);
                     }
@@ -315,6 +333,9 @@ internal sealed class CsvRecordBinder<T>
                     if (!ReportConversionError(parser, column, property, value, ex))
                         goto Skip;
                 }
+
+                if (typeof(TMode) == typeof(WithErrorHandler) && !isValid && !ReportConversionError(parser, column, property, value, exception: null))
+                    goto Skip;
             }
 
             obj = creator(arguments);
@@ -415,9 +436,16 @@ internal sealed class CsvRecordBinder<T>
             var start = columnEnds[column] + 1;
             parser.GetValue(column, row[start..columnEnds[column + 1]], out var value, out _);
             var converted = false;
+            var isValid = true;
             try
             {
-                if (typeof(TChar) == typeof(char))
+                if (typeof(TMode) == typeof(WithErrorHandler))
+                {
+                    isValid = typeof(TChar) == typeof(char)
+                        ? property.TryReadAndSet(ref obj, unsafe(MemoryMarshal.Cast<TChar, char>(value)), (CsvParser<char>)(object)parser, column, ref converted)
+                        : property.TryReadAndSet(ref obj, unsafe(MemoryMarshal.Cast<TChar, byte>(value)), (CsvParser<byte>)(object)parser, column, ref converted);
+                }
+                else if (typeof(TChar) == typeof(char))
                 {
                     property.ReadAndSet(ref obj, unsafe(MemoryMarshal.Cast<TChar, char>(value)), (CsvParser<char>)(object)parser, column, ref converted);
                 }
@@ -436,6 +464,9 @@ internal sealed class CsvRecordBinder<T>
                 if (!ReportConversionError(parser, column, property, value, ex))
                     return false;
             }
+
+            if (typeof(TMode) == typeof(WithErrorHandler) && !isValid && !ReportConversionError(parser, column, property, value, exception: null))
+                return false;
         }
 
         return true;
@@ -443,39 +474,49 @@ internal sealed class CsvRecordBinder<T>
 
     /// <summary>Calls the error handler, or throws when there is none.</summary>
     /// <returns><see langword="true"/> to ignore the error; <see langword="false"/> to skip the record.</returns>
-    private static bool ReportError(CsvDeserializationErrorHandler? handler, CsvDeserializationErrorKind kind, CsvException exception, string? memberName, string? rawValue)
+    private static bool ReportError(CsvDeserializationErrorHandler? handler, CsvDeserializationErrorKind kind, CsvException exception, string? memberName, string? rawValue, Func<CsvException, CsvException>? exceptionFactory = null)
     {
         if (handler is null)
             throw exception;
 
-        var action = handler(new CsvDeserializationErrorContext(kind, typeof(T), memberName, rawValue, exception));
+        var context = new CsvDeserializationErrorContext(kind, typeof(T), memberName, rawValue, exception, exceptionFactory);
+        var action = handler(context);
         return action switch
         {
             CsvDeserializationErrorAction.Ignore => true,
             CsvDeserializationErrorAction.SkipRecord => false,
-            CsvDeserializationErrorAction.Throw => throw exception,
+            CsvDeserializationErrorAction.Throw => throw context.Exception,
             _ => throw new InvalidOperationException($"The deserialization error handler returned an invalid action ({action})."),
         };
     }
 
-    private bool ReportConversionError<TChar>(CsvParser<TChar> parser, int column, CsvPropertyInfo property, ReadOnlySpan<TChar> value, Exception exception)
+    private bool ReportConversionError<TChar>(CsvParser<TChar> parser, int column, CsvPropertyInfo<T> property, ReadOnlySpan<TChar> value, Exception? exception)
         where TChar : unmanaged, IBinaryInteger<TChar>
     {
         var text = parser.GetString(value);
-        return ReportError(_errorHandler, CsvDeserializationErrorKind.ConversionFailed, CreateConversionException(parser, column, property, text, exception), property.Name, text);
+        if (exception is not null)
+            return ReportError(_errorHandler, CsvDeserializationErrorKind.ConversionFailed, CreateConversionException(parser, column, property, text, exception), property.Name, text);
+
+        // CsvConverter<T>.TryRead returned false: this exception only has the position of the value
+        return ReportError(_errorHandler, CsvDeserializationErrorKind.ConversionFailed, parser.CreateException("", column), property.Name, text, position =>
+        {
+            var innerException = property.GetReadException(text);
+            return new CsvException(CreateConversionMessage(property, text, innerException), position.RowIndex, position.LineNumber, position.Position, position.ColumnIndex, position.ColumnName, innerException);
+        });
     }
 
-    private static bool IsConversionException(Exception exception) => exception is FormatException or OverflowException or ArgumentException or InvalidCastException or CsvException;
+    internal static bool IsConversionException(Exception exception) => exception is FormatException or OverflowException or ArgumentException or InvalidCastException or CsvException;
 
     private static CsvException CreateConversionException<TChar>(CsvParser<TChar> parser, int column, CsvPropertyInfo property, string text, Exception exception)
         where TChar : unmanaged, IBinaryInteger<TChar>
     {
-        if (text.Length > 100)
-        {
-            text = string.Concat(text.AsSpan(0, 100), "…");
-        }
+        return parser.CreateException(CreateConversionMessage(property, text, exception), column, exception);
+    }
 
-        return parser.CreateException($"The value '{text}' of the column '{property.Name}' cannot be converted to '{property.PropertyType}': {exception.Message}", column, exception);
+    private static string CreateConversionMessage(CsvPropertyInfo property, string text, Exception? exception)
+    {
+        var details = exception is null ? "." : ": " + CsvErrorText.TruncateMessage(exception.Message, text);
+        return $"The value '{CsvErrorText.Truncate(text)}' of the column '{property.Name}' cannot be converted to '{property.PropertyType}'{details}";
     }
 }
 

@@ -109,6 +109,7 @@ namespace Meziantou.Framework.Csv
         public static Meziantou.Framework.Csv.CsvReaderOptions Default { get => throw null; }
         public System.IFormatProvider? FormatProvider { get => throw null; init { } }
         public bool HasHeaderRow { get => throw null; init { } }
+        public int MaxColumnCount { get => throw null; init { } }
         public int MaxPooledStringLength { get => throw null; init { } }
         public int MaxRowLength { get => throw null; init { } }
         public bool PoolStrings { get => throw null; init { } }
@@ -182,6 +183,7 @@ namespace Meziantou.Framework.Csv
         public string NewLine { get => throw null; init { } }
         public char? Quote { get => throw null; init { } }
         public Meziantou.Framework.Csv.CsvQuoteMode QuoteMode { get => throw null; init { } }
+        public bool QuoteOuterSpaces { get => throw null; init { } }
         public char Separator { get => throw null; init { } }
         public bool Equals(Meziantou.Framework.Csv.CsvWriterOptions? other) => throw null;
         public override bool Equals(object? obj) => throw null;
@@ -321,6 +323,8 @@ namespace Meziantou.Framework.Csv.Serialization
         public abstract T Read(System.ReadOnlySpan<char> value, Meziantou.Framework.Csv.Serialization.CsvConverterContext context);
         public virtual bool TryFormat(T value, System.Span<byte> utf8Destination, out int bytesWritten, Meziantou.Framework.Csv.Serialization.CsvConverterContext context) => throw null;
         public abstract bool TryFormat(T value, System.Span<char> destination, out int charsWritten, Meziantou.Framework.Csv.Serialization.CsvConverterContext context);
+        public virtual bool TryRead(System.ReadOnlySpan<byte> utf8Value, Meziantou.Framework.Csv.Serialization.CsvConverterContext context, [System.Diagnostics.CodeAnalysis.MaybeNullWhen(false)] out T result) => throw null;
+        public virtual bool TryRead(System.ReadOnlySpan<char> value, Meziantou.Framework.Csv.Serialization.CsvConverterContext context, [System.Diagnostics.CodeAnalysis.MaybeNullWhen(false)] out T result) => throw null;
     }
 
     public enum CsvDeserializationErrorAction
@@ -518,6 +522,7 @@ namespace Meziantou.Framework.Csv.Serialization
 
     public sealed class CsvSerializerOptions
     {
+        public bool AllowUndefinedEnumValues { get => throw null; init { } }
         public Meziantou.Framework.Csv.CsvBadDataHandler? BadDataHandler { get => throw null; init { } }
         public int BufferSize { get => throw null; init { } }
         public char? CommentCharacter { get => throw null; init { } }
@@ -528,6 +533,7 @@ namespace Meziantou.Framework.Csv.Serialization
         public System.IFormatProvider? FormatProvider { get => throw null; init { } }
         public bool HasHeaderRow { get => throw null; init { } }
         public bool IncludeFields { get => throw null; init { } }
+        public int MaxColumnCount { get => throw null; init { } }
         public int MaxDegreeOfParallelism { get => throw null; init { } }
         public int MaxPooledStringLength { get => throw null; init { } }
         public int MaxRowLength { get => throw null; init { } }
@@ -543,6 +549,7 @@ namespace Meziantou.Framework.Csv.Serialization
         public Meziantou.Framework.Csv.CsvTrimOptions Trim { get => throw null; init { } }
         public Meziantou.Framework.Csv.Serialization.ICsvTypeInfoResolver? TypeInfoResolver { get => throw null; init { } }
         public Meziantou.Framework.Csv.Serialization.CsvUnmappedColumnHandling UnmappedColumnHandling { get => throw null; init { } }
+        public bool ValidateColumnCount { get => throw null; init { } }
         public CsvSerializerOptions(Meziantou.Framework.Csv.Serialization.CsvSerializerOptions options) { }
         [System.Diagnostics.CodeAnalysis.RequiresDynamicCode("Reflection-based CSV serialization is not compatible with trimming and Native AOT. Use a generated CsvSerializerContext and the overloads that take a CsvTypeInfo.")]
         [System.Diagnostics.CodeAnalysis.RequiresUnreferencedCode("Reflection-based CSV serialization is not compatible with trimming and Native AOT. Use a generated CsvSerializerContext and the overloads that take a CsvTypeInfo.")]
@@ -555,14 +562,29 @@ namespace Meziantou.Framework.Csv.Serialization
     [System.AttributeUsage(System.AttributeTargets.Class, AllowMultiple = false)]
     public sealed class CsvSourceGenerationOptionsAttribute : Meziantou.Framework.Csv.Serialization.CsvAttribute
     {
+        public bool AllowUndefinedEnumValues { get => throw null; set { } }
+        public int BufferSize { get => throw null; set { } }
+        public char CommentCharacter { get => throw null; set { } }
+        public System.Type[] Converters { get => throw null; set { } }
+        public bool EscapeFormulas { get => throw null; set { } }
         public bool HasHeaderRow { get => throw null; set { } }
         public bool IncludeFields { get => throw null; set { } }
+        public int MaxColumnCount { get => throw null; set { } }
+        public int MaxDegreeOfParallelism { get => throw null; set { } }
+        public int MaxPooledStringLength { get => throw null; set { } }
+        public int MaxRowLength { get => throw null; set { } }
         public Meziantou.Framework.Csv.Serialization.CsvMissingColumnHandling MissingColumnHandling { get => throw null; set { } }
         public string NewLine { get => throw null; set { } }
+        public bool PoolStrings { get => throw null; set { } }
         public bool PropertyNameCaseInsensitive { get => throw null; set { } }
         public Meziantou.Framework.Csv.Serialization.CsvKnownNamingPolicy PropertyNamingPolicy { get => throw null; set { } }
+        public char Quote { get => throw null; set { } }
+        public Meziantou.Framework.Csv.CsvQuoteMode QuoteMode { get => throw null; set { } }
         public char Separator { get => throw null; set { } }
+        public bool Strict { get => throw null; set { } }
+        public Meziantou.Framework.Csv.CsvTrimOptions Trim { get => throw null; set { } }
         public Meziantou.Framework.Csv.Serialization.CsvUnmappedColumnHandling UnmappedColumnHandling { get => throw null; set { } }
+        public bool ValidateColumnCount { get => throw null; set { } }
     }
 
     public enum CsvUnmappedColumnHandling

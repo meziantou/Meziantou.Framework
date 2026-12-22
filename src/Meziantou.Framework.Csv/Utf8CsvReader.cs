@@ -70,7 +70,7 @@ public sealed class Utf8CsvReader : IDisposable, IAsyncDisposable
         var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 1, FileOptions.SequentialScan | FileOptions.Asynchronous);
         try
         {
-            return Create(stream, options, leaveOpen: false);
+            return Create(stream, (options ?? CsvReaderOptions.Default).ForFile(), leaveOpen: false);
         }
         catch
         {
@@ -113,6 +113,8 @@ public sealed class Utf8CsvReader : IDisposable, IAsyncDisposable
     /// <exception cref="CsvException">The data is invalid.</exception>
     public bool Read()
     {
+        // There is no current record after an exception
+        _hasCurrent = false;
         return _hasCurrent = _parser.Read();
     }
 

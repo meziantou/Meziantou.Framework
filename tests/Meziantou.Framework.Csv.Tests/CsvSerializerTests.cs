@@ -452,6 +452,302 @@ public class CsvSerializerTests
     }
 
     [Fact]
+    public void DeserializationErrorHandler_SameExceptionAsWithoutHandler()
+    {
+        // The built-in converters report the invalid values without an exception: the exception is the same when the handler reads it, and TryRead
+        // accepts the same values as Read
+        string[] values = ["", " ", "x", "1", "-1", " 1 ", "1.5", "1e400", "300", "99999999999999999999999999999999999999999999", "true", "TRUE", " 0 ", "yes", "2020-01-02", "2020-13-02", "2020-01-02T03:04:05Z", "12:34", "25:00", "1.02:03:04", "Red", "red", "Red,Green", "7", "Read, Write", "1024", "http://a", "http://[", "1.2", "1.2.3.4.5", "YQ==", "YR==", "Y", "a5b7dd2f-6cbd-4b2a-8d2c-6f2f5ed7a1bb", "NaN", "\u00E9", "€", new string('x', 1000), new string('9', 1000)];
+        foreach (var name in typeof(AllTypes).GetProperties().Select(property => property.Name))
+        {
+            foreach (var value in values)
+            {
+                var csv = $"{name}\n\"{value}\"\n";
+                var bytes = Encoding.UTF8.GetBytes(csv);
+                foreach (var allowUndefinedEnumValues in (bool[])[false, true])
+                {
+                    var options = new CsvSerializerOptions { AllowUndefinedEnumValues = allowUndefinedEnumValues };
+                    var throwOptions = new CsvSerializerOptions(options) { DeserializationErrorHandler = _ => CsvDeserializationErrorAction.Throw };
+                    Check(() => CsvSerializer.Deserialize<AllTypes>(csv, options), () => CsvSerializer.Deserialize<AllTypes>(csv, throwOptions));
+                    Check(() => CsvSerializer.Deserialize<AllTypes>(bytes, options), () => CsvSerializer.Deserialize<AllTypes>(bytes, throwOptions));
+                }
+
+                void Check(Func<List<AllTypes>> withoutHandler, Func<List<AllTypes>> withHandler)
+                {
+                    List<AllTypes>? expected = null;
+                    var expectedException = Record.Exception(() => { expected = withoutHandler(); });
+                    List<AllTypes>? actual = null;
+                    var actualException = Record.Exception(() => { actual = withHandler(); });
+                    Assert.Equal(expectedException?.Message, actualException?.Message);
+                    Assert.Equal(expectedException?.InnerException?.GetType(), actualException?.InnerException?.GetType());
+                    Assert.Equal(expected?.Single().Describe(), actual?.Single().Describe());
+                    Assert.True(expectedException is null || expectedException.Message.Length < 800);
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void ConverterTryRead()
+    {
+        #region CsvConverter_TryRead
+        // The invalid points are skipped without an exception
+        var options = new CsvSerializerOptions
+        {
+            HasHeaderRow = false,
+            Converters = [new SegmentLengthConverter()],
+            DeserializationErrorHandler = _ => CsvDeserializationErrorAction.SkipRecord,
+        };
+
+        var segments = CsvSerializer.Deserialize<Segment>("a,10cm\nb,unknown\nc,25cm", options);
+        Assert.Equal([10, 25], segments.Select(segment => segment.Length.Centimeters));
+        #endregion
+
+        segments = CsvSerializer.Deserialize<Segment>("a,10cm\nb,unknown\nc,25cm"u8.ToArray(), options);
+        Assert.Equal([10, 25], segments.Select(segment => segment.Length.Centimeters));
+
+        // Without a handler, and with a handler that throws
+        var exception = Assert.Throws<CsvException>(() => CsvSerializer.Deserialize<Segment>("b,unknown", new CsvSerializerOptions(options) { DeserializationErrorHandler = null }));
+        Assert.IsType<FormatException>(exception.InnerException);
+        var handlerException = Assert.Throws<CsvException>(() => CsvSerializer.Deserialize<Segment>("b,unknown", new CsvSerializerOptions(options) { DeserializationErrorHandler = _ => CsvDeserializationErrorAction.Throw }));
+        Assert.Equal(exception.Message, handlerException.Message);
+    }
+
+    [Fact]
+    public void ConverterWithoutTryRead()
+    {
+        // The exceptions of a converter that does not override TryRead are reported to the handler
+        var errors = new List<string?>();
+        var options = new CsvSerializerOptions
+        {
+            Converters = [new PointConverter()],
+            DeserializationErrorHandler = context =>
+            {
+                errors.Add(context.Exception.InnerException?.Message);
+                return CsvDeserializationErrorAction.SkipRecord;
+            },
+        };
+        Assert.Equal([new Point(1, 2)], CsvSerializer.Deserialize<PointModel>("Location\n1;2\nx\n", options).Select(model => model.Location));
+        Assert.Equal([new Point(1, 2)], CsvSerializer.Deserialize<PointModel>("Location\n1;2\nx\n"u8.ToArray(), options).Select(model => model.Location));
+        Assert.Equal(["A point is written 'x;y'.", "A point is written 'x;y'."], errors);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(4)]
+    public async Task HeaderIsCheckedWithoutRecords(int degreeOfParallelism)
+    {
+        var errors = new List<string>();
+        var throwOptions = new CsvSerializerOptions
+        {
+            MissingColumnHandling = CsvMissingColumnHandling.Throw,
+            UnmappedColumnHandling = CsvUnmappedColumnHandling.Throw,
+            MaxDegreeOfParallelism = degreeOfParallelism,
+        };
+        var handlerOptions = new CsvSerializerOptions(throwOptions)
+        {
+            DeserializationErrorHandler = context =>
+            {
+                errors.Add(string.Create(CultureInfo.InvariantCulture, $"{context.Kind} {context.MemberName} {context.ColumnName} {context.RowIndex}"));
+                return CsvDeserializationErrorAction.Ignore;
+            },
+        };
+
+        foreach (var csv in (string[])["Name,Foo,Age", "Name,Foo,Age\n", "Name,Foo,Age\r\n\r\n"])
+        {
+            var bytes = Encoding.UTF8.GetBytes(csv);
+            Func<CsvSerializerOptions, Task<List<Person>>>[] deserializers =
+            [
+                options => Task.FromResult(CsvSerializer.Deserialize<Person>(csv, options)),
+                options => Task.FromResult(CsvSerializer.Deserialize<Person>(bytes, options)),
+                options => Task.FromResult(CsvSerializer.Deserialize<Person>(new StringReader(csv), options)),
+                options => Task.FromResult(CsvSerializer.Deserialize<Person>(new MemoryStream(bytes), options)),
+                options => CsvSerializer.DeserializeAsync<Person>(new StringReader(csv), options),
+                options => CsvSerializer.DeserializeAsync<Person>(new MemoryStream(bytes), options),
+                options => Task.FromResult(CsvSerializer.DeserializeEnumerable<Person>(new StringReader(csv), options).ToList()),
+                options => Task.FromResult(CsvSerializer.DeserializeEnumerable<Person>(new MemoryStream(bytes), options).ToList()),
+                options => ToListAsync(CsvSerializer.DeserializeAsyncEnumerable<Person>(new StringReader(csv), options)),
+                options => ToListAsync(CsvSerializer.DeserializeAsyncEnumerable<Person>(new MemoryStream(bytes), options)),
+            ];
+            foreach (var deserialize in deserializers)
+            {
+                await Assert.ThrowsAsync<CsvException>(() => deserialize(throwOptions));
+
+                errors.Clear();
+                Assert.Empty(await deserialize(handlerOptions));
+                Assert.Equal(["UnmappedColumn  Foo ", "MissingColumn BirthDate  "], errors);
+            }
+        }
+
+        // There is no header row to check
+        foreach (var csv in (string[])["", "\n\n"])
+        {
+            Assert.Empty(CsvSerializer.Deserialize<Person>(csv, throwOptions));
+            Assert.Empty(CsvSerializer.DeserializeEnumerable<Person>(new StringReader(csv), throwOptions));
+        }
+
+        Assert.Empty(CsvSerializer.Deserialize<Person>("Foo,Bar\n"));
+        Assert.Empty(CsvSerializer.Deserialize<Person>("", new CsvSerializerOptions(throwOptions) { HasHeaderRow = false }));
+        Assert.Throws<CsvException>(() => CsvSerializer.Deserialize<RequiredModel>("Foo,Bar\n"));
+    }
+
+    [Fact]
+    public void AllowUndefinedEnumValues()
+    {
+        var headerless = new CsvSerializerOptions { HasHeaderRow = false };
+        var allowed = new CsvSerializerOptions(headerless) { AllowUndefinedEnumValues = true };
+        foreach (var (value, expected) in ((string, Color)[])[("42", (Color)42), ("\"Red, Green\"", Color.Green), ("-1", (Color)(-1))])
+        {
+            Assert.Throws<CsvException>(() => CsvSerializer.Deserialize<EnumModel>(value, headerless));
+            Assert.Throws<CsvException>(() => CsvSerializer.Deserialize<EnumModel>(Encoding.UTF8.GetBytes(value), headerless));
+            Assert.Equal(expected, CsvSerializer.Deserialize<EnumModel>(value, allowed)[0].Color);
+            Assert.Equal(expected, CsvSerializer.Deserialize<EnumModel>(Encoding.UTF8.GetBytes(value), allowed)[0].Color);
+        }
+
+        Assert.Equal(Color.Blue, CsvSerializer.Deserialize<EnumModel>("2", headerless)[0].Color);
+        Assert.Equal(Color.Blue, CsvSerializer.Deserialize<EnumModel>("blue", headerless)[0].Color);
+
+        // The values of an enumeration with [Flags] are combined
+        Assert.Equal(Permissions.Read | Permissions.Write, CsvSerializer.Deserialize<EnumModel>("Red,\"Read, Write\"", headerless)[0].Permissions);
+        Assert.Equal((Permissions)1024, CsvSerializer.Deserialize<EnumModel>("Red,1024", headerless)[0].Permissions);
+    }
+
+    [Fact]
+    public void ValidateColumnCount()
+    {
+        #region CsvSerializer_ValidateColumnCount
+        var options = new CsvSerializerOptions { ValidateColumnCount = true };
+        var exception = Assert.Throws<CsvException>(() => CsvSerializer.Deserialize<Product>("Id,Name,Price\n1,Keyboard", options));
+
+        Assert.Equal(2, exception.LineNumber);
+        #endregion
+
+        Assert.Throws<CsvException>(() => CsvSerializer.Deserialize<Product>("Id,Name,Price\n1,Keyboard,2,3", options));
+        Assert.Single(CsvSerializer.Deserialize<Product>("Id,Name,Price\n1,Keyboard,2,3"));
+        Assert.Single(CsvSerializer.Deserialize<Product>("Id,Name,Price\n1,Keyboard\n\n2,Mouse,3", new CsvSerializerOptions(options) { BadDataHandler = _ => CsvBadDataAction.Skip }));
+    }
+
+    [Fact]
+    public void MaxColumnCount()
+    {
+        var options = new CsvSerializerOptions { MaxColumnCount = 3 };
+        Assert.Single(CsvSerializer.Deserialize<Product>("Id,Name,Price\n1,a,2", options));
+        Assert.Throws<CsvException>(() => CsvSerializer.Deserialize<Product>("Id,Name,Price\n1,a,2,3", options));
+        Assert.Throws<CsvException>(() => CsvSerializer.Deserialize<Product>("Id,Name,Price\n1,a,2,3"u8.ToArray(), new CsvSerializerOptions(options) { MaxDegreeOfParallelism = 4 }));
+    }
+
+    [Theory]
+    [InlineData(CsvQuoteMode.AsNeeded)]
+    [InlineData(CsvQuoteMode.Always)]
+    public void Trim_RoundTrip(CsvQuoteMode quoteMode)
+    {
+        var options = new CsvSerializerOptions { Trim = CsvTrimOptions.Outer, QuoteMode = quoteMode };
+        SpacedNameModel[] models = [new() { Name = " a" }, new() { Name = "b " }, new() { Name = "c" }, new() { Name = " " }];
+        var csv = CsvSerializer.Serialize(models, options);
+        Assert.StartsWith("\" Name \"", csv);
+        Assert.Equal(models.Select(model => model.Name), CsvSerializer.Deserialize<SpacedNameModel>(csv, options).Select(model => model.Name));
+        Assert.Equal(csv, Encoding.UTF8.GetString(CsvSerializer.SerializeToUtf8Bytes(models, options)));
+
+        // The spaces are not quoted when the options do not remove them
+        Assert.Equal(" Name \r\n a\r\n", CsvSerializer.Serialize(models[..1]));
+        Assert.Equal(" Name \r\n a\r\n", CsvSerializer.Serialize(models[..1], new CsvSerializerOptions { Trim = CsvTrimOptions.InsideQuotes }));
+    }
+
+    [Fact]
+    public void ByteOrderMarkCharacter()
+    {
+        var options = new CsvSerializerOptions { HasHeaderRow = false };
+        SpacedNameModel[] models = [new() { Name = "\uFEFFa" }, new() { Name = "\uFEFFb" }];
+        var csv = CsvSerializer.Serialize(models, options);
+        Assert.Equal("\"\uFEFFa\"\r\n\uFEFFb\r\n", csv);
+        Assert.Equal(csv, Encoding.UTF8.GetString(CsvSerializer.SerializeToUtf8Bytes(models, options)));
+        Assert.Equal(models.Select(model => model.Name), CsvSerializer.Deserialize<SpacedNameModel>(csv, options).Select(model => model.Name));
+        Assert.Equal(models.Select(model => model.Name), CsvSerializer.Deserialize<SpacedNameModel>(Encoding.UTF8.GetBytes(csv), options).Select(model => model.Name));
+    }
+
+    [Theory]
+    [InlineData(null, CsvQuoteMode.AsNeeded)]
+    [InlineData('"', CsvQuoteMode.Never)]
+    public void SingleEmptyValue_WithoutQuotes(char? quote, CsvQuoteMode quoteMode)
+    {
+        // The record would be read as an empty line, which is skipped
+        var options = new CsvSerializerOptions { HasHeaderRow = false, Quote = quote, QuoteMode = quoteMode };
+        foreach (var name in (string?[])["", null])
+        {
+            SpacedNameModel[] models = [new() { Name = "a" }, new() { Name = name }];
+            Assert.Throws<CsvException>(() => CsvSerializer.Serialize(models, options));
+            Assert.Throws<CsvException>(() => CsvSerializer.SerializeToUtf8Bytes(models, options));
+            Assert.Equal("a\r\n\"\"\r\n", CsvSerializer.Serialize(models, new CsvSerializerOptions { HasHeaderRow = false }));
+        }
+
+        Assert.Equal(",\r\n", CsvSerializer.Serialize([new EnumModel()], new CsvSerializerOptions(options) { Converters = [new EmptyEnumConverter<Color>(), new EmptyEnumConverter<Permissions>()] }));
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task Serialize_FailureDoesNotFlush(bool utf8, bool asyncEnumerable)
+    {
+        // When a record cannot be written, the buffer is not sent: the output does not end with a part of a record
+        var options = new CsvSerializerOptions { NewLine = "\n" };
+        ThrowingModel[] models = [new() { First = "a" }, new() { First = "b", Throws = true }];
+        using var stream = new MemoryStream();
+        using var writer = new StringWriter();
+        await Assert.ThrowsAsync<InvalidOperationException>(() => (utf8, asyncEnumerable) switch
+        {
+            (true, true) => CsvSerializer.SerializeAsync(stream, ToAsyncEnumerable(models), options),
+            (true, false) => CsvSerializer.SerializeAsync(stream, models, options),
+            (false, true) => CsvSerializer.SerializeAsync(writer, ToAsyncEnumerable(models), options),
+            (false, false) => CsvSerializer.SerializeAsync(writer, models, options),
+        });
+        Assert.Throws<InvalidOperationException>(() => CsvSerializer.Serialize(stream, models, options));
+        Assert.Throws<InvalidOperationException>(() => CsvSerializer.Serialize(writer, models, options));
+        Assert.Throws<InvalidOperationException>(() => CsvSerializer.Serialize(new ArrayBufferWriter<byte>(), models, options));
+        Assert.Equal(0, stream.Length);
+        Assert.Equal("", writer.ToString());
+
+        // The records are written when there is no error
+        CsvSerializer.Serialize(stream, models[..1], options);
+        Assert.Equal("First,Second\na,x\n", Encoding.UTF8.GetString(stream.ToArray()));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SerializeAsync_CanceledWrite(bool asyncEnumerable)
+    {
+        // The stream never ends a write that is not canceled: the operation ends when its token is canceled, without another write
+        var options = new CsvSerializerOptions { BufferSize = 16 };
+        using var cts = new CancellationTokenSource();
+        using var stream = new BlockingStream();
+        Person[] people = [new() { Name = new string('a', 100) }];
+        var task = asyncEnumerable
+            ? CsvSerializer.SerializeAsync(stream, ToAsyncEnumerable(people), options, cts.Token)
+            : CsvSerializer.SerializeAsync(stream, people, options, cts.Token);
+        await stream.WriteStarted.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        await cts.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => task.WaitAsync(TimeSpan.FromSeconds(30)));
+        Assert.Equal(1, stream.WriteCount);
+    }
+
+    [Fact]
+    public void DateTimeOffsetWithoutOffset()
+    {
+        #region CsvConverter_UtcDateTimeOffset
+        // Without the converter, a date without offset gets the offset of the local time zone of the computer
+        var options = new CsvSerializerOptions { Converters = [new UtcDateTimeOffsetConverter()] };
+        var events = CsvSerializer.Deserialize<LogEvent>("Date\n2026-01-02T03:04:05\n2026-01-02T03:04:05+02:00", options);
+
+        Assert.Equal(TimeSpan.Zero, events[0].Date.Offset);
+        Assert.Equal(TimeSpan.FromHours(2), events[1].Date.Offset);
+        #endregion
+
+        // The converter writes the values as the built-in one
+        Assert.Equal(CsvSerializer.Serialize(events), CsvSerializer.Serialize(events, options));
+    }
+
+    [Fact]
     public void DeserializationErrorHandler_ConstructorParameters()
     {
         // A parameter that cannot be converted gets its default value
@@ -1788,6 +2084,20 @@ public class CsvSerializerTests
     }
 
     [Fact]
+    public void EscapeFormulas_OtherTypes()
+    {
+        // The text of a URI, of a character or of a custom converter can come from a user. The numbers cannot.
+        var options = new CsvSerializerOptions { EscapeFormulas = true, HasHeaderRow = false, Converters = [new PointConverter()] };
+        FormulaModel[] models = [new() { Uri = new Uri("=1+1", UriKind.Relative), Character = '+', NullableCharacter = '-', Location = new Point(-1, 2), Number = -1, NullableNumber = -2.5, Color = (Color)(-1) }];
+        var csv = CsvSerializer.Serialize(models, options);
+        Assert.Equal("'=1+1,'+,'-,\"'-1;2\",-1,-2.5,-1\r\n", csv);
+        Assert.Equal(csv, Encoding.UTF8.GetString(CsvSerializer.SerializeToUtf8Bytes(models, options)));
+
+        Assert.Throws<ArgumentException>(() => CsvSerializer.Serialize(models, new CsvSerializerOptions(options) { Quote = null }));
+        Assert.Throws<ArgumentException>(() => CsvSerializer.Serialize(models, new CsvSerializerOptions(options) { QuoteMode = CsvQuoteMode.Never }));
+    }
+
+    [Fact]
     public void TypeInfo()
     {
         var typeInfo = CsvSerializerOptions.Default.GetTypeInfo<Order>();
@@ -1819,6 +2129,54 @@ public class CsvSerializerTests
         Assert.Equal(3, copy.MaxDegreeOfParallelism);
         Assert.True(copy.PoolStrings);
         Assert.Equal(100, copy.MaxPooledStringLength);
+    }
+
+    [Fact]
+    public void OptionsCopy_AllProperties()
+    {
+        // Every property has another value than the default one
+        var options = new CsvSerializerOptions
+        {
+            Separator = ';',
+            Quote = '\'',
+            HasHeaderRow = false,
+            NewLine = "\n",
+            Trim = CsvTrimOptions.Outer,
+            CommentCharacter = '#',
+            ValidateColumnCount = true,
+            QuoteMode = CsvQuoteMode.Always,
+            EscapeFormulas = true,
+            Strict = true,
+            BadDataHandler = _ => CsvBadDataAction.Skip,
+            DeserializationErrorHandler = _ => CsvDeserializationErrorAction.Ignore,
+            FormatProvider = new NumberFormatInfo(),
+            PropertyNamingPolicy = CsvNamingPolicy.CamelCase,
+            PropertyNameCaseInsensitive = true,
+            IncludeFields = true,
+            Converters = [new PointConverter()],
+            TypeInfoResolver = new NullTypeInfoResolver(),
+            AllowUndefinedEnumValues = true,
+            MissingColumnHandling = CsvMissingColumnHandling.Throw,
+            UnmappedColumnHandling = CsvUnmappedColumnHandling.Throw,
+            BufferSize = 100,
+            MaxRowLength = 200,
+            MaxColumnCount = 300,
+            PoolStrings = true,
+            MaxPooledStringLength = 40,
+            MaxDegreeOfParallelism = 5,
+        };
+        var copy = new CsvSerializerOptions(options);
+        foreach (var property in typeof(CsvSerializerOptions).GetProperties().Where(property => !property.GetMethod!.IsStatic))
+        {
+            var value = property.GetValue(options);
+            Assert.NotEqual(property.GetValue(CsvSerializerOptions.Default), value);
+            if (property.Name is not nameof(CsvSerializerOptions.Converters))
+            {
+                Assert.Equal(value, property.GetValue(copy));
+            }
+        }
+
+        Assert.Equal(options.Converters.ToArray(), copy.Converters.ToArray());
     }
 
     [Fact]
@@ -2368,6 +2726,124 @@ public sealed class Measure
 }
 #endregion
 
+public sealed class PointModel
+{
+    public Point Location { get; set; }
+}
+
+public sealed class SpacedNameModel
+{
+    [CsvPropertyName(" Name ")]
+    public string? Name { get; set; }
+}
+
+public sealed class EnumModel
+{
+    [CsvColumnIndex(0)]
+    public Color Color { get; set; }
+
+    [CsvColumnIndex(1)]
+    public Permissions Permissions { get; set; }
+}
+
+public sealed class FormulaModel
+{
+    public Uri? Uri { get; set; }
+
+    public char Character { get; set; }
+
+    public char? NullableCharacter { get; set; }
+
+    public Point Location { get; set; }
+
+    public int Number { get; set; }
+
+    public double? NullableNumber { get; set; }
+
+    public Color Color { get; set; }
+}
+
+public sealed class ThrowingModel
+{
+    public string? First { get; set; }
+
+    public string Second => Throws ? throw new InvalidOperationException() : "x";
+
+    [CsvIgnore]
+    public bool Throws { get; set; }
+}
+
+public sealed class NullTypeInfoResolver : ICsvTypeInfoResolver
+{
+    public CsvTypeInfo? GetTypeInfo(Type type, CsvSerializerOptions options) => null;
+}
+
+public sealed class EmptyEnumConverter<TEnum> : CsvConverter<TEnum>
+    where TEnum : struct, Enum
+{
+    public override TEnum Read(ReadOnlySpan<char> value, CsvConverterContext context) => default;
+
+    public override bool TryFormat(TEnum value, Span<char> destination, out int charsWritten, CsvConverterContext context)
+    {
+        charsWritten = 0;
+        return true;
+    }
+}
+
+// Its writes only end when they are canceled
+public sealed class BlockingStream : MemoryStream
+{
+    public TaskCompletionSource WriteStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    public int WriteCount { get; private set; }
+
+    public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+    {
+        WriteCount++;
+        WriteStarted.TrySetResult();
+        await Task.Delay(Timeout.Infinite, cancellationToken);
+    }
+}
+
+#region CsvConverter_UtcDateTimeOffsetConverter
+public sealed class LogEvent
+{
+    public DateTimeOffset Date { get; set; }
+}
+
+public sealed class UtcDateTimeOffsetConverter : CsvConverter<DateTimeOffset>
+{
+    public override DateTimeOffset Read(ReadOnlySpan<char> value, CsvConverterContext context)
+        => DateTimeOffset.Parse(value, context.FormatProvider, DateTimeStyles.AssumeUniversal);
+
+    public override bool TryFormat(DateTimeOffset value, Span<char> destination, out int charsWritten, CsvConverterContext context)
+        => value.TryFormat(destination, out charsWritten, "O", context.FormatProvider);
+}
+#endregion
+
+#region CsvConverter_TryReadConverter
+public readonly record struct Length(int Centimeters);
+
+public sealed record Segment(string Name, Length Length);
+
+public sealed class SegmentLengthConverter : CsvConverter<Length>
+{
+    public override Length Read(ReadOnlySpan<char> value, CsvConverterContext context)
+        => TryRead(value, context, out var result) ? result : throw new FormatException("A length is written '10cm'.");
+
+    public override bool TryRead(ReadOnlySpan<char> value, CsvConverterContext context, out Length result)
+    {
+        var isValid = value.EndsWith("cm") & int.TryParse(value.TrimEnd("cm"), context.FormatProvider, out var centimeters);
+        result = new Length(centimeters);
+        return isValid;
+    }
+
+    public override bool TryFormat(Length value, Span<char> destination, out int charsWritten, CsvConverterContext context)
+        => destination.TryWrite(context.FormatProvider, $"{value.Centimeters}cm", out charsWritten);
+}
+#endregion
+
+#pragma warning disable MFCSV010 // The tests add the converter to the options
 #region CsvSerializer_ConverterModel
 public readonly record struct Point(int X, int Y);
 
@@ -2412,6 +2888,7 @@ public sealed class Shape
     public Point Start { get; set; }
 }
 #endregion
+#pragma warning restore MFCSV010
 
 public sealed class RequiredModel
 {

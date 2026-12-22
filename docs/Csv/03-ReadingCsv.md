@@ -80,7 +80,7 @@ using var reader = CsvReader.CreateFromString("Id,Price,Day\n1,9.99,monday\nx,1,
 Assert.True(reader.Read());
 Assert.Equal(1, reader.Current["Id"].Parse<int>());
 Assert.Equal(9.99m, reader.Current["Price"].Parse<decimal>()); // Parsed with the invariant culture
-Assert.Equal(DayOfWeek.Monday, reader.Current["Day"].ParseEnum<DayOfWeek>()); // Names are matched ignoring case
+Assert.Equal(DayOfWeek.Monday, reader.Current["Day"].ParseEnum<DayOfWeek>()); // Names are matched ignoring case, and the value must exist
 
 Assert.True(reader.Read());
 Assert.False(reader.Current["Id"].TryParse<int>(out _));
@@ -90,7 +90,9 @@ Assert.Equal("Id", exception.ColumnName);
 ```
 <!-- endref -->
 
-An invalid value throws a [CsvException](cref:Meziantou.Framework.Csv.CsvException) that gives the line, the record and the column of the value.
+An invalid value throws a [CsvException](cref:Meziantou.Framework.Csv.CsvException) that gives the line, the record and the column of the value. Its message only has the start of a long value.
+
+A number that no member of the enumeration has, such as `42` for a `DayOfWeek`, is not valid, and neither is a list of names, such as `Monday,Tuesday`. The enumerations with a `FlagsAttribute` accept both.
 
 ## Rows with a header
 
@@ -124,6 +126,7 @@ Assert.False(reader.Read());
 - Column names are compared with an ordinal, case-sensitive comparison. Set [ColumnNameComparer](cref:Meziantou.Framework.Csv.CsvReaderOptions.ColumnNameComparer) to change it.
 - When two columns have the same name, the name gives the first one.
 - Reading a column the header does not have throws a `KeyNotFoundException`; reading a value by name without a header row throws an `InvalidOperationException`.
+- Reading a column by name from a record that is too short to have it throws an `ArgumentOutOfRangeException`.
 
 ## Rows without a header
 
@@ -200,7 +203,7 @@ Assert.Equal(["Alice", "Charlie"], names);
 ```
 <!-- endref -->
 
-A comment character in the middle of a line, or at the start of a line inside a quoted value, is part of the data. To write data that such a reader reads back, set [the same character on the writer](04-WritingCsv.md#comments).
+A comment character in the middle of a line, or at the start of a line inside a quoted value, is part of the data. The comment character must differ from the separator and from the quote character. A comment line can have any length: the reader does not keep its text. To write data that such a reader reads back, set [the same character on the writer](04-WritingCsv.md#comments).
 
 ## Separators and quotes
 
@@ -221,7 +224,7 @@ Assert.Equal("Tab\tand 'quote'", reader.Current["Comment"].ToString());
 ```
 <!-- endref -->
 
-Set [Separator](cref:Meziantou.Framework.Csv.CsvReaderOptions.Separator) to `null` to detect it from the first record, after the comments and the empty lines that the options skip: the most frequent of `,`, `;`, tab and `|` outside quoted values, or `,` when the record has none of them (`;` when the quote character is `,`). Only the first 65,536 characters or bytes of the record are searched. [Separator](cref:Meziantou.Framework.Csv.CsvReader.Separator) on the reader gives the separator in use:
+Set [Separator](cref:Meziantou.Framework.Csv.CsvReaderOptions.Separator) to `null` to detect it from the first record, after the comments and the empty lines that the options skip: the most frequent of `,`, `;`, tab and `|` outside quoted values, or `,` when the record has none of them (`;` when the quote or the comment character is `,`). The quote and the comment characters are never the separator. Only the first 65,536 characters or bytes of the record are searched. [Separator](cref:Meziantou.Framework.Csv.CsvReader.Separator) on the reader gives the separator in use:
 
 <!-- ref:../../tests/Meziantou.Framework.Csv.Tests/CsvReaderTests.cs;region=CsvReader_DetectSeparator;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -264,7 +267,7 @@ Assert.Equal("\"Value with, comma\"", record[0].RawSpan.ToString());
 - The line terminators of a multi-line value are kept as they are in the data.
 - Records end at `\n`, `\r\n` or `\r`, so files written on any platform read the same.
 
-Set [Strict](cref:Meziantou.Framework.Csv.CsvReaderOptions.Strict) to throw a [CsvException](cref:Meziantou.Framework.Csv.CsvException) for these cases instead:
+Set [Strict](cref:Meziantou.Framework.Csv.CsvReaderOptions.Strict) to throw a [CsvException](cref:Meziantou.Framework.Csv.CsvException) for the first three cases instead. The next call to [Read](cref:Meziantou.Framework.Csv.CsvReader.Read) continues with the next record:
 
 <!-- ref:../../tests/Meziantou.Framework.Csv.Tests/CsvReaderTests.cs;region=CsvReader_Strict;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -274,12 +277,16 @@ using var reader = CsvReader.CreateFromString("a,b\"c\nd,e", options);
 var exception = Assert.Throws<CsvException>(() => reader.Read());
 Assert.Equal(1, exception.LineNumber);
 Assert.Equal(1, exception.ColumnIndex);
+
+// The next call skips the invalid record
+Assert.True(reader.Read());
+Assert.Equal(["d", "e"], reader.Current.ToStringArray());
 ```
 <!-- endref -->
 
 ## Report and skip bad data
 
-[Strict](cref:Meziantou.Framework.Csv.CsvReaderOptions.Strict) stops at the first error. To log the malformed records of an import and keep reading, set [BadDataHandler](cref:Meziantou.Framework.Csv.CsvReaderOptions.BadDataHandler). The reader calls it for each error, with a [CsvBadDataContext](cref:Meziantou.Framework.Csv.CsvBadDataContext) that gives the kind of error, the record, the line, the position and the column, and the handler returns what to do:
+[Strict](cref:Meziantou.Framework.Csv.CsvReaderOptions.Strict) throws for each error. To log the malformed records of an import and keep reading, set [BadDataHandler](cref:Meziantou.Framework.Csv.CsvReaderOptions.BadDataHandler). The reader calls it for each error, with a [CsvBadDataContext](cref:Meziantou.Framework.Csv.CsvBadDataContext) that gives the kind of error, the record, the line, the position and the column, and the handler returns what to do:
 
 <!-- ref:../../tests/Meziantou.Framework.Csv.Tests/CsvReaderTests.cs;region=CsvReader_BadDataHandler;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -314,8 +321,8 @@ Assert.Equal(["line 3, column Comment: A quoted value is followed by characters 
 - The handler is called for the errors [Strict](cref:Meziantou.Framework.Csv.CsvReaderOptions.Strict) reports, whatever its value, and for a record with an unexpected number of columns when [ValidateColumnCount](cref:Meziantou.Framework.Csv.CsvReaderOptions.ValidateColumnCount) is `true`. [Kind](cref:Meziantou.Framework.Csv.CsvBadDataContext.Kind) says which.
 - The errors are reported in the order of the data, before the record is returned. A record with several errors is reported once per error, until the handler skips it.
 - A skipped record still counts in [RowIndex](cref:Meziantou.Framework.Csv.CsvReader.RowIndex). [LineNumber](cref:Meziantou.Framework.Csv.CsvReader.LineNumber) gives the line where the record starts. Skipping the header row makes the next row the header row.
-- The handler must not call the reader. An exception it throws ends the reading.
-- A row longer than [MaxRowLength](cref:Meziantou.Framework.Csv.CsvReaderOptions.MaxRowLength) always throws, even when the handler has already been called for the quoting errors of that row.
+- The handler must not call the reader. When it throws an exception, or returns [CsvBadDataAction.Throw](cref:Meziantou.Framework.Csv.CsvBadDataAction.Throw), the next call to [Read](cref:Meziantou.Framework.Csv.CsvReader.Read) continues with the next record.
+- A row longer than [MaxRowLength](cref:Meziantou.Framework.Csv.CsvReaderOptions.MaxRowLength), or with more columns than [MaxColumnCount](cref:Meziantou.Framework.Csv.CsvReaderOptions.MaxColumnCount), always throws, even when the handler has already been called for the quoting errors of that row.
 
 Without a handler, the reader reads the data as before: the handler costs nothing when it is not set.
 
@@ -333,7 +340,7 @@ Assert.Equal(["a", "b,c", "d"], reader.Current.ToStringArray());
 ```
 <!-- endref -->
 
-Only the space character is removed: tabs are part of the values.
+Only the space character is removed: tabs are part of the values. To write data that such a reader reads back, see [Spaces around values](04-WritingCsv.md#spaces-around-values).
 
 ## Positions for error messages
 
@@ -384,3 +391,17 @@ Assert.Equal(55, totalAge);
 ## Long rows and untrusted data
 
 The buffer of the reader grows when a row does not fit. [MaxRowLength](cref:Meziantou.Framework.Csv.CsvReaderOptions.MaxRowLength) limits the length of a row read from a `TextReader` or a `Stream`, 16 777 216 characters or bytes by default: a longer row throws a [CsvException](cref:Meziantou.Framework.Csv.CsvException). This bounds the memory a malformed file uses, such as a quote that is never closed.
+
+[MaxColumnCount](cref:Meziantou.Framework.Csv.CsvReaderOptions.MaxColumnCount) limits the number of columns of a row, 16 384 by default, whatever the source of the data. Each column uses much more memory than its separator in the data, so a row made of separators would otherwise use many times the size of the file:
+
+<!-- ref:../../tests/Meziantou.Framework.Csv.Tests/CsvReaderTests.cs;region=CsvReader_MaxColumnCount;format=md-fenced-code-block;dedent=true -->
+```csharp
+var options = new CsvReaderOptions { HasHeaderRow = false, MaxColumnCount = 3 };
+using var reader = CsvReader.CreateFromString("a,b,c\nd,e,f,g", options);
+
+Assert.True(reader.Read());
+Assert.Throws<CsvException>(() => reader.Read());
+```
+<!-- endref -->
+
+A row over one of these limits ends the reading: calling [Read](cref:Meziantou.Framework.Csv.CsvReader.Read) again throws the same exception. Lower the limits when you know the data, and raise [MaxColumnCount](cref:Meziantou.Framework.Csv.CsvReaderOptions.MaxColumnCount) for wider files.

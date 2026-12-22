@@ -105,7 +105,9 @@ public sealed class FuzzDerivedRecord(int A, int a) : FuzzBaseRecord
     public int a { get; } = a;
 
     // The type of the member has a converter only when the options give one: the nullable type or its underlying type
+#pragma warning disable MFCSV010
     public FuzzOpaque? Converted => Opaque;
+#pragma warning restore MFCSV010
 
     public override string? Text { get; set; }
 

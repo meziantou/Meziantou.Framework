@@ -113,6 +113,7 @@ public readonly ref struct Utf8CsvField
     }
 
     /// <summary>Parses the value as the name or the number of a member of an enumeration.</summary>
+    /// <remarks>When the enumeration does not have the <see cref="FlagsAttribute"/>, a list of names and the number of no member are not valid.</remarks>
     /// <typeparam name="TEnum">The type of the enumeration.</typeparam>
     /// <param name="ignoreCase"><see langword="true"/> to ignore the case of the name.</param>
     /// <returns>The parsed value.</returns>
@@ -124,7 +125,7 @@ public readonly ref struct Utf8CsvField
         var chars = Utf8Transcoder.Decode(Utf8Span, buffer, out var rented);
         try
         {
-            if (Enum.TryParse<TEnum>(chars, ignoreCase, out var result))
+            if (CsvEnum.TryParse<TEnum>(chars, ignoreCase, allowUndefinedValues: false, out var result))
                 return result;
         }
         finally
@@ -140,7 +141,7 @@ public readonly ref struct Utf8CsvField
 
     private static CsvException CreateParseException(CsvParser<byte>? parser, ReadOnlySpan<byte> value, int columnIndexAndIsQuoted, Type type)
     {
-        var message = $"The value '{Encoding.UTF8.GetString(value)}' is not a valid {type.Name}.";
+        var message = $"The value '{CsvErrorText.Truncate(value)}' is not a valid {type.Name}.";
         return parser is null ? new CsvException(message) : parser.CreateException(message, columnIndexAndIsQuoted & ~IsQuotedFlag);
     }
 }

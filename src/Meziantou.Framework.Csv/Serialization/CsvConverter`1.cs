@@ -69,6 +69,38 @@ public abstract class CsvConverter<T> : CsvConverter
         }
     }
 
+    /// <summary>Converts a value read from the data, without an exception when the value is not valid.</summary>
+    /// <param name="value">The value, without its quotes.</param>
+    /// <param name="context">The context of the conversion.</param>
+    /// <param name="result">The converted value, when the method returns <see langword="true"/>.</param>
+    /// <returns><see langword="true"/> when the value is valid; otherwise, <see langword="false"/>.</returns>
+    /// <remarks>
+    /// The serializer calls this method instead of <see cref="Read(ReadOnlySpan{char}, CsvConverterContext)"/> when the options have a
+    /// <see cref="CsvSerializerOptions.DeserializationErrorHandler"/>. The default implementation calls <see cref="Read(ReadOnlySpan{char}, CsvConverterContext)"/>,
+    /// whose exceptions are reported to the handler. Override it when the data can have many invalid values: an exception takes much more time than a conversion.
+    /// It must accept the same values as <see cref="Read(ReadOnlySpan{char}, CsvConverterContext)"/>.
+    /// </remarks>
+    public virtual bool TryRead(ReadOnlySpan<char> value, CsvConverterContext context, [MaybeNullWhen(false)] out T result)
+    {
+        result = Read(value, context);
+        return true;
+    }
+
+    /// <summary>Converts a UTF-8 value read from the data, without an exception when the value is not valid.</summary>
+    /// <param name="utf8Value">The UTF-8 bytes of the value, without its quotes.</param>
+    /// <param name="context">The context of the conversion.</param>
+    /// <param name="result">The converted value, when the method returns <see langword="true"/>.</param>
+    /// <returns><see langword="true"/> when the value is valid; otherwise, <see langword="false"/>.</returns>
+    /// <remarks>
+    /// The default implementation calls <see cref="Read(ReadOnlySpan{byte}, CsvConverterContext)"/>. Override it too when you override
+    /// <see cref="TryRead(ReadOnlySpan{char}, CsvConverterContext, out T)"/>, to read UTF-8 data without an exception.
+    /// </remarks>
+    public virtual bool TryRead(ReadOnlySpan<byte> utf8Value, CsvConverterContext context, [MaybeNullWhen(false)] out T result)
+    {
+        result = Read(utf8Value, context);
+        return true;
+    }
+
     /// <summary>Formats a value to write in the data.</summary>
     /// <param name="value">The value.</param>
     /// <param name="destination">The span to write the text to. The writer quotes and escapes the text when needed.</param>

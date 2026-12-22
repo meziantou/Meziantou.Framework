@@ -4,7 +4,7 @@ using Meziantou.Framework.Csv.Internals;
 namespace Meziantou.Framework.Csv.Serialization.Converters;
 
 /// <summary>Converts <see cref="decimal"/> values. A plain number, such as <c>-123.45</c>, read with the invariant culture, is parsed faster than with <see cref="decimal.Parse(ReadOnlySpan{char}, IFormatProvider?)"/>.</summary>
-internal sealed class DecimalCsvConverter : CsvConverter<decimal>
+internal sealed class DecimalCsvConverter : BuiltInCsvConverter<decimal>
 {
     // 10^18 < 2^63: 18 digits always fit in a ulong
     private const int MaxFastDigits = 18;
@@ -24,6 +24,12 @@ internal sealed class DecimalCsvConverter : CsvConverter<decimal>
 
         return decimal.Parse(utf8Value, context.FormatProvider);
     }
+
+    public override bool TryRead(ReadOnlySpan<char> value, CsvConverterContext context, out decimal result)
+        => (InvariantNumbers.IsInvariant(context.FormatProvider) && TryParsePlain(value, out result)) || decimal.TryParse(value, context.FormatProvider, out result);
+
+    public override bool TryRead(ReadOnlySpan<byte> utf8Value, CsvConverterContext context, out decimal result)
+        => (InvariantNumbers.IsInvariant(context.FormatProvider) && TryParsePlain(utf8Value, out result)) || decimal.TryParse(utf8Value, context.FormatProvider, out result);
 
     internal override bool IsInvariantNumber(CsvConverterContext context) => context.Format is null && InvariantNumbers.IsInvariant(context.FormatProvider);
 

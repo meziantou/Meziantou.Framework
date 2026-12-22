@@ -181,11 +181,13 @@ public static partial class CsvFuzzTargets
     /// <c>dialect, chunks, text</c>, as <see cref="Reader"/>; bit 6 of <c>chunks</c> sets <see cref="CsvReaderOptions.ValidateColumnCount"/> and bit 7
     /// trims the spaces around the values. With a bad data handler that accepts every error, the readers return the records of non-strict mode; the errors
     /// are the same whatever the SIMD path, the chunks and whether the data is read asynchronously, they are in the order of the data and point into the
-    /// records, and strict mode throws the first one, at the same position when reading asynchronously. With a handler that skips every record with an error, the readers return the other records.
+    /// records, and strict mode throws the first one, at the same position when reading asynchronously. With a handler that skips every record with an error,
+    /// the readers return the other records. Reading again after each exception of strict mode returns the same records, and throws the same errors.
     /// </summary>
     [FuzzTarget("csv-reader-bad-data")]
     [FuzzSeedSource(nameof(GetReaderBadDataSeeds))]
     [FuzzDictionary(nameof(Tokens))]
+    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "ReadContinuing disposes the readers")]
     internal static void ReaderBadData(byte dialect, byte chunks, string text)
     {
         var separator = ReaderSeparators[dialect & 0x07];
@@ -239,6 +241,17 @@ public static partial class CsvFuzzTargets
             FuzzAssert.Equal(DescribeErrors([.. errors.DistinctBy(e => e.RowIndex)]), DescribeErrors(skipErrors), "Skipping the records reports other errors than the first error of each record");
         }
 
+        // Reading again after each exception continues as when the handler skips the record
+        var strictOptions = options with { Strict = true };
+        var expectedContinuing = Describe([.. skippedRecords]) + "\n" + string.Join("\n", skipErrors.Select(e => e.Exception));
+        foreach (var vectorSize in VectorSizes)
+        {
+            FuzzAssert.Equal(expectedContinuing, ReadContinuing(CsvReader.CreateFromString(text, strictOptions with { VectorSize = vectorSize }), async: false), "Reading again after an exception does not continue with the next record; vector size: " + vectorSize.ToString(CultureInfo.InvariantCulture));
+        }
+
+        FuzzAssert.Equal(expectedContinuing, ReadContinuing(CsvReader.Create(new ChunkedTextReader(text, new ChunkSizer(chunks)), strictOptions), async: false), "Reading the text in chunks again after an exception does not continue with the next record");
+        FuzzAssert.Equal(expectedContinuing, ReadContinuing(CsvReader.Create(new ChunkedTextReader(text, new ChunkSizer(chunks)), strictOptions), async: true), "Reading the text in chunks asynchronously again after an exception does not continue with the next record");
+
         if (separator > 0x7F || quote > 0x7F)
             return;
 
@@ -260,6 +273,31 @@ public static partial class CsvFuzzTargets
         var asyncUtf8 = ReadWithErrors(options, o => Utf8CsvReader.Create(new ChunkedStream(bytes, new ChunkSizer(chunks)), o), CsvBadDataAction.Accept, out var asyncUtf8Errors, async: true);
         FuzzAssert.Equal(Describe([.. memoryUtf8]) + "\n" + DescribeErrors(memoryUtf8Errors), Describe([.. asyncUtf8]) + "\n" + DescribeErrors(asyncUtf8Errors), "Reading the UTF-8 data in chunks asynchronously reports different errors");
         FuzzAssert.Equal(DescribeException(ReadStrictUtf8(o => Utf8CsvReader.Create(bytes, o), async: false)), DescribeException(ReadStrictUtf8(o => Utf8CsvReader.Create(new ChunkedStream(bytes, new ChunkSizer(chunks)), o), async: true)), "Strict mode throws another exception when reading UTF-8 data asynchronously");
+
+        // Reads until the end of the data, whatever the exceptions
+        static string ReadContinuing(CsvReader reader, bool async)
+        {
+            using (reader)
+            {
+                var records = new List<string[]>();
+                var exceptions = new List<string>();
+                while (true)
+                {
+                    FuzzAssert.True(records.Count + exceptions.Count <= 1_000_000, "The reader does not reach the end of the data");
+                    try
+                    {
+                        if (!(async ? reader.ReadAsync().AsTask().GetAwaiter().GetResult() : reader.Read()))
+                            return Describe([.. records]) + "\n" + string.Join("\n", exceptions);
+
+                        records.Add(reader.Current.ToStringArray());
+                    }
+                    catch (CsvException ex)
+                    {
+                        exceptions.Add(ex.Message);
+                    }
+                }
+            }
+        }
 
         CsvException? ReadStrict(Func<CsvReaderOptions, CsvReader> create, bool async)
         {
@@ -294,8 +332,9 @@ public static partial class CsvFuzzTargets
 
     /// <summary>
     /// <c>dialect, chunks, text</c>: <c>dialect</c> picks the quote (bits 0-1), and whether <c>#</c> starts comment lines (bit 2), the empty lines are skipped
-    /// (bit 3) and the spaces around the values are trimmed (bit 4). The readers detect the separator that a reference detector finds in the first record,
-    /// which is never the quote, whatever the encoding and the chunks, and read the records that an explicit separator gives.
+    /// (bit 3) and the spaces around the values are trimmed (bit 4). Bits 5-6 make <c>,</c>, <c>;</c> or <c>|</c> start the comment lines instead of <c>#</c>.
+    /// The readers detect the separator that a reference detector finds in the first record, which is neither the quote nor the comment character, whatever the
+    /// encoding and the chunks, and read the records that an explicit separator gives.
     /// </summary>
     [FuzzTarget("csv-detect-separator")]
     [FuzzSeedSource(nameof(GetDetectSeparatorSeeds))]
@@ -310,7 +349,7 @@ public static partial class CsvFuzzTargets
             Separator = null,
             Quote = quote,
             HasHeaderRow = false,
-            CommentCharacter = (dialect & 0x04) != 0 ? '#' : null,
+            CommentCharacter = (dialect & 0x04) != 0 ? "#,;|"[(dialect >> 5) & 0x03] : null,
             SkipEmptyLines = (dialect & 0x08) != 0,
             Trim = (dialect & 0x10) != 0 ? CsvTrimOptions.Outer : CsvTrimOptions.None,
             BufferSize = 1 + (chunks % 17),
@@ -320,8 +359,23 @@ public static partial class CsvFuzzTargets
         if (text.Length > 16 * 1024)
             return;
 
+        if (options.CommentCharacter is { } comment && (comment == quote || (dialect & 0x80) != 0))
+        {
+            try
+            {
+                using var reader = CsvReader.CreateFromString(text, options with { Separator = comment == quote ? null : comment });
+                FuzzAssert.Fail("The reader accepts a comment character that is the separator or the quote character");
+            }
+            catch (ArgumentException)
+            {
+            }
+
+            if (comment == quote)
+                return;
+        }
+
         var separator = DetectSeparator(text is ['\uFEFF', ..] ? text[1..] : text, options);
-        FuzzAssert.True(separator != quote, "The separator is the quote character");
+        FuzzAssert.True(separator != quote && separator != options.CommentCharacter, "The separator is the quote or the comment character");
         var expected = ReadUtf16(CsvReader.CreateFromString(text, options with { Separator = separator }));
         Check(CsvReader.CreateFromString(text, options), expected);
         Check(CsvReader.Create(new ChunkedTextReader(text, new ChunkSizer(chunks)), options), expected);
@@ -392,7 +446,7 @@ public static partial class CsvFuzzTargets
                 i = end;
                 value = "quoted";
             }
-            else if (c != options.Quote && Candidates.Contains(c, StringComparison.Ordinal))
+            else if (c != options.Quote && c != options.CommentCharacter && Candidates.Contains(c, StringComparison.Ordinal))
             {
                 unquoted.Append(c);
                 value = "";
@@ -405,55 +459,100 @@ public static partial class CsvFuzzTargets
 
         var found = unquoted.ToString();
         var best = Candidates.OrderByDescending(candidate => found.Count(c => c == candidate)).First();
-        return found.Length > 0 ? best : options.Quote is ',' ? ';' : ',';
+        return found.Length > 0 ? best : Candidates.First(candidate => candidate != options.Quote && candidate != options.CommentCharacter);
     }
 
     /// <summary>
     /// <c>limit, chunks, text</c>: reading the text in chunks with a maximum row length returns the records up to the first one that is longer than the
-    /// limit, whose length does not count its line terminator, then throws. It does not throw when there is no such record.
+    /// limit, whose length does not count its line terminator, then throws. It does not throw when there is no such record. When bit 7 of <c>chunks</c> is
+    /// set, <c>#</c> starts comment lines, whose length is not limited. When bit 6 is set, a record with more than 1 to 8 columns, given by <c>limit</c>, throws
+    /// too, also when the text is in memory. Reading again throws the same exception.
     /// </summary>
     [FuzzTarget("csv-max-row-length")]
     [FuzzSeedSource(nameof(GetMaxRowLengthSeeds))]
     [FuzzDictionary(nameof(Tokens))]
+    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The target disposes the readers")]
     internal static void MaxRowLength(byte limitByte, byte chunks, string text)
     {
         var limit = 1 + limitByte;
-        var options = new CsvReaderOptions { HasHeaderRow = false, BufferSize = 1 + (chunks % 17) };
-        var limited = options with { MaxRowLength = limit };
-
-        using (var memory = new CsvParser<char>(options, source: null, text.AsMemory()))
-        using (var reader = CsvReader.Create(new ChunkedTextReader(text, new ChunkSizer(chunks)), limited))
-        {
-            FuzzAssert.Equal(Read(() => memory.Read() ? memory.RowSpan.Length : null, limit), Read(() => reader.Read() ? reader.Current.ToStringArray().Length : null), "The UTF-16 reader does not apply the maximum row length");
-        }
+        var maxColumnCount = (chunks & 0x40) != 0 ? 1 + (limitByte & 0x07) : int.MaxValue;
+        var options = new CsvReaderOptions { HasHeaderRow = false, BufferSize = 1 + (chunks % 17), CommentCharacter = (chunks & 0x80) != 0 ? '#' : null };
+        var columnLimited = maxColumnCount is int.MaxValue ? options : options with { MaxColumnCount = maxColumnCount };
+        var limited = columnLimited with { MaxRowLength = limit };
 
         var bytes = Encoding.UTF8.GetBytes(text);
-        using (var memory = new CsvParser<byte>(options, source: null, bytes))
-        using (var reader = Utf8CsvReader.Create(new ChunkedStream(bytes, new ChunkSizer(chunks)), limited))
+        var rows = new List<(int Length, int ColumnCount)>();
+        var utf8Rows = new List<(int Length, int ColumnCount)>();
+        using (var parser = new CsvParser<char>(options, source: null, text.AsMemory()))
         {
-            FuzzAssert.Equal(Read(() => memory.Read() ? memory.RowSpan.Length : null, limit), Read(() => reader.Read() ? reader.Current.ToStringArray().Length : null), "The UTF-8 reader does not apply the maximum row length");
+            while (parser.Read())
+            {
+                rows.Add((parser.RowSpan.Length, parser.ColumnCount));
+            }
         }
 
-        // Returns the number of records before the error, and whether there is an error
-        static string Read(Func<int?> read, int limit = int.MaxValue)
+        using (var parser = new CsvParser<byte>(options, source: null, bytes))
         {
-            var count = 0;
+            while (parser.Read())
+            {
+                utf8Rows.Add((parser.RowSpan.Length, parser.ColumnCount));
+            }
+        }
+
+        using (var reader = CsvReader.Create(new ChunkedTextReader(text, new ChunkSizer(chunks)), limited))
+        {
+            FuzzAssert.Equal(Expect(rows, limit, maxColumnCount), Read(reader.Read, () => reader.Current.ColumnCount), "The UTF-16 reader does not apply the limits");
+        }
+
+        using (var reader = Utf8CsvReader.Create(new ChunkedStream(bytes, new ChunkSizer(chunks)), limited))
+        {
+            FuzzAssert.Equal(Expect(utf8Rows, limit, maxColumnCount), Read(reader.Read, () => reader.Current.ColumnCount), "The UTF-8 reader does not apply the limits");
+        }
+
+        if (maxColumnCount is int.MaxValue)
+            return;
+
+        foreach (var vectorSize in VectorSizes)
+        {
+            using var reader = CsvReader.CreateFromString(text, columnLimited with { VectorSize = vectorSize });
+            FuzzAssert.Equal(Expect(rows, int.MaxValue, maxColumnCount), Read(reader.Read, () => reader.Current.ColumnCount), "The UTF-16 reader does not apply the maximum column count; vector size: " + vectorSize.ToString(CultureInfo.InvariantCulture));
+            using var utf8Reader = Utf8CsvReader.Create(bytes, columnLimited with { VectorSize = vectorSize });
+            FuzzAssert.Equal(Expect(utf8Rows, int.MaxValue, maxColumnCount), Read(utf8Reader.Read, () => utf8Reader.Current.ColumnCount), "The UTF-8 reader does not apply the maximum column count; vector size: " + vectorSize.ToString(CultureInfo.InvariantCulture));
+        }
+
+        // The number of columns of the records before the error, and whether there is an error
+        static string Expect(List<(int Length, int ColumnCount)> rows, int maxLength, int maxColumnCount)
+        {
+            var valid = rows.TakeWhile(row => row.Length <= maxLength && row.ColumnCount <= maxColumnCount).Select(row => row.ColumnCount.ToString(CultureInfo.InvariantCulture)).ToList();
+            return string.Join(' ', valid) + (valid.Count < rows.Count ? " error" : "");
+        }
+
+        static string Read(Func<bool> read, Func<int> getColumnCount)
+        {
+            var columnCounts = new List<string>();
             try
             {
-                while (read() is { } length)
+                while (read())
                 {
-                    if (length > limit)
-                        return string.Create(CultureInfo.InvariantCulture, $"{count} error");
-
-                    count++;
+                    columnCounts.Add(getColumnCount().ToString(CultureInfo.InvariantCulture));
                 }
             }
-            catch (CsvException)
+            catch (CsvException ex)
             {
-                return string.Create(CultureInfo.InvariantCulture, $"{count} error");
+                try
+                {
+                    read();
+                    FuzzAssert.Fail("Reading again after a limit is reached does not throw");
+                }
+                catch (CsvException other)
+                {
+                    FuzzAssert.Equal(DescribeException(ex), DescribeException(other), "Reading again after a limit is reached throws another exception");
+                }
+
+                return string.Join(' ', columnCounts) + " error";
             }
 
-            return string.Create(CultureInfo.InvariantCulture, $"{count}");
+            return string.Join(' ', columnCounts);
         }
     }
 
@@ -512,6 +611,12 @@ public static partial class CsvFuzzTargets
         {
             yield return FuzzSeed.FromText("detect-line-" + i.ToString(CultureInfo.InvariantCulture), [(byte)(i is 0 ? 1 : 0x1C), 1], texts[i]);
         }
+
+        // Each comment character with each quote
+        for (var dialect = 0; dialect < 16; dialect++)
+        {
+            yield return FuzzSeed.FromText("detect-comment-" + dialect.ToString(CultureInfo.InvariantCulture), [(byte)(0x84 | (dialect & 0x03) | ((dialect & 0x0C) << 3)), 1], ",;|c\n;,c\n|c\na,,b;;c|d\n1,2");
+        }
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetMaxRowLengthSeeds()
@@ -527,6 +632,14 @@ public static partial class CsvFuzzTargets
         for (var i = 0; i < texts.Length; i++)
         {
             yield return FuzzSeed.FromText("max-row-boundary-" + i.ToString(CultureInfo.InvariantCulture), [9, 0x10], texts[i]);
+        }
+
+        // Comments longer than the limit, and records around the maximum number of columns
+        string[] limitTexts = ["# a comment longer than the limit\r\na,b\n#\n# another long comment\rc", "a,b,c\nd,e,f,g\nh", "a,b,c\r\nd,\"e\",f\r\n", "#,,,,,,,,\na,b,c,d", ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,"];
+        for (var i = 0; i < limitTexts.Length; i++)
+        {
+            yield return FuzzSeed.FromText("max-row-limits-" + i.ToString(CultureInfo.InvariantCulture), [10, 0x80], limitTexts[i]);
+            yield return FuzzSeed.FromText("max-row-columns-" + i.ToString(CultureInfo.InvariantCulture), [0xFA, 0xC3], limitTexts[i]);
         }
     }
 
@@ -777,6 +890,11 @@ public static partial class CsvFuzzTargets
                     records.Add(Describe(record));
                 }
             }
+
+            if (binder is null)
+            {
+                CsvRecordBinder<FuzzRecord>.ValidateHeader(typeInfo, parser);
+            }
         }
     }
 
@@ -806,7 +924,8 @@ public static partial class CsvFuzzTargets
     /// the UTF-8 writer writes the rows (bit 7); <c>options</c> says whether the first row is a header (bit 0), whether formulas are escaped (bit 6),
     /// whether every value is quoted (bit 7), and gives the number of characters each read returns (bits 1-5). An escaped formula reads back with its
     /// apostrophe prefix. The rows are separated by <c>FF</c> and their values by <c>FE</c>;
-    /// <c>FD</c> alone is <see langword="null"/>. Without a quote, the values lose the separator and the line terminators, which cannot be written.
+    /// <c>FD</c> alone is <see langword="null"/>. Without a quote, the values lose the separator and the line terminators, which cannot be written, and the
+    /// formulas are not escaped. With a quote, bit 5 of <c>options</c> also quotes the values with outer spaces, for a reader that trims the values.
     /// </summary>
     [FuzzTarget("csv-roundtrip")]
     [FuzzSeedSource(nameof(GetRoundTripSeeds))]
@@ -819,8 +938,9 @@ public static partial class CsvFuzzTargets
         var newLine = EndOfLines[(dialect >> 5) & 0x03];
         var utf8 = (dialect & 0x80) != 0 && separator <= 0x7F && quote is null or <= (char)0x7F;
         var hasHeaderRow = (options & 1) != 0;
-        var escapeFormulas = (options & 0x40) != 0;
+        var escapeFormulas = (options & 0x40) != 0 && quote is not null;
         var quoteMode = (options & 0x80) != 0 ? CsvQuoteMode.Always : CsvQuoteMode.AsNeeded;
+        var trim = (options & 0x20) != 0 && quote is not null && separator is not ' ';
 
         var rows = new List<string?[]>();
         while (!data.IsEmpty)
@@ -836,13 +956,13 @@ public static partial class CsvFuzzTargets
             rows.Add([.. values]);
         }
 
-        // A byte order mark at the start of the data is not a value
-        if (rows is [[{ } first, ..] firstRow, ..] && first is ['\uFEFF', ..])
+        // A value that starts the data with a byte order mark is quoted
+        if (quote is null && rows is [[{ } first, ..] firstRow, ..] && first is ['\uFEFF', ..])
         {
             firstRow[0] = first.TrimStart('\uFEFF');
         }
 
-        var writerOptions = new CsvWriterOptions { Separator = separator, Quote = quote, NewLine = newLine, QuoteMode = quoteMode, EscapeFormulas = escapeFormulas };
+        var writerOptions = new CsvWriterOptions { Separator = separator, Quote = quote, NewLine = newLine, QuoteMode = quoteMode, EscapeFormulas = escapeFormulas, QuoteOuterSpaces = trim };
         string text;
         if (utf8)
         {
@@ -876,14 +996,14 @@ public static partial class CsvFuzzTargets
             var values = row.Select(value =>
             {
                 var text = utf8 ? Encoding.UTF8.GetString(Encoding.UTF8.GetBytes(value ?? "")) : value ?? "";
-                return escapeFormulas && text is ['=' or '+' or '-' or '@' or '\t' or '\r', ..] ? "'" + text : text;
+                return escapeFormulas && IsFormula(text) ? "'" + text : text;
             }).ToArray();
 
             // Without a quote character, a row with one empty value is an empty line, which has no value
             return quote is null && values is [""] ? [] : values;
         }).ToList();
 
-        var readerOptions = new CsvReaderOptions { Separator = separator, Quote = quote, HasHeaderRow = hasHeaderRow };
+        var readerOptions = new CsvReaderOptions { Separator = separator, Quote = quote, HasHeaderRow = hasHeaderRow, Trim = trim ? CsvTrimOptions.Outer : CsvTrimOptions.None };
         using var reader = CsvReader.Create(new ChunkedTextReader(text, new ChunkSizer((byte)((options >> 1) & 0x1F))), readerOptions);
         var actual = new List<string[]>();
         while (reader.Read())
@@ -901,8 +1021,9 @@ public static partial class CsvFuzzTargets
 
     /// <summary>
     /// <c>dialect, options, rows</c>: <c>dialect</c> picks the separator (bits 0-2), the quote (bits 3-4), the end of line (bits 5-6), and whether
-    /// the UTF-8 writer writes the rows (bit 7); <c>options</c> picks the quote mode (bits 0-1), whether formulas are escaped (bit 2) and the size of
-    /// the buffer (the other bits). The rows are separated by <c>FF</c> and their values by <c>FE</c>; <c>FD</c> alone is <see langword="null"/>.
+    /// the UTF-8 writer writes the rows (bit 7); <c>options</c> picks the quote mode (bits 0-1), whether formulas are escaped (bit 2), the size of
+    /// the buffer (bits 3-6) and whether the values with outer spaces are quoted (bit 7). The writers reject the formulas when they cannot quote the values.
+    /// The rows are separated by <c>FF</c> and their values by <c>FE</c>; <c>FD</c> alone is <see langword="null"/>.
     /// The writers write what a reference escaper writes, value by value; the UTF-8 writer writes the same data from the values as UTF-8 bytes, and
     /// the asynchronous methods write the same data to a stream or a text writer.
     /// </summary>
@@ -923,8 +1044,24 @@ public static partial class CsvFuzzTargets
             NewLine = EndOfLines[(dialect >> 5) & 0x03],
             QuoteMode = (options & 0x03) switch { 1 => CsvQuoteMode.Always, 2 => CsvQuoteMode.Never, _ => CsvQuoteMode.AsNeeded },
             EscapeFormulas = (options & 0x04) != 0,
-            BufferSize = 1 + (options >> 3),
+            BufferSize = 1 + ((options >> 3) & 0x0F),
+            QuoteOuterSpaces = (options & 0x80) != 0,
         };
+
+        if (writerOptions.EscapeFormulas && (quote is null || writerOptions.QuoteMode is CsvQuoteMode.Never))
+        {
+            try
+            {
+                using var writer = CsvWriter.Create(new StringBuilder(), writerOptions);
+                FuzzAssert.Fail("The writer accepts to escape the formulas without quotes");
+            }
+            catch (ArgumentException)
+            {
+            }
+
+            // The rest of the target runs with the values of the input
+            writerOptions = writerOptions with { EscapeFormulas = false };
+        }
 
         var rows = new List<string?[]>();
         while (!data.IsEmpty)
@@ -1091,7 +1228,7 @@ public static partial class CsvFuzzTargets
             && !newLine.Contains(separator, StringComparison.Ordinal)
             && (quote is null || !newLine.Contains(quote.Value, StringComparison.Ordinal))
             && (comment is null || !newLine.Contains(comment.Value, StringComparison.Ordinal))
-            && (canQuote || !options.EscapeFormulas || (separator is not '\'' && !newLine.Contains('\'', StringComparison.Ordinal)));
+            && (canQuote || !options.EscapeFormulas);
         if (!isValid)
         {
             try
@@ -1117,12 +1254,6 @@ public static partial class CsvFuzzTargets
                 values.Add(utf8 ? Encoding.UTF8.GetString(Encoding.UTF8.GetBytes(value)) : value);
             }
 
-            // A byte order mark at the start of the data is not a value
-            if (rows.Count is 0 && values is [['\uFEFF', ..], ..])
-            {
-                values[0] = values[0].TrimStart('\uFEFF');
-            }
-
             rows.Add([.. values]);
         }
 
@@ -1137,7 +1268,7 @@ public static partial class CsvFuzzTargets
             {
                 var number = 1 - i;
                 string[] row = hasNumber ? [number.ToString(CultureInfo.InvariantCulture), .. rows[i]] : rows[i];
-                string[] content = [.. row.Select((value, index) => options.EscapeFormulas && !(hasNumber && index is 0) && value is ['=' or '+' or '-' or '@' or '\t' or '\r', ..] ? "'" + value : value)];
+                string[] content = [.. row.Select((value, index) => options.EscapeFormulas && !(hasNumber && index is 0) && IsFormula(value) ? "'" + value : value)];
                 var isUnquotedComment = !canQuote && comment is not null && content is [[var first, ..], ..] && first == comment;
                 try
                 {
@@ -1223,9 +1354,7 @@ public static partial class CsvFuzzTargets
         while (!data.IsEmpty)
         {
             var value = FuzzReader.ReadByte(ref data);
-
-            // A byte order mark at the start of the data is not a value
-            var text = FuzzText.Decode(FuzzReader.ReadUntil(ref data, 0xFF)).TrimStart('\uFEFF');
+            var text = FuzzText.Decode(FuzzReader.ReadUntil(ref data, 0xFF));
             records.Add(new FuzzDerivedRecord(value, value + 1) { Text = text, Opaque = (value & 1) != 0 ? null : new FuzzOpaque(value), Amount = value / 4m, Secret = "secret" });
         }
 
@@ -1293,9 +1422,14 @@ public static partial class CsvFuzzTargets
         }
     }
 
+    // The characters that start a formula, and their full-width forms
+    private static bool IsFormula(string value) => value.Length > 0 && "=+-@\t\r\n\uFF1D\uFF0B\uFF0D\uFF20".Contains(value[0], StringComparison.Ordinal);
+
     // Quotes a value that contains the separator, the quote, a line terminator or a character of the new line, an escaped formula when the apostrophe of
-    // its prefix is one of these characters, a first value that starts with the comment character, or every value with Always; doubles the quotes, the
-    // prefix included; prefixes an escaped formula with an apostrophe; and quotes a row that has a single empty value, which would read as an empty line
+    // its prefix is one of these characters, a text that contains a separator of the spreadsheets when the formulas are escaped, a first value that starts
+    // with the comment character, a value with outer spaces when the options ask for it, a byte order mark at the start of the data, or every value with
+    // Always; doubles the quotes, the prefix included; prefixes an escaped formula with an apostrophe; and quotes a row that has a single empty value,
+    // which would read as an empty line
     private static void WriteReferenceRow(StringBuilder output, string[] row, CsvWriterOptions options, bool firstIsText = true)
     {
         var canQuote = options.Quote.HasValue && options.QuoteMode is not CsvQuoteMode.Never;
@@ -1308,11 +1442,15 @@ public static partial class CsvFuzzTargets
                 output.Append(options.Separator);
             }
 
-            var formula = options.EscapeFormulas && (i > 0 || firstIsText) && value is ['=' or '+' or '-' or '@' or '\t' or '\r', ..];
+            var isText = i > 0 || firstIsText;
+            var formula = options.EscapeFormulas && isText && IsFormula(value);
             var content = (formula ? "'" : "") + value;
             var startsComment = i is 0 && content.Length > 0 && content[0] == options.CommentCharacter;
             var prefixIsSpecial = formula && (quote is '\'' || options.Separator is '\'' || options.NewLine.Contains('\'', StringComparison.Ordinal));
-            var needsQuotes = canQuote && (options.QuoteMode is CsvQuoteMode.Always || startsComment || prefixIsSpecial || value.Contains(options.Separator, StringComparison.Ordinal) || value.Contains(quote, StringComparison.Ordinal) || value.AsSpan().ContainsAny('\r', '\n') || value.AsSpan().ContainsAny(options.NewLine));
+            var hasOtherSeparator = options.EscapeFormulas && isText && value.AsSpan().ContainsAny(',', ';', '\t');
+            var hasOuterSpaces = options.QuoteOuterSpaces && value is [' ', ..] or [.., ' '];
+            var isByteOrderMark = output.Length is 0 && value is ['\uFEFF', ..];
+            var needsQuotes = canQuote && (options.QuoteMode is CsvQuoteMode.Always || startsComment || prefixIsSpecial || hasOtherSeparator || hasOuterSpaces || isByteOrderMark || value.Contains(options.Separator, StringComparison.Ordinal) || value.Contains(quote, StringComparison.Ordinal) || value.AsSpan().ContainsAny('\r', '\n') || value.AsSpan().ContainsAny(options.NewLine));
             if (needsQuotes)
             {
                 output.Append(quote).Append(content.Replace(quote.ToString(), new string(quote, 2), StringComparison.Ordinal)).Append(quote);
@@ -1509,6 +1647,82 @@ public static partial class CsvFuzzTargets
         FuzzAssert.Equal(actualUtf8, TryDeserialize(() => CsvSerializer.Deserialize<FuzzRecord>(bytes, PooledSerializerOptions)), "Pooling the strings of UTF-8 data with the reflection reads different records");
 
         CheckDeserializeOverloads(text, (byte)text.Length, FuzzCsvContext.Default.FuzzRecord);
+    }
+
+    /// <summary>
+    /// <c>flags, text</c>: <c>flags</c> sets <see cref="CsvSerializerOptions.ValidateColumnCount"/> (bit 0), <see cref="CsvSerializerOptions.AllowUndefinedEnumValues"/>
+    /// (bit 1), <see cref="CsvSerializerOptions.MissingColumnHandling"/> (bit 2), <see cref="CsvSerializerOptions.UnmappedColumnHandling"/> (bit 3), a small
+    /// maximum column count (bit 4) and the trimming of the values (bit 5). The generated metadata, the reflection, the UTF-8 path and the parallel conversion
+    /// read the same records. A record is read only when the checks of the options accept it: the reader gives the number of columns and the names, and an
+    /// enumeration value is defined unless the options allow the other values.
+    /// </summary>
+    [FuzzTarget("csv-deserialize-options")]
+    [FuzzSeedSource(nameof(GetDeserializeOptionsSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "The fuzz targets compare the reflection-based serializer with the generated one.")]
+    [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "The fuzz targets compare the reflection-based serializer with the generated one.")]
+    internal static void DeserializeOptions(byte flags, string text)
+    {
+        // UTF-8 cannot represent a lone surrogate
+        var bytes = Encoding.UTF8.GetBytes(text);
+        text = Encoding.UTF8.GetString(bytes);
+        var options = CreateOptions(flags, maxDegreeOfParallelism: 1);
+        var parallelOptions = CreateOptions(flags, maxDegreeOfParallelism: 2);
+        static CsvSerializerOptions CreateOptions(byte flags, int maxDegreeOfParallelism) => new()
+        {
+            MaxDegreeOfParallelism = maxDegreeOfParallelism,
+            ValidateColumnCount = (flags & 0x01) != 0,
+            AllowUndefinedEnumValues = (flags & 0x02) != 0,
+            MissingColumnHandling = (flags & 0x04) != 0 ? CsvMissingColumnHandling.Throw : CsvMissingColumnHandling.Ignore,
+            UnmappedColumnHandling = (flags & 0x08) != 0 ? CsvUnmappedColumnHandling.Throw : CsvUnmappedColumnHandling.Ignore,
+            MaxColumnCount = (flags & 0x10) != 0 ? 7 : CsvReaderOptions.DefaultMaxColumnCount,
+            Trim = (flags & 0x20) != 0 ? CsvTrimOptions.Outer : CsvTrimOptions.None,
+        };
+
+        var typeInfo = new FuzzCsvContext(options).FuzzRecord;
+        List<FuzzRecord>? records = null;
+        var expected = TryDeserialize(() => records = CsvSerializer.Deserialize(text, typeInfo));
+        FuzzAssert.Equal(expected, TryDeserialize(() => CsvSerializer.Deserialize<FuzzRecord>(text, options)), "The generated metadata and the reflection read different records");
+        FuzzAssert.Equal(expected, TryDeserialize(() => CsvSerializer.Deserialize(new MemoryStream(bytes), typeInfo)), "Reading UTF-8 data gives different records");
+        FuzzAssert.Equal(expected, TryDeserialize(() => CsvSerializer.Deserialize(text, new FuzzCsvContext(parallelOptions).FuzzRecord)), "Converting the records in parallel gives different records");
+        if (records is null)
+            return;
+
+        FuzzAssert.True(options.AllowUndefinedEnumValues || records.TrueForAll(record => Enum.IsDefined(record.Kind)), "A value of the enumeration is not defined");
+        using var reader = CsvReader.CreateFromString(text, new CsvReaderOptions { Trim = options.Trim, SkipEmptyLines = true });
+        var count = 0;
+        while (reader.Read())
+        {
+            FuzzAssert.True(!options.ValidateColumnCount || reader.Current.ColumnCount == reader.Header!.ColumnNames.Count, "The number of columns of a record is not checked");
+            FuzzAssert.True(reader.Current.ColumnCount <= options.MaxColumnCount, "The maximum number of columns is not checked");
+            count++;
+        }
+
+        FuzzAssert.Equal(records.Count, count, "The serializer does not read every record");
+        if (reader.Header is { } header)
+        {
+            string[] names = ["Text", "Number", "Ratio", "Kind", "Date", "Flag", "bytes"];
+            FuzzAssert.True(options.MissingColumnHandling is CsvMissingColumnHandling.Ignore || names.All(header.ColumnNames.Contains), "A missing column is not reported");
+            FuzzAssert.True(options.UnmappedColumnHandling is CsvUnmappedColumnHandling.Ignore || header.ColumnNames.All(names.Contains), "An unmapped column is not reported");
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetDeserializeOptionsSeeds()
+    {
+        const string Header = "Text,Number,Ratio,Kind,Date,Flag,bytes";
+        string[] texts =
+        [
+            Header, Header + "\r\n", "Text", Header + ",Other\n", Header + "\nabc,1,1.5,First,2026-11-21,true,AQID", Header + "\nabc,1", Header + "\n,0,,5,,false,", Header + "\n,0,,\"First,Second\",,false,",
+            Header + "\n a , 1 ,,none,,true, ", Header + "\n,0,,None,,false,,x", "Kind\n2\n+1\n",
+        ];
+
+        for (var i = 0; i < texts.Length; i++)
+        {
+            foreach (var flags in (byte[])[0x00, 0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x3F])
+            {
+                yield return FuzzSeed.FromText(string.Create(CultureInfo.InvariantCulture, $"deserialize-options-{i}-{flags}"), [flags], texts[i]);
+            }
+        }
     }
 
     private static string TryDeserialize(Func<List<FuzzRecord>> deserialize)
@@ -2092,7 +2306,10 @@ public static partial class CsvFuzzTargets
         yield return ("formulas", [0x00, 0x40, .. "=1+1"u8, 0xFE, .. "+a"u8, 0xFE, .. "-"u8, 0xFE, .. "@x,y"u8, 0xFE, .. "\t\"q\""u8, 0xFF, .. "\rz"u8, 0xFE, .. "'=x"u8]);
         yield return ("formulas-apostrophe-quote", [0x08, 0x40, .. "=1"u8, 0xFE, .. "+a'b"u8, 0xFE, .. "plain"u8, 0xFE, .. "@x"u8, 0xFE, .. "-"u8, 0xFE, .. "="u8]);
         yield return ("formulas-apostrophe-quote-utf8-always", [0x08 | 0x80, 0x40 | 0x80, .. "=1"u8, 0xFE, .. "a"u8, 0xFF, .. "-'"u8]);
-        yield return ("formulas-no-quote", [0x10, 0x40, .. "=1"u8, 0xFE, .. "@a"u8]);
+        yield return ("formulas-full-width", [0x81, 0x40, .. "＝1"u8, 0xFE, .. "＋a,b"u8, 0xFE, .. "＠"u8, 0xFE, .. "－"u8, 0xFE, .. "（"u8, 0xFF, .. "\nz"u8]);
+        yield return ("byte-order-mark", [0x80, 0x00, 0xEF, 0xBB, 0xBF, .. "a"u8, 0xFE, 0xEF, 0xBB, 0xBF, 0xFF, 0xEF, 0xBB, 0xBF]);
+        yield return ("outer-spaces", [0x00, 0x20, .. " a"u8, 0xFE, .. "b "u8, 0xFE, .. " "u8, 0xFE, .. "c d"u8, 0xFF, .. " \"q\" "u8]);
+        yield return ("outer-spaces-formulas-utf8", [0x88, 0x61, .. " a"u8, 0xFE, .. "= "u8, 0xFF, .. "é "u8, 0xFE, .. " ' "u8]);
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetWriterSeeds()
@@ -2109,6 +2326,10 @@ public static partial class CsvFuzzTargets
         yield return ("formulas", [0x00, 0x04, .. "=1+1"u8, 0xFE, .. "+a"u8, 0xFE, .. "-"u8, 0xFE, .. "@x,y"u8, 0xFE, .. "\t\"q\""u8, 0xFF, .. "\rz"u8]);
         yield return ("always-small-buffer", [0x80, 0x01 | 0x04, .. "a\"b"u8, 0xFE, 0xFD, 0xFE, 0xFE, .. "é😀"u8, 0xFF, 0xFD]);
         yield return ("never", [0x01, 0x02 | 0x08, .. "a;b"u8, 0xFE, .. "c\nd"u8]);
+        yield return ("formulas-other-separators", [0x02 | 0x80, 0x04, .. "a,=1"u8, 0xFE, .. "b;c"u8, 0xFE, .. "＝1"u8, 0xFE, .. "\n"u8]);
+        yield return ("byte-order-mark", [0x00, 0x08, 0xEF, 0xBB, 0xBF, .. "a"u8, 0xFE, 0xEF, 0xBB, 0xBF, 0xFF, 0xEF, 0xBB, 0xBF]);
+        yield return ("outer-spaces", [0x80, 0x80, .. " a"u8, 0xFE, .. "é "u8, 0xFE, .. " "u8, 0xFE, .. "b c"u8]);
+        yield return ("outer-spaces-never", [0x00, 0x82, .. " a"u8, 0xFE, .. "b "u8]);
     }
 
     // The texts of the tests split into rows on their line terminators and into values on commas

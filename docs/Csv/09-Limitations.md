@@ -8,6 +8,7 @@ description: What the library does not do, so you can plan around it.
 - **No encoding detection.** [Utf8CsvReader](cref:Meziantou.Framework.Csv.Utf8CsvReader) and the `Stream` overloads of [CsvSerializer](cref:Meziantou.Framework.Csv.Serialization.CsvSerializer) read UTF-8. [CsvReader.Create](cref:Meziantou.Framework.Csv.CsvReader.Create) detects the encoding from a byte order mark only; pass the encoding otherwise.
 - **ASCII separators for UTF-8.** The separator, the quote and the comment characters of the UTF-8 readers and writers must be ASCII characters.
 - **One character separators.** The separator and the quote are single characters; multi-character separators such as `||` are not supported.
+- **Bounded rows.** By default, a row has at most 16 384 columns, and a row read from a `TextReader` or a `Stream` at most 16 777 216 characters or bytes. See [Long rows and untrusted data](03-ReadingCsv.md#long-rows-and-untrusted-data).
 - **No header detection.** Set [HasHeaderRow](cref:Meziantou.Framework.Csv.CsvReaderOptions.HasHeaderRow) to match the data.
 - **Spaces only.** [Trim](cref:Meziantou.Framework.Csv.CsvReaderOptions.Trim) removes the space character, not tabs or other white spaces.
 - **No parallel parsing.** A reader reads the records one after the other.

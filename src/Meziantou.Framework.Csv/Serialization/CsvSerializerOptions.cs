@@ -36,6 +36,7 @@ public sealed class CsvSerializerOptions
         NewLine = options.NewLine;
         Trim = options.Trim;
         CommentCharacter = options.CommentCharacter;
+        ValidateColumnCount = options.ValidateColumnCount;
         QuoteMode = options.QuoteMode;
         EscapeFormulas = options.EscapeFormulas;
         Strict = options.Strict;
@@ -47,10 +48,12 @@ public sealed class CsvSerializerOptions
         IncludeFields = options.IncludeFields;
         Converters = options.Converters;
         TypeInfoResolver = options.TypeInfoResolver;
+        AllowUndefinedEnumValues = options.AllowUndefinedEnumValues;
         MissingColumnHandling = options.MissingColumnHandling;
         UnmappedColumnHandling = options.UnmappedColumnHandling;
         BufferSize = options.BufferSize;
         MaxRowLength = options.MaxRowLength;
+        MaxColumnCount = options.MaxColumnCount;
         PoolStrings = options.PoolStrings;
         MaxPooledStringLength = options.MaxPooledStringLength;
         MaxDegreeOfParallelism = options.MaxDegreeOfParallelism;
@@ -73,6 +76,10 @@ public sealed class CsvSerializerOptions
     public string NewLine { get; init; } = "\r\n";
 
     /// <summary>Gets which spaces are removed from the values read. Default is <see cref="CsvTrimOptions.None"/>.</summary>
+    /// <remarks>
+    /// With <see cref="CsvTrimOptions.Outer"/>, the values that start or end with a space are quoted when writing data, so that the same options read them back
+    /// (see <see cref="CsvWriterOptions.QuoteOuterSpaces"/>). The spaces are lost when values cannot be quoted, and with <see cref="CsvTrimOptions.InsideQuotes"/>.
+    /// </remarks>
     public CsvTrimOptions Trim { get; init; }
 
     /// <summary>Gets the character that starts a comment line, or <see langword="null"/> when the data has no comments. Default is <see langword="null"/>.</summary>
@@ -81,6 +88,13 @@ public sealed class CsvSerializerOptions
     /// does not read back as a comment. See <see cref="CsvWriterOptions.CommentCharacter"/>.
     /// </remarks>
     public char? CommentCharacter { get; init; }
+
+    /// <summary>Gets a value indicating whether a record that does not have as many values as the first row is malformed data. Default is <see langword="false"/>.</summary>
+    /// <remarks>
+    /// When <see langword="false"/>, the members without a value keep their default value, and the extra values are ignored. See
+    /// <see cref="CsvReaderOptions.ValidateColumnCount"/>.
+    /// </remarks>
+    public bool ValidateColumnCount { get; init; }
 
     /// <summary>Gets when values are quoted. Default is <see cref="CsvQuoteMode.AsNeeded"/>.</summary>
     public CsvQuoteMode QuoteMode { get; init; }
@@ -106,7 +120,7 @@ public sealed class CsvSerializerOptions
     /// </para>
     /// <para>
     /// A record can have several errors, reported one by one until the handler returns <see cref="CsvDeserializationErrorAction.SkipRecord"/>. The errors of
-    /// the header row are reported when the first record is read. The exceptions thrown by the members, the constructors and the callbacks of the type are not
+    /// the header row are reported when the first record is read, or at the end of the data when it has no record. The exceptions thrown by the members, the constructors and the callbacks of the type are not
     /// reported. The handler may throw its own exception, which ends the reading.
     /// </para>
     /// <para>The handler is used by the reflection-based metadata and by the generated <see cref="CsvSerializerContext"/> alike.</para>
@@ -158,6 +172,13 @@ public sealed class CsvSerializerOptions
     /// <summary>Gets the resolver of the metadata of the types, such as a generated <see cref="CsvSerializerContext"/>. Default is <see langword="null"/>: the metadata is created with reflection.</summary>
     public ICsvTypeInfoResolver? TypeInfoResolver { get; init; }
 
+    /// <summary>Gets a value indicating whether the enumerations without the <see cref="FlagsAttribute"/> accept the numbers that no member has, and the lists of names. Default is <see langword="false"/>.</summary>
+    /// <remarks>
+    /// When <see langword="false"/>, these values cannot be converted, as a name that does not exist. A number that no member has is written as this number,
+    /// whatever the option. The option does not apply to the converters of <see cref="Converters"/>.
+    /// </remarks>
+    public bool AllowUndefinedEnumValues { get; init; }
+
     /// <summary>Gets how a member without a column is handled when reading data with a header row. Default is <see cref="CsvMissingColumnHandling.Ignore"/>.</summary>
     public CsvMissingColumnHandling MissingColumnHandling { get; init; }
 
@@ -169,6 +190,10 @@ public sealed class CsvSerializerOptions
 
     /// <summary>Gets the maximum length of a row read from a <see cref="TextReader"/> or a <see cref="Stream"/>. Default is 16777216.</summary>
     public int MaxRowLength { get; init; } = CsvReaderOptions.DefaultMaxRowLength;
+
+    /// <summary>Gets the maximum number of columns of a row read. Default is 16384.</summary>
+    /// <remarks>See <see cref="CsvReaderOptions.MaxColumnCount"/>.</remarks>
+    public int MaxColumnCount { get; init; } = CsvReaderOptions.DefaultMaxColumnCount;
 
     /// <summary>Gets a value indicating whether the <see cref="string"/> members with the default converter reuse the strings of the values that repeat. Default is <see langword="false"/>.</summary>
     /// <remarks>
@@ -220,12 +245,14 @@ public sealed class CsvSerializerOptions
         Trim = Trim,
         CommentCharacter = CommentCharacter,
         SkipEmptyLines = true,
+        ValidateColumnCount = ValidateColumnCount,
         Strict = Strict,
         BadDataHandler = BadDataHandler,
         FormatProvider = FormatProvider,
         ColumnNameComparer = PropertyNameCaseInsensitive ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal,
         BufferSize = BufferSize,
         MaxRowLength = MaxRowLength,
+        MaxColumnCount = MaxColumnCount,
         PoolStrings = PoolStrings,
         MaxPooledStringLength = MaxPooledStringLength,
     };
@@ -241,6 +268,7 @@ public sealed class CsvSerializerOptions
         CommentCharacter = CommentCharacter,
         QuoteMode = QuoteMode,
         EscapeFormulas = EscapeFormulas,
+        QuoteOuterSpaces = Trim.HasFlag(CsvTrimOptions.Outer),
         FormatProvider = FormatProvider,
         BufferSize = BufferSize,
     };

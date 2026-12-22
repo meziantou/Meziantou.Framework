@@ -8,7 +8,7 @@ public sealed class CsvHeader
 
     private readonly string[] _columnNames;
     private readonly IEqualityComparer<string> _comparer;
-    private readonly Dictionary<string, int>? _indices;
+    private Dictionary<string, int>? _indices; // Created on first use: some readers only read the columns by index
 
     // The instance of the name last found for each column, and the column after the last one found: see TryGetIndex. A header can be read by several
     // threads: each write is atomic, and a name found by reference is always the name of its column.
@@ -20,15 +20,6 @@ public sealed class CsvHeader
         _columnNames = columnNames;
         _comparer = comparer;
         _foundNames = new string?[columnNames.Length];
-        if (columnNames.Length > MaxLinearSearchColumnCount)
-        {
-            _indices = new Dictionary<string, int>(columnNames.Length, comparer);
-            for (var i = 0; i < columnNames.Length; i++)
-            {
-                // When two columns have the same name, the name finds the first one
-                _indices.TryAdd(columnNames[i], i);
-            }
-        }
     }
 
     /// <summary>Gets the names of the columns, in order.</summary>
@@ -77,8 +68,12 @@ public sealed class CsvHeader
 
     private bool TryFindIndex(string columnName, out int index)
     {
-        if (_indices is not null)
-            return _indices.TryGetValue(columnName, out index);
+        if (_columnNames.Length > MaxLinearSearchColumnCount)
+        {
+            // Two threads can create it at the same time: both instances have the same content
+            var indices = _indices ??= CreateIndices();
+            return indices.TryGetValue(columnName, out index);
+        }
 
         // The columns read in another order: the names found are compared by reference before the names of the columns
         var foundNames = _foundNames;
@@ -104,6 +99,18 @@ public sealed class CsvHeader
 
         index = -1;
         return false;
+    }
+
+    private Dictionary<string, int> CreateIndices()
+    {
+        var indices = new Dictionary<string, int>(_columnNames.Length, _comparer);
+        for (var i = 0; i < _columnNames.Length; i++)
+        {
+            // When two columns have the same name, the name finds the first one
+            indices.TryAdd(_columnNames[i], i);
+        }
+
+        return indices;
     }
 
     /// <inheritdoc/>

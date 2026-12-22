@@ -284,7 +284,95 @@ public class CsvReaderTests
         var exception = Assert.Throws<CsvException>(() => reader.Read());
         Assert.Equal(1, exception.LineNumber);
         Assert.Equal(1, exception.ColumnIndex);
+
+        // The next call skips the invalid record
+        Assert.True(reader.Read());
+        Assert.Equal(["d", "e"], reader.Current.ToStringArray());
         #endregion
+    }
+
+    [Theory]
+    [MemberData(nameof(ReaderKinds))]
+    public void ReadAfterError(ReaderKind kind, int vectorSize)
+    {
+        // The records after an error are the ones a handler that skips the malformed records gives, with the same positions
+        string[] texts =
+        [
+            "a,b\"c\nd,e",
+            "a\n\"b\"c\nd",
+            "a\n\"b\"c\n\"d\ne\"\nf",
+            "a\nb\"",
+            "a\n\"b",
+            "x\"\ny\"\nz\"\n",
+            "a,b\nc\nd,e\nf,g,h\ni,j\n",
+            "# x\n\na,\"b\"\"\nc\"d,e\n\nf\"\n# y\ng,h\n",
+            "a\"b\"\"c\nd",
+            string.Concat(Enumerable.Range(0, 200).Select(i => string.Create(CultureInfo.InvariantCulture, $"{i},{(i % 5 == 2 ? "x\"y" : i % 7 == 3 ? "\"x\"y,\"z\nz\"" : "\"v\"")}\n"))),
+        ];
+
+        foreach (var text in texts)
+        {
+            foreach (var terminator in (string[])["\n", "\r\n"])
+            {
+                foreach (var hasHeaderRow in (bool[])[false, true])
+                {
+                    foreach (var bufferSize in (int[])[1, 64, 4096])
+                    {
+                        var data = text.Replace("\n", terminator, StringComparison.Ordinal);
+                        var options = new CsvReaderOptions { HasHeaderRow = hasHeaderRow, Strict = true, ValidateColumnCount = true, SkipEmptyLines = true, CommentCharacter = '#', VectorSize = vectorSize, BufferSize = bufferSize };
+                        var expected = ReadWithErrors(data, kind, options with { BadDataHandler = _ => CsvBadDataAction.Skip }, out var noErrors);
+                        var actual = ReadWithErrors(data, kind, options, out var errors);
+                        Assert.Equal(expected, actual);
+                        Assert.Equal(0, noErrors);
+                        Assert.True(errors > 0);
+
+                        // An exception of the handler is the same
+                        Assert.Equal(expected, ReadWithErrors(data, kind, options with { BadDataHandler = _ => throw new CsvException("Handler") }, out var handlerErrors));
+                        Assert.Equal(errors, handlerErrors);
+                    }
+                }
+            }
+        }
+
+        static List<string> ReadWithErrors(string text, ReaderKind kind, CsvReaderOptions options, out int errors)
+        {
+            var records = new List<string>();
+            errors = 0;
+            var bytes = Encoding.UTF8.GetBytes(text);
+            using var utf16Reader = kind switch
+            {
+                ReaderKind.Utf16Memory => CsvReader.CreateFromString(text, options),
+                ReaderKind.Utf16TextReader => CsvReader.Create(new StringReader(text), options),
+                ReaderKind.Utf16ChunkedTextReader => CsvReader.Create(new ChunkedTextReader(text), options),
+                _ => null,
+            };
+            using var utf8Reader = kind switch
+            {
+                ReaderKind.Utf8Memory => Utf8CsvReader.Create(bytes, options),
+                ReaderKind.Utf8Stream => Utf8CsvReader.Create(new MemoryStream(bytes), options),
+                ReaderKind.Utf8ChunkedStream => Utf8CsvReader.Create(new ChunkedStream(bytes), options),
+                _ => null,
+            };
+            while (true)
+            {
+                try
+                {
+                    if (!(utf16Reader?.Read() ?? utf8Reader!.Read()))
+                        return records;
+                }
+                catch (CsvException)
+                {
+                    // There is no current record after an error
+                    errors++;
+                    Assert.True(errors <= text.Length + 1);
+                    Assert.Throws<InvalidOperationException>(() => utf16Reader?.Current.ColumnCount ?? utf8Reader!.Current.ColumnCount);
+                    continue;
+                }
+
+                var values = utf16Reader?.Current.ToStringArray() ?? utf8Reader!.Current.ToStringArray();
+                records.Add(string.Create(CultureInfo.InvariantCulture, $"{utf16Reader?.LineNumber ?? utf8Reader!.LineNumber} {utf16Reader?.RowIndex ?? utf8Reader!.RowIndex} {Describe([values])}"));
+            }
+        }
     }
 
     [Fact]
@@ -312,7 +400,7 @@ public class CsvReaderTests
         Assert.True(reader.Read());
         Assert.Equal(1, reader.Current["Id"].Parse<int>());
         Assert.Equal(9.99m, reader.Current["Price"].Parse<decimal>()); // Parsed with the invariant culture
-        Assert.Equal(DayOfWeek.Monday, reader.Current["Day"].ParseEnum<DayOfWeek>()); // Names are matched ignoring case
+        Assert.Equal(DayOfWeek.Monday, reader.Current["Day"].ParseEnum<DayOfWeek>()); // Names are matched ignoring case, and the value must exist
 
         Assert.True(reader.Read());
         Assert.False(reader.Current["Id"].TryParse<int>(out _));
@@ -320,6 +408,72 @@ public class CsvReaderTests
         Assert.Equal(3, exception.LineNumber);
         Assert.Equal("Id", exception.ColumnName);
         #endregion
+    }
+
+    [Theory]
+    [InlineData("Monday", DayOfWeek.Monday)]
+    [InlineData("1", DayOfWeek.Monday)]
+    [InlineData(" monday ", DayOfWeek.Monday)]
+    [InlineData("999", null)]
+    [InlineData("-1", null)]
+    [InlineData("Monday, Tuesday", null)]
+    [InlineData("Monday,Monday", null)]
+    [InlineData("", null)]
+    public void ParseEnum(string value, DayOfWeek? expected)
+    {
+        var options = new CsvReaderOptions { HasHeaderRow = false, Separator = '|' };
+        using var reader = CsvReader.CreateFromString("x|" + value, options);
+        using var utf8Reader = Utf8CsvReader.Create(Encoding.UTF8.GetBytes("x|" + value), options);
+        Assert.True(reader.Read());
+        Assert.True(utf8Reader.Read());
+        if (expected is null)
+        {
+            Assert.Throws<CsvException>(() => reader.Current[1].ParseEnum<DayOfWeek>());
+            Assert.Throws<CsvException>(() => utf8Reader.Current[1].ParseEnum<DayOfWeek>());
+        }
+        else
+        {
+            Assert.Equal(expected, reader.Current[1].ParseEnum<DayOfWeek>());
+            Assert.Equal(expected, utf8Reader.Current[1].ParseEnum<DayOfWeek>());
+        }
+    }
+
+    [Fact]
+    public void ParseEnum_Flags()
+    {
+        using var reader = CsvReader.CreateFromString("x\n\"Read, Write\"\n1024");
+        Assert.True(reader.Read());
+        Assert.Equal(Permissions.Read | Permissions.Write, reader.Current[0].ParseEnum<Permissions>());
+        Assert.True(reader.Read());
+        Assert.Equal((Permissions)1024, reader.Current[0].ParseEnum<Permissions>());
+    }
+
+    [Fact]
+    public void ParseErrorsDoNotContainLongValues()
+    {
+        foreach (var value in (string[])[new string('x', 100_000), new string('x', 99) + string.Concat(Enumerable.Repeat("😀", 50_000)), string.Concat(Enumerable.Repeat("é", 100_000))])
+        {
+            using var reader = CsvReader.CreateFromString("h\n" + value);
+            using var utf8Reader = Utf8CsvReader.Create(Encoding.UTF8.GetBytes("h\n" + value));
+            Assert.True(reader.Read());
+            Assert.True(utf8Reader.Read());
+            string[] messages =
+            [
+                Assert.Throws<CsvException>(() => reader.Current[0].Parse<int>()).Message,
+                Assert.Throws<CsvException>(() => utf8Reader.Current[0].Parse<int>()).Message,
+                Assert.Throws<CsvException>(() => utf8Reader.Current[0].ParseUtf16<int>()).Message,
+            ];
+            foreach (var message in messages)
+            {
+                Assert.Equal(messages[0], message);
+                Assert.HasCountLessThan(300, message);
+                Assert.Contains("…", message, StringComparison.Ordinal);
+                Assert.DoesNotContain("\uFFFD", Encoding.UTF8.GetString(Encoding.UTF8.GetBytes(message)), StringComparison.Ordinal);
+            }
+
+            Assert.HasCountLessThan(300, Assert.Throws<CsvException>(() => reader.Current[0].ParseEnum<DayOfWeek>()).Message);
+            Assert.HasCountLessThan(300, Assert.Throws<CsvException>(() => utf8Reader.Current[0].ParseEnum<DayOfWeek>()).Message);
+        }
     }
 
     [Theory]
@@ -657,6 +811,150 @@ public class CsvReaderTests
                 }
             }
         }
+    }
+
+    [Theory]
+    [MemberData(nameof(ReaderKinds))]
+    public void MaxRowLength_Comments(ReaderKind kind, int vectorSize)
+    {
+        // The comments are not in the records, and are not kept in the buffer: they can be longer than the maximum length of a record
+        foreach (var separator in (char?[])[',', null])
+        {
+            foreach (var bufferSize in (int[])[1, 16, 64])
+            {
+                foreach (var terminator in (string[])["\n", "\r", "\r\n"])
+                {
+                    var options = new CsvReaderOptions { HasHeaderRow = false, CommentCharacter = '#', Separator = separator, MaxRowLength = 10, BufferSize = bufferSize, VectorSize = vectorSize };
+                    var comment = "#" + new string('x', 500) + terminator;
+                    Assert.Equal([["a", "b"], ["c", "d"]], ReadAll(comment + "a,b" + terminator + comment + comment + "c,d" + terminator + comment, kind, options));
+                    Assert.Equal([["a", "b"], ["c", "d"]], ReadAll(comment + "a,b" + terminator + "c,d" + terminator + comment[..200], kind, options));
+
+                    // The line numbers
+                    var lines = new List<long>();
+                    ReadRecords(comment + "a,b" + terminator + comment + comment + "c,d", kind, options, (lineNumber, _) => lines.Add(lineNumber));
+                    Assert.Equal([2L, 5L], lines);
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void MaxColumnCount()
+    {
+        #region CsvReader_MaxColumnCount
+        var options = new CsvReaderOptions { HasHeaderRow = false, MaxColumnCount = 3 };
+        using var reader = CsvReader.CreateFromString("a,b,c\nd,e,f,g", options);
+
+        Assert.True(reader.Read());
+        Assert.Throws<CsvException>(() => reader.Read());
+        #endregion
+    }
+
+    [Theory]
+    [MemberData(nameof(ReaderKinds))]
+    public void MaxColumnCount_Boundary(ReaderKind kind, int vectorSize)
+    {
+        foreach (var maxColumnCount in (int[])[1, 2, 15, 16, 17, 64, 100])
+        {
+            foreach (var bufferSize in (int[])[1, 64, 4096])
+            {
+                var options = new CsvReaderOptions { HasHeaderRow = false, MaxColumnCount = maxColumnCount, BufferSize = bufferSize, VectorSize = vectorSize };
+                foreach (var value in (string[])["", "a", "\"a\"", "\"a\nb\""])
+                {
+                    foreach (var before in (int[])[0, 1, 40])
+                    {
+                        foreach (var after in (string[])["", "\n", "\nb\n"])
+                        {
+                            var valid = string.Join(',', Enumerable.Repeat("b", maxColumnCount));
+                            var prefix = string.Concat(Enumerable.Repeat(valid + "\n", before));
+                            var row = string.Join(',', Enumerable.Repeat(value.Length is 0 && maxColumnCount is 1 ? "b" : value, maxColumnCount));
+                            Assert.HasCount(before + (after.Length > 1 ? 2 : 1), ReadAll(prefix + row + after, kind, options));
+
+                            // The records before are read first
+                            var count = 0;
+                            var exception = Assert.Throws<CsvException>(() => ReadRecords(prefix + row + ",x" + after, kind, options, (_, _) => count++));
+                            Assert.Equal(before, count);
+                            Assert.Equal(before + 1, exception.LineNumber);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void Limits_ReadAgain()
+    {
+        // A record over a limit ends the reading: the next calls throw the same exception, whatever the part of the record that is in the buffer
+        foreach (var record in (string[])["a,b,c,d", "aaaaaaaaaaaaaaaaaaaaaaaaaa", "aaaaaaaaaa,,,,,,,,,,,,,,,,,,,,", "\"aaaaaaaaaa\nb\",,,,,,,,,,,,,,,,,,,"])
+        {
+            for (var bufferSize = 1; bufferSize < 40; bufferSize++)
+            {
+                var options = new CsvReaderOptions { HasHeaderRow = false, MaxColumnCount = 3, MaxRowLength = 20, BufferSize = bufferSize };
+                using var reader = CsvReader.Create(new StringReader("x\n" + record + "\ny"), options);
+                Check(reader.Read);
+
+                using var utf8Reader = Utf8CsvReader.Create(new MemoryStream(Encoding.UTF8.GetBytes("x\n" + record + "\ny")), options);
+                Check(utf8Reader.Read);
+            }
+        }
+
+        static void Check(Func<bool> read)
+        {
+            Assert.True(read());
+            var exception = Assert.Throws<CsvException>(() => read());
+            Assert.Equal(2, exception.LineNumber);
+            for (var i = 0; i < 3; i++)
+            {
+                Assert.Equal(exception.Message, Assert.Throws<CsvException>(() => read()).Message);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void MaxColumnCount_Invalid(int maxColumnCount)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => CsvReader.CreateFromString("", new CsvReaderOptions { MaxColumnCount = maxColumnCount }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Utf8CsvReader.Create(ReadOnlyMemory<byte>.Empty, new CsvReaderOptions { MaxColumnCount = maxColumnCount }));
+    }
+
+    [Theory]
+    [InlineData(',', '"', ',')]
+    [InlineData(',', '"', '"')]
+    [InlineData(';', '\'', ';')]
+    [InlineData(null, '"', '"')]
+    public void CommentCharacter_Invalid(char? separator, char quote, char comment)
+    {
+        var options = new CsvReaderOptions { Separator = separator, Quote = quote, CommentCharacter = comment };
+        Assert.Throws<ArgumentException>(() => CsvReader.CreateFromString("", options));
+        Assert.Throws<ArgumentException>(() => Utf8CsvReader.Create(ReadOnlyMemory<byte>.Empty, options));
+    }
+
+    [Theory]
+    [InlineData(',', "a;b,,,", ';')]
+    [InlineData(',', "a", ';')]
+    [InlineData(';', "a;;;,b", ',')]
+    [InlineData('|', "a||,b", ',')]
+    public void DetectSeparator_CommentCharacterIsCandidate(char comment, string text, char expected)
+    {
+        // The comment character is never the separator, which could not be read
+        var options = new CsvReaderOptions { HasHeaderRow = false, Separator = null, CommentCharacter = comment };
+        foreach (var kind in Enum.GetValues<ReaderKind>())
+        {
+            Assert.Equal(expected, ReadWithSeparator(text, kind, options).Separator);
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(ReaderKinds))]
+    public void ManyEmptyLines(ReaderKind kind, int vectorSize)
+    {
+        // The skipped empty lines do not use memory for columns
+        var options = new CsvReaderOptions { HasHeaderRow = false, SkipEmptyLines = true, VectorSize = vectorSize, BufferSize = 256 };
+        var lines = new string('\n', 100_000);
+        Assert.Equal([["a", "b"], ["c"], ["d", "", "e"]], ReadAll(lines + "a,b" + lines + "c\n" + lines + "d,,e" + lines, kind, options));
     }
 
     [Theory]

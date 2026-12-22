@@ -24,6 +24,7 @@ public sealed class CsvSerializerContextGenerator : IIncrementalGenerator
     private const string CsvSerializableAttributeMetadataName = SerializationNamespace + ".CsvSerializableAttribute";
     private const string Category = "Meziantou.Framework.Csv.SourceGeneration";
     private const string Global = "global::" + SerializationNamespace;
+    private const string CsvNamespace = "global::Meziantou.Framework.Csv";
     private const string Metadata = Global + ".Metadata";
 
     internal static readonly DiagnosticDescriptor ContextMustBePartial = new(
@@ -61,7 +62,7 @@ public sealed class CsvSerializerContextGenerator : IIncrementalGenerator
     internal static readonly DiagnosticDescriptor InvalidConverter = new(
         id: "MFCSV005",
         title: "Invalid converter type",
-        messageFormat: "The converter '{0}' of member '{1}' must derive from CsvConverter<T> or CsvConverterFactory and have a public parameterless constructor",
+        messageFormat: "The converter '{0}' of '{1}' must derive from CsvConverter<T> or CsvConverterFactory and have a public parameterless constructor",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true);
@@ -96,6 +97,14 @@ public sealed class CsvSerializerContextGenerator : IIncrementalGenerator
         messageFormat: "'{1}' cannot be the name of a property of the context '{0}': set TypeInfoPropertyName to an identifier that is not the name of the context or of one of its members",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    internal static readonly DiagnosticDescriptor NoConverter = new(
+        id: "MFCSV010",
+        title: "No converter for the type of a member",
+        messageFormat: "No built-in converter converts '{1}', the type of '{0}': add a CsvConverterAttribute or a CsvIgnoreAttribute to the member, or add a converter to the options. Without a converter, getting the metadata of the type throws at run time.",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Warning,
         isEnabledByDefault: true);
 
     private static readonly HashSet<string> BuiltInTypes = new(StringComparer.Ordinal)
@@ -285,6 +294,7 @@ public sealed class CsvSerializerContextGenerator : IIncrementalGenerator
         private string _accessorPrefix = "__";
         private int _accessorIndex;
         private bool _includeFields;
+        private readonly List<INamedTypeSymbol> _optionsConverters = [];
 
         public ContextEmitter(Compilation compilation, KnownTypes knownTypes, INamedTypeSymbol context, List<DiagnosticInfo> diagnostics, CancellationToken cancellationToken)
         {
@@ -319,20 +329,41 @@ public sealed class CsvSerializerContextGenerator : IIncrementalGenerator
             {
                 foreach (var argument in optionsAttribute.NamedArguments)
                 {
+                    if (argument.Value.Kind is TypedConstantKind.Array)
+                    {
+                        if (argument.Key == "Converters" && !argument.Value.IsNull)
+                        {
+                            AddOptionsConverters(argument.Value.Values, optionAssignments, optionsAttribute.ApplicationSyntaxReference?.GetSyntax(_cancellationToken).GetLocation() ?? location);
+                        }
+
+                        continue;
+                    }
+
                     var value = argument.Value.Value;
                     switch (argument.Key)
                     {
                         case "Separator" when value is char separator:
                             optionAssignments.Add("Separator = " + SymbolDisplay.FormatLiteral(separator, quote: true));
                             break;
-                        case "HasHeaderRow" when value is bool hasHeaderRow:
-                            optionAssignments.Add("HasHeaderRow = " + (hasHeaderRow ? "true" : "false"));
+
+                        // The arguments of an attribute cannot be a char?
+                        case "Quote" or "CommentCharacter" when value is char character:
+                            optionAssignments.Add(argument.Key + " = " + (character == '\0' ? "null" : SymbolDisplay.FormatLiteral(character, quote: true)));
+                            break;
+                        case "HasHeaderRow" or "ValidateColumnCount" or "EscapeFormulas" or "Strict" or "PropertyNameCaseInsensitive" or "AllowUndefinedEnumValues" or "PoolStrings" when value is bool boolean:
+                            optionAssignments.Add(argument.Key + " = " + (boolean ? "true" : "false"));
+                            break;
+                        case "BufferSize" or "MaxRowLength" or "MaxColumnCount" or "MaxPooledStringLength" or "MaxDegreeOfParallelism" when value is int number:
+                            optionAssignments.Add(argument.Key + " = " + Literal(number));
+                            break;
+                        case "Trim" when value is int trim:
+                            optionAssignments.Add("Trim = (" + CsvNamespace + ".CsvTrimOptions)(" + Literal(trim) + ")");
+                            break;
+                        case "QuoteMode" when value is int quoteMode:
+                            optionAssignments.Add("QuoteMode = (" + CsvNamespace + ".CsvQuoteMode)(" + Literal(quoteMode) + ")");
                             break;
                         case "NewLine" when value is string newLine:
                             optionAssignments.Add("NewLine = " + Literal(newLine));
-                            break;
-                        case "PropertyNameCaseInsensitive" when value is bool caseInsensitive:
-                            optionAssignments.Add("PropertyNameCaseInsensitive = " + (caseInsensitive ? "true" : "false"));
                             break;
                         case "IncludeFields" when value is bool includeFields:
                             _includeFields = includeFields;
@@ -342,10 +373,10 @@ public sealed class CsvSerializerContextGenerator : IIncrementalGenerator
                             optionAssignments.Add("PropertyNamingPolicy = " + Global + ".CsvNamingPolicy." + policyName);
                             break;
                         case "MissingColumnHandling" when value is int missing:
-                            optionAssignments.Add("MissingColumnHandling = (" + Global + ".CsvMissingColumnHandling)" + Literal(missing));
+                            optionAssignments.Add("MissingColumnHandling = (" + Global + ".CsvMissingColumnHandling)(" + Literal(missing) + ")");
                             break;
                         case "UnmappedColumnHandling" when value is int unmapped:
-                            optionAssignments.Add("UnmappedColumnHandling = (" + Global + ".CsvUnmappedColumnHandling)" + Literal(unmapped));
+                            optionAssignments.Add("UnmappedColumnHandling = (" + Global + ".CsvUnmappedColumnHandling)(" + Literal(unmapped) + ")");
                             break;
                     }
                 }
@@ -445,7 +476,12 @@ public sealed class CsvSerializerContextGenerator : IIncrementalGenerator
             foreach (var (propertyName, typeFqn, _) in types)
             {
                 sb.AppendLine();
-                sb.Append("    /// <summary>Gets the metadata of <see cref=\"").Append(typeFqn.Replace('<', '{').Replace('>', '}')).AppendLine("\"/>.</summary>");
+
+                // A cref names a generic type by its type parameters: it cannot have type arguments, such as List{int}
+                var summary = typeFqn.IndexOfAny(['<', '(', '?']) >= 0
+                    ? "<c>" + typeFqn.Replace("global::", "", StringComparison.Ordinal).Replace("<", "&lt;", StringComparison.Ordinal).Replace(">", "&gt;", StringComparison.Ordinal) + "</c>"
+                    : "<see cref=\"" + typeFqn + "\"/>";
+                sb.Append("    /// <summary>Gets the metadata of ").Append(summary).AppendLine(".</summary>");
                 sb.Append(HidesInheritedMember(propertyName) ? "    public new " : "    public ").Append(Metadata).Append(".CsvTypeInfo<").Append(typeFqn).Append("> ").Append(EscapeIdentifier(propertyName)).Append(" => GetOrCreateTypeInfo<").Append(typeFqn).AppendLine(">();");
             }
 
@@ -474,6 +510,26 @@ public sealed class CsvSerializerContextGenerator : IIncrementalGenerator
             }
 
             return sb.ToString();
+        }
+
+        private void AddOptionsConverters(ImmutableArray<TypedConstant> values, List<string> optionAssignments, Location? location)
+        {
+            foreach (var value in values)
+            {
+                if (value.Value is INamedTypeSymbol converterType && IsValidConverter(converterType) && _compilation.IsSymbolAccessibleWithin(converterType, _context))
+                {
+                    _optionsConverters.Add(converterType);
+                }
+                else
+                {
+                    _diagnostics.Add(DiagnosticInfo.Create(InvalidConverter, location, (value.Value as ITypeSymbol)?.ToDisplayString() ?? "null", _context.ToDisplayString()));
+                }
+            }
+
+            if (_optionsConverters.Count > 0)
+            {
+                optionAssignments.Add("Converters = new " + Global + ".CsvConverter[] { " + string.Join(", ", _optionsConverters.Select(converter => "new " + Fqn(converter) + "()")) + " }");
+            }
         }
 
         // The members the generator adds to the context, the name of the context, which no member of it can have, and the other members of the context
@@ -1108,6 +1164,12 @@ public sealed class CsvSerializerContextGenerator : IIncrementalGenerator
 
                 converter = "new " + Fqn(converterType) + "()";
             }
+            else if (!HasConverter(member.Type))
+            {
+                // The type can be declared in another assembly
+                var memberLocation = member.Symbol?.Locations.FirstOrDefault(static symbolLocation => symbolLocation.IsInSource) ?? location;
+                _diagnostics.Add(DiagnosticInfo.Create(NoConverter, memberLocation, memberDisplayName, member.Type.ToDisplayString()));
+            }
 
             var sb = new StringBuilder();
             sb.Append("            ").Append(Metadata).Append(".CsvMetadataServices.CreatePropertyInfo(options, new ").Append(Metadata).Append(".CsvPropertyInfoValues<").Append(declaringFqn).Append(", ").Append(valueFqn).AppendLine(">");
@@ -1197,6 +1259,34 @@ public sealed class CsvSerializerContextGenerator : IIncrementalGenerator
             }
 
             return isConverter && converterType.InstanceConstructors.Any(c => c.Parameters.Length == 0 && c.DeclaredAccessibility == Accessibility.Public);
+        }
+
+        // The converters added to the options at run time are not known
+        private bool HasConverter(ITypeSymbol type)
+        {
+            if (IsBuiltIn(type) || _optionsConverters.Exists(converter => CanConvert(converter, type)))
+                return true;
+
+            // The converter of a nullable type calls the one of its underlying type
+            if (type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } nullable)
+                return HasConverter(nullable.TypeArguments[0]);
+
+            return GetDefaultConverter(type) is not null;
+        }
+
+        private bool CanConvert(INamedTypeSymbol converterType, ITypeSymbol type)
+        {
+            for (var current = converterType.BaseType; current is not null; current = current.BaseType)
+            {
+                // The types that a factory converts are known at run time only
+                if (SymbolEqualityComparer.Default.Equals(current, _converterFactory))
+                    return true;
+
+                if (SymbolEqualityComparer.Default.Equals(current.OriginalDefinition, _converterOfT))
+                    return SymbolEqualityComparer.Default.Equals(current.TypeArguments[0], type);
+            }
+
+            return false;
         }
 
         private string? GetDefaultConverter(ITypeSymbol type)

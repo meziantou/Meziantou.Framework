@@ -26,6 +26,12 @@ internal sealed class FloatingPointCsvConverter<T> : SpanParsableCsvConverter<T>
         return T.Parse(utf8Value, context.FormatProvider);
     }
 
+    public override bool TryRead(ReadOnlySpan<char> value, CsvConverterContext context, [MaybeNullWhen(false)] out T result)
+        => (InvariantNumbers.IsInvariant(context.FormatProvider) && InvariantFloatingPoint.TryParse(value, out result)) || T.TryParse(value, context.FormatProvider, out result);
+
+    public override bool TryRead(ReadOnlySpan<byte> utf8Value, CsvConverterContext context, [MaybeNullWhen(false)] out T result)
+        => (InvariantNumbers.IsInvariant(context.FormatProvider) && InvariantFloatingPoint.TryParse(utf8Value, out result)) || T.TryParse(utf8Value, context.FormatProvider, out result);
+
     public override bool TryFormat(T value, Span<char> destination, out int charsWritten, CsvConverterContext context)
     {
         if (typeof(T) == typeof(double) && context.Format is null && InvariantNumbers.IsInvariant(context.FormatProvider) &&

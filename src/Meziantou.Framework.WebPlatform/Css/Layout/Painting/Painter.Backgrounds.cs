@@ -93,7 +93,7 @@ internal sealed partial class Painter
         }
 
         // The positioning area is the one of the root element (its border box when it is the root element of the canvas)
-        var offset = rootFragment.GetOffsetInRoot() - _group.Origin;
+        var offset = GetOffsetInRoot(rootFragment) - _group.Origin;
         var rootBorderBox = GetSnappedBorderBox(rootFragment, offset);
 
         // The images of the background propagated from the body element are animated per the image-animation of the root
@@ -1242,7 +1242,7 @@ internal sealed partial class Painter
                             break;
 
                         var clipped = ApplyTruncationClip(truncation);
-                        PaintText(text, text.GetOffsetInRoot() - _group.Origin);
+                        PaintText(text, GetOffsetInRoot(text) - _group.Origin);
                         if (clipped)
                         {
                             _builder.Restore();
@@ -1268,7 +1268,7 @@ internal sealed partial class Painter
 
             foreach (var text in ellipsis.Fragments)
             {
-                PaintText(text, text.GetOffsetInRoot() - _group.Origin);
+                PaintText(text, GetOffsetInRoot(text) - _group.Origin);
             }
         }
     }

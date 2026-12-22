@@ -135,13 +135,13 @@ internal sealed partial class Painter
                     continue;
 
                 SyncClips(GetClipChain(cellFragment, includeSelf: false));
-                var cellRect = GetSnappedBorderBox(cellFragment, cellFragment.GetOffsetInRoot() - _group.Origin);
+                var cellRect = GetSnappedBorderBox(cellFragment, GetOffsetInRoot(cellFragment) - _group.Origin);
                 _builder.Save();
                 _builder.Add(new ClipRectItem(cellRect));
                 if (BorderShapeGeometry.Get(cellFragment) is { } cellShape)
                 {
                     // The backgrounds of the parts painted in a cell are clipped by the shape of its border, as its own background
-                    ClipToPath(PathOperations.Translate(cellShape.BackgroundPath, cellFragment.BorderBoxRect.Translate(cellFragment.GetOffsetInRoot() - _group.Origin).Offset));
+                    ClipToPath(PathOperations.Translate(cellShape.BackgroundPath, cellFragment.BorderBoxRect.Translate(GetOffsetInRoot(cellFragment) - _group.Origin).Offset));
                 }
 
                 PaintPartBackground(columnGroup, cellRect);
@@ -182,7 +182,7 @@ internal sealed partial class Painter
     /// </summary>
     private void PaintTablePartBackground(BoxFragment part, PhysicalRect cellRect)
     {
-        var partRect = GetSnappedBorderBox(part, part.GetOffsetInRoot() - _group.Origin);
+        var partRect = GetSnappedBorderBox(part, GetOffsetInRoot(part) - _group.Origin);
         PaintBackground(part, part.Box.Style, partRect, default, default, paintingBox: cellRect);
     }
 
@@ -198,7 +198,7 @@ internal sealed partial class Painter
             return;
 
         SyncClips(GetClipChain(part, includeSelf: false));
-        PaintBoxShadows(part, GetSnappedBorderBox(part, part.GetOffsetInRoot() - _group.Origin), inset);
+        PaintBoxShadows(part, GetSnappedBorderBox(part, GetOffsetInRoot(part) - _group.Origin), inset);
     }
 
     /// <summary>
@@ -267,7 +267,7 @@ internal sealed partial class Painter
                 }
 
                 SyncClips(GetClipChain(cellFragment, includeSelf: false));
-                var cellRect = GetSnappedBorderBox(cellFragment, cellFragment.GetOffsetInRoot() - _group.Origin);
+                var cellRect = GetSnappedBorderBox(cellFragment, GetOffsetInRoot(cellFragment) - _group.Origin);
                 _builder.Save();
                 _builder.Add(new ClipRectItem(cellRect));
                 if (HasTablePartBackground(section))
@@ -365,7 +365,7 @@ internal sealed partial class Painter
             lastRowEnd = Math.Max(lastRowEnd, Math.Min(rows, cell.EndRow + 1));
 
             // The border box of a cell ends at the middle of the grid lines (its borders are half of the collapsed borders)
-            var rect = fragment.BorderBoxRect.Translate(fragment.GetOffsetInRoot() - _group.Origin);
+            var rect = fragment.BorderBoxRect.Translate(GetOffsetInRoot(fragment) - _group.Origin);
             var endColumn = Math.Min(columns, cell.EndColumn + 1);
             var endRow = Math.Min(rows, cell.EndRow + 1);
             columnLines[cell.Column] ??= GetEdge(rect, writingDirection.InlineStart);
@@ -535,7 +535,7 @@ internal sealed partial class Painter
 
         // A border on a grid line that is at a break is half in each fragment of the table: the borders are clipped by the
         // fragment in the block axis
-        var gridRect = isFragmented ? grid.BorderBoxRect.Translate(grid.GetOffsetInRoot() - _group.Origin) : default;
+        var gridRect = isFragmented ? grid.BorderBoxRect.Translate(GetOffsetInRoot(grid) - _group.Origin) : default;
         foreach (var (edge, segmentRect, vertical, _) in segments)
         {
             var rect = segmentRect;

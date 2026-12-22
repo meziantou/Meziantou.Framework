@@ -442,13 +442,13 @@ internal sealed partial class Painter
                     metrics = style.Fonts.PrimaryFont.GetMetrics(style.Layout.FontSize * fontScale);
                 }
 
-                var lineOffset = lineBox.GetOffsetInRoot() - _group.Origin;
+                var lineOffset = GetOffsetInRoot(lineBox) - _group.Origin;
                 return textLine with { Baseline = SnapToDevicePixels(lineOffset.Y + lineBox.Baseline), Metrics = metrics, FontSize = style.Layout.FontSize * fontScale };
             }
 
             if (ancestor is BoxFragment box && ReferenceEquals(box.Box, decoratingBox))
             {
-                var boxOffset = box.GetOffsetInRoot() - _group.Origin;
+                var boxOffset = GetOffsetInRoot(box) - _group.Origin;
                 // The content box starts at the ascent, or at the over edge of text-box-edge when text-box-trim trims it
                 var over = metrics.Ascent;
                 var text = style.Layout.Text;
@@ -943,7 +943,7 @@ internal sealed partial class Painter
             if (GetAdjacentText(fragment, next: side == 1) is not { ShapedText: not null, GlyphCount: > 0 } adjacent || adjacent.WritingDirection.IsHorizontal != textLine.Horizontal)
                 continue;
 
-            var adjacentLine = GetTextLine(adjacent, adjacent.GetOffsetInRoot() - _group.Origin);
+            var adjacentLine = GetTextLine(adjacent, GetOffsetInRoot(adjacent) - _group.Origin);
             if (GetInkSkipIntervals(adjacent, adjacentLine, line, top, thickness) is not { } intervals)
                 continue;
 
@@ -1884,7 +1884,7 @@ internal sealed partial class Painter
             if (child is not BoxFragment { Box.Display.Internal: DisplayInternal.RubyText or DisplayInternal.RubyTextContainer } annotation)
                 continue;
 
-            var position = annotation.GetOffsetInRoot() - _group.Origin;
+            var position = GetOffsetInRoot(annotation) - _group.Origin;
             var rect = new PhysicalRect(position.X, position.Y, annotation.Size.Width, annotation.Size.Height);
             var (overlaps, onSide) = side switch
             {

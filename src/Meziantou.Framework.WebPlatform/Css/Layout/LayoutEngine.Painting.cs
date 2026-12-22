@@ -35,6 +35,12 @@ internal sealed partial class LayoutEngine
     internal int LastPaintOrderCount { get; set; }
 
     /// <summary>
+    /// The number of ancestors walked by the last painting of the document to find the positions, the clips and the stacking contexts of
+    /// its boxes: it is proportional to the number of boxes, however deeply they are nested (for the tests and the diagnostics).
+    /// </summary>
+    internal long LastPaintWalkedAncestorCount { get; set; }
+
+    /// <summary>
     /// Returns the display list of the viewport of the document (https://drafts.csswg.org/css2/#painting): the layout is computed
     /// when it is out of date, and the document is painted again only when the layout or the scroll positions changed since the
     /// last painting. Returns null when the document is not rendered.

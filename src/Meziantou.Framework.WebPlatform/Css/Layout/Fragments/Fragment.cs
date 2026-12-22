@@ -137,11 +137,21 @@ internal abstract class Fragment
     /// position of the viewport is not subtracted (see <see cref="LayoutEngine.ToViewport(PhysicalRect)"/>): the fragments of
     /// the fixed positioned boxes of the viewport, which do not move when it scrolls, are moved by it in the document instead.
     /// </summary>
-    public PhysicalOffset GetOffsetInRoot()
+    public PhysicalOffset GetOffsetInRoot() => GetOffsetInAncestor(int.MaxValue, out _, out _);
+
+    /// <summary>
+    /// Returns the part of <see cref="GetOffsetInRoot"/> given by the fragment and its nearest ancestors: the position of the
+    /// fragment in the root is this position plus the one of <paramref name="ancestor"/>.
+    /// </summary>
+    /// <param name="maxCount">The maximum number of fragments whose offsets are added, from this one.</param>
+    /// <param name="ancestor">The first ancestor whose offset is not added, or null when the root was reached.</param>
+    /// <param name="count">The number of fragments whose offsets are added.</param>
+    internal PhysicalOffset GetOffsetInAncestor(int maxCount, out Fragment? ancestor, out int count)
     {
         var x = 0d;
         var y = 0d;
-        for (var fragment = this; fragment is not null; fragment = fragment.Parent)
+        Fragment? fragment = this;
+        for (count = 0; fragment is not null && count < maxCount; count++, fragment = fragment.Parent)
         {
             x += fragment.Offset.X;
             y += fragment.Offset.Y;
@@ -164,6 +174,7 @@ internal abstract class Fragment
             }
         }
 
+        ancestor = fragment;
         return new PhysicalOffset(x, y);
     }
 

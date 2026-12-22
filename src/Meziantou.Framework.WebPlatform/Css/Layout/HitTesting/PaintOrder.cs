@@ -112,7 +112,8 @@ internal static class PaintOrder
 {
     /// <summary>Appends the fragments of the fragment tree whose root is <paramref name="root"/> to <paramref name="output"/>, in painting order (the bottommost first).</summary>
     /// <param name="markers">Whether the bounds of the stacking contexts are marked (see <see cref="PaintItem.Marker"/>).</param>
-    public static void Collect(BoxFragment root, List<PaintItem> output, bool markers = false)
+    /// <returns>The number of ancestors walked to find the multi-column containers of the stacking contexts (see <see cref="LayoutEngine.LastPaintWalkedAncestorCount"/>).</returns>
+    public static int Collect(BoxFragment root, List<PaintItem> output, bool markers = false)
     {
         // The boxes of the top layer are painted above everything else, in the order of the top layer
         // (https://drafts.csswg.org/css-position-4/#top-layer)
@@ -130,7 +131,7 @@ internal static class PaintOrder
             var context = new TreeOrder();
             ComputeAdoptions(root, excluded: null, context);
             PaintStackingContext(root, output, excluded: null, markers, context);
-            return;
+            return context.WalkedAncestorCount;
         }
 
         // The fixed positioned descendants of a box of the top layer whose containing block is the viewport are children of
@@ -173,6 +174,8 @@ internal static class PaintOrder
                 PaintStackingContext(box, output, excluded: null, markers, treeOrder, adopted?.GetValueOrDefault(box));
             }
         }
+
+        return treeOrder.WalkedAncestorCount;
     }
 
     /// <summary>
@@ -489,19 +492,13 @@ internal static class PaintOrder
     }
 
     /// <summary>Returns the column spanners painted in a stacking context of one of their ancestors (see <see cref="GetSpannerStackingContext"/>).</summary>
-    private static List<BoxFragment>? GetSpannersPaintedInLayer(BoxFragment layer, List<BoxFragment>? blocks)
+    private static List<BoxFragment>? GetSpannersPaintedInLayer(BoxFragment layer, List<BoxFragment>? blocks, TreeOrder treeOrder)
     {
         if (!layer.EstablishesStackingContext || !ReferenceEquals(layer.Box.FirstFragment, layer))
             return blocks;
 
         // (the spanners are children of the fragments of the nearest multi-column container that contains the stacking context)
-        var container = layer.Box.Parent;
-        while (container is not null && !container.Style.Layout.IsMultiColumnContainer)
-        {
-            container = container.Parent;
-        }
-
-        if (container is null)
+        if (treeOrder.GetMultiColumnContainer(layer.Box) is not { } container)
             return blocks;
 
         for (var containerFragment = container.FirstFragment; containerFragment is not null; containerFragment = containerFragment.NextFragmentOfBox)
@@ -522,7 +519,7 @@ internal static class PaintOrder
     /// Returns the fragments of the blocks painted in a layer: the blocks split out of an inline box, when the fragment is the
     /// first fragment of the inline box, and the column spanners of the stacking contexts of their ancestors (see <see cref="IsPaintedInInlineLayer"/>).
     /// </summary>
-    private static List<BoxFragment>? GetBlocksPaintedInInlineLayer(BoxFragment layer) => GetSpannersPaintedInLayer(layer, GetSplitBlocksPaintedInInlineLayer(layer));
+    private static List<BoxFragment>? GetBlocksPaintedInInlineLayer(BoxFragment layer, TreeOrder treeOrder) => GetSpannersPaintedInLayer(layer, GetSplitBlocksPaintedInInlineLayer(layer), treeOrder);
 
     /// <summary>Returns the fragments of the blocks split out of an inline box that are painted in its layer, when the fragment is the first fragment of the inline box.</summary>
     private static List<BoxFragment>? GetSplitBlocksPaintedInInlineLayer(BoxFragment layer)
@@ -808,7 +805,7 @@ internal static class PaintOrder
         CollectLayers(context, layers, excluded, treeOrder);
 
         // The blocks split out of an inline box that establishes the stacking context are in it, with their layers
-        var splitBlocks = GetBlocksPaintedInInlineLayer(context);
+        var splitBlocks = GetBlocksPaintedInInlineLayer(context, treeOrder);
         if (splitBlocks is not null)
         {
             foreach (var block in splitBlocks)
@@ -856,7 +853,7 @@ internal static class PaintOrder
             else
             {
                 // The blocks split out of a positioned inline box are painted with it (their layers are in the stacking context)
-                PaintBlocksOfInlineLayer(GetBlocksPaintedInInlineLayer(layer), output, markers);
+                PaintBlocksOfInlineLayer(GetBlocksPaintedInInlineLayer(layer, treeOrder), output, markers);
                 PaintPseudoStackingContext(layer, output, markers);
                 AddOutlinesMarker(layer, output, markers);
             }
@@ -1026,6 +1023,39 @@ internal static class PaintOrder
 
         /// <summary>The stacking contexts hidden after the clamp point of a line-clamp container that contain an adopted visible layer (see <see cref="MarkHiddenContexts"/>).</summary>
         public HashSet<BoxFragment>? HiddenContexts { get; set; }
+
+        private readonly Dictionary<ContainerBox, ContainerBox?> _multiColumnContainers = new(ReferenceEqualityComparer.Instance);
+
+        /// <summary>The number of ancestors walked by <see cref="GetMultiColumnContainer"/>.</summary>
+        public int WalkedAncestorCount { get; private set; }
+
+        /// <summary>
+        /// Returns the nearest ancestor of a box in the box tree that is a multi-column container, or null. The results are kept for the
+        /// boxes walked, so that the walks of the nested stacking contexts stop at the ancestors already walked.
+        /// </summary>
+        public ContainerBox? GetMultiColumnContainer(ContainerBox box)
+        {
+            var current = box;
+            ContainerBox? result = null;
+            while (current.Parent is { } parent && !_multiColumnContainers.TryGetValue(current, out result))
+            {
+                if (parent.Style.Layout.IsMultiColumnContainer)
+                {
+                    result = parent;
+                    break;
+                }
+
+                current = parent;
+                WalkedAncestorCount++;
+            }
+
+            for (var walked = box; !ReferenceEquals(walked, current); walked = walked.Parent!)
+            {
+                _multiColumnContainers.Add(walked, result);
+            }
+
+            return result;
+        }
 
         public int Get(ContainerBox box)
         {

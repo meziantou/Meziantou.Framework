@@ -48,7 +48,7 @@ internal sealed partial class Painter
             }
 
             previous = line;
-            Collect(line, line.GetOffsetInRoot() - _group.Origin);
+            Collect(line, GetOffsetInRoot(line) - _group.Origin);
         }
 
         if (current is { } last)

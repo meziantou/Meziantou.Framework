@@ -10,7 +10,7 @@ A plain scalar has no type in the YAML text: a schema decides whether `true`, `0
 | [Failsafe](cref:Meziantou.Framework.Yaml.YamlSchemaKind.Failsafe) | Every plain scalar is a string. |
 | [Json](cref:Meziantou.Framework.Yaml.YamlSchemaKind.Json) | `null`, `true`, `false` and JSON numbers; any other plain scalar is invalid. |
 | [Core](cref:Meziantou.Framework.Yaml.YamlSchemaKind.Core) (default) | The JSON values, plus `~`, `Null`, `NULL`, `True`, `TRUE`, hexadecimal and octal integers, `.inf` and `.nan`. |
-| [Extended](cref:Meziantou.Framework.Yaml.YamlSchemaKind.Extended) | The core values, plus `y`, `yes` and `on` booleans, `!!timestamp`, `!!merge` and `_` digit separators. |
+| [Extended](cref:Meziantou.Framework.Yaml.YamlSchemaKind.Extended) | The core values, plus `y`, `yes` and `on` booleans, `!!timestamp`, `!!merge`, binary integers and `_` digit separators. An integer that starts with a zero is octal: see [Integers that start with a zero](#integers-that-start-with-a-zero). |
 
 ## Apply a schema when reading
 
@@ -42,6 +42,10 @@ The permissive reader and the extended schema ignore the underscores of a number
 | `0x_` (no digit) | a string |
 
 The core and JSON schemas, which follow YAML 1.2, have no digit separators.
+
+## Integers that start with a zero
+
+The extended schema follows [YAML 1.1](https://yaml.org/type/int.html) for the integers: `010` is an octal number, whose value is 8. The core schema and the permissive reader follow YAML 1.2, where octal integers have the `0o` prefix and `010` is the decimal number 10. Write `0o10` to get the same value with all of them.
 
 ## Write JSON-compatible YAML
 

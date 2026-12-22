@@ -82,6 +82,49 @@ public sealed class JpegXlDecoderTests
         Assert.Equal(0, frame.GetRow(0, 2)[2]);
     }
 
+    /// <summary>A spline shorter than the interval of its steps, each of which paints the whole frame, stops at the budget.</summary>
+    [Fact]
+    public void TheSpotsOfASplineAreChargedBeforeTheyAreDrawn()
+    {
+        const int Side = 64;
+        var all = Draw(new WorkBudget());
+
+        // Every spot adds about the same value to the center: 1,000 of them take 25 million units
+        var work = new WorkBudget();
+        work.Charge(WorkBudget.MinimumAllowance - 3_000_000);
+        Assert.InRange(Draw(work), 0, all / 5);
+
+        static float Draw(WorkBudget work)
+        {
+            using var frame = new JpegXlImageBuffer(Side, Side, colorChannelCount: 3, extraChannelCount: 0);
+            var scope = AllocationScope.Create(ImageConfiguration.Default, nameof(TheSpotsOfASplineAreChargedBeforeTheyAreDrawn));
+            for (var channel = 0; channel < 3; channel++)
+            {
+                frame.Allocate(channel, scope);
+                for (var y = 0; y < Side; y++)
+                {
+                    frame.GetRow(channel, y).Clear();
+                }
+            }
+
+            var color = new float[96];
+            color[32] = 1;
+            var sigma = new float[32];
+            sigma[0] = 1000;
+            void DrawSpline() => JpegXlSplines.DrawSpline(frame, Side / 2, Side / 2, [500, 0, -1000, 0], color, sigma, work, TestContext.Current.CancellationToken);
+            if (work.Used == 0)
+            {
+                DrawSpline();
+            }
+            else
+            {
+                Assert.Throws<ImageResourceLimitException>(DrawSpline);
+            }
+
+            return frame.GetRow(1, Side / 2)[Side / 2];
+        }
+    }
+
     /// <summary>
     /// A tree shared by many channels that have far fewer samples than it has nodes: copying it for each channel would take
     /// some 50 times as long as reading it.

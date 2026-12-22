@@ -36,6 +36,7 @@ internal static class NamedProperties
     public static readonly NamedPropertyDefinition AllAttendeesString = Appointment(0x8238, MapiPropertyType.Unicode);
     public static readonly NamedPropertyDefinition ToAttendeesString = Appointment(0x823B, MapiPropertyType.Unicode);
     public static readonly NamedPropertyDefinition CcAttendeesString = Appointment(0x823C, MapiPropertyType.Unicode);
+    public static readonly NamedPropertyDefinition TimeZoneDefinitionRecur = Appointment(0x8260, MapiPropertyType.Binary);
 
     // PSETID_Task
     public static readonly NamedPropertyDefinition TaskStatus = Task(0x8101, MapiPropertyType.Integer32);

@@ -63,9 +63,10 @@ internal sealed class Ktx2CollectionCache : IDisposable
     /// <summary>Gets an image of a supercompressed level.</summary>
     /// <returns>
     /// A buffer of the scope of the operation, and the offset of its first byte in the level: a copy of the image, or the
-    /// whole level when the collection cannot keep it.
+    /// whole level when the collection cannot keep it. With a copy, a charge for the rest of the level, that the caller
+    /// disposes with the buffer: the operation has the same live bytes as when it holds the whole level.
     /// </returns>
-    public (PooledBuffer Buffer, long Offset) GetImage(RandomAccessSource source, Ktx2Subresource subresource, ImageCodecContext context)
+    public (PooledBuffer Buffer, long Offset, AllocationCharge? RestOfLevel) GetImage(RandomAccessSource source, Ktx2Subresource subresource, ImageCodecContext context)
     {
         var level = subresource.MipLevel;
         var entry = _texture.LevelIndex[level];
@@ -76,14 +77,15 @@ internal sealed class Ktx2CollectionCache : IDisposable
         {
             if (_levels[level] is { } kept)
             {
-                // The operation is bounded as if it had inflated the level
+                // The operation is bounded as if it had inflated the level, with the copy of the compressed bytes this needs
                 using (context.Scope.Charge(context.Scope.GetChargedSize(entry.UncompressedLength), AllocationKind.DecoderState))
+                using (Ktx2LevelData.CopiesCompressedBytes(source, _texture) ? context.Scope.Charge(context.Scope.GetChargedSize(entry.Length), AllocationKind.DecoderState) : null)
                 {
                     source.EnsureRange(entry.Offset, entry.Length);
                     source.ChargeRead(entry.Length);
                 }
 
-                return (Copy(kept.Span.Slice(offset, length), context.Scope), offset);
+                return CopyImage(kept, entry, offset, length, context.Scope);
             }
 
             if (_inflatedLevels[level])
@@ -97,10 +99,10 @@ internal sealed class Ktx2CollectionCache : IDisposable
                 var inflated = Ktx2LevelData.Inflate(source, _texture, level, context, TryRentLevel);
                 _inflatedLevels[level] = true;
                 if (inflated.Scope != Scope)
-                    return (inflated, Offset: 0);
+                    return (inflated, Offset: 0, RestOfLevel: null);
 
                 _levels[level] = inflated;
-                return (Copy(inflated.Span.Slice(offset, length), context.Scope), offset);
+                return CopyImage(inflated, entry, offset, length, context.Scope);
             }
             catch (ImageException)
             {
@@ -259,11 +261,21 @@ internal sealed class Ktx2CollectionCache : IDisposable
         }
     }
 
-    private static PooledBuffer Copy(ReadOnlySpan<byte> data, AllocationScope scope)
+    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The copy and the charge are returned to the caller, or the charge is disposed when the copy fails.")]
+    private static (PooledBuffer Buffer, long Offset, AllocationCharge? RestOfLevel) CopyImage(PooledBuffer level, Ktx2Level entry, int offset, int length, AllocationScope scope)
     {
-        var copy = scope.Rent(data.Length, AllocationKind.DecoderState, clear: false);
-        data.CopyTo(copy.Span);
-        return copy;
+        var rest = scope.Charge(Math.Max(0, scope.GetChargedSize(entry.UncompressedLength) - scope.GetChargedSize(length)), AllocationKind.DecoderState);
+        try
+        {
+            var copy = scope.Rent(length, AllocationKind.DecoderState, clear: false);
+            level.Span.Slice(offset, length).CopyTo(copy.Span);
+            return (copy, offset, rest);
+        }
+        catch
+        {
+            rest.Dispose();
+            throw;
+        }
     }
 
     private void Enter(CancellationToken cancellationToken)

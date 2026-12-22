@@ -17,6 +17,7 @@ internal sealed class Ktx2LevelData : IDisposable
     private readonly Ktx2CollectionCache? _cache;
     private PooledBuffer? _inflated;
     private long _inflatedOffset;
+    private AllocationCharge? _restOfLevel;
     private Etc1SCodebooks? _codebooks;
 
     private Ktx2LevelData(RandomAccessSource source, Ktx2Texture texture, int level, Ktx2CollectionCache? cache)
@@ -57,7 +58,7 @@ internal sealed class Ktx2LevelData : IDisposable
         var data = new Ktx2LevelData(source, texture, level, cache);
         if (IsInflated(texture))
         {
-            (data._inflated, data._inflatedOffset) = cache.GetImage(source, subresource, context);
+            (data._inflated, data._inflatedOffset, data._restOfLevel) = cache.GetImage(source, subresource, context);
         }
 
         return data;
@@ -88,12 +89,20 @@ internal sealed class Ktx2LevelData : IDisposable
     {
         _inflated?.Dispose();
         _inflated = null;
+        _restOfLevel?.Dispose();
+        _restOfLevel = null;
         _codebooks?.Dispose();
         _codebooks = null;
     }
 
     /// <summary>Determines whether the levels of a texture are inflated whole.</summary>
     private static bool IsInflated(Ktx2Texture texture) => texture.Scheme is Ktx2Format.SchemeZstandard or Ktx2Format.SchemeZlib;
+
+    /// <summary>
+    /// Determines whether inflating a level copies its compressed bytes: the ZLIB stream reads a buffer, and the bytes of an
+    /// input read from a stream are buffered.
+    /// </summary>
+    public static bool CopiesCompressedBytes(RandomAccessSource source, Ktx2Texture texture) => texture.Scheme == Ktx2Format.SchemeZlib || !source.IsInMemory;
 
     /// <summary>Inflates a level.</summary>
     /// <param name="source">The input.</param>

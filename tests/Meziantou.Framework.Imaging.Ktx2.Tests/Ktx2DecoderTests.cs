@@ -875,7 +875,8 @@ public sealed class Ktx2DecoderTests
     }
 
     [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The reader disposes its input.")]
-    private static Ktx2CollectionReader OpenCollection(byte[] data, ImageConfiguration? configuration = null) => Ktx2CollectionReader.Create(RandomAccessInput.Create(data), configuration ?? ImageConfiguration.Default);
+    private static Ktx2CollectionReader OpenCollection(byte[] data, ImageConfiguration? configuration = null, bool isStream = false)
+        => Ktx2CollectionReader.Create(isStream ? RandomAccessInput.Create(new MemoryStream(data), origin: 0, ownsStream: true) : RandomAccessInput.Create(data), configuration ?? ImageConfiguration.Default);
 
     private static Image<Rgba32> DecodeEntry(Ktx2CollectionReader reader, int index)
         => (Image<Rgba32>)reader.Decode(index, new ImageDecodeOptions { Configuration = reader.Configuration }, PixelFormat.Rgba32, TestContext.Current.CancellationToken);
@@ -964,6 +965,125 @@ public sealed class Ktx2DecoderTests
             }
 
             using var image = DecodeEntry(reader, 2);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheMemoryAnEntryNeedsDoesNotDependOnWhatTheCollectionKeeps(bool isStream)
+    {
+        // The smallest limit that decodes the entry, when it inflates a level that is then kept, when the level is already
+        // kept, and when the collection has no room to keep it
+        const int LevelLength = 200 * 8 * 8 * 4;
+        var data = ZlibArray(200, 8);
+        var first = FindLimit(ImageConfiguration.Default, isWarm: false);
+        Assert.InRange(first, LevelLength, 4 * LevelLength);
+        Assert.Equal(first, FindLimit(ImageConfiguration.Default, isWarm: true));
+        Assert.Equal(first, FindLimit(new ImageConfiguration { Limits = new ImageResourceLimits { MaxLiveAllocationBytes = LevelLength / 2 } }, isWarm: false));
+
+        long FindLimit(ImageConfiguration configuration, bool isWarm)
+        {
+            long rejected = 0;
+            long accepted = 1024 * 1024;
+            while (accepted - rejected > 1)
+            {
+                var limit = (accepted + rejected) / 2;
+                if (CanDecode(configuration, isWarm, limit))
+                {
+                    accepted = limit;
+                }
+                else
+                {
+                    rejected = limit;
+                }
+            }
+
+            return accepted;
+        }
+
+        bool CanDecode(ImageConfiguration configuration, bool isWarm, long limit)
+        {
+            using var reader = OpenCollection(data, configuration, isStream);
+            if (isWarm)
+            {
+                DecodeEntry(reader, 0).Dispose();
+            }
+
+            try
+            {
+                reader.Decode(2, new ImageDecodeOptions { Configuration = new ImageConfiguration { Limits = new ImageResourceLimits { MaxLiveAllocationBytes = limit } } }, pixelFormat: null, TestContext.Current.CancellationToken).Dispose();
+                return true;
+            }
+            catch (ImageResourceLimitException)
+            {
+                return false;
+            }
+        }
+    }
+
+    [Fact]
+    public void TheLevelsOfAnAnimationOfIndependentFramesAreDecoded()
+    {
+        // A file of basisu with 6 levels, whose images are repeated to make two frames: without a P-frame, an animation can
+        // have several levels
+        const int Levels = 6;
+        const int DescriptorLength = 20;
+        var file = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Files", "etc1s-rgba-srgb-levels.ktx2"));
+        var keyValueOffset = (int)BinaryPrimitives.ReadUInt32LittleEndian(file.AsSpan(56));
+        var keyValueLength = (int)BinaryPrimitives.ReadUInt32LittleEndian(file.AsSpan(60));
+        var globalOffset = (int)BinaryPrimitives.ReadUInt64LittleEndian(file.AsSpan(64));
+        var globalLength = (int)BinaryPrimitives.ReadUInt64LittleEndian(file.AsSpan(72));
+        var levelsOffset = Enumerable.Range(0, Levels).Min(level => (int)BinaryPrimitives.ReadUInt64LittleEndian(file.AsSpan(80 + (24 * level))));
+
+        // The new entry comes first in the order of the keys
+        var result = new List<byte>(file[..keyValueOffset]);
+        result.AddRange([24, 0, 0, 0, .. "KTXanimData\0"u8, 3, 0, 0, 0, 60, 0, 0, 0, 0, 0, 0, 0]);
+        result.AddRange(file.AsSpan(keyValueOffset, keyValueLength));
+        var newKeyValueLength = result.Count - keyValueOffset;
+        while (result.Count % 8 != 0)
+        {
+            result.Add(0);
+        }
+
+        var newGlobalOffset = result.Count;
+        result.AddRange(file.AsSpan(globalOffset, DescriptorLength));
+        for (var level = 0; level < Levels; level++)
+        {
+            var descriptor = file.AsSpan(globalOffset + ((level + 1) * DescriptorLength), DescriptorLength);
+            result.AddRange(descriptor);
+            result.AddRange(descriptor);
+        }
+
+        result.AddRange(file.AsSpan(globalOffset + ((Levels + 1) * DescriptorLength), globalLength - ((Levels + 1) * DescriptorLength)));
+        var newGlobalLength = result.Count - newGlobalOffset;
+        var shift = result.Count - levelsOffset;
+        result.AddRange(file.AsSpan(levelsOffset));
+        var data = result.ToArray();
+        BinaryPrimitives.WriteInt32LittleEndian(data.AsSpan(32), 2);
+        BinaryPrimitives.WriteInt32LittleEndian(data.AsSpan(60), newKeyValueLength);
+        BinaryPrimitives.WriteInt64LittleEndian(data.AsSpan(64), newGlobalOffset);
+        BinaryPrimitives.WriteInt64LittleEndian(data.AsSpan(72), newGlobalLength);
+        for (var level = 0; level < Levels; level++)
+        {
+            var offset = data.AsSpan(80 + (24 * level));
+            BinaryPrimitives.WriteInt64LittleEndian(offset, BinaryPrimitives.ReadInt64LittleEndian(offset) + shift);
+        }
+
+        using var still = OpenCollection(file);
+        using var animation = OpenCollection(data);
+        Assert.Equal(Levels, still.Count);
+        Assert.Equal(2 * Levels, animation.Count);
+        for (var index = 0; index < animation.Count; index++)
+        {
+            using var expected = DecodeEntry(still, index % Levels);
+            using var actual = DecodeEntry(animation, index);
+            Assert.Equal(expected.Size, actual.Size);
+            var expectedPixels = new Rgba32[expected.Width * expected.Height];
+            var actualPixels = new Rgba32[expectedPixels.Length];
+            expected.Frames[0].CopyPixelDataTo(expectedPixels);
+            actual.Frames[0].CopyPixelDataTo(actualPixels);
+            Assert.Equal(expectedPixels, actualPixels);
         }
     }
 

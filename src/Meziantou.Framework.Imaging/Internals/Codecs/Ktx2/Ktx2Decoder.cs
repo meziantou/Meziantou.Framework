@@ -179,7 +179,10 @@ internal static class Ktx2Decoder
     public static Image DecodeCollectionEntry(RandomAccessSource source, Ktx2Texture texture, Ktx2Subresource subresource, ImageDecodeRequest request, ImageCodecContext context, Ktx2CollectionCache cache)
     {
         cache.Work.AddPixels((long)texture.GetLevelWidth(subresource.MipLevel) * texture.GetLevelHeight(subresource.MipLevel));
-        if (texture.Scheme != Ktx2Format.SchemeBasisLz || texture.Animation is null)
+
+        // Only the frames of an animation of one level, face and slice can refer to each other: the images of any other
+        // texture are independent, and have the size of their level
+        if (texture.Scheme != Ktx2Format.SchemeBasisLz || texture.Animation is null || texture.Levels != 1 || texture.FaceCount != 1 || texture.PixelDepth != 0)
             return DecodeSubresource(source, texture, subresource, request, context, cache);
 
         // A P-frame refers to the indices of the frame before it, and so on back to an I-frame (Appendix D.5.3)

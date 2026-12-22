@@ -132,6 +132,9 @@ internal sealed class RandomAccessSource
         }
     }
 
+    /// <summary>Gets a value indicating whether <see cref="TryGetSpan"/> gives the bytes of the input.</summary>
+    public bool IsInMemory => _input.IsInMemory;
+
     /// <summary>
     /// Gets a range of an input held in memory without copying it, with the checks of <see cref="ReadToBuffer"/>; the bytes
     /// of an input read from a stream are not available this way.

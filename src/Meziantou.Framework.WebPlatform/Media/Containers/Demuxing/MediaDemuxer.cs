@@ -71,6 +71,9 @@ internal abstract class MediaDemuxer
     /// <summary>Gets the tracks, empty until the headers of the resource are read.</summary>
     public IReadOnlyList<MediaDemuxedTrack> Tracks => _tracks;
 
+    /// <summary>Gets the number of packets indexed so far.</summary>
+    internal int IndexedPacketCount => _entries.Count;
+
     /// <summary>Gets a value indicating whether the headers are read: <see cref="Tracks"/> has all the tracks.</summary>
     public bool HasTracks { get; protected set; }
 

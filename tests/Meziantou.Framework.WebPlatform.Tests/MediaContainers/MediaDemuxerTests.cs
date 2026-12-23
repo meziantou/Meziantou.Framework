@@ -193,6 +193,59 @@ public sealed class MediaDemuxerTests
         }
     }
 
+    [Theory]
+    [InlineData(4_000_000u, 0u)]
+    [InlineData(4_000_000u, 1u)]
+    [InlineData(uint.MaxValue, uint.MaxValue)]
+    [InlineData(20u, 100u)]
+    public void Demux_TrackRunWithoutSampleSizes_IsIndexedOnceItsBytesAreReceived(uint count, uint size)
+    {
+        byte[] file =
+        [
+            .. Box("ftyp", [.. "isom"u8, 0, 0, 2, 0]),
+            .. Box("moov",
+            [
+                .. Box("mvhd", [.. new byte[12], .. UInt32(1000), .. new byte[80]]),
+                .. Box("trak",
+                [
+                    .. Box("tkhd", [.. new byte[12], .. UInt32(1), .. new byte[68]]),
+                    .. Box("mdia",
+                    [
+                        .. Box("mdhd", [.. new byte[12], .. UInt32(1000), .. new byte[8]]),
+                        .. Box("hdlr", [.. new byte[8], .. "vide"u8, .. new byte[13]]),
+                        .. Box("minf", Box("stbl", Box("stsd", [.. UInt32(0), .. UInt32(1), .. Box("avc1", [.. new byte[24], 1, 64, 0, 240, .. new byte[50], .. Box("avcC", [1, 0x42, 0, 0x1E, 0xFF, 0xE0, 0])])]))),
+                    ]),
+                ]),
+                .. Box("mvex", Box("trex", [.. UInt32(0), .. UInt32(1), .. UInt32(1), .. UInt32(40), .. UInt32(size), .. UInt32(0)])),
+            ]),
+        ];
+        var moof = Box("moof", Box("traf", [.. Box("tfhd", [.. UInt32(0x20000), .. UInt32(1)]), .. Box("trun", [.. UInt32(0), .. UInt32(count)])]));
+        file = [.. file, .. moof, .. new byte[64]];
+
+        var demuxer = MediaDemuxer.Create(file, isComplete: false);
+        Assert.NotNull(demuxer);
+        Assert.NotEmpty(demuxer.Tracks);
+        Assert.Equal(MediaDemuxerReadStatus.NeedMoreData, demuxer.TryReadPacket(out _));
+        Assert.Null(demuxer.Error);
+        Assert.Equal(0, demuxer.IndexedPacketCount);
+
+        // The resource never has the bytes of the samples it claims, or has them
+        file = [.. file, .. new byte[2000]];
+        demuxer.Update(file, isComplete: true);
+        Assert.Equal(count == 20 ? 20 : 0, demuxer.IndexedPacketCount);
+        Assert.Equal(count == 20 ? MediaDemuxerReadStatus.Packet : MediaDemuxerReadStatus.Error, demuxer.TryReadPacket(out var packet));
+        Assert.Equal(count == 20 ? 100 : 0, packet.Data.Length);
+
+        static byte[] Box(string type, ReadOnlySpan<byte> content) => [.. UInt32((uint)content.Length + 8), .. System.Text.Encoding.ASCII.GetBytes(type), .. content];
+
+        static byte[] UInt32(uint value)
+        {
+            var bytes = new byte[4];
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(bytes, value);
+            return bytes;
+        }
+    }
+
     [Fact]
     public void Demux_Wav()
     {

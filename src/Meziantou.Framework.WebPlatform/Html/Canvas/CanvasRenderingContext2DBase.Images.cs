@@ -375,7 +375,7 @@ public abstract partial class CanvasRenderingContext2DBase
         {
             var width = (int)Math.Ceiling(source.Width);
             var height = (int)Math.Ceiling(source.Height);
-            if ((long)width * height > BitmapPixels.MaxPixelCount || svg.Rasterize(Bitmap.Backend, width, height) is not { } rendered)
+            if (BitmapPixels.IsTooLarge(width, height) || svg.Rasterize(Bitmap.Backend, width, height) is not { } rendered)
                 return null;
 
             patternImage = new PaintImage(patternImage.Url, Bitmap.Backend, rendered);

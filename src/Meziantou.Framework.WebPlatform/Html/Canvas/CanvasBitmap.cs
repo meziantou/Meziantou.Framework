@@ -1,5 +1,6 @@
 using Meziantou.Framework.WebPlatform.Css.Layout;
 using Meziantou.Framework.WebPlatform.Rendering;
+using Meziantou.Framework.WebPlatform.Scripting;
 
 namespace Meziantou.Framework.WebPlatform.Dom;
 
@@ -70,6 +71,9 @@ internal sealed class CanvasBitmap
     /// <summary>The height of the bitmap in pixels.</summary>
     public int Height { get; private set; }
 
+    /// <summary>The component format of the pixels.</summary>
+    private ImageDataPixelFormat PixelFormat => Options.ColorType == CanvasColorType.Float16 ? ImageDataPixelFormat.RgbaFloat16 : ImageDataPixelFormat.RgbaUnorm8;
+
     /// <summary>Whether the bitmap has pixels: false for a bitmap of zero width or height, or too large for the backend.</summary>
     public bool HasPixels => _surface is not null || (_isRecording && Width > 0 && Height > 0);
 
@@ -109,9 +113,15 @@ internal sealed class CanvasBitmap
         _pagePrecision = false;
         Width = width;
         Height = height;
-        _surface = !_isRecording && width > 0 && height > 0 && (long)width * height <= BitmapPixels.MaxPixelCount ? _backend.CreateSurface(width, height, Options with { IsCanvasBitmap = true }) : null;
+        _surface = null;
         IsOriginClean = true;
         OnChanged();
+        if (!_isRecording && width > 0 && height > 0 && !BitmapPixels.IsTooLarge(width, height, PixelFormat))
+        {
+            // A script stopped by its memory limit leaves a bitmap without pixels
+            RunningScript.EnsureCanAllocate((long)width * height * (PixelFormat == ImageDataPixelFormat.RgbaFloat16 ? 8 : 4));
+            _surface = _backend.CreateSurface(width, height, Options with { IsCanvasBitmap = true });
+        }
     }
 
     /// <summary>Clears the bitmap to transparent black (opaque black without alpha), dropping the operations not rasterized yet.</summary>
@@ -298,10 +308,11 @@ internal sealed class CanvasBitmap
     /// </summary>
     public BitmapPixels GetPixels()
     {
-        var pixelFormat = Options.ColorType == CanvasColorType.Float16 ? ImageDataPixelFormat.RgbaFloat16 : ImageDataPixelFormat.RgbaUnorm8;
+        var pixelFormat = PixelFormat;
 
-        // A bitmap larger than the limit has no surface: it has no pixels (it is serialized as "data:,", as in the browsers)
-        if (BitmapPixels.IsTooLarge(Width, Height))
+        // A bitmap larger than the limit, or than the available memory, has no surface: it has no pixels (it is serialized as "data:,",
+        // as in the browsers)
+        if (Width > 0 && Height > 0 && !HasPixels)
             return new BitmapPixels(0, 0, [], IsOriginClean, pixelFormat, Options.ColorSpace);
 
         var pixels = new byte[(long)Width * Height * (pixelFormat == ImageDataPixelFormat.RgbaFloat16 ? 8 : 4)];

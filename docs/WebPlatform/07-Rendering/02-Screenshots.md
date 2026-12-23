@@ -94,6 +94,14 @@ The parts of the element outside of the viewport are painted too. An element tha
 
 The size of a screenshot is the size of its area in CSS pixels multiplied by the device pixel ratio. The pixels are sRGB, 8 bits per component, not premultiplied. The JPEG screenshots are drawn over white.
 
+## Size and memory limits
+
+A screenshot has at most 268,435,456 pixels (for example 1,200 x 223,000): beyond, the methods throw an [ImageResourceLimitException](cref:Meziantou.Framework.Imaging.ImageResourceLimitException). A JPEG file has at most 65,535 pixels per side: [TakeScreenshotAsJpeg](cref:Meziantou.Framework.WebPlatform.Imaging.ImagingScreenshotExtensions.TakeScreenshotAsJpeg) throws an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException) for a larger page. Use the PNG format for it.
+
+The drawing uses at most 512 MB of memory in addition to the pixels of the screenshot. A page that needs more (a very long page, or many nested elements with an `opacity`, a filter or a blend mode) is drawn in several bands of rows: the pixels are the same, but the drawing takes longer. Only a blur that spreads further than the width of the page can be less precise, when the memory does not allow bands as high as its reach. The same exception is thrown when a single row of pixels needs more memory, or when a backdrop filter that reads the whole page (an SVG filter) needs the page to be drawn at once.
+
+An image that [TakeScreenshot](cref:Meziantou.Framework.WebPlatform.Imaging.ImagingScreenshotExtensions.TakeScreenshot) returns has the default [ImageConfiguration](cref:Meziantou.Framework.Imaging.ImageConfiguration), unless it is larger than its limits (32,768 pixels per side, 100,000,000 pixels): its configuration then has higher limits. Give this configuration to the [ImageDecodeOptions](cref:Meziantou.Framework.Imaging.ImageDecodeOptions) that load such a screenshot from a file.
+
 ## What is painted
 
 A screenshot paints the current state of the page: the layout is computed when it is out of date, and the CSS animations are painted at the time of the clock of the event loop. Take it from the thread of the event loop, after the resources are loaded ([RunUntilIdleAsync()](cref:Meziantou.Framework.WebPlatform.Dom.DomEventLoop.RunUntilIdleAsync)): an image that is not loaded yet is not drawn. The delegated ink trails of `navigator.ink` that did not expire are drawn over the page (see [User input](../05-LoadingPages/06-UserInput.md)).

@@ -220,7 +220,7 @@ public abstract partial class CanvasRenderingContext2DBase
         var y = Math.Floor(area.Y);
         var width = Math.Ceiling(area.X + area.Width) - x;
         var height = Math.Ceiling(area.Y + area.Height) - y;
-        if (!double.IsFinite(x) || !double.IsFinite(y) || !double.IsFinite(width) || !double.IsFinite(height) || width < 1 || height < 1 || width * height > BitmapPixels.MaxPixelCount)
+        if (!double.IsFinite(x) || !double.IsFinite(y) || !double.IsFinite(width) || !double.IsFinite(height) || width < 1 || height < 1 || BitmapPixels.IsTooLarge(width, height))
             return null;
 
         using var surface = Bitmap.Backend.CreateSurface((int)width, (int)height, new RenderingSurfaceOptions(HasAlpha: true, Bitmap.Options.ColorSpace));

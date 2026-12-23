@@ -23,8 +23,8 @@ public static partial class WebPlatformFuzzTargets
 
     /// <summary>
     /// Takes a screenshot of the viewport of a document scrolled to a position, with the drawings outside of the bitmap culled and
-    /// without culling: the pixels are the same. The first byte of the input selects the device pixel ratio, the next two the
-    /// scroll position; the rest is the document.
+    /// without culling, and drawn in bands of rows: the pixels are the same. The first byte of the input selects the device pixel
+    /// ratio and the height of the bands, the next two the scroll position; the rest is the document.
     /// </summary>
     [FuzzTarget("webplatform-raster-culling")]
     [FuzzSeedSource(nameof(GetRasterCullingSeeds))]
@@ -67,6 +67,24 @@ public static partial class WebPlatformFuzzTargets
             actual.Frames[0].CopyPixelDataTo(actualPixels);
             var index = expectedPixels.AsSpan().CommonPrefixLength(actualPixels);
             FuzzAssert.True(index == expectedPixels.Length, $"the culling changes the pixel ({index % width}, {index / width}) of the viewport scrolled to ({left}, {top})");
+
+            var bandPixels = new Rgba64[width * height];
+            var nextRow = 0;
+            DisplayListRasterizer.RasterizeInBands<Rgba64>(RasterCullingBackend, source: null, width, height, displayList, RenderingColorSpace.Srgb, (frame, frameRow, row, count) =>
+            {
+                FuzzAssert.Equal(nextRow, row, "the bands are in order");
+                nextRow += count;
+                frame.ProcessPixelRows((bandPixels, frameRow, row, count), static (accessor, state) =>
+                {
+                    for (var y = 0; y < state.count; y++)
+                    {
+                        accessor.GetRowSpan(state.frameRow + y).CopyTo(state.bandPixels.AsSpan((state.row + y) * accessor.Width));
+                    }
+                });
+            }, maxBandHeight: 16 + (options >> 1));
+            FuzzAssert.Equal(height, nextRow, "the bands have all the rows");
+            index = expectedPixels.AsSpan().CommonPrefixLength(bandPixels);
+            FuzzAssert.True(index == expectedPixels.Length, $"the bands change the pixel ({index % width}, {index / width}) of the viewport scrolled to ({left}, {top})");
         }
     }
 

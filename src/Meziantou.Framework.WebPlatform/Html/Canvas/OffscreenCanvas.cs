@@ -204,7 +204,7 @@ public sealed partial class OffscreenCanvas : EventTarget, IStructuredTransferab
             throw new DomException("The OffscreenCanvas is detached", "InvalidStateError");
 
         // A canvas larger than the limit has no pixels to transfer (Chromium throws an UnknownError when it cannot create the bitmap)
-        if (RenderingContext is not null && BitmapPixels.IsTooLarge(_width, _height))
+        if ((RenderingContext is not null && BitmapPixels.IsTooLarge(_width, _height)) || (RenderingContext is OffscreenCanvasRenderingContext2D { Bitmap.HasPixels: false } && _width > 0 && _height > 0))
             throw new DomException("The OffscreenCanvas is too large to be transferred to an ImageBitmap", "UnknownError");
 
         switch (RenderingContext)

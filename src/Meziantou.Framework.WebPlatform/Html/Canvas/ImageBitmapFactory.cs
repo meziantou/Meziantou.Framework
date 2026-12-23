@@ -116,11 +116,11 @@ internal static class ImageBitmapFactory
                 if (width == 0 || height == 0)
                     throw InvalidState("The canvas has no pixels");
 
-                if ((long)width * height > BitmapPixels.MaxPixelCount)
+                if (BitmapPixels.IsTooLarge(width, height))
                     throw InvalidState("The canvas is too large");
 
                 (canvas.RenderingContext as CanvasRenderingContext2D)?.ThrowIfLayersAreOpen();
-                return canvas.GetBitmapSnapshot();
+                return canvas.GetBitmapSnapshot() is { Width: > 0 } pixels ? pixels : throw InvalidState("The canvas is too large");
             }
 
             case OffscreenCanvas offscreen:
@@ -131,11 +131,11 @@ internal static class ImageBitmapFactory
                 if (offscreen.Width == 0 || offscreen.Height == 0)
                     throw InvalidState("The OffscreenCanvas has no pixels");
 
-                if ((double)offscreen.Width * offscreen.Height > BitmapPixels.MaxPixelCount)
+                if (BitmapPixels.IsTooLarge(offscreen.Width, offscreen.Height))
                     throw InvalidState("The OffscreenCanvas is too large");
 
                 (offscreen.RenderingContext as OffscreenCanvasRenderingContext2D)?.ThrowIfLayersAreOpen();
-                return offscreen.GetBitmapSnapshot();
+                return offscreen.GetBitmapSnapshot() is { Width: > 0 } offscreenPixels ? offscreenPixels : throw InvalidState("The OffscreenCanvas is too large");
             }
 
             case ImageBitmap bitmap:
@@ -255,7 +255,7 @@ internal static class ImageBitmapFactory
         var scaleY = outputHeight / sh;
         var renderWidth = Math.Round(width * scaleX, MidpointRounding.AwayFromZero);
         var renderHeight = Math.Round(height * scaleY, MidpointRounding.AwayFromZero);
-        if (!(outputWidth >= 1) || !(outputHeight >= 1) || !(renderWidth >= 1) || !(renderHeight >= 1) || renderWidth * renderHeight > BitmapPixels.MaxPixelCount || outputWidth * outputHeight > BitmapPixels.MaxPixelCount)
+        if (!(outputWidth >= 1) || !(outputHeight >= 1) || !(renderWidth >= 1) || !(renderHeight >= 1) || BitmapPixels.IsTooLarge(renderWidth, renderHeight) || BitmapPixels.IsTooLarge(outputWidth, outputHeight))
             return null;
 
         using var rendered = svg.Rasterize(backend, (int)renderWidth, (int)renderHeight) ?? throw InvalidState("The image cannot be decoded");
@@ -326,7 +326,7 @@ internal static class ImageBitmapFactory
         // when only one of them is set)
         double outputWidthValue = options.ResizeWidth is { } resizeWidth ? resizeWidth : options.ResizeHeight is { } heightOnly ? Math.Ceiling(sw * (double)heightOnly / sh) : sw;
         double outputHeightValue = options.ResizeHeight is { } resizeHeight ? resizeHeight : options.ResizeWidth is { } widthOnly ? Math.Ceiling(sh * (double)widthOnly / sw) : sh;
-        if (outputWidthValue <= 0 || outputHeightValue <= 0 || outputWidthValue * outputHeightValue > BitmapPixels.MaxPixelCount || (double)sw * sh > BitmapPixels.MaxPixelCount)
+        if (outputWidthValue <= 0 || outputHeightValue <= 0 || BitmapPixels.IsTooLarge(outputWidthValue, outputHeightValue, input.PixelFormat) || BitmapPixels.IsTooLarge(sw, sh, input.PixelFormat))
             return null;
 
         var outputWidth = (long)outputWidthValue;

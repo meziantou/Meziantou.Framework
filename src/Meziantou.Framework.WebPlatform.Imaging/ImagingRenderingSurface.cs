@@ -14,9 +14,6 @@ namespace Meziantou.Framework.WebPlatform.Imaging;
 /// </summary>
 internal sealed class ImagingRenderingSurface : RenderingSurface
 {
-    /// <summary>The maximum number of pixels of a surface (the limit of the canvases of the browsers is of the same order).</summary>
-    private const long MaxPixelCount = 268_435_456;
-
     /// <summary>The maximum number of pixels of a canvas with the precision of the page (128 MiB).</summary>
     private const long MaxWidePixelCount = 16_777_216;
 
@@ -26,7 +23,7 @@ internal sealed class ImagingRenderingSurface : RenderingSurface
 
     /// <summary>Whether the 16-bit image is the one of a canvas of 8-bit components: the alpha ties of the pixels that are read are rounded down.</summary>
     private bool _isWideCanvas;
-    private readonly Image<RgbaHalf>? _halfImage;
+    private Image<RgbaHalf>? _halfImage;
     private readonly RenderingColorSpace _colorSpace;
     private readonly bool _hasAlpha;
 
@@ -51,28 +48,28 @@ internal sealed class ImagingRenderingSurface : RenderingSurface
     /// <summary>Creates a surface, or returns null when it is too large or cannot be allocated.</summary>
     public static ImagingRenderingSurface? Create(ImagingRenderingBackend backend, int width, int height, RenderingSurfaceOptions options)
     {
-        if (width < 1 || height < 1 || (long)width * height > MaxPixelCount)
+        var isHalfFloat = options.IsCanvasBitmap && options.ColorType == CanvasColorType.Float16;
+        var isNarrow = options.IsCanvasBitmap && !isHalfFloat && (!options.KeepsPagePrecision || (long)width * height > MaxWidePixelCount);
+        if (width < 1 || height < 1 || BitmapPixels.IsTooLarge(width, height, isNarrow ? ImageDataPixelFormat.RgbaUnorm8 : ImageDataPixelFormat.RgbaFloat16))
             return null;
 
         try
         {
+            var configuration = CreateConfiguration(width, height, bytesPerPixel: isNarrow ? 4 : 8);
             // A transparent surface is initially transparent black, an opaque one opaque black
-            if (options.IsCanvasBitmap)
+            if (isHalfFloat)
             {
-                if (options.ColorType == CanvasColorType.Float16)
-                {
-                    var halfImage = options.HasAlpha ? new Image<RgbaHalf>(width, height) : new Image<RgbaHalf>(width, height, new RgbaHalf(Half.Zero, Half.Zero, Half.Zero, Half.One));
-                    return new ImagingRenderingSurface(backend, image: null, wideImage: null, options, halfImage);
-                }
-
-                if (!options.KeepsPagePrecision || (long)width * height > MaxWidePixelCount)
-                {
-                    var image = options.HasAlpha ? new Image<Rgba32>(width, height) : new Image<Rgba32>(width, height, new Rgba32(0, 0, 0, 255));
-                    return new ImagingRenderingSurface(backend, image, wideImage: null, options);
-                }
+                var halfImage = options.HasAlpha ? new Image<RgbaHalf>(width, height, configuration) : new Image<RgbaHalf>(width, height, new RgbaHalf(Half.Zero, Half.Zero, Half.Zero, Half.One), configuration);
+                return new ImagingRenderingSurface(backend, image: null, wideImage: null, options, halfImage);
             }
 
-            var wideImage = options.HasAlpha ? new Image<Rgba64>(width, height) : new Image<Rgba64>(width, height, new Rgba64(0, 0, 0, ushort.MaxValue));
+            if (isNarrow)
+            {
+                var image = options.HasAlpha ? new Image<Rgba32>(width, height, configuration) : new Image<Rgba32>(width, height, new Rgba32(0, 0, 0, 255), configuration);
+                return new ImagingRenderingSurface(backend, image, wideImage: null, options);
+            }
+
+            var wideImage = options.HasAlpha ? new Image<Rgba64>(width, height, configuration) : new Image<Rgba64>(width, height, new Rgba64(0, 0, 0, ushort.MaxValue), configuration);
             return new ImagingRenderingSurface(backend, image: null, wideImage, options) { _isWideCanvas = options.IsCanvasBitmap };
         }
         catch (Exception exception) when (exception is OutOfMemoryException or OverflowException or ImageResourceLimitException)
@@ -81,12 +78,66 @@ internal sealed class ImagingRenderingSurface : RenderingSurface
         }
     }
 
+    /// <summary>The configuration of an image of the surface: its pixels do not reduce the memory that the drawings can use.</summary>
+    private static ImageConfiguration CreateConfiguration(int width, int height, int bytesPerPixel)
+        => ImagingImageDecoder.CreateConfiguration(((long)width * height * bytesPerPixel) + ImageResourceLimits.DefaultMaxLiveAllocationBytes);
+
     /// <inheritdoc/>
     public override void Draw(DisplayList displayList)
     {
         ArgumentNullException.ThrowIfNull(displayList);
-        _backend.Rasterize(Frame, displayList, _colorSpace, WebPlatformTelemetry.RasterTargetSurface);
+        try
+        {
+            if (DisplayListRasterizer.IsWithinWorkingMemory(displayList, Width, Height))
+            {
+                _backend.Rasterize(Frame, displayList, _colorSpace, WebPlatformTelemetry.RasterTargetSurface);
+            }
+            else if (_image is not null)
+            {
+                DrawInBands(ref _image, displayList);
+            }
+            else if (_wideImage is not null)
+            {
+                DrawInBands(ref _wideImage, displayList);
+            }
+            else
+            {
+                DrawInBands(ref _halfImage!, displayList);
+            }
+        }
+        catch (ImageResourceLimitException)
+        {
+            // A single row needs more memory than the limit: it is not drawn, as the browsers lose the drawings they have no memory for
+        }
+
         MakeOpaque();
+    }
+
+    private void DrawInBands<TPixel>(ref Image<TPixel> image, DisplayList displayList)
+        where TPixel : unmanaged
+    {
+        if (!DisplayListRasterizer.ReadsOtherRows(displayList))
+        {
+            var target = (ImageFrame<TPixel>)image.Frames[0];
+            _backend.RasterizeInBands(target, Width, Height, displayList, _colorSpace, WebPlatformTelemetry.RasterTargetSurface, (frame, frameRow, row, count) => DisplayListRasterizer.CopyRows(frame, frameRow, target, row, count));
+            return;
+        }
+
+        // The bands read the initial pixels of the rows of the previous ones
+        var result = image.Clone();
+        try
+        {
+            var target = (ImageFrame<TPixel>)result.Frames[0];
+            _backend.RasterizeInBands((ImageFrame<TPixel>)image.Frames[0], Width, Height, displayList, _colorSpace, WebPlatformTelemetry.RasterTargetSurface, (frame, frameRow, row, count) => DisplayListRasterizer.CopyRows(frame, frameRow, target, row, count));
+        }
+        catch
+        {
+            result.Dispose();
+            throw;
+        }
+
+        image.Dispose();
+        image = result;
     }
 
     /// <inheritdoc/>
@@ -105,7 +156,7 @@ internal sealed class ImagingRenderingSurface : RenderingSurface
     private void WidenImage(Image<Rgba32> image)
     {
         var width = Width;
-        var wideImage = new Image<Rgba64>(width, Height);
+        var wideImage = new Image<Rgba64>(width, Height, CreateConfiguration(width, Height, bytesPerPixel: 8));
         var row = ArrayPool<Rgba64>.Shared.Rent(width);
         try
         {
@@ -377,7 +428,7 @@ internal sealed class ImagingRenderingSurface : RenderingSurface
 
         var bytes = new byte[checked(Width * Height * 4)];
         ReadPixels(0, 0, Width, Height, bytes);
-        return new ImagingRenderingImage(Image.ImportPixelBytes<Rgba32>(bytes, Width, Height, Width * 4), _colorSpace, isPremultipliedBitmap: true);
+        return new ImagingRenderingImage(Image.ImportPixelBytes<Rgba32>(bytes, Width, Height, Width * 4, ImagingImageDecoder.Configuration), _colorSpace, isPremultipliedBitmap: true);
     }
 
     /// <inheritdoc/>
@@ -396,8 +447,8 @@ internal sealed class ImagingRenderingSurface : RenderingSurface
             var pixels = buffer.AsSpan(0, length);
             ReadPixels(x, y, width, height, pixels, pixelFormat);
             return _halfImage is not null
-                ? new ImagingRenderingImage(Image.ImportPixelBytes<RgbaHalf>(pixels, width, height, stride), _colorSpace)
-                : new ImagingRenderingImage(Image.ImportPixelBytes<Rgba32>(pixels, width, height, stride), _colorSpace, isPremultipliedBitmap: true);
+                ? new ImagingRenderingImage(Image.ImportPixelBytes<RgbaHalf>(pixels, width, height, stride, ImagingImageDecoder.Configuration), _colorSpace)
+                : new ImagingRenderingImage(Image.ImportPixelBytes<Rgba32>(pixels, width, height, stride, ImagingImageDecoder.Configuration), _colorSpace, isPremultipliedBitmap: true);
         }
         finally
         {

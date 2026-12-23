@@ -38,6 +38,7 @@ public static class ImagingScreenshotExtensions
     /// <param name="options">The options, or null for the default options.</param>
     /// <returns>An image of the size of the viewport in device pixels. The caller owns it.</returns>
     /// <exception cref="InvalidOperationException">The document is not rendered.</exception>
+    /// <exception cref="ImageResourceLimitException">The screenshot has more than 268,435,456 pixels, or the drawing of a row of pixels needs more than 512 MiB of memory.</exception>
     public static Image<Rgba32> TakeScreenshot(this BrowsingContext browsingContext, ScreenshotOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(browsingContext);
@@ -49,6 +50,7 @@ public static class ImagingScreenshotExtensions
     /// <param name="options">The options, or null for the default options.</param>
     /// <returns>An image of the size of the viewport in device pixels. The caller owns it.</returns>
     /// <exception cref="InvalidOperationException">The document is not rendered (it has no browsing context).</exception>
+    /// <exception cref="ImageResourceLimitException">The screenshot has more than 268,435,456 pixels, or the drawing of a row of pixels needs more than 512 MiB of memory.</exception>
     public static Image<Rgba32> TakeScreenshot(this Document document, ScreenshotOptions? options = null)
     {
         var (pixels, width, height) = RenderViewport(document, options, Pool);
@@ -63,6 +65,7 @@ public static class ImagingScreenshotExtensions
     /// <param name="options">The options, or null for the default options.</param>
     /// <returns>An image of the size of the border box of the element in device pixels (rounded outwards). The caller owns it.</returns>
     /// <exception cref="InvalidOperationException">The document of the element is not rendered, or the element has no box or an empty box.</exception>
+    /// <exception cref="ImageResourceLimitException">The screenshot has more than 268,435,456 pixels, or the drawing of a row of pixels needs more than 512 MiB of memory.</exception>
     public static Image<Rgba32> TakeScreenshot(this Element element, ScreenshotOptions? options = null)
     {
         var (pixels, width, height) = RenderElement(element, options, Pool);
@@ -267,31 +270,47 @@ public static class ImagingScreenshotExtensions
         const double Epsilon = 1e-6;
         var left = Math.Floor((area.Left * devicePixelRatio) + Epsilon);
         var top = Math.Floor((area.Top * devicePixelRatio) + Epsilon);
-        var width = (int)Math.Max(1, roundSize ? Math.Round(area.Width * devicePixelRatio, MidpointRounding.AwayFromZero) : Math.Ceiling((area.Right * devicePixelRatio) - Epsilon) - left);
-        var height = (int)Math.Max(1, roundSize ? Math.Round(area.Height * devicePixelRatio, MidpointRounding.AwayFromZero) : Math.Ceiling((area.Bottom * devicePixelRatio) - Epsilon) - top);
+        var imageWidth = Math.Max(1, roundSize ? Math.Round(area.Width * devicePixelRatio, MidpointRounding.AwayFromZero) : Math.Ceiling((area.Right * devicePixelRatio) - Epsilon) - left);
+        var imageHeight = Math.Max(1, roundSize ? Math.Round(area.Height * devicePixelRatio, MidpointRounding.AwayFromZero) : Math.Ceiling((area.Bottom * devicePixelRatio) - Epsilon) - top);
+        if (imageWidth * imageHeight > ImagingImageDecoder.MaxPixelCount)
+            throw new ImageResourceLimitException(ImageResourceLimitKind.FramePixels, ImagingImageDecoder.MaxPixelCount, (long)(imageWidth * imageHeight));
+
+        var width = (int)imageWidth;
+        var height = (int)imageHeight;
 
         var backend = document.BrowsingContext?.Options.RenderingBackend as ImagingRenderingBackend ?? new ImagingRenderingBackend();
         var transform = DisplayMatrix.Translation(-left, -top).PreConcat(DisplayMatrix.Scale(devicePixelRatio, devicePixelRatio));
         var transformed = displayList.WithTransform(transform);
 
         // The page is drawn with 16-bit samples (the layers too): the colors are rounded to 8 bits once
-        using var image = new Image<Rgba64>(width, height);
-        backend.Rasterize(image.Frames[0], transformed, RenderingColorSpace.Srgb, WebPlatformTelemetry.RasterTargetScreenshot);
-        var length = checked(width * height * 4);
+        var length = width * height * 4;
         var pixels = pool is null ? new byte[length] : pool.Rent(length);
-        image.Frames[0].ProcessPixelRows(pixels, static (accessor, pixels) =>
+        try
         {
-            for (var y = 0; y < accessor.Height; y++)
+            backend.RasterizeInBands<Rgba64>(source: null, width, height, transformed, RenderingColorSpace.Srgb, WebPlatformTelemetry.RasterTargetScreenshot, (frame, frameRow, row, count) => frame.ProcessPixelRows((pixels, frameRow, row, count), static (accessor, state) =>
             {
-                PixelConversions.ToBytes(accessor.GetRowSpan(y), pixels.AsSpan(y * accessor.Width * 4, accessor.Width * 4));
-            }
-        });
+                for (var y = 0; y < state.count; y++)
+                {
+                    PixelConversions.ToBytes(accessor.GetRowSpan(state.frameRow + y), state.pixels.AsSpan((state.row + y) * accessor.Width * 4, accessor.Width * 4));
+                }
+            }));
+        }
+        catch
+        {
+            pool?.Return(pixels);
+            throw;
+        }
 
         return (pixels, width, height);
     }
 
     /// <summary>Copies the pixels to a new image (the array can be longer than the pixels: it can be rented).</summary>
-    internal static Image<Rgba32> ToImage(byte[] pixels, int width, int height) => Image.ImportPixelBytes<Rgba32>(pixels.AsSpan(0, width * height * 4), width, height, width * 4);
+    /// <remarks>The image has the default configuration, unless its limits are lower than the size of the image.</remarks>
+    internal static Image<Rgba32> ToImage(byte[] pixels, int width, int height)
+    {
+        var isWithinDefaultLimits = width <= ImageResourceLimits.DefaultMaxDimension && height <= ImageResourceLimits.DefaultMaxDimension && (long)width * height <= ImageResourceLimits.DefaultMaxFramePixels;
+        return Image.ImportPixelBytes<Rgba32>(pixels.AsSpan(0, width * height * 4), width, height, width * 4, isWithinDefaultLimits ? null : ImagingImageDecoder.Configuration);
+    }
 
     private static Image<Rgba32> ToImageAndReturn(byte[] pixels, int width, int height)
     {

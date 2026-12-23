@@ -11,8 +11,8 @@ namespace Meziantou.Framework.WebPlatform.Dom;
 /// </summary>
 internal sealed class BitmapPixels
 {
-    /// <summary>The maximum number of pixels of a bitmap (the limit of the surfaces of the backends).</summary>
-    public const long MaxPixelCount = 268_435_456;
+    /// <summary>The maximum number of bytes of the pixels of a bitmap (the limit of the surfaces of the backends): 268,435,456 pixels of 8-bit components, 134,217,728 pixels of half floats.</summary>
+    private const long MaxByteCount = 1024L * 1024 * 1024;
 
     private readonly Lock _lock = new();
     private PaintImage? _paintImage;
@@ -76,10 +76,11 @@ internal sealed class BitmapPixels
     /// </summary>
     public BitmapPixels? HdrRendition { get; init; }
 
-    /// <summary>Whether a bitmap of a size has more pixels than <see cref="MaxPixelCount"/>: a canvas of that size has no pixels.</summary>
-    public static bool IsTooLarge(double width, double height) => width * height > MaxPixelCount;
+    /// <summary>Whether the pixels of a bitmap of a size have more bytes than the limit (1 GiB): a canvas of that size has no pixels.</summary>
+    public static bool IsTooLarge(double width, double height, ImageDataPixelFormat pixelFormat = ImageDataPixelFormat.RgbaUnorm8)
+        => width * height > MaxByteCount / (pixelFormat == ImageDataPixelFormat.RgbaFloat16 ? 8 : 4);
 
-    /// <summary>Creates a transparent black bitmap, or a bitmap without pixels when the size is larger than <see cref="MaxPixelCount"/>.</summary>
+    /// <summary>Creates a transparent black bitmap, or a bitmap without pixels when the size is too large (<see cref="IsTooLarge"/>).</summary>
     public static BitmapPixels CreateTransparent(int width, int height) => IsTooLarge(width, height) ? new(0, 0, []) : new(width, height, new byte[(long)width * height * 4]);
 
     /// <summary>Returns the image a backend draws for the bitmap (created the first time), or null when the backend cannot create it.</summary>

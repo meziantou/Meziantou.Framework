@@ -1,5 +1,6 @@
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Dom.FileApi;
+using Meziantou.Framework.WebPlatform.JavaScript;
 using Meziantou.Framework.WebPlatform.Tests.Scripting;
 using Meziantou.Framework.Imaging;
 
@@ -1141,6 +1142,94 @@ public sealed class CanvasTests : IDisposable
     }
 
     [Theory]
+    [InlineData(CanvasColorType.Unorm8)]
+    [InlineData(CanvasColorType.Float16)]
+    public void Canvas_WiderThanTheDefaultLimitOfTheImages(CanvasColorType colorType)
+    {
+        const int Width = 33_000;
+        var page = _pages.Load($"<canvas id=c width={Width} height=2 style='display: block; margin-left: {100 - Width}px'></canvas>", scriptingEnabled: true);
+        var canvas = (HtmlCanvasElement)page.Document!.GetElementById("c")!;
+        var context = (CanvasRenderingContext2D)canvas.GetContext("2d", new CanvasRenderingContext2DSettings { ColorType = colorType })!;
+        context.FillStyle = "rgb(255, 0, 0)";
+        context.FillRect(Width - 10, 0, 10, 2);
+        Assert.Equal([255, 0, 0, 255], GetPixel(context, Width - 5, 1));
+
+        // The pixels of the canvas in another canvas, in an image bitmap and in the page
+        var target = (CanvasRenderingContext2D)((HtmlCanvasElement)canvas.CloneNode()).GetContext("2d")!;
+        target.DrawImage(canvas, 0, 0);
+        Assert.Equal([255, 0, 0, 255], GetPixel(target, Width - 5, 1));
+        target.Reset();
+        target.DrawImage(new ImageBitmap(context.Bitmap.GetPixels()), 0, 0);
+        Assert.Equal([255, 0, 0, 255], GetPixel(target, Width - 5, 1));
+        using var screenshot = page.TakeScreenshot();
+        Assert.Equal(Colors.Red, screenshot.GetPixel(95, 1));
+        Assert.Equal(Colors.White, screenshot.GetPixel(85, 1));
+    }
+
+    [Theory]
+    [InlineData(CanvasColorType.Unorm8, 11_585)]
+    [InlineData(CanvasColorType.Float16, 8192)]
+    public void Canvas_BitmapAsLargeAsTheMemoryOfTheDrawings(CanvasColorType colorType, int size)
+    {
+        // The pixels of the bitmap use 512 MiB
+        var (_, _, context) = Create(size, size, new CanvasRenderingContext2DSettings { ColorType = colorType });
+        context.FillStyle = "rgb(255, 0, 0)";
+        context.FillRect(size - 10, size - 10, 10, 10);
+
+        Assert.Equal([255, 0, 0, 255], GetPixel(context, size - 5, size - 5));
+        Assert.Equal([0, 0, 0, 0], GetPixel(context, size - 15, size - 5));
+    }
+
+    [Theory]
+    [InlineData("canvas.getContext('2d')", "started")]
+    [InlineData("canvas.width = 100; canvas.getContext('2d', { colorType: 'float16' }); canvas.width = 4000", "started")]
+    [InlineData("canvas.width = 100; canvas.getContext('2d')", "continued")]
+    public void Canvas_BitmapAboveTheMemoryLimitOfTheScript_IsNotAllocated(string script, string expected)
+    {
+        using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { MemoryLimit = 32 * 1024 * 1024 });
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var page = _pages.Load("<canvas id=c width=4000 height=4000></canvas><script>const canvas = document.getElementById('c'); document.title = 'started'; " + script + "; document.title = 'continued'</script>", scriptEngine: engine);
+        Assert.Equal(expected, page.Document!.Title);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 40_000_000);
+    }
+
+    [Fact(DisableParallelization = true)]
+    public async Task Canvas_HalfFloatsLargerThanTheLimit_HasNoPixels()
+    {
+        // The limit is in bytes: a canvas of 8-bit components of this size has pixels
+        const int Size = 16_384;
+        Assert.False(BitmapPixels.IsTooLarge(Size, Size));
+        var settings = new CanvasRenderingContext2DSettings { ColorType = CanvasColorType.Float16 };
+        var (page, canvas, context) = Create(Size, Size, settings);
+        var allocated = GC.GetTotalAllocatedBytes(precise: true);
+        context.FillRect(0, 0, 10, 10);
+        Assert.Equal([0, 0, 0, 0], GetPixel(context, 5, 5));
+        Assert.Equal("data:,", canvas.ToDataUrl());
+        var isCalled = false;
+        canvas.ToBlob(blob =>
+        {
+            isCalled = true;
+            Assert.Null(blob);
+        });
+        page.EventLoop.RunUntilIdle();
+        Assert.True(isCalled);
+
+        var offscreen = ((HtmlCanvasElement)canvas.CloneNode()).TransferControlToOffscreen();
+        ((OffscreenCanvasRenderingContext2D)offscreen.GetContext(OffscreenRenderingContextId.TwoD, settings)!).FillRect(0, 0, 10, 10);
+        Assert.Equal("UnknownError", Assert.Throws<DomException>(offscreen.TransferToImageBitmap).Name);
+        await AssertFails(offscreen.ConvertToBlob(), "EncodingError");
+        await AssertFails(canvas.OwnerDocument!.DefaultView!.CreateImageBitmap(canvas), "InvalidStateError");
+        await AssertFails(canvas.OwnerDocument!.DefaultView!.CreateImageBitmap(offscreen), "InvalidStateError");
+        Assert.InRange(GC.GetTotalAllocatedBytes(precise: true) - allocated, 0, 100_000_000);
+
+        async Task AssertFails(Task task, string name)
+        {
+            page.EventLoop.RunUntilIdle();
+            Assert.Equal(name, (await Assert.ThrowsAsync<DomException>(() => task)).Name);
+        }
+    }
+
+    [Theory(DisableParallelization = true)]
     [InlineData(20)]
     [InlineData(1000)]
     public void DrawImage_DoesNotKeepTheCopiesOfACanvasThatChanges(int sourceSize)
@@ -1152,7 +1241,7 @@ public sealed class CanvasTests : IDisposable
         var sourceContext = (CanvasRenderingContext2D)source.GetContext("2d")!;
         sourceContext.FillStyle = "#f00";
         var before = GC.GetTotalMemory(forceFullCollection: true);
-        var allocated = GC.GetTotalAllocatedBytes();
+        var allocated = GC.GetTotalAllocatedBytes(precise: true);
         for (var i = 0; i < 60; i++)
         {
             sourceContext.ClearRect(0, 0, 20, 20);
@@ -1164,7 +1253,7 @@ public sealed class CanvasTests : IDisposable
         Assert.InRange(GC.GetTotalMemory(forceFullCollection: true) - before, long.MinValue, 100_000_000);
         if (sourceSize == 20)
         {
-            Assert.InRange(GC.GetTotalAllocatedBytes() - allocated, 0, 60_000_000);
+            Assert.InRange(GC.GetTotalAllocatedBytes(precise: true) - allocated, 0, 60_000_000);
         }
 
         for (var i = 0; i < 59; i++)

@@ -1084,6 +1084,113 @@ public sealed class ScreenshotTests : IDisposable
     [InlineData(1.5)]
     public void Viewport_DrawingsOutsideOfTheViewportAreCulledWithoutChangingThePixels(double devicePixelRatio)
     {
+        var context = _pages.Load(CreateDocumentOfOverflowingDrawings(), width: 400, height: 300, devicePixelRatio: devicePixelRatio);
+        var document = context.Document;
+        var backend = (ImagingRenderingBackend)context.Options.RenderingBackend!;
+        var width = (int)Math.Round(400 * devicePixelRatio, MidpointRounding.AwayFromZero);
+        var height = (int)Math.Round(300 * devicePixelRatio, MidpointRounding.AwayFromZero);
+        var culled = 0;
+        foreach (var (scrollLeft, scrollTop) in new[] { (0, 0), (0, 133), (37, 290), (400, 555), (650, 1010), (1000, 1777), (220, 2600), (1000, 3340) })
+        {
+            document.DocumentElement!.ScrollLeft = scrollLeft;
+            document.DocumentElement.ScrollTop = scrollTop;
+            var displayList = document.PaintScreenshot(transparentCanvas: false, fullPage: false)!.WithTransform(DisplayMatrix.Scale(devicePixelRatio, devicePixelRatio));
+
+            using var expected = new Image<Rgba64>(width, height);
+            using var actual = new Image<Rgba64>(width, height);
+            Assert.Equal(0, DisplayListRasterizer.Rasterize(backend, expected.Frames[0], displayList, RenderingColorSpace.Srgb, cull: false));
+            culled += DisplayListRasterizer.Rasterize(backend, actual.Frames[0], displayList, RenderingColorSpace.Srgb);
+
+            var expectedPixels = new Rgba64[width * height];
+            var actualPixels = new Rgba64[width * height];
+            expected.Frames[0].CopyPixelDataTo(expectedPixels);
+            actual.Frames[0].CopyPixelDataTo(actualPixels);
+            var index = expectedPixels.AsSpan().CommonPrefixLength(actualPixels);
+            Assert.True(index == expectedPixels.Length, $"Scrolled to ({scrollLeft}, {scrollTop}): the pixel ({index % width}, {index / width}) differs");
+        }
+
+        // The culling did skip drawings
+        Assert.True(culled > 1000, $"{culled} drawings culled");
+    }
+
+    [Theory]
+    [InlineData(1, 97)]
+    [InlineData(1.5, 301)]
+    [InlineData(1, 1000)]
+    public void FullPage_BandsHaveThePixelsOfTheWholeBitmap(double devicePixelRatio, int bandHeight)
+    {
+        var context = _pages.Load(CreateDocumentOfOverflowingDrawings(), width: 400, height: 300, devicePixelRatio: devicePixelRatio);
+        var backend = (ImagingRenderingBackend)context.Options.RenderingBackend!;
+        var width = (int)(400 * devicePixelRatio);
+        var height = (int)(2000 * devicePixelRatio);
+        var displayList = context.Document.PaintScreenshot(transparentCanvas: false, fullPage: true)!.WithTransform(DisplayMatrix.Scale(devicePixelRatio, devicePixelRatio));
+        using var initial = new Image<Rgba64>(width, height, new Rgba64(10_000, 20_000, 30_000, 40_000));
+        using var expected = initial.Clone();
+        DisplayListRasterizer.Rasterize(backend, expected.Frames[0], displayList, RenderingColorSpace.Srgb);
+        using var actual = new Image<Rgba64>(width, height);
+        var nextRow = 0;
+        DisplayListRasterizer.RasterizeInBands(backend, (ImageFrame<Rgba64>)initial.Frames[0], width, height, displayList, RenderingColorSpace.Srgb, (frame, frameRow, row, count) =>
+        {
+            Assert.Equal(nextRow, row);
+            Assert.InRange(count, 1, bandHeight);
+            nextRow += count;
+            DisplayListRasterizer.CopyRows(frame, frameRow, (ImageFrame<Rgba64>)actual.Frames[0], row, count);
+        }, bandHeight);
+
+        Assert.Equal(height, nextRow);
+        var expectedPixels = new Rgba64[width * height];
+        var actualPixels = new Rgba64[width * height];
+        expected.Frames[0].CopyPixelDataTo(expectedPixels);
+        actual.Frames[0].CopyPixelDataTo(actualPixels);
+        var index = expectedPixels.AsSpan().CommonPrefixLength(actualPixels);
+        Assert.True(index == expectedPixels.Length, index == expectedPixels.Length ? "" : $"The pixel ({index % width}, {index / width}) differs: {expectedPixels[index]}, {actualPixels[index]}");
+    }
+
+    [Fact]
+    public void FullPage_HigherThanTheDefaultLimitOfTheImages()
+    {
+        var context = _pages.Load("<body style='margin: 0'><div style='height: 39990px; background: lime'></div><div style='height: 10px; background: blue'></div>", width: 40, height: 100);
+        var options = new ScreenshotOptions { FullPage = true };
+
+        using var screenshot = context.TakeScreenshot(options);
+        Assert.Equal((40, 40_000), (screenshot.Width, screenshot.Height));
+        Assert.Equal(Colors.Lime, screenshot.GetPixel(10, 39_989));
+        Assert.Equal(Colors.Blue, screenshot.GetPixel(10, 39_990));
+        using var copy = screenshot.Clone();
+        Assert.Equal(Colors.Blue, copy.GetPixel(10, 39_999));
+
+        using var png = Image.Load<Rgba32>(context.TakeScreenshotAsPng(options), new ImageDecodeOptions { Configuration = screenshot.Configuration });
+        Assert.Equal((40, 40_000), (png.Width, png.Height));
+        Assert.Equal(Colors.Blue, png.GetPixel(10, 39_995));
+        Assert.NotEmpty(context.TakeScreenshotAsJpeg(options));
+    }
+
+    [Fact]
+    public void FullPage_MorePixelsThanTheLimit()
+    {
+        var context = _pages.Load("<div style='height: 1400000px'></div>");
+
+        var exception = Assert.Throws<ImageResourceLimitException>(() => context.TakeScreenshot(new ScreenshotOptions { FullPage = true }));
+        Assert.Equal(ImageResourceLimitKind.FramePixels, exception.Kind);
+    }
+
+    [Theory]
+    [InlineData("opacity: 0.99999", 10_000)]
+    [InlineData("overflow: hidden; transform: translate(0)", 10_000)]
+    [InlineData("filter: opacity(1)", 1000)]
+    public void FullPage_NestedScopesThatNeedMoreMemoryThanTheLimit(string style, int depth)
+    {
+        var context = _pages.Load("<body style='margin: 0'>" + string.Concat(Enumerable.Repeat($"<div style='{style}'>", depth)) + "<div style='width: 30px; height: 100px; background: linear-gradient(blue 50px, red 50px)'></div>", width: 100, height: 100);
+
+        using var screenshot = context.TakeScreenshot(new ScreenshotOptions { FullPage = true });
+        Assert.Equal((100, 100), (screenshot.Width, screenshot.Height));
+        Assert.Equal(Colors.White, screenshot.GetPixel(35, 10));
+        var (top, bottom) = (screenshot.GetPixel(10, 10), screenshot.GetPixel(10, 90));
+        Assert.True(top.B > top.R && bottom.R > bottom.B, $"{top}, {bottom}");
+    }
+
+    private static string CreateDocumentOfOverflowingDrawings()
+    {
         // A long and wide document whose drawings reach beyond their boxes: text overflowing its box (large, slanted, emboldened,
         // stroked, compressed, vertical), shadows, blurs, transforms, 3D transforms, filters that move the pixels (a drop shadow
         // cast from outside of the viewport), backdrop filters, blend modes, rounded clips and dashed rounded borders
@@ -1129,33 +1236,7 @@ public sealed class ScreenshotTests : IDisposable
                 """);
         }
 
-        var context = _pages.Load(html.ToString(), width: 400, height: 300, devicePixelRatio: devicePixelRatio);
-        var document = context.Document;
-        var backend = (ImagingRenderingBackend)context.Options.RenderingBackend!;
-        var width = (int)Math.Round(400 * devicePixelRatio, MidpointRounding.AwayFromZero);
-        var height = (int)Math.Round(300 * devicePixelRatio, MidpointRounding.AwayFromZero);
-        var culled = 0;
-        foreach (var (scrollLeft, scrollTop) in new[] { (0, 0), (0, 133), (37, 290), (400, 555), (650, 1010), (1000, 1777), (220, 2600), (1000, 3340) })
-        {
-            document.DocumentElement!.ScrollLeft = scrollLeft;
-            document.DocumentElement.ScrollTop = scrollTop;
-            var displayList = document.PaintScreenshot(transparentCanvas: false, fullPage: false)!.WithTransform(DisplayMatrix.Scale(devicePixelRatio, devicePixelRatio));
-
-            using var expected = new Image<Rgba64>(width, height);
-            using var actual = new Image<Rgba64>(width, height);
-            Assert.Equal(0, DisplayListRasterizer.Rasterize(backend, expected.Frames[0], displayList, RenderingColorSpace.Srgb, cull: false));
-            culled += DisplayListRasterizer.Rasterize(backend, actual.Frames[0], displayList, RenderingColorSpace.Srgb);
-
-            var expectedPixels = new Rgba64[width * height];
-            var actualPixels = new Rgba64[width * height];
-            expected.Frames[0].CopyPixelDataTo(expectedPixels);
-            actual.Frames[0].CopyPixelDataTo(actualPixels);
-            var index = expectedPixels.AsSpan().CommonPrefixLength(actualPixels);
-            Assert.True(index == expectedPixels.Length, $"Scrolled to ({scrollLeft}, {scrollTop}): the pixel ({index % width}, {index / width}) differs");
-        }
-
-        // The culling did skip drawings
-        Assert.True(culled > 1000, $"{culled} drawings culled");
+        return html.ToString();
     }
 
     [Fact]

@@ -842,7 +842,7 @@ public sealed class VideoFrame : IStructuredSerializable, IStructuredTransferabl
 
         // The display size before the rotation; a display size larger than the bitmaps is not applied
         var (scaledWidth, scaledHeight) = _rotation is 90 or 270 ? (_displayHeight, _displayWidth) : (_displayWidth, _displayHeight);
-        if ((scaledWidth != visible.Width || scaledHeight != visible.Height) && scaledWidth > 0 && scaledHeight > 0 && (long)scaledWidth * scaledHeight <= BitmapPixels.MaxPixelCount)
+        if ((scaledWidth != visible.Width || scaledHeight != visible.Height) && scaledWidth > 0 && scaledHeight > 0 && !BitmapPixels.IsTooLarge(scaledWidth, scaledHeight, visible.PixelFormat))
         {
             var resized = ImageBitmapFactory.Resize(visible.PixelBytes, visible.Width, visible.Height, (int)scaledWidth, (int)scaledHeight, ResizeQuality.Low, visible.PixelFormat);
             visible = new BitmapPixels((int)scaledWidth, (int)scaledHeight, resized, visible.IsOriginClean, visible.PixelFormat, visible.ColorSpace);

@@ -15,6 +15,12 @@ namespace Meziantou.Framework.WebPlatform.Imaging;
 /// </remarks>
 internal sealed class ImagingRenderingImage : RenderingImage
 {
+    /// <summary>
+    /// The most pixels of a canvas that is drawn with the colors of its premultiplied components (their copy uses 512 MiB): the
+    /// straight colors of a larger one are drawn, which differ by the rounding of the translucent colors.
+    /// </summary>
+    private const long MaxPremultipliedPixelCount = 67_108_864;
+
     private readonly Lock _lock = new();
     private readonly RenderingColorSpace _colorSpace;
     private readonly int _width;
@@ -160,7 +166,7 @@ internal sealed class ImagingRenderingImage : RenderingImage
         ArgumentOutOfRangeException.ThrowIfLessThan(width, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(height, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(rgba.Length, (long)width * height * 4);
-        return Image.ImportPixelBytes<Rgba32>(rgba[..(width * height * 4)], width, height, width * 4);
+        return Image.ImportPixelBytes<Rgba32>(rgba[..(width * height * 4)], width, height, width * 4, ImagingImageDecoder.Configuration);
     }
 
     /// <inheritdoc/>
@@ -234,6 +240,24 @@ internal sealed class ImagingRenderingImage : RenderingImage
         }
     }
 
+    private delegate void RowConversion<TSource, TDestination>(ReadOnlySpan<TSource> source, Span<TDestination> destination);
+
+    /// <summary>Creates an image from the pixels of a frame, converted row by row.</summary>
+    private static Image<TDestination> Convert<TSource, TDestination>(ImageFrame<TSource> frame, RowConversion<TSource, TDestination> convert)
+        where TSource : unmanaged
+        where TDestination : unmanaged
+    {
+        var result = new Image<TDestination>(frame.Width, frame.Height, ImagingImageDecoder.Configuration);
+        var row = new TDestination[frame.Width];
+        for (var y = 0; y < frame.Height; y++)
+        {
+            frame.ProcessPixelRows((convert, row, y), static (accessor, state) => state.convert(accessor.GetRowSpan(state.y), state.row));
+            result.Frames[0].ProcessPixelRows((row, y), static (accessor, state) => state.row.CopyTo(accessor.GetRowSpan(state.y)));
+        }
+
+        return result;
+    }
+
     /// <summary>
     /// Returns the frame of the pixels of the image in a color space (converted the first time), to draw on a bitmap. On a
     /// bitmap of wider components than 8 bits, the 8-bit pixels of a canvas are drawn as the premultiplied 8-bit components
@@ -246,7 +270,7 @@ internal sealed class ImagingRenderingImage : RenderingImage
     public ImageFrame GetFrame(RenderingColorSpace colorSpace, bool preserveRange, bool isWideTarget)
     {
         var frame = GetFrame(colorSpace, preserveRange);
-        if (!isWideTarget || !_isPremultipliedBitmap || frame is not ImageFrame<Rgba32> narrow)
+        if (!isWideTarget || !_isPremultipliedBitmap || frame is not ImageFrame<Rgba32> narrow || (long)_width * _height > MaxPremultipliedPixelCount)
             return frame;
 
         lock (_lock)
@@ -255,16 +279,13 @@ internal sealed class ImagingRenderingImage : RenderingImage
             _premultipliedImages ??= new(ReferenceEqualityComparer.Instance);
             if (!_premultipliedImages.TryGetValue(frame, out var premultiplied))
             {
-                var source = new Rgba32[narrow.Width * narrow.Height];
-                narrow.CopyPixelDataTo(source, 0);
-                var pixels = new Rgba64[source.Length];
-                for (var i = 0; i < source.Length; i++)
+                premultiplied = Convert<Rgba32, Rgba64>(narrow, static (source, destination) =>
                 {
-                    pixels[i] = PixelConversions.FromPremultipliedByte(source[i]);
-                }
-
-                var bytes = unsafe(System.Runtime.InteropServices.MemoryMarshal.AsBytes(pixels.AsSpan()));
-                premultiplied = Image.ImportPixelBytes<Rgba64>(bytes, narrow.Width, narrow.Height, narrow.Width * 8);
+                    for (var i = 0; i < source.Length; i++)
+                    {
+                        destination[i] = PixelConversions.FromPremultipliedByte(source[i]);
+                    }
+                });
                 _premultipliedImages.Add(frame, premultiplied);
             }
 
@@ -291,17 +312,14 @@ internal sealed class ImagingRenderingImage : RenderingImage
             _normalizedImages ??= [];
             if (!_normalizedImages.TryGetValue(colorSpace, out var normalized))
             {
-                var pixels = new RgbaHalf[_width * _height];
-                halfImage.Frames[0].CopyPixelDataTo(pixels, 0);
-                var normalizedPixels = new Rgba64[pixels.Length];
-                for (var i = 0; i < pixels.Length; i++)
+                normalized = Convert<RgbaHalf, Rgba64>((ImageFrame<RgbaHalf>)halfImage.Frames[0], static (source, destination) =>
                 {
-                    var pixel = pixels[i];
-                    normalizedPixels[i] = new Rgba64(ColorSpaces.ToUInt16((float)pixel.R), ColorSpaces.ToUInt16((float)pixel.G), ColorSpaces.ToUInt16((float)pixel.B), ColorSpaces.ToUInt16((float)pixel.A));
-                }
-
-                var bytes = unsafe(System.Runtime.InteropServices.MemoryMarshal.AsBytes(normalizedPixels.AsSpan()));
-                normalized = Image.ImportPixelBytes<Rgba64>(bytes, _width, _height, _width * 8);
+                    for (var i = 0; i < source.Length; i++)
+                    {
+                        var pixel = source[i];
+                        destination[i] = new Rgba64(ColorSpaces.ToUInt16((float)pixel.R), ColorSpaces.ToUInt16((float)pixel.G), ColorSpaces.ToUInt16((float)pixel.B), ColorSpaces.ToUInt16((float)pixel.A));
+                    }
+                });
                 _normalizedImages.Add(colorSpace, normalized);
             }
 
@@ -324,37 +342,26 @@ internal sealed class ImagingRenderingImage : RenderingImage
         {
             if (_extended is null)
             {
-                var pixels = new RgbaHalf[_width * _height];
-                switch (image)
-                {
-                    case Image<Rgba32> narrow:
+                var spaces = (From: _colorSpace, To: colorSpace);
+                _extended = image is Image<Rgba32> narrow
+                    ? Convert<Rgba32, RgbaHalf>((ImageFrame<Rgba32>)narrow.Frames[0], (source, destination) =>
                     {
-                        var source = new Rgba32[pixels.Length];
-                        narrow.Frames[0].CopyPixelDataTo(source, 0);
-                        for (var i = 0; i < pixels.Length; i++)
+                        for (var i = 0; i < source.Length; i++)
                         {
-                            pixels[i] = new RgbaHalf((Half)(source[i].R / 255f), (Half)(source[i].G / 255f), (Half)(source[i].B / 255f), (Half)(source[i].A / 255f));
+                            destination[i] = new RgbaHalf((Half)(source[i].R / 255f), (Half)(source[i].G / 255f), (Half)(source[i].B / 255f), (Half)(source[i].A / 255f));
                         }
 
-                        break;
-                    }
-
-                    case Image<Rgba64> wide:
+                        ColorSpaces.Convert(destination, spaces.From, spaces.To);
+                    })
+                    : Convert<Rgba64, RgbaHalf>((ImageFrame<Rgba64>)image.Frames[0], (source, destination) =>
                     {
-                        var source = new Rgba64[pixels.Length];
-                        wide.Frames[0].CopyPixelDataTo(source, 0);
-                        for (var i = 0; i < pixels.Length; i++)
+                        for (var i = 0; i < source.Length; i++)
                         {
-                            pixels[i] = new RgbaHalf((Half)(source[i].R / 65535f), (Half)(source[i].G / 65535f), (Half)(source[i].B / 65535f), (Half)(source[i].A / 65535f));
+                            destination[i] = new RgbaHalf((Half)(source[i].R / 65535f), (Half)(source[i].G / 65535f), (Half)(source[i].B / 65535f), (Half)(source[i].A / 65535f));
                         }
 
-                        break;
-                    }
-                }
-
-                ColorSpaces.Convert(pixels, _colorSpace, colorSpace);
-                var bytes = unsafe(System.Runtime.InteropServices.MemoryMarshal.AsBytes(pixels.AsSpan()));
-                _extended = Image.ImportPixelBytes<RgbaHalf>(bytes, _width, _height, _width * 8);
+                        ColorSpaces.Convert(destination, spaces.From, spaces.To);
+                    });
             }
 
             return _extended;

@@ -1675,6 +1675,21 @@ public sealed class ImageDecodingTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData(33_000, 4)]
+    [InlineData(4, 33_000)]
+    public void Limits_ImageLargerThanTheDefaultLimitsOfTheImagesIsDrawn(int width, int height)
+    {
+        var pixels = new Rgba32[width * height];
+        Array.Fill(pixels, Colors.Red);
+        _pages.Resources["/strip.png"] = (TestPages.CreatePng(width, height, pixels), "image/png");
+        var context = _pages.Load("<img src='/strip.png' style='display: block'>", width: 100, height: 100);
+
+        using var screenshot = context.TakeScreenshot();
+        Assert.Equal(Colors.Red, screenshot.GetPixel(2, 2));
+        Assert.Equal(Colors.White, screenshot.GetPixel(50, 50));
+    }
+
     [Fact]
     public void Limits_ImageLargerThanTheLargestSurfaceIsNotDecoded()
     {

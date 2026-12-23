@@ -83,16 +83,21 @@ public static partial class WebPlatformFuzzTargets
             FuzzAssert.True(expected.AsSpan().SequenceEqual(whole.Output), $"The {format} data decompresses to another output than with the base class library ({expected.Length} bytes, {whole.Output.Length} bytes)");
         }
 
-        // The base class library ignores the end of the truncated data
+        // The base class library reports nothing when the data ends before zlib rejects it. The bytes added after the data make
+        // zlib read everything that the decoder has read.
         if (whole.Error is { } error && !error.Contains("truncated", StringComparison.Ordinal) && format is not WebCompression.CompressionFormat.Brotli)
         {
+            var extendedData = new byte[data.Length + 64];
+            data.CopyTo(extendedData);
+            extendedData.AsSpan(data.Length).Fill(0xFF);
             var isAccepted = true;
             try
             {
-                DecompressWithBaseClassLibrary(format, data);
+                DecompressWithBaseClassLibrary(format, extendedData);
             }
-            catch (InvalidDataException)
+            catch (Exception ex) when (ex is InvalidDataException or IOException)
             {
+                // zlib reports the data that require a preset dictionary with an IOException
                 isAccepted = false;
             }
 

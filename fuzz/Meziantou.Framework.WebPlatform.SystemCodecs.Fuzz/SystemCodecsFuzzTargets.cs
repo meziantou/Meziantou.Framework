@@ -102,6 +102,7 @@ public static class SystemCodecsFuzzTargets
         }
 
         FuzzAssert.True(total <= data.Length, "The parameter sets are longer than the record");
+        CheckParameterSetCount(parameterSets);
 
         // The units round-trip through the length-prefixed and the Annex B formats
         var units = parameterSets.Units.Select(unit => (ReadOnlyMemory<byte>)unit).ToList();
@@ -114,6 +115,10 @@ public static class SystemCodecsFuzzTargets
 
         _ = parameterSets.HasRequiredUnits;
     }
+
+    /// <summary>The number of parameter sets given to the decoders is limited by the formats: 32 SPS and 256 PPS for AVC, 16 VPS, 16 SPS and 64 PPS for HEVC.</summary>
+    private static void CheckParameterSetCount(ParameterSets parameterSets)
+        => FuzzAssert.True(parameterSets.Units.Count <= (parameterSets.IsHevc ? 16 + 16 + 64 : 32 + 256), $"The stream has {parameterSets.Units.Count} parameter sets");
 
     private static void CheckAnnexB(ReadOnlySpan<byte> data, bool isHevc)
     {
@@ -137,10 +142,22 @@ public static class SystemCodecsFuzzTargets
             FuzzAssert.True(split[i].Span.SequenceEqual(units[i].Span), $"The Annex B unit {i} does not round-trip");
         }
 
-        if (ParameterSets.FromUnits(isHevc, units) is { } parameterSets)
+        ParameterSets? parameterSets;
+        try
+        {
+            parameterSets = ParameterSets.FromUnits(isHevc, units);
+        }
+        catch (InvalidDataException)
+        {
+            // Too many parameter sets
+            return;
+        }
+
+        if (parameterSets is not null)
         {
             FuzzAssert.True(parameterSets.LengthSize == 4 && parameterSets.Units.Count > 0, "The parameter sets of the units are invalid");
             FuzzAssert.True(parameterSets.Units.TrueForAll(unit => parameterSets.IsParameterSet(unit)), "A unit that is not a parameter set was collected");
+            CheckParameterSetCount(parameterSets);
         }
 
         if (isHevc && Internals.VideoBitstreams.ReadHevcSequenceParameterSetSize(memory) is { } size)
@@ -237,7 +254,37 @@ public static class SystemCodecsFuzzTargets
         }
     }
 
-    private static IEnumerable<(string Name, byte[] Data)> GetVideoSeeds() => GetSeeds("video");
+    private static IEnumerable<(string Name, byte[] Data)> GetVideoSeeds()
+    {
+        foreach (var seed in GetSeeds("video"))
+        {
+            yield return seed;
+        }
+
+        // As many different picture parameter sets as the format allows, and one more
+        foreach (var count in (int[])[256, 257])
+        {
+            List<byte> annexB = [2];
+            for (var i = 0; i < count; i++)
+            {
+                annexB.AddRange([0, 0, 1, 0x68, (byte)(i >> 7), (byte)(i | 0x80)]);
+            }
+
+            yield return ($"h264-annexb-{count}-pps.bin", annexB.ToArray());
+        }
+
+        // The same for the video parameter sets of an HEVCDecoderConfigurationRecord
+        foreach (var count in (int[])[16, 17])
+        {
+            List<byte> record = [1, 1, .. new byte[20], 3, 1, 32, 0, (byte)count];
+            for (var i = 0; i < count; i++)
+            {
+                record.AddRange([0, 3, 0x40, 1, (byte)i]);
+            }
+
+            yield return ($"hvcc-{count}-vps.bin", record.ToArray());
+        }
+    }
 
     private static IEnumerable<(string Name, byte[] Data)> GetAudioSeeds() => GetSeeds("audio");
 

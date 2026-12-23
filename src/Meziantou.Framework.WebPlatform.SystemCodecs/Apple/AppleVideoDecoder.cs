@@ -459,8 +459,8 @@ internal sealed class AppleVideoDecoder : MediaVideoDecoder
         {
             var count = parameterSets.Units.Count;
             var handles = new GCHandle[count];
-            var pointers = stackalloc byte*[count];
-            var sizes = stackalloc nuint[count];
+            var pointers = new byte*[count];
+            var sizes = new nuint[count];
             nint formatDescription = 0;
             try
             {
@@ -471,11 +471,15 @@ internal sealed class AppleVideoDecoder : MediaVideoDecoder
                     sizes[i] = (nuint)parameterSets.Units[i].Length;
                 }
 
-                var status = parameterSets.IsHevc
-                    ? CMVideoFormatDescriptionCreateFromHEVCParameterSets(0, (nuint)count, pointers, sizes, 4, 0, &formatDescription)
-                    : CMVideoFormatDescriptionCreateFromH264ParameterSets(0, (nuint)count, pointers, sizes, 4, &formatDescription);
-                if (status != 0)
-                    throw new InvalidDataException($"The parameter sets are invalid ({FourCharCode(status)})");
+                fixed (byte** pointersPointer = pointers)
+                fixed (nuint* sizesPointer = sizes)
+                {
+                    var status = parameterSets.IsHevc
+                        ? CMVideoFormatDescriptionCreateFromHEVCParameterSets(0, (nuint)count, pointersPointer, sizesPointer, 4, 0, &formatDescription)
+                        : CMVideoFormatDescriptionCreateFromH264ParameterSets(0, (nuint)count, pointersPointer, sizesPointer, 4, &formatDescription);
+                    if (status != 0)
+                        throw new InvalidDataException($"The parameter sets are invalid ({FourCharCode(status)})");
+                }
             }
             finally
             {

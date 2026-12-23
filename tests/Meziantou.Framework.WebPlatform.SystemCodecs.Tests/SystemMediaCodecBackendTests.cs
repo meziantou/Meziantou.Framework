@@ -4,6 +4,7 @@ using Meziantou.Framework.Imaging;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Imaging;
 using Meziantou.Framework.WebPlatform.Media;
+using Meziantou.Framework.WebPlatform.SystemCodecs.Internals;
 using Meziantou.Framework.WebPlatform.WebCodecs;
 using Microsoft.Extensions.Time.Testing;
 
@@ -82,6 +83,115 @@ public sealed class SystemMediaCodecBackendTests
 
         var frames = DecodeAll(backend, config, chunks);
         AssertVideoFrames(frames, VideoPixelFormat.NV12);
+    }
+
+    [Theory]
+    [InlineData("h264.mp4")]
+    [InlineData("hevc.mp4")]
+    public void DecodeVideo_AnnexB_RepeatedParameterSets(string name)
+    {
+        var fixture = MediaFixture.Load(name);
+        var backend = CreateBackend(new SystemMediaCodecOptions());
+        var config = new VideoDecoderConfig { Codec = fixture.Codec };
+        Assert.SkipUnless(backend.IsConfigSupported(config), $"The codec '{fixture.Codec}' is not supported by this machine");
+
+        // A stream can repeat its parameter sets any number of times
+        var parameterSets = Enumerable.Repeat(ReadParameterSets(fixture.Description!, name.StartsWith("hevc", StringComparison.Ordinal)), 300).SelectMany(units => units).ToList();
+        var chunks = fixture.Packets.Select(packet => new EncodedVideoChunk(new EncodedVideoChunkInit
+        {
+            Type = packet.IsKey ? EncodedVideoChunkType.Key : EncodedVideoChunkType.Delta,
+            Timestamp = packet.Timestamp,
+            Data = ToAnnexB(packet.Data, packet.IsKey ? parameterSets : []),
+        }));
+
+        AssertVideoFrames(DecodeAll(backend, config, chunks), VideoPixelFormat.NV12);
+    }
+
+    // On a small stack, a memory of the stack that depends on the number of parameter sets ends the process
+    private static Exception? RecordOnSmallStack(Action action)
+    {
+        Exception? exception = null;
+        var thread = new Thread(() => exception = Record.Exception(action), maxStackSize: 512 * 1024);
+        thread.Start();
+        thread.Join();
+        return exception;
+    }
+
+    [Theory]
+    [InlineData(false, 7, 32)]
+    [InlineData(false, 8, 256)]
+    [InlineData(true, 32, 16)]
+    [InlineData(true, 33, 16)]
+    [InlineData(true, 34, 64)]
+    public void ParameterSets_AreLimitedByTheFormat(bool isHevc, int type, int limit)
+    {
+        // The repeated parameter sets are not counted
+        var units = Enumerable.Range(0, limit * 2).Select(i => CreateUnit(i % limit)).ToList();
+        Assert.Equal(limit, ParameterSets.FromUnits(isHevc, units)!.Units.Count);
+        Assert.Throws<InvalidDataException>(() => ParameterSets.FromUnits(isHevc, [.. units, CreateUnit(limit)]));
+
+        ReadOnlyMemory<byte> CreateUnit(int id) => new byte[] { (byte)(isHevc ? type << 1 : type), 1, (byte)(id >> 7), (byte)(id | 0x80) };
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void DecodeVideo_DescriptionWithManyParameterSets_Throws(bool emptyUnits)
+    {
+        var fixture = MediaFixture.Load("hevc.mp4");
+        var backend = CreateBackend(new SystemMediaCodecOptions());
+        var config = new VideoDecoderConfig { Codec = fixture.Codec };
+        Assert.SkipUnless(OperatingSystem.IsMacOS() && backend.IsConfigSupported(config), "The parameter sets are read by the library with VideoToolbox");
+
+        // An HEVCDecoderConfigurationRecord with 130,000 video parameter sets, then the ones of the fixture
+        const int Count = 130_000;
+        var valid = fixture.Description!;
+        List<byte> description = [.. valid.AsSpan(0, 22), (byte)(valid[22] + 2)];
+        for (var i = 0; i < Count; i++)
+        {
+            if (i % (Count / 2) == 0)
+            {
+                description.AddRange([32, Count / 2 >> 8, Count / 2 & 0xFF]);
+            }
+
+            description.AddRange(emptyUnits ? [0, 0] : [0, 5, 0x40, 1, (byte)(i >> 16), (byte)(i >> 8), (byte)i]);
+        }
+
+        description.AddRange(valid.AsSpan(23));
+        config = new VideoDecoderConfig { Codec = fixture.Codec, Description = description.ToArray() };
+        var exception = RecordOnSmallStack(() =>
+        {
+            using var decoder = backend.CreateVideoDecoder(config)!;
+            decoder.Decode(fixture.VideoChunks().First());
+        });
+
+        Assert.IsType<InvalidDataException>(exception);
+    }
+
+    [Theory]
+    [InlineData("h264.mp4", 0x68)]
+    [InlineData("hevc.mp4", 0x44)]
+    public void DecodeVideo_AnnexBWithManyParameterSets_Throws(string name, byte unitType)
+    {
+        var fixture = MediaFixture.Load(name);
+        var backend = CreateBackend(new SystemMediaCodecOptions());
+        var config = new VideoDecoderConfig { Codec = fixture.Codec };
+        Assert.SkipUnless(OperatingSystem.IsMacOS() && backend.IsConfigSupported(config), "The parameter sets are read by the library with VideoToolbox");
+
+        var data = new List<byte>();
+        for (var i = 0; i < 130_000; i++)
+        {
+            data.AddRange([0, 0, 1, unitType, 1, (byte)((i >> 14) | 0x80), (byte)((i >> 7) | 0x80), (byte)(i | 0x80)]);
+        }
+
+        data.AddRange(ToAnnexB(fixture.Packets[0].Data, ReadParameterSets(fixture.Description!, name.StartsWith("hevc", StringComparison.Ordinal))));
+        var exception = RecordOnSmallStack(() =>
+        {
+            using var decoder = backend.CreateVideoDecoder(config)!;
+            decoder.Decode(new EncodedVideoChunk(new EncodedVideoChunkInit { Type = EncodedVideoChunkType.Key, Timestamp = 0, Data = data.ToArray() }));
+        });
+
+        Assert.IsType<InvalidDataException>(exception);
     }
 
     [Theory]

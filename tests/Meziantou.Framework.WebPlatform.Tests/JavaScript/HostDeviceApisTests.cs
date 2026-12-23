@@ -3251,6 +3251,53 @@ public sealed class HostDeviceApisTests : IDisposable
         Assert.Equal("terminated", await RunBothAsync(controller, receiver, "connection.addEventListener('terminate', () => document.title = connection.state); connection.terminate();"));
     }
 
+    // A display chooser that stays open until the test closes it
+    private sealed class PendingDisplayChooser : PresentationProvider
+    {
+        public List<(TaskCompletionSource<PresentationDisplay?> Result, CancellationToken CancellationToken)> Requests { get; } = [];
+
+        public override Task<PresentationDisplay?> RequestDisplay(PresentationDisplayRequest request)
+        {
+            var result = new TaskCompletionSource<PresentationDisplay?>();
+            Requests.Add((result, request.CancellationToken));
+            return result.Task;
+        }
+    }
+
+    [Theory]
+    [InlineData("document.querySelector('iframe').remove()")]
+    [InlineData("document.querySelector('iframe').srcdoc = 'other'")]
+    public async Task Presentation_Start_AfterTheEndOfTheFrameWhoseChooserIsOpen(string endOfTheFrame)
+    {
+        var chooser = new PendingDisplayChooser();
+        chooser.AddDisplay(new SecondScreen());
+        var document = Load("<iframe srcdoc='frame'></iframe>", new BrowsingContextOptions { Presentation = new PresentationOptions { Provider = chooser } });
+        const string Start = "new PresentationRequest('https://example.com/slides.html').start().then(c => document.title = c.state, e => document.title = e.name);";
+
+        Activate(((HtmlIFrameElement)document.QuerySelector("iframe")!).ContentDocument!);
+        Activate(document);
+        await RunAsync(document, "document.title = ''; new frames[0].PresentationRequest('https://example.com/slides.html').start().catch(() => {});");
+        var request = Assert.Single(chooser.Requests);
+
+        // The chooser of the frame is open
+        Assert.Equal("OperationError", await RunAsync(document, Start));
+        Assert.False(request.CancellationToken.IsCancellationRequested);
+
+        await RunAsync(document, "document.title = '';" + endOfTheFrame);
+        Assert.True(request.CancellationToken.IsCancellationRequested);
+        Assert.Equal("", await RunAsync(document, Start));
+        Assert.Equal(2, chooser.Requests.Count);
+
+        // The page has only one chooser at a time, also once the one of the frame is closed
+        request.Result.SetResult(null);
+        await RunAsync(document);
+        Assert.Equal("OperationError", await RunAsync(document, Start));
+        chooser.Requests[1].Result.SetResult(null);
+        Assert.Equal("NotAllowedError", await RunAsync(document));
+        Assert.Equal("", await RunAsync(document, "document.title = '';" + Start));
+        Assert.Equal(3, chooser.Requests.Count);
+    }
+
     [Fact]
     public async Task Presentation_Send_TheErrorOfTheChannelIsNotExposed()
     {

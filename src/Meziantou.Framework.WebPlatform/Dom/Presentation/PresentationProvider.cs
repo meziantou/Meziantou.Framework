@@ -146,9 +146,10 @@ public class PresentationProvider
 /// <summary>A request of <c>PresentationRequest.start()</c>, given to <see cref="PresentationProvider.RequestDisplay"/>.</summary>
 public sealed class PresentationDisplayRequest
 {
-    internal PresentationDisplayRequest(CallbackContext context, IReadOnlyList<string> urls, IReadOnlyList<PresentationDisplay> displays)
+    internal PresentationDisplayRequest(CallbackContext context, IReadOnlyList<string> urls, IReadOnlyList<PresentationDisplay> displays, CancellationToken cancellationToken)
     {
         Context = context;
+        CancellationToken = cancellationToken;
         Urls = urls;
         Displays = displays;
     }
@@ -161,6 +162,9 @@ public sealed class PresentationDisplayRequest
 
     /// <summary>Gets the displays to choose from: the available displays that can present one of the URLs.</summary>
     public IReadOnlyList<PresentationDisplay> Displays { get; }
+
+    /// <summary>Gets the token that is canceled when the window goes away (a navigation, or the removal of its frame): the chooser is not needed anymore.</summary>
+    public CancellationToken CancellationToken { get; }
 }
 
 /// <summary>

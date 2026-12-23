@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Meziantou.Framework.WebPlatform.Unicode;
 
 namespace Meziantou.Framework.WebPlatform.Css.Layout;
@@ -14,11 +15,10 @@ internal sealed partial class InlineLayoutAlgorithm
     private const int MaxBalancedLines = 10;
 
     /// <summary>
-    /// The maximum number of lines laid out to balance the lines next to floats (<see cref="BalanceLinesNextToFloats"/>): each
-    /// reduction that is tried for a group of lines lays out all the lines of the content again, the groups after it are broken
-    /// greedily.
+    /// The maximum number of lines laid out in a layout pass to balance the lines next to floats (<see cref="BalanceLinesNextToFloats"/>,
+    /// <see cref="LayoutContext.BalancedLineLayoutCount"/>): beyond it, the next groups of lines are broken greedily.
     /// </summary>
-    private const int MaxBalancedLineLayouts = 100_000;
+    private const int MaxPassBalancedLineLayouts = 200_000;
 
     /// <summary>Whether the line breaking ignores the emergency opportunities of <c>overflow-wrap</c> (while the lines are balanced).</summary>
     private bool _ignoresEmergencyBreaks;
@@ -300,6 +300,9 @@ internal sealed partial class InlineLayoutAlgorithm
     /// a line stays on that line), then the state of the block formatting context is restored.
     /// </summary>
     /// <remarks>
+    /// Each amount that is tried lays out only the lines of its group again, and the lines after it whose block offset or floats
+    /// change: from a line that starts in the same state as in a previous layout, the result of that layout is used
+    /// (<see cref="GreedyLines"/>).
     /// The lines between two forced line breaks are balanced together, as without floats. The content is broken greedily when
     /// it has ruby annotations or an initial letter, in a line-clamp container, and when its first or last line is trimmed by
     /// <c>text-box-trim</c> (the block offsets of the lines, which the floats they are next to depend on, would need them).
@@ -315,8 +318,19 @@ internal sealed partial class InlineLayoutAlgorithm
                 return;
         }
 
+        _isBalancingNextToFloats = true;
+        ComputeLineReductions(builder, content, size);
+        _isBalancingNextToFloats = false;
+    }
+
+    /// <summary>Computes the reductions of the space of the lines (<see cref="_lineWidthReductions"/>), see <see cref="BalanceLinesNextToFloats"/>.</summary>
+    private void ComputeLineReductions(FragmentBuilder builder, in ContentArea content, double size)
+    {
         var ends = new List<LineEnd>();
-        var count = LayoutAllLinesNextToFloats(builder, content, ends, out _);
+        var greedyLines = new Dictionary<(LinePosition Position, double BlockOffset), GreedyLines>();
+        var blockFormattingContext = _blockFormattingContext!;
+        var start = blockFormattingContext.Save();
+        var count = LayoutLinesNextToFloats(builder, content, FloatLineState.Start, ends, greedyLines, out _);
         if (count < 2)
             return;
 
@@ -337,27 +351,45 @@ internal sealed partial class InlineLayoutAlgorithm
 
         // (the words are not broken by overflow-wrap to balance the lines, see ComputeWrapStyleLimits)
         _ignoresEmergencyBreaks = true;
-        _ignoresEmergencyBreaks = LayoutAllLinesNextToFloats(builder, content, ends: null, out var fitsWithoutEmergency) == count && fitsWithoutEmergency;
+        var greedyLinesWithoutEmergency = new Dictionary<(LinePosition Position, double BlockOffset), GreedyLines>();
+        _ignoresEmergencyBreaks = LayoutLinesNextToFloats(builder, content, FloatLineState.Start, ends: null, greedyLinesWithoutEmergency, out var fitsWithoutEmergency) == count && fitsWithoutEmergency;
+        if (_ignoresEmergencyBreaks)
+        {
+            greedyLines = greedyLinesWithoutEmergency;
+        }
+
+        // The lines of the groups before the current one have their reduction: the block formatting context stays in the state
+        // after them (state), from which each reduction is tried
+        var state = FloatLineState.Start;
+        var prefixBuilder = new FragmentBuilder(builder.WritingDirection);
         var groupStart = 0;
-        var layouts = 0L;
         for (var i = 0; i < count; i++)
         {
             if (!ends[i].IsForced && i < count - 1)
                 continue;
 
-            // The lines of the groups before this one have their reduction, the lines after it are broken greedily. Each
-            // reduction that is tried lays out all the lines again: the groups after MaxBalancedLineLayouts lines are not balanced
+            while (state.Count < groupStart && state.Position.Item < _items.Count)
+            {
+                LayoutLineNextToFloats(prefixBuilder, content, ref state);
+            }
+
+            // The lines after the group are broken greedily
             var lines = i - groupStart + 1;
             var low = 0d;
-            if (lines is >= 2 and <= MaxBalancedLines && layouts < MaxBalancedLineLayouts)
+            if (lines is >= 2 and <= MaxBalancedLines)
             {
                 var high = size;
                 while (high - low > 0.25)
                 {
+                    if (_context.BalancedLineLayoutCount >= MaxPassBalancedLineLayouts)
+                    {
+                        _context.ReachedRelayoutLimit = true;
+                        break;
+                    }
+
                     var middle = (low + high) / 2;
-                    layouts += count;
                     SetGroupReduction(groupStart, lines, middle);
-                    if (LayoutAllLinesNextToFloats(builder, content, ends: null, out var fits) <= count && fits)
+                    if (LayoutLinesNextToFloats(builder, content, state, ends: null, greedyLines, out var fits) <= count && fits)
                     {
                         low = middle;
                     }
@@ -372,6 +404,8 @@ internal sealed partial class InlineLayoutAlgorithm
             groupStart = i + 1;
         }
 
+        blockFormattingContext.Restore(start);
+        RestoreFloats(0);
         _ignoresEmergencyBreaks = false;
 
         void SetGroupReduction(int start, int lines, double reduction)
@@ -384,85 +418,183 @@ internal sealed partial class InlineLayoutAlgorithm
         }
     }
 
-    /// <summary>
-    /// Lays out all the lines of the content next to the floats of the block formatting context, placing the floats of the
-    /// content (see <see cref="LayoutLine"/>; the space of the lines is reduced by <see cref="_lineWidthReductions"/>), and
-    /// returns their number; the lines and the floats are not kept: the state of the block formatting context and of the
-    /// floats is restored. <paramref name="fits"/> tells whether the content of each line fits in the space used to break it.
-    /// </summary>
-    private int LayoutAllLinesNextToFloats(FragmentBuilder builder, in ContentArea content, List<LineEnd>? ends, out bool fits)
+    /// <summary>The state of the layout of the lines next to floats (see <see cref="BalanceLinesNextToFloats"/>) after some lines of the content.</summary>
+    private struct FloatLineState
     {
-        ends?.Clear();
-        fits = true;
+        public static FloatLineState Start => new() { Fits = true, LastPlacedFloat = -1 };
+
+        /// <summary>The start of the next line.</summary>
+        public LinePosition Position;
+
+        /// <summary>The block offset of the next line, from the block-start edge of the content box.</summary>
+        public double BlockOffset;
+
+        /// <summary>The number of lines.</summary>
+        public int Count;
+
+        /// <summary>Whether the last line ends with a forced line break.</summary>
+        public bool AfterForcedBreak;
+
+        /// <summary>Whether the content of each line fits in the space used to break it.</summary>
+        public bool Fits;
+
+        /// <summary>The index of the last item that is a float placed next to the lines or below them, or -1.</summary>
+        public int LastPlacedFloat;
+
+        /// <summary>Whether the next lines only depend on their position, their block offset and the floats: they are not the first one, and no float after them is placed.</summary>
+        public readonly bool IsReusable => Count > 0 && LastPlacedFloat < Position.Item;
+    }
+
+    /// <summary>
+    /// The lines from a position of the content and a block offset to the end of the content, laid out without reducing their space,
+    /// for the next layouts that reach this position at this block offset with the same floats.
+    /// </summary>
+    [StructLayout(LayoutKind.Auto)]
+    private readonly record struct GreedyLines(bool AfterForcedBreak, ExclusionNode? Floats, int Count, bool Fits);
+
+    /// <summary>The lines laid out by <see cref="LayoutLinesNextToFloats"/> that start in a state <see cref="GreedyLines"/> can record, with whether they fit.</summary>
+    private readonly List<(LinePosition Position, double BlockOffset, bool AfterForcedBreak, ExclusionNode? Floats, bool IsReusable, bool Fits)> _floatLines = [];
+
+    /// <summary>Whether <see cref="LayoutLine"/> records the floats it places in <see cref="_placedFloats"/>.</summary>
+    private bool _isBalancingNextToFloats;
+
+    /// <summary>The floats placed by <see cref="LayoutLine"/> while the lines are balanced, with the relative offset of their fragment before (see <see cref="RestoreFloats"/>).</summary>
+    private readonly List<(int Item, PhysicalOffset RelativeOffset)> _placedFloats = [];
+
+    /// <summary>
+    /// Lays out the lines of the content from <paramref name="state"/>, next to the floats of the block formatting context, placing
+    /// the floats of the content (the space of the lines is reduced by <see cref="_lineWidthReductions"/>), and returns the number
+    /// of lines of the content; the lines and the floats are not kept: the state of the block formatting context and of the floats
+    /// is restored. <paramref name="fits"/> tells whether the content of each line fits in the space used to break it. A layout
+    /// whose reduced lines do not fit stops there.
+    /// </summary>
+    private int LayoutLinesNextToFloats(FragmentBuilder builder, in ContentArea content, FloatLineState state, List<LineEnd>? ends, Dictionary<(LinePosition Position, double BlockOffset), GreedyLines> greedyLines, out bool fits)
+    {
         var blockFormattingContext = _blockFormattingContext!;
         var snapshot = blockFormattingContext.Save();
+        var placedFloats = _placedFloats.Count;
         var scratch = new FragmentBuilder(builder.WritingDirection);
-
-        // The placement of a float adds the relative offsets of its inline ancestors to its fragment
-        List<(BoxFragment Fragment, PhysicalOffset RelativeOffset)>? floats = null;
-        foreach (ref readonly var item in Items)
+        var isComplete = true;
+        var remainingCount = 0;
+        var remainingFits = true;
+        _floatLines.Clear();
+        while (state.Position.Item < _items.Count)
         {
-            if (item.IsFloat && item.Fragment is { } floatFragment)
+            var isGreedy = state.Count >= _lineWidthReductions.Count;
+            if (isGreedy)
             {
-                (floats ??= []).Add((floatFragment, floatFragment.RelativeOffset));
-            }
-        }
+                if (!state.Fits && _lineWidthReductions.Count > 0)
+                {
+                    isComplete = false;
+                    break;
+                }
 
-        var count = 0;
-        var position = new LinePosition(0, 0);
-        var blockOffset = 0d;
-        var afterForcedBreak = false;
-        var items = _items.Count;
-        while (position.Item < items)
-        {
-            var isFirstLine = count == 0;
-            var indent = GetTextIndent(content, isFirstLine, afterForcedBreak);
-            _lineAfterForcedBreak = afterForcedBreak;
-            _lineAllowsHyphens = true;
-            var (end, line, _, lineOffset) = LayoutLine(scratch, position, blockOffset, indent, isFirstLine, count);
-            fits &= _lineFits;
+                if (state.IsReusable && greedyLines.TryGetValue((state.Position, state.BlockOffset), out var next)
+                    && next.AfterForcedBreak == state.AfterForcedBreak && AreSameFloats(next.Floats, blockFormattingContext.Exclusions.Last))
+                {
+                    remainingCount = next.Count;
+                    remainingFits = next.Fits;
+                    break;
+                }
+            }
+
+            var start = state;
+            var floats = blockFormattingContext.Exclusions.Last;
+            state.Fits = true;
+            var end = LayoutLineNextToFloats(scratch, content, ref state);
             ends?.Add(end);
-            if (!line.IsEmpty)
+            _context.BalancedLineLayoutCount++;
+            if (isGreedy)
             {
-                blockOffset = lineOffset + line.BlockSize;
+                _floatLines.Add((start.Position, start.BlockOffset, start.AfterForcedBreak, floats, start.IsReusable, state.Fits));
             }
 
-            // The floats that did not fit on the line are placed below it
-            foreach (var index in _deferredFloats)
-            {
-                PlaceFloat(scratch, index, blockOffset);
-            }
-
-            _deferredFloats.Clear();
-            if (end.IsForced && GetClearOffsetAfterForcedBreak(end, blockOffset) is { } clearOffset && clearOffset > blockOffset)
-            {
-                blockOffset = clearOffset;
-            }
-
-            position = new LinePosition(end.Item, end.Position);
-            afterForcedBreak = end.IsForced;
-            count++;
+            state.Fits &= start.Fits;
         }
 
+        fits = state.Fits && remainingFits;
+        var count = state.Count + remainingCount;
+        if (isComplete)
+        {
+            for (var i = _floatLines.Count - 1; i >= 0; i--)
+            {
+                var line = _floatLines[i];
+                remainingCount++;
+                remainingFits &= line.Fits;
+                if (line.IsReusable)
+                {
+                    greedyLines[(line.Position, line.BlockOffset)] = new GreedyLines(line.AfterForcedBreak, line.Floats, remainingCount, remainingFits);
+                }
+            }
+        }
+
+        _floatLines.Clear();
         blockFormattingContext.Restore(snapshot);
-        _outOfFlowPositions.Clear();
-        foreach (ref var item in Items)
+        RestoreFloats(placedFloats);
+        return count;
+
+        static bool AreSameFloats(ExclusionNode? previous, ExclusionNode? current) => ReferenceEquals(previous, current) || ExclusionNode.AreEqual(previous, current);
+    }
+
+    /// <summary>Lays out the next line of the content next to the floats, with the floats deferred below it, and returns its end (see <see cref="BalanceLinesNextToFloats"/>).</summary>
+    private LineEnd LayoutLineNextToFloats(FragmentBuilder builder, in ContentArea content, ref FloatLineState state)
+    {
+        var isFirstLine = state.Count == 0;
+        var indent = GetTextIndent(content, isFirstLine, state.AfterForcedBreak);
+        _lineAfterForcedBreak = state.AfterForcedBreak;
+        _lineAllowsHyphens = true;
+        var placedFloats = _placedFloats.Count;
+        var (end, line, _, lineOffset) = LayoutLine(builder, state.Position, state.BlockOffset, indent, isFirstLine, state.Count);
+        state.Fits &= _lineFits;
+        if (!line.IsEmpty)
         {
-            if (item.IsFloat)
+            state.BlockOffset = lineOffset + line.BlockSize;
+        }
+
+        // The floats that did not fit on the line are placed below it
+        foreach (var index in _deferredFloats)
+        {
+            PlaceFloat(builder, index, state.BlockOffset);
+        }
+
+        _deferredFloats.Clear();
+        _outOfFlowPositions.Clear();
+        if (end.IsForced && GetClearOffsetAfterForcedBreak(end, state.BlockOffset) is { } clearOffset && clearOffset > state.BlockOffset)
+        {
+            state.BlockOffset = clearOffset;
+        }
+
+        for (var i = placedFloats; i < _placedFloats.Count; i++)
+        {
+            // (a float after the end of the line is no longer placed, see LayoutLine)
+            var index = _placedFloats[i].Item;
+            if (index > state.LastPlacedFloat && Items[index].HasFlag(InlineItemFlags.FloatPlaced))
             {
-                item.Flags &= ~InlineItemFlags.FloatPlaced;
+                state.LastPlacedFloat = index;
             }
         }
 
-        if (floats is not null)
+        state.Position = new LinePosition(end.Item, end.Position);
+        state.AfterForcedBreak = end.IsForced;
+        state.Count++;
+        return end;
+    }
+
+    /// <summary>Restores the floats placed after the first <paramref name="count"/> ones of <see cref="_placedFloats"/>: the placement of a float adds the relative offsets of its inline ancestors to its fragment.</summary>
+    private void RestoreFloats(int count)
+    {
+        for (var i = _placedFloats.Count - 1; i >= count; i--)
         {
-            foreach (var (fragment, relativeOffset) in floats)
+            var (index, relativeOffset) = _placedFloats[i];
+            ref var item = ref CollectionsMarshal.AsSpan(_items)[index];
+            item.Flags &= ~InlineItemFlags.FloatPlaced;
+            if (item.Fragment is { } fragment)
             {
                 fragment.RelativeOffset = relativeOffset;
             }
         }
 
-        return count;
+        _placedFloats.RemoveRange(count, _placedFloats.Count - count);
     }
 
     /// <summary>

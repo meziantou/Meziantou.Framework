@@ -757,6 +757,9 @@ internal sealed partial class LayoutEngine
     {
         ViewportLayoutCount++;
 
+        // (a layout of the viewport replaces the previous one: it balances the same lines when it only changes the scrollbars)
+        context.BalancedLineLayoutCount = 0;
+
         // https://drafts.csswg.org/css-display/#initial-containing-block: the root element is laid out in the initial
         // containing block, which has the size of the viewport (without its scrollbars) and the writing mode of the root element
         var size = new PhysicalSize(Math.Max(0, context.ViewportSize.Width - scrollbarSides.HorizontalSum()), Math.Max(0, context.ViewportSize.Height - scrollbarSides.VerticalSum()));

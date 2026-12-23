@@ -80,6 +80,9 @@ internal sealed class LayoutContext
     /// <summary>The number of steps the line boxes were moved down along the float areas defined by <c>shape-outside</c> in the pass (see <see cref="ExclusionSpace.ShapeStep"/>).</summary>
     internal int ShapeStepCount { get; set; }
 
+    /// <summary>The number of lines laid out in the current layout of the viewport to balance the lines next to floats (<c>text-wrap-style: balance</c>).</summary>
+    internal int BalancedLineLayoutCount { get; set; }
+
     /// <summary>The number of boxes with position options being laid out with one of them (see <see cref="AnchorPositioning.Layout"/>).</summary>
     internal int AnchorPositionOptionDepth { get; set; }
 

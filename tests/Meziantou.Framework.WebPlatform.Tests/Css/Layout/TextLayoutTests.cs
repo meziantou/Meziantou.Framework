@@ -825,16 +825,58 @@ public sealed class TextLayoutTests : IDisposable
     [Fact]
     public void TextWrapStyle_BalanceManyGroupsOfLinesNextToAFloat()
     {
-        // The lines are laid out again for each reduction tried for a group: the groups after a number of laid out lines are
-        // broken greedily ("XX XX XX" and "XX")
+        // Each reduction tried for a group lays out only the lines of the group again, not the 8000 lines of the content
         var content = string.Concat(Enumerable.Repeat("XX XX XX XX<br>", 4000));
         var document = Parse($"<div style='float: left; width: 10px; height: 10px'></div><div id=d style='width: 90px; text-wrap-style: balance'>{content}</div>");
         var texts = GetTextFragments(document, "d");
         Assert.Equal(8000, texts.Count);
         Assert.Equal("XX XX", GetText(texts[0]));
         Assert.Equal("XX XX", GetText(texts[1]));
-        Assert.Equal("XX XX XX", GetText(texts[^2]));
-        Assert.Equal("XX", GetText(texts[^1]));
+        Assert.Equal("XX XX", GetText(texts[^2]));
+        Assert.Equal("XX XX", GetText(texts[^1]));
+    }
+
+    [Fact]
+    public void TextWrapStyle_BalanceNextToFloats_NumberOfLinesLaidOutIsLimited()
+    {
+        // The limit is shared by the blocks of the layout: the groups after it are broken greedily (lines of 7, 7, 7 and 1 letters
+        // instead of 5, 6, 6 and 5 letters)
+        var group = "X X X X X X X X X X X X X X X X X X X X X X<br>";
+        var block = "<div style='width: 135px; text-wrap-style: balance; overflow: hidden'><i style='float: left; width: 5px; height: 5px'></i>" + string.Concat(Enumerable.Repeat(group, 100)) + "</div>";
+        var document = Parse("<div id=d>" + string.Concat(Enumerable.Repeat(block, 60)) + "</div>");
+        var texts = GetTextFragments(document, "d").Where(fragment => fragment.GlyphCount > 0).ToList();
+        Assert.Equal(24_000, texts.Count);
+        Assert.Equal("X X X X X", GetText(texts[3]));
+        Assert.Equal("X", GetText(texts[^1]));
+    }
+
+    [Fact]
+    public void TextWrapStyle_BalanceNextToFloats_LaysOutOnlyTheLinesThatChange()
+    {
+        // (the first measure initializes the layout)
+        Measure("balance");
+        var greedy = Measure("auto");
+        var balanced = Measure("balance");
+        Assert.InRange(balanced, greedy, greedy * 10);
+
+        long Measure(string style)
+        {
+            var block = $"<div style='text-wrap-style: {style}; width: 95px; overflow: hidden'><i style='float: left; width: 5px; height: 5px'></i>{string.Concat(Enumerable.Repeat("XXXX XXXX XXXX<br>", 50))}</div>";
+            var document = Parse(string.Concat(Enumerable.Repeat(block, 40)) + "<p id=last>");
+            var allocated = GC.GetAllocatedBytesForCurrentThread();
+            GetRect(document, "last");
+            return GC.GetAllocatedBytesForCurrentThread() - allocated;
+        }
+    }
+
+    [Fact]
+    public void TextWrapStyle_BalanceNextToFloats_GroupThatMovesTheNextLines()
+    {
+        // The float is placed below the first line of the first group: the first line of the second group is next to it, and the
+        // lines of the second group are laid out from the state after the first group
+        var document = Parse("<div id=d style='width: 100px; text-wrap-style: balance'>XX XX XX <i style='float: right; width: 30px; height: 15px'></i>XX XX<br>XX XX XX XX XX<br>XX XX XX XX</div>");
+        var texts = GetTextFragments(document, "d").Where(fragment => fragment.GlyphCount > 0).ToList();
+        Assert.Equal(["XX XX XX", "XX XX", "XX XX", "XX XX XX", "XX XX", "XX XX"], texts.Select(GetText));
     }
 
     [Fact]

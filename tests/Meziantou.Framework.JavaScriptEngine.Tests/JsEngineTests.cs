@@ -1802,10 +1802,19 @@ public sealed class JsEngineTests
         });
         Assert.Equal(JsTerminationReason.Timeout, exception.Reason);
 
-        // An engine can still run code after it is disposed
+        // The script that runs when the engine is disposed goes on, with its limits
+        using (engine.Enter())
+        {
+            realm.GlobalObject.SetProperty("dispose", realm.CreateFunction("dispose", 0, (_, _) =>
+            {
+                engine.Dispose();
+                return JsValue.Undefined;
+            }));
+        }
+
         engine.Options.Timeout = TimeSpan.FromMilliseconds(50);
-        engine.Dispose();
-        Assert.Equal(JsTerminationReason.Timeout, Assert.Throws<JsTerminationException>(() => realm.Execute(Code)).Reason);
+        Assert.Equal(JsTerminationReason.Timeout, Assert.Throws<JsTerminationException>(() => realm.Execute("dispose();" + Code)).Reason);
+        Assert.Throws<ObjectDisposedException>(() => realm.Execute(Code));
     }
 
     // A timer and a token that live longer than the engine do not keep it alive

@@ -140,14 +140,15 @@ public sealed partial class JsEngine
     }
 
     /// <summary>
-    /// Releases the timer and the registration of the token. The engine can be disposed by another thread while a script runs:
-    /// the next check of the limits creates them again.
+    /// Releases the timer and the registration of the token. The engine can be disposed while a script runs (by the script, or
+    /// by another thread): the script checks its limits at its next interrupt point, which creates them again.
     /// </summary>
     private void DisposeInterrupts()
     {
         Interlocked.Exchange(ref _interruptTimer, value: null)?.Dispose();
         Volatile.Write(ref _interruptTimerDue, long.MaxValue);
         Interlocked.Exchange(ref _tokenInterrupt, value: null)?.Dispose();
+        RequestInterrupt();
     }
 
     /// <summary>

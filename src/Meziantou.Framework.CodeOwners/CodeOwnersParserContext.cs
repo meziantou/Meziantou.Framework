@@ -14,6 +14,9 @@ internal ref struct CodeOwnersParserContext
     // The characters of the users and groups of GitLab. The users, organizations and teams of GitHub only use some of them.
     private static readonly SearchValues<char> NameSearchValues = SearchValues.Create("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-./");
 
+    // The characters that GitLab reads in the default owners of a section
+    private static readonly SearchValues<char> SectionOwnerSearchValues = SearchValues.Create("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-./@");
+
     /// <summary>The name GitLab gives to the section of the entries written before the first section header.</summary>
     private const string GitLabDefaultSectionName = "codeowners";
 
@@ -280,25 +283,13 @@ internal ref struct CodeOwnersParserContext
             if (token[0] is '[' or '#')
                 break;
 
-            var defaultOwner = token.ToString();
-            if (defaultOwner is "@")
+            if (token is "@")
             {
                 SetError(CodeOwnersParseErrorKind.EmptyOwner, lineStartIndex + offset);
             }
-            else if (defaultOwner[0] is '@')
+            else if (!token.ContainsAnyExcept(SectionOwnerSearchValues) && ParseOwner(token) is { } defaultOwner)
             {
-                if (ParseUsernameOrRole(defaultOwner.AsSpan(1)) is { } parsedOwner)
-                {
-                    defaultOwners.Add(parsedOwner);
-                }
-                else
-                {
-                    SetError(CodeOwnersParseErrorKind.InvalidOwner, lineStartIndex + offset);
-                }
-            }
-            else if (IsEmailAddress(defaultOwner))
-            {
-                defaultOwners.Add(CodeOwner.EmailAddress(defaultOwner));
+                defaultOwners.Add(defaultOwner);
             }
             else
             {
@@ -402,49 +393,31 @@ internal ref struct CodeOwnersParserContext
                 break;
             }
 
-            var isUsername = c == '@';
             var tokenStartIndex = _index - 1;
-            var ownerStart = isUsername ? _index : tokenStartIndex;
-
             var remaining = _content[_index..];
             var separatorIndex = remaining.IndexOfAny(MemberSeparatorSearchValues);
-            string owner;
             char? separator;
             if (separatorIndex < 0)
             {
-                owner = _content[ownerStart..].ToString();
                 _index = _content.Length;
                 separator = null;
             }
             else
             {
-                var ownerLength = _index + separatorIndex - ownerStart;
-                owner = _content.Slice(ownerStart, ownerLength).ToString();
                 separator = remaining[separatorIndex];
                 _index += separatorIndex;
             }
 
-            if (owner.Length is 0)
+            var token = _content[tokenStartIndex.._index];
+            if (token is "@")
             {
                 // A lone '@' does not identify anybody
                 SetError(CodeOwnersParseErrorKind.EmptyOwner, tokenStartIndex);
             }
-            else if (isUsername)
-            {
-                if (ParseUsernameOrRole(owner) is { } parsedOwner)
-                {
-                    owners ??= [];
-                    owners.Add(parsedOwner);
-                }
-                else
-                {
-                    SetError(CodeOwnersParseErrorKind.InvalidOwner, tokenStartIndex);
-                }
-            }
-            else if (IsEmailAddress(owner))
+            else if (ParseOwner(token) is { } owner)
             {
                 owners ??= [];
-                owners.Add(CodeOwner.EmailAddress(owner));
+                owners.Add(owner);
             }
             else
             {
@@ -490,17 +463,10 @@ internal ref struct CodeOwnersParserContext
             var afterAt = word[(atIndex + 1)..];
             if (atIndex > startIndex && IsWordCharacter(word[atIndex - 1]))
             {
-                // Email address. It ends with a letter, a digit or a '_', so it does not include the punctuation that follows it.
-                var nextAtIndex = afterAt.IndexOf('@');
-                var domain = nextAtIndex < 0 ? afterAt : afterAt[..nextAtIndex];
-                while (!domain.IsEmpty && !IsWordCharacter(domain[^1]))
+                var domainLength = GetGitLabEmailDomainLength(afterAt);
+                if (domainLength > 0)
                 {
-                    domain = domain[..^1];
-                }
-
-                if (!domain.IsEmpty)
-                {
-                    var endIndex = atIndex + 1 + domain.Length;
+                    var endIndex = atIndex + 1 + domainLength;
                     owners.Add(CodeOwner.EmailAddress(word[startIndex..endIndex].ToString()));
                     startIndex = endIndex;
                     continue;
@@ -562,8 +528,30 @@ internal ref struct CodeOwnersParserContext
         return length;
     }
 
+    /// <summary>
+    /// Gets the length of the domain of an email address at the start of a text, or 0, as GitLab reads it.
+    /// It ends with a letter, a digit or a '_', so it does not include the punctuation that follows it.
+    /// </summary>
+    private static int GetGitLabEmailDomainLength(ReadOnlySpan<char> text)
+    {
+        var nextAtIndex = text.IndexOf('@');
+        var length = nextAtIndex < 0 ? text.Length : nextAtIndex;
+        while (length > 0 && !IsWordCharacter(text[length - 1]))
+        {
+            length--;
+        }
+
+        return length;
+    }
+
     /// <summary>The <c>\w</c> of the regular expressions of Ruby, which only matches ASCII characters.</summary>
     private static bool IsWordCharacter(char c) => char.IsAsciiLetterOrDigit(c) || c is '_';
+
+    /// <summary>Parses a word that must be an owner, or returns null when it identifies nobody.</summary>
+    private readonly CodeOwner? ParseOwner(ReadOnlySpan<char> token)
+    {
+        return token[0] is '@' ? ParseUsernameOrRole(token[1..]) : ParseEmailAddress(token);
+    }
 
     /// <summary>Classifies the text following a leading '@', or returns null when it identifies nobody.</summary>
     private readonly CodeOwner? ParseUsernameOrRole(ReadOnlySpan<char> name)
@@ -581,8 +569,15 @@ internal ref struct CodeOwnersParserContext
             return null;
         }
 
-        // No user, group or team of either host has these names, such as "user," or "org/"
-        if (name.ContainsAnyExcept(NameSearchValues) || name[0] is '/' || name[^1] is '/' || name.Contains("//", StringComparison.Ordinal))
+        // GitLab ignores the '.' that follow a name, and no part of the path of a group ends with a '.'
+        if (_dialect is CodeOwnersDialect.GitLab)
+        {
+            name = name.TrimEnd('.');
+            return name.Length > 0 && GetNameLength(name) == name.Length ? CodeOwner.Username(name.ToString()) : null;
+        }
+
+        // No user or team has these names, such as "user,", "org/" or "-user"
+        if (name.ContainsAnyExcept(NameSearchValues) || name[0] is '/' or '-' || name[^1] is '/' || name.Contains("//", StringComparison.Ordinal) || name.Contains("/-", StringComparison.Ordinal))
             return null;
 
         return CodeOwner.Username(name.ToString());
@@ -600,10 +595,21 @@ internal ref struct CodeOwnersParserContext
     private static ReadOnlyCollection<T> AsReadOnly<T>(List<T>? list)
         => list is null || list.Count is 0 ? ReadOnlyCollection<T>.Empty : new ReadOnlyCollection<T>(list);
 
-    private static bool IsEmailAddress(ReadOnlySpan<char> value)
+    private readonly CodeOwner? ParseEmailAddress(ReadOnlySpan<char> value)
     {
         var index = value.IndexOf('@');
-        return index > 0 && index < value.Length - 1;
+        if (index <= 0)
+            return null;
+
+        var domain = value[(index + 1)..];
+        if (_dialect is CodeOwnersDialect.GitLab)
+        {
+            // GitLab ignores the punctuation that follows an address, such as "user@example.com,"
+            var domainLength = GetGitLabEmailDomainLength(domain);
+            return domainLength > 0 ? CodeOwner.EmailAddress(value[..(index + 1 + domainLength)].ToString()) : null;
+        }
+
+        return domain.IsEmpty || domain[0] is '@' ? null : CodeOwner.EmailAddress(value.ToString());
     }
 
     private readonly bool EndOfFile => _index >= _content.Length;

@@ -18,6 +18,6 @@ public enum CodeOwnersParseErrorKind
     /// <summary>An owner consists of a single <c>@</c>.</summary>
     EmptyOwner,
 
-    /// <summary>An owner is neither a username nor an email address, or its name has a character that no user, group or team can have.</summary>
+    /// <summary>An owner is neither a username nor an email address, or it is a name that no user, group or team can have, such as <c>@user,</c> or <c>@-user</c>.</summary>
     InvalidOwner,
 }

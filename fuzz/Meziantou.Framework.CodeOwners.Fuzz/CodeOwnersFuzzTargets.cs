@@ -10,7 +10,7 @@ namespace Meziantou.Framework.CodeOwners.Fuzz;
 /// agree, and <c>Parse</c> only throws <see cref="CodeOwnersParseException"/>. An error points at a character of the input
 /// that can start the construct it reports, and the lines before it parse. A valid file is made of lines: every prefix
 /// that ends a line parses into a prefix of its entries, and an entry is a non-empty pattern without a line break and
-/// well-formed owners. Both dialects read a file without sections, roles or owners in an inline comment the same way. Writing the entries back
+/// well-formed owners. Both dialects read a file without sections, roles, owners in an inline comment or owners followed by punctuation the same way. Writing the entries back
 /// (<see cref="CodeOwnersSection.ToString"/>, <see cref="CodeOwnersEntry.ToString"/>) gives a file that
 /// parses into equal entries whatever its line endings, and writing is a fixed point. <see cref="CodeOwnersFile.FindEntries"/>
 /// agrees with a search of the entries from the end (the last match of the file for GitHub, of each section without a
@@ -34,7 +34,7 @@ public static partial class CodeOwnersFuzzTargets
         "*", "**", "/", "/**/", "*.js", "docs/", "/apps/github", "[abc]", "?", "!", "#", "# comment\n", " ", "  ", "\t", "\n", "\r\n", "\r", "\\", "\\ ", "\\#", "\\[",
         "@", "@@", "@user1", "@org/team-name", "user@example.com", "a@b", "@a@b", "@@developer", "@@developers", "@@maintainer", "@@Maintainers", "@@owner", "@@owners", "@@guest",
         "[", "]", "^", "^[", "[Section]", "^[Optional Section]", "[Test][2]", "[2]", "[0]", "[-1]", "[+3]", "[ 2]", "[abc]", "[2147483648]", "] ", "[Docs] @docs-team\n",
-        "[Docs]@docs-team\n", "[Docs][2]@docs-team\n", "[codeowners]\n", "^[codeowners]\n", "[CodeOwners]\n", "^[Docs]\n", "!*.js\n*.js ", "@a,", "@User1", "org/", " # @user1", " #@user1, ", " # ask (user@example.com)",
+        "[Docs]@docs-team\n", "[Docs][2]@docs-team\n", "@a.", "@-a", "a@b.com,", "a@@", "[codeowners]\n", "^[codeowners]\n", "[CodeOwners]\n", "^[Docs]\n", "!*.js\n*.js ", "@a,", "@User1", "org/", " # @user1", " #@user1, ", " # ask (user@example.com)",
     ];
 
     private static readonly string[] RealWorldFiles =
@@ -53,6 +53,9 @@ public static partial class CodeOwnersFuzzTargets
 
         // Patterns that only differ by their escapes, and equal entries
         "foo*bar @team\nfoo\\*bar @team\nfoo*bar @team\n!docs.md @team\n\\!docs.md @team\n!docs.md @team # comment\n",
+
+        // Owners followed by punctuation, which GitLab ignores
+        "* docs@example.com, @alice.\n*.md docs@example.com. @docs/team.\n[Docs] @docs. docs@example.com.\n*.txt\n",
 
         // GitLab sections with the same name, optional or not, exclusions replaced by the same pattern, and the name of the default section
         "* @Maintainers @maintainers\n!*.md\n[Docs]@docs-team\n!*.md\n*.md\n/docs/ # nobody\n^[docs][2]@writers\n/**/*.md # ask @alice, @@owner or docs@example.com.\n^[Ruby]\n*.rb @ruby\n[codeowners]\n*.md @default\n",
@@ -78,12 +81,12 @@ public static partial class CodeOwnersFuzzTargets
 
         CheckLinePrefixes(content, dialect, file, error);
 
-        // The dialects only differ on sections, roles and owners in inline comments
-        if (!content.Contains('[', StringComparison.Ordinal) && !content.Contains("@@", StringComparison.Ordinal) && !SplitLines(content).Any(HasInlineCommentWithOwner))
+        // The dialects only differ on sections, roles, owners in inline comments and owners followed by punctuation
+        if (!content.Contains('[', StringComparison.Ordinal) && !content.Contains("@@", StringComparison.Ordinal) && !SplitLines(content).Any(line => HasInlineCommentWithOwner(line) || OwnerWithPunctuationRegex().IsMatch(line)))
         {
             var otherDialect = dialect is CodeOwnersDialect.GitHub ? CodeOwnersDialect.GitLab : CodeOwnersDialect.GitHub;
             var (otherFile, otherError) = ParseEveryWay(content, otherDialect);
-            FuzzAssert.Equal(Describe(file, error), Describe(otherFile, otherError), $"{dialect} and {otherDialect} disagree on a file without sections, roles or owners in inline comments");
+            FuzzAssert.Equal(Describe(file, error), Describe(otherFile, otherError), $"{dialect} and {otherDialect} disagree on a file without sections, roles, owners in inline comments or owners followed by punctuation");
 
             // The dialect is part of the value of an entry: it changes the paths the pattern matches
             if (file is not null && otherFile is not null)
@@ -489,12 +492,16 @@ public static partial class CodeOwnersFuzzTargets
             case CodeOwnerType.Username:
                 FuzzAssert.True(name.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-' or '.' or '/'), $"The username {FuzzAssert.Format(name)} has a character that no host allows");
                 FuzzAssert.True(name.Split('/').All(segment => segment.Length > 0), $"The username {FuzzAssert.Format(name)} has an empty segment");
+                FuzzAssert.False(name.Split('/').Any(segment => segment.StartsWith('-', StringComparison.Ordinal)), $"A segment of the username {FuzzAssert.Format(name)} starts with a '-'");
+                FuzzAssert.False(dialect is CodeOwnersDialect.GitLab && name.Split('/').Any(segment => segment.EndsWith('.', StringComparison.Ordinal)), $"A segment of the username {FuzzAssert.Format(name)} ends with a '.'");
                 FuzzAssert.Equal("@" + name, owner.ToString(), "A username is not written with a leading '@'");
                 break;
 
             case CodeOwnerType.EmailAddress:
                 var index = name.IndexOf('@', StringComparison.Ordinal);
                 FuzzAssert.True(index > 0 && index < name.Length - 1, $"The email address {FuzzAssert.Format(name)} has no local part or no domain");
+                FuzzAssert.False(name[index + 1] is '@', $"The email address {FuzzAssert.Format(name)} has no domain");
+                FuzzAssert.True(dialect is CodeOwnersDialect.GitHub || (GitLabEmailRegex().Match(name) is { Success: true } match && match.Length == name.Length), $"The email address {FuzzAssert.Format(name)} is not the one that GitLab reads");
                 FuzzAssert.Equal(name, owner.ToString(), "An email address is not written as is");
                 break;
 
@@ -690,6 +697,14 @@ public static partial class CodeOwnersFuzzTargets
 
     [GeneratedRegex(@"Content = (?<parts>(?:""(?:[^""\\]|\\.)*""\s*\+\s*)*""(?:[^""\\]|\\.)*"");", RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 10_000)]
     private static partial Regex ConcatenationRegex();
+
+    // The EMAIL_REGEXP of GitLab, without the limits of length and the whitespace, which CheckOwner tests
+    [GeneratedRegex(@"[^@]+@[^@]+(?<![^A-Za-z0-9_])", RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 10_000)]
+    private static partial Regex GitLabEmailRegex();
+
+    // '@name.', '@name./name', 'user@example.com,' or 'user@example.com@'
+    [GeneratedRegex(@"(^|[ \t])(@[^ \t@]*\.(/|[ \t]|$)|[^ \t@]+@[^ \t]*(@|[^A-Za-z0-9_ \t]([ \t]|$)))", RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 10_000)]
+    private static partial Regex OwnerWithPunctuationRegex();
 
     [GeneratedRegex(@"\A\^?\[(?<name>[^\]]*)\]", RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 10_000)]
     private static partial Regex SectionHeaderRegex();

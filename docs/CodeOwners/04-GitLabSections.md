@@ -51,7 +51,7 @@ The header of a section can hold:
 
 The owners written after the name of a section are its default owners. An entry of the section with nothing after its pattern gets them, and an entry that declares owners keeps its own. An entry followed by a `#` does not get them: see [Inline comments](03-EntriesAndOwners.md#inline-comments). In the example, `*.cs` is owned by `backend-team`, and `/src/Api/` by `api-team` only.
 
-The space before the default owners is optional: `[Docs]@docs-team` and `[Docs] @docs-team` are the same section. A token that starts with `[` or `#` ends the list. Any other token that is not an owner makes the file invalid.
+The space before the default owners is optional: `[Docs]@docs-team` and `[Docs] @docs-team` are the same section. A token that starts with `[` or `#` ends the list. Any other token that is not an owner makes the file invalid. GitLab only reads ASCII letters, digits, `_`, `-`, `.`, `/` and `@` in the default owners, so an address such as `first+last@example.com` is an error in a header, but not after a pattern.
 
 ## Roles
 

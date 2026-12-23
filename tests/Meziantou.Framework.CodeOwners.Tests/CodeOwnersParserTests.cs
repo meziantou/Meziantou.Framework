@@ -784,6 +784,13 @@ public sealed class CodeOwnersParserTests
     [InlineData("[Test]@\n*", CodeOwnersParseErrorKind.EmptyOwner, 1, 7)]
     [InlineData("[Test][2]@a,\n*", CodeOwnersParseErrorKind.InvalidOwner, 1, 10)]
     [InlineData("* justsometext # @user1", CodeOwnersParseErrorKind.InvalidOwner, 1, 3)]
+    // GitLab reads no owner in these words
+    [InlineData("* @.", CodeOwnersParseErrorKind.InvalidOwner, 1, 3)]
+    [InlineData("* @a./b", CodeOwnersParseErrorKind.InvalidOwner, 1, 3)]
+    [InlineData("* user@...", CodeOwnersParseErrorKind.InvalidOwner, 1, 3)]
+    // The default owners of a section cannot have these characters
+    [InlineData("[Test] first+last@example.com\n*", CodeOwnersParseErrorKind.InvalidOwner, 1, 8)]
+    [InlineData("[Test] user@example.com, @a\n*", CodeOwnersParseErrorKind.InvalidOwner, 1, 8)]
     public void ParseInvalidFileThrows(string content, CodeOwnersParseErrorKind kind, int lineNumber, int linePosition)
     {
         var expected = new CodeOwnersParseError(kind, lineNumber, linePosition);
@@ -1171,7 +1178,12 @@ public sealed class CodeOwnersParserTests
     [InlineData("* @/team")]
     [InlineData("* @org/")]
     [InlineData("* @org//team")]
-    public void ANameWithACharacterThatNoHostAllowsIsAnInvalidOwner(string content)
+    [InlineData("* @-a")]
+    [InlineData("* @org/-team")]
+    [InlineData("* a@@")]
+    [InlineData("* a@@b")]
+    [InlineData("* a@")]
+    public void ANameThatNoHostAllowsIsAnInvalidOwner(string content)
     {
         foreach (var dialect in Enum.GetValues<CodeOwnersDialect>())
         {
@@ -1184,6 +1196,7 @@ public sealed class CodeOwnersParserTests
     [InlineData("user")]
     [InlineData("User-1")]
     [InlineData("user_company")]
+    [InlineData("user-")]
     [InlineData("first.last")]
     [InlineData("org/team-name")]
     [InlineData("group/sub.group/sub_group")]
@@ -1193,6 +1206,36 @@ public sealed class CodeOwnersParserTests
         {
             Assert.Equal([User(name)], Assert.Single(CodeOwnersFile.Parse("* @" + name, dialect).Entries).Owners);
         }
+    }
+
+    [Theory]
+    [InlineData("user@example.com,", "user@example.com")]
+    [InlineData("user@example.com.", "user@example.com")]
+    [InlineData("user@example.com;)", "user@example.com")]
+    [InlineData("first+last@example.com", "first+last@example.com")]
+    [InlineData("a@b@c", "a@b")]
+    [InlineData("@user.", "@user")]
+    [InlineData("@user...", "@user")]
+    [InlineData("@org/team.", "@org/team")]
+    [InlineData("@first.last", "@first.last")]
+    public void GitLabIgnoresThePunctuationAfterAnOwner(string owner, string expectedOwner)
+    {
+        var entry = Assert.Single(CodeOwnersFile.Parse($"* {owner} @next", CodeOwnersDialect.GitLab).Entries);
+
+        Assert.Equal($"* {expectedOwner} @next", entry.ToString());
+        Assert.Equal([entry], CodeOwnersFile.Parse(entry.ToString(), CodeOwnersDialect.GitLab).Entries);
+
+        // The rules of GitHub are not known: the owner is read as written
+        entry = Assert.Single(CodeOwnersFile.Parse($"* {owner} @next", CodeOwnersDialect.GitHub).Entries);
+        Assert.Equal($"* {owner} @next", entry.ToString());
+    }
+
+    [Fact]
+    public void GitLabIgnoresTheDotAfterADefaultOwner()
+    {
+        var file = CodeOwnersFile.Parse("[Docs] @docs. docs@example.com.\n*", CodeOwnersDialect.GitLab);
+
+        Assert.Equal([User("docs"), Email("docs@example.com")], Assert.Single(file.Entries).Owners);
     }
 
     [Fact]

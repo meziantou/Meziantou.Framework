@@ -24,7 +24,7 @@ Assert.Equal("docs@example.com", file.Entries[0].Owners[1].Name);
 | [EmailAddress](cref:Meziantou.Framework.CodeOwners.CodeOwnerType.EmailAddress) | `user@example.com` | `user@example.com` |
 | [Role](cref:Meziantou.Framework.CodeOwners.CodeOwnerType.Role) | `@@developer`, `@@maintainer`, `@@owner` (GitLab only) | `developer`, `maintainer`, `owner` |
 
-The parser does not check that a user, a team or an address exists: it only checks the syntax. A token that is neither a username nor an email address makes the file invalid, and so does a name that no user or team can have: the names are made of ASCII letters, digits, `_`, `-` and `.`, and `/` separates their parts. For example, `@user1,` is an error, because owners are separated by spaces. See [Handling errors](05-HandlingErrors.md).
+The parser does not check that a user, a team or an address exists: it only checks the syntax. A token that is neither a username nor an email address makes the file invalid, and so does a name that no user or team can have: the names are made of ASCII letters, digits, `_`, `-` and `.`, and `/` separates their parts, which do not start with a `-`. For example, `@user1,` is an error, because owners are separated by spaces. GitLab ignores the punctuation after an email address and the `.` after a name, and so does the GitLab dialect: `docs@example.com,` is the address `docs@example.com`, and `@user1.` is the user `user1`. See [Handling errors](05-HandlingErrors.md).
 
 ## Find the owners of a path
 

@@ -167,7 +167,7 @@ internal sealed class FontFallbackList
     public MatchedFont GetFontForCharacter(int codePoint) => FindFontForCharacter(codePoint) ?? PrimaryFont;
 
     /// <summary>The cache of the text shaped with the fonts of the list (<see cref="TextShaper"/>), discarded with the list.</summary>
-    internal TextShapeCache ShapeCache => _shapeCache ??= new();
+    internal TextShapeCache ShapeCache => _shapeCache ??= new(_selector.ShapeCaches);
 
     /// <summary>A family of the list.</summary>
     internal abstract class FamilyEntry
@@ -202,7 +202,10 @@ internal sealed class FontFallbackList
     /// </summary>
     internal sealed class SystemFallbackEntry(FontDescription description) : FamilyEntry
     {
-        public override MatchedFont? GetFont(FontSelector selector, int codePoint, bool firstAvailable) => firstAvailable ? null : selector.FindSystemFallbackFont(codePoint, description);
+        /// <summary>The fonts of the families of the system font fallback (null when the family is not installed).</summary>
+        private readonly Dictionary<string, MatchedFont?> _fonts = [];
+
+        public override MatchedFont? GetFont(FontSelector selector, int codePoint, bool firstAvailable) => firstAvailable ? null : selector.FindSystemFallbackFont(codePoint, description, _fonts);
     }
 
     /// <summary>

@@ -86,12 +86,25 @@ internal sealed class WebFontFace
 /// </summary>
 /// <remarks>
 /// The lists are cached until the font faces change: a style sheet or the tree changes, a font face is loaded, added or
-/// removed (<see cref="Invalidate"/> increments <see cref="Version"/>, which also invalidates the computed styles).
+/// removed (<see cref="Invalidate"/> increments <see cref="Version"/>, which also invalidates the computed styles). The lists
+/// that no style uses are released, except the last ones: an animation of a font property uses a new list for each frame.
 /// </remarks>
 internal sealed class FontSelector
 {
+    /// <summary>The maximum number of lists kept while no style uses them.</summary>
+    internal const int MaxRecentLists = 64;
+
     private readonly Document _document;
-    private readonly Dictionary<FontDescription, FontFallbackList> _lists = [];
+    private readonly Dictionary<FontDescription, CachedList> _lists = [];
+
+    /// <summary>
+    /// The lists kept while no style uses them, from the last one used. The styles keep the lists they use: the other lists are
+    /// weakly referenced, so that the styles that have the same description at the same time share their list.
+    /// </summary>
+    private readonly LinkedList<CachedList> _recentLists = new();
+
+    /// <summary>The number of entries of <see cref="_lists"/> from which the ones whose list was released are removed.</summary>
+    private int _listCleanupCount = MaxRecentLists * 2;
     private readonly Dictionary<Node, List<WebFontFace>> _faces = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<FontFace, WebFontFace> _parsedFaces = new(ReferenceEqualityComparer.Instance);
     private readonly List<int> _selectedIndices = [];
@@ -111,6 +124,9 @@ internal sealed class FontSelector
     /// <summary>Invalidates the font lists (the font faces changed).</summary>
     public void Invalidate() => Version++;
 
+    /// <summary>The caches of the texts shaped with the lists of the document, which share their limits.</summary>
+    internal TextShapeCacheGroup ShapeCaches { get; } = new();
+
     /// <summary>The fonts of the initial values of the font properties (e.g. for the font-relative units of the root's font-size).</summary>
     public FontFallbackList InitialFonts => GetFonts(FontDescription.Initial);
 
@@ -118,13 +134,73 @@ internal sealed class FontSelector
     public FontFallbackList GetFonts(FontDescription description)
     {
         EnsureCurrent();
-        if (!_lists.TryGetValue(description, out var list))
+        FontFallbackList? list = null;
+        if (_lists.TryGetValue(description, out var cached))
         {
+            if (cached.Node.List is not null)
+            {
+                if (cached.Node.Previous is not null)
+                {
+                    _recentLists.Remove(cached.Node);
+                    _recentLists.AddFirst(cached.Node);
+                }
+
+                return cached.List!;
+            }
+
+            cached.Reference.TryGetTarget(out list);
+        }
+
+        if (list is null)
+        {
+            if (cached is null && _lists.Count >= _listCleanupCount)
+            {
+                RemoveReleasedLists();
+            }
+
             list = CreateList(description);
-            _lists[description] = list;
+            cached = new CachedList(list);
+            _lists[description] = cached;
+        }
+
+        cached!.List = list;
+        _recentLists.AddFirst(cached.Node);
+        if (_recentLists.Count > MaxRecentLists)
+        {
+            _recentLists.Last!.Value.List = null;
+            _recentLists.RemoveLast();
         }
 
         return list;
+    }
+
+    private void RemoveReleasedLists()
+    {
+        foreach (var (description, cached) in _lists)
+        {
+            if (!cached.Reference.TryGetTarget(out _))
+            {
+                _lists.Remove(description);
+            }
+        }
+
+        _listCleanupCount = Math.Max(MaxRecentLists, _lists.Count) * 2;
+    }
+
+    /// <summary>A list of <see cref="_lists"/>: <see cref="List"/> is not null while <see cref="Node"/> is in <see cref="_recentLists"/>.</summary>
+    private sealed class CachedList
+    {
+        public CachedList(FontFallbackList list)
+        {
+            Reference = new(list);
+            Node = new(this);
+        }
+
+        public WeakReference<FontFallbackList> Reference { get; }
+
+        public LinkedListNode<CachedList> Node { get; }
+
+        public FontFallbackList? List { get; set; }
     }
 
     /// <summary>
@@ -184,6 +260,7 @@ internal sealed class FontSelector
             return;
 
         _lists.Clear();
+        _recentLists.Clear();
         _faces.Clear();
         _parsedFaces.Clear();
 
@@ -366,25 +443,23 @@ internal sealed class FontSelector
         return new FontFallbackList(this, description, [.. families], [.. fallbacks]);
     }
 
-    /// <summary>The fonts of the families of the system font fallback, by family and description (null when the family is not installed).</summary>
-    private readonly Dictionary<(string Family, FontDescription Description), MatchedFont?> _systemFallbackFonts = [];
-
     /// <summary>
     /// Returns the font of the system font fallback for a character (see <see cref="InstalledFontCollection.FindSystemFallbackFamily"/>):
     /// the face of its family selected by the font matching for the description, when it has a glyph for the character.
+    /// <paramref name="fonts"/> are the fonts already selected for the description, by family.
     /// </summary>
-    internal MatchedFont? FindSystemFallbackFont(int codePoint, FontDescription description)
+    internal MatchedFont? FindSystemFallbackFont(int codePoint, FontDescription description, Dictionary<string, MatchedFont?> fonts)
     {
         if (_document.InstalledFonts?.FindSystemFallbackFamily(codePoint) is not { } family)
             return null;
 
-        if (!_systemFallbackFonts.TryGetValue((family, description), out var font))
+        if (!fonts.TryGetValue(family, out var font))
         {
             // (the font of a file that cannot be read now is searched again for the next character)
             font = CreateInstalledEntry(family, description, out var hasUnreadableFile)?.Font;
             if (!hasUnreadableFile)
             {
-                _systemFallbackFonts[(family, description)] = font;
+                fonts[family] = font;
             }
         }
 

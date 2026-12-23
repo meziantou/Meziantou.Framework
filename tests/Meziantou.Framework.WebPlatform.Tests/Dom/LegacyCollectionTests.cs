@@ -1,3 +1,4 @@
+using System.Globalization;
 using Meziantou.Framework.WebPlatform.Dom;
 
 namespace Meziantou.Framework.WebPlatform.Tests.Dom;
@@ -223,6 +224,35 @@ public sealed class LegacyCollectionTests
         div.AppendChild(other.CreateElement("li"));
         document.AdoptNode(div);
         Assert.Equal(1u, items.Length);
+    }
+
+    [Fact]
+    public void Collections_OfAttributes_AdoptedByAnotherDocumentAndBack()
+    {
+        var document = HtmlDocumentParser.ParseDocument("<!DOCTYPE html>");
+        var other = HtmlDocumentParser.ParseDocument("<!DOCTYPE html>");
+        var div = document.CreateElement("div");
+        div.InnerHtml = "<p></p>";
+        for (var i = 0; i < 20; i++)
+        {
+            div.SetAttribute("data-" + i.ToString(CultureInfo.InvariantCulture), "");
+        }
+
+        var byClass = div.GetElementsByClassName("a");
+        var names = (ISupportedPropertyNames)div.Attributes;
+        Assert.Equal(0u, byClass.Length);
+        for (var i = 0; i < 10; i++)
+        {
+            // (the names are collected after a few lookups)
+            Assert.False(names.IsSupportedPropertyName("title"));
+        }
+
+        other.AdoptNode(div);
+        div.SetAttribute("title", "");
+        div.FirstElementChild!.ClassName = "a";
+        document.AdoptNode(div);
+        Assert.Equal(1u, byClass.Length);
+        Assert.True(names.IsSupportedPropertyName("title"));
     }
 
     [Fact]

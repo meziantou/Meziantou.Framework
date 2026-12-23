@@ -304,14 +304,19 @@ public static partial class WebPlatformFuzzTargets
 
             // The timing and the values of the other elements (an unknown element, for example) have no effect
             var isAnimation = element.NamespaceUri == Namespaces.Svg && element.LocalName is "animate" or "set" or "animateColor" or "animateMotion" or "animateTransform" or "discard";
+            // (nor has a value without event name: begin="a.")
             if (name is "begin" or "end" && isAnimation)
-                return value.Split(';').Where(item => !item.Contains('\\', StringComparison.Ordinal) && item.Contains('.', StringComparison.Ordinal)).Select(item => item[..item.IndexOf('.', StringComparison.Ordinal)].Trim(' ', '\t', '\n', '\f', '\r'));
+                return value.Split(';').Where(item => !item.Contains('\\', StringComparison.Ordinal) && item.IndexOf('.', StringComparison.Ordinal) is var dot && dot >= 0 && !string.IsNullOrWhiteSpace(item[(dot + 1)..])).Select(item => item[..item.IndexOf('.', StringComparison.Ordinal)].Trim(' ', '\t', '\n', '\f', '\r'));
 
             if (name is "values" or "to" or "from" or "by" && isAnimation && element.GetAttribute("attributeName")?.Trim() is "href" or "xlink:href")
                 return value.Split(';').SelectMany(item => GetFragment(item.Trim(' ', '\t', '\n', '\f', '\r')));
 
             // The ARIA attributes whose value is an ID reference or a list of ID references (https://w3c.github.io/aria/): url(#a) is the identifier "url(#a)"
             if (name is "aria-actions" or "aria-activedescendant" or "aria-controls" or "aria-describedby" or "aria-details" or "aria-errormessage" or "aria-flowto" or "aria-labelledby" or "aria-owns")
+                return value.Split([' ', '\t', '\n', '\f', '\r'], StringSplitOptions.RemoveEmptyEntries);
+
+            // The attributes of the HTML elements whose value is an identifier or a list of identifiers (https://html.spec.whatwg.org/multipage/indices.html#attributes-3)
+            if (element.NamespaceUri == Namespaces.Html && name is "for" or "form" or "list" or "headers" or "itemref" or "popovertarget" or "commandfor" or "interestfor" or "anchor")
                 return value.Split([' ', '\t', '\n', '\f', '\r'], StringSplitOptions.RemoveEmptyEntries);
 
             return GetUrls(value).SelectMany(GetFragment);
@@ -384,20 +389,7 @@ public static partial class WebPlatformFuzzTargets
             if (expectedType == 'A' && error < unit / 1000 && TryCreateArc(expectedCurrent, expectedValues, expectedEnd, out var expectedArc) && TryCreateArc(actualCurrent, actualValues, actualEnd, out var actualArc))
             {
                 var maxRadius = Math.Max(expectedArc.RadiusX, expectedArc.RadiusY);
-                var tolerance = (6 * unit) + Math.Sqrt(error * Math.Max(1, maxRadius));
-                if (expectedArc.RadiusX > Math.Abs(expectedValues[0]))
-                {
-                    // The radii that are too small are scaled up by sqrt(lambda), computed from the half distance between the ends
-                    // (x1, y1) in the axes of the ellipse: its relative error, (|x1| / rx² + |y1| / ry²) / lambda times the error
-                    // of the ends, is the one of the radii, and of the points far from the ends (a thin half ellipse)
-                    var (rx, ry) = (Math.Abs(expectedValues[0]), Math.Abs(expectedValues[1]));
-                    var (dx, dy) = ((expectedCurrent.X - expectedEnd.X) / 2, (expectedCurrent.Y - expectedEnd.Y) / 2);
-                    var x1 = Math.Abs((expectedArc.Cos * dx) + (expectedArc.Sin * dy));
-                    var y1 = Math.Abs((-expectedArc.Sin * dx) + (expectedArc.Cos * dy));
-                    var lambda = (x1 * x1 / (rx * rx)) + (y1 * y1 / (ry * ry));
-                    tolerance += 4 * error * maxRadius * ((x1 / (rx * rx)) + (y1 / (ry * ry))) / lambda;
-                }
-
+                var tolerance = (6 * unit) + Math.Sqrt(error * Math.Max(1, maxRadius)) + (4 * GetScaledArcError(expectedArc, expectedValues, expectedCurrent, expectedEnd, error));
                 for (var k = 0; k <= 10; k++)
                 {
                     var expectedPoint = expectedArc.PointAt(expectedArc.StartAngle + (expectedArc.SweepAngle * k / 10));

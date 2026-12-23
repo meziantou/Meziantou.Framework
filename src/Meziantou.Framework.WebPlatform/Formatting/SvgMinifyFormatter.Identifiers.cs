@@ -255,7 +255,17 @@ public sealed partial class SvgMinifyFormatter
                 }
             }
 
-            RemoveUnreferenceableElements();
+            if (RemoveUnreferenceableElements())
+            {
+                // More values can be rounded when the removed elements had content in fractions of a bounding box
+                var hasBoundingBoxContent = Facts.HasBoundingBoxContent;
+                UpdateFacts();
+                if (hasBoundingBoxContent)
+                {
+                    RoundValues();
+                }
+            }
+
             return result;
         }
 
@@ -272,7 +282,7 @@ public sealed partial class SvgMinifyFormatter
             using var newNames = EnumerateIdentifiers().Where(name => !usage.Reserved.Contains(name)).GetEnumerator();
             foreach (var (_, _, name) in usage.Identifiers)
             {
-                if (!keptNames.Contains(name) && !_analysis.Identifiers.ContainsKey(name))
+                if (name.Length > 0 && !keptNames.Contains(name) && !_analysis.Identifiers.ContainsKey(name))
                 {
                     newNames.MoveNext();
                     _analysis.Identifiers.Add(name, newNames.Current);
@@ -361,7 +371,12 @@ public sealed partial class SvgMinifyFormatter
                     var canReplaceValue = canReplace && !_analysis.IsAttributeValueKept(name);
                     ReplaceIdentifierReferences(element, i, value, (id, canReplaceReference) =>
                     {
-                        (canReplaceValue && canReplaceReference ? references : reserved).Add(id);
+                        // (an element whose id attribute is empty has no identifier: nothing references it, e.g. begin=".click")
+                        if (id.Length > 0)
+                        {
+                            (canReplaceValue && canReplaceReference ? references : reserved).Add(id);
+                        }
+
                         return null;
                     });
                 }

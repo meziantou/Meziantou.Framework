@@ -233,17 +233,41 @@ public sealed partial class SvgMinifyFormatter
         /// <summary>Whether the document has an <c>animateMotion</c> element, which may move an element along the vertices of a path.</summary>
         public bool HasMotionAnimations { get; set; }
 
-        /// <summary>Whether the document has a script or an event handler attribute.</summary>
-        public bool HasScripts { get; set; }
+        /// <summary>The scripts, and the elements that have an event handler attribute.</summary>
+        private List<Element> ScriptElements { get; } = [];
 
-        /// <summary>Whether the document has an element that uses the geometry of a <c>path</c> element, and of no other shape (<c>textPath</c>, <c>mpath</c>).</summary>
-        public bool HasPathReferences { get; set; }
+        /// <summary>The elements that use the geometry of a <c>path</c> element, and of no other shape (<c>textPath</c>, <c>mpath</c>).</summary>
+        private List<Element> PathReferenceElements { get; } = [];
 
-        /// <summary>Whether the document has a <c>clipPath</c>, <c>mask</c> or <c>pattern</c> element whose content is in fractions of a bounding box.</summary>
-        public bool HasBoundingBoxContent { get; set; }
+        /// <summary>The <c>clipPath</c>, <c>mask</c> and <c>pattern</c> elements whose content is in fractions of a bounding box.</summary>
+        private List<Element> BoundingBoxContentElements { get; } = [];
 
-        /// <summary>Whether the content of these elements has a <c>use</c> element: any element may be in fractions of a bounding box.</summary>
-        public bool HasBoundingBoxReferences { get; set; }
+        /// <summary>The <c>use</c> elements in these elements.</summary>
+        private List<Element> BoundingBoxReferenceElements { get; } = [];
+
+        /// <summary>Whether the document has a script or an event handler attribute (see <see cref="Update"/>).</summary>
+        public bool HasScripts { get; private set; }
+
+        /// <summary>Whether the document has an element that uses the geometry of a <c>path</c> element, and of no other shape (see <see cref="Update"/>).</summary>
+        public bool HasPathReferences { get; private set; }
+
+        /// <summary>Whether the document has a <c>clipPath</c>, <c>mask</c> or <c>pattern</c> element whose content is in fractions of a bounding box (see <see cref="Update"/>).</summary>
+        public bool HasBoundingBoxContent { get; private set; }
+
+        /// <summary>Whether the content of these elements has a <c>use</c> element: any element may be in fractions of a bounding box (see <see cref="Update"/>).</summary>
+        public bool HasBoundingBoxReferences { get; private set; }
+
+        /// <summary>
+        /// Updates the facts that only depend on the elements that are written: the ones of a removed subtree (such as a
+        /// metadata element) are not in the minified markup, so they do not change it when it is minified again.
+        /// </summary>
+        public void Update(Predicate<Element> isWritten)
+        {
+            HasScripts = ScriptElements.Exists(isWritten);
+            HasPathReferences = PathReferenceElements.Exists(isWritten);
+            HasBoundingBoxContent = BoundingBoxContentElements.Exists(isWritten);
+            HasBoundingBoxReferences = BoundingBoxReferenceElements.Exists(isWritten);
+        }
 
         /// <summary>Whether a style sheet has rules that only apply under a condition (<c>@media</c>, <c>@container</c>, <c>@supports</c>): the computed values can be different where the document is rendered.</summary>
         public bool HasConditionalRules { get; set; }
@@ -320,21 +344,31 @@ public sealed partial class SvgMinifyFormatter
                 if ((attributeName.Length > 2 && attributeName.StartsWith("on", StringComparison.Ordinal)) ||
                     (attributeName == "href" && InfraAscii.StripLeadingAndTrailingAsciiWhitespace(element.GetAttributeValue(i)).StartsWith("javascript:", StringComparison.OrdinalIgnoreCase)))
                 {
-                    HasScripts = true;
+                    ScriptElements.Add(element);
                 }
             }
 
             if (element.LocalName == "script" && (element.IsSvgNamespace || element.IsHtmlNamespace))
             {
-                HasScripts = true;
+                ScriptElements.Add(element);
             }
 
             if (element.IsSvgNamespace)
             {
                 var localName = element.LocalName;
-                HasBoundingBoxContent |= HasBoundingBoxUnits(element);
-                HasBoundingBoxReferences |= HasBoundingBoxContent && localName == "use" && IsInBoundingBoxUnits(element);
-                HasPathReferences |= localName is "textPath" or "mpath";
+                if (HasBoundingBoxUnits(element))
+                {
+                    BoundingBoxContentElements.Add(element);
+                }
+                else if (localName == "use" && BoundingBoxContentElements.Count > 0 && IsInBoundingBoxUnits(element))
+                {
+                    BoundingBoxReferenceElements.Add(element);
+                }
+                else if (localName is "textPath" or "mpath")
+                {
+                    PathReferenceElements.Add(element);
+                }
+
                 if (localName == "style")
                 {
                     AddStyleSheet(element.GetChildTextContent());
@@ -617,7 +651,7 @@ public sealed partial class SvgMinifyFormatter
         /// <summary>The elements that are only kept because of their identifiers (see <see cref="IsReferenceable"/>).</summary>
         private readonly List<Element> _referenceableElements = [];
 
-        /// <summary>Whether the nodes are written (see <see cref="IsWritten"/>).</summary>
+        /// <summary>Whether the nodes are written (see <see cref="IsWritten"/>), since the last <see cref="UpdateFacts"/>.</summary>
         private readonly Dictionary<Node, bool> _writtenNodes = new(ReferenceEqualityComparer.Instance);
 
         /// <summary>The nodes of the current walk of <see cref="IsWritten"/>.</summary>
@@ -644,15 +678,13 @@ public sealed partial class SvgMinifyFormatter
             }
 
             // The identifiers and the rounded values are determined first, as they change the attributes that can be removed
+            UpdateFacts();
             if (formatter.ShortenIdentifiers)
             {
                 RemoveUnreferencedIdentifiers();
             }
 
-            if (formatter.Precision is { } precision && formatter.ShortenNumbers)
-            {
-                RoundValues(precision);
-            }
+            RoundValues();
 
             // A removed attribute can be the last reference to an element (fill="url(#a)" style="fill:red"), and more attributes
             // can be removed when an element has no identifier anymore. The number of passes is limited, as each one computes the
@@ -690,9 +722,19 @@ public sealed partial class SvgMinifyFormatter
             return _analysis;
         }
 
-        /// <summary>Rounds the coordinates and the sizes of the elements, but for the path data.</summary>
-        private void RoundValues(int precision)
+        /// <summary>Updates the facts that depend on the elements that are written, once some of them are removed.</summary>
+        private void UpdateFacts()
         {
+            _writtenNodes.Clear();
+            Facts.Update(IsWritten);
+        }
+
+        /// <summary>Rounds the coordinates and the sizes of the elements, but for the path data.</summary>
+        private void RoundValues()
+        {
+            if (formatter.Precision is not { } precision || !formatter.ShortenNumbers)
+                return;
+
             foreach (var element in Elements)
             {
                 if (!element.IsSvgNamespace || _analysis.IsInBoundingBoxUnits(element))
@@ -710,7 +752,7 @@ public sealed partial class SvgMinifyFormatter
                     var rounded = name == "points" ? SvgValueMinifier.MinifyNumberList(value, precision) : SvgValueMinifier.MinifyLengths(value, precision, keepNonZero: isSize);
                     if (rounded is not null)
                     {
-                        _analysis.RoundedValues.Add((element, i), rounded);
+                        _analysis.RoundedValues[(element, i)] = rounded;
                     }
                 }
             }
@@ -755,6 +797,7 @@ public sealed partial class SvgMinifyFormatter
                 _analysis.InterpolatedPathDataAttributes.Add("d");
             }
 
+            UpdateFacts();
             _analysis.HasMarkers = facts.HasMarkerProperties || facts.MarkerNodes.Exists(node => IsWritten(node.Element) && (node.Index < 0 || !_analysis.IsAttributeRemoved(node.Element, node.Index)));
             _analysis.PathSimplification = !formatter.ShortenPathData || !formatter.SimplifyPathData ? PathSimplification.None
                 : _analysis.HasMarkers || facts.HasMotionAnimations ? PathSimplification.KeepVertices
@@ -851,16 +894,20 @@ public sealed partial class SvgMinifyFormatter
             return false;
         }
 
-        /// <summary>Removes the subtrees that were kept because of their identifiers (see <see cref="IsReferenceable"/>), once these identifiers are removed.</summary>
-        private void RemoveUnreferenceableElements()
+        /// <summary>Removes the subtrees that were kept because of their identifiers (see <see cref="IsReferenceable"/>), once these identifiers are removed. Returns whether a subtree is removed.</summary>
+        private bool RemoveUnreferenceableElements()
         {
+            var result = false;
             foreach (var element in _referenceableElements)
             {
                 if (!_analysis.RemovedElements.Contains(element) && !IsReferenceable(element))
                 {
                     _analysis.RemovedElements.UnionWith(EnumerateElements(element));
+                    result = true;
                 }
             }
+
+            return result;
         }
 
         /// <summary>

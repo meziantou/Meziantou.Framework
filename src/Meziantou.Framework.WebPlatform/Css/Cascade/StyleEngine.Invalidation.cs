@@ -1107,8 +1107,9 @@ internal sealed partial class StyleEngine
 
         /// <summary>
         /// Collects the elements affected by a change of the states of a form control (its value, its checkedness, its disabledness,
-        /// its validity...): the control, the radio buttons of its group, the controls of a fieldset, and the forms and the
-        /// fieldsets that contain them, which are valid when their controls are.
+        /// its validity...): the control, the radio buttons of its group (a radio button is valid when another one of its group is
+        /// checked), the controls of a fieldset, and the forms and the fieldsets that contain them, which are valid when their
+        /// controls are.
         /// </summary>
         /// <param name="control">The control, or a form or a fieldset whose controls changed.</param>
         /// <param name="disabledChanged">Whether the control may have been disabled or enabled, with its descendants.</param>
@@ -1122,7 +1123,7 @@ internal sealed partial class StyleEngine
                 case HtmlInputElement { InputType: InputType.Radio } radio:
                     foreach (var member in radio.GetRadioButtonGroup())
                     {
-                        if (!AddFormControlElement(member))
+                        if (!(AddFormControlElement(member) && CollectFormOwners(member)))
                             return false;
                     }
 
@@ -1152,13 +1153,16 @@ internal sealed partial class StyleEngine
             return CollectFormOwners(control);
         }
 
+        /// <summary>The ancestors of the form controls whose fieldsets were collected by <see cref="CollectFormOwners"/>: the controls of a large group share most of their ancestors.</summary>
+        private readonly HashSet<Element> _formControlAncestors = new(ReferenceEqualityComparer.Instance);
+
         /// <summary>Collects the form owner of a form control and the fieldsets that contain it: their validity depends on it.</summary>
         private bool CollectFormOwners(Element control)
         {
             if (control is HtmlElement { FormOwner: { } form } && !AddFormControlElement(form))
                 return false;
 
-            for (var ancestor = control.ParentElement; ancestor is not null; ancestor = ancestor.ParentElement)
+            for (var ancestor = control.ParentElement; ancestor is not null && _formControlAncestors.Add(ancestor); ancestor = ancestor.ParentElement)
             {
                 if (ancestor is HtmlFieldSetElement && !AddFormControlElement(ancestor))
                     return false;

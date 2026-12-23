@@ -456,6 +456,31 @@ public sealed class StyleInvalidationTests : IDisposable
         AssertSameAsNewStyles(document);
     }
 
+    [Fact]
+    public void RadioChange_ReachesTheFieldsetsOfTheOtherRadioButtonsOfItsGroup()
+    {
+        var document = Parse("""
+            <style>fieldset:valid > p { color: green } form:valid { width: 50px }</style>
+            <fieldset id=f1><input id=a type=radio name=r><p id=p1></p></fieldset>
+            <div><fieldset id=f2><div><input id=b type=radio name=r><input id=c type=radio name=r></div><p id=p2></p></fieldset></div>
+            """);
+        _ = ComputeAll(document);
+        Assert.Equal(Green, Get(document, "#p1", "color"));
+        Assert.Equal(Green, Get(document, "#p2", "color"));
+        var fullCount = document.GetStyleEngine().FullInvalidationCount;
+
+        // A required radio button makes all the radio buttons of its group required
+        Find(document, "#b").SetAttribute("required", "");
+        Assert.NotEqual(Green, Get(document, "#p1", "color"));
+        Assert.NotEqual(Green, Get(document, "#p2", "color"));
+
+        ((HtmlInputElement)Find(document, "#a")).Checked = true;
+        Assert.Equal(Green, Get(document, "#p1", "color"));
+        Assert.Equal(Green, Get(document, "#p2", "color"));
+        Assert.Equal(fullCount, document.GetStyleEngine().FullInvalidationCount);
+        AssertSameAsNewStyles(document);
+    }
+
     [Theory]
     [InlineData("<div><button id=n>x</button></div>")]
     [InlineData("<input id=n required>")]

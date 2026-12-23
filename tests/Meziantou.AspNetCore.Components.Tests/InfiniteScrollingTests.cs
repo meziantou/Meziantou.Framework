@@ -163,6 +163,35 @@ public sealed class InfiniteScrollingTests
     }
 
     [Fact]
+    public async Task TheSequenceOfACanceledLoadIsNotEnumerated()
+    {
+        await using var host = InteractiveTestHosts.CreateWithJavaScript();
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var result = new TaskCompletionSource<IEnumerable<int>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var page = await host.RenderAsync<InfiniteScrollingPage>(parameters => parameters.Add(c => c.ItemsProvider, request =>
+        {
+            started.TrySetResult();
+            return result.Task;
+        }));
+        await host.WaitForAsync(() => started.Task.IsCompleted);
+
+        await page.SetParametersAsync(parameters => parameters.Add(c => c.ItemsProvider, request => GetPage([], request)));
+        await host.WaitForAssertionAsync(() => Assert.HasCount(5, page.FindAll(".item")));
+
+        var enumerated = false;
+        result.SetResult(GetItems());
+        await WaitForPendingLoadsAsync(host);
+        Assert.False(enumerated);
+        Assert.HasCount(5, page.FindAll(".item"));
+
+        IEnumerable<int> GetItems()
+        {
+            enumerated = true;
+            yield return 1;
+        }
+    }
+
+    [Fact]
     public async Task AFailedLoadIsRetriedWhenTheUserScrollsBackToTheEnd()
     {
         await using var host = InteractiveTestHosts.CreateWithJavaScript();

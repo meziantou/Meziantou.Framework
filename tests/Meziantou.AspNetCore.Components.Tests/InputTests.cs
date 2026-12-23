@@ -266,6 +266,8 @@ public sealed class InputTests
             AdditionalAttributes = step is null ? null : new Dictionary<string, object>(StringComparer.Ordinal) { ["step"] = step },
         };
 
+        public static DateTimeInput<TValue> Create(TimeZoneInfo timeZone, TValue? value) => new() { LocalTimeZone = timeZone, Value = value };
+
         public string Format(TValue? value) => FormatValueAsString(value);
 
         public bool TryParse(string? value, out TValue? result, out string? errorMessage) => TryParseValueFromString(value, out result, out errorMessage);
@@ -329,6 +331,28 @@ public sealed class InputTests
                 Assert.Equal(value.UtcDateTime, result.UtcDateTime);
             }
         }
+    }
+
+    [Theory]
+    [InlineData("2024-11-03T05:30Z", "2024-11-03T01:30", "2024-11-03T01:31", "2024-11-03T01:31-04:00")]
+    [InlineData("2024-11-03T06:30Z", "2024-11-03T01:30", "2024-11-03T01:31", "2024-11-03T01:31-05:00")]
+    [InlineData("2024-11-03T04:30Z", "2024-11-03T00:30", "2024-11-03T01:30", "2024-11-03T01:30-04:00")]
+    [InlineData("2024-11-03T05:30Z", "2024-11-03T01:30", "2024-11-03T02:30", "2024-11-03T02:30-05:00")]
+    [InlineData("2024-07-01T12:00Z", "2024-07-01T08:00", "2024-12-01T08:00", "2024-12-01T08:00-05:00")]
+    [InlineData(null, "", "2024-11-03T01:30", "2024-11-03T01:30-05:00")]
+    public void InputDateTimeKeepsTheOffsetOfTheRepeatedHour(string? value, string displayed, string text, string expected)
+    {
+        // The rule of New York: the clock goes back from 02:00 to 01:00 on the first Sunday of November
+        var start = TimeZoneInfo.TransitionTime.CreateFloatingDateRule(new DateTime(1, 1, 1, 2, 0, 0), month: 3, week: 2, DayOfWeek.Sunday);
+        var end = TimeZoneInfo.TransitionTime.CreateFloatingDateRule(new DateTime(1, 1, 1, 2, 0, 0), month: 11, week: 1, DayOfWeek.Sunday);
+        var rule = TimeZoneInfo.AdjustmentRule.CreateAdjustmentRule(DateTime.MinValue.Date, DateTime.MaxValue.Date, TimeSpan.FromHours(1), start, end);
+        var timeZone = TimeZoneInfo.CreateCustomTimeZone("Test", TimeSpan.FromHours(-5), "Test", "Test", "Test", [rule]);
+
+        DateTimeOffset? currentValue = value is null ? null : DateTimeOffset.Parse(value, CultureInfo.InvariantCulture);
+        using var input = DateTimeInput<DateTimeOffset?>.Create(timeZone, currentValue);
+        Assert.Equal(displayed, input.Format(currentValue));
+        Assert.True(input.TryParse(text, out var result, out _));
+        Assert.Equal(expected, result!.Value.ToString("yyyy-MM-ddTHH:mmzzz", CultureInfo.InvariantCulture));
     }
 
     [Theory]

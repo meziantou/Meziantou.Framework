@@ -3,6 +3,7 @@ using Meziantou.AspNetCore.Testing;
 using Meziantou.AspNetCore.Testing.Components;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.JSInterop;
 
 namespace Meziantou.AspNetCore.Components.Tests;
 
@@ -281,5 +282,84 @@ public sealed class QueryStringServiceTests
         await page.GetByRole("button", "A navigate").ClickAsync();
         await host.WaitForAssertionAsync(() => Assert.Equal("https://localhost/?a=2&other=x%20y&B=2&B=3#section", host.NavigationManager.Uri));
         Assert.Empty(host.ScriptErrors);
+    }
+
+#pragma warning disable BL0016 // The methods are the implementation of the JavaScript runtime
+    // Runs the functions of QueryString.js as a browser that is slower than the script: the test decides when a call completes
+    private sealed class FakeBrowser(string url) : IJSRuntime, IJSObjectReference
+    {
+        public string Url { get; private set; } = url;
+
+        public TaskCompletionSource? DisposeModule { get; set; }
+
+        public Action? UrlReplaced { get; set; }
+
+        public ValueTask<TValue> InvokeAsync<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.PublicFields | DynamicallyAccessedMemberTypes.PublicProperties)] TValue>(string identifier, object?[]? args)
+            => Run<TValue>(identifier, CancellationToken.None);
+
+        public ValueTask<TValue> InvokeAsync<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.PublicFields | DynamicallyAccessedMemberTypes.PublicProperties)] TValue>(string identifier, CancellationToken cancellationToken, object?[]? args)
+            => Run<TValue>(identifier, cancellationToken);
+
+        private ValueTask<TValue> Run<TValue>(string identifier, CancellationToken cancellationToken)
+        {
+            object? result = null;
+            switch (identifier)
+            {
+                case "import":
+                    result = this;
+                    break;
+
+                case "getUrl":
+                    result = Url;
+                    break;
+
+                case "updateQueryString":
+                    Url += "&inplace=1";
+                    UrlReplaced?.Invoke();
+                    break;
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            return ValueTask.FromResult((TValue)result!);
+        }
+
+        public ValueTask DisposeAsync() => DisposeModule is null ? default : new ValueTask(DisposeModule.Task);
+    }
+#pragma warning restore BL0016
+
+    [Fact]
+    public async Task ANavigationWaitsForTheUpdateInPlace()
+    {
+        var navigation = new TestNavigationManager("https://example.com/?other=1");
+        await using var browser = new FakeBrowser(navigation.Uri) { DisposeModule = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously) };
+        var service = new QueryStringService(navigation, browser);
+
+        // The URL of the browser is already replaced, but the first call is not completed
+        var updateInPlace = service.UpdateQueryString(TestComponent.Create(), reloadPage: false).AsTask();
+        Assert.Equal("https://example.com/?other=1&inplace=1", browser.Url);
+        Assert.False(updateInPlace.IsCompleted);
+
+        var navigate = service.UpdateQueryString(TestComponent.Create(page: 2)).AsTask();
+        browser.DisposeModule.SetResult();
+        await updateInPlace;
+        await navigate;
+
+        Assert.Contains("inplace=1", navigation.NavigatedTo);
+        Assert.Contains("Page=2", navigation.NavigatedTo);
+    }
+
+    [Fact]
+    public async Task ANavigationKeepsTheUpdateInPlaceThatIsCanceledTooLate()
+    {
+        using var cts = new CancellationTokenSource();
+        var navigation = new TestNavigationManager("https://example.com/?other=1");
+        await using var browser = new FakeBrowser(navigation.Uri) { UrlReplaced = cts.Cancel };
+        var service = new QueryStringService(navigation, browser);
+
+        await service.UpdateQueryString(TestComponent.Create(), reloadPage: false, cts.Token);
+        await service.UpdateQueryString(TestComponent.Create(page: 2));
+
+        Assert.Contains("inplace=1", navigation.NavigatedTo);
+        Assert.Contains("Page=2", navigation.NavigatedTo);
     }
 }

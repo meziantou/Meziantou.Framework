@@ -92,7 +92,7 @@ public static partial class LogEntryDetailsFuzzTargets
         9 => new byte[argument * 10],
         10 => EndlessSequence(argument),
         11 => ThrowingSequence(argument),
-        12 => new ThrowingItem(),
+        12 => new ThrowingItem(argument),
         13 => new InvalidOperationException("error " + (char)argument, new ThrowingMessageException()),
         14 => new JsonObject { ["a"] = new JsonArray(argument, new JsonObject()) },
         15 => JsonSerializer.SerializeToElement(new[] { argument }),
@@ -146,8 +146,11 @@ public static partial class LogEntryDetailsFuzzTargets
             yield return i;
         }
 
-        throw new InvalidOperationException("sequence");
+        throw CreateException(count);
     }
+
+    // The message of an exception can throw too
+    private static Exception CreateException(int value) => (value & 1) is 0 ? new InvalidOperationException("error") : new ThrowingMessageException();
 
     private static IEnumerable<(string Name, byte[] Data)> GetSeeds()
     {
@@ -156,6 +159,7 @@ public static partial class LogEntryDetailsFuzzTargets
             for (byte kind = 0; kind < 18; kind++)
             {
                 yield return ($"kind-{kind}-{options}", [options, 32, kind, 3, 0]);
+                yield return ($"kind-{kind}-{options}-even", [options, 32, kind, 2, 0]);
             }
 
             yield return ($"cycle-{options}", [options, 32, 1, 0, 0, 0, 0, 1, 4, 0, 2, 4, 1, 2]);
@@ -194,11 +198,11 @@ public static partial class LogEntryDetailsFuzzTargets
         public GrowingItem Right => new();
     }
 
-    private sealed class ThrowingItem
+    private sealed class ThrowingItem(int value)
     {
         public int Value => 1;
 
-        public int Error => throw new InvalidOperationException("getter");
+        public int Error => throw CreateException(value);
     }
 #pragma warning restore CA1822
 

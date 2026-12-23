@@ -49,12 +49,16 @@ namespace Meziantou.AspNetCore.Components;
 /// }
 /// </code>
 /// </example>
+[SuppressMessage("Design", "CA1001:Types that own disposable fields should be disposable", Justification = "AvailableWaitHandle of the lock is never used, so there is nothing to release")]
 public sealed class QueryStringService
 {
     private const string ImportPath = "./_content/Meziantou.AspNetCore.Components/QueryString.js";
 
     private readonly NavigationManager _navigationManager;
     private readonly IJSRuntime _jsRuntime;
+
+    // The updates run one at a time: each one reads the URL, and writes it after some asynchronous calls to the browser
+    private readonly SemaphoreSlim _updateLock = new(1, 1);
 
     // UpdateQueryString changed the URL of the browser without the NavigationManager, whose URL is then out of date
     private bool _urlReplaced;
@@ -133,12 +137,35 @@ public sealed class QueryStringService
             };
         }
 
+        try
+        {
+            await _updateLock.WaitAsync(cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        try
+        {
+            await UpdateQueryStringCore(componentParameters, reloadPage, cancellationToken);
+        }
+        finally
+        {
+            _updateLock.Release();
+        }
+    }
+
+    private async ValueTask UpdateQueryStringCore(Dictionary<string, string[]> componentParameters, bool reloadPage, CancellationToken cancellationToken)
+    {
         if (!reloadPage)
         {
             // The script reads the current URL and replaces it in a single call. The URL of the NavigationManager does not
             // contain the previous changes made here, and another component may be updating its own parameters.
             var scriptParameters = componentParameters.Select(static parameter => new { name = parameter.Key, values = parameter.Value }).ToArray();
-            _urlReplaced |= await InvokeScriptAsync(module => module.InvokeVoidAsync("updateQueryString", cancellationToken, [scriptParameters]), cancellationToken);
+            // The browser may run the script even if the call is canceled, so the URL is considered as replaced before the call.
+            _urlReplaced = true;
+            await InvokeScriptAsync(module => module.InvokeVoidAsync("updateQueryString", cancellationToken, [scriptParameters]), cancellationToken);
             return;
         }
 

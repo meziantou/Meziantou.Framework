@@ -14,14 +14,12 @@ export function blazorScrollToId(fragment) {
 }
 
 /**
+ * Decodes the encoded characters. Unlike decodeURIComponent, a % that is not followed by two hexadecimal digits is kept,
+ * and the bytes that are not valid in UTF-8 are replaced.
  * @param {string} fragment
  * @returns {string}
  */
 function decodeFragment(fragment) {
-    try {
-        return decodeURIComponent(fragment);
-    } catch {
-        // The fragment contains a % that is not an encoded character
-        return fragment;
-    }
+    const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
+    return fragment.replace(/(?:%[0-9a-f]{2})+/gi, bytes => decoder.decode(Uint8Array.from(bytes.slice(1).split("%"), byte => parseInt(byte, 16))));
 }

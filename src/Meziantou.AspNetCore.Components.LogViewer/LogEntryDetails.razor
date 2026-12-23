@@ -197,7 +197,7 @@
             }
             catch (Exception ex)
             {
-                result.Add(("error", new ValueError(ex.Message)));
+                result.Add(("error", new ValueError(GetErrorMessage(ex))));
             }
 
             return result;
@@ -257,11 +257,11 @@
         }
         catch (TargetInvocationException ex) when (ex.InnerException is not null)
         {
-            return new ValueError(ex.InnerException.Message);
+            return new ValueError(GetErrorMessage(ex.InnerException));
         }
         catch (Exception ex)
         {
-            return new ValueError(ex.Message);
+            return new ValueError(GetErrorMessage(ex));
         }
     }
 
@@ -310,6 +310,19 @@
             type.IsEnum;
     }
 
+    // Exception.Message is virtual, so it can throw too
+    private static string GetErrorMessage(Exception exception)
+    {
+        try
+        {
+            return exception.Message;
+        }
+        catch (Exception)
+        {
+            return exception.GetType().Name;
+        }
+    }
+
     private static string FormatException(Exception exception)
     {
         try
@@ -318,7 +331,7 @@
         }
         catch (Exception ex)
         {
-            return ex.Message;
+            return GetErrorMessage(ex);
         }
     }
 
@@ -337,7 +350,7 @@
         catch (Exception ex)
         {
             // A property getter can throw for any reason. Rendering the failure is better than tearing down the circuit.
-            return ex.Message;
+            return GetErrorMessage(ex);
         }
 
         return stream.IsFull ? stream.GetText() + "\u2026" : stream.GetText();

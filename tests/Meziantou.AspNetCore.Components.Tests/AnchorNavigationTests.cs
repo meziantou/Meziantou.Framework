@@ -1,5 +1,7 @@
 using Meziantou.AspNetCore.Components.Tests.TestComponents;
 using Meziantou.AspNetCore.Testing.Components;
+using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Meziantou.AspNetCore.Components.Tests;
 
@@ -43,6 +45,27 @@ public sealed class AnchorNavigationTests
         await host.RenderAsync<AnchorPage>();
 
         await host.NavigateAsync(fragment);
+        await host.WaitForAssertionAsync(() => Assert.Equal(0, host.Document.GetElementById(id)!.GetBoundingClientRect().Top, 1.0));
+        Assert.Empty(host.ScriptErrors);
+    }
+
+    // The URL is the one of the browser, as in an application. The NavigationManager of the host encodes the % that are not
+    // followed by two hexadecimal digits.
+    private sealed class RawNavigationManager : NavigationManager
+    {
+        public RawNavigationManager(string uri) => Initialize("https://localhost/", uri);
+    }
+
+    [Theory]
+    [InlineData("#100%", "100%")]
+    [InlineData("#100%20done%", "100 done%")]
+    [InlineData("#c%20d", "c%20d")]
+    public async Task ScrollsToAFragmentWithAPercentSign(string fragment, string id)
+    {
+        await using var host = InteractiveTestHosts.CreateWithJavaScript();
+        host.Services.AddSingleton<NavigationManager>(new RawNavigationManager("https://localhost/" + fragment));
+        await host.RenderAsync<AnchorPage>();
+
         await host.WaitForAssertionAsync(() => Assert.Equal(0, host.Document.GetElementById(id)!.GetBoundingClientRect().Top, 1.0));
         Assert.Empty(host.ScriptErrors);
     }

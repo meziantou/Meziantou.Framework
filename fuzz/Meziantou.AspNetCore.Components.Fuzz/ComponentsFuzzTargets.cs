@@ -21,6 +21,8 @@ public static partial class ComponentsFuzzTargets
 
     private static readonly string[] QueryStringTokens = ["Texts=", "Numbers=", "Days=", "DayList=", "&", "=", "+", "%20", "%26", "%00", "%F0%9F%98%80", "Monday", "Friday,Monday", "-1", "7", "2147483648", "other=1"];
 
+    private static readonly TimeSpan[] DaylightDeltas = [TimeSpan.FromHours(1), TimeSpan.FromMinutes(30), TimeSpan.FromHours(2)];
+
     private static readonly string[] Steps = ["", "60", "1", "0.001", "any"];
 
     /// <summary>
@@ -120,6 +122,27 @@ public static partial class ComponentsFuzzTargets
         }
 
         static string AddSeconds(string text) => text.Length is 16 ? text + ":00" : text;
+    }
+
+    /// <summary>
+    /// Without an offset, the value is displayed in the local time zone. The text is read back as the same instant, even in the
+    /// hour that is repeated at the end of the daylight saving time.
+    /// </summary>
+    [FuzzTarget("aspnetcore-components-inputdatetime-timezone", MaxLength = 16)]
+    [FuzzSeedSource(nameof(GetInputDateTimeTimeZoneSeeds))]
+    internal static void InputDateTimeTimeZone(byte options, short offsetInMinutes, long value)
+    {
+        // The transitions are the ones of the United States
+        var start = TimeZoneInfo.TransitionTime.CreateFloatingDateRule(new DateTime(1, 1, 1, 2, 0, 0), month: 3, week: 2, DayOfWeek.Sunday);
+        var end = TimeZoneInfo.TransitionTime.CreateFloatingDateRule(new DateTime(1, 1, 1, 2, 0, 0), month: 11, week: 1, DayOfWeek.Sunday);
+        var rule = TimeZoneInfo.AdjustmentRule.CreateAdjustmentRule(DateTime.MinValue.Date, DateTime.MaxValue.Date, FuzzReader.Pick(DaylightDeltas, options), start, end);
+        var timeZone = TimeZoneInfo.CreateCustomTimeZone("Fuzz", TimeSpan.FromMinutes(offsetInMinutes % (12 * 60)), "Fuzz", "Fuzz", "Fuzz", [rule]);
+
+        // The dates close to the limits cannot be displayed in every offset
+        var ticks = TimeSpan.TicksPerDay + (long)((ulong)value % (ulong)(DateTime.MaxValue.Ticks - (2 * TimeSpan.TicksPerDay)));
+        var dateTimeOffset = new DateTimeOffset(ticks, TimeSpan.Zero);
+        FuzzAssert.True(DateTimeInput<DateTimeOffset>.TryRoundTrip(dateTimeOffset, timeZone, out var text, out var result), "The displayed date is not valid");
+        FuzzAssert.Equal(dateTimeOffset.UtcDateTime, result.UtcDateTime, $"The displayed date '{text}' is another instant");
     }
 
     private static TimeSpan GetOffset(short offsetInMinutes) => TimeSpan.FromMinutes(offsetInMinutes % ((14 * 60) + 1));
@@ -246,6 +269,20 @@ public static partial class ComponentsFuzzTargets
         }
     }
 
+    private static IEnumerable<(string Name, byte[] Data)> GetInputDateTimeTimeZoneSeeds()
+    {
+        // The two transitions of 2024 in New York, and the hours around them
+        DateTime[] transitions = [new(2024, 3, 10, 7, 0, 0), new(2024, 11, 3, 6, 0, 0)];
+        foreach (var transition in transitions)
+        {
+            for (var minutes = -90; minutes <= 90; minutes += 30)
+            {
+                var ticks = transition.AddMinutes(minutes).Ticks - TimeSpan.TicksPerDay;
+                yield return (string.Create(CultureInfo.InvariantCulture, $"month-{transition.Month}-{minutes}"), [0, .. BitConverter.GetBytes((short)-300), .. BitConverter.GetBytes(ticks)]);
+            }
+        }
+    }
+
     private static IEnumerable<(string Name, byte[] Data)> GetQueryStringSeeds()
     {
         string[] values = ["", "Texts=a&Texts=b%20c&Numbers=1&Numbers=-2&Days=Friday&Days=1", "Numbers=1&Numbers=a", "Texts=&Texts=%26", "texts=a&TEXTS=b", "Days=42", "Texts=%F0%9F%98%80&Texts=%00"];
@@ -290,6 +327,19 @@ public static partial class ComponentsFuzzTargets
             var success = input.TryParseValueFromString(value, out result, out var errorMessage);
             FuzzAssert.Equal(success, errorMessage is null, "The error message");
             return success;
+        }
+
+        // The input reads the text while it still has the value that it displays
+        public static bool TryRoundTrip(TValue value, TimeZoneInfo timeZone, out string text, [MaybeNullWhen(false)] out TValue result)
+        {
+            using var input = new DateTimeInput<TValue>
+            {
+                LocalTimeZone = timeZone,
+                Value = value,
+                AdditionalAttributes = new Dictionary<string, object>(StringComparer.Ordinal) { ["step"] = "any" },
+            };
+            text = input.FormatValueAsString(value);
+            return input.TryParseValueFromString(text, out result, out _);
         }
 
         private static DateTimeInput<TValue> Create(TimeSpan offset, string step) => new()

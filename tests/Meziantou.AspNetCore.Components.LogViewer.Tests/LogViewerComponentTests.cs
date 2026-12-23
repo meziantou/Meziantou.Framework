@@ -353,6 +353,21 @@ public class LogViewerComponentTests
         Assert.Contains("other value", html);
     }
 
+    [Theory]
+    [InlineData(LogDetailsDisplayFormat.Table)]
+    [InlineData(LogDetailsDisplayFormat.Json)]
+    public async Task ExceptionWhoseMessageThrowsIsRenderedAsAnError(LogDetailsDisplayFormat format)
+    {
+        static IEnumerable<string> Throwing()
+        {
+            yield return "first item";
+            throw new ThrowingMessageException();
+        }
+
+        Assert.Contains(nameof(ThrowingMessageException), await RenderDetailsAsync(new { Items = Throwing() }, format));
+        Assert.Contains(nameof(ThrowingMessageException), await RenderDetailsAsync(new WithThrowingMessage(), format));
+    }
+
     [Fact]
     public async Task ThrowingPropertyGetterIsRenderedAsAnErrorInJsonFormat()
     {
@@ -454,6 +469,32 @@ public class LogViewerComponentTests
 
         public string Bad => throw new InvalidOperationException("boom");
 #pragma warning restore CA1822
+    }
+
+    private sealed class WithThrowingMessage
+    {
+#pragma warning disable CA1822 // Mark members as static
+        public string Bad => throw new ThrowingMessageException();
+#pragma warning restore CA1822
+    }
+
+    private sealed class ThrowingMessageException : Exception
+    {
+        public ThrowingMessageException()
+        {
+        }
+
+        public ThrowingMessageException(string message)
+            : base(message)
+        {
+        }
+
+        public ThrowingMessageException(string message, Exception innerException)
+            : base(message, innerException)
+        {
+        }
+
+        public override string Message => throw new InvalidOperationException("message");
     }
 
     private sealed class Node(string name)

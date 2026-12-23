@@ -32,6 +32,9 @@ public class InputDateTime<TValue> : InputDate<TValue>
     [Parameter]
     public TimeSpan? Offset { get; set; }
 
+    // The time zone used when Offset is not set. The tests replace it, as the one of the machine may have no daylight saving time.
+    internal TimeZoneInfo LocalTimeZone { get; init; } = TimeZoneInfo.Local;
+
     /// <inheritdoc />
     protected override void OnParametersSet()
     {
@@ -101,7 +104,7 @@ public class InputDateTime<TValue> : InputDate<TValue>
     // The text must be read back as the same instant, so the value is displayed in the offset the text is read in
     private DateTime GetDisplayedDateTime(DateTimeOffset value)
     {
-        var offset = Offset ?? TimeZoneInfo.Local.GetUtcOffset(value);
+        var offset = Offset ?? LocalTimeZone.GetUtcOffset(value);
 
         // DateTimeOffset.ToOffset throws when the date and time in the offset are out of range, such as for the default value
         var ticks = Math.Clamp(value.UtcTicks + offset.Ticks, DateTime.MinValue.Ticks, DateTime.MaxValue.Ticks);
@@ -111,7 +114,7 @@ public class InputDateTime<TValue> : InputDate<TValue>
     private bool TryCreateDateTimeOffset(DateTime dateTime, out DateTimeOffset result)
     {
         Debug.Assert(dateTime.Kind is DateTimeKind.Unspecified);
-        var offset = Offset ?? TimeZoneInfo.Local.GetUtcOffset(dateTime);
+        var offset = Offset ?? GetLocalOffset(dateTime);
 
         // The constructor of DateTimeOffset throws when the UTC date and time are out of range
         var utcTicks = dateTime.Ticks - offset.Ticks;
@@ -123,5 +126,19 @@ public class InputDateTime<TValue> : InputDate<TValue>
 
         result = new DateTimeOffset(dateTime, offset);
         return true;
+    }
+
+    private TimeSpan GetLocalOffset(DateTime dateTime)
+    {
+        // The times of the hour that is repeated at the end of the daylight saving time have two offsets. Keep the one of the
+        // current value, so that changing the minutes does not also move the value by an hour.
+        if (CurrentValue is DateTimeOffset currentValue && LocalTimeZone.IsAmbiguousTime(dateTime))
+        {
+            var currentOffset = LocalTimeZone.GetUtcOffset(currentValue);
+            if (LocalTimeZone.GetAmbiguousTimeOffsets(dateTime).Contains(currentOffset))
+                return currentOffset;
+        }
+
+        return LocalTimeZone.GetUtcOffset(dateTime);
     }
 }

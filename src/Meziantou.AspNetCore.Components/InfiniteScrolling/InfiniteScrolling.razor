@@ -127,8 +127,12 @@
         {
             StateHasChanged(); // Allow the UI to display the loading indicator
 
+            var result = await ItemsProvider(new InfiniteScrollingItemsProviderRequest(items.Count, cts.Token));
+            if (cts.IsCancellationRequested)
+                return;
+
             // Enumerate the sequence before adding the items: when it throws, the next load must not add the same items again
-            var newItems = (await ItemsProvider(new InfiniteScrollingItemsProviderRequest(items.Count, cts.Token))).ToArray();
+            var newItems = result.ToArray();
             if (cts.IsCancellationRequested)
                 return;
 

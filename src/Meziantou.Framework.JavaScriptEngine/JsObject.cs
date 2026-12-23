@@ -147,8 +147,10 @@ public partial class JsObject : JsCell
             return false;
 
         // Prevent cycles; stop at an object whose [[GetPrototypeOf]] is not the ordinary one (a proxy)
+        var steps = 0;
         for (var p = prototype; p is not null; p = p._prototype)
         {
+            JsEngine.CountCurrentStep(ref steps);
             if (ReferenceEquals(p, this))
                 return false;
 
@@ -685,6 +687,7 @@ public partial class JsObject : JsCell
 
     internal bool OrdinaryHasProperty(in PropertyKey key)
     {
+        var steps = 0;
         var obj = this;
         while (true)
         {
@@ -701,6 +704,7 @@ public partial class JsObject : JsCell
             if (parent.IsExoticFor(key))
                 return HasPropertyOnExoticPrototype(parent, key);
 
+            JsEngine.CountCurrentStep(ref steps);
             obj = parent;
         }
     }
@@ -716,6 +720,7 @@ public partial class JsObject : JsCell
 
     internal JsValue OrdinaryGet(in PropertyKey key, JsValue receiver)
     {
+        var steps = 0;
         var obj = this;
         while (true)
         {
@@ -756,6 +761,7 @@ public partial class JsObject : JsCell
             if (parent is null)
                 return JsValue.Undefined;
 
+            JsEngine.CountCurrentStep(ref steps);
             obj = parent;
         }
     }
@@ -781,6 +787,7 @@ public partial class JsObject : JsCell
 
         // The prototypes that are ordinary for the key are walked in a loop (their [[Set]] is OrdinarySet), so a long
         // prototype chain does not use the .NET stack; an exotic prototype runs its own [[Set]]
+        var steps = 0;
         var obj = this;
         PropertyDescriptor ownDesc;
         while (!obj.GetOwnProperty(key, out ownDesc))
@@ -795,6 +802,7 @@ public partial class JsObject : JsCell
             if (parent.IsExoticFor(key))
                 return SetOnExoticPrototype(parent, key, value, receiver);
 
+            JsEngine.CountCurrentStep(ref steps);
             obj = parent;
         }
 
@@ -869,8 +877,10 @@ public partial class JsObject : JsCell
     /// </summary>
     private bool TryAddPropertyForSet(in PropertyKey key, JsValue value, out bool result)
     {
+        var steps = 0;
         for (var obj = GetPrototypeOf(); obj is not null; obj = obj.GetPrototypeOf())
         {
+            JsEngine.CountCurrentStep(ref steps);
             if (obj.IsExoticFor(key))
             {
                 result = false;
@@ -949,10 +959,19 @@ public partial class JsObject : JsCell
 
     internal List<PropertyKey> OrdinaryOwnPropertyKeys() => OrdinaryOwnPropertyKeys(extraCapacity: 0);
 
+    /// <summary>Checks the limits before creating a list of property keys.</summary>
+    private protected static void CountOwnPropertyKeys(long count)
+    {
+        JsEngine.EnsureCurrentCanAllocate(count * Unsafe.SizeOf<PropertyKey>());
+        JsEngine.CountCurrentLongWork(count);
+    }
+
     /// <summary>OrdinaryOwnPropertyKeys, in a list that has room for <paramref name="extraCapacity"/> more keys.</summary>
     internal List<PropertyKey> OrdinaryOwnPropertyKeys(int extraCapacity)
     {
-        var keys = new List<PropertyKey>(_denseCount + GetOwnPropertyCount() + extraCapacity);
+        var capacity = _denseCount + GetOwnPropertyCount() + extraCapacity;
+        CountOwnPropertyKeys(capacity);
+        var keys = new List<PropertyKey>(capacity);
         for (var i = NextDenseElement(0, int.MaxValue); i >= 0; i = NextDenseElement(i + 1, int.MaxValue))
         {
             keys.Add(new PropertyKey((uint)i));

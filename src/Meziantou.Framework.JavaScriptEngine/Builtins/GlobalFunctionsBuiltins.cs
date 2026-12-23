@@ -197,6 +197,7 @@ internal static class GlobalFunctionsBuiltins
             }
         }
 
+        JsEngine.CountCurrentLongWork(i);
         return double.Parse(s[..i], NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint | NumberStyles.AllowExponent, CultureInfo.InvariantCulture);
     }
 
@@ -208,6 +209,7 @@ internal static class GlobalFunctionsBuiltins
             start++;
         }
 
+        JsEngine.CountCurrentLongWork(start);
         return value[start..];
     }
 
@@ -252,9 +254,11 @@ internal static class GlobalFunctionsBuiltins
             k++;
         }
 
+        JsEngine.CountCurrentLongWork(s.Length);
         if (k == s.Length)
             return value;
 
+        JsEngine.EnsureCurrentCanAllocate((long)s.Length * sizeof(char));
         var builder = new StringBuilder(s.Length + 16);
         builder.Append(s, 0, k);
         Span<byte> octets = stackalloc byte[4];
@@ -304,9 +308,11 @@ internal static class GlobalFunctionsBuiltins
     {
         var s = value.ToString();
         var k = s.IndexOf('%', StringComparison.Ordinal);
+        JsEngine.CountCurrentLongWork(s.Length);
         if (k < 0)
             return value;
 
+        JsEngine.EnsureCurrentCanAllocate((long)s.Length * sizeof(char));
         var builder = new StringBuilder(s.Length);
         builder.Append(s, 0, k);
         for (; k < s.Length; k++)
@@ -433,6 +439,7 @@ internal static class GlobalFunctionsBuiltins
             ThrowHelper.ThrowRangeError("Invalid string length");
         }
 
+        JsEngine.EnsureCurrentCanAllocate((long)builder.Length * sizeof(char));
         return JsString.Create(builder.ToString());
     }
 
@@ -453,9 +460,11 @@ internal static class GlobalFunctionsBuiltins
             k++;
         }
 
+        JsEngine.CountCurrentLongWork(s.Length);
         if (k == s.Length)
             return JsValue.FromJsString(value);
 
+        JsEngine.EnsureCurrentCanAllocate((long)s.Length * sizeof(char));
         var builder = new StringBuilder(s.Length + 16);
         builder.Append(s, 0, k);
         for (; k < s.Length; k++)
@@ -486,9 +495,11 @@ internal static class GlobalFunctionsBuiltins
         var value = JsOperations.ToJsString(arguments.Length > 0 ? arguments[0] : default);
         var s = value.ToString();
         var k = s.IndexOf('%', StringComparison.Ordinal);
+        JsEngine.CountCurrentLongWork(s.Length);
         if (k < 0)
             return JsValue.FromJsString(value);
 
+        JsEngine.EnsureCurrentCanAllocate((long)s.Length * sizeof(char));
         var builder = new StringBuilder(s.Length);
         builder.Append(s, 0, k);
         for (; k < s.Length; k++)

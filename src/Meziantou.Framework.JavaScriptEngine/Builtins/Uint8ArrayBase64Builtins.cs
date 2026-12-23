@@ -127,6 +127,8 @@ internal static class Uint8ArrayBase64Builtins
         var options = GetOptionsObject(Arg(arguments, 1));
         var base64Url = GetAlphabetOption(options);
         var lastChunkHandling = GetLastChunkHandlingOption(options);
+        // The bytes, and the array
+        JsEngine.EnsureCurrentCanAllocate(str.Length / 4 * 3 * 2L);
         var bytes = new List<byte>(str.Length / 4 * 3);
         if (!DecodeBase64(str, base64Url, lastChunkHandling, long.MaxValue, bytes, out _))
             return ThrowInvalidBase64();
@@ -140,6 +142,8 @@ internal static class Uint8ArrayBase64Builtins
     private static JsValue FromHex(JsBuiltinFunction function, JsValue thisValue, ReadOnlySpan<JsValue> arguments, JsObject? newTarget)
     {
         var str = RequireString(Arg(arguments, 0));
+        // The bytes, and the array
+        JsEngine.EnsureCurrentCanAllocate(str.Length);
         var bytes = new List<byte>(str.Length / 2);
         if (!DecodeHex(str, long.MaxValue, bytes, out _))
             return ThrowInvalidHex();
@@ -160,7 +164,9 @@ internal static class Uint8ArrayBase64Builtins
         if (!into.TryGetLength(out var byteLength))
             return ThrowHelper.ThrowTypeError<JsValue>("Cannot perform Uint8Array.prototype.setFromBase64 on a detached or out-of-bounds TypedArray");
 
-        var bytes = new List<byte>(Math.Min(byteLength, (str.Length / 4 * 3) + 3));
+        var capacity = Math.Min(byteLength, (str.Length / 4 * 3) + 3);
+        JsEngine.EnsureCurrentCanAllocate(capacity);
+        var bytes = new List<byte>(capacity);
         var success = DecodeBase64(str, base64Url, lastChunkHandling, byteLength, bytes, out var read);
         System.Runtime.InteropServices.CollectionsMarshal.AsSpan(bytes).CopyTo(into.GetSpan());
         if (!success)
@@ -177,7 +183,9 @@ internal static class Uint8ArrayBase64Builtins
         if (!into.TryGetLength(out var byteLength))
             return ThrowHelper.ThrowTypeError<JsValue>("Cannot perform Uint8Array.prototype.setFromHex on a detached or out-of-bounds TypedArray");
 
-        var bytes = new List<byte>(Math.Min(byteLength, str.Length / 2));
+        var capacity = Math.Min(byteLength, str.Length / 2);
+        JsEngine.EnsureCurrentCanAllocate(capacity);
+        var bytes = new List<byte>(capacity);
         var success = DecodeHex(str, byteLength, bytes, out var read);
         System.Runtime.InteropServices.CollectionsMarshal.AsSpan(bytes).CopyTo(into.GetSpan());
         if (!success)
@@ -205,18 +213,31 @@ internal static class Uint8ArrayBase64Builtins
         if (((long)bytes.Length + 2) / 3 * 4 > JsString.MaxLength)
             return ThrowHelper.ThrowRangeError<JsValue>("Invalid string length");
 
-        var encoded = Convert.ToBase64String(bytes);
+        var length = ((bytes.Length + 2) / 3 * 4) - (omitPadding ? GetPaddingLength(bytes.Length) : 0);
+        JsEngine.EnsureCurrentCanAllocate((long)length * sizeof(char));
+        JsEngine.CountCurrentVectorizedWork((long)length * sizeof(char));
+        return base64Url
+            ? string.Create(length, bytes, static (chars, bytes) => EncodeBase64(bytes, chars, base64Url: true))
+            : string.Create(length, bytes, static (chars, bytes) => EncodeBase64(bytes, chars, base64Url: false));
+    }
+
+    /// <summary>The number of padding characters of the base64 encoding of bytes.</summary>
+    private static int GetPaddingLength(int byteCount) => (3 - (byteCount % 3)) % 3;
+
+    /// <summary>Writes the base64 encoding of the bytes, without the padding when <paramref name="chars"/> has no room for it.</summary>
+    private static void EncodeBase64(ReadOnlySpan<byte> bytes, Span<char> chars, bool base64Url)
+    {
+        // The last characters are written in a buffer that has room for the padding
+        var wholeByteCount = bytes.Length - (bytes.Length % 3);
+        Convert.TryToBase64Chars(bytes[..wholeByteCount], chars, out var written);
+        Span<char> lastChars = stackalloc char[4];
+        Convert.TryToBase64Chars(bytes[wholeByteCount..], lastChars, out _);
+        lastChars[..(chars.Length - written)].CopyTo(chars[written..]);
         if (base64Url)
         {
-            encoded = encoded.Replace('+', '-').Replace('/', '_');
+            chars.Replace('+', '-');
+            chars.Replace('/', '_');
         }
-
-        if (omitPadding)
-        {
-            encoded = encoded.TrimEnd('=');
-        }
-
-        return encoded;
     }
 
     /// <summary>Uint8Array.prototype.toHex()</summary>
@@ -227,6 +248,8 @@ internal static class Uint8ArrayBase64Builtins
         if ((long)bytes.Length * 2 > JsString.MaxLength)
             return ThrowHelper.ThrowRangeError<JsValue>("Invalid string length");
 
+        JsEngine.EnsureCurrentCanAllocate(bytes.Length * 2L * sizeof(char));
+        JsEngine.CountCurrentVectorizedWork(bytes.Length * 2L * sizeof(char));
         return Convert.ToHexStringLower(bytes);
     }
 
@@ -246,11 +269,13 @@ internal static class Uint8ArrayBase64Builtins
     /// <summary>SkipAsciiWhitespace(string, index)</summary>
     private static int SkipAsciiWhitespace(string str, int index)
     {
+        var start = index;
         while (index < str.Length && str[index] is '\t' or '\n' or '\f' or '\r' or ' ')
         {
             index++;
         }
 
+        JsEngine.CountCurrentLongWork(index - start);
         return index;
     }
 
@@ -281,8 +306,10 @@ internal static class Uint8ArrayBase64Builtins
         var chunkLength = 0;
         var index = 0;
         var length = str.Length;
+        var steps = 0;
         while (true)
         {
+            JsEngine.CountCurrentStep(ref steps);
             index = SkipAsciiWhitespace(str, index);
             if (index == length)
             {
@@ -400,8 +427,10 @@ internal static class Uint8ArrayBase64Builtins
         if (length % 2 != 0)
             return false;
 
+        var steps = 0;
         while (read < length && bytes.Count < maxLength)
         {
+            JsEngine.CountCurrentStep(ref steps);
             var high = NumberParsing.GetDigitValue(str[read]);
             var low = NumberParsing.GetDigitValue(str[read + 1]);
             if (high is < 0 or >= 16 || low is < 0 or >= 16)

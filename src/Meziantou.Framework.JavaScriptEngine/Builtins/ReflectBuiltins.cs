@@ -137,6 +137,7 @@ internal static class ReflectBuiltins
         var array = new JsArray(function.Realm.Intrinsics.ArrayPrototype);
         foreach (var key in keys)
         {
+            JsEngine.CountCurrentWork(1);
             array.Push(key.ToJsValue());
         }
 

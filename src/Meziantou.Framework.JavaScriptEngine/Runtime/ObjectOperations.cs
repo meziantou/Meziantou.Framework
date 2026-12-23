@@ -64,8 +64,10 @@ internal static class ObjectOperations
         if (prototype.Cell is not JsObject prototypeObject)
             return ThrowHelper.ThrowTypeError<bool>("Function has non-object prototype in instanceof check");
 
+        var steps = 0;
         while (true)
         {
+            JsEngine.CountCurrentStep(ref steps);
             var parent = obj.GetPrototypeOf();
             if (parent is null)
                 return false;

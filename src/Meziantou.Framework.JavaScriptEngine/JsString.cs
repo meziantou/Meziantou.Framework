@@ -225,6 +225,8 @@ internal sealed class JsString : JsCell, IEquatable<JsString>
 
     private void Flatten()
     {
+        JsEngine.CountCurrentLongWork(Length);
+
         // A concatenation allocates nothing: the memory limit of the script is checked when the string is built
         JsEngine.EnsureCurrentCanAllocate((long)Length * sizeof(char));
         if (_source is StringBuffer buffer)
@@ -271,6 +273,7 @@ internal sealed class JsString : JsCell, IEquatable<JsString>
             start = 0;
         }
 
+        JsEngine.CountCurrentLongWork(Length - start);
         CopyTo(buffer.Chars.AsSpan(0, Length), start);
         _source = buffer;
         _right = null;

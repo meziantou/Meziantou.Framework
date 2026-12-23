@@ -30,11 +30,13 @@ internal sealed class SegmentBoundaries
     public SegmentBoundaries(string text, SegmenterGranularity granularity)
     {
         _boundaries = [0];
+        var steps = 0;
         switch (granularity)
         {
             case SegmenterGranularity.Grapheme:
                 foreach (var range in Unicode.EnumerateGraphemeClusters(text))
                 {
+                    JsEngine.CountCurrentStep(ref steps);
                     _boundaries.Add(range.End.Value);
                 }
 
@@ -48,6 +50,7 @@ internal sealed class SegmentBoundaries
             default:
                 foreach (var range in Unicode.EnumerateSentenceBoundaries(text))
                 {
+                    JsEngine.CountCurrentWork(range.End.Value - _boundaries[^1]);
                     _boundaries.Add(range.End.Value);
                 }
 

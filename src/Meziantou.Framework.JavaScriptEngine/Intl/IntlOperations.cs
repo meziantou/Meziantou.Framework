@@ -81,6 +81,8 @@ internal static class IntlOperations
         var length = JsOperations.ToLength(o.Get(LengthKey));
         for (double k = 0; k < length; k++)
         {
+            // A missing element is cheap, the canonicalization of a tag is not
+            JsEngine.CountCurrentWork(1);
             var pk = JsOperations.ToPropertyKey(k);
             if (!o.HasProperty(pk))
                 continue;
@@ -99,6 +101,7 @@ internal static class IntlOperations
                 tag = JsOperations.ToString(kValue);
             }
 
+            JsEngine.CountCurrentWork(16 + tag.Length + (seen.Count / 4));
             var canonicalized = CanonicalizeLanguageTag(tag) ?? ThrowHelper.ThrowRangeError<string>("Incorrect locale information provided: " + tag);
             if (unique.Add(canonicalized))
             {

@@ -283,6 +283,8 @@ internal sealed class StringCollator
         if (ReferenceEquals(x, y))
             return 0;
 
+        JsEngine.CountCurrentLongWork((long)x.Length + y.Length);
+
         // The common prefix has the same collation elements in both strings when it ends at a boundary that no
         // contraction, prefix mapping, combining mark or number crosses (the secondary weights compared backwards
         // start at the end of the strings)
@@ -401,8 +403,10 @@ internal sealed class StringCollator
         var fastEntries = _fastEntries;
         var fastElements = _fastElements;
         int i = 0, j = 0, xOffset = 0, xEnd = 0, yOffset = 0, yEnd = 0;
+        var steps = 0;
         while (true)
         {
+            JsEngine.CountCurrentStep(ref steps);
             uint px = 0, py = 0;
             while (true)
             {
@@ -456,6 +460,8 @@ internal sealed class StringCollator
         // The elements of short texts are on the stack (up to 1 KB), the others in a rented array
         var xCount = CountFastElements(x);
         var yCount = CountFastElements(y);
+        JsEngine.EnsureCurrentCanAllocate(((long)xCount + yCount) * sizeof(ulong));
+        JsEngine.CountCurrentLongWork(((long)xCount + yCount) * 2);
         ulong[]? rented = null;
         var elements = xCount + yCount <= 128 ? stackalloc ulong[xCount + yCount] : (rented = ArrayPool<ulong>.Shared.Rent(xCount + yCount));
         try
@@ -524,7 +530,11 @@ internal sealed class StringCollator
 
     private int GetProcessedElements(ReadOnlySpan<char> text, ref int[] codePoints, ref ulong[] elements)
     {
+        // The code points and the elements, at least
+        JsEngine.EnsureCurrentCanAllocate(text.Length * (long)(sizeof(int) + sizeof(ulong)));
+        JsEngine.CountCurrentLongWork(text.Length * 2L);
         var length = _root.Decompose(text, ref codePoints);
+        JsEngine.CountCurrentLongWork(length * 2L);
         var count = _table.GetElements(codePoints.AsSpan(0, length), ref elements, 0, _settings.Numeric);
         return Process(elements.AsSpan(0, count));
     }

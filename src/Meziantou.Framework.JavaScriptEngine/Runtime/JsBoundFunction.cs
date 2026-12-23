@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace Meziantou.Framework.JavaScriptEngine;
 
 /// <summary>
@@ -76,7 +78,10 @@ internal sealed class JsBoundFunction : JsObject, IBoundFunction
         if (BoundArguments.Length == 0)
             return arguments;
 
-        var args = new JsValue[BoundArguments.Length + arguments.Length];
+        var length = (long)BoundArguments.Length + arguments.Length;
+        JsEngine.EnsureCurrentCanAllocate(length * Unsafe.SizeOf<JsValue>());
+        JsEngine.CountCurrentLongWork(length);
+        var args = new JsValue[length];
         BoundArguments.CopyTo(args, 0);
         arguments.CopyTo(args.AsSpan(BoundArguments.Length));
         return args;

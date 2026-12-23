@@ -39,6 +39,7 @@ internal static class WordBreaker
         while (start < text.Length)
         {
             var end = start + GetRuleSegmentLength(text.AsSpan(start), out var kind, out var hasDictionaryCharacters);
+            JsEngine.CountCurrentWork(end - start);
             if (hasDictionaryCharacters && end - start > 1)
             {
                 foundBreaks.Clear();

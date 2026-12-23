@@ -49,7 +49,7 @@ internal static class TypedArrayElements
                 kind = SearchKind.Zero;
             }
         }
-        else if (BinaryDataOperations.RawBytesToNumeric(type, encoded, littleEndian).AsBigInt() != value.AsBigInt())
+        else if (BigIntOperations.Compare(BinaryDataOperations.RawBytesToNumeric(type, encoded, littleEndian).AsBigInt(), value.AsBigInt()) != 0)
         {
             return -1;
         }

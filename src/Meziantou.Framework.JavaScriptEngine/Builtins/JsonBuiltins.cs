@@ -130,6 +130,7 @@ internal static class JsonBuiltins
             ThrowHelper.ThrowSyntaxError("Invalid value for JSON.rawJSON");
         }
 
+        JsEngine.CountCurrentLongWork(jsonString.Length);
         JsonParser.ValidatePrimitive(function.Realm, jsonString);
         return new JsRawJsonObject(jsonString);
     }
@@ -146,9 +147,11 @@ internal static class JsonBuiltins
     internal static List<PropertyKey> EnumerableOwnPropertyKeys(JsObject obj)
     {
         var keys = obj.OwnPropertyKeys();
+        JsEngine.EnsureCurrentCanAllocate((long)keys.Count * System.Runtime.CompilerServices.Unsafe.SizeOf<PropertyKey>());
         var result = new List<PropertyKey>(keys.Count);
         foreach (var key in keys)
         {
+            JsEngine.CountCurrentWork(1);
             if (key.IsSymbol)
                 continue;
 

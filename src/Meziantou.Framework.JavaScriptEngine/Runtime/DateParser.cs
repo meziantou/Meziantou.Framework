@@ -19,6 +19,7 @@ internal static class DateParser
 
     public static double Parse(string value, NamedTimeZone timeZone)
     {
+        JsEngine.CountCurrentLongWork(value.Length);
         if (TryParseIso(value, timeZone, out var result))
             return result;
 
@@ -543,6 +544,7 @@ internal static class DateParser
 
         private Token Read()
         {
+            var steps = 0;
             while (true)
             {
                 if (_position >= value.Length)
@@ -555,6 +557,7 @@ internal static class DateParser
                     long number = 0;
                     while (_position < value.Length && char.IsAsciiDigit(value[_position]))
                     {
+                        JsEngine.CountCurrentStep(ref steps);
                         if (number <= int.MaxValue)
                         {
                             number = (number * 10) + (value[_position] - '0');
@@ -571,6 +574,7 @@ internal static class DateParser
                 {
                     while (_position < value.Length && char.IsAsciiLetter(value[_position]))
                     {
+                        JsEngine.CountCurrentStep(ref steps);
                         _position++;
                     }
 
@@ -581,6 +585,7 @@ internal static class DateParser
                 {
                     while (_position < value.Length && IsWhiteSpace(value[_position]))
                     {
+                        JsEngine.CountCurrentStep(ref steps);
                         _position++;
                     }
 
@@ -593,6 +598,7 @@ internal static class DateParser
                     var depth = 0;
                     do
                     {
+                        JsEngine.CountCurrentStep(ref steps);
                         if (value[_position] == '(')
                         {
                             depth++;

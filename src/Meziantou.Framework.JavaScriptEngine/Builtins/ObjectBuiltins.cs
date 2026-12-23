@@ -121,9 +121,12 @@ internal static class ObjectBuiltins
     {
         var props = JsOperations.ToObject(properties);
         var keys = props.OwnPropertyKeys();
+        JsEngine.EnsureCurrentCanAllocate((long)keys.Count * System.Runtime.CompilerServices.Unsafe.SizeOf<(PropertyKey, PropertyDescriptor)>());
         var descriptors = new List<(PropertyKey Key, PropertyDescriptor Descriptor)>(keys.Count);
         foreach (var key in keys)
         {
+            // A dozen lookups in the descriptor
+            JsEngine.CountCurrentWork(6);
             if (props.GetOwnProperty(key, out var propDesc) && propDesc.Enumerable)
             {
                 var descObj = props.Get(key);
@@ -133,6 +136,7 @@ internal static class ObjectBuiltins
 
         foreach (var (key, descriptor) in descriptors)
         {
+            JsEngine.CountCurrentWork(1);
             obj.DefinePropertyOrThrow(key, descriptor);
         }
     }
@@ -268,6 +272,8 @@ internal static class ObjectBuiltins
         var descriptors = new JsObject(function.Realm.Intrinsics.ObjectPrototype);
         foreach (var key in obj.OwnPropertyKeys())
         {
+            // An object with the fields of the descriptor
+            JsEngine.CountCurrentWork(6);
             if (obj.GetOwnProperty(key, out var descriptor))
             {
                 descriptors.CreateDataPropertyOrThrow(key, PropertyOperations.FromPropertyDescriptor(function.Realm, descriptor));
@@ -297,6 +303,7 @@ internal static class ObjectBuiltins
         var array = new JsArray(realm.Intrinsics.ArrayPrototype);
         foreach (var key in keys)
         {
+            JsEngine.CountCurrentWork(1);
             if (key.IsSymbol == symbols)
             {
                 array.Push(key.ToJsValue());
@@ -338,6 +345,7 @@ internal static class ObjectBuiltins
         var obj = new JsObject(prototype: null);
         foreach (var (key, elements) in groups)
         {
+            JsEngine.CountCurrentWork(1);
             obj.CreateDataPropertyOrThrow(JsOperations.ToPropertyKey(key), JsArray.Create(function.Realm, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(elements)));
         }
 
@@ -373,8 +381,10 @@ internal static class ObjectBuiltins
             return false;
 
         var obj = JsOperations.ToObject(thisValue);
+        var steps = 0;
         while (true)
         {
+            JsEngine.CountCurrentStep(ref steps);
             var parent = v.GetPrototypeOf();
             if (parent is null)
                 return false;
@@ -418,7 +428,7 @@ internal static class ObjectBuiltins
         var builtinTag = GetBuiltinTag(obj);
         var tag = obj.Get(new PropertyKey(WellKnownSymbols.ToStringTag));
         if (tag.Cell is JsString tagString)
-            return "[object " + tagString.ToString() + "]";
+            return StringOperations.Concat(JsString.Create("[object "), tagString, JsString.Create("]"));
 
         return "[object " + builtinTag + "]";
     }
@@ -517,8 +527,10 @@ internal static class ObjectBuiltins
     {
         JsObject? obj = JsOperations.ToObject(thisValue);
         var key = JsOperations.ToPropertyKey(property);
+        var steps = 0;
         while (obj is not null)
         {
+            JsEngine.CountCurrentStep(ref steps);
             if (obj.GetOwnProperty(key, out var descriptor))
             {
                 if (descriptor.IsAccessorDescriptor)

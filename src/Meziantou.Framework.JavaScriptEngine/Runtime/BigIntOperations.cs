@@ -14,6 +14,26 @@ internal static class BigIntOperations
     /// <summary>Throws the RangeError of a result larger than <see cref="MaxBitLength"/>.</summary>
     public static BigInteger ThrowSizeExceeded() => ThrowHelper.ThrowRangeError<BigInteger>("Maximum BigInt size exceeded");
 
+    /// <summary>
+    /// Counts the work of an operation whose cost is proportional to the size of a value, and checks that a result of
+    /// this size can be allocated: 1 unit for 64 bits.
+    /// </summary>
+    private static void CountWork(in BigInteger value, int factor = 1)
+    {
+        // The limit is at least 64 bits: a smaller value is not worth counting
+        var bitLength = (long)value.GetBitLength();
+        if (bitLength > JsEngineOptions.MinMaxBigIntBitLength)
+        {
+            CountWork(bitLength * factor);
+        }
+    }
+
+    private static void CountWork(long bitLength)
+    {
+        JsEngine.EnsureCurrentCanAllocate(bitLength / 8);
+        JsEngine.CountCurrentLongWork(bitLength / 64);
+    }
+
     /// <summary>The value, or a RangeError when it has more than <see cref="MaxBitLength"/> bits.</summary>
     private static BigInteger CheckSize(BigInteger value)
     {
@@ -58,6 +78,7 @@ internal static class BigIntOperations
         if (value.IsZero)
             return 0;
 
+        CountWork(value, 3);
         var negative = value.Sign < 0;
         var magnitude = negative ? BigInteger.Negate(value) : value;
         var bitLength = (long)magnitude.GetBitLength();
@@ -131,10 +152,10 @@ internal static class BigIntOperations
     }
 
     /// <summary>ToBigInt64(argument)</summary>
-    public static long ToBigInt64(JsValue value) => unchecked((long)(ulong)(ToBigInt(value) & ulong.MaxValue));
+    public static long ToBigInt64(JsValue value) => unchecked((long)ToBigUint64(value));
 
     /// <summary>ToBigUint64(argument)</summary>
-    public static ulong ToBigUint64(JsValue value) => (ulong)(ToBigInt(value) & ulong.MaxValue);
+    public static ulong ToBigUint64(JsValue value) => (ulong)BitwiseAnd(ToBigInt(value), ulong.MaxValue);
 
     /// <summary>BigInt::toString(x, radix)</summary>
     public static string ToString(BigInteger value, int radix) => BigIntAlgorithms.ToString(value, radix);
@@ -149,6 +170,7 @@ internal static class BigIntOperations
         if ((long)value.GetBitLength() + 1 <= bits)
             return value;
 
+        CountWork(value, 4);
         var n = (int)bits;
         var modulus = BigInteger.One << n;
         var mod = value & (modulus - 1);
@@ -168,6 +190,8 @@ internal static class BigIntOperations
         if (bits > MaxBitLength)
             return ThrowSizeExceeded();
 
+        CountWork(value, 2);
+        CountWork((long)bits * 3);
         return value & ((BigInteger.One << (int)bits) - 1);
     }
 
@@ -176,10 +200,18 @@ internal static class BigIntOperations
     // ------------------------------------------------------------------------------------------------------------------
 
     /// <summary>BigInt::unaryMinus(x)</summary>
-    public static BigInteger UnaryMinus(BigInteger x) => -x;
+    public static BigInteger UnaryMinus(BigInteger x)
+    {
+        CountWork(x);
+        return -x;
+    }
 
     /// <summary>BigInt::bitwiseNOT(x)</summary>
-    public static BigInteger BitwiseNot(BigInteger x) => -x - BigInteger.One;
+    public static BigInteger BitwiseNot(BigInteger x)
+    {
+        CountWork(x, 2);
+        return -x - BigInteger.One;
+    }
 
     /// <summary>BigInt::exponentiate(base, exponent)</summary>
     public static BigInteger Exponentiate(BigInteger @base, BigInteger exponent)
@@ -228,6 +260,7 @@ internal static class BigIntOperations
         if (y.IsZero)
             return ThrowHelper.ThrowRangeError<BigInteger>("Division by zero");
 
+        CountDivisionWork(x, y);
         return BigInteger.Divide(x, y);
     }
 
@@ -237,14 +270,43 @@ internal static class BigIntOperations
         if (d.IsZero)
             return ThrowHelper.ThrowRangeError<BigInteger>("Division by zero");
 
+        CountDivisionWork(n, d);
         return BigInteger.Remainder(n, d);
     }
 
+    /// <summary>Counts the work of a division, before it: the division of the runtime cannot be interrupted.</summary>
+    private static void CountDivisionWork(in BigInteger x, in BigInteger y)
+    {
+        var dividendBits = (long)x.GetBitLength();
+        if (dividendBits <= JsEngineOptions.MinMaxBigIntBitLength)
+            return;
+
+        JsEngine.EnsureCurrentCanAllocate(dividendBits / 8);
+
+        // The schoolbook division multiplies the quotient by the divisor. The runtime divides the large values recursively:
+        // the smallest of the two is divided by its size to the power 0.4
+        var divisorLimbs = ((long)y.GetBitLength() + 31) / 32;
+        var quotientLimbs = Math.Max(1, (dividendBits / 32) - divisorLimbs + 1);
+        var smallest = (double)Math.Min(divisorLimbs, quotientLimbs);
+        var work = Math.Max(divisorLimbs, quotientLimbs) * (smallest <= 64 ? smallest : 64 * Math.Pow(smallest / 64, 0.6));
+        JsEngine.CountCurrentLongWork((long)(work / 32) + (dividendBits / 64));
+    }
+
     /// <summary>BigInt::add(x, y)</summary>
-    public static BigInteger Add(BigInteger x, BigInteger y) => CheckSize(x + y);
+    public static BigInteger Add(BigInteger x, BigInteger y)
+    {
+        CountWork(x);
+        CountWork(y);
+        return CheckSize(x + y);
+    }
 
     /// <summary>BigInt::subtract(x, y)</summary>
-    public static BigInteger Subtract(BigInteger x, BigInteger y) => CheckSize(x - y);
+    public static BigInteger Subtract(BigInteger x, BigInteger y)
+    {
+        CountWork(x);
+        CountWork(y);
+        return CheckSize(x - y);
+    }
 
     /// <summary>BigInt::leftShift(x, y): a negative y shifts to the right (rounding toward -Infinity).</summary>
     public static BigInteger LeftShift(BigInteger x, BigInteger y)
@@ -258,6 +320,7 @@ internal static class BigIntOperations
             if (-y >= (long)x.GetBitLength() + 1)
                 return x.Sign < 0 ? BigInteger.MinusOne : BigInteger.Zero;
 
+            CountWork(x);
             return x >> (int)-y;
         }
 
@@ -266,7 +329,7 @@ internal static class BigIntOperations
         if (y > maxBitLength || (long)x.GetBitLength() + (long)y > maxBitLength)
             return ThrowSizeExceeded();
 
-        JsEngine.EnsureCurrentCanAllocate(((long)x.GetBitLength() + (long)y) / 8);
+        CountWork((long)x.GetBitLength() + (long)y);
         return x << (int)y;
     }
 
@@ -277,17 +340,55 @@ internal static class BigIntOperations
     public static BigInteger UnsignedRightShift() => ThrowHelper.ThrowTypeError<BigInteger>("BigInts have no unsigned right shift, use >> instead");
 
     /// <summary>BigInt::bitwiseAND(x, y)</summary>
-    public static BigInteger BitwiseAnd(BigInteger x, BigInteger y) => x & y;
+    public static BigInteger BitwiseAnd(BigInteger x, BigInteger y)
+    {
+        CountWork(x);
+        CountWork(y);
+        return x & y;
+    }
 
     /// <summary>BigInt::bitwiseOR(x, y)</summary>
-    public static BigInteger BitwiseOr(BigInteger x, BigInteger y) => x | y;
+    public static BigInteger BitwiseOr(BigInteger x, BigInteger y)
+    {
+        CountWork(x);
+        CountWork(y);
+        return x | y;
+    }
 
     /// <summary>BigInt::bitwiseXOR(x, y)</summary>
-    public static BigInteger BitwiseXor(BigInteger x, BigInteger y) => x ^ y;
+    public static BigInteger BitwiseXor(BigInteger x, BigInteger y)
+    {
+        CountWork(x);
+        CountWork(y);
+        return x ^ y;
+    }
 
     // ------------------------------------------------------------------------------------------------------------------
     // Comparisons
     // ------------------------------------------------------------------------------------------------------------------
+
+    /// <summary>Compares two BigInt values: negative, zero or positive.</summary>
+    public static int Compare(BigInteger x, BigInteger y)
+    {
+        CountComparisonWork(x);
+        return x.CompareTo(y);
+    }
+
+    /// <summary>BigInt::equal(x, y)</summary>
+    public static bool Equal(BigInteger x, BigInteger y)
+    {
+        CountComparisonWork(x);
+        return x == y;
+    }
+
+    private static void CountComparisonWork(in BigInteger x)
+    {
+        var bitLength = (long)x.GetBitLength();
+        if (bitLength > JsEngineOptions.MinMaxBigIntBitLength)
+        {
+            JsEngine.CountCurrentVectorizedWork(bitLength / 8);
+        }
+    }
 
     /// <summary>Compares a BigInt with a number: negative, zero or positive; null when the number is NaN.</summary>
     public static int? Compare(BigInteger x, double y)
@@ -332,19 +433,19 @@ internal static class BigIntOperations
         if (px.Cell is JsString sx)
         {
             if (py.Cell is JsString sy)
-                return string.CompareOrdinal(sx.ToString(), sy.ToString()) < 0;
+                return StringOperations.Compare(sx.ToString(), sy.ToString()) < 0;
 
             if (py.Cell is JsBigInt by)
             {
                 var nx = JsOperations.StringToBigInt(sx.ToString());
-                return nx is null ? null : nx.Value < by.Value;
+                return nx is null ? null : Compare(nx.Value, by.Value) < 0;
             }
         }
 
         if (px.Cell is JsBigInt bx && py.Cell is JsString sy2)
         {
             var ny = JsOperations.StringToBigInt(sy2.ToString());
-            return ny is null ? null : bx.Value < ny.Value;
+            return ny is null ? null : Compare(bx.Value, ny.Value) < 0;
         }
 
         var numericX = JsOperations.ToNumeric(px);
@@ -360,7 +461,7 @@ internal static class BigIntOperations
         }
 
         if (numericX.IsBigInt && numericY.IsBigInt)
-            return numericX.AsBigInt() < numericY.AsBigInt();
+            return Compare(numericX.AsBigInt(), numericY.AsBigInt()) < 0;
 
         if (numericX.IsBigInt)
         {

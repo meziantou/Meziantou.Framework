@@ -187,8 +187,10 @@ internal static class ArrayOperations
     /// </summary>
     public static bool PrototypesHaveNoElements(JsObject obj)
     {
+        var steps = 0;
         for (var prototype = obj.PrototypeSlot; prototype is not null; prototype = prototype.PrototypeSlot)
         {
+            JsEngine.CountCurrentStep(ref steps);
             if (prototype is not JsArray && prototype.IsExotic)
                 return false;
 

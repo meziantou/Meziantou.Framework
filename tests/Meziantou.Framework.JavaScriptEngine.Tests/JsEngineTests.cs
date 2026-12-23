@@ -1901,6 +1901,245 @@ public sealed class JsEngineTests
         }
     }
 
+    private const string LongBuiltins_String = "var s = 'aB'.repeat(1 << 17), t = 'aB'.repeat(1 << 17);";
+    private const string LongBuiltins_Digits = "var s = '1'.repeat(1 << 18);";
+    private const string LongBuiltins_Spaces = "var s = ' '.repeat(1 << 18);";
+    private const string LongBuiltins_Object = "var o = {}; for (let i = 0; i < 70000; i++) o['k' + i] = { value: i };";
+    private const string LongBuiltins_Array = "var a = new Array(1 << 17).fill(1);";
+    private const string LongBuiltins_Typed = "var a = new Uint8Array(1 << 21), f = new Float64Array(1 << 18), b = new BigInt64Array(1 << 18), c = new Uint16Array(1 << 18);";
+    private const string LongBuiltins_Big = "var x = 1n << 10000000n, y = -x;";
+    private const string LongBuiltins_Chain = "var p = {}; for (let i = 0; i < 70000; i++) p = Object.create(p);";
+
+    // The operations whose cost is proportional to the size of a value count their work: they check the limits at least
+    // once every 65,536 units, so a single operation, or a loop of a few of them, cannot run for long after a limit
+    [Theory]
+    [InlineData(LongBuiltins_String, "s.toLowerCase()")]
+    [InlineData(LongBuiltins_String, "s.toUpperCase()")]
+    [InlineData(LongBuiltins_String, "s.toLocaleUpperCase('tr')")]
+    [InlineData(LongBuiltins_String, "s.toLocaleLowerCase('lt')")]
+    [InlineData(LongBuiltins_String, "s === t")]
+    [InlineData(LongBuiltins_String, "s < t")]
+    [InlineData(LongBuiltins_String, "s == t")]
+    [InlineData(LongBuiltins_String, "[s].includes(t)")]
+    [InlineData(LongBuiltins_String, "({})[s]")]
+    [InlineData(LongBuiltins_String, "s in {}")]
+    [InlineData(LongBuiltins_String, "new Error(s).toString().at(-1)")]
+    [InlineData(LongBuiltins_String, "s.startsWith(t)")]
+    [InlineData(LongBuiltins_String, "s.endsWith(t)")]
+    [InlineData(LongBuiltins_String, "s.isWellFormed()")]
+    [InlineData(LongBuiltins_String, "(s + '\\uD800').toWellFormed()")]
+    [InlineData(LongBuiltins_String, "'x'.padEnd(1 << 18, s)")]
+    [InlineData(LongBuiltins_String, "s.anchor('x')")]
+    [InlineData(LongBuiltins_String, "encodeURI(s)")]
+    [InlineData(LongBuiltins_String, "decodeURI(s)")]
+    [InlineData(LongBuiltins_String, "escape(s)")]
+    [InlineData(LongBuiltins_String, "unescape(s)")]
+    [InlineData(LongBuiltins_String, "Symbol.for(s)")]
+    [InlineData(LongBuiltins_String, "s.localeCompare(t + 'x')")]
+    [InlineData(LongBuiltins_String, "new Intl.Collator('fr').compare(s, t + 'x')")]
+    [InlineData(LongBuiltins_String, "JSON.rawJSON('\"' + s + '\"')")]
+    [InlineData(LongBuiltins_String, "Object.keys(s)")]
+    [InlineData(LongBuiltins_String, "new Intl.Segmenter('fr').segment(s).containing(5)")]
+    [InlineData(LongBuiltins_String, "try { Intl.getCanonicalLocales(s) } catch { }")]
+    [InlineData(LongBuiltins_Digits, "+s")]
+    [InlineData(LongBuiltins_Digits, "parseFloat(s)")]
+    [InlineData(LongBuiltins_Digits, "Number(s)")]
+    [InlineData(LongBuiltins_Digits, "isNaN(s)")]
+    [InlineData(LongBuiltins_Digits, "s == 1")]
+    [InlineData(LongBuiltins_Digits, "s < 1")]
+    [InlineData(LongBuiltins_Digits, "BigInt(s)")]
+    [InlineData(LongBuiltins_Digits, "new Date(s)")]
+    [InlineData(LongBuiltins_Digits, "Date.parse(s)")]
+    [InlineData(LongBuiltins_Digits, "Uint8Array.fromHex(s)")]
+    [InlineData(LongBuiltins_Digits, "Uint8Array.fromBase64(s)")]
+    [InlineData(LongBuiltins_Digits, "new Uint8Array(8).setFromBase64(' '.repeat(1 << 18))")]
+    [InlineData(LongBuiltins_Digits, "new Intl.NumberFormat('fr').format('0.' + s)")]
+    [InlineData(LongBuiltins_Digits, "try { Temporal.Instant.from(s) } catch { }")]
+    [InlineData(LongBuiltins_Digits, "try { Temporal.Duration.from('PT' + s + 'S') } catch { }")]
+    [InlineData(LongBuiltins_Spaces, "s.trim()")]
+    [InlineData(LongBuiltins_Spaces, "s.trimStart()")]
+    [InlineData(LongBuiltins_Spaces, "s.trimEnd()")]
+    [InlineData(LongBuiltins_Spaces, "+s")]
+    [InlineData(LongBuiltins_Spaces, "parseFloat(s)")]
+    [InlineData(LongBuiltins_Spaces, "Date.parse(s)")]
+    [InlineData(LongBuiltins_Object, "Object.getOwnPropertyDescriptors(o)")]
+    [InlineData(LongBuiltins_Object, "Object.defineProperties({}, o)")]
+    [InlineData(LongBuiltins_Object, "Object.create(null, o)")]
+    [InlineData(LongBuiltins_Object, "for (const k in o) break;")]
+    [InlineData(LongBuiltins_Object, "for (const k in Object.create(o)) break;")]
+    [InlineData(LongBuiltins_Object, "Object.freeze({ ...o })")]
+    [InlineData(LongBuiltins_Object, "Object.seal({ ...o })")]
+    [InlineData(LongBuiltins_Object, "Object.freeze(o); Object.isFrozen(o)")]
+    [InlineData(LongBuiltins_Object, "({ ...o })")]
+    [InlineData(LongBuiltins_Object, "Object.assign({}, o)")]
+    [InlineData(LongBuiltins_Object, "{ const { k1, ...rest } = o; }")]
+    [InlineData(LongBuiltins_Object, "Object.keys(o)")]
+    [InlineData(LongBuiltins_Object, "Object.values(o)")]
+    [InlineData(LongBuiltins_Object, "Object.entries(o)")]
+    [InlineData(LongBuiltins_Object, "Object.getOwnPropertyNames(o)")]
+    [InlineData(LongBuiltins_Object, "Object.getOwnPropertySymbols(o)")]
+    [InlineData(LongBuiltins_Object, "Reflect.ownKeys(o)")]
+    [InlineData(LongBuiltins_Object, "JSON.stringify(o, null)")]
+    [InlineData(LongBuiltins_Array, "Object.freeze(a)")]
+    [InlineData(LongBuiltins_Array, "Object.keys(a)")]
+    [InlineData(LongBuiltins_Array, "({ ...a })")]
+    [InlineData(LongBuiltins_Array, "Object.getOwnPropertyDescriptors(a)")]
+    [InlineData(LongBuiltins_Array, "new Uint8Array(a)")]
+    [InlineData(LongBuiltins_Array, "Uint8Array.from({ length: 1 << 17 })")]
+    [InlineData(LongBuiltins_Array, "new Uint8Array({ length: 1 << 17 })")]
+    [InlineData(LongBuiltins_Array, "new Uint8Array(1 << 17).set(a)")]
+    [InlineData(LongBuiltins_Typed, "a.indexOf(1)")]
+    [InlineData(LongBuiltins_Typed, "a.lastIndexOf(1)")]
+    [InlineData(LongBuiltins_Typed, "a.includes(1)")]
+    [InlineData(LongBuiltins_Typed, "f.indexOf(1)")]
+    [InlineData(LongBuiltins_Typed, "f.indexOf(0, 1 << 18) + f.includes(NaN)")]
+    [InlineData(LongBuiltins_Typed, "f.lastIndexOf(1)")]
+    [InlineData(LongBuiltins_Typed, "b.indexOf(1n)")]
+    [InlineData(LongBuiltins_Typed, "b.includes(1n)")]
+    [InlineData(LongBuiltins_Typed, "a.reverse()")]
+    [InlineData(LongBuiltins_Typed, "f.reverse()")]
+    [InlineData(LongBuiltins_Typed, "a.toReversed()")]
+    [InlineData(LongBuiltins_Typed, "a.with(0, 1)")]
+    [InlineData(LongBuiltins_Typed, "f.fill(1)")]
+    [InlineData(LongBuiltins_Typed, "a.fill(1)")]
+    [InlineData(LongBuiltins_Typed, "a.slice()")]
+    [InlineData(LongBuiltins_Typed, "a.copyWithin(1, 0)")]
+    [InlineData(LongBuiltins_Typed, "new Uint8Array(a)")]
+    [InlineData(LongBuiltins_Typed, "new Uint8Array(1 << 21).set(a)")]
+    [InlineData(LongBuiltins_Typed, "new Float32Array(f)")]
+    [InlineData(LongBuiltins_Typed, "f.set(c)")]
+    [InlineData(LongBuiltins_Typed, "a.toBase64()")]
+    [InlineData(LongBuiltins_Typed, "a.toHex()")]
+    [InlineData(LongBuiltins_Typed, "new Uint8Array(1 << 21)")]
+    [InlineData(LongBuiltins_Typed, "new SharedArrayBuffer(1 << 21)")]
+    [InlineData(LongBuiltins_Typed, "a.buffer.slice()")]
+    [InlineData(LongBuiltins_Typed, "a.buffer.transfer(1 << 22)")]
+    [InlineData(LongBuiltins_Typed, "new ArrayBuffer(1, { maxByteLength: 1 << 21 }).resize(1 << 21)")]
+    [InlineData(LongBuiltins_Typed, "Reflect.ownKeys(a)")]
+    [InlineData(LongBuiltins_Typed, "Object.keys(a)")]
+    [InlineData(LongBuiltins_Typed, "for (const k in a) break;")]
+    [InlineData(LongBuiltins_Typed, "c.sort((x, y) => 0)")]
+    [InlineData(LongBuiltins_Typed, "c.sort(Math.max)")]
+    [InlineData(LongBuiltins_Typed, "c.toSorted(Math.max)")]
+    [InlineData(LongBuiltins_Big, "x & y")]
+    [InlineData(LongBuiltins_Big, "x | y")]
+    [InlineData(LongBuiltins_Big, "x ^ y")]
+    [InlineData(LongBuiltins_Big, "~x")]
+    [InlineData(LongBuiltins_Big, "-x")]
+    [InlineData(LongBuiltins_Big, "x + y")]
+    [InlineData(LongBuiltins_Big, "x - y")]
+    [InlineData(LongBuiltins_Big, "x >> 1n")]
+    [InlineData(LongBuiltins_Big, "x << 1n")]
+    [InlineData(LongBuiltins_Big, "x / 3n")]
+    [InlineData(LongBuiltins_Big, "x % 3n")]
+    [InlineData(LongBuiltins_Big, "x == y - 1n")]
+    [InlineData(LongBuiltins_Big, "x < -y")]
+    [InlineData(LongBuiltins_Big, "BigInt.asIntN(5, x)")]
+    [InlineData(LongBuiltins_Big, "BigInt.asUintN(5, x)")]
+    [InlineData(LongBuiltins_Big, "BigInt.asUintN(5000000, y)")]
+    [InlineData(LongBuiltins_Big, "Number(x)")]
+    [InlineData(LongBuiltins_Big, "new BigInt64Array(1).fill(x)")]
+    [InlineData(LongBuiltins_Big, "new Intl.NumberFormat('fr').format(1n << 200000n)")]
+    [InlineData(LongBuiltins_Chain, "p.missing")]
+    [InlineData(LongBuiltins_Chain, "'missing' in p")]
+    [InlineData(LongBuiltins_Chain, "p.missing = 1")]
+    [InlineData(LongBuiltins_Chain, "p instanceof Array")]
+    [InlineData(LongBuiltins_Chain, "Array.prototype.isPrototypeOf(p)")]
+    [InlineData(LongBuiltins_Chain, "p.__lookupGetter__('missing')")]
+    [InlineData(LongBuiltins_Chain, "for (const k in p);")]
+    [InlineData(LongBuiltins_Chain, "Object.setPrototypeOf({}, p)")]
+    [InlineData(LongBuiltins_Chain, "const key = ['m1', 'm2']; p[key[0]] || p[key[1]]")]
+    public void LongBuiltins_CountTheirWork(string setup, string code)
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        realm.Execute(setup);
+        var script = JsPreparedScript.Parse(code);
+        var work = engine.WorkCounter;
+        realm.Execute(script);
+        Assert.True(engine.WorkCounter - work >= 1 << 16, $"Work: {engine.WorkCounter - work}");
+    }
+
+    // The memory limit is checked before each large allocation, and when a native function returns: the size of the
+    // allocations of a script is bounded
+    [Theory]
+    [InlineData("const a = new Uint8Array(2e6), r = []; for (let i = 0; i < 200; i++) r.push(a.toBase64())")]
+    [InlineData("const a = new Uint8Array(2e6), r = []; for (let i = 0; i < 200; i++) r.push(a.toHex())")]
+    [InlineData("const s = 'A'.repeat(2e6), r = []; for (let i = 0; i < 200; i++) r.push(s.toLowerCase())")]
+    [InlineData("const s = 'i'.repeat(2e6), r = []; for (let i = 0; i < 200; i++) r.push(s.toLocaleUpperCase('tr'))")]
+    [InlineData("const s = 'QUJD'.repeat(5e5), r = []; for (let i = 0; i < 200; i++) r.push(Uint8Array.fromBase64(s))")]
+    [InlineData("Object.keys(new Uint8Array(1e7))")]
+    [InlineData("Object.entries(new Uint8Array(1e7))")]
+    [InlineData("Reflect.ownKeys(new Uint8Array(1e7))")]
+    [InlineData("for (const k in new Uint8Array(1e7)) break;")]
+    [InlineData("({ ...new Uint8Array(1e7) })")]
+    [InlineData("new Uint8Array(1e7).sort((a, b) => 0)")]
+    [InlineData("new Uint8Array(1e7).toSorted((a, b) => 0)")]
+    [InlineData("new Uint8Array(new Array(1e6).fill(0)).sort((a, b) => 0); Object.keys('a'.repeat(1e7))")]
+    [InlineData("Object.freeze(new Array(1 << 20).fill(1))")]
+    [InlineData("const f = Math.max.bind(null, ...new Array(4e5).fill(1)); for (let i = 0; i < 200; i++) f()")]
+    public void ExecutionLimits_MemoryLimitBoundsTheAllocationsOfBuiltins(string code)
+    {
+        const long Limit = 32 * 1024 * 1024;
+        using var engine = new JsEngine(new JsEngineOptions { MemoryLimit = Limit });
+        var realm = engine.CreateRealm();
+        var script = JsPreparedScript.Parse(code);
+        var start = GC.GetAllocatedBytesForCurrentThread();
+        var exception = Assert.Throws<JsTerminationException>(() => realm.Execute(script));
+        Assert.Equal(JsTerminationReason.MemoryLimit, exception.Reason);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - start;
+        Assert.True(allocated < 2 * Limit, $"Allocated: {allocated}");
+    }
+
+    // A long string is converted by chunks: the result is the one of a single conversion, whatever the characters around
+    // the boundaries of the chunks
+    [Fact]
+    public void LongBuiltins_LocaleCaseConversionSameResults()
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+
+        // The letters whose mapping depends on the characters around them, case-ignorable characters, combining marks...
+        string[] pieces = ["i", "I", "\u0130", "\u0131", "\u0307", "\u0323", "\u0300", "\u03A3", "\u03C3", "a", "B", " ", "'", ".", "\u00AD", "\u0345", "J", "\u012E", "\u00CC", "\u00DF", "\uFB01", "\uD801\uDC00", "\uD801\uDC28", "\uD800", "\uDC00"];
+        foreach (var hasSigma in new[] { true, false })
+        {
+            var builder = new StringBuilder();
+            var seed = 42u;
+            while (builder.Length < 200_000)
+            {
+                seed = (seed * 1103515245) + 12345;
+                var piece = pieces[(seed >> 16) % pieces.Length];
+                if (hasSigma || piece != "\u03A3")
+                {
+                    builder.Append(piece);
+                }
+            }
+
+            var text = builder.ToString();
+            using (engine.Enter())
+            {
+                realm.GlobalObject.SetProperty("text", text);
+            }
+
+            foreach (var language in new[] { "tr", "az", "lt" })
+            {
+                Assert.Equal(UnicodeCaseMapping.ToUpper(text, language), realm.Execute($"text.toLocaleUpperCase('{language}')").AsString());
+                Assert.Equal(UnicodeCaseMapping.ToLower(text, language), realm.Execute($"text.toLocaleLowerCase('{language}')").AsString());
+            }
+
+            // Without change
+            Assert.Equal(200_000, realm.Execute("' '.repeat(200000).toLocaleUpperCase('tr').length").AsNumber());
+        }
+    }
+
+    // The indices of a String object, then the ones of its properties, then the other properties
+    [Fact]
+    public void LongBuiltins_StringObjectOwnKeys()
+    {
+        using var engine = new JsEngine();
+        Assert.Equal("0,1,2,5,10,length,b,a", engine.CreateRealm().Execute("var s = new String('abc'); s.b = 1; s[10] = 1; s.a = 1; s[5] = 1; Reflect.ownKeys(s).join()").AsString());
+    }
+
     // The sort of the large typed arrays works on runs that it merges: the results are the ones of a single sort
     [Fact]
     public void LongBuiltins_SortSameResults()

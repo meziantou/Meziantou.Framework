@@ -43,7 +43,7 @@ internal static class LocaleSensitiveBuiltins
         if (language is null)
             return upper ? StringOperations.ToUpperCase(s) : StringOperations.ToLowerCase(s);
 
-        return upper ? UnicodeCaseMapping.ToUpper(s, language) : UnicodeCaseMapping.ToLower(s, language);
+        return StringOperations.ConvertCase(s, language, upper);
     }
 
     /// <summary>Temporal.Duration.prototype.toLocaleString([locales [, options]]): the format of an Intl.DurationFormat.</summary>
@@ -84,7 +84,7 @@ internal static class LocaleSensitiveBuiltins
     {
         var x = BigIntBuiltins.ThisBigIntValue(thisValue, "toLocaleString");
         var numberFormat = CreateNumberFormat(function, arguments);
-        return NumberFormatter.Format(numberFormat.Record, IntlDecimal.FromBigInteger(x));
+        return NumberFormatter.Format(numberFormat.Record, IntlDecimal.FromBigInt(x));
     }
 
     /// <summary>Array.prototype.toLocaleString([locales [, options]])</summary>

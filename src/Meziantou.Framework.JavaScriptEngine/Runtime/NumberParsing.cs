@@ -8,6 +8,7 @@ internal static class NumberParsing
     /// <summary>StringToNumber(str): the StringNumericLiteral grammar, NaN when the string does not match it.</summary>
     public static double StringToNumber(string value)
     {
+        JsEngine.CountCurrentLongWork(value.Length);
         var span = TrimWhiteSpace(value.AsSpan());
         if (span.Length == 0)
             return 0;

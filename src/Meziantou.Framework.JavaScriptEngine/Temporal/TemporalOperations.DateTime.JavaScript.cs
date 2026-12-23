@@ -23,6 +23,14 @@ internal static partial class TemporalOperations
         return ObjectOperations.GetPrototypeFromConstructor(newTarget, intrinsicDefaultPrototype);
     }
 
+    /// <summary>ParseISODateTime(isoString, allowedFormats)</summary>
+    private static IsoDateTimeParseResult ParseIsoDateTime(JsString isoString, ReadOnlySpan<TemporalParseGoal> goals)
+    {
+        // Each format reads the string
+        JsEngine.CountCurrentLongWork((long)isoString.Length * goals.Length);
+        return TemporalParser.ParseIsoDateTime(isoString.ToString(), goals);
+    }
+
     /// <summary>CreateTemporalDate(isoDate, calendar, newTarget)</summary>
     public static JsPlainDate CreateTemporalDate(IsoDate isoDate, string calendar, JsObject? newTarget = null)
     {
@@ -166,7 +174,7 @@ internal static partial class TemporalOperations
             if (item.Cell is not JsString str)
                 return ThrowHelper.ThrowTypeError<JsPlainTime>("The value cannot be converted to a Temporal.PlainTime");
 
-            var parseResult = TemporalParser.ParseIsoDateTime(str.ToString(), [TemporalParseGoal.Time]);
+            var parseResult = ParseIsoDateTime(str, [TemporalParseGoal.Time]);
             result = parseResult.Time;
             GetTemporalOverflowOption(GetOptionsObject(options));
         }
@@ -215,7 +223,7 @@ internal static partial class TemporalOperations
         if (item.Cell is not JsString str)
             return ThrowHelper.ThrowTypeError<JsPlainDate>("The value cannot be converted to a Temporal.PlainDate");
 
-        var result = TemporalParser.ParseIsoDateTime(str.ToString(), [TemporalParseGoal.DateTime]);
+        var result = ParseIsoDateTime(str, [TemporalParseGoal.DateTime]);
         var parsedCalendar = CanonicalizeCalendar(result.Calendar ?? IsoCalendar);
         GetTemporalOverflowOption(GetOptionsObject(options));
         return CreateTemporalDate(new IsoDate(result.Year!.Value, result.Month, result.Day), parsedCalendar);
@@ -253,7 +261,7 @@ internal static partial class TemporalOperations
         if (item.Cell is not JsString str)
             return ThrowHelper.ThrowTypeError<JsPlainDateTime>("The value cannot be converted to a Temporal.PlainDateTime");
 
-        var result = TemporalParser.ParseIsoDateTime(str.ToString(), [TemporalParseGoal.DateTime]);
+        var result = ParseIsoDateTime(str, [TemporalParseGoal.DateTime]);
         var time = result.HasTime ? result.Time : TimeRecord.Midnight;
         var parsedCalendar = CanonicalizeCalendar(result.Calendar ?? IsoCalendar);
         GetTemporalOverflowOption(GetOptionsObject(options));
@@ -281,7 +289,7 @@ internal static partial class TemporalOperations
         if (item.Cell is not JsString str)
             return ThrowHelper.ThrowTypeError<JsPlainYearMonth>("The value cannot be converted to a Temporal.PlainYearMonth");
 
-        var result = TemporalParser.ParseIsoDateTime(str.ToString(), [TemporalParseGoal.YearMonth]);
+        var result = ParseIsoDateTime(str, [TemporalParseGoal.YearMonth]);
         var parsedCalendar = CanonicalizeCalendar(result.Calendar ?? IsoCalendar);
         GetTemporalOverflowOption(GetOptionsObject(options));
         var parsedDate = new IsoDate(result.Year!.Value, result.Month, result.Day);
@@ -314,7 +322,7 @@ internal static partial class TemporalOperations
         if (item.Cell is not JsString str)
             return ThrowHelper.ThrowTypeError<JsPlainMonthDay>("The value cannot be converted to a Temporal.PlainMonthDay");
 
-        var result = TemporalParser.ParseIsoDateTime(str.ToString(), [TemporalParseGoal.MonthDay]);
+        var result = ParseIsoDateTime(str, [TemporalParseGoal.MonthDay]);
         var parsedCalendar = CanonicalizeCalendar(result.Calendar ?? IsoCalendar);
         GetTemporalOverflowOption(GetOptionsObject(options));
         if (parsedCalendar == IsoCalendar)
@@ -346,7 +354,7 @@ internal static partial class TemporalOperations
         if (item.Cell is not JsString str)
             return ThrowHelper.ThrowTypeError<JsInstant>("The value cannot be converted to a Temporal.Instant");
 
-        var parsed = TemporalParser.ParseIsoDateTime(str.ToString(), [TemporalParseGoal.Instant]);
+        var parsed = ParseIsoDateTime(str, [TemporalParseGoal.Instant]);
         var offsetNanoseconds = parsed.TimeZone.Z ? 0 : ParseDateTimeUtcOffset(parsed.TimeZone.OffsetString!);
         var balanced = BalanceIsoDateTime(new IsoDate(parsed.Year!.Value, parsed.Month, parsed.Day), (Int128)parsed.Time.TotalNanoseconds - offsetNanoseconds);
         CheckIsoDaysRange(balanced.Date);
@@ -398,7 +406,7 @@ internal static partial class TemporalOperations
             if (item.Cell is not JsString str)
                 return ThrowHelper.ThrowTypeError<JsZonedDateTime>("The value cannot be converted to a Temporal.ZonedDateTime");
 
-            var result = TemporalParser.ParseIsoDateTime(str.ToString(), [TemporalParseGoal.ZonedDateTime]);
+            var result = ParseIsoDateTime(str, [TemporalParseGoal.ZonedDateTime]);
             timeZone = ToTemporalTimeZoneIdentifier(JsValue.FromString(result.TimeZone.TimeZoneAnnotation!));
             offsetString = result.TimeZone.OffsetString;
             hasUtcDesignator = result.TimeZone.Z;
@@ -486,7 +494,7 @@ internal static partial class TemporalOperations
             if (value.Cell is not JsString str)
                 return ThrowHelper.ThrowTypeError<RelativeToRecord>("The relativeTo option must be a string or an object");
 
-            var result = TemporalParser.ParseIsoDateTime(str.ToString(), [TemporalParseGoal.ZonedDateTime, TemporalParseGoal.DateTime]);
+            var result = ParseIsoDateTime(str, [TemporalParseGoal.ZonedDateTime, TemporalParseGoal.DateTime]);
             offsetString = result.TimeZone.OffsetString;
             var annotation = result.TimeZone.TimeZoneAnnotation;
             if (annotation is null)

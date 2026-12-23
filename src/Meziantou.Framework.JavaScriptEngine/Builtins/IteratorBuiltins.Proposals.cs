@@ -221,6 +221,7 @@ internal static partial class IteratorBuiltins
         var allKeys = iterables.OwnPropertyKeys();
         foreach (var key in allKeys)
         {
+            JsEngine.CountCurrentWork(1);
             JsException? exception = null;
             try
             {

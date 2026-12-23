@@ -145,15 +145,15 @@ internal static class ErrorBuiltins
             return ThrowHelper.ThrowTypeError<JsValue>("Error.prototype.toString called on non-object");
 
         var name = obj.Get(new PropertyKey("name"));
-        var nameString = name.IsUndefined ? "Error" : JsOperations.ToString(name);
+        var nameString = name.IsUndefined ? JsString.Create("Error") : JsOperations.ToJsString(name);
         var message = obj.Get(new PropertyKey("message"));
-        var messageString = message.IsUndefined ? "" : JsOperations.ToString(message);
-        if (nameString.Length == 0)
-            return messageString;
+        var messageString = message.IsUndefined ? JsString.Empty : JsOperations.ToJsString(message);
+        if (nameString.IsEmpty)
+            return JsValue.FromJsString(messageString);
 
-        if (messageString.Length == 0)
-            return nameString;
+        if (messageString.IsEmpty)
+            return JsValue.FromJsString(nameString);
 
-        return nameString + ": " + messageString;
+        return StringOperations.Concat(nameString, JsString.Create(": "), messageString);
     }
 }

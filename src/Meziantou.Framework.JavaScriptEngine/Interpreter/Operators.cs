@@ -225,9 +225,9 @@ internal static class Operators
             OpCode.LeftShift => BigIntOperations.LeftShift(left, right),
             OpCode.RightShift => BigIntOperations.SignedRightShift(left, right),
             OpCode.UnsignedRightShift => BigIntOperations.UnsignedRightShift(),
-            OpCode.BitwiseAnd => left & right,
-            OpCode.BitwiseOr => left | right,
-            OpCode.BitwiseXor => left ^ right,
+            OpCode.BitwiseAnd => BigIntOperations.BitwiseAnd(left, right),
+            OpCode.BitwiseOr => BigIntOperations.BitwiseOr(left, right),
+            OpCode.BitwiseXor => BigIntOperations.BitwiseXor(left, right),
             _ => throw new ArgumentOutOfRangeException(nameof(op), op, "Not a numeric operator"),
         };
     }
@@ -251,13 +251,13 @@ internal static class Operators
     public static JsValue Negate(JsValue value)
     {
         var numeric = JsOperations.ToNumeric(value);
-        return numeric.IsBigInt ? JsValue.FromBigInt(-numeric.AsBigInt()) : new JsValue(-numeric.NumberValue);
+        return numeric.IsBigInt ? JsValue.FromBigInt(BigIntOperations.UnaryMinus(numeric.AsBigInt())) : new JsValue(-numeric.NumberValue);
     }
 
     public static JsValue BitwiseNot(JsValue value)
     {
         var numeric = JsOperations.ToNumeric(value);
-        return numeric.IsBigInt ? JsValue.FromBigInt(-numeric.AsBigInt() - 1) : new JsValue(~JsOperations.DoubleToInt32(numeric.NumberValue));
+        return numeric.IsBigInt ? JsValue.FromBigInt(BigIntOperations.BitwiseNot(numeric.AsBigInt())) : new JsValue(~JsOperations.DoubleToInt32(numeric.NumberValue));
     }
 
     /// <summary>++ and -- on a numeric value (Number::add or BigInt::add with 1 or -1).</summary>
@@ -296,18 +296,18 @@ internal static class Operators
         }
 
         if (px.Cell is JsString sx && py.Cell is JsString sy)
-            return string.CompareOrdinal(sx.ToString(), sy.ToString()) < 0;
+            return StringOperations.Compare(sx.ToString(), sy.ToString()) < 0;
 
         if (px.IsBigInt && py.Cell is JsString syBigInt)
         {
             var parsed = JsOperations.StringToBigInt(syBigInt.ToString());
-            return parsed is null ? null : px.AsBigInt() < parsed.Value;
+            return parsed is null ? null : BigIntOperations.Compare(px.AsBigInt(), parsed.Value) < 0;
         }
 
         if (px.Cell is JsString sxBigInt && py.IsBigInt)
         {
             var parsed = JsOperations.StringToBigInt(sxBigInt.ToString());
-            return parsed is null ? null : parsed.Value < py.AsBigInt();
+            return parsed is null ? null : BigIntOperations.Compare(parsed.Value, py.AsBigInt()) < 0;
         }
 
         var nx = JsOperations.ToNumeric(px);
@@ -323,7 +323,7 @@ internal static class Operators
         }
 
         if (nx.IsBigInt && ny.IsBigInt)
-            return nx.AsBigInt() < ny.AsBigInt();
+            return BigIntOperations.Compare(nx.AsBigInt(), ny.AsBigInt()) < 0;
 
         // A BigInt and a Number
         if (nx.IsBigInt)

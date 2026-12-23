@@ -219,6 +219,7 @@ internal static class PropertyOperations
             var descriptor = new PropertyDescriptor { Fields = DescriptorFields.Configurable };
             foreach (var key in keys)
             {
+                JsEngine.CountCurrentWork(1);
                 obj.DefinePropertyOrThrow(key, descriptor);
             }
         }
@@ -228,6 +229,7 @@ internal static class PropertyOperations
             var dataDescriptor = new PropertyDescriptor { Fields = DescriptorFields.Configurable | DescriptorFields.Writable };
             foreach (var key in keys)
             {
+                JsEngine.CountCurrentWork(1);
                 if (obj.GetOwnProperty(key, out var current))
                 {
                     obj.DefinePropertyOrThrow(key, current.IsAccessorDescriptor ? accessorDescriptor : dataDescriptor);
@@ -250,6 +252,7 @@ internal static class PropertyOperations
 
         foreach (var key in obj.OwnPropertyKeys())
         {
+            JsEngine.CountCurrentWork(1);
             if (obj.GetOwnProperty(key, out var current))
             {
                 if (current.Configurable)
@@ -345,6 +348,7 @@ internal static class PropertyOperations
     public static List<JsValue> EnumerableOwnProperties(JsObject obj, EnumerableOwnPropertiesKind kind)
     {
         var ownKeys = obj.OwnPropertyKeys();
+        JsEngine.EnsureCurrentCanAllocate((long)ownKeys.Count * System.Runtime.CompilerServices.Unsafe.SizeOf<JsValue>());
         var properties = new List<JsValue>(ownKeys.Count);
         foreach (var key in ownKeys)
         {
@@ -480,6 +484,7 @@ internal static class PropertyOperations
         if (from.GetOrdinaryShapeForEnumeration() is { } shape)
         {
             var count = shape.Count;
+            JsEngine.CountCurrentLongWork(count);
             var hasSymbols = false;
             for (var i = 0; i < count; i++)
             {
@@ -509,6 +514,7 @@ internal static class PropertyOperations
 
         foreach (var key in from.OwnPropertyKeys())
         {
+            JsEngine.CountCurrentWork(1 + (excludedKeys.Length / 16));
             if (excludedKeys.Contains(key))
                 continue;
 

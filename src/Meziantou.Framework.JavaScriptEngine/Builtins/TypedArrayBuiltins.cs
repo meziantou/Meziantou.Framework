@@ -1185,12 +1185,18 @@ internal static class TypedArrayBuiltins
         }
 
         var sorted = SortWithComparator(typedArray, length, comparator.AsObject());
-        for (var j = 0; j < sorted.Length; j++)
-        {
-            typedArray.SetElementFromValue(j, sorted[j]);
-        }
-
+        SetElements(typedArray, sorted);
         return typedArray;
+    }
+
+    private static void SetElements(JsTypedArray typedArray, JsValue[] values)
+    {
+        var steps = 0;
+        for (var i = 0; i < values.Length; i++)
+        {
+            JsEngine.CountCurrentStep(ref steps);
+            typedArray.SetElementFromValue(i, values[i]);
+        }
     }
 
     /// <summary>%TypedArray%.prototype.toSorted(comparator)</summary>
@@ -1211,23 +1217,20 @@ internal static class TypedArrayBuiltins
         }
 
         var sorted = SortWithComparator(typedArray, length, comparator.AsObject());
-        for (var j = 0; j < sorted.Length; j++)
-        {
-            result.SetElementFromValue(j, sorted[j]);
-        }
-
+        SetElements(result, sorted);
         return result;
     }
 
     /// <summary>SortIndexedProperties(obj, len, SortCompare, read-through-holes) with a comparator (CompareTypedArrayElements): a stable merge sort.</summary>
     private static JsValue[] SortWithComparator(JsTypedArray typedArray, int length, JsObject comparator)
     {
-        // The elements, and the buffer of the merge sort. They are visited three times, and by the passes of the sort.
+        // The elements, and the buffer of the merge sort
         JsEngine.EnsureCurrentCanAllocate(2L * length * System.Runtime.CompilerServices.Unsafe.SizeOf<JsValue>());
-        JsEngine.CountCurrentLongWork(3L * length);
         var items = new JsValue[length];
+        var steps = 0;
         for (var k = 0; k < length; k++)
         {
+            JsEngine.CountCurrentStep(ref steps);
             items[k] = GetElement(typedArray, k);
         }
 

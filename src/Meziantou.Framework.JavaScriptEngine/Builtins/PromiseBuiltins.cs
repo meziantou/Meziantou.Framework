@@ -270,6 +270,7 @@ internal static class PromiseBuiltins
         var index = 0;
         foreach (var key in allKeys)
         {
+            JsEngine.CountCurrentWork(1);
             if (!promises.GetOwnProperty(key, out var descriptor) || !descriptor.Enumerable)
                 continue;
 

@@ -342,6 +342,7 @@ public partial class JsObject
             return;
 
         var length = values.Length;
+        JsEngine.CountCurrentLongWork(length);
         var numberCount = 0;
         foreach (var value in values)
         {

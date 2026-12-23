@@ -177,8 +177,10 @@ internal sealed class JsonSerializer
 
         static bool HasNoToJsonInChain(JsObject prototype)
         {
+            var steps = 0;
             for (var current = prototype; current is not null; current = current.PrototypeSlot)
             {
+                JsEngine.CountCurrentStep(ref steps);
                 current.MarkInlineCachePrototype();
                 if (current.GetMapForCache(ToJsonKey) is null || current.TryFindOwnForCache(ToJsonKey, out _, out _))
                     return false;

@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Numerics;
 using Meziantou.Framework.JavaScriptEngine;
 
@@ -8,6 +7,25 @@ namespace Meziantou.Framework.Globalization.Cldr;
 // Meziantou.Framework.Globalization.* packages)
 internal readonly partial struct IntlDecimal
 {
+    /// <summary>The mathematical value of a BigInt that is going to be formatted.</summary>
+    public static IntlDecimal FromBigInt(BigInteger value)
+    {
+        CountFormattingWork((long)value.GetBitLength());
+        return FromBigInteger(value);
+    }
+
+    /// <summary>
+    /// Counts the work of the formatting of a large integer, before it: the powers, the divisions and the conversion to
+    /// decimal digits of the runtime cannot be interrupted, and their cost grows faster than the size of the value.
+    /// </summary>
+    private static void CountFormattingWork(long bitLength)
+    {
+        if (bitLength >= 1 << 12)
+        {
+            JsEngine.CountCurrentWork((long)Math.Pow(bitLength / 64, 1.6));
+        }
+    }
+
     /// <summary>
     /// The mathematical value of a string (ToIntlMathematicalValue): the StringNumericLiteral grammar with its exact
     /// value; NaN when the string does not match it. A value that rounds to an infinity or to zero as a Number becomes
@@ -88,7 +106,9 @@ internal readonly partial struct IntlDecimal
             exponent += (int)(exponentNegative ? -value : value);
         }
 
-        var coefficient = BigInteger.Parse(digits.Length == 0 ? "0" : digits.ToString(), NumberStyles.None, CultureInfo.InvariantCulture);
+        // (the algorithm of the engine checks the limits)
+        CountFormattingWork(digits.Length * 4L);
+        var coefficient = digits.Length == 0 ? BigInteger.Zero : BigIntAlgorithms.Parse(digits.ToString(), 10);
         return new IntlDecimal(negative, coefficient, exponent);
     }
 }

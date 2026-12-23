@@ -264,8 +264,10 @@ internal static partial class JsInterpreter
             else if (GetPrimitivePrototypeOrNull(frame.Realm, target) is { } prototype && !key.IsArrayIndex)
             {
                 // A data property of the prototype chain of the primitive (an accessor needs the primitive as this: not cached)
+                var steps = 0;
                 for (var holder = prototype; holder is not null; holder = holder.PrototypeSlot)
                 {
+                    JsEngine.CountCurrentStep(ref steps);
                     if (holder.GetMapForCache(key) is not { } holderMap)
                         break;
 
@@ -395,7 +397,7 @@ internal static partial class JsInterpreter
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static JsValue GetElementMiss(Frame frame, int cache, JsObject obj, JsValue target, JsCell keyCell)
     {
-        var key = keyCell is JsSymbol symbol ? new PropertyKey(symbol) : new PropertyKey(keyCell.ToString()!);
+        var key = JsOperations.ToPropertyKey(new JsValue(keyCell));
         var head = frame.Caches[cache];
         if (key.IsArrayIndex || IsMegamorphic(frame, cache, ref head))
             return obj.Get(key, target);
@@ -482,9 +484,11 @@ internal static partial class JsInterpreter
             return new PropertyCacheEntry { Map = map, Kind = PropertyCacheKind.OwnTable, Position = position, Epoch = epoch };
         }
 
+        var steps = 0;
         var prototype = obj.PrototypeSlot;
         for (var holder = prototype; holder is not null; holder = holder.PrototypeSlot)
         {
+            JsEngine.CountCurrentStep(ref steps);
             var holderMap = holder.GetMapForCache(key);
             if (holderMap is null)
                 return null;
@@ -681,8 +685,10 @@ internal static partial class JsInterpreter
         // writable data property (or no property) adds the property to the receiver
         var prototype = obj.PrototypeSlot;
         JsObject? last = null;
+        var steps = 0;
         for (var holder = prototype; holder is not null; holder = holder.PrototypeSlot)
         {
+            JsEngine.CountCurrentStep(ref steps);
             var holderMap = holder.GetMapForCache(key);
             if (holderMap is null)
                 return null;

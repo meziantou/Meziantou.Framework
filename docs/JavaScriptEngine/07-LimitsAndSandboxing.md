@@ -61,6 +61,8 @@ The running script counts its loop iterations, its calls and the work of its bui
 
 `MaxStatements` does not depend on the time: a script stops at the same statement each time it runs. `Timeout` measures the elapsed time of the machine, not the time of the [TimeProvider](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.TimeProvider).
 
+The operations whose duration depends on the size of a value count their work, so they check the limits while they run: searching, filling, reversing, sorting or encoding a typed array; comparing a long string, changing its case or converting it to a number; listing or copying the properties of a large object (`Object.keys`, `{ ...o }`, `for...in`); walking a long chain of prototypes; the arithmetic of the large BigInt values... A few operations count their work before they start, but cannot stop in the middle: the division of two large BigInt values, the formatting of a large BigInt by `Intl.NumberFormat`, the conversion of a string of millions of digits to a number, and a single copy or fill of memory. Lower [MaxBigIntBitLength](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.MaxBigIntBitLength) to bound the first two.
+
 ### What the limits cover
 
 An entry includes everything the engine does for it, not only the JavaScript code:

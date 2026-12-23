@@ -129,7 +129,7 @@ internal static class StringBuiltins
         {
             var argument = arguments[0];
             if (newTarget is null && argument.Cell is JsSymbol symbol)
-                return symbol.ToString();
+                return StringOperations.GetDescriptiveString(symbol);
 
             value = JsOperations.ToJsString(argument);
         }
@@ -148,6 +148,7 @@ internal static class StringBuiltins
         if (arguments.Length == 1)
             return JsValue.FromJsString(JsString.Create((char)(ushort)JsOperations.ToInt32(arguments[0])));
 
+        JsEngine.CountCurrentLongWork(arguments.Length);
         var chars = new char[arguments.Length];
         for (var i = 0; i < arguments.Length; i++)
         {
@@ -160,6 +161,7 @@ internal static class StringBuiltins
     /// <summary>String.fromCodePoint(...codePoints)</summary>
     private static JsValue FromCodePoint(JsBuiltinFunction function, JsValue thisValue, ReadOnlySpan<JsValue> arguments, JsObject? newTarget)
     {
+        JsEngine.CountCurrentLongWork(arguments.Length);
         var builder = new StringBuilder(arguments.Length);
         foreach (var argument in arguments)
         {
@@ -308,6 +310,7 @@ internal static class StringBuiltins
         if (start < 0)
             return false;
 
+        JsEngine.CountCurrentLongWork(searchString.Length);
         return s.AsSpan(start, searchString.Length).SequenceEqual(searchString);
     }
 
@@ -412,6 +415,8 @@ internal static class StringBuiltins
 
         StringOperations.CheckLength((long)maxLength);
         function.Realm.Engine.EnsureCanAllocate((long)maxLength * sizeof(char));
+        JsEngine.CountCurrentLongWork((long)maxLength);
+
         // A single allocation: the string can be close to the maximum length
         return string.Create((int)maxLength, (Value: s, Filler: filler, AtStart: atStart), (span, state) =>
         {
@@ -445,6 +450,7 @@ internal static class StringBuiltins
 
         var count = (int)n;
         function.Realm.Engine.EnsureCanAllocate((long)count * s.Length * sizeof(char));
+        JsEngine.CountCurrentLongWork((long)count * s.Length);
         if (s.Length == 1)
             return new string(s[0], count);
 
@@ -493,6 +499,7 @@ internal static class StringBuiltins
         if ((long)start + searchString.Length > s.Length)
             return false;
 
+        JsEngine.CountCurrentLongWork(searchString.Length);
         return s.AsSpan(start, searchString.Length).SequenceEqual(searchString);
     }
 
@@ -559,6 +566,8 @@ internal static class StringBuiltins
         if (attribute is not null)
         {
             var v = JsOperations.ToString(value);
+            JsEngine.EnsureCurrentCanAllocate((long)v.Length * sizeof(char));
+            JsEngine.CountCurrentLongWork(v.Length);
             result.Append(' ').Append(attribute).Append("=\"");
             foreach (var c in v)
             {
@@ -578,6 +587,8 @@ internal static class StringBuiltins
 
         result.Append('>');
         StringOperations.CheckLength((long)result.Length + s.Length + tag.Length + 3);
+        JsEngine.EnsureCurrentCanAllocate(((long)result.Length + (2L * s.Length)) * sizeof(char));
+        JsEngine.CountCurrentLongWork((long)result.Length + s.Length);
         result.Append(s).Append("</").Append(tag).Append('>');
         return result.ToString();
     }

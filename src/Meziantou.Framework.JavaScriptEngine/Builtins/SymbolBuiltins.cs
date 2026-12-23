@@ -66,6 +66,7 @@ internal static class SymbolBuiltins
     private static JsValue For(JsBuiltinFunction function, JsValue thisValue, ReadOnlySpan<JsValue> arguments, JsObject? newTarget)
     {
         var key = JsOperations.ToString(Arg(arguments, 0));
+        JsEngine.CountCurrentLongWork(key.Length);
         return function.Realm.Engine.GetOrCreateRegisteredSymbol(key);
     }
 
@@ -104,7 +105,7 @@ internal static class SymbolBuiltins
     /// <summary>Symbol.prototype.toString()</summary>
     private static JsValue ToString(JsBuiltinFunction function, JsValue thisValue, ReadOnlySpan<JsValue> arguments, JsObject? newTarget)
     {
-        return ThisSymbolValue(thisValue, "Symbol.prototype.toString").ToString();
+        return StringOperations.GetDescriptiveString(ThisSymbolValue(thisValue, "Symbol.prototype.toString"));
     }
 
     /// <summary>Symbol.prototype.valueOf()</summary>

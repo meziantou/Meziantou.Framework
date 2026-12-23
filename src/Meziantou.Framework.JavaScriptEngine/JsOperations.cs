@@ -56,7 +56,7 @@ internal static class JsOperations
         return x.Kind switch
         {
             JsValueKind.String => x.AsJsString().Equals(y.AsJsString()),
-            JsValueKind.BigInt => x.AsBigInt() == y.AsBigInt(),
+            JsValueKind.BigInt => BigIntOperations.Equal(x.AsBigInt(), y.AsBigInt()),
             _ => false,
         };
     }
@@ -99,7 +99,7 @@ internal static class JsOperations
                 case (JsValueKind.BigInt, JsValueKind.String):
                     {
                         var n = StringToBigInt(y.AsString());
-                        return n is not null && x.AsBigInt() == n.Value;
+                        return n is not null && BigIntOperations.Equal(x.AsBigInt(), n.Value);
                     }
 
                 case (JsValueKind.String, JsValueKind.BigInt):
@@ -266,6 +266,7 @@ internal static class JsOperations
     /// </summary>
     internal static BigInteger? StringToBigInt(string value)
     {
+        JsEngine.CountCurrentLongWork(value.Length);
         var span = NumberParsing.TrimWhiteSpace(value.AsSpan());
         if (span.Length == 0)
             return BigInteger.Zero;
@@ -402,7 +403,11 @@ internal static class JsOperations
             return PropertyKey.FromDouble(value.NumberValue);
 
         if (value.Cell is JsString str)
+        {
+            // The key is hashed and compared with the ones of the objects
+            JsEngine.CountCurrentLongWork(str.Length);
             return new PropertyKey(str.ToString());
+        }
 
         var key = ToPrimitive(value, PreferredType.String);
         if (key.Cell is JsSymbol symbol)
@@ -507,6 +512,13 @@ internal static class JsOperations
     /// <summary>Describes a value in an error message without running JavaScript code.</summary>
     internal static string DescribeForError(JsValue value)
     {
+        if (value.Cell is JsString str)
+        {
+            // The description, and the message that contains it
+            JsEngine.EnsureCurrentCanAllocate(str.Length * 2L * sizeof(char));
+            JsEngine.CountCurrentLongWork(str.Length * 2L);
+        }
+
         return value.Kind switch
         {
             JsValueKind.String => "\"" + value.AsString() + "\"",

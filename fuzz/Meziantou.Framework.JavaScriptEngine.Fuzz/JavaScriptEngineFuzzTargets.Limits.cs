@@ -1,0 +1,138 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Text;
+using Meziantou.Framework.Fuzzing;
+
+namespace Meziantou.Framework.JavaScriptEngine.Fuzz;
+
+/// <summary>
+/// The limits bound the scripts whose operations work on large values: whatever the operations, a script with a small
+/// timeout and a small memory limit stops shortly after the timeout, and allocates at most a few times the memory limit.
+/// The scripts are generated from the input: a list of values with their sizes, then the operations on them.
+/// </summary>
+public static partial class JavaScriptEngineFuzzTargets
+{
+    private static readonly TimeSpan LimitsTimeout = TimeSpan.FromMilliseconds(100);
+    private const long LimitsMemoryLimit = 32 * 1024 * 1024;
+
+    // Far above what an operation takes between two checks: the machine that runs the target is loaded
+    private static readonly TimeSpan LimitsMaxElapsed = TimeSpan.FromSeconds(10);
+    private const long LimitsMaxAllocated = 4 * LimitsMemoryLimit;
+
+    // The expressions that create a value from its size n (a power of two)
+    private static readonly string[] LimitsValues =
+    [
+        "'a'.repeat(n)", "'A'.repeat(n)", "'1'.repeat(n)", "' '.repeat(n)", "'i\\u0307\\u03A3'.repeat(n / 4)", "'\\uD83D\\uDE00'.repeat(n / 4)", "'%41'.repeat(n / 4)", "'QUJD'.repeat(n / 4)", "(() => { let s = 'a'; while (s.length < n) s += s; return s; })()",
+        "new Uint8Array(n)", "new Float64Array(n / 8)", "new Float32Array(n / 4).fill(NaN)", "new BigInt64Array(n / 8)", "new Uint16Array(n / 2).fill(7)", "new Uint8Array(new SharedArrayBuffer(n))", "new Uint8Array(new ArrayBuffer(n, { maxByteLength: 2 * n }))",
+        "new Array(n / 8).fill(1)", "new Array(n)", "Array.from({ length: n / 64 }, (_, i) => 'k' + i)", "Object.fromEntries(Array.from({ length: n / 64 }, (_, i) => ['k' + i, i]))", "(() => { let p = {}; for (let i = 0; i < n / 16; i++) p = Object.create(p); return p; })()",
+        "1n << BigInt(n)", "-(1n << BigInt(n)) + 1n", "new String('a'.repeat(n / 16))", "new Proxy({ length: n }, {})",
+    ];
+
+    // The operations on two values x and y
+    private static readonly string[] LimitsOperations =
+    [
+        "x.toLowerCase()", "x.toUpperCase()", "x.toLocaleUpperCase('tr')", "x.toLocaleLowerCase('lt')", "x.trim()", "x.slice(1)", "x.substring(1)", "x.at(-1)", "x.concat(y)", "x.padEnd(x.length * 2, y)", "x.isWellFormed()", "x.toWellFormed()", "x.normalize('NFD')", "x.localeCompare(y)", "x.startsWith(y)", "x.endsWith(y)",
+        "+x", "-x", "~x", "x + y", "x - y", "x & y", "x ^ y", "x >> 1n", "x << 1n", "x / 3n", "x < y", "x == y", "x === y", "Number(x)", "parseFloat(x)", "BigInt(x)", "BigInt.asIntN(64, x)", "BigInt.asUintN(5000, x)", "Date.parse(x)",
+        "encodeURI(x)", "encodeURIComponent(x)", "decodeURIComponent(x)", "escape(x)", "unescape(x)", "Symbol(x).toString()", "new Error(x).toString()", "({})[x]", "x in y", "y[x]", "(y[x] = 1)", "String(x)", "`${x}${y}`",
+        "x.indexOf(3)", "x.lastIndexOf(3)", "x.includes(NaN)", "x.reverse()", "x.toReversed()", "x.with(0, 1)", "x.with(0, 1n)", "x.fill(1)", "x.fill(1n)", "x.set(y)", "x.slice()", "x.subarray(1).copyWithin(1, 0)", "new x.constructor(y)", "Uint8Array.from(x)", "x.sort((a, b) => 0)", "x.toSorted()", "x.join()", "x.toBase64()", "x.toHex()", "Uint8Array.fromBase64(x)", "Uint8Array.fromHex(x)", "x.setFromBase64(y)", "x.buffer.slice()", "x.buffer.resize(1)", "x.buffer.transfer()",
+        "Object.keys(x)", "Object.values(x)", "Object.entries(x)", "Reflect.ownKeys(x)", "Object.getOwnPropertyNames(x)", "Object.getOwnPropertyDescriptors(x)", "Object.defineProperties({}, x)", "Object.create(null, x)", "Object.freeze(x)", "Object.isFrozen(x)", "Object.seal(x)", "Object.assign({}, x)", "Object.assign(x, y)", "({ ...x })", "[...x]", "(({ a, ...rest }) => rest)(x)", "(() => { for (const k in x) return k; })()", "x.missing", "x instanceof Array", "Object.setPrototypeOf({}, x)", "JSON.stringify(x)", "JSON.rawJSON(x)", "Math.max.apply(null, x)",
+        "new Intl.NumberFormat('fr').format(x)", "new Intl.Collator('fr').compare(x, y)", "new Intl.Segmenter('fr', { granularity: 'word' }).segment(x).containing(1)", "Temporal.Instant.from(x)",
+    ];
+
+    // The operations that an operation is combined with
+    private static readonly string[] LimitsStatements =
+    [
+        "{0};",
+        "keep.push({0});",
+        "for (let i = 0; i < 50; i++) {0};",
+        "for (let i = 0; i < 1000; i++) keep.push({0});",
+        "for (;;) keep = [{0}];",
+        "v[2] = {0};",
+        "Promise.resolve().then(() => {0});",
+        "keep.push([1, 2, 3].map(() => {0}));",
+    ];
+
+    private static IEnumerable<(string Name, byte[] Data)> GetLimitsSeeds()
+    {
+        // Each operation in a loop, on large values
+        for (var i = 0; i < LimitsOperations.Length; i++)
+        {
+            yield return ("limits-operation-" + i.ToString(CultureInfo.InvariantCulture), [(byte)(i % LimitsValues.Length), 20, (byte)(i * 7 % LimitsValues.Length), 18, 3, (byte)i, 0b0001]);
+        }
+
+        // Several operations on each value
+        for (var value = 0; value < LimitsValues.Length; value++)
+        {
+            for (var i = value % 2 * 8; i < LimitsOperations.Length; i += 16)
+            {
+                yield return ($"limits-value-{value.ToString(CultureInfo.InvariantCulture)}-{i.ToString(CultureInfo.InvariantCulture)}", [(byte)value, 16, (byte)((value + i) % LimitsValues.Length), 16, .. Enumerable.Range(i, 8).SelectMany(operation => new[] { (byte)1, (byte)operation, (byte)0b0001 })]);
+            }
+        }
+
+        yield return ("limits-chain", [0, 20, 1, 20, 5, 0, 0b0001, 5, 8, 0b1001, 5, 8, 0b1001, 4, 4, 0b0010, 6, 1, 0b0001, 7, 3, 0b0110]);
+    }
+
+    // The bytes: the two values (kind, logarithm of the size), then the statements (statement, operation, operands)
+    [FuzzTarget("javascript-limits", MaxLength = 64)]
+    [FuzzSeedSource(nameof(GetLimitsSeeds))]
+    internal static void Limits(ReadOnlySpan<byte> data)
+    {
+        var code = GenerateLimitsScript(data);
+        using var engine = new JsEngine(new JsEngineOptions
+        {
+            Timeout = LimitsTimeout,
+            MemoryLimit = LimitsMemoryLimit,
+            RegExpTimeout = LimitsTimeout,
+            TimeZone = "UTC",
+
+            // The division of two numbers runs at once: its duration depends on the size of the numbers only
+            MaxBigIntBitLength = 1 << 22,
+        });
+        var realm = engine.CreateRealm();
+        CheckLimits(() => realm.Execute(code, "limits.js"), code);
+
+        // The limits of the options apply to each job: the ones of a scope apply to all of them
+        CheckLimits(
+            () =>
+            {
+                using var scope = engine.EnterExecutionScope(new JsExecutionLimits { Timeout = LimitsTimeout, MemoryLimit = LimitsMemoryLimit });
+                engine.RunJobs();
+            },
+            code);
+    }
+
+    private static void CheckLimits(Action action, string code)
+    {
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        var start = Stopwatch.GetTimestamp();
+        Run(action);
+        var elapsed = Stopwatch.GetElapsedTime(start);
+        allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+        FuzzAssert.True(elapsed < LimitsMaxElapsed, $"The script ran for {elapsed} with a timeout of {LimitsTimeout}: {code}");
+        FuzzAssert.True(allocated < LimitsMaxAllocated, $"The script allocated {allocated} bytes with a limit of {LimitsMemoryLimit} bytes: {code}");
+    }
+
+    private static string GenerateLimitsScript(ReadOnlySpan<byte> data)
+    {
+        var builder = new StringBuilder("let keep = [];\nconst create = [");
+        for (var i = 0; i < 2; i++)
+        {
+            var value = FuzzReader.Pick(LimitsValues, FuzzReader.ReadByte(ref data));
+            var size = 1 << (FuzzReader.ReadByte(ref data) % 23);
+            builder.Append(CultureInfo.InvariantCulture, $"[n => {value}, {size}], ");
+        }
+
+        builder.Append("];\nconst v = [];\nfor (const [f, n] of create) { try { v.push(f(n)); } catch { v.push('a'); } }\nv.push(1);\n");
+        for (var i = 0; i < 8 && !data.IsEmpty; i++)
+        {
+            var statement = FuzzReader.Pick(LimitsStatements, FuzzReader.ReadByte(ref data));
+            var operation = FuzzReader.Pick(LimitsOperations, FuzzReader.ReadByte(ref data));
+            var operands = FuzzReader.ReadByte(ref data);
+            builder.Append("try { ((x, y) => { ");
+            builder.Append(statement.Replace("{0}", "(" + operation + ")", StringComparison.Ordinal));
+            builder.Append(CultureInfo.InvariantCulture, $" }})(v[{(operands >> 2) % 3}], v[{(operands & 3) % 3}]); }} catch {{ }}\n");
+        }
+
+        return builder.ToString();
+    }
+}

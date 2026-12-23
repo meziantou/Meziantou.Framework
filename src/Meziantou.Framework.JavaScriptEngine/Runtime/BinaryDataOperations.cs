@@ -77,7 +77,7 @@ internal static class BinaryDataOperations
             return value.Sign < 0 ? unchecked((ulong)(long)value) : (ulong)value;
         }
 
-        return (ulong)(value & ulong.MaxValue);
+        return (ulong)BigIntOperations.BitwiseAnd(value, ulong.MaxValue);
     }
 
     /// <summary>ToNumber or ToBigInt, depending on the content type of the element type.</summary>

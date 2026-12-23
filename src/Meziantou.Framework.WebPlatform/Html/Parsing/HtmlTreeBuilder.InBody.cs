@@ -1257,7 +1257,7 @@ internal sealed partial class HtmlTreeBuilder
                     return ProcessResult.Done;
                 }
 
-                var isCurrentNode = Ascii.EqualsIgnoreCase(CurrentNode.LocalName, tag.Name);
+                var isCurrentNode = InfraAscii.EqualsIgnoreAsciiCase(CurrentNode.LocalName, tag.Name);
                 if (!isCurrentNode)
                 {
                     ParseError("unexpected-end-tag");

@@ -28,6 +28,9 @@ public sealed partial class HtmlMinifyFormatter
         /// <summary>For each element being written, from the root, the elements that can be left open at the end of its content.</summary>
         private readonly Stack<(OpenAtEnd OpenAtEnd, Element? ClosedElement)> _openAtEnd = new();
 
+        /// <summary>The number of <c>template</c> elements being written.</summary>
+        private int _templateDepth;
+
         /// <summary>
         /// The elements that can be left open at the end of the content being written: the next tag, or the end of the
         /// document, closes them as their end tag would.
@@ -120,6 +123,10 @@ public sealed partial class HtmlMinifyFormatter
                 var (openAtEnd, closedElement) = GetOpenAtEnd(element);
                 _openAtEnd.Push((_currentOpenAtEnd, _currentClosedElement));
                 (_currentOpenAtEnd, _currentClosedElement) = (openAtEnd, closedElement);
+                if (element is HtmlTemplateElement)
+                {
+                    _templateDepth++;
+                }
             }
         }
 
@@ -219,6 +226,11 @@ public sealed partial class HtmlMinifyFormatter
         protected override void WriteEndTag(Element element)
         {
             (_currentOpenAtEnd, _currentClosedElement) = _openAtEnd.Pop();
+            if (element is HtmlTemplateElement)
+            {
+                _templateDepth--;
+            }
+
             if (CanOmitEndTag(element) || IsSelfClosing(element))
                 return;
 
@@ -574,9 +586,11 @@ public sealed partial class HtmlMinifyFormatter
                 // video element, or an autonomous custom element.
                 TagId.P => next is Element { IsHtmlNamespace: true } nextElement && (nextElement.TagId is
                     TagId.Address or TagId.Article or TagId.Aside or TagId.Blockquote or TagId.Details or TagId.Dialog or TagId.Div or
-                    TagId.Dl or TagId.Fieldset or TagId.Figcaption or TagId.Figure or TagId.Footer or TagId.Form or TagId.H1 or TagId.H2 or
+                    TagId.Dl or TagId.Fieldset or TagId.Figcaption or TagId.Figure or TagId.Footer or TagId.H1 or TagId.H2 or
                     TagId.H3 or TagId.H4 or TagId.H5 or TagId.H6 or TagId.Header or TagId.Hgroup or TagId.Hr or TagId.Main or TagId.Menu or
                     TagId.Nav or TagId.Ol or TagId.P or TagId.Pre or TagId.Search or TagId.Section or TagId.Ul ||
+                    // After a row of a template, the parser inserts a form as in a table, which does not close the paragraph
+                    (nextElement.TagId is TagId.Form && _templateDepth == 0) ||
                     (nextElement.TagId is TagId.Table && _tableClosesParagraph)),
 
                 // An rt/rp element's end tag may be omitted if the element is immediately followed by an rt or rp element,
@@ -628,6 +642,10 @@ public sealed partial class HtmlMinifyFormatter
 
             // The end tag of these elements can only be omitted when another element follows them
             TagId.Dt or TagId.Thead => false,
+
+            // Their end tags also clear the list of active formatting elements up to the marker of their start tag. The end tag of
+            // a template clears it up to one marker: the formatting elements before the cell would be reconstructed after the template
+            TagId.Td or TagId.Th or TagId.Caption when _currentClosedElement?.TagId is TagId.Template => false,
             _ => _currentOpenAtEnd == OpenAtEnd.All,
         };
 

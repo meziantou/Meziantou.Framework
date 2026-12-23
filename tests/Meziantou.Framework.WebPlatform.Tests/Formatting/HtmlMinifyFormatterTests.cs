@@ -129,8 +129,13 @@ public sealed class HtmlMinifyFormatterTests
     [InlineData("<!DOCTYPE html><html><?a b?><body><p>c</p></body><?d e?></html>", "<!DOCTYPE html><html><?a b?><p>c</body><?d e?>")]
     [InlineData("<!DOCTYPE html><title>a</title><body><title>b</title>", "<!DOCTYPE html><title>a</title><body><title>b</title>")]
     // Without a table, the parser does not create the omitted elements
-    [InlineData("<!DOCTYPE html><template><tbody><tr><td>a</td></tr></tbody></template>", "<!DOCTYPE html><template><tbody><tr><td>a</template>")]
+    [InlineData("<!DOCTYPE html><template><tbody><tr><td>a</td></tr></tbody></template>", "<!DOCTYPE html><template><tbody><tr><td>a</td></template>")]
     [InlineData("<!DOCTYPE html><template><colgroup><col></colgroup></template>", "<!DOCTYPE html><template><colgroup><col></template>")]
+    // The end tag of a template does not close the cells: the elements of the template would be reconstructed after it
+    [InlineData("<!DOCTYPE html><template><i>a</i><b><template><td>c</td></template></b></template>d", "<!DOCTYPE html><template><i>a</i><b><template><td>c</td></template></b></template>d")]
+    [InlineData("<!DOCTYPE html><template><b><template><caption>c</caption></template></b></template>d", "<!DOCTYPE html><template><b><template><caption>c</caption></template></b></template>d")]
+    // A form in a table does not close the paragraph
+    [InlineData("<!DOCTYPE html><template><tr></tr><t><p>a</p><form></form></t></template><p>c</p><form>d</form>", "<!DOCTYPE html><template><tr></tr><t><p>a</p><form></form></t></template><p>c<form>d</form>")]
     // The first newline is dropped by the parser
     [InlineData("<!DOCTYPE html><textarea>\n\nx</textarea>", "<!DOCTYPE html><textarea>\n\nx</textarea>")]
     [InlineData("<!DOCTYPE html><textarea>\nx</textarea>", "<!DOCTYPE html><textarea>x</textarea>")]

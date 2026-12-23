@@ -60,9 +60,9 @@ public static partial class WebPlatformFuzzTargets
 
             (string Tokens, string Errors, bool SplitsLineEnd) Tokenize(bool inChunks)
             {
-                var splitsLineEnd = false;
+                var hasSplitLineEnd = false;
                 var result = new StringBuilder();
-                var errors = new StringBuilder();
+                var parseErrors = new StringBuilder();
                 var locator = new HtmlParseErrorLocator();
                 var tokenizer = new HtmlTokenizer(inChunks ? input[lastChunkStart..] : input, AddError, new NameTable()) { State = state, LastStartTagName = "script" };
                 if (inChunks)
@@ -76,7 +76,7 @@ public static partial class WebPlatformFuzzTargets
                             end++;
                         }
 
-                        splitsLineEnd |= input[end - 1] == '\r' && end < input.Length && input[end] == '\n';
+                        hasSplitLineEnd |= input[end - 1] == '\r' && end < input.Length && input[end] == '\n';
                         tokenizer.Insert(input.Length - lastChunkStart, input[start..end]);
                         ReadTokens();
                     }
@@ -87,12 +87,12 @@ public static partial class WebPlatformFuzzTargets
                 ReadTokens();
                 FuzzAssert.Equal(input.Length, tokenizer.InputLength, "The length of the input stream is the one of its characters");
                 FuzzAssert.Equal(0, tokenizer.PositionFromEnd, "The input is consumed");
-                return (result.ToString(), errors.ToString(), splitsLineEnd);
+                return (result.ToString(), parseErrors.ToString(), hasSplitLineEnd);
 
                 void AddError(HtmlParseErrorInfo error)
                 {
                     var parseError = error.ToParseError(locator);
-                    errors.Append(CultureInfo.InvariantCulture, $"{parseError.Code}@{parseError.Offset}:{parseError.Line}:{parseError.Column}\n");
+                    parseErrors.Append(CultureInfo.InvariantCulture, $"{parseError.Code}@{parseError.Offset}:{parseError.Line}:{parseError.Column}\n");
                 }
 
                 void ReadTokens()

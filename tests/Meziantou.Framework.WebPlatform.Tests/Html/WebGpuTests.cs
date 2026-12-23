@@ -496,6 +496,32 @@ public sealed class WebGpuTests : IDisposable
         Assert.Equal("error,error,ok,error,ok,error", result);
     }
 
+    [Theory]
+    [InlineData("texture-formats-tier1", "r16unorm r16snorm rg16unorm rg16snorm rgba16unorm rgba16snorm r32float rg32float rgba32float", "error")]
+    [InlineData("texture-formats-tier1", "r8unorm r8snorm rg8unorm rgba8unorm r16float rg16float rgba16float rgb10a2unorm", "ok")]
+    [InlineData("float32-filterable", "r16unorm r16snorm rg16unorm rg16snorm rgba16unorm rgba16snorm", "error")]
+    [InlineData("float32-filterable", "r32float rg32float rgba32float r8unorm", "ok")]
+    public void CreateBindGroup_OnlyTheFilterableFormatsAreFloatSampleTypes(string feature, string formats, string expected)
+    {
+        var result = Run($$"""
+            const device = await (await navigator.gpu.requestAdapter()).requestDevice({ requiredFeatures: ['texture-formats-tier1', '{{feature}}'] });
+            const results = new Set();
+            for (const format of '{{formats}}'.split(' ')) {
+                const texture = device.createTexture({ size: [1, 1], format, usage: GPUTextureUsage.TEXTURE_BINDING });
+                for (const sampleType of ['float', 'unfilterable-float']) {
+                    const layout = device.createBindGroupLayout({ entries: [{ binding: 0, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType } }] });
+                    device.pushErrorScope('validation');
+                    device.createBindGroup({ layout, entries: [{ binding: 0, resource: texture.createView() }] });
+                    results.add(sampleType + ' ' + ((await device.popErrorScope()) ? 'error' : 'ok'));
+                }
+            }
+
+            document.title = [...results].join();
+            """);
+
+        Assert.Equal($"float {expected},unfilterable-float ok", result);
+    }
+
     [Fact]
     public void CreatePipeline_ValidatesTheOverridesAndTheSamplers()
     {
@@ -668,6 +694,37 @@ public sealed class WebGpuTests : IDisposable
             """);
 
         Assert.Equal("ok,error,error,ok,error,TypeError", result);
+    }
+
+    [Fact]
+    public void RenderPass_ValidatesTheResolveTargets()
+    {
+        var result = Run(CreateDevice + """
+            function createTexture(size, sampleCount, mipLevelCount = 1) {
+                return device.createTexture({ size, sampleCount, mipLevelCount, format: 'rgba8unorm', usage: GPUTextureUsage.RENDER_ATTACHMENT });
+            }
+
+            const target = createTexture([4, 4], 1);
+            const layers = createTexture([4, 4, 2], 1);
+            const levels = createTexture([8, 8], 1, 2);
+            async function validate(...resolveTargets) {
+                device.pushErrorScope('validation');
+                const encoder = device.createCommandEncoder();
+                const colorAttachments = resolveTargets.map(resolveTarget => ({ view: createTexture([4, 4], 4).createView(), resolveTarget, loadOp: 'clear', storeOp: 'discard' }));
+                encoder.beginRenderPass({ colorAttachments }).end();
+                encoder.finish();
+                return (await device.popErrorScope())?.message ?? 'ok';
+            }
+
+            const layer = baseArrayLayer => layers.createView({ dimension: '2d', baseArrayLayer, arrayLayerCount: 1 });
+            document.title = [
+                await validate(target.createView(), target.createView()),
+                await validate(layer(0), undefined, layer(0)),
+                await validate(target.createView(), layer(0), layer(1), levels.createView({ baseMipLevel: 1 })),
+            ].join();
+            """);
+
+        Assert.Equal("The resolveTarget of the color attachment 1 is the same subresource as another resolveTarget.,The resolveTarget of the color attachment 2 is the same subresource as another resolveTarget.,ok", result);
     }
 
     [Fact]

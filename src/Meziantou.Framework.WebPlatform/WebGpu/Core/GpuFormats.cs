@@ -78,7 +78,7 @@ internal sealed record GpuFormatInfo(
 
     /// <summary>Whether the format is a "filterable float" format (https://gpuweb.github.io/gpuweb/#texture-format-caps).</summary>
     public bool IsFilterable(IReadOnlySet<GpuFeatureName> features)
-        => SampleType == GpuFormatSampleType.Float || (SampleType == GpuFormatSampleType.UnfilterableFloat && features.Contains(GpuFeatureName.Float32Filterable));
+        => SampleType == GpuFormatSampleType.Float || (SampleType == GpuFormatSampleType.UnfilterableFloat && BlockBytes == 4 * Components && features.Contains(GpuFeatureName.Float32Filterable));
 
     public bool IsRenderable(IReadOnlySet<GpuFeatureName> features) => Renderable?.IsSupported(features) == true;
 

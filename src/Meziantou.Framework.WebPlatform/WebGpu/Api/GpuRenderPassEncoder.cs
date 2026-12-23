@@ -138,6 +138,9 @@ public sealed class GpuRenderPassEncoder : GpuRenderCommandsMixin
                 var attachmentSize = view.GetBaseSize();
                 if (resolveSize.Width != attachmentSize.Width || resolveSize.Height != attachmentSize.Height)
                     return $"The size of the resolveTarget of the color attachment {i} does not match the attachment.";
+
+                if (!renderedSubresources.Add((resolveTarget.Texture, resolveTarget.BaseMipLevel, resolveTarget.BaseArrayLayer, 0)))
+                    return $"The resolveTarget of the color attachment {i} is the same subresource as another resolveTarget.";
             }
 
             // The content of a transient attachment is never loaded nor stored

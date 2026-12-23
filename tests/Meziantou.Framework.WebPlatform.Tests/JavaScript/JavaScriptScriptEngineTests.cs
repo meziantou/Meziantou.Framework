@@ -226,6 +226,26 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
     }
 
     [Fact]
+    public void Blob_LargeParts_StopAtTheMemoryLimit()
+    {
+        const string Script = """
+            <script>
+              const b = new Blob([new Uint8Array(10 * 1024 * 1024)]);
+              document.title = new Blob(Array(10).fill(b)).size;
+              try { new Blob(Array(300).fill(b)); } catch (e) { document.title += '|' + (e instanceof RangeError); }
+              new Blob(Array(100).fill(b));
+              document.title += '|not stopped';
+            </script>
+            """;
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        using var engine = new JavaScriptScriptEngine();
+        var document = Load(Script, engine);
+        Assert.Equal("104857600|true", document.Title);
+        Assert.Equal(JsTerminationReason.MemoryLimit, Assert.IsType<JsTerminationException>(Assert.Single(_errors).TerminationException).Reason);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocated, 0, 256 * 1024 * 1024);
+    }
+
+    [Fact]
     public void Documentation_Random()
     {
         #region WebPlatform_Random

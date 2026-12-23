@@ -6,6 +6,7 @@ namespace Meziantou.Framework.WebPlatform.Dom.FileApi;
 public sealed class File : Blob
 {
     /// <summary>Creates a file from the given parts, name and options.</summary>
+    /// <exception cref="RangeErrorException">The file would be larger than the maximum length of an array (about 2 GB).</exception>
     /// <seealso href="https://w3c.github.io/FileAPI/#file-constructor"/>
     [IdlMember("constructor", "https://w3c.github.io/FileAPI/#file-constructor")]
     public File(IReadOnlyList<object> fileBits, string fileName, FilePropertyBag? options = null)
@@ -29,7 +30,10 @@ public sealed class File : Blob
     /// <summary>Creates a file with the given bytes (not copied), type, name and last modification date (e.g. a file deserialized from a storage).</summary>
     internal static File Create(byte[] bytes, string type, string name, long lastModified) => new(bytes, type, name, lastModified);
 
-    private File(byte[] bytes, string type, string name, long lastModified)
+    /// <summary>Creates a file with the given bytes, which never change (not copied).</summary>
+    internal static File Create(ReadOnlyMemory<byte> bytes, string type, string name, long lastModified) => new(bytes, type, name, lastModified);
+
+    private File(ReadOnlyMemory<byte> bytes, string type, string name, long lastModified)
         : base(bytes, type)
     {
         Name = name;

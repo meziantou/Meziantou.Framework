@@ -60,6 +60,37 @@ public sealed class BlobTests : IDisposable
     }
 
     [Fact]
+    public async Task Constructor_PartsOfEachKind()
+    {
+        var part = new byte[] { 1, 2, 3 };
+        var blob = new Blob([part, new ReadOnlyMemory<byte>(part, 1, 2), "é\uD800x\uDC00", new Blob(["ab"]).Slice(1), 12]);
+        part[0] = 9;
+        Assert.Equal([1, 2, 3, 2, 3, 0xC3, 0xA9, 0xEF, 0xBF, 0xBD, (byte)'x', 0xEF, 0xBF, 0xBD, (byte)'b', (byte)'1', (byte)'2'], await blob.Bytes());
+    }
+
+    // The size of the blob is checked before the allocation, and the parts are copied once
+    [Fact]
+    public async Task Constructor_AllocatesTheSizeOfTheBlob()
+    {
+        const int Size = 4 * 1024 * 1024;
+        var part = new Blob([new byte[Size]]);
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        var blob = new Blob([part, part, part]);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocated, 3 * Size, (3 * Size) + 10_000);
+        Assert.Equal(3uL * Size, blob.Size);
+
+        // The copies, the slices and the clones share the bytes
+        allocated = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Equal((ulong)Size, new Blob([part]).Size);
+        Assert.Equal((ulong)Size, new WebPlatform.Dom.FileApi.File([part], "name").Size);
+        Assert.Equal(Size - 1uL, blob.Slice(1, Size).Slice().Size);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocated, 0, 10_000);
+
+        Assert.Throws<RangeErrorException>(() => new Blob([.. Enumerable.Repeat(part, 600)]));
+        Assert.Equal([], await part.Slice(Size).Bytes());
+    }
+
+    [Fact]
     public async Task Text_RemovesTheByteOrderMark()
     {
         var blob = new Blob([new byte[] { 0xEF, 0xBB, 0xBF, 0x61 }]);

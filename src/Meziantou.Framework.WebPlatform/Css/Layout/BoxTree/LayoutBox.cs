@@ -238,6 +238,12 @@ internal sealed class ContainerBox : LayoutBox
     public ContainerBox? SplitInlineParent { get => _rareData?.SplitInlineParent; internal set => GetRareData().SplitInlineParent = value; }
 
     /// <summary>
+    /// The first part of an inline box: the fragments painted in its layer that are in the printed page whose painting order was
+    /// collected last (see <see cref="PaintOrder"/>), or null.
+    /// </summary>
+    internal PageInlineLayer? PageInlineLayer { get => _rareData?.PageInlineLayer; set => GetRareData().PageInlineLayer = value; }
+
+    /// <summary>
     /// Whether the box is rendered in the top layer (https://drafts.csswg.org/css-position-4/#top-layer): the box of an element
     /// of the top layer of the document, or its <c>::backdrop</c>. It is a child of the viewport box, after the root box, in the
     /// order of the top layer, and it is absolutely positioned (fixed when its position is fixed).
@@ -575,6 +581,7 @@ internal sealed class ContainerBox : LayoutBox
         public string? GeneratedImage;
         public MarkerSymbol MarkerSymbol;
         public ContainerBox? SplitInlineParent;
+        public PageInlineLayer? PageInlineLayer;
         public bool IsContentVisibilityAuto;
         public bool LaysOutSkippedContents;
         public InitialLetterBox? InitialLetter;

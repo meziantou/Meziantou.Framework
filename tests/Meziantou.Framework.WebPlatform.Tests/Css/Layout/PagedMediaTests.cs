@@ -2902,6 +2902,37 @@ public sealed class PagedMediaTests : IDisposable
     }
 
     [Fact]
+    public void Paint_BlocksOfAnInlineStackingContextArePaintedOnTheirPages()
+    {
+        // The first fragment of the inline box is on the first page: its blocks on the next pages, layers or not, are painted there
+        // with the opacity of the inline box
+        var document = Parse("""
+            <style>body { margin: 0 } a { opacity: 0.4 } div { height: 150px }</style>
+            <a href="#">text<div id=a style="background: red"></div><div id=b style="background: lime"></div><div id=c style="background: blue; position: relative"></div>after</a>
+            """);
+        using var session = document.BeginPrint(Options);
+        var pages = session.Paint();
+        Assert.Equal(["a b", "b c", "c"], pages.Select(GetTranslucentBoxes));
+
+        static string GetTranslucentBoxes(PrintedPage page)
+        {
+            var layers = 0;
+            var result = new List<string>();
+            foreach (var item in page.DisplayList.Items)
+            {
+                layers += item is SaveLayerItem or SaveItem ? 1 : item is RestoreItem ? -1 : 0;
+                if (item is DrawRectItem { Source: Element { LocalName: "div" } source })
+                {
+                    Assert.True(layers > 0);
+                    result.Add(source.Id);
+                }
+            }
+
+            return string.Join(' ', result);
+        }
+    }
+
+    [Fact]
     public void Paint_TreeOrderOfTheBoxesIsComputedOnceForAllThePages()
     {
         // The fixed positioned boxes are repeated in each page, whose painting order sorts them in tree order

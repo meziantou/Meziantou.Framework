@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Notices of the residents association</title>
+<style>
+  /* A list of notices where each notice is a link around blocks (a title, the date, the text): the archived notices are dimmed with the opacity of the link, an inline box. The first archived notice starts on the first page, and its last blocks are on the second page: they are printed there. https://github.com/meziantou/Meziantou.Framework/issues/7885 */
+  @page { size: 520px 400px; margin: 20px }
+  @page :first { margin-right: 200px }
+  body { margin: 0; font-size: 12px; line-height: 16px }
+  h1 { font-size: 18px; line-height: 24px; margin: 0 0 8px }
+  a { color: inherit; text-decoration: none }
+  a.archived { opacity: 0.6 }
+  .title { font-size: 14px; line-height: 20px; font-weight: bold }
+  .date { padding: 2px 0 }
+  .text { margin: 0 0 12px }
+</style>
+</head>
+<body>
+<h1>Notices of the residents association</h1>
+<a href="#water">
+<div class="title">Water supply</div>
+<div class="date">Published on 4 May</div>
+<div class="text">The water supply will be interrupted on Tuesday morning, from nine to noon, while the main valve of the building is replaced. Please keep some water for the morning, and close the taps before you leave.</div>
+<div class="text">The water may be brown when the supply is restored: let it run for a few minutes, first in the kitchen, then in the bathroom. The washing machines should not be used before the evening. Contact the caretaker when the water is still brown the next day.</div>
+</a>
+<a class="archived" href="#lift">
+<div class="title">Maintenance of the lift</div>
+<div class="date">Published on 21 April</div>
+<div class="text">The lift will be out of service on Friday. The technician replaces the cables of the cabin and checks the brakes, the doors and the emergency phone. The inspection report will be available at the desk of the caretaker the week after.</div>
+<div class="date">Archived on 28 April</div>
+<div class="text">The work took two days instead of one, because one of the pulleys had to be ordered. The lift has been in service again since Sunday evening. Thank you for your patience, and for the help that many of you gave to the residents of the upper floors with their shopping.</div>
+</a>
+<a class="archived" href="#bikes">
+<div class="title">Bicycle room</div>
+<div class="date">Published on 2 April</div>
+<div class="text">The bicycles without a label will be removed from the bicycle room at the end of the month. The labels are available at the desk of the caretaker, who will also keep the removed bicycles for three months.</div>
+</a>
+</body>
+</html>

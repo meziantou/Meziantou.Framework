@@ -50,7 +50,7 @@ internal sealed partial class Painter
     {
         // The other fragments of an inline box are painted in the group of its first fragment, which composites them once (see
         // PaintOrder.IsCompositedAsOneGroup)
-        if (group.Parent?.Fragment is { } outer && ReferenceEquals(outer.Box, fragment.Box) && PaintOrder.IsCompositedAsOneGroup(fragment.Box))
+        if (group.Parent?.Fragment is { } outer && ReferenceEquals(outer.Box.FirstContinuation, fragment.Box.FirstContinuation) && PaintOrder.IsCompositedAsOneGroup(fragment.Box))
             return;
 
         var style = fragment.Box.Style;
@@ -85,10 +85,20 @@ internal sealed partial class Painter
         if (hasFilter && PaintOrder.IsCompositedAsOneGroup(fragment.Box))
         {
             var origin = GetOffsetInRoot(fragment);
-            for (var next = fragment.NextFragmentOfBox; next is BoxFragment nextFragment; next = next.NextFragmentOfBox)
+            for (var part = fragment.Box.FirstContinuation; part is not null; part = part.Continuation)
             {
-                filterBounds = BoxFragment.UnionWithEmpty(filterBounds, nextFragment.InkOverflow.Translate(offset + (GetOffsetInRoot(nextFragment) - origin)));
+                for (var next = part.FirstFragment; next is BoxFragment nextFragment; next = next.NextFragmentOfBox)
+                {
+                    AddFilterBounds(nextFragment);
+                }
             }
+
+            foreach (var block in PaintOrder.GetSplitBlocksOfInlineLayer(fragment) ?? [])
+            {
+                AddFilterBounds(block);
+            }
+
+            void AddFilterBounds(BoxFragment other) => filterBounds = BoxFragment.UnionWithEmpty(filterBounds, other.InkOverflow.Translate(offset + (GetOffsetInRoot(other) - origin)));
         }
 
         var filterSpace = SvgResourceSpace.ForBox(borderBox, filterBounds, style.Layout.EffectiveZoom);

@@ -757,6 +757,65 @@ public sealed class ScreenshotTests : IDisposable
     }
 
     [Theory]
+    [InlineData("opacity: 0.4")]
+    [InlineData("opacity: 0.4; position: relative; z-index: -1")]
+    [InlineData("position: relative; z-index: -1")]
+    [InlineData("position: relative; z-index: 1")]
+    [InlineData("filter: invert(1)")]
+    [InlineData("filter: opacity(0.5) drop-shadow(10px 10px 0 red)")]
+    [InlineData("mix-blend-mode: multiply")]
+    [InlineData("isolation: isolate")]
+    [InlineData("will-change: opacity")]
+    public void Effects_OfAnInlineBoxApplyToTheLayersOfTheBlocksInIt(string style)
+    {
+        // The stacking context of an inline box that contains blocks is the one of the same box with display: block
+        string[] contents =
+        [
+            "<div class=card style='position: relative'></div>",
+            "<div class=card style='opacity: 0.5'></div>",
+            "<div class=card style='transform: translate(20px, 5px)'></div>",
+            "<div class=card><div class=badge></div></div>",
+            "<div class=card><div class=badge style='z-index: -1'></div></div>",
+            "<div class=card style='position: relative'><div class=badge style='z-index: 1'></div></div>",
+            "<div class=card style='position: relative; z-index: -1'></div><div class=card style='width: 50px'></div><div class=badge style='z-index: -1'></div>",
+            "<div class=card></div><div style='float: left'><div class=badge style='position: relative; z-index: 1'></div></div><div class=card style='position: relative; z-index: 0; top: -20px; background: olive'></div>",
+            "<div class=card></div><b style='isolation: isolate'><div class=card style='position: relative; top: -20px; background: olive'></div><div class=badge></div></b>",
+        ];
+        foreach (var content in contents)
+        {
+            using var expectedPage = Load("display: block");
+            using var actualPage = Load("display: inline");
+            using var expected = expectedPage.TakeScreenshot();
+            using var actual = actualPage.TakeScreenshot();
+            for (var y = 0; y < expected.Height; y++)
+            {
+                for (var x = 0; x < expected.Width; x++)
+                {
+                    Assert.True(expected.Frames[0][x, y] == actual.Frames[0][x, y], $"The pixel ({x}, {y}) is {actual.Frames[0][x, y]} instead of {expected.Frames[0][x, y]}: {content}");
+                }
+            }
+
+            for (var y = 5; y < 200; y += 10)
+            {
+                Assert.True(GetElementIndex(expectedPage.Document!, y) == GetElementIndex(actualPage.Document!, y), $"The element at {y} is {GetElementIndex(actualPage.Document!, y)} instead of {GetElementIndex(expectedPage.Document!, y)}: {content}");
+            }
+
+            static int GetElementIndex(Document document, double y) => document.ElementFromPoint(15, y) is { } element ? document.QuerySelectorAll("*").ToList().IndexOf(element) : -1;
+
+            BrowsingContext Load(string display) => _pages.Load($$"""
+                <style>
+                  body { margin: 0 }
+                  .card { height: 60px; background: teal }
+                  .badge { position: absolute; top: 40px; left: 10px; width: 50px; height: 60px; background: gold }
+                </style>
+                <p style="margin: 0; height: 30px; background: #ccf"></p>
+                <a style="{{display}}; {{style}}">{{content}}</a>
+                <p style="margin: -10px 0 0 5px; height: 30px; background: #fcc"></p>
+                """, height: 200);
+        }
+    }
+
+    [Theory]
     // The badge is at (170, 10) in the track, whose transform is around the point (150, 50)
     [InlineData("translateX(-150px)", 20, 10, 80, 70)]
     [InlineData("translateX(-60px)", 110, 10, 150, 70)]

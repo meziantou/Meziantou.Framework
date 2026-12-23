@@ -516,7 +516,17 @@ intrinsic block sizes (`IntrinsicSizesCache`, `IntrinsicBlockSizeCache`) are kep
   in the pass since then (an ancestor returned again by the cache is the parent of its children again). A pass that builds
   boxes again (`BoxTree.ContentsVersion`: the contents of a size container styled with its size, the cues of a video)
   returns no fragment twice: a container laid out in several sizes builds its contents again for each one. A fragment whose
-  subtree lost a fragment to another parent in the pass is not returned either (`BoxFragment.LostDescendantInPass`).
+  subtree lost a fragment to another parent in the pass is not returned either (`BoxFragment.LostDescendantInPass`), nor is one that
+  lost it in a previous pass when it may be placed in the tree (`LostDescendant`: the fragments of the measures are discarded,
+  except the ones of the table cells whose rows have the measured height).
+  The passes that do not use the results of the previous ones (the printing, the documents with scroll markers, the layout of
+  the columns and of the pages) use the results of their own discarded layouts again (`LayoutContext.ReusesLayoutsOfPass`):
+  without them, each level of nested containers that measure their items multiplies the layouts of the next one. In the strip of a
+  fragmentation context (`LayoutContext.Strip`), a result is only used by the layout of the same strip, and the
+  fragmentation reads what the layout of a box records outside of its fragment (the lines and tracks of the containers in `LayoutBox.LayoutState`,
+  the positions of the floats and of the boxes beside them, the collapsed margins): these records are kept with
+  the result, and made again when it is used (`StripRecords`). `BeginStrip` tells whether the strip depends on its previous
+  fragmentation: the measures made outside of it are not used in it then (`LayoutContext.StripLayoutCount`).
 - **Measured sizes.** A stretched flex or grid item is laid out with an indefinite block size, of which only the size is used,
   then in the size of its line or grid area. The first layout would replace the result of the second one, so its size is kept
   apart (`ContributionCache`, `LayoutContext.TryGetContribution`): the next pass does not lay out the item to measure it, and
@@ -775,7 +785,9 @@ browsers ship): the intrinsic sizes of the boxes, their contributions, and the r
   depend on the available space; the input is the definite block size of the content box (the basis of the percentage block
   sizes of the children, the available space of the orthogonal flows), which is also the key of the cache:
   `ContainerBox.IntrinsicSizesCache` holds the sizes for one `LayoutContext.Pass` and one input, so a box is measured once
-  per pass however many ancestors ask for it (no exponential cost for nested inline-blocks or floats). A box that skips its
+  per pass however many ancestors ask for it (no exponential cost for nested inline-blocks or floats). The sizes without
+  definite block size are kept beside the last ones with a block size: a grid container with percentage rows measures its items with
+  several block sizes. A box that skips its
   contents has intrinsic sizes of 0.
 - **Size containment** ([CSS Contain 2](https://drafts.csswg.org/css-contain-2/#containment-size), `IntrinsicSizing.HasSizeContainment`:
   `contain: size | inline-size`, the size container types, a box that skips its contents; not the inline boxes, the internal

@@ -112,11 +112,20 @@ internal sealed partial class LayoutEngine
     /// </summary>
     internal int LayoutCacheGeneration { get; private set; }
 
-    /// <summary>The number of results of the previous passes used by the layout (see <see cref="LayoutResultCache"/>), for the tests and the diagnostics.</summary>
+    /// <summary>The number of results of the previous passes, and of the discarded layouts of the same pass, used by the layout (see <see cref="LayoutResultCache"/>), for the tests and the diagnostics.</summary>
     public int LayoutCacheHitCount { get; private set; }
 
     /// <summary>Whether the layout result cache can be used, for the tests (it is used when <see cref="CanUseLayoutCache"/> allows it).</summary>
-    internal static bool IsLayoutCacheEnabled { get; set; } = System.Environment.GetEnvironmentVariable("WEBPLATFORM_DISABLE_LAYOUT_CACHE") != "1";
+    internal static bool IsLayoutCacheEnabled
+    {
+        get => s_isLayoutCacheEnabled ?? IsLayoutCacheEnabledByDefault;
+        set => s_isLayoutCacheEnabled = value;
+    }
+
+    private static readonly bool IsLayoutCacheEnabledByDefault = System.Environment.GetEnvironmentVariable("WEBPLATFORM_DISABLE_LAYOUT_CACHE") != "1";
+
+    [ThreadStatic]
+    private static bool? s_isLayoutCacheEnabled;
 
     /// <summary>
     /// Whether the next pass uses the results of the previous passes (see <see cref="LayoutResultCache"/>): not for the printing,
@@ -151,7 +160,7 @@ internal sealed partial class LayoutEngine
             // (a new pass: the sizes measured by the previous one, which are kept for a pass whatever the generation, are not used)
             LayoutCount++;
             LayoutCacheGeneration++;
-            verificationContext = new LayoutContext(this, _document, styleEngine.Environment) { UsesLayoutCache = true };
+            verificationContext = new LayoutContext(this, _document, styleEngine.Environment) { UsesLayoutCache = true, ReusesLayoutsOfPass = true };
             full = LayoutViewport(verificationContext, viewport);
         }
 
@@ -356,7 +365,7 @@ internal sealed partial class LayoutEngine
             for (var attempt = 0; ; attempt++)
             {
                 ClearAnchorPositionedBoxes();
-                context = new LayoutContext(this, _document, styleEngine.Environment) { UsesLayoutCache = CanUseLayoutCache() };
+                context = new LayoutContext(this, _document, styleEngine.Environment) { UsesLayoutCache = CanUseLayoutCache(), ReusesLayoutsOfPass = IsLayoutCacheEnabled };
                 passes++;
                 passActivity = WebPlatformTelemetry.StartLayoutPass();
                 if (_printSession is not null)

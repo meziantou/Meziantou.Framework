@@ -392,10 +392,10 @@ internal sealed partial class GridLayoutAlgorithm
     /// (see <see cref="ConstraintSpace.MeasuresContribution"/>): the item is a grid container (or a subgrid, whose measure is kept with
     /// its input, see <see cref="ContributionCache"/>), in the writing mode of the grid, whose size does not depend on the overflow of its items (it is not
     /// a scroll container, whose scrollbars depend on it). The fragment of the measure is not kept as the layout of the item. The
-    /// layouts without the layout cache (e.g. the verification of the incremental layout) lay out the items.
+    /// layout that verifies the incremental layout lays out the items.
     /// </summary>
     private bool CanMeasureContribution(GridItem item)
-        => _context.UsesLayoutCache && !_isLanes && item.Box.Display.Inside == DisplayInside.Grid && item.Box.Kind != ContainerBoxKind.Replaced
+        => _context.ReusesLayoutsOfPass && !_isLanes && item.Box.Display.Inside == DisplayInside.Grid && item.Box.Kind != ContainerBoxKind.Replaced
             && !item.IsOrthogonal && !ScrollContainers.IsScrollContainer(item.Box);
 
     /// <summary>
@@ -403,7 +403,7 @@ internal sealed partial class GridLayoutAlgorithm
     /// <see cref="LayoutContext.TryGetContribution"/>). The subgrids are measured by <see cref="MeasureItem"/>.
     /// </summary>
     private bool CanReuseContribution(GridItem item)
-        => _context.UsesLayoutCache && !_isLanes && !item.IsOrthogonal && !item.SubgridsColumns && !item.SubgridsRows;
+        => _context.ReusesLayoutsOfPass && !_isLanes && !item.IsOrthogonal && !item.SubgridsColumns && !item.SubgridsRows;
 
     /// <summary>
     /// Returns whether a preferred size behaves as <c>auto</c> or depends on the size of the containing block (a percentage,
@@ -826,7 +826,7 @@ internal sealed partial class GridLayoutAlgorithm
     /// </summary>
     private BoxMeasure MeasureItem(GridItem item, in ConstraintSpace space)
     {
-        if (!_context.UsesLayoutCache)
+        if (!_context.ReusesLayoutsOfPass)
             return new BoxMeasure(LayoutItem(item, space));
 
         SetSubgridInput(item);

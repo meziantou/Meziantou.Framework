@@ -788,6 +788,51 @@ public sealed class GridFormattingContextTests : IDisposable
         }
     }
 
+    // Each grid container is laid out several times by its parent: with twice the layouts at each level, 12 more levels would multiply
+    // the allocations by 4096. The printed documents and the ones with scroll markers do not keep the layouts of a pass for the next ones
+    [Theory]
+    [InlineData("screen", "", "<div>")]
+    [InlineData("print", "", "<div>")]
+    [InlineData("scroll-markers", "", "<div>")]
+    [InlineData("print", "gap: 1px; padding: 1px; align-items: center", "<div>")]
+    [InlineData("screen", "grid-template-rows: 50%", "<div>")]
+    [InlineData("print", "grid-template-rows: 50%", "<div>")]
+    [InlineData("screen", "", "<div style='height: 100%'>")]
+    [InlineData("print", "", "<div style='height: 100%'>")]
+    [InlineData("print", "", "<div><section style='display: flex'>")]
+    [InlineData("print", "grid-template-columns: subgrid", "<div>")]
+    [InlineData("print", "", "<div><div style='grid-template-columns: subgrid'>")]
+    [InlineData("print", "", "<div style='writing-mode: vertical-rl'><div style='writing-mode: horizontal-tb'>")]
+    public void NestedGrids_AreLaidOutInPolynomialTime(string mode, string style, string level)
+    {
+        Measure(4);
+        var allocated = Measure(12);
+        var allocatedDeeper = Measure(24);
+        Assert.True(allocatedDeeper < allocated * 16, $"Allocated {allocated} bytes for 12 levels and {allocatedDeeper} bytes for 24 levels");
+
+        // (work that allocates nothing must not be exponential either: this layout would not end)
+        Measure(40);
+
+        long Measure(int depth)
+        {
+            var html = $"<!DOCTYPE html><style>div {{ display: grid; {style} }}</style><main>" + string.Concat(Enumerable.Repeat(level, depth)) + "x";
+            var document = Parse(mode == "scroll-markers" ? "<style>#s { overflow: auto; height: 10px; scroll-marker-group: after } #s div::scroll-marker { content: '' }</style><div id=s><div>x</div></div>" + html : html);
+            document.GetStyleEngine();
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            if (mode == "print")
+            {
+                using var session = document.BeginPrint(new PrintOptions());
+                Assert.Single(session.GetPages());
+            }
+            else
+            {
+                document.GetLayoutEngine().EnsureLayout();
+            }
+
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+    }
+
     [Fact]
     public void GridLanes_ItemMeasuredForItsBaselineBesideASubgridIsLaidOutInItsGridArea()
     {

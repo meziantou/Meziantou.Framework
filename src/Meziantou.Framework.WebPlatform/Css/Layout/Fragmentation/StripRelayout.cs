@@ -137,6 +137,9 @@ internal sealed class StripRelayout
         return changed;
     }
 
+    /// <summary>Whether the layout of the strip depends on its previous fragmentation.</summary>
+    public bool HasInputs => _floatAvoiderBreaks is not null || _unalignedBoxes is not null || _separatedEndMargins is not null || _floatExclusionEnds is not null || _nestedAnchorRects is not null || _cellReductions is not null;
+
     /// <summary>Starts a layout of the strip: the records of the previous layout are cleared (the inputs are kept).</summary>
     public void BeginLayout()
     {

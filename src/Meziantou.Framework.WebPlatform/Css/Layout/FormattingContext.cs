@@ -1191,6 +1191,7 @@ internal abstract class FormattingContext
         if (endMarginCollapsesWithChildren && result.EndMargin.Sum != 0 && context.StripRelayout is { } stripRelayout && contentsBlockSize > finalBlockSize - edges.BlockSum() + 0.01)
         {
             stripRelayout.RecordCollapsedEndMargin(box, edges.BlockStart + contentsBlockSize);
+            context.StripRecords?.Add(box, StripRecordKind.CollapsedEndMargin, edges.BlockStart + contentsBlockSize);
         }
 
         // https://drafts.csswg.org/css-multicol-1/#column-span: the column spanners of the contents interrupt a box whose block

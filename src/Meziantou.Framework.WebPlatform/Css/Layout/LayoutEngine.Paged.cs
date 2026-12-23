@@ -251,7 +251,7 @@ internal sealed partial class LayoutEngine
             context.AnchorPushes = anchorPushes;
             context.ResumedRowItems = rowAnchor is null ? null : GetResumedRowItems(rowAnchor);
             context.FinishedFloats = segment?.FinishedFloats;
-            context.StripLayoutCount++;
+            var outerStrip = context.BeginStrip(hasInputs: true);
             stripRelayout.BeginLayout();
             BoxFragment initialContainingBlock;
             try
@@ -261,6 +261,7 @@ internal sealed partial class LayoutEngine
             finally
             {
                 context.MultiColumnDepth--;
+                context.EndStrip(outerStrip);
                 context.FloatPushes = outerFloatPushes;
                 context.GridLanesBreaks = outerLanesBreaks;
                 context.StripRelayout = outerRelayout;

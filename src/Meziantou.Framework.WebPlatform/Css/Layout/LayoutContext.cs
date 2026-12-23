@@ -155,12 +155,12 @@ internal sealed class LayoutContext
     internal Dictionary<ContainerBox, double>? AnchorPushes { get; set; }
 
     /// <summary>
-    /// The number of layouts of the strips of the pages (see <c>LayoutEngine.LayoutPageSegment</c>): each one has its own content
-    /// after a break (<see cref="InlineResumes"/>, <see cref="RowResumes"/>) and its own <see cref="AnchorPushes"/>, so the intrinsic
+    /// The identifier of the layout of the strip whose inputs change the sizes of its boxes, or 0: each layout of the strip of the pages
+    /// (see <c>LayoutEngine.LayoutPageSegment</c>) has its own content after a break (<see cref="InlineResumes"/>, <see cref="RowResumes"/>) and its own <see cref="AnchorPushes"/>, so the intrinsic
     /// block sizes measured in another one are not valid in it (e.g. the block size of a flex item of a column flex container
     /// whose line boxes are moved down).
     /// </summary>
-    internal int StripLayoutCount { get; set; }
+    internal int StripLayoutCount { get; private set; }
 
     /// <summary>
     /// The items of a row broken by a page of another inline size (see <see cref="AnchorPushes"/>: the cells of a table row, the
@@ -286,9 +286,62 @@ internal sealed class LayoutContext
     /// <summary>
     /// Whether the pass uses the results of the previous passes (see <see cref="LayoutResultCache"/>), and the intrinsic sizes they
     /// computed: false when the layout engine does not (e.g. a document with scroll navigation controls, the printing), and for the
-    /// layout that verifies the incremental layout (see <see cref="LayoutEngine.VerifyIncrementalLayout"/>).
+    /// layout that verifies the incremental layout (see <see cref="LayoutEngine.VerifyIncrementalLayout"/>). The pass may still use its own
+    /// results again (see <see cref="ReusesLayoutsOfPass"/>).
     /// </summary>
     public bool UsesLayoutCache { get; init; }
+
+    /// <summary>
+    /// Whether the pass uses again its own results: the measures of the boxes, and the fragments of its discarded layouts (see
+    /// <see cref="BeginLayoutUse"/>). The time of the layout of nested boxes that are laid out twice by their parent (e.g. the grid
+    /// items, the cells of the tables) would be exponential otherwise. False for the layout that verifies the incremental layout, which
+    /// lays out all the boxes.
+    /// </summary>
+    public bool ReusesLayoutsOfPass { get; init; }
+
+    /// <summary>
+    /// Whether the results of the boxes being laid out are kept for the next passes: not in a fragmentation context, where the layout of
+    /// a box also depends on the fragmentainers. They are only used again in the layout of the same strip then (see <see cref="Strip"/>).
+    /// </summary>
+    internal bool KeepsLayoutsForNextPasses => UsesLayoutCache && MultiColumnDepth == 0 && FloatPushes is null && GridLanesBreaks is null;
+
+    /// <summary>
+    /// The identifier of the layout of the strip of a fragmentation context that is in progress, or 0 outside of the strips: each
+    /// layout of a strip has its own inputs (e.g. <see cref="FloatPushes"/>), and its fragments are fragmented once it is laid out.
+    /// </summary>
+    internal int Strip { get; private set; }
+
+    private int _lastStrip;
+
+    /// <summary>Starts the layout of a strip (see <see cref="Strip"/>), and returns the values to restore with <see cref="EndStrip"/>.</summary>
+    /// <param name="hasInputs">Whether the strip has inputs that change the sizes of its boxes: the measures made outside of it are not valid in it (see <see cref="StripLayoutCount"/>).</param>
+    internal (int Strip, int StripLayoutCount) BeginStrip(bool hasInputs)
+    {
+        var previous = (Strip, StripLayoutCount);
+        if (Strip == 0)
+        {
+            _stripRecords?.Clear();
+        }
+
+        Strip = ++_lastStrip;
+        if (hasInputs)
+        {
+            StripLayoutCount = _lastStrip;
+        }
+
+        return previous;
+    }
+
+    /// <summary>Ends the layout of a strip (see <see cref="BeginStrip"/>).</summary>
+    internal void EndStrip((int Strip, int StripLayoutCount) previous) => (Strip, StripLayoutCount) = previous;
+
+    private StripRecords? _stripRecords;
+
+    /// <summary>
+    /// The records of the strip being laid out by boxes whose layout may be used again (see <see cref="Layout.StripRecords"/>), or null
+    /// when no result can be used again.
+    /// </summary>
+    internal StripRecords? StripRecords => Strip != 0 && CurrentLayoutUse > 0 ? _stripRecords ??= new StripRecords() : null;
 
     /// <summary>
     /// The number of layouts whose effects outside of their fragments are needed by the next passes (see <see cref="PreventLayoutCaching"/>):
@@ -296,7 +349,7 @@ internal sealed class LayoutContext
     /// </summary>
     internal int LayoutCachingPreventionCount { get; private set; }
 
-    /// <summary>The number of results of the previous passes used by the pass (see <see cref="LayoutResultCache"/>).</summary>
+    /// <summary>The number of results of the previous passes, and of the discarded layouts of the pass, used by the pass (see <see cref="LayoutResultCache"/>).</summary>
     internal int LayoutCacheHitCount { get; set; }
 
     /// <summary>
@@ -318,11 +371,11 @@ internal sealed class LayoutContext
     /// anymore. The layout result cache returns again in the same pass only the fragments of discarded layouts (see <see cref="LayoutResultCache"/>).
     /// </summary>
     /// <param name="previous">The use to restore with <see cref="EndLayoutUse"/>.</param>
-    /// <returns>The identifier of the layout, or 0 when the pass does not use the layout result cache.</returns>
+    /// <returns>The identifier of the layout, or 0 when the pass does not use its own results again.</returns>
     internal int BeginLayoutUse(out int previous)
     {
         previous = CurrentLayoutUse;
-        if (!UsesLayoutCache)
+        if (!ReusesLayoutsOfPass)
             return 0;
 
         var uses = _layoutUses ??= [];
@@ -498,6 +551,12 @@ internal sealed class LayoutContext
             WrapRelayoutDepth--;
         }
 
+        // The fragmentation of the strip reads the state of the last layout of the container
+        if (StripRecords is { } stripRecords && box.Display.Inside is DisplayInside.Flex or DisplayInside.WebkitBox or DisplayInside.Grid)
+        {
+            stripRecords.AddLayoutState(box);
+        }
+
         // The anchor queries find the fragment of an anchor box from its box (the last layout of the box in the pass)
         box.LastLayoutFragment = fragment;
         fragment.LayoutPass = Pass;
@@ -582,11 +641,20 @@ internal sealed class LayoutContext
     /// <see cref="ConstraintSpace.MeasuresAutomaticBlockSize"/>), or null when it is not measured: a box nested in a box measured this
     /// way is measured by each of the two layouts of its ancestor, so the time would be exponential in the number of the nested
     /// boxes when their layouts are not cached (see <see cref="LayoutResultCache"/>). Once <see cref="MaxNestedAutomaticBlockSizeMeasures"/>
-    /// nested boxes were measured in the pass, the next ones are not.
+    /// nested boxes were measured in the pass, the next ones are not. The measure is cached as the contribution of the box (see
+    /// <see cref="StoreContribution"/>): the layouts of a parent that lay out the box in the same space measure it once.
     /// </summary>
     internal double? TryMeasureAutomaticBlockSize(ContainerBox box, in ConstraintSpace space)
     {
         Debug.Assert(space.MeasuresAutomaticBlockSize, "The space must measure the automatic block size");
+
+        // (the automatic block size of a box with size containment does not depend on its contents, nor on its specified block size)
+        if (IntrinsicSizing.HasSizeContainment(box, inlineAxis: false))
+            return MeasureIntrinsicBlockSize(box, space with { FixedBlockSize = null, MeasuresAutomaticBlockSize = false, MeasuresIntrinsicBlockSize = true });
+
+        if (TryGetContribution(box, space, out var measure))
+            return measure.IntrinsicBlockSize;
+
         if (_automaticBlockSizeMeasureDepth > 0)
         {
             if (_nestedAutomaticBlockSizeMeasureCount >= MaxNestedAutomaticBlockSizeMeasures)
@@ -599,7 +667,9 @@ internal sealed class LayoutContext
         }
 
         _automaticBlockSizeMeasureDepth++;
-        var measure = LayoutBoxToMeasure(box, space);
+        var preventionCount = LayoutCachingPreventionCount;
+        measure = LayoutBoxToMeasure(box, space);
+        StoreContribution(box, space, measure, preventionCount);
         _automaticBlockSizeMeasureDepth--;
         return measure.IntrinsicBlockSize;
     }
@@ -643,7 +713,7 @@ internal sealed class LayoutContext
                 && (cache.Pass == Pass || IsCacheOfPreviousPassValid(cache.Generation, cache.InitialContainingBlockSize)))
             {
                 measure = cache.Measure;
-                if (cache.Generation < 0)
+                if (cache.PreventsLayoutCaching)
                 {
                     // As the layout of the box: a result computed from this measure is not kept for the next passes either
                     PreventLayoutCaching();
@@ -659,14 +729,17 @@ internal sealed class LayoutContext
     /// <summary>
     /// Keeps the measure of a box laid out in a constraint space, for the layout pass (and the next ones, see
     /// <see cref="IsCacheOfPreviousPassValid"/>): the last one, or the last <see cref="SubgridInput.MaxCachedMeasures"/> ones for
-    /// a grid container or a box whose layout is not kept by the layout result cache (e.g. it contains a subgrid).
+    /// a grid container, a box whose layout is not kept by the layout result cache (e.g. it contains a subgrid), or a box whose
+    /// automatic block size is also measured (see <see cref="TryMeasureAutomaticBlockSize"/>).
     /// </summary>
     /// <param name="preventionCount">The value of <see cref="LayoutCachingPreventionCount"/> before the layout.</param>
     internal void StoreContribution(ContainerBox box, in ConstraintSpace space, in BoxMeasure measure, int preventionCount)
     {
         var subgrid = SubgridInput.Get(this, box)?.ToSnapshot();
         var head = box.ContributionCache;
-        var maxCount = box.Display.Inside != DisplayInside.Grid && preventionCount == LayoutCachingPreventionCount ? 1 : SubgridInput.MaxCachedMeasures;
+        var isMeasuredOnce = box.Display.Inside != DisplayInside.Grid && preventionCount == LayoutCachingPreventionCount
+            && !space.MeasuresAutomaticBlockSize && head?.Space.MeasuresAutomaticBlockSize != true;
+        var maxCount = isMeasuredOnce ? 1 : SubgridInput.MaxCachedMeasures;
         ContributionCache? newer = null;
         var cache = head;
         for (var count = 1; cache is not null && count < maxCount; count++)
@@ -692,6 +765,7 @@ internal sealed class LayoutContext
         cache.Space = space;
         cache.Measure = measure;
         cache.Generation = GetCacheGeneration(preventionCount);
+        cache.PreventsLayoutCaching = preventionCount != LayoutCachingPreventionCount;
         cache.StripLayout = StripLayoutCount;
         cache.InitialContainingBlockSize = InitialContainingBlockSize;
     }

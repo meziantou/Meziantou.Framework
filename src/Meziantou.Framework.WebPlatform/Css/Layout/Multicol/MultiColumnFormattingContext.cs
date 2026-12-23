@@ -389,6 +389,7 @@ internal sealed class MultiColumnFormattingContext : FormattingContext
         context.FloatPushes = floatPushes;
         context.GridLanesBreaks = lanesBreaks;
         context.StripRelayout = relayout;
+        var outerStrip = context.BeginStrip(hasInputs: floatPushes is not null || lanesBreaks is not null || relayout is { HasInputs: true });
         relayout?.BeginLayout();
         ContentLayoutResult result;
         try
@@ -398,6 +399,7 @@ internal sealed class MultiColumnFormattingContext : FormattingContext
         finally
         {
             context.MultiColumnDepth--;
+            context.EndStrip(outerStrip);
             context.FloatPushes = outerFloatPushes;
             context.GridLanesBreaks = outerLanesBreaks;
             context.StripRelayout = outerRelayout;

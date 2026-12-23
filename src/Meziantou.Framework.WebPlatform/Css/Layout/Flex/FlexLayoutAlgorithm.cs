@@ -967,7 +967,7 @@ internal sealed partial class FlexLayoutAlgorithm
     /// </summary>
     private bool TryMeasureStretchedItem(FlexItem item)
     {
-        if (!_context.UsesLayoutCache || !item.Stretches || item.DefiniteCrossSize is not null || item.Align is AxisAlignment.Baseline or AxisAlignment.LastBaseline)
+        if (!_context.ReusesLayoutsOfPass || !item.Stretches || item.DefiniteCrossSize is not null || item.Align is AxisAlignment.Baseline or AxisAlignment.LastBaseline)
             return false;
 
         var space = CreateItemSpace(item, item.TargetMainSize, crossSize: null, measure: false);

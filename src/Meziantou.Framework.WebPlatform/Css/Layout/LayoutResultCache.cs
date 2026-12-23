@@ -1,3 +1,5 @@
+using Meziantou.Framework.WebPlatform.Html;
+
 namespace Meziantou.Framework.WebPlatform.Css.Layout;
 
 /// <summary>
@@ -29,13 +31,16 @@ namespace Meziantou.Framework.WebPlatform.Css.Layout;
 /// cues of a video, the boxes laid out by a layout API class, the anchor-positioned boxes (their position depends on the boxes laid out
 /// before them), the multi-column and paged layouts), when its fragment has
 /// absolutely positioned descendants whose containing block is an ancestor (they are laid out by it), and when the box is laid
-/// out in a fragmentation context. A fragment is returned again in the same pass only when the layouts that used it were discarded
+/// out in a fragmentation context. These results, and the ones of the documents that do not use the results of the previous passes (a
+/// printed document, a document with scroll markers...), are still used again in their own pass and in the layout of their own strip
+/// (see <see cref="LayoutContext.ReusesLayoutsOfPass"/>). A fragment is returned again in the same pass only when the layouts that used it were discarded
 /// (e.g. a grid item measured, then laid out in its grid area, see <see cref="CanReuseInPass"/>): a parent keeps the offsets
 /// of its child fragments in them, and a fragment has one parent. The parents set the offsets of
 /// the fragments they place, and some change the offsets of the children of the fragments (e.g. the alignment of the contents
 /// of a table cell): the offsets of the children of a fragment are restored when it is used again. A fragment is not returned
 /// again in a pass once a fragment of its subtree below its children was placed in another parent in that pass (e.g. the list
-/// items of a flex item, returned again under a new list by the measure of the item).
+/// items of a flex item, returned again under a new list by the measure of the item), nor in the next passes when it may be placed
+/// in the tree.
 /// </para>
 /// </remarks>
 internal static class LayoutResultCache
@@ -67,7 +72,11 @@ internal static class LayoutResultCache
     private static bool TryUse(LayoutContext context, ContainerBox box, in ConstraintSpace space, LayoutResultCacheEntry entry, bool isOtherKind, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out BoxFragment? fragment)
     {
         fragment = null;
-        if (entry.Generation != context.Engine.LayoutCacheGeneration || entry.InitialContainingBlockSize != context.InitialContainingBlockSize || entry.ViewportSize != context.ViewportSize)
+        if (entry.Strip != context.Strip || entry.InitialContainingBlockSize != context.InitialContainingBlockSize || entry.ViewportSize != context.ViewportSize)
+            return false;
+
+        // (a result that is not kept for the next passes is only valid in its own one)
+        if (entry.Generation != (context.KeepsLayoutsForNextPasses ? context.Engine.LayoutCacheGeneration : -1) || (entry.Generation < 0 && entry.Pass != context.Pass))
             return false;
 
         var blockFormattingContext = space.BlockFormattingContext;
@@ -87,8 +96,10 @@ internal static class LayoutResultCache
             return false;
 
         // A fragment whose subtree lost a fragment below its children in this pass is not returned: it would bring back a
-        // fragment placed in another parent (its parent restores the parent and the offset of its children only)
-        if (entry.Fragment.LostDescendantInPass(context.Pass))
+        // fragment placed in another parent (its parent restores the parent and the offset of its children only). The same is true for
+        // the previous passes when the fragment may be placed in the tree, and not only measured: the fragments of the measures are
+        // discarded, except the ones of the table cells
+        if (entry.Fragment.LostDescendantInPass(context.Pass) || ((!space.MeasuresIntrinsicBlockSize || box.Display.Internal == DisplayInternal.TableCell) && entry.Fragment.LostDescendant()))
             return false;
 
         // The fragment leaves its previous parent, which can take it back when it is used again; the ancestors of that parent
@@ -127,6 +138,11 @@ internal static class LayoutResultCache
 
             entry.StartState = start;
             entry.EndState = blockFormattingContext.GetAbsoluteState();
+        }
+
+        if (entry.StripRecords is { } stripRecords)
+        {
+            context.StripRecords!.Replay(context, stripRecords);
         }
 
         context.LayoutCacheHitCount++;
@@ -249,13 +265,18 @@ internal static class LayoutResultCache
         if (previous == space)
             return true;
 
-        return (previous.AvailableBlockSize != space.AvailableBlockSize || previous.PercentageBlockSize != space.PercentageBlockSize || previous.OrthogonalFallbackInlineSize != space.OrthogonalFallbackInlineSize)
+        // (in quirks mode, the basis of the percentage heights is only used by a percentage height, or passed to the children of a box
+        // whose height is auto)
+        var usesQuirksBasis = box.Style.Layout.Box.Height is not { IsLengthPercentage: true, Value.HasPercentage: false };
+        return (previous.AvailableBlockSize != space.AvailableBlockSize || previous.PercentageBlockSize != space.PercentageBlockSize || previous.OrthogonalFallbackInlineSize != space.OrthogonalFallbackInlineSize
+                || (!usesQuirksBasis && previous.QuirksPercentageBlockSize != space.QuirksPercentageBlockSize))
             && !DependsOnContainingBlockBlockSize(context, box, space)
             && previous with
             {
                 AvailableBlockSize = space.AvailableBlockSize,
                 PercentageBlockSize = space.PercentageBlockSize,
                 OrthogonalFallbackInlineSize = space.OrthogonalFallbackInlineSize,
+                QuirksPercentageBlockSize = usesQuirksBasis ? previous.QuirksPercentageBlockSize : space.QuirksPercentageBlockSize,
             } == space;
     }
 
@@ -265,13 +286,16 @@ internal static class LayoutResultCache
     /// uses it when it is an orthogonal flow, when one of its block sizes is not <c>auto</c>, <c>none</c> or a length (a
     /// percentage, <c>stretch</c>, an intrinsic size limited by them...), or when it is relatively positioned with percentages. It
     /// passes it to its contents when it is an anonymous box, unless it only contains text; the contents of the other boxes only depend on the block size of
-    /// the box. The boxes whose layout is not the shared sizing of <see cref="FormattingContext.Layout"/> (the replaced boxes, the
-    /// tables, MathML...) and the documents in quirks mode (the body element fills its containing block) are supposed to depend on it.
+    /// the box. The boxes whose layout is not the shared sizing of <see cref="FormattingContext.Layout"/>, except the tables (the replaced
+    /// boxes, MathML...) are supposed to depend on it, and the body element fills its containing block in quirks mode (the basis of the
+    /// percentage heights of the other boxes is in <see cref="ConstraintSpace.QuirksPercentageBlockSize"/>).
     /// </summary>
     private static bool DependsOnContainingBlockBlockSize(LayoutContext context, ContainerBox box, in ConstraintSpace space)
     {
-        if (context.IsQuirksMode || !(box.Kind == ContainerBoxKind.Normal || (box.Kind == ContainerBoxKind.Anonymous && box.ChildrenAreInline && HasOnlyText(box))) || box.LayoutApi is not null || box.SplitInlineParent is not null || box.Display.Internal != DisplayInternal.None
-            || box.Display.Inside is not (DisplayInside.Flow or DisplayInside.FlowRoot or DisplayInside.Flex or DisplayInside.Grid or DisplayInside.WebkitBox))
+        // (a table only uses it for its own sizes: the block size of its cells is the one of its rows)
+        var isTable = box.Kind == ContainerBoxKind.TableWrapper;
+        if ((context.IsQuirksMode && (box.Style.IsRoot || box.Element?.IsHtml(TagId.Body) == true)) || !(isTable || box.Kind == ContainerBoxKind.Normal || (box.Kind == ContainerBoxKind.Anonymous && box.ChildrenAreInline && HasOnlyText(box))) || box.LayoutApi is not null || box.SplitInlineParent is not null || box.Display.Internal != DisplayInternal.None
+            || (!isTable && box.Display.Inside is not (DisplayInside.Flow or DisplayInside.FlowRoot or DisplayInside.Flex or DisplayInside.Grid or DisplayInside.WebkitBox)))
         {
             return true;
         }
@@ -311,14 +335,15 @@ internal static class LayoutResultCache
             InvalidRecordings: blockFormattingContext?.InvalidRecordingCount ?? 0,
             StartState: blockFormattingContext?.GetAbsoluteState() ?? default,
             FloatsEnd: blockFormattingContext?.Exclusions.FloatsEnd ?? double.NegativeInfinity,
-            OuterFirstReadOffset: blockFormattingContext?.Exclusions.BeginReads() ?? double.PositiveInfinity);
+            OuterFirstReadOffset: blockFormattingContext?.Exclusions.BeginReads() ?? double.PositiveInfinity,
+            StripRecordStart: context.StripRecords?.Count ?? 0);
     }
 
     /// <summary>Keeps the result of the layout of a box (see <see cref="BeginLayout"/>) when it can be used again.</summary>
     public static void Store(LayoutContext context, ContainerBox box, in ConstraintSpace space, BoxFragment fragment, in StoreState state)
     {
-        // (a layout without the cache, e.g. the verification of the incremental layout, keeps the results)
-        if (!context.UsesLayoutCache)
+        // (a layout that uses no result, e.g. the verification of the incremental layout, keeps the ones of the previous passes)
+        if (!context.UsesLayoutCache && !context.ReusesLayoutsOfPass)
             return;
 
         var blockFormattingContext = space.BlockFormattingContext;
@@ -359,7 +384,9 @@ internal static class LayoutResultCache
 
         entry.Fragment = fragment;
         entry.FragmentState = fragment.SaveStateForReuse();
-        entry.Generation = context.Engine.LayoutCacheGeneration;
+        entry.Generation = context.KeepsLayoutsForNextPasses ? context.Engine.LayoutCacheGeneration : -1;
+        entry.Strip = context.Strip;
+        entry.StripRecords = context.StripRecords?.Group(state.StripRecordStart);
         entry.Pass = context.Pass;
         entry.InitialContainingBlockSize = context.InitialContainingBlockSize;
         entry.ViewportSize = context.ViewportSize;
@@ -546,11 +573,13 @@ internal static class LayoutResultCache
     /// <summary>Whether the result of the layout of a box in a constraint space can be kept or used.</summary>
     private static bool CanCache(LayoutContext context, ContainerBox box, in ConstraintSpace space)
     {
-        if (!context.UsesLayoutCache || context.MultiColumnDepth > 0 || context.MeasuresTextGroup || context.ColumnSpannerSizes is not null || context.FloatPushes is not null || context.GridLanesBreaks is not null
-            || box.LayoutApi is not null || space.OutsideMarker is not null || space.TrimsBlockStartMargin || space.TrimsBlockEndMargin)
-        {
+        if (context.MeasuresTextGroup || context.ColumnSpannerSizes is not null || box.LayoutApi is not null || space.OutsideMarker is not null || space.TrimsBlockStartMargin || space.TrimsBlockEndMargin)
             return false;
-        }
+
+        // (a result that is only valid in its own pass is used again once the layout that contains it is discarded; the floats of the
+        // block formatting context of the parent of the box may be in a fragmentation context, with other inputs)
+        if (!context.KeepsLayoutsForNextPasses)
+            return context.ReusesLayoutsOfPass && context.CurrentLayoutUse > 0 && space.BlockFormattingContext is null;
 
         return space.BlockFormattingContext is not { } blockFormattingContext
             || (blockFormattingContext.Exclusions.Last is null or { IsComparable: true } && blockFormattingContext.WrapExclusions is null && blockFormattingContext.SeparationCount == 0 && blockFormattingContext.LineClamp is null
@@ -558,7 +587,7 @@ internal static class LayoutResultCache
     }
 
     /// <summary>The state of the layout cache when the layout of a box starts (see <see cref="BeginLayout"/>).</summary>
-    internal readonly record struct StoreState(bool IsCacheable, int PreventionCount, int OperationStart, int InvalidRecordings, BlockFormattingContextState.AbsoluteState StartState, double FloatsEnd, double OuterFirstReadOffset);
+    internal readonly record struct StoreState(bool IsCacheable, int PreventionCount, int OperationStart, int InvalidRecordings, BlockFormattingContextState.AbsoluteState StartState, double FloatsEnd, double OuterFirstReadOffset, int StripRecordStart);
 }
 
 /// <summary>The result of the last layout of a box (see <see cref="LayoutResultCache"/>).</summary>
@@ -596,8 +625,17 @@ internal sealed class LayoutResultCacheEntry
     /// <summary>The state of the fragment when it was laid out, restored when it is used again (its parents change it when they place it).</summary>
     public BoxFragment.ReuseState FragmentState;
 
-    /// <summary>The generation of the layout engine when the box was laid out (see <see cref="LayoutEngine.LayoutCacheGeneration"/>).</summary>
+    /// <summary>
+    /// The generation of the layout engine when the box was laid out (see <see cref="LayoutEngine.LayoutCacheGeneration"/>), or -1 when
+    /// the result is only valid in its own pass (see <see cref="LayoutContext.KeepsLayoutsForNextPasses"/>).
+    /// </summary>
     public int Generation;
+
+    /// <summary>The layout of a strip the result belongs to (see <see cref="LayoutContext.Strip"/>).</summary>
+    public int Strip;
+
+    /// <summary>What the layout recorded for the fragmentation of the strip, recorded again when the fragment is used again.</summary>
+    public StripRecords.Record[]? StripRecords;
 
     /// <summary>The last layout pass that returned the fragment.</summary>
     public int Pass;

@@ -784,6 +784,21 @@ internal sealed class BoxFragment : Fragment
         return false;
     }
 
+    /// <summary>Returns whether a fragment of the subtree, below the children, was placed in another parent in any layout pass (see <see cref="LostDescendantInPass"/>).</summary>
+    internal bool LostDescendant()
+    {
+        if (DescendantTakenPass != 0)
+            return true;
+
+        foreach (var child in ChildrenSpan)
+        {
+            if (child is BoxFragment { ChildTakenPass: not 0 } or BoxFragment { DescendantTakenPass: not 0 })
+                return true;
+        }
+
+        return false;
+    }
+
     /// <summary>The constraints of a sticky positioned box, to compute its offset for any scroll position (#347), or null.</summary>
     public StickyPositionConstraints? StickyConstraints
     {

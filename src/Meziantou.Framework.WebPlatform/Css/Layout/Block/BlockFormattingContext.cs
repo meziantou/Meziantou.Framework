@@ -846,6 +846,7 @@ internal sealed class BlockFormattingContext : FormattingContext
         if (context.MultiColumnDepth > 0)
         {
             context.FloatPlacements[box] = position.Block;
+            context.StripRecords?.Add(box, StripRecordKind.FloatPlacement, position.Block);
         }
 
         // The border box in the content box of the containing block (from its inline-start edge)
@@ -1126,6 +1127,7 @@ internal sealed class BlockFormattingContext : FormattingContext
         if (stripRelayout is not null)
         {
             stripRelayout.RecordFloatAvoider(box, blockOffset);
+            context.StripRecords?.Add(box, StripRecordKind.FloatAvoider, blockOffset);
             if (breaks is not null)
             {
                 // (the outside marker is in the first fragment)

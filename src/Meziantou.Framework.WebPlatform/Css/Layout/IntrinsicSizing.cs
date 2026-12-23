@@ -52,7 +52,7 @@ internal sealed class ColumnSpannerIntrinsicSizes
     public double MaxContent { get; set; }
 }
 
-/// <summary>The cache of the intrinsic inline sizes of a box (<see cref="ContainerBox.IntrinsicSizesCache"/>): valid during one layout pass (and the next ones, see <see cref="LayoutContext.IsCacheOfPreviousPassValid"/>), for the last two inputs, or more for a subgrid (the most recent first).</summary>
+/// <summary>The cache of the intrinsic inline sizes of a box (<see cref="ContainerBox.IntrinsicSizesCache"/>): valid during one layout pass (and the next ones, see <see cref="LayoutContext.IsCacheOfPreviousPassValid"/>), for the last two inputs, or more for a grid container (the most recent first).</summary>
 internal sealed class IntrinsicSizesCache
 {
     public int Pass;
@@ -105,6 +105,9 @@ internal sealed class ContributionCache
 
     /// <summary>The generation of the layout engine the measure is valid for in the next passes, or -1 (see <see cref="LayoutContext.IsCacheOfPreviousPassValid"/>).</summary>
     public int Generation;
+
+    /// <summary>Whether the layout of the box prevented the layout result cache from keeping its result (see <see cref="LayoutContext.PreventLayoutCaching"/>).</summary>
+    public bool PreventsLayoutCaching;
 
     /// <summary>The layout of the strip of the pages the measure is valid for (see <see cref="LayoutContext.StripLayoutCount"/>).</summary>
     public int StripLayout;
@@ -222,7 +225,8 @@ internal static class IntrinsicSizing
 
         // (the sizes of the last two inputs are kept: a grid computes the contributions of its items with and without a definite
         // block size, see GridLayoutAlgorithm.DependsOnRows, and a nested grid does the same for its own items in both; a subgrid is
-        // also measured before and after its parent sized its tracks)
+        // also measured before and after its parent sized its tracks. The block size that a grid with percentage rows gives to its
+        // items depends on its own one: the grids nested in it are measured with a block size for each of their ancestors)
         var subgrid = SubgridInput.Get(context, box);
         var head = box.IntrinsicSizesCache;
         for (var entry = head; entry is not null; entry = entry.Previous)
@@ -243,7 +247,7 @@ internal static class IntrinsicSizing
 
         // (the computation may have dropped the caches of the box: its box tree changed)
         head = box.IntrinsicSizesCache;
-        var cache = TakeOldestIntrinsicSizes(head, subgrid is null ? 2 : SubgridInput.MaxCachedMeasures) ?? new IntrinsicSizesCache();
+        var cache = TakeOldestIntrinsicSizes(ref head, subgrid is null && box.Display.Inside != DisplayInside.Grid ? 2 : SubgridInput.MaxCachedMeasures) ?? new IntrinsicSizesCache();
         cache.Previous = head;
         box.IntrinsicSizesCache = cache;
         cache.Pass = context.Pass;
@@ -255,21 +259,38 @@ internal static class IntrinsicSizing
         return sizes;
     }
 
-    /// <summary>Removes the oldest sizes of a box, when it has as many of them as the maximum, and returns their entry to use it again.</summary>
-    private static IntrinsicSizesCache? TakeOldestIntrinsicSizes(IntrinsicSizesCache? head, int maxCount)
+    /// <summary>
+    /// Removes the oldest sizes of a box, when it has as many of them as the maximum, and returns their entry to use it again. The
+    /// sizes without a block size are kept: each layout of the parent of the box asks for them, whatever its own block size is.
+    /// </summary>
+    private static IntrinsicSizesCache? TakeOldestIntrinsicSizes(ref IntrinsicSizesCache? head, int maxCount)
     {
         IntrinsicSizesCache? previous = null;
-        var count = 1;
-        for (var entry = head; entry is not null; previous = entry, entry = entry.Previous, count++)
+        IntrinsicSizesCache? newerThanOldest = null;
+        IntrinsicSizesCache? oldest = null;
+        var count = 0;
+        for (var entry = head; entry is not null; previous = entry, entry = entry.Previous)
         {
-            if (count == maxCount && previous is not null)
+            count++;
+            if (entry.Input.ContentBlockSize is not null || oldest?.Input.ContentBlockSize is null)
             {
-                previous.Previous = null;
-                return entry;
+                (newerThanOldest, oldest) = (previous, entry);
             }
         }
 
-        return null;
+        if (count < maxCount || oldest is null)
+            return null;
+
+        if (newerThanOldest is null)
+        {
+            head = oldest.Previous;
+        }
+        else
+        {
+            newerThanOldest.Previous = oldest.Previous;
+        }
+
+        return oldest;
     }
 
     // (a lambda that captures the parameters of a method is allocated by each call of the method: it is in its own method)

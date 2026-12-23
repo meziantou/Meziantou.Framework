@@ -262,19 +262,18 @@ public sealed class LineClampTests : IDisposable
     private const string ScrollMarkers = "<style>#s { overflow: auto; height: 10px; scroll-marker-group: after } #s div::scroll-marker { content: '' }</style><div id=s><div>x</div></div>";
 
     [Theory(Timeout = 60_000)]
-    [InlineData("line-clamp: 1", "", 10)]
-    [InlineData("line-clamp: auto; max-height: 15px", "", 10)]
-    [InlineData("line-clamp: 1", AnchorPositionedBox, 10)]
-    [InlineData("line-clamp: auto; max-height: 15px", AnchorPositionedBox, 10)]
-    [InlineData("line-clamp: 1", ScrollMarkers, 20)]
-    [InlineData("line-clamp: auto; max-height: 15px", ScrollMarkers, 15)]
-    public async Task NestedContainers_LaidOutInLinearTime(string style, string otherContent, double innermostHeight)
+    [InlineData("line-clamp: 1", "")]
+    [InlineData("line-clamp: auto; max-height: 15px", "")]
+    [InlineData("line-clamp: 1", AnchorPositionedBox)]
+    [InlineData("line-clamp: auto; max-height: 15px", AnchorPositionedBox)]
+    [InlineData("line-clamp: 1", ScrollMarkers)]
+    [InlineData("line-clamp: auto; max-height: 15px", ScrollMarkers)]
+    public async Task NestedContainers_LaidOutInLinearTime(string style, string otherContent)
     {
         await Task.Yield();
 
         // Each container is laid out several times (to find the clamp point, then clamped): a nested container is not laid out
-        // again by each layout of its parent (the layout passes of a document with scroll markers do not use the layout
-        // result cache: the innermost containers are not clamped once the nested containers were laid out again too many times)
+        // again by each layout of its parent (the layout passes of a document with scroll markers only use again their own results)
         const int Depth = 40;
         var html = otherContent + $"<div id=c style='{style}'>aa<br><div id=n style='{style}'>aa<br>" + string.Concat(Enumerable.Repeat($"<div style='{style}'>aa<br>", Depth)) + $"<div id=last style='{style}'>aa<br>bb" + string.Concat(Enumerable.Repeat("</div>", Depth + 3));
         var document = Parse(html);
@@ -283,7 +282,7 @@ public sealed class LineClampTests : IDisposable
         TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
         Assert.Equal(10, fragment.Size.Height);
         Assert.True(GetFragment(document, "n").IsHiddenForPaint);
-        Assert.Equal(innermostHeight, GetFragment(document, "last").Size.Height);
+        Assert.Equal(10, GetFragment(document, "last").Size.Height);
         Assert.Equal(["aa", Ellipsis], GetDrawnTexts(document).Where(text => text is not "x" and not "y"));
     }
 

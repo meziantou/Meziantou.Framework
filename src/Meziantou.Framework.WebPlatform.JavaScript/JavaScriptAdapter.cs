@@ -174,15 +174,7 @@ internal readonly struct JavaScriptAdapter(JavaScriptAdapterState state) : IJsAd
         _ => null,
     };
 
-    public object? GetFunctionRealm(object value)
-    {
-        while (value is JsProxy { Target: { } target })
-        {
-            value = target;
-        }
-
-        return GetCreationRealm(value);
-    }
+    public object? GetFunctionRealm(object value) => (value as JsObject)?.GetFunctionRealm();
 
     public bool SetPrototypeOf(object obj, object prototype)
     {

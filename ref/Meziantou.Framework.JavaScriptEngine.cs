@@ -551,6 +551,7 @@ namespace Meziantou.Framework.JavaScriptEngine
         public bool DefineProperty(Meziantou.Framework.JavaScriptEngine.JsPropertyKey key, in Meziantou.Framework.JavaScriptEngine.JsPropertyDescriptor descriptor) => throw null;
         public bool DeleteProperty(Meziantou.Framework.JavaScriptEngine.JsPropertyKey key) => throw null;
         public string? GetErrorStack() => throw null;
+        public Meziantou.Framework.JavaScriptEngine.JsRealm? GetFunctionRealm() => throw null;
         public Meziantou.Framework.JavaScriptEngine.JsFunctionSourceLocation? GetFunctionSourceLocation() => throw null;
         public bool GetIsExtensible() => throw null;
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.JavaScriptEngine.JsPropertyKey> GetOwnPropertyKeys() => throw null;

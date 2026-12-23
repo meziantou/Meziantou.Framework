@@ -784,6 +784,33 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
     }
 
     [Fact]
+    public void Constructors_PrototypeComesFromTheRealmOfTheTargetOfTheNewTarget()
+    {
+        // GetFunctionRealm goes through the bound functions and the proxies, in any order
+        var document = Load("""
+            <iframe></iframe>
+            <script>
+              const frame = document.querySelector('iframe').contentWindow;
+              const newTarget = wrap => {
+                const target = new frame.Function();
+                target.prototype = null;
+                return wrap(target);
+              };
+              const bind = f => Function.prototype.bind.call(f);
+              const proxy = f => new Proxy(f, {});
+              const results = [];
+              for (const wrap of [f => f, bind, proxy, f => proxy(bind(f)), f => bind(proxy(f)), f => proxy(bind(proxy(bind(f)))), f => bind(Object.setPrototypeOf(f, null))]) {
+                const event = Reflect.construct(Event, ['a'], newTarget(wrap));
+                results.push(Object.getPrototypeOf(event) === frame.Event.prototype);
+              }
+              document.title = results.join();
+            </script>
+            """);
+        Assert.Empty(_errors);
+        Assert.Equal("true,true,true,true,true,true,true", document.Title);
+    }
+
+    [Fact]
     public void ScriptCache_ScriptsAreParsedOncePerProcess()
     {
         const string DocumentUrl = "https://script-cache.example/";

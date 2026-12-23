@@ -267,7 +267,7 @@ public sealed class WebIdlAgent<TAdapter, TValue>
         }
     }
 
-    /// <summary>Returns the realm of a constructor (https://tc39.es/ecma262/#sec-getfunctionrealm): the one of the target of a proxy.</summary>
+    /// <summary>Returns the realm of a constructor (https://tc39.es/ecma262/#sec-getfunctionrealm): the one of the target of a proxy or of a bound function.</summary>
     public WebIdlRealm<TAdapter, TValue>? GetFunctionRealm(TValue constructor) => Adapter.GetFunctionRealm(constructor) is { } engineRealm ? GetRealm(engineRealm) : GetAssociatedRealm(constructor);
 
     private WebIdlRealm<TAdapter, TValue>? FindRealmByPrototype(TValue prototype)

@@ -390,6 +390,32 @@ public partial class JsObject
         return new JsFunctionSourceLocation(closure.InitialName ?? "", closure.Script as JsScriptOrModule, template.Source.Url, template.SourceStart, line, column);
     }
 
+    /// <summary>
+    /// Gets the realm of a function, without running code of the page: the realm of the target function of a bound function,
+    /// and of the target of a proxy (GetFunctionRealm, https://tc39.es/ecma262/#sec-getfunctionrealm). Returns null when the
+    /// object is not a function, or when a proxy is revoked.
+    /// </summary>
+    public JsRealm? GetFunctionRealm()
+    {
+        var target = this;
+        while (true)
+        {
+            switch (target)
+            {
+                case JsFunction function:
+                    return function.Realm;
+                case IBoundFunction bound:
+                    target = bound.BoundTargetFunction;
+                    continue;
+                case JsProxy { Target: { } proxyTarget }:
+                    target = proxyTarget;
+                    continue;
+                default:
+                    return null;
+            }
+        }
+    }
+
     /// <summary>Gets the state of a promise ([[PromiseState]], [[PromiseResult]] and [[PromiseIsHandled]]); returns false when the object is not a promise.</summary>
     public bool TryGetPromiseState(out JsPromiseState state, out JsValue result, out bool isHandled)
     {

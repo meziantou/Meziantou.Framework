@@ -177,9 +177,9 @@ public interface IJsAdapter<TValue>
     object? GetCreationRealm(TValue value) => null;
 
     /// <summary>
-    /// Returns GetFunctionRealm(constructor) (https://tc39.es/ecma262/#sec-getfunctionrealm) of a function object or of a proxy
-    /// that is not revoked (the realm of its target), or null as <see cref="GetCreationRealm"/>. The default implementation
-    /// returns <see cref="GetCreationRealm"/>.
+    /// Returns GetFunctionRealm(constructor) (https://tc39.es/ecma262/#sec-getfunctionrealm) of a function object, of a bound
+    /// function (the realm of its target function) or of a proxy that is not revoked (the realm of its target), or null as
+    /// <see cref="GetCreationRealm"/>. The default implementation returns <see cref="GetCreationRealm"/>.
     /// </summary>
     object? GetFunctionRealm(TValue value) => GetCreationRealm(value);
 

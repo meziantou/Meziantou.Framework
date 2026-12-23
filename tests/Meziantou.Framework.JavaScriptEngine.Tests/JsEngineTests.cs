@@ -5233,6 +5233,32 @@ public sealed class JsEngineTests
     }
 
     [Fact]
+    public void GetFunctionRealm_GoesThroughBoundFunctionsAndProxies()
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        var other = engine.CreateRealm();
+        using (engine.Enter())
+        {
+            realm.GlobalObject.SetProperty("target", other.Execute("(function () {})"));
+            var values = realm.Execute("""
+                globalThis.traps = 0;
+                const handler = { get() { traps++; }, getPrototypeOf() { traps++; return null; } };
+                const revoked = Proxy.revocable(target, {});
+                revoked.revoke();
+                [target, target.bind(), new Proxy(target, handler), new Proxy(target.bind(), handler), Function.prototype.bind.call(new Proxy(target.bind(), {})), () => {}, {}, new Proxy({}, handler), revoked.proxy];
+                """).AsObject();
+            JsRealm?[] expected = [other, other, other, other, other, realm, null, null, null];
+            for (var i = 0; i < expected.Length; i++)
+            {
+                Assert.Same(expected[i], values.GetProperty(i.ToString(CultureInfo.InvariantCulture)).AsObject().GetFunctionRealm());
+            }
+
+            Assert.Equal(0, realm.GlobalObject.GetProperty("traps").AsNumber());
+        }
+    }
+
+    [Fact]
     public void Documentation_ExposeDotNetClass()
     {
         #region JavaScriptEngine_ExposeClass

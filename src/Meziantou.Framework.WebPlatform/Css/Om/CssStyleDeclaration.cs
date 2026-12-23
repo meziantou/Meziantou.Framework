@@ -1229,7 +1229,7 @@ public partial class CssStyleDeclaration : IReadOnlyList<string>
             throw DomException.NoModificationAllowed("The declarations are read-only");
 
         // The value of the attribute before the change is reported (e.g. to a mutation observer that was added since the value is out of date)
-        if (_isStyleAttributeOutdated && _ownerNode!.NeedsStyleAttributeValues())
+        if (_isStyleAttributeOutdated && _ownerNode!.NeedsAttributeValues("style"))
         {
             _ownerNode.GetAttributeValue("style");
         }

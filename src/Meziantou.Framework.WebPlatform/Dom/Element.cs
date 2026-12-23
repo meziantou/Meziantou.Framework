@@ -19,8 +19,8 @@ public partial class Element : Node
         public string LocalName;
 
         /// <summary>
-        /// The value, or null for the <c>style</c> attribute whose value is the serialization of declarations changed through the
-        /// CSSOM that was not computed yet: read it with <see cref="GetSlotValue"/>.
+        /// The value, or null when it is a serialization that was not computed yet: the declarations of the <c>style</c> attribute
+        /// changed through the CSSOM, or a list changed through the SVG DOM. Read it with <see cref="GetSlotValue"/>.
         /// </summary>
         public string? StoredValue;
 
@@ -394,7 +394,27 @@ public partial class Element : Node
 
     internal string GetAttributeValue(int index) => GetSlotValue(ref _attributes![index]);
 
-    private string GetSlotValue(ref AttributeSlot slot) => slot.StoredValue ??= ElementRareData.Style!.SerializeOutdatedStyleAttribute();
+    private string GetSlotValue(ref AttributeSlot slot) => slot.StoredValue ??= SerializeOutdatedAttribute(slot.LocalName);
+
+    private string SerializeOutdatedAttribute(string localName)
+    {
+        // (only the attributes without namespace are serialized when they are read)
+        var rareData = ElementRareData;
+        if (rareData.OutdatedAttributes is { } outdatedAttributes)
+        {
+            for (var i = 0; i < outdatedAttributes.Count; i++)
+            {
+                var binding = outdatedAttributes[i];
+                if (binding.LocalName == localName)
+                {
+                    outdatedAttributes.RemoveAt(i);
+                    return binding.SerializeOutdatedValue();
+                }
+            }
+        }
+
+        return rareData.Style!.SerializeOutdatedStyleAttribute();
+    }
 
     /// <summary>
     /// Changes the value of the <c>style</c> attribute to the serialization of the declarations of <see cref="GetInlineStyle"/>,
@@ -407,16 +427,11 @@ public partial class Element : Node
     internal bool TrySetOutdatedStyleAttribute(bool mayDeclareTimeline)
     {
         var index = FindAttribute(null, "style");
-        if (index < 0 || NeedsStyleAttributeValues())
+        if (index < 0 || NeedsAttributeValues("style"))
             return false;
 
-        _attributes![index].StoredValue = null;
+        SetOutdatedAttributeAt(index);
         var document = NodeDocument;
-        if (document.HasMutationObservers)
-        {
-            MutationObserver.QueueMutationRecord("attributes", this, "style", @namespace: null, oldValue: null, [], [], previousSibling: null, nextSibling: null);
-        }
-
         if (InteractionContext.Current is not null)
         {
             document.RecordNodeModifiedForInteractionPaintTiming(this);
@@ -426,11 +441,49 @@ public partial class Element : Node
         return true;
     }
 
-    /// <summary>Whether a change of the <c>style</c> attribute reports its values: to an editing transaction, to an <c>attributeChangedCallback</c>, or to a mutation observer that records the old values.</summary>
-    internal bool NeedsStyleAttributeValues()
+    private void SetOutdatedAttributeAt(int index)
+    {
+        ref var slot = ref _attributes![index];
+        slot.StoredValue = null;
+        if (NodeDocument.HasMutationObservers)
+        {
+            MutationObserver.QueueMutationRecord("attributes", this, slot.LocalName, @namespace: null, oldValue: null, [], [], previousSibling: null, nextSibling: null);
+        }
+    }
+
+    /// <summary>
+    /// Changes the value of an attribute to the serialization of the SVG DOM object that reflects it, without computing this
+    /// value: it is serialized when it is read (see <see cref="SvgAttributeBinding.SerializeOutdatedValue"/>). Returns false,
+    /// without changing the attribute, when the element does not have the attribute or when a step of the change needs the values.
+    /// </summary>
+    internal bool TrySetOutdatedAttribute(SvgAttributeBinding binding)
+    {
+        // (the changes of the attributes of the animation elements update their timing)
+        var index = FindAttribute(null, binding.LocalName);
+        if (index < 0 || this is SvgAnimationElement || NeedsAttributeValues(binding.LocalName))
+            return false;
+
+        var outdatedAttributes = ElementRareData.OutdatedAttributes ??= [];
+        if (!outdatedAttributes.Contains(binding))
+        {
+            // The value written by another object that reflects the attribute is replaced
+            outdatedAttributes.RemoveAll(other => other.LocalName == binding.LocalName);
+            outdatedAttributes.Add(binding);
+        }
+
+        SetOutdatedAttributeAt(index);
+        NodeDocument.OnOutdatedAttributeChangedForStyles(this, binding.LocalName);
+        return true;
+    }
+
+    /// <summary>Whether the value of an attribute is the serialization of the SVG DOM object of a binding, not computed yet.</summary>
+    internal bool IsOutdatedAttribute(SvgAttributeBinding binding) => RareDataOrNull is ElementRareData { OutdatedAttributes: { } outdatedAttributes } && outdatedAttributes.Contains(binding);
+
+    /// <summary>Whether a change of an attribute reports its values: to an editing transaction, to an <c>attributeChangedCallback</c>, or to a mutation observer that records the old values.</summary>
+    internal bool NeedsAttributeValues(string localName)
         => NodeDocument.EditingRecorder is not null
-            || (IsCustom && CustomElementDefinition!.ObservesAttribute("style"))
-            || (NodeDocument.HasMutationObservers && MutationObserver.RecordsOldAttributeValue(this, "style"));
+            || (IsCustom && CustomElementDefinition!.ObservesAttribute(localName))
+            || (NodeDocument.HasMutationObservers && MutationObserver.RecordsOldAttributeValue(this, localName));
 
     /// <summary>Returns the qualified name of the attribute at <paramref name="index"/>.</summary>
     internal string GetAttributeQualifiedName(int index)

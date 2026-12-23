@@ -210,13 +210,35 @@ public partial class Document
                 // The timelines of the animations are looked up by name in the styles of other elements
                 StyleInvalidations.SetFull();
             }
-            else if (StyleInvalidations.Entries is not [.., { Kind: StyleInvalidationKind.Attribute, Name: "style", Namespace: null } last] || !ReferenceEquals(last.Target, element))
+            else
             {
-                StyleInvalidations.Add(new StyleInvalidation(StyleInvalidationKind.Attribute, element, Name: "style"));
+                AddOutdatedAttributeChange(element, "style");
             }
         }
 
         IncrementDomVersionCore();
+    }
+
+    /// <summary>
+    /// Records a change of an attribute whose values are not known (see <see cref="Element.TrySetOutdatedAttribute"/>), and
+    /// increments <see cref="DomVersion"/>. The consecutive changes of the same attribute are recorded once.
+    /// </summary>
+    internal void OnOutdatedAttributeChangedForStyles(Element element, string localName)
+    {
+        if (element.IsConnected)
+        {
+            AddOutdatedAttributeChange(element, localName);
+        }
+
+        IncrementDomVersionCore();
+    }
+
+    private void AddOutdatedAttributeChange(Element element, string localName)
+    {
+        if (StyleInvalidations.Entries is not [.., { Kind: StyleInvalidationKind.Attribute, Namespace: null } last] || !ReferenceEquals(last.Target, element) || last.Name != localName)
+        {
+            StyleInvalidations.Add(new StyleInvalidation(StyleInvalidationKind.Attribute, element, Name: localName));
+        }
     }
 
     /// <summary>Increments <see cref="DomVersion"/> for the attributes that a parser appended to an element that is not connected (see <see cref="Element.AppendParsedAttribute"/>).</summary>

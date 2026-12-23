@@ -146,6 +146,94 @@ public sealed class SvgLayoutTests : IDisposable
         });
     }
 
+    [Fact]
+    public void Lists_AttributeIsSerializedWhenItIsRead()
+    {
+        var document = Parse("<svg id=s><polyline id=p points='1,2 3,4' /><g id=g transform='scale(2)' /><text id=t x='1 2'>ab</text></svg>");
+        var polyline = Get<SvgPolylineElement>(document, "p");
+        var points = polyline.Points;
+        var first = points[0];
+        points.AppendItem(new DomPoint(5, 6));
+        first.X = 10;
+        Assert.Equal(3u, points.NumberOfItems);
+        Assert.Equal(10, points[0].X);
+        Assert.Equal("10,2 3,4 5,6", polyline.GetAttribute("points"));
+        Assert.Same(first, points[0]);
+
+        points.RemoveItem(1);
+        Assert.Contains("points=\"10,2 5,6\"", polyline.OuterHtml, StringComparison.Ordinal);
+        points.RemoveItem(1);
+        Assert.Equal("10,2", ((Element)polyline.CloneNode()).GetAttribute("points"));
+        points.AppendItem(new DomPoint(7, 8));
+        Assert.Equal("10,2 7,8", polyline.GetAttributeNode("points")!.Value);
+        points.Clear();
+        Assert.Same(polyline, document.QuerySelector("[points='']"));
+
+        // A change of the attribute replaces the value that was not serialized
+        points.AppendItem(new DomPoint(9, 9));
+        polyline.SetAttribute("points", "1,1 2,2");
+        Assert.Equal(2u, points.NumberOfItems);
+        points.AppendItem(new DomPoint(3, 3));
+        polyline.RemoveAttribute("points");
+        Assert.Equal(0u, points.NumberOfItems);
+        points.AppendItem(new DomPoint(4, 4));
+        Assert.Equal("4,4", polyline.GetAttribute("points"));
+
+        // The animated value, the style and the geometry
+        var group = Get<SvgGElement>(document, "g");
+        var transform = ((SvgSvgElement)document.GetElementById("s")!).CreateSvgTransform();
+        transform.SetTranslate(5, 6);
+        group.Transform.BaseVal.AppendItem(transform);
+        Assert.Equal(2u, group.Transform.AnimVal.NumberOfItems);
+        Assert.Equal(10, group.GetCtm()!.E);
+        group.Transform.BaseVal[1].SetTranslate(10, 0);
+        Assert.Equal(20, group.GetCtm()!.E);
+        Assert.Equal("scale(2 2) translate(10 0)", group.GetAttribute("transform"));
+
+        var text = Get<SvgTextElement>(document, "t");
+        text.X.BaseVal[1].Value = 40;
+        Assert.Equal(40, text.GetStartPositionOfChar(1).X);
+        Assert.Equal("1 40", text.GetAttribute("x"));
+    }
+
+    [Fact]
+    public void Lists_MutationRecordsHaveTheOldValues()
+    {
+        var document = Parse("<svg><polyline id=p points='0,0' /></svg>");
+        var polyline = Get<SvgPolylineElement>(document, "p");
+        var points = polyline.Points;
+        var observer = new MutationObserver((_, _) => { });
+        observer.Observe(polyline, new MutationObserverInit { Attributes = true });
+        points.AppendItem(new DomPoint(1, 1));
+        points.AppendItem(new DomPoint(2, 2));
+        Assert.Equal([("points", null), ("points", null)], observer.TakeRecords().Select(record => (record.AttributeName, record.OldValue)));
+
+        // An observer added when the value was not serialized yet
+        var oldValueObserver = new MutationObserver((_, _) => { });
+        oldValueObserver.Observe(document, new MutationObserverInit { AttributeOldValue = true, Subtree = true });
+        points.AppendItem(new DomPoint(3, 3));
+        points[0].X = 5;
+        polyline.RemoveAttribute("points");
+        Assert.Equal(["0,0 1,1 2,2", "0,0 1,1 2,2 3,3", "5,0 1,1 2,2 3,3"], oldValueObserver.TakeRecords().Select(record => record.OldValue));
+    }
+
+    [Theory(DisableParallelization = true)]
+    [InlineData("<polyline id=p points='' />", "const q = s.createSVGPoint(); q.x = i; q.y = 1; p.points.appendItem(q)", "p.getAttribute('points').split(' ').length")]
+    [InlineData("<g id=p />", "const q = s.createSVGTransform(); q.setTranslate(i, 1); p.transform.baseVal.appendItem(q); p.transform.baseVal.getItem(0).setScale(i, 1)", "p.getAttribute('transform').split(') ').length")]
+    public void Lists_ManyChanges_CompleteWithTheDefaultLimitsOfTheScripts(string element, string change, string result)
+    {
+        Assert.Equal("10000", RunScript($"<svg id=s>{element}</svg>", $"for (let i = 0; i < 10000; i++) {{ {change} }} return {result}"));
+    }
+
+    /// <summary>Runs the body of a function in a script of the document, and returns its result, or the exception, as text.</summary>
+    private string RunScript(string html, string body)
+    {
+        var context = _contexts.Create(new BrowsingContextOptions { ScriptEngine = new Meziantou.Framework.WebPlatform.JavaScript.JavaScriptScriptEngine() });
+        var document = context.Navigate(_ => $"<!DOCTYPE html>{html}<p id=log></p><script>const s = document.getElementById('s'), p = document.getElementById('p'); try {{ log.textContent = (() => {{ {body} }})() }} catch (e) {{ log.textContent = e }}</script>");
+        _contexts.EventLoop.RunUntilIdle();
+        return document.GetElementById("log")!.TextContent!;
+    }
+
     [Fact(DisableParallelization = true)]
     public void Text_ShapeInsideWordThatDoesNotFit_DoesNotReadTheEdgesAtEachPosition()
     {

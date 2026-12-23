@@ -235,6 +235,13 @@ internal sealed class ElementRareData : NodeRareData
         set => GetAttributeCache(value is not null)?.SvgProperties = value;
     }
 
+    /// <summary>The SVG DOM objects whose serialization is the value of an attribute, not computed yet (see <see cref="Element.TrySetOutdatedAttribute"/>).</summary>
+    public List<SvgAttributeBinding>? OutdatedAttributes
+    {
+        get => _attributeCache?.OutdatedAttributes;
+        set => GetAttributeCache(value is not null)?.OutdatedAttributes = value;
+    }
+
     /// <summary>The DOMTokenList objects of reflected attributes (e.g. relList), by content attribute name.</summary>
     public Dictionary<string, DomTokenList>? TokenLists
     {
@@ -540,6 +547,7 @@ internal sealed class ElementRareData : NodeRareData
         public string? ClassNamesSource;
         public List<string>? ClassNames;
         public Dictionary<string, object>? SvgProperties;
+        public List<SvgAttributeBinding>? OutdatedAttributes;
         public Dictionary<string, DomTokenList>? TokenLists;
         public Dictionary<string, WeakReference<Element>>? ExplicitlySetAttrElements;
         public Dictionary<string, List<WeakReference<Element>>>? ExplicitlySetAttrElementLists;

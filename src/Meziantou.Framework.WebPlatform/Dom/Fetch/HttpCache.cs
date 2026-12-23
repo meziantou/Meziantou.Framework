@@ -32,8 +32,9 @@ internal sealed class HttpCache
     /// <summary>The default number of bytes of the stored responses (<see cref="MaxSize"/>).</summary>
     internal const long DefaultMaxSize = 256L * 1024 * 1024;
 
-    // The fixed size counted for each stored response (its headers and its key)
+    // The fixed size counted for each stored response, and for each header (the objects that hold them)
     private const int EntryOverhead = 1024;
+    private const int HeaderOverhead = 64;
 
     // https://httpwg.org/specs/rfc9110.html#overview.of.status.codes: the statuses that are heuristically cacheable
     private static readonly HashSet<int> HeuristicallyCacheableStatuses = [200, 203, 204, 206, 300, 301, 308, 404, 405, 410, 414, 501];
@@ -58,7 +59,10 @@ internal sealed class HttpCache
     /// <summary>The number of bytes of the stored responses beyond which the least recently used ones are evicted.</summary>
     internal long MaxSize { get; set; } = DefaultMaxSize;
 
-    /// <summary>The number of bytes of the stored responses: the length of their bodies, and a fixed size for each response.</summary>
+    /// <summary>
+    /// The number of bytes of the stored responses: the length of their bodies, their URLs, the headers of the requests and
+    /// of the responses, and a fixed size for each response.
+    /// </summary>
     internal long Size
     {
         get
@@ -102,11 +106,14 @@ internal sealed class HttpCache
     /// <summary>
     /// Selects the most recent stored response for a request (https://httpwg.org/specs/rfc9111.html#constructing.responses.from.caches):
     /// the request has the credentials mode of the stored request, and the headers nominated by its <c>Vary</c> header match.
+    /// The loader adds the <c>Cookie</c> header of the requests: <paramref name="getCookieHeader"/> returns the one of the
+    /// request, and is called at most once, when a stored response has <c>Vary: Cookie</c>.
     /// The response of another URL is selected when the URLs are equivalent modulo its search variance, the
     /// <c>No-Vary-Search</c> header (https://httpwg.org/http-extensions/draft-ietf-httpbis-no-vary-search.html#name-caching).
     /// </summary>
-    public HttpCacheEntry? Select(string key, bool includeCredentials, IReadOnlyList<KeyValuePair<string, string>> requestHeaders)
+    public HttpCacheEntry? Select(string key, bool includeCredentials, IReadOnlyList<KeyValuePair<string, string>> requestHeaders, Func<string?>? getCookieHeader = null)
     {
+        var cookieHeader = new Lazy<string?>(() => getCookieHeader?.Invoke(), LazyThreadSafetyMode.None);
         lock (_lock)
         {
             var selected = _entries.TryGetValue(key, out var entries) ? SelectEntry(entries, searchVarianceUrls: null) : null;
@@ -137,7 +144,7 @@ internal sealed class HttpCache
             for (var i = entries.Count - 1; i >= 0; i--)
             {
                 var entry = entries[i];
-                if (entry.IncludeCredentials == includeCredentials && MatchesVary(entry, requestHeaders)
+                if (entry.IncludeCredentials == includeCredentials && MatchesVary(entry, requestHeaders, cookieHeader)
                     && (searchVarianceUrls is not var (stored, requested) || UrlSearchVariance.Obtain(entry.Headers).AreEquivalent(stored, requested)))
                 {
                     return entry;
@@ -180,7 +187,7 @@ internal sealed class HttpCache
         {
             foreach (var entry in entries)
             {
-                _size -= GetSize(entry);
+                _size -= entry.StoredSize;
             }
         }
 
@@ -211,39 +218,62 @@ internal sealed class HttpCache
             }
 
             // A partial response does not replace a stored complete response of the same request
-            if (entry.Status == 206 && entries.Exists(existing => existing.Status != 206 && existing.IncludeCredentials == entry.IncludeCredentials && MatchesVary(existing, entry.RequestHeaders)))
+            var cookieHeader = new Lazy<string?>(entry.CookieHeader);
+            if (entry.Status == 206 && entries.Exists(existing => existing.Status != 206 && IsSameRequest(existing)))
                 return;
 
             foreach (var existing in entries)
             {
-                if (existing.IncludeCredentials == entry.IncludeCredentials && MatchesVary(existing, entry.RequestHeaders))
+                if (IsSameRequest(existing))
                 {
-                    _size -= GetSize(existing);
+                    _size -= existing.StoredSize;
                 }
             }
 
-            entries.RemoveAll(existing => existing.IncludeCredentials == entry.IncludeCredentials && MatchesVary(existing, entry.RequestHeaders));
+            entries.RemoveAll(IsSameRequest);
             entries.Add(entry);
-            _size += GetSize(entry);
+            entry.StoredSize = GetSize(key, entry);
+            _size += entry.StoredSize;
             IndexSearchVariance(key, entry);
             MarkAsRecentlyUsed(key);
+            Evict(key, entries);
 
-            // The responses of the least recently used URLs are evicted
-            while (_size > MaxSize && _recentlyUsedKeys.First is { } leastRecentlyUsed && leastRecentlyUsed.Value != key)
-            {
-                RemoveEntries(leastRecentlyUsed.Value);
-            }
-
-            // The other responses of the URL (its other Vary variants) are evicted, from the oldest one, when they alone exceed the limit
-            while (_size > MaxSize && entries.Count > 1)
-            {
-                _size -= GetSize(entries[0]);
-                entries.RemoveAt(0);
-            }
+            bool IsSameRequest(HttpCacheEntry existing) => existing.IncludeCredentials == entry.IncludeCredentials && MatchesVary(existing, entry.RequestHeaders, cookieHeader);
         }
     }
 
-    private static long GetSize(HttpCacheEntry entry) => (long)entry.Body.Length + EntryOverhead;
+    /// <summary>Evicts stored responses until their size is at most <see cref="MaxSize"/>, after the ones of a key changed.</summary>
+    private void Evict(string key, List<HttpCacheEntry> entries)
+    {
+        // The responses of the least recently used URLs are evicted
+        while (_size > MaxSize && _recentlyUsedKeys.First is { } leastRecentlyUsed && leastRecentlyUsed.Value != key)
+        {
+            RemoveEntries(leastRecentlyUsed.Value);
+        }
+
+        // The other responses of the URL (its other Vary variants) are evicted, from the oldest one, when they alone exceed the limit
+        while (_size > MaxSize && entries.Count > 1)
+        {
+            _size -= entries[0].StoredSize;
+            entries.RemoveAt(0);
+        }
+    }
+
+    /// <summary>The number of bytes counted for a stored response (see <see cref="Size"/>): a character of a string is two bytes.</summary>
+    private static long GetSize(string key, HttpCacheEntry entry)
+        => EntryOverhead + (long)entry.Body.Length + GetHeadersSize(entry.RequestHeaders) + GetHeadersSize(entry.Headers) + ((key.Length + (long)(entry.CookieHeader?.Length ?? 0)) * sizeof(char));
+
+    /// <summary>The number of bytes that a header list takes in memory.</summary>
+    internal static long GetHeadersSize(IReadOnlyList<KeyValuePair<string, string>> headers)
+    {
+        var size = (long)headers.Count * HeaderOverhead;
+        foreach (var (name, value) in headers)
+        {
+            size += (name.Length + (long)value.Length) * sizeof(char);
+        }
+
+        return size;
+    }
 
     private void MarkAsRecentlyUsed(string key)
     {
@@ -323,9 +353,10 @@ internal sealed class HttpCache
     /// <summary>
     /// Updates a stored response with the headers of a <c>304</c> response that validates it
     /// (https://httpwg.org/specs/rfc9111.html#freshening.responses): the headers of the stored response are replaced by the
-    /// headers with the same name, and the entry is fresh again from the time of the new response.
+    /// headers with the same name, and the entry is fresh again from the time of the new response. The <c>Cookie</c> header
+    /// of the request that validates it (<paramref name="getCookieHeader"/>) is stored when the updated headers have <c>Vary: Cookie</c>.
     /// </summary>
-    public HttpCacheEntry Freshen(string key, HttpCacheEntry entry, IReadOnlyList<KeyValuePair<string, string>> headers, DateTimeOffset requestTime, DateTimeOffset responseTime)
+    public HttpCacheEntry Freshen(string key, HttpCacheEntry entry, IReadOnlyList<KeyValuePair<string, string>> headers, DateTimeOffset requestTime, DateTimeOffset responseTime, Func<string?>? getCookieHeader = null)
     {
         var updatedHeaders = new List<KeyValuePair<string, string>>(entry.Headers.Count);
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -353,7 +384,13 @@ internal sealed class HttpCache
             }
         }
 
-        var updated = entry with { Headers = updatedHeaders, RequestTime = requestTime, ResponseTime = responseTime };
+        var updated = entry with
+        {
+            Headers = updatedHeaders,
+            RequestTime = requestTime,
+            ResponseTime = responseTime,
+            CookieHeader = VariesOnCookies(updatedHeaders) ? getCookieHeader?.Invoke() : null,
+        };
         lock (_lock)
         {
             if (!Replace(key) && _searchVariants.TryGetValue(GetKeyWithoutQuery(key), out var variants))
@@ -375,17 +412,38 @@ internal sealed class HttpCache
                 return false;
 
             entries[index] = updated;
+            updated.StoredSize = GetSize(entryKey, updated);
+            _size += updated.StoredSize - entry.StoredSize;
             IndexSearchVariance(entryKey, updated);
+            Evict(entryKey, entries);
             return true;
         }
     }
 
+    /// <summary>
+    /// Whether the <c>Vary</c> header of a response has <c>Cookie</c>: the <c>Cookie</c> header of its request, which the
+    /// loader adds, must be stored with it (<see cref="HttpCacheEntry.CookieHeader"/>).
+    /// </summary>
+    public static bool VariesOnCookies(IReadOnlyList<KeyValuePair<string, string>> headers)
+    {
+        foreach (var name in GetVaryNames(headers))
+        {
+            if (InfraAscii.EqualsIgnoreAsciiCase(name, "Cookie"))
+                return true;
+        }
+
+        return false;
+    }
+
     /// <summary>https://httpwg.org/specs/rfc9111.html#caching.negotiated.responses</summary>
-    private static bool MatchesVary(HttpCacheEntry entry, IReadOnlyList<KeyValuePair<string, string>> requestHeaders)
+    private static bool MatchesVary(HttpCacheEntry entry, IReadOnlyList<KeyValuePair<string, string>> requestHeaders, Lazy<string?> cookieHeader)
     {
         foreach (var name in GetVaryNames(entry.Headers))
         {
             if (name == "*")
+                return false;
+
+            if (InfraAscii.EqualsIgnoreAsciiCase(name, "Cookie") && !string.Equals(entry.CookieHeader ?? "", cookieHeader.Value ?? "", StringComparison.Ordinal))
                 return false;
 
             if (!string.Equals(NormalizeVaryValue(HeaderList.Get(entry.RequestHeaders, name)), NormalizeVaryValue(HeaderList.Get(requestHeaders, name)), StringComparison.Ordinal))
@@ -770,7 +828,12 @@ internal sealed record HttpCacheEntry(
     HttpCacheEntryBody Body,
     DateTimeOffset RequestTime,
     DateTimeOffset ResponseTime,
-    IPAddressSpace? AddressSpace = null);
+    IPAddressSpace? AddressSpace = null,
+    string? CookieHeader = null)
+{
+    /// <summary>The number of bytes counted for the response while it is stored (see <see cref="HttpCache.Size"/>).</summary>
+    public long StoredSize { get; set; }
+}
 
 /// <summary>
 /// The body of a stored response of the <see cref="HttpCache"/>. The body of the loader is kept without a copy: its bytes

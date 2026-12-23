@@ -1235,11 +1235,24 @@ public sealed class DocumentRequest
     /// <param name="redirectUrls">The URLs of the redirects that led to <paramref name="url"/> (null for <see cref="RedirectUrls"/>).</param>
     public string? GetCookieHeader(string? url = null, IReadOnlyList<string>? redirectUrls = null)
     {
-        if (!IncludeCredentials || CookieJar is not { } cookieJar || GetCookieContext(url, redirectUrls) is not { } context)
-            return null;
+        var cookieHeader = IncludeCredentials && CookieJar is { } cookieJar && GetCookieContext(url, redirectUrls) is { } context ? cookieJar.GetCookieString(context) : null;
+        if (url is null || url == Url)
+        {
+            _sentCookieHeader = cookieHeader;
+            _hasSentCookieHeader = true;
+        }
 
-        return cookieJar.GetCookieString(context);
+        return cookieHeader;
     }
+
+    private string? _sentCookieHeader;
+    private bool _hasSentCookieHeader;
+
+    /// <summary>
+    /// The <c>Cookie</c> header that the loader got for the URL of the request, or the current one when it did not ask for it.
+    /// The cookies may have changed since (e.g. the <c>Set-Cookie</c> headers of the response).
+    /// </summary>
+    internal string? SentCookieHeader => _hasSentCookieHeader ? _sentCookieHeader : GetCookieHeader();
 
     /// <summary>
     /// Stores the cookies of the <c>Set-Cookie</c> headers of the response of the request in <see cref="CookieJar"/>

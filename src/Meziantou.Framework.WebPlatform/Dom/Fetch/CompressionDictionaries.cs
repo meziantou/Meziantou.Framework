@@ -29,9 +29,9 @@ internal sealed class CompressionDictionaries
     /// The most bytes the dictionaries of a loader keep, all partitions together: registering a dictionary removes the
     /// dictionaries registered the longest ago until the others fit (https://www.rfc-editor.org/rfc/rfc9842#section-2.1:
     /// a client can limit the dictionaries it keeps). Each dictionary is at most <see cref="HttpCache.MaxBodyLength"/>
-    /// bytes, as the bodies the HTTP cache stores.
+    /// bytes, as the bodies the HTTP cache stores; its URL and its headers are counted too (see <see cref="CompressionDictionary.Size"/>).
     /// </summary>
-    internal const long MaxTotalLength = 4L * HttpCache.MaxBodyLength;
+    internal const long MaxTotalLength = 4L * (HttpCache.MaxBodyLength + (64 * 1024));
 
     private static readonly ConditionalWeakTable<DocumentLoader, CompressionDictionaries> Stores = [];
 
@@ -187,13 +187,13 @@ internal sealed class CompressionDictionaries
             var totalLength = 0L;
             foreach (var existing in _dictionaries)
             {
-                totalLength += existing.Content.Length;
+                totalLength += existing.Size;
             }
 
             var removed = 0;
             while (totalLength > MaxTotalLength)
             {
-                totalLength -= _dictionaries[removed].Content.Length;
+                totalLength -= _dictionaries[removed].Size;
                 removed++;
             }
 
@@ -317,6 +317,9 @@ internal sealed record CompressionDictionary(
     DateTimeOffset ResponseTime,
     long Sequence)
 {
+    /// <summary>The number of bytes of the dictionary, its URL, its options and its headers (a character of a string is two bytes).</summary>
+    public long Size { get; } = Content.Length + ((Partition.Length + (long)Url.Length + Options.Match.Length + Options.Id.Length + Options.Destinations.Sum(static destination => (long)destination.Length)) * sizeof(char)) + HttpCache.GetHeadersSize(Headers);
+
     /// <summary>
     /// https://www.rfc-editor.org/rfc/rfc9842#section-2.2.1: "the dictionary resource MUST be either fresh or allowed to be
     /// served stale": its response would be fresh in the HTTP cache, or within its <c>stale-while-revalidate</c> window.

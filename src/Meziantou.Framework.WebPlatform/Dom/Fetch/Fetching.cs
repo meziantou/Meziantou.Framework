@@ -1097,7 +1097,7 @@ internal static class Fetching
         HttpCacheEntry? partialResponse = null;
         if (cache is not null && cacheMode != "reload" && request.Method == "GET" && !requestDirectives.ContainsKey("no-store"))
         {
-            storedResponse = cache.Select(cacheKey!, includeCredentials, headers);
+            storedResponse = cache.Select(cacheKey!, includeCredentials, headers, () => CreateDocumentRequest(request, requestHeaders, includeCredentials).GetCookieHeader());
 
             // The byte ranges (https://httpwg.org/specs/rfc9111.html#incomplete.responses): a fresh stored response (complete or
             // partial) that contains the range of a range request answers it, else the range is requested from the network. A
@@ -1496,7 +1496,7 @@ internal static class Fetching
 
         if (storedResponse is not null && response.Status == 304)
         {
-            return CreateCachedResponse(request, cache.Freshen(key, storedResponse, response.HeaderList, requestTime, responseTime), includeCredentials, cacheState: "validated");
+            return CreateCachedResponse(request, cache.Freshen(key, storedResponse, response.HeaderList, requestTime, responseTime, () => request.LoaderRequest?.SentCookieHeader), includeCredentials, cacheState: "validated");
         }
 
         if (!HttpCache.IsStorable(request.Method, url, requestHeaders, response.Status, response.HeaderList))
@@ -1510,7 +1510,8 @@ internal static class Fetching
             return response;
         }
 
-        HttpCacheEntry CreateEntry(HttpCacheEntryBody body) => new(includeCredentials, requestHeaders, response.Status, response.StatusMessage, response.HeaderList, body, requestTime, responseTime, response.AddressSpace);
+        var cookieHeader = HttpCache.VariesOnCookies(response.HeaderList) ? request.LoaderRequest?.SentCookieHeader : null;
+        HttpCacheEntry CreateEntry(HttpCacheEntryBody body) => new(includeCredentials, requestHeaders, response.Status, response.StatusMessage, response.HeaderList, body, requestTime, responseTime, response.AddressSpace, cookieHeader);
         if (response.Resource is { RemainingContentBytes: { } remaining } resource)
         {
             // The body that arrives over time is stored once it is fully received
@@ -1546,6 +1547,42 @@ internal static class Fetching
 
     private static string GetBasicAuthorization(string username, string password) => "Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes(username + ":" + password));
 
+    /// <summary>The request given to the loader for the current URL of a request.</summary>
+    private static DocumentRequest CreateDocumentRequest(FetchRequest request, IReadOnlyList<KeyValuePair<string, string>> headers, bool includeCredentials, Action<int, IReadOnlyList<KeyValuePair<string, string>>>? interimResponseHandler = null)
+    {
+        var origin = GetLoaderOrigin(request);
+        var cookieContext = request.CookieContext;
+        return new DocumentRequest(request.CurrentUrl.Serialize())
+        {
+            InterimResponseHandler = interimResponseHandler,
+            CookieJar = cookieContext is null ? request.Client?.CookieJar : cookieContext.CookieJar,
+            SiteForCookies = cookieContext is null ? request.Client?.SiteForCookies : cookieContext.SiteForCookies,
+            TopLevelOrigin = cookieContext is null ? request.Client?.TopLevelOriginForCookies : cookieContext.TopLevelOrigin,
+            RedirectUrls = request.RedirectChain is { Count: > 1 } redirectChain ? [.. redirectChain.Take(redirectChain.Count - 1).Select(url => url.Serialize())] : [],
+            Destination = request.Destination,
+            NavigationDestination = request.NavigationDestination,
+            StorageAccessEligibility = request.StorageAccessEligibility,
+            StorageAccessPermissions = GetStorageAccessPermissions(request),
+            Mode = request.Mode,
+            Initiator = request.Initiator,
+            BrowsingContext = request.Navigable ?? request.Client?.BrowsingContext ?? request.KeepaliveBrowsingContext,
+            Origin = origin is not null && request.TaintedOrigin ? "null" : origin,
+            Referrer = request.Referrer is "no-referrer" or "client" ? null : request.Referrer,
+            ReferrerPolicy = request.ReferrerPolicy,
+            Method = request.Method,
+            Body = request.Body is { } body ? (ReadOnlyMemory<byte>?)body : null,
+            BodyContentType = request.Body is null ? null : HeaderList.Get(headers, "Content-Type"),
+            Headers = headers,
+            IncludeCredentials = includeCredentials,
+            FollowRedirects = false,
+            IsSynchronous = request.Synchronous,
+            IsSpeculative = request.IsSpeculative,
+            StreamsResponseBody = request.StreamsBody && !request.Synchronous,
+            UserActivation = request.UserActivation,
+            Integrity = request.Integrity,
+        };
+    }
+
     /// <summary>
     /// https://fetch.spec.whatwg.org/#concept-http-network-fetch: the request is sent by the loader of the browsing context.
     /// The opening handshake of a WebSocket (<see cref="RequestMode.WebSocket"/>) is sent by <see cref="DocumentLoader.ConnectWebSocketAsync"/>:
@@ -1580,38 +1617,9 @@ internal static class Fetching
             return FetchResponse.NetworkError();
 
         request.SentHeaderList = headers;
-        var origin = GetLoaderOrigin(request);
-        var cookieContext = request.CookieContext;
         var interimResponses = new InterimResponses(request, eventLoop);
-        var documentRequest = new DocumentRequest(request.CurrentUrl.Serialize())
-        {
-            InterimResponseHandler = interimResponses.Process,
-            CookieJar = cookieContext is null ? request.Client?.CookieJar : cookieContext.CookieJar,
-            SiteForCookies = cookieContext is null ? request.Client?.SiteForCookies : cookieContext.SiteForCookies,
-            TopLevelOrigin = cookieContext is null ? request.Client?.TopLevelOriginForCookies : cookieContext.TopLevelOrigin,
-            RedirectUrls = request.RedirectChain is { Count: > 1 } redirectChain ? [.. redirectChain.Take(redirectChain.Count - 1).Select(url => url.Serialize())] : [],
-            Destination = request.Destination,
-            NavigationDestination = request.NavigationDestination,
-            StorageAccessEligibility = request.StorageAccessEligibility,
-            StorageAccessPermissions = GetStorageAccessPermissions(request),
-            Mode = request.Mode,
-            Initiator = request.Initiator,
-            BrowsingContext = request.Navigable ?? request.Client?.BrowsingContext ?? request.KeepaliveBrowsingContext,
-            Origin = origin is not null && request.TaintedOrigin ? "null" : origin,
-            Referrer = request.Referrer is "no-referrer" or "client" ? null : request.Referrer,
-            ReferrerPolicy = request.ReferrerPolicy,
-            Method = request.Method,
-            Body = request.Body is { } body ? (ReadOnlyMemory<byte>?)body : null,
-            BodyContentType = request.Body is null ? null : HeaderList.Get(headers, "Content-Type"),
-            Headers = headers,
-            IncludeCredentials = includeCredentials,
-            FollowRedirects = false,
-            IsSynchronous = request.Synchronous,
-            IsSpeculative = request.IsSpeculative,
-            StreamsResponseBody = request.StreamsBody && !request.Synchronous,
-            UserActivation = request.UserActivation,
-            Integrity = request.Integrity,
-        };
+        var documentRequest = CreateDocumentRequest(request, headers, includeCredentials, interimResponses.Process);
+        request.LoaderRequest = documentRequest;
 
         request.IsSentToLoader = true;
         request.IsAnsweredByServiceWorker = false;

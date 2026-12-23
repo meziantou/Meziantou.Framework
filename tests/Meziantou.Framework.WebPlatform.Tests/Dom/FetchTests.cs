@@ -1403,47 +1403,105 @@ public sealed class FetchTests : IDisposable
     [Fact]
     public void HttpCache_EvictsTheLeastRecentlyUsedResponses()
     {
-        // Each response counts its body and 1 KiB: the cache holds three responses of 1,000 bytes
-        var cache = new HttpCache { MaxSize = 3 * 2024 };
+        // Each response counts its body, its URL and a fixed size: the cache holds three responses of 1,000 bytes
         var now = DateTimeOffset.UtcNow;
         var keys = Enumerable.Range(0, 4).Select(i => HttpCache.GetKey("https://example.com", crossSite: false, WebPlatform.Urls.UrlParser.Parse("https://example.com/" + i, baseUrl: null)!)!).ToArray();
+        var entrySize = GetHttpCacheSize(keys[0], new HttpCacheEntry(false, [], 200, "OK", [], new byte[1000], now, now));
+        Assert.True(entrySize > 1000 + (keys[0].Length * sizeof(char)));
+        var cache = new HttpCache { MaxSize = 3 * entrySize };
         for (var i = 0; i < 3; i++)
         {
             cache.Store(keys[i], new HttpCacheEntry(false, [], 200, "OK", [], new byte[1000], now, now));
         }
 
-        Assert.Equal(3 * 2024, cache.Size);
+        Assert.Equal(3 * entrySize, cache.Size);
         Assert.NotNull(cache.Select(keys[0], includeCredentials: false, []));
 
         // The response of the URL that was not used for the longest time is evicted
         cache.Store(keys[3], new HttpCacheEntry(false, [], 200, "OK", [], new byte[1000], now, now));
-        Assert.Equal(3 * 2024, cache.Size);
+        Assert.Equal(3 * entrySize, cache.Size);
         Assert.Null(cache.Select(keys[1], includeCredentials: false, []));
         Assert.All([keys[0], keys[2], keys[3]], key => Assert.NotNull(cache.Select(key, includeCredentials: false, [])));
 
         // A response that replaces another one counts the difference of their sizes
         cache.Store(keys[3], new HttpCacheEntry(false, [], 200, "OK", [], new byte[10], now, now));
-        Assert.Equal(2 * 2024 + 1034, cache.Size);
+        Assert.Equal((3 * entrySize) - 990, cache.Size);
         cache.Invalidate(keys[0]);
-        Assert.Equal(2024 + 1034, cache.Size);
+        Assert.Equal((2 * entrySize) - 990, cache.Size);
+        cache.Invalidate(keys[2]);
+        cache.Invalidate(keys[3]);
+        Assert.Equal(0, cache.Size);
     }
 
     [Fact]
     public void HttpCache_EvictsTheOldestVariantsOfAUrl()
     {
         // The responses of one URL that vary on a request header are limited too
-        var cache = new HttpCache { MaxSize = 3 * 2024 };
         var now = DateTimeOffset.UtcNow;
         var key = HttpCache.GetKey("https://example.com", crossSite: false, WebPlatform.Urls.UrlParser.Parse("https://example.com/vary", baseUrl: null)!)!;
+        HttpCacheEntry CreateVariant(int i) => new(false, [new("X-Variant", i.ToString(CultureInfo.InvariantCulture))], 200, "OK", [new("Vary", "X-Variant")], new byte[1000], now, now);
+        var entrySize = GetHttpCacheSize(key, CreateVariant(0));
+        var cache = new HttpCache { MaxSize = 3 * entrySize };
         for (var i = 0; i < 5; i++)
         {
-            cache.Store(key, new HttpCacheEntry(false, [new("X-Variant", i.ToString(CultureInfo.InvariantCulture))], 200, "OK", [new("Vary", "X-Variant")], new byte[1000], now, now));
-            Assert.True(cache.Size <= 3 * 2024);
+            cache.Store(key, CreateVariant(i));
+            Assert.True(cache.Size <= 3 * entrySize);
         }
 
-        Assert.Equal(3 * 2024, cache.Size);
+        Assert.Equal(3 * entrySize, cache.Size);
         Assert.Null(cache.Select(key, includeCredentials: false, [new("X-Variant", "1")]));
         Assert.All(["2", "3", "4"], variant => Assert.NotNull(cache.Select(key, includeCredentials: false, [new("X-Variant", variant)])));
+    }
+
+    [Fact]
+    public void HttpCache_CountsTheHeadersAndTheUrls()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var cache = new HttpCache { MaxSize = 1024 * 1024 };
+        var keys = new List<string>();
+        string AddKey(string path)
+        {
+            var key = HttpCache.GetKey("https://example.com", crossSite: false, WebPlatform.Urls.UrlParser.Parse("https://example.com/" + path, baseUrl: null)!)!;
+            keys.Add(key);
+            return key;
+        }
+
+        // Large response headers, request headers and URLs, with an empty body
+        var largeValue = new string('a', 50_000);
+        for (var i = 0; i < 40; i++)
+        {
+            var id = i.ToString(CultureInfo.InvariantCulture);
+            cache.Store(AddKey("response" + id), new HttpCacheEntry(false, [], 200, "OK", [new("X-Large", largeValue)], Array.Empty<byte>(), now, now));
+            cache.Store(AddKey("request" + id), new HttpCacheEntry(false, [new("X-Large", largeValue)], 200, "OK", [], Array.Empty<byte>(), now, now));
+            cache.Store(AddKey(id + "?" + largeValue), new HttpCacheEntry(false, [], 200, "OK", [], Array.Empty<byte>(), now, now));
+            Assert.True(cache.Size <= cache.MaxSize);
+        }
+
+        // A character is two bytes: ten responses fit
+        Assert.Equal(10, keys.Count(key => cache.Select(key, includeCredentials: false, []) is not null));
+
+        // The headers of a 304 response are counted when they replace the ones of the stored response
+        var entry = cache.Select(keys[^1], includeCredentials: false, [])!;
+        var size = cache.Size;
+        entry = cache.Freshen(keys[^1], entry, [new("X-Version", "12")], now, now);
+        Assert.True(cache.Size > size + 20);
+        cache.Freshen(keys[^1], entry, [new("X-Large", new string('a', 400_000))], now, now);
+        Assert.True(cache.Size <= cache.MaxSize);
+
+        foreach (var key in keys)
+        {
+            cache.Invalidate(key);
+        }
+
+        Assert.Equal(0, cache.Size);
+    }
+
+    /// <summary>The size that the HTTP cache counts for a stored response.</summary>
+    private static long GetHttpCacheSize(string key, HttpCacheEntry entry)
+    {
+        var cache = new HttpCache();
+        cache.Store(key, entry);
+        return cache.Size;
     }
 
     [Fact]
@@ -1771,6 +1829,175 @@ public sealed class FetchTests : IDisposable
         Assert.Equal("GET1|GET1|GET2|POST3|GET4", document.Title);
     }
 
+    /// <summary>A handler that answers the requests with the <c>Cookie</c> header that the loader sends, and records them.</summary>
+    private Func<DocumentRequest, DocumentResource?> EchoCookies(List<string> requests, params KeyValuePair<string, string>[] headers) => request =>
+    {
+        if (request.Url.EndsWith("/", StringComparison.Ordinal) || request.Url.Contains("favicon", StringComparison.Ordinal))
+            return null;
+
+        var cookies = request.GetCookieHeader() ?? "none";
+        var isConditional = HeaderList.Get(request.Headers, "If-None-Match") is not null;
+        requests.Add(cookies + (isConditional ? " (conditional)" : ""));
+        return isConditional
+            ? new DocumentResource("") { StatusCode = 304, Headers = headers }
+            : new DocumentResource(request.Destination == RequestDestination.Script ? "results.push('" + cookies + "')" : cookies) { Headers = [.. headers, new("Content-Type", request.Destination == RequestDestination.Script ? "text/javascript" : "text/html")] };
+    };
+
+    [Theory]
+    [InlineData("Cookie")]
+    [InlineData("Accept-Encoding, cookie")]
+    public void HttpCache_VaryCookie_ReusesTheResponsesOfTheSameCookies(string vary)
+    {
+        var requests = new List<string>();
+        _loader.Handler = EchoCookies(requests, new("Cache-Control", "private, max-age=600"), new("Vary", vary));
+        var document = Load("""
+            <script>
+              (async () => {
+                const get = async init => (await fetch('me.txt', init)).text();
+                const results = [];
+                document.cookie = 'user=alice';
+                results.push(await get(), await get());
+                document.cookie = 'user=bob';
+                results.push(await get());
+                results.push(await get({ credentials: 'omit' }));
+                document.cookie = 'user=; max-age=0';
+                results.push(await get(), await get());
+                document.cookie = 'user=alice';
+                results.push(await get());
+                document.title = results.join('|');
+              })();
+            </script>
+            """, new CookieJar());
+
+        Assert.Equal("user=alice|user=alice|user=bob|none|none|none|user=alice", document.Title);
+        Assert.Equal(["user=alice", "user=bob", "none", "none"], requests);
+    }
+
+    [Fact]
+    public void HttpCache_WithoutVaryCookie_ReusesTheResponseWhenTheCookiesChange()
+    {
+        var requests = new List<string>();
+        _loader.Handler = EchoCookies(requests, new("Cache-Control", "private, max-age=600"), new("Vary", "Accept-Encoding"));
+        var document = Load("""
+            <script>
+              (async () => {
+                const get = async () => (await fetch('me.txt')).text();
+                document.cookie = 'user=alice';
+                const first = await get();
+                document.cookie = 'user=bob';
+                document.title = first + '|' + await get();
+              })();
+            </script>
+            """, new CookieJar());
+
+        Assert.Equal("user=alice|user=alice", document.Title);
+        Assert.Equal(["user=alice"], requests);
+    }
+
+    [Fact]
+    public void HttpCache_VaryCookie_AppliesToTheSubresourcesAndTheNavigations()
+    {
+        var requests = new List<string>();
+        _loader.Handler = EchoCookies(requests, new("Cache-Control", "private, max-age=600"), new("Vary", "Cookie"));
+        var document = Load("""
+            <body>
+            <script>
+              window.results = [];
+              const load = (name, url) => new Promise(resolve => {
+                const element = document.createElement(name);
+                element.src = url;
+                element.onload = () => { if (name === 'iframe') results.push(element.contentDocument.body.textContent); resolve(); };
+                document.body.append(element);
+              });
+              (async () => {
+                for (const user of ['alice', 'alice', 'bob']) {
+                  document.cookie = 'user=' + user;
+                  await load('script', 'me.js');
+                  await load('iframe', 'me.html');
+                }
+
+                document.title = results.join('|');
+              })();
+            </script>
+            """, new CookieJar());
+
+        Assert.Equal("user=alice|user=alice|user=alice|user=alice|user=bob|user=bob", document.Title);
+        Assert.Equal(["user=alice", "user=alice", "user=bob", "user=bob"], requests);
+    }
+
+    [Fact]
+    public void HttpCache_VaryCookie_RevalidatesOnlyTheResponseOfTheSameCookies()
+    {
+        var requests = new List<string>();
+        _loader.Handler = EchoCookies(requests, new("Cache-Control", "no-cache"), new("Vary", "Cookie"), new("ETag", "\"v1\""));
+        var document = Load("""
+            <script>
+              (async () => {
+                const get = async () => (await fetch('me.txt')).text();
+                document.cookie = 'user=alice';
+                const results = [await get(), await get(), await get()];
+                document.cookie = 'user=bob';
+                results.push(await get());
+                document.title = results.join('|');
+              })();
+            </script>
+            """, new CookieJar());
+
+        Assert.Equal("user=alice|user=alice|user=alice|user=bob", document.Title);
+        Assert.Equal(["user=alice", "user=alice (conditional)", "user=alice (conditional)", "user=bob"], requests);
+    }
+
+    [Fact]
+    public async Task HttpCache_VaryCookie_StaleWhileRevalidate_DoesNotUseTheResponseOfOtherCookies()
+    {
+        var requests = new List<string>();
+        _loader.Handler = EchoCookies(requests, new("Cache-Control", "max-age=0, stale-while-revalidate=60"), new("Vary", "Cookie"));
+        var document = Load("""
+            <script>
+              (async () => {
+                const get = async () => (await fetch('me.txt')).text();
+                document.cookie = 'user=alice';
+                const results = [await get()];
+                document.cookie = 'user=bob';
+                results.push(await get());
+                document.title = results.join('|');
+              })();
+            </script>
+            """, new CookieJar());
+
+        await WaitUntilAsync(() => document.Title.Length > 0, () => document.Title);
+        Assert.Equal("user=alice|user=bob", document.Title);
+        Assert.Equal(["user=alice", "user=bob"], requests);
+    }
+
+    [Fact]
+    public void HttpCache_VaryCookie_StoresTheCookiesOfTheRequest()
+    {
+        // The response sets a cookie: the next request does not have the cookies of the first one
+        var count = 0;
+        _loader.Handler = request =>
+        {
+            if (request.Url != "https://example.com/login")
+                return null;
+
+            count++;
+            var cookies = request.GetCookieHeader() ?? "none";
+            request.StoreCookies(["session=1"]);
+            return new DocumentResource(cookies) { Headers = [new("Cache-Control", "max-age=600"), new("Vary", "Cookie")] };
+        };
+        var document = Load("""
+            <script>
+              (async () => {
+                const get = async () => (await fetch('login')).text();
+                document.title = [await get(), await get(), await get()].join('|');
+              })();
+            </script>
+            """, new CookieJar());
+
+        Assert.Equal("none|session=1|session=1", document.Title);
+        Assert.Equal(2, count);
+    }
+
     [Fact]
     public async Task HttpCache_StoresAStreamedBodyOnceItIsRead()
     {
@@ -1873,7 +2100,7 @@ public sealed class FetchTests : IDisposable
         var now = DateTimeOffset.UtcNow;
         var key = HttpCache.GetKey("https://example.com", crossSite: false, WebPlatform.Urls.UrlParser.Parse("https://example.com/text", baseUrl: null)!)!;
         cache.Store(key, new HttpCacheEntry(false, [], 200, "OK", [], text, now, now));
-        Assert.Equal(1024 + 10, cache.Size);
+        Assert.Equal(GetHttpCacheSize(key, new HttpCacheEntry(false, [], 200, "OK", [], Array.Empty<byte>(), now, now)) + 10, cache.Size);
 
         // Once its array is created, the body no longer keeps the array of the loader that holds the part
         var (slice, loaderBuffer) = CreateSliceBody();

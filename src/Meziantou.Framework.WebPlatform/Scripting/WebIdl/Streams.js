@@ -3666,6 +3666,10 @@
     const reader = acquireReadableStreamDefaultReader(stream);
     const chunks = [];
     let length = 0;
+
+    // The buffers of the chunks of a byte stream were transferred by its controller: the page cannot change them. The chunks
+    // of the other streams are objects of the page.
+    const areChunksOwned = stream.controller.kind === 'ReadableByteStreamController';
     const readLoop = () => {
       readableStreamDefaultReaderRead(reader, {
         chunk(chunk) {
@@ -3676,7 +3680,7 @@
             return;
           }
 
-          chunks[chunks.length] = cloneAsUint8Array(chunk);
+          chunks[chunks.length] = areChunksOwned ? chunk : cloneAsUint8Array(chunk);
           length += apply(typedArrayByteLength, chunk, []);
           readLoop();
         },
@@ -3709,7 +3713,12 @@
   // The functions used by the bodies of the Fetch API, on the records of the streams
   const fetchSupport = ObjectCreate(null);
   fetchSupport.getStream = (value) => getRecord(value, 'ReadableStream');
-  fetchSupport.createByteStream = (bytes) => getRecord(createBlobStream(bytes), 'ReadableStream');
+  // The stream of an empty body has nothing to read: it is closed, so that the abort of the fetch does not error it
+  fetchSupport.createByteStream = (bytes) => {
+    const stream = getRecord(createBlobStream(bytes), 'ReadableStream');
+    if (bytes.length === 0) readableByteStreamControllerClose(stream.controller);
+    return stream;
+  };
   fetchSupport.createPullByteStream = createPullByteStream;
   fetchSupport.isLocked = isReadableStreamLocked;
   fetchSupport.isDisturbed = (stream) => stream.disturbed;
@@ -3719,6 +3728,7 @@
   fetchSupport.cancel = (stream, reason) => { setPromiseIsHandledToTrue(readableStreamCancel(stream, reason)); };
   fetchSupport.tee = (stream) => readableStreamTee(stream, true);
   fetchSupport.readAllBytes = readAllBytes;
+  fetchSupport.queueMicrotask = queueMicrotask;
 
   // Reads the chunks of a stream (the body of a response given by a service worker to a client that reads it as it arrives):
   // onChunk is called with each chunk, then onEnd or onError (or onInvalidChunk, when it is given, for a chunk that is not a

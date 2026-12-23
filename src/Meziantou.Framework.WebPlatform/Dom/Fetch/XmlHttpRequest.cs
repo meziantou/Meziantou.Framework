@@ -89,7 +89,7 @@ public sealed class XmlHttpRequest : XmlHttpRequestEventTarget
     // The body of a response that arrives over time (see FetchBodyReader): the bytes received so far, the time the events of
     // its last chunk were fired, and the timing of the request, reported at the end of the body
     private FetchBodyReader? _bodyReader;
-    private ArrayBufferWriter<byte>? _receivedBuffer;
+    private ReceivedBytesBuffer? _receivedBuffer;
     private long _lastChunkEventsTimestamp;
     private ResourceTiming? _bodyTiming;
 
@@ -511,9 +511,10 @@ public sealed class XmlHttpRequest : XmlHttpRequestEventTarget
         if (_fetchController is { } controller && FetchBodyReader.Create(_response, controller.Token) is { } reader)
         {
             _bodyReader = reader;
-            _receivedBuffer = new ArrayBufferWriter<byte>();
+            var contentLength = GetContentLength(_response.HeaderList);
+            _receivedBuffer = new ReceivedBytesBuffer(contentLength);
             _lastChunkEventsTimestamp = 0;
-            ReadBodyChunk(fetchId, reader, GetContentLength(_response.HeaderList));
+            ReadBodyChunk(fetchId, reader, contentLength);
             return;
         }
 
@@ -619,7 +620,7 @@ public sealed class XmlHttpRequest : XmlHttpRequestEventTarget
             if (fetchId != _fetchId)
                 return;
 
-            var loaded = buffer.WrittenCount;
+            var loaded = buffer.Length;
             FireProgressEvent("progress", loaded, length);
             if (fetchId != _fetchId)
                 return;
@@ -638,10 +639,8 @@ public sealed class XmlHttpRequest : XmlHttpRequestEventTarget
     {
         get
         {
-            if (_receivedBuffer is { } buffer && _receivedBytes.Length != buffer.WrittenCount)
-            {
-                _receivedBytes = buffer.WrittenSpan.ToArray();
-            }
+            if (_receivedBuffer is { } buffer)
+                return buffer.GetBytes();
 
             return _receivedBytes;
         }
@@ -660,7 +659,7 @@ public sealed class XmlHttpRequest : XmlHttpRequestEventTarget
             _receivedBytes = _response.Body ?? [];
         }
 
-        var transmitted = ReceivedBytes.Length;
+        var transmitted = _receivedBuffer?.Length ?? _receivedBytes.Length;
         var length = GetContentLength(_response.HeaderList);
 
         // The body is received at once: the progress event of its chunk was already fired
@@ -847,7 +846,8 @@ public sealed class XmlHttpRequest : XmlHttpRequestEventTarget
             switch (_responseType)
             {
                 case XmlHttpRequestResponseType.ArrayBuffer:
-                    _responseObject = ReceivedBytes.ToArray();
+                    // The array is given to the page: the one of a body received at once may be the entry of a cache
+                    _responseObject = _receivedBuffer is null ? _receivedBytes.ToArray() : ReceivedBytes;
                     break;
                 case XmlHttpRequestResponseType.Blob:
                     // https://xhr.spec.whatwg.org/#blob-response: the type is the serialized final MIME type (not normalized as by the Blob constructor)

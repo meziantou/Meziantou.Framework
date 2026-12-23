@@ -117,6 +117,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
                 return CreateArray([FromBuffer(JsBufferKind.Uint8Array, bytes), Adapter.FromString(contentType!)]);
             });
             Define("parseFormData", 2, (_, args) => Wrap(FetchBodyParsing.ParseFormData(GetBytes(args[0]), Adapter.IsString(args[1]) ? Adapter.ToString(args[1]) : null)));
+            Define("utf8Decode", 1, (_, args) => Adapter.FromString(FetchBodyParsing.DecodeUtf8(TryToBufferSource(args[0], 1u << (int)JsBufferKind.Uint8Array, allowShared: false) is { } source ? source.Bytes.Span : [])));
             Define("utf8Encode", 1, (_, args) => FromBuffer(JsBufferKind.Uint8Array, System.Text.Encoding.UTF8.GetBytes(Adapter.ToString(args[0]))));
 
             // The headers of the requests and the responses
@@ -512,7 +513,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
                         GlobalScope.EventLoop.RecordPromiseResolverScript(GlobalScope, rejected: !completed.IsCompletedSuccessfully);
                         if (completed.IsCompletedSuccessfully && completed.Result is { } chunk)
                         {
-                            adapter.Call(callback, adapter.Undefined, [FromBuffer(JsBufferKind.Uint8Array, chunk.ToArray())]);
+                            adapter.Call(callback, adapter.Undefined, [FromBuffer(JsBufferKind.Uint8Array, chunk)]);
                             return;
                         }
 

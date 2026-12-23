@@ -335,6 +335,31 @@ public sealed class HttpDocumentLoaderTests
             await Task.Delay(5, timeout.Token);
         }
     }
+
+    [Fact]
+    public async Task LoadAsync_StreamedBody_UsesLargerChunksWhenTheDataIsAvailable()
+    {
+        var content = new byte[1024 * 1024];
+        for (var i = 0; i < content.Length; i++)
+        {
+            content[i] = (byte)(i % 251);
+        }
+
+        using var handler = new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(content) });
+        using var client = new HttpClient(handler);
+        var resource = await DocumentLoader.Create(client).LoadAsync(new DocumentRequest("https://example.com/") { StreamsResponseBody = true, FollowRedirects = false }, TestContext.Current.CancellationToken);
+        Assert.NotNull(resource?.RemainingContentBytes);
+        var chunks = new List<byte[]>();
+        await foreach (var chunk in resource.RemainingContentBytes.WithCancellation(TestContext.Current.CancellationToken))
+        {
+            chunks.Add(chunk.ToArray());
+        }
+
+        Assert.Equal(content, chunks.SelectMany(chunk => chunk).ToArray());
+        Assert.All(chunks, chunk => Assert.True(chunk.Length <= 64 * 1024));
+        Assert.True(chunks.Count < 32, $"{chunks.Count} chunks");
+    }
+
     /// <summary>A stream whose bytes are written to a channel.</summary>
     private sealed class ChannelStream(System.Threading.Channels.ChannelReader<byte[]> reader) : Stream
     {

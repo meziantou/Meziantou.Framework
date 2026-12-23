@@ -25,11 +25,11 @@
   // %SharedArrayBuffer% (the global object has no SharedArrayBuffer property when the agent cluster is not cross-origin isolated)
   const sharedArrayBufferByteLength = typeof hooks.SharedArrayBuffer === 'function' ? getter(hooks.SharedArrayBuffer.prototype, 'byteLength') : null;
 
-  const { Headers: Headers_, AbortSignal: AbortSignal_, TextDecoder: TextDecoder_, DOMException: DOMException_ } = hooks.interfaces;
+  const { Headers: Headers_, AbortSignal: AbortSignal_, DOMException: DOMException_ } = hooks.interfaces;
   // The original members of the interfaces (not the properties of the prototypes, which the page can replace)
   const {
     'Headers.append': headersAppend, 'AbortSignal.any': abortSignalAny, 'AbortSignal.aborted': abortSignalAborted, 'AbortSignal.reason': abortSignalReason,
-    'Blob.type': blobType, 'URLSearchParams.toString': urlSearchParamsToString, 'TextDecoder.decode': textDecoderDecode,
+    'Blob.type': blobType, 'URLSearchParams.toString': urlSearchParamsToString,
   } = hooks.members;
   const streams = hooks.streams;
 
@@ -254,17 +254,73 @@
   // Bodies (https://fetch.spec.whatwg.org/#bodies)
   // ------------------------------------------------------------------------------------------------------------------
 
-  // A body: its stream (the record of a ReadableStream), its source (the bytes, or null for a stream) and its length
+  // A body: its stream (the record of a ReadableStream), its source (the bytes, or null for a stream) and its length. The
+  // stream of a body whose source is bytes is null until something needs it (see getBodyStream): most of the bodies are read
+  // by json(), text()... without their stream, which costs more than a small body. Meanwhile, used is the state of the stream:
+  // whether it is disturbed and locked. failRead is the function that fails the reading of the bytes in progress (see readBytes).
   function createBody(stream, source, length) {
     const body = ObjectCreate(null);
     body.stream = stream;
     body.source = source;
     body.length = length;
+    body.used = false;
+    body.failRead = null;
     return body;
   }
 
-  // A body whose source is bytes
-  const bodyFromBytes = (bytes) => createBody(streams.createByteStream(bytes), bytes, bytes.length);
+  // A body whose source is bytes. The bytes are never changed nor given to the page, so several bodies can share them.
+  const bodyFromBytes = (bytes) => createBody(null, bytes, bytes.length);
+
+  function getBodyStream(body) {
+    if (body.stream === null) {
+      body.stream = streams.createByteStream(body.source);
+      if (body.used) streams.lock(body.stream);
+    }
+
+    return body.stream;
+  }
+
+  const isBodyDisturbed = (body) => body.stream === null ? body.used : streams.isDisturbed(body.stream);
+  const isBodyUnusable = (body) => body.stream === null ? body.used : streams.isDisturbed(body.stream) || streams.isLocked(body.stream);
+
+  // Marks the body as read by the library: its stream is disturbed and locked
+  function useBody(body) {
+    if (body.stream === null) {
+      body.used = true;
+    } else {
+      streams.lock(body.stream);
+    }
+  }
+
+  // Reads all the bytes of a body that is not unusable, which is then used: calls onBytes(bytes, isOwned) or onError(error).
+  // isOwned is false when the bytes are the source of the body, which must not be changed nor given to the page.
+  function readBytes(body, onBytes, onError) {
+    if (body.stream !== null) {
+      streams.readAllBytes(body.stream, (bytes) => onBytes(bytes, true), onError);
+      return;
+    }
+
+    // As with the stream, the bytes are read once the running script ends: the body may be errored before (an aborted fetch)
+    body.used = true;
+    body.failRead = onError;
+    streams.queueMicrotask(() => {
+      if (body.failRead === null) return;
+      body.failRead = null;
+      onBytes(body.source, false);
+    });
+  }
+
+  // Errors the stream of a body, unless it is entirely read
+  function errorBody(body, error) {
+    const failRead = body.failRead;
+    if (body.stream === null && body.used && failRead === null) return;
+    const stream = getBodyStream(body);
+    if (streams.isReadable(stream)) streams.error(stream, error);
+    if (failRead !== null) {
+      body.failRead = null;
+      failRead(error);
+    }
+  }
 
   // The body of a response that arrives over time: its chunks are pulled from the reader of the library (read(callback)
   // gives the next chunk, null at the end, or (undefined, true, aborted) when the body fails; cancel() stops the reading)
@@ -360,24 +416,26 @@
 
   // https://fetch.spec.whatwg.org/#concept-body-clone
   function cloneBody(body) {
+    // The bytes are read by the two bodies: the stream, which nothing got, does not have to be teed
+    if (body.stream === null) return createBody(null, body.source, body.length);
     const [out1, out2] = streams.tee(body.stream);
     body.stream = out1;
     return createBody(out2, body.source, body.length);
   }
 
   // https://fetch.spec.whatwg.org/#body-unusable
-  const isUnusable = (record) => record.body !== null && (streams.isDisturbed(record.body.stream) || streams.isLocked(record.body.stream));
+  const isUnusable = (record) => record.body !== null && isBodyUnusable(record.body);
 
   // https://fetch.spec.whatwg.org/#concept-body-consume-body: the bytes are processed by a task (https://fetch.spec.whatwg.org/#body-fully-read)
   function consumeBody(record, convert) {
     // A body whose stream is errored (e.g. an aborted fetch) is rejected with the error, even when it is locked
-    if (record.body !== null && streams.isErrored(record.body.stream)) return record.realm.promiseRejectedWith(streams.storedError(record.body.stream));
+    if (record.body !== null && record.body.stream !== null && streams.isErrored(record.body.stream)) return record.realm.promiseRejectedWith(streams.storedError(record.body.stream));
     if (isUnusable(record)) return record.realm.promiseRejectedWith(new TypeError_('The body has already been consumed'));
     const deferred = record.realm.newPromise();
-    const success = (bytes) => {
+    const success = (bytes, isOwned) => {
       let value;
       try {
-        value = convert(bytes);
+        value = convert(bytes, isOwned);
       } catch (e) {
         deferred.reject(e);
         return;
@@ -387,12 +445,12 @@
     };
 
     if (record.body === null) {
-      success(new Uint8Array_(0));
+      success(new Uint8Array_(0), true);
       return deferred.promise;
     }
 
     try {
-      streams.readAllBytes(record.body.stream, (bytes) => hooks.queueTask(() => success(bytes)), (e) => hooks.queueTask(() => deferred.reject(e)));
+      readBytes(record.body, (bytes, isOwned) => hooks.queueTask(() => success(bytes, isOwned)), (e) => hooks.queueTask(() => deferred.reject(e)));
     } catch (e) {
       deferred.reject(e);
     }
@@ -400,32 +458,37 @@
     return deferred.promise;
   }
 
-  // A copy of the bytes in an ArrayBuffer of this realm (the bytes may come from another realm, whose ArrayBuffer would be the
-  // species constructor of a slice)
-  const toArrayBuffer = (bytes) => {
+  // The bytes in an ArrayBuffer of this realm: the buffer of the bytes when they are owned (nothing else uses them) and fill
+  // it, otherwise a copy (the bytes may come from another realm, whose ArrayBuffer would be the species constructor of a slice)
+  const toArrayBuffer = (bytes, isOwned) => {
+    if (isOwned) {
+      const buffer = apply(typedArrayBuffer, bytes, []);
+      if (apply(arrayBufferByteLength, buffer, []) === apply(typedArrayByteLength, bytes, [])) return buffer;
+    }
+
     const copy = new Uint8Array_(apply(typedArrayByteLength, bytes, []));
     apply(typedArraySet, copy, [bytes, 0]);
     return apply(typedArrayBuffer, copy, []);
   };
 
   // https://encoding.spec.whatwg.org/#utf-8-decode
-  const utf8Decode = (bytes) => apply(textDecoderDecode, new TextDecoder_(), [bytes]);
+  const utf8Decode = (bytes) => hooks.utf8Decode(bytes);
 
   // https://fetch.spec.whatwg.org/#body-mixin: the methods are defined on the prototypes of Request and Response
   function defineBodyMixin(constructor, kind) {
     const methods = {
       get body() {
         const record = thisRecord(this, kind);
-        return record.body === null ? null : record.body.stream.object;
+        return record.body === null ? null : getBodyStream(record.body).object;
       },
       get bodyUsed() {
         const record = thisRecord(this, kind);
-        return record.body !== null && streams.isDisturbed(record.body.stream);
+        return record.body !== null && isBodyDisturbed(record.body);
       },
       arrayBuffer() {
         try {
           const record = thisRecord(this, kind);
-          return consumeBody(record, (bytes) => record.realm.toArrayBuffer(bytes));
+          return consumeBody(record, (bytes, isOwned) => record.realm.toArrayBuffer(bytes, isOwned && record.realm === realm));
         } catch (e) {
           return promiseRejectedWith(e);
         }
@@ -441,7 +504,7 @@
       bytes() {
         try {
           const record = thisRecord(this, kind);
-          return consumeBody(record, (bytes) => record.realm.toUint8Array(bytes));
+          return consumeBody(record, (bytes, isOwned) => record.realm.toUint8Array(bytes, isOwned && record.realm === realm));
         } catch (e) {
           return promiseRejectedWith(e);
         }
@@ -473,7 +536,7 @@
       textStream() {
         const record = thisRecord(this, kind);
         if (isUnusable(record)) throw new TypeError_('The body has already been consumed');
-        return streams.textStream(record.body === null ? streams.emptyStream() : record.body.stream);
+        return streams.textStream(record.body === null ? streams.emptyStream() : getBodyStream(record.body));
       },
     };
 
@@ -756,7 +819,7 @@
   // The body of a request created from another request: the stream of the other request is piped to a new stream (https://fetch.spec.whatwg.org/#concept-body-clone)
   function proxyBody(body) {
     if (body.source !== null) {
-      streams.lock(body.stream);
+      useBody(body);
       return bodyFromBytes(body.source);
     }
 
@@ -975,10 +1038,10 @@
   // https://fetch.spec.whatwg.org/#abort-fetch
   function abortFetch(deferred, request, responseObject, error) {
     deferred.reject(error);
-    if (request.body !== null && streams.isReadable(request.body.stream)) streams.cancel(request.body.stream, error);
+    if (request.body !== null && streams.isReadable(getBodyStream(request.body))) streams.cancel(request.body.stream, error);
     if (responseObject === null) return;
     const body = getRecord(responseObject, 'Response').body;
-    if (body !== null && streams.isReadable(body.stream)) streams.error(body.stream, error);
+    if (body !== null) errorBody(body, error);
   }
 
   // The request given to the fetch algorithm of the library
@@ -1076,7 +1139,7 @@
       } else if (request.body.source === null && !isHttpRequest) {
         start(null);
       } else if (request.body.source !== null) {
-        streams.lock(request.body.stream);
+        useBody(request.body);
         start(request.body.source);
       } else {
         streams.readAllBytes(request.body.stream, start, (e) => {
@@ -1150,7 +1213,7 @@
   cacheSupport.getRequestRecord = (object) => getRecord(object, 'Request');
   cacheSupport.getResponseRecord = (object) => getRecord(object, 'Response');
   cacheSupport.isUnusable = isUnusable;
-  cacheSupport.isDisturbedOrLocked = (record) => record.body !== null && (streams.isDisturbed(record.body.stream) || streams.isLocked(record.body.stream));
+  cacheSupport.isDisturbedOrLocked = (record) => isUnusable(record);
 
   // The request of a Request object (the request of a new Request object for a string, which can throw)
   cacheSupport.toRequestRecord = (input) => {
@@ -1245,7 +1308,7 @@
       return;
     }
 
-    streams.readAllBytes(record.body.stream, (bytes) => hooks.queueTask(() => onBytes(bytes)), (e) => hooks.queueTask(() => onError(e)));
+    readBytes(record.body, (bytes) => hooks.queueTask(() => onBytes(bytes)), (e) => hooks.queueTask(() => onError(e)));
   };
 
   cacheSupport.fetch = (requestObject) => apply(fetch, undefined, [requestObject]);
@@ -1281,7 +1344,7 @@
     const record = getRecord(requestObject, 'Request');
     if (record === undefined || record.body === null) return true;
     if (cacheSupport.isDisturbedOrLocked(record)) return false;
-    streams.cancel(record.body.stream, undefined);
+    streams.cancel(getBodyStream(record.body), undefined);
     return true;
   };
 
@@ -1300,7 +1363,8 @@
 
   // The response of the value given to respondWith() for a client that reads the body as it arrives: onResponse is called
   // at once with the response, then the chunks of its body are given to onChunk as they are read, until onEnd or onError.
-  // Returns the function that cancels the reading (the client stops reading the body), or null. The body of an opaque
+  // Returns the functions that cancel the reading (the client stops reading the body) and that resume it (after onChunk
+  // returned false), or null. The body of an opaque
   // response, which the client does not read, is read before the response is given.
   cacheSupport.readFetchEventResponseStreamed = (value, onResponse, onChunk, onEnd, onError) => {
     const record = getRecord(value, 'Response');
@@ -1312,7 +1376,7 @@
     const serialized = cacheSupport.serializeResponse(record, null);
     serialized.streamed = true;
     onResponse(serialized);
-    return streams.readChunks(record.body.stream, onChunk, onEnd, onError);
+    return streams.readChunks(getBodyStream(record.body), onChunk, onEnd, onError);
   };
 
   const realm = {
@@ -1322,7 +1386,7 @@
     newPromise,
     promiseRejectedWith,
     toArrayBuffer,
-    toUint8Array: (bytes) => new Uint8Array_(toArrayBuffer(bytes)),
+    toUint8Array: (bytes, isOwned) => new Uint8Array_(toArrayBuffer(bytes, isOwned)),
   };
   // Response.prototype.arrayBuffer() for WebAssembly.compileStreaming(), before the page can replace it
   cacheSupport.responseArrayBuffer = Response.prototype.arrayBuffer;

@@ -1144,6 +1144,181 @@ public sealed class FetchTests : IDisposable
             await Task.Delay(5, TestContext.Current.CancellationToken);
         }
     }
+
+    [Theory]
+    [InlineData("const reader = response.body.getReader();")]
+    [InlineData("response.body; const reader = response.body.getReader();")]
+    [InlineData("await response.clone().text(); const reader = response.body.getReader();")]
+    [InlineData("const reader = response.clone().body.getReader();")]
+    public async Task EmptyBody_IsNotErroredByTheAbortOfItsFetch(string script)
+    {
+        _loader.Responses["https://example.com/empty"] = new DocumentResource("");
+        var document = Load($$"""
+            <script>
+              (async () => {
+                const controller = new AbortController();
+                const response = await fetch('empty', { signal: controller.signal });
+                {{script}}
+                controller.abort();
+                const { done, value } = await reader.read();
+                await reader.closed;
+                return [done, value].join();
+              })().then(result => document.title = result, error => document.title = error.name);
+            </script>
+            """);
+        await WaitUntilAsync(() => document.Title.Length > 0, () => "The body is not read");
+        Assert.Equal("true,", document.Title);
+    }
+
+    [Fact]
+    public void Body_IsReadWithoutItsStream()
+    {
+        var document = Load("""
+            <script>
+              (async () => {
+                const results = [];
+                const attempt = async name => { try { results.push(name + ':' + await actions[name]()); } catch (e) { results.push(name + ':' + e.name); } };
+                const read = async response => new TextDecoder().decode((await response.body.getReader().read()).value);
+                const actions = {
+                  // The stream of a body that is read is disturbed and locked
+                  async used() {
+                    const response = new Response('a');
+                    const states = [response.bodyUsed];
+                    const promise = response.text();
+                    states.push(response.bodyUsed, response.body.locked, response.body === response.body);
+                    states.push(await promise, response.bodyUsed, response.body.locked);
+                    return states.join();
+                  },
+                  async readTwice() { const response = new Response('a'); await response.text(); return response.text(); },
+                  async readerAfterRead() { const response = new Response('a'); await response.text(); return response.body.getReader(); },
+                  async cloneAfterRead() { const response = new Response('a'); await response.text(); return response.clone(); },
+                  async cancelAfterRead() { const response = new Response('a'); await response.text(); return response.body.cancel(); },
+                  async readLocked() { const response = new Response('a'); response.body.getReader(); return response.text(); },
+                  async streamThenText() { const response = new Response('a'); response.body; return response.text(); },
+                  async stream() { return read(new Response('a')); },
+                  // The clones are independent, whatever is read first
+                  async clones() {
+                    const response = new Response('a');
+                    const clones = [response.clone(), response.clone()];
+                    const first = await clones[0].text();
+                    const buffer = await response.arrayBuffer();
+                    new Uint8Array(buffer)[0] = 66;
+                    return first + new TextDecoder().decode(buffer) + await read(clones[1]) + response.bodyUsed;
+                  },
+                  async cloneOfAnExposedStream() { const response = new Response('a'); const body = response.body; const clone = response.clone(); return [body !== response.body, body.locked, await response.text(), await clone.text()].join(); },
+                  async bytesAreCopied() {
+                    const source = new Uint8Array([1, 2]);
+                    const response = new Response(source);
+                    source[0] = 9;
+                    const clone = response.clone();
+                    const bytes = await response.bytes();
+                    bytes[1] = 9;
+                    return bytes.join() + ';' + (await clone.bytes()).join();
+                  },
+                  async request() { const request = new Request('/', { method: 'POST', body: 'a' }); const copy = new Request(request); return [request.bodyUsed, copy.bodyUsed, await copy.text()].join(); },
+                  async textStream() { const response = new Response('a'); if (!response.textStream) return 'a'; return (await response.textStream().getReader().read()).value; },
+                  async empty() { return (await new Response('').arrayBuffer()).byteLength + ',' + (await new Response().text()).length; },
+                  async invalidJson() { return new Response('{').json(); },
+                };
+                for (const name of Object.keys(actions)) await attempt(name);
+                document.title = results.join('|');
+              })();
+            </script>
+            """);
+
+        Assert.Equal("used:false,true,true,true,a,true,true|readTwice:TypeError|readerAfterRead:TypeError|cloneAfterRead:TypeError|cancelAfterRead:TypeError|readLocked:TypeError|streamThenText:a|stream:a|clones:aBatrue|cloneOfAnExposedStream:true,true,a,a|bytesAreCopied:1,9;1,2|request:true,false,a|textStream:a|empty:0,0|invalidJson:SyntaxError", document.Title);
+    }
+
+    [Fact]
+    public void Fetch_AbortOfACompleteBody_RejectsItsReading()
+    {
+        _loader.Responses["https://example.com/data"] = new DocumentResource("data"u8.ToArray());
+        var document = Load("""
+            <script>
+              (async () => {
+                const results = [];
+                const get = async () => { const controller = new AbortController(); return [controller, await fetch('data', { signal: controller.signal })]; };
+                const text = async promise => { try { return await promise; } catch (e) { return e.name; } };
+
+                // Before the body is read, while it is read, and once it is read
+                let [controller, response] = await get();
+                controller.abort();
+                results.push(await text(response.text()));
+                [controller, response] = await get();
+                let promise = response.text();
+                controller.abort();
+                results.push(await text(promise));
+                [controller, response] = await get();
+                results.push(await text(response.text()));
+                controller.abort();
+                results.push(await text(response.text()));
+                document.title = results.join('|');
+              })();
+            </script>
+            """);
+
+        Assert.Equal("AbortError|AbortError|data|TypeError", document.Title);
+    }
+
+    [Fact]
+    public void Body_ReadingASmallBody_AllocatesLessThanTwiceItsCreation()
+    {
+        var document = Load("""
+            <script>
+              document.addEventListener('create', () => { for (let i = 0; i < 1000; i++) new Response('{}'); });
+              document.addEventListener('read', async () => { for (let i = 0; i < 1000; i++) await new Response('{}').json(); document.title += 'x'; });
+            </script>
+            """);
+        long Measure(string type)
+        {
+            document.DispatchEvent(new Event(type));
+            _contexts.EventLoop.RunUntilIdle();
+            var allocated = GC.GetAllocatedBytesForCurrentThread();
+            document.DispatchEvent(new Event(type));
+            _contexts.EventLoop.RunUntilIdle();
+            return GC.GetAllocatedBytesForCurrentThread() - allocated;
+        }
+
+        var created = Measure("create");
+        var read = Measure("read");
+        Assert.Equal("xx", document.Title);
+        // The rest is the promises and the task of the reading: the stream of the body is not created
+        Assert.True(read < created * 2, $"{created / 1000} bytes to create a response, {read / 1000} bytes to create it and to read it");
+    }
+
+    [Theory]
+    [InlineData("fetch('large').then(response => response.arrayBuffer()).then(buffer => document.title = buffer.byteLength)", true, 2.5)]
+    [InlineData("fetch('large').then(response => response.bytes()).then(bytes => document.title = bytes.length)", false, 2.5)]
+    [InlineData("const xhr = new XMLHttpRequest(); xhr.responseType = 'arraybuffer'; xhr.onload = () => document.title = xhr.response.byteLength; xhr.open('GET', 'large'); xhr.send()", true, 2.5)]
+    [InlineData("const xhr = new XMLHttpRequest(); xhr.responseType = 'arraybuffer'; xhr.onload = () => document.title = xhr.response.byteLength; xhr.open('GET', 'large'); xhr.send()", false, 4)]
+    public void LargeBody_AllocatesAFewTimesItsSize(string script, bool hasContentLength, double maximumRatio)
+    {
+        // The chunks are available synchronously and are given in one buffer: the allocations of the loader are not counted
+        const int Length = 16 * 1024 * 1024;
+        static async IAsyncEnumerable<ReadOnlyMemory<byte>> ReadChunks()
+        {
+            await Task.CompletedTask;
+            var chunk = new byte[64 * 1024];
+            for (var i = 0; i < Length / chunk.Length; i++)
+            {
+                yield return chunk;
+            }
+        }
+
+        _loader.Responses["https://example.com/large"] = new DocumentResource(ReadOnlyMemory<byte>.Empty)
+        {
+            Headers = hasContentLength ? [new("Content-Length", Length.ToString(CultureInfo.InvariantCulture)), new("Cache-Control", "no-store")] : [new("Cache-Control", "no-store")],
+            RemainingContentBytes = ReadChunks(),
+        };
+        var document = Load($"<script>document.addEventListener('start', () => {{ {script} }})</script>");
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        document.DispatchEvent(new Event("start"));
+        _contexts.EventLoop.RunUntilIdle();
+        allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+        Assert.Equal(Length.ToString(CultureInfo.InvariantCulture), document.Title);
+        Assert.True(allocated < Length * maximumRatio, $"{allocated / (double)Length} times the size of the body");
+    }
+
     // https://github.com/annevk/orb
     [Theory]
     [InlineData("text/html", "", "<!DOCTYPE html><p>", true)]

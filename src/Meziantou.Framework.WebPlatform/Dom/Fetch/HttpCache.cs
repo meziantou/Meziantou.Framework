@@ -857,26 +857,23 @@ internal sealed class HttpCacheBody(ReadOnlyMemory<byte> first, IAsyncEnumerable
 
     public async IAsyncEnumerator<ReadOnlyMemory<byte>> GetAsyncEnumerator(CancellationToken cancellationToken = default)
     {
-        var body = new ArrayBufferWriter<byte>();
+        ReceivedBytesBuffer? body = new();
         body.Write(first.Span);
-        var tooLong = false;
         await foreach (var chunk in remaining.WithCancellation(cancellationToken).ConfigureAwait(false))
         {
-            if (!tooLong)
+            // A body that is too long is not stored: the bytes received so far are released
+            if (body is not null && body.Length + (long)chunk.Length > HttpCache.MaxBodyLength)
             {
-                tooLong = body.WrittenCount + chunk.Length > HttpCache.MaxBodyLength;
-                if (!tooLong)
-                {
-                    body.Write(chunk.Span);
-                }
+                body = null;
             }
 
+            body?.Write(chunk.Span);
             yield return chunk;
         }
 
-        if (!tooLong)
+        if (body is not null)
         {
-            store(body.WrittenSpan.ToArray());
+            store(body.GetBytes());
         }
     }
 }

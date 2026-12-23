@@ -2192,14 +2192,14 @@ internal static class Fetching
     /// </summary>
     private static async Task<DocumentResource?> ReadCompleteBodyAsync(DocumentResource resource, CancellationToken cancellationToken)
     {
-        var body = new ArrayBufferWriter<byte>();
+        var body = new ReceivedBytesBuffer();
         body.Write(resource.ContentBytes!.Value.Span);
         await foreach (var chunk in resource.RemainingContentBytes!.WithCancellation(cancellationToken).ConfigureAwait(false))
         {
             body.Write(chunk.Span);
         }
 
-        return new DocumentResource(body.WrittenMemory)
+        return new DocumentResource(body.GetBytes())
         {
             StatusCode = resource.StatusCode,
             StatusText = resource.StatusText,

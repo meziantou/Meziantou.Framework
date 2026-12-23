@@ -25,7 +25,7 @@ internal sealed class PrefetchRecord
     public PrefetchRecord(SpeculativeLoadCandidate candidate, List<string?> tags)
     {
         Url = candidate.Url;
-        NoVarySearchHint = candidate.Rule.NoVarySearchHint;
+        NoVarySearchHint = candidate.NoVarySearchHint;
         ReferrerPolicy = candidate.ReferrerPolicy;
         RequiresAnonymousClientIp = candidate.Rule.RequiresAnonymousClientIp;
         IsPrerender = candidate.IsPrerender;
@@ -85,11 +85,8 @@ internal sealed class PrefetchRecord
     /// <summary>The prerendering navigable of a prerender record.</summary>
     public BrowsingContext? PrerenderingNavigable { get; set; }
 
-    /// <summary>https://wicg.github.io/nav-speculation/prefetch.html#prefetch-record-still-being-speculated</summary>
-    public bool IsStillBeingSpeculated(SpeculativeLoadCandidate candidate)
-        => candidate.IsPrerender == IsPrerender && BrowsingContext.UrlEquals(candidate.Url, Url, excludeFragments: false)
-            && candidate.Rule.RequiresAnonymousClientIp == RequiresAnonymousClientIp && candidate.Rule.NoVarySearchHint.Equals(NoVarySearchHint)
-            && candidate.ReferrerPolicy == ReferrerPolicy;
+    /// <summary>The record is still being speculated when a candidate has the same key (see <see cref="SpeculativeLoadCandidate.GetRecordKey"/>).</summary>
+    public PrefetchRecordKey Key => new(IsPrerender, Url.Serialize(), RequiresAnonymousClientIp, NoVarySearchHint, ReferrerPolicy);
 
     /// <summary>https://wicg.github.io/nav-speculation/prefetch.html#prefetch-record-matches-a-url</summary>
     public bool Matches(UrlRecord url)
@@ -155,8 +152,39 @@ internal static class NavigationalPrefetch
     public static bool CanPrerender(Document document)
         => document.BrowsingContext is { Parent: null, Options: { } options } navigable && options.SpeculativeLoading.PrerenderEnabled && Prerendering.CanActivateIn(navigable);
 
+    /// <summary>
+    /// Starts the prefetch (or the prerendering) of <paramref name="candidate"/>, with the tags of the candidates of its group
+    /// (https://html.spec.whatwg.org/multipage/speculative-loading.html#collect-tags-from-speculative-load-candidates).
+    /// </summary>
+    public static void Start(Document document, SpeculativeLoadCandidate candidate, List<SpeculativeLoadCandidate> group)
+    {
+        if (document.PrefetchRecords is not { Count: >= MaxRecords })
+        {
+            Start(document, new PrefetchRecord(candidate, CollectTags(group)));
+        }
+    }
+
+    private static List<string?> CollectTags(List<SpeculativeLoadCandidate> candidates)
+    {
+        var tags = new HashSet<string?>(StringComparer.Ordinal);
+        SpeculationRule? previousRule = null;
+        foreach (var candidate in candidates)
+        {
+            // The candidates of a rule usually follow each other
+            if (ReferenceEquals(candidate.Rule, previousRule))
+                continue;
+
+            previousRule = candidate.Rule;
+            tags.UnionWith(candidate.Rule.Tags);
+        }
+
+        var result = new List<string?>(tags);
+        result.Sort(static (a, b) => a is null ? (b is null ? 0 : -1) : b is null ? 1 : string.CompareOrdinal(a, b));
+        return result;
+    }
+
     /// <summary>https://wicg.github.io/nav-speculation/prefetch.html#start-a-referrer-initiated-navigational-prefetch</summary>
-    public static void Start(Document document, PrefetchRecord record)
+    private static void Start(Document document, PrefetchRecord record)
     {
         if (document.BrowsingContext is not { Parent: null, Options: { DocumentLoader: not null } options } navigable || !options.SpeculativeLoading.PrefetchEnabled)
             return;

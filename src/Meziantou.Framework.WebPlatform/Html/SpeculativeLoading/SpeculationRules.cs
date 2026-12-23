@@ -562,6 +562,10 @@ internal sealed class DocumentRuleSelectorPredicate(List<SelectorList> selectors
 /// </summary>
 internal sealed class UrlSearchVariance : IEquatable<UrlSearchVariance>
 {
+    // The names of the no-vary params, or of the vary params when there are no no-vary params
+    private HashSet<string>? _names;
+    private int? _hashCode;
+
     public static UrlSearchVariance Default { get; } = new(noVaryParams: [], varyParams: null, varyOnKeyOrder: true);
 
     private UrlSearchVariance(List<string>? noVaryParams, List<string>? varyParams, bool varyOnKeyOrder)
@@ -678,6 +682,9 @@ internal sealed class UrlSearchVariance : IEquatable<UrlSearchVariance>
         return paramsA.Count == paramsB.Count && paramsA.SequenceEqual(paramsB);
     }
 
+    /// <summary>A key that two URLs share when they are equivalent (see <see cref="AreEquivalent"/>).</summary>
+    public string GetEquivalenceKey(UrlRecord url) => WithoutQuery(url) + "?" + (IsDefault ? url.Query : FormUrlEncoded.Serialize(GetSearchParams(url)));
+
     /// <summary>The serialization of the scheme, the credentials, the host, the port and the path of a URL.</summary>
     private static string WithoutQuery(UrlRecord url)
     {
@@ -691,11 +698,13 @@ internal sealed class UrlSearchVariance : IEquatable<UrlSearchVariance>
         var searchParams = FormUrlEncoded.Parse(System.Text.Encoding.UTF8.GetBytes(url.Query ?? ""));
         if (NoVaryParams is { } noVaryParams)
         {
-            searchParams.RemoveAll(pair => noVaryParams.Contains(pair.Key));
+            var names = _names ??= [.. noVaryParams];
+            searchParams.RemoveAll(pair => names.Contains(pair.Key));
         }
         else
         {
-            searchParams.RemoveAll(pair => !VaryParams!.Contains(pair.Key));
+            var names = _names ??= [.. VaryParams!];
+            searchParams.RemoveAll(pair => !names.Contains(pair.Key));
         }
 
         if (!VaryOnKeyOrder)
@@ -712,6 +721,9 @@ internal sealed class UrlSearchVariance : IEquatable<UrlSearchVariance>
         if (other is null)
             return false;
 
+        if (ReferenceEquals(this, other))
+            return true;
+
         return VaryOnKeyOrder == other.VaryOnKeyOrder && ListEquals(NoVaryParams, other.NoVaryParams) && ListEquals(VaryParams, other.VaryParams);
 
         static bool ListEquals(List<string>? a, List<string>? b) => a is null ? b is null : b is not null && a.SequenceEqual(b);
@@ -719,5 +731,24 @@ internal sealed class UrlSearchVariance : IEquatable<UrlSearchVariance>
 
     public override bool Equals([NotNullWhen(true)] object? obj) => Equals(obj as UrlSearchVariance);
 
-    public override int GetHashCode() => HashCode.Combine(VaryOnKeyOrder, NoVaryParams?.Count, VaryParams?.Count);
+    public override int GetHashCode()
+    {
+        return _hashCode ??= Compute();
+
+        int Compute()
+        {
+            var hashCode = new HashCode();
+            hashCode.Add(VaryOnKeyOrder);
+            foreach (var list in (ReadOnlySpan<List<string>?>)[NoVaryParams, VaryParams])
+            {
+                hashCode.Add(list?.Count);
+                foreach (var name in list ?? [])
+                {
+                    hashCode.Add(name, StringComparer.Ordinal);
+                }
+            }
+
+            return hashCode.ToHashCode();
+        }
+    }
 }

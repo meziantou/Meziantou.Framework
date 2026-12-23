@@ -776,6 +776,25 @@ public sealed class WgslTests
         Assert.Equal(6f, BitConverter.ToSingle(data, 0));
     }
 
+    [Fact]
+    public void Overrides_AreEvaluatedInTheOrderOfTheirDependencies()
+    {
+        foreach (var source in (string[])["override a = b + c; override b: f32 = c * 2; override c: f32 = 2;", "override c: f32 = 2; override b: f32 = c * 2; override a = b + c;", "override b: f32 = c * 2; override a = b + c; override c: f32 = 2;"])
+        {
+            var unit = CompileOk(source).Unit!;
+            Assert.Equal("6 4 2", Resolve(unit, []));
+            Assert.Equal("15 10 5", Resolve(unit, [new("c", 5)]));
+            Assert.Equal("9 7 2", Resolve(unit, [new("b", 7)]));
+        }
+
+        static string Resolve(WgslTranslationUnit unit, KeyValuePair<string, double>[] constants)
+        {
+            var (values, error) = WgslOverrideValues.Resolve(unit, constants, used: null);
+            Assert.Null(error);
+            return string.Join(' ', unit.Declarations.OfType<WgslValueDeclaration>().OrderBy(static declaration => declaration.Name, StringComparer.Ordinal).Select(declaration => ((WgslScalarConst)values!.Get(declaration)!).Float));
+        }
+    }
+
     [Theory]
     [InlineData("f32", "f32(sign(n))")]
     [InlineData("f32", "f32(sign(vec2(n, -3)).y) + 1")]

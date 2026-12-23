@@ -63,6 +63,12 @@ public static partial class WebPlatformFuzzTargets
         if (module.Unit is not { } unit)
             return;
 
+        if (module.Success)
+        {
+            var overrideDeclarations = unit.Declarations.OfType<WgslValueDeclaration>().Where(declaration => declaration.Kind == WgslValueKind.Override).ToHashSet();
+            FuzzAssert.True(overrideDeclarations.SetEquals(unit.Overrides) && overrideDeclarations.Count == unit.Overrides.Count, "The overrides of the module are not its declarations");
+        }
+
         foreach (var entryPoint in unit.Declarations.OfType<WgslFunctionDeclaration>().Where(function => function.Stage is not null))
         {
             var used = new HashSet<WgslDeclaration>(entryPoint.TransitiveGlobals);

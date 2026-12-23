@@ -24,7 +24,8 @@ internal sealed class WgslOverrideValues
     /// </summary>
     public static (WgslOverrideValues? Values, string? Error) Resolve(WgslTranslationUnit unit, IReadOnlyList<KeyValuePair<string, double>> constants, HashSet<WgslDeclaration>? used)
     {
-        var overrides = unit.Declarations.OfType<WgslValueDeclaration>().Where(static declaration => declaration.Kind == WgslValueKind.Override).ToList();
+        // Each override is evaluated after the ones that its initializer uses, wherever they are declared
+        var overrides = unit.Overrides;
         var result = new WgslOverrideValues();
         var provided = new Dictionary<WgslValueDeclaration, double>();
         foreach (var (key, value) in constants)

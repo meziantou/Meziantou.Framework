@@ -38,6 +38,9 @@ internal sealed class WgslTranslationUnit
     public List<WgslDeclaration> Declarations { get; } = [];
 
     public List<WgslConstAssertStatement> ConstAsserts { get; } = [];
+
+    /// <summary>The overrides, each after the ones that its initializer uses (set by the checker).</summary>
+    public List<WgslValueDeclaration> Overrides { get; } = [];
 }
 
 // ---- Declarations

@@ -563,6 +563,11 @@ internal sealed partial class WgslChecker
         }
 
         _states[declaration] = ResolveState.Resolved;
+        if (declaration is WgslValueDeclaration { Kind: WgslValueKind.Override } resolvedOverride)
+        {
+            // The overrides that the initializer uses are resolved first
+            _unit.Overrides.Add(resolvedOverride);
+        }
     }
 
     private void ResolveStruct(WgslStructDeclaration declaration)

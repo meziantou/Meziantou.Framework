@@ -1750,6 +1750,7 @@ internal sealed partial class InlineLayoutAlgorithm
         }
 
         _bidi.Resolve(text, classes, BidiControls.GetParagraphDirection(unicodeBidi, isRightToLeft));
+        ResolveParagraphDirections();
 
         // The formatting characters removed by rule X9 at the start of a text have the level of the text after them rather than
         // the level of the character before them: an inline box that starts with them has no fragment of its own at the level
@@ -1880,6 +1881,9 @@ internal sealed partial class InlineLayoutAlgorithm
         return _bidi.Paragraphs[_bidi.GetParagraphIndex(Math.Max(0, index))].Level;
     }
 
+    /// <summary>Whether the line boxes of each bidi paragraph are right-to-left (see <see cref="IsLineRightToLeft"/>).</summary>
+    private readonly List<bool> _paragraphDirections = [];
+
     /// <summary>
     /// Whether the inline base direction of the line box that starts at a character is right-to-left
     /// (https://drafts.csswg.org/css-text-3/#bidi-linebox): the direction of its bidi paragraph, except with
@@ -1892,14 +1896,23 @@ internal sealed partial class InlineLayoutAlgorithm
         if (!_needsBidi || _length == 0)
             return _block.Style.Layout.Direction == Direction.Rtl;
 
-        var paragraphs = _bidi.Paragraphs;
-        for (var i = _bidi.GetParagraphIndex(Math.Max(0, index)); i >= 0; i--)
-        {
-            if (!paragraphs[i].IsDefaultLevel)
-                return paragraphs[i].IsRightToLeft;
-        }
+        return _paragraphDirections[_bidi.GetParagraphIndex(Math.Max(0, index))];
+    }
 
-        return _block.Style.Layout.Direction == Direction.Rtl;
+    /// <summary>Resolves the direction of the line boxes of each bidi paragraph (see <see cref="IsLineRightToLeft"/>).</summary>
+    private void ResolveParagraphDirections()
+    {
+        _paragraphDirections.Clear();
+        var isRightToLeft = _block.Style.Layout.Direction == Direction.Rtl;
+        foreach (var paragraph in _bidi.Paragraphs)
+        {
+            if (!paragraph.IsDefaultLevel)
+            {
+                isRightToLeft = paragraph.IsRightToLeft;
+            }
+
+            _paragraphDirections.Add(isRightToLeft);
+        }
     }
 
     /// <summary>

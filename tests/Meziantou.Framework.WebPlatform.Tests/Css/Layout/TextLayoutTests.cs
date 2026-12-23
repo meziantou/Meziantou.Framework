@@ -156,6 +156,43 @@ public sealed class TextLayoutTests : IDisposable
         Assert.Equal(50, Assert.Single(GetTextFragments(document, "d")).Size.Width);
     }
 
+    [Fact(DisableParallelization = true)]
+    public void TabSize_ManyTabsOnALine_AreLaidOutInLinearTime()
+    {
+        const int Count = 150_000;
+        var html = "<div id=d style='white-space: pre; tab-size: 10px'>" + new string('\t', Count) + "X</div>";
+        var rect = CpuTimeBudget.Run("Laying out a line with many tabs", TimeSpan.FromSeconds(30), () => GetTextFragments(Parse(html), "d")[^1].GetRectInRoot());
+        Assert.Equal(new PhysicalRect(Count * 10, 0, 10, 10), rect);
+    }
+
+    [Fact(DisableParallelization = true)]
+    public void TextJustify_ManyInlineBoxesOnALine_AreLaidOutInLinearTime()
+    {
+        const int Count = 100_000;
+        var html = new System.Text.StringBuilder("<div style='width: 4000000px; text-align-last: justify'>");
+        html.Insert(html.Length, "<b>X</b> ", Count);
+        html.Append("<b id=last>X</b></div>");
+        var rect = CpuTimeBudget.Run("Justifying a line with many inline boxes", TimeSpan.FromSeconds(60), () => GetRect(Parse(html.ToString()), "last"));
+        Assert.Equal(4_000_000, rect.X + rect.Width, 0.1);
+    }
+
+    [Fact]
+    public void Plaintext_ParagraphWithoutStrongCharacterTakesTheDirectionOfThePreviousLine()
+    {
+        // https://drafts.csswg.org/css-text-3/#bidi-linebox: the direction of the block container is only the one of the first lines
+        var document = Parse("<div id=d style='white-space: pre; unicode-bidi: plaintext; width: 100px'>1\n2\n\u05D0\n3\n4\nX\n5</div>");
+        Assert.Equal([0, 0, 90, 90, 90, 0, 0], GetTextFragments(document, "d").Where(fragment => fragment.GlyphCount > 0).Select(fragment => fragment.GetRectInRoot().X));
+    }
+
+    [Fact(DisableParallelization = true)]
+    public void Plaintext_ManyLinesWithoutStrongCharacter_AreLaidOutInLinearTime()
+    {
+        const int Count = 200_000;
+        var html = "<pre id=d dir=auto style='margin: 0'>" + string.Concat(Enumerable.Repeat("1\n", Count)) + "</pre>";
+        var rect = CpuTimeBudget.Run("Laying out many lines without strong character", TimeSpan.FromSeconds(30), () => GetRect(Parse(html), "d"));
+        Assert.Equal(Count * 10, rect.Height);
+    }
+
     [Theory]
     [InlineData("normal", 15)]
     [InlineData("space-all", 20)]

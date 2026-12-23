@@ -12,12 +12,12 @@ namespace Meziantou.Framework
         public readonly System.Span<char> RawChars { get => throw null; }
         public ValueStringBuilder(System.Span<char> initialBuffer) { }
         public ValueStringBuilder(int initialCapacity) { }
-        public void Append(System.ReadOnlySpan<char> value) { }
+        public void Append(scoped System.ReadOnlySpan<char> value) { }
         public void Append(System.Text.Rune rune) { }
         public void Append(char c) { }
-        public void Append([System.Runtime.CompilerServices.InterpolatedStringHandlerArgument("")] ref Meziantou.Framework.ValueStringBuilder.AppendInterpolatedStringHandler handler) { }
+        public void Append([System.Runtime.CompilerServices.InterpolatedStringHandlerArgument("")] in Meziantou.Framework.ValueStringBuilder.AppendInterpolatedStringHandler handler) { }
         public void Append(string? s) { }
-        public void Append(System.IFormatProvider? provider, [System.Runtime.CompilerServices.InterpolatedStringHandlerArgument(new string[] { "", "provider" })] ref Meziantou.Framework.ValueStringBuilder.AppendInterpolatedStringHandler handler) { }
+        public void Append(System.IFormatProvider? provider, [System.Runtime.CompilerServices.InterpolatedStringHandlerArgument(new string[] { "", "provider" })] in Meziantou.Framework.ValueStringBuilder.AppendInterpolatedStringHandler handler) { }
         public void Append(char c, int count) { }
         public System.Span<char> AppendSpan(int length) => throw null;
         public void AppendSpanFormattable<T>(T value, string? format = null, System.IFormatProvider? provider = null) where T : System.ISpanFormattable { }
@@ -35,13 +35,13 @@ namespace Meziantou.Framework
         [System.Runtime.CompilerServices.InterpolatedStringHandler]
         public ref struct AppendInterpolatedStringHandler
         {
-            public AppendInterpolatedStringHandler(int literalLength, int formattedCount, Meziantou.Framework.ValueStringBuilder valueStringBuilder) { }
-            public AppendInterpolatedStringHandler(int literalLength, int formattedCount, Meziantou.Framework.ValueStringBuilder valueStringBuilder, System.IFormatProvider? provider) { }
-            public AppendInterpolatedStringHandler(int literalLength, int formattedCount, Meziantou.Framework.ValueStringBuilder valueStringBuilder, out bool shouldAppend) => throw null;
-            public AppendInterpolatedStringHandler(int literalLength, int formattedCount, Meziantou.Framework.ValueStringBuilder valueStringBuilder, System.IFormatProvider? provider, out bool shouldAppend) => throw null;
-            public void AppendFormatted(System.ReadOnlySpan<char> value) { }
+            public AppendInterpolatedStringHandler(int literalLength, int formattedCount, scoped Meziantou.Framework.ValueStringBuilder valueStringBuilder) { }
+            public AppendInterpolatedStringHandler(int literalLength, int formattedCount, scoped Meziantou.Framework.ValueStringBuilder valueStringBuilder, System.IFormatProvider? provider) { }
+            public AppendInterpolatedStringHandler(int literalLength, int formattedCount, scoped Meziantou.Framework.ValueStringBuilder valueStringBuilder, out bool shouldAppend) => throw null;
+            public AppendInterpolatedStringHandler(int literalLength, int formattedCount, scoped Meziantou.Framework.ValueStringBuilder valueStringBuilder, System.IFormatProvider? provider, out bool shouldAppend) => throw null;
+            public void AppendFormatted(scoped System.ReadOnlySpan<char> value) { }
             public void AppendFormatted(string? value) { }
-            public void AppendFormatted(System.ReadOnlySpan<char> value, int alignment = 0, string? format = null) { }
+            public void AppendFormatted(scoped System.ReadOnlySpan<char> value, int alignment = 0, string? format = null) { }
             public void AppendFormatted(object? value, int alignment = 0, string? format = null) { }
             public void AppendFormatted(string? value, int alignment = 0, string? format = null) { }
             public void AppendFormatted<T>(T value) { }

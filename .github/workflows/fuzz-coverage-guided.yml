@@ -85,6 +85,7 @@ on:
           - type-converter
           - unicode
           - uri
+          - value-string-builder
           - vector-graphics
           - versioning
           - wasm-engine

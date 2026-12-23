@@ -287,12 +287,7 @@ ref partial struct ValueStringBuilder
             Grow(count);
         }
 
-        var dst = _chars.Slice(_pos, count);
-        for (var i = 0; i < dst.Length; i++)
-        {
-            dst[i] = c;
-        }
-
+        _chars.Slice(_pos, count).Fill(c);
         _pos += count;
     }
 
@@ -300,7 +295,7 @@ ref partial struct ValueStringBuilder
     /// Appends the characters of <paramref name="value" />.
     /// </summary>
     /// <param name="value">The characters to append.</param>
-    public void Append(ReadOnlySpan<char> value)
+    public void Append(scoped ReadOnlySpan<char> value)
     {
         var pos = _pos;
         if (pos > _chars.Length - value.Length)

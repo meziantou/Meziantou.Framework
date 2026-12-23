@@ -34,6 +34,7 @@ Assert.Equal([0, 128, 255, 255], pixel);
 - The shaders of GLSL ES 1.00 and 3.00, with the errors and the info logs of the compiler and of the linker.
 - The errors of the WebGL specification (`getError()`), and the loss of the context (`WEBGL_lose_context`, `webglcontextlost` and `webglcontextrestored` events).
 - The sRGB textures and renderbuffers of WebGL 2 (`SRGB8`, `SRGB8_ALPHA8`): the shaders, the filters and the blending use linear colors.
+- The float textures of WebGL 1 (`OES_texture_float`, `OES_texture_half_float`) keep their values. The `LINEAR` filters need `OES_texture_float_linear` or `OES_texture_half_float_linear`, and only the `RGBA` textures can be attached to a framebuffer.
 - The extensions that do not need a GPU, such as `ANGLE_instanced_arrays`, `OES_vertex_array_object`, `WEBGL_draw_buffers`, `OES_texture_float`, `EXT_color_buffer_float`, `WEBGL_compressed_texture_s3tc` and `WEBGL_debug_shaders`.
 - `makeXRCompatible()` resolves its promise: the software renderer works for any device.
 - The canvas shows the drawing buffer when the page is painted (with a [rendering backend](01-Overview.md)), and `toDataURL()`, `toBlob()`, `drawImage()` and `transferToImageBitmap()` read it.

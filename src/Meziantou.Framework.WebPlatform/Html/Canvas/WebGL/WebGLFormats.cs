@@ -102,6 +102,9 @@ internal static class WebGLFormats
 {
     private static readonly Dictionary<uint, WebGLFormat> Formats = Create();
 
+    /// <summary>The formats of the textures of WebGL 1 with an unsized internal format and a type of <c>OES_texture_float</c> or <c>OES_texture_half_float</c>.</summary>
+    private static readonly Dictionary<(uint InternalFormat, uint Type), WebGLFormat> UnsizedFloatFormats = CreateUnsizedFloatFormats();
+
     /// <summary>Returns the description of a sized internal format, or of an unsized one.</summary>
     public static WebGLFormat? Get(uint internalFormat) => Formats.GetValueOrDefault(internalFormat);
 
@@ -146,7 +149,7 @@ internal static class WebGLFormats
             if (Array.IndexOf(description.Types, type) >= 0)
                 return description;
 
-            return !webgl2 && ((type == FLOAT && extensions.TextureFloat) || (type == HALF_FLOAT_OES && extensions.TextureHalfFloat)) && format is RGBA or RGB or ALPHA or LUMINANCE or LUMINANCE_ALPHA ? description : null;
+            return !webgl2 && ((type == FLOAT && extensions.TextureFloat) || (type == HALF_FLOAT_OES && extensions.TextureHalfFloat)) ? UnsizedFloatFormats.GetValueOrDefault((internalFormat, type)) : null;
         }
 
         if (!webgl2)
@@ -220,6 +223,31 @@ internal static class WebGLFormats
         FLOAT_32_UNSIGNED_INT_24_8_REV => null,
         _ => null,
     };
+
+    private static Dictionary<(uint InternalFormat, uint Type), WebGLFormat> CreateUnsizedFloatFormats()
+    {
+        var formats = new Dictionary<(uint InternalFormat, uint Type), WebGLFormat>();
+        foreach (var (type, bits) in new[] { (FLOAT, 32), (HALF_FLOAT_OES, 16) })
+        {
+            foreach (var internalFormat in new[] { RGBA, RGB, LUMINANCE_ALPHA, LUMINANCE, ALPHA })
+            {
+                // WEBGL_color_buffer_float and EXT_color_buffer_half_float only require the RGBA textures to be renderable
+                formats.Add((internalFormat, type), new WebGLFormat
+                {
+                    InternalFormat = internalFormat,
+                    Format = internalFormat,
+                    Types = [type],
+                    Kind = WebGLComponentKind.Float,
+                    ColorBits = Array.ConvertAll(Formats[internalFormat].ColorBits, value => value == 0 ? 0 : bits),
+                    IsUnsized = true,
+                    FloatRenderable = internalFormat == RGBA,
+                    IsLuminanceAlpha = Formats[internalFormat].IsLuminanceAlpha,
+                });
+            }
+        }
+
+        return formats;
+    }
 
     private static Dictionary<uint, WebGLFormat> Create()
     {

@@ -55,9 +55,11 @@ internal sealed class WebGLExtensionSet
 
     public bool CompressedTextureS3tc => Enabled.Contains("WEBGL_compressed_texture_s3tc");
 
-    public bool ColorBufferFloat => Enabled.Contains("EXT_color_buffer_float") || Enabled.Contains("WEBGL_color_buffer_float");
+    /// <summary>Whether the 32-bit float formats are color renderable: <c>OES_texture_float</c> enables <c>WEBGL_color_buffer_float</c> implicitly.</summary>
+    public bool ColorBufferFloat => Enabled.Contains("EXT_color_buffer_float") || Enabled.Contains("WEBGL_color_buffer_float") || TextureFloat;
 
-    public bool ColorBufferHalfFloat => Enabled.Contains("EXT_color_buffer_half_float") || ColorBufferFloat;
+    /// <summary>Whether the 16-bit float formats are color renderable: <c>OES_texture_half_float</c> enables <c>EXT_color_buffer_half_float</c> implicitly.</summary>
+    public bool ColorBufferHalfFloat => Enabled.Contains("EXT_color_buffer_half_float") || TextureHalfFloat || ColorBufferFloat;
 
     public bool ElementIndexUint => Enabled.Contains("OES_element_index_uint");
 

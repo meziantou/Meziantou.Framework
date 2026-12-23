@@ -1398,6 +1398,85 @@ public sealed class CanvasTests : IDisposable
         Assert.Equal("0,1282,1282,0", result);
     }
 
+    [Fact]
+    public void WebGL_FloatTextures_KeepTheirValues()
+    {
+        var result = RunWebGL("""
+            const gl = createContext('webgl');
+            gl.getExtension('OES_texture_float');
+            const { HALF_FLOAT_OES } = gl.getExtension('OES_texture_half_float');
+            const half = values => new Uint16Array(new Float16Array(values).buffer);
+            const results = [];
+            const draw = (expression, format, type, data) => {
+                createProgram(gl, pointVertex, `precision highp float; uniform sampler2D s; void main() { vec4 t = texture2D(s, vec2(0.5)); gl_FragColor = ${expression}; }`);
+                createTexture(gl, gl.TEXTURE_2D);
+                gl.texImage2D(gl.TEXTURE_2D, 0, format, 1, 1, 0, format, type, data);
+                gl.drawArrays(gl.POINTS, 0, 1);
+                results.push(readPixel(gl));
+                gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 1, 1, format, type, type === gl.FLOAT ? new Float32Array(4) : new Uint16Array(4));
+                results.push(gl.getError());
+                gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 1, 1, format, gl.UNSIGNED_BYTE, new Uint8Array(4));
+                results.push(gl.getError());
+            };
+            draw('vec4(t.r * 0.25, t.g * -1.0, t.b, 1.0)', gl.RGBA, gl.FLOAT, new Float32Array([2, -1, 0.123456, 4]));
+            draw('t * 0.25', gl.RGBA, HALF_FLOAT_OES, half([2, 3, 1, 4]));
+            draw('vec4(t.rgb * 0.25, t.a)', gl.RGB, gl.FLOAT, new Float32Array([2, 3, 1]));
+            for (const [type, convert] of [[gl.FLOAT, values => new Float32Array(values)], [HALF_FLOAT_OES, half]]) {
+                draw('t * 0.25', gl.LUMINANCE, type, convert([2]));
+                draw('t * 0.25', gl.LUMINANCE_ALPHA, type, convert([2, 3]));
+                draw('t * 0.25', gl.ALPHA, type, convert([2]));
+            }
+            document.title = results.join();
+            """);
+
+        const string Luminances = "128 128 128 64,0,1282,128 128 128 191,0,1282,0 0 0 128,0,1282";
+        Assert.Equal("128 255 31 255,0,1282,128 191 64 255,0,1282,128 191 64 255,0,1282," + Luminances + "," + Luminances, result);
+    }
+
+    [Fact]
+    public void WebGL_FloatTextures_AreFilteredAndRenderedWithTheExtensions()
+    {
+        var result = RunWebGL("""
+            const results = [];
+            for (const isHalf of [false, true]) {
+                const gl = createContext('webgl');
+                gl.getExtension('OES_texture_float');
+                const type = isHalf ? gl.getExtension('OES_texture_half_float').HALF_FLOAT_OES : gl.FLOAT;
+                createProgram(gl, pointVertex, 'precision highp float; uniform sampler2D s; void main() { gl_FragColor = texture2D(s, vec2(0.5)) * 0.25; }');
+                createTexture(gl, gl.TEXTURE_2D, gl.LINEAR);
+                gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 2, 1, 0, gl.RGBA, type, isHalf ? new Uint16Array(new Float16Array([0, 0, 0, 0, 4, 4, 4, 4]).buffer) : new Float32Array([0, 0, 0, 0, 4, 4, 4, 4]));
+
+                // Without the extension of the linear filtering, the texture is not complete
+                gl.drawArrays(gl.POINTS, 0, 1);
+                results.push(readPixel(gl));
+                gl.getExtension(isHalf ? 'OES_texture_half_float_linear' : 'OES_texture_float_linear');
+                gl.drawArrays(gl.POINTS, 0, 1);
+                results.push(readPixel(gl));
+
+                const status = format => {
+                    const texture = createTexture(gl, gl.TEXTURE_2D);
+                    gl.texImage2D(gl.TEXTURE_2D, 0, format, 1, 1, 0, format, type, null);
+                    gl.bindFramebuffer(gl.FRAMEBUFFER, gl.createFramebuffer());
+                    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+                    results.push(gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE);
+                };
+
+                // The extension of the textures enables the one of the render targets
+                [gl.LUMINANCE, gl.LUMINANCE_ALPHA, gl.ALPHA, gl.RGBA].forEach(status);
+
+                // The render target keeps the values out of [0, 1]
+                gl.clearColor(3, -2, 0.5, 1);
+                gl.clear(gl.COLOR_BUFFER_BIT);
+                const pixel = new Float32Array(4);
+                gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.FLOAT, pixel);
+                results.push(Array.from(pixel).join(' '), gl.getError());
+            }
+            document.title = results.join();
+            """);
+
+        Assert.Equal("0 0 0 64,128 128 128 128,false,false,false,true,3 -2 0.5 1,0,0 0 0 64,128 128 128 128,false,false,false,true,3 -2 0.5 1,0", result);
+    }
+
     /// <summary>Loads a page whose <c>draw</c> function makes the call to check, in a task: the limits of the script apply to it.</summary>
     private Document LoadWebGL(ScriptEngine engine, string script)
     {

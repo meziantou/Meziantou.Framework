@@ -10,7 +10,7 @@ internal static class MarkdownHelper
     private const int MaximumLinkDestinationParentheses = 32;
 
     /// <summary>The characters that <see cref="Escape"/> escapes or replaces, in some contexts at least.</summary>
-    private static readonly SearchValues<char> EscapedCharacters = SearchValues.Create("\\*`[]<>|&\r_~-");
+    private static readonly SearchValues<char> EscapedCharacters = SearchValues.Create("\\*`[]<>|&\r_~-\0");
 
     /// <summary>Escapes the characters that would otherwise be read as Markdown syntax.</summary>
     /// <remarks>
@@ -43,8 +43,8 @@ internal static class MarkdownHelper
             var c = text[i];
             switch (c)
             {
-                // Always escape
-                case '\\' or '*' or '`' or '[' or ']' or '<' or '>' or '|':
+                // Always escape. GitHub Flavored Markdown reads a strikethrough between single '~' too.
+                case '\\' or '*' or '`' or '[' or ']' or '<' or '>' or '|' or '~':
                     sb.Append('\\');
                     sb.Append(c);
                     break;
@@ -62,16 +62,14 @@ internal static class MarkdownHelper
                         sb.Append('\n');
                     break;
 
+                // The parsers replace U+0000, before or after they read the emphasis: replacing it here gives the same result in all of them
+                case '\0':
+                    sb.Append('\uFFFD');
+                    break;
+
                 // '_' is only emphasis at a word boundary, so snake_case is left alone
                 case '_':
                     if ((i == 0 || !char.IsLetterOrDigit(text[i - 1])) || (i + 1 >= text.Length || !char.IsLetterOrDigit(text[i + 1])))
-                        sb.Append('\\');
-                    sb.Append(c);
-                    break;
-
-                // '~' is only strikethrough in '~~' sequences
-                case '~':
-                    if ((i + 1 < text.Length && text[i + 1] == '~') || (i > 0 && text[i - 1] == '~'))
                         sb.Append('\\');
                     sb.Append(c);
                     break;
@@ -96,7 +94,7 @@ internal static class MarkdownHelper
     /// <summary>
     /// Escapes the constructs that would start a block at the start of the lines of a block of inline content: a heading
     /// (<c>#</c>), a list item (<c>-</c>, <c>+</c> or <c>*</c> followed by a space, <c>1.</c>, <c>2024)</c>), a thematic
-    /// break (<c>---</c>), a setext heading underline (<c>===</c>) and a block quote (<c>&gt;</c>). The spaces and the
+    /// break (<c>---</c>), a setext heading underline (<c>===</c>), a delimiter row of a table (<c>:-</c>) and a block quote (<c>&gt;</c>). The spaces and the
     /// tabs that start a line are removed: the parser removes them from a paragraph, and four of them would start an
     /// indented code block.
     /// </summary>
@@ -106,39 +104,26 @@ internal static class MarkdownHelper
     /// the marks and the other inline nodes (<c>**</c>, <c>[</c>, <c>`</c>, ...) does not start a block.
     /// </remarks>
     /// <param name="markdown">The Markdown of the block, whose line endings are LF.</param>
-    /// <param name="startsLine">
-    /// <see langword="false"/> when the first line follows a marker, as the text of an ATX heading does: only the
-    /// next lines are escaped.
-    /// </param>
-    public static string EscapeLineStarts(string markdown, bool startsLine = true)
+    public static string EscapeLineStarts(string markdown)
     {
         // Most blocks are a single line that starts with neither a space, a tab nor a block marker
-        if (!markdown.Contains('\n', StringComparison.Ordinal) && (!startsLine || (markdown is not [' ' or '\t', ..] && GetBlockStartIndex(markdown) < 0)))
+        if (!markdown.Contains('\n', StringComparison.Ordinal) && markdown is not [' ' or '\t', ..] && GetBlockStartIndex(markdown) < 0)
             return markdown;
 
         var sb = new StringBuilder(markdown.Length + 8);
         var remaining = markdown.AsSpan();
-        var isFirstLine = true;
         while (true)
         {
             var lineEnd = remaining.IndexOf('\n');
-            var line = lineEnd < 0 ? remaining : remaining[..lineEnd];
-            if (isFirstLine && !startsLine)
+            var line = (lineEnd < 0 ? remaining : remaining[..lineEnd]).TrimStart(" \t");
+            var index = GetBlockStartIndex(line);
+            if (index < 0)
             {
                 sb.Append(line);
             }
             else
             {
-                line = line.TrimStart(" \t");
-                var index = GetBlockStartIndex(line);
-                if (index < 0)
-                {
-                    sb.Append(line);
-                }
-                else
-                {
-                    sb.Append(line[..index]).Append('\\').Append(line[index..]);
-                }
+                sb.Append(line[..index]).Append('\\').Append(line[index..]);
             }
 
             if (lineEnd < 0)
@@ -146,7 +131,6 @@ internal static class MarkdownHelper
 
             sb.Append('\n');
             remaining = remaining[(lineEnd + 1)..];
-            isFirstLine = false;
         }
 
         return sb.ToString();
@@ -163,7 +147,12 @@ internal static class MarkdownHelper
             '#' or '>' => 0,
             '-' or '+' or '*' when line.Length == 1 || line[1] is ' ' or '\t' => 0,
             '-' when !line.ContainsAnyExcept('-', ' ', '\t') => 0,
-            '=' when line.TrimStart('=').TrimEnd(" \t").IsEmpty => 0,
+
+            // Some parsers ignore any whitespace after the underline of a setext heading, not only the spaces and the tabs
+            '-' or '=' when line.TrimStart(line[0]).IsWhiteSpace() => 0,
+
+            // The delimiter row of a table with one column: the line before it would be the header, even without a pipe
+            '-' or ':' when line.Contains('-') && line.TrimStart("-:").IsWhiteSpace() => 0,
             _ => GetOrderedListDelimiterIndex(line),
         };
 
@@ -190,19 +179,16 @@ internal static class MarkdownHelper
         return length > 0 && length < text.Length && text[length] is ';';
     }
 
-    /// <summary>Writes an ATX heading (<c># text</c>) from the Markdown of its inline content.</summary>
+    /// <summary>Writes an ATX heading (<c># text</c>) from the Markdown of its inline content, which is a single line.</summary>
     public static string AtxHeading(int level, string text)
     {
         var marker = new string('#', level);
         if (text.Length == 0)
             return marker;
 
-        text = EscapeLineStarts(text, startsLine: false);
-
         // A run of '#' that ends the line, alone or after a space, is the closing sequence of the heading, which the
         // parser removes
-        var lineEnd = text.IndexOf('\n', StringComparison.Ordinal);
-        var line = text.AsSpan(0, lineEnd < 0 ? text.Length : lineEnd).TrimEnd(" \t");
+        var line = text.AsSpan().TrimEnd(" \t");
         var hashes = line.Length - line.TrimEnd('#').Length;
         if (hashes > 0 && (hashes == line.Length || line[^(hashes + 1)] is ' ' or '\t'))
         {
@@ -262,32 +248,6 @@ internal static class MarkdownHelper
         return new string(fenceCharacter, Math.Max(minimumLength, longest + 1));
     }
 
-    /// <summary>
-    /// Wraps <paramref name="text"/> between two delimiters, keeping the leading and trailing
-    /// whitespace outside: <c>** bold **</c> is not emphasis, <c> **bold** </c> is.
-    /// </summary>
-    public static string Delimit(string text, string delimiter) => Delimit(text, delimiter, delimiter);
-
-    public static string Delimit(string text, string opening, string closing)
-    {
-        var start = 0;
-        while (start < text.Length && char.IsWhiteSpace(text[start]))
-        {
-            start++;
-        }
-
-        var end = text.Length;
-        while (end > start && char.IsWhiteSpace(text[end - 1]))
-        {
-            end--;
-        }
-
-        if (start == end)
-            return text;
-
-        return string.Concat(text[..start], opening, text[start..end], closing, text[end..]);
-    }
-
     /// <summary>Replaces the line endings of the Markdown syntax (LF, CR and CRLF) with spaces.</summary>
     public static string ReplaceLineEndingsWithSpaces(string text)
     {
@@ -296,9 +256,10 @@ internal static class MarkdownHelper
 
     /// <summary>
     /// Wraps text in a code span, using a backtick fence long enough for the content. An empty text is written as nothing:
-    /// two backticks are not a code span, and they would pair with the fence of a code span that follows.
+    /// two backticks are not a code span, and they would pair with the fence of a code span that follows. In a cell of a pipe
+    /// table, the pipes are escaped (see <see cref="EscapePipes"/>).
     /// </summary>
-    public static string CodeSpan(string text)
+    public static string CodeSpan(string text, bool isInTableCell)
     {
         if (text.Length == 0)
             return "";
@@ -313,7 +274,7 @@ internal static class MarkdownHelper
         // fence would end as an escaped backtick does ("\`"): a space keeps them apart, so that a backtick that follows
         // the Markdown of a text (escaped) can be told apart from the end of a code span.
         var padding = text[0] is '`' || text[^1] is '`' or '\\' || (text[0] is ' ' && text[^1] is ' ' && text.AsSpan().ContainsAnyExcept(' ')) ? " " : "";
-        return fence + padding + text + padding + fence;
+        return fence + padding + (isInTableCell ? EscapePipes(text) : text) + padding + fence;
     }
 
     /// <summary>Collapses a block into a single line, for contexts that cannot hold block content.</summary>
@@ -362,10 +323,18 @@ internal static class MarkdownHelper
     }
 
     /// <summary>Formats an inline link, including its optional title.</summary>
-    public static string Link(string text, string url, string? title)
+    public static string Link(string text, string url, string? title, bool isInTableCell)
     {
         var sb = new StringBuilder(text.Length + url.Length + 4);
-        sb.Append('[').Append(text).Append("](");
+        sb.Append('[').Append(text).Append(']');
+        AppendLinkTarget(sb, url, title, isInTableCell);
+        return sb.ToString();
+    }
+
+    /// <summary>Appends the destination and the optional title of an inline link, with their parentheses.</summary>
+    public static void AppendLinkTarget(StringBuilder sb, string url, string? title, bool isInTableCell)
+    {
+        sb.Append('(');
         if (url.Length == 0 && title is { Length: > 0 })
         {
             // A title alone would be read as the destination
@@ -373,7 +342,7 @@ internal static class MarkdownHelper
         }
         else
         {
-            AppendLinkDestination(sb, url);
+            AppendLinkDestination(sb, url, isInTableCell);
         }
 
         if (title is { Length: > 0 })
@@ -384,24 +353,26 @@ internal static class MarkdownHelper
         }
 
         sb.Append(')');
-        return sb.ToString();
     }
 
     /// <summary>
     /// Appends a link destination. The whitespace, the control characters, <c>&lt;</c>, <c>&gt;</c> and the backticks are
-    /// percent-encoded, as a renderer encodes them in the URL it writes, and the backslashes are escaped. The parentheses
+    /// percent-encoded, as a renderer encodes them in the URL it writes, and the backslashes, the character references and,
+    /// in a cell of a pipe table, the pipes are escaped. The parentheses
     /// are escaped when they are unbalanced or nested more than 32 times, which ends the destination in cmark and in
     /// Meziantou.Framework.Markdown. Angle brackets around the destination would not be enough: when the link is not read,
     /// for instance because its text holds a blank line, the destination is read as text, where
     /// <c>&lt;img src=x onerror=...&gt;</c> would be raw HTML, and a backtick could start a code span that ends in the
     /// middle of another one.
     /// </summary>
-    private static void AppendLinkDestination(StringBuilder sb, string url)
+    private static void AppendLinkDestination(StringBuilder sb, string url, bool isInTableCell)
     {
         var escapeParentheses = !CanKeepParentheses(url);
         Span<byte> utf8 = stackalloc byte[4];
-        foreach (var c in url)
+        for (var i = 0; i < url.Length; i++)
         {
+            var c = url[i];
+
             // The whitespace characters are not surrogates: each one is a rune
             if (c is < ' ' or '\u007F' or '<' or '>' or '`' || char.IsWhiteSpace(c))
             {
@@ -414,7 +385,7 @@ internal static class MarkdownHelper
                 continue;
             }
 
-            if (c is '\\' || (escapeParentheses && c is '(' or ')'))
+            if (c is '\\' || (escapeParentheses && c is '(' or ')') || (isInTableCell && c is '|') || (c is '&' && IsCharacterReferenceStart(url.AsSpan(i + 1))))
             {
                 sb.Append('\\');
             }
@@ -495,7 +466,8 @@ internal static class MarkdownHelper
     /// Returns whether <paramref name="url"/> can be written as an autolink (<c>&lt;https://example.com&gt;</c>): an absolute
     /// URI, a scheme followed by a colon, without whitespace, control characters, <c>&lt;</c> or <c>&gt;</c>. Anything else
     /// between angle brackets, such as <c>img src=x onerror=...</c>, would be read as raw HTML. The backticks are rejected
-    /// as well: the autolink is not read inside a code span, and they could end one.
+    /// as well: the autolink is not read inside a code span, and they could end one. So are the character references, which
+    /// cannot be escaped in an autolink.
     /// </summary>
     public static bool IsAutolink(string url)
     {
@@ -509,9 +481,10 @@ internal static class MarkdownHelper
                 return false;
         }
 
-        foreach (var c in url.AsSpan(colon + 1))
+        for (var i = colon + 1; i < url.Length; i++)
         {
-            if (char.IsControl(c) || char.IsWhiteSpace(c) || c is '<' or '>' or '`')
+            var c = url[i];
+            if (char.IsControl(c) || char.IsWhiteSpace(c) || c is '<' or '>' or '`' || (c is '&' && IsCharacterReferenceStart(url.AsSpan(i + 1))))
                 return false;
         }
 
@@ -582,10 +555,17 @@ internal static class MarkdownHelper
     }
 
     /// <summary>
-    /// Escapes the pipes of the Markdown of a pipe table cell that a backslash does not already escape, such as those of a
-    /// code span or a link destination: the table reads a pipe as the end of the cell, even in a code span, and the rest of
-    /// the cell as another cell, where the content of the code span would be read as Markdown or raw HTML. The table
-    /// removes the backslash before it reads the content of the cell.
+    /// Escapes all the pipes of a text that is written in a pipe table cell where a backslash is not an escape, such as a
+    /// code span: the table reads a pipe as the end of the cell, even in a code span, and the rest of the cell as another
+    /// cell, where the content of the code span would be read as Markdown or raw HTML. The table removes the backslash that
+    /// precedes a pipe before it reads the content of the cell, so a pipe that already follows a backslash gets one too.
+    /// </summary>
+    public static string EscapePipes(string text) => text.Replace("|", "\\|", StringComparison.Ordinal);
+
+    /// <summary>
+    /// Escapes the pipes of the Markdown of a pipe table cell that a backslash does not already escape: the ones of a table
+    /// in the cell, and of the formats of the options. The pipes of the text, the code spans and the links are already
+    /// escaped.
     /// </summary>
     public static string EscapeTableCellPipes(string cell)
     {
@@ -757,7 +737,7 @@ internal static class MarkdownHelper
 
     // The index after the code span that starts at index, or after its backticks when they open none: the closing backticks
     // are a run of as many backticks, in the same paragraph
-    private static int SkipCodeSpan(string markdown, int index)
+    public static int SkipCodeSpan(string markdown, int index)
     {
         var length = CountBackticks(markdown, index);
         var i = index + length;
@@ -796,7 +776,7 @@ internal static class MarkdownHelper
     }
 
     // The length of the autolink or the HTML open or closing tag that starts at index, or 0
-    private static int GetAutolinkOrHtmlTagLength(string markdown, int index)
+    public static int GetAutolinkOrHtmlTagLength(string markdown, int index)
     {
         // A scheme of 2 to 32 characters, a colon, and no space, ASCII control character, < or >
         var i = index + 1;
@@ -924,7 +904,7 @@ internal static class MarkdownHelper
 
     // The index after the destination and the title of an inline link, from the parenthesis that opens them, or -1 when
     // they are not a destination and a title. Only the forms the converter writes are read: the others are text.
-    private static int GetInlineLinkEnd(string markdown, int index)
+    public static int GetInlineLinkEnd(string markdown, int index)
     {
         var i = index + 1;
         if (i < markdown.Length && markdown[i] is '<')

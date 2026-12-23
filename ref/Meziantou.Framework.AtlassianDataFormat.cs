@@ -33,6 +33,12 @@ namespace Meziantou.Framework.AtlassianDataFormat
         public double? Width { get => throw null; init { } }
     }
 
+    public sealed class AdfBlockTaskItem : Meziantou.Framework.AtlassianDataFormat.AdfNode
+    {
+        public override Meziantou.Framework.AtlassianDataFormat.AdfNodeKind Kind { get => throw null; }
+        public required Meziantou.Framework.AtlassianDataFormat.AdfTaskState State { get => throw null; init { } }
+    }
+
     public sealed class AdfBlockquote : Meziantou.Framework.AtlassianDataFormat.AdfNode
     {
         public override Meziantou.Framework.AtlassianDataFormat.AdfNodeKind Kind { get => throw null; }
@@ -46,6 +52,12 @@ namespace Meziantou.Framework.AtlassianDataFormat
         public string? Layout { get => throw null; init { } }
         public System.Text.Json.JsonElement? Parameters { get => throw null; init { } }
         public string? Text { get => throw null; init { } }
+    }
+
+    public sealed class AdfBodiedSyncBlock : Meziantou.Framework.AtlassianDataFormat.AdfNode
+    {
+        public override Meziantou.Framework.AtlassianDataFormat.AdfNodeKind Kind { get => throw null; }
+        public string? ResourceId { get => throw null; init { } }
     }
 
     public sealed class AdfBorderMark : Meziantou.Framework.AtlassianDataFormat.AdfMark
@@ -87,6 +99,12 @@ namespace Meziantou.Framework.AtlassianDataFormat
     public sealed class AdfCodeMark : Meziantou.Framework.AtlassianDataFormat.AdfMark
     {
         public override Meziantou.Framework.AtlassianDataFormat.AdfMarkKind Kind { get => throw null; }
+    }
+
+    public sealed class AdfDataConsumerMark : Meziantou.Framework.AtlassianDataFormat.AdfMark
+    {
+        public override Meziantou.Framework.AtlassianDataFormat.AdfMarkKind Kind { get => throw null; }
+        public System.Collections.Generic.IReadOnlyList<string> Sources { get => throw null; init { } }
     }
 
     public sealed class AdfDate : Meziantou.Framework.AtlassianDataFormat.AdfNode
@@ -193,6 +211,19 @@ namespace Meziantou.Framework.AtlassianDataFormat
         public string? Text { get => throw null; init { } }
     }
 
+    public sealed class AdfFontSizeMark : Meziantou.Framework.AtlassianDataFormat.AdfMark
+    {
+        public required string FontSize { get => throw null; init { } }
+        public override Meziantou.Framework.AtlassianDataFormat.AdfMarkKind Kind { get => throw null; }
+    }
+
+    public sealed class AdfFragmentMark : Meziantou.Framework.AtlassianDataFormat.AdfMark
+    {
+        public override Meziantou.Framework.AtlassianDataFormat.AdfMarkKind Kind { get => throw null; }
+        public required string LocalId { get => throw null; init { } }
+        public string? Name { get => throw null; init { } }
+    }
+
     public sealed class AdfHardBreak : Meziantou.Framework.AtlassianDataFormat.AdfNode
     {
         public override Meziantou.Framework.AtlassianDataFormat.AdfNodeKind Kind { get => throw null; }
@@ -286,6 +317,9 @@ namespace Meziantou.Framework.AtlassianDataFormat
         Indentation = 12,
         Border = 13,
         Breakout = 14,
+        FontSize = 15,
+        DataConsumer = 16,
+        Fragment = 17,
     }
 
     public sealed class AdfMedia : Meziantou.Framework.AtlassianDataFormat.AdfNode
@@ -410,6 +444,9 @@ namespace Meziantou.Framework.AtlassianDataFormat
         Date = 37,
         Status = 38,
         Placeholder = 39,
+        BlockTaskItem = 40,
+        SyncBlock = 41,
+        BodiedSyncBlock = 42,
     }
 
     public sealed class AdfOrderedList : Meziantou.Framework.AtlassianDataFormat.AdfNode
@@ -423,6 +460,7 @@ namespace Meziantou.Framework.AtlassianDataFormat
         public override Meziantou.Framework.AtlassianDataFormat.AdfNodeKind Kind { get => throw null; }
         public string? PanelColor { get => throw null; init { } }
         public string? PanelIcon { get => throw null; init { } }
+        public string? PanelIconId { get => throw null; init { } }
         public string? PanelIconText { get => throw null; init { } }
         public required Meziantou.Framework.AtlassianDataFormat.AdfPanelType PanelType { get => throw null; init { } }
     }
@@ -491,6 +529,12 @@ namespace Meziantou.Framework.AtlassianDataFormat
     {
         Subscript = 0,
         Superscript = 1,
+    }
+
+    public sealed class AdfSyncBlock : Meziantou.Framework.AtlassianDataFormat.AdfNode
+    {
+        public override Meziantou.Framework.AtlassianDataFormat.AdfNodeKind Kind { get => throw null; }
+        public string? ResourceId { get => throw null; init { } }
     }
 
     public sealed class AdfTable : Meziantou.Framework.AtlassianDataFormat.AdfNode
@@ -581,6 +625,7 @@ namespace Meziantou.Framework.AtlassianDataFormat
 
     public sealed class AdfToMarkdownOptions
     {
+        public System.Collections.Generic.IReadOnlyCollection<string>? AllowedUrlSchemes { get => throw null; set { } }
         public char CodeBlockFenceCharacter { get => throw null; set { } }
         public Meziantou.Framework.AtlassianDataFormat.AdfCodeBlockStyle CodeBlockStyle { get => throw null; set { } }
         public string DateFormat { get => throw null; set { } }
@@ -595,6 +640,7 @@ namespace Meziantou.Framework.AtlassianDataFormat
         public string MentionFormat { get => throw null; set { } }
         public System.Func<Meziantou.Framework.AtlassianDataFormat.AdfMention, string?>? MentionResolver { get => throw null; set { } }
         public Meziantou.Framework.AtlassianDataFormat.AdfPanelStyle PanelStyle { get => throw null; set { } }
+        public System.Action<Meziantou.Framework.AtlassianDataFormat.AdfNode>? SkippedNodeCallback { get => throw null; set { } }
         public string StatusFormat { get => throw null; set { } }
         public Meziantou.Framework.AtlassianDataFormat.AdfTableStyle TableStyle { get => throw null; set { } }
         public Meziantou.Framework.AtlassianDataFormat.AdfTaskListStyle TaskListStyle { get => throw null; set { } }

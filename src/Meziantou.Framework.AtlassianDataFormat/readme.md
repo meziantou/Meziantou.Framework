@@ -145,20 +145,51 @@ Assert.Equal("""{"version":1,"type":"doc","content":[{"type":"heading","attrs":{
 Atlassian adds node types regularly, and real documents contain nodes such as `unsupportedBlock`.
 Parsing never fails on an unknown type: it produces an `AdfUnknownNode` that keeps the original JSON,
 so the document round-trips unchanged. `AdfToMarkdownOptions.UnknownNodeHandling` controls whether
-such a node is skipped, has its content converted, or throws.
+such a node is skipped, has its content converted, or throws, and `SkippedNodeCallback` receives the
+nodes that are dropped.
+
+## Untrusted documents
+
+The text of a document is escaped, but its URLs are kept whatever their scheme, `javascript:` included.
+Set `AllowedUrlSchemes` to write only the links and the images whose scheme you allow, and sanitize the
+HTML that you make from the Markdown:
+
+<!-- ref:../../tests/Meziantou.Framework.AtlassianDataFormat.Tests/AdfToMarkdownTests.cs;region=AdfToMarkdown_AllowedUrlSchemes;format=md-fenced-code-block;dedent=true -->
+```csharp
+var json = """
+    {
+      "version": 1,
+      "type": "doc",
+      "content": [
+        {
+          "type": "paragraph",
+          "content": [
+            { "type": "text", "text": "safe", "marks": [ { "type": "link", "attrs": { "href": "https://example.com" } } ] },
+            { "type": "text", "text": " and " },
+            { "type": "text", "text": "unsafe", "marks": [ { "type": "link", "attrs": { "href": "javascript:alert(1)" } } ] }
+          ]
+        }
+      ]
+    }
+    """;
+
+var markdown = AdfToMarkdown.Convert(json, new AdfToMarkdownOptions { AllowedUrlSchemes = ["https", "http", "mailto"] });
+Assert.Equal("[safe](https://example.com) and unsafe", markdown);
+```
+<!-- endref -->
 
 ## Supported nodes and marks
 
-Nodes: `blockCard`, `blockquote`, `bodiedExtension`, `bulletList`, `caption`, `codeBlock`, `date`,
-`decisionItem`, `decisionList`, `embedCard`, `emoji`, `expand`, `extension`, `hardBreak`, `heading`,
+Nodes: `blockCard`, `blockquote`, `blockTaskItem`, `bodiedExtension`, `bodiedSyncBlock`, `bulletList`,
+`caption`, `codeBlock`, `date`, `decisionItem`, `decisionList`, `embedCard`, `emoji`, `expand`, `extension`, `hardBreak`, `heading`,
 `inlineCard`, `inlineExtension`, `layoutColumn`, `layoutSection`, `listItem`, `media`, `mediaGroup`,
 `mediaInline`, `mediaSingle`, `mention`, `nestedExpand`, `orderedList`, `panel`, `paragraph`,
-`placeholder`, `rule`, `status`, `table`, `tableCell`, `tableHeader`, `tableRow`, `taskItem`,
-`taskList`, `text`.
+`placeholder`, `rule`, `status`, `syncBlock`, `table`, `tableCell`, `tableHeader`, `tableRow`,
+`taskItem`, `taskList`, `text`.
 
-Marks: `alignment`, `annotation`, `backgroundColor`, `border`, `breakout`, `code`, `em`,
-`indentation`, `link`, `strike`, `strong`, `subsup`, `textColor`, `underline`.
+Marks: `alignment`, `annotation`, `backgroundColor`, `border`, `breakout`, `code`, `dataConsumer`,
+`em`, `fontSize`, `fragment`, `indentation`, `link`, `strike`, `strong`, `subsup`, `textColor`, `underline`.
 
 Marks with no Markdown equivalent — `underline`, `textColor`, `backgroundColor`, `annotation`,
-`border`, `alignment`, `indentation`, `breakout` — are dropped, and the text they carry is kept.
+`border`, `alignment`, `indentation`, `breakout`, `fontSize`, `dataConsumer`, `fragment` — are dropped, and the text they carry is kept.
 `subsup` becomes `<sub>` or `<sup>`.

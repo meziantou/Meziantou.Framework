@@ -11,7 +11,9 @@ internal static class AdfJsonWriter
         // Atlassian documents put "version" before "type" at the root.
         writer.WriteNumber("version", document.Version);
         writer.WriteString("type", "doc");
-        WriteContent(writer, document.Content);
+
+        // The schema requires the content of a document, even when it is empty
+        WriteNodes(writer, document.Content);
         writer.WriteEndObject();
     }
 
@@ -39,9 +41,14 @@ internal static class AdfJsonWriter
 
     private static void WriteContent(Utf8JsonWriter writer, IReadOnlyList<AdfNode> content)
     {
-        if (content.Count == 0)
-            return;
+        if (content.Count > 0)
+        {
+            WriteNodes(writer, content);
+        }
+    }
 
+    private static void WriteNodes(Utf8JsonWriter writer, IReadOnlyList<AdfNode> content)
+    {
         writer.WriteStartArray("content");
         foreach (var child in content)
         {
@@ -121,6 +128,19 @@ internal static class AdfJsonWriter
                 attrs.WriteString("mode", breakout.Mode);
                 attrs.WriteNumber("width", breakout.Width);
                 break;
+
+            case AdfFontSizeMark fontSize:
+                attrs.WriteString("fontSize", fontSize.FontSize);
+                break;
+
+            case AdfDataConsumerMark dataConsumer:
+                attrs.WriteStrings("sources", dataConsumer.Sources);
+                break;
+
+            case AdfFragmentMark fragment:
+                attrs.WriteString("localId", fragment.LocalId);
+                attrs.WriteString("name", fragment.Name);
+                break;
         }
 
         attrs.End();
@@ -147,6 +167,7 @@ internal static class AdfJsonWriter
             case AdfPanel panel:
                 attrs.WriteString("panelType", GetPanelTypeName(panel.PanelType));
                 attrs.WriteString("panelIcon", panel.PanelIcon);
+                attrs.WriteString("panelIconId", panel.PanelIconId);
                 attrs.WriteString("panelIconText", panel.PanelIconText);
                 attrs.WriteString("panelColor", panel.PanelColor);
                 break;
@@ -182,6 +203,18 @@ internal static class AdfJsonWriter
 
             case AdfTaskItem taskItem:
                 attrs.WriteString("state", taskItem.State is AdfTaskState.Done ? "DONE" : "TODO");
+                break;
+
+            case AdfBlockTaskItem blockTaskItem:
+                attrs.WriteString("state", blockTaskItem.State is AdfTaskState.Done ? "DONE" : "TODO");
+                break;
+
+            case AdfSyncBlock syncBlock:
+                attrs.WriteString("resourceId", syncBlock.ResourceId);
+                break;
+
+            case AdfBodiedSyncBlock bodiedSyncBlock:
+                attrs.WriteString("resourceId", bodiedSyncBlock.ResourceId);
                 break;
 
             case AdfDecisionItem decisionItem:
@@ -338,11 +371,14 @@ internal static class AdfJsonWriter
             AdfNodeKind.Date => "date",
             AdfNodeKind.Status => "status",
             AdfNodeKind.Placeholder => "placeholder",
+            AdfNodeKind.BlockTaskItem => "blockTaskItem",
+            AdfNodeKind.SyncBlock => "syncBlock",
+            AdfNodeKind.BodiedSyncBlock => "bodiedSyncBlock",
             _ => "",
         },
     };
 
-    private static string GetTypeName(AdfMark mark) => mark switch
+    internal static string GetTypeName(AdfMark mark) => mark switch
     {
         AdfUnknownMark unknown => unknown.TypeName,
         _ => mark.Kind switch
@@ -361,6 +397,9 @@ internal static class AdfJsonWriter
             AdfMarkKind.Indentation => "indentation",
             AdfMarkKind.Border => "border",
             AdfMarkKind.Breakout => "breakout",
+            AdfMarkKind.FontSize => "fontSize",
+            AdfMarkKind.DataConsumer => "dataConsumer",
+            AdfMarkKind.Fragment => "fragment",
             _ => "",
         },
     };
@@ -413,6 +452,18 @@ internal static class AdfJsonWriter
 
             EnsureStarted();
             _writer.WriteString(name, value);
+        }
+
+        public void WriteStrings(string name, IReadOnlyList<string> values)
+        {
+            EnsureStarted();
+            _writer.WriteStartArray(name);
+            foreach (var value in values)
+            {
+                _writer.WriteStringValue(value);
+            }
+
+            _writer.WriteEndArray();
         }
 
         public void WriteNumber(string name, int? value)

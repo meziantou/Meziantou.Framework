@@ -15,6 +15,24 @@ internal static class JsonElementExtensions
             : null;
     }
 
+    /// <summary>Reads an array of strings. The items that are not strings are ignored.</summary>
+    public static IReadOnlyList<string> AttrStrings(this JsonElement attrs, ReadOnlySpan<byte> name)
+    {
+        if (!attrs.TryGet(name, out var value) || value.ValueKind is not JsonValueKind.Array)
+            return [];
+
+        var result = new List<string>(value.GetArrayLength());
+        foreach (var item in value.EnumerateArray())
+        {
+            if (item.ValueKind is JsonValueKind.String)
+            {
+                result.Add(item.GetString()!);
+            }
+        }
+
+        return result;
+    }
+
     public static int? AttrInt32(this JsonElement attrs, ReadOnlySpan<byte> name)
     {
         return attrs.TryGet(name, out var value) && value.ValueKind is JsonValueKind.Number && value.TryGetInt32(out var result)

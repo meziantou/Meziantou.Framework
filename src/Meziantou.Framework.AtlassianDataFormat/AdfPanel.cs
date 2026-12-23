@@ -12,6 +12,9 @@ public sealed class AdfPanel : AdfNode
     /// <summary>Gets the icon of a custom panel.</summary>
     public string? PanelIcon { get; init; }
 
+    /// <summary>Gets the identifier of the icon of a custom panel.</summary>
+    public string? PanelIconId { get; init; }
+
     /// <summary>Gets the icon text of a custom panel.</summary>
     public string? PanelIconText { get; init; }
 

@@ -49,6 +49,24 @@ public sealed class AdfToMarkdownOptions
     public AdfUnknownNodeHandling UnknownNodeHandling { get; set; } = AdfUnknownNodeHandling.Skip;
 
     /// <summary>
+    /// Gets or sets a callback that is called with each node that is dropped with its content: the nodes of an unknown type
+    /// when <see cref="UnknownNodeHandling"/> is <see cref="AdfUnknownNodeHandling.Skip"/>, and the
+    /// <see cref="AdfSyncBlock"/> nodes, whose content is not in the document.
+    /// </summary>
+    public Action<AdfNode>? SkippedNodeCallback { get; set; }
+
+    /// <summary>
+    /// Gets or sets the schemes of the URLs that can be the destination of a link or of an image, such as <c>https</c>, or
+    /// <see langword="null"/> to allow all of them, which is the default. The case of the schemes is ignored.
+    /// </summary>
+    /// <remarks>
+    /// A URL with another scheme, such as <c>javascript:</c>, is not written as a link: the text of the link, the name of the
+    /// card or the alternative text of the media is kept. A URL without a scheme, such as <c>/browse/ABC-1</c>, is allowed.
+    /// The Markdown that <see cref="MentionFormat"/> and <see cref="StatusFormat"/> add is not checked.
+    /// </remarks>
+    public IReadOnlyCollection<string>? AllowedUrlSchemes { get; set; }
+
+    /// <summary>
     /// Gets or sets the format used for mentions. The <c>{text}</c> placeholder is replaced with the
     /// display name of the mentioned user, and <c>{id}</c> with their account identifier.
     /// </summary>

@@ -19,4 +19,7 @@ public enum AdfMarkKind
     Indentation,
     Border,
     Breakout,
+    FontSize,
+    DataConsumer,
+    Fragment,
 }

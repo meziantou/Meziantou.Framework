@@ -34,6 +34,8 @@ Assert.Equal((3, 11), (error.Line, error.Column));
 
 [MermaidParseOptions](cref:Meziantou.Framework.Mermaid.MermaidParseOptions) limits the size of the text, the number of nodes and edges and the depth of the nesting, as Mermaid does: keep the limits when the text comes from users. The depth also bounds the expressions of a railroad diagram: each group, and each operator such as `*`, `?`, `+` or the `-` of an EBNF exception, nests the expression one level deeper. `(b*)*` has the same depth as `b**`.
 
+A text within these limits can still describe a diagram that is [too large to draw](../Diagrams/04-DiagramTypes/01-Overview.md): drawing it throws an `InvalidOperationException`.
+
 ## Warnings
 
 Some valid Mermaid has no equivalent in the diagrams: the JavaScript callbacks of `click`, the hand-drawn look, the icons, the animations of the edges. The parser ignores them and reports them in [Warnings](cref:Meziantou.Framework.Mermaid.MermaidDocument.Warnings), with their position. A link whose address could run a script (`javascript:`) is ignored too: only `http`, `https`, `mailto` and relative addresses are kept.

@@ -33,4 +33,17 @@ description: The types of diagrams, and the Mermaid keyword of each.
 
 Every diagram derives from [Diagram](cref:Meziantou.Framework.Diagrams.Diagram), which gives it a [Title](cref:Meziantou.Framework.Diagrams.Diagram.Title), an accessible [Description](cref:Meziantou.Framework.Diagrams.Diagram.Description), a [Theme](cref:Meziantou.Framework.Diagrams.Diagram.Theme) and the SVG output.
 
+## Large diagrams
+
+The groups (subgraphs, composite states, boundaries, blocks of a sequence diagram...) can nest without limit; past 64 levels, the groups have no frame, and their content is in the last one. An item that contains itself is drawn once.
+
+A diagram that would need too much time or memory is not drawn: [CreateScene](cref:Meziantou.Framework.Diagrams.Diagram.CreateScene), [ToSvg](cref:Meziantou.Framework.Diagrams.Diagram.ToSvg) and [WriteSvg](cref:Meziantou.Framework.Diagrams.Diagram.WriteSvg) throw an `InvalidOperationException` whose message says what to reduce. This concerns:
+
+- the graphs whose edges are too many and too long;
+- the mind maps, the railroad diagrams and the Ishikawa diagrams with more than 256 levels;
+- the railroad, Ishikawa and sequence diagrams with more than 100,000 items, when an item listed at several places counts once per place;
+- the [packet diagrams](17-PacketDiagrams.md) with more than 10,000 rows.
+
+Catch this exception when you draw diagrams that come from users.
+
 The charts of Mermaid (pie, XY, quadrant, sankey, radar charts and treemaps) are drawn with Meziantou.Framework.Charts by the `Meziantou.Framework.Mermaid` package: see [Mermaid charts](../../Mermaid/04-Charts/01-Overview.md).

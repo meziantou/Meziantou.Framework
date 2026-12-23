@@ -23,6 +23,12 @@ internal static class MermaidCommon
         _ => "TB",
     };
 
+    /// <summary>Splits class names separated by commas. A <c>%%</c> after a comma starts a comment, as after a space.</summary>
+    public static string[] SplitClassNames(string value) => [.. value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).TakeWhile(name => !IsComment(name))];
+
+    /// <summary>Indicates whether a name would be read as a <c>%%</c> comment.</summary>
+    public static bool IsComment(string name) => name.StartsWith("%%", StringComparison.Ordinal);
+
     public static EdgeCurve? ParseCurve(string? value) => value?.Trim() switch
     {
         "basis" => EdgeCurve.Basis,

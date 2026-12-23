@@ -46,4 +46,33 @@ public sealed class PacketDiagramTests
         Assert.Throws<ArgumentOutOfRangeException>("start", () => new PacketField(-1, 3, "x"));
         Assert.Throws<ArgumentOutOfRangeException>("value", () => new PacketDiagram { BitsPerRow = 0 });
     }
+
+    [Fact]
+    public void FieldAfterTheLastBitIsRejected()
+    {
+        var diagram = new PacketDiagram();
+        diagram.Fields.Add(new PacketField(0, int.MaxValue, "a"));
+        Assert.Throws<ArgumentOutOfRangeException>("bits", () => diagram.AddField(8, "b"));
+        Assert.Single(diagram.Fields);
+        Assert.Throws<InvalidOperationException>(() => diagram.ToSvg());
+    }
+
+    [Fact]
+    public void LabelsWiderThanTheirFieldAreInTheScene()
+    {
+        // The first field is narrow, and its label is centered in it
+        var diagram = new PacketDiagram();
+        diagram.AddField(1, "A long label for a single bit");
+        diagram.AddField(30, "b");
+        diagram.AddField(1, "Another long label for a single bit");
+        var scene = new SceneInspector(diagram.CreateScene());
+
+        Assert.Null(scene.FindElementOutsideOfScene());
+        var fields = scene.Shapes.Where(shape => shape.HasClass("packet-block")).ToList();
+        Assert.HasCount(3, fields);
+        foreach (var text in scene.Texts.Where(text => text.Text.Any(char.IsLetter)))
+        {
+            Assert.Contains(fields, field => text.Bounds.Y >= field.Bounds.Y && text.Bounds.Bottom <= field.Bounds.Bottom);
+        }
+    }
 }

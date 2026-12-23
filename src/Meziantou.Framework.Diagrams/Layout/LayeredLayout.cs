@@ -8,6 +8,12 @@ namespace Meziantou.Framework.Diagrams.Layout;
 /// </summary>
 internal static partial class LayeredLayout
 {
+    /// <summary>The number of dummy nodes above which the ranks that hold no node are removed: the long edges have fewer points.</summary>
+    private const long CompactionThreshold = 50_000;
+
+    /// <summary>The number of dummy nodes above which a graph is not laid out. It bounds the memory: each one is a node and an edge.</summary>
+    internal const int MaxDummyNodes = 500_000;
+
     public static void Run(LayoutGraph graph)
     {
         if (graph.Nodes.Count is 0)
@@ -33,6 +39,7 @@ internal static partial class LayeredLayout
         NormalizeRanks(graph);
         AssignRankMinMax(graph);
         RemoveEdgeLabelProxies(graph);
+        LimitDummyNodes(graph);
         Normalize(graph);
         ParentDummyChains(graph);
         AddBorderSegments(graph);
@@ -352,6 +359,98 @@ internal static partial class LayeredLayout
         }
 
         graph.MaxRank = maxRank;
+    }
+
+    /// <summary>
+    /// Bounds the number of dummy nodes the next steps create: one per rank an edge crosses, and two per rank a cluster
+    /// spans. The ranks between two distant nodes hold only the dummy nodes of the edges that cross them: in a large graph,
+    /// they are removed, and the space they took is kept.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The graph has more than <see cref="MaxDummyNodes"/> dummy nodes without these ranks.</exception>
+    private static void LimitDummyNodes(LayoutGraph graph)
+    {
+        if (CountDummyNodes(graph) <= CompactionThreshold)
+            return;
+
+        var used = new bool[graph.MaxRank + 1];
+        foreach (var node in graph.Nodes)
+        {
+            if (!node.IsCluster)
+            {
+                used[node.Rank] = true;
+            }
+        }
+
+        foreach (var edge in graph.Edges)
+        {
+            if (edge.LabelRank >= 0)
+            {
+                used[edge.LabelRank] = true;
+            }
+        }
+
+        var newRanks = new int[used.Length];
+        var removed = new List<int>();
+        var removedBefore = 0;
+        for (var rank = 0; rank < used.Length; rank++)
+        {
+            newRanks[rank] = removed.Count;
+            if (used[rank])
+            {
+                removed.Add(removedBefore);
+                removedBefore = 0;
+            }
+            else
+            {
+                removedBefore++;
+            }
+        }
+
+        foreach (var node in graph.Nodes)
+        {
+            if (node.HasRankRange)
+            {
+                node.MinRank = newRanks[node.MinRank];
+                node.MaxRank = newRanks[node.MaxRank];
+            }
+
+            if (!node.IsCluster)
+            {
+                node.Rank = newRanks[node.Rank];
+            }
+        }
+
+        foreach (var edge in graph.Edges)
+        {
+            if (edge.LabelRank >= 0)
+            {
+                edge.LabelRank = newRanks[edge.LabelRank];
+            }
+        }
+
+        graph.MaxRank = removed.Count - 1;
+        graph.RemovedRanks = [.. removed];
+        if (CountDummyNodes(graph) > MaxDummyNodes)
+            throw new InvalidOperationException("The diagram is too large to lay out: its edges cross too many ranks. Reduce the number of nodes, or the number and the length of its edges.");
+    }
+
+    private static long CountDummyNodes(LayoutGraph graph)
+    {
+        var count = 0L;
+        foreach (var edge in graph.Edges)
+        {
+            count += Math.Max(0, edge.W.Rank - edge.V.Rank - 1);
+        }
+
+        foreach (var node in graph.Nodes)
+        {
+            if (node.HasRankRange)
+            {
+                count += 2L * (node.MaxRank - node.MinRank + 1);
+            }
+        }
+
+        return count;
     }
 
     /// <summary>Replaces the edges longer than one rank by chains of dummy nodes; the label of an edge becomes the dummy of its label rank.</summary>
@@ -686,6 +785,107 @@ internal static partial class LayeredLayout
         }
     }
 
+    /// <summary>
+    /// Widens the clusters narrower than their title, when their title is across the ranks: the border node on the side of the
+    /// title takes its width, and the nodes are placed again, so the neighbors of the cluster move away.
+    /// </summary>
+    private static void FitTitles(LayoutGraph graph, List<List<LayoutNode>> layering)
+    {
+        if (IsHorizontal(graph))
+            return;
+
+        // Placing the nodes again can make another cluster narrower than its title
+        const int MaxPasses = 4;
+        for (var pass = 0; pass < MaxPasses; pass++)
+        {
+            var changed = false;
+            foreach (var cluster in graph.Nodes)
+            {
+                if (!cluster.HasRankRange)
+                    continue;
+
+                var (left, right) = GetSides(cluster);
+                var missing = cluster.TitleWidth - (right - left);
+                if (missing <= 1e-6)
+                    continue;
+
+                // The separations between this node and the left and right borders are a part of the width
+                var border = graph.Direction is LayoutDirection.BottomToTop ? cluster.BorderBottom! : cluster.BorderTop!;
+                border.Width = border.Width > 0 ? border.Width + missing : Math.Max(1, cluster.TitleWidth - (2 * graph.EdgeSeparation));
+                changed = true;
+            }
+
+            if (!changed)
+                return;
+
+            PositionX(graph, layering);
+        }
+    }
+
+    /// <summary>
+    /// Lengthens the clusters shorter than their title along the ranks, when the ranks go from left to right or right to left:
+    /// the border nodes at both ends grow, and their ranks with them.
+    /// </summary>
+    private static void FitTitlesAlongRanks(LayoutGraph graph, List<List<LayoutNode>> layering)
+    {
+        if (!IsHorizontal(graph))
+            return;
+
+        var clusters = graph.Nodes.Where(node => node.HasRankRange && node.TitleWidth > 0).ToList();
+        if (clusters.Count is 0)
+            return;
+
+        var heights = layering.ConvertAll(layer => layer.Count is 0 ? 0 : layer.Max(node => node.Height));
+
+        // The inner clusters first: they lengthen the outer ones
+        foreach (var cluster in clusters.OrderByDescending(GetDepth))
+        {
+            var top = cluster.BorderTop!;
+            var bottom = cluster.BorderBottom!;
+            var missing = cluster.TitleWidth - (bottom.Y + (bottom.Height / 2) - top.Y + (top.Height / 2));
+            if (missing <= 1e-6)
+                continue;
+
+            // Growing both ends by h adds h, and what it adds to the height of the two ranks; the smallest h that is enough
+            var topHeight = heights[top.Rank];
+            var bottomHeight = heights[bottom.Rank];
+            var low = 0.0;
+            var high = missing;
+            for (var i = 0; i < 50; i++)
+            {
+                var middle = (low + high) / 2;
+                var added = middle + ((Math.Max(0, top.Height + middle - topHeight) + Math.Max(0, bottom.Height + middle - bottomHeight)) / 2);
+                if (added < missing)
+                {
+                    low = middle;
+                }
+                else
+                {
+                    high = middle;
+                }
+            }
+
+            top.Height += high;
+            bottom.Height += high;
+            heights[top.Rank] = Math.Max(topHeight, top.Height);
+            heights[bottom.Rank] = Math.Max(bottomHeight, bottom.Height);
+            PositionY(graph, layering);
+        }
+
+        static int GetDepth(LayoutNode node)
+        {
+            var depth = 0;
+            for (var parent = node.Parent; parent is not null; parent = parent.Parent)
+            {
+                depth++;
+            }
+
+            return depth;
+        }
+    }
+
+    private static (double Left, double Right) GetSides(LayoutNode cluster) => (cluster.BorderLeft!.Values.Min(node => node.X - (node.Width / 2)), cluster.BorderRight!.Values.Max(node => node.X + (node.Width / 2)));
+
     private static void RemoveBorderNodes(LayoutGraph graph)
     {
         foreach (var cluster in graph.Nodes)
@@ -695,8 +895,7 @@ internal static partial class LayeredLayout
 
             var top = cluster.BorderTop!;
             var bottom = cluster.BorderBottom!;
-            var left = cluster.BorderLeft!.Values.Min(node => node.X - (node.Width / 2));
-            var right = cluster.BorderRight!.Values.Max(node => node.X + (node.Width / 2));
+            var (left, right) = GetSides(cluster);
             var minY = top.Y - (top.Height / 2);
             var maxY = bottom.Y + (bottom.Height / 2);
             cluster.Width = right - left;

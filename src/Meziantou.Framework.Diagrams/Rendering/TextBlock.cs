@@ -7,6 +7,9 @@ internal sealed class TextBlock
 {
     private const double LineSpacing = 1.2;
 
+    // The number of characters from which a text is measured in parts
+    private const int LongText = 256;
+
     private TextBlock(List<List<TextRun>> lines, double fontSize, ITextMeasurer measurer)
     {
         Lines = lines;
@@ -115,32 +118,28 @@ internal sealed class TextBlock
         return width;
     }
 
-    /// <summary>Splits markdown into runs: <c>**</c> and <c>__</c> toggle bold, <c>*</c> and <c>_</c> toggle italic, and a backslash escapes the next character.</summary>
+    /// <summary>
+    /// Splits markdown into runs: a text between <c>**</c> or <c>__</c> is bold, between <c>*</c> or <c>_</c> italic, and a
+    /// backslash escapes the next character. As in CommonMark, a delimiter opens before a character that is not a space, and
+    /// closes after one; a delimiter without its counterpart is text.
+    /// </summary>
     internal static List<TextRun> ParseMarkdown(string text, bool bold, bool italic)
     {
+        var delimiters = FindDelimiters(text);
         var runs = new List<TextRun>();
         var builder = new StringBuilder();
         for (var i = 0; i < text.Length; i++)
         {
             var c = text[i];
-            if (c is '\\' && i + 1 < text.Length && text[i + 1] is '*' or '_' or '\\')
+            if (IsEscape(text, i))
             {
                 builder.Append(text[i + 1]);
                 i++;
-                continue;
             }
-
-            if (c is '*' or '_')
+            else if (delimiters.TryGetValue(i, out var length))
             {
-                // An underscore inside a word is a character, as in snake_case
-                if (c is '_' && i > 0 && i + 1 < text.Length && char.IsLetterOrDigit(text[i - 1]) && char.IsLetterOrDigit(text[i + 1]))
-                {
-                    builder.Append(c);
-                    continue;
-                }
-
                 Flush();
-                if (i + 1 < text.Length && text[i + 1] == c)
+                if (length is 2)
                 {
                     bold = !bold;
                     i++;
@@ -149,11 +148,11 @@ internal sealed class TextBlock
                 {
                     italic = !italic;
                 }
-
-                continue;
             }
-
-            builder.Append(c);
+            else
+            {
+                builder.Append(c);
+            }
         }
 
         Flush();
@@ -167,6 +166,69 @@ internal sealed class TextBlock
                 builder.Clear();
             }
         }
+    }
+
+    private static bool IsEscape(string text, int index) => text[index] is '\\' && index + 1 < text.Length && text[index + 1] is '*' or '_' or '\\';
+
+    /// <summary>Returns the position and the length, 1 or 2, of the delimiters that have a counterpart.</summary>
+    private static Dictionary<int, int> FindDelimiters(string text)
+    {
+        var result = new Dictionary<int, int>();
+
+        // The delimiters that wait for their counterpart, with the start of the sequence they are in, by character and length
+        var openings = new Stack<(int Index, int Sequence)>[4];
+        for (var i = 0; i < openings.Length; i++)
+        {
+            openings[i] = new();
+        }
+
+        for (var i = 0; i < text.Length; i++)
+        {
+            var c = text[i];
+            if (IsEscape(text, i))
+            {
+                i++;
+                continue;
+            }
+
+            if (c is not ('*' or '_'))
+                continue;
+
+            var sequence = i;
+            var end = i + 1;
+            while (end < text.Length && text[end] == c)
+            {
+                end++;
+            }
+
+            var before = sequence > 0 ? text[sequence - 1] : ' ';
+            var after = end < text.Length ? text[end] : ' ';
+
+            // An underscore inside a word is a character, as in snake_case
+            var canOpen = !char.IsWhiteSpace(after) && !(c is '_' && char.IsLetterOrDigit(before));
+            var canClose = !char.IsWhiteSpace(before) && !(c is '_' && char.IsLetterOrDigit(after));
+            for (var index = sequence; index < end;)
+            {
+                var length = Math.Min(2, end - index);
+                var opening = openings[(c is '*' ? 0 : 2) + length - 1];
+                if (canClose && opening.TryPeek(out var start) && start.Sequence != sequence)
+                {
+                    opening.Pop();
+                    result[start.Index] = length;
+                    result[index] = length;
+                }
+                else if (canOpen)
+                {
+                    opening.Push((index, sequence));
+                }
+
+                index += length;
+            }
+
+            i = end - 1;
+        }
+
+        return result;
     }
 
     /// <summary>Breaks runs into lines at the line feeds, and at the line break opportunities of Unicode where a line is wider than the width.</summary>
@@ -232,9 +294,28 @@ internal sealed class TextBlock
                 return true;
 
             var width = 0.0;
-            foreach (var run in Slice(lineStart, lineEnd))
+            lineEnd = TrimEnd(lineStart, lineEnd);
+            for (var i = FindRun(lineStart); i < runs.Count && runStarts[i] < lineEnd; i++)
             {
-                width += measurer.Measure(run.Text, new SceneFont(fontSize, run.Bold ? SceneFont.BoldWeight : SceneFont.NormalWeight, run.Italic)).Width;
+                var run = runs[i];
+                var from = Math.Max(runStarts[i], lineStart);
+                var to = Math.Min(runStarts[i] + run.Text.Length, lineEnd);
+                if (from >= to)
+                    continue;
+
+                // The start of a long text is enough to know that it is too wide, so the rest of a long word is not measured
+                // again for each of its lines
+                var font = new SceneFont(fontSize, run.Bold ? SceneFont.BoldWeight : SceneFont.NormalWeight, run.Italic);
+                for (var length = LongText; length < to - from; length *= 2)
+                {
+                    var cut = char.IsLowSurrogate(text[from + length]) ? from + length + 1 : from + length;
+                    if (width + measurer.Measure(text[from..cut], font).Width > 2 * maxWidth)
+                        return false;
+                }
+
+                width += measurer.Measure(text[from..to], font).Width;
+                if (width > 2 * maxWidth)
+                    return false;
             }
 
             return width <= maxWidth;
@@ -242,30 +323,59 @@ internal sealed class TextBlock
 
         int LongestFittingPrefix(int lineStart, int lineEnd)
         {
-            var result = -1;
-            var segment = text[lineStart..lineEnd];
-            foreach (var range in Unicode.EnumerateGraphemeClusters(segment))
+            for (var length = LongText; ; length *= 2)
             {
-                var clusterEnd = lineStart + range.End.GetOffset(segment.Length);
-                if (result >= 0 && !Fits(lineStart, clusterEnd))
-                    break;
+                var isWhole = lineEnd - lineStart <= length;
+                var segment = text.Substring(lineStart, isWhole ? lineEnd - lineStart : length);
+                var result = -1;
+                var isFound = false;
+                foreach (var range in Unicode.EnumerateGraphemeClusters(segment))
+                {
+                    // The last cluster of a part of the text can go on after the part
+                    var clusterEnd = range.End.GetOffset(segment.Length);
+                    if (!isWhole && clusterEnd == segment.Length)
+                        break;
 
-                result = clusterEnd;
+                    if (result >= 0 && !Fits(lineStart, lineStart + clusterEnd))
+                    {
+                        isFound = true;
+                        break;
+                    }
+
+                    result = lineStart + clusterEnd;
+                }
+
+                if (isFound)
+                    return result;
+
+                if (isWhole)
+                    return result < 0 ? lineEnd : result;
             }
-
-            return result < 0 ? lineEnd : result;
         }
 
-        List<TextRun> Slice(int sliceStart, int sliceEnd)
+        // The spaces and line terminators at the end of a line are not drawn
+        int TrimEnd(int sliceStart, int sliceEnd)
         {
-            // The spaces and line terminators at the end of a line are not drawn
             while (sliceEnd > sliceStart && IsTrimmed(text[sliceEnd - 1]))
             {
                 sliceEnd--;
             }
 
+            return sliceEnd;
+        }
+
+        // Returns the run that holds a character
+        int FindRun(int index)
+        {
+            var found = Array.BinarySearch(runStarts, index);
+            return found >= 0 ? found : Math.Max(0, ~found - 1);
+        }
+
+        List<TextRun> Slice(int sliceStart, int sliceEnd)
+        {
+            sliceEnd = TrimEnd(sliceStart, sliceEnd);
             var result = new List<TextRun>();
-            for (var i = 0; i < runs.Count; i++)
+            for (var i = FindRun(sliceStart); i < runs.Count && runStarts[i] < sliceEnd; i++)
             {
                 var runStart = runStarts[i];
                 var runEnd = runStart + runs[i].Text.Length;

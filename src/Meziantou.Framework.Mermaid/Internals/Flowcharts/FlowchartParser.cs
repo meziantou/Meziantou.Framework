@@ -279,7 +279,7 @@ internal sealed class FlowchartParser
 
         _scanner.SkipSpaces();
         var style = MermaidStyle.Parse(_scanner.ReadStatement(), _context, start);
-        foreach (var name in names.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        foreach (var name in MermaidCommon.SplitClassNames(names))
         {
             _diagram.ClassDefinitions[name] = _diagram.ClassDefinitions.TryGetValue(name, out var existing) ? existing.Merge(style) : style;
         }
@@ -291,7 +291,7 @@ internal sealed class FlowchartParser
         _scanner.SkipSpaces();
         var ids = ReadIdList();
         _scanner.SkipSpaces();
-        var classNames = ReadWord().Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var classNames = MermaidCommon.SplitClassNames(ReadWord());
         if (classNames.Length is 0)
             throw _scanner.Error("A class name is expected.");
 

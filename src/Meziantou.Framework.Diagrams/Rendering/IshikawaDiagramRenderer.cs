@@ -26,7 +26,7 @@ internal static class IshikawaDiagramRenderer
 
         var state = new State(context, group.Add(new SceneGroup { CssClass = "ishikawa" }));
         var fontSize = context.FontSize;
-        var causes = diagram.Causes;
+        var causes = Expand(diagram, context);
 
         // The spine is drawn first, below the head and the bones, once its left end is known
         var spineGroup = state.Root.Add(new SceneGroup { CssClass = "spine" });
@@ -51,6 +51,8 @@ internal static class IshikawaDiagramRenderer
             var minSpacing = fontSize * 2;
             upperLength = Math.Max(upperLength, upperMax * minSpacing);
             lowerLength = Math.Max(lowerLength, lowerMax * minSpacing);
+            upperLength = Math.Max(upperLength, GetLengthOfLines(upper, fontSize));
+            lowerLength = Math.Max(lowerLength, GetLengthOfLines(lower, fontSize));
             spineY = Math.Max(upperLength, SpineBaseLength);
         }
 
@@ -84,20 +86,53 @@ internal static class IshikawaDiagramRenderer
         return state.Bounds.ToBounds();
     }
 
-    private static (int Total, int Max) SideStatistics(List<IshikawaCause> causes)
+    /// <summary>Lists the causes with their texts and their own causes, at each of their places. A cause nested in itself is skipped there.</summary>
+    private static List<Cause> Expand(IshikawaDiagram diagram, DiagramRenderContext context)
     {
-        var total = 0;
-        var max = 0;
+        var count = 0;
+        var ancestors = new HashSet<IshikawaCause>(ReferenceEqualityComparer.Instance);
+        return ExpandList(diagram.Causes, depth: 0);
+
+        List<Cause> ExpandList(IList<IshikawaCause> causes, int depth)
+        {
+            if (depth > Nesting.MaxTreeDepth && causes.Count > 0)
+                throw Nesting.CreateTooDeepException("causes");
+
+            var result = new List<Cause>();
+            foreach (var cause in causes)
+            {
+                if (!ancestors.Add(cause))
+                    continue;
+
+                if (++count > Nesting.MaxItems)
+                    throw Nesting.CreateTooManyItemsException("causes");
+
+                result.Add(new Cause(context.Text(depth is 0 ? cause.Label : Wrap(cause.Label, SubCauseWrap)), ExpandList(cause.Causes, depth + 1)));
+                ancestors.Remove(cause);
+            }
+
+            return result;
+        }
+    }
+
+    private static (int Total, int Max) SideStatistics(List<Cause> causes) => (causes.Sum(cause => cause.DescendantCount), causes.Max(cause => (int?)cause.DescendantCount) ?? 0);
+
+    /// <summary>Returns the length of the bones that keeps the texts of several lines apart.</summary>
+    private static double GetLengthOfLines(List<Cause> causes, double fontSize)
+    {
+        var result = 0.0;
         foreach (var cause in causes)
         {
-            var descendants = CountDescendants(cause, depth: 0);
-            total += descendants;
-            max = Math.Max(max, descendants);
+            if (cause.Causes.Count is 0 || (cause.Text.Lines.Count <= 1 && cause.MaxDescendantLines <= 1))
+                continue;
+
+            // The texts are evenly spaced along the bone; the ones of the bones parallel to it are half a line away from their
+            // place. The label of the main cause covers the end of the bone.
+            var spacing = Math.Max(cause.MaxDescendantHeight + (fontSize / 2), ((cause.MaxDescendantHeight + cause.Text.Height) / 2) + (fontSize / 2));
+            result = Math.Max(result, (cause.DescendantCount + 1) * spacing / SinAngle);
         }
 
-        return (total, max);
-
-        static int CountDescendants(IshikawaCause cause, int depth) => depth > 64 ? 0 : cause.Causes.Sum(child => 1 + CountDescendants(child, depth + 1));
+        return result;
     }
 
     /// <summary>Wraps a text at spaces to lines of a number of characters at most, as Mermaid: a line break is written <c>&lt;br&gt;</c> and counts as text.</summary>
@@ -174,7 +209,7 @@ internal static class IshikawaDiagramRenderer
         }
 
         /// <summary>Draws a main cause and its causes; returns the left of their texts.</summary>
-        public double DrawBranch(SceneGroup target, IshikawaCause cause, double startX, double startY, int direction, double length)
+        public double DrawBranch(SceneGroup target, Cause cause, double startX, double startY, int direction, double length)
         {
             var theme = context.Theme;
             var fontSize = context.FontSize;
@@ -187,7 +222,7 @@ internal static class IshikawaDiagramRenderer
             DrawLine(target, startX, startY, endX, endY, 2, "ishikawa-branch");
 
             // The text of the main cause, in a box at the end of the bone
-            var label = context.Text(cause.Label);
+            var label = cause.Text;
             var labelX = endX - (label.Width / 2);
             var labelY = endY + (11 * direction) - (label.Height / 2);
             var labelGroup = target.Add(new SceneGroup { CssClass = "ishikawa-label-group" });
@@ -221,7 +256,7 @@ internal static class IshikawaDiagramRenderer
                 double x0;
                 double y0;
                 double x1;
-                var text = context.Text(Wrap(entry.Cause.Label, SubCauseWrap));
+                var text = entry.Cause.Text;
                 double textCenterY;
                 if (entry.Depth % 2 == 0)
                 {
@@ -257,12 +292,9 @@ internal static class IshikawaDiagramRenderer
 
             return left;
 
-            void Flatten(IList<IshikawaCause> nodes, int parent, int depth)
+            void Flatten(List<Cause> nodes, int parent, int depth)
             {
-                if (depth > 66)
-                    return;
-
-                var ordered = direction == -1 ? nodes.Reverse() : nodes;
+                var ordered = direction == -1 ? Enumerable.Reverse(nodes) : nodes;
                 foreach (var child in ordered)
                 {
                     var index = entries.Count;
@@ -305,7 +337,33 @@ internal static class IshikawaDiagramRenderer
         private static double Lerp(double a, double b, double t) => a + ((b - a) * t);
     }
 
-    private sealed record Entry(IshikawaCause Cause, int Depth, int Parent);
+    private sealed record Entry(Cause Cause, int Depth, int Parent);
+
+    /// <summary>A cause at one of its places in the diagram.</summary>
+    private sealed class Cause
+    {
+        public Cause(TextBlock text, List<Cause> causes)
+        {
+            Text = text;
+            Causes = causes;
+            foreach (var cause in causes)
+            {
+                DescendantCount += 1 + cause.DescendantCount;
+                MaxDescendantLines = Math.Max(MaxDescendantLines, Math.Max(cause.Text.Lines.Count, cause.MaxDescendantLines));
+                MaxDescendantHeight = Math.Max(MaxDescendantHeight, Math.Max(cause.Text.Height, cause.MaxDescendantHeight));
+            }
+        }
+
+        public TextBlock Text { get; }
+
+        public List<Cause> Causes { get; }
+
+        public int DescendantCount { get; }
+
+        public int MaxDescendantLines { get; }
+
+        public double MaxDescendantHeight { get; }
+    }
 
     private sealed class Bone(double x0, double y0, double x1, double y1, int childCount)
     {

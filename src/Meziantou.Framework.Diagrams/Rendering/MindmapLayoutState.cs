@@ -44,24 +44,30 @@ internal sealed class MindmapLayoutState(MindmapDiagram diagram, DiagramRenderCo
             Padding = padding,
             Width = width,
             Height = height,
+            Extent = node.Shape switch
+            {
+                MindmapNodeShape.Cloud => SceneExtent.GetPathBounds(MindmapDiagramRenderer.Cloud(-width / 2, -height / 2, width, height)),
+                MindmapNodeShape.Bang => SceneExtent.GetPathBounds(MindmapDiagramRenderer.Bang(-width / 2, -height / 2, width, height)),
+                _ => new SceneBounds(-width / 2, -height / 2, width, height),
+            },
         };
 
-        // A node listed twice, or nested in itself, is drawn once; very deep trees are cut
-        if (depth < 256)
-        {
-            var index = 0;
-            foreach (var child in node.Children)
-            {
-                if (_visited.Contains(child))
-                    continue;
+        if (depth > Nesting.MaxTreeDepth)
+            throw Nesting.CreateTooDeepException("nodes");
 
-                result.Children.Add(Build(child, depth + 1, depth is 0 ? index % SectionCount : section));
-                index++;
-            }
+        // A node listed twice, or nested in itself, is drawn once
+        var index = 0;
+        foreach (var child in node.Children)
+        {
+            if (_visited.Contains(child))
+                continue;
+
+            result.Children.Add(Build(child, depth + 1, depth is 0 ? index % SectionCount : section));
+            index++;
         }
 
         var childrenHeight = result.Children.Count is 0 ? 0 : result.Children.Sum(child => child.SubtreeHeight) + (15 * (result.Children.Count - 1));
-        result.SubtreeHeight = Math.Max(height, childrenHeight);
+        result.SubtreeHeight = Math.Max(2 * result.HalfHeight, childrenHeight);
         return result;
     }
 }

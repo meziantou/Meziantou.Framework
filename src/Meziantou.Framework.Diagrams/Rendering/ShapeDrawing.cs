@@ -36,7 +36,8 @@ internal sealed class ShapeDrawing
 
     public bool ShowLabel { get; init; } = true;
 
-    public List<List<LayoutPoint>> Polygons => _flattened ??= Geometry.Flatten(Outline);
+    /// <summary>Gets the outline and the underlays as polygons: an edge stops at the farthest one, as the shape is drawn over the edges.</summary>
+    public List<List<LayoutPoint>> Polygons => _flattened ??= [.. Geometry.Flatten(Outline), .. Underlays.SelectMany(Geometry.Flatten)];
 
     /// <summary>Returns where an edge from the center of the shape toward a point leaves it.</summary>
     public LayoutPoint Intersect(LayoutPoint center, LayoutPoint toward)

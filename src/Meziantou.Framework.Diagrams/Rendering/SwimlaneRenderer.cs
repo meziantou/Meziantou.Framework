@@ -11,6 +11,9 @@ internal static class SwimlaneRenderer
 {
     private const double LanePadding = 20;
 
+    // The space between the header or the border of a lane and the frame of a nested cluster
+    private const double FrameMargin = 8;
+
     public static SceneBounds Render(GraphModel model, DiagramRenderContext context, SceneGroup group)
     {
         var horizontal = model.Direction is LayoutDirection.LeftToRight or LayoutDirection.RightToLeft;
@@ -32,7 +35,7 @@ internal static class SwimlaneRenderer
         {
             Direction = model.Direction,
             NodeSeparation = model.NodeSeparation,
-            RankSeparation = model.RankSeparation,
+            RankSeparation = model.RankSeparation + (horizontal ? 0 : GetNestedTitleSpace(model)),
             EdgeSeparation = model.EdgeSeparation,
         };
         var layoutNodes = new Dictionary<GraphNode, LayoutNode>();
@@ -62,70 +65,69 @@ internal static class SwimlaneRenderer
         double Rank(GraphNode node) => horizontal ? layoutNodes[node].X : layoutNodes[node].Y;
         double Cross(GraphNode node) => horizontal ? layoutNodes[node].Y : layoutNodes[node].X;
         double RankSize(GraphNode node) => horizontal ? node.Width : node.Height;
-        double CrossSize(GraphNode node) => horizontal ? node.Height : node.Width;
+
+        // Each lane is a band across the flow; the nodes that are in no lane are in a last one
+        var laneCount = lanes.Count + (model.Nodes.Exists(node => node.Cluster is null) ? 1 : 0);
+        var bands = new SwimlaneBand[laneCount];
+        for (var lane = 0; lane < laneCount; lane++)
+        {
+            bands[lane] = SwimlaneBand.Create(model, lane < lanes.Count ? lanes[lane] : null, Rank, Cross);
+        }
 
         // The header of the lanes takes the start of the flow
         var header = lanes.Count is 0 ? 0 : lanes.Max(lane => horizontal ? lane.TitleWidth : lane.TitleSpace) + LanePadding;
         var minRank = model.Nodes.Count is 0 ? 0 : model.Nodes.Min(node => Rank(node) - (RankSize(node) / 2));
         var maxRank = model.Nodes.Count is 0 ? 0 : model.Nodes.Max(node => Rank(node) + (RankSize(node) / 2));
-        var rankExtent = header + (maxRank - minRank) + (2 * LanePadding);
 
-        // Each lane stacks the nodes of a rank across the flow, in the order of the layout
-        var laneCount = lanes.Count + (laneOf.Values.Any(index => index == lanes.Count) ? 1 : 0);
-        var crossStart = 0.0;
-        var laneBounds = new SceneBounds[laneCount];
-        for (var lane = 0; lane < laneCount; lane++)
+        // The frames of the nested clusters stay out of the header and in the lane
+        var startOverflow = 0.0;
+        var endOverflow = 0.0;
+        foreach (var band in bands)
         {
-            var nodes = model.Nodes.Where(node => laneOf[node] == lane).ToList();
-            var stacks = nodes.GroupBy(node => Math.Round(Rank(node), 3, MidpointRounding.AwayFromZero)).Select(stack => stack.OrderBy(Cross).ToList()).ToList();
-            var thickness = stacks.Count is 0 ? 0 : stacks.Max(stack => stack.Sum(CrossSize) + ((stack.Count - 1) * model.NodeSeparation / 2));
-            var titleCross = lane < lanes.Count ? (horizontal ? lanes[lane].TitleSpace : lanes[lane].TitleWidth) : 0;
-            var laneThickness = Math.Max(thickness, titleCross) + (2 * LanePadding);
-            foreach (var stack in stacks)
+            var (start, end) = band.GetRankExtent(Rank);
+            startOverflow = Math.Max(startOverflow, minRank - start - LanePadding + FrameMargin);
+            endOverflow = Math.Max(endOverflow, end - maxRank - LanePadding + FrameMargin);
+        }
+
+        var rankStart = header + LanePadding + startOverflow;
+        var rankExtent = rankStart + (maxRank - minRank) + LanePadding + endOverflow;
+        double PlacedRank(GraphNode node) => Rank(node) - minRank + rankStart;
+
+        var laneBounds = new SceneBounds[laneCount];
+        var trackSpace = new double[laneCount];
+        PlaceLanes();
+
+        // The edges that need a track along the border of a lane make it larger, then all the edges are routed again
+        var router = new SwimlaneRouter(model);
+        var tracks = new List<(GraphEdge Edge, int Lane, int Index, double Offset)>();
+        foreach (var edge in model.Edges)
+        {
+            if (router.TryRoute(edge))
+                continue;
+
+            var lane = laneOf[edge.Source!];
+            var size = router.GetTrackSize(edge);
+            tracks.Add((edge, lane, tracks.Count(track => track.Lane == lane), trackSpace[lane] + (size / 2)));
+            trackSpace[lane] += size;
+        }
+
+        if (tracks.Count > 0)
+        {
+            PlaceLanes();
+            var tracked = tracks.Select(track => track.Edge).ToHashSet();
+            foreach (var edge in model.Edges)
             {
-                var size = stack.Sum(CrossSize) + ((stack.Count - 1) * model.NodeSeparation / 2);
-                var position = crossStart + ((laneThickness - size) / 2);
-                foreach (var node in stack)
+                if (!tracked.Contains(edge))
                 {
-                    var rank = Rank(node) - minRank + header + LanePadding;
-                    var cross = position + (CrossSize(node) / 2);
-                    (node.X, node.Y) = horizontal ? (rank, cross) : (cross, rank);
-                    position += CrossSize(node) + (model.NodeSeparation / 2);
+                    router.TryRoute(edge);
                 }
             }
 
-            laneBounds[lane] = horizontal ? new SceneBounds(0, crossStart, rankExtent, laneThickness) : new SceneBounds(crossStart, 0, laneThickness, rankExtent);
-            crossStart += laneThickness;
-        }
-
-        for (var i = 0; i < lanes.Count; i++)
-        {
-            lanes[i].Bounds = laneBounds[i];
-            lanes[i].HeaderSize = header;
-        }
-
-        // The nested clusters are boxes around their nodes
-        foreach (var cluster in model.Clusters.Where(cluster => cluster.Parent is not null).OrderByDescending(GraphRenderer.Depth))
-        {
-            var builder = new BoundsBuilder();
-            foreach (var node in model.Nodes.Where(node => node.Cluster is not null && node.Cluster.IsDescendantOf(cluster)))
+            foreach (var (edge, lane, index, offset) in tracks)
             {
-                builder.Add(node.Bounds);
+                var end = horizontal ? laneBounds[lane].Bottom : laneBounds[lane].Right;
+                router.RouteOnTrack(edge, end - (LanePadding / 2) - trackSpace[lane] + offset, index);
             }
-
-            foreach (var child in model.Clusters.Where(child => child.Parent == cluster))
-            {
-                builder.Add(child.Bounds);
-            }
-
-            var box = builder.ToBounds();
-            cluster.Bounds = new SceneBounds(box.X - model.ClusterPadding, box.Y - model.ClusterPadding - cluster.TitleSpace, box.Width + (2 * model.ClusterPadding), box.Height + (2 * model.ClusterPadding) + cluster.TitleSpace);
-        }
-
-        foreach (var edge in model.Edges)
-        {
-            edge.Points = Route(edge, horizontal, model.RankSeparation);
-            edge.LabelPosition = edge.Points.Count > 1 ? GraphRenderer.Midpoint(edge.Points) : default;
         }
 
         var bounds = new BoundsBuilder();
@@ -144,6 +146,44 @@ internal static class SwimlaneRenderer
         GraphRenderer.DrawEdgesAndNodes(model, context, group, bounds);
         return bounds.ToBounds();
 
+        // The titles of the nested clusters are between the nodes of the previous rank and the ones of the cluster, where the
+        // edges turn
+        static double GetNestedTitleSpace(GraphModel model)
+        {
+            var result = 0.0;
+            foreach (var cluster in model.Clusters)
+            {
+                var space = 0.0;
+                for (var nested = cluster; nested.Parent is not null; nested = nested.Parent)
+                {
+                    space += nested.TitleSpace;
+                }
+
+                result = Math.Max(result, space);
+            }
+
+            return result;
+        }
+
+        void PlaceLanes()
+        {
+            var crossStart = 0.0;
+            for (var lane = 0; lane < laneCount; lane++)
+            {
+                var titleCross = lane < lanes.Count ? (horizontal ? lanes[lane].TitleSpace : lanes[lane].TitleWidth) : 0;
+                var size = Math.Max(bands[lane].ContentThickness, titleCross);
+                bands[lane].Place(crossStart + LanePadding, size, PlacedRank);
+                var laneThickness = size + (2 * LanePadding) + trackSpace[lane];
+                laneBounds[lane] = horizontal ? new SceneBounds(0, crossStart, rankExtent, laneThickness) : new SceneBounds(crossStart, 0, laneThickness, rankExtent);
+                crossStart += laneThickness;
+                if (lane < lanes.Count)
+                {
+                    lanes[lane].Bounds = laneBounds[lane];
+                    lanes[lane].HeaderSize = header;
+                }
+            }
+        }
+
         GraphNode? Resolve(GraphNode? node, GraphCluster? cluster)
         {
             if (node is not null)
@@ -151,55 +191,5 @@ internal static class SwimlaneRenderer
 
             return cluster is null ? null : model.Nodes.FirstOrDefault(candidate => candidate.Cluster is not null && candidate.Cluster.IsDescendantOf(cluster));
         }
-    }
-
-    /// <summary>Routes an edge along the flow, with a turn halfway between its ends when they are not aligned.</summary>
-    private static List<LayoutPoint> Route(GraphEdge edge, bool horizontal, double rankSeparation)
-    {
-        var source = edge.Source is { } sourceNode ? (Center: sourceNode.Center, Node: sourceNode, Cluster: (GraphCluster?)null) : (Center: Center(edge.SourceCluster!.Bounds), Node: null, Cluster: edge.SourceCluster);
-        var target = edge.Target is { } targetNode ? (Center: targetNode.Center, Node: targetNode, Cluster: (GraphCluster?)null) : (Center: Center(edge.TargetCluster!.Bounds), Node: null, Cluster: edge.TargetCluster);
-        if (edge.Source is not null && edge.Source == edge.Target)
-        {
-            var node = edge.Source;
-            var x = node.X + (node.Width / 2);
-            var dy = node.Height / 2;
-            const double Dx = 30;
-            return [node.IntersectToward(new(x, node.Y - dy)), new(x + (Dx / 2), node.Y - dy), new(x + Dx, node.Y), new(x + (Dx / 2), node.Y + dy), node.IntersectToward(new(x, node.Y + dy))];
-        }
-
-        LayoutPoint P(double rank, double cross) => horizontal ? new(rank, cross) : new(cross, rank);
-        double Rank(LayoutPoint point) => horizontal ? point.X : point.Y;
-        double Cross(LayoutPoint point) => horizontal ? point.Y : point.X;
-
-        var sourceRank = Rank(source.Center);
-        var targetRank = Rank(target.Center);
-        var sourceCross = Cross(source.Center);
-        var targetCross = Cross(target.Center);
-        List<LayoutPoint> inner;
-        if (Math.Abs(targetRank - sourceRank) < 1e-6 || Math.Abs(targetCross - sourceCross) < 1e-6)
-        {
-            inner = [];
-        }
-        else if (targetRank > sourceRank)
-        {
-            var middle = (sourceRank + targetRank) / 2;
-            inner = [P(middle, sourceCross), P(middle, targetCross)];
-        }
-        else
-        {
-            // Backward: out of the side, around the far side of both nodes, and in from the side
-            var sourceHalf = source.Node is { } s ? (horizontal ? s.Height : s.Width) / 2 : 0;
-            var targetHalf = target.Node is { } t ? (horizontal ? t.Height : t.Width) / 2 : 0;
-            var detour = Math.Max(sourceCross + sourceHalf, targetCross + targetHalf) + Math.Min(15, rankSeparation / 2);
-            inner = [P(sourceRank, detour), P(targetRank, detour)];
-        }
-
-        var first = inner.Count > 0 ? inner[0] : target.Center;
-        var last = inner.Count > 0 ? inner[^1] : source.Center;
-        var start = source.Node?.IntersectToward(first) ?? Geometry.IntersectRectangle(source.Cluster!.Bounds, first);
-        var end = target.Node?.IntersectToward(last) ?? Geometry.IntersectRectangle(target.Cluster!.Bounds, last);
-        return [start, .. inner, end];
-
-        static LayoutPoint Center(SceneBounds bounds) => new(bounds.CenterX, bounds.CenterY);
     }
 }

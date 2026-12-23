@@ -9,9 +9,16 @@ internal sealed class PacketDiagramParser
     /// <summary>The number of rows Mermaid draws at most.</summary>
     private const int MaxRows = 10_000;
 
+    /// <summary>The number of characters of the labels, on all the rows, for each character of the longest text the options allow.</summary>
+    private const long MaxLabelRepetition = 10;
+
     private readonly ParseContext _context;
     private readonly Scanner _scanner;
     private readonly PacketDiagram _diagram = new();
+
+    // A field is drawn on each of its rows, with its label
+    private long _blockCount;
+    private long _labelLength;
 
     private PacketDiagramParser(ParseContext context, int position)
     {
@@ -141,6 +148,16 @@ internal sealed class PacketDiagramParser
 
         if (_diagram.Fields.Count >= _context.Options.MaxNodes)
             throw _scanner.Error(start, $"The diagram has more than {_context.Options.MaxNodes} fields.");
+
+        var blocks = (last / (long)_diagram.BitsPerRow) - (first / _diagram.BitsPerRow) + 1;
+        _blockCount += blocks;
+        if (_blockCount > _context.Options.MaxNodes)
+            throw _scanner.Error(start, $"The fields take more than {_context.Options.MaxNodes} rows in total.");
+
+        _labelLength += blocks * label.Length;
+        var maxLabelLength = MaxLabelRepetition * _context.Options.MaxTextSize;
+        if (_labelLength > maxLabelLength)
+            throw _scanner.Error(start, $"The labels of the fields have more than {maxLabelLength} characters in total, counted on each row.");
 
         _diagram.Fields.Add(new PacketField(first, last, new DiagramText(label)));
     }

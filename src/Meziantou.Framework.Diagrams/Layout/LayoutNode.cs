@@ -26,6 +26,9 @@ internal sealed class LayoutNode(int id)
     /// <summary>Gets or sets the space on the top side of a cluster, for its title.</summary>
     public double TitleSpace { get; set; }
 
+    /// <summary>Gets or sets the minimum width of a cluster, on the screen, for its title.</summary>
+    public double TitleWidth { get; set; }
+
     internal List<LayoutEdge> InEdges { get; } = [];
 
     internal List<LayoutEdge> OutEdges { get; } = [];

@@ -20,6 +20,15 @@ internal sealed class MindmapLayoutNode(MindmapNode source, TextBlock text)
 
     public double Height { get; set; }
 
+    /// <summary>Gets or sets the rectangle that the shape covers, around a node at the origin: the clouds and the bangs go beyond their box.</summary>
+    public SceneBounds Extent { get; set; }
+
+    /// <summary>Gets half of the width of the space of the node, whose middle is the middle of its text.</summary>
+    public double HalfWidth => Math.Max(-Extent.X, Extent.Right);
+
+    /// <summary>Gets half of the height of the space of the node.</summary>
+    public double HalfHeight => Math.Max(-Extent.Y, Extent.Bottom);
+
     public double SubtreeHeight { get; set; }
 
     public double X { get; set; }

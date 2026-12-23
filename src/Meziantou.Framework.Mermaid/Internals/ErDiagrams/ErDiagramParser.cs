@@ -771,7 +771,7 @@ internal sealed class ErDiagramParser
 
     internal static bool IsValidClassName(string name) => name.Length > 0 && name.All(IsNameCharacter);
 
-    private static string[] SplitList(string value) => value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    private static string[] SplitList(string value) => MermaidCommon.SplitClassNames(value);
 
     private sealed class Scope(string id, string title)
     {

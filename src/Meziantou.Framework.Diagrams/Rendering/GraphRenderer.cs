@@ -12,6 +12,11 @@ internal static class GraphRenderer
     public static SceneBounds Render(GraphModel model, DiagramRenderContext context, SceneGroup group)
     {
         CollapseDirectedClusters(model, context);
+        foreach (var node in model.Nodes)
+        {
+            node.Arrange?.Invoke(model.Direction is LayoutDirection.LeftToRight or LayoutDirection.RightToLeft);
+        }
+
         Layout(model);
         return Draw(model, context, group);
     }
@@ -76,7 +81,7 @@ internal static class GraphRenderer
             var padding = model.ClusterPadding * 2;
             var compound = new GraphNode
             {
-                Width = bounds.Width + (2 * padding),
+                Width = Math.Max(bounds.Width + (2 * padding), cluster.TitleWidth),
                 Height = bounds.Height + (2 * padding) + cluster.TitleSpace,
                 Cluster = cluster.Parent,
             };
@@ -85,7 +90,7 @@ internal static class GraphRenderer
                 var rectangle = new SceneBounds(x - (compound.Width / 2), y - (compound.Height / 2), compound.Width, compound.Height);
                 cluster.Bounds = rectangle;
                 cluster.Draw?.Invoke(target, rectangle);
-                content.Transform = SceneTransform.Translate(rectangle.X + padding - bounds.X, rectangle.Y + padding + cluster.TitleSpace - bounds.Y);
+                content.Transform = SceneTransform.Translate(rectangle.X + ((rectangle.Width - bounds.Width) / 2) - bounds.X, rectangle.Y + padding + cluster.TitleSpace - bounds.Y);
                 target.Add(content);
             };
 
@@ -154,6 +159,7 @@ internal static class GraphRenderer
         {
             var node = graph.AddCluster(cluster);
             node.TitleSpace = cluster.TitleSpace;
+            node.TitleWidth = cluster.TitleWidth;
             clusters[cluster] = node;
         }
 
@@ -269,6 +275,16 @@ internal static class GraphRenderer
         var sourceCenter = new LayoutPoint(layoutSource.X, layoutSource.Y);
         var targetCenter = new LayoutPoint(layoutTarget.X, layoutTarget.Y);
         var inner = edge.Points;
+        if (edge.Source?.Approach is { } sourceApproach)
+        {
+            inner = [.. sourceApproach(edge.Source.Center, inner.Count > 0 ? inner[0] : targetCenter).Reverse(), .. inner];
+        }
+
+        if (edge.Target?.Approach is { } targetApproach)
+        {
+            inner = [.. inner, .. targetApproach(edge.Target.Center, inner.Count > 0 ? inner[^1] : sourceCenter)];
+        }
+
         var first = inner.Count > 0 ? inner[0] : targetCenter;
         var last = inner.Count > 0 ? inner[^1] : sourceCenter;
 
@@ -278,7 +294,11 @@ internal static class GraphRenderer
             points.Add(sourceCenter);
             points.AddRange(inner);
             points.Add(targetCenter);
-            points = CutAtCluster(points, sourceCluster.Bounds, fromStart: true);
+            if (!TryCutAtCluster(ref points, sourceCluster.Bounds, fromStart: true))
+            {
+                // The target is inside the cluster: the edge starts at the border of the node that stands for the cluster
+                points[0] = IntersectNode(layoutSource, first);
+            }
         }
         else
         {
@@ -289,7 +309,10 @@ internal static class GraphRenderer
 
         if (edge.TargetCluster is { } targetCluster)
         {
-            points = CutAtCluster(points, targetCluster.Bounds, fromStart: false);
+            if (!TryCutAtCluster(ref points, targetCluster.Bounds, fromStart: false))
+            {
+                points[^1] = IntersectNode(layoutTarget, points.Count > 1 ? points[^2] : last);
+            }
         }
         else
         {
@@ -310,44 +333,34 @@ internal static class GraphRenderer
         }
 
         return result;
+
+        static LayoutPoint IntersectNode(LayoutNode node, LayoutPoint toward) => node.Tag is GraphNode graphNode
+            ? graphNode.IntersectToward(toward)
+            : Geometry.IntersectRectangle(new SceneBounds(node.X - (node.Width / 2), node.Y - (node.Height / 2), node.Width, node.Height), toward);
     }
 
     /// <summary>Removes the part of a path inside a cluster, from its start or to its end, and ends it on the border.</summary>
-    private static List<LayoutPoint> CutAtCluster(List<LayoutPoint> points, SceneBounds bounds, bool fromStart)
+    /// <returns><see langword="false"/> when the whole path is inside the cluster, so there is nothing to cut.</returns>
+    private static bool TryCutAtCluster(ref List<LayoutPoint> points, SceneBounds bounds, bool fromStart)
     {
-        if (points.Count < 2)
-            return points;
-
-        if (!fromStart)
-        {
-            points.Reverse();
-        }
-
+        var path = fromStart ? points : Enumerable.Reverse(points).ToList();
         var index = 0;
-        while (index < points.Count - 1 && Geometry.Contains(bounds, points[index + 1]))
+        while (index < path.Count - 1 && Geometry.Contains(bounds, path[index + 1]))
         {
             index++;
         }
 
-        List<LayoutPoint> result;
-        if (index >= points.Count - 1)
-        {
-            result = points;
-        }
-        else
-        {
-            var inside = points[index];
-            var outside = points[index + 1];
-            var border = IntersectSegmentWithRectangle(bounds, inside, outside);
-            result = [border, .. points.Skip(index + 1)];
-        }
+        if (index >= path.Count - 1)
+            return false;
 
+        List<LayoutPoint> result = [IntersectSegmentWithRectangle(bounds, path[index], path[index + 1]), .. path.Skip(index + 1)];
         if (!fromStart)
         {
             result.Reverse();
         }
 
-        return result;
+        points = result;
+        return true;
     }
 
     private static LayoutPoint IntersectSegmentWithRectangle(SceneBounds bounds, LayoutPoint inside, LayoutPoint outside)
@@ -415,25 +428,9 @@ internal static class GraphRenderer
     private static void DrawEdge(GraphEdge edge, DiagramRenderContext context, SceneGroup edgeGroup, SceneGroup labelGroup, BoundsBuilder bounds)
     {
         var points = edge.Points;
-        var start = points[0];
-        var end = points[^1];
-
-        // The line stops at the base of the markers
-        var line = new List<LayoutPoint>(points);
-        var startSetback = EdgeMarkers.GetSetback(edge.StartMarker);
-        if (startSetback > 0 && Geometry.Distance(line[0], line[1]) > startSetback)
-        {
-            line[0] = Geometry.MoveToward(line[0], line[1], startSetback);
-        }
-
-        var endSetback = EdgeMarkers.GetSetback(edge.EndMarker);
-        if (endSetback > 0 && Geometry.Distance(line[^1], line[^2]) > endSetback)
-        {
-            line[^1] = Geometry.MoveToward(line[^1], line[^2], endSetback);
-        }
-
+        var line = EdgeLine.Create(points, edge.Curve, EdgeMarkers.GetSetback(edge.StartMarker), EdgeMarkers.GetSetback(edge.EndMarker));
         var target = edgeGroup.Add(new SceneGroup { CssClass = edge.CssClass is null ? "edge" : "edge " + edge.CssClass, Opacity = edge.Opacity });
-        target.Add(new ScenePath(Curves.Build(line, edge.Curve))
+        target.Add(new ScenePath(line.Path)
         {
             Stroke = edge.Color,
             StrokeWidth = edge.StrokeWidth,
@@ -442,8 +439,8 @@ internal static class GraphRenderer
         });
 
         var markerColor = edge.MarkerColor ?? edge.Color;
-        EdgeMarkers.Draw(target, edge.StartMarker, start, points[1], markerColor, context.Background, edge.StrokeWidth);
-        EdgeMarkers.Draw(target, edge.EndMarker, end, points[^2], markerColor, context.Background, edge.StrokeWidth);
+        EdgeMarkers.Draw(target, edge.StartMarker, points[0], line.StartFrom, markerColor, context.Background, edge.StrokeWidth);
+        EdgeMarkers.Draw(target, edge.EndMarker, points[^1], line.EndFrom, markerColor, context.Background, edge.StrokeWidth);
         foreach (var point in points)
         {
             bounds.Add(point);

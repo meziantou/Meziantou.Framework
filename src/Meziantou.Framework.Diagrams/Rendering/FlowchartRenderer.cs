@@ -46,8 +46,8 @@ internal static class FlowchartRenderer
 
         void AddSubgraph(FlowchartSubgraph subgraph, FlowchartSubgraph? parent, int depth)
         {
-            // A subgraph listed twice, or nested in itself, is drawn once; very deep nesting is flattened
-            if (clusters.ContainsKey(subgraph) || depth > 64)
+            // A subgraph listed twice, or nested in itself, is drawn once
+            if (clusters.ContainsKey(subgraph))
                 return;
 
             var style = ResolveStyle(subgraph.CssClasses, subgraph.Style, includeDefault: false);
@@ -73,7 +73,7 @@ internal static class FlowchartRenderer
                 {
                     CssClass = StyleHelpers.ToCssClass(subgraph.CssClasses, "cluster"),
                     Opacity = style.Opacity ?? 1,
-                    Hyperlink = subgraph.Link,
+                    Hyperlink = SafeLink.Get(subgraph.Link),
                     Tooltip = subgraph.Tooltip,
                 });
                 clusterGroup.SetDataAttribute("id", subgraph.Id);
@@ -89,6 +89,29 @@ internal static class FlowchartRenderer
 
             clusters[subgraph] = cluster;
             model.Clusters.Add(cluster);
+            AddNodes(subgraph);
+            if (depth == Nesting.MaxGroupDepth)
+            {
+                // The deeper subgraphs have no frame: their nodes are in the last one
+                foreach (var nested in Nesting.Descendants(subgraph, item => item.Subgraphs))
+                {
+                    if (clusters.TryAdd(nested, cluster))
+                    {
+                        AddNodes(nested);
+                    }
+                }
+
+                return;
+            }
+
+            foreach (var child in subgraph.Subgraphs)
+            {
+                AddSubgraph(child, subgraph, depth + 1);
+            }
+        }
+
+        void AddNodes(FlowchartSubgraph subgraph)
+        {
             foreach (var node in subgraph.Nodes)
             {
                 nodeSubgraph[node] = subgraph;
@@ -96,11 +119,6 @@ internal static class FlowchartRenderer
                 {
                     allNodes.Add(node);
                 }
-            }
-
-            foreach (var child in subgraph.Subgraphs)
-            {
-                AddSubgraph(child, subgraph, depth + 1);
             }
         }
 
@@ -111,7 +129,7 @@ internal static class FlowchartRenderer
             {
                 CssClass = StyleHelpers.ToCssClass(subgraph.CssClasses, "lane"),
                 Opacity = style.Opacity ?? 1,
-                Hyperlink = subgraph.Link,
+                Hyperlink = SafeLink.Get(subgraph.Link),
                 Tooltip = subgraph.Tooltip,
             });
             laneGroup.SetDataAttribute("id", subgraph.Id);
@@ -144,7 +162,7 @@ internal static class FlowchartRenderer
                 {
                     CssClass = StyleHelpers.ToCssClass(node.CssClasses, "node"),
                     Opacity = style.Opacity ?? 1,
-                    Hyperlink = node.Link,
+                    Hyperlink = SafeLink.Get(node.Link),
                     Tooltip = node.Tooltip,
                 });
                 nodeGroup.SetDataAttribute("id", node.Id);

@@ -24,6 +24,10 @@ A [PacketField](cref:Meziantou.Framework.Diagrams.PacketField) covers the bits f
 
 [BitsPerRow](cref:Meziantou.Framework.Diagrams.PacketDiagram.BitsPerRow) is the number of bits per row (32 by default), [BitWidth](cref:Meziantou.Framework.Diagrams.PacketDiagram.BitWidth) the width of a bit and [RowHeight](cref:Meziantou.Framework.Diagrams.PacketDiagram.RowHeight) the height of a row. [ShowBits](cref:Meziantou.Framework.Diagrams.PacketDiagram.ShowBits) writes the number of the first and the last bit of each field above it, and [DescendingBitOrder](cref:Meziantou.Framework.Diagrams.PacketDiagram.DescendingBitOrder) numbers the bits of a row from right to left.
 
+A label wider than its field wraps, and makes the rows higher when it has more lines than they can show.
+
+A field is drawn on each of its rows, with its label. A diagram of more than 10,000 rows, or whose fields have more than 20,000 rows in total, is not drawn: [CreateScene](cref:Meziantou.Framework.Diagrams.Diagram.CreateScene) throws an `InvalidOperationException`.
+
 ## Mermaid syntax
 
 <!-- ref:../../../tests/Meziantou.Framework.Mermaid.Tests/PacketDiagramParserTests.cs;region=Mermaid_PacketDiagram;format=md-fenced-code-block;dedent=true -->

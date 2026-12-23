@@ -37,13 +37,28 @@ public sealed record DiagramTheme
     public string? FontFamily { get; init; }
 
     /// <summary>Gets the size of the texts, in pixels. The default is 16, the size of Mermaid.</summary>
-    public double FontSize { get; init; } = 16;
+    /// <exception cref="ArgumentOutOfRangeException">The value is not a number between 0 and 1,000,000.</exception>
+    public double FontSize
+    {
+        get;
+        init => field = SizeValidation.Validate(value);
+    } = 16;
 
     /// <summary>Gets the size of the title of the diagram, in pixels. The default is 18.</summary>
-    public double TitleFontSize { get; init; } = 18;
+    /// <exception cref="ArgumentOutOfRangeException">The value is not a number between 0 and 1,000,000.</exception>
+    public double TitleFontSize
+    {
+        get;
+        init => field = SizeValidation.Validate(value);
+    } = 18;
 
     /// <summary>Gets the width of the outlines of the shapes. The default is 1.</summary>
-    public double StrokeWidth { get; init; } = 1;
+    /// <exception cref="ArgumentOutOfRangeException">The value is not a number between 0 and 1,000,000.</exception>
+    public double StrokeWidth
+    {
+        get;
+        init => field = SizeValidation.Validate(value);
+    } = 1;
 
     /// <summary>Gets a value that indicates whether the theme has light texts on dark colors.</summary>
     public bool IsDark { get; init; }

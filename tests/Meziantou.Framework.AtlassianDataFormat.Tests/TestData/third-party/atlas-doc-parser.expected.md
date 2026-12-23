@@ -155,9 +155,9 @@ bullet list 1 a50f00
 - item 2
 - item 3
 
-- bullet list 2 item 1 (there is an empty line above this between this and the previous bullet list)
-- bullet list 2 item 2
-- bullet list 2 item 3
+* bullet list 2 item 1 (there is an empty line above this between this and the previous bullet list)
+* bullet list 2 item 2
+* bullet list 2 item 3
 
 ## Bullet List with Format
 
@@ -195,9 +195,9 @@ Ordered list 1 e7bd58
 2. Bob
 3. Cathy
 
-1. Ordered list 2 item 1 (there is an empty line above this between this and the previous bullet list)
-2. Ordered list 2 item 2
-3. Ordered list 2 item 3
+1) Ordered list 2 item 1 (there is an empty line above this between this and the previous bullet list)
+2) Ordered list 2 item 2
+3) Ordered list 2 item 3
 
 ## Ordered List With Format
 

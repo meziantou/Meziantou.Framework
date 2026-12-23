@@ -91,6 +91,7 @@ internal static class AdfJsonReader
             {
                 PanelType = ParsePanelType(attrs.AttrString("panelType"u8)),
                 PanelIcon = attrs.AttrString("panelIcon"u8),
+                PanelIconId = attrs.AttrString("panelIconId"u8),
                 PanelIconText = attrs.AttrString("panelIconText"u8),
                 PanelColor = attrs.AttrString("panelColor"u8),
                 LocalId = localId,
@@ -132,6 +133,7 @@ internal static class AdfJsonReader
             "nestedExpand" => new AdfNestedExpand { Title = attrs.AttrString("title"u8), LocalId = localId, Marks = marks, Content = ReadNodes(element) },
             "taskList" => new AdfTaskList { LocalId = localId, Marks = marks, Content = ReadNodes(element) },
             "taskItem" => new AdfTaskItem { State = ParseTaskState(attrs.AttrString("state"u8)), LocalId = localId, Marks = marks, Content = ReadNodes(element) },
+            "blockTaskItem" => new AdfBlockTaskItem { State = ParseTaskState(attrs.AttrString("state"u8)), LocalId = localId, Marks = marks, Content = ReadNodes(element) },
             "decisionList" => new AdfDecisionList { LocalId = localId, Marks = marks, Content = ReadNodes(element) },
             "decisionItem" => new AdfDecisionItem { State = attrs.AttrString("state"u8), LocalId = localId, Marks = marks, Content = ReadNodes(element) },
             "mediaGroup" => new AdfMediaGroup { LocalId = localId, Marks = marks, Content = ReadNodes(element) },
@@ -221,6 +223,8 @@ internal static class AdfJsonReader
                 LocalId = localId,
                 Marks = marks,
             },
+            "syncBlock" => new AdfSyncBlock { ResourceId = attrs.AttrString("resourceId"u8), LocalId = localId, Marks = marks },
+            "bodiedSyncBlock" => new AdfBodiedSyncBlock { ResourceId = attrs.AttrString("resourceId"u8), LocalId = localId, Marks = marks, Content = ReadNodes(element) },
             "text" => new AdfText
             {
                 Text = element.AttrString("text"u8) ?? "",
@@ -312,6 +316,9 @@ internal static class AdfJsonReader
             "annotation" => new AdfAnnotationMark { Id = attrs.AttrString("id"u8) ?? "", AnnotationType = attrs.AttrString("annotationType"u8) },
             "border" => new AdfBorderMark { Size = attrs.AttrInt32("size"u8) ?? 1, Color = attrs.AttrString("color"u8) },
             "breakout" => new AdfBreakoutMark { Mode = attrs.AttrString("mode"u8) ?? "", Width = attrs.AttrDouble("width"u8) },
+            "fontSize" => new AdfFontSizeMark { FontSize = attrs.AttrString("fontSize"u8) ?? "" },
+            "dataConsumer" => new AdfDataConsumerMark { Sources = attrs.AttrStrings("sources"u8) },
+            "fragment" => new AdfFragmentMark { LocalId = attrs.AttrString("localId"u8) ?? "", Name = attrs.AttrString("name"u8) },
             _ => new AdfUnknownMark { TypeName = typeName ?? "", RawJson = element.CloneWritable() },
         };
     }

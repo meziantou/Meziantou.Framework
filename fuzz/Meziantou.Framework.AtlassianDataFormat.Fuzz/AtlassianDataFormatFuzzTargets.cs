@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -11,7 +12,7 @@ namespace Meziantou.Framework.AtlassianDataFormat.Fuzz;
 /// An invalid document must only throw <see cref="AdfException"/>. The overloads of the parser must agree, the JSON a
 /// document is written to must parse to the same document, and the Markdown of a document must not depend on whether
 /// it was read from its JSON or from the JSON it was written to, nor on how its text is split into text nodes. The Markdown
-/// of a text must read back as the same text, and the text of an attribute must not be read as raw HTML.
+/// of a text must read back as the same text with the same marks, and the text of an attribute must not be read as raw HTML.
 /// </summary>
 public static partial class AtlassianDataFormatFuzzTargets
 {
@@ -25,6 +26,7 @@ public static partial class AtlassianDataFormatFuzzTargets
         "\"rule\"", "\"hardBreak\"", "\"taskList\"", "\"taskItem\"", "\"state\"", "\"DONE\"", "\"decisionList\"", "\"decisionItem\"", "\"expand\"", "\"nestedExpand\"", "\"title\"",
         "\"layoutSection\"", "\"layoutColumn\"", "\"width\"", "\"extension\"", "\"bodiedExtension\"", "\"inlineExtension\"", "\"placeholder\"", "\"caption\"",
         "\"strong\"", "\"em\"", "\"code\"", "\"link\"", "\"href\"", "\"strike\"", "\"underline\"", "\"textColor\"", "\"subsup\"", "\"backgroundColor\"", "\"alignment\"", "\"indentation\"", "\"breakout\"", "\"border\"", "\"annotation\"",
+        "\"blockTaskItem\"", "\"syncBlock\"", "\"bodiedSyncBlock\"", "\"resourceId\"", "\"localId\"", "\"panelIconId\"", "\"fontSize\"", "\"dataConsumer\"", "\"sources\"", "\"fragment\"", "\"name\"",
     ];
 
     private static readonly string[] TextTokens =
@@ -32,6 +34,12 @@ public static partial class AtlassianDataFormatFuzzTargets
         "\u0001", "\u0002", "\u0003", "\r\n", "\n", "\r", "\t", "    ", "1.", "1)", "2024)", "1234567890.", "+ ", "- ", "* ", "#", "###### ",
         "=", "===", "---", "- - -", "___", ">", "<", "<div>", "&", "&amp;", "&copy;", "&#169;", "&#x41;", "`", "```", "~", "~~~", "\\", "[", "]", "]:",
         "(", ")", "_", "*", "|", "!", "\"",
+    ];
+
+    private static readonly string[] MarkTokens =
+    [
+        "\u0001", "\u0002", "\u0003", "\u0004", "\u0005", "\u0006", "\u0007", "\u0008", "\n", "\n\n", " ", "\u00A0", "*", "**", "_", "__", "~", "~~", "`", "!", "[", "]", "(", ")",
+        "\\", "|", "&amp;", "<", ">", "\"", "'", ":", ".", "-", "$", "€", "é", "日", "（", "）", "😀", "a", "1",
     ];
 
     private static readonly string[] AttributeTokens =
@@ -53,6 +61,11 @@ public static partial class AtlassianDataFormatFuzzTargets
         new() { Extensions = MarkdownExtensions.PipeTables },
         new() { Extensions = MarkdownExtensions.MarkdigAutolinks },
     ];
+
+    /// <summary>The parsers that read the text and its marks back: CommonMark, and GitHub Flavored Markdown.</summary>
+    private static readonly MarkdownParseOptions[] TextParseOptions = [MarkdownParseOptions.Default, MarkdownParseOptions.GitHubFlavored];
+
+    private const string LinkDestination = "https://example.com/";
 
     /// <summary>Parses a document (after 4 option bytes, the options of the Markdown), writes it, parses it again, and converts it to Markdown.</summary>
     [FuzzTarget("adf-document", MaxLength = 64 * 1024)]
@@ -197,23 +210,24 @@ public static partial class AtlassianDataFormatFuzzTargets
 
     /// <summary>
     /// Writes a text (after 1 option byte) in the blocks that hold text, converts the document to Markdown, and reads the
-    /// Markdown back with a CommonMark parser: the text must read back as the same text. In the text, U+0001 is a hard
-    /// break, U+0002 starts another text node (with an underline, which Markdown drops), and U+0003 starts or ends
-    /// inline code.
+    /// Markdown back with a CommonMark parser and a GitHub Flavored Markdown one: the text must read back as the same text,
+    /// also before a link and in a cell of a pipe table. In the text, U+0001 is a hard break, U+0002 starts another text node (with an underline, which Markdown drops), and U+0003 starts or ends inline
+    /// code.
     /// </summary>
     [FuzzTarget("adf-text")]
     [FuzzSeedSource(nameof(GetTextSeeds))]
     [FuzzDictionary(nameof(TextTokens))]
     internal static void Text(byte option, string input)
     {
-        // A backslash hard break that ends a paragraph is written as a backslash, so the hard breaks are trailing spaces
         var options = new AdfToMarkdownOptions
         {
             HeadingStyle = (option & 0x01) != 0 ? AdfHeadingStyle.Setext : AdfHeadingStyle.Atx,
             UnorderedListMarker = FuzzReader.Pick(['-', '*', '+'], (byte)(option >> 1)),
+            LineBreakStyle = (option & 0x80) != 0 ? AdfLineBreakStyle.Backslash : AdfLineBreakStyle.TrailingSpaces,
         };
         var headingLevel = ((option >> 3) % 3) + 1;
 
+        // The line breaks of a heading are <br>, which are not in the plain text: a heading with them is checked below
         var inlines = ReadInlines(input);
         var headingInlines = inlines.Where(node => node is not AdfHardBreak).ToArray();
         AdfNode[] splitInlines = [new AdfText { Text = "1" }, .. inlines];
@@ -231,21 +245,58 @@ public static partial class AtlassianDataFormatFuzzTargets
         };
 
         var markdown = document.ToMarkdown(options);
-        var expected = string.Join('\n', GetText(inlines), GetText(splitInlines), GetText(headingInlines), GetText(inlines), GetText(inlines), GetText(inlines));
+        var expected = string.Join('\n', GetText(inlines), GetText(splitInlines), GetHeadingText(headingInlines), GetText(inlines), GetText(inlines), GetText(inlines));
         var expectedLines = GetLines(expected);
-        var tree = MarkdownSyntaxTree.ParseText(markdown);
-        var actualLines = GetLines(MarkdownPlainTextRenderer.ToPlainText(tree));
-        FuzzAssert.True(expectedLines.SequenceEqual(actualLines, StringComparer.Ordinal), $"The Markdown does not read back as the text of the document.\nMarkdown: {FuzzText.Escape(markdown)}\nExpected: {FuzzText.Escape(string.Join('\n', expectedLines))}\nActual: {FuzzText.Escape(string.Join('\n', actualLines))}");
+        foreach (var parseOptions in TextParseOptions)
+        {
+            var tree = MarkdownSyntaxTree.ParseText(markdown, parseOptions);
+            var actualLines = GetLines(MarkdownPlainTextRenderer.ToPlainText(tree));
+            FuzzAssert.True(expectedLines.SequenceEqual(actualLines, StringComparer.Ordinal), $"The Markdown does not read back as the text of the document.\nMarkdown: {FuzzText.Escape(markdown)}\nExpected: {FuzzText.Escape(string.Join('\n', expectedLines))}\nActual: {FuzzText.Escape(string.Join('\n', actualLines))}");
 
-        // The text can only add paragraphs, with its empty lines: a code block reads as the same text
-        var nodes = tree.GetRoot().DescendantNodes().ToList();
-        FuzzAssert.True(
-            !nodes.Any(node => node is MarkdownCodeBlockSyntax or MarkdownHtmlBlockSyntax or MarkdownThematicBreakSyntax or MarkdownRawHtmlSyntax)
-                && nodes.OfType<MarkdownHeadingSyntax>().Count() <= 1
-                && nodes.OfType<MarkdownListSyntax>().Count() <= 2
-                && nodes.OfType<MarkdownListItemSyntax>().Count() <= 2
-                && nodes.OfType<MarkdownBlockQuoteSyntax>().Count() <= 1,
-            $"The text starts a block.\nMarkdown: {FuzzText.Escape(markdown)}");
+            // The text can only add paragraphs, with its empty lines: a code block reads as the same text
+            var nodes = tree.GetRoot().DescendantNodes().ToList();
+            FuzzAssert.True(
+                !nodes.Any(node => node is MarkdownCodeBlockSyntax or MarkdownHtmlBlockSyntax or MarkdownThematicBreakSyntax or MarkdownRawHtmlSyntax or MarkdownTableSyntax or MarkdownLinkSyntax or MarkdownStrikethroughSyntax or MarkdownEmphasisSyntax)
+                    && nodes.OfType<MarkdownHeadingSyntax>().Count() <= 1
+                    && nodes.OfType<MarkdownListSyntax>().Count() <= 2
+                    && nodes.OfType<MarkdownListItemSyntax>().Count() <= 2
+                    && nodes.OfType<MarkdownBlockQuoteSyntax>().Count() <= 1,
+                $"The text starts a block or a mark.\nMarkdown: {FuzzText.Escape(markdown)}");
+        }
+
+        // The text, then a link: in a paragraph, in a heading, whose line breaks are <br>, and in a cell, whose lines are joined
+        // with <br>
+        AdfNode[] linkInlines = [.. inlines, new AdfText { Text = "x", Marks = [new AdfLinkMark { Href = LinkDestination }] }];
+        var linkParagraph = new AdfParagraph { Content = linkInlines };
+        AdfNode[] linkBlocks =
+        [
+            linkParagraph,
+            new AdfHeading { Level = headingLevel, Content = linkInlines },
+            new AdfTable { Content = [new AdfTableRow { Content = [new AdfTableHeader { Content = [linkParagraph] }] }] },
+        ];
+        foreach (var block in linkBlocks)
+        {
+            var linkMarkdown = new AdfDocument { Content = [block] }.ToMarkdown(options);
+            var expectedText = RemoveWhitespace(GetText(inlines) + "x");
+            foreach (var parseOptions in TextParseOptions)
+            {
+                if (block is AdfTable && parseOptions == MarkdownParseOptions.Default)
+                    continue;
+
+                var tree = MarkdownSyntaxTree.ParseText(linkMarkdown, parseOptions);
+                var actualText = RemoveWhitespace(MarkdownPlainTextRenderer.ToPlainText(tree));
+                FuzzAssert.True(expectedText == actualText, $"The Markdown does not read back as the text before the link.\nMarkdown: {FuzzText.Escape(linkMarkdown)}\nExpected: {FuzzText.Escape(expectedText)}\nActual: {FuzzText.Escape(actualText)}");
+
+                var nodes = tree.GetRoot().DescendantNodes().ToList();
+                FuzzAssert.True(
+                    nodes.OfType<MarkdownLinkSyntax>().ToArray() is [{ IsImage: false, Destination: LinkDestination }]
+                        && nodes.OfType<MarkdownTableCellSyntax>().Count() == (block is AdfTable ? 1 : 0)
+                        && nodes.OfType<MarkdownHeadingSyntax>().Count() == (block is AdfHeading ? 1 : 0)
+                        && nodes.OfType<MarkdownRawHtmlSyntax>().All(node => node.Html is "<br>" && block is not AdfParagraph)
+                        && !nodes.Any(node => node is MarkdownCodeBlockSyntax or MarkdownHtmlBlockSyntax or MarkdownThematicBreakSyntax or MarkdownListSyntax or MarkdownBlockQuoteSyntax),
+                    $"The text before the link changes the link, or starts a block.\nMarkdown: {FuzzText.Escape(linkMarkdown)}");
+            }
+        }
 
         static AdfNode[] ReadInlines(string text)
         {
@@ -326,6 +377,11 @@ public static partial class AtlassianDataFormatFuzzTargets
             }
         }
 
+        // A heading is one line: its line endings are spaces
+        static string GetHeadingText(IEnumerable<AdfNode> nodes) => GetText(nodes).Replace("\r\n", " ", StringComparison.Ordinal).Replace('\r', ' ').Replace('\n', ' ');
+
+        static string RemoveWhitespace(string text) => string.Concat(text.Replace('\0', '\uFFFD').Where(c => !char.IsWhiteSpace(c)));
+
         // The parser replaces U+0000, and removes the spaces and the tabs that start or end a line, and the empty lines. The
         // converter removes the whitespace that ends a block.
         static string[] GetLines(string text) => text.Replace('\0', '\uFFFD').Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n')
@@ -336,12 +392,193 @@ public static partial class AtlassianDataFormatFuzzTargets
     }
 
     /// <summary>
+    /// Writes a text (after 1 option byte) in text nodes with marks, converts the document to Markdown, and reads the Markdown
+    /// back: each character that is not whitespace must have the marks of its node, in a paragraph and in a cell of a pipe table.
+    /// In the text, U+0001 is a hard break, and U+0002 to U+0008 start or end a mark: strong, emphasis, strikethrough, code,
+    /// subscript, superscript and link.
+    /// </summary>
+    [FuzzTarget("adf-marks")]
+    [FuzzSeedSource(nameof(GetMarkSeeds))]
+    [FuzzDictionary(nameof(MarkTokens))]
+    internal static void TextMarks(byte option, string input)
+    {
+        var options = new AdfToMarkdownOptions
+        {
+            EmphasisMarker = (option & 0x01) != 0 ? AdfEmphasisMarker.Underscore : AdfEmphasisMarker.Asterisk,
+            LineBreakStyle = (option & 0x02) != 0 ? AdfLineBreakStyle.Backslash : AdfLineBreakStyle.TrailingSpaces,
+        };
+
+        // The parsers do not read an unpaired surrogate as the same kind of character: it is replaced, as an encoding does
+        input = Encoding.UTF8.GetString(Encoding.UTF8.GetBytes(input));
+
+        var inlines = new List<AdfNode>();
+        var expected = new List<(char Character, Marks Marks)>();
+        var hasStrike = false;
+        var marks = Marks.None;
+        var start = 0;
+        for (var i = 0; i <= input.Length; i++)
+        {
+            if (i < input.Length && input[i] is not (>= '\u0001' and <= '\u0008'))
+                continue;
+
+            if (i > start)
+            {
+                var text = input[start..i];
+                inlines.Add(new AdfText { Text = text, Marks = CreateMarks(marks) });
+                AppendCharacters(expected, text, marks);
+                hasStrike |= (marks & Marks.Strike) != Marks.None;
+            }
+
+            if (i < input.Length)
+            {
+                if (input[i] is '\u0001')
+                {
+                    inlines.Add(new AdfHardBreak { Marks = CreateMarks(marks & ~Marks.Code) });
+                }
+                else
+                {
+                    marks ^= (Marks)(1 << (input[i] - '\u0002'));
+                }
+            }
+
+            start = i + 1;
+        }
+
+        var paragraph = new AdfParagraph { Content = inlines };
+        foreach (var isInTable in new[] { false, true })
+        {
+            AdfNode block = isInTable ? new AdfTable { Content = [new AdfTableRow { Content = [new AdfTableHeader { Content = [paragraph] }] }] } : paragraph;
+            var markdown = new AdfDocument { Content = [block] }.ToMarkdown(options);
+            foreach (var parseOptions in TextParseOptions)
+            {
+                // The strikethrough and the tables are extensions of GitHub Flavored Markdown
+                if ((isInTable || hasStrike) && parseOptions == MarkdownParseOptions.Default)
+                    continue;
+
+                var html = MarkdownHtmlRenderer.ToHtml(MarkdownSyntaxTree.ParseText(markdown, parseOptions));
+                var actual = ReadCharacters(html);
+                FuzzAssert.True(expected.SequenceEqual(actual), $"The Markdown does not read back as the text with its marks.\nMarkdown: {FuzzText.Escape(markdown)}\nHTML: {FuzzText.Escape(html)}\nExpected: {Format(expected)}\nActual: {Format(actual)}");
+            }
+        }
+
+        static AdfMark[] CreateMarks(Marks marks)
+        {
+            var result = new List<AdfMark>();
+            if ((marks & Marks.Strong) != Marks.None)
+            {
+                result.Add(new AdfStrongMark());
+            }
+
+            if ((marks & Marks.Emphasis) != Marks.None)
+            {
+                result.Add(new AdfEmphasisMark());
+            }
+
+            if ((marks & Marks.Strike) != Marks.None)
+            {
+                result.Add(new AdfStrikeMark());
+            }
+
+            if ((marks & Marks.Code) != Marks.None)
+            {
+                result.Add(new AdfCodeMark());
+            }
+
+            if ((marks & Marks.Subscript) != Marks.None)
+            {
+                result.Add(new AdfSubSupMark { Type = AdfSubSupType.Subscript });
+            }
+
+            if ((marks & Marks.Superscript) != Marks.None)
+            {
+                result.Add(new AdfSubSupMark { Type = AdfSubSupType.Superscript });
+            }
+
+            if ((marks & Marks.Link) != Marks.None)
+            {
+                result.Add(new AdfLinkMark { Href = LinkDestination });
+            }
+
+            return [.. result];
+        }
+
+        static void AppendCharacters(List<(char Character, Marks Marks)> characters, string text, Marks marks)
+        {
+            foreach (var c in text)
+            {
+                if (!char.IsWhiteSpace(c))
+                {
+                    characters.Add((c is '\0' ? '\uFFFD' : c, marks));
+                }
+            }
+        }
+
+        // The other tags are the ones of the blocks, the line breaks, and the links of the email addresses of the text
+        static List<(char Character, Marks Marks)> ReadCharacters(string html)
+        {
+            var result = new List<(char Character, Marks Marks)>();
+            var open = new Stack<Marks>();
+            var index = 0;
+            while (index < html.Length)
+            {
+                if (html[index] is not '<')
+                {
+                    var end = html.IndexOf('<', index, StringComparison.Ordinal);
+                    end = end < 0 ? html.Length : end;
+                    AppendCharacters(result, WebUtility.HtmlDecode(html[index..end]), open.Aggregate(Marks.None, (current, mark) => current | mark));
+                    index = end;
+                    continue;
+                }
+
+                var tagEnd = html.IndexOf('>', index, StringComparison.Ordinal) + 1;
+                var tag = html[index..tagEnd];
+                index = tagEnd;
+                if (tag.StartsWith("</", StringComparison.Ordinal))
+                {
+                    _ = open.Pop();
+                }
+                else if (tag is not ("<br />" or "<br>"))
+                {
+                    open.Push(tag switch
+                    {
+                        "<strong>" => Marks.Strong,
+                        "<em>" => Marks.Emphasis,
+                        "<del>" => Marks.Strike,
+                        "<code>" => Marks.Code,
+                        "<sub>" => Marks.Subscript,
+                        "<sup>" => Marks.Superscript,
+                        "<a href=\"" + LinkDestination + "\">" => Marks.Link,
+                        _ => Marks.None,
+                    });
+                }
+            }
+
+            return result;
+        }
+
+        static string Format(List<(char Character, Marks Marks)> characters) => string.Join(' ', characters.Select(item => FuzzText.Escape(item.Character.ToString()) + ":" + item.Marks));
+    }
+
+    [Flags]
+    private enum Marks
+    {
+        None = 0,
+        Strong = 1 << 0,
+        Emphasis = 1 << 1,
+        Strike = 1 << 2,
+        Code = 1 << 3,
+        Subscript = 1 << 4,
+        Superscript = 1 << 5,
+        Link = 1 << 6,
+    }
+
+    /// <summary>
     /// Writes a text (after 5 option bytes, the options of the Markdown) in the attributes that the Markdown holds, such as
     /// the text and the color of a status, the language of a code block, the URL of a card, the text of an emoji, the
     /// title of an expand, and the destination and the title of a link, and in the code of code blocks, in blocks, lists,
     /// quotes and tables, and among inline nodes. The Markdown is read back with CommonMark parsers (see
     /// <see cref="ParseOptions"/>): no character of the text may be read as raw HTML. The only raw HTML is the tags the
-    /// converter writes itself. Each node is written alone in a paragraph and in a table, so that the Markdown of another
+    /// converter writes itself. When the schemes of the URLs are limited, no link can have another one. Each node is written alone in a paragraph and in a table, so that the Markdown of another
     /// one, such as the backticks of a code span, does not hide what it writes, and then all together.
     /// </summary>
     [FuzzTarget("adf-attributes")]
@@ -350,9 +587,17 @@ public static partial class AtlassianDataFormatFuzzTargets
     internal static void Attributes(ReadOnlySpan<byte> data)
     {
         var options = ReadOptions(ref data);
-        if ((FuzzReader.ReadByte(ref data) & 0x01) != 0)
+        var extraOptions = FuzzReader.ReadByte(ref data);
+        if ((extraOptions & 0x01) != 0)
         {
             options.StatusFormat = "**{text}** ({color})";
+        }
+
+        // The Markdown of the formats is not checked: the default format of the mentions has no link
+        if ((extraOptions & 0x02) != 0)
+        {
+            options.AllowedUrlSchemes = ["https"];
+            options.MentionFormat = "@{text}";
         }
 
         var text = FuzzText.Decode(data);
@@ -406,6 +651,21 @@ public static partial class AtlassianDataFormatFuzzTargets
                     {
                         FuzzAssert.False(ConverterTags().Replace(html, "").Contains('<', StringComparison.Ordinal), $"The text of an attribute or of a code block is read as raw HTML.\nHTML: {FuzzText.Escape(html)}\nMarkdown: {FuzzText.Escape(markdown)}");
                     }
+
+                    // The parser makes the links of the extended autolinks, such as an email address of the text
+                    var destination = node switch
+                    {
+                        MarkdownLinkSyntax link => link.Destination,
+                        MarkdownAutolinkSyntax { IsExtended: false } autolink => autolink.Destination,
+                        _ => null,
+                    };
+
+                    if (options.AllowedUrlSchemes is not null && destination is not null)
+                    {
+                        // The browsers ignore the control characters and the spaces at the start, and the tabs and the line endings
+                        var scheme = UrlScheme().Match(destination).Groups["scheme"].Value.ReplaceLineEndings("").Replace("\t", "", StringComparison.Ordinal);
+                        FuzzAssert.True(scheme.Length == 0 || scheme.Equals("https", StringComparison.OrdinalIgnoreCase), $"A link has a scheme that is not allowed.\nDestination: {FuzzText.Escape(destination)}\nMarkdown: {FuzzText.Escape(markdown)}");
+                    }
                 }
             }
         }
@@ -441,8 +701,11 @@ public static partial class AtlassianDataFormatFuzzTargets
         ];
     }
 
-    /// <summary>The tags the converter writes: subscript and superscript, the line breaks of a pipe table cell, and the elements of the HTML styles.</summary>
-    [GeneratedRegex("""</?(?:sub|sup|br|details|summary|div|table|tr|td|th)(?: (?:colspan|rowspan)="[0-9]+"| data-panel-type="[a-z]+")*>""", RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 10_000)]
+    [GeneratedRegex("""^[\x00-\x20]*(?<scheme>[a-z][a-z0-9+.\-\t\r\n]*):""", RegexOptions.ExplicitCapture | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 10_000)]
+    private static partial Regex UrlScheme();
+
+    /// <summary>The tags the converter writes: the marks that Markdown has no delimiter for or cannot delimit, the line breaks of a pipe table cell, and the elements of the HTML styles.</summary>
+    [GeneratedRegex("""</?(?:sub|sup|strong|em|del|br|details|summary|div|table|tr|td|th)(?: (?:colspan|rowspan)="[0-9]+"| data-panel-type="[a-z]+")*>""", RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 10_000)]
     private static partial Regex ConverterTags();
 
     private static JsonNode? TryParseNode(string json)
@@ -498,12 +761,33 @@ public static partial class AtlassianDataFormatFuzzTargets
             "> a", "    a", "\ta", "   1) a", "```", "~~~", "<div>", "[a]: b", "&amp; &copy; &#169; &#x41;", "R&D, a & b, &copy and &;",
             "+1, 3.14, 1234567890. and = b", "See 1. and + b", "a\n1. b\r\n# c\r+ d", "a\n\n    b", "a  \nb", "a\\", "first\u00011. item",
             "first\u0001    code", "1\u0002. a", "&amp\u0002;", "\u0003a\n1. b\u0003", "x\u0003 \u0003y", "x\u0003`a\u0003y", "x\u0003 a \u0003y",
-            "Issue \u0003#1\u0003 - done",
+            "Issue \u0003#1\u0003 - done", "Look!", "Look\\!", "use ~a~ here", "a\u0001b", "\u0001\u0001a", "\u0003a\\|b\u0003", "a|b", "a\\",
         ];
 
         for (var i = 0; i < texts.Length; i++)
         {
             yield return FuzzSeed.FromText("text-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture), [(byte)(i * 37)], texts[i]);
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetMarkSeeds()
+    {
+        // The texts of the unit tests of the marks. The escapes have four digits: "\u0002a" is a strong "a".
+        string[] texts =
+        [
+            "\u0002Name:\u0002value", "Status\u0002:\u0002 ok", "a\u0002(b)\u0002c", "a\u0004(b)\u0004c", "\u0003\"quoted\"\u0003s", "x\u0002\u00072\u0007\u0002",
+            "\u0002a\u0005b\u0005\u0002", "\u0002a\u0004b\u0004\u0002", "a\u0003b\u0003c", "a\u0002b\u0002c", "\u0002a\u0002\u0003b\u0003", "\u0003a\u0002b\u0002c\u0003",
+            "\u0003a\u0002b\u0003c\u0002", "\u0004a\u0004\u0002b\u0002\u0004c\u0004", "\u0002a\u0008b\u0008c\u0002", "\u0008a\u0002b\u0008\u0002c", "Look!\u0008here\u0008",
+            "\u0002*\u0002\u0003a\u0003", "\u0002€5\u0002x", "\u0002日本（語）\u0002です", "a\u0005\u0003`\u0003\u0005b", "\u0006a\u0006\u0007b\u0007\u0006\u0003c\u0003\u0006",
+            "\u0002a\u0001b\u0002", "\u0002a\u0001\u0001b\u0001\u0002", "\u0002 a \u0002b", "\u0002a\n\nb\u0002", "\u0005a|b\u0005", "\u0005a\\|b\u0005", "\u0002a*b_c~d\u0002",
+        ];
+
+        for (var i = 0; i < texts.Length; i++)
+        {
+            for (var option = 0; option < 4; option++)
+            {
+                yield return FuzzSeed.FromText(FormattableString.Invariant($"marks-{i}-{option}"), [(byte)option], texts[i]);
+            }
         }
     }
 
@@ -522,6 +806,7 @@ public static partial class AtlassianDataFormatFuzzTargets
             "mailto:a@example.com <img src=x onerror=alert(1)>", "HTTP://example.com/\\<img src=x onerror=alert(1)>", "/https:/ <img src=x onerror=alert(1)>",
             "ww <img src=x onerror=alert(1)>", "https://example.com/x y <img src=x onerror=alert(1)>", "<img src=x onerror=alert(1)> www.example.com",
             "<img src=x onerror=alert(1)> https://example.com", "<img src=x onerror=alert(1)> whttps://example.com", "`<img src=x onerror=alert(1)>",
+            "javascript:alert(1)", " java\nscript:alert(1)", "java&#115;cript:alert(1)", "javascript&colon;alert(1)", "a@example.com",
         ];
 
         // The option bytes (see ReadOptions): the default options; the HTML expands and panels, pipe tables, a tilde fence,
@@ -533,6 +818,7 @@ public static partial class AtlassianDataFormatFuzzTargets
             ("html", [0x41, 0x60, 0x55, 0x40, 0x01]),
             ("html-table", [0x14, 0x28, 0x04, 0x80, 0x00]),
             ("indented", [0x10, 0x00, 0x00, 0x00, 0x00]),
+            ("https-only", [0x00, 0x00, 0x00, 0x00, 0x02]),
         ];
 
         for (var i = 0; i < texts.Length; i++)

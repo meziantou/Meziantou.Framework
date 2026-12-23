@@ -44,4 +44,7 @@ public enum AdfNodeKind
     Date,
     Status,
     Placeholder,
+    BlockTaskItem,
+    SyncBlock,
+    BodiedSyncBlock,
 }

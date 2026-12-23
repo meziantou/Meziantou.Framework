@@ -364,6 +364,7 @@ public sealed class AdfDocumentTests
     [Theory]
     [InlineData("1704067200000", "2024-01-01T00:00:00+00:00")]
     [InlineData("1704067200", "2024-01-01T00:00:00+00:00")]
+    [InlineData("45792000000", "1971-06-15T00:00:00+00:00")]
     public void DateTimestampsAreReadAsMillisecondsWithASecondsFallback(string timestamp, string expected)
     {
         var date = new AdfDate { Timestamp = timestamp };
@@ -380,8 +381,9 @@ public sealed class AdfDocumentTests
     [InlineData("1767225667225600000")]
     [InlineData("-1767225667225600000")]
     [InlineData("253402300800000")]
-    [InlineData("-62135596801")]
-    [InlineData("-99999999999")]
+    [InlineData("-62135596800001")]
+    [InlineData("9223372036854775807")]
+    [InlineData("-9223372036854775808")]
     public void AnOutOfRangeDateTimestampHasNoValue(string timestamp)
     {
         Assert.Null(new AdfDate { Timestamp = timestamp }.GetDateTimeOffset());
@@ -390,7 +392,10 @@ public sealed class AdfDocumentTests
     [Theory]
     [InlineData("253402300799999", "9999-12-31T23:59:59.999+00:00")]
     [InlineData("-62135596800000", "0001-01-01T00:00:00+00:00")]
-    [InlineData("-62135596800", "0001-01-01T00:00:00+00:00")]
+    [InlineData("9999999999", "2286-11-20T17:46:39+00:00")]
+    [InlineData("10000000000", "1970-04-26T17:46:40+00:00")]
+    [InlineData("-9999999999", "1653-02-10T06:13:21+00:00")]
+    [InlineData("-10000000000", "1969-09-07T06:13:20+00:00")]
     public void DateTimestampsAtTheEdgesOfTheRangeAreRead(string timestamp, string expected)
     {
         var date = new AdfDate { Timestamp = timestamp };
@@ -417,5 +422,141 @@ public sealed class AdfDocumentTests
         };
 
         Assert.Equal("# Title\n\n- one\n- two", document.ToMarkdown());
+    }
+
+    [Fact]
+    public void AnEmptyDocumentIsWrittenWithItsContent()
+    {
+        const string Json = """{"version":1,"type":"doc","content":[]}""";
+        Assert.Equal(Json, new AdfDocument().ToJsonString());
+        Assert.Equal(Json, AdfDocument.Parse(Json).ToJsonString());
+        Assert.Equal(Json, AdfDocument.Parse("""{"version":1,"type":"doc"}""").ToJsonString());
+    }
+
+    [Fact]
+    public void ParseJsonNodeRejectsANodeWithTooManyLevels()
+    {
+        var node = new JsonObject { ["type"] = "paragraph" };
+        for (var i = 0; i < 100; i++)
+        {
+            node = new JsonObject { ["type"] = "blockquote", ["content"] = new JsonArray(node) };
+        }
+
+        var document = new JsonObject { ["type"] = "doc", ["version"] = 1, ["content"] = new JsonArray(node) };
+        var exception = Assert.Throws<AdfException>(() => AdfDocument.Parse(document));
+        Assert.IsAssignableTo<JsonException>(exception.InnerException);
+    }
+
+    // The types of the nodes and of the marks of the full schema of ADF (@atlaskit/adf-schema 57.9.1)
+    [Theory]
+    [InlineData("blockCard")]
+    [InlineData("blockquote")]
+    [InlineData("blockTaskItem")]
+    [InlineData("bodiedExtension")]
+    [InlineData("bodiedSyncBlock")]
+    [InlineData("bulletList")]
+    [InlineData("caption")]
+    [InlineData("codeBlock")]
+    [InlineData("date")]
+    [InlineData("decisionItem")]
+    [InlineData("decisionList")]
+    [InlineData("embedCard")]
+    [InlineData("emoji")]
+    [InlineData("expand")]
+    [InlineData("extension")]
+    [InlineData("hardBreak")]
+    [InlineData("heading")]
+    [InlineData("inlineCard")]
+    [InlineData("inlineExtension")]
+    [InlineData("layoutColumn")]
+    [InlineData("layoutSection")]
+    [InlineData("listItem")]
+    [InlineData("media")]
+    [InlineData("mediaGroup")]
+    [InlineData("mediaInline")]
+    [InlineData("mediaSingle")]
+    [InlineData("mention")]
+    [InlineData("nestedExpand")]
+    [InlineData("orderedList")]
+    [InlineData("panel")]
+    [InlineData("paragraph")]
+    [InlineData("placeholder")]
+    [InlineData("rule")]
+    [InlineData("status")]
+    [InlineData("syncBlock")]
+    [InlineData("table")]
+    [InlineData("tableCell")]
+    [InlineData("tableHeader")]
+    [InlineData("tableRow")]
+    [InlineData("taskItem")]
+    [InlineData("taskList")]
+    [InlineData("text")]
+    public void EveryNodeTypeOfTheSchemaIsKnown(string type)
+    {
+        var document = AdfDocument.Parse($$"""{"version":1,"type":"doc","content":[{"type":"{{type}}"}]}""");
+        var node = Assert.Single(document.Content);
+        Assert.NotEqual(AdfNodeKind.Unknown, node.Kind);
+
+        using var json = JsonDocument.Parse(document.ToJsonString());
+        Assert.Equal(type, json.RootElement.GetProperty("content")[0].GetProperty("type").GetString());
+    }
+
+    [Theory]
+    [InlineData("alignment")]
+    [InlineData("annotation")]
+    [InlineData("backgroundColor")]
+    [InlineData("border")]
+    [InlineData("breakout")]
+    [InlineData("code")]
+    [InlineData("dataConsumer")]
+    [InlineData("em")]
+    [InlineData("fontSize")]
+    [InlineData("fragment")]
+    [InlineData("indentation")]
+    [InlineData("link")]
+    [InlineData("strike")]
+    [InlineData("strong")]
+    [InlineData("subsup")]
+    [InlineData("textColor")]
+    [InlineData("underline")]
+    public void EveryMarkTypeOfTheSchemaIsKnown(string type)
+    {
+        var document = AdfDocument.Parse($$"""{"version":1,"type":"doc","content":[{"type":"paragraph","marks":[{"type":"{{type}}"}]}]}""");
+        var mark = Assert.Single(Assert.Single(document.Content).Marks);
+        Assert.NotEqual(AdfMarkKind.Unknown, mark.Kind);
+
+        using var json = JsonDocument.Parse(document.ToJsonString());
+        Assert.Equal(type, json.RootElement.GetProperty("content")[0].GetProperty("marks")[0].GetProperty("type").GetString());
+    }
+
+    [Fact]
+    public void EveryKindIsATypeOfTheSchema()
+    {
+        // The two lists above cover every kind: a kind that is added must be added to them
+        var nodeTypes = GetInlineData(nameof(EveryNodeTypeOfTheSchemaIsKnown)).Select(type => AdfDocument.Parse($$"""{"type":"doc","content":[{"type":"{{type}}"}]}""").Content[0].Kind);
+        Assert.Equal(Enum.GetValues<AdfNodeKind>().Where(kind => kind is not AdfNodeKind.Unknown).Order(), nodeTypes.Order());
+
+        var markTypes = GetInlineData(nameof(EveryMarkTypeOfTheSchemaIsKnown)).Select(type => AdfDocument.Parse($$"""{"type":"doc","content":[{"type":"text","marks":[{"type":"{{type}}"}]}]}""").Content[0].Marks[0].Kind);
+        Assert.Equal(Enum.GetValues<AdfMarkKind>().Where(kind => kind is not AdfMarkKind.Unknown).Order(), markTypes.Order());
+
+        static IEnumerable<string> GetInlineData(string methodName) => typeof(AdfDocumentTests).GetMethod(methodName)!
+            .GetCustomAttributes(typeof(InlineDataAttribute), inherit: false)
+            .Cast<InlineDataAttribute>()
+            .Select(attribute => (string)attribute.Data[0]!);
+    }
+
+    [Theory]
+    [InlineData("""{"type":"taskList","attrs":{"localId":"1"},"content":[{"type":"blockTaskItem","attrs":{"state":"DONE","localId":"2"},"content":[{"type":"paragraph"}]}]}""")]
+    [InlineData("""{"type":"syncBlock","attrs":{"resourceId":"r","localId":"1"}}""")]
+    [InlineData("""{"type":"bodiedSyncBlock","attrs":{"resourceId":"r","localId":"1"},"content":[{"type":"paragraph"}]}""")]
+    [InlineData("""{"type":"panel","attrs":{"panelType":"custom","panelIcon":":a:","panelIconId":"id","panelIconText":"A","panelColor":"#fff"},"content":[{"type":"paragraph"}]}""")]
+    [InlineData("""{"type":"paragraph","content":[{"type":"text","text":"a"}],"marks":[{"type":"fontSize","attrs":{"fontSize":"small"}}]}""")]
+    [InlineData("""{"type":"table","marks":[{"type":"dataConsumer","attrs":{"sources":["a","b"]}},{"type":"fragment","attrs":{"localId":"1","name":"n"}}]}""")]
+    public void TheAttributesOfTheSchemaAreWrittenBack(string node)
+    {
+        var json = $$"""{"version":1,"type":"doc","content":[{{node}}]}""";
+        var expected = JsonNode.Parse(json);
+        var actual = JsonNode.Parse(AdfDocument.Parse(json).ToJsonString());
+        Assert.True(JsonNode.DeepEquals(expected, actual), $"Expected: {expected}\nActual: {actual}");
     }
 }

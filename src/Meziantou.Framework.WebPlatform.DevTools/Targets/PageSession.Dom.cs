@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Meziantou.Framework.WebPlatform.DevTools.Protocol;
 using Meziantou.Framework.WebPlatform.DevTools.Runtime;
+using Meziantou.Framework.WebPlatform.Css.Layout;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Dom.FileApi;
 using Meziantou.Framework.WebPlatform.Html;
@@ -11,6 +12,9 @@ namespace Meziantou.Framework.WebPlatform.DevTools.Targets;
 // The DOM domain: the nodes are identified by their backendNodeId (the nodeId of the DOM agent of Chromium is not supported)
 internal sealed partial class PageSession
 {
+    /// <summary>The maximum depth of a described tree: the depth of a JSON response is limited (see <see cref="JsonExtensions.MaxValueDepth"/>).</summary>
+    private const int MaxDescribedDepth = (JsonExtensions.MaxValueDepth / 2) - 5;
+
     private JsonObject? InvokeDom(string method, JsonElement parameters)
     {
         switch (method)
@@ -84,8 +88,12 @@ internal sealed partial class PageSession
         throw new ProtocolException("Either nodeId, backendNodeId or objectId must be specified");
     }
 
-    private JsonObject DescribeNode(Node node, int depth)
+    private JsonObject DescribeNode(Node node, int depth, int level = 0)
     {
+        // Each level of the tree is an object and an array of the response. The message is the one of Chromium.
+        if (level > MaxDescribedDepth)
+            throw new ProtocolException("Failed to convert response to JSON: CBOR: stack limit exceeded");
+
         var result = new JsonObject
         {
             ["nodeId"] = 0,
@@ -133,7 +141,7 @@ internal sealed partial class PageSession
             var childArray = new JsonArray();
             foreach (var child in children)
             {
-                childArray.Add((JsonNode)DescribeNode(child, depth < 0 ? depth : depth - 1));
+                childArray.Add((JsonNode)DescribeNode(child, depth < 0 ? depth : depth - 1, level + 1));
             }
 
             result["children"] = childArray;
@@ -181,27 +189,17 @@ internal sealed partial class PageSession
 
     private JsonObject GetBoxModel(JsonElement parameters)
     {
-        var node = GetNode(parameters);
-        var quads = GetQuads(node);
-        if (quads.Count == 0)
-            throw new ProtocolException("Could not compute box model.");
-
-        var points = quads.SelectMany(quad => quad).ToArray();
-        var minX = points.Min(p => p.X);
-        var minY = points.Min(p => p.Y);
-        var maxX = points.Max(p => p.X);
-        var maxY = points.Max(p => p.Y);
-        (double X, double Y)[] border = [(minX, minY), (maxX, minY), (maxX, maxY), (minX, maxY)];
+        var model = BoxModel.Get(GetNode(parameters)) ?? throw new ProtocolException("Could not compute box model.");
         return new JsonObject
         {
             ["model"] = new JsonObject
             {
-                ["content"] = ToQuad(border),
-                ["padding"] = ToQuad(border),
-                ["border"] = ToQuad(border),
-                ["margin"] = ToQuad(border),
-                ["width"] = maxX - minX,
-                ["height"] = maxY - minY,
+                ["content"] = ToQuad(model.Content),
+                ["padding"] = ToQuad(model.Padding),
+                ["border"] = ToQuad(model.Border),
+                ["margin"] = ToQuad(model.Margin),
+                ["width"] = model.Width,
+                ["height"] = model.Height,
             },
         };
     }
@@ -264,25 +262,37 @@ internal sealed partial class PageSession
             throw new ProtocolException("Node is detached from document");
 
         var element = node as Element ?? node.ParentElement ?? throw new ProtocolException("Node does not have a layout object");
-        var rect = element.GetBoundingClientRect();
-        if (rect.Width == 0 && rect.Height == 0 && element.GetClientRects().Length == 0)
+        var document = element.NodeDocument;
+        var engine = document.GetLayoutEngine();
+        if (engine.EnsureLayout() is null || element.GetClientRects().Length == 0)
             throw new ProtocolException("Node does not have a layout object");
 
-        var window = element.OwnerDocument?.DefaultView ?? throw new ProtocolException("Node is detached from document");
-        double left = rect.Left, top = rect.Top, right = rect.Right, bottom = rect.Bottom;
-        if (parameters.TryGet("rect", out var target))
+        // A rectangle of the parameters is relative to the border box of the element. The rectangle of a text is its own one.
+        PhysicalRect? targetRect = null;
+        var hasRect = parameters.TryGet("rect", out var rectParameter);
+        if (hasRect || node is not Element)
         {
-            left = rect.Left + (target.GetDouble("x") ?? 0);
-            top = rect.Top + (target.GetDouble("y") ?? 0);
-            right = left + (target.GetDouble("width") ?? rect.Width);
-            bottom = top + (target.GetDouble("height") ?? rect.Height);
+            DomRect bounds;
+            if (node is Element)
+            {
+                bounds = element.GetBoundingClientRect();
+            }
+            else
+            {
+                var range = document.CreateRange();
+                range.SelectNode(node);
+                bounds = range.GetBoundingClientRect();
+            }
+
+            var rect = hasRect
+                ? new PhysicalRect(bounds.Left + (rectParameter.GetDouble("x") ?? 0), bounds.Top + (rectParameter.GetDouble("y") ?? 0), rectParameter.GetDouble("width") ?? bounds.Width, rectParameter.GetDouble("height") ?? bounds.Height)
+                : new PhysicalRect(bounds.Left, bounds.Top, bounds.Width, bounds.Height);
+            targetRect = rect.Translate(engine.FromViewport(PhysicalOffset.Zero));
         }
 
-        var inViewport = left >= 0 && top >= 0 && right <= window.InnerWidth && bottom <= window.InnerHeight;
-        if (!inViewport)
-        {
-            _ = element.ScrollIntoView(new ScrollIntoViewOptions { Block = ScrollLogicalPosition.Center, Inline = ScrollLogicalPosition.Center, Behavior = ScrollBehavior.Instant });
-        }
+        // The scrolling boxes of the ancestors are scrolled when the node is not visible in them, also the ones of the parent
+        // documents of another origin
+        _ = ScrollIntoView.Run(engine, element, ScrollBehavior.Instant, ScrollLogicalPosition.Center, ScrollLogicalPosition.Center, container: null, targetRect: targetRect, ifNeeded: true, scrollsCrossOriginParents: true);
     }
 
     /// <summary>Selects files in a file input (<c>DOM.setFileInputFiles</c>): the files are read from the disk of the server.</summary>

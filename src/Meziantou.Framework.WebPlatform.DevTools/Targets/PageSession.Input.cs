@@ -54,33 +54,32 @@ internal sealed partial class PageSession
     {
         Target.EnsureLive();
         var input = Target.BrowsingContext!.Input;
-        if (parameters.GetInt32("modifiers") is { } modifiers)
+
+        // The modifiers of the protocol: Alt=1, Ctrl=2, Meta=4, Shift=8. An event without modifiers has none, whatever the previous one had.
+        var modifiers = parameters.GetInt32("modifiers") ?? 0;
+        var result = InputModifiers.None;
+        if ((modifiers & 1) != 0)
         {
-            // The modifiers of the protocol: Alt=1, Ctrl=2, Meta=4, Shift=8
-            var result = InputModifiers.None;
-            if ((modifiers & 1) != 0)
-            {
-                result |= InputModifiers.Alt;
-            }
-
-            if ((modifiers & 2) != 0)
-            {
-                result |= InputModifiers.Control;
-            }
-
-            if ((modifiers & 4) != 0)
-            {
-                result |= InputModifiers.Meta;
-            }
-
-            if ((modifiers & 8) != 0)
-            {
-                result |= InputModifiers.Shift;
-            }
-
-            input.Modifiers = result;
+            result |= InputModifiers.Alt;
         }
 
+        if ((modifiers & 2) != 0)
+        {
+            result |= InputModifiers.Control;
+        }
+
+        if ((modifiers & 4) != 0)
+        {
+            result |= InputModifiers.Meta;
+        }
+
+        if ((modifiers & 8) != 0)
+        {
+            result |= InputModifiers.Shift;
+        }
+
+        input.Modifiers = result;
+        input.Keyboard.ModifiersOverride = result;
         return input;
     }
 
@@ -91,6 +90,9 @@ internal sealed partial class PageSession
         var x = parameters.GetRequiredDouble("x");
         var y = parameters.GetRequiredDouble("y");
         var button = GetButton(parameters.GetString("button"));
+
+        // The client counts the clicks: a press without click count is not a click
+        var clickCount = Math.Max(0, parameters.GetInt32("clickCount") ?? 0);
         switch (parameters.GetRequiredString("type"))
         {
             case "mouseMoved":
@@ -112,7 +114,7 @@ internal sealed partial class PageSession
 
                 if (button >= 0)
                 {
-                    mouse.Down(button);
+                    input.Down(mouse, (short)button, properties: null, clickCount);
                 }
 
                 break;
@@ -125,7 +127,7 @@ internal sealed partial class PageSession
 
                 if (button >= 0)
                 {
-                    mouse.Up(button);
+                    input.Up(mouse, (short)button);
                 }
 
                 break;
@@ -154,16 +156,6 @@ internal sealed partial class PageSession
         var keyboard = GetInput(parameters).Keyboard;
         var type = parameters.GetRequiredString("type");
         var text = parameters.GetString("text") ?? "";
-        if (type == "char")
-        {
-            if (text.Length > 0)
-            {
-                keyboard.InsertText(text);
-            }
-
-            return;
-        }
-
         var key = parameters.GetString("key") ?? "";
         if (key.Length == 0)
         {
@@ -181,7 +173,11 @@ internal sealed partial class PageSession
         {
             case "keyDown":
             case "rawKeyDown":
-                keyboard.Down(keyboardKey);
+                keyboard.Down(keyboardKey, isRepeat: parameters.GetBoolean("autoRepeat", defaultValue: false), runsEnterActionOnKeyDown: false);
+                break;
+
+            case "char":
+                keyboard.PressCharacter(keyboardKey);
                 break;
 
             case "keyUp":

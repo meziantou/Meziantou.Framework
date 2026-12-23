@@ -1131,6 +1131,102 @@ public sealed class DevToolsServerTests(DevToolsServerFixture fixture) : IClassF
         }
     }
 
+    [Theory]
+    [InlineData("click 1, dblclick is not fired", """[["mousePressed",{"clickCount":1}],["mouseReleased",{"clickCount":1}]]""", "mousedown 1,mouseup 1,click 1")]
+    [InlineData("a press with the count 2 is a double click", """[["mousePressed",{"clickCount":2}],["mouseReleased",{"clickCount":2}]]""", "mousedown 2,mouseup 2,click 2,dblclick 2")]
+    [InlineData("the press counts the clicks", """[["mousePressed",{"clickCount":1}],["mouseReleased",{"clickCount":2}]]""", "mousedown 1,mouseup 1,click 1")]
+    [InlineData("the count is not guessed from the time", """[["mousePressed",{"clickCount":1}],["mouseReleased",{"clickCount":1}],["mousePressed",{"clickCount":1}],["mouseReleased",{"clickCount":1}]]""", "mousedown 1,mouseup 1,click 1,mousedown 1,mouseup 1,click 1")]
+    [InlineData("no count, no click", """[["mousePressed",{}],["mouseReleased",{}]]""", "mousedown 0,mouseup 0")]
+    [InlineData("the modifiers are the ones of the event", """[["mousePressed",{"clickCount":1,"modifiers":8}],["mouseReleased",{"clickCount":1,"modifiers":8}],["mousePressed",{"clickCount":1}],["mouseReleased",{"clickCount":1}]]""", "mousedown 1 shift,mouseup 1 shift,click 1 shift,mousedown 1,mouseup 1,click 1")]
+    public async Task Protocol_DispatchMouseEvent_ClickCountAndModifiers(string description, string events, string expected)
+    {
+        Assert.NotEmpty(description);
+        using var client = await CdpClient.ConnectAsync(fixture.Server.WebSocketEndpoint);
+        var sessionId = await client.AttachToNewPageAsync();
+        await client.EvaluateAsync(sessionId, "window.log = []; for (const type of ['mousedown', 'mouseup', 'click', 'dblclick']) document.addEventListener(type, e => log.push(type + ' ' + e.detail + (e.shiftKey ? ' shift' : '')));");
+
+        using var document = System.Text.Json.JsonDocument.Parse(events);
+        foreach (var item in document.RootElement.EnumerateArray())
+        {
+            var parameters = System.Text.Json.Nodes.JsonNode.Parse(item[1].GetRawText())!.AsObject();
+            parameters["type"] = item[0].GetString();
+            parameters["x"] = 10;
+            parameters["y"] = 10;
+            parameters["button"] = "left";
+            var response = await client.CallAsync(sessionId, "Input.dispatchMouseEvent", parameters.ToJsonString());
+            Assert.True(response.TryGetProperty("result", out _), response.GetRawText());
+        }
+
+        Assert.Equal(expected, (await client.EvaluateAsync(sessionId, "log.join()")).GetString());
+    }
+
+    [Theory]
+    [InlineData("""[{"type":"rawKeyDown","key":"a","code":"KeyA","windowsVirtualKeyCode":65},{"type":"char","key":"a","code":"KeyA","text":"a"},{"type":"keyUp","key":"a","code":"KeyA","windowsVirtualKeyCode":65}]""", "keydown,keypress 97,input a,keyup")]
+    [InlineData("""[{"type":"keyDown","key":"a","code":"KeyA","windowsVirtualKeyCode":65,"text":"a"},{"type":"keyUp","key":"a","code":"KeyA","windowsVirtualKeyCode":65}]""", "keydown,keypress 97,input a,keyup")]
+    [InlineData("""[{"type":"rawKeyDown","key":"Enter","code":"Enter","windowsVirtualKeyCode":13},{"type":"char","key":"Enter","code":"Enter","text":"\r"},{"type":"keyUp","key":"Enter","code":"Enter","windowsVirtualKeyCode":13}]""", "keydown,keypress 13,submit,keyup")]
+    [InlineData("""[{"type":"keyDown","key":"Enter","code":"Enter","windowsVirtualKeyCode":13,"text":"\r"},{"type":"keyUp","key":"Enter","code":"Enter","windowsVirtualKeyCode":13}]""", "keydown,keypress 13,submit,keyup")]
+    [InlineData("""[{"type":"keyDown","key":"Enter","code":"Enter","windowsVirtualKeyCode":13},{"type":"keyUp","key":"Enter","code":"Enter","windowsVirtualKeyCode":13}]""", "keydown,keyup")]
+    public async Task Protocol_DispatchKeyEvent_Events(string events, string expected)
+    {
+        using var client = await CdpClient.ConnectAsync(fixture.Server.WebSocketEndpoint);
+        var sessionId = await client.AttachToNewPageAsync();
+        await client.EvaluateAsync(sessionId, """
+            document.body.innerHTML = '<form><input></form>';
+            window.log = [];
+            const input = document.querySelector('input');
+            input.focus();
+            for (const type of ['keydown', 'keyup']) input.addEventListener(type, e => log.push(type));
+            input.addEventListener('keypress', e => log.push('keypress ' + e.charCode));
+            input.addEventListener('input', e => log.push('input ' + e.data));
+            document.querySelector('form').addEventListener('submit', e => { e.preventDefault(); log.push('submit'); });
+            """);
+
+        using var document = System.Text.Json.JsonDocument.Parse(events);
+        foreach (var item in document.RootElement.EnumerateArray())
+        {
+            var response = await client.CallAsync(sessionId, "Input.dispatchKeyEvent", item.GetRawText());
+            Assert.True(response.TryGetProperty("result", out _), response.GetRawText());
+        }
+
+        Assert.Equal(expected, (await client.EvaluateAsync(sessionId, "log.join()")).GetString());
+    }
+
+    [Theory]
+    [InlineData("DOM.getDocument")]
+    [InlineData("DOM.describeNode")]
+    public async Task Protocol_DescribeNode_DeepDocument(string method)
+    {
+        using var client = await CdpClient.ConnectAsync(fixture.Server.WebSocketEndpoint);
+        var sessionId = await client.AttachToNewPageAsync();
+        await client.EvaluateAsync(sessionId, "function nest(count) { document.body.textContent = ''; let parent = document.body; for (let i = 0; i < count; i++) { const child = document.createElement('div'); parent.append(child); parent = child; } }");
+        var root = await client.CallAsync(sessionId, "Runtime.evaluate", """{"expression":"document.documentElement"}""");
+        var parameters = method == "DOM.getDocument" ? """{"depth":-1}""" : "{\"depth\":-1,\"objectId\":\"" + root.GetProperty("result").GetProperty("result").GetProperty("objectId").GetString() + "\"}";
+
+        await client.EvaluateAsync(sessionId, "nest(200)");
+        var described = await client.CallAsync(sessionId, method, parameters);
+        var node = described.GetProperty("result").GetProperty(method == "DOM.getDocument" ? "root" : "node");
+        var depth = 0;
+        while (node.TryGetProperty("children", out var children) && children.GetArrayLength() > 0)
+        {
+            node = children[children.GetArrayLength() - 1];
+            depth++;
+        }
+
+        Assert.True(depth >= 200, "Depth: " + depth);
+
+        foreach (var count in (int[])[500, 100_000])
+        {
+            await client.EvaluateAsync(sessionId, "nest(" + count + ")");
+            var error = (await client.CallAsync(sessionId, method, parameters)).GetProperty("error");
+            Assert.Equal(-32000, error.GetProperty("code").GetInt32());
+            Assert.StartsWith("Failed to convert response to JSON", error.GetProperty("message").GetString(), StringComparison.Ordinal);
+        }
+
+        // The depth of the command limits the description: the server continues to run
+        var shallow = await client.CallAsync(sessionId, method, parameters.Replace("-1", "3", StringComparison.Ordinal));
+        Assert.True(shallow.TryGetProperty("result", out _), shallow.GetRawText());
+    }
+
     [Fact]
     public async Task Protocol_ReturnByValue_NestedValues()
     {
@@ -1308,6 +1404,99 @@ public sealed class DevToolsServerTests(DevToolsServerFixture fixture) : IClassF
         {
             var isScript = request.Url.EndsWith(".js", StringComparison.Ordinal);
             return ValueTask.FromResult<DocumentResource?>(new DocumentResource(isScript ? "window.loaded = true;" : "<script src=script.js></script>") { Headers = [new("Content-Type", isScript ? "text/javascript" : "text/html")] });
+        }
+    }
+
+    [Fact]
+    public async Task Protocol_GetBoxModel()
+    {
+        using var client = await CdpClient.ConnectAsync(fixture.Server.WebSocketEndpoint);
+        var sessionId = await client.AttachToNewPageAsync();
+        await client.EvaluateAsync(sessionId, """
+            document.body.innerHTML = '<style>body { margin: 0 } div { width: 100px; height: 50px; padding: 10px; border: 5px solid; margin: 20px } #rotated { width: 40px; height: 20px; margin: 0; padding: 0; border: 0; transform: rotate(90deg) }</style><div id=box></div><div id=rotated></div><p id=none hidden></p>'
+            """);
+
+        var model = (await GetBoxModelAsync("box")).GetProperty("result").GetProperty("model");
+        Assert.Equal("[35,35,135,35,135,85,35,85]", model.GetProperty("content").GetRawText());
+        Assert.Equal("[25,25,145,25,145,95,25,95]", model.GetProperty("padding").GetRawText());
+        Assert.Equal("[20,20,150,20,150,100,20,100]", model.GetProperty("border").GetRawText());
+        Assert.Equal("[0,0,170,0,170,120,0,120]", model.GetProperty("margin").GetRawText());
+        Assert.Equal(130, model.GetProperty("width").GetInt32());
+        Assert.Equal(80, model.GetProperty("height").GetInt32());
+
+        // The quads are the corners of the transformed box: the first one is its top left corner before the transform
+        var rotated = (await GetBoxModelAsync("rotated")).GetProperty("result").GetProperty("model").GetProperty("border").EnumerateArray().Select(value => Math.Round(value.GetDouble(), MidpointRounding.ToEven)).ToArray();
+        Assert.Equal([30, 110, 30, 150, 10, 150, 10, 110], rotated);
+        Assert.Equal("Could not compute box model.", (await GetBoxModelAsync("none")).GetProperty("error").GetProperty("message").GetString());
+
+        async Task<System.Text.Json.JsonElement> GetBoxModelAsync(string id)
+        {
+            var element = await client.CallAsync(sessionId, "Runtime.evaluate", "{\"expression\":\"document.getElementById('" + id + "')\"}");
+            return await client.CallAsync(sessionId, "DOM.getBoxModel", "{\"objectId\":\"" + element.GetProperty("result").GetProperty("result").GetProperty("objectId").GetString() + "\"}");
+        }
+    }
+
+    [Fact]
+    public async Task Protocol_Evaluate_UserGestureAndReplMode()
+    {
+        using var client = await CdpClient.ConnectAsync(fixture.Server.WebSocketEndpoint);
+        var sessionId = await client.AttachToNewPageAsync();
+
+        Assert.Equal("false", await EvaluateAsync("navigator.userActivation.isActive", ""));
+        Assert.Equal("true", await EvaluateAsync("navigator.userActivation.isActive", ",\"userGesture\":true"));
+        Assert.Equal("3", await EvaluateAsync("await Promise.resolve(3)", ",\"replMode\":true"));
+        Assert.Equal("5", await EvaluateAsync("2 + 3", ",\"replMode\":true"));
+
+        // The await of the top level is only for the REPL
+        var script = await client.CallAsync(sessionId, "Runtime.evaluate", """{"expression":"await Promise.resolve(3)"}""");
+        Assert.True(script.GetProperty("result").TryGetProperty("exceptionDetails", out _));
+
+        async Task<string> EvaluateAsync(string expression, string options)
+        {
+            var response = await client.CallAsync(sessionId, "Runtime.evaluate", "{\"returnByValue\":true,\"expression\":" + CdpClient.ToJson(expression) + options + "}");
+            return response.GetProperty("result").GetProperty("result").GetProperty("value").GetRawText();
+        }
+    }
+
+    [Fact]
+    public async Task Protocol_ScrollIntoViewIfNeeded()
+    {
+        using var client = await CdpClient.ConnectAsync(fixture.Server.WebSocketEndpoint);
+        var sessionId = await client.AttachToNewPageAsync();
+        await client.EvaluateAsync(sessionId, """
+            document.body.innerHTML = '<style>* { margin: 0; padding: 0; border: 0 } #scroller { width: 200px; height: 100px; overflow: auto } #inner { height: 20px } iframe { display: block; height: 100px }</style><div id=scroller><div style="height: 300px"></div><div id=inner></div><div style="height: 500px"></div></div><div style="height: 3000px"></div><iframe srcdoc="<button id=button style=\'position: absolute; top: 30px; height: 20px\'></button>"></iframe><div style="height: 3000px"></div>'
+            """);
+        await client.EvaluateAsync(sessionId, "new Promise(resolve => { const check = () => document.querySelector('iframe').contentDocument.getElementById('button') ? resolve() : setTimeout(check, 10); check(); })");
+
+        // In a scroll container: the element is in the viewport of the window, but clipped
+        await ScrollAsync("document.getElementById('inner')");
+        Assert.Equal("[260,0]", await GetPositionsAsync());
+
+        // A visible element is not scrolled
+        await client.EvaluateAsync(sessionId, "document.getElementById('scroller').scrollTop = 230");
+        await ScrollAsync("document.getElementById('inner')");
+        Assert.Equal("[230,0]", await GetPositionsAsync());
+
+        // A rectangle of the content of the scroll container
+        await ScrollAsync("document.getElementById('scroller')", ",\"rect\":{\"x\":0,\"y\":100,\"width\":10,\"height\":10}");
+        Assert.Equal("[285,0]", await GetPositionsAsync());
+
+        // In a frame below the viewport of the page
+        await ScrollAsync("document.querySelector('iframe').contentDocument.getElementById('button')");
+        Assert.True((await client.EvaluateAsync(sessionId, "(rect => rect.top + 30 >= 0 && rect.top + 50 <= innerHeight)(document.querySelector('iframe').getBoundingClientRect())")).GetBoolean(), await GetPositionsAsync());
+
+        // An element larger than the viewport, that is partially visible: its closest edge is scrolled to the one of the viewport
+        await client.EvaluateAsync(sessionId, "scrollTo(0, 0); document.body.innerHTML = '<div id=scroller></div><div id=large style=\"position: absolute; top: ' + (innerHeight - 10) + 'px; width: 10px; height: ' + (innerHeight * 3) + 'px\"></div>'");
+        await ScrollAsync("document.getElementById('large')");
+        Assert.True((await client.EvaluateAsync(sessionId, "scrollY === innerHeight - 10")).GetBoolean(), await GetPositionsAsync());
+
+        async Task<string> GetPositionsAsync() => (await client.EvaluateAsync(sessionId, "[document.getElementById('scroller').scrollTop, scrollY]")).GetRawText();
+
+        async Task ScrollAsync(string element, string rect = "")
+        {
+            var node = await client.CallAsync(sessionId, "Runtime.evaluate", "{\"expression\":\"" + element + "\"}");
+            var response = await client.CallAsync(sessionId, "DOM.scrollIntoViewIfNeeded", "{\"objectId\":\"" + node.GetProperty("result").GetProperty("result").GetProperty("objectId").GetString() + "\"" + rect + "}");
+            Assert.True(response.TryGetProperty("result", out _), response.GetRawText());
         }
     }
 

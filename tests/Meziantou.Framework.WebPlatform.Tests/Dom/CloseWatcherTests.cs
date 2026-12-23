@@ -137,6 +137,37 @@ public sealed class CloseWatcherTests : IDisposable
         Assert.False(closed);
     }
 
+    [Theory]
+    [InlineData("close")]
+    [InlineData("requestClose")]
+    [InlineData("destroy")]
+    [InlineData("abort")]
+    public void Signal_DoesNotKeepTheClosedWatcher(string end)
+    {
+        var document = Load("<p>content</p>");
+        var controller = new AbortController();
+        var watcher = new CloseWatcher(document.DefaultView!, new CloseWatcherOptions { Signal = controller.Signal });
+        Assert.True(controller.Signal.HasAbortAlgorithms);
+
+        switch (end)
+        {
+            case "close":
+                watcher.Close();
+                break;
+            case "requestClose":
+                watcher.RequestClose();
+                break;
+            case "destroy":
+                watcher.Destroy();
+                break;
+            default:
+                controller.Abort();
+                break;
+        }
+
+        Assert.False(controller.Signal.HasAbortAlgorithms);
+    }
+
     [Fact]
     public void Escape_WithoutUserActivation_CancelIsNotCancelable()
     {

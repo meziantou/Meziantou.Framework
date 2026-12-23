@@ -209,7 +209,7 @@ public class AbortSignal : EventTarget
         if (!_dependent)
             return;
 
-        var retain = !Aborted && (_firstAbortAlgorithm is not null || HasEventListener("abort"));
+        var retain = !Aborted && (HasAbortAlgorithms || HasEventListener("abort"));
         if (retain == _retainedBySourceSignals)
             return;
 
@@ -259,6 +259,9 @@ public class AbortSignal : EventTarget
 
         throw AbortReason as Exception ?? new AbortSignalException(AbortReason);
     }
+
+    /// <summary>Whether an operation waits for the signal (https://dom.spec.whatwg.org/#abortsignal-abort-algorithms).</summary>
+    internal bool HasAbortAlgorithms => _firstAbortAlgorithm is not null;
 
     /// <summary>
     /// https://dom.spec.whatwg.org/#abortsignal-add: returns the added algorithm, or null when the signal is already aborted. An

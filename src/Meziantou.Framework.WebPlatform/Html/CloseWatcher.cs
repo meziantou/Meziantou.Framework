@@ -60,7 +60,7 @@ public sealed class CloseWatcher : EventTarget
                 closeWatcher.Destroy();
             }
 
-            signal.AddAbortAlgorithm(closeWatcher.Destroy);
+            closeWatcher.AbortAlgorithm = signal.AddAbortAlgorithm(closeWatcher.Destroy);
         }
 
         _closeWatcher = closeWatcher;
@@ -150,6 +150,9 @@ internal sealed class InternalCloseWatcher
         _closeAction = closeAction;
         _getEnabledState = getEnabledState;
     }
+
+    /// <summary>The algorithm of the signal that destroys the watcher, removed once the watcher is destroyed.</summary>
+    public AbortSignal.AbortAlgorithm? AbortAlgorithm { get; set; }
 
     /// <summary>https://html.spec.whatwg.org/multipage/interaction.html#close-watcher-get-enabled-state</summary>
     public bool IsEnabled => _getEnabledState();
@@ -242,6 +245,7 @@ internal sealed class InternalCloseWatcher
     /// <summary>https://html.spec.whatwg.org/multipage/interaction.html#close-watcher-destroy</summary>
     public void Destroy()
     {
+        AbortAlgorithm?.Remove();
         var groups = _window.CloseWatcherManager.Groups;
         for (var i = groups.Count - 1; i >= 0; i--)
         {

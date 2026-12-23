@@ -189,6 +189,9 @@ public sealed class IdleDetector : EventTarget
     private TimeSpan _threshold;
     private RevocationObserver? _revocationObserver;
 
+    /// <summary>The algorithm of the signal of the last start, removed once the detector stops: the signal does not stop a later start.</summary>
+    private AbortSignal.AbortAlgorithm? _abortAlgorithm;
+
     /// <summary>The version of the timer that makes the user idle: a timer only runs while its version is the current one.</summary>
     private int _timerVersion;
 
@@ -299,7 +302,7 @@ public sealed class IdleDetector : EventTarget
                 return Task.FromException(ToException(signal.AbortReason));
             }
 
-            signal.AddAbortAlgorithm(() =>
+            _abortAlgorithm = signal.AddAbortAlgorithm(() =>
             {
                 Stop();
                 result.TrySetException(ToException(signal.AbortReason));
@@ -311,7 +314,7 @@ public sealed class IdleDetector : EventTarget
         {
             if (Permissions.GetPermissionState(_global, PermissionName) == PermissionState.Denied)
             {
-                _state = DetectorState.Stopped;
+                Stop();
                 result.TrySetException(DomException.NotAllowed("The idle-detection permission is denied"));
                 return;
             }
@@ -352,6 +355,8 @@ public sealed class IdleDetector : EventTarget
 
     private void Stop()
     {
+        _abortAlgorithm?.Remove();
+        _abortAlgorithm = null;
         _state = DetectorState.Stopped;
         _timerVersion++;
         _global.Options.IdleDetection?.Provider?.Unregister(this);

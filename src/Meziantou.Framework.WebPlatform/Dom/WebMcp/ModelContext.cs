@@ -130,6 +130,7 @@ public sealed class ModelContext : EventTarget
 
         if (signal is not null)
         {
+            // The algorithm stays as long as the tool: only the signal unregisters it
             signal.AddAbortAlgorithm(() =>
             {
                 UnregisterTool(definition.Id);
@@ -261,12 +262,13 @@ public sealed class ModelContext : EventTarget
         var promise = new TaskCompletionSource<string>();
         var uuid = new object();
         var pendingExecutions = GetPendingExecutions(targetWindow.EventLoop);
+        AbortSignal.AbortAlgorithm? abortAlgorithm = null;
         if (options?.Signal is { } signal)
         {
             if (signal.Aborted)
                 return Task.FromException<string>(GetAbortException(signal));
 
-            signal.AddAbortAlgorithm(() =>
+            abortAlgorithm = signal.AddAbortAlgorithm(() =>
             {
                 promise.TrySetException(GetAbortException(signal));
                 CancelPendingToolExecution(pendingExecutions, uuid);
@@ -276,7 +278,7 @@ public sealed class ModelContext : EventTarget
         // https://github.com/webmachinelearning/webmcp/issues/227: the tools of another frame tree cannot be executed
         if (!ReferenceEquals(targetNavigable.Top, callerNavigable.Top))
         {
-            global.QueueGlobalTask(() => promise.TrySetException(InvalidState("The tool belongs to another frame tree")));
+            global.QueueGlobalTask(() => Fail(InvalidState("The tool belongs to another frame tree")));
             return promise.Task;
         }
 
@@ -287,8 +289,14 @@ public sealed class ModelContext : EventTarget
             || targetDocument.ModelContextOrNull?.FindTool(tool.Id) is not { } definition
             || !IsToolExposedToOrigin(targetOrigin, definition.ExposedOrigins, callerDocument.Origin))
         {
-            global.QueueGlobalTask(() => promise.TrySetException(DomException.NotFound($"The tool '{tool.Name}' is not registered")));
+            global.QueueGlobalTask(() => Fail(DomException.NotFound($"The tool '{tool.Name}' is not registered")));
             return promise.Task;
+        }
+
+        void Fail(Exception exception)
+        {
+            abortAlgorithm?.Remove();
+            promise.TrySetException(exception);
         }
 
         void CompletionSteps(string? result, ToolExecutionError? error)
@@ -300,10 +308,11 @@ public sealed class ModelContext : EventTarget
             {
                 if (error is { } executionError)
                 {
-                    promise.TrySetException(CreateException(executionError));
+                    Fail(CreateException(executionError));
                 }
                 else
                 {
+                    abortAlgorithm?.Remove();
                     promise.TrySetResult(result!);
                 }
             });

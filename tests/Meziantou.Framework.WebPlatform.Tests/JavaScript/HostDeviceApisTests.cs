@@ -1515,6 +1515,47 @@ public sealed class HostDeviceApisTests : IDisposable
     }
 
     [Fact]
+    public async Task IdleDetector_TheSignalDoesNotKeepTheStoppedDetector()
+    {
+        var idleState = new IdleStateProvider();
+        var permissions = GrantedPermissions("idle-detection");
+        var document = Load("", new BrowsingContextOptions { Permissions = permissions, IdleDetection = new IdleDetectionOptions { Provider = idleState } });
+        var detector = new IdleDetector(document.DefaultView!);
+        var firstController = new AbortController();
+        var firstStart = detector.Start(new IdleOptions { Signal = firstController.Signal });
+        Run(document);
+        await firstStart;
+        Assert.True(firstController.Signal.HasAbortAlgorithms);
+
+        // The detector stops when the permission is revoked
+        permissions.SetState("idle-detection", PermissionState.Denied);
+        Run(document);
+        Assert.False(firstController.Signal.HasAbortAlgorithms);
+
+        // A start that fails
+        var failedStart = detector.Start(new IdleOptions { Signal = firstController.Signal });
+        Run(document);
+        Assert.Equal("NotAllowedError", (await Assert.ThrowsAsync<DomException>(() => failedStart)).Name);
+        Assert.False(firstController.Signal.HasAbortAlgorithms);
+
+        // The signal of the first start does not stop the second one
+        permissions.SetState("idle-detection", PermissionState.Granted);
+        var secondController = new AbortController();
+        var secondStart = detector.Start(new IdleOptions { Signal = secondController.Signal });
+        Run(document);
+        await secondStart;
+        firstController.Abort();
+        idleState.Status = new IdleStatus { IsScreenLocked = true };
+        Run(document);
+        Assert.Equal(ScreenIdleState.Locked, detector.ScreenState);
+
+        secondController.Abort();
+        idleState.Status = new IdleStatus { IsScreenLocked = false };
+        Run(document);
+        Assert.Equal(ScreenIdleState.Locked, detector.ScreenState);
+    }
+
+    [Fact]
     public void IdleDetector_RequestPermission_NeedsTransientActivation()
     {
         var document = Load("<script>window.log = []; window.request = () => IdleDetector.requestPermission().then(p => log.push(p), e => log.push(e.name));</script>", new BrowsingContextOptions
@@ -4394,6 +4435,43 @@ public sealed class HostDeviceApisTests : IDisposable
 
         Assert.Equal("https://example.com/a%20b", Encoding.UTF8.GetString(provider.Writes[2].Message.Records[0].Data!.Value.Span));
         Assert.Equal("empty", Assert.Single(provider.Writes[2].Message.Records[1].ToRecords()!).RecordType);
+    }
+
+    [Fact]
+    public async Task NdefReader_TheSignalDoesNotKeepTheEndedOperations()
+    {
+        var provider = new ManualNfcProvider();
+        var permissions = GrantedPermissions("nfc");
+        var document = Load("", new BrowsingContextOptions { Permissions = permissions, Nfc = new WebNfcOptions { Provider = provider } });
+        var reader = new NdefReader(document.DefaultView!);
+        var controller = new AbortController();
+
+        // A write that succeeds
+        var write = reader.Write("Hello", new NdefWriteOptions { Signal = controller.Signal });
+        Run(document);
+        Assert.True(controller.Signal.HasAbortAlgorithms);
+        provider.PendingWrite!.SetResult();
+        Run(document);
+        await write;
+        Assert.False(controller.Signal.HasAbortAlgorithms);
+
+        // A write that fails
+        write = reader.Write("Hello", new NdefWriteOptions { Signal = controller.Signal });
+        Run(document);
+        provider.PendingWrite!.SetException(new InvalidOperationException());
+        Run(document);
+        Assert.Equal("NetworkError", (await Assert.ThrowsAsync<DomException>(() => write)).Name);
+        Assert.False(controller.Signal.HasAbortAlgorithms);
+
+        // A scan ends when it stops, after its promise is resolved
+        var scan = reader.Scan(new NdefScanOptions { Signal = controller.Signal });
+        Run(document);
+        await scan;
+        Assert.True(controller.Signal.HasAbortAlgorithms);
+        permissions.SetState("nfc", PermissionState.Denied);
+        Run(document);
+        Assert.True(provider.ScanToken.IsCancellationRequested);
+        Assert.False(controller.Signal.HasAbortAlgorithms);
     }
 
     [Fact]

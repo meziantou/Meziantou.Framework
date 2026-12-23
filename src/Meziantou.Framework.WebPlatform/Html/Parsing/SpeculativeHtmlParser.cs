@@ -279,7 +279,7 @@ internal sealed class SpeculativeHtmlParser
             return;
 
         // The scripts are not fetched without a script engine, nor the module scripts when the engine does not support them
-        if (_browsingContext.Options is not { ScriptingEnabled: true, ScriptEngine: { } engine } || (scriptType == ScriptElementType.Module && !engine.SupportsModuleScripts))
+        if (_browsingContext is not { ScriptingEnabled: true, Options.ScriptEngine: { } engine } || (scriptType == ScriptElementType.Module && !engine.SupportsModuleScripts))
             return;
 
         Fetch(element, Reflection.EncodingParseUrl(_speculativeDocument, src), RequestDestination.Script, cors: scriptType == ScriptElementType.Module || element.HasAttribute("crossorigin"), referrerPolicy, parserInserted: true);

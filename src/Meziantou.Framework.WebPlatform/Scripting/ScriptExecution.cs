@@ -19,8 +19,10 @@ internal static class ScriptExecution
         threw = false;
 
         // https://html.spec.whatwg.org/multipage/webappapis.html#check-if-we-can-run-script
-        if (!script.Global.CanRunScript)
+        if (!script.Global.CanRunScript || script.Global.IsScriptExecutionDisabled)
             return null;
+
+        script.Global.HasRunPageScripts = true;
 
         var measure = WebPlatformTelemetry.StartScript(WebPlatformTelemetry.ScriptTypeClassic, script.Url, nested: engine.IsScriptRunning, script.Global.EventLoop.Metrics);
         Exception? exception = null;
@@ -96,8 +98,10 @@ internal static class ScriptExecution
     /// </summary>
     public static void RunModuleScript(ScriptEngine engine, ModuleScript script)
     {
-        if (!script.Global.CanRunScript)
+        if (!script.Global.CanRunScript || script.Global.IsScriptExecutionDisabled)
             return;
+
+        script.Global.HasRunPageScripts = true;
 
         var measure = WebPlatformTelemetry.StartScript(WebPlatformTelemetry.ScriptTypeModule, script.Url, nested: engine.IsScriptRunning, script.Global.EventLoop.Metrics);
         Exception? exception = null;

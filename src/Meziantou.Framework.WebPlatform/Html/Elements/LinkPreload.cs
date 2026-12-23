@@ -227,7 +227,7 @@ internal static class LinkPreload
 
         if (relations.HasFlag(LinkHeaderRelations.ModulePreload))
         {
-            if (document.BrowsingContext?.Options is not { ScriptingEnabled: true, ScriptEngine: { SupportsModuleScripts: true } engine } || document.DefaultView is not { } window || !ReferenceEquals(window.Document, document))
+            if (document.BrowsingContext is not { ScriptingEnabled: true, Options.ScriptEngine: { SupportsModuleScripts: true } engine } || document.DefaultView is not { } window || !ReferenceEquals(window.Document, document))
                 return;
 
             var (moduleDestination, moduleType) = TranslateModulePreloadDestination(link.GetParameter("as"));

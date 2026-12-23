@@ -41,6 +41,7 @@ internal sealed class EventHandlerAttribute(EventTarget target, string type)
         if (document.RelevantWindow is not { } window || document.BrowsingContext?.Options.ScriptEngine is not { } engine || !document.ScriptingEnabled)
             return null;
 
+        window.HasRunPageScripts = true;
         var form = scopeElement is HtmlElement htmlElement ? htmlElement.FormOwner : null;
         var parameters = type == "error" && target is Window ? EventHandlerProcessing.ErrorHandlerParameters
             : element is SvgElement ? EventHandlerProcessing.SvgEventParameters

@@ -115,7 +115,7 @@ public static class XmlDocumentParser
 
         if (options?.BrowsingContext is { } browsingContext)
         {
-            document.ScriptingEnabled = browsingContext.Options.ScriptingEnabled;
+            document.ScriptingEnabled = browsingContext.ScriptingEnabled;
             browsingContext.InitializeDocument(document);
         }
         else

@@ -104,6 +104,19 @@ public abstract partial class GlobalScope : EventTarget
     /// <summary>Whether scripting is enabled for the global object (https://html.spec.whatwg.org/multipage/webappapis.html#concept-environment-script).</summary>
     internal abstract bool IsScriptingEnabled { get; }
 
+    /// <summary>Whether the host disabled the scripts of the page at runtime (see <see cref="BrowsingContext.IsScriptExecutionDisabled"/>).</summary>
+    internal virtual bool IsScriptExecutionDisabled => false;
+
+    /// <summary>Whether a script of the page (a script element, an event handler content attribute...) ran in the global object.</summary>
+    internal bool HasRunPageScripts { get; set; }
+
+    /// <summary>
+    /// Whether the callbacks whose global object is this one (the event listeners, the timers, the observers...) do not run, because
+    /// the host disabled the scripts of the page. When no script of the page ran, the callbacks are the ones of the scripts
+    /// evaluated by the host (e.g. a test automation tool that opens a page without scripts): they run.
+    /// </summary>
+    internal bool AreCallbacksDisabled => HasRunPageScripts && IsScriptExecutionDisabled;
+
     /// <summary>The kind of the global object, to check whether the interfaces and the members are exposed in its realm (https://webidl.spec.whatwg.org/#dfn-exposed).</summary>
     internal abstract ExposureSet Exposure { get; }
 

@@ -2736,7 +2736,7 @@ internal sealed partial class StyleEngine
 
         // The environment is computed by each style lookup: the previous one is reused when it is the same
         var pageColorSchemes = document.PageColorSchemes;
-        var scriptingEnabled = browsingContext.Options.ScriptingEnabled;
+        var scriptingEnabled = browsingContext.ScriptingEnabled;
 
         // https://w3c.github.io/device-posture/#the-device-posture-media-feature: the navigables reflect the posture of their top-level traversable
         var devicePosture = DevicePosture.GetPosture(browsingContext) == DevicePostureType.Folded ? "folded" : "continuous";

@@ -20,7 +20,7 @@ public sealed class HtmlParserOptions
     public bool ScriptingEnabled { get; init; }
 
     /// <summary>Gets whether scripting is enabled for the parsed documents, including by the browsing context.</summary>
-    internal bool IsScriptingEnabled => ScriptingEnabled || BrowsingContext is { Options.ScriptingEnabled: true };
+    internal bool IsScriptingEnabled => ScriptingEnabled || BrowsingContext is { ScriptingEnabled: true };
 
     /// <summary>Gets or sets whether <c>&lt;template shadowrootmode&gt;</c> creates declarative shadow roots. The default is true.</summary>
     public bool AllowDeclarativeShadowRoots { get; init; } = true;

@@ -241,7 +241,11 @@ public partial class Document : Node
     internal bool ParserCannotChangeTheMode { get; set; }
 
     /// <summary>Whether scripting is enabled for the document (https://html.spec.whatwg.org/#concept-n-script).</summary>
-    internal bool ScriptingEnabled { get; set; }
+    internal bool ScriptingEnabled
+    {
+        get => field && BrowsingContext is not { IsScriptExecutionDisabled: true };
+        set;
+    }
 
     /// <summary>
     /// The time the pattern attributes of the input elements of the document can still spend in backtracking regular expression

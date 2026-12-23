@@ -274,8 +274,11 @@ public sealed class WebIdlAgent<TAdapter, TValue>
         return null;
     }
 
-    /// <summary>Whether the callback cannot run because its global object is a window whose document is not fully active.</summary>
-    internal bool IsCallbackRealmInactive(TValue callback) => GetAssociatedRealm(callback) is { } realm && !realm.GlobalScope.CanRunScript;
+    /// <summary>
+    /// Whether the callback cannot run because its global object is a window whose document is not fully active, or because the
+    /// host disabled the scripts of the page (<see cref="GlobalScope.AreCallbacksDisabled"/>).
+    /// </summary>
+    internal bool IsCallbackRealmInactive(TValue callback) => GetAssociatedRealm(callback) is { } realm && (!realm.GlobalScope.CanRunScript || realm.GlobalScope.AreCallbacksDisabled);
 
     /// <summary>Reports an exception thrown by a callback to the global object of its associated realm (e.g. an event listener).</summary>
     internal void ReportCallbackException(TValue callback, WebIdlRealm<TAdapter, TValue> fallbackRealm, Exception exception)

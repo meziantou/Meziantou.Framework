@@ -192,7 +192,7 @@ public sealed partial class BrowsingContext : IDisposable
         }
 
         document.ActiveSandboxingFlags = sandboxingFlags;
-        document.ScriptingEnabled = options.ScriptingEnabled && (document.ActiveSandboxingFlags & SandboxingFlags.Scripts) == SandboxingFlags.None;
+        document.ScriptingEnabled = ScriptingEnabled && (document.ActiveSandboxingFlags & SandboxingFlags.Scripts) == SandboxingFlags.None;
         if ((document.ActiveSandboxingFlags & SandboxingFlags.Origin) != SandboxingFlags.None)
         {
             document.OriginDocument = null;
@@ -871,6 +871,23 @@ public sealed partial class BrowsingContext : IDisposable
             return result;
         }
     }
+
+    private bool _isScriptExecutionDisabled;
+
+    /// <summary>
+    /// Gets or sets whether the host disabled the scripts of the page at runtime, as the developer tools of the browsers do
+    /// (<c>Emulation.setScriptExecutionDisabled</c>): the scripts of the documents of the page, their event handlers and
+    /// their timers do not run anymore, and the next documents are parsed with scripting disabled. The host can still
+    /// evaluate scripts. The value is the one of the top-level browsing context.
+    /// </summary>
+    internal bool IsScriptExecutionDisabled
+    {
+        get => Top._isScriptExecutionDisabled;
+        set => Top._isScriptExecutionDisabled = value;
+    }
+
+    /// <summary>Gets whether scripting is enabled for the documents of the browsing context (https://html.spec.whatwg.org/multipage/webappapis.html#concept-bc-noscript).</summary>
+    internal bool ScriptingEnabled => Options.ScriptingEnabled && !IsScriptExecutionDisabled;
 
     private UserInput? _input;
 
@@ -2080,7 +2097,7 @@ public sealed partial class BrowsingContext : IDisposable
     /// The navigation API is informed about it (https://html.spec.whatwg.org/multipage/browsing-the-web.html#set-the-ongoing-navigation),
     /// except by a traversal, which sets the ongoing navigation directly.
     /// </summary>
-    private void CancelOngoingNavigation(bool informNavigationApi = true)
+    internal void CancelOngoingNavigation(bool informNavigationApi = true)
     {
         if (informNavigationApi && Document?.RelevantWindow?.NavigationIfCreated is { } navigation)
         {
@@ -2974,7 +2991,7 @@ public sealed partial class BrowsingContext : IDisposable
             {
                 BrowsingContext = this,
                 Url = url.Serialize(),
-                ScriptingEnabled = Options.ScriptingEnabled,
+                ScriptingEnabled = ScriptingEnabled,
                 TransportEncoding = charset,
                 EncodingDetector = Options.EncodingDetector,
             });

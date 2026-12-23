@@ -58,6 +58,10 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
             if ((behavior & CallbackBehavior.IgnoreInactive) != CallbackBehavior.None)
                 return Adapter.Undefined;
 
+            // The host disabled the scripts of the page: the timers, the animation frames, the observers... do not run their callback
+            if ((behavior & CallbackBehavior.ReportExceptions) != CallbackBehavior.None && Agent.GetAssociatedRealm(function) is { GlobalScope.AreCallbacksDisabled: true })
+                return Adapter.Undefined;
+
             if ((behavior & CallbackBehavior.AbortWhenInactive) != CallbackBehavior.None)
                 throw ToJsException(new DomException("The document of the callback is not fully active", "AbortError"));
 

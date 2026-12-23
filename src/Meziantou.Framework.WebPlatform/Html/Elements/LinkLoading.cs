@@ -587,7 +587,7 @@ public partial class HtmlLinkElement
         {
             // https://html.spec.whatwg.org/multipage/links.html#link-type-modulepreload: the module script is fetched into the
             // module map of the window; its descendants are not fetched (the specification makes it optional)
-            if (document.BrowsingContext?.Options is not { ScriptingEnabled: true, ScriptEngine: { SupportsModuleScripts: true } engine } || document.DefaultView is not { } window || !ReferenceEquals(window.Document, document))
+            if (document.BrowsingContext is not { ScriptingEnabled: true, Options.ScriptEngine: { SupportsModuleScripts: true } engine } || document.DefaultView is not { } window || !ReferenceEquals(window.Document, document))
                 return;
 
             if (linkResource.ModuleType is not { } moduleType)

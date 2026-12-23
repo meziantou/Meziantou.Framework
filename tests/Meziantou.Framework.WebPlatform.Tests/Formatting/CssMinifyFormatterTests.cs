@@ -94,6 +94,23 @@ public sealed class CssMinifyFormatterTests
         Assert.Equal("color:red;margin:0px 1px", style.ToCss(new CssMinifyFormatter()));
     }
 
+    [Theory]
+    [InlineData("margin: var(--m)", "margin-top", "1px", "margin:var(--m);margin-top:1px")]
+    [InlineData("color: red; margin: var(--m); top: 0px", "margin-top", "1px", "color:red;margin:var(--m);margin-top:1px;top:0px")]
+    [InlineData("margin-top: 2px !important; margin: var(--m)", "margin-right", "1px", "margin-top:2px!important;margin:var(--m);margin-right:1px")]
+    [InlineData("border: var(--a)", "border-top", "var(--b)", "border:var(--a);border-top:var(--b)")]
+    public void StyleDeclaration_LonghandSetAfterAShorthandWithAVariable_KeepsItsValue(string css, string property, string value, string expected)
+    {
+        var document = HtmlDocumentParser.ParseDocument("<p style='" + css + "'>");
+        var style = ((Meziantou.Framework.WebPlatform.Dom.HtmlElement)document.QuerySelector("p")!).Style;
+        style.SetProperty(property, value);
+        Assert.Equal(expected, style.ToCss(new CssMinifyFormatter()));
+
+        // The declarations of the output are the same
+        document.QuerySelector("p")!.SetAttribute("style", expected);
+        Assert.Equal(expected, style.ToCss(new CssMinifyFormatter()));
+    }
+
     [Fact]
     public void Minify_RoundTrips()
     {
@@ -123,6 +140,9 @@ public sealed class CssMinifyFormatterTests
     // the longhands of corner-block-start: they are adjacent once the serialization is parsed again
     [InlineData("a { corner-block-start: bevel 1px; corner-inline-end: bevel 1px }", "a{corner-block-start:bevel 1px;corner-end-end:bevel 1px}")]
     [InlineData("a { corner-top-right: scoop 20px 5px; corner-block-start: round 10% / 2rem; corner-inline-end: superellipse(-0.5) 4px 2%; corner-top-left: 10px / 5px notch }", "a{corner-top-right:scoop 20px 5px;corner-block-start:round superellipse(-.5) 10% 4px/2rem 4px;corner-end-end:superellipse(-.5) 2%;corner-top-left:notch 10px 5px}")]
+    // The longhands of corner that the next declarations do not set are written as the shorthand, before them
+    [InlineData("a { corner: var(--c); corner-block-start: bevel 1px; corner-inline-end: bevel 1px }", "a{corner:var(--c);corner-block-start:bevel 1px;corner-end-end:bevel 1px}")]
+    [InlineData("a { corner: var(--c); corner-top: 10px 20px / 5px bevel scoop; corner-top-left: 10px / 5px notch; corner-block-start: round; corner-inline-end: superellipse(-0.5) 4px 2% }", "a{corner:var(--c);corner-top:notch scoop 10px 20px/5px;corner-block-start:round superellipse(-.5) 0px 4px;corner-end-end:superellipse(-.5) 2%}")]
     // The declarations of another mapping logic between the longhands are kept between them
     [InlineData("a { margin: 10px; margin-inline: 10px; margin-block: 10px; margin-inline-end: 10px; margin-bottom: 10px }", "a{margin-top:10px;margin-right:10px;margin-left:10px;margin-inline-start:10px;margin-block:10px;margin-inline-end:10px;margin-bottom:10px}")]
     // The string that the end of the style sheet leaves open is closed

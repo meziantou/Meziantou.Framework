@@ -1451,26 +1451,100 @@ public partial class CssStyleDeclaration : IReadOnlyList<string>
     /// such a declaration of their logical property group (e.g. the longhands of <c>corner-block-start</c> around
     /// <c>border-end-end-radius</c>) can be adjacent once parsed again: serializing them again writes the shorthand. The
     /// declarations are serialized again in the order in which their serialization is parsed until that order does not change.
+    /// The longhands whose value is only known through the shorthand that set them are written as that shorthand (see
+    /// <see cref="ReplacePendingLonghands"/>).
     /// </remarks>
     internal static List<CssSerializedDeclaration> GetStableSerializedDeclarations(List<CssDeclarationEntry> declarations)
     {
         // The order usually does not change after the first pass: the number of passes is bounded, in case it does not converge
         const int MaxPasses = 8;
         var parsedOrder = new List<CssDeclarationEntry>(declarations.Count);
-        var result = GetSerializedDeclarations(declarations, parsedOrder);
+        var result = ReplacePendingLonghands(GetSerializedDeclarations(declarations, parsedOrder), parsedOrder);
         for (var pass = 1; pass < MaxPasses; pass++)
         {
-            // The longhands whose value is only known through the shorthand that set them are written as that shorthand by
-            // the formatters (CssWriter.WritePendingLonghandsAsShorthand): their parsed order is not the one of parsedOrder
-            if (parsedOrder.SequenceEqual(declarations) || result.Exists(declaration => declaration.PendingShorthandName is not null))
+            if (parsedOrder.SequenceEqual(declarations))
                 break;
 
             declarations = parsedOrder;
             parsedOrder = new List<CssDeclarationEntry>(declarations.Count);
-            result = GetSerializedDeclarations(declarations, parsedOrder);
+            result = ReplacePendingLonghands(GetSerializedDeclarations(declarations, parsedOrder), parsedOrder);
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// Replaces the longhands whose value is only known through the shorthand that set them (e.g. the longhands of
+    /// <c>border: var(--width) solid</c> followed by <c>border-right-color: red</c>) by that shorthand, at the position of the first
+    /// of them: the CSSOM serialization writes <c>border-top-width: ;</c>, as the browsers, which is invalid and is not parsed again.
+    /// </summary>
+    /// <param name="declarations">The declarations returned by <see cref="GetSerializedDeclarations(List{CssDeclarationEntry})"/>.</param>
+    /// <param name="parsedOrder">
+    /// When not null, the declarations of the longhands, which are replaced by the declarations in the order in which the result is parsed.
+    /// </param>
+    internal static List<CssSerializedDeclaration> ReplacePendingLonghands(List<CssSerializedDeclaration> declarations, List<CssDeclarationEntry>? parsedOrder = null)
+    {
+        if (!declarations.Exists(static declaration => declaration.PendingShorthandName is not null))
+            return declarations;
+
+        // The declaration of the result that gives the value of each longhand
+        var owners = new Dictionary<string, CssSerializedDeclaration>(StringComparer.Ordinal);
+        foreach (var declaration in declarations)
+        {
+            if (declaration.PendingShorthandName is not null)
+            {
+                owners[declaration.Name] = GetShorthandDeclaration(declaration);
+                continue;
+            }
+
+            foreach (var longhand in GetLonghands(declaration.Name))
+            {
+                owners[longhand] = declaration;
+            }
+        }
+
+        var result = new List<CssSerializedDeclaration>(declarations.Count);
+        var writtenShorthands = new HashSet<CssSerializedDeclaration>();
+        foreach (var declaration in declarations)
+        {
+            if (declaration.PendingShorthandName is null)
+            {
+                result.Add(declaration);
+                continue;
+            }
+
+            var shorthand = GetShorthandDeclaration(declaration);
+            if (!writtenShorthands.Add(shorthand))
+                continue;
+
+            // Parsing the shorthand sets all its longhands: it is written before the declarations of the ones that have another
+            // value (a declaration set by setProperty() keeps the position of the longhand)
+            var longhands = GetLonghands(shorthand.Name).ToHashSet(StringComparer.Ordinal);
+            var index = result.FindIndex(previous => (shorthand.Important || !previous.Important) && GetLonghands(previous.Name).Any(name => longhands.Contains(name) && owners.TryGetValue(name, out var owner) && owner == previous));
+            result.Insert(index < 0 ? result.Count : index, shorthand);
+        }
+
+        if (parsedOrder is not null)
+        {
+            var entries = parsedOrder.ToDictionary(static entry => entry.Name, StringComparer.Ordinal);
+            parsedOrder.Clear();
+            foreach (var declaration in result)
+            {
+                foreach (var longhand in GetLonghands(declaration.Name))
+                {
+                    if (owners.TryGetValue(longhand, out var owner) && owner == declaration && entries.TryGetValue(longhand, out var entry))
+                    {
+                        parsedOrder.Add(entry);
+                    }
+                }
+            }
+        }
+
+        return result;
+
+        static CssSerializedDeclaration GetShorthandDeclaration(CssSerializedDeclaration declaration) => new(declaration.PendingShorthandName!, declaration.PendingShorthandValue!, declaration.Important);
+
+        static IReadOnlyList<string> GetLonghands(string name) => CssPropertyRegistry.Get(name) is { IsShorthand: true } shorthand ? CssPropertyRegistry.GetLonghandsRecursive(shorthand) : [name];
     }
 
     /// <param name="parsedOrder">

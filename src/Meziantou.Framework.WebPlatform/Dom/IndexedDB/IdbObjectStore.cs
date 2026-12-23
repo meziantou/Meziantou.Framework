@@ -237,7 +237,7 @@ public sealed class IdbObjectStore
                 {
                     indexKey = IdbOperations.ExtractKey(operations, value, path, multiEntry, out _);
                 }
-                catch (Exception ex) when (ex is not OutOfMemoryException)
+                catch (Exception ex) when (ex is not OutOfMemoryException && !operations.IsTerminationException(ex))
                 {
                     continue;
                 }

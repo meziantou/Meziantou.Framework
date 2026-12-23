@@ -119,7 +119,7 @@ internal static class IdbOperations
             {
                 indexKey = ExtractKey(operations, value, index.KeyPath, index.MultiEntry, out _);
             }
-            catch (Exception ex) when (ex is not OutOfMemoryException)
+            catch (Exception ex) when (ex is not OutOfMemoryException && !operations.IsTerminationException(ex))
             {
                 // The exceptions are not rethrown: the record has no key in the index
                 continue;

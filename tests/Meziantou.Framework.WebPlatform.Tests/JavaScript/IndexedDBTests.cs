@@ -182,6 +182,48 @@ public sealed class IndexedDBTests : IDisposable
         Assert.Equal(2 * Count, startCount);
     }
 
+    // The missing items of a sparse array are not read, and the duplicates are found in a constant time
+    [Fact(DisableParallelization = true)]
+    public void MultiEntryIndex_SparseArrayAndManyKeys()
+    {
+        var document = CpuTimeBudget.Run("Indexing the items of large arrays", TimeSpan.FromSeconds(30), () => Load("""
+            <script>
+              const request = indexedDB.open('db', 1);
+              request.onupgradeneeded = () => {
+                const store = request.result.createObjectStore('store');
+                store.createIndex('index', 'tags', { multiEntry: true });
+                const tags = ['a', , 'b', 'a', {}, null, 3, [1, 2], [1, , 2], 3, [1, 2], undefined];
+                tags['01'] = 'c';
+                tags[4294967295] = 'd';
+                tags.name = 'e';
+                store.put({ tags }, 'small');
+                const sparse = ['x'];
+                sparse[4000000000] = 'y';
+                sparse.length = 4294967295;
+                store.put({ tags: sparse }, 'sparse');
+                store.put({ tags: Array.from({ length: 60000 }, (_, i) => 'k' + i % 50000) }, 'large');
+              };
+              request.onsuccess = () => {
+                const log = [];
+                const transaction = request.result.transaction('store');
+                transaction.oncomplete = () => { document.title = log.join(); };
+                const index = transaction.objectStore('store').index('index');
+                index.openCursor(IDBKeyRange.upperBound('k')).onsuccess = e => {
+                  if (e.target.result) { log.push(JSON.stringify(e.target.result.key)); e.target.result.continue(); }
+                };
+                index.getAllKeys(IDBKeyRange.bound('x', 'z')).onsuccess = e => { log.push(e.target.result.join('+')); };
+                index.count(IDBKeyRange.bound('k', 'l')).onsuccess = e => { log.push(e.target.result); };
+                index.count(IDBKeyRange.lowerBound([])).onsuccess = e => { log.push(e.target.result); };
+              };
+              request.onerror = () => { document.title = request.error; };
+            </script>
+            """));
+        Assert.Empty(_errors);
+        Assert.Equal("""
+            3,sparse+sparse,50000,1,"a","b"
+            """, document.Title);
+    }
+
     [Fact]
     public void Put_InADeepCallStackOrNestedDeeply_IsCorrectOrThrows()
     {

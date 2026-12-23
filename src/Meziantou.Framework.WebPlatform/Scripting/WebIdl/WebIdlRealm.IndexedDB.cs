@@ -217,38 +217,48 @@ public sealed partial class WebIdlRealm<TAdapter, TValue> : IIndexedDBValueOpera
         return null;
     }
 
-    // https://w3c.github.io/IndexedDB/#convert-a-value-to-a-multientry-key: the invalid items and the duplicates are ignored
+    // https://w3c.github.io/IndexedDB/#convert-a-value-to-a-multientry-key: the invalid items and the duplicates are ignored. The
+    // value is a clone, whose items are own data properties: the missing items are not read, as the length of a sparse array can
+    // be 2^32 - 1
     private IdbKey? ConvertToMultiEntryKey(TValue input)
     {
         var adapter = Adapter;
         if (!adapter.IsArray(input))
             return ConvertToKey(input, seen: null);
 
-        var length = ToLength(adapter.Get(input, Key("length")));
         var seen = new HashSet<TValue>(ReferenceEqualityComparer.Instance) { input };
         var keys = new List<IdbKey>();
-        for (var index = 0L; index < length; index++)
+        var uniqueKeys = new HashSet<IdbKey>();
+        foreach (var property in adapter.OwnKeys(input))
         {
+            if (!adapter.IsString(property) || !IsArrayIndex(adapter.AsString(property)))
+                continue;
+
             // The entries that cannot be converted (including the exceptions) are ignored
             IdbKey? key;
             try
             {
-                var entry = adapter.Get(input, adapter.FromString(index.ToString(System.Globalization.CultureInfo.InvariantCulture)));
-                key = ConvertToKey(entry, seen, depth: 1);
+                key = ConvertToKey(adapter.Get(input, property), seen, depth: 1);
             }
-            catch (Exception ex) when (ex is not OutOfMemoryException)
+            catch (Exception ex) when (ex is not OutOfMemoryException && !adapter.IsTerminationException(ex))
             {
                 continue;
             }
 
-            if (key is not null && !keys.Contains(key))
+            if (key is not null && uniqueKeys.Add(key))
             {
                 keys.Add(key);
             }
         }
 
         return IdbKey.FromArray([.. keys]);
+
+        // https://tc39.es/ecma262/#array-index
+        static bool IsArrayIndex(string text)
+            => uint.TryParse(text, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var index) && index != uint.MaxValue && (text[0] != '0' || text.Length == 1);
     }
+
+    bool IIndexedDBValueOperations.IsTerminationException(Exception exception) => Adapter.IsTerminationException(exception);
 
     // https://w3c.github.io/IndexedDB/#convert-a-key-to-a-value
     private TValue KeyToValue(IdbKey key) => key.Convert(

@@ -94,7 +94,7 @@ public sealed partial class UserInput
         TryStartDrag(pointer);
     }
 
-    internal void Down(PointerInput pointer, short button, PointerInputProperties? properties)
+    internal void Down(PointerInput pointer, short button, PointerInputProperties? properties, int? forcedClickCount = null)
     {
         if (properties is not null)
         {
@@ -168,6 +168,12 @@ public sealed partial class UserInput
             pointer.ClickY = pointer.Y;
             pointer.ClickTarget = target;
             pointer.ClickCount = 1;
+        }
+
+        // The click count given by the host (Input.dispatchMouseEvent of the DevTools protocol), as the operating system gives it to a browser
+        if (forcedClickCount is { } forced)
+        {
+            pointer.ClickCount = forced;
         }
 
         pointer.ClickTimestamp = now;
@@ -284,6 +290,12 @@ public sealed partial class UserInput
             // The release of a press on a resizer is not a click
             pointer.ResizerPress = null;
             pointer.DownTargets?.Remove(button);
+        }
+        else if (clickCount == 0)
+        {
+            // The host pressed the button without click count: the release is not a click
+            pointer.DownTargets?.Remove(button);
+            pointer.DownPseudoTargets?.Remove(button);
         }
         else
         {

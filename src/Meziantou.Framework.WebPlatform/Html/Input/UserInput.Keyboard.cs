@@ -1,4 +1,6 @@
+using System.Buffers;
 using System.Globalization;
+using System.Text;
 using Meziantou.Framework.WebPlatform.Html;
 
 namespace Meziantou.Framework.WebPlatform.Dom;
@@ -77,6 +79,12 @@ public sealed class KeyboardInput
         _input = input;
     }
 
+    /// <summary>
+    /// Gets or sets the modifiers of the keyboard events given by the host for each event (the <c>Input</c> domain of the
+    /// DevTools protocol), or null when they are the modifier keys that are pressed.
+    /// </summary>
+    internal InputModifiers? ModifiersOverride { get; set; }
+
     /// <summary>Gets the keys that are pressed (their key values), in the order they were pressed.</summary>
     public IReadOnlyList<string> PressedKeys => _pressedKeys;
 
@@ -99,11 +107,26 @@ public sealed class KeyboardInput
     public void Down(KeyboardKey key)
     {
         ArgumentNullException.ThrowIfNull(key);
-        var repeat = _pressedKeys.Contains(key.Key);
-        if (!repeat)
+        Down(key, isRepeat: null, runsEnterActionOnKeyDown: key.Text.Length == 0);
+    }
+
+    /// <summary>Presses a key (see <see cref="Down(KeyboardKey)"/>).</summary>
+    /// <param name="key">The key.</param>
+    /// <param name="isRepeat">The <c>repeat</c> attribute of the events, or null when a key that is already pressed repeats.</param>
+    /// <param name="runsEnterActionOnKeyDown">
+    /// Whether the <c>keydown</c> event of the Enter key activates its target or submits its form. In the browsers, it is the
+    /// default action of the <c>keypress</c> event (see <see cref="PressCharacter(KeyboardKey)"/>): a key that has no text only runs it
+    /// when its <c>keydown</c> event does.
+    /// </param>
+    internal void Down(KeyboardKey key, bool? isRepeat, bool runsEnterActionOnKeyDown)
+    {
+        var isPressed = _pressedKeys.Contains(key.Key);
+        if (!isPressed)
         {
             _pressedKeys.Add(key.Key);
         }
+
+        var repeat = isRepeat ?? isPressed;
 
         if (IsModifier(key.Key) && _modifiers.Add(key.Key))
         {
@@ -129,7 +152,9 @@ public sealed class KeyboardInput
         if (GetTarget() is not { } target)
             return;
 
-        if (!Dispatch(target, CreateEvent("keydown", target, key, key.KeyCode, charCode: 0, repeat)))
+        var keyDown = CreateEvent("keydown", target, key, key.KeyCode, charCode: 0, repeat);
+        keyDown.DefersEnterAction = !runsEnterActionOnKeyDown;
+        if (!Dispatch(target, keyDown))
             return;
 
         // The default action of the key (e.g. Tab) may have moved the focus
@@ -137,7 +162,7 @@ public sealed class KeyboardInput
             return;
 
         // The clipboard shortcuts (Control or Meta with C, X or V) run the copy, cut and paste actions of the focused document
-        var hasShortcutModifier = (_modifiers.Contains("Control") || _modifiers.Contains("Meta")) && !_modifiers.Contains("Alt");
+        var hasShortcutModifier = (HasModifier(InputModifiers.Control) || HasModifier(InputModifiers.Meta)) && !HasModifier(InputModifiers.Alt);
         var lowerKey = key.Key.ToLowerInvariant();
         if (hasShortcutModifier && lowerKey is "c" or "x" or "v")
         {
@@ -146,7 +171,7 @@ public sealed class KeyboardInput
             {
                 "c" => ClipboardActions.Copy(document, scriptTriggered: false),
                 "x" => ClipboardActions.Cut(document, scriptTriggered: false),
-                _ => ClipboardActions.Paste(document, scriptTriggered: false, asPlainText: _modifiers.Contains("Shift")),
+                _ => ClipboardActions.Paste(document, scriptTriggered: false, asPlainText: HasModifier(InputModifiers.Shift)),
             };
             return;
         }
@@ -155,24 +180,20 @@ public sealed class KeyboardInput
         var isShortcut = hasShortcutModifier && key.Key != "Enter";
         if (!isShortcut && key.Text.Length > 0)
         {
-            var charCode = (uint)char.ConvertToUtf32(key.Text, 0);
-            if (Dispatch(element, CreateEvent("keypress", element, key, charCode, charCode, repeat)))
-            {
-                InsertKeyText(element, key.Text);
-            }
+            PressCharacter(element, key, repeat, runsEnterAction: keyDown.IsEnterActionDeferred);
         }
-        else if (key.Key is "Backspace" or "Delete" && _modifiers.Contains("Meta"))
+        else if (key.Key is "Backspace" or "Delete" && HasModifier(InputModifiers.Meta))
         {
             // As in the browsers, Backspace and Delete edit nothing while Meta is pressed
         }
         else if (key.Key == "Backspace")
         {
             // Control (Alt on macOS) deletes a word
-            Edit(element, _modifiers.Contains("Control") || _modifiers.Contains("Alt") ? "deleteWordBackward" : "deleteContentBackward", data: null);
+            Edit(element, HasModifier(InputModifiers.Control) || HasModifier(InputModifiers.Alt) ? "deleteWordBackward" : "deleteContentBackward", data: null);
         }
         else if (key.Key == "Delete")
         {
-            Edit(element, _modifiers.Contains("Control") || _modifiers.Contains("Alt") ? "deleteWordForward" : "deleteContentForward", data: null);
+            Edit(element, HasModifier(InputModifiers.Control) || HasModifier(InputModifiers.Alt) ? "deleteWordForward" : "deleteContentForward", data: null);
         }
     }
 
@@ -245,10 +266,42 @@ public sealed class KeyboardInput
         }
     }
 
+    /// <summary>
+    /// Types the text of a key whose <c>keydown</c> event was dispatched separately (the <c>char</c> event of the DevTools
+    /// protocol): the <c>keypress</c> event, then the insertion of the text, or the default action of the Enter key.
+    /// </summary>
+    internal void PressCharacter(KeyboardKey key)
+    {
+        if (_input.Mouse.DragOperation is null && GetTarget() is { } element)
+        {
+            PressCharacter(element, key, repeat: false, runsEnterAction: key.Text is "\r" or "\n");
+        }
+    }
+
+    private void PressCharacter(Element element, KeyboardKey key, bool repeat, bool runsEnterAction)
+    {
+        // The character of the event is the first one of the text
+        var charCode = Rune.DecodeFromUtf16(key.Text, out var rune, out _) == OperationStatus.Done ? (uint)rune.Value : key.Text is [var c, ..] ? c : 0u;
+        if (!Dispatch(element, CreateEvent("keypress", element, key, charCode, charCode, repeat)))
+            return;
+
+        // A character typed with Control or Meta is a shortcut: it inserts no text
+        var isEnter = key.Text is "\r" or "\n";
+        if (key.Text.Length > 0 && (isEnter || HasModifier(InputModifiers.Alt) || !HasModifier(InputModifiers.Control | InputModifiers.Meta)))
+        {
+            InsertKeyText(element, key.Text);
+        }
+
+        if (runsEnterAction)
+        {
+            UserAgentDefaultActions.RunEnterAction(element);
+        }
+    }
+
     private KeyboardKey CreateKey(string key)
     {
         // The key value of a letter key pressed while the Shift key is down is the uppercase letter, as the keyboards produce
-        if (key.Length == 1 && key[0] is >= 'a' and <= 'z' && _modifiers.Contains("Shift"))
+        if (key.Length == 1 && key[0] is >= 'a' and <= 'z' && HasModifier(InputModifiers.Shift))
             return new KeyboardKey(key.ToUpperInvariant());
 
         return new KeyboardKey(key);
@@ -277,12 +330,19 @@ public sealed class KeyboardInput
     /// <summary>The pressed modifier keys are the modifiers of the pointer and wheel events (<see cref="UserInput.Modifiers"/>).</summary>
     private void UpdateInputModifiers()
     {
-        _input.Modifiers =
-            (_modifiers.Contains("Shift") ? InputModifiers.Shift : InputModifiers.None)
-            | (_modifiers.Contains("Control") ? InputModifiers.Control : InputModifiers.None)
-            | (_modifiers.Contains("Alt") ? InputModifiers.Alt : InputModifiers.None)
-            | (_modifiers.Contains("Meta") ? InputModifiers.Meta : InputModifiers.None);
+        if (ModifiersOverride is null)
+        {
+            _input.Modifiers = PressedModifiers;
+        }
     }
+
+    private InputModifiers PressedModifiers
+        => (_modifiers.Contains("Shift") ? InputModifiers.Shift : InputModifiers.None)
+        | (_modifiers.Contains("Control") ? InputModifiers.Control : InputModifiers.None)
+        | (_modifiers.Contains("Alt") ? InputModifiers.Alt : InputModifiers.None)
+        | (_modifiers.Contains("Meta") ? InputModifiers.Meta : InputModifiers.None);
+
+    private bool HasModifier(InputModifiers modifier) => ((ModifiersOverride ?? PressedModifiers) & modifier) != InputModifiers.None;
 
     private KeyboardEvent CreateEvent(string type, Element target, KeyboardKey key, uint keyCode, uint charCode, bool repeat) => new(type, new KeyboardEventInit
     {
@@ -295,11 +355,12 @@ public sealed class KeyboardInput
         Location = key.Location,
         KeyCode = keyCode,
         CharCode = charCode,
+        Which = keyCode,
         Repeat = repeat,
-        ShiftKey = _modifiers.Contains("Shift"),
-        CtrlKey = _modifiers.Contains("Control"),
-        AltKey = _modifiers.Contains("Alt"),
-        MetaKey = _modifiers.Contains("Meta"),
+        ShiftKey = HasModifier(InputModifiers.Shift),
+        CtrlKey = HasModifier(InputModifiers.Control),
+        AltKey = HasModifier(InputModifiers.Alt),
+        MetaKey = HasModifier(InputModifiers.Meta),
     });
 
     private static bool Dispatch(Element target, Event @event) => UserInput.DispatchTrustedEvent(@event, target);
@@ -322,7 +383,7 @@ public sealed class KeyboardInput
         {
             if (data == "\n")
             {
-                Editing.UserEdit(element, _modifiers.Contains("Shift") ? "insertLineBreak" : "insertParagraph", data: null);
+                Editing.UserEdit(element, HasModifier(InputModifiers.Shift) ? "insertLineBreak" : "insertParagraph", data: null);
             }
             else
             {

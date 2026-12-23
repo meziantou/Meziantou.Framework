@@ -521,6 +521,35 @@ public sealed class UserInputTests : IDisposable
             events);
     }
 
+    [Theory]
+    [InlineData("<form><input id=a></form>", "", "keydown,keypress,submit,keyup")]
+    [InlineData("<form><input id=a></form>", "keydown", "keydown,keyup")]
+    [InlineData("<form><input id=a></form>", "keypress", "keydown,keypress,keyup")]
+    [InlineData("<form><button id=a>x</button></form>", "", "keydown,keypress,click,submit,keyup")]
+    [InlineData("<form><button id=a>x</button></form>", "keypress", "keydown,keypress,keyup")]
+    [InlineData("<a id=a href=#x>x</a>", "", "keydown,keypress,click,keyup")]
+    public void Keyboard_Enter_ActivatesTheElementAfterKeypress(string html, string canceledEvent, string expected)
+    {
+        var document = Load(html);
+        ((HtmlElement)document.GetElementById("a")!).Focus();
+        var events = new List<string>();
+        foreach (var type in (string[])["keydown", "keypress", "click", "submit", "keyup"])
+        {
+            document.AddEventListener(type, e =>
+            {
+                events.Add(e.Type);
+                if (e.Type is "submit" || e.Type == canceledEvent)
+                {
+                    e.PreventDefault();
+                }
+            });
+        }
+
+        document.BrowsingContext!.Input.Keyboard.Press("Enter");
+
+        Assert.Equal(expected, string.Join(',', events));
+    }
+
     [Fact]
     public void Keyboard_Shift_UppercasesTheLettersAndSetsTheModifiers()
     {

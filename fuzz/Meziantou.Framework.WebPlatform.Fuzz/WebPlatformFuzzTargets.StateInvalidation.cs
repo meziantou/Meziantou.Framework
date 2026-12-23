@@ -4,6 +4,7 @@ using Meziantou.Framework.Fuzzing;
 using Meziantou.Framework.WebPlatform.Css.Cascade;
 using Meziantou.Framework.WebPlatform.Css.Layout;
 using Meziantou.Framework.WebPlatform.Dom;
+using Meziantou.Framework.WebPlatform.Dom.FileApi;
 using Meziantou.Framework.WebPlatform.Html;
 
 namespace Meziantou.Framework.WebPlatform.Fuzz;
@@ -69,12 +70,13 @@ public static partial class WebPlatformFuzzTargets
     ];
 
     private const string StateInvalidationBody = """
-        <div id=e0 class=n><form id=e1><input id=e2 placeholder=p><span id=e3 class=n>a</span><fieldset id=e4><legend>l</legend><input id=e5 type=checkbox><b id=e6 class=n>b</b><button id=e7>c</button></fieldset></form>
+        <div id=e0 class=n><form id=e1><input id=e2 placeholder=p><span id=e3 class=n>a</span><fieldset id=e4><legend>l</legend><input id=e5 type=checkbox><b id=e6 class=n>b</b><button id=e7>c</button></fieldset><input id=e17 type=file></form>
         <x-a id=e8><i id=e9 class=n>d</i><u id=e10 slot=o>e</u>f</x-a><a id=e11 href=x><span id=e12 class=n>g</span></a><input id=e13 type=radio name=r><input id=e14 type=radio name=r><textarea id=e15></textarea><p id=e16 dir=auto>h</p></div>
         """;
 
     private const string StateInvalidationShadowTree = "<div class=s part=p>1</div><div class=s><slot></slot></div><x-b><slot name=o></slot></x-b><p class=s dir=auto><slot dir=auto name=q>2</slot></p>";
 
+    // (the file input is not counted: the elements that the committed inputs select do not change)
     private const int StateInvalidationElementCount = 17;
 
     private static readonly string[] StateInvalidationAttributes = ["hidden", "disabled", "required", "readonly", "placeholder", "checked", "value", "href", "class", "style", "title"];
@@ -194,6 +196,25 @@ public static partial class WebPlatformFuzzTargets
 
                     break;
 
+                case 11 or 12 when element is HtmlInputElement { Type: "file" } fileInput:
+                    switch (value % 4)
+                    {
+                        case 0:
+                            fileInput.Value = "";
+                            break;
+                        case 1:
+                            fileInput.Files = new FileList([new Dom.FileApi.File(["a"], "a.txt")]);
+                            break;
+                        case 2:
+                            fileInput.SelectFilesFromUser([new Dom.FileApi.File(["b"], "b.txt")], []);
+                            break;
+                        default:
+                            fileInput.SelectFilesFromUser([], []);
+                            break;
+                    }
+
+                    break;
+
                 case 11 or 12 when element is HtmlInputElement input:
                     input.Value = value % 2 == 0 ? "" : "\u05D0";
                     break;
@@ -279,6 +300,9 @@ public static partial class WebPlatformFuzzTargets
             "aaacfnbfncceaebeaebbhbbhbalhbla",
             "acafobfocabb",
             "aaanncnpcopeonb",
+
+            // The files of a file input: :invalid, :valid
+            "aaarcbrlbrlarmbrlirlhrmc",
 
             // The insertion and the removal of controls, the texts and the directionality
             "aaacsbhsdfqacsahqrhqrccqb",

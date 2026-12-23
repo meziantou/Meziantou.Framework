@@ -399,6 +399,51 @@ public sealed class StyleInvalidationTests : IDisposable
     }
 
     [Fact]
+    public void FileInput_SelectedFiles()
+    {
+        var document = Parse("<style>input:invalid { color: green } form:invalid { color: green }</style><form id=f><input id=a type=file required></form><input id=b type=file required>");
+        var (a, b) = ((HtmlInputElement)Find(document, "#a"), (HtmlInputElement)Find(document, "#b"));
+        WebPlatform.Dom.FileApi.File[] files = [new([], "a.txt"), new([], "b.txt")];
+        Check(isEmpty: true);
+
+        a.Files = new WebPlatform.Dom.FileApi.FileList([.. files]);
+        Check(isEmpty: false);
+        a.Value = "";
+        Check(isEmpty: true);
+
+        // The styles are up to date in the events of the selection
+        var colors = new List<string>();
+        a.AddEventListener("input", _ => colors.Add(Get(document, "#a", "color")));
+        a.SelectFilesFromUser(files, []);
+        Assert.NotEqual(Green, Assert.Single(colors));
+        Check(isEmpty: false);
+        a.SelectFilesFromUser([], []);
+        Check(isEmpty: true);
+
+        // The files of an input are the ones of another input, or its own ones, and the other input is then cleared
+        a.Files = new WebPlatform.Dom.FileApi.FileList([.. files]);
+        a.Files = a.Files;
+        Assert.Equal(files, a.Files!);
+        b.Files = a.Files;
+        a.Value = "";
+        Assert.Equal(files, b.Files!);
+        Assert.Equal(files, b.SelectedFiles);
+        Check(isEmpty: true);
+        Assert.NotEqual(Green, Get(document, "#b", "color"));
+
+        ((HtmlFormElement)Find(document, "#f")).Reset();
+        Check(isEmpty: true);
+
+        void Check(bool isEmpty)
+        {
+            Assert.Equal(isEmpty, Get(document, "#a", "color") == Green);
+            Assert.Equal(isEmpty, Get(document, "#f", "color") == Green);
+            Assert.Equal(isEmpty ? "" : "C:\\fakepath\\a.txt", a.Value);
+            AssertSameAsNewStyles(document);
+        }
+    }
+
+    [Fact]
     public void RadioChecked_ReachesItsGroup()
     {
         var document = Parse("<style>:indeterminate { color: green } :checked { width: 50px }</style><input id=a type=radio name=r><p></p><input id=b type=radio name=r>");

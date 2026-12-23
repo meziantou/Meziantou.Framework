@@ -65,7 +65,10 @@ public partial class HtmlInputElement : IEditableTextControl
     private bool _checkedness;
     private bool _dirtyCheckedness;
     private bool _indeterminate;
-    private readonly List<File> _selectedFiles = [];
+
+    // The list is replaced, and never changed, when the selection changes: the FileList objects given to the page (and to the
+    // other inputs, with input.files = other.files) read it
+    private List<File> _selectedFiles = [];
     private IReadOnlyList<FileApi.FileSystemEntry> _webkitEntries = [];
 
     /// <summary>
@@ -169,9 +172,7 @@ public partial class HtmlInputElement : IEditableTextControl
         _dirtyCheckedness = false;
         _value = GetAttributeValue("value") ?? "";
         SetCheckedness(HasAttributeWithLocalName("checked"));
-        _selectedFiles.Clear();
-        _fileList = null;
-        _webkitEntries = [];
+        SetSelectedFiles([], fileList: null, entries: []);
         SanitizeValue();
         InvalidateDateTimeFields();
     }
@@ -415,9 +416,7 @@ public partial class HtmlInputElement : IEditableTextControl
                     if (value.Length != 0)
                         throw DomException.InvalidState("The value of a file input can only be set to the empty string");
 
-                    _selectedFiles.Clear();
-                    _fileList = null;
-                    _webkitEntries = [];
+                    SetSelectedFiles([], fileList: null, entries: []);
                     break;
             }
         }
@@ -804,11 +803,18 @@ public partial class HtmlInputElement : IEditableTextControl
             if (_type != InputType.File || value is null)
                 return;
 
-            _selectedFiles.Clear();
-            _selectedFiles.AddRange(value);
-            _fileList = value;
-            _webkitEntries = [];
+            SetSelectedFiles([.. value], value, entries: []);
         }
+    }
+
+    /// <summary>Replaces the selected files, on which the value, the validity and the text of the control depend.</summary>
+    /// <param name="fileList">The object that <see cref="Files"/> returns, or null to create it when it is read.</param>
+    private void SetSelectedFiles(List<File> files, FileList? fileList, IReadOnlyList<FileApi.FileSystemEntry> entries)
+    {
+        _selectedFiles = files;
+        _fileList = fileList;
+        _webkitEntries = entries;
+        NodeDocument.OnFormControlStateChangedForStyles(this);
     }
 
     /// <summary>Gets or sets whether the file input selects a directory: the files of the directory, with their <see cref="File.WebkitRelativePath"/>.</summary>
@@ -834,10 +840,7 @@ public partial class HtmlInputElement : IEditableTextControl
         if (_type != InputType.File)
             return;
 
-        _selectedFiles.Clear();
-        _selectedFiles.AddRange(files);
-        _fileList = null;
-        _webkitEntries = entries.ToArray();
+        SetSelectedFiles([.. files], fileList: null, [.. entries]);
         EventDispatcher.Dispatch(new Event("input", new EventInit { Bubbles = true, Composed = true }) { IsTrusted = true }, this);
         EventDispatcher.Dispatch(new Event("change", new EventInit { Bubbles = true }) { IsTrusted = true }, this);
     }

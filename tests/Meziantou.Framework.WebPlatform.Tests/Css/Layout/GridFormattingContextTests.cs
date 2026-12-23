@@ -617,6 +617,65 @@ public sealed class GridFormattingContextTests : IDisposable
         Assert.Equal(10, GetRect(document, "i").Width);
     }
 
+    [Theory]
+    [InlineData("ltr")]
+    [InlineData("rtl")]
+    public void Subgrid_InheritsTheLineNamesOfAllItsAncestors(string direction)
+    {
+        // The names of the outer grid, the ones of the subgrid between them, and the ones of the edges of the areas clamped to the
+        // subgrids; the lines of the inner subgrid are numbered from its own start edge
+        var document = Parse($$"""
+            <style>div > div { display: grid; grid-template-columns: subgrid; height: 1px } p { margin: 0 }</style>
+            <div style='display: grid; width: 100px; grid-template-columns: [a] 10px [b] 10px [c x] 20px [d] 30px [x] 10px [e] 20px [f]; grid-template-areas: "m m n n n o"'>
+              <div style='grid-column: b / f; grid-template-columns: subgrid [p] [] [q]'>
+                <div style='grid-column: c / e; direction: {{direction}}'>
+                  <p id=own style='grid-column: 1 / -1'></p>
+                  <p id=names style='grid-column: c / e'></p>
+                  <p id=repeated style='grid-column: x 1 / x 2'></p>
+                  <p id=area style='grid-column: n'></p>
+                  <p id=nested style='grid-column: q / d'></p>
+                  <p id=outside style='grid-column: m'></p>
+                </div>
+              </div>
+            </div>
+            """);
+        Assert.Equal((20, 60), GetColumns("own"));
+        Assert.Equal((20, 60), GetColumns("names"));
+        Assert.Equal((20, 50), GetColumns("repeated"));
+        Assert.Equal((20, 60), GetColumns("area"));
+
+        // (both names are on the same line: the item spans the track after it)
+        Assert.Equal(direction == "ltr" ? (40, 30) : (20, 20), GetColumns("nested"));
+
+        // (an area that ends at the edge of the subgrid is not inherited: its name is not the one of a line, and the implicit lines after
+        // the explicit grid have every name)
+        Assert.Equal(direction == "ltr" ? (70, 10) : (20, 20), GetColumns("outside"));
+
+        (double X, double Width) GetColumns(string id) => (GetRect(document, id).X, GetRect(document, id).Width);
+    }
+
+    [Fact]
+    public void Subgrid_TheLineNamesOfTheParentAreNotCopied()
+    {
+        // The layout of a subgrid allocates its tracks, but not the 6,000 names of the lines of its parent (1 MB for each subgrid)
+        var allocatedByNames = Measure("[a] 1px [b]") - Measure("1px");
+        Assert.True(allocatedByNames < 10 * 50_000, $"Allocated {allocatedByNames / 10} bytes for the names of each subgrid");
+
+        // Returns the bytes allocated by the layout of 10 more subgrids
+        long Measure(string track) => MeasureLayout(track, 15) - MeasureLayout(track, 5);
+
+        long MeasureLayout(string track, int count)
+        {
+            var document = Parse($"<div style='display: grid; grid-template-columns: repeat(3000, {track})'>"
+                + string.Concat(Enumerable.Repeat("<div style='display: grid; grid-template-columns: subgrid; grid-column: 1 / -1'><p style='grid-column: 1 / -1'>x</p></div>", count)) + "</div>");
+            var engine = document.GetLayoutEngine();
+            document.GetStyleEngine();
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            engine.EnsureLayout();
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+    }
+
     [Fact]
     public void Subgrid_EmptyEdgeTracksGetTheMarginsBordersAndPaddingsOfTheSubgrid()
     {

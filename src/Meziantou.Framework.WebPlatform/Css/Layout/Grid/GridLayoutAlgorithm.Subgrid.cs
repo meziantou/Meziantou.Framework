@@ -616,15 +616,6 @@ internal sealed partial class GridLayoutAlgorithm
         var (edgeStart, edgeEnd) = GetSubgridEdgeMargins(item, itemAxis, parentAxis);
 
         // The line names of the parent at the lines of the subgrid, and its named areas that the subgrid overlaps
-        var names = new string[]?[span + 1];
-        var hasNames = false;
-        for (var line = 0; line <= span && inheritsNames; line++)
-        {
-            var parentLine = reversed ? end - line : start + line;
-            names[line] = GetLineNamesForSubgrid(parentAxis, parentLine);
-            hasNames |= names[line] is not null;
-        }
-
         List<(string Name, int Start, int End)>? areas = null;
         foreach (var (name, areaStart, areaEnd) in inheritsNames ? GetNamedAreas(parentAxis) : [])
         {
@@ -635,9 +626,23 @@ internal sealed partial class GridLayoutAlgorithm
 
             var (subgridStart, subgridEnd) = reversed ? (end - high, end - low) : (low - start, high - start);
             (areas ??= []).Add((name, subgridStart, subgridEnd));
-            AddName(names, subgridStart, name + "-start");
-            AddName(names, subgridEnd, name + "-end");
-            hasNames = true;
+        }
+
+        // (the explicit grid is not known yet when the subgrid does not inherit names: its repetitions are being computed)
+        var parentNames = inheritsNames ? (parentAxis == GridAxis.Columns ? _explicitColumns : _explicitRows).ExplicitNames : null;
+        var parentInheritedNames = _input?.Get(parentAxis)?.LineNames;
+        SubgridLineNames? lineNames = null;
+        if (inheritsNames && (areas is not null || parentNames is not null || parentInheritedNames is not null))
+        {
+            lineNames = new SubgridLineNames
+            {
+                ParentNames = parentNames,
+                ParentInheritedNames = parentInheritedNames,
+                ParentStart = start - (parentAxis == GridAxis.Columns ? _columnOffset : _rowOffset),
+                Span = span,
+                IsReversed = reversed,
+                Areas = areas,
+            };
         }
 
         return new SubgridAxisInput
@@ -645,26 +650,12 @@ internal sealed partial class GridLayoutAlgorithm
             ParentAxis = parentAxis,
             IsReversed = reversed,
             Span = span,
-            LineNames = hasNames ? names : null,
-            Areas = areas,
+            LineNames = lineNames,
             EdgeStart = edgeStart,
             EdgeEnd = edgeEnd,
             ParentGap = GetGap(parentAxis),
             InheritedGap = _input?.Get(parentAxis) is { } ownInput ? GetOwnGap(parentAxis, ownInput) : GetGap(parentAxis),
         };
-
-        static void AddName(string[]?[] names, int line, string name)
-        {
-            var list = names[line];
-            if (list is null)
-            {
-                names[line] = [name];
-            }
-            else if (Array.IndexOf(list, name) < 0)
-            {
-                names[line] = [.. list, name];
-            }
-        }
     }
 
     /// <summary>
@@ -728,28 +719,6 @@ internal sealed partial class GridLayoutAlgorithm
         _ => PhysicalSide.Left,
     };
 
-    /// <summary>
-    /// Returns the explicitly-assigned names of a line of the grid (in the lines of the implicit grid) that a subgrid inherits: its
-    /// own names and the names it inherited from its own parent when it is a subgrid (https://drafts.csswg.org/css-grid-2/#subgrid-line-name-inheritance).
-    /// </summary>
-    private string[]? GetLineNamesForSubgrid(GridAxis axis, int line)
-    {
-        var explicitAxis = axis == GridAxis.Columns ? _explicitColumns : _explicitRows;
-        var explicitLine = line - (axis == GridAxis.Columns ? _columnOffset : _rowOffset);
-        string[]? names = null;
-        if (explicitAxis.ExplicitLineNames is { } explicitNames && explicitLine >= 0 && explicitLine < explicitNames.Length)
-        {
-            names = explicitNames[explicitLine];
-        }
-
-        if (_input?.Get(axis) is { LineNames: { } inherited } && explicitLine >= 0 && explicitLine < inherited.Length && inherited[explicitLine] is { } inheritedNames)
-        {
-            names = names is null ? inheritedNames : [.. names, .. inheritedNames];
-        }
-
-        return names;
-    }
-
     /// <summary>Returns the named areas of the grid in an axis (in the lines of the implicit grid): the areas of <c>grid-template-areas</c> and the areas inherited as a subgrid.</summary>
     private IEnumerable<(string Name, int Start, int End)> GetNamedAreas(GridAxis axis)
     {
@@ -766,7 +735,7 @@ internal sealed partial class GridLayoutAlgorithm
             }
         }
 
-        if (_input?.Get(axis)?.Areas is { } inherited)
+        if (_input?.Get(axis)?.LineNames?.Areas is { } inherited)
         {
             foreach (var area in inherited)
             {

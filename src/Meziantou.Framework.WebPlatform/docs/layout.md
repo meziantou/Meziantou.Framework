@@ -2434,6 +2434,9 @@ algorithm (see [Grid lanes](#grid-lanes-csslayoutgridgridlayoutalgorithmlanescs)
   cannot be free for the next one. The empty repetitions of `auto-fit` are collapsed (fixed size 0; their gutters
   collapse: a gutter precedes a track that is not collapsed when another one precedes it, so a collapsed track is at the end of
   the previous track).
+- **Line names** (`GridExplicitAxis.GetLines`): the names are indexed by the first item that uses one (`GridLineNames`). A
+  subgrid refers to the names of its parent (`SubgridLineNames`) instead of copying them: the lines of a name are searched in the
+  ancestors when an item of the subgrid uses it.
 - **Items** (`GridItem`): the margins in the axes of the grid (`auto` = 0, distributed by the alignment), the self-alignment
   (`justify-self`/`align-self`, `auto` = the `justify-items`/`align-items` of the container without `legacy`; `start`/`end`/
   `center`/`left`/`right`/`self-start`/`self-end`/`flex-*`/baselines in the writing mode of the container), and the

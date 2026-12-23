@@ -58,14 +58,10 @@ internal sealed class SubgridAxisInput
     public int Span { get; init; }
 
     /// <summary>
-    /// The names the lines of the subgrid receive from the parent grid (one entry per line, null when a line has none): the
-    /// explicitly-assigned line names of the corresponding lines of the parent (https://drafts.csswg.org/css-grid-2/#subgrid-line-name-inheritance)
-    /// and the implicitly-assigned names of the named areas of the parent that the subgrid overlaps (https://drafts.csswg.org/css-grid-2/#subgrid-area-inheritance).
+    /// The names the lines of the subgrid receive from the parent grid, or null when they receive none. Their named areas are inherited
+    /// by the subgrids of the subgrid too.
     /// </summary>
-    public string[]?[]? LineNames { get; init; }
-
-    /// <summary>The named areas of the parent grid that the subgrid overlaps, in the lines of the subgrid (inherited by its own subgrids).</summary>
-    public List<(string Name, int Start, int End)>? Areas { get; init; }
+    public SubgridLineNames? LineNames { get; init; }
 
     /// <summary>
     /// The extra margins of the items at the start and end edges of the subgrid: "the sum of the subgrid's margin, padding, scrollbar
@@ -122,8 +118,7 @@ internal sealed class SubgridAxisInput
             && input.EdgeStart == other.EdgeStart && input.EdgeEnd == other.EdgeEnd && input.ParentGap == other.ParentGap && input.InheritedGap == other.InheritedGap
             && AreEqual(input.Tracks, other.Tracks) && AreEqual(input.FixedTracks, other.FixedTracks)
             && HaveSameBaselines(input.StartBaselines, other.StartBaselines) && HaveSameBaselines(input.EndBaselines, other.EndBaselines)
-            && HaveSameNames(input.LineNames, other.LineNames)
-            && (ReferenceEquals(input.Areas, other.Areas) || (input.Areas is not null && other.Areas is not null && input.Areas.SequenceEqual(other.Areas)));
+            && SubgridLineNames.HaveSameContent(input.LineNames, other.LineNames);
 
         static bool AreEqual<T>(T[]? values, T[]? otherValues)
             where T : IEquatable<T>
@@ -137,23 +132,6 @@ internal sealed class SubgridAxisInput
             foreach (var (track, baseline) in baselines ?? [])
             {
                 if (!otherBaselines!.TryGetValue(track, out var otherBaseline) || otherBaseline != baseline)
-                    return false;
-            }
-
-            return true;
-        }
-
-        static bool HaveSameNames(string[]?[]? names, string[]?[]? otherNames)
-        {
-            if (ReferenceEquals(names, otherNames))
-                return true;
-
-            if (names is null || otherNames is null || names.Length != otherNames.Length)
-                return false;
-
-            for (var i = 0; i < names.Length; i++)
-            {
-                if (!AreEqual(names[i], otherNames[i]))
                     return false;
             }
 

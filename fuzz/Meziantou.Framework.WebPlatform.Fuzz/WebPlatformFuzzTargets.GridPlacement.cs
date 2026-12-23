@@ -6,8 +6,9 @@ using Meziantou.Framework.WebPlatform.Css.Layout;
 namespace Meziantou.Framework.WebPlatform.Fuzz;
 
 /// <summary>
-/// The target of the auto-placement of the grid items: the items do not overlap, and with the dense packing no free area precedes the
-/// one of an item.
+/// The targets of the placement of the grid items: the auto-placement (the items do not overlap, and with the dense packing no free area
+/// precedes the one of an item), and the names that the lines of the nested subgrids inherit (the same as the ones copied from
+/// parent to child).
 /// </summary>
 public static partial class WebPlatformFuzzTargets
 {
@@ -135,5 +136,80 @@ public static partial class WebPlatformFuzzTargets
             yield return ("grid-placement-mixed-spans" + suffix, [options, .. Enumerable.Range(0, 40).SelectMany(i => new byte[] { (byte)(i % 4), (byte)(i * 5 % 7) })]);
             yield return ("grid-placement-definite" + suffix, [options, 0x28, 0x39, 0x59, 0x01, 1, 0x4A, 0, 0, 0x18, 1, 2, 2, 1, 0x4A, 0, 3]);
         }
+    }
+
+    [FuzzTarget("webplatform-subgrid-line-names", MaxLength = 64)]
+    [FuzzSeedSource(nameof(GetSubgridLineNamesSeeds))]
+    internal static void SubgridLineNamesOfAncestors(ReadOnlySpan<byte> data)
+    {
+        const int TrackCount = 10;
+        const int NameCount = 4;
+        if (data.Length < TrackCount + 1)
+            return;
+
+        // The names of the lines of the outer grid (one bit for each name), then for each nested subgrid its start line, its span, whether
+        // it is reversed, and the names of its own lines
+        var parentNames = GetNames(data[..(TrackCount + 1)]);
+        SubgridLineNames? inherited = null;
+        var expected = Copy(parentNames.Lines);
+        var position = TrackCount + 1;
+        while (position + 1 < data.Length)
+        {
+            var parentSpan = expected.Length - 1;
+            var start = data[position] % parentSpan;
+            var span = 1 + ((data[position] >> 4) % (parentSpan - start));
+            var isReversed = (data[position + 1] & 1) != 0;
+            position += 2;
+
+            inherited = new SubgridLineNames { ParentNames = parentNames, ParentInheritedNames = inherited, ParentStart = start, Span = span, IsReversed = isReversed };
+            var lines = expected[start..(start + span + 1)];
+            if (isReversed)
+            {
+                Array.Reverse(lines);
+            }
+
+            expected = Copy(lines);
+            for (var name = 0; name < NameCount; name++)
+            {
+                List<int>? actual = null;
+                inherited.AddLines(GetName(name), ref actual);
+                var actualLines = (actual ?? []).Distinct().Order().ToArray();
+                var expectedLines = Enumerable.Range(0, expected.Length).Where(line => expected[line].Contains(GetName(name))).ToArray();
+                FuzzAssert.True(actualLines.AsSpan().SequenceEqual(expectedLines), $"The lines of {GetName(name)} are {string.Join(',', actualLines)} instead of {string.Join(',', expectedLines)}");
+            }
+
+            // The names of the subgrid itself, which its own subgrids inherit
+            var ownNames = data[position..Math.Min(data.Length, position + span + 1)];
+            position += ownNames.Length;
+            parentNames = GetNames([.. ownNames, .. new byte[span + 1 - ownNames.Length]]);
+            for (var line = 0; line <= span; line++)
+            {
+                expected[line] = [.. expected[line], .. parentNames.Lines[line] ?? []];
+            }
+        }
+
+        static string GetName(int index) => ((char)('a' + index)).ToString();
+
+        static string[][] Copy(string[]?[] lines) => Array.ConvertAll(lines, names => names ?? []);
+
+        static GridLineNames GetNames(ReadOnlySpan<byte> values)
+        {
+            var lines = new string[]?[values.Length];
+            for (var line = 0; line < lines.Length; line++)
+            {
+                var value = values[line];
+                lines[line] = (value & 15) == 0 ? null : [.. Enumerable.Range(0, NameCount).Where(name => (value & (1 << name)) != 0).Select(GetName)];
+            }
+
+            return new GridLineNames(lines);
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetSubgridLineNamesSeeds()
+    {
+        byte[] outer = [1, 2, 4, 0, 3, 0, 5, 8, 0, 1, 15];
+        yield return ("subgrid-line-names-nested", [.. outer, 0x62, 0, 1, 0, 0, 2, 0, 4, 0, 8, 0x31, 0, 0, 1]);
+        yield return ("subgrid-line-names-reversed", [.. outer, 0x62, 1, 1, 0, 0, 2, 0, 4, 0, 8, 0x31, 1, 0, 1, 0, 0, 0x10, 1]);
+        yield return ("subgrid-line-names-mixed", [.. outer, 0x90, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x71, 0, 0, 1, 2, 3, 0, 0, 0, 0, 0, 0x42, 1]);
     }
 }

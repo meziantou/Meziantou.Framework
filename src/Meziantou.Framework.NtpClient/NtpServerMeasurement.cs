@@ -39,8 +39,7 @@ public sealed class NtpServerMeasurement
 
         // RFC 5905 root distance: half the total delay to the reference clock, plus the dispersions and the jitter. The
         // precision of the server stands for the dispersion of the sample, which only grows with its age.
-        var precision = TimeSpan.FromTicks((long)(Math.ScaleB(1, Math.Min((int)best.Precision, MaxPrecision)) * TimeSpan.TicksPerSecond));
-        RootDistance = TimeSpan.FromTicks((best.RootDelay.Ticks + GetDelayTicks(best)) / 2) + best.RootDispersion + precision + Jitter;
+        RootDistance = TimeSpan.FromTicks((best.RootDelay.Ticks + GetDelayTicks(best)) / 2) + best.RootDispersion + GetPrecision(best.Precision) + Jitter;
     }
 
     /// <summary>Gets the client that queried the server.</summary>
@@ -49,10 +48,14 @@ public sealed class NtpServerMeasurement
     /// <summary>Gets the host name or the IP address of the server.</summary>
     public string Server => Client.Server;
 
-    /// <summary>Gets the valid replies of the server, in the order of the queries.</summary>
+    /// <summary>Gets the valid replies of the server, in the order of the queries. They all come from the same address.</summary>
     public IReadOnlyList<NtpResponse> Samples { get; }
 
-    /// <summary>Gets the errors of the queries that got no valid reply, such as <see cref="TimeoutException"/> or <see cref="NtpKissOfDeathException"/>.</summary>
+    /// <summary>
+    /// Gets the errors of the queries that gave no sample, such as <see cref="TimeoutException"/>,
+    /// <see cref="NtpKissOfDeathException"/>, or <see cref="InvalidDataException"/> for a reply whose round-trip delay is
+    /// negative because the clock of the server was set while it answered.
+    /// </summary>
     public IReadOnlyList<Exception> Errors { get; }
 
     /// <summary>Gets the sample with the shortest round-trip delay, whose offset is the most accurate.</summary>
@@ -77,6 +80,21 @@ public sealed class NtpServerMeasurement
     /// </summary>
     public TimeSpan RootDistance { get; }
 
-    // A negative delay comes from a clock stepped during the query: it carries no information, so count it as zero
+    /// <summary>
+    /// Indicates whether the round-trip delay of a response is positive, or negative by no more than the precision of the
+    /// two clocks. Otherwise, a clock was set between two timestamps of the exchange, so the offset is wrong, and the
+    /// response would be the best sample of any measurement.
+    /// </summary>
+    internal static bool HasValidDelay(NtpResponse response)
+    {
+        return response.RoundTripDelay >= -(GetPrecision(response.Precision) + GetPrecision(NtpPacket.ClockPrecision));
+    }
+
+    private static TimeSpan GetPrecision(sbyte precision)
+    {
+        return TimeSpan.FromTicks((long)(Math.ScaleB(1, Math.Min((int)precision, MaxPrecision)) * TimeSpan.TicksPerSecond));
+    }
+
+    // A small negative delay is a rounding error of the clocks
     private static long GetDelayTicks(NtpResponse response) => Math.Max(response.RoundTripDelay.Ticks, 0);
 }

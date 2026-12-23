@@ -7,7 +7,16 @@ internal sealed class InMemoryTestOutputHelper : ITestOutputHelper
 
     public IEnumerable<string> Logs => _logs;
 
-    public string Output => string.Join(Environment.NewLine, _logs);
+    public string Output
+    {
+        get
+        {
+            lock (_logs)
+            {
+                return string.Join(Environment.NewLine, _logs);
+            }
+        }
+    }
 
     public void Write(string message)
     {

@@ -63,7 +63,7 @@ public sealed class JsonFormatter : ValueFormatter
 
             if (_options.FormatAsStandardObject)
             {
-                WriteValueAsObject(writer, node, options);
+                WriteValueAsObject(writer, node, options, CanWriteChildrenDirectly(options));
                 return;
             }
 
@@ -111,7 +111,39 @@ public sealed class JsonFormatter : ValueFormatter
         }
     }
 
-    private static void WriteValueAsObject(HumanReadableTextWriter writer, JsonNode? value, HumanReadableSerializerOptions options)
+    // The converter of JsonNode writes the node as text and gives it back to the formatter, which would write and parse a value again at each level of nesting.
+    // The child nodes only need to go through it when the user replaced the converter, or when the JSON formatter is not this instance.
+    private bool CanWriteChildrenDirectly(HumanReadableSerializerOptions options)
+    {
+        return ReferenceEquals(options.GetFormatter(JsonMediaTypeName), this)
+            && IsBuiltInConverter(typeof(JsonNode))
+            && IsBuiltInConverter(typeof(JsonObject))
+            && IsBuiltInConverter(typeof(JsonArray));
+
+        bool IsBuiltInConverter(Type type) => options.GetConverter(type) is NullConverterWrapper { InnerConverter: JsonNodeConverter };
+    }
+
+    private static void WriteChildNode(HumanReadableTextWriter writer, JsonNode? value, HumanReadableSerializerOptions options, bool writeChildrenDirectly)
+    {
+        // The type of a JsonValue depends on its content, so its converter must be checked for each value
+        if (!writeChildrenDirectly || (value is JsonValue && options.GetConverter(value.GetType()) is not NullConverterWrapper { InnerConverter: JsonNodeConverter }))
+        {
+            HumanReadableSerializer.Serialize(writer, value, options);
+            return;
+        }
+
+        try
+        {
+            WriteValueAsObject(writer, value, options, writeChildrenDirectly);
+        }
+        catch (Exception ex) when (ex is not HumanReadableSerializerException)
+        {
+            // Same fallback as Format, limited to this node
+            writer.WriteValue(value!.ToJsonString(JsonElementConverter.IndentedOptions));
+        }
+    }
+
+    private static void WriteValueAsObject(HumanReadableTextWriter writer, JsonNode? value, HumanReadableSerializerOptions options, bool writeChildrenDirectly)
     {
         if (value is null)
         {
@@ -138,7 +170,7 @@ public sealed class JsonFormatter : ValueFormatter
                     foreach (var item in obj)
                     {
                         writer.WritePropertyName(item.Key);
-                        HumanReadableSerializer.Serialize(writer, item.Value, options);
+                        WriteChildNode(writer, item.Value, options, writeChildrenDirectly);
                     }
 
                     writer.EndObject();
@@ -148,7 +180,23 @@ public sealed class JsonFormatter : ValueFormatter
 
             case JsonValueKind.Array:
                 var array = value.AsArray();
-                EnumerableConverter<JsonNode?>.WriteValueCore(writer, array, options);
+                if (array.Count is 0)
+                {
+                    writer.WriteEmptyArray();
+                }
+                else
+                {
+                    writer.StartArray();
+                    foreach (var item in array)
+                    {
+                        writer.StartArrayItem();
+                        WriteChildNode(writer, item, options, writeChildrenDirectly);
+                        writer.EndArrayItem();
+                    }
+
+                    writer.EndArray();
+                }
+
                 break;
 
             case JsonValueKind.String:
@@ -164,7 +212,8 @@ public sealed class JsonFormatter : ValueFormatter
                 }
                 else
                 {
-                    HumanReadableSerializer.Serialize(writer, rawText, options);
+                    // Not a string, so it must not be quoted (QuoteAmbiguousStrings)
+                    writer.WriteValue(rawText);
                 }
 
                 break;

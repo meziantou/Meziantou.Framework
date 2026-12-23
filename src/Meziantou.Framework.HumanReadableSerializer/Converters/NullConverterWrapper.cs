@@ -5,6 +5,8 @@ internal sealed class NullConverterWrapper : HumanReadableConverter
 
     public NullConverterWrapper(HumanReadableConverter converter) => _converter = converter;
 
+    public HumanReadableConverter InnerConverter => _converter;
+
     public override bool HandleNull => true;
 
     public override bool CanConvert(Type type) => _converter.CanConvert(type);

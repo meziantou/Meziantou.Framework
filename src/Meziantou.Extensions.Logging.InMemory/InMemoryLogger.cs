@@ -1,3 +1,5 @@
+using System.Collections.Frozen;
+using System.Collections.Immutable;
 using Microsoft.Extensions.Logging;
 
 namespace Meziantou.Extensions.Logging.InMemory;
@@ -75,9 +77,28 @@ public class InMemoryLogger : IInMemoryLogger
 
     public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
     {
+        if (!IsEnabled(logLevel))
+            return;
+
         var now = _timeProvider.GetUtcNow();
         var scopes = GetScopes();
-        Logs.Add(new InMemoryLogEntry(now, _category, logLevel, eventId, scopes, state, exception, formatter(state, exception)));
+        Logs.Add(new InMemoryLogEntry(now, _category, logLevel, eventId, scopes, CopyState(state), exception, formatter(state, exception)));
+    }
+
+    /// <summary>Copies the key/value pairs of a state that the caller can modify after the call, as the generated methods of Microsoft.Extensions.Telemetry do.</summary>
+    private static object? CopyState(object? state)
+    {
+        return state switch
+        {
+            // The states of Microsoft.Extensions.Logging are structures. Keep them, so ToString still returns the message
+            ValueType => state,
+            KeyValuePair<string, object?>[] array => array.Clone(),
+            List<KeyValuePair<string, object?>> list => new List<KeyValuePair<string, object?>>(list),
+            Dictionary<string, object?> dictionary => new Dictionary<string, object?>(dictionary, dictionary.Comparer),
+            IImmutableDictionary<string, object?> or IImmutableList<KeyValuePair<string, object?>> or FrozenDictionary<string, object?> => state,
+            IEnumerable<KeyValuePair<string, object?>> pairs => pairs.ToArray(),
+            _ => state,
+        };
     }
 
     private object?[] GetScopes()

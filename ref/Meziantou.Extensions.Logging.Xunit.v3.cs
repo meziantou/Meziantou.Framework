@@ -30,6 +30,8 @@ namespace Meziantou.Extensions.Logging.Xunit.v3
         public static Microsoft.Extensions.Logging.ILoggingBuilder AddXunit(this Microsoft.Extensions.Logging.ILoggingBuilder builder) => throw null;
         public static Microsoft.Extensions.Logging.ILoggingBuilder AddXunit(this Microsoft.Extensions.Logging.ILoggingBuilder builder, Meziantou.Extensions.Logging.Xunit.v3.XUnitLoggerOptions? options) => throw null;
         public static Microsoft.Extensions.Logging.ILoggingBuilder AddXunit(this Microsoft.Extensions.Logging.ILoggingBuilder builder, global::Xunit.ITestOutputHelper? testOutputHelper) => throw null;
+        [System.Runtime.CompilerServices.OverloadResolutionPriority(-1)]
+        public static Microsoft.Extensions.Logging.ILoggingBuilder AddXunit(this Microsoft.Extensions.Logging.ILoggingBuilder builder, System.Func<global::Xunit.ITestOutputHelper?> testOutputHelperAccessor, Meziantou.Extensions.Logging.Xunit.v3.XUnitLoggerOptions? options = null) => throw null;
         public static Microsoft.Extensions.Logging.ILoggingBuilder AddXunit(this Microsoft.Extensions.Logging.ILoggingBuilder builder, global::Xunit.ITestOutputHelper? testOutputHelper, Meziantou.Extensions.Logging.Xunit.v3.XUnitLoggerOptions? options) => throw null;
     }
 
@@ -48,6 +50,8 @@ namespace Meziantou.Extensions.Logging.Xunit.v3
         public XUnitLoggerProvider() { }
         public XUnitLoggerProvider(Meziantou.Extensions.Logging.Xunit.v3.XUnitLoggerOptions? options) { }
         public XUnitLoggerProvider(global::Xunit.ITestOutputHelper? testOutputHelper) { }
+        [System.Runtime.CompilerServices.OverloadResolutionPriority(-1)]
+        public XUnitLoggerProvider(System.Func<global::Xunit.ITestOutputHelper?> testOutputHelperAccessor, Meziantou.Extensions.Logging.Xunit.v3.XUnitLoggerOptions? options = null) { }
         public XUnitLoggerProvider(global::Xunit.ITestOutputHelper? testOutputHelper, Meziantou.Extensions.Logging.Xunit.v3.XUnitLoggerOptions? options) { }
         public XUnitLoggerProvider(global::Xunit.ITestOutputHelper? testOutputHelper, bool appendScope) { }
         public Microsoft.Extensions.Logging.ILogger CreateLogger(string categoryName) => throw null;

@@ -557,4 +557,214 @@ public sealed class StrictModeTests : TaggedValuesAnalyzerTestBase
             }
             """);
     }
+
+    [Fact]
+    public async Task NoDiagnostic_ForTheFieldKeywordOfATaggedProperty()
+    {
+        await VerifyStrictAsync("""
+            class Order
+            {
+                [ValueTag("OrderId")]
+                public Guid Id
+                {
+                    get => field;
+                    set
+                    {
+                        if (field == value)
+                            return;
+
+                        field = value;
+                    }
+                }
+
+                [ValueTag("OrderId")]
+                public string Code => field ??= string.Concat("a", "b");
+
+                [ValueTag("OrderId")]
+                public Guid Lazy => field == default ? field = Guid.NewGuid() : field;
+            }
+            """);
+    }
+
+    [Fact]
+    public async Task ReportDiagnostic_ForTheFieldKeyword()
+    {
+        await VerifyAsync("""
+            class Order
+            {
+                [ValueTag("ProjectId")] public Guid ProjectId { get; set; }
+
+                [ValueTag("OrderId")] public Guid Id { get => field; set => field = {|MFTV0002:ProjectId|}; }
+            }
+            """);
+    }
+
+    [Fact]
+    public async Task ReportDiagnostic_ForTheParametersOfAnIndexer()
+    {
+        await VerifyStrictAsync("""
+            class Sample
+            {
+                [ValueTag("OrderId")] public Guid OrderId;
+                public string this[Guid key] => "";
+                public string Get(Guid key) => "";
+
+                void M(Sample sample)
+                {
+                    _ = sample.Get({|MFTV0009:sample.OrderId|});
+                    _ = sample[{|MFTV0009:sample.OrderId|}];
+                }
+            }
+            """);
+    }
+
+    [Fact]
+    public async Task NoDiagnostic_ForWellKnownValuesOfTheFramework()
+    {
+        await VerifyStrictAsync("""
+            class Sample
+            {
+                static readonly TimeSpan Default = TimeSpan.FromSeconds(5);
+
+                void Wait([ValueTag("Timeout")] TimeSpan timeout) { }
+                void Load([ValueTag("OrderId")] Guid id) { }
+                void Schedule([ValueTag("Date")] DateTime date, [ValueTag("Amount")] Int128 amount) { }
+
+                void M([ValueTag("Timeout")] TimeSpan timeout)
+                {
+                    Load(Guid.Empty);
+                    Load(Guid.AllBitsSet);
+                    Wait(TimeSpan.FromSeconds(1));
+                    Wait(TimeSpan.Zero);
+                    Schedule(DateTime.MinValue, Int128.One);
+                    Schedule(DateTime.UnixEpoch, Int128.MaxValue);
+                    _ = timeout == TimeSpan.Zero;
+                    Wait({|MFTV0009:Default|});
+                }
+            }
+            """);
+    }
+
+    [Fact]
+    public async Task ReportDiagnostic_ForAnUntaggedIndexFromTheEnd()
+    {
+        await VerifyStrictAsync("""
+            class Sample
+            {
+                void Load([ValueTag("OrderId")] Guid id) { }
+
+                void M(List<Guid> ids, [ValueTag("OrderId")] Guid orderId)
+                {
+                    Load({|MFTV0009:ids[0]|});
+                    Load({|MFTV0009:ids[^1]|});
+                    _ = {|MFTV0009:ids[^1] == orderId|};
+                }
+            }
+            """);
+    }
+
+    [Fact]
+    public async Task ReportDiagnostic_ForTheReceiverOfAnExtensionBlock()
+    {
+        await VerifyStrictAsync("""
+            static class Extensions
+            {
+                public static void Load1([ValueTag("OrderId")] this Guid orderId) { }
+                public static void Log1(this Guid id) { }
+
+                extension([ValueTag("OrderId")] Guid orderId) { public void Load2() { } }
+                extension(Guid id) { public void Log2() { } }
+                extension<T>(T value) { public void Log3() { } }
+            }
+
+            class Sample
+            {
+                void M(Guid untagged, [ValueTag("OrderId")] Guid orderId)
+                {
+                    {|MFTV0009:untagged|}.Load1();
+                    {|MFTV0009:untagged|}.Load2();
+                    {|MFTV0009:orderId|}.Log1();
+                    {|MFTV0009:orderId|}.Log2();
+                    orderId.Log3();
+                }
+            }
+            """);
+    }
+
+    [Fact]
+    public async Task PatternsInStrictMode()
+    {
+        await VerifyStrictAsync("""
+            static class OrderStatus { [ValueTag("OrderStatus")] public const int Open = 1; public const int Closed = 2; }
+
+            class Sample
+            {
+                void M([ValueTag("OrderStatus")] int status, int untagged)
+                {
+                    _ = status is OrderStatus.Open or OrderStatus.Closed or > 5;
+                    _ = {|MFTV0009:untagged == OrderStatus.Open|};
+                    _ = untagged is {|MFTV0009:OrderStatus.Open|};
+                }
+            }
+            """);
+    }
+
+    [Fact]
+    public async Task NoDiagnostic_ForLocalsDeclaredAsObject()
+    {
+        await VerifyStrictAsync("""
+            class Sample
+            {
+                [ValueTag("OrderId")] public Guid Id;
+                public object Untagged = "";
+
+                void Load([ValueTag("OrderId")] object id) { }
+
+                void M(object parameter)
+                {
+                    object value = Id;
+                    var copy = value;
+                    dynamic dynamicValue = Id;
+                    Load(value);
+                    Load(copy);
+                    _ = Id.Equals(value);
+                    _ = Id.Equals(copy);
+                    _ = object.Equals(Id, dynamicValue);
+                    foreach (object item in new[] { Id })
+                    {
+                        Load(item);
+                    }
+
+                    var untagged = Untagged;
+                    Load({|MFTV0009:untagged|});
+                    _ = {|MFTV0009:Id.Equals(parameter)|};
+                }
+            }
+            """);
+    }
+
+    [Fact]
+    public async Task ReportDiagnostic_ForTheStaticMembersOfAProjectTypeInTheSystemNamespace()
+    {
+        await VerifyStrictAsync("""
+            namespace System.Sample
+            {
+                public sealed class Money
+                {
+                    public static readonly Money One = new();
+                    public static Money Zero { get; } = new();
+                }
+
+                public sealed class Invoice
+                {
+                    void Pay([ValueTag("Usd")] Money amount)
+                    {
+                        _ = {|MFTV0009:amount == Money.One|};
+                        _ = {|MFTV0009:amount == Money.Zero|};
+                        Pay({|MFTV0009:Money.One|});
+                    }
+                }
+            }
+            """);
+    }
 }

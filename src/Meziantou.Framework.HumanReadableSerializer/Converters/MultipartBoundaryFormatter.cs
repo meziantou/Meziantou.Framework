@@ -12,11 +12,15 @@ internal sealed class MultipartBoundaryFormatter : HttpHeaderValueFormatter
         if (!string.Equals(headerName, "Content-Type", StringComparison.OrdinalIgnoreCase) || !MediaTypeHeaderValue.TryParse(headerValue, out var mediaType))
             return headerValue;
 
-        var boundary = mediaType.Parameters.FirstOrDefault(parameter => string.Equals(parameter.Name, "boundary", StringComparison.OrdinalIgnoreCase));
-        if (boundary is null)
+        var boundaries = mediaType.Parameters.Where(parameter => string.Equals(parameter.Name, "boundary", StringComparison.OrdinalIgnoreCase)).ToArray();
+        if (boundaries.Length is 0)
             return headerValue;
 
-        mediaType.Parameters.Remove(boundary);
+        foreach (var boundary in boundaries)
+        {
+            mediaType.Parameters.Remove(boundary);
+        }
+
         return mediaType.ToString();
     }
 }

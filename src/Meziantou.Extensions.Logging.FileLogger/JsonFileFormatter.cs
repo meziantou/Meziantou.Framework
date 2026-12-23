@@ -205,6 +205,13 @@ public sealed class JsonFileFormatter : FileFormatter
             case ulong ulongValue:
                 writer.WriteNumber(name, ulongValue);
                 break;
+            // JSON has no number for NaN and the infinities. Write their names, as JsonNumberHandling.AllowNamedFloatingPointLiterals does
+            case float floatValue when !float.IsFinite(floatValue):
+                writer.WriteString(name, floatValue.ToString(CultureInfo.InvariantCulture));
+                break;
+            case double doubleValue when !double.IsFinite(doubleValue):
+                writer.WriteString(name, doubleValue.ToString(CultureInfo.InvariantCulture));
+                break;
             case float floatValue:
                 writer.WriteNumber(name, floatValue);
                 break;

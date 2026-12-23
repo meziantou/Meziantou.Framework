@@ -17,6 +17,9 @@ internal struct NtpPacket
     public const int ReceiveTimestampOffset = 32;
     public const int TransmitTimestampOffset = 40;
 
+    /// <summary>The precision of the timestamps of this library, about one microsecond, in log2 seconds.</summary>
+    public const sbyte ClockPrecision = -20;
+
     /// <summary>The stratum value that marks a Kiss-o'-Death packet (RFC 5905 section 7.4).</summary>
     public const byte KissOfDeathStratum = 0;
 

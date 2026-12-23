@@ -9,13 +9,23 @@ internal static class NtpClockSelection
 {
     /// <param name="offsets">The clock offset of each candidate, in ticks.</param>
     /// <param name="rootDistances">The root distance of each candidate, in ticks: its correctness interval is <c>offset ± rootDistance</c>. Must not be negative.</param>
+    /// <param name="maximumRootDistance">The largest root distance of a candidate that takes part in the selection. The others are neither selected nor counted to find the majority.</param>
     /// <param name="selected">Receives, for each candidate, whether it survived.</param>
     /// <param name="low">The lower bound of the intersection of the correctness intervals of the majority.</param>
     /// <param name="high">The upper bound of the intersection of the correctness intervals of the majority.</param>
-    /// <returns><see langword="false"/> when no majority of the candidates has intersecting correctness intervals.</returns>
-    public static bool TrySelect(ReadOnlySpan<long> offsets, ReadOnlySpan<long> rootDistances, Span<bool> selected, out long low, out long high)
+    /// <returns><see langword="false"/> when no majority of the candidates that take part in the selection has intersecting correctness intervals.</returns>
+    public static bool TrySelect(ReadOnlySpan<long> offsets, ReadOnlySpan<long> rootDistances, long maximumRootDistance, Span<bool> selected, out long low, out long high)
     {
-        var count = offsets.Length;
+        // A candidate whose interval is very wide intersects all the others, so it would complete any majority
+        var count = 0;
+        foreach (var rootDistance in rootDistances)
+        {
+            if (rootDistance <= maximumRootDistance)
+            {
+                count++;
+            }
+        }
+
         selected.Clear();
         low = 0;
         high = 0;
@@ -25,11 +35,15 @@ internal static class NtpClockSelection
         // Each candidate contributes the lower bound (+1), the offset (0) and the upper bound (-1) of its interval. On
         // equal values, the lower bounds come first and the upper bounds last, so touching intervals intersect.
         var endpoints = new (long Value, int Type)[count * 3];
-        for (var i = 0; i < count; i++)
+        var endpointCount = 0;
+        for (var i = 0; i < offsets.Length; i++)
         {
-            endpoints[(i * 3) + 0] = (offsets[i] - rootDistances[i], +1);
-            endpoints[(i * 3) + 1] = (offsets[i], 0);
-            endpoints[(i * 3) + 2] = (offsets[i] + rootDistances[i], -1);
+            if (rootDistances[i] > maximumRootDistance)
+                continue;
+
+            endpoints[endpointCount++] = (offsets[i] - rootDistances[i], +1);
+            endpoints[endpointCount++] = (offsets[i], 0);
+            endpoints[endpointCount++] = (offsets[i] + rootDistances[i], -1);
         }
 
         Array.Sort(endpoints, (a, b) => a.Value != b.Value ? a.Value.CompareTo(b.Value) : b.Type.CompareTo(a.Type));
@@ -92,9 +106,9 @@ internal static class NtpClockSelection
         }
 
         // The truechimers are the candidates whose interval intersects the intersection of the majority
-        for (var i = 0; i < count; i++)
+        for (var i = 0; i < offsets.Length; i++)
         {
-            selected[i] = offsets[i] - rootDistances[i] <= high && offsets[i] + rootDistances[i] >= low;
+            selected[i] = rootDistances[i] <= maximumRootDistance && offsets[i] - rootDistances[i] <= high && offsets[i] + rootDistances[i] >= low;
         }
 
         return true;

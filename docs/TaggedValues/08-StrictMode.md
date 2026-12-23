@@ -64,9 +64,10 @@ public sealed class OrderService
 
 ## What is allowed
 
-- Default values, `null`, constants, `Guid.Empty`, `string.Empty`, and `new Guid()` are always allowed.
+- Default values, `null`, constants, `Guid.Empty`, `string.Empty`, and `new Guid()` are always allowed. So are the other well-known values of the `System` types, i.e. their static read-only fields and properties of their own type, such as `TimeSpan.Zero`, `DateTime.MinValue`, `BigInteger.One`, or `CancellationToken.None`.
 - New values, such as `Guid.NewGuid()`, `new Guid(bytes)`, or `Guid.Parse(text)`, can flow to a tagged declaration. Values read from an untagged field, property, parameter, local, or array element, or returned by an untagged method of your code, cannot.
 - A `?:`, `??`, or switch expression is a new value only when each of its branches is a new value or an allowed value.
+- The arguments of an indexer are checked like the arguments of a method: a tagged value that flows to an untagged parameter of an indexer of your code is reported.
 - A tagged value can flow to a declaration that cannot be tagged: a declaration of a referenced assembly or project, or a declaration typed `object`, `dynamic`, a type parameter, or a collection of them such as `params object[]`.
-- A local initialized with a tagged value takes its tag, so it is not reported.
+- A local initialized with a tagged value takes its tag, so it is not reported. A local declared as `object` or `dynamic` does not take a tag, and is not reported either, as it can hold values of any kind.
 - The elements of a tuple cannot be tagged, so an untagged element of a tuple is not reported.

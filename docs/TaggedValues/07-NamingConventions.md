@@ -47,6 +47,9 @@ public sealed class CustomerService
 
 - Explicit tags always win over the conventions.
 - Collections and indexers are not tagged by convention.
+- Constants and the members of an enum are not tagged by convention: `ErrorCode.InvalidOrderId` is an error code, not an order id. Tag them explicitly when they hold an id.
+- An explicit interface implementation takes the name of the member it implements: `Guid IEntity.Id` on `Order` is an `"OrderId"` and an `"EntityId"`, like a public `Id` that implements `IEntity.Id`.
+- A property named `Id` of an extension block takes the name of the type it extends. Like an inherited `Id`, it is also an id of every type between the receiver and the extended type.
 - The conventions only apply to the declarations of the project, not to the declarations of referenced projects or assemblies. Tag the members a referenced project exposes explicitly when its consumers must see the tags.
 
 ## Rules specific to the conventions

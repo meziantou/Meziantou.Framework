@@ -8,7 +8,7 @@ internal sealed class StringConverter : HumanReadableConverter<string>
     {
         Debug.Assert(value is not null);
 
-        writer.WriteValue(value);
+        writer.WriteTextValue(value);
     }
 }
 

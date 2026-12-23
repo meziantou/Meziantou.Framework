@@ -445,4 +445,146 @@ public sealed class ComparedValuesRuleTests : TaggedValuesAnalyzerTestBase
             }
             """);
     }
+
+    [Fact]
+    public async Task ReportDiagnostic_ForPatternsWithATaggedConstant()
+    {
+        await VerifyAsync("""
+            static class OrderStatus { [ValueTag("OrderStatus")] public const int Open = 1; }
+            static class ProjectStatus { [ValueTag("ProjectStatus")] public const int Open = 1; [ValueTag("ProjectStatus")] public const int Closed = 2; }
+            class Order { [ValueTag("OrderStatus")] public int Status { get; set; } }
+
+            class Sample
+            {
+                int M([ValueTag("OrderStatus")] int status, [ValueTag("OrderStatus")] int? optional, Order order, [ValueTag("OrderStatus")] int[] all, [ValueTag(Key = "OrderStatus")] Dictionary<int, int> map)
+                {
+                    _ = {|MFTV0001:status == ProjectStatus.Open|};
+                    _ = status is {|MFTV0001:ProjectStatus.Open|};
+                    _ = status is not {|MFTV0001:ProjectStatus.Open|};
+                    _ = status is {|MFTV0001:> ProjectStatus.Open|};
+                    _ = status is OrderStatus.Open or {|MFTV0001:ProjectStatus.Closed|};
+                    _ = optional is {|MFTV0001:ProjectStatus.Open|};
+                    _ = order is { Status: {|MFTV0001:ProjectStatus.Open|} };
+                    _ = all is [{|MFTV0001:ProjectStatus.Open|}, ..];
+                    _ = map.First() is ({|MFTV0001:ProjectStatus.Open|}, _);
+                    _ = (status, 0) is ({|MFTV0001:ProjectStatus.Open|}, 0);
+                    switch (status)
+                    {
+                        {|MFTV0001:case ProjectStatus.Open:|}
+                        case OrderStatus.Open + 5:
+                            break;
+                    }
+
+                    switch (status)
+                    {
+                        case {|MFTV0001:ProjectStatus.Open|} when order is not null:
+                        case {|MFTV0001:> ProjectStatus.Closed|}:
+                            break;
+                    }
+
+                    return status switch { {|MFTV0001:ProjectStatus.Open|} => 1, _ => 0 };
+                }
+            }
+            """);
+    }
+
+    [Fact]
+    public async Task NoDiagnostic_ForPatternsWithTheSameTagOrAnUntaggedConstant()
+    {
+        await VerifyAsync("""
+            static class OrderStatus { [ValueTag("OrderStatus")] public const int Open = 1; }
+
+            class Sample
+            {
+                int M([ValueTag("OrderStatus")] int status, int untagged)
+                {
+                    _ = status is OrderStatus.Open;
+                    _ = status is 1 or > 5;
+                    _ = untagged is OrderStatus.Open;
+                    switch (status) { case OrderStatus.Open: case 2: break; }
+                    return status switch { OrderStatus.Open => 1, 3 => 2, _ => 0 };
+                }
+            }
+            """);
+    }
+
+    [Fact]
+    public async Task ReportDiagnostic_ForStringCompareOrdinal()
+    {
+        await VerifyAsync("""
+            class Sample
+            {
+                void M([ValueTag("OrderId")] string orderId, [ValueTag("ProjectId")] string projectId)
+                {
+                    _ = {|MFTV0001:string.CompareOrdinal(orderId, projectId)|};
+                    _ = string.CompareOrdinal(orderId, orderId);
+                }
+            }
+            """);
+    }
+
+    [Fact]
+    public async Task ReportDiagnostic_ForIndexesFromTheEndAndRanges()
+    {
+        await VerifyAsync("""
+            class Sample
+            {
+                void M([ValueTag("OrderId")] List<Guid> ids, [ValueTag("OrderId")] Guid[] array, [ValueTag("ProjectId")] Guid projectId, [ValueTag("Code")] string code, [ValueTag("Other")] string other)
+                {
+                    _ = {|MFTV0001:array[^1] == projectId|};
+                    _ = {|MFTV0001:ids[^1] == projectId|};
+                    _ = {|MFTV0001:ids[1..][0] == projectId|};
+
+                    ReadOnlySpan<Guid> span = array;
+                    _ = {|MFTV0001:span[^1] == projectId|};
+                    _ = {|MFTV0001:span[1..][0] == projectId|};
+                    _ = {|MFTV0001:span[1..][^1] == projectId|};
+
+                    _ = code[1..] == other;
+                    _ = code[^1] == other[^1];
+                }
+            }
+            """);
+    }
+
+    [Fact]
+    public async Task ReportDiagnostic_ForTheRangeVariablesOfAQuery()
+    {
+        await VerifyAsync("""
+            class Order { [ValueTag("OrderId")] public Guid Id; [ValueTag("ProjectId")] public Guid ProjectId; }
+            class Project { [ValueTag("ProjectId")] public Guid Id; }
+
+            class Sample
+            {
+                void M([ValueTag("OrderId")] List<Guid> orderIds, [ValueTag("ProjectId")] List<Guid> projectIds, List<Order> orders, List<Project> projects, [ValueTag("ProjectId")] Guid projectId, [ValueTag("Code")] List<string> codes)
+                {
+                    _ = from id in orderIds where {|MFTV0001:id == projectId|} select id;
+                    _ = from order in orders let id = order.Id where {|MFTV0001:id == projectId|} select id;
+                    _ = from order in orders let id = order.Id let other = id where {|MFTV0001:other == projectId|} select id;
+                    _ = from id in orderIds from order in orders where {|MFTV0001:id == projectId|} select id;
+                    _ = from order in orders from id in orderIds where {|MFTV0001:id == projectId|} select id;
+                    _ = from order in orders join id in projectIds on order.ProjectId equals id where {|MFTV0001:id == order.Id|} select id;
+                    _ = from order in orders join id in projectIds on order.ProjectId equals id into matches where {|MFTV0001:matches.First() == order.Id|} select order;
+                    _ = from order in orders let id = order.ProjectId where id == projectId select id;
+                    _ = from code in codes from c in code let d = c where d.ToString() == code select d;
+                    _ = orders.Select(order => new { order.Id }).Where(row => {|MFTV0001:row.Id == projectId|});
+                }
+            }
+            """);
+    }
+
+    [Fact]
+    public async Task ReportDiagnostic_ForAConstantOfALongPattern()
+    {
+        // Each alternative is one level deeper than the next one
+        var alternatives = string.Concat(Enumerable.Range(1, 500).Select(value => " or " + value.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        await VerifyAsync($$"""
+            class Sample
+            {
+                [ValueTag("ProjectStatus")] private const int Open = -1;
+
+                bool M([ValueTag("OrderStatus")] int status) => status is {|MFTV0001:Open|}{{alternatives}};
+            }
+            """);
+    }
 }

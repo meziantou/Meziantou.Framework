@@ -13,6 +13,7 @@ description: The options of HumanReadableSerializerOptions, and how to reuse and
 | [MaxDepth](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptions.MaxDepth) | `64` | Maximum nesting depth of objects and collections |
 | [CycleHandling](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptions.CycleHandling) | [Throw](cref:Meziantou.Framework.HumanReadable.HumanReadableCycleHandling.Throw) | Throws on an object that refers to one of the objects containing it, or writes `<cycle: path>`. See [Output format](03-OutputFormat.md#depth-and-cycles) |
 | [ShowInvisibleCharactersInValues](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptions.ShowInvisibleCharactersInValues) | `false` | Makes whitespace and control characters visible. See [Output format](03-OutputFormat.md#invisible-characters-and-line-endings) |
+| [QuoteAmbiguousStrings](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptions.QuoteAmbiguousStrings) | `false` | Quotes the strings that could be read as another value, such as `"<null>"` or `"1"`. See [Output format](03-OutputFormat.md#values-that-give-the-same-text) |
 | [NewLine](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptions.NewLine) | `"\n"` | Line separator: `"\n"` or `"\r\n"` |
 | [Converters](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptions.Converters) | Empty | Converters that take precedence over the built-in ones. See [Converters](05-Converters.md) |
 

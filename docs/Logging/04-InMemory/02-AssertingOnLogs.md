@@ -44,7 +44,7 @@ The entries are in the order they were logged. The collection is thread-safe: co
 | [Category](cref:Meziantou.Extensions.Logging.InMemory.InMemoryLogEntry.Category) | The category of the logger |
 | [EventId](cref:Meziantou.Extensions.Logging.InMemory.InMemoryLogEntry.EventId) | The event identifier passed to the log call |
 | [Exception](cref:Meziantou.Extensions.Logging.InMemory.InMemoryLogEntry.Exception) | The exception passed to the log call, or `null` |
-| [State](cref:Meziantou.Extensions.Logging.InMemory.InMemoryLogEntry.State) | The state passed to the log call: for a message template, the list of its parameters |
+| [State](cref:Meziantou.Extensions.Logging.InMemory.InMemoryLogEntry.State) | The state passed to the log call: for a message template, the list of its parameters. When the state is a class that lists key/value pairs, it is a copy, as some callers reuse the object for the next message |
 | [Scopes](cref:Meziantou.Extensions.Logging.InMemory.InMemoryLogEntry.Scopes) | The scopes that were active when the entry was logged, outermost first |
 | [CreatedAt](cref:Meziantou.Extensions.Logging.InMemory.InMemoryLogEntry.CreatedAt) | The time at which the entry was logged, in UTC |
 
@@ -90,7 +90,7 @@ Assert.Equal(42, orderId);
 <!-- endref -->
 
 - The names are case-sensitive. The parameters of the message are searched first, then the scopes, from the outermost one.
-- A state or a scope that is a list of key/value pairs, such as a message template or a `Dictionary<string, object?>`, is searched by key. For any other object, such as an anonymous type, the value of the public property with that name is returned.
+- A state or a scope that is a list of key/value pairs, such as a message template, a `Dictionary<string, object?>` or a `Dictionary<string, string>`, is searched by key, and so is a single `KeyValuePair<string, object?>`. For any other object, such as an anonymous type, the value of the public property with that name is returned.
 - `GetAllParameterValues(name)` returns the values found in the message and in every scope, when several of them use the same name.
 - `{OriginalFormat}` is the message template itself: `TryGetParameterValue("{OriginalFormat}", out var template)`.
 
@@ -135,4 +135,4 @@ Assert.Equal("""
 ```
 <!-- endref -->
 
-`ToString` never throws: a value that cannot be serialized to JSON is written with its own `ToString`. To compare all the entries with an expected text in one assertion, see [Snapshot testing](../../SnapshotTesting/01-Introduction.md).
+`ToString` never throws: a value that cannot be serialized to JSON is written with its own `ToString`. It does not wait for the tasks either: they are written as text. To compare all the entries with an expected text in one assertion, see [Snapshot testing](../../SnapshotTesting/01-Introduction.md).

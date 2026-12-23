@@ -126,6 +126,7 @@ namespace Meziantou.Framework.HumanReadable
         public int MaxDepth { get => throw null; set { } }
         public string NewLine { get => throw null; set { } }
         public System.Collections.Generic.IComparer<string>? PropertyOrder { get => throw null; set { } }
+        public bool QuoteAmbiguousStrings { get => throw null; set { } }
         public bool ShowInvisibleCharactersInValues { get => throw null; set { } }
         public void AddAttribute(System.Reflection.FieldInfo member, Meziantou.Framework.HumanReadable.HumanReadableAttribute attribute) { }
         public void AddAttribute(System.Reflection.PropertyInfo member, Meziantou.Framework.HumanReadable.HumanReadableAttribute attribute) { }

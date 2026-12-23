@@ -20,6 +20,11 @@ public sealed class NtpServerOptions
     /// Gets or sets the address to bind to. Default is <see cref="IPAddress.Any"/>, which serves every
     /// network interface. Use <see cref="IPAddress.Loopback"/> to serve only the local machine.
     /// </summary>
+    /// <remarks>
+    /// With <see cref="IPAddress.Any"/> or <see cref="IPAddress.IPv6Any"/>, a reply leaves from the address its query was
+    /// sent to, as the clients require, on Windows, Linux and macOS. On the other operating systems, the system chooses the
+    /// address: when the machine has several ones, start one server per address instead.
+    /// </remarks>
     public IPAddress BindAddress { get; set; } = IPAddress.Any;
 
     /// <summary>Gets or sets the time provider used to answer queries. Default is <see cref="System.TimeProvider.System"/>.</summary>

@@ -31,6 +31,14 @@ internal struct PooledCharBuffer
 
     public readonly int Length => _length;
 
+    public readonly ReadOnlySpan<char> WrittenSpan => _buffer.AsSpan(0, _length);
+
+    public void Truncate(int length)
+    {
+        Debug.Assert(length >= 0 && length <= _length);
+        _length = length;
+    }
+
     public void Append(char value)
     {
         var buffer = _buffer;
@@ -86,6 +94,15 @@ internal struct PooledCharBuffer
         _length += value.Length;
     }
 
+    public void AppendInvariant(int value)
+    {
+        EnsureCapacity(11); // int.MinValue
+        var success = value.TryFormat(_buffer.AsSpan(_length), out var charsWritten, format: default, CultureInfo.InvariantCulture);
+        Debug.Assert(success);
+        _length += charsWritten;
+    }
+
+    /// <summary>Appends a number in hexadecimal, on at least 4 digits.</summary>
     public void AppendHex4(int value)
     {
         EnsureCapacity(8);

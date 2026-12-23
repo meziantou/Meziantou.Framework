@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
@@ -69,6 +70,24 @@ public static class XUnitLoggerBuilderExtensions
     public static ILoggingBuilder AddXunit(this ILoggingBuilder builder, ITestOutputHelper? testOutputHelper, XUnitLoggerOptions? options)
     {
         builder.Services.AddSingleton<ILoggerProvider>(_ => new XUnitLoggerProvider(testOutputHelper, options));
+        return builder;
+    }
+
+    /// <summary>Adds an xUnit.net logger provider to the logging builder with a function that returns the test output helper.</summary>
+    /// <param name="builder">The <see cref="ILoggingBuilder"/> to add the provider to.</param>
+    /// <param name="testOutputHelperAccessor">Returns the xUnit.net test output helper to write to. It is called for each entry, from the thread that logs it. When it returns <see langword="null"/>, the entry is written to the test that is running.</param>
+    /// <param name="options">The logger options.</param>
+    /// <returns>The <see cref="ILoggingBuilder"/> so that additional calls can be chained.</returns>
+    /// <remarks>
+    /// Use this method for an application shared by several tests, whose code does not run in the execution context of the test,
+    /// such as a background service. Each call adds a provider.
+    /// </remarks>
+    [OverloadResolutionPriority(-1)]
+    public static ILoggingBuilder AddXunit(this ILoggingBuilder builder, Func<ITestOutputHelper?> testOutputHelperAccessor, XUnitLoggerOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(testOutputHelperAccessor);
+
+        builder.Services.AddSingleton<ILoggerProvider>(_ => new XUnitLoggerProvider(testOutputHelperAccessor, options));
         return builder;
     }
 }

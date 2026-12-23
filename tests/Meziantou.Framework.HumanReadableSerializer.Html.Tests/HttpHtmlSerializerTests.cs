@@ -172,4 +172,61 @@ public sealed class HttpHtmlSerializerTests
             Value: <template><script a="2" nonce="[redacted]" z="1"></script></template>
             """);
     }
+
+    [Fact]
+    public void Documentation_TableFragment()
+    {
+        #region HtmlFormatter_TableFragment
+        using var content = new StringContent("<tr id=r1 class=late><td>1</td><td>2</td></tr>", encoding: null, "text/html");
+
+        var options = new HumanReadableSerializerOptions().AddHtmlFormatter();
+        Assert.Equal("""
+            Headers:
+              Content-Type: text/html; charset=utf-8
+            Value: <tr id="r1" class="late"><td>1</td><td>2</td></tr>
+            """, HumanReadableSerializer.Serialize(content, options));
+        #endregion
+    }
+
+    [Theory]
+    [InlineData("<tr><td>1</td><td>2</td></tr>", "<tr><td>1</td><td>2</td></tr>")]
+    [InlineData("<td>1</td>", "<td>1</td>")]
+    [InlineData("<TH>1", "<th>1</th>")]
+    [InlineData("<thead><tr><th>h</th></tr></thead>", "<thead><tr><th>h</th></tr></thead>")]
+    [InlineData("<tbody><tr><td>a</tbody><tfoot><tr><td>b", "<tbody><tr><td>a</td></tr></tbody><tfoot><tr><td>b</td></tr></tfoot>")]
+    [InlineData("<caption>x</caption>", "<caption>x</caption>")]
+    [InlineData("<col span=2>", "<col span=\"2\">")]
+    [InlineData("<colgroup><col></colgroup>", "<colgroup><col></colgroup>")]
+    [InlineData("<tr hx-swap-oob=true id=r1><td>x</td></tr>", "<tr hx-swap-oob=\"true\" id=\"r1\"><td>x</td></tr>")]
+    [InlineData("\t<!--c--><tr><td>a</td></tr>", "\t<!--c--><tr><td>a</td></tr>")]
+    [InlineData("<table><tr><td>a</table>", "<table><tbody><tr><td>a</td></tr></tbody></table>")]
+    // The first tag is not a part of a table
+    [InlineData("<p>a</p><tr><td>b</td></tr>", "<p>a</p>b")]
+    [InlineData("</p>a", "<p></p>a")]
+    [InlineData("<trx>a</trx>", "<trx>a</trx>")]
+    // The fragment contains a whole table
+    [InlineData("</br><table><tr><td>a</table>", "<br><table><tbody><tr><td>a</td></tr></tbody></table>")]
+    [InlineData("</p><table><tr><td>a</table>", "<p></p><table><tbody><tr><td>a</td></tr></tbody></table>")]
+    [InlineData("<form><table><tr><td><form>a</table></form>", "<form><table><tbody><tr><td>a</td></tr></tbody></table></form>")]
+    [InlineData("</br><!--<tr>-->a", "<br><!--<tr>-->a")]
+    public void TableFragments(string value, string expected)
+    {
+        using var httpContent = new StringContent(value, encoding: null, "text/html");
+        AssertSerialization(httpContent, new HtmlFormatterOptions(), $"""
+            Headers:
+              Content-Type: text/html; charset=utf-8
+            Value: {expected}
+            """);
+    }
+
+    [Fact]
+    public void TableFragments_AttributeOptions()
+    {
+        using var httpContent = new StringContent("<tr z=1 nonce=abc a=2><td>x", encoding: null, "text/html");
+        AssertSerialization(httpContent, new HtmlFormatterOptions { OrderAttributes = true, RedactContentSecurityPolicyNonce = true }, """
+            Headers:
+              Content-Type: text/html; charset=utf-8
+            Value: <tr a="2" nonce="[redacted]" z="1"><td>x</td></tr>
+            """);
+    }
 }

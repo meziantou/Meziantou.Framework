@@ -39,6 +39,8 @@ await server.StartAsync();
 
 To serve IPv6 clients, start a server with `IPAddress.IPv6Any` or `IPAddress.IPv6Loopback`.
 
+On a machine with several addresses, a server bound to `IPAddress.Any` or `IPAddress.IPv6Any` answers from the address the query was sent to, as clients require. This works on Windows, Linux and macOS. On the other operating systems, the system chooses the address of the reply, and the clients ignore it when it is another one: start one server per address instead.
+
 ## Choose the time source
 
 The server answers with `TimeProvider.GetUtcNow()` of [NtpServerOptions.TimeProvider](cref:Meziantou.Framework.Ntp.NtpServerOptions.TimeProvider), the system clock by default. Any `TimeProvider` works, such as `FakeTimeProvider` from the `Microsoft.Extensions.TimeProvider.Testing` package, to test a client at a fixed date:
@@ -91,7 +93,7 @@ Assert.Equal("GPS", response.ReferenceIdentifierText);
 | --- | --- | --- |
 | [Stratum](cref:Meziantou.Framework.Ntp.NtpServerOptions.Stratum) | 2 | From 1 to 15: clients reject the other strata, so setting one throws an `ArgumentOutOfRangeException`. 1 claims a reference clock attached to the machine. Clients prefer lower strata. |
 | [ReferenceIdentifier](cref:Meziantou.Framework.Ntp.NtpServerOptions.ReferenceIdentifier) | `LOCL` | Up to four ASCII characters naming the reference clock, such as `GPS` or `PPS`. |
-| [RootDispersion](cref:Meziantou.Framework.Ntp.NtpServerOptions.RootDispersion) | 100 ms | The maximum error of the clock. Clients use it as the error bound of the offset; zero claims a perfect clock. |
+| [RootDispersion](cref:Meziantou.Framework.Ntp.NtpServerOptions.RootDispersion) | 100 ms | The maximum error of the clock. Clients use it as the error bound of the offset; zero claims a perfect clock. NTP cannot represent more than about 18 hours: a larger value is sent as this maximum. |
 | [MaxRequestsPerSecond](cref:Meziantou.Framework.Ntp.NtpServerOptions.MaxRequestsPerSecond) | 100 | See [Rate limiting](#rate-limiting). |
 
 ## Rate limiting
@@ -102,7 +104,7 @@ The limit is approximate: source addresses are mapped to a fixed number of bucke
 
 ## Stop the server
 
-Dispose the server to stop it. [Completion](cref:Meziantou.Framework.Ntp.NtpServer.Completion) is a task that completes when the server stops, because it was disposed or because the token passed to [StartAsync](cref:Meziantou.Framework.Ntp.NtpServer.StartAsync) was canceled, and fails when the listen loop stops on an error:
+Dispose the server, or cancel the token passed to [StartAsync](cref:Meziantou.Framework.Ntp.NtpServer.StartAsync), to stop it and release its port. [Completion](cref:Meziantou.Framework.Ntp.NtpServer.Completion) is a task that completes when the server stops, because it was disposed or because the token passed to [StartAsync](cref:Meziantou.Framework.Ntp.NtpServer.StartAsync) was canceled, and fails when the listen loop stops on an error:
 
 <!-- ref:../../tests/Meziantou.Framework.NtpServer.Tests/NtpServerTests.cs;region=NtpServer_Completion;format=md-fenced-code-block;dedent=true -->
 ```csharp

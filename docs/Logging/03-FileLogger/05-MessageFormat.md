@@ -88,7 +88,7 @@ Assert.Equal(["""{"Timestamp":"2024-01-02 03:04:05.000","LogLevel":"INFO","Categ
 
 - The options above choose the properties: `Timestamp`, `LogLevel`, `Category`, `EventId` and `EventName`, `ThreadId`, `TraceId` and `SpanId`, and `Scopes`.
 - `Message` is the formatted message, and `Exception` the exception, when there is one.
-- `State` holds the parameters of the message template, including the template itself in `{OriginalFormat}`. Numbers, Booleans, strings, dates and GUIDs keep their JSON type; the other values are written as strings.
+- `State` holds the parameters of the message template, including the template itself in `{OriginalFormat}`. Numbers, Booleans, strings, dates and GUIDs keep their JSON type; the other values are written as strings. JSON has no number for `NaN` and the infinities, so they are written as the strings `"NaN"`, `"Infinity"` and `"-Infinity"`.
 - A scope created from a message template is an object with its `Message` and its parameters; another scope is written as a string.
 
 The JSON writer escapes the control characters, so an entry always spans a single line.
@@ -119,7 +119,7 @@ options.Formatter = new CsvFileFormatter();
 ```
 <!-- endref -->
 
-- [Write](cref:Meziantou.Extensions.Logging.FileFormatter.Write) runs on the thread that logs the message, so it can read the ambient state, such as `Activity.Current`.
+- [Write](cref:Meziantou.Extensions.Logging.FileFormatter.Write) runs on the thread that logs the message, so it can read the ambient state, such as `Activity.Current`. The exception is the entry that [reports the dropped messages](06-QueueAndFlushing.md#the-queue), which is formatted on the background thread.
 - `timestamp` is already in the time zone selected by [UseUtcTimestamp](cref:Meziantou.Extensions.Logging.FileLoggerOptions.UseUtcTimestamp). `scopeProvider` is `null` when [IncludeScopes](cref:Meziantou.Extensions.Logging.FileLoggerOptions.IncludeScopes) is `false`.
 - Writing nothing skips the entry.
 - [GetLogLevelString](cref:Meziantou.Extensions.Logging.FileFormatter.GetLogLevelString) returns the four-letter names of the levels used by the built-in formatters.

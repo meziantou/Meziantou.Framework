@@ -120,14 +120,19 @@ foreach (var rejected in result.RejectedServers)
 ```
 <!-- endref -->
 
-It throws `NtpClockSelectionException` when no majority of the servers that answered agrees.
+It throws `NtpClockSelectionException` when no majority of the servers that answered agrees. A server whose root
+distance exceeds `NtpMeasurementOptions.MaximumRootDistance` (1.5 seconds by default) has no vote.
+
+All the samples of a server come from the same address, even when its name resolves to several ones:
+`NtpResponse.EndPoint` tells which one answered.
 
 ## Response validation
 
 The client's socket is connected to the server, so the operating system drops datagrams from any other
 source. On top of that, `NtpClientOptions.ValidateResponse` (enabled by default) requires that a reply:
 
-- echoes the request's transmit timestamp in its originate timestamp (RFC 5905 TEST2), byte for byte;
+- echoes the request's transmit timestamp in its originate timestamp (RFC 5905 TEST2), byte for byte. The client
+  sends a random value, not its clock;
 - uses version 3 or 4, and server mode;
 - has a stratum from 1 to 15: 0 is a Kiss-o'-Death packet, 16 an unsynchronized server, and the others are
   reserved;

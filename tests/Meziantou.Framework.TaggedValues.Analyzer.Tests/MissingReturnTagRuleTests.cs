@@ -1,3 +1,4 @@
+using Microsoft.CodeAnalysis;
 using ChangeValueTagCodeFixProviderType = Meziantou.Framework.TaggedValues.CodeFix.ChangeValueTagCodeFixProvider;
 
 namespace Meziantou.Framework.Tests;
@@ -241,6 +242,46 @@ public sealed class MissingReturnTagRuleTests : TaggedValuesAnalyzerTestBase
                 public string GetCode() => _code;
 
                 public override string ToString() => _code;
+            }
+            """);
+    }
+
+    [Fact]
+    public async Task NoDiagnostic_WhenTheTagsDoNotFitTheReturnType()
+    {
+        await VerifyAsync("""
+            class Sample
+            {
+                [ValueTag(Key = "OrderId")] public Dictionary<Guid, string> Names = [];
+
+                object GetObject() => Names;
+                System.Collections.IEnumerable GetEnumerable() => Names;
+                object Property => Names;
+                IReadOnlyDictionary<Guid, string> {|#0:GetDictionary|}() => Names;
+            }
+            """, inferTagsFromNames: false, Diagnostic("MFTV0008").WithSeverity(DiagnosticSeverity.Info).WithLocation(0).WithLocation(0).WithArguments("method 'Sample.GetDictionary'", "[ValueTag(Key = \"OrderId\")]", "[return: ValueTag(Key = \"OrderId\")]"));
+    }
+
+    [Fact]
+    public async Task LongBinaryExpressionsDoNotOverflowTheStack()
+    {
+        // Roslyn compiles these left-nested expressions with an explicit stack
+        var expression = string.Concat(Enumerable.Repeat(" + value", 20_000));
+        await VerifyAsync($$"""
+            class Sample
+            {
+                string _value = "";
+
+                string Method(string value) => ""{{expression}};
+
+                string Property { get { var value = _value; return ""{{expression}}; } }
+
+                void M(List<string> values)
+                {
+                    _ = values.Select(value => ""{{expression}});
+
+                    string Local(string value) => ""{{expression}};
+                }
             }
             """);
     }

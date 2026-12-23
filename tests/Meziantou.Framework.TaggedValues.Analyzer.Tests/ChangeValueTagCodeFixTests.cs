@@ -793,4 +793,168 @@ public sealed class ChangeValueTagCodeFixTests : TaggedValuesAnalyzerTestBase
                 """,
             ]);
     }
+
+    [Fact]
+    public async Task KeepsTheTriviaBetweenTheAttributeLists()
+    {
+        await VerifyCodeFixAsync<ChangeValueTagCodeFixProviderType>(
+            """
+            class Sample
+            {
+                [ValueTag("ProjectId")] public Guid ProjectId;
+
+                #region Ids
+                [ValueTag("OrderId")]
+                #endregion
+                [ValueTag("InvoiceId")]
+                // The declaration
+                public Guid Id;
+
+                /// <summary>Documentation</summary>
+                [ValueTag("OrderId")] // First
+                // Second
+                [Obsolete, /* a */ ValueTag("InvoiceId")]
+                public Guid Other;
+
+                void M()
+                {
+                    Id = {|MFTV0002:ProjectId|};
+                    Other = {|MFTV0002:ProjectId|};
+                }
+            }
+            """,
+            """
+            class Sample
+            {
+                [ValueTag("ProjectId")] public Guid ProjectId;
+
+                #region Ids
+                [ValueTag("ProjectId")]
+                #endregion
+                // The declaration
+                public Guid Id;
+
+                /// <summary>Documentation</summary>
+                [ValueTag("ProjectId")] // First
+                // Second
+                [Obsolete /* a */]
+                public Guid Other;
+
+                void M()
+                {
+                    Id = ProjectId;
+                    Other = ProjectId;
+                }
+            }
+            """);
+    }
+
+    [Fact]
+    public async Task ChangesTheTagOfThePropertyOfTheFieldKeyword()
+    {
+        await VerifyCodeFixAsync<ChangeValueTagCodeFixProviderType>(
+            """
+            class Sample
+            {
+                [ValueTag("ProjectId")] public Guid ProjectId;
+
+                [ValueTag("OrderId")]
+                public Guid Id { get => field; set => field = {|MFTV0002:ProjectId|}; }
+            }
+            """,
+            """
+            class Sample
+            {
+                [ValueTag("ProjectId")] public Guid ProjectId;
+
+                [ValueTag("ProjectId")]
+                public Guid Id { get => field; set => field = ProjectId; }
+            }
+            """);
+    }
+
+    [Fact]
+    public async Task TagsTheParameterOfAnIndexerAndOfAnExtensionBlock()
+    {
+        await VerifyCodeFixAsync<ChangeValueTagCodeFixProviderType>(
+            """
+            static class Extensions
+            {
+                extension(Guid id) { public void Log() { } }
+            }
+
+            class Sample
+            {
+                [ValueTag("OrderId")] public Guid OrderId;
+
+                public string this[Guid key] => "";
+
+                void M()
+                {
+                    _ = this[{|MFTV0009:OrderId|}];
+                    {|MFTV0009:OrderId|}.Log();
+                }
+            }
+            """,
+            """
+            static class Extensions
+            {
+                extension([ValueTag("OrderId")] Guid id) { public void Log() { } }
+            }
+
+            class Sample
+            {
+                [ValueTag("OrderId")] public Guid OrderId;
+
+                public string this[[ValueTag("OrderId")] Guid key] => "";
+
+                void M()
+                {
+                    _ = this[OrderId];
+                    OrderId.Log();
+                }
+            }
+            """, strict: true);
+    }
+
+    [Fact]
+    public async Task KeepsTheCommentsOfAListWithATrailingComma()
+    {
+        await VerifyCodeFixAsync<ChangeValueTagCodeFixProviderType>(
+            """
+            class Sample
+            {
+                [ValueTag("ProjectId")] public Guid ProjectId;
+
+                [
+                    Obsolete, // First
+                    ValueTag("OrderId"), // Second
+                ]
+                public Guid Id;
+
+                void M()
+                {
+                    Id = {|MFTV0002:ProjectId|};
+                }
+            }
+            """,
+            """
+            class Sample
+            {
+                [ValueTag("ProjectId")] public Guid ProjectId;
+
+                [
+                    Obsolete, // First
+                    // Second
+                ]
+                [ValueTag("ProjectId")]
+                public Guid Id;
+
+                void M()
+                {
+                    Id = ProjectId;
+                }
+            }
+            """);
+    }
 }

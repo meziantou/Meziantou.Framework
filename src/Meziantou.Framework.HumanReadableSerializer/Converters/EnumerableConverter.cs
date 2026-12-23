@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Diagnostics;
+using Meziantou.Framework.HumanReadable.Utils;
 
 namespace Meziantou.Framework.HumanReadable.Converters;
 
@@ -10,6 +11,13 @@ internal sealed class EnumerableConverter : HumanReadableConverter
     public override void WriteValue(HumanReadableTextWriter writer, object? value, Type valueType, HumanReadableSerializerOptions options)
     {
         Debug.Assert(value is not null);
+
+        // A value serialized as IEnumerable
+        if (CollectionUtils.IsDefault(value))
+        {
+            writer.WriteNullValue();
+            return;
+        }
 
         var array = (IEnumerable)value;
         var hasItem = false;

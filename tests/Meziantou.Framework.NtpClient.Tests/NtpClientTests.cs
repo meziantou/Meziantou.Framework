@@ -682,6 +682,87 @@ public sealed class NtpClientTests(ITestOutputHelper testOutputHelper)
         Assert.True(Math.Abs(response.ClockOffset.TotalMinutes) < 1, $"Clock offset was {response.ClockOffset}");
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Query_RetryCount_ALateReplyIsNotTakenForAReplyToTheNextAttempt(bool validateResponse)
+    {
+        using var server = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+        var client = new NtpClient("127.0.0.1", new NtpClientOptions
+        {
+            Port = ((IPEndPoint)server.Client.LocalEndPoint!).Port,
+            Timeout = TimeSpan.FromMilliseconds(500),
+            RetryCount = 1,
+            ValidateResponse = validateResponse,
+        });
+
+        var query = client.QueryAsync(XunitCancellationToken);
+        var firstRequest = await server.ReceiveAsync(XunitCancellationToken);
+        var firstReply = BuildResponse(firstRequest.Buffer, stratum: 5);
+        var secondRequest = await server.ReceiveAsync(XunitCancellationToken);
+
+        // Without the validation, only the port of the client tells which request a reply answers
+        await server.SendAsync(firstReply, firstRequest.RemoteEndPoint, XunitCancellationToken);
+        await server.SendAsync(BuildResponse(secondRequest.Buffer, stratum: 6), secondRequest.RemoteEndPoint, XunitCancellationToken);
+
+        var response = await query;
+        Assert.Equal(6, response.Stratum);
+    }
+
+    [Theory]
+    [InlineData(-3600, 0, 1)] // the clock is set back: the elapsed time gives the time of the request by the new clock
+    [InlineData(3600, 0, 2)]  // the clock is set forward
+    [InlineData(600, 600, 2)] // the machine is suspended, which the elapsed time does not count: the reply is 10 minutes old
+    public async Task Query_TheLocalClockChangesDuringTheQuery(int clockChangeInSeconds, int serverTimeChangeInSeconds, int expectedRequestCount)
+    {
+        var start = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero);
+        var timeProvider = new ManualTimeProvider(start);
+        var serverTime = start;
+        var requestCount = 0;
+        using var server = FakeNtpServer.Start(request =>
+        {
+            // The request and the reply spend 5 ms each on the network
+            serverTime = serverTime.AddMilliseconds(5);
+            var response = BuildResponse(request, serverTime);
+            serverTime = serverTime.AddMilliseconds(5);
+            timeProvider.Advance(TimeSpan.FromMilliseconds(10), TimeSpan.FromMilliseconds(10));
+
+            if (Interlocked.Increment(ref requestCount) is 1)
+            {
+                timeProvider.Advance(TimeSpan.FromSeconds(clockChangeInSeconds), elapsed: TimeSpan.Zero);
+                serverTime = serverTime.AddSeconds(serverTimeChangeInSeconds);
+            }
+
+            return [response];
+        });
+
+        var client = new NtpClient("127.0.0.1", new NtpClientOptions { Port = server.Port }) { TimeProvider = timeProvider };
+        var response = await client.QueryAsync(XunitCancellationToken);
+
+        Assert.Equal(expectedRequestCount, Volatile.Read(ref requestCount));
+        Assert.Equal(TimeSpan.FromMilliseconds(10), response.RoundTripDelay);
+        Assert.InRange(response.ClockOffset - TimeSpan.FromSeconds(serverTimeChangeInSeconds - clockChangeInSeconds), TimeSpan.FromTicks(-1), TimeSpan.FromTicks(1));
+    }
+
+    [Fact]
+    public async Task Query_TheDelayCoversAPauseOfTheClient()
+    {
+        // The thread is paused for 20 ms after each time it reads the clock or the elapsed time, once the reply has arrived.
+        // The clocks agree, so the offset is the error.
+        var start = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero);
+        var timeProvider = new ManualTimeProvider(start);
+        using var server = FakeNtpServer.Start(request =>
+        {
+            timeProvider.PauseAfterRead = TimeSpan.FromMilliseconds(20);
+            return [BuildResponse(request, start)];
+        });
+
+        var client = new NtpClient("127.0.0.1", new NtpClientOptions { Port = server.Port }) { TimeProvider = timeProvider };
+        var response = await client.QueryAsync(XunitCancellationToken);
+
+        Assert.True(response.ClockOffset.Duration() <= response.RoundTripDelay / 2, $"The offset is {response.ClockOffset} and the delay {response.RoundTripDelay}");
+    }
+
     [Fact]
     public async Task Query_RetryCount_ThrowsTimeoutExceptionAfterTheLastAttempt()
     {
@@ -713,6 +794,7 @@ public sealed class NtpClientTests(ITestOutputHelper testOutputHelper)
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => new NtpMeasurementOptions { SampleCount = 0 });
         Assert.Throws<ArgumentOutOfRangeException>(() => new NtpMeasurementOptions { SampleInterval = TimeSpan.FromSeconds(-1) });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new NtpMeasurementOptions { MaximumRootDistance = TimeSpan.Zero });
     }
 
     [Fact]
@@ -832,6 +914,124 @@ public sealed class NtpClientTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
+    public async Task Measure_KeepsTheSamplesOfASingleAddress()
+    {
+        var addresses = await Dns.GetHostAddressesAsync("localhost", XunitCancellationToken);
+        if (!addresses.Contains(IPAddress.Loopback) || !addresses.Contains(IPAddress.IPv6Loopback))
+        {
+            global::Xunit.Assert.Skip("'localhost' must resolve to both loopback addresses to test a measurement of a name with two addresses");
+        }
+
+        // The first address answers one query out of two, and the clock of the second one is one hour ahead
+        var firstRequestCount = 0;
+        var secondRequestCount = 0;
+        var otherAddress = addresses[0].Equals(IPAddress.Loopback) ? IPAddress.IPv6Loopback : IPAddress.Loopback;
+        var (first, second) = FakeNtpServer.StartPair(
+            addresses[0],
+            request => Interlocked.Increment(ref firstRequestCount) % 2 is 1 ? [BuildResponse(request)] : [],
+            otherAddress,
+            request =>
+            {
+                Interlocked.Increment(ref secondRequestCount);
+                return [BuildResponse(request, DateTimeOffset.UtcNow.AddHours(1))];
+            });
+        using var firstServer = first;
+        using var secondServer = second;
+
+        var client = new NtpClient("localhost", new NtpClientOptions { Port = firstServer.Port, Timeout = TimeSpan.FromMilliseconds(500) });
+        var measurement = await client.MeasureAsync(new NtpMeasurementOptions { SampleCount = 4, SampleInterval = TimeSpan.Zero }, XunitCancellationToken);
+
+        Assert.All(measurement.Samples, sample => Assert.True(sample.ClockOffset < TimeSpan.FromMinutes(1), $"Clock offset was {sample.ClockOffset}"));
+        Assert.All(measurement.Samples, sample => Assert.Equal(new IPEndPoint(addresses[0], firstServer.Port), sample.EndPoint));
+        Assert.HasCount(2, measurement.Samples);
+        Assert.HasCount(2, measurement.Errors);
+        Assert.All(measurement.Errors, error => Assert.IsType<TimeoutException>(error));
+        Assert.Equal(4, Volatile.Read(ref firstRequestCount));
+        Assert.Equal(0, Volatile.Read(ref secondRequestCount));
+    }
+
+    [Fact]
+    public async Task Measure_ASampleWithANegativeDelayIsAnError()
+    {
+        // The clock of the server moves by one hour while it answers the third query
+        var requestCount = 0;
+        using var server = FakeNtpServer.Start(request =>
+        {
+            var response = BuildResponse(request);
+            if (Interlocked.Increment(ref requestCount) is 3)
+            {
+                WriteTimestamp(DateTimeOffset.UtcNow.AddHours(1), response.AsSpan(TransmitTimestampOffset, 8));
+            }
+
+            return [response];
+        });
+
+        var measurement = await CreateClient(server).MeasureAsync(new NtpMeasurementOptions { SampleCount = 3, SampleInterval = TimeSpan.Zero }, XunitCancellationToken);
+
+        Assert.True(measurement.ClockOffset.Duration() < TimeSpan.FromMinutes(1), $"Clock offset was {measurement.ClockOffset}");
+        Assert.HasCount(2, measurement.Samples);
+        Assert.Contains("negative", Assert.IsType<InvalidDataException>(Assert.Single(measurement.Errors)).Message);
+    }
+
+    [Theory]
+    [InlineData(-20, 0, true)]
+    [InlineData(-20, 10, true)]           // one microsecond for each clock
+    [InlineData(-20, 30, false)]
+    [InlineData(-6, 10_000, true)]        // the clock of the server advances by steps of 15.6 ms
+    [InlineData(-6, 200_000, false)]
+    [InlineData(-20, TimeSpan.TicksPerHour, false)]
+    public void Measure_ANegativeDelayWithinThePrecisionOfTheClocksIsValid(sbyte precision, long excessTicks, bool expected)
+    {
+        // The server takes excessTicks more to answer than the whole exchange, by the clock of the client
+        var sentAt = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero);
+        var receivedAt = sentAt.AddMilliseconds(1);
+        var options = new NtpClientOptions();
+        var request = NtpClient.CreateRequest(options, transmitTimestamp: 42);
+        var reply = BuildResponse(request, sentAt);
+        reply[3] = unchecked((byte)precision);
+        WriteTimestamp(receivedAt.AddTicks(excessTicks), reply.AsSpan(TransmitTimestampOffset, 8));
+
+        Assert.True(NtpClient.TryReadResponse(options, new IPEndPoint(IPAddress.Loopback, 123), reply, request, sentAt, receivedAt, out var response, out _, out _));
+
+        Assert.Equal(expected, NtpServerMeasurement.HasValidDelay(response));
+    }
+
+    [Fact]
+    public async Task Query_TheTransmitTimestampOfTheRequestDoesNotDiscloseTheClock()
+    {
+        List<byte[]> requests = [];
+        using var server = FakeNtpServer.Start(request =>
+        {
+            requests.Add(request);
+            return [BuildResponse(request)];
+        });
+
+        const int QueryCount = 8;
+        var client = CreateClient(server);
+        for (var i = 0; i < QueryCount; i++)
+        {
+            await client.QueryAsync(XunitCancellationToken);
+        }
+
+        // The offset and the delay do not come from the packets either
+        var before = DateTimeOffset.UtcNow;
+        var response = await client.QueryAsync(XunitCancellationToken);
+        Assert.Equal(before, response.OriginateTimestamp, TimeSpan.FromSeconds(10));
+        Assert.Equal(before, response.DestinationTimestamp, TimeSpan.FromSeconds(10));
+        Assert.True(response.OriginateTimestamp < response.DestinationTimestamp);
+        Assert.InRange(response.ClockOffset, TimeSpan.FromSeconds(-10), TimeSpan.FromSeconds(10));
+        Assert.InRange(response.RoundTripDelay, TimeSpan.FromMilliseconds(-1), TimeSpan.FromSeconds(10));
+
+        requests.RemoveAt(QueryCount);
+        Assert.HasCount(QueryCount, requests);
+        Assert.HasCount(QueryCount, requests.Select(request => BinaryPrimitives.ReadUInt64BigEndian(request.AsSpan(TransmitTimestampOffset))).ToHashSet());
+
+        // Random seconds are within an hour of the clock once in about 600,000 requests: all of them would be if they came from it
+        var now = (long)(DateTimeOffset.UtcNow - Era0).TotalSeconds;
+        Assert.Contains(requests, request => Math.Abs(BinaryPrimitives.ReadUInt32BigEndian(request.AsSpan(TransmitTimestampOffset)) - now) > 3600);
+    }
+
+    [Fact]
     public async Task MeasureServers_AServerThatRefusesIsAFailedServer()
     {
         using var refusingServer = FakeNtpServer.Start(request => [BuildKissOfDeath(request, RateKissCode)]);
@@ -871,7 +1071,7 @@ public sealed class NtpClientTests(ITestOutputHelper testOutputHelper)
         long[] rootDistances = [50, 50, 50, 50];
         var selected = new bool[4];
 
-        Assert.True(NtpClockSelection.TrySelect(offsets, rootDistances, selected, out var low, out var high));
+        Assert.True(NtpClockSelection.TrySelect(offsets, rootDistances, maximumRootDistance: 100, selected, out var low, out var high));
 
         Assert.Equal([true, true, true, false], selected);
         Assert.Equal(60, low);
@@ -880,6 +1080,24 @@ public sealed class NtpClientTests(ITestOutputHelper testOutputHelper)
         var (offset, jitter) = NtpClockSelection.Combine(offsets, rootDistances, selected);
         Assert.Equal(102, offset);
         Assert.InRange(jitter, 5, 7);
+    }
+
+    [Fact]
+    public void ClockSelection_ACandidateAboveTheMaximumRootDistanceIsNotAVote()
+    {
+        // The interval of the last candidate intersects the ones of the two others, which disagree
+        var selected = new bool[3];
+        Assert.True(NtpClockSelection.TrySelect([0, 1000, 400], [10, 10, 5000], maximumRootDistance: 5000, selected, out _, out _));
+        Assert.Equal([true, true, true], selected);
+
+        Assert.False(NtpClockSelection.TrySelect([0, 1000, 400], [10, 10, 5000], maximumRootDistance: 4999, selected, out _, out _));
+        Assert.Equal([false, false, false], selected);
+
+        // Nor does it count to find the majority
+        Assert.True(NtpClockSelection.TrySelect([5000, 0, 0], [5000, 10, 10], maximumRootDistance: 4999, selected, out var low, out var high));
+        Assert.Equal([false, true, true], selected);
+        Assert.Equal(-10, low);
+        Assert.Equal(10, high);
     }
 
     [Fact]
@@ -898,7 +1116,7 @@ public sealed class NtpClientTests(ITestOutputHelper testOutputHelper)
         long[] offsets = [0, 1000];
         long[] rootDistances = [10, 10];
 
-        Assert.False(NtpClockSelection.TrySelect(offsets, rootDistances, new bool[2], out _, out _));
+        Assert.False(NtpClockSelection.TrySelect(offsets, rootDistances, maximumRootDistance: 100, new bool[2], out _, out _));
     }
 
     [Fact]
@@ -906,7 +1124,7 @@ public sealed class NtpClientTests(ITestOutputHelper testOutputHelper)
     {
         var selected = new bool[1];
 
-        Assert.True(NtpClockSelection.TrySelect([42], [0], selected, out var low, out var high));
+        Assert.True(NtpClockSelection.TrySelect([42], [0], maximumRootDistance: 100, selected, out var low, out var high));
 
         Assert.True(selected[0]);
         Assert.Equal(42, low);
@@ -1094,6 +1312,65 @@ public sealed class NtpClientTests(ITestOutputHelper testOutputHelper)
     }
 
     /// <summary>A UDP server that answers with whatever bytes the test tells it to.</summary>
+    /// <summary>A clock and an elapsed time that change independently, as when the clock is set or the machine is suspended.</summary>
+    private sealed class ManualTimeProvider(DateTimeOffset utcNow) : TimeProvider
+    {
+        private readonly Lock _lock = new();
+        private DateTimeOffset _utcNow = utcNow;
+        private long _timestamp;
+
+        /// <summary>Gets or sets how much time passes after each read.</summary>
+        public TimeSpan PauseAfterRead
+        {
+            get
+            {
+                lock (_lock)
+                {
+                    return field;
+                }
+            }
+
+            set
+            {
+                lock (_lock)
+                {
+                    field = value;
+                }
+            }
+        }
+
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+        public override DateTimeOffset GetUtcNow()
+        {
+            lock (_lock)
+            {
+                var result = _utcNow;
+                Advance(PauseAfterRead, PauseAfterRead);
+                return result;
+            }
+        }
+
+        public override long GetTimestamp()
+        {
+            lock (_lock)
+            {
+                var result = _timestamp;
+                Advance(PauseAfterRead, PauseAfterRead);
+                return result;
+            }
+        }
+
+        public void Advance(TimeSpan clock, TimeSpan elapsed)
+        {
+            lock (_lock)
+            {
+                _utcNow += clock;
+                _timestamp += elapsed.Ticks;
+            }
+        }
+    }
+
     private sealed class FakeNtpServer : IDisposable
     {
         private readonly UdpClient _udpClient;

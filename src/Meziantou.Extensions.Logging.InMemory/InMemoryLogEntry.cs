@@ -1,5 +1,7 @@
+using System.Collections;
 using System.Reflection;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.Extensions.Logging;
 
 namespace Meziantou.Extensions.Logging.InMemory;
@@ -18,6 +20,14 @@ namespace Meziantou.Extensions.Logging.InMemory;
 /// </example>
 public sealed class InMemoryLogEntry
 {
+    private static readonly JsonSerializerOptions SerializerOptions = new()
+    {
+        // The entries are only shown to people, so show the values as they are
+        RespectNullableAnnotations = false,
+        RespectRequiredConstructorParameters = false,
+        Converters = { new TaskJsonConverterFactory() },
+    };
+
     internal InMemoryLogEntry(DateTimeOffset createdAt, string? category, LogLevel logLevel, EventId eventId, IReadOnlyList<object?> scopes, object? state, Exception? exception, string message)
     {
         Category = category;
@@ -46,6 +56,11 @@ public sealed class InMemoryLogEntry
     public IReadOnlyList<object?> Scopes { get; }
 
     /// <summary>Gets the state object associated with the log entry.</summary>
+    /// <remarks>
+    /// Some callers reuse the state for the next message, so when it is a class that enumerates key/value pairs, this is a copy of the pairs:
+    /// a <see cref="List{T}"/>, a <see cref="Dictionary{TKey, TValue}"/> or an array when the state has this type, and an array for the other classes.
+    /// The structures, such as the state of a message template, are not copied.
+    /// </remarks>
     public object? State { get; }
 
     /// <summary>Gets the exception associated with the log entry.</summary>
@@ -63,12 +78,17 @@ public sealed class InMemoryLogEntry
         }
 
         sb.Append(LogLevel);
-        if (EventId != default)
+
+        // The equality of EventId ignores the name
+        if (EventId.Id is not 0 || !string.IsNullOrEmpty(EventId.Name))
         {
             sb.Append(" (");
             sb.Append(EventId.Id);
-            sb.Append(' ');
-            sb.Append(EventId.Name);
+            if (!string.IsNullOrEmpty(EventId.Name))
+            {
+                sb.Append(' ').Append(EventId.Name);
+            }
+
             sb.Append(')');
         }
 
@@ -103,7 +123,7 @@ public sealed class InMemoryLogEntry
 
         try
         {
-            return JsonSerializer.Serialize(value);
+            return JsonSerializer.Serialize(value, SerializerOptions);
         }
         catch (Exception)
         {
@@ -154,45 +174,123 @@ public sealed class InMemoryLogEntry
 
     private static bool TryGetValue(object? owner, string name, out object? result)
     {
-        if (owner is null)
+        switch (owner)
         {
-            result = null;
-            return false;
-        }
+            case null:
+                result = null;
+                return false;
 
-        // Most states and scopes (such as FormattedLogValues) are indexable, so avoid allocating an enumerator
-        if (owner is IReadOnlyList<KeyValuePair<string, object?>> stateList)
-        {
-            for (var i = 0; i < stateList.Count; i++)
-            {
-                var item = stateList[i];
-                if (string.Equals(name, item.Key, StringComparison.Ordinal))
+            // Most states and scopes (such as FormattedLogValues) are indexable, so avoid allocating an enumerator
+            case IReadOnlyList<KeyValuePair<string, object?>> list:
+                for (var i = 0; i < list.Count; i++)
                 {
-                    result = item.Value;
-                    return true;
+                    var item = list[i];
+                    if (string.Equals(name, item.Key, StringComparison.Ordinal))
+                    {
+                        result = item.Value;
+                        return true;
+                    }
                 }
-            }
-        }
-        else if (owner is IEnumerable<KeyValuePair<string, object?>> stateDictionary)
-        {
-            foreach (var item in stateDictionary)
-            {
-                if (string.Equals(name, item.Key, StringComparison.Ordinal))
-                {
-                    result = item.Value;
-                    return true;
-                }
-            }
-        }
 
-        var property = owner.GetType().GetProperty(name, BindingFlags.Instance | BindingFlags.Public);
-        if (property is not null)
-        {
-            result = property.GetValue(owner);
-            return true;
+                break;
+
+            case IEnumerable<KeyValuePair<string, object?>> pairs:
+                foreach (var item in pairs)
+                {
+                    if (string.Equals(name, item.Key, StringComparison.Ordinal))
+                    {
+                        result = item.Value;
+                        return true;
+                    }
+                }
+
+                break;
+
+            // The value of the pairs has another type, such as in a Dictionary<string, string>
+            case IEnumerable pairs when IsEnumerableOfPairs(pairs.GetType()):
+                foreach (var item in pairs)
+                {
+                    if (item is not null && TryGetTypedPairValue(item, name, out result))
+                        return true;
+                }
+
+                break;
+
+            case not null when IsPair(owner.GetType()):
+                return TryGetTypedPairValue(owner, name, out result);
+
+            default:
+                return TryGetPropertyValue(owner, name, out result);
         }
 
         result = null;
         return false;
+    }
+
+    private static bool IsPair(Type type)
+    {
+        return type.IsGenericType && type.GetGenericTypeDefinition() == typeof(KeyValuePair<,>) && type.GenericTypeArguments[0] == typeof(string);
+    }
+
+    private static bool IsEnumerableOfPairs(Type type)
+    {
+        return type.GetInterfaces().Any(static item => item.IsGenericType && item.GetGenericTypeDefinition() == typeof(IEnumerable<>) && IsPair(item.GenericTypeArguments[0]));
+    }
+
+    private static bool TryGetTypedPairValue(object pair, string name, out object? result)
+    {
+        if (TryGetPropertyValue(pair, nameof(KeyValuePair<,>.Key), out var key) && key is string keyName && string.Equals(name, keyName, StringComparison.Ordinal))
+            return TryGetPropertyValue(pair, nameof(KeyValuePair<,>.Value), out result);
+
+        result = null;
+        return false;
+    }
+
+    private static bool TryGetPropertyValue(object owner, string name, out object? result)
+    {
+        // GetProperty throws when several properties have the name, such as the overloads of an indexer
+        foreach (var property in owner.GetType().GetProperties(BindingFlags.Instance | BindingFlags.Public))
+        {
+            if (!string.Equals(name, property.Name, StringComparison.Ordinal) || !property.CanRead || property.GetIndexParameters().Length > 0)
+                continue;
+
+            try
+            {
+                result = property.GetValue(owner);
+                return true;
+            }
+            catch (Exception ex) when (ex is TargetInvocationException or NotSupportedException)
+            {
+                // The property throws, or returns a ref struct
+                break;
+            }
+        }
+
+        result = null;
+        return false;
+    }
+
+    /// <summary>Writes the tasks as text. By default, the serializer reads the Result property, which blocks until the task completes.</summary>
+    private sealed class TaskJsonConverterFactory : JsonConverterFactory
+    {
+        public override bool CanConvert(Type typeToConvert)
+        {
+            return typeof(Task).IsAssignableFrom(typeToConvert)
+                || typeToConvert == typeof(ValueTask)
+                || (typeToConvert.IsGenericType && typeToConvert.GetGenericTypeDefinition() == typeof(ValueTask<>));
+        }
+
+        public override JsonConverter CreateConverter(Type typeToConvert, JsonSerializerOptions options)
+        {
+            return (JsonConverter)Activator.CreateInstance(typeof(TaskJsonConverter<>).MakeGenericType(typeToConvert))!;
+        }
+    }
+
+    private sealed class TaskJsonConverter<T> : JsonConverter<T>
+    {
+        public override T Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) => throw new NotSupportedException();
+
+        // ValueTask<T>.ToString returns the result when the task is completed, and an empty string otherwise
+        public override void Write(Utf8JsonWriter writer, T value, JsonSerializerOptions options) => writer.WriteStringValue(value?.ToString());
     }
 }

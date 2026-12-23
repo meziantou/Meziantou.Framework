@@ -15,6 +15,7 @@ options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
 
 - The value is ignored on Windows, and the umask of the process still applies.
 - The mode of the directory is not changed. Create the directory yourself, with the permissions you need, when it must be private too.
+- The provider can write to a directory that it is not allowed to list, but [MaxRetainedFiles](cref:Meziantou.Extensions.Logging.FileLoggerOptions.MaxRetainedFiles) then deletes no file.
 
 ## Untrusted data in the messages
 
@@ -26,6 +27,6 @@ logger.LogInformation("User said: {Text}", "hello\n[2020-01-01 00:00:00.000] [CR
 ```
 <!-- endref -->
 
-Set [EscapeControlCharacters](cref:Meziantou.Extensions.Logging.FileLoggerOptions.EscapeControlCharacters) to `true` to write the control characters of the messages, the scopes and the exceptions as escape sequences: `\n`, `\r`, `\t`, `\\` for a backslash, and `\uXXXX` for the others. An entry then always spans a single line, including the stack trace of its exception, which is harder to read.
+Set [EscapeControlCharacters](cref:Meziantou.Extensions.Logging.FileLoggerOptions.EscapeControlCharacters) to `true` to write the control characters of the messages, the scopes, the exceptions, the categories and the event names as escape sequences: `\n`, `\r`, `\t`, `\\` for a backslash, and `\uXXXX` for the others. An entry then always spans a single line, including the stack trace of its exception, which is harder to read.
 
 The [JSON format](05-MessageFormat.md#the-json-format) is not affected: the JSON writer already escapes the control characters.

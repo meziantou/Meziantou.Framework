@@ -96,7 +96,7 @@ public sealed class ValueTagAnalyzer : DiagnosticAnalyzer
         category: "TaggedValues",
         defaultSeverity: DiagnosticSeverity.Warning,
         isEnabledByDefault: true,
-        description: "In strict mode, enabled with taggedvalues.strict in .editorconfig, a tagged value cannot be compared with an untagged value, or flow from or to an untagged declaration. Tag the untagged declaration. Default values, null, constants, and Guid.Empty are allowed, and so are new values, such as the result of Guid.NewGuid, when they flow to a tagged declaration.");
+        description: "In strict mode, enabled with taggedvalues.strict in .editorconfig, a tagged value cannot be compared with an untagged value, or flow from or to an untagged declaration. Tag the untagged declaration. Default values, null, constants, and well-known values such as Guid.Empty and TimeSpan.Zero are allowed, and so are new values, such as the result of Guid.NewGuid, when they flow to a tagged declaration.");
 
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
     [
@@ -126,11 +126,14 @@ public sealed class ValueTagAnalyzer : DiagnosticAnalyzer
             context.RegisterOperationAction(context => AnalyzeBinary(context, resolver), OperationKind.Binary);
             context.RegisterOperationAction(context => AnalyzeTupleBinary(context, resolver), OperationKind.TupleBinary);
             context.RegisterOperationAction(context => AnalyzeInvocation(context, resolver), OperationKind.Invocation);
+            context.RegisterOperationAction(context => AnalyzePropertyReference(context, resolver), OperationKind.PropertyReference);
             context.RegisterOperationAction(context => AnalyzeArgument(context, resolver), OperationKind.Argument);
             context.RegisterOperationAction(context => AnalyzeAssignment(context, resolver), OperationKind.SimpleAssignment, OperationKind.CoalesceAssignment);
             context.RegisterOperationAction(context => AnalyzeDeconstruction(context, resolver), OperationKind.DeconstructionAssignment, OperationKind.Loop);
             context.RegisterOperationAction(context => AnalyzeVariableDeclarator(context, resolver), OperationKind.VariableDeclarator);
             context.RegisterOperationAction(context => AnalyzePatternVariable(context, resolver), OperationKind.DeclarationPattern, OperationKind.RecursivePattern, OperationKind.ListPattern);
+            context.RegisterOperationAction(context => AnalyzeConstantPattern(context, resolver), OperationKind.ConstantPattern, OperationKind.RelationalPattern);
+            context.RegisterOperationAction(context => AnalyzeCaseClause(context, resolver), OperationKind.CaseClause);
             context.RegisterOperationAction(context => AnalyzeMemberInitializer(context, resolver), OperationKind.FieldInitializer, OperationKind.PropertyInitializer);
             context.RegisterOperationAction(context => AnalyzeReturn(context, resolver), OperationKind.Return, OperationKind.YieldReturn);
             context.RegisterOperationAction(context => AnalyzeCompoundAssignment(context, resolver), OperationKind.CompoundAssignment);
@@ -138,7 +141,9 @@ public sealed class ValueTagAnalyzer : DiagnosticAnalyzer
             context.RegisterOperationAction(context => AnalyzeIncrementOrDecrement(context, resolver), OperationKind.Increment, OperationKind.Decrement);
             context.RegisterOperationAction(context => AnalyzeConversion(context, resolver), OperationKind.Conversion);
             context.RegisterOperationAction(context => AnalyzeCombinedValues(context, resolver), OperationKind.Conditional, OperationKind.Coalesce, OperationKind.SwitchExpression, OperationKind.ArrayInitializer, OperationKind.CollectionExpression, OperationKind.ObjectOrCollectionInitializer);
-            context.RegisterOperationAction(context => AnalyzeAttribute(context, resolver), OperationKind.Attribute);
+            context.RegisterOperationAction(context => AnalyzeAttribute((IAttributeOperation)context.Operation, resolver, context.ReportDiagnostic, context.CancellationToken), OperationKind.Attribute);
+            context.RegisterSyntaxNodeAction(context => AnalyzeAttributeWithoutOperationAction(context, resolver), SyntaxKind.Attribute);
+            context.RegisterSyntaxNodeAction(context => AnalyzeExtensionBlock(context, resolver), SyntaxKind.ExtensionBlockDeclaration);
             context.RegisterSemanticModelAction(context => AnalyzeComments(context, resolver));
             context.RegisterOperationBlockAction(context => AnalyzeReturnedValues(context, resolver));
             context.RegisterSymbolStartAction(context => AnalyzePropertyReturnedValues(context, resolver), SymbolKind.NamedType);
@@ -310,9 +315,82 @@ public sealed class ValueTagAnalyzer : DiagnosticAnalyzer
     private static void AnalyzeInvocation(OperationAnalysisContext context, TagResolver resolver)
     {
         var operation = (IInvocationOperation)context.Operation;
-        if (TryGetComparedOperands(operation, out var left, out var right))
+        var isComparison = TryGetComparedOperands(operation, out var left, out var right);
+        if (isComparison)
         {
-            ReportComparison(context, resolver, operation.Syntax, left, right);
+            ReportComparison(context, resolver, operation.Syntax, left!, right!);
+        }
+
+        AnalyzeExtensionReceiver(context, resolver, operation.TargetMethod, operation.Instance, isComparison);
+    }
+
+    private static void AnalyzePropertyReference(OperationAnalysisContext context, TagResolver resolver)
+    {
+        var operation = (IPropertyReferenceOperation)context.Operation;
+        AnalyzeExtensionReceiver(context, resolver, operation.Property, operation.Instance, isComparison: false);
+    }
+
+    /// <summary>
+    /// Reports the receiver of a member of an extension block, which flows to the parameter of the block, e.g. <c>projectId.Load()</c> for a method of
+    /// <c>extension([ValueTag("OrderId")] Guid orderId) { }</c>, like the receiver of an extension method flows to its <see langword="this"/> parameter.
+    /// </summary>
+    private static void AnalyzeExtensionReceiver(OperationAnalysisContext context, TagResolver resolver, ISymbol member, IOperation? receiver, bool isComparison)
+    {
+        if (receiver is null || member.IsStatic || TagResolver.GetExtensionParameter(member) is not { } parameter)
+            return;
+
+        // Reported as a comparison, unless the parameter is tagged
+        var expected = resolver.GetDeclaredTags(parameter);
+        if (expected.IsEmpty && isComparison)
+            return;
+
+        ReportFlow(context, resolver, receiver, parameter, expected, ValueTagTargetKind.Symbol);
+    }
+
+    /// <summary>
+    /// Reports <c>status is ProjectStatus.Open</c> and <c>count is > Limits.Max</c>, like <c>status == ProjectStatus.Open</c> and <c>count > Limits.Max</c>.
+    /// </summary>
+    private static void AnalyzeConstantPattern(OperationAnalysisContext context, TagResolver resolver)
+    {
+        var pattern = (IPatternOperation)context.Operation;
+        var constant = pattern switch
+        {
+            IConstantPatternOperation constantPattern => constantPattern.Value,
+            IRelationalPatternOperation relationalPattern => relationalPattern.Value,
+            _ => null,
+        };
+
+        if (constant is null)
+            return;
+
+        // Most constants are not tagged, and an untagged constant can be compared with any value
+        var constantTags = resolver.GetTag(constant);
+        if (constantTags.IsEmpty)
+            return;
+
+        var (value, tags) = resolver.GetPatternInput(pattern);
+        if (tags is null)
+        {
+            if (value is not null)
+            {
+                ReportComparison(context, resolver, pattern.Syntax, value, constant);
+            }
+        }
+        else if (!tags.IsEmpty && !TagInfo.AreCompatible(tags, constantTags))
+        {
+            // The key or the value of a KeyValuePair, or the out parameter of a Deconstruct method, have no operation to describe
+            context.ReportDiagnostic(ComparedValues, pattern.Syntax, "the matched value", tags.ToAttributeString(), ValueTagDescriptions.Describe(constant), constantTags.ToAttributeString());
+        }
+    }
+
+    /// <summary>
+    /// Reports <c>case ProjectStatus.Open:</c> in a <c>switch</c> statement whose value has another tag. The other forms of <c>case</c> contain a pattern.
+    /// </summary>
+    private static void AnalyzeCaseClause(OperationAnalysisContext context, TagResolver resolver)
+    {
+        if (context.Operation is ISingleValueCaseClauseOperation { Parent: ISwitchCaseOperation { Parent: ISwitchOperation switchStatement } } clause && !resolver.GetTag(clause.Value).IsEmpty)
+        {
+            ReportComparison(context, resolver, clause.Syntax, switchStatement.Value, clause.Value);
         }
     }
 
@@ -351,14 +429,14 @@ public sealed class ValueTagAnalyzer : DiagnosticAnalyzer
 
     /// <summary>
     /// Recognizes <c>a.Equals(b)</c>, <c>a.CompareTo(b)</c>, <c>object.Equals(a, b)</c>, <c>comparer.Equals(a, b)</c>, <c>comparer.Compare(a, b)</c>,
-    /// <c>string.Equals(a, b, comparison)</c>, and similar calls.
+    /// <c>string.Equals(a, b, comparison)</c>, <c>string.CompareOrdinal(a, b)</c>, and similar calls.
     /// </summary>
     private static bool TryGetComparedOperands(IInvocationOperation invocation, [NotNullWhen(true)] out IOperation? left, [NotNullWhen(true)] out IOperation? right)
     {
         left = null;
         right = null;
         var method = invocation.TargetMethod;
-        if (method.Name is not ("Equals" or "ReferenceEquals" or "Compare" or "CompareTo") || method.ReturnType.SpecialType is not (SpecialType.System_Boolean or SpecialType.System_Int32))
+        if (method.Name is not ("Equals" or "ReferenceEquals" or "Compare" or "CompareTo" or "CompareOrdinal") || method.ReturnType.SpecialType is not (SpecialType.System_Boolean or SpecialType.System_Int32))
             return false;
 
         var arguments = invocation.Arguments.InParameterOrder();
@@ -407,7 +485,13 @@ public sealed class ValueTagAnalyzer : DiagnosticAnalyzer
             return;
         }
 
-        if (value is IDeclarationExpressionOperation or IDelegateCreationOperation or IAnonymousFunctionOperation or IDiscardOperation)
+        if (value is IDelegateCreationOperation or IAnonymousFunctionOperation)
+        {
+            AnalyzeDelegateArgument(context, resolver, argument);
+            return;
+        }
+
+        if (value is IDeclarationExpressionOperation or IDiscardOperation)
             return;
 
         // TryGet(out existing): the value flows from the parameter to the variable
@@ -433,6 +517,52 @@ public sealed class ValueTagAnalyzer : DiagnosticAnalyzer
         }
 
         ReportFlow(context, resolver, argument.Value, parameter, expected, isDeclared ? ValueTagTargetKind.Symbol : null);
+    }
+
+    /// <summary>
+    /// Reports the values returned by a lambda, or a method group, when the receiver or a previous argument tags the type they return,
+    /// e.g. <c>orders.Join(projects, order => order.Id, project => project.Id, ...)</c>.
+    /// </summary>
+    private static void AnalyzeDelegateArgument(OperationAnalysisContext context, TagResolver resolver, IArgumentOperation argument)
+    {
+        var expected = resolver.GetExpectedDelegateReturnTags(argument);
+        if (expected.IsEmpty)
+            return;
+
+        var parameter = argument.Parameter!.OriginalDefinition;
+        var targetDescription = "the result of " + ValueTagDescriptions.DescribeSymbol(parameter) + ValueTagDescriptions.GetSite(parameter, argument.Syntax.SyntaxTree);
+        var value = TagResolver.UnwrapDelegate(argument.Value);
+        var method = value switch
+        {
+            IAnonymousFunctionOperation anonymousFunction => anonymousFunction.Symbol,
+            IMethodReferenceOperation methodReference => methodReference.Method,
+            _ => null,
+        };
+
+        if (method is null)
+            return;
+
+        // The returned values are checked against the tags of the return value when it has some, e.g. for [return: ValueTag("OrderId")] () => ...
+        var returnTags = value is IAnonymousFunctionOperation ? TagResolver.GetOwnExplicitTags(method) : resolver.GetDeclaredTags(method);
+        if (!returnTags.IsEmpty)
+        {
+            if (!TagInfo.AreCompatible(returnTags, expected))
+            {
+                context.ReportDiagnostic(FlowMismatch, value.Syntax, ValueTagDescriptions.DescribeSymbol(method), returnTags.ToAttributeString(), targetDescription, expected.ToAttributeString());
+            }
+
+            return;
+        }
+
+        if (value is not IAnonymousFunctionOperation lambda)
+            return;
+
+        var returnedValues = new List<IOperation>();
+        TagResolver.CollectReturnedValues(lambda.Body, returnedValues);
+        foreach (var returnedValue in returnedValues)
+        {
+            ReportFlow(context, resolver, returnedValue, target: null, expected, targetKind: null, targetDescription);
+        }
     }
 
     /// <summary>
@@ -488,7 +618,7 @@ public sealed class ValueTagAnalyzer : DiagnosticAnalyzer
         if (parameterTags.IsEmpty)
         {
             // Strict mode: an untagged parameter of the compilation flows to a tagged variable
-            if (!variableTags.IsEmpty && resolver.IsStrictModeEnabled(reportTree) && CanDeclareTag(parameter, resolver))
+            if (!variableTags.IsEmpty && resolver.IsStrictModeEnabled(reportTree) && CanDeclareTag(parameter, variableTags, resolver))
             {
                 ReportUntaggedValue(context, resolver, variable.Syntax, parameterDescription + " is not tagged and flows to " + variableDescription + ", which is " + variableTags.ToAttributeString(), parameter, variableTags, ValueTagTargetKind.Symbol);
             }
@@ -499,7 +629,7 @@ public sealed class ValueTagAnalyzer : DiagnosticAnalyzer
         if (variableTags.IsEmpty)
         {
             // Strict mode: a tagged parameter flows to an untagged variable that could be tagged
-            if (resolver.IsStrictModeEnabled(reportTree) && target is not null && CanDeclareTag(target, resolver))
+            if (resolver.IsStrictModeEnabled(reportTree) && target is not null && CanDeclareTag(target, parameterTags, resolver))
             {
                 ReportUntaggedValue(context, resolver, variable.Syntax, parameterDescription + " is " + parameterTags.ToAttributeString() + " and flows to " + variableDescription + ", which is not tagged", target is ILocalSymbol ? null : target, parameterTags, ValueTagTargetKind.Symbol);
             }
@@ -585,7 +715,7 @@ public sealed class ValueTagAnalyzer : DiagnosticAnalyzer
         var (symbol, kind) = GetAssignmentTarget(resolver, target);
 
         // list[0] = value: the tags of the indexer come from the list, so describe the expression rather than 'indexer List.this[]'
-        var targetDescription = symbol is null || target is IPropertyReferenceOperation { Property.IsIndexer: true } ? ValueTagDescriptions.Describe(target) : null;
+        var targetDescription = symbol is null || target is IPropertyReferenceOperation { Property.IsIndexer: true } or IImplicitIndexerReferenceOperation ? ValueTagDescriptions.Describe(target) : null;
         ReportFlow(context, resolver, value, symbol, expected, kind, targetDescription);
     }
 
@@ -597,8 +727,9 @@ public sealed class ValueTagAnalyzer : DiagnosticAnalyzer
     {
         return target switch
         {
-            IFieldReferenceOperation fieldReference => (fieldReference.Field.OriginalDefinition, ValueTagTargetKind.Symbol),
+            IFieldReferenceOperation fieldReference => (TagResolver.GetTaggedSymbol(fieldReference.Field.OriginalDefinition), ValueTagTargetKind.Symbol),
             IPropertyReferenceOperation propertyReference => (propertyReference.Property.OriginalDefinition, ValueTagTargetKind.Symbol),
+            IImplicitIndexerReferenceOperation { IndexerSymbol: IPropertySymbol indexer } => (indexer.OriginalDefinition, ValueTagTargetKind.Symbol),
             IParameterReferenceOperation parameterReference => (parameterReference.Parameter.OriginalDefinition, ValueTagTargetKind.Symbol),
             ILocalReferenceOperation localReference => (localReference.Local, resolver.GetLocalCommentTags(localReference.Local).IsEmpty ? null : ValueTagTargetKind.Local),
             _ => ((ISymbol?)null, (string?)null),
@@ -842,11 +973,11 @@ public sealed class ValueTagAnalyzer : DiagnosticAnalyzer
         if (expected.IsEmpty)
         {
             // Strict mode: a tagged value flows to a declaration that could be tagged
-            if (!reportUntaggedTarget || target is null || !resolver.IsStrictModeEnabled(reportTree) || !CanDeclareTag(target, resolver))
+            if (!reportUntaggedTarget || target is null || !resolver.IsStrictModeEnabled(reportTree))
                 return;
 
             var taggedSource = resolver.GetTag(value);
-            if (taggedSource.IsEmpty)
+            if (taggedSource.IsEmpty || !CanDeclareTag(target, taggedSource, resolver))
                 return;
 
             ReportUntaggedValue(
@@ -994,7 +1125,8 @@ public sealed class ValueTagAnalyzer : DiagnosticAnalyzer
             tags ??= returnedTags;
         }
 
-        if (tags is null)
+        // The suggested attribute would be invalid, e.g. Key and Value on a method that returns a dictionary as an object
+        if (tags is null || GetTaggedType(target) is not { } type || tags.HasKeyOrValue != resolver.KnownTypes.IsKeyValueShaped(type))
             return;
 
         var properties = ImmutableDictionary<string, string?>.Empty
@@ -1009,7 +1141,7 @@ public sealed class ValueTagAnalyzer : DiagnosticAnalyzer
             target switch
             {
                 IMethodSymbol { MethodKind: MethodKind.LocalFunction } => "local function '" + target.Name + "'",
-                IMethodSymbol => "method '" + target.ContainingType.Name + "." + target.Name + "'",
+                IMethodSymbol method => "method '" + ValueTagDescriptions.GetMethodName(method) + "'",
                 _ => ValueTagDescriptions.DescribeSymbol(target),
             },
             tags.ToAttributeString(),
@@ -1038,26 +1170,10 @@ public sealed class ValueTagAnalyzer : DiagnosticAnalyzer
             _ => null,
         };
 
-        if (values is null || context.Operation is IArrayInitializerOperation or ICollectionExpressionOperation && HasHeterogeneousElements(values))
+        if (values is null || context.Operation is IArrayInitializerOperation or ICollectionExpressionOperation && resolver.HasHeterogeneousElements(context.Operation))
             return;
 
         ReportCombinedValues(context, resolver, values);
-    }
-
-    /// <summary>
-    /// Returns whether the elements of a collection are typed <see langword="object"/> or <see langword="dynamic"/>, such as the elements of an <c>object[]</c>,
-    /// which hold values of different kinds by design.
-    /// </summary>
-    private static bool HasHeterogeneousElements(IEnumerable<IOperation> values)
-    {
-        var type = values.FirstOrDefault() switch
-        {
-            ISpreadOperation spread => spread.ElementType,
-            { } value => value.Type,
-            null => null,
-        };
-
-        return type is { SpecialType: SpecialType.System_Object } or { TypeKind: TypeKind.Dynamic };
     }
 
     /// <summary>
@@ -1076,7 +1192,7 @@ public sealed class ValueTagAnalyzer : DiagnosticAnalyzer
         List<IOperation>[] groups = [elements, keys, values];
         foreach (var group in groups)
         {
-            if (group.Count > 1 && !HasHeterogeneousElements(group))
+            if (group.Count > 1 && !TagResolver.HasHeterogeneousElements(group))
             {
                 ReportCombinedValues(context, resolver, group);
             }
@@ -1116,8 +1232,8 @@ public sealed class ValueTagAnalyzer : DiagnosticAnalyzer
     }
 
     /// <summary>
-    /// Returns whether strict mode accepts an untagged value anywhere: a default value, <see langword="null"/>, a constant, <c>Guid.Empty</c>,
-    /// <c>string.Empty</c>, or a parameterless struct creation such as <c>new Guid()</c>.
+    /// Returns whether strict mode accepts an untagged value anywhere: a default value, <see langword="null"/>, a constant, a well-known value
+    /// of the framework such as <c>Guid.Empty</c>, or a parameterless struct creation such as <c>new Guid()</c>.
     /// </summary>
     private static bool IsNeutralValue(IOperation operation, TagResolver resolver)
     {
@@ -1125,16 +1241,25 @@ public sealed class ValueTagAnalyzer : DiagnosticAnalyzer
         return operation.ConstantValue.HasValue ||
             operation is IDefaultValueOperation ||
             operation is IObjectCreationOperation { Arguments.Length: 0, Initializer: null, Type.IsValueType: true } ||
-            (operation is IFieldReferenceOperation { Field: var field } && (resolver.KnownTypes.IsGuidEmpty(field) || field is { Name: "Empty", IsStatic: true, ContainingType.SpecialType: SpecialType.System_String }));
+            (operation is IFieldReferenceOperation { Field: { IsStatic: true, IsReadOnly: true } field } && IsWellKnownValue(field, field.Type)) ||
+            (operation is IPropertyReferenceOperation { Property: { IsStatic: true, SetMethod: null } property } && IsWellKnownValue(property, property.Type));
+
+        // A type of the framework declares its well-known values as static members of its own type: Guid.Empty, TimeSpan.Zero, DateTime.UnixEpoch, Int128.One.
+        // The project cannot tag them, and a tag would apply to every use of the value.
+        bool IsWellKnownValue(ISymbol member, ITypeSymbol type)
+        {
+            return SymbolEqualityComparer.Default.Equals(type, member.ContainingType) && TagResolver.IsInSystemNamespace(member.ContainingType) && !resolver.IsDeclaredInCompilation(member.OriginalDefinition);
+        }
     }
 
     /// <summary>
     /// Returns whether strict mode reports an untagged value mixed with a tagged value. Neutral values are not reported, and neither are values
-    /// that cannot be tagged, such as an element of a tuple, nor values whose parts have incompatible tags, which are reported as combined values (MFTV0003).
+    /// that cannot be tagged, such as an element of a tuple, locals declared as <see langword="object"/>, which do not take the tag of their initializer,
+    /// nor values whose parts have incompatible tags, which are reported as combined values (MFTV0003).
     /// </summary>
     private static bool IsReportableUntaggedValue(IOperation operation, TagResolver resolver)
     {
-        if (IsNeutralValue(operation, resolver))
+        if (IsNeutralValue(operation, resolver) || TagResolver.IsLocalDeclaredAsObject(operation))
             return false;
 
         var unwrapped = operation.UnwrapConversions();
@@ -1155,7 +1280,7 @@ public sealed class ValueTagAnalyzer : DiagnosticAnalyzer
 
     /// <summary>
     /// Returns whether an untagged value is a new value, which strict mode accepts in a tagged declaration, such as <c>Guid.NewGuid()</c>,
-    /// <c>new Guid(bytes)</c>, or <c>Guid.Parse(text)</c>. Reading an untagged field, property, parameter, local, or array element, or calling an untagged method
+    /// <c>new Guid(bytes)</c>, or <c>Guid.Parse(text)</c>. Reading an untagged field, property, parameter, local, or element, or calling an untagged method
     /// declared in the compilation, does not create a new value. A conditional, a null-coalescing, or a switch expression creates a new value only when
     /// each of its branches does.
     /// </summary>
@@ -1164,6 +1289,7 @@ public sealed class ValueTagAnalyzer : DiagnosticAnalyzer
         return operation.UnwrapConversions() switch
         {
             IFieldReferenceOperation or IPropertyReferenceOperation or IParameterReferenceOperation or ILocalReferenceOperation or IArrayElementReferenceOperation => false,
+            IImplicitIndexerReferenceOperation implicitIndexer => implicitIndexer.IndexerSymbol is IMethodSymbol sliceMethod && !resolver.IsDeclaredInCompilation(sliceMethod.OriginalDefinition),
             IAwaitOperation awaitOperation => IsNewValue(awaitOperation.Operation, resolver),
             IInvocationOperation invocation => !resolver.IsDeclaredInCompilation(invocation.TargetMethod.OriginalDefinition),
             IConditionalAccessOperation conditionalAccess => IsNewValue(conditionalAccess.WhenNotNull, resolver),
@@ -1177,10 +1303,11 @@ public sealed class ValueTagAnalyzer : DiagnosticAnalyzer
     }
 
     /// <summary>
-    /// Returns whether a declaration of the compilation can carry a <c>[ValueTag]</c>: it is written in the source of the compilation, it is not an element of a tuple,
-    /// and its type, or the type of its elements, is not <see langword="object"/>, <see langword="dynamic"/>, or a type parameter.
+    /// Returns whether a declaration of the compilation can carry <paramref name="tags"/>: it is written in the source of the compilation, it is not an element of a tuple,
+    /// its type, or the type of its elements, is not <see langword="object"/>, <see langword="dynamic"/>, or a type parameter, and it is a dictionary
+    /// when the tags describe keys and values.
     /// </summary>
-    private static bool CanDeclareTag(ISymbol symbol, TagResolver resolver)
+    private static bool CanDeclareTag(ISymbol symbol, TagInfo tags, TagResolver resolver)
     {
         if (symbol.IsImplicitlyDeclared || resolver.GetLocationInCompilation(symbol) is null || symbol.ContainingType is { IsAnonymousType: true } || symbol is IFieldSymbol { ContainingType.IsTupleType: true })
             return false;
@@ -1189,13 +1316,14 @@ public sealed class ValueTagAnalyzer : DiagnosticAnalyzer
         {
             IFieldSymbol field => field.Type,
             IPropertySymbol property => property.Type,
-            IParameterSymbol { ContainingSymbol: IMethodSymbol { MethodKind: not MethodKind.AnonymousFunction } } parameter => parameter.Type,
+            // The parameter of a method, of an indexer, or of an extension block
+            IParameterSymbol { ContainingSymbol: IMethodSymbol { MethodKind: not MethodKind.AnonymousFunction } or IPropertySymbol or INamedTypeSymbol { ExtensionParameter: not null } } parameter => parameter.Type,
             IMethodSymbol { ReturnsVoid: false, MethodKind: MethodKind.Ordinary or MethodKind.LocalFunction or MethodKind.ExplicitInterfaceImplementation } method => method.ReturnType,
             ILocalSymbol local => local.Type,
             _ => null,
         };
 
-        if (type is null || TagResolver.ContainsTypeParameter(type))
+        if (type is null || TagResolver.ContainsTypeParameter(type) || tags.HasKeyOrValue != resolver.KnownTypes.IsKeyValueShaped(type))
             return false;
 
         // params object[] args holds values of any kind
@@ -1231,8 +1359,10 @@ public sealed class ValueTagAnalyzer : DiagnosticAnalyzer
 
         var (symbol, targetKind) = operation switch
         {
-            IFieldReferenceOperation fieldReference => (fieldReference.Field.OriginalDefinition, ValueTagTargetKind.Symbol),
+            IFieldReferenceOperation fieldReference => (TagResolver.GetTaggedSymbol(fieldReference.Field.OriginalDefinition), ValueTagTargetKind.Symbol),
             IPropertyReferenceOperation propertyReference => (propertyReference.Property.OriginalDefinition, ValueTagTargetKind.Symbol),
+            IImplicitIndexerReferenceOperation { IndexerSymbol: IPropertySymbol indexer } => (indexer.OriginalDefinition, ValueTagTargetKind.Symbol),
+            IImplicitIndexerReferenceOperation { IndexerSymbol: IMethodSymbol sliceMethod } => (sliceMethod.OriginalDefinition, ValueTagTargetKind.ReturnValue),
             IParameterReferenceOperation parameterReference => (parameterReference.Parameter.OriginalDefinition, ValueTagTargetKind.Symbol),
             IInvocationOperation invocation => (invocation.TargetMethod.OriginalDefinition, ValueTagTargetKind.ReturnValue),
             _ => ((ISymbol?)null, (string?)null),
@@ -1248,7 +1378,7 @@ public sealed class ValueTagAnalyzer : DiagnosticAnalyzer
     {
         var properties = ImmutableDictionary<string, string?>.Empty;
         var additionalLocations = new List<Location>();
-        if (untaggedDeclaration is not null && targetKind is not null && tags.IsExplicit && CanDeclareTag(untaggedDeclaration, resolver) &&
+        if (untaggedDeclaration is not null && targetKind is not null && tags.IsExplicit && CanDeclareTag(untaggedDeclaration, tags, resolver) &&
             resolver.GetLocationInCompilation(untaggedDeclaration) is { } location)
         {
             properties = properties
@@ -1260,9 +1390,32 @@ public sealed class ValueTagAnalyzer : DiagnosticAnalyzer
         context.ReportDiagnostic(Diagnostic.Create(UntaggedValue, reportNode.GetLocation(), additionalLocations, properties, message));
     }
 
-    private static void AnalyzeAttribute(OperationAnalysisContext context, TagResolver resolver)
+    /// <summary>
+    /// Analyzes the attributes that Roslyn has no operation action for: the ones of a body, i.e. of the local functions, of the lambdas, and of their parameters,
+    /// and the ones of the receiver of an extension block.
+    /// </summary>
+    private static void AnalyzeAttributeWithoutOperationAction(SyntaxNodeAnalysisContext context, TagResolver resolver)
     {
-        var operation = (IAttributeOperation)context.Operation;
+        var declaration = context.Node.Parent?.Parent is ParameterSyntax { Parent.Parent: { } parameterOwner } ? parameterOwner : context.Node.Parent?.Parent;
+        if (declaration is LocalFunctionStatementSyntax or LambdaExpressionSyntax or ExtensionBlockDeclarationSyntax && context.SemanticModel.GetOperation(context.Node, context.CancellationToken) is IAttributeOperation operation)
+        {
+            AnalyzeAttribute(operation, resolver, context.ReportDiagnostic, context.CancellationToken);
+        }
+    }
+
+    /// <summary>
+    /// Reports the redundant tag of the receiver of an extension block, like the ones of the parameters of a method.
+    /// </summary>
+    private static void AnalyzeExtensionBlock(SyntaxNodeAnalysisContext context, TagResolver resolver)
+    {
+        if (context.SemanticModel.GetDeclaredSymbol(context.Node, context.CancellationToken) is INamedTypeSymbol { ExtensionParameter: { } parameter })
+        {
+            ReportRedundantTag(resolver, parameter, context.ReportDiagnostic, context.CancellationToken);
+        }
+    }
+
+    private static void AnalyzeAttribute(IAttributeOperation operation, TagResolver resolver, Action<Diagnostic> reportDiagnostic, CancellationToken cancellationToken)
+    {
         if (operation.Operation is not IObjectCreationOperation { Constructor: { } constructor } creation || !TagResolver.IsValueTagAttribute(constructor.ContainingType))
             return;
 
@@ -1272,14 +1425,15 @@ public sealed class ValueTagAnalyzer : DiagnosticAnalyzer
         var isAssemblyTarget = attributeList.Target?.Identifier.Kind() is SyntaxKind.AssemblyKeyword or SyntaxKind.ModuleKeyword;
         var isExternalForm = constructor.Parameters.Length is 3;
 
-        var tags = new List<string?>();
-        if (creation.Arguments.Length > 0 && creation.Arguments[creation.Arguments.Length - 1].Value is IArrayCreationOperation { Initializer: { } initializer })
+        // The tags are the last parameter, and named arguments can be written in any order. They can be an array or a collection expression.
+        var tagsArgument = GetArgument(creation, constructor.Parameters.Length - 1);
+        IEnumerable<IOperation> tagElements = tagsArgument?.UnwrapImplicitConversions() switch
         {
-            foreach (var element in initializer.ElementValues)
-            {
-                tags.Add(element.ConstantValue.HasValue ? element.ConstantValue.Value as string : null);
-            }
-        }
+            IArrayCreationOperation { Initializer: { } initializer } => initializer.ElementValues,
+            ICollectionExpressionOperation collectionExpression => collectionExpression.Elements,
+            _ => [],
+        };
+        var tags = tagElements.Select(element => element.ConstantValue.HasValue ? element.ConstantValue.Value as string : null).ToList();
 
         var hasKeyOrValue = false;
         var hasEmptyKeyOrValue = false;
@@ -1316,6 +1470,13 @@ public sealed class ValueTagAnalyzer : DiagnosticAnalyzer
             return;
         }
 
+        // public Guid Id { [return: ValueTag("OrderId")] get; }: the tags of a property are read from the property
+        if (attributeList.Parent is AccessorDeclarationSyntax)
+        {
+            ReportInvalidAttribute("[ValueTag] on an accessor is not analyzed; use [ValueTag] on the property to tag its value", removable: false);
+            return;
+        }
+
         if (tags.Any(string.IsNullOrWhiteSpace) || hasEmptyKeyOrValue)
         {
             ReportInvalidAttribute("[ValueTag] has an empty tag; supply a non-empty tag, e.g. [ValueTag(\"OrderId\")]", removable: true);
@@ -1330,7 +1491,7 @@ public sealed class ValueTagAnalyzer : DiagnosticAnalyzer
 
         if (isExternalForm)
         {
-            if (creation.Arguments[0].Value is ITypeOfOperation { TypeOperand: { } type } && creation.Arguments[1].Value.ConstantValue.Value is string memberName && !HasPropertyOrField(type, memberName))
+            if (GetArgument(creation, 0)?.UnwrapImplicitConversions() is ITypeOfOperation { TypeOperand: { } type } && GetArgument(creation, 1)?.ConstantValue.Value is string memberName && !HasPropertyOrField(type, memberName))
             {
                 ReportInvalidAttribute("[assembly: ValueTag] names no property or field '" + memberName + "' of '" + type.ToDisplayString() + "' or its base types; use nameof to reference an existing member", removable: false);
             }
@@ -1349,7 +1510,7 @@ public sealed class ValueTagAnalyzer : DiagnosticAnalyzer
             return;
         }
 
-        var annotatedType = GetAnnotatedType(attributeList, operation.SemanticModel, context.CancellationToken);
+        var annotatedType = GetAnnotatedType(attributeList, operation.SemanticModel, cancellationToken);
         if (annotatedType is null)
             return;
 
@@ -1363,10 +1524,15 @@ public sealed class ValueTagAnalyzer : DiagnosticAnalyzer
             ReportInvalidAttribute("'" + annotatedType.ToDisplayString() + "' is a dictionary; use [ValueTag(Key = \"Tag\", Value = \"Tag\")] to tag its keys and values", removable: false);
         }
 
+        static IOperation? GetArgument(IObjectCreationOperation creation, int parameterOrdinal)
+        {
+            return creation.Arguments.FirstOrDefault(argument => argument.Parameter?.Ordinal == parameterOrdinal)?.Value;
+        }
+
         void ReportInvalidAttribute(string message, bool removable)
         {
             var properties = removable ? ImmutableDictionary<string, string?>.Empty.Add(ValueTagDiagnostics.RemovableProperty, "true") : ImmutableDictionary<string, string?>.Empty;
-            context.ReportDiagnostic(Diagnostic.Create(InvalidAnnotation, attributeSyntax.GetLocation(), properties, message));
+            reportDiagnostic(Diagnostic.Create(InvalidAnnotation, attributeSyntax.GetLocation(), properties, message));
         }
     }
 
@@ -1393,7 +1559,28 @@ public sealed class ValueTagAnalyzer : DiagnosticAnalyzer
             PropertyDeclarationSyntax property => semanticModel.GetDeclaredSymbol(property, cancellationToken)?.Type,
             IndexerDeclarationSyntax indexer => semanticModel.GetDeclaredSymbol(indexer, cancellationToken)?.Type,
             FieldDeclarationSyntax field => semanticModel.GetTypeInfo(field.Declaration.Type, cancellationToken).Type,
-            MethodDeclarationSyntax method when isReturnTarget => semanticModel.GetDeclaredSymbol(method, cancellationToken)?.ReturnType,
+
+            // A method, an operator, a conversion operator, a local function, or a delegate
+            BaseMethodDeclarationSyntax or LocalFunctionStatementSyntax or DelegateDeclarationSyntax when isReturnTarget => semanticModel.GetDeclaredSymbol(attributeList.Parent, cancellationToken) switch
+            {
+                IMethodSymbol method => method.ReturnType,
+                INamedTypeSymbol { DelegateInvokeMethod: { } invokeMethod } => invokeMethod.ReturnType,
+                _ => null,
+            },
+            LambdaExpressionSyntax lambda when isReturnTarget => (semanticModel.GetSymbolInfo(lambda, cancellationToken).Symbol as IMethodSymbol)?.ReturnType,
+            _ => null,
+        };
+    }
+
+    /// <summary>
+    /// Returns the type of the value the tags of a property or of a method describe.
+    /// </summary>
+    private static ITypeSymbol? GetTaggedType(ISymbol symbol)
+    {
+        return symbol switch
+        {
+            IPropertySymbol property => property.Type,
+            IMethodSymbol method => method.ReturnType,
             _ => null,
         };
     }
@@ -1499,35 +1686,46 @@ public sealed class ValueTagAnalyzer : DiagnosticAnalyzer
     private static List<SyntaxNode> GetLocalDeclarations(SyntaxTrivia trivia)
     {
         var result = new List<SyntaxNode>();
-        for (var node = trivia.Token.Parent; node is not null; node = node.Parent)
+        AddDeclarations(trivia.Token.Parent);
+
+        // { /* ValueTag=OrderId */ Guid id = ...; }: the comment belongs to the token before the statement
+        if (result.Count is 0 && trivia.Token.TrailingTrivia.Contains(trivia))
         {
-            IEnumerable<SyntaxNode> declarations = node switch
-            {
-                VariableDeclarationSyntax variableDeclaration => variableDeclaration.Variables,
-                LocalDeclarationStatementSyntax localDeclaration => localDeclaration.Declaration.Variables,
-                ForStatementSyntax { Declaration: not null } forStatement => forStatement.Declaration.Variables,
-                UsingStatementSyntax { Declaration: not null } usingStatement => usingStatement.Declaration.Variables,
-                FixedStatementSyntax fixedStatement => fixedStatement.Declaration.Variables,
-                ForEachStatementSyntax forEach => [forEach],
-                DeclarationExpressionSyntax { Designation: SingleVariableDesignationSyntax designation } => [designation],
-                DeclarationPatternSyntax { Designation: SingleVariableDesignationSyntax designation } => [designation],
-                SingleVariableDesignationSyntax designation => [designation],
-                _ => [],
-            };
-
-            foreach (var declaration in declarations)
-            {
-                if (!result.Contains(declaration) && TagResolver.GetLocalCommentTrivia(declaration).Contains(trivia))
-                {
-                    result.Add(declaration);
-                }
-            }
-
-            if (node is StatementSyntax or MemberDeclarationSyntax)
-                return result;
+            AddDeclarations(trivia.Token.GetNextToken().Parent);
         }
 
         return result;
+
+        void AddDeclarations(SyntaxNode? start)
+        {
+            for (var node = start; node is not null; node = node.Parent)
+            {
+                IEnumerable<SyntaxNode> declarations = node switch
+                {
+                    VariableDeclarationSyntax variableDeclaration => variableDeclaration.Variables,
+                    LocalDeclarationStatementSyntax localDeclaration => localDeclaration.Declaration.Variables,
+                    ForStatementSyntax { Declaration: not null } forStatement => forStatement.Declaration.Variables,
+                    UsingStatementSyntax { Declaration: not null } usingStatement => usingStatement.Declaration.Variables,
+                    FixedStatementSyntax fixedStatement => fixedStatement.Declaration.Variables,
+                    ForEachStatementSyntax forEach => [forEach],
+                    DeclarationExpressionSyntax { Designation: SingleVariableDesignationSyntax designation } => [designation],
+                    DeclarationPatternSyntax { Designation: SingleVariableDesignationSyntax designation } => [designation],
+                    SingleVariableDesignationSyntax designation => [designation],
+                    _ => [],
+                };
+
+                foreach (var declaration in declarations)
+                {
+                    if (!result.Contains(declaration) && TagResolver.GetLocalCommentTrivia(declaration).Contains(trivia))
+                    {
+                        result.Add(declaration);
+                    }
+                }
+
+                if (node is StatementSyntax or MemberDeclarationSyntax)
+                    return;
+            }
+        }
     }
 
     private static void AnalyzeSymbol(SymbolAnalysisContext context, TagResolver resolver, ConcurrentQueue<ISymbol> conventionIdMembers)
@@ -1539,7 +1737,7 @@ public sealed class ValueTagAnalyzer : DiagnosticAnalyzer
                 foreach (var parameter in method.Parameters)
                 {
                     ReportInheritedMismatch(context, parameter, ValueTagTargetKind.Symbol);
-                    ReportRedundantTag(context, resolver, parameter);
+                    ReportRedundantTag(resolver, parameter, context.ReportDiagnostic, context.CancellationToken);
                 }
 
                 break;
@@ -1547,7 +1745,7 @@ public sealed class ValueTagAnalyzer : DiagnosticAnalyzer
             case IMethodSymbol { MethodKind: MethodKind.Constructor } constructor:
                 foreach (var parameter in constructor.Parameters)
                 {
-                    ReportRedundantTag(context, resolver, parameter);
+                    ReportRedundantTag(resolver, parameter, context.ReportDiagnostic, context.CancellationToken);
                 }
 
                 break;
@@ -1559,12 +1757,12 @@ public sealed class ValueTagAnalyzer : DiagnosticAnalyzer
                     ReportInheritedMismatch(context, parameter, ValueTagTargetKind.Symbol);
                 }
 
-                ReportRedundantTag(context, resolver, property);
+                ReportRedundantTag(resolver, property, context.ReportDiagnostic, context.CancellationToken);
                 CollectConventionIdMember(resolver, property, conventionIdMembers);
                 break;
 
             case IFieldSymbol field:
-                ReportRedundantTag(context, resolver, field);
+                ReportRedundantTag(resolver, field, context.ReportDiagnostic, context.CancellationToken);
                 CollectConventionIdMember(resolver, field, conventionIdMembers);
                 break;
         }
@@ -1673,7 +1871,7 @@ public sealed class ValueTagAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    private static void ReportRedundantTag(SymbolAnalysisContext context, TagResolver resolver, ISymbol symbol)
+    private static void ReportRedundantTag(TagResolver resolver, ISymbol symbol, Action<Diagnostic> reportDiagnostic, CancellationToken cancellationToken)
     {
         // Without the attribute, the tags of the overridden or implemented member would win over the naming convention
         foreach (var baseSymbol in TagResolver.GetOverriddenOrImplementedSymbols(symbol))
@@ -1705,9 +1903,9 @@ public sealed class ValueTagAnalyzer : DiagnosticAnalyzer
         if (conventionTags.IsEmpty || !conventionTags.TagsEqual(explicitTags))
             return;
 
-        context.ReportDiagnostic(Diagnostic.Create(
+        reportDiagnostic(Diagnostic.Create(
             RedundantTag,
-            valueTagAttribute.ApplicationSyntaxReference.GetSyntax(context.CancellationToken).GetLocation(),
+            valueTagAttribute.ApplicationSyntaxReference.GetSyntax(cancellationToken).GetLocation(),
             ImmutableDictionary<string, string?>.Empty.Add(ValueTagDiagnostics.RemovableProperty, "true"),
             explicitTags.ToAttributeString(),
             ValueTagDescriptions.DescribeSymbol(symbol)));
@@ -1715,7 +1913,12 @@ public sealed class ValueTagAnalyzer : DiagnosticAnalyzer
 
     private static void CollectConventionIdMember(TagResolver resolver, ISymbol symbol, ConcurrentQueue<ISymbol> conventionIdMembers)
     {
-        if (symbol.IsOverride || !TagResolver.IsConventionIdName(symbol) || !TagResolver.GetExplicitAndInheritedTags(symbol).IsEmpty)
+        // The members of an extension block take the name of the receiver, and an explicit implementation is only accessed through its interface,
+        // so the name of their containing type does not make them ambiguous
+        if (symbol.IsOverride || symbol is IPropertySymbol { ExplicitInterfaceImplementations.IsEmpty: false } || TagResolver.GetExtensionParameter(symbol) is not null)
+            return;
+
+        if (!TagResolver.IsConventionIdName(symbol) || !TagResolver.GetExplicitAndInheritedTags(symbol).IsEmpty)
             return;
 
         if (!resolver.GetConventionTags(symbol).IsEmpty)

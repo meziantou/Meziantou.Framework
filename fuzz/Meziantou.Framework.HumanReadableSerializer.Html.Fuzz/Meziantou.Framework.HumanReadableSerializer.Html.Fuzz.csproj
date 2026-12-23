@@ -1,0 +1,14 @@
+<Project Sdk="Meziantou.NET.Sdk.Test">
+  <!-- Fuzz targets of Meziantou.Framework.HumanReadableSerializer.Html. See fuzz/README.md. -->
+  <PropertyGroup>
+    <TargetFrameworks>$(LatestTargetFrameworks)</TargetFrameworks>
+    <IncludeDefaultTestReferences>false</IncludeDefaultTestReferences>
+    <!-- Not Meziantou.Framework.HumanReadableSerializer.Html.Fuzz: the namespace would hide the HumanReadableSerializer type -->
+    <RootNamespace>Meziantou.Framework.HumanReadableSerializerHtmlFuzz</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Meziantou.Framework.Fuzzing\Meziantou.Framework.Fuzzing.csproj" />
+    <ProjectReference Include="..\..\src\Meziantou.Framework.HumanReadableSerializer.Html\Meziantou.Framework.HumanReadableSerializer.Html.csproj" />
+  </ItemGroup>
+</Project>

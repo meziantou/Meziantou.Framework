@@ -79,7 +79,14 @@ public class SourceBuffer : EventTarget
     private MediaSource? _parent;
     private MediaSegmentParser _parser;
     private byte[] _inputBuffer = [];
+
+    // The bytes of the segments that are processed stay before _inputOffset until the end of the append: the input buffer is
+    // moved once, whatever the number of segments
+    private int _inputOffset;
     private int _inputLength;
+
+    // The frames changed during the append: the state of the media source is updated at its end
+    private bool _isStateChangePending;
     private AppendState _appendState;
     private bool _bufferFull;
     private bool _firstInitializationSegmentReceived;
@@ -543,8 +550,9 @@ public class SourceBuffer : EventTarget
             var ranges = track.Buffer.Ranges;
             if (isEnded && ranges.Length > 0)
             {
-                ranges = [.. ranges];
-                ranges[^1] = new MediaTimeRange(ranges[^1].Start, highestEndTime);
+                MediaTimeRange[] endedRanges = [.. ranges];
+                endedRanges[^1] = new MediaTimeRange(ranges[^1].Start, highestEndTime);
+                ranges = endedRanges;
             }
 
             intersection = MediaTimeRanges.Intersect(intersection, ranges);
@@ -589,7 +597,9 @@ public class SourceBuffer : EventTarget
         _isRemoving = false;
         _parent = null;
         _inputBuffer = [];
+        _inputOffset = 0;
         _inputLength = 0;
+        _isStateChangePending = false;
         _tracks.Clear();
         _parser.Dispose();
     }
@@ -625,6 +635,15 @@ public class SourceBuffer : EventTarget
         if (!RunSegmentParserLoop() || _parent is not { } parent)
             return;
 
+        CompactInput();
+
+        // The ready state of the media element follows the buffered ranges
+        if (_isStateChangePending)
+        {
+            _isStateChangePending = false;
+            parent.OnStateChanged();
+        }
+
         _updating = false;
         parent.QueueEvent(this, "update");
         parent.QueueEvent(this, "updateend");
@@ -638,7 +657,7 @@ public class SourceBuffer : EventTarget
         var madeProgress = true;
         while (_inputLength > 0 && _parent is { } parent)
         {
-            var result = _parser.Parse(_inputBuffer.AsMemory(0, _inputLength));
+            var result = _parser.Parse(_inputBuffer.AsMemory(_inputOffset, _inputLength));
 
             // A parser that consumes nothing twice in a row would never end
             var consumesInput = result.ByteCount > 0 || result.Status is MediaSegmentParseStatus.NeedMoreData or MediaSegmentParseStatus.Error;
@@ -713,8 +732,15 @@ public class SourceBuffer : EventTarget
 
     private void ConsumeInput(int byteCount)
     {
-        _inputBuffer.AsSpan(byteCount, _inputLength - byteCount).CopyTo(_inputBuffer);
+        _inputOffset += byteCount;
         _inputLength -= byteCount;
+    }
+
+    /// <summary>Moves the bytes of the incomplete segment to the start of the input buffer.</summary>
+    private void CompactInput()
+    {
+        _inputBuffer.AsSpan(_inputOffset, _inputLength).CopyTo(_inputBuffer);
+        _inputOffset = 0;
     }
 
     private long ByteCount
@@ -763,7 +789,9 @@ public class SourceBuffer : EventTarget
             _groupStartTimestamp = _groupEndTimestamp;
         }
 
+        _inputOffset = 0;
         _inputLength = 0;
+        _isStateChangePending = false;
         _appendState = AppendState.WaitingForSegment;
         _parser.Reset();
     }
@@ -1027,15 +1055,14 @@ public class SourceBuffer : EventTarget
                 trackBuffer.NeedRandomAccessPoint = false;
             }
 
-            if (trackBuffer.LastDecodeTimestamp is null && trackBuffer.FindFrameAt(presentationTimestamp) is >= 0 and var overlappedIndex)
+            if (trackBuffer.LastDecodeTimestamp is null && trackBuffer.TryFindFrameAt(presentationTimestamp, out var overlapped))
             {
-                var overlapped = trackBuffer.Frames[overlappedIndex];
                 if (trackBuffer.IsVideo)
                 {
                     // A frame replaces an existing one when it is within 1 microsecond of its start time
                     if (presentationTimestamp < overlapped.PresentationTimestamp + 0.000001)
                     {
-                        trackBuffer.RemoveAt(overlappedIndex);
+                        trackBuffer.Remove(overlapped);
                     }
                 }
                 else
@@ -1045,11 +1072,11 @@ public class SourceBuffer : EventTarget
                     var silenceDuration = presentationTimestamp - overlapped.PresentationTimestamp;
                     if (silenceDuration > 0)
                     {
-                        trackBuffer.Replace(overlappedIndex, overlapped with { Duration = silenceDuration });
+                        trackBuffer.SetDuration(overlapped, silenceDuration);
                     }
                     else
                     {
-                        trackBuffer.RemoveAt(overlappedIndex);
+                        trackBuffer.Remove(overlapped);
                     }
                 }
             }
@@ -1096,8 +1123,7 @@ public class SourceBuffer : EventTarget
             parent.OnMediaDataCorrupted();
         }
 
-        // The ready state of the media element follows the buffered ranges
-        parent.OnStateChanged();
+        _isStateChangePending = true;
         return true;
     }
 

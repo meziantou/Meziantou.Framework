@@ -630,7 +630,7 @@ public class MediaSource : EventTarget
                         hasVideo = true;
                         videoWidth = video.Width;
                         videoHeight = video.Height;
-                        videoSizes = GetVideoSizes(video);
+                        videoSizes = video.VideoSizes;
                     }
                 }
 
@@ -676,21 +676,6 @@ public class MediaSource : EventTarget
         }
 
         return [.. merged];
-    }
-
-    /// <summary>The positions of the media timeline where the size of the frames of a video track changes.</summary>
-    private static (double Time, int Width, int Height)[] GetVideoSizes(TrackBuffer buffer)
-    {
-        var result = new List<(double Time, int Width, int Height)>();
-        foreach (var frame in buffer.Frames)
-        {
-            if (result.Count == 0 || result[^1].Width != frame.Width || result[^1].Height != frame.Height)
-            {
-                result.Add((frame.PresentationTimestamp, frame.Width, frame.Height));
-            }
-        }
-
-        return [.. result];
     }
 
     /// <summary>

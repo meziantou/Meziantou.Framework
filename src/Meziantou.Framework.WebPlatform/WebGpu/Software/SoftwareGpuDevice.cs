@@ -82,16 +82,18 @@ internal sealed partial class SoftwareGpuDevice(SoftwareWebGpuBackend backend) :
 
     private static SoftwareGpuQuerySet GetStorage(GpuQuerySet querySet) => (SoftwareGpuQuerySet)querySet.Storage!;
 
-    public override void Execute(IReadOnlyList<GpuCommand> commands)
+    public override void Execute(IReadOnlyList<GpuCommand> commands, Action checkInterrupt)
     {
-        // The shader statements of all the passes of the command buffer share one budget
-        var budget = new ShaderBudget(Options.ShaderStepBudget);
+        // All the commands of the command buffer share one budget
+        var budget = new ShaderBudget(Options.ShaderStepBudget, checkInterrupt);
         foreach (var command in commands)
         {
+            budget.Charge(1);
             switch (command)
             {
                 case GpuCopyBufferToBufferCommand copy:
                 {
+                    budget.ChargeBytes((long)copy.Size);
                     var source = GetStorage(copy.Source).Data.Slice((int)copy.SourceOffset, (int)copy.Size);
                     source.CopyTo(GetStorage(copy.Destination).Data[(int)copy.DestinationOffset..]);
                     break;
@@ -100,25 +102,30 @@ internal sealed partial class SoftwareGpuDevice(SoftwareWebGpuBackend backend) :
                 case GpuClearBufferCommand clear:
                     if (clear.Size > 0)
                     {
+                        budget.ChargeBytes((long)clear.Size);
                         GetStorage(clear.Buffer).Data.Slice((int)clear.Offset, (int)clear.Size).Clear();
                     }
 
                     break;
 
                 case GpuCopyBufferToTextureCommand copy:
+                    ChargeCopy(copy.Destination, copy.Size, budget);
                     WriteTexture(copy.Destination, GetStorage(copy.Buffer).Data, copy.Layout, copy.Size);
                     break;
 
                 case GpuCopyTextureToBufferCommand copy:
+                    ChargeCopy(copy.Source, copy.Size, budget);
                     ReadTexture(copy.Source, GetStorage(copy.Buffer).Data, copy.Layout, copy.Size);
                     break;
 
                 case GpuCopyTextureToTextureCommand copy:
+                    ChargeCopy(copy.Source, copy.Size, budget);
                     CopyTextureToTexture(copy.Source, copy.Destination, copy.Size);
                     break;
 
                 case GpuResolveQuerySetCommand resolve:
                 {
+                    budget.ChargeBytes(resolve.QueryCount * 8L);
                     var values = GetStorage(resolve.QuerySet).Values;
                     var destination = GetStorage(resolve.Destination).Data;
                     for (var i = 0u; i < resolve.QueryCount; i++)
@@ -145,6 +152,16 @@ internal sealed partial class SoftwareGpuDevice(SoftwareWebGpuBackend backend) :
                     throw new UnreachableException($"Unknown command {command.GetType().Name}.");
             }
         }
+    }
+
+    /// <summary>Counts a copy of the texels of a texture: its bytes and its rows.</summary>
+    private static void ChargeCopy(GpuTextureCopyRegion region, GpuExtent size, ShaderBudget budget)
+    {
+        var info = region.Texture.FormatInfo;
+        var rows = (long)(size.Height / (uint)info.BlockHeight) * size.DepthOrArrayLayers;
+        var bytes = (long)(size.Width / (uint)info.BlockWidth) * Math.Max(4, info.BlockBytes) * region.Texture.SampleCount * rows;
+        budget.ChargeBytes(bytes);
+        budget.Charge(rows);
     }
 
     /// <summary>
@@ -175,15 +192,15 @@ internal sealed partial class SoftwareGpuDevice(SoftwareWebGpuBackend backend) :
     private void ExecuteRenderPass(GpuRenderPassCommand pass, ShaderBudget budget)
     {
         WriteTimestamp(pass.TimestampQuerySet, pass.BeginningOfPassWriteIndex);
-        LoadAttachments(pass);
+        LoadAttachments(pass, budget);
         ExecuteRenderCommands(pass, budget);
-        StoreAttachments(pass);
+        StoreAttachments(pass, budget);
         WriteTimestamp(pass.TimestampQuerySet, pass.EndOfPassWriteIndex);
     }
 
     private static uint GetAttachmentSlice(GpuTextureView view, uint depthSlice) => view.Texture.Dimension == GpuTextureDimension.ThreeD ? depthSlice : view.BaseArrayLayer;
 
-    private static void LoadAttachments(GpuRenderPassCommand pass)
+    private static void LoadAttachments(GpuRenderPassCommand pass, ShaderBudget budget)
     {
         Span<byte> texel = stackalloc byte[16];
         foreach (var attachment in pass.ColorAttachments)
@@ -194,7 +211,7 @@ internal sealed partial class SoftwareGpuDevice(SoftwareWebGpuBackend backend) :
             var view = attachment.View;
             var blockBytes = GpuFormats.Get(view.Format).BlockBytes;
             GpuTexelCodec.Encode(view.Format, attachment.ClearValue, texel[..blockBytes]);
-            Fill(GetStorage(view.Texture), SoftwareTexturePlane.Color, view.BaseMipLevel, GetAttachmentSlice(view, attachment.DepthSlice), texel[..blockBytes]);
+            Fill(GetStorage(view.Texture), SoftwareTexturePlane.Color, view.BaseMipLevel, GetAttachmentSlice(view, attachment.DepthSlice), texel[..blockBytes], budget);
         }
 
         if (pass.DepthStencilAttachment is { } depthStencil)
@@ -205,18 +222,18 @@ internal sealed partial class SoftwareGpuDevice(SoftwareWebGpuBackend backend) :
             {
                 var size = texture.GetElementBytes(SoftwareTexturePlane.Depth);
                 EncodeDepth(texture.Format, depthStencil.DepthClearValue, texel[..size]);
-                Fill(texture, SoftwareTexturePlane.Depth, view.BaseMipLevel, view.BaseArrayLayer, texel[..size]);
+                Fill(texture, SoftwareTexturePlane.Depth, view.BaseMipLevel, view.BaseArrayLayer, texel[..size], budget);
             }
 
             if (depthStencil.StencilLoadOp == GpuLoadOp.Clear)
             {
                 texel[0] = (byte)depthStencil.StencilClearValue;
-                Fill(texture, SoftwareTexturePlane.Stencil, view.BaseMipLevel, view.BaseArrayLayer, texel[..1]);
+                Fill(texture, SoftwareTexturePlane.Stencil, view.BaseMipLevel, view.BaseArrayLayer, texel[..1], budget);
             }
         }
     }
 
-    private static void StoreAttachments(GpuRenderPassCommand pass)
+    private static void StoreAttachments(GpuRenderPassCommand pass, ShaderBudget budget)
     {
         foreach (var attachment in pass.ColorAttachments)
         {
@@ -227,12 +244,12 @@ internal sealed partial class SoftwareGpuDevice(SoftwareWebGpuBackend backend) :
             var slice = GetAttachmentSlice(view, attachment.DepthSlice);
             if (attachment.ResolveTarget is { } resolveTarget)
             {
-                Resolve(view, slice, resolveTarget);
+                Resolve(view, slice, resolveTarget, budget);
             }
 
             if (attachment.StoreOp == GpuStoreOp.Discard)
             {
-                Fill(GetStorage(view.Texture), SoftwareTexturePlane.Color, view.BaseMipLevel, slice, []);
+                Fill(GetStorage(view.Texture), SoftwareTexturePlane.Color, view.BaseMipLevel, slice, [], budget);
             }
         }
 
@@ -242,18 +259,18 @@ internal sealed partial class SoftwareGpuDevice(SoftwareWebGpuBackend backend) :
             var texture = GetStorage(view.Texture);
             if (depthStencil.DepthStoreOp == GpuStoreOp.Discard)
             {
-                Fill(texture, SoftwareTexturePlane.Depth, view.BaseMipLevel, view.BaseArrayLayer, []);
+                Fill(texture, SoftwareTexturePlane.Depth, view.BaseMipLevel, view.BaseArrayLayer, [], budget);
             }
 
             if (depthStencil.StencilStoreOp == GpuStoreOp.Discard)
             {
-                Fill(texture, SoftwareTexturePlane.Stencil, view.BaseMipLevel, view.BaseArrayLayer, []);
+                Fill(texture, SoftwareTexturePlane.Stencil, view.BaseMipLevel, view.BaseArrayLayer, [], budget);
             }
         }
     }
 
     // Averages the samples of a multisampled attachment in the resolve target (https://gpuweb.github.io/gpuweb/#dom-gpurenderpasscolorattachment-resolvetarget)
-    private static void Resolve(GpuTextureView view, uint slice, GpuTextureView resolveTarget)
+    private static void Resolve(GpuTextureView view, uint slice, GpuTextureView resolveTarget, ShaderBudget budget)
     {
         var source = GetStorage(view.Texture);
         var destination = GetStorage(resolveTarget.Texture);
@@ -266,6 +283,8 @@ internal sealed partial class SoftwareGpuDevice(SoftwareWebGpuBackend backend) :
         Span<double> value = stackalloc double[4];
         for (var y = 0u; y < source.GetBlockRows(mip); y++)
         {
+            // Each sample is decoded
+            budget.Charge((long)source.GetBlocksPerRow(mip) * samples);
             for (var x = 0u; x < source.GetBlocksPerRow(mip); x++)
             {
                 sum.Clear();
@@ -290,20 +309,28 @@ internal sealed partial class SoftwareGpuDevice(SoftwareWebGpuBackend backend) :
         }
     }
 
+    private const int MaxFillCopyBytes = 64 * 1024;
+
     /// <summary>Fills a slice of a mip level with an element (all the samples), or with zeros when the element is empty.</summary>
-    private static void Fill(SoftwareGpuTexture texture, SoftwareTexturePlane plane, uint mipLevel, uint slice, ReadOnlySpan<byte> element)
+    private static void Fill(SoftwareGpuTexture texture, SoftwareTexturePlane plane, uint mipLevel, uint slice, ReadOnlySpan<byte> element, ShaderBudget budget)
     {
         var size = texture.GetSliceByteSize(plane, mipLevel);
         var data = texture.GetData(plane, mipLevel).Slice(texture.GetOffset(plane, mipLevel, slice, 0, 0), size);
+        budget.ChargeBytes(size);
         if (element.IsEmpty || !element.ContainsAnyExcept((byte)0))
         {
             data.Clear();
             return;
         }
 
-        for (var offset = 0; offset < size; offset += element.Length)
+        // The filled part is copied after itself: the size of the copies doubles, up to the size of a cache
+        element.CopyTo(data);
+        var filled = Math.Min(element.Length, size);
+        while (filled < size)
         {
-            element.CopyTo(data[offset..]);
+            var count = Math.Min(Math.Min(filled, MaxFillCopyBytes), size - filled);
+            data[..count].CopyTo(data[filled..]);
+            filled += count;
         }
     }
 

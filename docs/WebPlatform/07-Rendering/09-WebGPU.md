@@ -51,8 +51,16 @@ Assert.Equal("0,1,4,9", document.Title);
 [BrowsingContextOptions.WebGpuBackend](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.WebGpuBackend) is the implementation of the adapters. It defaults to [WebGpuBackend.Software](cref:Meziantou.Framework.WebPlatform.WebGpu.WebGpuBackend.Software); set it to a [SoftwareWebGpuBackend](cref:Meziantou.Framework.WebPlatform.WebGpu.SoftwareWebGpuBackend) to change its limits:
 
 - [MemoryBudget](cref:Meziantou.Framework.WebPlatform.WebGpu.SoftwareWebGpuBackend.MemoryBudget): the bytes of the buffers, textures and query sets of all the devices of the backend (4 GiB by default). A larger allocation is an out-of-memory error, which the pages catch with the `out-of-memory` error scopes. The resources count until they are destroyed, or until the garbage collector collects their device. `WebGpuBackend.Software`, the default backend, is shared by the browsing contexts that do not set another one.
-- [ShaderStepBudget](cref:Meziantou.Framework.WebPlatform.WebGpu.SoftwareWebGpuBackend.ShaderStepBudget): the shader statements a command buffer can run (1 billion by default). A command buffer that runs more is stopped and its device is lost, as a GPU watchdog does, so a shader that never ends cannot block the event loop.
+- [ShaderStepBudget](cref:Meziantou.Framework.WebPlatform.WebGpu.SoftwareWebGpuBackend.ShaderStepBudget): the work a command buffer can do, in shader statements (1 billion by default). A statement with a large expression counts as several ones, in proportion to its operations, and the other work counts too: the invocations, the commands, the bytes that are copied or cleared, the vertices, the primitives and the rows of pixels they cover. A command buffer that does more work is stopped and its device is lost, as a GPU watchdog does.
 - [MaxDegreeOfParallelism](cref:Meziantou.Framework.WebPlatform.WebGpu.SoftwareWebGpuBackend.MaxDegreeOfParallelism): the threads that run the workgroups and the batches of a command (`-1`, the default, uses every processor).
+
+`queue.submit()` runs the commands before it returns, on the thread of the script. The budget bounds their work, not their time: 1 billion statements take from seconds to minutes. The limits of the script bound the time, and the commands stop soon after one of these events:
+
+- The script reaches its [Timeout](cref:Meziantou.Framework.WebPlatform.JavaScript.JavaScriptScriptEngineOptions.Timeout) or its memory limit, or the cancellation token of its engine is canceled. The script is terminated, as when it runs a loop that never ends.
+- The page calls `terminate()` on the worker that submitted the commands.
+- The host cancels the token it passed to [RunUntilIdleAsync()](cref:Meziantou.Framework.WebPlatform.Dom.DomEventLoop.RunUntilIdleAsync), or disposes the event loop.
+
+The device is then lost, because its resources hold partial results.
 
 Set `WebGpuBackend` to `null` to keep the API without an adapter: `requestAdapter()` resolves `null`, as in a browser on a machine without a supported GPU. Set [WebPlatformFeatures.WebGpuEnabled](cref:Meziantou.Framework.WebPlatform.Dom.WebPlatformFeatures.WebGpuEnabled) to false to remove the API: `navigator.gpu` and the `GPU*` interfaces are not exposed, and `getContext("webgpu")` returns `null`.
 

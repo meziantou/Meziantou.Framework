@@ -1,4 +1,6 @@
+using Meziantou.Framework.JavaScriptEngine;
 using Meziantou.Framework.WebPlatform.Dom;
+using Meziantou.Framework.WebPlatform.JavaScript;
 using Meziantou.Framework.WebPlatform.Scripting;
 using Meziantou.Framework.WebPlatform.Tests.Scripting;
 using Meziantou.Framework.WebPlatform.WebGpu;
@@ -1484,6 +1486,254 @@ public sealed class WebGpuTests : IDisposable
             """, options => options with { WebGpuBackend = new WebGpu.SoftwareWebGpuBackend { ShaderStepBudget = 10_000 } });
 
         Assert.Equal("unknown,AbortError", result);
+    }
+
+    // The commands of these command buffers need minutes or hours, and the budget of the backend does not stop them
+    private const string EndlessCommands = """
+        const endless = {
+            loop(encoder) { dispatch(encoder, 1, 'x = sin(x) + 1;'); },
+            workgroups(encoder) { dispatch(encoder, 1000, 'x = sin(x) + 1;'); },
+            expression(encoder) { dispatch(encoder, 1, `x = ${Array(1000).fill('sin(x)').join(' + ')};`); },
+            resolves(encoder) {
+                const [view, resolveTarget] = [4, 1].map(sampleCount => device.createTexture({ size: [2048, 2048], sampleCount, format: 'rgba8unorm', usage: GPUTextureUsage.RENDER_ATTACHMENT }).createView());
+                for (let i = 0; i < 1000; i++) {
+                    encoder.beginRenderPass({ colorAttachments: [{ view, resolveTarget, loadOp: 'load', storeOp: 'store' }] }).end();
+                }
+            },
+            primitives(encoder) {
+                const module = device.createShaderModule({ code: `
+                    @vertex fn vs() -> @builtin(position) vec4f { return vec4f(); }
+                    @fragment fn fs() -> @location(0) vec4f { return vec4f(); }` });
+                const pipeline = device.createRenderPipeline({ layout: 'auto', vertex: { module }, fragment: { module, targets: [{ format: 'rgba8unorm' }] } });
+                const target = device.createTexture({ size: [1, 1], format: 'rgba8unorm', usage: GPUTextureUsage.RENDER_ATTACHMENT });
+                const indices = device.createBuffer({ size: 2 * 49152, usage: GPUBufferUsage.INDEX });
+                const pass = encoder.beginRenderPass({ colorAttachments: [{ view: target.createView(), loadOp: 'clear', storeOp: 'store' }] });
+                pass.setPipeline(pipeline);
+                pass.setIndexBuffer(indices, 'uint16');
+                pass.drawIndexed(49152, 100_000_000);
+                pass.end();
+            },
+        };
+
+        function dispatch(encoder, workgroups, statement) {
+            const module = device.createShaderModule({ code: `
+                @group(0) @binding(0) var<storage, read_write> out: array<f32, 1>;
+
+                @compute @workgroup_size(1) fn main() {
+                    var x = out[0];
+                    loop {
+                        ${statement}
+                        if (x > 1e6) { break; }
+                    }
+                    out[0] = x;
+                }` });
+            const pipeline = device.createComputePipeline({ layout: 'auto', compute: { module } });
+            const buffer = device.createBuffer({ size: 4, usage: GPUBufferUsage.STORAGE });
+            const pass = encoder.beginComputePass();
+            pass.setPipeline(pipeline);
+            pass.setBindGroup(0, device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer } }] }));
+            pass.dispatchWorkgroups(workgroups);
+            pass.end();
+        }
+
+        """;
+
+    private static WebGpu.SoftwareWebGpuBackend CreateUnlimitedBackend() => new() { ShaderStepBudget = long.MaxValue };
+
+    // The next task of the event loop submits the commands: 'started' is the title of the document while they run
+    private Document LoadEndlessCommands(ScriptEngine engine, string commands)
+    {
+        var clock = new FakeTimeProvider();
+        var context = _contexts.Create(new BrowsingContextOptions
+        {
+            ScriptEngine = engine,
+            TimeProvider = clock,
+            WebGpuBackend = CreateUnlimitedBackend(),
+            UnhandledScriptError = (_, error) => _errors.Add(error),
+        });
+
+        var document = context.Navigate("https://example.com/", _ => "<script>(async () => {\n" + CreateDevice + EndlessCommands + $$"""
+            const encoder = device.createCommandEncoder();
+            endless['{{commands}}'](encoder);
+            const commandBuffer = encoder.finish();
+            device.lost.then(info => document.title += ',' + info.reason);
+            document.title = 'ready';
+            setTimeout(() => {
+                document.title = 'started';
+                try {
+                    device.queue.submit([commandBuffer]);
+                } catch {
+                    document.title += ',caught';
+                }
+
+                document.title += ',continued';
+            }, 1000);
+            """ + "\n})();</script>");
+        _contexts.EventLoop.RunUntilIdle();
+        Assert.Equal("ready", document.Title);
+        clock.Advance(TimeSpan.FromSeconds(1));
+        return document;
+    }
+
+    [Theory]
+    [InlineData("encoder.copyBufferToBuffer(buffer, 0, buffer2, 0, 2 ** 20);")]
+    [InlineData("encoder.clearBuffer(buffer, 0, 2 ** 20);")]
+    [InlineData("encoder.copyBufferToTexture({ buffer, bytesPerRow: 2048 }, { texture }, [512, 512]);")]
+    [InlineData("encoder.copyTextureToBuffer({ texture }, { buffer, bytesPerRow: 2048 }, [512, 512]);")]
+    [InlineData("encoder.copyTextureToTexture({ texture }, { texture: texture2 }, [512, 512]);")]
+    [InlineData("encoder.beginRenderPass({ colorAttachments: [{ view, loadOp: 'clear', storeOp: 'store' }] }).end();")]
+    [InlineData("encoder.beginRenderPass({ colorAttachments: [{ view, loadOp: 'load', storeOp: 'discard' }] }).end();")]
+    [InlineData("const pass = encoder.beginRenderPass({ colorAttachments: [{ view, loadOp: 'load', storeOp: 'store' }] }); for (let j = 0; j < 2000; j++) pass.setStencilReference(1); pass.end();")]
+    public void Submit_TheWorkOutsideOfTheShadersIsCountedInTheBudget(string command)
+    {
+        // Each command moves 1 MiB of memory, about 2,000 statements, or does as much other work
+        var result = Run(CreateDevice + $$"""
+            const usage = GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST;
+            const [buffer, buffer2] = [device.createBuffer({ size: 2 ** 20, usage }), device.createBuffer({ size: 2 ** 20, usage })];
+            const textureUsage = GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT;
+            const [texture, texture2] = [0, 1].map(() => device.createTexture({ size: [512, 512], format: 'rgba8unorm', usage: textureUsage }));
+            const view = texture.createView();
+            const results = [];
+            device.lost.then(info => results.push(info.reason));
+            for (const count of [4, 30]) {
+                const encoder = device.createCommandEncoder();
+                for (let i = 0; i < count; i++) {
+                    {{command}}
+                }
+
+                device.queue.submit([encoder.finish()]);
+                await device.queue.onSubmittedWorkDone();
+                results.push(count);
+            }
+
+            document.title = results.join();
+            """, options => options with { WebGpuBackend = new WebGpu.SoftwareWebGpuBackend { ShaderStepBudget = 20_000 } });
+
+        Assert.Equal("4,unknown,30", result);
+    }
+
+    [Theory]
+    [InlineData("loop")]
+    [InlineData("workgroups")]
+    [InlineData("expression")]
+    [InlineData("resolves")]
+    [InlineData("primitives")]
+    public void Submit_TheTimeoutOfTheScriptStopsTheCommands(string commands)
+    {
+        using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { Timeout = TimeSpan.FromSeconds(2) });
+        var document = LoadEndlessCommands(engine, commands);
+        _contexts.EventLoop.RunUntilIdle();
+
+        // The script is terminated: it does not catch the timeout, and the device is lost
+        Assert.Equal("started,unknown", document.Title);
+        Assert.Single(_errors);
+    }
+
+    [Theory]
+    [InlineData("loop")]
+    [InlineData("workgroups")]
+    [InlineData("primitives")]
+    public void Submit_TheCancellationOfTheScriptStopsTheCommands(string commands)
+    {
+        using var cancellation = new CancellationTokenSource();
+        using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { Timeout = null, ConfigureEngine = options => options.CancellationToken = cancellation.Token });
+        var document = LoadEndlessCommands(engine, commands);
+        cancellation.CancelAfter(TimeSpan.FromSeconds(2));
+        try
+        {
+            _contexts.EventLoop.RunUntilIdle();
+        }
+        catch (JsTerminationException)
+        {
+        }
+
+        Assert.StartsWith("started", document.Title, StringComparison.Ordinal);
+        Assert.DoesNotContain("continued", document.Title, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("loop")]
+    [InlineData("workgroups")]
+    [InlineData("resolves")]
+    public async Task Submit_TheCancellationOfTheEventLoopStopsTheCommands(string commands)
+    {
+        using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { Timeout = null });
+        var document = LoadEndlessCommands(engine, commands);
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => _contexts.EventLoop.RunUntilIdleAsync(cancellation.Token));
+        Assert.Equal("started,continued", document.Title);
+
+        // The event loop can run again: the page sees the loss of its device
+        _contexts.EventLoop.RunUntilIdle();
+        Assert.Equal("started,continued,unknown", document.Title);
+        Assert.Empty(_errors);
+    }
+
+    [Fact]
+    public async Task Submit_TheDisposalOfTheEventLoopStopsTheCommands()
+    {
+        using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { Timeout = null });
+        var document = LoadEndlessCommands(engine, "loop");
+        var eventLoop = _contexts.EventLoop;
+        var disposal = Task.Run(async () =>
+        {
+            await Task.Delay(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
+            eventLoop.Dispose();
+        }, TestContext.Current.CancellationToken);
+
+        eventLoop.RunUntilIdle();
+        await disposal;
+        Assert.Equal("started,continued", document.Title);
+    }
+
+    [Fact]
+    public async Task Submit_TheTerminationOfTheWorkerStopsTheCommands()
+    {
+        using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { Timeout = null });
+        var context = _contexts.Create(new BrowsingContextOptions
+        {
+            ScriptEngine = engine,
+            WebGpuBackend = CreateUnlimitedBackend(),
+            UnhandledScriptError = (_, error) => _errors.Add(error),
+        });
+
+        var worker = "(async () => {\n" + CreateDevice + EndlessCommands + """
+            const encoder = device.createCommandEncoder();
+            endless.workgroups(encoder);
+            const commandBuffer = encoder.finish();
+            postMessage('started');
+            device.queue.submit([commandBuffer]);
+            postMessage(',continued');
+            })();
+            """;
+        var document = context.Navigate("https://example.com/", _ => $$"""
+            <script type="text/plain" id="source">{{worker}}</script>
+            <script>
+                const source = document.getElementById('source').textContent;
+                const worker = new Worker(URL.createObjectURL(new Blob([source], { type: 'text/javascript' })));
+                worker.onmessage = e => document.title += e.data;
+            </script>
+            <button onclick="worker.terminate()"></button>
+            """);
+        while (document.Title.Length == 0)
+        {
+            _contexts.EventLoop.RunUntilIdle();
+            Assert.Empty(_errors);
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+        }
+
+        // The commands are running, or about to: the worker ends once they stopped
+        await Task.Delay(500, TestContext.Current.CancellationToken);
+        Assert.True(_contexts.EventLoop.HasRunningWorkers);
+        ((HtmlElement)document.QuerySelector("button")!).Click();
+        while (_contexts.EventLoop.HasRunningWorkers)
+        {
+            _contexts.EventLoop.RunUntilIdle();
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+        }
+
+        Assert.Equal("started", document.Title);
+        Assert.Empty(_errors);
     }
 
     // Each function declares 16000 bytes of function variables: the program has 64 KiB of memory per invocation

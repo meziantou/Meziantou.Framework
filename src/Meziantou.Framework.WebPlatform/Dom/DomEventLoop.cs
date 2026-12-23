@@ -90,6 +90,15 @@ public sealed partial class DomEventLoop
     /// </summary>
     public bool IsDisposed => Volatile.Read(ref _isDisposed);
 
+    // The token of the running call of RunUntilIdleAsync
+    private CancellationToken _runCancellationToken;
+
+    /// <summary>
+    /// Whether the event loop must stop as soon as possible: it was disposed, or the host canceled the call of
+    /// <see cref="RunUntilIdleAsync"/> that runs the current task. The long operations of the platform read it.
+    /// </summary>
+    internal bool IsStopping => IsDisposed || _runCancellationToken.IsCancellationRequested;
+
     private readonly TaskCompletionSource _disposed = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     /// <summary>
@@ -1680,13 +1689,26 @@ public sealed partial class DomEventLoop
     /// </summary>
     private void RunTasksUntilIdle(CancellationToken cancellationToken)
     {
-        PerformMicrotaskCheckpoint();
-        PromoteDueTimers();
-        while (RunTask())
+        var outerToken = _runCancellationToken;
+        if (cancellationToken.CanBeCanceled)
         {
+            _runCancellationToken = cancellationToken;
+        }
+
+        try
+        {
+            PerformMicrotaskCheckpoint();
             PromoteDueTimers();
-            if (cancellationToken.IsCancellationRequested && HasQueuedTasks())
-                throw new OperationCanceledException(cancellationToken);
+            while (RunTask())
+            {
+                PromoteDueTimers();
+                if (cancellationToken.IsCancellationRequested && HasQueuedTasks())
+                    throw new OperationCanceledException(cancellationToken);
+            }
+        }
+        finally
+        {
+            _runCancellationToken = outerToken;
         }
 
         bool HasQueuedTasks()
@@ -1737,6 +1759,11 @@ public sealed partial class DomEventLoop
     /// Runs the microtasks and the tasks until both queues are empty and no asynchronous operation is in progress (e.g. the
     /// documents loaded by <see cref="BrowsingContextOptions.DocumentLoader"/>).
     /// </summary>
+    /// <param name="cancellationToken">
+    /// A token that stops the event loop between two tasks, while it waits for an asynchronous operation, or while a task runs
+    /// WebGPU commands (their device is lost). It does not stop a running script: use the limits of the script engine.
+    /// </param>
+    /// <exception cref="OperationCanceledException">The token was canceled before the event loop was idle.</exception>
     public async Task RunUntilIdleAsync(CancellationToken cancellationToken = default)
     {
         while (true)

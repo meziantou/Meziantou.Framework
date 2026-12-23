@@ -759,6 +759,55 @@ public sealed class WgslTests
         return data;
     }
 
+    // The smallest budget with which the statement runs 100 times
+    private static long CountSteps(string statement)
+    {
+        var source = $$"""
+            @group(0) @binding(0) var<storage, read_write> out: array<f32>;
+
+            @compute @workgroup_size(1)
+            fn main() {
+                var x = out[0];
+                for (var i = 0; i < 100; i++) {
+                    {{statement}}
+                }
+
+                out[0] = x;
+            }
+            """;
+        var (low, high) = (0L, 10_000_000L);
+        while (low + 1 < high)
+        {
+            var middle = (low + high) / 2;
+            try
+            {
+                Execute(source, 4, middle);
+                high = middle;
+            }
+            catch (WebGpu.ShaderBudgetExceededException)
+            {
+                low = middle;
+            }
+        }
+
+        return high;
+    }
+
+    [Theory]
+    [InlineData("sin(x)")]
+    [InlineData("f32(i)")]
+    [InlineData("x * 2")]
+    public void Execute_TheExpressionsAreCountedInTheBudget(string term)
+    {
+        var empty = CountSteps("");
+        var one = CountSteps($"x = {term};") - empty;
+        var many = CountSteps($"x = {string.Join(" + ", Enumerable.Repeat(term, 1000))};") - empty;
+
+        // A statement counts at least as one
+        Assert.Equal(100, one);
+        Assert.InRange(many, 300 * one, 3000 * one);
+    }
+
     [Fact]
     public void Execute_BitcastsTheF16VectorsToThemselves()
     {

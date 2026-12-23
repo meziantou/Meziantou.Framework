@@ -17,6 +17,9 @@ internal sealed partial class SoftwareRenderer
     // depend on its vertex count. It is a multiple of the sizes of the primitives, so the primitives of a list do not cross chunks.
     private const uint DrawChunkSize = 6 * 8192;
 
+    /// <summary>The work of a draw before its vertices, in statements of the budget.</summary>
+    private const int DrawSteps = 64;
+
     private static readonly (double X, double Y)[] SinglePosition = [(0.5, 0.5)];
     private static readonly (double X, double Y)[] FourPositions = [(0.375, 0.125), (0.875, 0.375), (0.125, 0.625), (0.625, 0.875)];
 
@@ -45,6 +48,7 @@ internal sealed partial class SoftwareRenderer
     {
         foreach (var command in commands)
         {
+            _budget.Charge(1);
             switch (command)
             {
                 case GpuSetViewportCommand viewport:
@@ -104,6 +108,8 @@ internal sealed partial class SoftwareRenderer
         if (!ResolveCounts(draw, out var count, out var instanceCount, out var first, out var baseVertex, out var firstInstance))
             return;
 
+        // The bindings, the attachments and the memory of the shaders are prepared by each draw
+        _budget.Charge(DrawSteps);
         var context = new DrawContext(this, draw, program, _budget);
         try
         {
@@ -136,6 +142,9 @@ internal sealed partial class SoftwareRenderer
             while (true)
             {
                 var chunkCount = Math.Min(DrawChunkSize, count - start);
+
+                // The indices are read and assembled even when the primitives draw nothing
+                context.Charge(chunkCount);
                 var indices = allIndices ?? GetIndices(draw, start, chunkCount, first, baseVertex, topology);
                 var vertices = context.ShadeVertices(indices, firstInstance + instance);
 

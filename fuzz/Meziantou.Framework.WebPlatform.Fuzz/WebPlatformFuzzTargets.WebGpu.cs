@@ -109,6 +109,22 @@ public static partial class WebPlatformFuzzTargets
 
     private static void RunWgslCompute(ShaderProgram program)
     {
+        try
+        {
+            // The second run reuses the registers and the masks that the first one released
+            var first = RunWgslWorkgroup(program);
+            var second = RunWgslWorkgroup(program);
+            FuzzAssert.True(first.AsSpan().SequenceEqual(second), "The result of a shader depends on the previous runs");
+        }
+        catch (ShaderBudgetExceededException)
+        {
+            // A shader that runs too long loses the device
+        }
+    }
+
+    /// <summary>Runs a workgroup, and returns the content of the buffer that all the bindings share.</summary>
+    private static byte[] RunWgslWorkgroup(ShaderProgram program)
+    {
         const int Lanes = 4;
         var buffer = new byte[256];
         var roots = new ShaderRoot[ShaderProgram.FirstBindingRoot + program.Bindings.Count];
@@ -120,15 +136,11 @@ public static partial class WebPlatformFuzzTargets
             roots[binding.Root] = new ShaderRoot(buffer, 0, buffer.Length);
         }
 
-        try
-        {
-            var execution = program.CreateExecution(Lanes, roots, new ShaderBudget(100_000));
-            program.Run(execution, ShaderMask.Create(Lanes));
-        }
-        catch (ShaderBudgetExceededException)
-        {
-            // A shader that runs too long loses the device
-        }
+        var execution = program.CreateExecution(Lanes, roots, new ShaderBudget(100_000));
+        program.Run(execution, execution.GetFirstLanes(Lanes));
+        FuzzAssert.True(ShaderMask.IsEmpty(execution.Dead), "A lane is still out of a statement after the run");
+        program.ReleaseExecution(execution);
+        return buffer;
     }
 
     // ---- Compressed texture blocks

@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Rendering;
+using Meziantou.Framework.WebPlatform.Scripting;
 
 namespace Meziantou.Framework.WebPlatform.WebGpu;
 
@@ -38,11 +39,37 @@ public sealed class GpuQueue : GpuObjectBase
             return;
         }
 
+        // The commands run as long as the script that submits them may run, and until the event loop is stopped
+        Exception? scriptInterruption = null;
+        var checkScriptInterrupt = RunningScript.InterruptCheck;
+        var eventLoop = device.Global.EventLoop;
+        void CheckInterrupt()
+        {
+            try
+            {
+                checkScriptInterrupt?.Invoke();
+            }
+            catch (Exception ex)
+            {
+                scriptInterruption = ex;
+                throw;
+            }
+
+            if (eventLoop.IsStopping)
+                throw new GpuBackendDeviceLostException("The event loop stopped while the commands were running.");
+        }
+
         foreach (var commandBuffer in commandBuffers)
         {
             try
             {
-                device.Backend.Execute(commandBuffer.Commands);
+                device.Backend.Execute(commandBuffer.Commands, CheckInterrupt);
+            }
+            catch (Exception ex) when (ReferenceEquals(ex, scriptInterruption))
+            {
+                // The script is terminated: the commands are partly executed
+                device.Lose(GpuDeviceLostReason.Unknown, "The script was terminated while the commands were running.");
+                throw;
             }
             catch (GpuBackendDeviceLostException ex)
             {

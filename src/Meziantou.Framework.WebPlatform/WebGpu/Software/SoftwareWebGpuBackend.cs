@@ -18,8 +18,11 @@ public sealed class SoftwareWebGpuBackend : WebGpuBackend
     public long MemoryBudget { get; init; } = 4L * 1024 * 1024 * 1024;
 
     /// <summary>
-    /// Gets the maximum number of shader statements a command buffer can run: a command buffer that runs more is stopped, and
-    /// its device is lost (as a GPU watchdog would do). The default is 1 billion.
+    /// Gets the maximum work of a command buffer, in shader statements: a command buffer that does more work is stopped, and
+    /// its device is lost (as a GPU watchdog would do). A statement with a large expression counts as several ones, and the
+    /// invocations, the commands, the copies, the clears, the vertices, the primitives and the rows of pixels they cover count
+    /// too. The budget does not bound the time: the commands also stop when the script that submits them reaches its timeout or
+    /// is canceled. The default is 1 billion.
     /// </summary>
     public long ShaderStepBudget { get; init; } = 1_000_000_000;
 

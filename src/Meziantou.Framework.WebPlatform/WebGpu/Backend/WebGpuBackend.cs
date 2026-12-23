@@ -54,7 +54,9 @@ internal abstract class GpuBackendDevice
     public abstract GpuBackendQuerySet? CreateQuerySet(GpuQueryType type, uint count);
 
     /// <summary>Runs the commands of a valid command buffer; throws a <see cref="GpuBackendDeviceLostException"/> when the device is lost.</summary>
-    public abstract void Execute(IReadOnlyList<GpuCommand> commands);
+    /// <param name="commands">The commands.</param>
+    /// <param name="checkInterrupt">Throws when the commands must stop. The backend calls it periodically, on the thread that called the method.</param>
+    public abstract void Execute(IReadOnlyList<GpuCommand> commands, Action checkInterrupt);
 
     /// <summary>Writes data in a texture (<c>writeTexture()</c>, <c>copyExternalImageToTexture()</c>), in the layout of a buffer.</summary>
     public abstract void WriteTexture(GpuTextureCopyRegion destination, ReadOnlySpan<byte> data, GpuTexelLayout layout, GpuExtent size);

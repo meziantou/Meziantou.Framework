@@ -41,7 +41,7 @@ Assert.NotNull(document.QuerySelector("p"));
 
 ## Bound the page
 
-The limits apply to each entry into JavaScript, not to the page: a page can start a timer every millisecond (`setInterval(f, 0)`) and keep the event loop busy forever. Bound the time you run it: pass a `CancellationToken` to [RunUntilIdleAsync()](cref:Meziantou.Framework.WebPlatform.Dom.DomEventLoop.RunUntilIdleAsync) and [WaitForNextTimerAsync()](cref:Meziantou.Framework.WebPlatform.Dom.DomEventLoop.WaitForNextTimerAsync), and stop waiting for the timers after a while. Then dispose the browsing context.
+The limits apply to each entry into JavaScript, not to the page: a page can start a timer every millisecond (`setInterval(f, 0)`) and keep the event loop busy forever. Bound the time you run it: pass a `CancellationToken` to [RunUntilIdleAsync()](cref:Meziantou.Framework.WebPlatform.Dom.DomEventLoop.RunUntilIdleAsync) and [WaitForNextTimerAsync()](cref:Meziantou.Framework.WebPlatform.Dom.DomEventLoop.WaitForNextTimerAsync), and stop waiting for the timers after a while. The token stops the event loop between two tasks, while it waits, and while a script runs WebGPU commands ([what stops the commands](../07-Rendering/09-WebGPU.md#configuring-the-backend)); a running script is only stopped by the limits of its engine. Then dispose the browsing context.
 
 The web APIs have limits of their own, as in the browsers:
 

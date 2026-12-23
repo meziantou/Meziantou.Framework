@@ -269,7 +269,7 @@ internal sealed partial class SoftwareRenderer
                 }
             }
 
-            var mask = ShaderMask.Create(indices.Count);
+            var mask = execution.GetFirstLanes(indices.Count);
             Array.Clear(execution.Helpers);
             program.Run(execution, mask);
 
@@ -404,7 +404,7 @@ internal sealed partial class SoftwareRenderer
                     SetInputs(execution, program, primitive, pixels[lane], lane, sample);
                 }
 
-                program.Run(execution, ShaderMask.Create(lanes));
+                program.Run(execution, execution.GetFirstLanes(lanes));
                 var result = program.ResultRegister >= 0 ? execution.Registers[program.ResultRegister] : null;
                 for (var lane = 0; lane < lanes; lane++)
                 {

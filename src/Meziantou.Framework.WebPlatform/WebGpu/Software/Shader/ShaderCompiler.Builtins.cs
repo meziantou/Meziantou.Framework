@@ -14,7 +14,7 @@ internal sealed partial class ShaderCompiler
         {
             case "storageBarrier" or "workgroupBarrier" or "textureBarrier":
                 // A batch runs a whole workgroup in lockstep: the statements before the barrier already ran for all the invocations
-                return new ShaderValue(_program.AddRegister(1), WgslScalarType.Bool, static (_, _) => { });
+                return new ShaderValue(AddResult(1, work: 1), WgslScalarType.Bool, static (_, _) => { });
 
             case "workgroupUniformLoad":
             {
@@ -101,7 +101,7 @@ internal sealed partial class ShaderCompiler
         var targetIsHalf = UsesHalf(resultType);
         var sourceCount = value.Type.ComponentCount;
         var count = resultType.ComponentCount;
-        var register = _program.AddRegister(count);
+        var register = AddResult(count, work: 2);
         return new ShaderValue(register, resultType, (execution, mask) =>
         {
             value.Run(execution, mask);
@@ -171,7 +171,7 @@ internal sealed partial class ShaderCompiler
         var isHalf = kind == WgslScalarKind.F16;
         var count = resultType.ComponentCount;
         var scalars = Array.ConvertAll(arguments, static argument => argument.Type.ComponentCount == 1);
-        var register = _program.AddRegister(count);
+        var register = AddResult(count, work: 4);
         return new ShaderValue(register, resultType, (execution, mask) =>
         {
             foreach (var argument in arguments)
@@ -229,7 +229,7 @@ internal sealed partial class ShaderCompiler
         var resultType = target.ReturnType!;
         var count = resultType.ComponentCount;
         var parameterTypes = target.ParameterTypes;
-        var register = _program.AddRegister(count);
+        var register = AddResult(count, work: EvaluationWork);
         return new ShaderValue(register, resultType, (execution, mask) =>
         {
             foreach (var argument in arguments)
@@ -319,7 +319,7 @@ internal sealed partial class ShaderCompiler
         var condition = CompileValue(call.Arguments[2]);
         var count = resultType.ComponentCount;
         var scalarCondition = condition.Type.ComponentCount == 1;
-        var register = _program.AddRegister(count);
+        var register = AddResult(count, work: 2);
         return new ShaderValue(register, resultType, (execution, mask) =>
         {
             whenFalse.Run(execution, mask);
@@ -345,7 +345,7 @@ internal sealed partial class ShaderCompiler
     private ShaderValue CompileReduceBool(ShaderValue value, bool all)
     {
         var count = value.Type.ComponentCount;
-        var register = _program.AddRegister(1);
+        var register = AddResult(1, work: 2);
         return new ShaderValue(register, WgslScalarType.Bool, (execution, mask) =>
         {
             value.Run(execution, mask);
@@ -372,7 +372,7 @@ internal sealed partial class ShaderCompiler
     {
         var kind = resultType.ScalarType!.Kind;
         var count = left.Type.ComponentCount;
-        var register = _program.AddRegister(1);
+        var register = AddResult(1, work: 2 * count);
         return new ShaderValue(register, resultType, (execution, mask) =>
         {
             left.Run(execution, mask);
@@ -415,7 +415,7 @@ internal sealed partial class ShaderCompiler
     {
         var dot = CompileDot(e2, e3, e1.Type.ScalarType!);
         var count = e1.Type.ComponentCount;
-        var register = _program.AddRegister(count);
+        var register = AddResult(count, work: 2);
         return new ShaderValue(register, e1.Type, (execution, mask) =>
         {
             e1.Run(execution, mask);
@@ -440,7 +440,7 @@ internal sealed partial class ShaderCompiler
     {
         var isHalf = resultType.ScalarType!.Kind == WgslScalarKind.F16;
         var count = value.Type.ComponentCount;
-        var register = _program.AddRegister(1);
+        var register = AddResult(1, work: 2 * count);
         return new ShaderValue(register, resultType, (execution, mask) =>
         {
             value.Run(execution, mask);
@@ -468,7 +468,7 @@ internal sealed partial class ShaderCompiler
         var array = (WgslArrayType)((WgslPointerType)call.Arguments[0].Type!).StoreType;
         var stride = (uint)WgslLayout.StrideOf(array);
         var hasEnd = pointer.Type.ComponentCount == 3;
-        var register = _program.AddRegister(1);
+        var register = AddResult(1, work: 2);
         return new ShaderValue(register, WgslScalarType.U32, (execution, mask) =>
         {
             pointer.Run(execution, mask);
@@ -500,7 +500,7 @@ internal sealed partial class ShaderCompiler
         var stride = WgslLayout.RuntimeSizedArrayOf(viewType) is { } array ? (ulong)WgslLayout.StrideOf(array) : 1;
         var resultType = new WgslPointerType(((WgslPointerType)pointer.Type).AddressSpace, viewType, ((WgslPointerType)pointer.Type).AccessMode);
         var hasEnd = resultType.ComponentCount == 3;
-        var register = _program.AddRegister(resultType.ComponentCount);
+        var register = AddResult(resultType.ComponentCount, work: 2);
         return new ShaderValue(register, resultType, (execution, mask) =>
         {
             pointer.Run(execution, mask);
@@ -545,7 +545,7 @@ internal sealed partial class ShaderCompiler
     private ShaderValue CompileBufferLength(WgslCallExpression call)
     {
         var pointer = CompileValue(call.Arguments[0]);
-        var register = _program.AddRegister(1);
+        var register = AddResult(1, work: 2);
         return new ShaderValue(register, WgslScalarType.U32, (execution, mask) =>
         {
             pointer.Run(execution, mask);
@@ -569,7 +569,7 @@ internal sealed partial class ShaderCompiler
     {
         var pointer = CompileValue(call.Arguments[0]);
         var value = CompileValue(call.Arguments[1]);
-        return new ShaderValue(_program.AddRegister(1), WgslScalarType.Bool, (execution, mask) =>
+        return new ShaderValue(AddResult(1, work: AtomicWork), WgslScalarType.Bool, (execution, mask) =>
         {
             pointer.Run(execution, mask);
             value.Run(execution, mask);
@@ -605,7 +605,7 @@ internal sealed partial class ShaderCompiler
         var atomic = (WgslAtomicType)((WgslPointerType)call.Arguments[0].Type!).StoreType;
         var signed = atomic.Element.Kind == WgslScalarKind.I32;
         var arguments = call.Arguments.Skip(1).Select(CompileValue).ToArray();
-        var register = _program.AddRegister(resultType?.ComponentCount ?? 1);
+        var register = AddResult(resultType?.ComponentCount ?? 1, work: AtomicWork);
         Func<uint, uint, uint>? operation = name switch
         {
             "atomicAdd" => static (current, value) => unchecked(current + value),

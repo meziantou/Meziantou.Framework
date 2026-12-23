@@ -11,27 +11,32 @@ internal
 #endif
 ref partial struct ValueStringBuilder
 {
-    public void Append([InterpolatedStringHandlerArgument("")] ref AppendInterpolatedStringHandler handler)
+    // The handler is an 'in' parameter, although appending returns its buffer to the pool. With 'ref', the compiler assumes
+    // that the builder and the handler can store the spans of each other, so it only accepts a builder whose lifetime is
+    // exactly the one of the handler: it rejects either the builders that use a stack-allocated buffer, or the builders
+    // that are 'ref' parameters.
+    public void Append([InterpolatedStringHandlerArgument("")] in AppendInterpolatedStringHandler handler)
     {
-        AppendAndDispose(ref handler);
+        AppendAndDispose(handler._valueStringBuilder);
     }
 
-    public void Append(IFormatProvider? provider, [InterpolatedStringHandlerArgument("", nameof(provider))] ref AppendInterpolatedStringHandler handler)
+    public void Append(IFormatProvider? provider, [InterpolatedStringHandlerArgument("", nameof(provider))] in AppendInterpolatedStringHandler handler)
     {
         _ = provider;
 
-        AppendAndDispose(ref handler);
+        AppendAndDispose(handler._valueStringBuilder);
     }
 
-    private void AppendAndDispose(ref AppendInterpolatedStringHandler handler)
+    // Disposing a copy is safe: the handler is a temporary variable of the compiler, which does not use it after this call
+    private void AppendAndDispose(scoped ValueStringBuilder value)
     {
         try
         {
-            Append(handler._valueStringBuilder.AsSpan());
+            Append(value.AsSpan());
         }
         finally
         {
-            handler._valueStringBuilder.Dispose();
+            value.Dispose();
         }
     }
 
@@ -48,7 +53,7 @@ ref partial struct ValueStringBuilder
         private readonly IFormatProvider? _provider;
         private readonly bool _hasCustomFormatter;
 
-        public AppendInterpolatedStringHandler(int literalLength, int formattedCount, ValueStringBuilder valueStringBuilder)
+        public AppendInterpolatedStringHandler(int literalLength, int formattedCount, scoped ValueStringBuilder valueStringBuilder)
         {
             // The handler must not share the buffer of the builder it appends to. It receives a copy of that
             // builder, so growing it here would return the caller's pooled array while the caller still points
@@ -60,13 +65,13 @@ ref partial struct ValueStringBuilder
             _hasCustomFormatter = false;
         }
 
-        public AppendInterpolatedStringHandler(int literalLength, int formattedCount, ValueStringBuilder valueStringBuilder, out bool shouldAppend)
+        public AppendInterpolatedStringHandler(int literalLength, int formattedCount, scoped ValueStringBuilder valueStringBuilder, out bool shouldAppend)
             : this(literalLength, formattedCount, valueStringBuilder)
         {
             shouldAppend = true;
         }
 
-        public AppendInterpolatedStringHandler(int literalLength, int formattedCount, ValueStringBuilder valueStringBuilder, IFormatProvider? provider)
+        public AppendInterpolatedStringHandler(int literalLength, int formattedCount, scoped ValueStringBuilder valueStringBuilder, IFormatProvider? provider)
         {
             _ = valueStringBuilder;
             _valueStringBuilder = new ValueStringBuilder(GetInitialCapacity(literalLength, formattedCount));
@@ -74,7 +79,7 @@ ref partial struct ValueStringBuilder
             _hasCustomFormatter = provider?.GetFormat(typeof(ICustomFormatter)) is ICustomFormatter;
         }
 
-        public AppendInterpolatedStringHandler(int literalLength, int formattedCount, ValueStringBuilder valueStringBuilder, IFormatProvider? provider, out bool shouldAppend)
+        public AppendInterpolatedStringHandler(int literalLength, int formattedCount, scoped ValueStringBuilder valueStringBuilder, IFormatProvider? provider, out bool shouldAppend)
             : this(literalLength, formattedCount, valueStringBuilder, provider)
         {
             shouldAppend = true;
@@ -158,9 +163,9 @@ ref partial struct ValueStringBuilder
             }
         }
 
-        public void AppendFormatted(ReadOnlySpan<char> value) => _valueStringBuilder.Append(value);
+        public void AppendFormatted(scoped ReadOnlySpan<char> value) => _valueStringBuilder.Append(value);
 
-        public void AppendFormatted(ReadOnlySpan<char> value, int alignment = 0, string? format = null)
+        public void AppendFormatted(scoped ReadOnlySpan<char> value, int alignment = 0, string? format = null)
         {
             _ = format;
 

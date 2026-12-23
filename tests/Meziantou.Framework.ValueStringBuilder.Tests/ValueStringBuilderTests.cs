@@ -212,6 +212,22 @@ public class ValueStringBuilderTests
     }
 
     [Fact]
+    public void AppendRepeatedCharOnlyWritesTheAppendedCharacters()
+    {
+        for (var count = 0; count <= 70; count++)
+        {
+            Span<char> buffer = new char[80];
+            buffer.Fill('.');
+            using var sb = new ValueStringBuilder(buffer);
+            sb.Append("ab");
+            sb.Append('\u20AC', count);
+
+            Assert.Equal(count + 2, sb.Length);
+            Assert.Equal("ab" + new string('\u20AC', count) + new string('.', 78 - count), buffer.ToString());
+        }
+    }
+
+    [Fact]
     public void AppendNullStringIsANoOp()
     {
         using var sb = new ValueStringBuilder(initialCapacity: 8);
@@ -751,6 +767,41 @@ public class ValueStringBuilderTests
     }
 
     private static string ThrowingHole() => throw new InvalidOperationException("boom");
+
+    [Fact]
+    public void AppendInterpolatedStringWorksWithABuilderPassedByReference()
+    {
+        var sb = new ValueStringBuilder(stackalloc char[4]);
+        AppendValue(ref sb, "a");
+        AppendValue(ref sb, "bc");
+
+        Assert.Equal("[a][  a][bc][ bc]", sb.ToString());
+
+        static void AppendValue(ref ValueStringBuilder sb, string value)
+        {
+            sb.Append($"[{value}]");
+            sb.Append(CultureInfo.InvariantCulture, $"[{value,3}]");
+        }
+    }
+
+    [Fact]
+    public void AppendInterpolatedStringWorksWithAStackAllocatedValueAndABuilderPassedByReference()
+    {
+        var sb = new ValueStringBuilder(stackalloc char[4]);
+        AppendValue(ref sb);
+
+        Assert.Equal("[ab][  ab]ab", sb.ToString());
+
+        static void AppendValue(ref ValueStringBuilder sb)
+        {
+            Span<char> buffer = stackalloc char[2];
+            "ab".CopyTo(buffer);
+            ReadOnlySpan<char> value = buffer;
+            sb.Append($"[{value}]");
+            sb.Append(CultureInfo.InvariantCulture, $"[{value,4}]");
+            sb.Append(value);
+        }
+    }
 
     [Fact]
     public void AppendInterpolatedStringUsesTryFormatInsteadOfToString()

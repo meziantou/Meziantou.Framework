@@ -40,11 +40,13 @@ Choose the handler from what the key does:
 
 - `<>` negates the handler, so a handler only says whether the object matches.
 - With an operator a handler does not accept, such as `author>alice`, the term matches nothing.
-- A value that cannot be parsed as `TValue` matches nothing. See [Values and dates](06-ValuesAndDates.md) for the types parsed out of the box, and to parse your own.
+- A value that cannot be parsed as `TValue` matches nothing, with `<>` too. See [Values and dates](06-ValuesAndDates.md) for the types parsed out of the box, and to parse your own.
 - A handler for a value, such as `is:open`, takes precedence over a handler for the whole key. The value is compared case-insensitively.
 - Keys are case-insensitive. Registering the same key, or the same key and value, twice throws an `ArgumentException`.
 
 A range handler receives a [RangeSyntax\<TValue\>](cref:Meziantou.Framework.SimpleQueryLanguage.Ranges.RangeSyntax{T}), whose [IsInRange](cref:Meziantou.Framework.SimpleQueryLanguage.Ranges.RangeSyntax{T}.IsInRange) tells whether a value is inside the range, for `comments:1..5` as for `comments>=2`. It accepts an `IComparer<TValue>` to compare values another way.
+
+A `null` value and `NaN` are neither less nor greater than another value, as with the operators of C# and in a database: `rank<5` and `rank:*..5` do not match an object without a rank. `rank<>5` does, as it negates `rank:5`. Pass an `IComparer<TValue>` to order them: it receives all the values.
 
 ## Free text
 
@@ -78,7 +80,7 @@ Assert.False(queryBuilder.Build("label:bug").Evaluate(item));
 
 ## Queries from users
 
-A malformed query is read leniently, and its problems are listed in [Diagnostics](cref:Meziantou.Framework.SimpleQueryLanguage.Query{T}.Diagnostics) to show to the user; see [Malformed queries](03-QuerySyntax.md#malformed-queries). A query can still be too complex to evaluate: thousands of nested parentheses, or many `OR` groups combined with `AND`. [Build](cref:Meziantou.Framework.SimpleQueryLanguage.QueryBuilder{T}.Build) then throws a [QueryTooComplexException](cref:Meziantou.Framework.SimpleQueryLanguage.QueryTooComplexException). Catch it when the query comes from a user:
+A malformed query is read leniently, and its problems are listed in [Diagnostics](cref:Meziantou.Framework.SimpleQueryLanguage.Query{T}.Diagnostics) to show to the user; see [Malformed queries](03-QuerySyntax.md#malformed-queries). A query can still be too complex to evaluate: thousands of nested parentheses, or hundreds of thousands of terms. [Build](cref:Meziantou.Framework.SimpleQueryLanguage.QueryBuilder{T}.Build) then throws a [QueryTooComplexException](cref:Meziantou.Framework.SimpleQueryLanguage.QueryTooComplexException). Catch it when the query comes from a user:
 
 <!-- ref:../../tests/Meziantou.Framework.SimpleQueryLanguage.Tests/QueryBuilderTests.cs;region=QueryBuilder_UntrustedInput;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -101,4 +103,6 @@ Assert.Null(query);
 ```
 <!-- endref -->
 
-[Build](cref:Meziantou.Framework.SimpleQueryLanguage.QueryBuilder{T}.Build) evaluates `(a OR b) AND (c OR d)` as `(a AND c) OR (a AND d) OR (b AND c) OR (b AND d)`, so each group multiplies the size of the query. It refuses a query that expands to more than 8,192 alternatives or 262,144 terms. [ExpressionQueryBuilder\<T\>.Build](cref:Meziantou.Framework.SimpleQueryLanguage.ExpressionQueryBuilder{T}.Build) has the same limits.
+[Build](cref:Meziantou.Framework.SimpleQueryLanguage.QueryBuilder{T}.Build) refuses a query that has more than 262,144 terms, or more than 100 `AND` and `OR` groups nested in each other, as in `(a (b OR (c (d OR e))))`. Parentheses around a group of the same operator, such as `a (b (c d))`, do not nest groups. [ExpressionQueryBuilder\<T\>.Build](cref:Meziantou.Framework.SimpleQueryLanguage.ExpressionQueryBuilder{T}.Build) has the same limits.
+
+The cost of evaluating a query is proportional to its number of terms: for each object, a term is evaluated at most once, from left to right, and the evaluation stops as soon as the result is known.

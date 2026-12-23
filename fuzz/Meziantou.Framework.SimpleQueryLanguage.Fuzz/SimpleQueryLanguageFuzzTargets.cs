@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Linq.Expressions;
+using System.Numerics;
 using System.Text;
 using System.Text.RegularExpressions;
 using Meziantou.Framework.Fuzzing;
@@ -15,7 +16,8 @@ namespace Meziantou.Framework.SimpleQueryLanguage.Fuzz;
 /// them does not change the tree. The disjunctive normal form of the bound query is equivalent to the syntax tree. <see cref="QueryBuilder{T}"/> and <see cref="ExpressionQueryBuilder{T}"/> evaluate a query as the
 /// AND/OR/NOT combination of its terms, each term evaluated as a query of its own; compiling the expression, interpreting
 /// it, and applying it to an <see cref="IQueryable{T}"/> agree. The string match modes and the enum comparisons of
-/// <see cref="ExpressionQueryBuilder{T}"/> agree with the same handlers written for <see cref="QueryBuilder{T}"/>.
+/// <see cref="ExpressionQueryBuilder{T}"/> agree with the same handlers written for <see cref="QueryBuilder{T}"/>. A date is
+/// only accepted when its year, its month and its day are in the query.
 /// </summary>
 public static partial class SimpleQueryLanguageFuzzTargets
 {
@@ -23,6 +25,9 @@ public static partial class SimpleQueryLanguageFuzzTargets
     private const int MaxTerms = 64;
     private const int MaxExpressionTerms = 2048;
     private const int TruthAssignments = 4;
+
+    // A character of the query gives at most a few lines, whose indentation is limited
+    private const int MaxSyntaxTreeTextPerCharacter = 600;
 
     private const byte FreeTextOption = 1;
     private const byte UnhandledPropertyOption = 2;
@@ -34,11 +39,11 @@ public static partial class SimpleQueryLanguageFuzzTargets
 
     private static readonly QueryItem[] Items =
     [
-        new(0, "John Doe", 42, Rank: 1, new DateTime(2026, 3, 15, 10, 0, 0, DateTimeKind.Utc), new DateOnly(2026, 3, 15), 4.5, IsOpen: true, QueryItemStatus.Active, ["bug", "ui"]) { Previous = QueryItemStatus.Closed },
+        new(0, "John Doe", 42, Rank: 1, new DateTime(2026, 3, 15, 10, 0, 0, DateTimeKind.Utc), new DateOnly(2026, 3, 15), 4.5, IsOpen: true, QueryItemStatus.Active, ["bug", "ui"]) { Previous = QueryItemStatus.Closed, Release = new Version(1, 0) },
         new(1, Name: null, 0, Rank: null, new DateTime(2022, 1, 1, 0, 0, 0, DateTimeKind.Utc), new DateOnly(2022, 1, 1), -1, IsOpen: false, QueryItemStatus.Closed, []),
         new(2, "jane", -10, Rank: -5, new DateTime(2026, 3, 9, 0, 0, 0, DateTimeKind.Utc), new DateOnly(2026, 2, 28), double.NaN, IsOpen: true, QueryItemStatus.Pending, ["feature"]),
         new(3, "", int.MaxValue, Rank: int.MinValue, DateTime.MaxValue, DateOnly.MaxValue, double.PositiveInfinity, IsOpen: false, (QueryItemStatus)42, ["BUG"]),
-        new(4, "\"quoted\" name:value", int.MinValue, Rank: 0, DateTime.MinValue, DateOnly.MinValue, 0, IsOpen: true, QueryItemStatus.Active, ["a", "b", "c"]) { Previous = QueryItemStatus.Pending },
+        new(4, "\"quoted\" name:value", int.MinValue, Rank: 0, DateTime.MinValue, DateOnly.MinValue, 0, IsOpen: true, QueryItemStatus.Active, ["a", "b", "c"]) { Previous = QueryItemStatus.Pending, Release = new Version(2, 0, 1) },
         new(5, "JOHN", 1, Rank: 2, new DateTime(2026, 3, 1, 0, 0, 0, DateTimeKind.Utc), new DateOnly(2026, 3, 1), 2, IsOpen: false, (QueryItemStatus)(-1), ["bug"]) { Previous = (QueryItemStatus)42 },
     ];
 
@@ -48,9 +53,9 @@ public static partial class SimpleQueryLanguageFuzzTargets
     private static readonly string[] Tokens =
     [
         "AND", "OR", "NOT", "and", "or", "not", "-", "(", ")", ":", "=", "<", "<=", ">", ">=", "<>", "\"", "\"\"", "..", "*", " ", "\t", "\u00A0", "\u3000",
-        "name", "previous", "price", "age", "rank", "created", "day", "score", "open", "status", "is", "tag", "other", "today", "yesterday", "this week", "this_week", "this month",
+        "name", "previous", "price", "size", "total", "release", "age", "rank", "created", "day", "score", "open", "status", "is", "tag", "other", "today", "yesterday", "this week", "this_week", "this month",
         "last_month", "this year", "last year", "@today", "@today-1w", "@today+3d", "2026-03-15", "2022-01-01T00:00:00Z", "10:00", "true", "false", "Active",
-        "Closed", "Pending", "closed", "John", "Doe", "john", "1", "-1", "0", "1.5", "1e308", "NaN", "Infinity", "2147483647", "2147483648",
+        "Closed", "Pending", "closed", "John", "Doe", "john", "1", "-1", "0", "1.5", "1e308", "NaN", "Infinity", "2147483647", "2147483648", "1.0", "2.0.1",
     ];
 
     private static IEnumerable<(string Name, byte[] Data)> GetParseSeeds() => GetSeeds(optionsMask: 0xFF);
@@ -78,6 +83,7 @@ public static partial class SimpleQueryLanguageFuzzTargets
             return;
 
         var terms = CheckSyntaxTree(syntax, text);
+        FuzzAssert.True(syntax.ToString().Length <= (text.Length + 1) * MaxSyntaxTreeTextPerCharacter, $"The text of the syntax tree has {syntax.ToString().Length} characters for a query of length {text.Length}");
         FuzzAssert.Equal(syntax.ToString(), QuerySyntax.Parse(text).ToString(), "Parsing the same query twice gives different trees");
 
         var syntaxWithDiagnostics = QuerySyntax.Parse(text, out var diagnostics);
@@ -199,9 +205,11 @@ public static partial class SimpleQueryLanguageFuzzTargets
             return;
         }
 
-        // Compiling a large expression is slow; the size of its disjunctive normal form bounds it
-        if (BoundQuery.Create(QuerySyntax.Parse(text)).Sum(conjunction => conjunction.Count) > MaxExpressionTerms)
+        // Compiling a large expression is slow
+        if (CountTerms(text) > MaxExpressionTerms)
             return;
+
+        CheckExpressionSize(query.Predicate, text);
 
         var compiled = query.Predicate.Compile();
         var interpreted = query.Predicate.Compile(preferInterpretation: true);
@@ -668,7 +676,7 @@ public static partial class SimpleQueryLanguageFuzzTargets
 
     /// <summary>
     /// Builds the query with an <see cref="ExpressionQueryBuilder{T}"/> holding a string handler (the first byte selects its
-    /// case sensitivity and match mode) and enum handlers, and with a <see cref="QueryBuilder{T}"/> whose handlers do the same
+    /// case sensitivity and match mode), and enum, nullable, number and date handlers, and with a <see cref="QueryBuilder{T}"/> whose handlers do the same
     /// in memory: an enum range compares with <see cref="Comparer{T}.Default"/>, which orders the numeric values. The compiled
     /// expression, the interpreted expression and <see cref="ExpressionQuery{T}.Apply"/> agree with the AND/OR/NOT combination
     /// of the terms evaluated by <see cref="QueryBuilder{T}"/>.
@@ -685,15 +693,29 @@ public static partial class SimpleQueryLanguageFuzzTargets
         builder.AddHandler("name", item => item.Name, matchMode, comparisonType);
         builder.AddHandler<QueryItemStatus>("status", item => item.Status);
         builder.AddHandler<QueryItemStatus?>("previous", item => item.Previous);
+        builder.AddHandler<int?>("rank", item => item.Rank);
+        builder.AddHandler<double>("score", item => item.Score);
+        builder.AddHandler<DateTime>("created", item => item.Created);
+        builder.AddHandler<nint>("size", item => item.Age);
+        builder.AddHandler<BigInteger>("total", item => item.Age);
+        builder.AddHandler<Version?>("release", item => item.Release);
 
         var reference = new QueryBuilder<QueryItem>(new FixedTimeProvider(Now));
         // Without a comparison, the builder emits string.StartsWith(string) and string.EndsWith(string), which use the current culture
 #pragma warning disable MFGS0001 // Both builders compare with the current culture, so their agreement does not depend on ICU
         var referenceComparison = comparisonType ?? (matchMode is StringMatchMode.StartsWith or StringMatchMode.EndsWith ? StringComparison.CurrentCulture : StringComparison.Ordinal);
 #pragma warning restore MFGS0001
-        reference.AddHandler("name", (QueryItem item, KeyValueOperator op, string value) => op is KeyValueOperator.EqualTo && MatchesString(item.Name, value, matchMode, referenceComparison));
+        reference.AddHandler("name", (item, value) => MatchesString(item.Name, value, matchMode, referenceComparison));
         reference.AddRangeHandler<QueryItemStatus>("status", (item, range) => range.IsInRange(item.Status));
-        reference.AddRangeHandler<QueryItemStatus>("previous", (item, range) => item.Previous is { } previous && range.IsInRange(previous));
+        reference.AddRangeHandler<QueryItemStatus?>("previous", (item, range) => range.IsInRange(item.Previous));
+        reference.AddRangeHandler<int?>("rank", (item, range) => range.IsInRange(item.Rank));
+
+        // NaN equals NaN in memory, but not with the == operator that the expression uses
+        reference.AddRangeHandler<double>("score", (item, range) => !double.IsNaN(item.Score) && range.IsInRange(item.Score));
+        reference.AddRangeHandler<DateTime>("created", (item, range) => range.IsInRange(item.Created));
+        reference.AddRangeHandler<nint>("size", (item, range) => range.IsInRange(item.Age));
+        reference.AddRangeHandler<BigInteger>("total", (item, range) => range.IsInRange(item.Age));
+        reference.AddRangeHandler<Version?>("release", (item, range) => range.IsInRange(item.Release));
 
         ExpressionQuery<QueryItem> query;
         try
@@ -705,19 +727,12 @@ public static partial class SimpleQueryLanguageFuzzTargets
             return;
         }
 
-        if (query.Predicate is null || BoundQuery.Create(QuerySyntax.Parse(text)).Sum(conjunction => conjunction.Count) > MaxExpressionTerms)
+        if (query.Predicate is null || CountTerms(text) > MaxExpressionTerms)
             return;
 
-        // For a registered key, <> negates the term built with ':', as ExpressionQueryBuilder does when no handler is
-        // registered for <>. Unknown keys fall back to free text in both builders.
-        var oracle = CreateOracle(text, term =>
-        {
-            if (term.Operator is not KeyValueOperator.NotEqualTo || term.Key?.ToLowerInvariant() is not ("name" or "status" or "previous"))
-                return reference.Build(GetTermText(term)).Evaluate;
+        CheckExpressionSize(query.Predicate, text);
 
-            var equalTo = reference.Build(GetTermText(term with { Operator = KeyValueOperator.EqualTo }));
-            return item => !equalTo.Evaluate(item);
-        });
+        var oracle = CreateOracle(text, term => reference.Build(GetTermText(term)).Evaluate);
 
         var compiled = query.Predicate.Compile();
         var interpreted = query.Predicate.Compile(preferInterpretation: true);
@@ -731,6 +746,180 @@ public static partial class SimpleQueryLanguageFuzzTargets
             {
                 FuzzAssert.Equal(oracle(item), actual, $"ExpressionQueryBuilder ({matchMode}, {comparisonType}) and QueryBuilder disagree on {FuzzAssert.Format(text)} for item {item.Id}");
             }
+        }
+    }
+
+    /// <summary>
+    /// Checks that each term of the query is in the expression once, and that the depth of its AND and OR operators stays small:
+    /// LINQ providers recurse through it.
+    /// </summary>
+    private static void CheckExpressionSize(Expression<Func<QueryItem, bool>> predicate, string text)
+    {
+        var count = 1;
+        var maxDepth = 0;
+        var stack = new Stack<(Expression Expression, int Depth)>();
+        stack.Push((predicate.Body, 0));
+        while (stack.TryPop(out var item))
+        {
+            // The range of a term is an AND of two comparisons, and of a null check for a reference type, and a string term is an AND
+            // of a null check and a comparison
+            if (item.Expression is BinaryExpression { NodeType: ExpressionType.AndAlso or ExpressionType.OrElse } binary)
+            {
+                count++;
+                maxDepth = Math.Max(maxDepth, item.Depth + 1);
+                stack.Push((binary.Left, item.Depth + 1));
+                stack.Push((binary.Right, item.Depth + 1));
+            }
+        }
+
+        var termCount = CountTerms(text);
+        FuzzAssert.True(count <= termCount * 3, $"The expression of {FuzzAssert.Format(text)} has {count} operands for {termCount} terms");
+        FuzzAssert.True(maxDepth <= 250, $"The depth of the expression of {FuzzAssert.Format(text)} is {maxDepth}");
+    }
+
+    private static int CountTerms(string text)
+    {
+        var count = 0;
+        var stack = new Stack<QuerySyntax>();
+        stack.Push(QuerySyntax.Parse(text));
+        while (stack.TryPop(out var node))
+        {
+            if (node is TextQuerySyntax or KeyValueQuerySyntax)
+            {
+                count++;
+                continue;
+            }
+
+            foreach (var child in node.GetChildren())
+            {
+                if (child is QuerySyntax childNode)
+                {
+                    stack.Push(childNode);
+                }
+            }
+        }
+
+        return count;
+    }
+
+    /// <summary>
+    /// Uses the input as the value of date terms. A date that is accepted has its year and its day in the text, so nothing comes
+    /// from the system clock, and the day it is in is a range that holds it. A month, <c>yyyy-MM</c>, is the range of all its instants.
+    /// </summary>
+    [FuzzTarget("query-dates")]
+    [FuzzSeedSource(nameof(GetDateSeeds))]
+    [FuzzDictionary(nameof(DateTokens))]
+    internal static void Dates(string text)
+    {
+        // The relative dates and the keywords depend on the current time of the builder: see TimeZoneDates
+        if (text.Contains('@', StringComparison.Ordinal) || text.Contains("..", StringComparison.Ordinal))
+            return;
+
+        DateTime? dateTime = null;
+        DateTimeOffset? dateTimeOffset = null;
+        DateOnly? dateOnly = null;
+        RangeSyntax<DateTime>? dateTimeRange = null;
+        RangeSyntax<DateTimeOffset>? dateTimeOffsetRange = null;
+        RangeSyntax<DateOnly>? dateOnlyRange = null;
+        var builder = new QueryBuilder<QueryItem>(new FixedTimeProvider(Now));
+        builder.AddHandler<DateTime>("a", (_, value) => { dateTime = value; return false; });
+        builder.AddHandler<DateTimeOffset>("b", (_, value) => { dateTimeOffset = value; return false; });
+        builder.AddHandler<DateOnly>("c", (_, value) => { dateOnly = value; return false; });
+        builder.AddRangeHandler<DateTime>("d", (_, range) => { dateTimeRange = range; return false; });
+        builder.AddRangeHandler<DateTimeOffset>("e", (_, range) => { dateTimeOffsetRange = range; return false; });
+        builder.AddRangeHandler<DateOnly>("f", (_, range) => { dateOnlyRange = range; return false; });
+
+        var value = "\"" + text.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
+        _ = builder.Build(string.Join(" OR ", ((string[])["a", "b", "c", "d", "e", "f"]).Select(key => key + ":" + value))).Evaluate(Items[0]);
+
+        // The offset can move the value before the first instant or after the last one: only DateTimeOffset rejects it
+        if (dateTime is not { } instant || (instant > DateTime.MinValue.AddDays(1) && instant < DateTime.MaxValue.AddDays(-1)))
+        {
+            FuzzAssert.Equal(dateTime.HasValue, dateTimeOffset.HasValue, $"DateTime and DateTimeOffset do not accept the same values: {FuzzAssert.Format(text)}");
+        }
+
+        if (dateTime is { } dateTimeValue && dateTimeOffset is { } dateTimeOffsetValue)
+        {
+            CheckDateIsInText(text, dateTimeValue);
+            FuzzAssert.Equal(dateTimeValue, dateTimeOffsetValue.UtcDateTime, $"DateTime and DateTimeOffset disagree on {FuzzAssert.Format(text)}");
+            FuzzAssert.True(dateTimeRange is not null && dateTimeRange.IsInRange(dateTimeValue), $"The range of {FuzzAssert.Format(text)} does not hold its DateTime");
+            FuzzAssert.True(dateTimeOffsetRange is not null && dateTimeOffsetRange.IsInRange(dateTimeOffsetValue), $"The range of {FuzzAssert.Format(text)} does not hold its DateTimeOffset");
+        }
+
+        if (dateOnly is { } dateOnlyValue)
+        {
+            CheckDateIsInText(text, dateOnlyValue.ToDateTime(TimeOnly.MinValue));
+            FuzzAssert.True(dateOnlyRange is not null && dateOnlyRange.IsInRange(dateOnlyValue), $"The range of {FuzzAssert.Format(text)} does not hold its DateOnly");
+        }
+
+        var month = MonthRegex().Match(text);
+        if (month.Success && int.Parse(month.Groups["year"].ValueSpan, CultureInfo.InvariantCulture) is > 0 and var year && int.Parse(month.Groups["month"].ValueSpan, CultureInfo.InvariantCulture) is >= 1 and <= 12 and var monthNumber)
+        {
+            FuzzAssert.False(dateTime.HasValue || dateOnly.HasValue, $"The month {FuzzAssert.Format(text)} is read as a date");
+            var firstInstant = new DateTime(year, monthNumber, 1, 0, 0, 0, DateTimeKind.Utc);
+            var lastInstant = new DateTime(year, monthNumber, DateTime.DaysInMonth(year, monthNumber), 0, 0, 0, DateTimeKind.Utc).AddTicks(TimeSpan.TicksPerDay - 1);
+            CheckRange(dateTimeRange, instant => instant);
+            CheckRange(dateTimeOffsetRange, instant => new DateTimeOffset(instant));
+            CheckRange(dateOnlyRange, DateOnly.FromDateTime);
+
+            void CheckRange<T>(RangeSyntax<T>? range, Func<DateTime, T> convert)
+            {
+                FuzzAssert.True(range is not null && range.IsInRange(convert(firstInstant)) && range.IsInRange(convert(lastInstant)), $"The range of {FuzzAssert.Format(text)} as a {typeof(T).Name} is not the whole month");
+                FuzzAssert.False(firstInstant > DateTime.MinValue && range.IsInRange(convert(firstInstant.AddTicks(-1))), $"The range of {FuzzAssert.Format(text)} as a {typeof(T).Name} starts before the month");
+                FuzzAssert.False(lastInstant < DateTime.MaxValue && range.IsInRange(convert(lastInstant.AddTicks(1))), $"The range of {FuzzAssert.Format(text)} as a {typeof(T).Name} ends after the month");
+            }
+        }
+    }
+
+    // The offset of the value can move it to the previous or next day in UTC
+    private static void CheckDateIsInText(string text, DateTime value)
+    {
+        var numbers = new HashSet<int>();
+        foreach (Match match in NumberRegex().Matches(text))
+        {
+            if (int.TryParse(match.ValueSpan, NumberStyles.None, CultureInfo.InvariantCulture, out var number))
+            {
+                numbers.Add(number);
+            }
+        }
+
+        for (var days = -1; days <= 1; days++)
+        {
+            var dayNumber = DateOnly.FromDateTime(value).DayNumber + days;
+            if (dayNumber < DateOnly.MinValue.DayNumber || dayNumber > DateOnly.MaxValue.DayNumber)
+                continue;
+
+            var date = DateOnly.FromDayNumber(dayNumber);
+            if (numbers.Contains(date.Day) && (numbers.Contains(date.Year) || numbers.Contains(date.Year % 100)))
+                return;
+        }
+
+        FuzzAssert.Fail($"The date {value:O} is not in the text {FuzzAssert.Format(text)}");
+    }
+
+    private static readonly string[] DateTokens =
+    [
+        "2026", "26", "03", "3", "18", "1", "12", "31", "10", "30", "-", "/", ".", ":", " ", ",", "T", "Z", "+", "+02:00", "-0800", "AM", "PM", "GMT",
+        "Jan", "January", "Mar", "March", "Dec", "Wed", "Wednesday", "A.D.", "9999-12", "0001-01", "10:30:15.123", "10:30, ", "AM 10:30", "年", "月", "日", "時", "分", "秒", "년", "월", "일",
+    ];
+
+    private static IEnumerable<(string Name, byte[] Data)> GetDateSeeds()
+    {
+        string[] texts =
+        [
+            "2026-03-18", "2026-3-8", "2026/03/18", "03/18/2026", "3.18.2026", "18 Mar 26", "March 18, 2026", "Wed, 18 Mar 2026 10:30:00 GMT", "3/18/2026 A.D.",
+            "2026-03-18T10:30", "2026-03-18T10:30:15.123Z", "2026-03-18T23:30-08:00", "2026-03-18 +02:00", "3/18/2026 10 AM", "10:00 3/18/2026", "2026-01-05-08",
+            "2026-01", "2026-1", " 2026-12 ", "0001-01", "9999-12", "2026-13", "01/2026", "Jan 2026", "2026-01 10:00", "2026-01 1 AM", "2026-01 +08",
+            "2026-01 -08:00", "2026-01 10:00 -0800", "1/2", "1.5", "Mar 18", "3/18 10 AM", "10:00", "10:30:15.123", "10 AM", "Wed 10:00", "9999-12-31", "0001-01-01",
+            "10:30 AM, 3/18/2026", "10:30:15.5, 3/18/2026", "10:30:15.5, 3/18", "10:30 Wed, 18 Mar 2026", "2026-03-18 AM 10:30", "3/18 AM 10:30",
+            "2026年3月18日 10時30分15秒", "2026年3月18", "2026년 3월 18일 PM 10:30", "3月18日 10時30分", "10时30分 3月18日", "3/18 10時", "3月18 10",
+        ];
+
+        var index = 0;
+        foreach (var text in texts)
+        {
+            yield return FuzzSeed.FromText(string.Create(CultureInfo.InvariantCulture, $"{index:D3}-{text}"), text);
+            index++;
         }
     }
 
@@ -963,7 +1152,7 @@ public static partial class SimpleQueryLanguageFuzzTargets
                 FuzzAssert.True(keyValue.KeyToken.Span.Length > 0, "The key of a key-value query is empty");
                 FuzzAssert.Equal(keyValue.KeyToken.Span.End, keyValue.OperatorToken.Span.Start, "The operator of a key-value query does not follow its key");
                 FuzzAssert.Equal(keyValue.OperatorToken.Span.End, keyValue.ValueToken.Span.Start, "The value of a key-value query does not follow its operator");
-                FuzzAssert.True(keyValue.ValueToken.Kind is QuerySyntaxKind.TextToken or QuerySyntaxKind.QuotedTextToken or QuerySyntaxKind.TextQuery, $"The value of a key-value query is a {keyValue.ValueToken.Kind}");
+                FuzzAssert.True(keyValue.ValueToken.Kind is QuerySyntaxKind.TextToken or QuerySyntaxKind.QuotedTextToken, $"The value of a key-value query is a {keyValue.ValueToken.Kind}");
                 terms.Add(GetTerm(keyValue));
                 break;
 
@@ -1006,14 +1195,13 @@ public static partial class SimpleQueryLanguageFuzzTargets
         if (span.Length == 0)
         {
             FuzzAssert.True(token.Value is null or "", "An empty token has a value");
-            FuzzAssert.True(token.Kind is QuerySyntaxKind.TextToken or QuerySyntaxKind.TextQuery || span.Start == text.Length, $"An empty {token.Kind} is not at the end of the query");
+            FuzzAssert.True(token.Kind is QuerySyntaxKind.TextToken || span.Start == text.Length, $"An empty {token.Kind} is not at the end of the query");
             return;
         }
 
         switch (token.Kind)
         {
             case QuerySyntaxKind.TextToken:
-            case QuerySyntaxKind.TextQuery:
                 FuzzAssert.Equal(tokenText, token.Value, $"The value of a {token.Kind} is not its text");
                 break;
 
@@ -1198,6 +1386,10 @@ public static partial class SimpleQueryLanguageFuzzTargets
             "price:1,000.5", "price>=1.5e1", "price:0.1..2.5", "price:NaN", "price<-Infinity",
             "created:2026-03-15", "created<>2026-03-15", "created<=2026-03-15", "created>2026-03-15", "created:2026-03-01..2026-03-15", "created:2026-03-15T00:00",
             "created:9999-12-31", "created>9999-12-31", "created<=9999-12-31",
+            "created:2026-03", "created<>2026-03", "created>2026-02", "created:2026-01..2026-03", "created:1/2", "created:10:00", "created<>1.5",
+            "age<>abc", "status<>unknown", "size<5 OR size>=1", "size:1..5", "total<5 total>-1", "total:*..5", "rank<5", "rank<>1..5", "score<5 OR score>=NaN", "size<>abc", "name>john",
+            "release<2.0", "release>=1.0", "release:*..2.0", "release<>1.0..2.0", "release<>1.0", "-release<=2.0.1",
+            "(name:john OR name:doe) (age>1 OR rank<5) (status:active OR created:today)", "a -(b OR c d) (e OR f (g OR h))",
         ];
 
         var result = new HashSet<string>(StringComparer.Ordinal);
@@ -1261,6 +1453,12 @@ public static partial class SimpleQueryLanguageFuzzTargets
     [GeneratedRegex(@"(?<![@$])""(?<value>(?:[^""\\\r\n]|\\.)*)""", RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 10_000)]
     private static partial Regex StringLiteralRegex();
 
+    [GeneratedRegex(@"\A *(?<year>[0-9]{4})-(?<month>[0-9]{1,2}) *\z", RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 10_000)]
+    private static partial Regex MonthRegex();
+
+    [GeneratedRegex("[0-9]+", RegexOptions.None, matchTimeoutMilliseconds: 10_000)]
+    private static partial Regex NumberRegex();
+
     /// <summary>A term of a query: free text when <see cref="Key"/> is <see langword="null"/>, otherwise a key-value query.</summary>
     private readonly record struct Term(string? Key, KeyValueOperator Operator, string Value);
 
@@ -1279,5 +1477,6 @@ public static partial class SimpleQueryLanguageFuzzTargets
     private sealed record QueryItem(int Id, string? Name, int Age, int? Rank, DateTime Created, DateOnly Day, double Score, bool IsOpen, QueryItemStatus Status, IReadOnlyList<string> Tags)
     {
         public QueryItemStatus? Previous { get; init; }
+        public Version? Release { get; init; }
     }
 }

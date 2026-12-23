@@ -27,7 +27,8 @@ namespace Meziantou.Framework.SimpleQueryLanguage;
 /// </example>
 public sealed class ExpressionQueryBuilder<T>
 {
-    private readonly Dictionary<ExpressionFilterKey, Func<string, Expression<Func<T, bool>>>> _handlers = [];
+    // A handler returns null when it cannot parse the value: the term then matches nothing, with ':' as with '<>'
+    private readonly Dictionary<ExpressionFilterKey, Func<string, Expression<Func<T, bool>>?>> _handlers = [];
     private readonly HashSet<string> _keys = [];
     private readonly TimeProvider _timeProvider;
     private readonly TimeZoneInfo _timeZone;
@@ -59,7 +60,7 @@ public sealed class ExpressionQueryBuilder<T>
         _timeZone = timeZone ?? TimeZoneInfo.Utc;
     }
 
-    private void AddHandlerCore(string key, KeyValueOperator op, Func<string, Expression<Func<T, bool>>> handler)
+    private void AddHandlerCore(string key, KeyValueOperator op, Func<string, Expression<Func<T, bool>>?> handler)
     {
         var lowerKey = key.ToLowerInvariant();
         _handlers.Add(new ExpressionFilterKey(lowerKey, op), handler);
@@ -168,21 +169,22 @@ public sealed class ExpressionQueryBuilder<T>
     public void AddHandler<TValue>(string key, Expression<Func<T, TValue>> selector, ScalarParser<TValue>? tryParseValue = null)
     {
         var parser = RangeSyntax.WithRelativeDates<TValue>(tryParseValue ?? ValueConverter.TryParseValue, _timeProvider, _timeZone);
-        if (IsComparisonType<TValue>())
+        // Both bounds of a range are included
+        if (SupportsComparison(typeof(TValue), ExpressionType.GreaterThanOrEqual) && SupportsComparison(typeof(TValue), ExpressionType.LessThanOrEqual))
         {
-            // Register range handler for equality (handles both simple equality and range syntax)
-            AddHandlerCore(key, KeyValueOperator.EqualTo, value => CreateRangeExpression(value, selector, parser, _timeProvider, _timeZone));
-
-            // Register comparison operators
-            AddHandlerCore(key, KeyValueOperator.LessThan, value => CreateComparisonExpression(value, selector, ExpressionType.LessThan, parser));
-            AddHandlerCore(key, KeyValueOperator.LessThanOrEqual, value => CreateComparisonExpression(value, selector, ExpressionType.LessThanOrEqual, parser));
-            AddHandlerCore(key, KeyValueOperator.GreaterThan, value => CreateComparisonExpression(value, selector, ExpressionType.GreaterThan, parser));
-            AddHandlerCore(key, KeyValueOperator.GreaterThanOrEqual, value => CreateComparisonExpression(value, selector, ExpressionType.GreaterThanOrEqual, parser));
+            AddHandlerCore(key, KeyValueOperator.EqualTo, value => CreateRangeExpression(RangeSyntax.TryParse(value, parser, _timeProvider, _timeZone), selector));
         }
         else
         {
-            // Just register equality
-            AddHandlerCore(key, KeyValueOperator.EqualTo, value => CreateComparisonExpression(value, selector, ExpressionType.Equal, parser));
+            AddHandlerCore(key, KeyValueOperator.EqualTo, value => parser(value, out var parsedValue) ? CreateComparisonExpression(parsedValue, selector, ExpressionType.Equal) : null);
+        }
+
+        foreach (var op in (ReadOnlySpan<KeyValueOperator>)[KeyValueOperator.LessThan, KeyValueOperator.LessThanOrEqual, KeyValueOperator.GreaterThan, KeyValueOperator.GreaterThanOrEqual])
+        {
+            if (SupportsComparison(typeof(TValue), GetExpressionType(op)))
+            {
+                AddHandlerCore(key, op, value => CreateRangeExpression(RangeSyntax.ParseComparison(op, value, parser), selector));
+            }
         }
     }
 
@@ -237,39 +239,37 @@ public sealed class ExpressionQueryBuilder<T>
         if (Strict && diagnostics.Count > 0)
             throw new InvalidQueryException(query, diagnostics);
 
-        var boundQuery = BoundQuery.Create(syntax);
-
-        if (boundQuery is [[var single]])
-            return new ExpressionQuery<T>(query, CreateExpression(single), diagnostics);
+        var tree = BoundQuery.CreateTree(syntax);
+        if (tree is not BoundGroupQuery group)
+            return new ExpressionQuery<T>(query, CreateExpression(tree), diagnostics);
 
         // Combining the terms pairwise with AndAlso/OrElse would rebind the parameter of the whole expression built
-        // so far at every step, which is quadratic. Instead, rebind each distinct term once onto a shared parameter.
+        // so far at every step, which is quadratic. Instead, rebind each term once onto a shared parameter.
         var parameter = Expression.Parameter(typeof(T), "item");
-        var bodies = new Dictionary<BoundQuery, Expression>();
-        var disjunctions = new Expression[boundQuery.Count];
-        for (var i = 0; i < boundQuery.Count; i++)
+        var filter = Expression.Lambda<Func<T, bool>>(CreateBody(group, parameter), parameter);
+        return new ExpressionQuery<T>(query, filter, diagnostics);
+    }
+
+    private Expression CreateBody(BoundQuery node, ParameterExpression parameter)
+    {
+        if (node is not BoundGroupQuery group)
         {
-            var disjunction = boundQuery[i];
-            var conjunctions = new Expression[disjunction.Count];
-            for (var j = 0; j < disjunction.Count; j++)
-            {
-                // Distributing AND over OR repeats the same term in many disjunctions, so create its expression once
-                var node = disjunction[j];
-                if (!bodies.TryGetValue(node, out var body))
-                {
-                    var expression = CreateExpression(node);
-                    body = new ReplaceParameterVisitor(expression.Parameters[0], parameter).Visit(expression.Body);
-                    bodies.Add(node, body);
-                }
-
-                conjunctions[j] = body;
-            }
-
-            disjunctions[i] = Combine(conjunctions, Expression.AndAlso);
+            var expression = CreateExpression(node);
+            return new ReplaceParameterVisitor(expression.Parameters[0], parameter).Visit(expression.Body);
         }
 
-        var filter = Expression.Lambda<Func<T, bool>>(Combine(disjunctions, Expression.OrElse), parameter);
-        return new ExpressionQuery<T>(query, filter, diagnostics);
+        var operands = new Expression[group.Operands.Length];
+        var cumulativeTermCounts = new int[operands.Length];
+        var termCount = 0;
+        for (var i = 0; i < operands.Length; i++)
+        {
+            var operand = group.Operands[i];
+            operands[i] = CreateBody(operand, parameter);
+            termCount += operand is BoundGroupQuery operandGroup ? operandGroup.TermCount : 1;
+            cumulativeTermCounts[i] = termCount;
+        }
+
+        return Combine(operands, cumulativeTermCounts, previousTermCount: 0, group.IsAnd ? ExpressionType.AndAlso : ExpressionType.OrElse);
     }
 
     // A key without a handler is searched as text, unless the unhandled property handler takes it
@@ -277,15 +277,23 @@ public sealed class ExpressionQueryBuilder<T>
 
     /// <summary>
     /// Combines the operands as a balanced tree, keeping their order. A left-leaning chain would be as deep as the
-    /// number of operands, and compiling or translating the expression recurses through that depth.
+    /// number of operands, and compiling or translating the expression recurses through that depth. Each side gets about half
+    /// of the terms, rather than half of the operands, so that nesting groups with many operands does not add up their depths.
     /// </summary>
-    private static Expression Combine(ReadOnlySpan<Expression> operands, Func<Expression, Expression, BinaryExpression> combine)
+    private static Expression Combine(ReadOnlySpan<Expression> operands, ReadOnlySpan<int> cumulativeTermCounts, int previousTermCount, ExpressionType combination)
     {
         if (operands.Length == 1)
             return operands[0];
 
-        var half = operands.Length / 2;
-        return combine(Combine(operands[..half], combine), Combine(operands[half..], combine));
+        // The operands before 'split' have at most half of the terms, unless the first one has more
+        var half = previousTermCount + ((cumulativeTermCounts[^1] - previousTermCount) / 2);
+        var index = cumulativeTermCounts.BinarySearch(half);
+        var split = Math.Clamp(index >= 0 ? index + 1 : ~index, 1, operands.Length - 1);
+
+        return Expression.MakeBinary(
+            combination,
+            Combine(operands[..split], cumulativeTermCounts[..split], previousTermCount, combination),
+            Combine(operands[split..], cumulativeTermCounts[split..], cumulativeTermCounts[split - 1], combination));
     }
 
     private Expression<Func<T, bool>> CreateExpression(BoundQuery node)
@@ -320,6 +328,9 @@ public sealed class ExpressionQueryBuilder<T>
         if (_handlers.TryGetValue(new ExpressionFilterKey(key, op), out var handler))
         {
             var expression = handler(value);
+            if (expression is null)
+                return CreateConstantExpression(node.IsNegated);
+
             return node.IsNegated ? expression.Negate() : expression;
         }
 
@@ -327,8 +338,15 @@ public sealed class ExpressionQueryBuilder<T>
         if (op == KeyValueOperator.NotEqualTo && _handlers.TryGetValue(new ExpressionFilterKey(key, KeyValueOperator.EqualTo), out handler))
         {
             var expression = handler(value);
+            if (expression is null)
+                return CreateConstantExpression(node.IsNegated);
+
             return node.IsNegated ? expression : expression.Negate();
         }
+
+        // The key is known, but not with this operator: the term matches nothing
+        if (_keys.Contains(key))
+            return CreateConstantExpression(node.IsNegated);
 
         // Try unhandled property handler
         if (_unhandledPropertyHandler is not null)
@@ -343,26 +361,18 @@ public sealed class ExpressionQueryBuilder<T>
     }
 
     /// <summary>
-    /// Determines whether <typeparamref name="TValue"/> can be used with <see cref="Expression.LessThan(Expression, Expression)"/>
-    /// and friends, so the comparison operators are worth registering for it.
+    /// Determines whether <see cref="Expression.MakeBinary(ExpressionType, Expression, Expression)"/> can compare two values of
+    /// <paramref name="type"/>, so the operator is worth registering for it.
     /// </summary>
-    private static bool IsComparisonType<TValue>()
+    private static bool SupportsComparison(Type type, ExpressionType comparison)
     {
         // Unwrap Nullable<T>: the comparison operators are lifted, so an int? property is still orderable
-        var type = Nullable.GetUnderlyingType(typeof(TValue)) ?? typeof(TValue);
+        type = Nullable.GetUnderlyingType(type) ?? type;
 
-        // Expression.LessThan is not defined for an enum type: the comparison converts both operands to the
-        // underlying type first, which LINQ providers such as Entity Framework Core translate
-        if (type.IsEnum)
-            return IsComparisonTypeCore(Enum.GetUnderlyingType(type));
-
-        return IsComparisonTypeCore(type);
-    }
-
-    private static bool IsComparisonTypeCore(Type type)
-    {
-        // The built-in numeric types implement < with an IL instruction, so there is no operator method to find
-        if (type == typeof(sbyte) || type == typeof(short) || type == typeof(int) || type == typeof(long) ||
+        // The built-in numeric types implement < with an IL instruction, so there is no operator method to find.
+        // The enums, nint and nuint are converted to one of them, see GetOrderedComparisonType.
+        if (type.IsEnum ||
+            type == typeof(sbyte) || type == typeof(short) || type == typeof(int) || type == typeof(long) ||
             type == typeof(byte) || type == typeof(ushort) || type == typeof(uint) || type == typeof(ulong) ||
             type == typeof(nint) || type == typeof(nuint) || type == typeof(char) ||
             type == typeof(float) || type == typeof(double))
@@ -373,33 +383,33 @@ public sealed class ExpressionQueryBuilder<T>
         // Everything else that can be ordered exposes an operator method: decimal, DateTime, DateTimeOffset,
         // DateOnly, TimeOnly, TimeSpan, Half, Int128, UInt128, BigInteger, and any user-defined type.
         // Probing for it also keeps types that cannot be ordered, such as Guid, out of the comparison path
-        // instead of letting Expression.LessThan throw when the handler is registered.
-        return type.GetMethod("op_LessThan", BindingFlags.Public | BindingFlags.Static) is not null;
+        // instead of letting Expression.LessThan throw. A type can have other overloads, such as BigInteger < long.
+        var methodName = comparison switch
+        {
+            ExpressionType.LessThan => "op_LessThan",
+            ExpressionType.LessThanOrEqual => "op_LessThanOrEqual",
+            ExpressionType.GreaterThan => "op_GreaterThan",
+            ExpressionType.GreaterThanOrEqual => "op_GreaterThanOrEqual",
+            _ => throw new ArgumentOutOfRangeException(nameof(comparison), comparison, message: null),
+        };
+
+        var method = type.GetMethod(methodName, BindingFlags.Public | BindingFlags.Static, [type, type]);
+        return method is not null && method.ReturnType == typeof(bool) && method.GetParameters().All(parameter => parameter.ParameterType == type);
+    }
+
+    private static ExpressionType GetExpressionType(KeyValueOperator op)
+    {
+        return op switch
+        {
+            KeyValueOperator.LessThan => ExpressionType.LessThan,
+            KeyValueOperator.LessThanOrEqual => ExpressionType.LessThanOrEqual,
+            KeyValueOperator.GreaterThan => ExpressionType.GreaterThan,
+            KeyValueOperator.GreaterThanOrEqual => ExpressionType.GreaterThanOrEqual,
+            _ => ExpressionType.Equal,
+        };
     }
 
     private static Expression<Func<T, bool>> CreateComparisonExpression<TValue>(
-        string value,
-        Expression<Func<T, TValue>> selector,
-        ExpressionType comparison,
-        ScalarParser<TValue> parser)
-    {
-        if (!parser(value, out var parsedValue))
-            return CreateFalseExpression();
-
-        // A date without a time is the whole day: <=2026-01-31 is <2026-02-01 and >2026-01-31 is >=2026-02-01
-        if (comparison is ExpressionType.LessThanOrEqual or ExpressionType.GreaterThan && RangeSyntax.TryGetEndOfDay(value, parsedValue, out var endOfDay, out var endOfDayIncluded))
-        {
-            parsedValue = endOfDay;
-            if (!endOfDayIncluded)
-            {
-                comparison = comparison is ExpressionType.LessThanOrEqual ? ExpressionType.LessThan : ExpressionType.GreaterThanOrEqual;
-            }
-        }
-
-        return CreateComparisonExpressionCore(parsedValue, selector, comparison);
-    }
-
-    private static Expression<Func<T, bool>> CreateComparisonExpressionCore<TValue>(
         TValue value,
         Expression<Func<T, TValue>> selector,
         ExpressionType comparison)
@@ -412,30 +422,49 @@ public sealed class ExpressionQueryBuilder<T>
 
         // Equality is defined for enums and keeps working with a column stored as text. The ordered comparisons are not,
         // so compare the underlying numeric values: (int)item.Status < (int)value.
-        if (comparison is not ExpressionType.Equal && GetEnumUnderlyingComparisonType(typeof(TValue)) is { } underlyingType)
+        if (comparison is not ExpressionType.Equal && GetOrderedComparisonType(typeof(TValue)) is { } comparisonType)
         {
-            left = Expression.Convert(left, underlyingType);
-            right = Expression.Convert(right, underlyingType);
+            left = Expression.Convert(left, comparisonType);
+            right = Expression.Convert(right, comparisonType);
         }
 
         var body = Expression.MakeBinary(comparison, left, right);
         return Expression.Lambda<Func<T, bool>>(body, selector.Parameters);
     }
 
-    /// <summary>Returns the underlying type of an enum, or of a nullable enum as a nullable type, or <see langword="null"/> for other types.</summary>
-    private static Type? GetEnumUnderlyingComparisonType(Type type)
+    /// <summary>
+    /// Returns the numeric type to convert the values to before an ordered comparison, for the types System.Linq.Expressions
+    /// only compares for equality: an enum is compared as its underlying type, and <see cref="nint"/> and <see cref="nuint"/>
+    /// as 64-bit integers. The type is nullable when <paramref name="type"/> is. Returns <see langword="null"/> for other types.
+    /// </summary>
+    private static Type? GetOrderedComparisonType(Type type)
     {
         var nullableType = Nullable.GetUnderlyingType(type);
-        var enumType = nullableType ?? type;
-        if (!enumType.IsEnum)
-            return null;
+        var valueType = nullableType ?? type;
 
-        var underlyingType = Enum.GetUnderlyingType(enumType);
+        Type comparisonType;
+        if (valueType == typeof(nint))
+        {
+            comparisonType = typeof(long);
+        }
+        else if (valueType == typeof(nuint))
+        {
+            comparisonType = typeof(ulong);
+        }
+        else if (valueType.IsEnum)
+        {
+            comparisonType = Enum.GetUnderlyingType(valueType);
+        }
+        else
+        {
+            return null;
+        }
+
         if (nullableType is null)
-            return underlyingType;
+            return comparisonType;
 
         // Listed explicitly rather than with MakeGenericType, which is not trim and AOT friendly
-        return Type.GetTypeCode(underlyingType) switch
+        return Type.GetTypeCode(comparisonType) switch
         {
             TypeCode.SByte => typeof(sbyte?),
             TypeCode.Byte => typeof(byte?),
@@ -446,54 +475,57 @@ public sealed class ExpressionQueryBuilder<T>
             TypeCode.Int64 => typeof(long?),
             TypeCode.UInt64 => typeof(ulong?),
             TypeCode.Char => typeof(char?),
-            _ => throw new NotSupportedException($"The underlying type of '{enumType}' is not supported"),
+            _ => throw new NotSupportedException($"The underlying type of '{valueType}' is not supported"),
         };
     }
 
-    private static Expression<Func<T, bool>> CreateRangeExpression<TValue>(
-        string value,
-        Expression<Func<T, TValue>> selector,
-        ScalarParser<TValue> parser,
-        TimeProvider timeProvider,
-        TimeZoneInfo timeZone)
+    /// <summary>Creates the condition that the property is in the range, or returns <see langword="null"/> when the value was not parsed to a range.</summary>
+    private static Expression<Func<T, bool>>? CreateRangeExpression<TValue>(RangeSyntax<TValue>? range, Expression<Func<T, TValue>> selector)
     {
-
-        // Try to parse as range
-        var range = RangeSyntax.TryParse(value, parser, timeProvider, timeZone);
-        if (range is BinaryRangeSyntax<TValue> binary)
+        switch (range)
         {
-            var lowerExpression = CreateComparisonExpressionCore(
-                binary.LowerBound,
-                selector,
-                binary.LowerBoundIncluded ? ExpressionType.GreaterThanOrEqual : ExpressionType.GreaterThan);
+            case BinaryRangeSyntax<TValue> binary:
+                if (binary.LowerBound is null || binary.UpperBound is null)
+                    return CreateConstantExpression(value: false);
 
-            var upperExpression = CreateComparisonExpressionCore(
-                binary.UpperBound,
-                selector,
-                binary.UpperBoundIncluded ? ExpressionType.LessThanOrEqual : ExpressionType.LessThan);
+                var lowerExpression = CreateComparisonExpression(
+                    binary.LowerBound,
+                    selector,
+                    binary.LowerBoundIncluded ? ExpressionType.GreaterThanOrEqual : ExpressionType.GreaterThan);
 
-            return lowerExpression.AndAlso(upperExpression);
+                var upperExpression = CreateComparisonExpression(
+                    binary.UpperBound,
+                    selector,
+                    binary.UpperBoundIncluded ? ExpressionType.LessThanOrEqual : ExpressionType.LessThan);
+
+                return ExcludeNull(selector, lowerExpression.AndAlso(upperExpression));
+
+            case UnaryRangeSyntax<TValue> { Operator: KeyValueOperator.EqualTo } unary:
+                return CreateComparisonExpression(unary.Operand, selector, ExpressionType.Equal);
+
+            case UnaryRangeSyntax<TValue> unary:
+                if (unary.Operand is null)
+                    return CreateConstantExpression(value: false);
+
+                return ExcludeNull(selector, CreateComparisonExpression(unary.Operand, selector, GetExpressionType(unary.Operator)));
+
+            default:
+                return null;
         }
-
-        if (range is UnaryRangeSyntax<TValue> unary)
-        {
-            var comparison = unary.Operator switch
-            {
-                KeyValueOperator.LessThan => ExpressionType.LessThan,
-                KeyValueOperator.LessThanOrEqual => ExpressionType.LessThanOrEqual,
-                KeyValueOperator.GreaterThan => ExpressionType.GreaterThan,
-                KeyValueOperator.GreaterThanOrEqual => ExpressionType.GreaterThanOrEqual,
-                _ => ExpressionType.Equal,
-            };
-
-            return CreateComparisonExpressionCore(unary.Operand, selector, comparison);
-        }
-
-        // RangeSyntax.TryParse already tried the value as a single operand
-        return CreateFalseExpression();
     }
 
-    private static Expression<Func<T, bool>> CreateFalseExpression() => CreateConstantExpression(value: false);
+    /// <summary>
+    /// Adds a null check to an ordered comparison. The operators of a nullable value type are false for <see langword="null"/>,
+    /// but the ones of a reference type, such as <see cref="Version"/>, can order it before the other values.
+    /// </summary>
+    private static Expression<Func<T, bool>> ExcludeNull<TValue>(Expression<Func<T, TValue>> selector, Expression<Func<T, bool>> comparison)
+    {
+        if (typeof(TValue).IsValueType)
+            return comparison;
+
+        var notNull = Expression.ReferenceNotEqual(selector.Body, Expression.Constant(value: null, typeof(TValue)));
+        return Expression.Lambda<Func<T, bool>>(notNull, selector.Parameters).AndAlso(comparison);
+    }
 
     private static Expression<Func<T, bool>> CreateConstantExpression(bool value)
     {

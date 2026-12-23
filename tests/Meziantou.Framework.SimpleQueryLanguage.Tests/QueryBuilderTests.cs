@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
 using Meziantou.Framework.SimpleQueryLanguage.Binding;
 using Meziantou.Framework.SimpleQueryLanguage.Ranges;
 using Meziantou.Framework.SimpleQueryLanguage.Syntax;
@@ -1561,10 +1562,10 @@ public sealed class QueryBuilderTests
     [Fact]
     public void VeryLongDisjunction_IsSupported()
     {
-        var query = string.Join(" OR ", Enumerable.Range(0, 8000).Select(i => "term" + i.ToString(CultureInfo.InvariantCulture)));
+        var query = string.Join(" OR ", Enumerable.Range(0, 100_000).Select(i => "term" + i.ToString(CultureInfo.InvariantCulture)));
 
         var queryBuilder = new QueryBuilder<Sample>();
-        queryBuilder.SetTextFilterHandler((obj, value) => value == "term7999");
+        queryBuilder.SetTextFilterHandler((obj, value) => value == "term99999");
 
         Assert.True(queryBuilder.Build(query).Evaluate(new Sample()));
     }
@@ -1581,27 +1582,72 @@ public sealed class QueryBuilderTests
     }
 
     [Fact]
-    public void ManyOrGroupsCombinedWithAnd_ThrowsQueryTooComplex()
+    public void ManyOrGroupsCombinedWithAnd_EvaluatesEachTermAtMostOnce()
     {
-        // Converting to disjunctive normal form would produce 2^30 terms
+        // The disjunctive normal form of this query has 2^30 disjunctions
         var query = string.Join(" AND ", Enumerable.Range(0, 30).Select(i => $"(a{i}:1 OR b{i}:2)"));
 
+        var calls = 0;
         var queryBuilder = new QueryBuilder<Sample>();
-        queryBuilder.SetTextFilterHandler((obj, value) => true);
+        queryBuilder.SetTextFilterHandler((obj, value) =>
+        {
+            calls++;
+            return value.StartsWith("b", StringComparison.Ordinal);
+        });
 
-        Assert.Throws<QueryTooComplexException>(() => queryBuilder.Build(query));
+        Assert.True(queryBuilder.Build(query).Evaluate(new Sample()));
+        Assert.Equal(60, calls);
+        Assert.Throws<QueryTooComplexException>(() => BoundQuery.Create(QuerySyntax.Parse(query)));
     }
 
     [Fact]
-    public void ModeratelyComplexQuery_IsStillSupported()
+    public void ListsOfValuesCombinedWithAnd_AreSupported()
     {
-        // 2^10 disjunctions is well within the limit and must keep working
-        var query = string.Join(" AND ", Enumerable.Range(0, 10).Select(i => $"(int32:{i} OR int32:{i + 100})"));
+        var query = $"({string.Join(" OR ", Enumerable.Range(1, 100).Select(i => $"id:{i}"))}) ({string.Join(" OR ", Enumerable.Range(1, 100).Select(i => $"tag:{i}"))})";
 
         var queryBuilder = new QueryBuilder<Sample>();
-        queryBuilder.AddHandler<int>("int32", (obj, value) => obj.Int32Value == value);
+        queryBuilder.AddHandler<int>("id", (obj, value) => obj.Int32Value == value);
+        queryBuilder.AddHandler<long>("tag", (obj, value) => obj.Int64Value == value);
+        var compiledQuery = queryBuilder.Build(query);
 
-        Assert.False(queryBuilder.Build(query).Evaluate(new Sample { Int32Value = 0 }));
+        Assert.True(compiledQuery.Evaluate(new Sample { Int32Value = 100, Int64Value = 42 }));
+        Assert.False(compiledQuery.Evaluate(new Sample { Int32Value = 101, Int64Value = 42 }));
+        Assert.False(compiledQuery.Evaluate(new Sample { Int32Value = 100, Int64Value = 0 }));
+    }
+
+    // Each repetition nests two groups, an AND and an OR
+    [Theory]
+    [InlineData(50, "c", false)]
+    [InlineData(50, "c d", true)]
+    [InlineData(1000, "c", true)]
+    public void NestedGroups_AreLimited(int count, string innermost, bool expectedTooComplex)
+    {
+        var query = string.Concat(Enumerable.Repeat("(a (b OR ", count)) + innermost + new string(')', count * 2);
+        var queryBuilder = new QueryBuilder<Sample>();
+        queryBuilder.SetTextFilterHandler((obj, value) => value != "b");
+        var expressionQueryBuilder = new ExpressionQueryBuilder<Sample>();
+        expressionQueryBuilder.SetFreeTextHandler(value => item => value != "b");
+        if (expectedTooComplex)
+        {
+            Assert.Throws<QueryTooComplexException>(() => queryBuilder.Build(query));
+            Assert.Throws<QueryTooComplexException>(() => expressionQueryBuilder.Build(query));
+        }
+        else
+        {
+            Assert.True(queryBuilder.Build(query).Evaluate(new Sample()));
+            Assert.Single(expressionQueryBuilder.Build(query).Apply(new[] { new Sample() }.AsQueryable()).ToList());
+        }
+    }
+
+    [Fact]
+    public void NestedGroupsOfTheSameKind_AreOneGroup()
+    {
+        // Nesting the same operator does not count toward the limit of nested groups
+        var query = string.Concat(Enumerable.Repeat("(a ", 500)) + "b" + new string(')', 500);
+        var queryBuilder = new QueryBuilder<Sample>();
+        queryBuilder.SetTextFilterHandler((obj, value) => value is "a" or "b");
+
+        Assert.True(queryBuilder.Build(query).Evaluate(new Sample()));
     }
 
     [Fact]
@@ -1868,6 +1914,10 @@ public sealed class QueryBuilderTests
     [InlineData("a OR b OR c", "", false, "a,b,c")]
     [InlineData("a b OR c", "c", true, "a,c")]
     [InlineData("(a OR b) c", "b,c", true, "a,b,c")]
+    [InlineData("(a OR b) c", "a", false, "a,c")]
+    [InlineData("(a OR b) (c OR d)", "", false, "a,b")]
+    [InlineData("(a OR b) (c OR d) e", "b,d,e", true, "a,b,c,d,e")]
+    [InlineData("-(a OR b c) d", "b,d", true, "a,b,c,d")]
     public void Evaluate_StopsAtTheFirstDecisiveTerm(string query, string matchingTexts, bool expectedResult, string expectedCalls)
     {
         var calls = new List<string>();
@@ -1886,8 +1936,9 @@ public sealed class QueryBuilderTests
     [InlineData("n:1 n:2 OR n:3", "1,2,3")]
     [InlineData("n:1 OR n:2 OR n:3", "1,2,3")]
     [InlineData("n:1 n:2 n:3", "1,2,3")]
-    [InlineData("(n:1 OR n:2) n:3", "1,3,2")]
-    public void Build_ParsesEachDistinctValueOnceInOrder(string query, string expectedParsedValues)
+    [InlineData("(n:1 OR n:2) n:3", "1,2,3")]
+    [InlineData("n:1 (n:2 OR n:3) (n:4 OR n:5)", "1,2,3,4,5")]
+    public void Build_ParsesEachValueOnceInOrder(string query, string expectedParsedValues)
     {
         var parsedValues = new List<string>();
         var queryBuilder = new QueryBuilder<Sample>();
@@ -1935,6 +1986,7 @@ public sealed class QueryBuilderTests
 
         Assert.Equal(expectedValue, keyValue.ValueToken.Value);
         Assert.Equal(expectedValue, keyValue.ValueToken.Kind is QuerySyntaxKind.QuotedTextToken ? expectedValue : keyValue.ValueToken.Text);
+        Assert.Equal(query.Contains('"', StringComparison.Ordinal) ? QuerySyntaxKind.QuotedTextToken : QuerySyntaxKind.TextToken, keyValue.ValueToken.Kind);
     }
 
     [Fact]
@@ -2147,16 +2199,301 @@ public sealed class QueryBuilderTests
     }
 
     [Fact]
-    public void ManyOrGroupsCombinedWithManyTerms_ThrowsQueryTooComplex()
+    public void ManyOrGroupsCombinedWithManyTerms_IsSupported()
     {
-        // 2^13 disjunctions is within the limit, but each one repeats the 500 other terms
+        // The disjunctive normal form repeats the 500 terms in 2^13 disjunctions
         var query = string.Join(" ", Enumerable.Range(0, 13).Select(i => $"(a{i.ToString(CultureInfo.InvariantCulture)} OR b{i.ToString(CultureInfo.InvariantCulture)})"))
             + " " + string.Join(' ', Enumerable.Range(0, 500).Select(i => "term" + i.ToString(CultureInfo.InvariantCulture)));
 
         var queryBuilder = new QueryBuilder<Sample>();
         queryBuilder.SetTextFilterHandler((obj, value) => true);
 
-        Assert.Throws<QueryTooComplexException>(() => queryBuilder.Build(query));
+        Assert.True(queryBuilder.Build(query).Evaluate(new Sample()));
+        Assert.Throws<QueryTooComplexException>(() => BoundQuery.Create(QuerySyntax.Parse(query)));
+    }
+
+    // The default comparer orders null and NaN before the other values, but the operators of C# and of SQL do not order them
+    [Theory]
+    [InlineData("rank<5", "3")]
+    [InlineData("rank<=3", "3")]
+    [InlineData("rank>1", "3,7")]
+    [InlineData("rank:*..5", "3")]
+    [InlineData("rank:1..5", "3")]
+    [InlineData("rank:3", "3")]
+    [InlineData("rank<>3", "null,7")]
+    [InlineData("rank<>1..5", "null,7")]
+    [InlineData("NOT rank<5", "null,7")]
+    [InlineData("score<5", "2")]
+    [InlineData("score<=2", "2")]
+    [InlineData("score>1", "2,9")]
+    [InlineData("score:*..5", "2")]
+    [InlineData("score:1..5", "2")]
+    [InlineData("score<>2", "NaN,9")]
+    [InlineData("score<NaN", "")]
+    [InlineData("score<=NaN", "")]
+    [InlineData("score>=NaN", "")]
+    [InlineData("score:NaN..5", "")]
+    [InlineData("name>alice", "")]
+    [InlineData("NOT name>alice", "null,3,7")]
+    public void NullNaNAndUnsupportedOperators_AreTheSameInBothBuilders(string query, string expectedValues)
+    {
+        Sample[] items =
+        [
+            new() { NullableInt32Value = null, DoubleValue = double.NaN, StringValue = "alice" },
+            new() { NullableInt32Value = 3, DoubleValue = 2, StringValue = "bob" },
+            new() { NullableInt32Value = 7, DoubleValue = 9, StringValue = "carol" },
+        ];
+
+        var queryBuilder = new QueryBuilder<Sample>();
+        queryBuilder.AddRangeHandler<int?>("rank", (obj, range) => range.IsInRange(obj.NullableInt32Value));
+        queryBuilder.AddRangeHandler<double>("score", (obj, range) => range.IsInRange(obj.DoubleValue));
+        queryBuilder.AddHandler("name", (obj, value) => obj.StringValue == value);
+        queryBuilder.SetTextFilterHandler((obj, value) => true);
+        queryBuilder.SetUnhandledPropertyHandler((obj, key, op, value) => true);
+
+        var expressionQueryBuilder = new ExpressionQueryBuilder<Sample>();
+        expressionQueryBuilder.AddHandler<int?>("rank", item => item.NullableInt32Value);
+        expressionQueryBuilder.AddHandler<double>("score", item => item.DoubleValue);
+        expressionQueryBuilder.AddHandler("name", item => item.StringValue);
+        expressionQueryBuilder.SetFreeTextHandler(text => item => true);
+        expressionQueryBuilder.SetUnhandledPropertyHandler((key, op, value) => item => true);
+
+        Assert.Equal(expectedValues, Format(items.Where(queryBuilder.Build(query).Evaluate)));
+        Assert.Equal(expectedValues, Format(expressionQueryBuilder.Build(query).Apply(items.AsQueryable())));
+
+        string Format(IEnumerable<Sample> samples) => string.Join(',', samples.Select(item => query.Contains("score", StringComparison.Ordinal)
+            ? item.DoubleValue.ToString(CultureInfo.InvariantCulture)
+            : item.NullableInt32Value?.ToString(CultureInfo.InvariantCulture) ?? "null"));
+    }
+
+    // The operators of Version order null before the other values
+    [Theory]
+    [InlineData("version<2.0", "1.0")]
+    [InlineData("version<=3.0", "1.0,3.0")]
+    [InlineData("version>1.0", "3.0")]
+    [InlineData("version>=1.0", "1.0,3.0")]
+    [InlineData("version:*..2.0", "1.0")]
+    [InlineData("version:1.0..2.0", "1.0")]
+    [InlineData("version:1.0", "1.0")]
+    [InlineData("version<>1.0", "null,3.0")]
+    [InlineData("version<>*..2.0", "null,3.0")]
+    [InlineData("NOT version<2.0", "null,3.0")]
+    [InlineData("version:none", "null")]
+    [InlineData("version<>none", "1.0,3.0")]
+    [InlineData("version<=none", "")]
+    [InlineData("version>none", "")]
+    [InlineData("version>=none", "")]
+    [InlineData("NOT version>=none", "null,1.0,3.0")]
+    [InlineData("version:none..2.0", "")]
+    [InlineData("version<>none..2.0", "null,1.0,3.0")]
+    public void NullReferences_AreTheSameInBothBuilders(string query, string expectedValues)
+    {
+        Sample[] items = [new(), new() { VersionValue = new Version(1, 0) }, new() { VersionValue = new Version(3, 0) }];
+
+        var queryBuilder = new QueryBuilder<Sample>();
+        queryBuilder.AddRangeHandler<Version?>("version", (obj, range) => range.IsInRange(obj.VersionValue), TryParseVersion);
+        Assert.Equal(expectedValues, Format(items.Where(queryBuilder.Build(query).Evaluate)));
+
+        var expressionQueryBuilder = new ExpressionQueryBuilder<Sample>();
+        expressionQueryBuilder.AddHandler<Version?>("version", item => item.VersionValue, TryParseVersion);
+        Assert.Equal(expectedValues, Format(expressionQueryBuilder.Build(query).Apply(items.AsQueryable())));
+
+        static bool TryParseVersion(string value, out Version? result)
+        {
+            result = null;
+            return value is "none" || Version.TryParse(value, out result);
+        }
+
+        static string Format(IEnumerable<Sample> samples) => string.Join(',', samples.Select(item => item.VersionValue?.ToString() ?? "null"));
+    }
+
+    [Fact]
+    public void Range_IsInRange_NaN_ForEveryType()
+    {
+        AssertNaN(double.NaN, 1d);
+        AssertNaN(float.NaN, 1f);
+        AssertNaN(Half.NaN, Half.One);
+        AssertNaN(NFloat.NaN, (NFloat)1);
+#if NET11_0_OR_GREATER
+        AssertNaN(BFloat16.NaN, BFloat16.One);
+        AssertNaN(Decimal32.NaN, Decimal32.One);
+        AssertNaN(Decimal64.NaN, Decimal64.One);
+        AssertNaN(Decimal128.NaN, Decimal128.One);
+#endif
+
+        static void AssertNaN<T>(T nan, T one)
+            where T : struct
+        {
+            var lessThan = GetRange<T>("value<5");
+            Assert.False(lessThan.IsInRange(nan));
+            Assert.True(lessThan.IsInRange(one));
+            Assert.False(GetRange<T>("value:*..5").IsInRange(nan));
+            Assert.False(GetRange<T>("value:0..5").IsInRange(nan));
+
+            var nullable = GetRange<T?>("value<5");
+            Assert.False(nullable.IsInRange(nan));
+            Assert.False(nullable.IsInRange(null));
+            Assert.True(nullable.IsInRange(one));
+
+            // A comparer receives the values as they are
+            Assert.True(lessThan.IsInRange(nan, Comparer<T>.Default));
+            Assert.True(nullable.IsInRange(null, Comparer<T?>.Default));
+            Assert.True(GetRange<T?>("value:*..5").IsInRange(null, Comparer<T?>.Default));
+
+            // In memory, NaN equals NaN
+            Assert.True(GetRange<T>("value:NaN").IsInRange(nan));
+        }
+
+        static RangeSyntax<T> GetRange<T>(string query)
+        {
+            RangeSyntax<T>? result = null;
+            var queryBuilder = new QueryBuilder<Sample>();
+            queryBuilder.AddRangeHandler<T>("value", (obj, range) =>
+            {
+                result = range;
+                return true;
+            });
+
+            queryBuilder.Build(query).Evaluate(new Sample());
+            Assert.NotNull(result);
+            return result;
+        }
+    }
+
+    [Theory]
+    [InlineData("date:2026-01", "2026-01-01,2026-01-31")]
+    [InlineData("date:2026-1", "2026-01-01,2026-01-31")]
+    [InlineData("date<>2026-01", "2025-12-31,2026-02-01,2026-03-31,9999-12-31")]
+    [InlineData("date<=2026-01", "2025-12-31,2026-01-01,2026-01-31")]
+    [InlineData("date<2026-01", "2025-12-31")]
+    [InlineData("date>2026-01", "2026-02-01,2026-03-31,9999-12-31")]
+    [InlineData("date>=2026-01", "2026-01-01,2026-01-31,2026-02-01,2026-03-31,9999-12-31")]
+    [InlineData("date:2026-01..2026-03", "2026-01-01,2026-01-31,2026-02-01,2026-03-31")]
+    [InlineData("date:2025-12..2026-01-01", "2025-12-31,2026-01-01")]
+    [InlineData("date:*..2025-12", "2025-12-31")]
+    [InlineData("date:2026-03..*", "2026-03-31,9999-12-31")]
+    [InlineData("date:9999-12", "9999-12-31")]
+    [InlineData("date>9999-12", "")]
+    [InlineData("date<=9999-12", "2025-12-31,2026-01-01,2026-01-31,2026-02-01,2026-03-31,9999-12-31")]
+    [InlineData("date:2026-13", "")]
+    [InlineData("date:0000-01", "")]
+    public void Date_Month_IsTheWholeMonth(string query, string expectedDates)
+    {
+        // The last instant of each day
+        Sample[] items = [.. new[] { "2025-12-31", "2026-01-01", "2026-01-31", "2026-02-01", "2026-03-31", "9999-12-31" }
+            .Select(date => DateOnly.ParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture))
+            .Select(date => new Sample { DateOnlyValue = date, DateTimeValue = date.ToDateTime(TimeOnly.MaxValue, DateTimeKind.Utc) })];
+
+        AssertDates<DateTime>((item, range) => range.IsInRange(item.DateTimeValue));
+        AssertDates<DateTime?>((item, range) => range.IsInRange(item.DateTimeValue));
+        AssertDates<DateTimeOffset>((item, range) => range.IsInRange(new DateTimeOffset(item.DateTimeValue)));
+        AssertDates<DateOnly>((item, range) => range.IsInRange(item.DateOnlyValue));
+
+        var expressionQueryBuilder = new ExpressionQueryBuilder<Sample>();
+        expressionQueryBuilder.AddHandler<DateTime>("date", item => item.DateTimeValue);
+        Assert.Equal(expectedDates, Format(expressionQueryBuilder.Build(query).Apply(items.AsQueryable())));
+
+        void AssertDates<T>(Func<Sample, RangeSyntax<T>, bool> predicate)
+        {
+            var queryBuilder = new QueryBuilder<Sample>();
+            queryBuilder.AddRangeHandler("date", predicate);
+            Assert.Equal(expectedDates, Format(items.Where(queryBuilder.Build(query).Evaluate)));
+        }
+
+        static string Format(IEnumerable<Sample> samples) => string.Join(',', samples.Select(item => item.DateOnlyValue.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)));
+    }
+
+    [Theory]
+    [InlineData("1/2")]
+    [InlineData("1.5")]
+    [InlineData("10:00")]
+    [InlineData("Jan 2026")]
+    [InlineData("2026-01")]
+    [InlineData("2026-01-01..1/2")]
+    [InlineData("*..10:00")]
+    public void Date_Incomplete_MatchesNothing(string value)
+    {
+        var queryBuilder = new QueryBuilder<Sample>();
+        queryBuilder.AddHandler<DateTime>("date", (obj, date) => true);
+        queryBuilder.AddHandler<DateOnly>("day", (obj, date) => true);
+        Assert.False(queryBuilder.Build($"date:\"{value}\" OR day:\"{value}\"").Evaluate(new Sample()));
+
+        // A range handler accepts a month
+        if (value is "2026-01")
+            return;
+
+        queryBuilder.AddRangeHandler<DateTime>("range", (obj, range) => true);
+        queryBuilder.AddRangeHandler<DateTimeOffset>("offset", (obj, range) => true);
+        Assert.False(queryBuilder.Build($"range:\"{value}\" OR offset:\"{value}\" OR range<\"{value}\"").Evaluate(new Sample()));
+    }
+
+    // The parser of the application decides first
+    [Fact]
+    public void Date_Month_CustomParser()
+    {
+        var queryBuilder = new QueryBuilder<Sample>();
+        queryBuilder.AddRangeHandler<DateOnly>("date", (obj, range) => range.IsInRange(obj.DateOnlyValue), (string value, out DateOnly result) =>
+        {
+            result = new DateOnly(2000, 1, 1);
+            return value is "2026-01";
+        });
+
+        Assert.True(queryBuilder.Build("date:2026-01").Evaluate(new Sample { DateOnlyValue = new DateOnly(2000, 1, 1) }));
+        Assert.False(queryBuilder.Build("date:2026-01").Evaluate(new Sample { DateOnlyValue = new DateOnly(2026, 1, 1) }));
+        Assert.True(queryBuilder.Build("date:2026-02").Evaluate(new Sample { DateOnlyValue = new DateOnly(2026, 2, 28) }));
+    }
+
+    // The date is a whole day, even when the parser of the application completes it
+    [Theory]
+    [InlineData("date:3/18", true)]
+    [InlineData("date<>3/18", false)]
+    [InlineData("date<=3/18", true)]
+    [InlineData("date>3/18", false)]
+    [InlineData("date:3/1..3/18", true)]
+    [InlineData("date:*..3/18", true)]
+    [InlineData("date:3/17", false)]
+    public void Date_Incomplete_CustomParser_IsTheWholeDay(string query, bool expected)
+    {
+        var item = new Sample { DateTimeValue = new DateTime(2020, 3, 18, 10, 0, 0, DateTimeKind.Utc) };
+
+        var queryBuilder = new QueryBuilder<Sample>();
+        queryBuilder.AddRangeHandler<DateTime>("date", (obj, range) => range.IsInRange(obj.DateTimeValue), TryParseDate);
+        Assert.Equal(expected, queryBuilder.Build(query).Evaluate(item));
+
+        var expressionQueryBuilder = new ExpressionQueryBuilder<Sample>();
+        expressionQueryBuilder.AddHandler<DateTime>("date", obj => obj.DateTimeValue, TryParseDate);
+        Assert.Equal(expected, expressionQueryBuilder.Build(query).Apply(new[] { item }.AsQueryable()).Any());
+
+        // The year is always 2020
+        static bool TryParseDate(string value, out DateTime result)
+        {
+            return DateTime.TryParseExact(value + "/2020", "M/d/yyyy", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out result);
+        }
+    }
+
+    [Theory]
+    [InlineData("a b c", "AND\n    a\n    b\n    c\n")]
+    [InlineData("a OR b OR c d", "OR\n    a\n    b\n    AND\n        c\n        d\n")]
+    [InlineData("a (b c)", "AND\n    a\n    (\n        AND\n            b\n            c\n    )\n")]
+    [InlineData("-key:value", "NOT\n    key : value\n")]
+    public void SyntaxTree_ToString(string query, string expected)
+    {
+        Assert.Equal(expected, QuerySyntax.Parse(query).ToString().ReplaceLineEndings("\n"));
+    }
+
+    [Theory]
+    [InlineData("a ", "")]
+    [InlineData("a OR ", "")]
+    [InlineData("- ", "")]
+    [InlineData("(", ")")]
+    [InlineData("(a OR ", ")")]
+    public void SyntaxTree_ToString_IsProportionalToTheQuery(string prefix, string suffix)
+    {
+        const int Count = 1000;
+        var query = string.Concat(Enumerable.Repeat(prefix, Count)) + "z" + string.Concat(Enumerable.Repeat(suffix, Count));
+
+        // At most a few lines per operator, each one with a limited indentation
+        Assert.HasCountLessThan(Count * 700, QuerySyntax.Parse(query).ToString());
     }
 
     private static QueryBuilder<Sample> CreateDateTimeOffsetRangeQueryBuilder(DateTimeOffset utcNow)
@@ -2202,6 +2539,8 @@ public sealed class QueryBuilderTests
         public DateTimeOffset DateTimeOffsetValue { get; set; }
         public DayOfWeek DayOfWeekValue { get; set; }
         public string? StringValue { get; set; }
+        public int? NullableInt32Value { get; set; }
+        public Version? VersionValue { get; set; }
     }
 }
 

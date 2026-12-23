@@ -348,7 +348,7 @@ public partial class QuerySyntax
 
             // A value made of a single text token is the value of that token, so it does not need a new string
             var value = (tokenCount is 1 ? _tokens[_tokenIndex - 1].Value : null) ?? queryText.Substring(span.Start, span.Length);
-            return new QueryToken(QuerySyntaxKind.TextQuery, queryText, span, value);
+            return new QueryToken(QuerySyntaxKind.TextToken, queryText, span, value);
         }
 
         private ParenthesizedQuerySyntax ParseParenthesizedExpression()

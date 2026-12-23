@@ -61,9 +61,12 @@ internal sealed record Customer(string FullName, string Email, int Age, DateTime
 | `AddHandler(key, op, value => …)` | The expression your function returns, for one operator | The one you give |
 
 - A string handler uses `string.Contains(string)` unless you pick another [match mode](#string-match-modes). Its case sensitivity is the provider's: the collation of the column for Entity Framework Core, ordinal in memory. Passing a `StringComparison` makes the query run in memory only: Entity Framework Core cannot translate those overloads.
-- Numbers, dates (`DateTime`, `DateTimeOffset`, `DateOnly`), `TimeOnly`, `TimeSpan`, `decimal`, [enums](#enums) and the other types that define `<` can be ordered, and their nullable versions. `bool` and `Guid` support equality only.
+- Numbers, `BigInteger`, `nint` and `nuint` included, dates (`DateTime`, `DateTimeOffset`, `DateOnly`), `TimeOnly`, `TimeSpan`, [enums](#enums) and the other types that define `<`, `<=`, `>` and `>=` can be ordered, and their nullable versions. `bool` and `Guid` support equality only.
 - `<>` negates the `:` handler of the key when no handler is registered for `<>` itself.
-- A value that cannot be parsed generates a condition that is always false.
+- A value that cannot be parsed generates a condition that is always false, with `<>` too: `age<>abc` matches nothing.
+- An operator that the key does not accept, such as `name>alice`, also generates a condition that is always false.
+
+The generated expression keeps the groups of the query, and holds the condition of each term once: its size, and the one of the SQL, are proportional to the number of terms.
 
 The values of the query are not inserted in the expression as constants. They are read from an object, like a captured variable, which LINQ providers such as Entity Framework Core turn into query parameters.
 
@@ -179,6 +182,13 @@ Write expressions the provider can translate: Entity Framework Core cannot trans
 - [SetFreeTextHandler](cref:Meziantou.Framework.SimpleQueryLanguage.ExpressionQueryBuilder{T}.SetFreeTextHandler) receives the text of a term without a key and returns an expression, such as a `Contains` on several columns. Without it, free text matches nothing.
 - [SetUnhandledPropertyHandler](cref:Meziantou.Framework.SimpleQueryLanguage.ExpressionQueryBuilder{T}.SetUnhandledPropertyHandler) receives the key, the operator and the value of a term whose key has no handler. Return an expression, or `null` to search the term as free text, which is also what happens without this handler.
 - Without [SetUnhandledPropertyHandler](cref:Meziantou.Framework.SimpleQueryLanguage.ExpressionQueryBuilder{T}.SetUnhandledPropertyHandler), a key without a handler is reported in [Diagnostics](cref:Meziantou.Framework.SimpleQueryLanguage.ExpressionQuery{T}.Diagnostics); see [Malformed queries](03-QuerySyntax.md#malformed-queries).
+
+## Differences with in-memory queries
+
+Both builders give the same result for the same query, except when the comparison itself differs:
+
+- **Text.** The case sensitivity of a string handler is the one of the database.
+- **`NaN`.** `score:NaN` matches the `NaN` values with [IsInRange](cref:Meziantou.Framework.SimpleQueryLanguage.Ranges.RangeSyntax{T}.IsInRange) in memory. The expression compares with `==`, for which `NaN` is not equal to itself: it matches nothing, and `score<>NaN` matches everything, unless the database decides otherwise.
 
 ## The predicate
 

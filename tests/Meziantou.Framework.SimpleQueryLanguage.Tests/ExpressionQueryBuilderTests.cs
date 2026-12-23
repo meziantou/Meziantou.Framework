@@ -1,3 +1,5 @@
+using System.Linq.Expressions;
+using System.Numerics;
 using Microsoft.Extensions.Time.Testing;
 
 namespace Meziantou.Framework.SimpleQueryLanguage.Tests;
@@ -772,6 +774,189 @@ public sealed class ExpressionQueryBuilderTests
     }
 
     [Fact]
+    public void EveryOrderedType_SupportsEveryOperator()
+    {
+        AssertType<sbyte>(1, 5, 9);
+        AssertType<byte>(1, 5, 9);
+        AssertType<short>(1, 5, 9);
+        AssertType<ushort>(1, 5, 9);
+        AssertType<int>(1, 5, 9);
+        AssertType<uint>(1, 5, 9);
+        AssertType<long>(1, 5, 9);
+        AssertType<ulong>(1, 5, 9);
+        AssertType<nint>(1, 5, 9);
+        AssertType<nuint>(1, 5, 9);
+        AssertType<Int128>(1, 5, 9);
+        AssertType<UInt128>(1, 5, 9);
+        AssertType<BigInteger>(1, 5, 9);
+        AssertType<Half>((Half)1, (Half)5, (Half)9);
+        AssertType<float>(1, 5, 9);
+        AssertType<double>(1, 5, 9);
+        AssertType<decimal>(1, 5, 9);
+#if NET11_0_OR_GREATER
+        AssertType<BFloat16>((BFloat16)1, (BFloat16)5, (BFloat16)9);
+        AssertType<Decimal32>((byte)1, (byte)5, (byte)9);
+        AssertType<Decimal64>(1, 5, 9);
+        AssertType<Decimal128>(1, 5, 9);
+#endif
+        AssertType('1', '5', '9');
+        AssertType((DayOfWeek)1, (DayOfWeek)5, (DayOfWeek)9);
+        AssertType(TimeSpan.FromDays(1), TimeSpan.FromDays(5), TimeSpan.FromDays(9));
+        AssertType(new TimeOnly(1, 0), new TimeOnly(5, 0), new TimeOnly(9, 0), "05:00");
+        AssertType(new DateOnly(2026, 1, 1), new DateOnly(2026, 1, 5), new DateOnly(2026, 1, 9), "2026-01-05");
+        AssertType(new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc), new DateTime(2026, 1, 5, 0, 0, 0, DateTimeKind.Utc), new DateTime(2026, 1, 9, 0, 0, 0, DateTimeKind.Utc), "2026-01-05T00:00");
+        AssertType(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero), new DateTimeOffset(2026, 1, 5, 0, 0, 0, TimeSpan.Zero), new DateTimeOffset(2026, 1, 9, 0, 0, 0, TimeSpan.Zero), "2026-01-05T00:00");
+        AssertOperators(new Version(1, 0), new Version(5, 0), new Version(9, 0), "5.0");
+
+        static void AssertType<TValue>(TValue low, TValue middle, TValue high, string text = "5")
+            where TValue : struct
+        {
+            AssertOperators(low, middle, high, text);
+            AssertOperators<TValue?>(low, middle, high, text);
+
+            // Null is not in a range
+            var queryBuilder = new ExpressionQueryBuilder<Box<TValue?>>();
+            queryBuilder.AddHandler<TValue?>("value", item => item.Value);
+            Assert.Empty(queryBuilder.Build($"value<=\"{text}\" OR value>=\"{text}\" OR value:\"{text}..{text}\"").Apply(new[] { new Box<TValue?>(null) }.AsQueryable()));
+        }
+
+        static void AssertOperators<TValue>(TValue low, TValue middle, TValue high, string text)
+        {
+            var queryBuilder = new ExpressionQueryBuilder<Box<TValue>>();
+            queryBuilder.AddHandler<TValue>("value", item => item.Value);
+            var items = new[] { new Box<TValue>(low), new Box<TValue>(middle), new Box<TValue>(high) }.AsQueryable();
+
+            AssertQuery($"value:\"{text}\"", middle);
+            AssertQuery($"value<>\"{text}\"", low, high);
+            AssertQuery($"value<\"{text}\"", low);
+            AssertQuery($"value<=\"{text}\"", low, middle);
+            AssertQuery($"value>\"{text}\"", high);
+            AssertQuery($"value>=\"{text}\"", middle, high);
+            AssertQuery($"value:\"{text}..{text}\"", middle);
+            AssertQuery($"value:\"*..{text}\"", low, middle);
+            AssertQuery($"value:\"{text}..*\"", middle, high);
+
+            void AssertQuery(string query, params TValue[] expected)
+            {
+                Assert.Equal(expected, queryBuilder.Build(query).Apply(items).Select(item => item.Value));
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("value<5", 1)]
+    [InlineData("value>5", 1)]
+    [InlineData("value<=5", 0)]
+    [InlineData("value>=5", 0)]
+    [InlineData("value:5", 0)]
+    [InlineData("value:1..5", 0)]
+    public void TypeWithSomeOperators_SupportsTheseOperatorsOnly(string query, int expectedCount)
+    {
+        var queryBuilder = new ExpressionQueryBuilder<Box<PartiallyOrdered>>();
+        queryBuilder.AddHandler<PartiallyOrdered>("value", item => item.Value);
+        var items = new[] { new Box<PartiallyOrdered>(new PartiallyOrdered(1)), new Box<PartiallyOrdered>(new PartiallyOrdered(9)) }.AsQueryable();
+
+        Assert.Equal(expectedCount, queryBuilder.Build(query).Apply(items).Count());
+    }
+
+    // <> negates the condition of ':', but not the one of a value that cannot be parsed
+    [Theory]
+    [InlineData("age:abc", 0)]
+    [InlineData("age<>abc", 0)]
+    [InlineData("age<>1..abc", 0)]
+    [InlineData("age<>\"*..*\"", 0)]
+    [InlineData("age<abc", 0)]
+    [InlineData("guid<>abc", 0)]
+    [InlineData("created<>2026-13-01", 0)]
+    [InlineData("NOT age:abc", 3)]
+    [InlineData("-age<>abc", 3)]
+    [InlineData("-guid<>abc", 3)]
+    [InlineData("age<>abc OR age:10", 1)]
+    [InlineData("age<>10", 2)]
+    [InlineData("-age<>10", 1)]
+    [InlineData("age<>10..20", 1)]
+    public void InvalidValue_MatchesNothing_InBothBuilders(string query, int expectedCount)
+    {
+        Sample[] items = [new() { Int32Value = 10 }, new() { Int32Value = 20 }, new() { Int32Value = 30 }];
+
+        var expressionQueryBuilder = new ExpressionQueryBuilder<Sample>();
+        expressionQueryBuilder.AddHandler<int>("age", item => item.Int32Value);
+        expressionQueryBuilder.AddHandler<Guid>("guid", item => item.GuidValue);
+        expressionQueryBuilder.AddHandler<DateTime>("created", item => item.DateTimeValue);
+        Assert.Equal(expectedCount, expressionQueryBuilder.Build(query).Apply(items.AsQueryable()).Count());
+
+        var queryBuilder = new QueryBuilder<Sample>();
+        queryBuilder.AddRangeHandler<int>("age", (item, range) => range.IsInRange(item.Int32Value));
+        queryBuilder.AddHandler<Guid>("guid", (item, value) => item.GuidValue == value);
+        queryBuilder.AddRangeHandler<DateTime>("created", (item, range) => range.IsInRange(item.DateTimeValue));
+        Assert.Equal(expectedCount, items.Count(queryBuilder.Build(query).Evaluate));
+    }
+
+    // Registering the handlers of a key in any order keeps working
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void NotEqualToHandler_ReplacesTheNegation(bool registerNotEqualToFirst)
+    {
+        var queryBuilder = new ExpressionQueryBuilder<Sample>();
+        if (registerNotEqualToFirst)
+        {
+            queryBuilder.AddHandler("age", KeyValueOperator.NotEqualTo, value => item => true);
+        }
+
+        queryBuilder.AddHandler<int>("age", item => item.Int32Value);
+        if (!registerNotEqualToFirst)
+        {
+            queryBuilder.AddHandler("age", KeyValueOperator.NotEqualTo, value => item => true);
+        }
+
+        Assert.Single(queryBuilder.Build("age<>10").Apply(new[] { new Sample { Int32Value = 10 } }.AsQueryable()).ToList());
+    }
+
+    [Fact]
+    public void OrGroupsCombinedWithAnd_SizeIsProportionalToTheQuery()
+    {
+        var calls = 0;
+        var queryBuilder = new ExpressionQueryBuilder<Sample>();
+        queryBuilder.SetFreeTextHandler(text =>
+        {
+            calls++;
+            return item => item.StringValue == text;
+        });
+
+        var query = queryBuilder.Build(string.Join(' ', Enumerable.Range(0, 100).Select(i => $"(a{i} OR sample)")));
+
+        Assert.Equal(200, calls);
+        var visitor = new BinaryExpressionCounter();
+        visitor.Visit(query.Predicate);
+
+        // One comparison per term, and one AND or OR between two terms
+        Assert.Equal(399, visitor.Count);
+        Assert.Single(query.Apply(new[] { new Sample { StringValue = "sample" }, new Sample { StringValue = "a0" } }.AsQueryable()).ToList());
+    }
+
+    [Fact]
+    public void NestedGroupsWithManyTerms_DepthIsSmall()
+    {
+        // 100 nested groups of 500 terms: balancing the operands of each group on its own would add up to a depth of 900
+        var terms = string.Concat(Enumerable.Repeat("a ", 500));
+        var disjunction = string.Concat(Enumerable.Repeat("a OR ", 500));
+        var queryBuilder = new ExpressionQueryBuilder<Sample>();
+        queryBuilder.SetFreeTextHandler(text => item => item.StringValue == text);
+
+        var query = queryBuilder.Build(string.Concat(Enumerable.Repeat($"({terms}({disjunction}", 50)) + "a" + new string(')', 100));
+
+        Assert.True(GetDepth(query.Predicate!.Body) < 250);
+
+        static int GetDepth(Expression expression)
+        {
+            return expression is BinaryExpression { NodeType: ExpressionType.AndAlso or ExpressionType.OrElse } binary
+                ? 1 + Math.Max(GetDepth(binary.Left), GetDepth(binary.Right))
+                : 0;
+        }
+    }
+
+    [Fact]
     public void ManyDisjunctions_BuildsAndApplies()
     {
         // 2^12 disjunctions, only the last of which matches. Combining them pairwise took seconds.
@@ -925,6 +1110,36 @@ public sealed class ExpressionQueryBuilderTests
         Assert.Empty(queryBuilder.Build("").Diagnostics);
         var exception = Assert.Throws<InvalidQueryException>(() => queryBuilder.Build("int32:1)"));
         Assert.Equal(QueryDiagnosticCode.UnmatchedCloseParenthesis, Assert.Single(exception.Diagnostics).Code);
+    }
+
+    private sealed class BinaryExpressionCounter : ExpressionVisitor
+    {
+        public int Count { get; private set; }
+
+        protected override Expression VisitBinary(BinaryExpression node)
+        {
+            Count++;
+            return base.VisitBinary(node);
+        }
+    }
+
+    private sealed record Box<TValue>(TValue Value);
+
+    private readonly record struct PartiallyOrdered(int Value)
+    {
+        public static bool operator <(PartiallyOrdered left, PartiallyOrdered right) => left.Value < right.Value;
+        public static bool operator >(PartiallyOrdered left, PartiallyOrdered right) => left.Value > right.Value;
+
+        // Another overload of the same operators
+        public static bool operator <(PartiallyOrdered left, int right) => left.Value < right;
+        public static bool operator >(PartiallyOrdered left, int right) => left.Value > right;
+
+        public static bool TryParse(string value, IFormatProvider? provider, out PartiallyOrdered result)
+        {
+            var parsed = int.TryParse(value, provider, out var number);
+            result = new PartiallyOrdered(number);
+            return parsed;
+        }
     }
 
     private sealed record Person(string FullName, int Age);

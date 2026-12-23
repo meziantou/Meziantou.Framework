@@ -72,6 +72,8 @@ Some values are richer than their property. Writing back the tags that were read
 - The full date [Year](cref:Meziantou.Framework.MediaTags.MediaTagInfo.Year) is read from, such as `2024-07-26T14:30`. A date written to another type of tag is kept when it is an ISO 8601 date, and reduced to the year otherwise.
 - The repeated Vorbis comments, such as the second `ARTIST` of a FLAC or OGG file, written to these formats.
 - The other genres of an ID3v2 tag, written to an ID3v2 tag.
+- The other values of a text of an ID3v2 or APE tag, separated by a null character, written to either of them. The other formats store the first value.
+- The other attributes of the same name of an ASF file, such as the second `Author`, written to an ASF file.
 - The other values, the locale and the data type of an MP4 item, and the items that repeat it, written to an MP4 file.
 - The dimensions and the color depth of a picture read from a FLAC, OGG or Opus file, written to these formats, until its [Data](cref:Meziantou.Framework.MediaTags.MediaPicture.Data) is replaced.
 
@@ -83,6 +85,8 @@ These values belong to the object that was read: copying its properties to a new
 
 - `null`, the value of a new [MediaTagInfo](cref:Meziantou.Framework.MediaTags.MediaTagInfo), keeps the ones of the file. So writing a new [MediaTagInfo](cref:Meziantou.Framework.MediaTags.MediaTagInfo) replaces the common fields, and keeps the publisher, the sort names or the encoder the file had.
 - A list, which reading always sets, replaces them: the fields of the [TagType](cref:Meziantou.Framework.MediaTags.MediaNativeField.TagType) the format writes are written, in order, and the fields of other tag types are ignored. Remove a field from the list to remove it from the file.
+
+A value that cannot be parsed, such as the track `A1` of an ID3v2 tag or the date `Spring` of an MP4 file, is a native field too. It is written while its property is unchanged: setting the property replaces it. A part of the value can be in a property: the track `3/B` sets [TrackNumber](cref:Meziantou.Framework.MediaTags.MediaTagInfo.TrackNumber) to 3, so it is not written when `TrackNumber` is `null`.
 
 A native field that a property represents, such as an ID3v2 `TIT2` frame or an MP4 `©nam` item, is refused with [InvalidTagData](cref:Meziantou.Framework.MediaTags.MediaTagError.InvalidTagData): set the property instead. So are an invalid identifier and flags the format cannot store; see [Format support](05-FormatSupport.md) for the rules of each format.
 

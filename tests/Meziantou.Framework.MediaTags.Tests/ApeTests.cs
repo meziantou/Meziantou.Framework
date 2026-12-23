@@ -457,4 +457,68 @@ public sealed class ApeTests
         Assert.Equal("Rock", tags.Genre);
         Assert.True(Write(file, tags, MediaFormat.Mp3).AsSpan().IndexOf("Rock\0Pop"u8) >= 0);
     }
+
+    [Theory]
+    [InlineData(null, 4)]
+    [InlineData(2, 4)]
+    [InlineData(3, 8)]
+    [InlineData(40, 4)]
+    public void ReadTags_WavPackDsdDuration(int? rateShift, int expectedMultiplier)
+    {
+        var file = File.ReadAllBytes(Path.Combine("TestFiles", "basic.wv"));
+        var duration = MediaFile.ReadTags(new MemoryStream(file), MediaFormat.WavPack).Value.Duration!.Value;
+
+        file[27] |= 0x80; // The most significant bit of the flags
+        if (rateShift is not null)
+        {
+            // A DSD audio sub-block of 2 bytes, whose first byte is the shift of the rate
+            byte[] block = [0x0E, 1, (byte)rateShift, 0];
+            file = [.. file[..32], .. block, .. file[32..]];
+            BinaryPrimitives.WriteInt32LittleEndian(file.AsSpan(4), BinaryPrimitives.ReadInt32LittleEndian(file.AsSpan(4)) + block.Length);
+        }
+
+        Assert.Equal(duration.TotalSeconds / expectedMultiplier, MediaFile.ReadTags(new MemoryStream(file), MediaFormat.WavPack).Value.Duration!.Value.TotalSeconds, 0.001);
+    }
+
+    [Fact]
+    public void ReadAndWriteTags_SeveralValues()
+    {
+        (string Key, string Value)[] items =
+        [
+            ("Title", "Title1\0Title2"), ("Artist", "First\0S\u00E9cond\0Third"), ("Genre", "Rock\0Pop"), ("Comment", "\0Comment\0Other"), ("Mood", "Happy\0Sad"),
+            ("MUSICBRAINZ_ARTISTID", "id1\0id2"), ("Track", "3/12\0ignored"),
+        ];
+        byte[] file = [.. ReadTestFile("empty.wv"), .. BuildApeTag([.. items.Select(item => (item.Key, 0, Encoding.UTF8.GetBytes(item.Value)))])];
+
+        var tags = Read(file);
+        Assert.Equal("Title1", tags.Title);
+        Assert.Equal("First", tags.Artist);
+        Assert.Equal("Rock", tags.Genre);
+        Assert.Equal("Comment", tags.Comment);
+        Assert.Equal("Happy", tags.CustomFields["Mood"]);
+        Assert.Equal("id1", tags.MusicBrainzArtistId);
+        Assert.Equal(3, tags.TrackNumber);
+
+        tags.Title = "New";
+        var written = Write(file, tags, MediaFormat.WavPack);
+        Assert.Equal("New", Read(written).Title);
+        Assert.False(Contains(written, "Title2"));
+        foreach (var (_, value) in items[1..^1])
+        {
+            Assert.True(Contains(written, value), value);
+        }
+
+        // ID3v2.4 stores several values in the same way
+        var mp3 = Write(ReadTestFile("basic.mp3"), Read(file), MediaFormat.Mp3);
+        foreach (var (_, value) in items[..^1])
+        {
+            Assert.True(Contains(mp3, value), value);
+        }
+
+        Assert.Equal("First", Read(mp3).Artist);
+        var fromMp3 = Write(ReadTestFile("empty.wv"), Read(mp3), MediaFormat.WavPack);
+        Assert.True(Contains(fromMp3, "Rock\0Pop"));
+
+        static bool Contains(byte[] file, string text) => file.AsSpan().IndexOf(Encoding.UTF8.GetBytes(text)) >= 0;
+    }
 }

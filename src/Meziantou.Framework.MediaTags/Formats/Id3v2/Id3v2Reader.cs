@@ -111,6 +111,7 @@ internal static class Id3v2Reader
     private static List<Id3v2Frame> ParseFrames(ReadOnlyMemory<byte> tagData, in Id3v2Header header)
     {
         var frames = new List<Id3v2Frame>();
+        var inflateBudget = new InflateBudget(tagData.Length);
         var data = tagData.Span;
         var offset = 0L;
 
@@ -134,6 +135,7 @@ internal static class Id3v2Reader
 
         var idLength = header.MajorVersion == 2 ? 3 : 4;
         var frameHeaderSize = header.MajorVersion == 2 ? 6 : 10;
+        var hasPlainSizes = header.MajorVersion == 3 || (header.MajorVersion == 4 && HasPlainFrameSizes(data[(int)offset..]));
         while (offset + frameHeaderSize <= data.Length && frames.Count < MaxFrameCount)
         {
             var frameHeader = data.Slice((int)offset, frameHeaderSize);
@@ -152,13 +154,8 @@ internal static class Id3v2Reader
                     flags = 0;
                     break;
 
-                case 3:
-                    frameSize = BinaryPrimitives.ReadUInt32BigEndian(frameHeader[4..8]);
-                    flags = BinaryPrimitives.ReadUInt16BigEndian(frameHeader[8..10]);
-                    break;
-
                 default:
-                    frameSize = SynchsafeInteger.Decode(frameHeader[4..8]);
+                    frameSize = hasPlainSizes ? BinaryPrimitives.ReadUInt32BigEndian(frameHeader[4..8]) : SynchsafeInteger.Decode(frameHeader[4..8]);
                     flags = BinaryPrimitives.ReadUInt16BigEndian(frameHeader[8..10]);
                     break;
             }
@@ -175,14 +172,54 @@ internal static class Id3v2Reader
                 Id = frameId,
                 Flags = flags,
                 StoredData = storedData,
-                Payload = DecodePayload(storedData, flags, header),
+                Payload = DecodePayload(storedData, flags, header, inflateBudget),
             });
         }
 
         return frames;
     }
 
-    private static bool IsValidFrameId(ReadOnlySpan<byte> id)
+    /// <summary>
+    /// Gets whether the frame sizes of an ID3v2.4 tag are plain integers, as old versions of iTunes write them, instead of
+    /// synchsafe ones. Both are the same below 128 bytes.
+    /// </summary>
+    /// <param name="frames">The content of the tag, from its first frame.</param>
+    /// <remarks>
+    /// With the wrong sizes, a frame header is read from the middle of a frame, which is seldom valid. The synchsafe sizes of
+    /// the specification are used unless the plain ones lead to more frames, or are the only ones that lead to the end of the tag.
+    /// </remarks>
+    private static bool HasPlainFrameSizes(ReadOnlySpan<byte> frames)
+    {
+        var (synchsafeCount, synchsafeIsComplete) = CountFrames(frames, plainSizes: false);
+        if (synchsafeIsComplete)
+            return false;
+
+        var (plainCount, plainIsComplete) = CountFrames(frames, plainSizes: true);
+        return plainCount > synchsafeCount || (plainCount == synchsafeCount && plainIsComplete);
+
+        static (int Count, bool IsComplete) CountFrames(ReadOnlySpan<byte> data, bool plainSizes)
+        {
+            var count = 0;
+            while (data.Length >= 10 && IsValidFrameId(data[..4]) && count < MaxFrameCount)
+            {
+                var sizeBytes = data.Slice(4, 4);
+                if (!plainSizes && sizeBytes.ContainsAnyInRange((byte)0x80, (byte)0xFF))
+                    return (count, false);
+
+                var size = plainSizes ? BinaryPrimitives.ReadUInt32BigEndian(sizeBytes) : (uint)SynchsafeInteger.Decode(sizeBytes);
+                if (size > data.Length - 10)
+                    return (count, false);
+
+                data = data[(10 + (int)size)..];
+                count++;
+            }
+
+            // The rest is the padding, if any
+            return (count, !data.ContainsAnyExcept((byte)0));
+        }
+    }
+
+    internal static bool IsValidFrameId(ReadOnlySpan<byte> id)
     {
         foreach (var c in id)
         {
@@ -193,18 +230,18 @@ internal static class Id3v2Reader
         return true;
     }
 
-    private static ReadOnlyMemory<byte>? DecodePayload(ReadOnlyMemory<byte> storedData, ushort flags, in Id3v2Header header)
+    private static ReadOnlyMemory<byte>? DecodePayload(ReadOnlyMemory<byte> storedData, ushort flags, in Id3v2Header header, InflateBudget inflateBudget)
     {
         return header.MajorVersion switch
         {
-            4 => DecodeV24Payload(storedData, flags, header.Unsynchronisation),
-            3 => DecodeV23Payload(storedData, flags),
+            4 => DecodeV24Payload(storedData, flags, header.Unsynchronisation, inflateBudget),
+            3 => DecodeV23Payload(storedData, flags, inflateBudget),
             _ => storedData,
         };
     }
 
     /// <summary>Gets the content of an ID3v2.4 frame, without what its format flags add, or <see langword="null"/> when it cannot be decoded.</summary>
-    internal static ReadOnlyMemory<byte>? DecodeV24Payload(ReadOnlyMemory<byte> storedData, ushort flags, bool tagIsUnsynchronised)
+    internal static ReadOnlyMemory<byte>? DecodeV24Payload(ReadOnlyMemory<byte> storedData, ushort flags, bool tagIsUnsynchronised, InflateBudget inflateBudget)
     {
         if ((flags & V24EncryptionFlag) != 0)
             return null;
@@ -229,10 +266,10 @@ internal static class Id3v2Reader
             return null;
 
         data = data[prefixLength..];
-        return (flags & V24CompressionFlag) != 0 ? Inflate(data) : data;
+        return (flags & V24CompressionFlag) != 0 ? Inflate(data, inflateBudget) : data;
     }
 
-    private static ReadOnlyMemory<byte>? DecodeV23Payload(ReadOnlyMemory<byte> storedData, ushort flags)
+    private static ReadOnlyMemory<byte>? DecodeV23Payload(ReadOnlyMemory<byte> storedData, ushort flags, InflateBudget inflateBudget)
     {
         if ((flags & V23EncryptionFlag) != 0)
             return null;
@@ -249,24 +286,26 @@ internal static class Id3v2Reader
             return null;
 
         var data = storedData[prefixLength..];
-        return (flags & V23CompressionFlag) != 0 ? Inflate(data) : data;
+        return (flags & V23CompressionFlag) != 0 ? Inflate(data, inflateBudget) : data;
     }
 
-    private static ReadOnlyMemory<byte>? Inflate(ReadOnlyMemory<byte> compressed)
+    private static ReadOnlyMemory<byte>? Inflate(ReadOnlyMemory<byte> compressed, InflateBudget budget)
     {
+        var maxSize = budget.MaxFrameSize;
+        if (maxSize == 0)
+            return null;
+
+        using var output = new MemoryStream();
         try
         {
             using var input = new MemoryStream(compressed.ToArray(), writable: false);
             using var zlib = new ZLibStream(input, CompressionMode.Decompress);
-            using var output = new MemoryStream();
-
-            // A few bytes of zlib data can inflate to gigabytes, so the output is bounded like any other record.
             var buffer = new byte[8192];
             int read;
             while ((read = zlib.Read(buffer)) > 0)
             {
                 output.Write(buffer, 0, read);
-                if (output.Length > StreamHelpers.MaxRecordDataSize)
+                if (output.Length > maxSize)
                     return null;
             }
 
@@ -281,6 +320,10 @@ internal static class Id3v2Reader
             // The source is in memory: an IOException is the BCL's ZLibException for zlib error codes that are not data
             // errors, for example a preset dictionary (FDICT), which ID3v2 does not define
             return null;
+        }
+        finally
+        {
+            budget.Consume(output.Length);
         }
     }
 
@@ -432,19 +475,19 @@ internal static class Id3v2Reader
         switch (frameId)
         {
             case Id3v2FrameId.Title:
-                tags.Title ??= ReadTextFrame(data);
+                tags.Title = NullSeparatedValues.Read(tags, nameof(MediaTagInfo.Title), tags.Title, ReadTextFrame(data));
                 break;
 
             case Id3v2FrameId.Artist:
-                tags.Artist ??= ReadTextFrame(data);
+                tags.Artist = NullSeparatedValues.Read(tags, nameof(MediaTagInfo.Artist), tags.Artist, ReadTextFrame(data));
                 break;
 
             case Id3v2FrameId.Album:
-                tags.Album ??= ReadTextFrame(data);
+                tags.Album = NullSeparatedValues.Read(tags, nameof(MediaTagInfo.Album), tags.Album, ReadTextFrame(data));
                 break;
 
             case Id3v2FrameId.AlbumArtist:
-                tags.AlbumArtist ??= ReadTextFrame(data);
+                tags.AlbumArtist = NullSeparatedValues.Read(tags, nameof(MediaTagInfo.AlbumArtist), tags.AlbumArtist, ReadTextFrame(data));
                 break;
 
             case Id3v2FrameId.Genre:
@@ -459,7 +502,7 @@ internal static class Id3v2Reader
                 if (tags.TrackNumber is null)
                 {
                     // Lenient: a malformed part does not discard the part that could be read.
-                    _ = TagFieldMapping.TryParseNumberPair(ReadTextFrame(data), out var number, out var total);
+                    _ = TagFieldMapping.TryParseNumberPair(ReadFirstValue(data), out var number, out var total);
                     tags.TrackTotal ??= total;
                     tags.TrackNumber = GetPosition(number, tags.TrackTotal);
                 }
@@ -468,64 +511,66 @@ internal static class Id3v2Reader
             case Id3v2FrameId.DiscNumber:
                 if (tags.DiscNumber is null)
                 {
-                    _ = TagFieldMapping.TryParseNumberPair(ReadTextFrame(data), out var number, out var total);
+                    _ = TagFieldMapping.TryParseNumberPair(ReadFirstValue(data), out var number, out var total);
                     tags.DiscTotal ??= total;
                     tags.DiscNumber = GetPosition(number, tags.DiscTotal);
                 }
                 break;
 
             case Id3v2FrameId.Composer:
-                tags.Composer ??= ReadTextFrame(data);
+                tags.Composer = NullSeparatedValues.Read(tags, nameof(MediaTagInfo.Composer), tags.Composer, ReadTextFrame(data));
                 break;
 
             case Id3v2FrameId.Conductor:
-                tags.Conductor ??= ReadTextFrame(data);
+                tags.Conductor = NullSeparatedValues.Read(tags, nameof(MediaTagInfo.Conductor), tags.Conductor, ReadTextFrame(data));
                 break;
 
             case Id3v2FrameId.Copyright:
-                tags.Copyright ??= ReadTextFrame(data);
+                tags.Copyright = NullSeparatedValues.Read(tags, nameof(MediaTagInfo.Copyright), tags.Copyright, ReadTextFrame(data));
                 break;
 
             case Id3v2FrameId.Bpm:
-                if (tags.Bpm is null)
-                {
-                    var bpmStr = ReadTextFrame(data);
-                    if (int.TryParse(bpmStr, NumberStyles.None, CultureInfo.InvariantCulture, out var bpm))
-                        tags.Bpm = bpm;
-                }
+                if (tags.Bpm is null && int.TryParse(ReadFirstValue(data), NumberStyles.None, CultureInfo.InvariantCulture, out var bpm))
+                    tags.Bpm = bpm;
+
                 break;
 
             case Id3v2FrameId.Duration:
                 if (tags.Duration is null)
-                    ParseDuration(ReadTextFrame(data), tags);
+                    ParseDuration(ReadFirstValue(data), tags);
                 break;
 
             case Id3v2FrameId.Isrc:
-                tags.Isrc ??= ReadTextFrame(data);
+                tags.Isrc = NullSeparatedValues.Read(tags, nameof(MediaTagInfo.Isrc), tags.Isrc, ReadTextFrame(data));
                 break;
 
             case Id3v2FrameId.Compilation:
-                if (tags.IsCompilation is null)
+                tags.IsCompilation ??= ReadFirstValue(data) switch
                 {
-                    var compStr = ReadTextFrame(data);
-                    tags.IsCompilation = compStr == "1";
-                }
+                    "1" => true,
+                    "0" => false,
+                    _ => null,
+                };
                 break;
 
             case Id3v2FrameId.Comment:
-                if (tags.Comment is null && TryReadDescribedText(data, out _, out var comment))
+                if (TryReadDescribedText(data, out _, out var comment))
                 {
-                    tags.Comment = comment;
-                    tags.Id3v2CommentLanguage = Encoding.Latin1.GetString(data.Slice(1, 3));
+                    if (tags.Comment is null)
+                        tags.Id3v2CommentLanguage = Encoding.Latin1.GetString(data.Slice(1, 3));
+
+                    tags.Comment = NullSeparatedValues.Read(tags, nameof(MediaTagInfo.Comment), tags.Comment, comment);
                 }
 
                 break;
 
             case Id3v2FrameId.Lyrics:
-                if (tags.Lyrics is null && TryReadDescribedText(data, out _, out var lyrics))
+                if (TryReadDescribedText(data, out _, out var lyrics))
                 {
-                    tags.Lyrics = lyrics;
-                    tags.Id3v2LyricsLanguage = Encoding.Latin1.GetString(data.Slice(1, 3));
+                    if (tags.Lyrics is null)
+                        tags.Id3v2LyricsLanguage = Encoding.Latin1.GetString(data.Slice(1, 3));
+
+                    tags.Lyrics = NullSeparatedValues.Read(tags, nameof(MediaTagInfo.Lyrics), tags.Lyrics, lyrics);
                 }
 
                 break;
@@ -547,6 +592,33 @@ internal static class Id3v2Reader
     // A frame skipped because its position is unknown ("0/12") lets a later frame provide the position, whose total
     // may be missing: the total of the first frame still applies, so a 0 there is an unknown position too.
     private static int? GetPosition(int? number, int? total) => number is 0 && total is not null ? null : number;
+
+    /// <summary>
+    /// Gets whether a property only represents a frame when its value can be parsed. The writer keeps the frame of another value,
+    /// such as the track <c>A1</c>, as a native field.
+    /// </summary>
+    internal static bool IsParsedFrame(string frameId)
+        => frameId is Id3v2FrameId.Year or Id3v2FrameId.TrackNumber or Id3v2FrameId.DiscNumber or Id3v2FrameId.Bpm or Id3v2FrameId.Compilation;
+
+    /// <summary>Gets whether the properties represent the whole value of a frame for which <see cref="IsParsedFrame"/> is <see langword="true"/>.</summary>
+    /// <param name="frameId">The ID3v2.4 identifier of the frame.</param>
+    /// <param name="payload">The decoded content of the frame.</param>
+    /// <param name="tags">The properties read from the frame alone: a part of the value may be readable, as in <c>A1/12</c>.</param>
+    internal static bool TryParseFrame(string frameId, ReadOnlySpan<byte> payload, out MediaTagInfo tags)
+    {
+        tags = new MediaTagInfo();
+        ProcessFrame(frameId, payload, majorVersion: 4, tags);
+        var text = ReadFirstValue(payload);
+        return text.Length == 0 || frameId switch
+        {
+            Id3v2FrameId.Year => tags.Year is not null,
+            Id3v2FrameId.Bpm => tags.Bpm is not null,
+            Id3v2FrameId.Compilation => tags.IsCompilation is not null,
+            _ => TagFieldMapping.TryParseNumberPair(text, out _, out _),
+        };
+    }
+
+    private static string ReadFirstValue(ReadOnlySpan<byte> data) => NullSeparatedValues.GetFirst(ReadTextFrame(data));
 
     private static string ReadTextFrame(ReadOnlySpan<byte> data)
     {
@@ -678,6 +750,10 @@ internal static class Id3v2Reader
         if (string.Equals(imageFormat, "BMP", StringComparison.OrdinalIgnoreCase))
             return "image/bmp";
 
+        // The data is the URL of the picture. An APIC frame has the same value as its MIME type.
+        if (imageFormat == "-->")
+            return imageFormat;
+
         return "image/jpeg";
     }
 
@@ -704,11 +780,11 @@ internal static class Id3v2Reader
         // Map well-known TXXX descriptions
         if (string.Equals(description, "comment", StringComparison.OrdinalIgnoreCase))
         {
-            tags.Comment ??= value;
+            tags.Comment = NullSeparatedValues.Read(tags, nameof(MediaTagInfo.Comment), tags.Comment, value);
         }
-        else if (!TagFieldMapping.TryApplySharedField(description, value, tags))
+        else if (!TagFieldMapping.TryApplySharedText(description, value, tags) && !tags.CustomFields.ContainsKey(description))
         {
-            tags.CustomFields.TryAdd(description, value);
+            tags.CustomFields.Add(description, NullSeparatedValues.Read(tags, NullSeparatedValues.GetCustomFieldName(description), current: null, value));
         }
     }
 
@@ -722,7 +798,7 @@ internal static class Id3v2Reader
 
     private static void ReadGenreFrame(ReadOnlySpan<byte> data, byte majorVersion, MediaTagInfo tags)
     {
-        var genres = Id3v2Genre.Parse(ReadTextFrame(data), data[0], majorVersion);
+        var genres = Id3v2Genre.Parse(ReadTextFrame(data), majorVersion);
         if (genres.Count == 0)
         {
             tags.Genre ??= "";

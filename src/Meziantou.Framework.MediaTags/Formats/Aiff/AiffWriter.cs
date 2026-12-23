@@ -45,12 +45,15 @@ internal sealed class AiffWriter : IMediaTagWriter
             if (!Id3v2.Id3v2Writer.TryBuildTag(tags, options.Id3v2PaddingSize, preservedFrames, out var id3v2Tag, out var buildError))
                 return MediaTagResult.Failure(MediaTagError.InvalidTagData, buildError);
 
+            // Without a comment in the tag, the first annotation that is left would be read as the comment
+            var hasComment = !string.IsNullOrEmpty(tags.Comment?.TrimEnd('\0'));
+            var annotations = options.PreserveUnrecognizedFrames && hasComment ? AiffReader.GetAdditionalAnnotations(chunks) : [];
             var preservedChunks = new List<AiffChunk>();
             foreach (var chunk in chunks)
             {
                 // Drop every chunk AiffReader can source a tag from, otherwise the stale chunk is read
                 // back in preference to the ID3 tag written below. Keep in sync with AiffChunk.TagChunkIds.
-                if (AiffChunk.IsTagChunk(chunk.Id))
+                if (AiffChunk.IsTagChunk(chunk.Id) && !annotations.Contains(chunk))
                     continue;
 
                 preservedChunks.Add(chunk);

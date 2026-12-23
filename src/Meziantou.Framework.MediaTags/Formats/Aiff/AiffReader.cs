@@ -27,10 +27,13 @@ internal sealed class AiffReader : IMediaTagReader
             // Reading is best effort: whatever chunks were parsed before a malformed one still carry usable
             // tags, and unlike the writer nothing is destroyed by using them.
             var chunks = AiffChunk.ReadChunks(stream, stream.Length, out _);
+            ReadId3Chunks(chunks, tags);
             foreach (var chunk in chunks)
             {
                 ProcessChunk(chunk, tags);
             }
+
+            Id3v2.Id3v2Writer.RemoveConflicts(tags);
 
             if (tags.Duration is null)
             {
@@ -62,6 +65,35 @@ internal sealed class AiffReader : IMediaTagReader
         return sampleRate > 0 && double.IsFinite(sampleRate) ? DurationHelpers.FromSeconds(frameCount / sampleRate) : null;
     }
 
+    /// <summary>
+    /// Reads the ID3v2 tags before the other chunks, whatever their order: the writer keeps the annotations that are not the
+    /// comment, and they must not be read as the comment in place of the one of the tag.
+    /// </summary>
+    private static void ReadId3Chunks(List<AiffChunk> chunks, MediaTagInfo tags)
+    {
+        foreach (var chunk in chunks)
+        {
+            if (AiffChunk.IsId3Chunk(chunk.Id) && chunk.Data is not null)
+            {
+                using var id3Stream = new MemoryStream(chunk.Data);
+                Id3v2.Id3v2Reader.TryReadTag(id3Stream, tags);
+            }
+        }
+    }
+
+    /// <summary>Gets the annotations that <see cref="MediaTagInfo.Comment"/> does not represent.</summary>
+    public static List<AiffChunk> GetAdditionalAnnotations(List<AiffChunk> chunks)
+    {
+        var annotations = chunks.FindAll(chunk => chunk is { Id: AiffChunk.AnnotationChunkId, Data: not null } && ReadAiffString(chunk.Data) is not null);
+        if (annotations.Count == 0)
+            return [];
+
+        var tags = new MediaTagInfo();
+        ReadId3Chunks(chunks, tags);
+        var comment = string.IsNullOrEmpty(tags.Comment) ? ReadAiffString(annotations[0].Data!) : tags.Comment;
+        return annotations.FindAll(chunk => ReadAiffString(chunk.Data!) != comment);
+    }
+
     private static void ProcessChunk(AiffChunk chunk, MediaTagInfo tags)
     {
         if (chunk.Data is not { } data)
@@ -69,14 +101,6 @@ internal sealed class AiffReader : IMediaTagReader
 
         switch (chunk.Id)
         {
-            case "ID3 " or "id3 ":
-                using (var id3Stream = new MemoryStream(data))
-                {
-                    Id3v2.Id3v2Reader.TryReadTag(id3Stream, tags);
-                }
-
-                break;
-
             case "NAME":
                 tags.Title ??= ReadAiffString(data);
                 break;
@@ -85,8 +109,10 @@ internal sealed class AiffReader : IMediaTagReader
                 tags.Artist ??= ReadAiffString(data);
                 break;
 
-            case "ANNO":
-                tags.Comment ??= ReadAiffString(data);
+            case AiffChunk.AnnotationChunkId:
+                if (string.IsNullOrEmpty(tags.Comment))
+                    tags.Comment = ReadAiffString(data);
+
                 break;
 
             case "(c) ":
@@ -99,12 +125,13 @@ internal sealed class AiffReader : IMediaTagReader
         }
     }
 
-    private static string ReadAiffString(byte[] data)
+    private static string? ReadAiffString(byte[] data)
     {
-        var length = data.Length;
-        while (length > 0 && data[length - 1] == 0)
-            length--;
+        // The bytes after a null character are not part of the text.
+        var length = data.AsSpan().IndexOf((byte)0);
+        if (length < 0)
+            length = data.Length;
 
-        return Encoding.Latin1.GetString(data, 0, length);
+        return length > 0 ? Encoding.Latin1.GetString(data, 0, length) : null;
     }
 }

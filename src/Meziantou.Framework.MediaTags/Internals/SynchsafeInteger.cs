@@ -7,6 +7,9 @@ namespace Meziantou.Framework.MediaTags.Internals;
 /// </summary>
 internal static class SynchsafeInteger
 {
+    /// <summary>The largest value 28 bits can hold.</summary>
+    public const int MaxValue = 0x0FFFFFFF;
+
     /// <summary>
     /// Decodes a 4-byte synchsafe integer.
     /// </summary>
@@ -27,7 +30,7 @@ internal static class SynchsafeInteger
             throw new ArgumentException("Need at least 4 bytes to encode a synchsafe integer.", nameof(destination));
 
         ArgumentOutOfRangeException.ThrowIfNegative(value);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(value, 0x0FFFFFFF);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(value, MaxValue);
 
         destination[0] = (byte)((value >> 21) & 0x7F);
         destination[1] = (byte)((value >> 14) & 0x7F);

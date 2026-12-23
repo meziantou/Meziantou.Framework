@@ -69,9 +69,12 @@ internal static class Id3v1Reader
 
     private static string ReadFixedString(ReadOnlySpan<byte> data)
     {
-        // Find the end of the string (null-terminated or trailing spaces)
-        var length = data.Length;
-        while (length > 0 && (data[length - 1] == 0 || data[length - 1] == ' '))
+        // The text ends at the first null character, or is padded with spaces. Old applications leave garbage after the null character.
+        var length = data.IndexOf((byte)0);
+        if (length < 0)
+            length = data.Length;
+
+        while (length > 0 && data[length - 1] == ' ')
         {
             length--;
         }

@@ -6,7 +6,7 @@ namespace Meziantou.Framework.MediaTags.Formats.Ape;
 /// Writes the tags of a Monkey's Audio, WavPack or Musepack file: the audio, then an APEv2 tag.
 /// </summary>
 /// <remarks>
-/// The existing APE and ID3v1 tags at the end of the file are all removed. The values of an ID3v1 tag are read into
+/// The existing APE, Lyrics3 and ID3v1 tags at the end of the file are all removed. The values of an ID3v1 tag are read into
 /// <see cref="MediaTagInfo"/>, so a read-modify-write moves them to the APE tag instead of losing them.
 /// </remarks>
 internal sealed class ApeFileWriter(MediaFormat format) : IMediaTagWriter
@@ -19,14 +19,14 @@ internal sealed class ApeFileWriter(MediaFormat format) : IMediaTagWriter
             if (!ApeAudioHeaders.HasSignature(header, format))
                 return MediaTagResult.Failure(MediaTagError.CorruptFile, $"The file is not a {format} file.");
 
-            var audioEnd = ApeTag.FindAudioEnd(inputStream, ApeAudioHeaders.SignatureLength, inputStream.Length, out var existingTag, out _);
-            if (!TryGetNativeFields(inputStream, tags, options, existingTag, out var nativeFields, out var readError))
+            var endTags = ApeTag.FindEndTags(inputStream, ApeAudioHeaders.SignatureLength, inputStream.Length);
+            if (!TryGetNativeFields(inputStream, tags, options, endTags.ApeTag, out var nativeFields, out var readError))
                 return MediaTagResult.Failure(MediaTagError.CorruptFile, readError);
 
             if (!TryBuildTag(tags, nativeFields, out var tag, out var buildError))
                 return MediaTagResult.Failure(MediaTagError.InvalidTagData, buildError);
 
-            if (!StreamHelpers.CopyExactlyFrom(inputStream, outputStream, 0, audioEnd))
+            if (!StreamHelpers.CopyExactlyFrom(inputStream, outputStream, 0, endTags.AudioEnd))
                 return MediaTagResult.Failure(MediaTagError.UnexpectedEndOfStream, "The file ended before all audio data could be read.");
 
             outputStream.Write(tag);

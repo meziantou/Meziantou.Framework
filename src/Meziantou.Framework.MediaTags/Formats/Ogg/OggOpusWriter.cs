@@ -12,31 +12,22 @@ internal sealed class OggOpusWriter : IMediaTagWriter
         {
             inputStream.Position = 0;
 
-            var pages = OggPacketUtilities.ReadAllPages(inputStream);
-            if (pages.Count < 2)
-                return MediaTagResult.Failure(MediaTagError.CorruptFile, "OGG file has fewer than 2 pages.");
-
-            if (OggPacketUtilities.GetSingleStreamSerialNumber(pages) is null)
-                return MediaTagResult.Failure(MediaTagError.UnsupportedFormat, "Multiplexed or chained OGG streams are not supported.");
-
             if (!VorbisComment.VorbisCommentWriter.TryValidate(tags, out var validationError))
                 return MediaTagResult.Failure(MediaTagError.InvalidTagData, validationError);
 
             // An OpusTags packet has no framing bit, unlike a Vorbis comment header.
-            var outputPages = OggPacketUtilities.ReplacePacket(pages, OpusTagsPrefix, packet =>
+            return OggPacketUtilities.ReplacePacket(inputStream, outputStream, OpusTagsPrefix, packet =>
             {
-                var commentData = VorbisComment.VorbisCommentWriter.Build(tags, vendor: VorbisComment.VorbisCommentWriter.ReadVendor(packet.AsSpan(OpusTagsPrefix.Length)), isOpus: true);
-                var newCommentPacket = new byte[OpusTagsPrefix.Length + commentData.Length];
-                OpusTagsPrefix.CopyTo(newCommentPacket, 0);
-                commentData.CopyTo(newCommentPacket, OpusTagsPrefix.Length);
-                return newCommentPacket;
-            });
-            for (var i = 0; i < outputPages.Count; i++)
-            {
-                outputPages[i].Write(outputStream);
-            }
+                var existingComments = packet.AsSpan(OpusTagsPrefix.Length);
+                var commentData = VorbisComment.VorbisCommentWriter.Build(tags, vendor: VorbisComment.VorbisCommentWriter.ReadVendor(existingComments), isOpus: true);
 
-            return MediaTagResult.Success();
+                // The data after the comments is padding, or data to preserve when the lowest bit of its first byte is set (RFC 7845, section 5.2)
+                var additionalData = VorbisComment.VorbisCommentWriter.ReadDataAfterComments(existingComments);
+                if (additionalData is not [var firstByte, ..] || (firstByte & 1) == 0)
+                    additionalData = [];
+
+                return [.. OpusTagsPrefix, .. commentData, .. additionalData];
+            });
         }
         catch (Exception ex) when (MediaTagErrors.TryMap(ex, out var error))
         {

@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using Meziantou.Framework.MediaTags.Formats.Id3v1;
 using Meziantou.Framework.MediaTags.Internals;
 
 namespace Meziantou.Framework.MediaTags.Formats.Ape;
@@ -38,21 +39,20 @@ internal static class ApeTag
     public const int Id3v1TagSize = 128;
 
     /// <summary>
-    /// Gets the end of the audio of a file that may end with APE and ID3v1 tags, in any order and any number.
+    /// Gets the tags at the end of a file that may end with APE, Lyrics3 and ID3v1 tags, in any order and any number.
     /// </summary>
     /// <param name="stream">The stream.</param>
     /// <param name="audioStart">The first byte the tags cannot cover.</param>
     /// <param name="end">The end of the file.</param>
-    /// <param name="lastApeTag">The APE tag closest to the end of the file, the one readers use, or <see langword="null"/> when there is none.</param>
-    /// <param name="lastId3v1Tag">The offset of the ID3v1 tag closest to the end of the file, or <see langword="null"/> when there is none.</param>
     /// <remarks>
     /// Some taggers append a new tag without removing the old one, so all of them are skipped: a write that kept a stale one
     /// in the audio would bring its values back once the new tag is removed.
     /// </remarks>
-    public static long FindAudioEnd(Stream stream, long audioStart, long end, out ApeTagLocation? lastApeTag, out long? lastId3v1Tag)
+    public static EndTags FindEndTags(Stream stream, long audioStart, long end)
     {
-        lastApeTag = null;
-        lastId3v1Tag = null;
+        ApeTagLocation? lastApeTag = null;
+        Lyrics3TagLocation? lastLyrics3Tag = null;
+        long? lastId3v1Tag = null;
         while (true)
         {
             // The footer is checked first: a value of the APE tag can hold "TAG" where an ID3v1 tag would start.
@@ -70,7 +70,14 @@ internal static class ApeTag
                 continue;
             }
 
-            return end;
+            if (Lyrics3Tag.TryLocate(stream, audioStart, end, out var lyrics3Location))
+            {
+                lastLyrics3Tag ??= lyrics3Location;
+                end = lyrics3Location.Start;
+                continue;
+            }
+
+            return new EndTags(end, lastApeTag, lastLyrics3Tag, lastId3v1Tag);
         }
     }
 

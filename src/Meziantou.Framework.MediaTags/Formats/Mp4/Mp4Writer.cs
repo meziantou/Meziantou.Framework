@@ -10,6 +10,7 @@ internal sealed class Mp4Writer : IMediaTagWriter
     private const string MovieFragment = "moof";
     private const string MovieFragmentRandomAccess = "mfra";
     private const string SegmentIndex = "sidx";
+    private const string Metadata = "meta";
 
     public MediaTagResult WriteTags(Stream inputStream, Stream outputStream, MediaTagInfo tags, MediaTagWriteOptions options)
     {
@@ -36,7 +37,7 @@ internal sealed class Mp4Writer : IMediaTagWriter
             if (inputStream.ReadAtLeast(moovData, moovData.Length, throwOnEndOfStream: false) < moovData.Length)
                 return MediaTagResult.Failure(MediaTagError.UnexpectedEndOfStream, "The file ended inside the moov atom.");
 
-            if (!TryBuildIlstData(tags, options, moovAtom, moovData, out var ilstData, out var buildError))
+            if (!TryBuildIlstData(inputStream, tags, options, moovAtom, moovData, out var ilstData, out var buildError))
                 return MediaTagResult.Failure(MediaTagError.InvalidTagData, buildError);
 
             var newMoov = RebuildMoov(moovAtom, moovData, ilstData);
@@ -45,7 +46,7 @@ internal sealed class Mp4Writer : IMediaTagWriter
             // leaving them alone makes the audio of any file whose moov precedes its mdat — everything
             // produced with faststart — decode from the wrong place.
             var delta = newMoov.Length - moovAtom.Size;
-            if (delta != 0 && !TryAdjustChunkOffsets(newMoov, moovAtom.Position + moovAtom.Size, delta, out var offsetError))
+            if (delta != 0 && !TryAdjustOffsetTables(newMoov, moovAtom.Position + moovAtom.Size, delta, out var offsetError))
                 return MediaTagResult.Failure(MediaTagError.CorruptFile, offsetError);
 
             var movedFrom = moovAtom.Position + moovAtom.Size;
@@ -70,6 +71,18 @@ internal sealed class Mp4Writer : IMediaTagWriter
                         ? TryAdjustMovieFragment(atomData, (int)atom.HeaderSize, movedFrom, delta, out var adjustError)
                         : TryAdjustFragmentRandomAccess(atomData, (int)atom.HeaderSize, movedFrom, delta, out adjustError);
                     if (!adjusted)
+                        return MediaTagResult.Failure(MediaTagError.CorruptFile, adjustError);
+
+                    outputStream.Write(atomData);
+                }
+                else if (delta != 0 && atom.Type is Metadata)
+                {
+                    // The metadata of a HEIF file locates the images of the file.
+                    inputStream.Position = atom.Position;
+                    if (!StreamHelpers.TryReadExact(inputStream, atom.Size, Mp4Atom.MaxMoovSize, out var atomData))
+                        return MediaTagResult.Failure(MediaTagError.UnsupportedFormat, "A metadata atom is too large to rewrite.");
+
+                    if (!TryAdjustOffsetTables(atomData, movedFrom, delta, out var adjustError))
                         return MediaTagResult.Failure(MediaTagError.CorruptFile, adjustError);
 
                     outputStream.Write(atomData);
@@ -304,9 +317,9 @@ internal sealed class Mp4Writer : IMediaTagWriter
     }
 
     /// <summary>
-    /// Shifts every chunk offset that points at data which moved when moov was resized.
+    /// Shifts every absolute file offset of a moov or meta atom that points at data which moved when moov was resized.
     /// </summary>
-    private static bool TryAdjustChunkOffsets(byte[] moovData, long movedFrom, long delta, out string? error)
+    private static bool TryAdjustOffsetTables(byte[] moovData, long movedFrom, long delta, out string? error)
     {
         error = null;
 
@@ -314,7 +327,7 @@ internal sealed class Mp4Writer : IMediaTagWriter
         var atoms = Mp4Atom.ReadAtoms(stream, moovData.Length, out var complete);
         if (!complete)
         {
-            error = "The rebuilt moov atom could not be parsed.";
+            error = "The atom that holds the file offsets could not be parsed.";
             return false;
         }
 
@@ -322,6 +335,13 @@ internal sealed class Mp4Writer : IMediaTagWriter
         {
             foreach (var atom in root.DescendantsAndSelf())
             {
+                var payload = moovData.AsSpan((int)(atom.Position + atom.HeaderSize), (int)(atom.Size - atom.HeaderSize));
+                if (atom.Type == Mp4Atom.AuxiliaryInformationOffsets && !TryAdjustAuxiliaryInformationOffsets(payload, movedFrom, delta, out error))
+                    return false;
+
+                if (atom.Type == Mp4Atom.ItemLocations && !TryAdjustItemLocations(payload, movedFrom, delta, out error))
+                    return false;
+
                 var entrySize = atom.Type switch
                 {
                     Mp4Atom.ChunkOffsetTable => 4,
@@ -335,6 +355,122 @@ internal sealed class Mp4Writer : IMediaTagWriter
         }
 
         return true;
+    }
+
+    /// <summary>Shifts the offsets of a <c>saio</c> atom. The ones of a movie fragment are relative to it, and are not adjusted.</summary>
+    private static bool TryAdjustAuxiliaryInformationOffsets(Span<byte> payload, long movedFrom, long delta, out string? error)
+    {
+        // version/flags(4) + type and parameter(8) when flags & 0x000001 + entry count(4)
+        error = "A sample auxiliary information offsets atom is truncated.";
+        if (payload.Length < 4)
+            return false;
+
+        var entrySize = payload[0] == 0 ? 4 : 8;
+        var entriesStart = (payload[3] & 1) != 0 ? 12 : 4;
+        if (payload.Length < entriesStart + 4)
+            return false;
+
+        payload = payload[entriesStart..];
+
+        var entryCount = BinaryPrimitives.ReadUInt32BigEndian(payload);
+        payload = payload[4..];
+        if ((long)entryCount * entrySize > payload.Length)
+            return false;
+
+        for (var i = 0; i < entryCount; i++)
+        {
+            if (!TryAdjustOffset(payload.Slice(i * entrySize, entrySize), movedFrom, delta, out error))
+                return false;
+        }
+
+        error = null;
+        return true;
+    }
+
+    /// <summary>Shifts the offsets of an <c>iloc</c> atom that are offsets in this file.</summary>
+    private static bool TryAdjustItemLocations(Span<byte> payload, long movedFrom, long delta, out string? error)
+    {
+        // version/flags(4) + sizes of the offsets, lengths, base offsets and indexes(2) + item count(2, or 4 in version 2)
+        error = "An item location atom is truncated.";
+        if (payload.Length < 8)
+            return false;
+
+        var version = payload[0];
+        if (version > 2)
+        {
+            error = "The version of an item location atom is not supported.";
+            return false;
+        }
+
+        var offsetSize = payload[4] >> 4;
+        var lengthSize = payload[4] & 0xF;
+        var baseOffsetSize = payload[5] >> 4;
+        var indexSize = version == 0 ? 0 : payload[5] & 0xF;
+        if (offsetSize is not (0 or 4 or 8) || lengthSize is not (0 or 4 or 8) || baseOffsetSize is not (0 or 4 or 8) || indexSize is not (0 or 4 or 8))
+        {
+            error = "The size of a field of an item location atom is invalid.";
+            return false;
+        }
+
+        payload = payload[6..];
+        var idSize = version == 2 ? 4 : 2;
+        if (payload.Length < idSize)
+            return false;
+
+        var itemCount = idSize == 4 ? BinaryPrimitives.ReadUInt32BigEndian(payload) : BinaryPrimitives.ReadUInt16BigEndian(payload);
+        payload = payload[idSize..];
+
+        // item_ID + construction method(2) after version 0 + data reference index(2) + base offset + extent count(2)
+        var itemHeaderSize = idSize + (version == 0 ? 0 : 2) + 2 + baseOffsetSize + 2;
+        var extentSize = indexSize + offsetSize + lengthSize;
+        for (var i = 0u; i < itemCount; i++)
+        {
+            if (payload.Length < itemHeaderSize)
+                return false;
+
+            var constructionMethod = version == 0 ? 0 : payload[idSize + 1] & 0xF;
+            var dataReferenceIndex = BinaryPrimitives.ReadUInt16BigEndian(payload[(itemHeaderSize - baseOffsetSize - 4)..]);
+            var baseOffset = payload.Slice(itemHeaderSize - baseOffsetSize - 2, baseOffsetSize);
+            var extentCount = BinaryPrimitives.ReadUInt16BigEndian(payload[(itemHeaderSize - 2)..]);
+            payload = payload[itemHeaderSize..];
+            if (extentCount * extentSize > payload.Length)
+                return false;
+
+            var extents = payload[..(extentCount * extentSize)];
+            payload = payload[extents.Length..];
+
+            // The other methods are offsets in this atom or in another item, and another reference is another file.
+            if (constructionMethod == 0 && dataReferenceIndex == 0 && !TryAdjustExtents(baseOffset, extents, extentSize, indexSize, offsetSize, movedFrom, delta, out error))
+                return false;
+        }
+
+        error = null;
+        return true;
+    }
+
+    /// <summary>Shifts the offsets of the extents of an item: the base offset when it moved too, or else the extents that moved.</summary>
+    private static bool TryAdjustExtents(Span<byte> baseOffset, Span<byte> extents, int extentSize, int extentOffsetStart, int offsetSize, long movedFrom, long delta, out string? error)
+    {
+        var baseValue = ReadOffset(baseOffset);
+        if (baseValue >= (ulong)movedFrom)
+            return TryAdjustOffset(baseOffset, movedFrom, delta, out error);
+
+        for (var start = extentOffsetStart; offsetSize > 0 && start < extents.Length; start += extentSize)
+        {
+            // The base offset is before the data that moved, so the offsets that moved are not negative.
+            if (!TryAdjustOffset(extents.Slice(start, offsetSize), movedFrom - (long)baseValue, delta, out error))
+                return false;
+        }
+
+        error = null;
+        return true;
+
+        static ulong ReadOffset(ReadOnlySpan<byte> data) => data.Length switch
+        {
+            0 => 0,
+            4 => BinaryPrimitives.ReadUInt32BigEndian(data),
+            _ => BinaryPrimitives.ReadUInt64BigEndian(data),
+        };
     }
 
     private static bool TryAdjustChunkOffsetTable(Mp4Atom atom, byte[] moovData, long movedFrom, long delta, int entrySize, out string? error)
@@ -473,8 +609,9 @@ internal sealed class Mp4Writer : IMediaTagWriter
                     ms.Write(BuildAtom("ilst", ilstData));
                     ilstWritten = true;
                 }
-                else if (child.Type != "hdlr")
+                else if (child.Type != "hdlr" && !Mp4KeyedMetadata.IsKeysAtom(child))
                 {
+                    // The items named after a key are converted, so the keys have no meaning anymore.
                     ms.Write(GetAtomBytes(child, moovAtom, moovData));
                 }
             }
@@ -514,7 +651,7 @@ internal sealed class Mp4Writer : IMediaTagWriter
         return BuildAtom("hdlr", data);
     }
 
-    private static bool TryBuildIlstData(MediaTagInfo tags, MediaTagWriteOptions options, Mp4Atom moovAtom, byte[] moovData, out byte[] ilstData, out string? error)
+    private static bool TryBuildIlstData(Stream inputStream, MediaTagInfo tags, MediaTagWriteOptions options, Mp4Atom moovAtom, byte[] moovData, out byte[] ilstData, out string? error)
     {
         ilstData = [];
 
@@ -594,9 +731,16 @@ internal sealed class Mp4Writer : IMediaTagWriter
 
         if (NativeFieldSelector.GetFieldsToWrite(tags, MediaTagType.Mp4) is { } nativeFields)
         {
+            var hasDate = tags.Year is not null;
             foreach (var field in nativeFields)
             {
-                if (field.Id == ItunesAtomNames.Freeform ? !Mp4Freeform.IsNative(field.Data) : !IsValidNativeItemType(field.Id))
+                var isValid = field.Id switch
+                {
+                    ItunesAtomNames.Freeform => Mp4Freeform.IsNative(field.Data),
+                    ItunesAtomNames.Year => Mp4Reader.IsUnparsedDate(field.Data),
+                    _ => IsValidNativeItemType(field.Id),
+                };
+                if (!isValid)
                 {
                     error = $"'{field.Id}' cannot be written as a native MP4 item: an item type has four Latin-1 characters, and is not one a property of MediaTagInfo represents or that has a meaning in the movie structure. A freeform item must be well-formed, and not be a text.";
                     return false;
@@ -608,6 +752,10 @@ internal sealed class Mp4Writer : IMediaTagWriter
                     return false;
                 }
 
+                // The date that could not be parsed is replaced by the property.
+                if (field.Id == ItunesAtomNames.Year && hasDate)
+                    continue;
+
                 ms.Write(BuildAtom(field.Id, field.Data));
             }
         }
@@ -615,16 +763,23 @@ internal sealed class Mp4Writer : IMediaTagWriter
         {
             // Items this writer does not produce — sort names, the encoder tool, the gapless flag — are the
             // user's data and are carried through instead of being dropped.
-            var existingIlst = moovAtom.FindChild("udta")?.FindChild("meta")?.FindChild("ilst");
+            var (existingIlst, itemStream) = Mp4KeyedMetadata.GetItemList(inputStream, moovAtom.FindChild("udta")?.FindChild("meta"));
             if (existingIlst is not null)
             {
                 foreach (var item in existingIlst.Children)
                 {
-                    var isKept = item.Type == ItunesAtomNames.Freeform
-                        ? Mp4Freeform.IsNative(moovData.AsSpan((int)(item.Position + item.HeaderSize - moovAtom.Position), (int)(item.Size - item.HeaderSize)))
-                        : !ItunesAtomNames.IsRegenerated(item.Type);
+                    itemStream.Position = item.Position + item.HeaderSize;
+                    if (!StreamHelpers.TryReadExact(itemStream, item.Size - item.HeaderSize, Mp4Atom.MaxMoovSize, out var content))
+                        throw new InvalidDataException("An item of the metadata list is too large.");
+
+                    var isKept = item.Type switch
+                    {
+                        ItunesAtomNames.Freeform => Mp4Freeform.IsNative(content),
+                        ItunesAtomNames.Year => tags.Year is null && Mp4Reader.IsUnparsedDate(content),
+                        _ => !ItunesAtomNames.IsRegenerated(item.Type),
+                    };
                     if (isKept)
-                        ms.Write(GetAtomBytes(item, moovAtom, moovData));
+                        ms.Write(ReferenceEquals(itemStream, inputStream) ? GetAtomBytes(item, moovAtom, moovData) : BuildAtom(item.Type, content));
                 }
             }
         }
@@ -658,14 +813,15 @@ internal sealed class Mp4Writer : IMediaTagWriter
 
     /// <summary>
     /// Gets whether a native field can be written as an item that reads back as a native field. The reader parses the
-    /// content of the other types, and the writer adjusts the content of a chunk offset table.
+    /// content of the other types, and the writer adjusts the content of the atoms that store file offsets.
     /// </summary>
     internal static bool IsValidNativeItemType(string type)
     {
         if (type.Length != 4 || type.Any(c => c > 0xFF))
             return false;
 
-        return !Mp4Atom.IsContainerAtom(type, parentType: "ilst") && type is not (Mp4Atom.ChunkOffsetTable or Mp4Atom.ChunkOffsetTable64);
+        return !Mp4Atom.IsContainerAtom(type, parentType: "ilst")
+            && type is not (Mp4Atom.ChunkOffsetTable or Mp4Atom.ChunkOffsetTable64 or Mp4Atom.AuxiliaryInformationOffsets or Mp4Atom.ItemLocations);
     }
 
     /// <summary>

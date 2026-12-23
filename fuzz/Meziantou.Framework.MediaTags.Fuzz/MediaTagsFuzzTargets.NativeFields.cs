@@ -70,7 +70,7 @@ public static partial class MediaTagsFuzzTargets
         }
 
         var written = fields.Where(field => field.TagType == tagType).ToList();
-        if (written.All(field => ReadsBackExactly(field)))
+        if (written.All(field => ReadsBackExactly(field)) && !HasRepeatedUnparsedFrame(written))
         {
             FuzzAssert.Equal(DescribeNativeFields(written), DescribeNativeFields(readBackFields), $"{fileName}: the native fields do not read back");
         }
@@ -101,9 +101,17 @@ public static partial class MediaTagsFuzzTargets
         if (field.TagType is not MediaTagType.Id3v2)
             return true;
 
+        // The number of a value such as 3/B is in a property. The property is not set here, which removes the frame.
+        if (field.Id is "TRCK" or "TPOS")
+            return false;
+
         // Only the status flags, or an encrypted frame, which is copied as stored
         return field.Id is not ("COMM" or "USLT") && ((field.Flags & ~0x3000) is 0 || (field.Flags & 0x0004) is not 0);
     }
+
+    /// <summary>Gets whether a list has several values that cannot be parsed for the same property: only the first one is written.</summary>
+    private static bool HasRepeatedUnparsedFrame(List<MediaNativeField> fields)
+        => fields.Where(field => field is { TagType: MediaTagType.Id3v2, Id: "TDRC" or "TBPM" or "TCMP" }).GroupBy(field => field.Id, StringComparer.Ordinal).Any(group => group.Skip(1).Any());
 
     private static string DescribeNativeFields(IEnumerable<MediaNativeField> fields) => string.Join('\n', fields.Select(DescribeNativeField));
 

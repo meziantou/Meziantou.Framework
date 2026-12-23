@@ -178,168 +178,32 @@ internal static class OggPacketUtilities
     }
 
     /// <summary>
-    /// Reads every page of the stream.
-    /// </summary>
-    /// <exception cref="InvalidDataException">
-    /// <para>
-    /// The pages do not run to the end of the stream. The writer rebuilds the file from these pages, so stopping
-    /// at a damaged page and reporting success would silently cut off all the audio after it.
-    /// </para>
-    /// <para>
-    /// A page does not have the checksum it declares. The writer computes the checksum of every page it writes,
-    /// so the damaged page would come out looking valid, and a player that skips it today would decode it.
-    /// </para>
-    /// </exception>
-    public static List<OggPage> ReadAllPages(Stream stream)
-    {
-        // A page header is at least 27 bytes, so this can never reject a file that is actually made of pages.
-        var maxPageCount = (stream.CanSeek ? stream.Length / OggPage.FixedHeaderSize : int.MaxValue) + 16;
-
-        var pages = new List<OggPage>();
-        while (true)
-        {
-            if (pages.Count > maxPageCount)
-                throw new InvalidDataException("The file declares more OGG pages than it has room for.");
-
-            var pagePosition = stream.Position;
-            var page = OggPage.Read(stream);
-            if (page is null)
-            {
-                if (stream.CanSeek && pagePosition != stream.Length)
-                    throw new InvalidDataException($"The OGG data at offset {pagePosition} is not a complete page.");
-
-                break;
-            }
-
-            if (!page.VerifyChecksum())
-                throw new InvalidDataException($"The OGG page at offset {pagePosition} does not have the checksum it declares.");
-
-            pages.Add(page);
-        }
-
-        return pages;
-    }
-
-    /// <summary>
-    /// Returns the serial number shared by every page, or <see langword="null"/> when the file carries more
-    /// than one logical stream.
+    /// Copies a file made of a single logical stream, and replaces the first packet that starts with <paramref name="packetPrefix"/>.
     /// </summary>
     /// <remarks>
-    /// Rewriting one stream of a multiplexed or chained file requires renumbering only that stream's pages and
-    /// leaving the others interleaved where they are. That is not implemented, and doing it wrong leaves a
-    /// sequence hole in a stream this library never meant to touch, so those files are refused instead.
+    /// Only the pages up to the end of the header packets are rebuilt. The next ones, which carry the audio, are copied one at a
+    /// time with their new sequence number, so the memory does not depend on the size of the file. The output is incomplete when
+    /// one of them makes the method fail.
     /// </remarks>
-    public static uint? GetSingleStreamSerialNumber(IReadOnlyList<OggPage> pages)
+    /// <exception cref="InvalidDataException">
+    /// <para>
+    /// The pages do not run to the end of the stream. Stopping at a damaged page and reporting success would silently cut off
+    /// all the audio after it.
+    /// </para>
+    /// <para>
+    /// A page does not have the checksum it declares. The checksum of every written page is computed, so the damaged page would
+    /// come out looking valid, and a player that skips it today would decode it.
+    /// </para>
+    /// </exception>
+    public static MediaTagResult ReplacePacket(Stream input, Stream output, ReadOnlySpan<byte> packetPrefix, Func<byte[], byte[]> replace)
     {
-        if (pages.Count == 0)
-            return null;
+        if (!TryReadHeaderPages(input, packetPrefix, out var pages, out var nextPage))
+            return MultipleStreamsError();
 
-        var serialNumber = pages[0].SerialNumber;
-        foreach (var page in pages)
-        {
-            if (page.SerialNumber != serialNumber)
-                return null;
-        }
+        if (nextPage is null && pages.Count < 2)
+            return MediaTagResult.Failure(MediaTagError.CorruptFile, "OGG file has fewer than 2 pages.");
 
-        return serialNumber;
-    }
-
-    /// <summary>
-    /// Splits the pages into packets.
-    /// </summary>
-    /// <param name="pages">The pages of the stream.</param>
-    /// <param name="packetPrefix">
-    /// The prefix of the packet to replace. The data of a packet is only needed up to the first packet that starts
-    /// a page after the first packet with this prefix, where <see cref="ReplacePacket"/> stops rewriting. The
-    /// packets after it get no data rather than a copy of the audio they carry, but they are still read so that a
-    /// malformed stream is reported the same way.
-    /// </param>
-    private static List<OggPacketInfo> ReadPackets(IReadOnlyList<OggPage> pages, ReadOnlySpan<byte> packetPrefix)
-    {
-        var emptyPacketCount = 0;
-        var packets = new List<OggPacketInfo>();
-        using var currentPacket = new MemoryStream();
-
-        var hasCurrentPacket = false;
-        var currentPacketIsEmpty = true;
-        var packetStartPageIndex = 0;
-        var packetStartsAtPageStart = false;
-        var prefixFound = false;
-        var copyData = true;
-
-        for (var pageIndex = 0; pageIndex < pages.Count; pageIndex++)
-        {
-            var page = pages[pageIndex];
-            var dataOffset = 0;
-
-            for (var segmentIndex = 0; segmentIndex < page.SegmentTable.Length; segmentIndex++)
-            {
-                var segmentLength = page.SegmentTable[segmentIndex];
-                if (!hasCurrentPacket)
-                {
-                    hasCurrentPacket = true;
-                    packetStartPageIndex = pageIndex;
-                    packetStartsAtPageStart = segmentIndex == 0 && (page.HeaderType & OggPage.HeaderTypeContinued) == 0;
-                    if (prefixFound && packetStartsAtPageStart)
-                    {
-                        copyData = false;
-                    }
-                }
-
-                if (segmentLength > 0)
-                {
-                    currentPacketIsEmpty = false;
-                    if (copyData)
-                    {
-                        currentPacket.Write(page.Data, dataOffset, segmentLength);
-                    }
-                }
-
-                dataOffset += segmentLength;
-
-                if (segmentLength < 255)
-                {
-                    // A page can declare 255 zero-length segments for 282 bytes of input, so without a bound
-                    // a small file can force an arbitrarily large object graph. The number of other packets is bounded by
-                    // their content: audio packets can be a few bytes long.
-                    if (currentPacketIsEmpty && ++emptyPacketCount > MaxEmptyPacketCount)
-                        throw new InvalidDataException("The file declares more OGG packets than it has room for.");
-
-                    byte[] data = copyData ? currentPacket.ToArray() : [];
-                    if (data.AsSpan().StartsWith(packetPrefix))
-                    {
-                        prefixFound = true;
-                    }
-
-                    packets.Add(new OggPacketInfo
-                    {
-                        Data = data,
-                        StartPageIndex = packetStartPageIndex,
-                        EndPageIndex = pageIndex,
-                        StartsAtPageStart = packetStartsAtPageStart,
-                        EndsAtPageEnd = segmentIndex == page.SegmentTable.Length - 1,
-                        FinalPageGranulePosition = page.GranulePosition,
-                    });
-
-                    currentPacket.SetLength(0);
-                    hasCurrentPacket = false;
-                    currentPacketIsEmpty = true;
-                }
-            }
-        }
-
-        if (hasCurrentPacket)
-            throw new InvalidDataException("Invalid OGG stream: unterminated packet.");
-
-        return packets;
-    }
-
-    public static List<OggPage> ReplacePacket(
-        IReadOnlyList<OggPage> pages,
-        ReadOnlySpan<byte> packetPrefix,
-        Func<byte[], byte[]> replace)
-    {
-        var packets = ReadPackets(pages, packetPrefix);
+        var packets = ReadPackets(pages);
         var packetIndexToReplace = FindPacketIndex(packets, packetPrefix);
         if (packetIndexToReplace < 0)
             throw new InvalidDataException("Target OGG packet not found.");
@@ -351,21 +215,9 @@ internal static class OggPacketUtilities
             rewriteStartPacketIndex--;
         }
 
-        var rewriteEndPacketIndex = packets.Count;
-        for (var i = packetIndexToReplace + 1; i < packets.Count; i++)
-        {
-            if (packets[i].StartsAtPageStart)
-            {
-                rewriteEndPacketIndex = i;
-                break;
-            }
-        }
-
         var rewriteStartPageIndex = packets[rewriteStartPacketIndex].StartPageIndex;
-        var appendStartPageIndex = rewriteEndPacketIndex < packets.Count ? packets[rewriteEndPacketIndex].StartPageIndex : pages.Count;
-
-        var packetsToRewrite = new List<(byte[] Data, long GranulePosition)>(rewriteEndPacketIndex - rewriteStartPacketIndex);
-        for (var i = rewriteStartPacketIndex; i < rewriteEndPacketIndex; i++)
+        var packetsToRewrite = new List<(byte[] Data, long GranulePosition)>(packets.Count - rewriteStartPacketIndex);
+        for (var i = rewriteStartPacketIndex; i < packets.Count; i++)
         {
             var packet = packets[i];
             var data = i == packetIndexToReplace ? replacementPacketData : packet.Data;
@@ -380,7 +232,7 @@ internal static class OggPacketUtilities
 
         var templatePage = pages[rewriteStartPageIndex];
         var includeBeginOfStream = rewriteStartPageIndex == 0 && (pages[0].HeaderType & OggPage.HeaderTypeBeginOfStream) != 0;
-        var includeEndOfStream = appendStartPageIndex == pages.Count && (pages[^1].HeaderType & OggPage.HeaderTypeEndOfStream) != 0;
+        var includeEndOfStream = nextPage is null && (pages[^1].HeaderType & OggPage.HeaderTypeEndOfStream) != 0;
         var rebuiltPages = BuildPagesFromPackets(
             packetsToRewrite,
             templatePage.Version,
@@ -389,31 +241,186 @@ internal static class OggPacketUtilities
             includeBeginOfStream,
             includeEndOfStream);
 
-        var outputPages = new List<OggPage>(rewriteStartPageIndex + rebuiltPages.Count + pages.Count - appendStartPageIndex);
-
-        // The pages outside the rewrite window are reused rather than copied: this list is built to be written
-        // out immediately and nothing else observes them.
         for (var i = 0; i < rewriteStartPageIndex; i++)
         {
-            outputPages.Add(pages[i]);
+            pages[i].Write(output);
         }
 
-        outputPages.AddRange(rebuiltPages);
-
-        var replacedPageCount = appendStartPageIndex - rewriteStartPageIndex;
-        var sequenceDelta = rebuiltPages.Count - replacedPageCount;
-        for (var i = appendStartPageIndex; i < pages.Count; i++)
+        foreach (var page in rebuiltPages)
         {
-            var page = pages[i];
+            page.Write(output);
+        }
+
+        var sequenceDelta = rebuiltPages.Count - (pages.Count - rewriteStartPageIndex);
+        return CopyPages(input, output, nextPage, templatePage.SerialNumber, sequenceDelta);
+    }
+
+    /// <summary>
+    /// Reads the pages up to the first one that starts with a new packet after the packet that starts with <paramref name="packetPrefix"/>.
+    /// </summary>
+    /// <param name="stream">The stream, positioned at its first page.</param>
+    /// <param name="packetPrefix">The prefix of the packet to find.</param>
+    /// <param name="pages">The pages, which only hold whole packets when <paramref name="nextPage"/> is set.</param>
+    /// <param name="nextPage">The next page, already read, or <see langword="null"/> at the end of the stream.</param>
+    /// <returns><see langword="false"/> when the pages belong to several logical streams.</returns>
+    private static bool TryReadHeaderPages(Stream stream, ReadOnlySpan<byte> packetPrefix, out List<OggPage> pages, out OggPage? nextPage)
+    {
+        pages = [];
+        Span<byte> packetStart = stackalloc byte[16];
+        packetStart = packetStart[..packetPrefix.Length];
+        var packetStartLength = 0;
+        var hasCurrentPacket = false;
+        var prefixFound = false;
+        var completedPackets = 0;
+        while (true)
+        {
+            nextPage = ReadValidPage(stream);
+            if (nextPage is null)
+                return true;
+
+            if (pages.Count > 0 && nextPage.SerialNumber != pages[0].SerialNumber)
+                return false;
+
+            var startsPacket = !hasCurrentPacket && nextPage.SegmentTable.Length > 0 && (nextPage.HeaderType & OggPage.HeaderTypeContinued) == 0;
+            if (prefixFound && startsPacket)
+                return true;
+
+            pages.Add(nextPage);
+            var data = nextPage.Data.AsSpan();
+            foreach (var segmentLength in nextPage.SegmentTable)
+            {
+                if (!hasCurrentPacket)
+                {
+                    hasCurrentPacket = true;
+                    packetStartLength = 0;
+                }
+
+                var copiedLength = Math.Min(segmentLength, packetStart.Length - packetStartLength);
+                data[..copiedLength].CopyTo(packetStart[packetStartLength..]);
+                packetStartLength += copiedLength;
+                data = data[segmentLength..];
+                if (segmentLength < 255)
+                {
+                    hasCurrentPacket = false;
+                    completedPackets++;
+                    prefixFound |= completedPackets <= HeaderSearchPacketLimit && packetStart[..packetStartLength].SequenceEqual(packetPrefix);
+                }
+            }
+
+            // The reader does not look further, and buffering the rest of the file to find the packet would be costly
+            if (!prefixFound && completedPackets >= HeaderSearchPacketLimit)
+                throw new InvalidDataException("Target OGG packet not found.");
+        }
+    }
+
+    /// <summary>Copies the pages from <paramref name="page"/> to the end of the stream.</summary>
+    private static MediaTagResult CopyPages(Stream input, Stream output, OggPage? page, uint serialNumber, int sequenceDelta)
+    {
+        var hasCurrentPacket = false;
+        while (page is not null)
+        {
+            if (page.SerialNumber != serialNumber)
+                return MultipleStreamsError();
+
             var newSequence = (long)page.PageSequenceNumber + sequenceDelta;
             if (newSequence is < 0 or > uint.MaxValue)
                 throw new InvalidDataException("Invalid OGG sequence number after packet rewrite.");
 
+            if (page.SegmentTable is [.., var lastSegmentLength])
+            {
+                hasCurrentPacket = lastSegmentLength == 255;
+            }
+
             page.PageSequenceNumber = (uint)newSequence;
-            outputPages.Add(page);
+            page.Write(output);
+            page = ReadValidPage(input);
         }
 
-        return outputPages;
+        if (hasCurrentPacket)
+            throw new InvalidDataException("Invalid OGG stream: unterminated packet.");
+
+        return MediaTagResult.Success();
+    }
+
+    /// <summary>Reads a page and checks that it is not damaged.</summary>
+    /// <returns><see langword="null"/> at the end of the stream.</returns>
+    private static OggPage? ReadValidPage(Stream stream)
+    {
+        var position = stream.Position;
+        var page = OggPage.Read(stream);
+        if (page is null)
+            return position == stream.Length ? null : throw new InvalidDataException($"The OGG data at offset {position} is not a complete page.");
+
+        if (!page.VerifyChecksum())
+            throw new InvalidDataException($"The OGG page at offset {position} does not have the checksum it declares.");
+
+        return page;
+    }
+
+    /// <remarks>
+    /// Rewriting one stream of a multiplexed or chained file requires renumbering only that stream's pages and
+    /// leaving the others interleaved where they are. That is not implemented, and doing it wrong leaves a
+    /// sequence hole in a stream this library never meant to touch, so those files are refused instead.
+    /// </remarks>
+    private static MediaTagResult MultipleStreamsError()
+        => MediaTagResult.Failure(MediaTagError.UnsupportedFormat, "Multiplexed or chained OGG streams are not supported.");
+
+    /// <summary>Splits the pages into packets.</summary>
+    private static List<OggPacketInfo> ReadPackets(List<OggPage> pages)
+    {
+        var emptyPacketCount = 0;
+        var packets = new List<OggPacketInfo>();
+        using var currentPacket = new MemoryStream();
+
+        var hasCurrentPacket = false;
+        var packetStartPageIndex = 0;
+        var packetStartsAtPageStart = false;
+
+        for (var pageIndex = 0; pageIndex < pages.Count; pageIndex++)
+        {
+            var page = pages[pageIndex];
+            var dataOffset = 0;
+
+            for (var segmentIndex = 0; segmentIndex < page.SegmentTable.Length; segmentIndex++)
+            {
+                var segmentLength = page.SegmentTable[segmentIndex];
+                if (!hasCurrentPacket)
+                {
+                    hasCurrentPacket = true;
+                    packetStartPageIndex = pageIndex;
+                    packetStartsAtPageStart = segmentIndex == 0 && (page.HeaderType & OggPage.HeaderTypeContinued) == 0;
+                }
+
+                currentPacket.Write(page.Data, dataOffset, segmentLength);
+                dataOffset += segmentLength;
+
+                if (segmentLength < 255)
+                {
+                    // A page can declare 255 zero-length segments for 282 bytes of input, so without a bound
+                    // a small file can force an arbitrarily large object graph. The number of other packets is bounded by
+                    // their content: audio packets can be a few bytes long.
+                    if (currentPacket.Length == 0 && ++emptyPacketCount > MaxEmptyPacketCount)
+                        throw new InvalidDataException("The file declares more OGG packets than it has room for.");
+
+                    packets.Add(new OggPacketInfo
+                    {
+                        Data = currentPacket.ToArray(),
+                        StartPageIndex = packetStartPageIndex,
+                        StartsAtPageStart = packetStartsAtPageStart,
+                        EndsAtPageEnd = segmentIndex == page.SegmentTable.Length - 1,
+                        FinalPageGranulePosition = page.GranulePosition,
+                    });
+
+                    currentPacket.SetLength(0);
+                    hasCurrentPacket = false;
+                }
+            }
+        }
+
+        if (hasCurrentPacket)
+            throw new InvalidDataException("Invalid OGG stream: unterminated packet.");
+
+        return packets;
     }
 
     private static List<OggPage> BuildPagesFromPackets(

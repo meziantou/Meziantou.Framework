@@ -335,4 +335,29 @@ public sealed class OggOpusTests
         Assert.Equal(packetD, lastPage.Data);
         Assert.Equal(3840, lastPage.GranulePosition);
     }
+
+    [Theory]
+    [InlineData(0x01, true)]
+    [InlineData(0xFF, true)]
+    [InlineData(0x00, false)]
+    [InlineData(0x02, false)]
+    public void WriteTags_DataAfterTheComments(byte firstByte, bool isKept)
+    {
+        var opus = File.ReadAllBytes(GetTestFilePath("basic.opus"));
+        var head = OggPageInspector.ReadPages(opus)[0];
+        byte[] data = [firstByte, .. Enumerable.Range(0, 30).Select(i => (byte)i)];
+        byte[] tags = [.. "OpusTags"u8, 1, 0, 0, 0, (byte)'v', 1, 0, 0, 0, 7, 0, 0, 0, .. "TITLE=A"u8, .. data];
+        byte[] file = [.. BuildPage(1, 0, 0, 2, head.SegmentTable, head.Data), .. BuildPage(1, 1, 0, 0, [(byte)tags.Length], tags), .. BuildPage(1, 2, 960, 4, [3], [0xF8, 0xFF, 0xFE])];
+
+        for (var i = 0; i < 2; i++)
+        {
+            var read = MediaFile.ReadTags(new MemoryStream(file), MediaFormat.OggOpus).Value;
+            read.Title = "New title " + i;
+            using var output = new MemoryStream();
+            Assert.True(MediaFile.WriteTags(new MemoryStream(file), output, read, MediaFormat.OggOpus).IsSuccess);
+            file = output.ToArray();
+            Assert.Equal(isKept, OggPageInspector.FindPacket(file, "OpusTags"u8)!.AsSpan().EndsWith(data));
+            Assert.Equal("New title " + i, MediaFile.ReadTags(new MemoryStream(file), MediaFormat.OggOpus).Value.Title);
+        }
+    }
 }

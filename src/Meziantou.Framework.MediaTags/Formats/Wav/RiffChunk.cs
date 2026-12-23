@@ -19,6 +19,9 @@ internal sealed class RiffChunk
     /// </remarks>
     public const int MaxCount = 8192;
 
+    /// <summary>The <see cref="Id"/> of the list of the texts that describe the file.</summary>
+    public const string InfoListId = "LIST-INFO";
+
     public string Id { get; set; } = "";
 
     /// <summary>Gets or sets the size of the chunk content. RIFF sizes are unsigned: a data chunk reaches 4 GB.</summary>
@@ -26,6 +29,9 @@ internal sealed class RiffChunk
     public long DataPosition { get; set; }
     public byte[]? Data { get; set; }
     public List<RiffChunk> SubChunks { get; } = [];
+
+    /// <summary>Gets or sets whether an INFO list ends with a text that could not be read. The texts before it are in <see cref="SubChunks"/>.</summary>
+    public bool HasUnreadText { get; set; }
 
     /// <summary>Gets the four-character identifier to write back to the file.</summary>
     public string ContainerId => Id.StartsWith("LIST-", StringComparison.Ordinal) ? "LIST" : Id;
@@ -41,12 +47,14 @@ internal sealed class RiffChunk
     {
         var chunks = new List<RiffChunk>();
         var remainingCount = MaxCount;
-        complete = ReadChunks(stream, endPosition, depth: 0, ref remainingCount, chunks);
+        complete = ReadChunks(stream, endPosition, depth: 0, ref remainingCount, chunks, out _);
         return chunks;
     }
 
-    private static bool ReadChunks(Stream stream, long endPosition, int depth, ref int remainingCount, List<RiffChunk> chunks)
+    /// <param name="hasUnreadText">When the method returns <see langword="false"/>, whether the invalid chunk looks like a chunk rather than like other bytes.</param>
+    private static bool ReadChunks(Stream stream, long endPosition, int depth, ref int remainingCount, List<RiffChunk> chunks, out bool hasUnreadText)
     {
+        hasUnreadText = false;
         if (depth >= MaxDepth)
             throw new InvalidDataException($"RIFF chunks are nested too deeply. The maximum supported depth is {MaxDepth}.");
 
@@ -71,7 +79,10 @@ internal sealed class RiffChunk
             };
 
             if (chunk.DataPosition > endPosition - size)
+            {
+                hasUnreadText = IsInfoId(header[..4]);
                 return false;
+            }
 
             remainingCount--;
             var chunkEnd = chunk.DataPosition + size;
@@ -83,9 +94,14 @@ internal sealed class RiffChunk
                     if (stream.ReadAtLeast(listType, 4, throwOnEndOfStream: false) < 4)
                         return false;
 
+                    // Only the INFO texts are read. The other lists, such as the cue labels, are copied as they are. The size of
+                    // the list gives the position of the next chunk, whatever the list holds.
                     chunk.Id = "LIST-" + Encoding.ASCII.GetString(listType);
-                    if (!ReadChunks(stream, chunkEnd, depth + 1, ref remainingCount, chunk.SubChunks))
-                        return false;
+                    if (chunk.Id is InfoListId)
+                    {
+                        ReadChunks(stream, chunkEnd, depth + 1, ref remainingCount, chunk.SubChunks, out var hasUnreadSubChunk);
+                        chunk.HasUnreadText = hasUnreadSubChunk || chunk.SubChunks.Exists(child => child.HasUnreadText);
+                    }
                 }
             }
             else if (size > 0 && size <= GetBufferLimit(id, depth))
@@ -97,11 +113,38 @@ internal sealed class RiffChunk
 
             stream.Position = chunkEnd;
 
-            // Chunks are padded to even byte boundaries
-            if (size % 2 != 0 && stream.Position < endPosition)
-                stream.Seek(1, SeekOrigin.Current);
+            // Chunks are padded to even byte boundaries, but some applications forget it in the INFO lists
+            if (size % 2 != 0 && chunkEnd < endPosition && (depth == 0 || !IsPaddingMissing(stream, chunkEnd, endPosition)))
+                stream.Position = chunkEnd + 1;
 
             chunks.Add(chunk);
+        }
+
+        return true;
+    }
+
+    /// <summary>Gets whether an INFO text starts at <paramref name="position"/>, where a padding byte is expected. The stream is moved to this position.</summary>
+    private static bool IsPaddingMissing(Stream stream, long position, long endPosition)
+    {
+        Span<byte> buffer = stackalloc byte[9];
+        var length = stream.ReadAtLeast(buffer, (int)Math.Min(buffer.Length, endPosition - position), throwOnEndOfStream: false);
+        stream.Position = position;
+        buffer = buffer[..(int)Math.Min(length, endPosition - position)];
+
+        // The padding byte should be zero, but it can have another value
+        return buffer.Length >= 8 && !IsHeader(buffer[1..], position + 1, endPosition) && IsHeader(buffer, position, endPosition);
+
+        static bool IsHeader(ReadOnlySpan<byte> bytes, long position, long endPosition)
+            => bytes.Length >= 8 && IsInfoId(bytes[..4]) && BinaryPrimitives.ReadUInt32LittleEndian(bytes[4..]) <= endPosition - position - 8;
+    }
+
+    /// <summary>Gets whether the bytes are the identifier of an INFO text: upper-case letters, digits and spaces.</summary>
+    private static bool IsInfoId(ReadOnlySpan<byte> id)
+    {
+        foreach (var b in id)
+        {
+            if (!char.IsAsciiLetterUpper((char)b) && !char.IsAsciiDigit((char)b) && b != ' ')
+                return false;
         }
 
         return true;

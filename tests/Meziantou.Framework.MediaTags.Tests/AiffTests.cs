@@ -296,4 +296,89 @@ public sealed class AiffTests
 
         Assert.True(MediaFile.RemoveTags(new MemoryStream(file), new MemoryStream(), MediaFormat.Aiff).IsSuccess);
     }
+
+    private static byte[] CreatePaddedAiff(params (string Id, byte[] Data)[] chunks)
+        => CreateAiff([.. chunks.Select(chunk => (chunk.Id, chunk.Data.Length, chunk.Data.Length % 2 is 0 ? chunk.Data : [.. chunk.Data, (byte)0]))]);
+
+    private static (MediaTagInfo Tags, byte[] File) Rewrite(byte[] file, Action<MediaTagInfo> update)
+    {
+        var tags = MediaFile.ReadTags(new MemoryStream(file), MediaFormat.Aiff).Value;
+        update(tags);
+        using var output = new MemoryStream();
+        var result = MediaFile.WriteTags(new MemoryStream(file), output, tags, MediaFormat.Aiff);
+        Assert.True(result.IsSuccess, result.ErrorMessage);
+        var written = output.ToArray();
+        return (MediaFile.ReadTags(new MemoryStream(written), MediaFormat.Aiff).Value, written);
+    }
+
+    private static int CountOccurrences(byte[] file, string text)
+    {
+        var count = 0;
+        var bytes = Encoding.Latin1.GetBytes(text);
+        for (var span = file.AsSpan(); span.IndexOf(bytes) is >= 0 and var index; span = span[(index + 1)..])
+        {
+            count++;
+        }
+
+        return count;
+    }
+
+    [Fact]
+    public void WriteTags_KeepsTheAdditionalAnnotations()
+    {
+        var file = CreatePaddedAiff(("NAME", "Title"u8.ToArray()), ("ANNO", []), ("ANNO", "First note"u8.ToArray()), ("ANNO", "Second note"u8.ToArray()), ("SSND", new byte[8]), ("ANNO", "Third"u8.ToArray()));
+        Assert.Equal("First note", MediaFile.ReadTags(new MemoryStream(file), MediaFormat.Aiff).Value.Comment);
+
+        for (var i = 0; i < 3; i++)
+        {
+            (var tags, file) = Rewrite(file, tags => tags.Title = "Title " + i);
+            Assert.Equal("Title " + i, tags.Title);
+            Assert.Equal("First note", tags.Comment);
+            Assert.Equal(1, CountOccurrences(file, "First note"));
+            Assert.Equal(1, CountOccurrences(file, "Second note"));
+            Assert.Equal(1, CountOccurrences(file, "Third"));
+        }
+
+        // The other annotations are kept with another comment, and removed without one, as the first of them would be read as the comment
+        var (changedTags, changed) = Rewrite(file, tags => tags.Comment = "New note");
+        Assert.Equal("New note", changedTags.Comment);
+        Assert.Equal(0, CountOccurrences(changed, "First note"));
+        Assert.Equal(1, CountOccurrences(changed, "Second note"));
+        Assert.Null(Rewrite(file, tags => tags.Comment = null).Tags.Comment);
+
+        using var removed = new MemoryStream();
+        Assert.True(MediaFile.RemoveTags(new MemoryStream(file), removed, MediaFormat.Aiff).IsSuccess);
+        Assert.Equal(0, CountOccurrences(removed.ToArray(), "ANNO"));
+        Assert.Equal(1, CountOccurrences(removed.ToArray(), "SSND"));
+    }
+
+    [Fact]
+    public void ReadAndWriteTags_TextEndsAtTheFirstNullCharacter()
+    {
+        var file = CreatePaddedAiff(("NAME", "Title\0garbage"u8.ToArray()), ("ANNO", "Note\0garbage"u8.ToArray()), ("SSND", new byte[8]));
+        var (tags, written) = Rewrite(file, tags =>
+        {
+            Assert.Equal("Title", tags.Title);
+            Assert.Equal("Note", tags.Comment);
+        });
+        Assert.Equal("Title", tags.Title);
+        Assert.Equal("Note", tags.Comment);
+        Assert.Equal(0, CountOccurrences(written, "garbage"));
+    }
+
+    [Fact]
+    public void WriteTags_AnnotationNextToTheCommentOfTheId3Tag()
+    {
+        var id3Tag = Mp3Id3v2Tests.BuildId3Tag(4, 0, ("COMM", 0, [3, .. "eng\0Tag comment"u8]));
+        var file = CreatePaddedAiff(("ANNO", "Tag comment"u8.ToArray()), ("ANNO", "Other"u8.ToArray()), ("SSND", new byte[8]), ("ID3 ", id3Tag));
+
+        var (tags, written) = Rewrite(file, tags =>
+        {
+            Assert.Equal("Tag comment", tags.Comment);
+            tags.Comment = "New";
+        });
+        Assert.Equal("New", tags.Comment);
+        Assert.Equal(0, CountOccurrences(written, "Tag comment"));
+        Assert.Equal(1, CountOccurrences(written, "Other"));
+    }
 }

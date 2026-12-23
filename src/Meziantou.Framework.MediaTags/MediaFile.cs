@@ -30,6 +30,8 @@ public static class MediaFile
     /// <summary>The number of random names tried before giving up on creating the temporary file.</summary>
     private const int MaxTemporaryFileAttempts = 8;
 
+    private const string TemporaryFilePrefix = ".mediatags-";
+
     /// <summary>
     /// Reads tags from the specified file.
     /// </summary>
@@ -45,7 +47,7 @@ public static class MediaFile
             // Detecting from the same handle avoids opening the file a second time, which matters when a
             // caller walks a whole library.
             using var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read);
-            var format = DetectFormat(stream) ?? FormatDetector.DetectFromExtension(filePath);
+            var format = DetectFormat(stream, filePath);
             if (format is null)
                 return MediaTagResult<MediaTagInfo>.Failure(MediaTagError.UnsupportedFormat, "Could not detect file format.");
 
@@ -181,6 +183,10 @@ public static class MediaFile
     /// <summary>
     /// Detects the media format from a file path using both magic bytes and file extension.
     /// </summary>
+    /// <remarks>
+    /// The extension is only used when the content is not recognized. A file whose content is known not to be supported, such as an
+    /// Ogg file with a FLAC or Speex stream, is not recognized, whatever its extension.
+    /// </remarks>
     /// <param name="filePath">The path to the media file.</param>
     /// <returns>The detected format, or <see langword="null"/> if not recognized.</returns>
     /// <exception cref="ArgumentException"><paramref name="filePath"/> is <see langword="null"/> or empty.</exception>
@@ -192,9 +198,7 @@ public static class MediaFile
         try
         {
             using var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read);
-            var format = DetectFormat(stream);
-            if (format is not null)
-                return format;
+            return DetectFormat(stream, filePath);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -215,13 +219,32 @@ public static class MediaFile
     {
         ArgumentNullException.ThrowIfNull(stream);
 
+        return DetectFormat(stream, out _);
+    }
+
+    /// <summary>Detects the format of a file from its content, or from its extension when the content is not known.</summary>
+    private static MediaFormat? DetectFormat(Stream stream, string filePath)
+    {
+        var format = DetectFormat(stream, out var isUnsupported);
+        if (format is null && !isUnsupported)
+            return FormatDetector.DetectFromExtension(filePath);
+
+        return format;
+    }
+
+    /// <summary>Detects the format of a file from its content.</summary>
+    /// <param name="stream">The stream to detect the format from.</param>
+    /// <param name="isUnsupported">Whether the content is recognized, and is not supported.</param>
+    private static MediaFormat? DetectFormat(Stream stream, out bool isUnsupported)
+    {
+        isUnsupported = false;
         if (!stream.CanSeek)
             return null;
 
         var originalPosition = stream.Position;
         try
         {
-            var format = DetectFormatFromCurrentPosition(stream);
+            var format = DetectFormatFromCurrentPosition(stream, out isUnsupported);
             if (format == MediaFormat.Mp3 && stream.Length >= originalPosition + 10)
             {
                 if (Id3v2TagLocator.TryGetAudioDataOffsets(stream, originalPosition, out var primaryOffset, out var secondaryOffset)
@@ -251,7 +274,7 @@ public static class MediaFile
             {
                 using (var inputStream = new FileStream(targetPath, FileMode.Open, FileAccess.Read, FileShare.Read))
                 {
-                    var format = DetectFormat(inputStream) ?? FormatDetector.DetectFromExtension(filePath);
+                    var format = DetectFormat(inputStream, filePath);
                     if (format is null)
                         return MediaTagResult.Failure(MediaTagError.UnsupportedFormat, "Could not detect file format.");
 
@@ -294,7 +317,8 @@ public static class MediaFile
     /// Creates the file the new content is written to, next to the file being replaced.
     /// </summary>
     /// <remarks>
-    /// The name is random and the file is created with <see cref="FileMode.CreateNew"/>: a predictable name can
+    /// The name does not contain the one of the target, which can already have the maximum length of the file system.
+    /// It is random and the file is created with <see cref="FileMode.CreateNew"/>: a predictable name can
     /// be pre-created by anyone who can write to the directory, as a symbolic link that the write then follows,
     /// or as an unrelated file that the write then destroys. The Unix mode is applied at creation so the
     /// content is never briefly visible to other users.
@@ -302,11 +326,10 @@ public static class MediaFile
     private static FileStream CreateTemporaryFile(string targetPath, out string tempPath)
     {
         var directory = Path.GetDirectoryName(targetPath);
-        var prefix = Path.GetFileName(targetPath);
 
         for (var attempt = 0; attempt < MaxTemporaryFileAttempts; attempt++)
         {
-            var candidate = prefix + "." + Path.GetRandomFileName() + ".tmp";
+            var candidate = TemporaryFilePrefix + Path.GetRandomFileName() + ".tmp";
             var candidatePath = directory is { Length: > 0 } ? Path.Combine(directory, candidate) : candidate;
 
             try
@@ -370,11 +393,36 @@ public static class MediaFile
         }
     }
 
-    private static MediaFormat? DetectFormatFromCurrentPosition(Stream stream)
+    private static MediaFormat? DetectFormatFromCurrentPosition(Stream stream, out bool isUnsupported)
     {
+        var start = stream.Position;
         Span<byte> header = stackalloc byte[FormatDetector.MinHeaderSize];
         var bytesRead = stream.ReadAtLeast(header, FormatDetector.MinHeaderSize, throwOnEndOfStream: false);
-        return FormatDetector.DetectFromHeader(header[..bytesRead]);
+        header = header[..bytesRead];
+
+        var format = FormatDetector.DetectFromHeader(header);
+        if (format is null && FormatDetector.IsAmbiguousFrame(header) && Mp3TagReader.TryParseFrameHeader(header, out var frame))
+        {
+            Span<byte> nextHeader = stackalloc byte[4];
+            stream.Position = start + frame.FrameLength;
+            if (stream.ReadAtLeast(nextHeader, nextHeader.Length, throwOnEndOfStream: false) == nextHeader.Length
+                && Mp3TagReader.TryParseFrameHeader(nextHeader, out var nextFrame)
+                && nextFrame.SampleRate == frame.SampleRate
+                && nextFrame.SamplesPerFrame == frame.SamplesPerFrame)
+            {
+                format = MediaFormat.Mp3;
+            }
+        }
+
+        // An image has no tags, and its metadata is not the one of a movie.
+        if (format == MediaFormat.Mp4 && FormatDetector.HasImageBrand(header) && !Mp4Atom.HasMovie(stream, start))
+        {
+            isUnsupported = true;
+            return null;
+        }
+
+        isUnsupported = format is null && FormatDetector.IsUnsupportedFormat(header);
+        return format;
     }
 
     private static bool TryDetectNestedFormatAtOffset(Stream stream, long offset, out MediaFormat nestedFormat)
@@ -385,7 +433,7 @@ public static class MediaFile
             return false;
 
         stream.Position = offset;
-        var detectedFormat = DetectFormatFromCurrentPosition(stream);
+        var detectedFormat = DetectFormatFromCurrentPosition(stream, out _);
         if (detectedFormat is not null and not MediaFormat.Mp3)
         {
             nestedFormat = detectedFormat.Value;

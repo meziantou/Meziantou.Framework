@@ -20,11 +20,11 @@ public static partial class MediaTagsFuzzTargets
     private static readonly byte[][] Tokens =
     FuzzDictionary.Binary([
         // Signatures
-        "ID3", "TAG", "fLaC", "OggS", "OpusHead", "OpusTags", "\u0001vorbis", "\u0003vorbis", "\u0005vorbis", "RIFF", "RIFX", "RF64", "WAVE", "LIST", "INFO", "id3 ", "ID3 ", "data", "fmt ", "FORM", "AIFF", "AIFC", "COMM", "SSND",
+        "ID3", "TAG", "fLaC", "OggS", "OpusHead", "OpusTags", "\u0001vorbis", "\u0003vorbis", "\u0005vorbis", "RIFF", "RIFX", "RF64", "WAVE", "LIST", "INFO", "id3 ", "ID3 ", "data", "fmt ", "FORM", "AIFF", "AIFC", "COMM", "SSND", "ANNO", "adtl", "labl",
         // MP4 atoms
-        "ftyp", "moov", "mvhd", "trak", "mdia", "mdhd", "minf", "stbl", "stco", "co64", "udta", "meta", "hdlr", "mdir", "ilst", "mdat", "free", "skip", "moof", "trkn", "disk", "covr", "cpil", "tmpo", "gnre", "aART", "cprt", "----", "mean", "name", "com.apple.iTunes",
+        "ftyp", "moov", "mvhd", "trak", "mdia", "mdhd", "minf", "stbl", "stco", "co64", "udta", "meta", "hdlr", "mdir", "ilst", "mdat", "free", "skip", "moof", "trkn", "disk", "covr", "cpil", "tmpo", "gnre", "aART", "cprt", "----", "mean", "name", "com.apple.iTunes", "keys", "mdta", "iloc", "saio", "avif", "avis", "heic",
         // ID3v2 frames
-        "TIT2", "TPE1", "TPE2", "TPE3", "TALB", "TCON", "TYER", "TDRC", "TRCK", "TPOS", "TCOM", "TCOP", "TSRC", "TBPM", "TLEN", "TCMP", "COMM", "USLT", "APIC", "TXXX", "UFID", "PRIV", "TT2", "TP1", "TAL", "PIC", "COM", "TXX",
+        "TIT2", "TPE1", "TPE2", "TPE3", "TALB", "TCON", "TYER", "TDRC", "TRCK", "TPOS", "TCOM", "TCOP", "TSRC", "TBPM", "TLEN", "TCMP", "COMM", "USLT", "APIC", "TXXX", "UFID", "PRIV", "TT2", "TP1", "TAL", "PIC", "COM", "TXX", "CHAP", "CTOC", "LYRICSBEGIN", "LYRICSEND", "LYRICS200",
         // MP3 frames
         "ÿû", "Xing", "Info", "VBRI", "LAME",
         // Vorbis comments
@@ -392,7 +392,7 @@ public static partial class MediaTagsFuzzTargets
 
     private static IEnumerable<(string Name, byte[] Data)> GetReadSeeds()
     {
-        foreach (var (name, data) in GetTestFiles())
+        foreach (var (name, data) in GetTestFiles().Concat(GetStructureSeeds()))
         {
             yield return (name, [0, 0, .. data]);
         }
@@ -400,7 +400,7 @@ public static partial class MediaTagsFuzzTargets
 
     private static IEnumerable<(string Name, byte[] Data)> GetWriteSeeds()
     {
-        foreach (var (name, data) in GetTestFiles())
+        foreach (var (name, data) in GetTestFiles().Concat(GetStructureSeeds()))
         {
             for (byte mode = 0; mode < 3; mode++)
             {

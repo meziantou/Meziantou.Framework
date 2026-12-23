@@ -78,15 +78,43 @@ internal static class Id3v2TextEncoding
         if (data.Length < 2)
             return string.Empty;
 
+        // Each value of an ID3v2.4 frame has its own BOM.
+        var encoding = Encoding.Unicode;
+        var remaining = TrimNulls(data, 2);
+        var end = FindNullTerminator(remaining, Utf16WithBom, 0);
+        if (end < 0)
+            return DecodeUtf16Value(remaining, ref encoding);
+
+        var result = new StringBuilder();
+        while (end >= 0)
+        {
+            result.Append(DecodeUtf16Value(remaining[..end], ref encoding)).Append('\0');
+            remaining = remaining[(end + 2)..];
+            end = FindNullTerminator(remaining, Utf16WithBom, 0);
+        }
+
+        // The values that hold only a BOM are empty: the text can still end with null characters
+        return result.Append(DecodeUtf16Value(remaining, ref encoding)).ToString().TrimEnd('\0');
+    }
+
+    /// <param name="value">The bytes of the value, with or without a BOM.</param>
+    /// <param name="encoding">The encoding of the previous value, which is also the one of a value without a BOM.</param>
+    private static string DecodeUtf16Value(ReadOnlySpan<byte> value, ref Encoding encoding)
+    {
         // The spec requires a BOM, but taggers do write encoding 0x01 without one. The two bytes may only be
         // skipped when they really are a BOM: skipping them unconditionally eats the first character.
-        var isBigEndianBom = data[0] == 0xFE && data[1] == 0xFF;
-        var isLittleEndianBom = data[0] == 0xFF && data[1] == 0xFE;
+        if (value is [0xFE, 0xFF, ..])
+        {
+            encoding = Encoding.BigEndianUnicode;
+            value = value[2..];
+        }
+        else if (value is [0xFF, 0xFE, ..])
+        {
+            encoding = Encoding.Unicode;
+            value = value[2..];
+        }
 
-        var encoding = isBigEndianBom ? Encoding.BigEndianUnicode : Encoding.Unicode;
-        var text = isBigEndianBom || isLittleEndianBom ? data[2..] : data;
-
-        return encoding.GetString(TrimNulls(text, 2));
+        return encoding.GetString(value);
     }
 
     private static ReadOnlySpan<byte> TrimNulls(ReadOnlySpan<byte> data, int nullSize)

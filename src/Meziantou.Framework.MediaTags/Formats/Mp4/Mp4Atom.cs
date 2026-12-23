@@ -27,6 +27,12 @@ internal sealed class Mp4Atom
     public const string ChunkOffsetTable = "stco";
     public const string ChunkOffsetTable64 = "co64";
 
+    /// <summary>The offsets of the auxiliary information of the samples of a track, such as the initialization vectors of an encrypted one.</summary>
+    public const string AuxiliaryInformationOffsets = "saio";
+
+    /// <summary>The offsets of the images of a HEIF file.</summary>
+    public const string ItemLocations = "iloc";
+
     public long Position { get; set; }
     public long Size { get; set; }
 
@@ -48,16 +54,57 @@ internal sealed class Mp4Atom
     {
         var atoms = new List<Mp4Atom>();
         var remainingCount = MaxCount;
-        complete = ReadAtoms(stream, endPosition, parentType: "", depth: 0, ref remainingCount, atoms);
+        complete = ReadAtoms(stream, endPosition, parentType: "", depth: 0, movieOnly: false, ref remainingCount, atoms);
         return atoms;
     }
 
-    private static bool ReadAtoms(Stream stream, long endPosition, string parentType, int depth, ref int remainingCount, List<Mp4Atom> atoms)
+    /// <summary>
+    /// Reads the tree of the first <c>moov</c> atom of a file, as far as it is valid.
+    /// </summary>
+    /// <remarks>The other atoms of the file are neither kept nor counted: a long fragmented file has thousands of them.</remarks>
+    public static List<Mp4Atom> ReadMovie(Stream stream, long endPosition)
+    {
+        var atoms = new List<Mp4Atom>();
+        var remainingCount = MaxCount;
+        _ = ReadAtoms(stream, endPosition, parentType: "", depth: 0, movieOnly: true, ref remainingCount, atoms);
+        return atoms;
+    }
+
+    /// <summary>Gets whether a file has a <c>moov</c> atom, without reading it.</summary>
+    public static bool HasMovie(Stream stream, long startPosition)
+    {
+        Span<byte> header = stackalloc byte[16];
+        var position = startPosition;
+        for (var i = 0; i < MaxCount && stream.Length - position >= 8; i++)
+        {
+            stream.Position = position;
+            var length = stream.ReadAtLeast(header, header.Length, throwOnEndOfStream: false);
+            if (length < 8)
+                return false;
+
+            if (header[4..8].SequenceEqual("moov"u8))
+                return true;
+
+            var size = (long)BinaryPrimitives.ReadUInt32BigEndian(header);
+            if (size == 1 && length == header.Length)
+                size = BinaryPrimitives.ReadInt64BigEndian(header[8..]);
+
+            if (size < 8 || size > stream.Length - position)
+                return false;
+
+            position += size;
+        }
+
+        return false;
+    }
+
+    private static bool ReadAtoms(Stream stream, long endPosition, string parentType, int depth, bool movieOnly, ref int remainingCount, List<Mp4Atom> atoms)
     {
         if (depth >= MaxDepth)
             throw new InvalidDataException($"MP4 atoms are nested too deeply. The maximum supported depth is {MaxDepth}.");
 
         Span<byte> headerBuf = stackalloc byte[16]; // Reuse for both header and extended size
+        var complete = true;
 
         while (stream.Position < endPosition)
         {
@@ -65,6 +112,9 @@ internal sealed class Mp4Atom
                 throw new InvalidDataException($"The file declares more than {MaxCount} MP4 atoms.");
 
             var atomPosition = stream.Position;
+            if (endPosition - atomPosition < 8)
+                return complete && parentType == "udta" && IsListTerminator(stream, endPosition - atomPosition);
+
             if (stream.ReadAtLeast(headerBuf[..8], 8, throwOnEndOfStream: false) < 8)
                 return false;
 
@@ -90,6 +140,12 @@ internal sealed class Mp4Atom
             if (size < headerSize || atomPosition > endPosition - size)
                 return false;
 
+            if (movieOnly && type != "moov")
+            {
+                stream.Position = atomPosition + size;
+                continue;
+            }
+
             remainingCount--;
             var atom = new Mp4Atom
             {
@@ -107,15 +163,10 @@ internal sealed class Mp4Atom
                 // The 'meta' atom of MP4 starts with a 4-byte version/flags, but the one of QuickTime does not: it starts
                 // with its handler atom.
                 if (type == "meta" && !StartsWithHandlerAtom(stream, dataSize))
-                {
-                    if (dataSize < 4)
-                        return false;
+                    stream.Seek(Math.Min(4, dataSize), SeekOrigin.Current);
 
-                    stream.Seek(4, SeekOrigin.Current);
-                }
-
-                if (!ReadAtoms(stream, atomEnd, type, depth + 1, ref remainingCount, atom.Children))
-                    return false;
+                // The size of a malformed atom is known, so the ones after it can still be read.
+                complete &= (type != "meta" || dataSize >= 4) && ReadAtoms(stream, atomEnd, type, depth + 1, movieOnly: false, ref remainingCount, atom.Children);
             }
             else if (dataSize > 0 && dataSize <= GetBufferLimit(type))
             {
@@ -126,9 +177,24 @@ internal sealed class Mp4Atom
 
             stream.Position = atomEnd;
             atoms.Add(atom);
+            if (movieOnly)
+                break;
         }
 
-        return true;
+        return complete;
+    }
+
+    /// <summary>
+    /// Gets whether the last bytes of a QuickTime <c>udta</c> atom are the 32-bit 0 that optionally ends its list. It is not an atom,
+    /// so the writer does not keep it.
+    /// </summary>
+    private static bool IsListTerminator(Stream stream, long length)
+    {
+        if (length != 4)
+            return false;
+
+        Span<byte> data = stackalloc byte[4];
+        return stream.ReadAtLeast(data, data.Length, throwOnEndOfStream: false) == data.Length && !data.ContainsAnyExcept((byte)0);
     }
 
     /// <summary>
@@ -146,7 +212,7 @@ internal sealed class Mp4Atom
             // the writer regenerates covr from the pictures it read, so it would delete it. Any data atom of a
             // moov the writer accepts fits, and the size was already checked against the bytes in the file.
             "data" => MaxMoovSize,
-            "edts" or "mvex" or "mean" or "name" or "mvhd" or "mdhd" or "hdlr" or "tkhd" or ChunkOffsetTable or ChunkOffsetTable64 => StreamHelpers.MaxRecordDataSize,
+            "keys" or "edts" or "mvex" or "mean" or "name" or "mvhd" or "mdhd" or "hdlr" or "tkhd" or ChunkOffsetTable or ChunkOffsetTable64 => StreamHelpers.MaxRecordDataSize,
             _ when QuickTimeUserData.IsTextRecord(type) => StreamHelpers.MaxRecordDataSize,
             _ => 0,
         };

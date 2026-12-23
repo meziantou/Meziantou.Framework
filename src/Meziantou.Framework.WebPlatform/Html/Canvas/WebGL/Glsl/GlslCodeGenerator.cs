@@ -24,6 +24,9 @@ internal sealed class GlslCompiledFunction
 
     public required int ReturnAddress { get; init; }
 
+    /// <summary>The cost of a call, without the loops and the functions that the body runs (see <see cref="GlslProgram.DefaultDrawBudget"/>).</summary>
+    public int Cost { get; set; } = 1;
+
     public GlslExec Body { get; set; } = static () => GlslFlow.Normal;
 }
 
@@ -33,6 +36,9 @@ internal sealed class GlslCompiledFunction
 /// </summary>
 internal sealed partial class GlslCodeGenerator
 {
+    /// <summary>The work of one unit of the budget of a draw call: small loops and functions cost 1.</summary>
+    private const int WorkPerUnit = 8;
+
     private readonly GlslMachine _machine;
     private readonly List<(int Address, float[] Values)> _constants = [];
     private readonly Dictionary<GlslVariable, int> _addresses = [];
@@ -42,6 +48,7 @@ internal sealed partial class GlslCodeGenerator
     private int _size;
     private int _zeroAddress = -1;
     private int _oneAddress = -1;
+    private long _work;
 
     public GlslCodeGenerator(GlslMachine machine)
     {
@@ -129,9 +136,64 @@ internal sealed partial class GlslCodeGenerator
             var (function, compiled) = _pendingBodies[^1];
             _pendingBodies.RemoveAt(_pendingBodies.Count - 1);
             var previous = _currentFunction;
+            var previousWork = _work;
             _currentFunction = compiled;
+            _work = 0;
             compiled.Body = CompileStatement(function.Body) ?? (static () => GlslFlow.Normal);
+            compiled.Cost = GetCost(_work);
             _currentFunction = previous;
+            _work = previousWork;
+        }
+    }
+
+    // The cost of the code. The invocations charge the cost of the code they run to the budget of the draw call: the code
+    // generator sums the work of the expressions, about the number of scalar operations, for each function and each loop body
+
+    /// <summary>Gets the cost of an amount of work in units of the budget of a draw call.</summary>
+    public static int GetCost(long work) => (int)Math.Min(1 + (work / WorkPerUnit), int.MaxValue);
+
+    /// <summary>The work of the code compiled so far outside the functions (the initializers of the globals).</summary>
+    public long Work => _work;
+
+    /// <summary>The work of an operation on each slot of a value.</summary>
+    private static long GetOperationWork(GlslType type) => 1 + (type.SlotCount / 4);
+
+    /// <summary>The work of the copy of a value.</summary>
+    public static long GetCopyWork(long slots) => 1 + (slots / 32);
+
+    /// <summary>The work of an expression, without its operands.</summary>
+    private static long GetWork(GlslExpression expression)
+    {
+        switch (expression)
+        {
+            case GlslVariableExpression or GlslFieldExpression or GlslSequenceExpression:
+                return 0;
+            case GlslAssignmentExpression assignment:
+                return GetCopyWork(assignment.Type.SlotCount) + (assignment.Operator == GlslOperator.Assign ? 0 : GetOperationWork(assignment.Type));
+            case GlslBinaryExpression { Operator: GlslOperator.Equal or GlslOperator.NotEqual } equality:
+                return GetOperationWork(equality.Left.Type);
+            case GlslBinaryExpression { Operator: GlslOperator.Multiply } product when product.Left.Type.IsMatrix || product.Right.Type.IsMatrix:
+                return 1 + ((long)product.Left.Type.SlotCount * product.Right.Type.SlotCount / 16);
+            case GlslConditionalExpression or GlslIndexExpression:
+                return GetCopyWork(expression.Type.SlotCount);
+            case GlslConstructorExpression { Type: { IsArray: true } or { Struct: not null } } constructor:
+                return GetCopyWork(constructor.Type.SlotCount) + (constructor.Arguments.Length / 4);
+            case GlslCallExpression call:
+                var work = 2 + GetCopyWork(call.Type.SlotCount);
+                foreach (var parameter in call.Function.Parameters)
+                    work += 2 * GetCopyWork(parameter.Type.SlotCount);
+
+                return work;
+            case GlslBuiltinCallExpression { Builtin.Texture: not GlslTextureFlags.None } lookup:
+                return lookup.Builtin.Texture.HasFlag(GlslTextureFlags.Sample) ? 32 : 4;
+            case GlslBuiltinCallExpression builtin:
+                var slots = builtin.Type.SlotCount;
+                foreach (var argument in builtin.Arguments)
+                    slots += argument.Type.SlotCount;
+
+                return 1 + (slots / 2);
+            default:
+                return GetOperationWork(expression.Type);
         }
     }
 
@@ -201,6 +263,7 @@ internal sealed partial class GlslCodeGenerator
         if (expression.Constant is not null)
             return new GlslValue(null, AddConstant(expression.Constant), expression.Type);
 
+        _work += GetWork(expression);
         return expression switch
         {
             GlslVariableExpression variable => new GlslValue(null, GetAddress(variable.Variable), expression.Type),
@@ -988,6 +1051,7 @@ internal sealed partial class GlslCodeGenerator
                     Array.Clear(m, parameter, count);
             }
 
+            machine.DrawBudget.Charge(function.Cost);
             function.Body();
             for (var i = 0; i < outputArray.Length; i++)
             {
@@ -1094,6 +1158,7 @@ internal sealed partial class GlslCodeGenerator
                 continue;
 
             var address = GetAddress(variable);
+            _work += GetCopyWork(variable.Type.SlotCount);
             if (initializer is not null)
             {
                 actions.Add(CopyTo(Compile(initializer), address));
@@ -1141,11 +1206,15 @@ internal sealed partial class GlslCodeGenerator
     private GlslExec CompileLoop(GlslExec? initializer, GlslExpression? conditionExpression, GlslExpression? stepExpression, GlslStatement bodyStatement, bool isDoWhile)
     {
         var machine = _machine;
+        var outerWork = _work;
+        _work = 0;
         var condition = conditionExpression is null ? (GlslValue?)null : Compile(conditionExpression);
         var conditionEval = condition?.Eval;
         var conditionAddress = condition?.Address ?? -1;
         var step = stepExpression is null ? null : Compile(stepExpression).Eval;
         var body = CompileStatement(bodyStatement);
+        var cost = GetCost(_work);
+        _work = outerWork + 1;
         return () =>
         {
             if (initializer is not null)
@@ -1164,6 +1233,7 @@ internal sealed partial class GlslCodeGenerator
                     return GlslFlow.Halt;
                 }
 
+                machine.DrawBudget.Charge(cost);
                 if (conditionAddress >= 0 && !(isDoWhile && first))
                 {
                     conditionEval?.Invoke();
@@ -1267,6 +1337,7 @@ internal sealed partial class GlslCodeGenerator
             return static () => GlslFlow.Return;
 
         var value = Compile(jump.Value);
+        _work += GetCopyWork(value.Type.SlotCount);
         var copy = CopyTo(value, _currentFunction!.ReturnAddress);
         var checkHalt = jump.Value.HasCall;
         return () =>

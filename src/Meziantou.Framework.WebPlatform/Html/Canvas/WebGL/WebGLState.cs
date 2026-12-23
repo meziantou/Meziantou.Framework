@@ -1,4 +1,5 @@
 using System.Numerics;
+using Meziantou.Framework.WebPlatform.Scripting;
 using static Meziantou.Framework.WebPlatform.Dom.WebGLConstants;
 
 namespace Meziantou.Framework.WebPlatform.Dom;
@@ -143,13 +144,20 @@ internal sealed class WebGLImage
 
     private int Index(int x, int y, int z) => (((z * Height) + y) * Width) + x;
 
-    private float[] Floats => _floats ??= new float[TexelCount * 4];
+    private float[] Floats => _floats ??= Allocate<float>(TexelCount * 4);
 
-    private int[] Ints => _ints ??= new int[TexelCount * 4];
+    private int[] Ints => _ints ??= Allocate<int>(TexelCount * 4);
 
-    private float[] DepthValues => _depth ??= new float[TexelCount];
+    private float[] DepthValues => _depth ??= Allocate<float>(TexelCount);
 
-    private byte[] StencilValues => _stencil ??= new byte[TexelCount];
+    private byte[] StencilValues => _stencil ??= Allocate<byte>(TexelCount);
+
+    private static T[] Allocate<T>(long length)
+        where T : unmanaged
+    {
+        RunningScript.EnsureCanAllocate(length * System.Runtime.CompilerServices.Unsafe.SizeOf<T>());
+        return new T[length];
+    }
 
     /// <summary>Returns the color of a texel; the missing components are 0, the missing alpha is 1.</summary>
     public Vector4 GetColor(int x, int y, int z)

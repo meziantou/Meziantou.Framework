@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
+using Meziantou.Framework.JavaScriptEngine;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.JavaScript;
 using Meziantou.Framework.WebPlatform.Rendering;
@@ -785,6 +786,375 @@ public sealed class CanvasTests : IDisposable
             """);
 
         Assert.Equal("1282,1282,0,0,1282,1282,0,1282", result);
+    }
+
+    /// <summary>The functions of the scripts of the WebGL tests: they create a program, a texture, a framebuffer, and read a pixel.</summary>
+    private const string WebGLHelpers = """
+        const createContext = (version, width = 1, height = 1, attributes = {}) => new OffscreenCanvas(width, height).getContext(version, attributes);
+        const createProgram = (gl, vertex, fragment, beforeLink) => {
+            const program = gl.createProgram();
+            for (const [type, source] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) {
+                const shader = gl.createShader(type);
+                gl.shaderSource(shader, source);
+                gl.compileShader(shader);
+                if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader));
+                gl.attachShader(program, shader);
+            }
+            beforeLink?.(program);
+            gl.linkProgram(program);
+            if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
+            gl.useProgram(program);
+            return program;
+        };
+        // Draws a point that covers the target
+        const pointVertex = 'void main() { gl_Position = vec4(0.0, 0.0, 0.0, 1.0); gl_PointSize = 64.0; }';
+        const pointVertex2 = '#version 300 es\n' + pointVertex;
+        const fragment2 = body => '#version 300 es\nprecision highp float; precision highp int; precision highp sampler3D; precision highp sampler2DShadow; out vec4 o; ' + body;
+        const createTexture = (gl, target, filter) => {
+            const texture = gl.createTexture();
+            gl.bindTexture(target, texture);
+            gl.texParameteri(target, gl.TEXTURE_MIN_FILTER, filter ?? gl.NEAREST);
+            gl.texParameteri(target, gl.TEXTURE_MAG_FILTER, filter ?? gl.NEAREST);
+            gl.texParameteri(target, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+            gl.texParameteri(target, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+            return texture;
+        };
+        const createTarget = (gl, format, width = 1, height = 1) => {
+            const framebuffer = gl.createFramebuffer();
+            gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+            const renderbuffer = gl.createRenderbuffer();
+            gl.bindRenderbuffer(gl.RENDERBUFFER, renderbuffer);
+            gl.renderbufferStorage(gl.RENDERBUFFER, format, width, height);
+            gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, renderbuffer);
+            return framebuffer;
+        };
+        const readPixel = (gl, x = 0, y = 0) => {
+            const pixel = new Uint8Array(4);
+            gl.readPixels(x, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+            return Array.from(pixel).join(' ');
+        };
+
+        """;
+
+    private string RunWebGL(string script) => Run(WebGLHelpers + script);
+
+    [Fact]
+    public void WebGL2_TransformFeedback_CapturesThePointSize()
+    {
+        var result = RunWebGL("""
+            const gl = createContext('webgl2');
+            const results = [];
+            for (const mode of [gl.INTERLEAVED_ATTRIBS, gl.SEPARATE_ATTRIBS]) {
+                const program = createProgram(gl, '#version 300 es\nvoid main() { gl_Position = vec4(0.5, 0.25, -0.5, 1.0); gl_PointSize = 7.0; }', fragment2('void main() { o = vec4(1.0); }'),
+                    program => gl.transformFeedbackVaryings(program, ['gl_Position', 'gl_PointSize'], mode));
+                const buffers = [gl.createBuffer(), gl.createBuffer()];
+                buffers.forEach((buffer, i) => {
+                    gl.bindBuffer(gl.TRANSFORM_FEEDBACK_BUFFER, buffer);
+                    gl.bufferData(gl.TRANSFORM_FEEDBACK_BUFFER, 20, gl.STATIC_READ);
+                    gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER, i, buffer);
+                });
+                gl.beginTransformFeedback(gl.POINTS);
+                gl.drawArrays(gl.POINTS, 0, 1);
+                gl.endTransformFeedback();
+                for (const buffer of buffers) {
+                    const captured = new Float32Array(5);
+                    gl.bindBuffer(gl.TRANSFORM_FEEDBACK_BUFFER, buffer);
+                    gl.getBufferSubData(gl.TRANSFORM_FEEDBACK_BUFFER, 0, captured);
+                    results.push(Array.from(captured).join(' '));
+                }
+                const info = gl.getTransformFeedbackVarying(program, 1);
+                results.push(info.name, info.size, info.type === gl.FLOAT, gl.getError());
+            }
+            document.title = results.join();
+            """);
+
+        Assert.Equal("0.5 0.25 -0.5 1 7,0 0 0 0 0,gl_PointSize,1,true,0,0.5 0.25 -0.5 1 0,7 0 0 0 0,gl_PointSize,1,true,0", result);
+    }
+
+    [Fact]
+    public void WebGL2_TransformFeedbackVaryings_ApplyAtTheNextLink()
+    {
+        var result = RunWebGL("""
+            const gl = createContext('webgl2');
+            const program = createProgram(gl, '#version 300 es\nout float a; out float b; void main() { a = 3.0; b = 4.0; gl_Position = vec4(0.0); }', fragment2('void main() { o = vec4(1.0); }'),
+                program => gl.transformFeedbackVaryings(program, ['a'], gl.INTERLEAVED_ATTRIBS));
+            const buffer = gl.createBuffer();
+            gl.bindBuffer(gl.TRANSFORM_FEEDBACK_BUFFER, buffer);
+            gl.bufferData(gl.TRANSFORM_FEEDBACK_BUFFER, 8, gl.STATIC_READ);
+            gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER, 0, buffer);
+            const results = [];
+            const capture = () => {
+                gl.beginTransformFeedback(gl.POINTS);
+                gl.drawArrays(gl.POINTS, 0, 1);
+                gl.endTransformFeedback();
+                const captured = new Float32Array(2);
+                gl.getBufferSubData(gl.TRANSFORM_FEEDBACK_BUFFER, 0, captured);
+                results.push(Array.from(captured).join(' '), gl.getTransformFeedbackVarying(program, 0).name, gl.getProgramParameter(program, gl.TRANSFORM_FEEDBACK_VARYINGS),
+                    gl.getProgramParameter(program, gl.TRANSFORM_FEEDBACK_BUFFER_MODE) === gl.INTERLEAVED_ATTRIBS, gl.getError());
+            };
+            gl.transformFeedbackVaryings(program, ['nope', 'a'], gl.SEPARATE_ATTRIBS);
+            capture();
+            gl.transformFeedbackVaryings(program, ['b', 'a'], gl.INTERLEAVED_ATTRIBS);
+            capture();
+            gl.linkProgram(program);
+            gl.useProgram(program);
+            capture();
+            document.title = results.join();
+            """);
+
+        Assert.Equal("3 0,a,1,true,0,3 0,a,1,true,0,4 3,b,2,true,0", result);
+    }
+
+    [Fact]
+    public void WebGL2_TransformFeedbackBufferTooSmall_IsAnInvalidOperation()
+    {
+        var result = RunWebGL("""
+            const gl = createContext('webgl2');
+            createProgram(gl, '#version 300 es\nout float a; void main() { a = float(gl_VertexID + 1); gl_Position = vec4(0.0); }', fragment2('void main() { o = vec4(1.0); }'),
+                program => gl.transformFeedbackVaryings(program, ['a'], gl.INTERLEAVED_ATTRIBS));
+            const buffer = gl.createBuffer();
+            gl.bindBuffer(gl.TRANSFORM_FEEDBACK_BUFFER, buffer);
+            gl.bufferData(gl.TRANSFORM_FEEDBACK_BUFFER, 8, gl.STATIC_READ);
+            const results = [];
+            const capture = (...counts) => {
+                gl.beginTransformFeedback(gl.POINTS);
+                for (const count of counts) {
+                    gl.drawArrays(gl.POINTS, 0, count);
+                    results.push(gl.getError());
+                }
+                gl.endTransformFeedback();
+                const captured = new Float32Array(2);
+                gl.getBufferSubData(gl.TRANSFORM_FEEDBACK_BUFFER, 0, captured);
+                results.push(Array.from(captured).join(' '));
+                gl.bufferSubData(gl.TRANSFORM_FEEDBACK_BUFFER, 0, new Float32Array(2));
+            };
+            gl.bindBufferRange(gl.TRANSFORM_FEEDBACK_BUFFER, 0, buffer, 0, 64);
+            capture(3);
+            capture(1, 1, 1);
+            gl.bindBufferRange(gl.TRANSFORM_FEEDBACK_BUFFER, 0, buffer, 4, 4);
+            capture(1, 1);
+            gl.bindBufferRange(gl.TRANSFORM_FEEDBACK_BUFFER, 0, buffer, 64, 64);
+            capture(1);
+            gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER, 0, buffer);
+            capture(3);
+            capture(2);
+            document.title = results.join();
+            """);
+
+        Assert.Equal("1282,0 0,0,0,1282,1 1,0,1282,0 1,1282,0 0,1282,0 0,0,1 2", result);
+    }
+
+    [Fact]
+    public void WebGL2_TransformFeedback_OnlyAcceptsTheDrawsOfItsPrimitiveMode()
+    {
+        // https://registry.khronos.org/OpenGL/specs/es/3.0/es_spec_3.0.pdf, 2.15.2
+        var result = RunWebGL("""
+            const gl = createContext('webgl2');
+            createProgram(gl, '#version 300 es\nout float a; void main() { a = float(gl_VertexID + 1 + 10 * gl_InstanceID); gl_Position = vec4(0.0); }', fragment2('void main() { o = vec4(1.0); }'),
+                program => gl.transformFeedbackVaryings(program, ['a'], gl.INTERLEAVED_ATTRIBS));
+            const buffer = gl.createBuffer();
+            gl.bindBuffer(gl.TRANSFORM_FEEDBACK_BUFFER, buffer);
+            gl.bufferData(gl.TRANSFORM_FEEDBACK_BUFFER, 32, gl.STATIC_READ);
+            gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER, 0, buffer);
+            gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
+            gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, 8, gl.STATIC_DRAW);
+            const results = [];
+            const query = gl.createQuery();
+            gl.beginQuery(gl.TRANSFORM_FEEDBACK_PRIMITIVES_WRITTEN, query);
+            gl.beginTransformFeedback(gl.LINES);
+            gl.drawArrays(gl.LINE_STRIP, 0, 4);
+            results.push(gl.getError());
+            gl.drawArrays(gl.POINTS, 0, 4);
+            results.push(gl.getError());
+            gl.drawElements(gl.LINES, 2, gl.UNSIGNED_BYTE, 0);
+            results.push(gl.getError());
+            gl.drawArraysInstanced(gl.LINES, 0, 5, 2);
+            results.push(gl.getError());
+            gl.pauseTransformFeedback();
+            gl.drawArrays(gl.LINE_STRIP, 0, 4);
+            gl.drawElements(gl.LINES, 2, gl.UNSIGNED_BYTE, 0);
+            results.push(gl.getError());
+            gl.resumeTransformFeedback();
+            gl.endTransformFeedback();
+            gl.endQuery(gl.TRANSFORM_FEEDBACK_PRIMITIVES_WRITTEN);
+            const captured = new Float32Array(8);
+            gl.getBufferSubData(gl.TRANSFORM_FEEDBACK_BUFFER, 0, captured);
+            results.push(Array.from(captured).join(' '), gl.getError());
+            setTimeout(() => {
+                results.push(gl.getQueryParameter(query, gl.QUERY_RESULT));
+                document.title = results.join();
+            });
+            """);
+
+        Assert.Equal("1282,1282,1282,0,0,1 2 3 4 11 12 13 14,0,4", result);
+    }
+
+    /// <summary>Loads a page whose <c>draw</c> function makes the call to check, in a task: the limits of the script apply to it.</summary>
+    private Document LoadWebGL(ScriptEngine engine, string script)
+    {
+        var context = _contexts.Create(new BrowsingContextOptions
+        {
+            ScriptEngine = engine,
+            UnhandledScriptError = (_, error) => _errors.Add(error),
+        });
+
+        return context.Navigate("https://example.com/", _ => "<canvas id=c width=8 height=8></canvas><script>" + WebGLHelpers + script + "</script>");
+    }
+
+    [Theory]
+    [InlineData("arrays", 0)]
+    [InlineData("arrays", 1)]
+    [InlineData("arrays", 2)]
+    [InlineData("arrays", 4)]
+    [InlineData("arrays", 5)]
+    [InlineData("arrays", 6)]
+    [InlineData("instanced", 4)]
+    [InlineData("elements", 4)]
+    [InlineData("elements", 5)]
+    public void WebGL2_TheMemoryOfADrawDoesNotGrowWithTheVertices(string method, uint mode)
+    {
+        const int Small = 3_000;
+        const int Large = 300_000;
+        var document = LoadWebGL(_engine, """
+            const gl = document.getElementById('c').getContext('webgl2');
+            createProgram(gl, `#version 300 es
+                layout(location = 0) in float a; out vec4 v; flat out vec4 f;
+                void main() {
+                    int i = gl_VertexID % 97;
+                    v = vec4(float(i) + a);
+                    f = v;
+                    gl_PointSize = 1.0;
+                    // Some of the primitives are clipped
+                    gl_Position = vec4(float(i % 7) * 0.4 - 1.3, float(i % 5) * 0.3 - 0.9, float(i % 3) - 1.1, 1.0);
+                }`, '#version 300 es\nprecision mediump float; in vec4 v; flat in vec4 f; out vec4 o; void main() { o = v + f; }');
+            const data = new Uint32Array(300000);
+            for (let i = 0; i < data.length; i++) data[i] = i % 50000;
+            gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
+            gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, data, gl.STATIC_DRAW);
+            gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+            gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(300000), gl.STATIC_DRAW);
+            gl.enableVertexAttribArray(0);
+            gl.vertexAttribPointer(0, 1, gl.FLOAT, false, 0, 0);
+            """);
+        var gl = (WebGL2RenderingContext)((HtmlCanvasElement)document.GetElementById("c")!).GetContext("webgl2")!;
+        Assert.Empty(_errors);
+
+        Measure(Small);
+        var small = Measure(Small);
+        var large = Measure(Large);
+        Assert.Equal(0u, gl.GetError());
+        Assert.True(large - small < 1_000_000, $"{small} bytes for {Small} vertices, {large} bytes for {Large} vertices");
+
+        long Measure(int count)
+        {
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            switch (method)
+            {
+                case "arrays":
+                    gl.DrawArrays(mode, 0, count);
+                    break;
+                case "instanced":
+                    gl.DrawArraysInstanced(mode, 0, 3, count / 3);
+                    break;
+                default:
+                    gl.DrawElements(mode, count, WebGLConstants.UNSIGNED_INT, 0);
+                    break;
+            }
+
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void WebGL_TheTimeoutAndTheCancellationOfTheScriptStopADraw(bool cancel)
+    {
+        // Without limit, the draw needs hours: each of its 64,000 fragments runs a million iterations of 100 sines
+        using var cancellation = new CancellationTokenSource();
+        using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions
+        {
+            Timeout = cancel ? null : TimeSpan.FromMilliseconds(300),
+            ConfigureEngine = options => options.CancellationToken = cancellation.Token,
+        });
+        var document = LoadWebGL(engine, """
+            const gl = document.getElementById('c').getContext('webgl2');
+            createProgram(gl, pointVertex2, fragment2('void main() { float a = 0.5; for (;;) { a = SUM; } o = vec4(a); }'.replace('SUM', Array(100).fill('sin(a)').join(' + '))));
+            setTimeout(() => {
+                document.title = 'started';
+                try {
+                    gl.drawArraysInstanced(gl.POINTS, 0, 1, 1000);
+                } catch {
+                }
+                document.title = 'continued';
+            });
+            """);
+        var gl = (WebGL2RenderingContext)((HtmlCanvasElement)document.GetElementById("c")!).GetContext("webgl2")!;
+        gl.DrawBudget = long.MaxValue;
+        if (cancel)
+        {
+            cancellation.CancelAfter(TimeSpan.FromMilliseconds(300));
+        }
+
+        try
+        {
+            _contexts.EventLoop.RunUntilIdle();
+        }
+        catch (JsTerminationException) when (cancel)
+        {
+        }
+
+        Assert.Equal("started", document.Title);
+        Assert.False(gl.IsContextLost());
+    }
+
+    [Fact]
+    public void WebGL_TheWorkOfATriangleDependsOnItsPixels()
+    {
+        // The bounding box of each triangle is the canvas: 2,000 triangles would visit 33 billion pixels
+        var document = LoadWebGL(_engine, """
+            const canvas = document.getElementById('c');
+            [canvas.width, canvas.height] = [4096, 4096];
+            const gl = canvas.getContext('webgl2', { depth: false });
+            createProgram(gl, `#version 300 es
+                void main() {
+                    float offset = float(gl_VertexID % 3) * 1e-5;
+                    gl_Position = vec4(gl_VertexID % 3 == 1 ? vec2(0.99) : vec2(-0.99 + offset, -0.99), 0.0, 1.0);
+                }`, fragment2('void main() { o = vec4(1.0); }'));
+            """);
+        Assert.Empty(_errors);
+        var gl = (WebGL2RenderingContext)((HtmlCanvasElement)document.GetElementById("c")!).GetContext("webgl2")!;
+
+        // Two units for each row of the triangle, and a few ones for its vertices
+        gl.DrawBudget = 2_000 * ((4096 * 2) + 100);
+        gl.DrawArrays(WebGLConstants.TRIANGLES, 0, 3 * 2_000);
+        Assert.False(gl.IsContextLost());
+
+        // The rows are work of the draw, even when no pixel is drawn
+        gl.DrawBudget = 1_000 * 4096;
+        gl.DrawArrays(WebGLConstants.TRIANGLES, 0, 3 * 2_000);
+        Assert.True(gl.IsContextLost());
+    }
+
+    [Theory]
+    [InlineData("gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, 2 ** 30, gl.STATIC_DRAW);")]
+    [InlineData("createTarget(gl, gl.RGBA4, 4096, 4096); gl.clear(gl.COLOR_BUFFER_BIT);")]
+    [InlineData("""
+        gl.bindFramebuffer(gl.FRAMEBUFFER, gl.createFramebuffer());
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, createTexture(gl, gl.TEXTURE_2D), 0);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 4096, 4096, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        """)]
+    [InlineData("createTexture(gl, gl.TEXTURE_2D); gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, 4096, 4096, 0, gl.LUMINANCE, gl.UNSIGNED_BYTE, new Uint8Array(4096 * 4096));")]
+    [InlineData("[canvas.width, canvas.height] = [4096, 4096];")]
+    public void WebGL_AllocationsAboveTheMemoryLimitOfTheScript_AreRefused(string script)
+    {
+        using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { MemoryLimit = 32 * 1024 * 1024 });
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var document = LoadWebGL(engine, "const canvas = document.getElementById('c'); const gl = canvas.getContext('webgl'); document.title = 'started'; " + script + " document.title = 'continued';");
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal("started", document.Title);
+        Assert.True(allocated < 40_000_000, $"{allocated} bytes");
     }
 
     [Fact]

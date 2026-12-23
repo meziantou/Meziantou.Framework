@@ -1,5 +1,6 @@
 using System.Numerics;
 using Meziantou.Framework.WebPlatform.Glsl;
+using Meziantou.Framework.WebPlatform.Infra;
 
 namespace Meziantou.Framework.WebPlatform.Tests.Html;
 
@@ -585,16 +586,52 @@ public sealed class GlslTests
     public void Robustness_InvocationsShareTheBudgetOfTheDraw()
     {
         var program = LinkOk("#version 300 es\nvoid main() { gl_Position = vec4(1); }", "#version 300 es\nprecision mediump float; out vec4 o; void main() { for (;;) { o = vec4(1); } }", WebGL2);
-        program.BeginDraw((2 * GlslMachine.LoopBudget) + (GlslMachine.LoopBudget / 2));
+        program.BeginDraw(new WorkBudget((2 * GlslMachine.LoopBudget) + (GlslMachine.LoopBudget / 2), checkInterrupt: null));
         Assert.True(program.RunFragment([], default, new TestEnvironment()).Discarded);
         Assert.True(program.RunFragment([], default, new TestEnvironment()).Discarded);
-        Assert.Throws<GlslDrawBudgetExceededException>(() => program.RunFragment([], default, new TestEnvironment()));
+        Assert.Throws<WorkBudgetExceededException>(() => program.RunFragment([], default, new TestEnvironment()));
 
         // A new draw has a new budget, and an invocation without loop costs 1
-        program.BeginDraw(2);
+        program.BeginDraw(new WorkBudget(2, checkInterrupt: null));
         program.RunVertex([], 0, 0, new TestEnvironment());
         program.RunVertex([], 0, 0, new TestEnvironment());
-        Assert.Throws<GlslDrawBudgetExceededException>(() => program.RunVertex([], 0, 0, new TestEnvironment()));
+        Assert.Throws<WorkBudgetExceededException>(() => program.RunVertex([], 0, 0, new TestEnvironment()));
+    }
+
+    [Fact]
+    public void Robustness_TheWorkOfAnInvocationDependsOnItsOperations()
+    {
+        var one = GetWork("float a = gl_FragCoord.x; for (int i = 0; i < 1000; i++) { a = sin(a); } o = vec4(a);");
+        var hundred = GetWork("float a = gl_FragCoord.x; for (int i = 0; i < 1000; i++) { a = " + string.Join(" + ", Enumerable.Repeat("sin(a)", 100)) + "; } o = vec4(a);");
+        Assert.True(one is >= 1000 and < 10_000, $"{one}");
+        Assert.True(hundred > 10 * one, $"{one}, {hundred}");
+
+        // The functions that a function calls are work too: a chain of 24 functions runs the last one 16 million times
+        var functions = "float f0(float x) { return x * 1.01; }" + string.Concat(Enumerable.Range(1, 24).Select(i => $"float f{i}(float x) {{ return f{i - 1}(x) + f{i - 1}(x + 1.0); }}"));
+        var program = Link("o = vec4(f24(gl_FragCoord.x));", functions);
+        program.BeginDraw(new WorkBudget(100_000, checkInterrupt: null));
+        Assert.Throws<WorkBudgetExceededException>(() => program.RunFragment([], default, new TestEnvironment()));
+
+        // The interruption is checked while the invocation runs
+        var checks = 0;
+        program.BeginDraw(new WorkBudget(long.MaxValue, () =>
+        {
+            if (++checks == 3)
+                throw new OperationCanceledException();
+        }));
+        Assert.Throws<OperationCanceledException>(() => program.RunFragment([], default, new TestEnvironment()));
+
+        static GlslProgram Link(string main, string functions = "") => LinkOk("#version 300 es\nvoid main() { gl_Position = vec4(1); }", "#version 300 es\nprecision highp float; out vec4 o; " + functions + " void main() { " + main + " }", WebGL2);
+
+        static long GetWork(string main)
+        {
+            const long Budget = 10_000_000;
+            var program = Link(main);
+            var budget = new WorkBudget(Budget, checkInterrupt: null);
+            program.BeginDraw(budget);
+            Assert.False(program.RunFragment([], default, new TestEnvironment()).Discarded);
+            return Budget - budget.Remaining;
+        }
     }
 
     [Fact]

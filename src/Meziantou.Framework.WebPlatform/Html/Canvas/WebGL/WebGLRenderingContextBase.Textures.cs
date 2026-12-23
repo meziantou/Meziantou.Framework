@@ -19,17 +19,28 @@ public abstract partial class WebGLRenderingContextBase
     private long _textureStorageBytes;
 
     /// <summary>The texels decoded from the data of an upload, in the order of the data (first row first).</summary>
-    private protected sealed class DecodedPixels(int width, int height, int depth)
+    private protected sealed class DecodedPixels
     {
-        public int Width { get; } = width;
+        public DecodedPixels(int width, int height, int depth, bool hasIntegers = false)
+        {
+            Width = width;
+            Height = height;
+            Depth = depth;
+            var count = (long)width * height * depth;
+            RunningScript.EnsureCanAllocate(count * (hasIntegers ? 32 : 16));
+            Colors = new Vector4[count];
+            Integers = hasIntegers ? new int[count * 4] : null;
+        }
 
-        public int Height { get; } = height;
+        public int Width { get; }
 
-        public int Depth { get; } = depth;
+        public int Height { get; }
 
-        public Vector4[] Colors { get; } = new Vector4[(long)width * height * depth];
+        public int Depth { get; }
 
-        public int[]? Integers { get; set; }
+        public Vector4[] Colors { get; }
+
+        public int[]? Integers { get; }
 
         public int Index(int x, int y, int z) => (((z * Height) + y) * Width) + x;
     }
@@ -410,16 +421,10 @@ public abstract partial class WebGLRenderingContextBase
     /// <summary>Converts the pixels of an image source to the texels of an upload: the rows are packed (the unpack alignment does not apply).</summary>
     private protected DecodedPixels DecodeSourceBitmap(BitmapPixels bitmap, int width, int height, uint format)
     {
-        var decoded = new DecodedPixels(width, height, 1);
+        var decoded = new DecodedPixels(width, height, 1, hasIntegers: format is RED_INTEGER or RG_INTEGER or RGB_INTEGER or RGBA_INTEGER);
         var rgba = bitmap.Rgba;
         var skipX = IsWebGL2 ? UnpackSkipPixels : 0;
         var skipY = IsWebGL2 ? UnpackSkipRows : 0;
-        var integer = format is RED_INTEGER or RG_INTEGER or RGB_INTEGER or RGBA_INTEGER;
-        if (integer)
-        {
-            decoded.Integers = new int[decoded.Colors.Length * 4];
-        }
-
         for (var y = 0; y < height; y++)
         {
             // The first row of the data is the top row of the image, or its bottom row with UNPACK_FLIP_Y_WEBGL
@@ -522,13 +527,8 @@ public abstract partial class WebGLRenderingContextBase
             }
         }
 
-        var decoded = new DecodedPixels(width, height, depth);
         var integer = format is RED_INTEGER or RG_INTEGER or RGB_INTEGER or RGBA_INTEGER || format == DEPTH_STENCIL;
-        if (integer)
-        {
-            decoded.Integers = new int[decoded.Colors.Length * 4];
-        }
-
+        var decoded = new DecodedPixels(width, height, depth, hasIntegers: integer);
         Span<int> ints = stackalloc int[4];
         for (var z = 0; z < depth; z++)
         {
@@ -1355,6 +1355,7 @@ public abstract partial class WebGLRenderingContextBase
         if (!ReserveTextureStorage(texture, largestBytes, bytes, replacedBytes))
             return;
 
+        var checkInterrupt = RunningScript.InterruptCheck;
         for (var face = 0; face < faces; face++)
         {
             var level = baseLevel;
@@ -1391,6 +1392,7 @@ public abstract partial class WebGLRenderingContextBase
 
                 texture.Images[(face, level)] = next;
                 current = next;
+                checkInterrupt?.Invoke();
             }
         }
     }

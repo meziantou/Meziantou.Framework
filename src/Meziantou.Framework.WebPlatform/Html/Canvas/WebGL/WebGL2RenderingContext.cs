@@ -45,10 +45,10 @@ public sealed partial class WebGL2RenderingContext : WebGLRenderingContextBase
         if (!Begin())
             return;
 
-        if (GetViewRange(srcData, srcOffset, length) is not { } bytes)
-            return;
-
-        SetBufferData(target, bytes.ToArray(), usage);
+        if (GetViewRange(srcData, srcOffset, length) is { } bytes)
+        {
+            SetBufferData(target, bytes.Span, usage);
+        }
     }
 
     /// <summary>Writes a range of an <c>ArrayBufferView</c> into the data store of the bound buffer (https://registry.khronos.org/webgl/specs/latest/2.0/#3.7.3).</summary>

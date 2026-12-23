@@ -176,6 +176,9 @@ public sealed class WebGLProgram : WebGLObject
     /// <summary>The varyings given by <c>transformFeedbackVaryings</c>, used by the next link.</summary>
     internal (string[] Varyings, uint BufferMode) TransformFeedbackVaryings { get; set; } = ([], WebGLConstants.SEPARATE_ATTRIBS);
 
+    /// <summary>The varyings that the transform feedback captures and their buffer mode, as given to the last link.</summary>
+    internal (GlslActiveVariable[] Varyings, uint BufferMode) LinkedTransformFeedbackVaryings { get; set; } = ([], WebGLConstants.SEPARATE_ATTRIBS);
+
     /// <summary>The result of the last link, or null before the first link.</summary>
     internal GlslProgram? Linked { get; set; }
 
@@ -403,6 +406,12 @@ public sealed class WebGLTransformFeedback : WebGLObject
 
     /// <summary>The program used when the transform feedback was begun.</summary>
     internal WebGLProgram? Program { get; set; }
+
+    /// <summary>The primitives that are captured: <c>POINTS</c>, <c>LINES</c> or <c>TRIANGLES</c>.</summary>
+    internal uint PrimitiveMode { get; set; }
+
+    /// <summary>The number of bytes written to each buffer since the transform feedback was begun.</summary>
+    internal long[] WrittenBytes { get; } = new long[WebGLLimits.MaxTransformFeedbackSeparateAttribs];
 
     /// <summary>The buffers bound to the indexed <c>TRANSFORM_FEEDBACK_BUFFER</c> binding points.</summary>
     internal WebGLIndexedBinding[] Buffers { get; } = new WebGLIndexedBinding[WebGLLimits.MaxTransformFeedbackSeparateAttribs];

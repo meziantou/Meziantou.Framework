@@ -1,3 +1,5 @@
+using Meziantou.Framework.WebPlatform.Infra;
+
 namespace Meziantou.Framework.WebPlatform.Glsl;
 
 /// <summary>
@@ -8,6 +10,9 @@ internal sealed class GlslMachine
 {
     /// <summary>The number of loop iterations an invocation may run before it is aborted.</summary>
     public const int LoopBudget = 1_000_000;
+
+    /// <summary>The work that the invocations of the draw call may do together: see <see cref="GlslProgram.DefaultDrawBudget"/>.</summary>
+    public WorkBudget DrawBudget = new(GlslProgram.DefaultDrawBudget, checkInterrupt: null);
 
     public float[] Memory = [];
 

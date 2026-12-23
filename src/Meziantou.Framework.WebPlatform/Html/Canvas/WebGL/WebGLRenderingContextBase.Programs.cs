@@ -337,6 +337,7 @@ public abstract partial class WebGLRenderingContextBase
         }
 
         program.LinkCount++;
+        program.LinkedTransformFeedbackVaryings = ([], program.TransformFeedbackVaryings.BufferMode);
         if (program.VertexShader?.Compiled is not { Success: true } vertex || program.FragmentShader?.Compiled is not { Success: true } fragment)
         {
             program.Linked = null;
@@ -346,12 +347,17 @@ public abstract partial class WebGLRenderingContextBase
         }
 
         var linked = GlslLinker.Link(vertex, fragment, program.BoundAttributeLocations, WebGLLimits.MaxVertexAttribs);
-        if (linked.Success && IsWebGL2 && program.TransformFeedbackVaryings.Varyings.Length > 0 && !ValidateTransformFeedbackVaryings(program, linked, out var error))
+        if (linked.Success && IsWebGL2 && program.TransformFeedbackVaryings.Varyings.Length > 0)
         {
-            program.Linked = null;
-            program.InfoLog = error;
-            OnProgramLinked(program);
-            return;
+            if (!TryGetTransformFeedbackVaryings(program, linked, out var varyings, out var error))
+            {
+                program.Linked = null;
+                program.InfoLog = error;
+                OnProgramLinked(program);
+                return;
+            }
+
+            program.LinkedTransformFeedbackVaryings = (varyings, program.TransformFeedbackVaryings.BufferMode);
         }
 
         program.Linked = linked;
@@ -359,14 +365,16 @@ public abstract partial class WebGLRenderingContextBase
         OnProgramLinked(program);
     }
 
-    /// <summary>Checks the varyings given by <c>transformFeedbackVaryings</c> against the outputs of the vertex shader.</summary>
-    private static bool ValidateTransformFeedbackVaryings(WebGLProgram program, GlslProgram linked, out string error)
+    /// <summary>Finds the varyings given by <c>transformFeedbackVaryings</c> in the outputs of the vertex shader.</summary>
+    private static bool TryGetTransformFeedbackVaryings(WebGLProgram program, GlslProgram linked, out GlslActiveVariable[] variables, out string error)
     {
         var (varyings, mode) = program.TransformFeedbackVaryings;
+        variables = new GlslActiveVariable[varyings.Length];
         var components = 0;
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var name in varyings)
+        for (var i = 0; i < varyings.Length; i++)
         {
+            var name = varyings[i];
             if (!seen.Add(name))
             {
                 error = $"The varying '{name}' is captured twice";
@@ -388,6 +396,7 @@ public abstract partial class WebGLRenderingContextBase
             }
 
             components += count;
+            variables[i] = candidate;
         }
 
         if (mode == SEPARATE_ATTRIBS ? varyings.Length > WebGLLimits.MaxTransformFeedbackSeparateAttribs : components > 64)
@@ -429,9 +438,9 @@ public abstract partial class WebGLRenderingContextBase
             case ACTIVE_UNIFORMS:
                 return linked is { Success: true } ? linked.ActiveUniforms.Count : 0;
             case TRANSFORM_FEEDBACK_BUFFER_MODE when IsWebGL2:
-                return program.TransformFeedbackVaryings.BufferMode;
+                return program.LinkedTransformFeedbackVaryings.BufferMode;
             case TRANSFORM_FEEDBACK_VARYINGS when IsWebGL2:
-                return linked is { Success: true } ? program.TransformFeedbackVaryings.Varyings.Length : 0;
+                return program.LinkedTransformFeedbackVaryings.Varyings.Length;
             case ACTIVE_UNIFORM_BLOCKS when IsWebGL2:
                 return linked is { Success: true } ? linked.UniformBlocks.Count : 0;
             default:

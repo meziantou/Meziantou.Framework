@@ -204,7 +204,10 @@ public abstract partial class WebGLRenderingContextBase
             return;
         }
 
-        SetBufferData(target, new byte[size], usage);
+        if (GetBufferDataTarget(target, usage) is { } buffer)
+        {
+            buffer.Data = AllocateBufferData(size);
+        }
     }
 
     /// <summary>
@@ -227,31 +230,43 @@ public abstract partial class WebGLRenderingContextBase
         if (!WebGLData.TryGetBytes(data, out var bytes, out _))
             throw new TypeErrorException("The data is not a buffer source");
 
-        SetBufferData(target, bytes.ToArray(), usage);
+        SetBufferData(target, bytes.Span, usage);
     }
 
-    private protected void SetBufferData(uint target, byte[] data, uint usage)
+    private protected void SetBufferData(uint target, ReadOnlySpan<byte> data, uint usage)
     {
-        if (!IsValidUsage(usage))
+        if (GetBufferDataTarget(target, usage) is { } buffer)
         {
-            SynthesizeError(INVALID_ENUM);
-            return;
+            var copy = AllocateBufferData(data.Length);
+            data.CopyTo(copy);
+            buffer.Data = copy;
         }
+    }
 
-        if (!TryGetBufferBinding(target, out var get, out _))
+    /// <summary>Returns the buffer whose data is replaced, after setting its usage, or null with an error.</summary>
+    private WebGLBuffer? GetBufferDataTarget(uint target, uint usage)
+    {
+        if (!IsValidUsage(usage) || !TryGetBufferBinding(target, out var get, out _))
         {
             SynthesizeError(INVALID_ENUM);
-            return;
+            return null;
         }
 
         if (get() is not { } buffer)
         {
             SynthesizeError(INVALID_OPERATION);
-            return;
+            return null;
         }
 
-        buffer.Data = data;
         buffer.Usage = usage;
+        return buffer;
+    }
+
+    /// <summary>Allocates the data of a buffer, after the check of the memory limit of the script.</summary>
+    private static byte[] AllocateBufferData(long size)
+    {
+        RunningScript.EnsureCanAllocate(size);
+        return new byte[size];
     }
 
     private bool IsValidUsage(uint usage) => usage is STREAM_DRAW or STATIC_DRAW or DYNAMIC_DRAW || (IsWebGL2 && usage is STREAM_READ or STREAM_COPY or STATIC_READ or STATIC_COPY or DYNAMIC_READ or DYNAMIC_COPY);

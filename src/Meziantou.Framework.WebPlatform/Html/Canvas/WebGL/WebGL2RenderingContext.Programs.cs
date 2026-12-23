@@ -68,7 +68,6 @@ public sealed partial class WebGL2RenderingContext
         TransformFeedback = tf ?? _defaultTransformFeedback;
     }
 
-    private uint _transformFeedbackPrimitiveMode;
 
     /// <summary>Starts capturing the varyings of the vertices (https://registry.khronos.org/webgl/specs/latest/2.0/#3.7.15).</summary>
     /// <seealso href="https://registry.khronos.org/webgl/specs/latest/2.0/#3.7.15"/>
@@ -85,13 +84,13 @@ public sealed partial class WebGL2RenderingContext
         }
 
         var tf = TransformFeedback;
-        if (tf.Active || CurrentProgram?.Linked is not { Success: true } || CurrentProgram.TransformFeedbackVaryings.Varyings.Length == 0)
+        if (tf.Active || CurrentProgram?.Linked is not { Success: true } || CurrentProgram.LinkedTransformFeedbackVaryings.Varyings.Length == 0)
         {
             SynthesizeError(INVALID_OPERATION);
             return;
         }
 
-        var (varyings, mode) = CurrentProgram.TransformFeedbackVaryings;
+        var (varyings, mode) = CurrentProgram.LinkedTransformFeedbackVaryings;
         var needed = mode == SEPARATE_ATTRIBS ? varyings.Length : 1;
         for (var i = 0; i < needed; i++)
         {
@@ -106,11 +105,9 @@ public sealed partial class WebGL2RenderingContext
         tf.Paused = false;
         tf.Program = CurrentProgram;
         CurrentProgram.ActiveTransformFeedbacks++;
-        _transformFeedbackPrimitiveMode = primitiveMode;
-        _transformFeedbackOffsets = new long[WebGLLimits.MaxTransformFeedbackSeparateAttribs];
+        tf.PrimitiveMode = primitiveMode;
+        Array.Clear(tf.WrittenBytes);
     }
-
-    private long[] _transformFeedbackOffsets = new long[WebGLLimits.MaxTransformFeedbackSeparateAttribs];
 
     /// <summary>Stops capturing the varyings (https://registry.khronos.org/webgl/specs/latest/2.0/#3.7.15).</summary>
     /// <seealso href="https://registry.khronos.org/webgl/specs/latest/2.0/#3.7.15"/>
@@ -203,14 +200,14 @@ public sealed partial class WebGL2RenderingContext
         if (IsContextLost() || !ValidateObject(program))
             return null;
 
-        if (program.Linked is not { Success: true } linked || index >= program.TransformFeedbackVaryings.Varyings.Length)
+        var varyings = program.LinkedTransformFeedbackVaryings.Varyings;
+        if (index >= varyings.Length)
         {
             SynthesizeError(INVALID_VALUE);
             return null;
         }
 
-        var name = program.TransformFeedbackVaryings.Varyings[index];
-        var varying = linked.TransformFeedbackVaryingCandidates.First(v => v.Name == name);
+        var varying = varyings[index];
         return new WebGLActiveInfo(varying.Name, (uint)varying.GLType, varying.Size);
     }
 
@@ -249,97 +246,34 @@ public sealed partial class WebGL2RenderingContext
         return true;
     }
 
-    private protected override void OnVerticesProcessing(GlslProgram program, int[] indices, int instance, Func<int, object?> getVertex)
+    private protected override bool TryBeginCapture(uint mode, int count, int instanceCount, bool indexed, out WebGLTransformFeedbackCapture? capture)
     {
+        capture = null;
         var tf = TransformFeedback;
-        if (!tf.Active || tf.Paused || CurrentProgram is not { } current)
-            return;
+        if (!tf.Active || tf.Paused || CurrentProgram is not { } program)
+            return true;
 
-        // The vertices of the independent primitives
-        var vertices = new List<int>();
-        var mode = _transformFeedbackPrimitiveMode;
-        var perPrimitive = mode switch { POINTS => 1, LINES => 2, _ => 3 };
-        for (var i = 0; i + perPrimitive <= indices.Length; i += perPrimitive)
+        // https://registry.khronos.org/OpenGL/specs/es/3.0/es_spec_3.0.pdf, 2.15.2: the primitives of the draw are the captured
+        // ones, drawn by drawArrays, and the draw does nothing when a buffer has not enough space for them
+        if (indexed || mode != tf.PrimitiveMode)
         {
-            for (var j = 0; j < perPrimitive; j++)
-            {
-                vertices.Add(indices[i + j]);
-            }
+            SynthesizeError(INVALID_OPERATION);
+            return false;
         }
 
-        var (names, bufferMode) = current.TransformFeedbackVaryings;
-        var varyings = names.Select(n => program.TransformFeedbackVaryingCandidates.First(v => v.Name == n)).ToArray();
-
-        // The capture stops when a buffer is full (the draw is an INVALID_OPERATION, checked by the caller)
-        var primitives = vertices.Count / perPrimitive;
-        var written = 0;
-        for (var p = 0; p < primitives; p++)
+        var (varyings, bufferMode) = program.LinkedTransformFeedbackVaryings;
+        capture = new WebGLTransformFeedbackCapture(tf, varyings, bufferMode);
+        var verticesPerPrimitive = mode switch { POINTS => 1, LINES => 2, _ => 3 };
+        if (!capture.HasSpaceFor((long)(count - (count % verticesPerPrimitive)) * instanceCount))
         {
-            var fits = true;
-            var offsets = (long[])_transformFeedbackOffsets.Clone();
-            var outputs = new List<(int Buffer, byte[] Data)>();
-            for (var v = 0; v < perPrimitive; v++)
-            {
-                var vertex = getVertex(vertices[(p * perPrimitive) + v]);
-                if (vertex is null)
-                    continue;
-
-                for (var k = 0; k < varyings.Length; k++)
-                {
-                    var data = GetVaryingBytes(varyings[k], vertex);
-                    outputs.Add((bufferMode == SEPARATE_ATTRIBS ? k : 0, data));
-                }
-            }
-
-            foreach (var (bufferIndex, data) in outputs)
-            {
-                var binding = tf.Buffers[bufferIndex];
-                var limit = binding.Size == 0 ? binding.Buffer!.Data.Length - binding.Offset : binding.Size;
-                if (offsets[bufferIndex] + data.Length > limit)
-                {
-                    fits = false;
-                    break;
-                }
-
-                data.CopyTo(binding.Buffer!.Data.AsSpan((int)(binding.Offset + offsets[bufferIndex])));
-                offsets[bufferIndex] += data.Length;
-            }
-
-            if (!fits)
-                break;
-
-            _transformFeedbackOffsets = offsets;
-            written++;
+            SynthesizeError(INVALID_OPERATION);
+            return false;
         }
 
-        PrimitivesWritten += written;
+        return true;
     }
 
-    /// <summary>Returns the bytes of a captured varying of a vertex.</summary>
-    private static byte[] GetVaryingBytes(GlslActiveVariable varying, object vertex)
-    {
-        var components = GetUniformComponentCount((uint)varying.GLType) * varying.Size;
-        var bytes = new byte[components * 4];
-        if (varying.Name == "gl_Position")
-        {
-            var position = GetVertexPosition(vertex);
-            ReadOnlySpan<float> values = [position.X, position.Y, position.Z, position.W];
-            for (var i = 0; i < 4; i++)
-            {
-                BinaryPrimitives.WriteSingleLittleEndian(bytes.AsSpan(i * 4), values[i]);
-            }
-
-            return bytes;
-        }
-
-        var all = GetVertexVaryings(vertex);
-        for (var i = 0; i < components && varying.Location + i < all.Length; i++)
-        {
-            BinaryPrimitives.WriteSingleLittleEndian(bytes.AsSpan(i * 4), all[varying.Location + i]);
-        }
-
-        return bytes;
-    }
+    private protected override void OnPrimitivesCaptured(long count) => PrimitivesWritten += count;
 
     // ---- Uniform buffers and indexed bindings
 

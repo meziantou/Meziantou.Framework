@@ -1,49 +1,93 @@
 using System.Buffers.Binary;
 using System.Numerics;
 using Meziantou.Framework.WebPlatform.Glsl;
+using Meziantou.Framework.WebPlatform.Infra;
+using Meziantou.Framework.WebPlatform.Scripting;
 using static Meziantou.Framework.WebPlatform.Dom.WebGLConstants;
 
 namespace Meziantou.Framework.WebPlatform.Dom;
 
-// The draws: the validation, the vertex fetch, and the software rasterizer
+// The draws: the validation, the vertex fetch, and the software rasterizer.
+// The vertices and the fragments of a draw are streamed: a draw allocates a few objects, whatever its number of vertices, so
+// that it does not use the memory limit of the script that is checked while it runs.
 public abstract partial class WebGLRenderingContextBase
 {
-    /// <summary>A vertex after the vertex shader, in clip coordinates.</summary>
-    private sealed class ClipVertex(Vector4 position, float pointSize, float[] varyings)
-    {
-        public Vector4 Position = position;
-        public float PointSize = pointSize;
-        public float[] Varyings = varyings;
-
-        public static ClipVertex Lerp(ClipVertex a, ClipVertex b, float t)
-        {
-            var varyings = new float[a.Varyings.Length];
-            for (var i = 0; i < varyings.Length; i++)
-            {
-                varyings[i] = a.Varyings[i] + ((b.Varyings[i] - a.Varyings[i]) * t);
-            }
-
-            return new ClipVertex(Vector4.Lerp(a.Position, b.Position, t), a.PointSize + ((b.PointSize - a.PointSize) * t), varyings);
-        }
-    }
+    /// <summary>The work of the rasterizer for a primitive, besides its vertices and its pixels, in units of the budget of the draw.</summary>
+    private const int PrimitiveWork = 4;
 
     /// <summary>A vertex in window coordinates.</summary>
     private readonly record struct WindowVertex(float X, float Y, float Z, float InvW, float[] Varyings);
 
-    /// <summary>The state of a draw.</summary>
+    /// <summary>The state of a draw, and the buffers that its primitives reuse.</summary>
     private sealed class DrawState
     {
+        private readonly List<WebGLVertex> _clippedVertices = [];
+        private int _clippedVertexCount;
+
         public required WebGLRenderTarget Target { get; init; }
 
         public required GlslProgram Program { get; init; }
 
         public required IGlslEnvironment Environment { get; init; }
 
+        public required WebGLVertexCache Vertices { get; init; }
+
+        public required WorkBudget Budget { get; init; }
+
+        public required WebGLTransformFeedbackCapture? Capture { get; init; }
+
         public required (int X0, int Y0, int X1, int Y1) Bounds { get; init; }
 
-        public required bool[] FlatVaryings { get; init; }
+        public required bool Rasterize { get; init; }
+
+        public required bool CullFace { get; init; }
+
+        public required bool PolygonOffset { get; init; }
+
+        public required bool StencilTest { get; init; }
+
+        public required bool DepthTest { get; init; }
+
+        public required bool Blend { get; init; }
+
+        /// <summary>The interpolated varyings of the current fragment.</summary>
+        public required float[] Varyings { get; init; }
+
+        public List<WebGLVertex> Polygon { get; private set; } = new(12);
+
+        public List<WebGLVertex> OtherPolygon { get; private set; } = new(12);
+
+        public List<WindowVertex> Window { get; } = new(12);
 
         public bool Drawn { get; set; }
+
+        public void SwapPolygons() => (Polygon, OtherPolygon) = (OtherPolygon, Polygon);
+
+        /// <summary>Starts a primitive: the vertices created to clip the previous one are reused.</summary>
+        public void BeginPrimitive()
+        {
+            Budget.Charge(PrimitiveWork);
+            _clippedVertexCount = 0;
+        }
+
+        /// <summary>Creates the vertex between two vertices of the current primitive.</summary>
+        public WebGLVertex Interpolate(WebGLVertex a, WebGLVertex b, float t)
+        {
+            if (_clippedVertexCount == _clippedVertices.Count)
+            {
+                _clippedVertices.Add(new WebGLVertex(Program.VaryingComponentCount));
+            }
+
+            var vertex = _clippedVertices[_clippedVertexCount++];
+            vertex.Position = Vector4.Lerp(a.Position, b.Position, t);
+            var varyings = vertex.Varyings;
+            for (var i = 0; i < varyings.Length; i++)
+            {
+                varyings[i] = a.Varyings[i] + ((b.Varyings[i] - a.Varyings[i]) * t);
+            }
+
+            return vertex;
+        }
     }
 
     private static bool IsDrawMode(uint mode) => mode is POINTS or LINE_STRIP or LINE_LOOP or LINES or TRIANGLE_STRIP or TRIANGLE_FAN or TRIANGLES;
@@ -84,7 +128,8 @@ public abstract partial class WebGLRenderingContextBase
             return;
         }
 
-        if (!ValidateAttributeRanges(program, count == 0 ? -1 : first + count - 1, instanceCount))
+        var maxIndex = count == 0 ? -1 : first + count - 1;
+        if (!TryBeginCapture(mode, count, instanceCount, indexed: false, out var capture) || !ValidateAttributeRanges(program, maxIndex, instanceCount))
             return;
 
         if (GetDrawTarget() is not { } target)
@@ -93,20 +138,7 @@ public abstract partial class WebGLRenderingContextBase
         if (!ValidateDrawTarget(program, target) || count == 0 || instanceCount == 0)
             return;
 
-        // Each index is work of the draw: more indices than its budget allows lose the context before they are allocated
-        if (count > DrawBudget)
-        {
-            LoseContext(restorable: false);
-            return;
-        }
-
-        var indices = new int[count];
-        for (var i = 0; i < count; i++)
-        {
-            indices[i] = first + i;
-        }
-
-        Execute(mode, indices, instanceCount, program, target);
+        Execute(mode, new WebGLIndexStream(first, count), maxIndex, instanceCount, program, target, capture);
     }
 
     private protected void DrawElementsCore(uint mode, int count, uint type, long offset, int instanceCount, bool instanced, (int Start, int End)? rangeEnd)
@@ -154,37 +186,15 @@ public abstract partial class WebGLRenderingContextBase
             return;
         }
 
-        var data = elementBuffer.Data.AsSpan((int)offset, count * size);
-        var indices = new int[count];
-        var maxIndex = -1L;
-        for (var i = 0; i < count; i++)
+        var indices = new WebGLIndexStream(elementBuffer.Data, (int)offset, type, count, primitiveRestart: IsWebGL2);
+        var maxIndex = indices.GetMaxIndex(RunningScript.InterruptCheck);
+        if (maxIndex > int.MaxValue)
         {
-            long index = type switch
-            {
-                UNSIGNED_BYTE => data[i],
-                UNSIGNED_SHORT => BinaryPrimitives.ReadUInt16LittleEndian(data[(i * 2)..]),
-                _ => BinaryPrimitives.ReadUInt32LittleEndian(data[(i * 4)..]),
-            };
-
-            // WebGL 2: the primitive restart index is always enabled (https://registry.khronos.org/webgl/specs/latest/2.0/#4.1.4)
-            var restart = IsWebGL2 && index == (type switch { UNSIGNED_BYTE => 0xFF, UNSIGNED_SHORT => 0xFFFF, _ => 0xFFFFFFFFL });
-            if (restart)
-            {
-                indices[i] = -1;
-                continue;
-            }
-
-            if (index > int.MaxValue)
-            {
-                SynthesizeError(INVALID_OPERATION);
-                return;
-            }
-
-            indices[i] = (int)index;
-            maxIndex = Math.Max(maxIndex, index);
+            SynthesizeError(INVALID_OPERATION);
+            return;
         }
 
-        if (!ValidateAttributeRanges(program, (int)maxIndex, instanceCount))
+        if (!TryBeginCapture(mode, count, instanceCount, indexed: true, out var capture) || !ValidateAttributeRanges(program, (int)maxIndex, instanceCount))
             return;
 
         if (GetDrawTarget() is not { } target)
@@ -193,7 +203,7 @@ public abstract partial class WebGLRenderingContextBase
         if (!ValidateDrawTarget(program, target) || count == 0 || instanceCount == 0)
             return;
 
-        Execute(mode, indices, instanceCount, program, target);
+        Execute(mode, indices, (int)maxIndex, instanceCount, program, target, capture);
     }
 
     /// <summary>Validates the current program of a draw; returns its executable.</summary>
@@ -350,12 +360,36 @@ public abstract partial class WebGLRenderingContextBase
         return true;
     }
 
-    /// <summary>The work that the shader invocations of a draw call may do before the context is lost (see <see cref="GlslProgram.DefaultDrawBudget"/>).</summary>
+    /// <summary>The work that a draw call may do before the context is lost (see <see cref="GlslProgram.DefaultDrawBudget"/>).</summary>
     internal long DrawBudget { get; set; } = GlslProgram.DefaultDrawBudget;
 
-    /// <summary>Runs a validated draw.</summary>
-    private void Execute(uint mode, int[] indices, int instanceCount, GlslProgram program, WebGLRenderTarget target)
+    /// <summary>
+    /// Validates a draw against the active transform feedback of WebGL 2, and returns the object that captures its vertices
+    /// (null when they are not captured). Returns false, with an error, when the draw is not valid.
+    /// </summary>
+    private protected virtual bool TryBeginCapture(uint mode, int count, int instanceCount, bool indexed, out WebGLTransformFeedbackCapture? capture)
     {
+        capture = null;
+        return true;
+    }
+
+    /// <summary>The primitives of a draw were captured.</summary>
+    private protected virtual void OnPrimitivesCaptured(long count)
+    {
+    }
+
+    /// <summary>Runs a validated draw.</summary>
+    private void Execute(uint mode, WebGLIndexStream indices, int maxIndex, int instanceCount, GlslProgram program, WebGLRenderTarget target, WebGLTransformFeedbackCapture? capture)
+    {
+        var rasterize = !IsCapabilityEnabled(RASTERIZER_DISCARD);
+
+        // Each index is work of the draw: a draw with more indices than its budget loses the context at once
+        if ((rasterize || capture is not null ? (long)indices.Count * instanceCount : instanceCount) > DrawBudget)
+        {
+            LoseContext(restorable: false);
+            return;
+        }
+
         program.SetDepthRange(DepthRangeValue.Near, DepthRangeValue.Far);
         var environment = new WebGLShaderEnvironment(this);
         var (x0, y0, x1, y1) = (0, 0, target.Width, target.Height);
@@ -367,83 +401,66 @@ public abstract partial class WebGLRenderingContextBase
             y1 = (int)Math.Min(y1, (long)Scissor.Y + Scissor.Height);
         }
 
-        var flat = new bool[program.VaryingComponentCount];
-        for (var i = 0; i < flat.Length && i < program.VaryingIsFlat.Length; i++)
-        {
-            flat[i] = program.VaryingIsFlat[i];
-        }
-
+        var budget = new WorkBudget(DrawBudget, RunningScript.InterruptCheck);
         var state = new DrawState
         {
             Target = target,
             Program = program,
             Environment = environment,
+            Vertices = new WebGLVertexCache(this, program, environment, indices.IsSequential ? WebGLVertexCache.SequentialSize : maxIndex + 1L),
+            Budget = budget,
+            Capture = capture,
             Bounds = (x0, y0, x1, y1),
-            FlatVaryings = flat,
+            Rasterize = rasterize,
+            CullFace = IsCapabilityEnabled(CULL_FACE),
+            PolygonOffset = IsCapabilityEnabled(POLYGON_OFFSET_FILL),
+            StencilTest = IsCapabilityEnabled(STENCIL_TEST) && target.Stencil is not null,
+            DepthTest = IsCapabilityEnabled(DEPTH_TEST) && target.Depth is not null,
+            Blend = IsCapabilityEnabled(BLEND),
+            Varyings = new float[program.VaryingComponentCount],
         };
 
-        var attributes = new GlslAttributeValue[WebGLLimits.MaxVertexAttribs];
-        program.BeginDraw(DrawBudget);
+        program.BeginDraw(budget);
         try
         {
             for (var instance = 0; instance < instanceCount; instance++)
             {
                 // Each instance is work of the draw, even when its vertices are not processed (the primitives are discarded)
-                program.ChargeDraw(1);
-                var cache = new Dictionary<int, ClipVertex>();
-                ClipVertex? GetVertex(int index)
+                budget.Charge(1);
+                if (rasterize || capture is not null)
                 {
-                    if (index < 0)
-                        return null;
-
-                    if (cache.TryGetValue(index, out var cached))
-                        return cached;
-
-                    FetchAttributes(attributes, index, instance);
-                    var output = program.RunVertex(attributes, index, instance, environment);
-                    var vertex = new ClipVertex(output.Position, output.PointSize, (float[])output.Varyings.Clone());
-                    cache[index] = vertex;
-                    return vertex;
+                    AssemblePrimitives(mode, indices, instance, state);
                 }
-
-                OnVerticesProcessing(program, indices, instance, GetVertex);
-                if (IsCapabilityEnabled(RASTERIZER_DISCARD))
-                    continue;
-
-                AssemblePrimitives(mode, indices, GetVertex, state);
             }
         }
-        catch (GlslDrawBudgetExceededException)
+        catch (WorkBudgetExceededException)
         {
             // A GPU stops a draw call that runs too long and the context is lost (the watchdog of the GPU process of
             // Chromium, the timeout detection of the drivers)
             LoseContext(restorable: false);
-            return;
         }
-
-        if (state.Drawn)
+        finally
         {
-            OnDrawingBufferChanged(target.IsDefault);
+            if (capture is not null)
+            {
+                OnPrimitivesCaptured(capture.PrimitiveCount);
+            }
+
+            // The pixels of a draw that the script engine interrupts are presented
+            if (state.Drawn && !_contextLost)
+            {
+                OnDrawingBufferChanged(target.IsDefault);
+            }
         }
     }
-
-    /// <summary>The vertices of an instance were processed: WebGL 2 captures them with transform feedback.</summary>
-    private protected virtual void OnVerticesProcessing(GlslProgram program, int[] indices, int instance, Func<int, object?> getVertex)
-    {
-    }
-
-    /// <summary>Returns the varyings of a processed vertex (transform feedback).</summary>
-    private protected static float[] GetVertexVaryings(object vertex) => ((ClipVertex)vertex).Varyings;
-
-    /// <summary>Returns the position of a processed vertex (transform feedback).</summary>
-    private protected static Vector4 GetVertexPosition(object vertex) => ((ClipVertex)vertex).Position;
 
     /// <summary>Reads the attributes of a vertex: the attribute arrays, or the generic values.</summary>
-    private void FetchAttributes(GlslAttributeValue[] attributes, int index, int instance)
+    internal void FetchAttributes(GlslAttributeValue[] attributes, int index, int instance)
     {
+        var arrays = BoundVertexArray.Attributes;
         for (var location = 0; location < attributes.Length; location++)
         {
-            var attribute = BoundVertexArray.Attributes[location];
+            var attribute = arrays[location];
             if (!attribute.Enabled || attribute.Buffer is not { } buffer)
             {
                 attributes[location] = GenericAttributes[location];
@@ -452,8 +469,7 @@ public abstract partial class WebGLRenderingContextBase
 
             var element = attribute.Divisor == 0 ? index : instance / attribute.Divisor;
             var offset = attribute.Offset + ((long)attribute.EffectiveStride * element);
-            var typeSize = WebGLFormats.GetTypeSize(attribute.Type);
-            if (offset < 0 || offset + (attribute.Size * typeSize) > buffer.Data.Length)
+            if (offset < 0 || offset + (attribute.Size * WebGLFormats.GetTypeSize(attribute.Type)) > buffer.Data.Length)
             {
                 attributes[location] = new GlslAttributeValue(GlslScalarKind.Float, 0, 0, 0, 1, 0, 0, 0, 1);
                 continue;
@@ -526,38 +542,50 @@ public abstract partial class WebGLRenderingContextBase
 
     // ---- Primitive assembly
 
-    private void AssemblePrimitives(uint mode, int[] indices, Func<int, ClipVertex?> getVertex, DrawState state)
+    private void AssemblePrimitives(uint mode, WebGLIndexStream indices, int instance, DrawState state)
     {
+        if (!indices.HasRestart)
+        {
+            AssembleRun(mode, indices, 0, indices.Count, instance, state);
+            return;
+        }
+
         // The primitive restart index splits the indices into runs
         var start = 0;
-        for (var i = 0; i <= indices.Length; i++)
+        for (var i = 0; i <= indices.Count; i++)
         {
-            if (i < indices.Length && indices[i] >= 0)
+            state.Budget.Charge(1);
+            if (i < indices.Count && indices[i] >= 0)
                 continue;
 
             if (i > start)
             {
-                AssembleRun(mode, new ArraySegment<int>(indices, start, i - start), getVertex, state);
+                AssembleRun(mode, indices, start, i - start, instance, state);
             }
 
             start = i + 1;
         }
     }
 
-    private void AssembleRun(uint mode, ArraySegment<int> run, Func<int, ClipVertex?> getVertex, DrawState state)
+    private void AssembleRun(uint mode, WebGLIndexStream indices, int start, int count, int instance, DrawState state)
     {
-        ClipVertex V(int i) => getVertex(run[i])!;
+        WebGLVertex V(int i)
+        {
+            state.Budget.Charge(1);
+            return state.Vertices.Get(indices[start + i], instance);
+        }
+
         switch (mode)
         {
             case POINTS:
-                for (var i = 0; i < run.Count; i++)
+                for (var i = 0; i < count; i++)
                 {
                     DrawPoint(V(i), state);
                 }
 
                 break;
             case LINES:
-                for (var i = 0; i + 1 < run.Count; i += 2)
+                for (var i = 0; i + 1 < count; i += 2)
                 {
                     DrawLine(V(i), V(i + 1), state);
                 }
@@ -565,42 +593,55 @@ public abstract partial class WebGLRenderingContextBase
                 break;
             case LINE_STRIP:
             case LINE_LOOP:
-                for (var i = 0; i + 1 < run.Count; i++)
+                if (count < 2)
+                    break;
+
+                var first = V(0);
+                if (mode == LINE_LOOP)
+                {
+                    first = state.Vertices.Keep(first);
+                }
+
+                for (var i = 0; i + 1 < count; i++)
                 {
                     DrawLine(V(i), V(i + 1), state);
                 }
 
-                if (mode == LINE_LOOP && run.Count > 1)
+                if (mode == LINE_LOOP)
                 {
-                    DrawLine(V(run.Count - 1), V(0), state);
+                    DrawLine(V(count - 1), first, state);
                 }
 
                 break;
             case TRIANGLES:
-                for (var i = 0; i + 2 < run.Count; i += 3)
+                for (var i = 0; i + 2 < count; i += 3)
                 {
-                    DrawTriangle(V(i), V(i + 1), V(i + 2), V(i + 2), state);
+                    DrawTriangle(V(i), V(i + 1), V(i + 2), state);
                 }
 
                 break;
             case TRIANGLE_STRIP:
-                for (var i = 0; i + 2 < run.Count; i++)
+                for (var i = 0; i + 2 < count; i++)
                 {
                     if (i % 2 == 0)
                     {
-                        DrawTriangle(V(i), V(i + 1), V(i + 2), V(i + 2), state);
+                        DrawTriangle(V(i), V(i + 1), V(i + 2), state);
                     }
                     else
                     {
-                        DrawTriangle(V(i + 1), V(i), V(i + 2), V(i + 2), state);
+                        DrawTriangle(V(i + 1), V(i), V(i + 2), state);
                     }
                 }
 
                 break;
             case TRIANGLE_FAN:
-                for (var i = 1; i + 1 < run.Count; i++)
+                if (count < 3)
+                    break;
+
+                var center = state.Vertices.Keep(V(0));
+                for (var i = 1; i + 1 < count; i++)
                 {
-                    DrawTriangle(V(0), V(i), V(i + 1), V(i + 1), state);
+                    DrawTriangle(center, V(i), V(i + 1), state);
                 }
 
                 break;
@@ -620,12 +661,25 @@ public abstract partial class WebGLRenderingContextBase
         _ => p.W - 1e-6f,
     };
 
-    /// <summary>Clips a polygon against the clip volume (Sutherland-Hodgman).</summary>
-    private static List<ClipVertex> ClipPolygon(List<ClipVertex> polygon)
+    private static bool IsInClipVolume(Vector4 position)
     {
-        for (var plane = 0; plane < 7 && polygon.Count > 0; plane++)
+        for (var plane = 0; plane < 7; plane++)
         {
-            var output = new List<ClipVertex>(polygon.Count + 2);
+            if (!(PlaneDistance(position, plane) >= 0))
+                return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>Clips the polygon of the state against the clip volume (Sutherland-Hodgman).</summary>
+    private static void ClipPolygon(DrawState state)
+    {
+        for (var plane = 0; plane < 7 && state.Polygon.Count > 0; plane++)
+        {
+            var polygon = state.Polygon;
+            var output = state.OtherPolygon;
+            output.Clear();
             for (var i = 0; i < polygon.Count; i++)
             {
                 var current = polygon[i];
@@ -639,17 +693,15 @@ public abstract partial class WebGLRenderingContextBase
 
                 if ((dc >= 0) != (dn >= 0))
                 {
-                    output.Add(ClipVertex.Lerp(current, next, dc / (dc - dn)));
+                    output.Add(state.Interpolate(current, next, dc / (dc - dn)));
                 }
             }
 
-            polygon = output;
+            state.SwapPolygons();
         }
-
-        return polygon;
     }
 
-    private WindowVertex ToWindow(ClipVertex vertex)
+    private WindowVertex ToWindow(WebGLVertex vertex)
     {
         var invW = 1 / vertex.Position.W;
         var ndc = new Vector3(vertex.Position.X, vertex.Position.Y, vertex.Position.Z) * invW;
@@ -662,21 +714,39 @@ public abstract partial class WebGLRenderingContextBase
 
     // ---- Triangles
 
-    private void DrawTriangle(ClipVertex a, ClipVertex b, ClipVertex c, ClipVertex provoking, DrawState state)
+    /// <summary>Draws a triangle. The flat varyings come from the provoking vertex, which is the last one.</summary>
+    private void DrawTriangle(WebGLVertex a, WebGLVertex b, WebGLVertex c, DrawState state)
     {
-        // The flat varyings come from the provoking vertex (the last one)
-        if (Array.IndexOf(state.FlatVaryings, true) >= 0)
+        state.BeginPrimitive();
+        if (state.Capture is { } capture)
         {
-            a = WithFlat(a, provoking, state.FlatVaryings);
-            b = WithFlat(b, provoking, state.FlatVaryings);
-            c = WithFlat(c, provoking, state.FlatVaryings);
+            capture.Write(a);
+            capture.Write(b);
+            capture.Write(c);
+            capture.EndPrimitive();
         }
 
-        var polygon = ClipPolygon([a, b, c]);
-        if (polygon.Count < 3)
+        if (!state.Rasterize)
             return;
 
-        var window = polygon.ConvertAll(ToWindow);
+        state.Polygon.Clear();
+        state.Polygon.Add(a);
+        state.Polygon.Add(b);
+        state.Polygon.Add(c);
+        if (!IsInClipVolume(a.Position) || !IsInClipVolume(b.Position) || !IsInClipVolume(c.Position))
+        {
+            ClipPolygon(state);
+        }
+
+        if (state.Polygon.Count < 3)
+            return;
+
+        var window = state.Window;
+        window.Clear();
+        foreach (var vertex in state.Polygon)
+        {
+            window.Add(ToWindow(vertex));
+        }
 
         // The orientation in window coordinates (https://registry.khronos.org/OpenGL/specs/es/3.0/es_spec_3.0.pdf, 3.6.1)
         var area = 0f;
@@ -691,30 +761,13 @@ public abstract partial class WebGLRenderingContextBase
             return;
 
         var frontFacing = (area > 0) == (FrontFaceMode == CCW);
-        if (IsCapabilityEnabled(CULL_FACE) && (CullFaceMode == FRONT_AND_BACK || (CullFaceMode == FRONT) == frontFacing))
+        if (state.CullFace && (CullFaceMode == FRONT_AND_BACK || (CullFaceMode == FRONT) == frontFacing))
             return;
 
         for (var i = 1; i + 1 < window.Count; i++)
         {
-            RasterizeTriangle(window[0], window[i], window[i + 1], frontFacing, state);
+            RasterizeTriangle(window[0], window[i], window[i + 1], c.Varyings, frontFacing, state);
         }
-    }
-
-    private static ClipVertex WithFlat(ClipVertex vertex, ClipVertex provoking, bool[] flat)
-    {
-        if (vertex == provoking)
-            return vertex;
-
-        var varyings = (float[])vertex.Varyings.Clone();
-        for (var i = 0; i < flat.Length && i < varyings.Length; i++)
-        {
-            if (flat[i])
-            {
-                varyings[i] = provoking.Varyings[i];
-            }
-        }
-
-        return new ClipVertex(vertex.Position, vertex.PointSize, varyings);
     }
 
     private static float Edge(in WindowVertex a, in WindowVertex b, float x, float y) => ((b.X - a.X) * (y - a.Y)) - ((b.Y - a.Y) * (x - a.X));
@@ -733,7 +786,46 @@ public abstract partial class WebGLRenderingContextBase
         return dy < 0 || (dy == 0 && dx > 0);
     }
 
-    private void RasterizeTriangle(WindowVertex v0, WindowVertex v1, WindowVertex v2, bool frontFacing, DrawState state)
+    /// <summary>
+    /// Reduces the range of the pixels of a row to the ones that can be on the inner side of an edge. <see cref="Edge"/>
+    /// decides for each pixel: the range is computed with the rounding error of its single-precision operations, so that it
+    /// contains all the pixels that <see cref="Edge"/> accepts.
+    /// </summary>
+    private static void ClipRow(in WindowVertex a, in WindowVertex b, bool counterClockwise, float py, ref int minX, ref int maxX)
+    {
+        double sign = counterClockwise ? 1 : -1;
+        var constant = sign * ((double)b.X - a.X) * ((double)py - a.Y);
+        var slope = -sign * ((double)b.Y - a.Y);
+
+        // The value of the edge at the center of the pixel x is constant + slope * (x + 0.5 - a.X)
+        var distance = Math.Max(Math.Abs(minX + 0.5 - a.X), Math.Abs(maxX + 0.5 - a.X));
+        var error = ((Math.Abs(constant) + (Math.Abs(slope) * distance)) * (1.0 / (1 << 20))) + 1e-30;
+        constant += error;
+        if (slope == 0)
+        {
+            if (constant < 0)
+            {
+                maxX = minX - 1;
+            }
+
+            return;
+        }
+
+        var limit = a.X - 0.5 - (constant / slope);
+        if (slope > 0)
+        {
+            if (limit - 1 > minX)
+            {
+                minX = limit - 1 > maxX ? maxX + 1 : (int)(limit - 1);
+            }
+        }
+        else if (limit + 1 < maxX)
+        {
+            maxX = limit + 1 < minX ? minX - 1 : (int)Math.Ceiling(limit + 1);
+        }
+    }
+
+    private void RasterizeTriangle(in WindowVertex v0, in WindowVertex v1, in WindowVertex v2, float[] flatVaryings, bool frontFacing, DrawState state)
     {
         var area = Edge(v0, v1, v2.X, v2.Y);
         if (area == 0 || !float.IsFinite(area))
@@ -754,7 +846,7 @@ public abstract partial class WebGLRenderingContextBase
 
         // The polygon offset (https://registry.khronos.org/OpenGL/specs/es/3.0/es_spec_3.0.pdf, 3.6.2)
         var depthOffset = 0f;
-        if (IsCapabilityEnabled(POLYGON_OFFSET_FILL))
+        if (state.PolygonOffset)
         {
             var dzdx = (((v1.Z - v0.Z) * (v2.Y - v0.Y)) - ((v2.Z - v0.Z) * (v1.Y - v0.Y))) / area;
             var dzdy = (((v2.Z - v0.Z) * (v1.X - v0.X)) - ((v1.Z - v0.Z) * (v2.X - v0.X))) / area;
@@ -762,12 +854,18 @@ public abstract partial class WebGLRenderingContextBase
             depthOffset = (MathF.Max(MathF.Abs(dzdx), MathF.Abs(dzdy)) * PolygonOffsetValue.Factor) + (PolygonOffsetValue.Units / (1 << depthBits));
         }
 
-        var count = state.Program.VaryingComponentCount;
-        var varyings = new float[count];
+        var varyings = state.Varyings;
+        var isFlat = state.Program.VaryingIsFlat;
         for (var y = minY; y <= maxY; y++)
         {
             var py = y + 0.5f;
-            for (var x = minX; x <= maxX; x++)
+            var rowMinX = minX;
+            var rowMaxX = maxX;
+            ClipRow(v1, v2, ccw, py, ref rowMinX, ref rowMaxX);
+            ClipRow(v2, v0, ccw, py, ref rowMinX, ref rowMaxX);
+            ClipRow(v0, v1, ccw, py, ref rowMinX, ref rowMaxX);
+            state.Budget.Charge(1 + (Math.Max(0, rowMaxX - rowMinX + 1) / 8));
+            for (var x = rowMinX; x <= rowMaxX; x++)
             {
                 var px = x + 0.5f;
                 var w0 = Edge(v1, v2, px, py);
@@ -790,9 +888,9 @@ public abstract partial class WebGLRenderingContextBase
                 var b1 = l1 * v1.InvW;
                 var b2 = l2 * v2.InvW;
                 var invW = b0 + b1 + b2;
-                for (var i = 0; i < count; i++)
+                for (var i = 0; i < varyings.Length; i++)
                 {
-                    varyings[i] = state.FlatVaryings[i] ? v2.Varyings[i] : ((b0 * v0.Varyings[i]) + (b1 * v1.Varyings[i]) + (b2 * v2.Varyings[i])) / invW;
+                    varyings[i] = isFlat[i] ? flatVaryings[i] : ((b0 * v0.Varyings[i]) + (b1 * v1.Varyings[i]) + (b2 * v2.Varyings[i])) / invW;
                 }
 
                 ShadeFragment(x, y, z, invW, frontFacing, default, varyings, state);
@@ -802,12 +900,19 @@ public abstract partial class WebGLRenderingContextBase
 
     // ---- Lines
 
-    private void DrawLine(ClipVertex a, ClipVertex b, DrawState state)
+    /// <summary>Draws a line. The flat varyings come from the provoking vertex, which is the last one.</summary>
+    private void DrawLine(WebGLVertex a, WebGLVertex b, DrawState state)
     {
-        if (Array.IndexOf(state.FlatVaryings, true) >= 0)
+        state.BeginPrimitive();
+        if (state.Capture is { } capture)
         {
-            a = WithFlat(a, b, state.FlatVaryings);
+            capture.Write(a);
+            capture.Write(b);
+            capture.EndPrimitive();
         }
+
+        if (!state.Rasterize)
+            return;
 
         // Clip the segment against the clip volume
         var t0 = 0f;
@@ -832,8 +937,8 @@ public abstract partial class WebGLRenderingContextBase
         if (t0 > t1)
             return;
 
-        var start = ToWindow(t0 == 0 ? a : ClipVertex.Lerp(a, b, t0));
-        var end = ToWindow(t1 == 1 ? b : ClipVertex.Lerp(a, b, t1));
+        var start = ToWindow(t0 == 0 ? a : state.Interpolate(a, b, t0));
+        var end = ToWindow(t1 == 1 ? b : state.Interpolate(a, b, t1));
         var dx = end.X - start.X;
         var dy = end.Y - start.Y;
         var xMajor = MathF.Abs(dx) >= MathF.Abs(dy);
@@ -847,8 +952,9 @@ public abstract partial class WebGLRenderingContextBase
         var step = length > 0 ? 1 : -1;
         var first = (int)MathF.Round(from, MidpointRounding.ToEven);
         var last = (int)MathF.Round(to, MidpointRounding.ToEven);
-        var count = state.Program.VaryingComponentCount;
-        var varyings = new float[count];
+        var varyings = state.Varyings;
+        var isFlat = state.Program.VaryingIsFlat;
+        state.Budget.Charge(Math.Abs((long)last - first) / 8);
         for (var major = first; major != last; major += step)
         {
             var center = major + 0.5f;
@@ -864,9 +970,9 @@ public abstract partial class WebGLRenderingContextBase
             var b0 = (1 - t) * start.InvW;
             var b1 = t * end.InvW;
             var invW = b0 + b1;
-            for (var i = 0; i < count; i++)
+            for (var i = 0; i < varyings.Length; i++)
             {
-                varyings[i] = state.FlatVaryings[i] ? end.Varyings[i] : ((b0 * start.Varyings[i]) + (b1 * end.Varyings[i])) / invW;
+                varyings[i] = isFlat[i] ? b.Varyings[i] : ((b0 * start.Varyings[i]) + (b1 * end.Varyings[i])) / invW;
             }
 
             ShadeFragment(x, y, z, invW, frontFacing: true, default, varyings, state);
@@ -875,8 +981,18 @@ public abstract partial class WebGLRenderingContextBase
 
     // ---- Points
 
-    private void DrawPoint(ClipVertex vertex, DrawState state)
+    private void DrawPoint(WebGLVertex vertex, DrawState state)
     {
+        state.BeginPrimitive();
+        if (state.Capture is { } capture)
+        {
+            capture.Write(vertex);
+            capture.EndPrimitive();
+        }
+
+        if (!state.Rasterize)
+            return;
+
         var p = vertex.Position;
         if (p.W <= 0 || p.Z < -p.W || p.Z > p.W || !float.IsFinite(p.X) || !float.IsFinite(p.Y))
             return;
@@ -902,6 +1018,17 @@ public abstract partial class WebGLRenderingContextBase
 
     private void ShadeFragment(int x, int y, float z, float invW, bool frontFacing, Vector2 pointCoord, float[] varyings, DrawState state)
     {
+        var target = state.Target;
+
+        // A fragment whose depth is known before its shader runs, and that fails the depth test, changes nothing when there is
+        // no stencil test: its shader has no other effect than its outputs
+        if (state.DepthTest && !state.StencilTest && !state.Program.WritesFragDepth && target.Depth is var (earlyDepthImage, earlyDepthZ)
+            && !Compare(DepthFuncValue, QuantizeDepth(z, earlyDepthImage.Format.DepthBits), earlyDepthImage.GetDepth(x, y, earlyDepthZ)))
+        {
+            state.Budget.Charge(1);
+            return;
+        }
+
         var output = state.Program.RunFragment(varyings, new GlslFragmentInput(new Vector4(x + 0.5f, y + 0.5f, z, invW), frontFacing, pointCoord), state.Environment);
         if (output.Discarded)
             return;
@@ -911,10 +1038,8 @@ public abstract partial class WebGLRenderingContextBase
             z = Math.Clamp(fragDepth, 0, 1);
         }
 
-        var target = state.Target;
-
         // The stencil and the depth tests (https://registry.khronos.org/OpenGL/specs/es/3.0/es_spec_3.0.pdf, 4.1.4, 4.1.5)
-        var stencilTest = IsCapabilityEnabled(STENCIL_TEST) && target.Stencil is not null;
+        var stencilTest = state.StencilTest;
         var (stencilFunc, stencilRef, stencilMask) = frontFacing ? StencilFuncFront : StencilFuncBack;
         var (stencilFail, depthFail, depthPass) = frontFacing ? StencilOpFront : StencilOpBack;
         var stencilWriteMask = (byte)(frontFacing ? StencilWriteMaskFront : StencilWriteMaskBack);
@@ -930,11 +1055,10 @@ public abstract partial class WebGLRenderingContextBase
             }
         }
 
-        if (IsCapabilityEnabled(DEPTH_TEST) && target.Depth is var (depthImage, depthZ))
+        if (state.DepthTest && target.Depth is var (depthImage, depthZ))
         {
             var current = depthImage.GetDepth(x, y, depthZ);
-            var quantized = QuantizeDepth(z, depthImage.Format.DepthBits);
-            if (!Compare(DepthFuncValue, quantized, current))
+            if (!Compare(DepthFuncValue, QuantizeDepth(z, depthImage.Format.DepthBits), current))
             {
                 if (stencilTest)
                 {
@@ -975,7 +1099,7 @@ public abstract partial class WebGLRenderingContextBase
                 continue;
             }
 
-            WriteColor(image, x, y, layer, output.Colors[source], IsCapabilityEnabled(BLEND));
+            WriteColor(image, x, y, layer, output.Colors[source], state.Blend);
         }
 
         state.Drawn = true;
@@ -1038,25 +1162,26 @@ public abstract partial class WebGLRenderingContextBase
         // The fixed-point buffers clamp the colors
         if (image.Format.Kind != WebGLComponentKind.Float)
         {
-            color = Vector4.Clamp(color, image.Format.Kind == WebGLComponentKind.SignedNormalized ? -Vector4.One : Vector4.Zero, Vector4.One);
+            var min = image.Format.Kind == WebGLComponentKind.SignedNormalized ? -Vector4.One : Vector4.Zero;
+            color = Vector4.Clamp(color, min, Vector4.One);
         }
 
         var destination = image.GetColor(x, y, z);
         if (blend)
         {
-            color = Blend(color, destination);
+            color = Blend(color, destination, BlendColorValue);
         }
 
         image.SetColor(x, y, z, new Vector4(mask[0] ? color.X : destination.X, mask[1] ? color.Y : destination.Y, mask[2] ? color.Z : destination.Z, mask[3] ? color.W : destination.W));
     }
 
     /// <summary>Blends a color with the color of the buffer (https://registry.khronos.org/OpenGL/specs/es/3.0/es_spec_3.0.pdf, 4.1.7).</summary>
-    private Vector4 Blend(Vector4 source, Vector4 destination)
+    private Vector4 Blend(Vector4 source, Vector4 destination, Vector4 constant)
     {
         var (srcRgb, dstRgb, srcAlpha, dstAlpha) = BlendFuncValue;
         var (equationRgb, equationAlpha) = BlendEquationValue;
-        var sf = new Vector4(GetBlendFactor(srcRgb, source, destination, alpha: false), GetBlendFactor(srcAlpha, source, destination, alpha: true).X);
-        var df = new Vector4(GetBlendFactor(dstRgb, source, destination, alpha: false), GetBlendFactor(dstAlpha, source, destination, alpha: true).X);
+        var sf = new Vector4(GetBlendFactor(srcRgb, source, destination, constant, alpha: false), GetBlendFactor(srcAlpha, source, destination, constant, alpha: true).X);
+        var df = new Vector4(GetBlendFactor(dstRgb, source, destination, constant, alpha: false), GetBlendFactor(dstAlpha, source, destination, constant, alpha: true).X);
         var rgb = Apply(equationRgb, new Vector3(source.X, source.Y, source.Z), new Vector3(destination.X, destination.Y, destination.Z), new Vector3(sf.X, sf.Y, sf.Z), new Vector3(df.X, df.Y, df.Z));
         var a = Apply(equationAlpha, new Vector3(source.W), new Vector3(destination.W), new Vector3(sf.W), new Vector3(df.W)).X;
         return new Vector4(rgb, a);
@@ -1071,9 +1196,8 @@ public abstract partial class WebGLRenderingContextBase
         };
     }
 
-    private Vector3 GetBlendFactor(uint factor, Vector4 source, Vector4 destination, bool alpha)
+    private static Vector3 GetBlendFactor(uint factor, Vector4 source, Vector4 destination, Vector4 constant, bool alpha)
     {
-        var constant = BlendColorValue;
         var value = factor switch
         {
             ZERO => Vector4.Zero,

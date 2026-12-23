@@ -1,7 +1,7 @@
 using System.Buffers.Binary;
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Numerics;
+using Meziantou.Framework.WebPlatform.Infra;
 
 namespace Meziantou.Framework.WebPlatform.Glsl;
 
@@ -28,6 +28,9 @@ internal sealed class GlslStageProgram
     private readonly GlslExec? _globalInitializer;
     private readonly (int Start, int Count)[] _clearRanges;
     private readonly List<(int Binding, (int Offset, int Address, bool IsBool)[] Slots)> _blockCopies = [];
+    private readonly int _invocationCost;
+    private bool _blocksAreConstant;
+    private bool _blocksAreCopied;
 
     private GlslStageProgram(GlslTranslationUnit unit, GlslMachine machine, GlslCodeGenerator generator, GlslCompiledFunction main, GlslExec? globalInitializer, (int Start, int Count)[] clearRanges)
     {
@@ -37,6 +40,7 @@ internal sealed class GlslStageProgram
         _main = main;
         _globalInitializer = globalInitializer;
         _clearRanges = clearRanges;
+        _invocationCost = (int)Math.Min((long)main.Cost + GlslCodeGenerator.GetCost(generator.Work + GlslCodeGenerator.GetCopyWork(clearRanges.Sum(range => (long)range.Count))) - 1, int.MaxValue);
     }
 
     public GlslTranslationUnit Unit { get; }
@@ -122,24 +126,40 @@ internal sealed class GlslStageProgram
 
     public int GetAddress(GlslVariable variable) => Generator.GetAddress(variable);
 
+    /// <summary>Gets the address of a built-in variable, or -1 when the shader does not have it.</summary>
+    public int GetBuiltInAddress(string name) => Unit.BuiltIns.TryGetValue(name, out var variable) ? GetAddress(variable) : -1;
+
+    /// <summary>Starts a draw call: the uniform blocks do not change until the next one.</summary>
+    public void BeginDraw(WorkBudget budget)
+    {
+        Machine.DrawBudget = budget;
+        _blocksAreConstant = true;
+        _blocksAreCopied = false;
+    }
+
     public void AddBlockCopy(int binding, (int Offset, int Address, bool IsBool)[] slots) => _blockCopies.Add((binding, slots));
 
     /// <summary>
-    /// Prepares an invocation: resets the state, clears the outputs and the globals, copies the uniform blocks. The invocation
-    /// may run <paramref name="loopBudget"/> loop iterations.
+    /// Prepares an invocation, and charges it to the budget of the draw call: resets the state, clears the outputs and the
+    /// globals, copies the uniform blocks (once by draw call).
     /// </summary>
-    public void Prepare(IGlslEnvironment environment, int[] bindings, int loopBudget)
+    public void Prepare(IGlslEnvironment environment, int[] bindings)
     {
         var machine = Machine;
+        machine.DrawBudget.Charge(_invocationCost);
         var m = machine.Memory;
         machine.Halted = false;
         machine.Discarded = false;
         machine.Aborted = false;
-        machine.Budget = loopBudget;
+        machine.Budget = GlslMachine.LoopBudget;
         machine.Environment = environment;
         foreach (var (start, count) in _clearRanges)
             Array.Clear(m, start, count);
 
+        if (_blocksAreCopied)
+            return;
+
+        _blocksAreCopied = _blocksAreConstant;
         foreach (var (binding, slots) in _blockCopies)
         {
             var bindingPoint = binding < bindings.Length ? bindings[binding] : 0;
@@ -162,7 +182,6 @@ internal sealed class GlslStageProgram
         if (!machine.Halted)
             _main.Body();
     }
-
 }
 
 /// <summary>A linked program: the interface (attributes, uniforms, blocks, varyings, outputs) and the interpreter of both stages.</summary>
@@ -177,7 +196,13 @@ internal sealed class GlslProgram
     private readonly Dictionary<string, int> _fragDataLocations = new(StringComparer.Ordinal);
     private readonly bool[] _varyingIsFlat = [];
     private readonly GlslFragmentOutput _fragmentOutput = new();
-    private long _drawBudget = DefaultDrawBudget;
+    private readonly int _vertexIdAddress = -1;
+    private readonly int _instanceIdAddress = -1;
+    private readonly int _positionAddress = -1;
+    private readonly int _pointSizeAddress = -1;
+    private readonly int _fragCoordAddress = -1;
+    private readonly int _frontFacingAddress = -1;
+    private readonly int _pointCoordAddress = -1;
 
     internal GlslProgram(string infoLog)
     {
@@ -209,6 +234,13 @@ internal sealed class GlslProgram
         FragmentOutputSlots = result.FragmentOutputSlots;
         FragDepthAddress = result.FragDepthAddress;
         ColorCount = result.ColorCount;
+        _vertexIdAddress = _vertex.GetBuiltInAddress("gl_VertexID");
+        _instanceIdAddress = _vertex.GetBuiltInAddress("gl_InstanceID");
+        _positionAddress = _vertex.GetBuiltInAddress("gl_Position");
+        _pointSizeAddress = _vertex.GetBuiltInAddress("gl_PointSize");
+        _fragCoordAddress = _fragment.GetBuiltInAddress("gl_FragCoord");
+        _frontFacingAddress = _fragment.GetBuiltInAddress("gl_FrontFacing");
+        _pointCoordAddress = _fragment.GetBuiltInAddress("gl_PointCoord");
         foreach (var uniform in result.Uniforms)
             _uniformsByName[uniform.Name] = uniform;
 
@@ -231,10 +263,10 @@ internal sealed class GlslProgram
     }
 
     /// <summary>
-    /// The work that the invocations of a draw call may do together: each invocation and each loop iteration costs 1. Every
-    /// invocation also has its own budget of <see cref="GlslMachine.LoopBudget"/> iterations; this one bounds the time of a
-    /// draw call that runs many invocations, as the watchdog of the GPU process of Chromium and the timeout detection of
-    /// the GPU drivers do.
+    /// The work that a draw call may do: each invocation, each loop iteration and each call of a function costs 1, plus 1 for
+    /// each 8 operations of its code; the rasterizer charges the primitives and the pixels it visits. Every invocation also
+    /// has its own budget of <see cref="GlslMachine.LoopBudget"/> iterations; this one bounds the time of a draw call that
+    /// runs many invocations, as the watchdog of the GPU process of Chromium and the timeout detection of the GPU drivers do.
     /// </summary>
     public const long DefaultDrawBudget = 1_000_000_000;
 
@@ -447,39 +479,34 @@ internal sealed class GlslProgram
 
     /// <summary>
     /// Starts a draw call: its invocations share <paramref name="budget"/> (see <see cref="DefaultDrawBudget"/>), and the
-    /// invocation that exceeds it throws <see cref="GlslDrawBudgetExceededException"/>.
+    /// invocation that exceeds it throws <see cref="WorkBudgetExceededException"/>. The uniform blocks are read once.
     /// </summary>
-    public void BeginDraw(long budget) => _drawBudget = budget;
-
-    /// <summary>Charges work of the draw call that runs no shader (e.g. an instance whose primitives are discarded) to its budget.</summary>
-    public void ChargeDraw(long work)
+    public void BeginDraw(WorkBudget budget)
     {
-        _drawBudget -= work;
-        if (_drawBudget < 0)
-            throw new GlslDrawBudgetExceededException();
-    }
-
-    private int GetInvocationLoopBudget() => (int)Math.Clamp(_drawBudget - 1, 0, GlslMachine.LoopBudget);
-
-    /// <summary>Charges an invocation and its loop iterations to the budget of the draw call.</summary>
-    private void ChargeInvocation(GlslMachine machine, int loopBudget)
-    {
-        _drawBudget -= 1L + loopBudget - machine.Budget;
-        if (_drawBudget < 0)
-            throw new GlslDrawBudgetExceededException();
+        _vertex?.BeginDraw(budget);
+        _fragment?.BeginDraw(budget);
     }
 
     /// <summary>Runs the vertex shader for one vertex. The attributes are indexed by location (missing ones are (0, 0, 0, 1)).</summary>
     public GlslVertexOutput RunVertex(ReadOnlySpan<GlslAttributeValue> attributesByLocation, int vertexId, int instanceId, IGlslEnvironment environment)
     {
         var output = new GlslVertexOutput { Varyings = new float[VaryingComponentCount] };
+        RunVertex(attributesByLocation, vertexId, instanceId, environment, output);
+        return output;
+    }
+
+    /// <summary>Runs the vertex shader for one vertex, and writes its results to an existing object, whose varyings have <see cref="VaryingComponentCount"/> components.</summary>
+    public void RunVertex(ReadOnlySpan<GlslAttributeValue> attributesByLocation, int vertexId, int instanceId, IGlslEnvironment environment, GlslVertexOutput output)
+    {
+        output.Position = Vector4.Zero;
+        output.PointSize = 0;
+        Array.Clear(output.Varyings);
         if (_vertex is null)
-            return output;
+            return;
 
         var stage = _vertex;
         var m = stage.Machine.Memory;
-        var loopBudget = GetInvocationLoopBudget();
-        stage.Prepare(environment, UniformBlockBindings, loopBudget);
+        stage.Prepare(environment, UniformBlockBindings);
         foreach (var (address, type, location) in Attributes)
         {
             var columns = type.IsMatrix ? type.Columns : 1;
@@ -493,24 +520,20 @@ internal sealed class GlslProgram
             }
         }
 
-        if (stage.Unit.BuiltIns.TryGetValue("gl_VertexID", out var vertexIdVariable))
-            m[stage.GetAddress(vertexIdVariable)] = GlslBits.F(vertexId);
+        if (_vertexIdAddress >= 0)
+            m[_vertexIdAddress] = GlslBits.F(vertexId);
 
-        if (stage.Unit.BuiltIns.TryGetValue("gl_InstanceID", out var instanceIdVariable))
-            m[stage.GetAddress(instanceIdVariable)] = GlslBits.F(instanceId);
+        if (_instanceIdAddress >= 0)
+            m[_instanceIdAddress] = GlslBits.F(instanceId);
 
         stage.Execute();
-        ChargeInvocation(stage.Machine, loopBudget);
         if (stage.Machine.Aborted)
-            return output;
+            return;
 
-        var position = stage.GetAddress(stage.Unit.BuiltIns["gl_Position"]);
-        output.Position = new Vector4(m[position], m[position + 1], m[position + 2], m[position + 3]);
-        output.PointSize = m[stage.GetAddress(stage.Unit.BuiltIns["gl_PointSize"])];
+        output.Position = new Vector4(m[_positionAddress], m[_positionAddress + 1], m[_positionAddress + 2], m[_positionAddress + 3]);
+        output.PointSize = m[_pointSizeAddress];
         foreach (var (address, count, offset) in VertexOutputs)
             Array.Copy(m, address, output.Varyings, offset, count);
-
-        return output;
     }
 
     private static float ConvertAttribute(GlslAttributeValue value, int component, GlslBaseType type)
@@ -553,39 +576,29 @@ internal sealed class GlslProgram
 
         var stage = _fragment;
         var m = stage.Machine.Memory;
-        var loopBudget = GetInvocationLoopBudget();
-        stage.Prepare(environment, UniformBlockBindings, loopBudget);
-        var builtIns = stage.Unit.BuiltIns;
-        if (builtIns.TryGetValue("gl_FragCoord", out var fragCoord))
-        {
-            var address = stage.GetAddress(fragCoord);
-            m[address] = input.FragCoord.X;
-            m[address + 1] = input.FragCoord.Y;
-            m[address + 2] = input.FragCoord.Z;
-            m[address + 3] = input.FragCoord.W;
-        }
+        stage.Prepare(environment, UniformBlockBindings);
 
-        if (builtIns.TryGetValue("gl_FrontFacing", out var frontFacing))
-            m[stage.GetAddress(frontFacing)] = GlslBits.B(input.FrontFacing);
-
-        if (builtIns.TryGetValue("gl_PointCoord", out var pointCoord))
-        {
-            var address = stage.GetAddress(pointCoord);
-            m[address] = input.PointCoord.X;
-            m[address + 1] = input.PointCoord.Y;
-        }
-
+        // Every fragment shader has these variables (GlslParser.DeclareBuiltIns)
+        m[_fragCoordAddress] = input.FragCoord.X;
+        m[_fragCoordAddress + 1] = input.FragCoord.Y;
+        m[_fragCoordAddress + 2] = input.FragCoord.Z;
+        m[_fragCoordAddress + 3] = input.FragCoord.W;
+        m[_frontFacingAddress] = GlslBits.B(input.FrontFacing);
+        m[_pointCoordAddress] = input.PointCoord.X;
+        m[_pointCoordAddress + 1] = input.PointCoord.Y;
         foreach (var (address, count, offset) in FragmentInputs)
         {
-            for (var i = 0; i < count; i++)
-                m[address + i] = offset >= 0 && offset + i < interpolatedVaryings.Length ? interpolatedVaryings[offset + i] : 0f;
+            // An input that the vertex shader does not write is 0
+            if (offset >= 0 && offset + count <= interpolatedVaryings.Length)
+                interpolatedVaryings.Slice(offset, count).CopyTo(m.AsSpan(address, count));
+            else
+                Array.Clear(m, address, count);
         }
 
         if (FragDepthAddress >= 0)
             m[FragDepthAddress] = input.FragCoord.Z;
 
         stage.Execute();
-        ChargeInvocation(stage.Machine, loopBudget);
         return CollectFragmentOutput(stage);
     }
 
@@ -616,7 +629,3 @@ internal sealed class GlslProgram
     }
 }
 
-/// <summary>The exception thrown when the invocations of a draw call do more work than the budget of the draw call (see <see cref="GlslProgram.DefaultDrawBudget"/>).</summary>
-[SuppressMessage("Design", "CA1032:Implement standard exception constructors", Justification = "Internal signal of the interpreter")]
-[SuppressMessage("Design", "CA1064:Exceptions should be public", Justification = "The draw call catches it and loses the context")]
-internal sealed class GlslDrawBudgetExceededException() : Exception("The draw call ran longer than its budget.");

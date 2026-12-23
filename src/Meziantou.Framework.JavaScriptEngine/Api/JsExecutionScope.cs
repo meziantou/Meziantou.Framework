@@ -41,6 +41,9 @@ public sealed class JsExecutionScope : IDisposable
 
     internal long StartAllocatedBytes { get; set; }
 
+    /// <summary>Gets or sets the registration of the engine in the token of the scope: the cancellation makes the running script check its limits.</summary>
+    internal CancellationTokenRegistration InterruptRegistration { get; set; }
+
     /// <summary>Ends the scope.</summary>
     /// <exception cref="InvalidOperationException">An inner scope is not disposed yet, or another thread entered the scope (e.g. the code after an <c>await</c> runs on another thread).</exception>
     public void Dispose()

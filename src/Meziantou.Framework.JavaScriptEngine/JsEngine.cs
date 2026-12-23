@@ -285,7 +285,11 @@ public sealed partial class JsEngine : IDisposable
     private static void ThrowStackOverflow() => ThrowHelper.ThrowRangeError("Maximum call stack size exceeded");
 
     /// <summary>Releases the resources of the engine: the work posted afterwards does not run (<see cref="Post"/>), and the pending tasks of <see cref="ToTask"/> are canceled.</summary>
-    public void Dispose() => DisposeAsyncState();
+    public void Dispose()
+    {
+        DisposeInterrupts();
+        DisposeAsyncState();
+    }
 
     internal static void RestoreCurrent(JsEngine? previous) => s_current = previous;
 }

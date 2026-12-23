@@ -1725,6 +1725,115 @@ public sealed class JsEngineTests
         Assert.Equal(JsTerminationReason.Timeout, exception.Reason);
     }
 
+    // The cancellation requests a check: the script stops at its next interrupt point, not 1,024 points later
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ExecutionLimits_CancellationStopsTheScriptAtTheNextInterruptPoint(bool useScope)
+    {
+        foreach (var enableCompilation in new[] { true, false })
+        {
+            using var cancellation = new CancellationTokenSource();
+            using var engine = new JsEngine(new JsEngineOptions { EnableCompilation = enableCompilation, CompilationThreshold = 1, CancellationToken = useScope ? CancellationToken.None : cancellation.Token });
+            var realm = engine.CreateRealm();
+            using (engine.Enter())
+            {
+                realm.GlobalObject.SetProperty("cancel", realm.CreateFunction("cancel", 0, (_, _) =>
+                {
+                    var thread = new Thread(cancellation.Cancel);
+                    thread.Start();
+                    thread.Join();
+                    return JsValue.Undefined;
+                }));
+            }
+
+            realm.Execute("var count = 0; function run(max) { for (let i = 0; i < max; i++) { count++; if (count === 5000) cancel(); } }");
+            realm.Execute("run(10); run(10); count = 0;");
+            var exception = Assert.Throws<JsTerminationException>(() =>
+            {
+                using var scope = useScope ? engine.EnterExecutionScope(new JsExecutionLimits { CancellationToken = cancellation.Token }) : null;
+                realm.Execute("run(1e9)");
+            });
+            Assert.Equal(JsTerminationReason.Canceled, exception.Reason);
+
+            // The tokens can be replaced: a canceled scope does not stop the entries that follow it
+            engine.Options.CancellationToken = CancellationToken.None;
+            Assert.Equal(5000, realm.Execute("count").AsNumber());
+            realm.Execute("count = 0; run(3000);");
+            Assert.Equal(3000, realm.Execute("count").AsNumber());
+        }
+    }
+
+    // The timeout requests a check: a script whose operations are slow does not run 1,024 of them after the timeout. Each
+    // script has fewer interrupt points than that and would complete in 10 seconds.
+    [Fact]
+    public void ExecutionLimits_TimeoutStopsAScriptWithFewInterruptPoints()
+    {
+        const string Code = "for (let i = 0; i < 500; i++) sleep();";
+        using var engine = new JsEngine(new JsEngineOptions { Timeout = TimeSpan.FromMilliseconds(50) });
+        var realm = engine.CreateRealm();
+        using (engine.Enter())
+        {
+            realm.GlobalObject.SetProperty("sleep", realm.CreateFunction("sleep", 0, (_, _) =>
+            {
+                Thread.Sleep(20);
+                return JsValue.Undefined;
+            }));
+        }
+
+        // The timer is armed again for each entry that needs it
+        for (var i = 0; i < 3; i++)
+        {
+            Assert.Equal(JsTerminationReason.Timeout, Assert.Throws<JsTerminationException>(() => realm.Execute(Code)).Reason);
+            Thread.Sleep(i * 50);
+        }
+
+        // A shorter timeout replaces the timer of a longer one
+        engine.Options.Timeout = TimeSpan.FromHours(1);
+        Assert.Equal(2, realm.Execute("1 + 1").AsNumber());
+        engine.Options.Timeout = TimeSpan.FromMilliseconds(50);
+        Assert.Equal(JsTerminationReason.Timeout, Assert.Throws<JsTerminationException>(() => realm.Execute(Code)).Reason);
+
+        engine.Options.Timeout = TimeSpan.MaxValue;
+        var exception = Assert.Throws<JsTerminationException>(() =>
+        {
+            using var scope = engine.EnterExecutionScope(new JsExecutionLimits { Timeout = TimeSpan.FromMilliseconds(50) });
+            realm.Execute(Code);
+        });
+        Assert.Equal(JsTerminationReason.Timeout, exception.Reason);
+
+        // An engine can still run code after it is disposed
+        engine.Options.Timeout = TimeSpan.FromMilliseconds(50);
+        engine.Dispose();
+        Assert.Equal(JsTerminationReason.Timeout, Assert.Throws<JsTerminationException>(() => realm.Execute(Code)).Reason);
+    }
+
+    // A timer and a token that live longer than the engine do not keep it alive
+    [Fact]
+    public void ExecutionLimits_TimerAndTokenDoNotKeepTheEngineAlive()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var reference = CreateEngine(cancellation.Token);
+        for (var i = 0; i < 50 && reference.IsAlive; i++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+
+        Assert.False(reference.IsAlive);
+        cancellation.Cancel();
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static WeakReference CreateEngine(CancellationToken cancellationToken)
+        {
+#pragma warning disable CA2000 // The engine is not disposed: its finalization releases the timer and the registration
+            var engine = new JsEngine(new JsEngineOptions { Timeout = TimeSpan.FromHours(1), CancellationToken = cancellationToken });
+#pragma warning restore CA2000
+            Assert.Equal(2, engine.CreateRealm().Execute("1 + 1").AsNumber());
+            return new WeakReference(engine);
+        }
+    }
+
     // A long built-in checks the limits while it runs: the timeout of the scope elapses during the operation (nothing
     // else runs in the scope), and the script stops before the operation completes
     [Theory]

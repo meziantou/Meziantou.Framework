@@ -48,7 +48,9 @@ internal sealed class JsBuiltinFunction : JsFunction
         var previousRealm = engine.EnterNativeCall(Realm);
         try
         {
-            return IteratorStep!(this, thisValue, out value);
+            var hasValue = IteratorStep!(this, thisValue, out value);
+            engine.CheckNativeCallAllocations();
+            return hasValue;
         }
         finally
         {
@@ -70,7 +72,9 @@ internal sealed class JsBuiltinFunction : JsFunction
 
         try
         {
-            return _callback(this, thisValue, arguments, newTarget: null);
+            var result = _callback(this, thisValue, arguments, newTarget: null);
+            engine.CheckNativeCallAllocations();
+            return result;
         }
         finally
         {
@@ -89,7 +93,9 @@ internal sealed class JsBuiltinFunction : JsFunction
 
         try
         {
-            return _callback(this, JsValue.Undefined, arguments, newTarget);
+            var result = _callback(this, JsValue.Undefined, arguments, newTarget);
+            engine.CheckNativeCallAllocations();
+            return result;
         }
         finally
         {

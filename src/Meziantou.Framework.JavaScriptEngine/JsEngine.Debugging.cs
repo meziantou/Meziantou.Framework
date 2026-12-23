@@ -69,8 +69,7 @@ public sealed partial class JsEngine
 
             // The next check stays at the distance it had before the callback: a loop that contains a statement raises an
             // event at each iteration, so a check postponed by each event would never happen
-            var next = _pendingTermination is null ? nextInterruptCheck + callbackInterruptPoints : 0;
-            _nextInterruptCheck = Math.Min(next, GetNextInterruptCheck(options));
+            ScheduleChecks(options, _pendingTermination is null ? nextInterruptCheck + callbackInterruptPoints : 0);
         }
     }
 }

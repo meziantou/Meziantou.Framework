@@ -52,6 +52,15 @@ Assert.Equal("RangeError", realm.Execute("function f() { return 1 + f(); } try {
 - A nested call takes 1 to 3 KB of stack: a recursion through `array.map` or a getter reaches about 1,000 levels on a thread with a stack of 1.5 MB, and about 300 with 500 KB. To run scripts that need more, such as a recursive visitor of a deep tree, run the engine on a thread created with a larger stack (`new Thread(start, maxStackSize)`).
 - The length of a chain of imports or re-exports does not use the stack either. The module that a deferred namespace (`import defer`) evaluates when it is read runs in a nested call, which counts in the `RecursionLimit`.
 
+### When the limits are checked
+
+The running script counts its loop iterations, its calls and the work of its built-ins, and checks the limits every 1,024 iterations or calls and every 65,536 units of work. This is not often enough when each call is slow: 1,024 calls of a function that takes 10 ms last 10 seconds. The engine therefore checks the limits at other moments too:
+
+- When `Timeout` elapses or when the execution is canceled, a timer and the cancellation token request a check, and the script stops at its next loop iteration or call. The timer is created by the first entry that has a `Timeout`, and the next entries share it. [Dispose](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.Dispose) releases it. On the browser (WebAssembly), the script runs on the only thread, where no timer can fire: only the counters check the limits.
+- When a built-in or one of your .NET functions returns, `MemoryLimit` is checked. The built-ins check it before their large allocations, so a script exceeds the limit by a few small allocations, or by the allocations of one of your functions.
+
+`MaxStatements` does not depend on the time: a script stops at the same statement each time it runs. `Timeout` measures the elapsed time of the machine, not the time of the [TimeProvider](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.TimeProvider).
+
 ### What the limits cover
 
 An entry includes everything the engine does for it, not only the JavaScript code:

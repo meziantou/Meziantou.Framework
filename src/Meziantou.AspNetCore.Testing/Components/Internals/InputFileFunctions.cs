@@ -27,7 +27,7 @@ internal sealed class InputFileFunctions(PageJSRuntime runtime)
         {
             var selectedFiles = _selectedFiles.GetOrCreateValue(input);
             selectedFiles.Clear();
-            var browserFiles = files.Select(file => selectedFiles.Add(file, file.Name, DateTimeOffset.FromUnixTimeMilliseconds(file.LastModified), file.Type)).ToArray();
+            var browserFiles = files.Select(file => selectedFiles.Add(file, file.Name, DateTimeOffset.FromUnixTimeMilliseconds(file.LastModified), (long)file.Size, file.Type)).ToArray();
             runtime.InvokeDotNet(callback, "NotifyChange", "the change handler of an InputFile", [browserFiles]);
         }
     }
@@ -64,8 +64,11 @@ internal sealed class InputFileFunctions(PageJSRuntime runtime)
 
         var completion = new TaskCompletionSource<Blob?>();
         canvas.ToBlob(blob => completion.TrySetResult(blob), format);
-        var result = await completion.Task.ConfigureAwait(true) ?? throw new JSException($"The file '{file.Name}' cannot be converted to '{format}'");
-        return _selectedFiles.GetOrCreateValue((HtmlInputElement)element).Add(result, file.Name, file.LastModified, format);
+        var result = await completion.Task.ConfigureAwait(true);
+
+        // A canvas without pixels (a side of a very thin image is rounded to 0) gives no blob: as the script of Blazor does,
+        // the component gets the original file, with a size of 0
+        return _selectedFiles.GetOrCreateValue((HtmlInputElement)element).Add(result ?? content, file.Name, file.LastModified, (long)(result?.Size ?? 0), format);
     }
 
     private (BrowserFileInfo Info, Blob Content) GetFile(Element? element, int fileId)
@@ -88,9 +91,9 @@ internal sealed class InputFileFunctions(PageJSRuntime runtime)
 
         public bool TryGet(int id, out (BrowserFileInfo Info, Blob Content) file) => _files.TryGetValue(id, out file);
 
-        public BrowserFileInfo Add(Blob content, string name, DateTimeOffset lastModified, string contentType)
+        public BrowserFileInfo Add(Blob content, string name, DateTimeOffset lastModified, long size, string contentType)
         {
-            var info = new BrowserFileInfo(++_nextId, name, lastModified, (long)content.Size, contentType);
+            var info = new BrowserFileInfo(++_nextId, name, lastModified, size, contentType);
             _files.Add(info.Id, (info, content));
             return info;
         }

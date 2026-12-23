@@ -32,14 +32,14 @@ Assert.Equal("""<input id="name" name="Person.Name" class="modified valid" value
 | --- | --- |
 | `ClickAsync`, `DoubleClickAsync`, `RightClickAsync` | The mouse moves to the center of the element (or to `ClickOptions.Position`), then presses and releases a button, with `ClickOptions.Modifiers`. Two calls of `ClickAsync` are two clicks, whatever the time between them: only `DoubleClickAsync` fires `dblclick` |
 | `HoverAsync` | The mouse moves over the element |
-| `TapAsync`, `SwipeAsync` | A finger: the pointer, touch and compatibility mouse events |
+| `TapAsync`, `SwipeAsync` | A finger: the pointer, touch and compatibility mouse events. Two calls of `TapAsync` are two clicks too |
 | `WheelAsync` | The mouse wheel: the `wheel` event, then the scrolling |
 | `DragAndDropAsync` | The HTML drag and drop of an element on another one |
 | `FocusAsync` | Focuses the element |
 | `TypeAsync`, `PressAsync` | Focuses the element, then the keys of a US keyboard |
 | `FillAsync`, `ClearAsync` | Replaces the text of a field, then leaves it (the `change` event of `@bind`). The keyboard cannot type in a `date`, `time`, `datetime-local`, `month`, `week`, `color` or `range` input: their value is set, then `input` and `change` fire, as in Playwright. A value that is not valid for the type of the input, such as a text in a `number` input, fails the action. The new lines of the text are spaces in a single-line field |
 | `CheckAsync`, `UncheckAsync`, `SetCheckedAsync` | Clicks a check box or a radio button when needed |
-| `SelectOptionAsync` | Selects options of a `select` element by value or by label, then fires `input` and `change`. Each value selects one option |
+| `SelectOptionAsync` | Selects options of a `select` element by value or by label, then fires `input` and `change`. Each value selects the first option that matches it |
 
 Each action waits until the components are idle, so the result of an asynchronous event handler is there when it returns. To check the page while the handler is still running (a loading indicator), click with [ClickOptions.NoWaitAfter](cref:Meziantou.AspNetCore.Testing.ClickOptions.NoWaitAfter), then wait for the result with an assertion of `Expect`.
 

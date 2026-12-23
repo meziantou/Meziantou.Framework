@@ -174,6 +174,29 @@ public sealed class WebAppBrowserTests
         await openBrowser.OpenAsync("https://external.example/");
     }
 
+    [Theory]
+    [InlineData("bücher.example")]
+    [InlineData("BÜCHER.example")]
+    [InlineData("xn--bcher-kva.example")]
+    public async Task ApplicationHosts_InternationalNames(string host)
+    {
+        await using var factory = new WebApplicationFactory<Program>();
+        await using var browser = WebAppBrowser.Create(factory.Server, new WebAppBrowserOptions { ApplicationHosts = { host, "*." + host } });
+        foreach (var url in new[] { "https://bücher.example/", "https://xn--bcher-kva.example/", "https://admin.bücher.example/" })
+        {
+            var page = await browser.OpenAsync(url);
+            await Expect(page).ToHaveTitleAsync("Home");
+        }
+
+        await Assert.ThrowsAsync<PageNavigationException>(() => browser.OpenAsync("https://bucher.example/"));
+
+        // The base address of the application can have an international name too
+        using var server = factory.Server;
+        server.BaseAddress = new Uri($"http://{host}/");
+        await using var otherBrowser = WebAppBrowser.Create(server);
+        await otherBrowser.OpenAsync("/");
+    }
+
     [Fact]
     public async Task ScriptsFetchFromTheApplication()
     {

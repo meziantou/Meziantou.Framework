@@ -25,6 +25,11 @@ internal sealed class TestJSRuntime(ComponentJSInterop interop, PageJSRuntime pa
         if (!interop.HasHandler(identifier) && blazorFunctions.IsSupported(identifier))
         {
             interop.Record(invocation);
+
+            // As the runtimes of ASP.NET Core, do not call the function when the call is already cancelled
+            if (cancellationToken.IsCancellationRequested)
+                return ValueTask.FromCanceled<TValue>(cancellationToken);
+
             return InvokeBlazorFunctionAsync<TValue>(invocation, cancellationToken);
         }
 

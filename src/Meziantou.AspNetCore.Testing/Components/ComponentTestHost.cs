@@ -48,6 +48,10 @@ public sealed class ComponentTestHost : TestPage
     private WebPlatformRenderer? _renderer;
     private bool _bodyHostsRootComponent;
 
+    // The renderer and the services are kept after their disposal: a test can read the markup of a component
+    private bool _isRendererDisposed;
+    private bool _isServiceProviderDisposed;
+
     /// <summary>Initializes a new instance of the <see cref="ComponentTestHost"/> class.</summary>
     /// <param name="options">The options, or null for the default options.</param>
     public ComponentTestHost(ComponentTestHostOptions? options = null)
@@ -115,7 +119,20 @@ public sealed class ComponentTestHost : TestPage
     public IServiceCollection Services { get; }
 
     /// <summary>Gets the services of the components. The first access builds them from <see cref="Services"/>.</summary>
-    public IServiceProvider ServiceProvider => _serviceProvider ??= Services.BuildServiceProvider();
+    /// <exception cref="ObjectDisposedException">The host is disposed, and the services were not built before.</exception>
+    public IServiceProvider ServiceProvider
+    {
+        get
+        {
+            if (_serviceProvider is null)
+            {
+                ObjectDisposedException.ThrowIf(_isServiceProviderDisposed, this);
+                _serviceProvider = Services.BuildServiceProvider();
+            }
+
+            return _serviceProvider;
+        }
+    }
 
     /// <summary>Gets the JavaScript interop of the components.</summary>
     public ComponentJSInterop JSInterop { get; }
@@ -131,6 +148,7 @@ public sealed class ComponentTestHost : TestPage
         {
             if (_renderer is null)
             {
+                ObjectDisposedException.ThrowIf(_isRendererDisposed, this);
                 var loggerFactory = ServiceProvider.GetRequiredService<ILoggerFactory>();
                 RestoreComponentState(ServiceProvider);
                 _renderer = new WebPlatformRenderer(ServiceProvider, loggerFactory, _dispatcher, _pendingWork, Document, _options);
@@ -318,10 +336,15 @@ public sealed class ComponentTestHost : TestPage
 
         // Each step runs even when the previous one fails
         var exceptions = new List<Exception>();
-        Run(() => _renderer?.Dispose());
-        _renderer = null;
-        Run(() => _serviceProvider?.Dispose());
-        _serviceProvider = null;
+        if (!Interlocked.Exchange(ref _isRendererDisposed, true))
+        {
+            Run(() => _renderer?.Dispose());
+        }
+
+        if (!Interlocked.Exchange(ref _isServiceProviderDisposed, true))
+        {
+            Run(() => _serviceProvider?.Dispose());
+        }
 
         Run(() => _pageJSRuntime.Dispose());
         Run(() => base.Dispose(disposing));
@@ -353,12 +376,12 @@ public sealed class ComponentTestHost : TestPage
         {
             // The components and the services release their JavaScript objects when they are disposed: the calls run on
             // the event loop of the page, so the event loop runs until the disposal completes
-            if (Interlocked.Exchange(ref _renderer, null) is { } renderer)
+            if (!Interlocked.Exchange(ref _isRendererDisposed, true) && _renderer is { } renderer)
             {
                 await RunDisposeAsync(renderer, exceptions).ConfigureAwait(false);
             }
 
-            if (Interlocked.Exchange(ref _serviceProvider, null) is { } serviceProvider)
+            if (!Interlocked.Exchange(ref _isServiceProviderDisposed, true) && _serviceProvider is { } serviceProvider)
             {
                 await RunDisposeAsync(serviceProvider, exceptions).ConfigureAwait(false);
             }

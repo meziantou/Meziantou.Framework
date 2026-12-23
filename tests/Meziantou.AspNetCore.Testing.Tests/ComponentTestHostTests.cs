@@ -505,6 +505,16 @@ public sealed class ComponentTestHostTests
         await component.Locator("#upload").ClickAsync();
         Assert.Equal("image.png|image/png|1970-01-01|10x5", component.Find("#files").TextContent);
 
+        // A side of the resized image is rounded to 0: as in a browser, the component gets a file without content
+        canvas.Width = 1000;
+        canvas.Height = 1;
+        image = null;
+        await host.InvokeAsync(() => canvas.ToBlob(blob => image = blob));
+        await host.WaitForAsync(() => image is not null);
+        files[0] = new Framework.WebPlatform.Dom.FileApi.File([image!], "thin.jpg", new() { Type = "image/png", LastModified = 0 });
+        await component.Locator("#upload").ClickAsync();
+        Assert.Equal("thin.jpg|image/png|1970-01-01|empty", component.Find("#files").TextContent);
+
         files[0] = new Framework.WebPlatform.Dom.FileApi.File(["text"], "invalid.png");
         var exception = await Assert.ThrowsAsync<ComponentException>(() => component.Locator("#upload").ClickAsync());
         Assert.Contains("'invalid.png' is not an image", exception.Message, StringComparison.Ordinal);
@@ -635,6 +645,18 @@ public sealed class ComponentTestHostTests
             Assert.Equal("Tom: hi", await cat.InvokeAsync<string>("speak", ["hi"]));
             await cat.SetValueAsync("name", "Max");
             Assert.Equal("MAX", await cat.GetValueAsync<string>("upper"));
+            await cat.SetValueAsync("age", 3);
+            Assert.Equal(3, await cat.GetValueAsync<int>("age"));
+            await cat.SetValueAsync("isHungry", true);
+            Assert.True(await cat.GetValueAsync<bool>("isHungry"));
+            await cat.SetValueAsync<int?>("age", null);
+            Assert.Null(await cat.GetValueAsync<int?>("age"));
+            await runtime.SetValueAsync("catAge", 4.5);
+            Assert.Equal(4.5, await runtime.GetValueAsync<double>("catAge"));
+            await cat.SetValueAsync("friend", cat);
+            Assert.Equal("Max", await cat.GetValueAsync<string>("friend.name"));
+            await cat.SetValueAsync("photo", new byte[] { 1, 2 });
+            Assert.Equal([1, 2], await cat.GetValueAsync<byte[]>("photo"));
             Assert.Equal("Max: ok", await runtime.InvokeAsync<string>("Cat.prototype.speak.call", cat, "ok"));
             Assert.Contains("is not writable", (await Assert.ThrowsAsync<JSException>(() => cat.SetValueAsync("upper", "x").AsTask())).Message, StringComparison.Ordinal);
             Assert.Contains("is not defined", (await Assert.ThrowsAsync<JSException>(() => cat.GetValueAsync<string>("missing").AsTask())).Message, StringComparison.Ordinal);
@@ -644,7 +666,7 @@ public sealed class ComponentTestHostTests
             var speak = Assert.Single(host.JSInterop.GetInvocations("speak"));
             Assert.Same(cat, speak.Target);
             Assert.Equal(["hi"], speak.Arguments);
-            Assert.Equal([JSCallType.SetValue, JSCallType.SetValue, JSCallType.GetValue, JSCallType.GetValue], host.JSInterop.Invocations.Where(invocation => ReferenceEquals(invocation.Target, cat) && invocation.CallType is not JSCallType.FunctionCall).OrderByDescending(invocation => invocation.CallType).Select(invocation => invocation.CallType));
+            Assert.Equal([JSCallType.SetValue, JSCallType.SetValue, JSCallType.GetValue, JSCallType.GetValue], host.JSInterop.Invocations.Where(invocation => ReferenceEquals(invocation.Target, cat) && invocation.Identifier is "name" or "upper" or "missing").OrderByDescending(invocation => invocation.CallType).Select(invocation => invocation.CallType));
             Assert.Equal(JSCallType.ConstructorCall, Assert.Single(host.JSInterop.GetInvocations("Cat")).CallType);
         });
     }
@@ -1067,6 +1089,25 @@ public sealed class ComponentTestHostTests
     }
 
     [Fact]
+    public async Task Focus_IsNotMovedByACancelledCall()
+    {
+        await using var host = new ComponentTestHost();
+        var component = await host.RenderAsync<KeyedInputs>();
+        var runtime = host.ServiceProvider.GetRequiredService<IJSRuntime>();
+        using var cancellation = new CancellationTokenSource();
+        await cancellation.CancelAsync();
+
+        await host.InvokeAsync(async () =>
+        {
+            await Assert.ThrowsAsync<TaskCanceledException>(() => runtime.InvokeVoidAsync("Blazor._internal.domWrapper.focusBySelector", cancellation.Token, "#two").AsTask());
+            Assert.NotSame(component.Find("#two"), host.Document.ActiveElement);
+
+            await runtime.InvokeVoidAsync("Blazor._internal.domWrapper.focusBySelector", CancellationToken.None, "#two");
+            Assert.Same(component.Find("#two"), host.Document.ActiveElement);
+        });
+    }
+
+    [Fact]
     public async Task FocusOnNavigate_FocusesTheHeading()
     {
         await using var host = new ComponentTestHost();
@@ -1277,6 +1318,45 @@ public sealed class ComponentTestHostTests
         await host.DisposeAsync();
         host.Dispose();
         Assert.Equal(1, service.DisposeCount);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Dispose_KeepsTheComponentsAndTheServices(bool async)
+    {
+        var host = new ComponentTestHost();
+        host.Services.AddSingleton<DisposableService>();
+        var service = host.ServiceProvider.GetRequiredService<DisposableService>();
+        var component = await host.RenderAsync<Counter>();
+        var markup = component.Markup;
+        await DisposeAsync(host);
+
+        Assert.NotEmpty(markup);
+        Assert.Equal(markup, component.Markup);
+        Assert.Throws<ObjectDisposedException>(host.ServiceProvider.GetRequiredService<DisposableService>);
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => host.RenderAsync<Counter>());
+
+        await host.DisposeAsync();
+        host.Dispose();
+        Assert.Equal(1, service.DisposeCount);
+
+        // The services are not built after the disposal
+        host = new ComponentTestHost();
+        await DisposeAsync(host);
+        Assert.Throws<ObjectDisposedException>(() => host.ServiceProvider);
+
+        async Task DisposeAsync(ComponentTestHost host)
+        {
+            if (async)
+            {
+                await host.DisposeAsync();
+            }
+            else
+            {
+                host.Dispose();
+            }
+        }
     }
 
     [Fact]

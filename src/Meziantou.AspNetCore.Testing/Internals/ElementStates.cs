@@ -120,7 +120,7 @@ internal static class ElementStates
     }
 
     /// <summary>Gets whether the element has no text, or, for a field, no value.</summary>
-    public static bool IsEmpty(Element element) => (IsContentEditable(element) ? element : GetLabeledControl(element)) switch
+    public static bool IsEmpty(Element element) => (IsField(element) || IsContentEditable(element) ? element : GetLabeledControl(element)) switch
     {
         HtmlInputElement input => input.Value.Length == 0,
         HtmlTextAreaElement textArea => textArea.Value.Length == 0,
@@ -143,7 +143,7 @@ internal static class ElementStates
     /// </summary>
     public static Element RetargetToControl(Element element)
     {
-        if (element is not (HtmlInputElement or HtmlTextAreaElement or HtmlSelectElement) && !IsContentEditable(element))
+        if (!IsField(element) && !IsContentEditable(element))
         {
             element = element.Closest("button, [role=button], [role=checkbox], [role=radio]") ?? element;
         }
@@ -158,6 +158,8 @@ internal static class ElementStates
     public static Element RetargetToButtonOrLink(Element element) => element.Closest("button, [role=button], a, [role=link]") ?? element;
 
     private static Element GetLabeledControl(Element element) => element.Closest("label") is HtmlLabelElement { Control: { } control } ? control : element;
+
+    private static bool IsField(Element element) => element is HtmlInputElement or HtmlTextAreaElement or HtmlSelectElement;
 
     private static bool IsContentEditable(Element element) => element is HtmlElement { IsContentEditable: true };
 }

@@ -520,6 +520,25 @@ public sealed class LocatorTests
     }
 
     [Fact]
+    public async Task Expect_AFieldIsEmptyWhateverTheOtherFieldsOfItsLabel()
+    {
+        await using var host = new ComponentTestHost();
+        var page = await RenderMarkupAsync(host, """
+            <label><span>Range</span> <input id="min" value="1"><input id="max"><textarea></textarea></label>
+            """);
+
+        await Expect(page.Locator("#min")).Not.ToBeEmptyAsync();
+        await Expect(page.Locator("#max")).ToBeEmptyAsync();
+        await Expect(page.Locator("textarea")).ToBeEmptyAsync();
+        await Expect(page.GetByText("Range")).Not.ToBeEmptyAsync();
+
+        await page.Locator("#min").ClearAsync();
+        await page.Locator("#max").FillAsync("2");
+        await Expect(page.GetByText("Range")).ToBeEmptyAsync();
+        await Expect(page.Locator("#max")).Not.ToBeEmptyAsync();
+    }
+
+    [Fact]
     public async Task Locator_FillSetsTheValueOfDateTimeAndRangeInputs()
     {
         await using var host = new ComponentTestHost();
@@ -638,6 +657,11 @@ public sealed class LocatorTests
         events.Clear();
         await page.GetByRole("button").ClickAsync(new ClickOptions { ClickCount = 2 });
         Assert.Equal(["click1", "click2", "dblclick"], events);
+
+        events.Clear();
+        await page.GetByRole("button").TapAsync();
+        await button.TapAsync();
+        Assert.Equal(["click1", "click1"], events);
     }
 
     [Fact]
@@ -765,8 +789,21 @@ public sealed class LocatorTests
         await selection;
         Assert.Equal("2", single.InputValue);
 
-        await page.GetByLabel("Multiple").SelectOptionAsync("Same", "c");
-        Assert.Equal(["a", "c"], page.FindAll("[multiple] option").Cast<HtmlOptionElement>().Where(option => option.Selected).Select(option => option.Value));
+        // Several values can match the same option
+        foreach (var (values, expected) in new (string[], string[])[]
+        {
+            (["Same", "c"], ["a", "c"]),
+            (["c", "Other"], ["c"]),
+            (["Same", "a", "Same"], ["a"]),
+            (["b", "Same"], ["a", "b"]),
+        })
+        {
+            await page.GetByLabel("Multiple").SelectOptionAsync(values);
+            Assert.Equal(expected, page.FindAll("[multiple] option").Cast<HtmlOptionElement>().Where(option => option.Selected).Select(option => option.Value));
+        }
+
+        var missing = await Assert.ThrowsAsync<ElementNotInteractableException>(() => page.GetByLabel("Multiple").SelectOptionAsync("c", "Other", "d"));
+        Assert.Contains("it has no option whose value or label is \"d\"", missing.Message, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -6,8 +6,12 @@ namespace Meziantou.AspNetCore.Testing.Internals;
 /// Sends the requests for some hosts to a loader. The requests for the other hosts fail: an application in memory answers any
 /// host, and its content must not be taken for the content of another site.
 /// </summary>
-internal sealed class HostFilterDocumentLoader(DocumentLoader inner, IReadOnlyList<string> hosts) : DocumentLoader
+internal sealed class HostFilterDocumentLoader(DocumentLoader inner, IEnumerable<string> hosts) : DocumentLoader
 {
+    private const string SubdomainsPrefix = "*.";
+
+    private readonly string[] _hosts = [.. hosts.Select(NormalizeHost)];
+
     public override ValueTask<DocumentResource?> LoadAsync(DocumentRequest request, CancellationToken cancellationToken)
     {
         ThrowIfNotAllowed(request.Url);
@@ -34,15 +38,22 @@ internal sealed class HostFilterDocumentLoader(DocumentLoader inner, IReadOnlyLi
 
     internal bool IsAllowed(string host)
     {
-        foreach (var allowed in hosts)
+        foreach (var allowed in _hosts)
         {
             if (allowed == "*" || string.Equals(allowed, host, StringComparison.OrdinalIgnoreCase))
                 return true;
 
-            if (allowed.StartsWith("*.", StringComparison.Ordinal) && host.Length > allowed.Length - 1 && host.EndsWith(allowed[1..], StringComparison.OrdinalIgnoreCase))
+            if (allowed.StartsWith(SubdomainsPrefix, StringComparison.Ordinal) && host.Length > allowed.Length - 1 && host.EndsWith(allowed[1..], StringComparison.OrdinalIgnoreCase))
                 return true;
         }
 
         return false;
+    }
+
+    // The URL of a request contains the host as the URL parser of the page writes it: an international name is in punycode
+    private static string NormalizeHost(string host)
+    {
+        var prefix = host.StartsWith(SubdomainsPrefix, StringComparison.Ordinal) ? SubdomainsPrefix : "";
+        return Url.Parse($"http://{host[prefix.Length..]}/") is { Hostname: { Length: > 0 } name } ? prefix + name : host;
     }
 }

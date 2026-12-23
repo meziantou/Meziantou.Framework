@@ -165,6 +165,9 @@ internal sealed class PageJSRuntime : JSRuntime
                   result = getProperty(identifier, target);
                 } else if (callType === 'SetValue') {
                   setProperty(identifier, target, args[0]);
+
+                  // .NET reads the result as a value of the type of the property
+                  result = args[0];
                 } else {
                   const { owner, value } = resolveMember(identifier, target);
                   if (typeof value !== 'function') throw new Error("The value '" + identifier + "' is not a function.");

@@ -224,6 +224,8 @@ public sealed partial class PageInput
         var (_, x, y) = await WaitForActionableAsync(target, Actionability.Click, position: null, force: false, timeout: null, cancellationToken).ConfigureAwait(false);
         await RunAsync(input =>
         {
+            // As in ClickAsync, two calls are not a double tap, whatever the time between them
+            input.ResetClickCounts();
             var touch = _touch ??= input.CreatePointer("touch");
             touch.Move(x, y);
             touch.Down();
@@ -463,7 +465,7 @@ public sealed partial class PageInput
         }
     }
 
-    /// <summary>Finds the options to select: each value selects the first option whose value or label matches, that another value does not select.</summary>
+    /// <summary>Finds the options to select, as Playwright does: each value selects the first option whose value or label matches.</summary>
     /// <returns>The reason why the options cannot be selected, or null.</returns>
     private static string? FindOptions(HtmlSelectElement select, string[] values, out List<HtmlOptionElement> options)
     {
@@ -479,7 +481,7 @@ public sealed partial class PageInput
                 return $"its option \"{remainingValues[index]}\" is disabled";
 
             options.Add(option);
-            remainingValues.RemoveAt(index);
+            remainingValues.RemoveAll(value => IsOption(option, value));
         }
 
         return remainingValues is [var missingValue, ..] ? $"it has no option whose value or label is \"{missingValue}\"" : null;

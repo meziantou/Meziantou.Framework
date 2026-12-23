@@ -345,6 +345,77 @@ public sealed class ByteSizeTests
         Assert.Throws<OverflowException>(() => ByteSize.FromKibiBytes(double.NaN));
         Assert.Throws<OverflowException>(() => ByteSize.FromExaBytes(9.3));
         Assert.Throws<OverflowException>(() => ByteSize.FromExaBytes(-9.3f));
+        Assert.Throws<OverflowException>(() => ByteSize.FromBytes((ulong)long.MaxValue + 1));
+        Assert.Throws<OverflowException>(() => ByteSize.FromKiloBytes((ulong)long.MaxValue));
+        Assert.Throws<OverflowException>(() => ByteSize.FromExaBytes(10ul));
+        Assert.Throws<OverflowException>(() => ByteSize.FromBytes(9_223_372_036_854_775_808m));
+        Assert.Throws<OverflowException>(() => ByteSize.FromBytes(-9_223_372_036_854_775_809m));
+        Assert.Throws<OverflowException>(() => ByteSize.FromExaBytes(9.223372036854775808m));
+        Assert.Throws<OverflowException>(() => ByteSize.FromExbiBytes(8m));
+        Assert.Throws<OverflowException>(() => ByteSize.FromExbiBytes(-8.0000000000000000009m));
+        Assert.Throws<OverflowException>(() => ByteSize.FromKiloBytes(decimal.MaxValue));
+        Assert.Throws<OverflowException>(() => ByteSize.FromKiloBytes(decimal.MinValue));
+    }
+
+    public static TheoryData<decimal, ByteSizeUnit, long> From_Decimal_Data { get; } = new()
+    {
+        { 2.01m, ByteSizeUnit.MegaByte, 2_010_000L },
+        { -2.01m, ByteSizeUnit.MegaByte, -2_010_000L },
+        { 1.0019m, ByteSizeUnit.KiloByte, 1_001L },
+        { -1.0019m, ByteSizeUnit.KiloByte, -1_001L },
+        { 1.9m, ByteSizeUnit.Byte, 1L },
+        { -0.9m, ByteSizeUnit.Byte, 0L },
+        { 0m, ByteSizeUnit.ExaByte, 0L },
+        { 0.0000000000000000000000000001m, ByteSizeUnit.ExbiByte, 0L },
+        { 1.5m, ByteSizeUnit.KibiByte, 1_536L },
+        { 1.0000000000000000000000000000m, ByteSizeUnit.ExaByte, 1_000_000_000_000_000_000L },
+        { 9.223372036854775807m, ByteSizeUnit.ExaByte, long.MaxValue },
+        { -9.223372036854775808m, ByteSizeUnit.ExaByte, long.MinValue },
+        { 9_223_372_036_854_775_807.9m, ByteSizeUnit.Byte, long.MaxValue },
+        { -9_223_372_036_854_775_808.9m, ByteSizeUnit.Byte, long.MinValue },
+        { -8m, ByteSizeUnit.ExbiByte, long.MinValue },
+        { 7.999999999999999999999999999m, ByteSizeUnit.ExbiByte, long.MaxValue },
+
+        // The product has more digits than a decimal can hold, and is rounded to the next whole number
+        { 6.9999999999999999999999999999m, ByteSizeUnit.ExbiByte, (7L << 60) - 1 },
+        { -6.9999999999999999999999999999m, ByteSizeUnit.ExbiByte, -(7L << 60) + 1 },
+        { 0.0039062500000407859510054287m, ByteSizeUnit.ExbiByte, 4_503_599_627_417_518L }, // A double rounds it too
+    };
+
+    [Theory]
+    [MemberData(nameof(From_Decimal_Data))]
+    public void From_Decimal(decimal value, ByteSizeUnit unit, long expected)
+    {
+        Assert.Equal(expected, ByteSize.From(value, unit).Value);
+    }
+
+    [Fact]
+    public void FromUnits_Decimal()
+    {
+        Assert.Equal(1L, ByteSize.FromBytes(1.9m).Value);
+        Assert.Equal(2_010L, ByteSize.FromKiloBytes(2.01m).Value);
+        Assert.Equal(2_010_000L, ByteSize.FromMegaBytes(2.01m).Value);
+        Assert.Equal(2_010_000_000L, ByteSize.FromGigaBytes(2.01m).Value);
+        Assert.Equal(2_010_000_000_000L, ByteSize.FromTeraBytes(2.01m).Value);
+        Assert.Equal(2_010_000_000_000_000L, ByteSize.FromPetaBytes(2.01m).Value);
+        Assert.Equal(2_010_000_000_000_000_000L, ByteSize.FromExaBytes(2.01m).Value);
+        Assert.Equal(3L << 9, ByteSize.FromKibiBytes(1.5m).Value);
+        Assert.Equal(3L << 19, ByteSize.FromMebiBytes(1.5m).Value);
+        Assert.Equal(3L << 29, ByteSize.FromGibiBytes(1.5m).Value);
+        Assert.Equal(3L << 39, ByteSize.FromTebiBytes(1.5m).Value);
+        Assert.Equal(3L << 49, ByteSize.FromPebiBytes(1.5m).Value);
+        Assert.Equal(3L << 59, ByteSize.FromExbiBytes(1.5m).Value);
+    }
+
+    [Fact]
+    public void From_UInt64()
+    {
+        // A float cannot hold these values
+        Assert.Equal(16_777_217L, ByteSize.FromBytes(16_777_217ul).Value);
+        Assert.Equal(16_777_217_000L, ByteSize.From(16_777_217ul, ByteSizeUnit.KiloByte).Value);
+        Assert.Equal(16_777_217L << 20, ByteSize.FromMebiBytes(16_777_217ul).Value);
+        Assert.Equal(long.MaxValue, ByteSize.FromBytes((ulong)long.MaxValue).Value);
+        Assert.Equal(9_000_000_000_000_000_000L, ByteSize.FromExaBytes(9ul).Value);
     }
 
     [Fact]

@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Meziantou.Framework.Graphviz.Internals;
 
 /// <summary>Converts a DOT graph to a flowchart: the clusters become subgraphs, the attributes become shapes, styles and labels.</summary>
@@ -25,11 +27,13 @@ internal sealed class DotFlowchartBuilder
     private readonly Dictionary<DotSubgraph, FlowchartSubgraph> _clusters = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<DotNode, FlowchartNode> _nodes = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<string, DotSubgraph> _clustersByName = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _usedIds;
 
     private DotFlowchartBuilder(DotContext context, DotGraph graph)
     {
         _context = context;
         _graph = graph;
+        _usedIds = new HashSet<string>(graph.NodesById.Keys, StringComparer.Ordinal);
     }
 
     public static FlowchartDiagram Build(DotContext context, DotGraph graph) => new DotFlowchartBuilder(context, graph).Build();
@@ -51,6 +55,7 @@ internal sealed class DotFlowchartBuilder
     private void ApplyGraphAttributes()
     {
         var attributes = _graph.Root.Attributes;
+        CountValues(attributes, GraphAttributes);
         foreach (var (name, attribute) in attributes.Values)
         {
             if (!GraphAttributes.Contains(name) && !IgnoredAttributes.Contains(name))
@@ -59,7 +64,7 @@ internal sealed class DotFlowchartBuilder
             }
         }
 
-        if (attributes.Get("label") is { } label && ConvertLabel(label, graphName: _graph.Name) is { IsEmpty: false } title)
+        if (attributes.Get("label") is { } label && ConvertLabel(label, new DotLabelNames(Graph: _graph.Name)) is { IsEmpty: false } title)
         {
             _diagram.Title = title.Text;
         }
@@ -136,7 +141,6 @@ internal sealed class DotFlowchartBuilder
 
     private void CreateClusters()
     {
-        var usedIds = new HashSet<string>(_graph.NodesById.Keys, StringComparer.Ordinal);
         foreach (var subgraph in _graph.Subgraphs)
         {
             if (subgraph.Attributes.Get("rank") is { IsInherited: false } rank && rank.Value.Length > 0)
@@ -145,22 +149,14 @@ internal sealed class DotFlowchartBuilder
             }
 
             if (!IsCluster(subgraph))
-                continue;
-
-            var id = subgraph.Name ?? subgraph.GeneratedName!;
-            if (!usedIds.Add(id))
             {
-                // A node and a cluster can have the same name in DOT, not in a flowchart
-                var index = 1;
-                while (!usedIds.Add(id + "_" + index.ToString(System.Globalization.CultureInfo.InvariantCulture)))
-                {
-                    index++;
-                }
-
-                id = id + "_" + index.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                // Nothing reads the other values of a group of nodes, such as the label it inherits from the graph
+                CountValue(subgraph.Attributes.Get("cluster"));
+                continue;
             }
 
-            var cluster = new FlowchartSubgraph(id);
+            // A node and a cluster can have the same name in DOT, not in a flowchart
+            var cluster = new FlowchartSubgraph(GetUniqueId(subgraph.Name ?? subgraph.GeneratedName!));
             ApplyClusterAttributes(subgraph, cluster);
             _clusters.Add(subgraph, cluster);
             if (subgraph.Name is not null)
@@ -176,6 +172,22 @@ internal sealed class DotFlowchartBuilder
             {
                 _diagram.Subgraphs.Add(cluster);
             }
+        }
+    }
+
+    private string GetUniqueId(string id)
+    {
+        if (_usedIds.Add(id))
+            return id;
+
+        var index = 1;
+        while (true)
+        {
+            var candidate = id + "_" + index.ToString(CultureInfo.InvariantCulture);
+            if (_usedIds.Add(candidate))
+                return candidate;
+
+            index++;
         }
     }
 
@@ -212,6 +224,7 @@ internal sealed class DotFlowchartBuilder
     private void ApplyClusterAttributes(DotSubgraph subgraph, FlowchartSubgraph cluster)
     {
         var attributes = subgraph.Attributes;
+        CountValues(attributes, ClusterAttributes);
         foreach (var (name, attribute) in attributes.Values)
         {
             if (!attribute.IsInherited && !ClusterAttributes.Contains(name) && !IgnoredAttributes.Contains(name))
@@ -220,7 +233,8 @@ internal sealed class DotFlowchartBuilder
             }
         }
 
-        cluster.Label = attributes.Get("label") is { } label ? ConvertLabel(label, graphName: subgraph.Name) : new DiagramText(string.Empty);
+        var names = new DotLabelNames(Graph: subgraph.Name);
+        cluster.Label = attributes.Get("label") is { } label ? ConvertLabel(label, names) : new DiagramText(string.Empty);
         var style = ParseStyle(attributes, "clusters");
         if (style.Rounded && attributes.Get("style") is { IsInherited: false } styleAttribute)
         {
@@ -238,8 +252,8 @@ internal sealed class DotFlowchartBuilder
             GetColor(attributes, "fontcolor"),
             GetFontSize(attributes),
             style.Invisible);
-        cluster.Link = GetLink(attributes);
-        cluster.Tooltip = GetEscapedText(attributes, "tooltip");
+        cluster.Link = GetLink(attributes, names);
+        cluster.Tooltip = GetEscapedText(attributes, "tooltip", names);
         AddClasses(attributes, cluster.CssClasses);
     }
 
@@ -261,7 +275,8 @@ internal sealed class DotFlowchartBuilder
                 }
             }
 
-            var flowchartNode = new FlowchartNode(node.Id);
+            // The name of a node can be empty in DOT, not in a flowchart
+            var flowchartNode = new FlowchartNode(node.Id.Length > 0 ? node.Id : GetUniqueId("%node"));
             ApplyNodeAttributes(node, flowchartNode);
             _nodes.Add(node, flowchartNode);
             if (owner is null)
@@ -278,6 +293,7 @@ internal sealed class DotFlowchartBuilder
     private void ApplyNodeAttributes(DotNode node, FlowchartNode flowchartNode)
     {
         var attributes = node.Attributes;
+        CountValues(attributes, NodeAttributes);
         foreach (var (name, attribute) in attributes.Values)
         {
             if (!NodeAttributes.Contains(name) && !IgnoredAttributes.Contains(name))
@@ -297,17 +313,24 @@ internal sealed class DotFlowchartBuilder
 
         flowchartNode.Shape = shape.Value;
         var isRecord = shapeName.Equals("record", StringComparison.OrdinalIgnoreCase) || shapeName.Equals("Mrecord", StringComparison.OrdinalIgnoreCase);
+        var names = new DotLabelNames(Node: node.Id, Graph: _graph.Name);
         if (attributes.Get("label") is { } label && !(label.Value is "\\N" && !label.IsHtml))
         {
             if (isRecord && !label.IsHtml)
             {
                 _context.WarnOnce("record", label.Position, "The fields of the record shapes are drawn as the lines of a label, without their separators and their ports.");
-                flowchartNode.Label = DotValues.RecordToText(label.Value, value => DotValues.Unescape(value, nodeName: node.Id, graphName: _graph.Name));
+                CountNames(label, names);
+                flowchartNode.Label = DotValues.RecordToText(label.Value, value => DotValues.Unescape(value, names));
             }
             else
             {
-                flowchartNode.Label = ConvertLabel(label, nodeName: node.Id, graphName: _graph.Name);
+                flowchartNode.Label = ConvertLabel(label, names);
             }
+        }
+        else if (DotValues.ReadText(node.Id) is var name && name != flowchartNode.Id)
+        {
+            // Without a label, Graphviz reads the name of the node as a label: "a\nb" is drawn on two lines
+            flowchartNode.Label = name;
         }
 
         var fill = style.Filled ? GetColor(attributes, "fillcolor") ?? GetColor(attributes, "color") ?? DefaultFillColor : (SceneColor?)null;
@@ -319,8 +342,8 @@ internal sealed class DotFlowchartBuilder
             GetColor(attributes, "fontcolor"),
             GetFontSize(attributes),
             style.Invisible);
-        flowchartNode.Link = GetLink(attributes, node.Id);
-        flowchartNode.Tooltip = GetEscapedText(attributes, "tooltip", node.Id);
+        flowchartNode.Link = GetLink(attributes, names);
+        flowchartNode.Tooltip = GetEscapedText(attributes, "tooltip", names);
         AddClasses(attributes, flowchartNode.CssClasses);
     }
 
@@ -330,6 +353,7 @@ internal sealed class DotFlowchartBuilder
         foreach (var edge in _graph.Edges)
         {
             var attributes = edge.Attributes;
+            CountValues(attributes, EdgeAttributes);
             foreach (var (name, attribute) in attributes.Values)
             {
                 if (!EdgeAttributes.Contains(name) && !IgnoredAttributes.Contains(name))
@@ -354,10 +378,9 @@ internal sealed class DotFlowchartBuilder
                 }
             }
 
-            var edgeName = edge.Tail.Id + (_graph.IsDirected ? "->" : "--") + edge.Head.Id;
+            var names = new DotLabelNames(Graph: _graph.Name, Tail: edge.Tail.Id, EdgeOperator: _graph.IsDirected ? "->" : "--", Head: edge.Head.Id);
             DiagramText? label = null;
-            if (attributes.Get("label") is { } labelAttribute
-                && ConvertLabel(labelAttribute, graphName: _graph.Name, tailName: edge.Tail.Id, headName: edge.Head.Id, edgeName: edgeName) is { IsEmpty: false } text)
+            if (attributes.Get("label") is { } labelAttribute && ConvertLabel(labelAttribute, names) is { IsEmpty: false } text)
             {
                 label = text;
             }
@@ -438,7 +461,37 @@ internal sealed class DotFlowchartBuilder
         return arrowHead;
     }
 
-    private DiagramText ConvertLabel(DotAttribute label, string? nodeName = null, string? graphName = null, string? tailName = null, string? headName = null, string? edgeName = null)
+    /// <summary>Counts the values an element uses, before they are read: a long default value is read again for each element. The values of the attributes that are not supported are never read.</summary>
+    private void CountValues(DotAttributes attributes, HashSet<string> supportedNames)
+    {
+        foreach (var (name, attribute) in attributes.Values)
+        {
+            if (supportedNames.Contains(name))
+            {
+                CountValue(attribute);
+            }
+        }
+    }
+
+    private void CountValue(DotAttribute? attribute)
+    {
+        if (attribute is { } value)
+        {
+            _context.CountAttributeText(value.Value.Length, value.Position);
+        }
+    }
+
+    /// <summary>Counts the characters that the names add to a value when they replace its escapes.</summary>
+    private void CountNames(DotAttribute attribute, in DotLabelNames names)
+    {
+        var length = DotValues.GetExpandedLength(attribute.Value, names);
+        if (length > attribute.Value.Length)
+        {
+            _context.CountAttributeText(length - attribute.Value.Length, attribute.Position);
+        }
+    }
+
+    private DiagramText ConvertLabel(DotAttribute label, in DotLabelNames names)
     {
         if (label.IsHtml)
         {
@@ -446,7 +499,8 @@ internal sealed class DotFlowchartBuilder
             return new DiagramText(DotValues.HtmlToText(label.Value));
         }
 
-        return new DiagramText(DotValues.Unescape(label.Value, nodeName, graphName, tailName, headName, edgeName));
+        CountNames(label, names);
+        return new DiagramText(DotValues.Unescape(label.Value, names));
     }
 
     private StyleFlags ParseStyle(DotAttributes attributes, string kind)
@@ -525,20 +579,21 @@ internal sealed class DotFlowchartBuilder
         };
     }
 
-    private string? GetEscapedText(DotAttributes attributes, string name, string? nodeName = null)
+    private string? GetEscapedText(DotAttributes attributes, string name, in DotLabelNames names)
     {
         if (attributes.Get(name) is not { } attribute || attribute.Value.Length is 0)
             return null;
 
-        var text = DotValues.Unescape(attribute.Value, nodeName, _graph.Name);
+        CountNames(attribute, names);
+        var text = DotValues.Unescape(attribute.Value, names);
         return text.Length is 0 ? null : text;
     }
 
     /// <summary>Gets the link of a node or a cluster, when it cannot run a script: http, https, mailto, relative addresses and fragments.</summary>
-    private string? GetLink(DotAttributes attributes, string? nodeName = null)
+    private string? GetLink(DotAttributes attributes, in DotLabelNames names)
     {
         var name = attributes.Get("URL") is { Value.Length: > 0 } ? "URL" : "href";
-        if (GetEscapedText(attributes, name, nodeName) is not { } link)
+        if (GetEscapedText(attributes, name, names) is not { } link)
             return null;
 
         var trimmed = link.Trim();
@@ -560,9 +615,10 @@ internal sealed class DotFlowchartBuilder
         if (attributes.GetValue("class") is not { } value)
             return;
 
+        var names = new HashSet<string>(StringComparer.Ordinal);
         foreach (var name in value.Split([' ', '\t', '\n', '\r'], StringSplitOptions.RemoveEmptyEntries))
         {
-            if (!classes.Contains(name))
+            if (names.Add(name))
             {
                 classes.Add(name);
             }

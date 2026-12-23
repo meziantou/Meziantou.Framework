@@ -65,9 +65,10 @@ internal sealed class LegacyPlatformObjectHandler<TAdapter, TValue>(WebIdlRealm<
     /// <param name="target">The platform object of <paramref name="obj"/>.</param>
     /// <param name="name">The name of the property.</param>
     /// <param name="hasNoOwnProperty">Whether the caller checked that the object has no ordinary own property of this name.</param>
-    private bool IsNamedPropertyVisible(TValue obj, object target, string name, bool hasNoOwnProperty = false)
+    /// <param name="isSupported">Whether the caller checked that the name is a supported property name.</param>
+    private bool IsNamedPropertyVisible(TValue obj, object target, string name, bool hasNoOwnProperty = false, bool isSupported = false)
     {
-        if (!IsSupportedPropertyName(target, name))
+        if (!isSupported && !IsSupportedPropertyName(target, name))
             return false;
 
         var key = Adapter.FromString(name);
@@ -352,7 +353,7 @@ internal sealed class LegacyPlatformObjectHandler<TAdapter, TValue>(WebIdlRealm<
         {
             foreach (var name in Invoke((legacy, target), static state => state.legacy.SupportedPropertyNames!(state.target)))
             {
-                if (IsNamedPropertyVisible(obj, target, name))
+                if (IsNamedPropertyVisible(obj, target, name, isSupported: true))
                 {
                     keys.Add(Adapter.FromString(name));
                 }

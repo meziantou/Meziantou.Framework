@@ -70,6 +70,8 @@ public readonly struct RadioNodeListOrElement : IUnionValue, IEquatable<RadioNod
 public sealed class HtmlFormControlsCollection : HtmlCollection
 {
     private readonly Node _root;
+    private NamedElementIndex? _namedElements;
+    private Document? _namedElementsDocument;
 
     internal HtmlFormControlsCollection(Node root, Action<List<Element>> populate)
         : base(root, populate)
@@ -86,24 +88,20 @@ public sealed class HtmlFormControlsCollection : HtmlCollection
         if (name.Length == 0)
             return null;
 
-        Element? first = null;
-        var count = 0;
-        foreach (var element in Elements)
+        var document = _root.NodeDocument;
+        if (_namedElements is null || !ReferenceEquals(_namedElementsDocument, document))
         {
-            if (element.IdValue == name || element.GetAttributeValue("name") == name)
-            {
-                first ??= element;
-                count++;
-            }
+            // The versions of two documents are not comparable
+            _namedElements = new(static _ => true, static _ => true);
+            _namedElementsDocument = document;
         }
 
-        if (count == 0)
-            return null;
-
-        if (count == 1)
-            return first!;
-
-        return new RadioNodeList(_root, this, name);
+        return _namedElements.Find(name, Elements, document.DomVersion, document.IdOrNameAttributeVersion) switch
+        {
+            (null, _) => null,
+            ({ } element, true) => element,
+            _ => new RadioNodeList(_root, this, name),
+        };
     }
 
     /// <summary>
@@ -204,9 +202,15 @@ public sealed class RadioNodeList : NodeList, IRealmBoundPlatformObject
     internal Node Root => _root;
 }
 
-public partial class HtmlFormElement
+public partial class HtmlFormElement : ISupportedPropertyNames
 {
     private HtmlFormControlsCollection? _elements;
+
+    // The elements associated with the form (see GetAssociatedElements), and the ones that are candidates of the named getter
+    private List<HtmlElement>? _associatedElements;
+    private Document? _associatedElementsDocument;
+    private (int Tree, int FormOwner, int IdAttribute) _associatedElementsVersion;
+    private NamedElementIndex? _namedElements;
     private Dictionary<string, WeakReference<Element>>? _pastNames;
 
     // The RadioNodeList objects returned by the named getter
@@ -238,10 +242,9 @@ public partial class HtmlFormElement
             return _defaultButton;
 
         Element? result = null;
-        var root = GetRoot();
-        for (var node = root.FirstChild; node is not null; node = node.GetNextInTreeOrder(root))
+        foreach (var candidate in GetAssociatedElements())
         {
-            if (node is HtmlElement candidate && ReferenceEquals(candidate.FormOwner, this) && HtmlElementStates.IsSubmitButton(candidate))
+            if (HtmlElementStates.IsSubmitButton(candidate))
             {
                 result = candidate;
                 break;
@@ -256,14 +259,42 @@ public partial class HtmlFormElement
 
     private void PopulateElements(List<Element> list, bool includeImageButtons)
     {
-        var root = GetRoot();
-        for (var node = root is Element rootElement ? rootElement : root.FirstChild; node is not null; node = node.GetNextInTreeOrder(root))
+        foreach (var element in GetAssociatedElements())
         {
-            if (node is HtmlElement { IsListed: true } element && ReferenceEquals(element.FormOwner, this) && (includeImageButtons || element is not HtmlInputElement { InputType: InputType.Image }))
+            if (element.IsListed && (includeImageButtons || element is not HtmlInputElement { InputType: InputType.Image }))
             {
                 list.Add(element);
             }
         }
+    }
+
+    /// <summary>
+    /// Returns the form-associated elements whose form owner is the form, in tree order. The list is computed again when a
+    /// change of the document may change a form owner, and the returned list is not modified. The owner of an element is its
+    /// nearest form ancestor, except in the documents where an element can be associated with another form (see
+    /// <see cref="Document.HasExternalFormControls"/>): only the descendants of the form are visited in the other ones.
+    /// </summary>
+    private List<HtmlElement> GetAssociatedElements()
+    {
+        var document = NodeDocument;
+        var version = (document.TreeVersion, document.FormOwnerVersion, document.HasExternalFormControls ? document.IdOrNameAttributeVersion : 0);
+        if (_associatedElements is not null && _associatedElementsVersion == version && ReferenceEquals(_associatedElementsDocument, document))
+            return _associatedElements;
+
+        var result = new List<HtmlElement>();
+        var root = document.HasExternalFormControls ? GetRoot() : this;
+        for (Node? node = root; node is not null; node = node.GetNextInTreeOrder(root))
+        {
+            if (node is HtmlElement { IsFormAssociated: true } element && ReferenceEquals(element.FormOwner, this))
+            {
+                result.Add(element);
+            }
+        }
+
+        _associatedElements = result;
+        _associatedElementsDocument = document;
+        _associatedElementsVersion = version;
+        return result;
     }
 
     /// <summary>Gets the number of listed form controls of the form.</summary>
@@ -285,15 +316,11 @@ public partial class HtmlFormElement
     private List<Element> GetNamedCandidates(string name)
     {
         var result = new List<Element>();
-        var root = GetRoot();
-        for (var node = root.FirstChild; node is not null; node = node.GetNextInTreeOrder(root))
+        foreach (var element in GetAssociatedElements())
         {
-            if (node is HtmlElement element && ReferenceEquals(element.FormOwner, this) && ((element.IsListed && element is not HtmlInputElement { InputType: InputType.Image }) || element.IsHtml(TagId.Img)))
+            if (IsNamedCandidate(element) && (element.IdValue == name || element.GetAttributeValue("name") == name))
             {
-                if (element.IdValue == name || element.GetAttributeValue("name") == name)
-                {
-                    result.Add(element);
-                }
+                result.Add(element);
             }
         }
 
@@ -306,14 +333,38 @@ public partial class HtmlFormElement
         return result;
     }
 
+    private static bool IsNamedCandidate(Element element)
+        => element is HtmlElement { IsListed: true } and not HtmlInputElement { InputType: InputType.Image } || element.IsHtml(TagId.Img);
+
+    /// <summary>The first candidate that has a name, and whether it is the only one.</summary>
+    private (Element? First, bool IsSingle) FindNamedCandidate(string name)
+    {
+        var elements = GetAssociatedElements();
+        return NamedElements.Find(name, elements, NodeDocument.FormOwnerVersion, NodeDocument.IdOrNameAttributeVersion);
+    }
+
+    private NamedElementIndex NamedElements => _namedElements ??= new(IsNamedCandidate, static _ => true);
+
+    bool ISupportedPropertyNames.IsSupportedPropertyName(string name)
+        => FindNamedCandidate(name).First is not null || GetPastNamedElement(name) is not null;
+
+    /// <summary>Returns the element of an entry of the past names map (https://html.spec.whatwg.org/multipage/forms.html#past-names-map), or null.</summary>
+    private Element? GetPastNamedElement(string name)
+        => _pastNames is not null && _pastNames.TryGetValue(name, out var reference) && reference.TryGetTarget(out var element) && IsInPastNamesMap(element) ? element : null;
+
     private RadioNodeListOrElement? GetNamedItem(string name)
     {
         ArgumentNullException.ThrowIfNull(name);
-        var candidates = GetNamedCandidates(name);
+        List<Element> candidates = FindNamedCandidate(name) switch
+        {
+            (null, _) when name.Length > 0 => [],
+            ({ } first, true) => [first],
+            _ => GetNamedCandidates(name),
+        };
         if (candidates.Count == 0)
         {
-            if (_pastNames is not null && _pastNames.TryGetValue(name, out var reference) && reference.TryGetTarget(out var past) && IsInPastNamesMap(past))
-                return past;
+            if (GetPastNamedElement(name) is { } pastElement)
+                return pastElement;
 
             return null;
         }
@@ -344,29 +395,12 @@ public partial class HtmlFormElement
     /// <summary>https://html.spec.whatwg.org/multipage/forms.html#the-form-element:supported-property-names</summary>
     internal IReadOnlyList<string> GetSupportedPropertyNames()
     {
-        var names = new List<string>();
-        var root = GetRoot();
-        for (var node = root.FirstChild; node is not null; node = node.GetNextInTreeOrder(root))
-        {
-            if (node is HtmlElement element && ReferenceEquals(element.FormOwner, this) && ((element.IsListed && element is not HtmlInputElement { InputType: InputType.Image }) || element.IsHtml(TagId.Img)))
-            {
-                if (element.IdValue is { Length: > 0 } id && !names.Contains(id))
-                {
-                    names.Add(id);
-                }
-
-                if (element.GetAttributeValue("name") is { Length: > 0 } elementName && !names.Contains(elementName))
-                {
-                    names.Add(elementName);
-                }
-            }
-        }
-
+        var names = NamedElements.GetNames(GetAssociatedElements(), out var uniqueNames);
         if (_pastNames is not null)
         {
-            foreach (var (name, reference) in _pastNames)
+            foreach (var name in _pastNames.Keys)
             {
-                if (reference.TryGetTarget(out var past) && IsInPastNamesMap(past) && !names.Contains(name))
+                if (GetPastNamedElement(name) is not null && uniqueNames.Add(name))
                 {
                     names.Add(name);
                 }
@@ -425,19 +459,12 @@ public partial class HtmlFormElement
         if (!reset)
             return;
 
-        var controls = new List<HtmlElement>();
-        var root = GetRoot();
-        for (var node = root.FirstChild; node is not null; node = node.GetNextInTreeOrder(root))
+        foreach (var control in GetAssociatedElements())
         {
-            if (node is HtmlElement { IsResettable: true } element && ReferenceEquals(element.FormOwner, this))
+            if (control.IsResettable)
             {
-                controls.Add(element);
+                control.ResetAlgorithm();
             }
-        }
-
-        foreach (var control in controls)
-        {
-            control.ResetAlgorithm();
         }
     }
 
@@ -458,10 +485,9 @@ public partial class HtmlFormElement
     private bool StaticallyValidate(bool fireInvalidEvents)
     {
         var invalid = new List<HtmlElement>();
-        var root = GetRoot();
-        for (var node = root.FirstChild; node is not null; node = node.GetNextInTreeOrder(root))
+        foreach (var element in GetAssociatedElements())
         {
-            if (node is HtmlElement { IsSubmittable: true } element && ReferenceEquals(element.FormOwner, this) && element.IsCandidateForConstraintValidation && !element.SatisfiesConstraints)
+            if (element.IsSubmittable && element.IsCandidateForConstraintValidation && !element.SatisfiesConstraints)
             {
                 invalid.Add(element);
             }
@@ -507,10 +533,9 @@ public partial class HtmlFormElement
             try
             {
                 // The user validity of the submittable elements of the form becomes true (:user-valid and :user-invalid)
-                var root = GetRoot();
-                for (var node = root.FirstChild; node is not null; node = node.GetNextInTreeOrder(root))
+                foreach (var field in GetAssociatedElements())
                 {
-                    if (node is HtmlElement { IsSubmittable: true } field && ReferenceEquals(field.FormOwner, this))
+                    if (field.IsSubmittable)
                     {
                         field.UserValidity = true;
                     }
@@ -832,20 +857,10 @@ public partial class HtmlFormElement
         try
         {
             var entries = new List<KeyValuePair<string, FormDataEntryValue>>();
-            var controls = new List<HtmlElement>();
-            var root = GetRoot();
-            for (var node = root.FirstChild; node is not null; node = node.GetNextInTreeOrder(root))
-            {
-                if (node is HtmlElement { IsSubmittable: true } element && ReferenceEquals(element.FormOwner, this))
-                {
-                    controls.Add(element);
-                }
-            }
-
-            foreach (var field in controls)
+            foreach (var field in GetAssociatedElements())
             {
                 // Skip the controls with a datalist ancestor, the disabled controls, and the buttons that are not the submitter
-                if (IsInDatalist(field) || Css.Selectors.HtmlElementStates.IsActuallyDisabled(field))
+                if (!field.IsSubmittable || IsInDatalist(field) || Css.Selectors.HtmlElementStates.IsActuallyDisabled(field))
                     continue;
 
                 if (field.IsButtonForSubmission() && !ReferenceEquals(field, submitter))
@@ -970,7 +985,12 @@ public partial class HtmlFormElement
     /// <summary>The elements associated with the form by the parser that are not its descendants.</summary>
     private List<HtmlElement>? _externalParserAssociatedElements;
 
-    internal void AddExternalParserAssociatedElement(HtmlElement element) => (_externalParserAssociatedElements ??= []).Add(element);
+    internal void AddExternalParserAssociatedElement(HtmlElement element)
+    {
+        (_externalParserAssociatedElements ??= []).Add(element);
+        NodeDocument.HasExternalFormControls = true;
+        NodeDocument.OnFormOwnersChanged();
+    }
 }
 
 public partial class HtmlElement

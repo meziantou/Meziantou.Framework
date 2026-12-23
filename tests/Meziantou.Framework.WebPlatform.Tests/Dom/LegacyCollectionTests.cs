@@ -24,6 +24,132 @@ public sealed class LegacyCollectionTests
         Assert.Equal(["foo", "bar"], all.GetSupportedPropertyNames());
     }
 
+    [Fact]
+    public void DocumentAll_SupportedPropertyNames_FollowTheChanges()
+    {
+        var document = HtmlDocumentParser.ParseDocument("<!DOCTYPE html><a id=x name=y></a><div id=y name=z></div><img id=x name=w>");
+        var names = (ISupportedPropertyNames)document.All;
+        for (var i = 0; i < 6; i++)
+        {
+            Assert.Equal(["x", "y", "w"], document.All.GetSupportedPropertyNames());
+            Assert.True(names.IsSupportedPropertyName("y"));
+            Assert.False(names.IsSupportedPropertyName("z"));
+            Assert.Equal(2u, document.All.NamedItem("y")!.Value.HtmlCollection!.Length);
+        }
+
+        document.QuerySelector("div")!.Id = "z";
+        Assert.Equal(["x", "y", "z", "w"], document.All.GetSupportedPropertyNames());
+        document.QuerySelector("a")!.Remove();
+        Assert.Equal(["z", "x", "w"], document.All.GetSupportedPropertyNames());
+        Assert.False(names.IsSupportedPropertyName("y"));
+        Assert.Null(document.All.NamedItem("y"));
+    }
+
+    [Theory]
+    [InlineData(4)]
+    [InlineData(40)]
+    public void Attributes_SupportedPropertyNames(int count)
+    {
+        var document = HtmlDocumentParser.ParseDocument("<p></p>");
+        var element = document.QuerySelector("p")!;
+        for (var i = 0; i < count; i++)
+        {
+            element.SetAttribute("a" + i, "");
+        }
+
+        // An attribute with an uppercase letter is not a supported name of an HTML element
+        element.SetAttributeNS("urn:x", "Upper", "");
+        element.SetAttributeNS("urn:x", "a1", "");
+        var names = (ISupportedPropertyNames)element.Attributes;
+        var expected = Enumerable.Range(0, count).Select(i => "a" + i).ToArray();
+        for (var i = 0; i < 5; i++)
+        {
+            Assert.Equal(expected, element.Attributes.GetSupportedPropertyNames());
+            Assert.True(names.IsSupportedPropertyName("a1"));
+            Assert.False(names.IsSupportedPropertyName("Upper"));
+            Assert.False(names.IsSupportedPropertyName("b"));
+        }
+
+        element.RemoveAttribute("a0");
+        element.SetAttribute("b", "");
+        Assert.False(names.IsSupportedPropertyName("a0"));
+        Assert.True(names.IsSupportedPropertyName("b"));
+        element.SetAttributeNodeNS(document.CreateAttribute("c"));
+        Assert.True(names.IsSupportedPropertyName("c"));
+    }
+
+    [Fact]
+    public void Form_ManyControls()
+    {
+        // Each name was looked up in the whole document
+        const int Count = 40_000;
+        var document = HtmlDocumentParser.ParseDocument("<!DOCTYPE html><form id=f>" + string.Concat(Enumerable.Range(0, Count).Select(i => $"<input name=n{i}>")) + "</form>" + string.Concat(Enumerable.Repeat("<p></p>", Count)));
+        var form = (HtmlFormElement)document.GetElementById("f")!;
+        var names = (ISupportedPropertyNames)form;
+        Assert.Equal(Enumerable.Range(0, Count).Select(i => "n" + i), form.GetSupportedPropertyNames());
+        for (var i = 0; i < Count; i++)
+        {
+            var name = "n" + i;
+            Assert.True(names.IsSupportedPropertyName(name));
+            Assert.Same(form.Elements[(uint)i], form.Elements.NamedItem(name)!.Value.Element);
+            Assert.True(((ISupportedPropertyNames)document.All).IsSupportedPropertyName(name));
+        }
+    }
+
+    [Fact]
+    public void Form_AssociatedElements_FollowTheChanges()
+    {
+        var document = HtmlDocumentParser.ParseDocument("<!DOCTYPE html><input id=before name=before form=f><form id=f><div><input name=a><input type=image name=i></div><img name=pic></form><form id=g></form><input id=after name=after>");
+        var f = (HtmlFormElement)document.GetElementById("f")!;
+        var g = (HtmlFormElement)document.GetElementById("g")!;
+        Check(["before", "a"], []);
+        Assert.Equal(["before", "a", "pic"], f.GetSupportedPropertyNames());
+
+        var after = document.GetElementById("after")!;
+        after.SetAttribute("form", "f");
+        Check(["before", "a", "after"], []);
+        after.SetAttribute("form", "g");
+        Check(["before", "a"], ["after"]);
+        document.GetElementById("before")!.RemoveAttribute("form");
+        Check(["a"], ["after"]);
+
+        // The input is an element of the form again once it is not an image
+        var image = document.QuerySelector("[name=i]")!;
+        image.SetAttribute("type", "text");
+        Check(["a", "i"], ["after"]);
+        image.SetAttribute("type", "image");
+        Check(["a"], ["after"]);
+
+        // The form with an identifier changes
+        g.Id = "h";
+        Check(["a"], []);
+        g.Id = "g";
+        Check(["a"], ["after"]);
+        g.Prepend(document.QuerySelector("[name=a]")!);
+        Check([], ["a", "after"]);
+
+        // A past name still gives the element
+        var a = g["a"]!.Value.Element!;
+        a.SetAttribute("name", "renamed");
+        Assert.Same(a, g["a"]!.Value.Element);
+        Assert.Same(a, g["renamed"]!.Value.Element);
+        Assert.Contains("a", g.GetSupportedPropertyNames());
+        a.Remove();
+        Assert.Null(g["a"]);
+        Assert.Equal(["after"], g.GetSupportedPropertyNames());
+
+        void Check(string[] expectedOfF, string[] expectedOfG)
+        {
+            for (var i = 0; i < 4; i++)
+            {
+                Assert.Equal(expectedOfF, f.Elements.Select(element => element.GetAttribute("name")!));
+                Assert.Equal(expectedOfG, g.Elements.Select(element => element.GetAttribute("name")!));
+                Assert.All(expectedOfF, name => Assert.NotNull(f[name]));
+                Assert.All(expectedOfG, name => Assert.NotNull(g[name]));
+            }
+        }
+    }
+
     [Theory]
     [InlineData(1)]
     [InlineData(15)]

@@ -1677,6 +1677,30 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
     }
 
     [Fact]
+    public void NamedProperties_ManyNames()
+    {
+        // The names were looked up one by one in the elements of the document: this took several minutes
+        var document = Load("""
+            <!DOCTYPE html>
+            <form></form>
+            <script>
+              const form = document.forms[0];
+              form.innerHTML = Array.from({ length: 20000 }, (_, i) => `<input name=n${i}>`).join('');
+              const p = document.createElement('p');
+              for (let i = 0; i < 20000; i++) p.setAttribute('a' + i, '');
+              let count = 0; // the named properties of a form are not enumerable
+              for (const name in form) if (/^n[0-9]+$/.test(name)) count++;
+              let lengths = 0;
+              for (let i = 0; i < 20000; i++) lengths += p.attributes.length + form.elements.length;
+              const named = object => Object.getOwnPropertyNames(object).filter(name => /^[an][0-9]+$/.test(name)).length;
+              document.title = [count, named(form), named(document.all), named(p.attributes), lengths].join();
+            </script>
+            """);
+        Assert.Equal("0,20000,20000,20000,800000000", document.Title);
+        Assert.Empty(_errors);
+    }
+
+    [Fact]
     public void Observable_OperatorsTransformTheValues()
     {
         var document = Load("""

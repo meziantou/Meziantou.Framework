@@ -280,6 +280,12 @@ public partial class HtmlInputElement : IEditableTextControl
         var previouslySelectable = SelectionApplies(oldType);
         ClosePicker();
         _type = newType;
+        if (oldType == InputType.Image || newType == InputType.Image)
+        {
+            // The image buttons are not in the controls of their form
+            NodeDocument.OnFormOwnersChanged();
+        }
+
         _userInput = null;
         TextControlEditing.ClearHistory(this);
         if (newType == InputType.Radio && _checkedness)

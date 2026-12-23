@@ -843,6 +843,11 @@ public partial class Element : Node
                 IdAttributeChangeSteps(value);
                 break;
 
+            case "form":
+                NodeDocument.HasExternalFormControls = true;
+                NodeDocument.OnFormOwnersChanged();
+                break;
+
             case "aria-owns":
                 if (value is not null)
                 {

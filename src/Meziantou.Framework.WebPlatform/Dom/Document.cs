@@ -300,6 +300,21 @@ public partial class Document : Node
 
     internal void OnIdOrNameAttributeChanged() => IdOrNameAttributeVersion++;
 
+    /// <summary>
+    /// Incremented when the form owner of an element may change without a change of the tree or of an id, or when an element
+    /// becomes a form-associated element or an image button: with <see cref="TreeVersion"/>, it invalidates the elements
+    /// associated with the forms (see <see cref="HtmlFormElement"/>).
+    /// </summary>
+    internal int FormOwnerVersion { get; private set; }
+
+    internal void OnFormOwnersChanged() => FormOwnerVersion++;
+
+    /// <summary>
+    /// Whether the document may have elements whose form owner is not their nearest form ancestor: a form attribute was set, the
+    /// parser associated an element with a form that does not contain it, or a node was moved with its association.
+    /// </summary>
+    internal bool HasExternalFormControls { get; set; }
+
     /// <summary>Increments <see cref="TreeVersion"/> and <see cref="DomVersion"/>, when a node is inserted in or removed from a parent.</summary>
     internal void IncrementTreeVersion(Node parent, Node child, bool removed)
     {
@@ -891,6 +906,11 @@ public partial class Document : Node
         if (oldDocument.HasNamedItemCandidates)
         {
             HasNamedItemCandidates = true;
+        }
+
+        if (oldDocument.HasExternalFormControls)
+        {
+            HasExternalFormControls = true;
         }
 
         if (oldDocument.HasAriaOwns)

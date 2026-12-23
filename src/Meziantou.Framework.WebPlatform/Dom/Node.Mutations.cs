@@ -989,6 +989,9 @@ public abstract partial class Node
         using var scope = CEReactionsScope.Enter();
         var oldParent = node._parent!;
         var document = NodeDocument;
+
+        // The moved elements stay associated with the form of the parser, which may not contain them anymore
+        document.HasExternalFormControls = true;
         if (document.HasLiveRanges)
         {
             document.LiveRangePreRemoveSteps(node);

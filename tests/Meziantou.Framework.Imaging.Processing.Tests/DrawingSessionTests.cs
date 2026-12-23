@@ -847,7 +847,7 @@ public sealed class DrawingSessionTests
                     var brush = new SolidBrush(color) { CompositeMode = mode };
                     var rectangle = Render(format, canvas => canvas.FillRectangle(brush, RectangleD.FromLTRB(left, top, right, bottom)));
                     var polygon = Render(format, canvas => canvas.FillPolygon(brush, [new PointD(left, top), new PointD(right, top), new PointD(right, bottom), new PointD(left, bottom), new PointD(left, (top + bottom) / 2.0)]));
-                    Assert.True(rectangle.SequenceEqual(polygon), $"{format} {color} {mode} [{left}, {right}] x [{top}, {bottom}]");
+                    Assert.Equal(rectangle, polygon, message: $"{format} {color} {mode} [{left}, {right}] x [{top}, {bottom}]");
                 }
             }
         }

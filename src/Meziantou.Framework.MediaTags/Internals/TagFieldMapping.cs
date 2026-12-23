@@ -96,6 +96,53 @@ internal static class TagFieldMapping
         return false;
     }
 
+    /// <summary>Applies a field like <see cref="TryApplySharedField"/>, from a text that can hold several values separated by a null character.</summary>
+    public static bool TryApplySharedText(string fieldName, string text, MediaTagInfo tags)
+    {
+        var value = NullSeparatedValues.GetFirst(text);
+        if (!TryApplySharedField(fieldName, value, tags))
+            return false;
+
+        if (GetMusicBrainzProperty(fieldName) is { } name)
+            _ = NullSeparatedValues.Read(tags, name, GetMusicBrainzValue(name, tags), text);
+
+        return true;
+    }
+
+    /// <summary>Gets the texts of the MusicBrainz identifiers to write, with all their values.</summary>
+    public static IEnumerable<KeyValuePair<string, string>> EnumerateMusicBrainzTexts(MediaTagInfo tags, bool useVorbisNames)
+    {
+        foreach (var (key, value) in EnumerateMusicBrainzFields(tags, useVorbisNames))
+        {
+            yield return new KeyValuePair<string, string>(key, GetMusicBrainzProperty(key) is { } name ? NullSeparatedValues.Format(tags, name, value) : value);
+        }
+    }
+
+    private static string? GetMusicBrainzProperty(string fieldName)
+    {
+        if (Matches(fieldName, MusicBrainzTrackIdVorbis) || Matches(fieldName, MusicBrainzTrackIdItunes))
+            return nameof(MediaTagInfo.MusicBrainzTrackId);
+
+        if (Matches(fieldName, MusicBrainzArtistIdVorbis) || Matches(fieldName, MusicBrainzArtistIdItunes))
+            return nameof(MediaTagInfo.MusicBrainzArtistId);
+
+        if (Matches(fieldName, MusicBrainzAlbumIdVorbis) || Matches(fieldName, MusicBrainzAlbumIdItunes))
+            return nameof(MediaTagInfo.MusicBrainzAlbumId);
+
+        if (Matches(fieldName, MusicBrainzReleaseGroupIdVorbis) || Matches(fieldName, MusicBrainzReleaseGroupIdItunes))
+            return nameof(MediaTagInfo.MusicBrainzReleaseGroupId);
+
+        return null;
+    }
+
+    private static string? GetMusicBrainzValue(string propertyName, MediaTagInfo tags) => propertyName switch
+    {
+        nameof(MediaTagInfo.MusicBrainzTrackId) => tags.MusicBrainzTrackId,
+        nameof(MediaTagInfo.MusicBrainzArtistId) => tags.MusicBrainzArtistId,
+        nameof(MediaTagInfo.MusicBrainzAlbumId) => tags.MusicBrainzAlbumId,
+        _ => tags.MusicBrainzReleaseGroupId,
+    };
+
     /// <summary>
     /// Yields the ReplayGain fields to write, using the names and formats every format shares.
     /// </summary>

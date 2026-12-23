@@ -295,9 +295,9 @@ public class RazorHighlighterTests
 }
 """,
 """
-<span class="hljs-built_in">@</span><span class="language-csharp">functions</span> {
-    public string Greet(string name) =&gt; $&quot;Hello {name}&quot;;
-}
+<span class="hljs-built_in">@functions {</span><span class="language-csharp">
+    <span class="hljs-function"><span class="hljs-keyword">public</span> <span class="hljs-built_in">string</span> <span class="hljs-title">Greet</span>(<span class="hljs-params"><span class="hljs-built_in">string</span> name</span>)</span> =&gt; <span class="hljs-string">$&quot;Hello <span class="hljs-subst">{name}</span>&quot;</span>;
+</span><span class="hljs-built_in">}</span>
 """);
     }
 
@@ -1772,6 +1772,70 @@ else
 """,
 """
 <span class="hljs-comment">@* nothing here *@</span>
+""");
+    }
+
+    [Fact]
+    public void ControlBlock_ApostropheInText()
+    {
+        AssertHighlighter("razor",
+"""
+@if (x) {
+    <p>You don't have access.</p>
+}
+@foreach (var item in Model.Items) {
+    <li>@item.Name</li>
+}
+""",
+"""
+<span class="hljs-built_in">@</span><span class="language-csharp"><span class="hljs-keyword">if</span> (x) </span><span class="hljs-built_in">{</span><span class="language-csharp">
+    </span><span class="hljs-tag">&lt;<span class="hljs-name">p</span>&gt;</span><span class="language-csharp">You don&#x27;t have access.</span><span class="hljs-tag">&lt;/<span class="hljs-name">p</span>&gt;</span><span class="language-csharp">
+</span><span class="hljs-built_in">}</span>
+<span class="hljs-built_in">@</span><span class="language-csharp"><span class="hljs-keyword">foreach</span> (<span class="hljs-keyword">var</span> item <span class="hljs-keyword">in</span> Model.Items) </span><span class="hljs-built_in">{</span><span class="language-csharp">
+    </span><span class="hljs-tag">&lt;<span class="hljs-name">li</span>&gt;</span><span class="hljs-built_in">@</span><span class="language-csharp">item.Name</span><span class="hljs-tag">&lt;/<span class="hljs-name">li</span>&gt;</span><span class="language-csharp">
+</span><span class="hljs-built_in">}</span>
+""");
+    }
+
+    [Fact]
+    public void Code_ApostropheInComment()
+    {
+        AssertHighlighter("razor",
+"""
+@code {
+    // it's a comment
+    /* it's } another one */
+    char c = '}';
+    int x = 1;
+}
+<p>@x</p>
+""",
+"""
+<span class="hljs-built_in">@code {</span><span class="language-csharp">
+    <span class="hljs-comment">// it&#x27;s a comment</span>
+    <span class="hljs-comment">/* it&#x27;s } another one */</span>
+    <span class="hljs-built_in">char</span> c = <span class="hljs-string">&#x27;}&#x27;</span>;
+    <span class="hljs-built_in">int</span> x = <span class="hljs-number">1</span>;
+</span><span class="hljs-built_in">}</span>
+<span class="hljs-tag">&lt;<span class="hljs-name">p</span>&gt;</span><span class="hljs-built_in">@</span><span class="language-csharp">x</span><span class="hljs-tag">&lt;/<span class="hljs-name">p</span>&gt;</span>
+""");
+    }
+
+    [Fact]
+    public void Directive_FunctionsNestedBraces()
+    {
+        AssertHighlighter("razor",
+"""
+@functions {
+    int M() { if (true) { return 1; } return '"'; }
+}
+<p>text</p>
+""",
+"""
+<span class="hljs-built_in">@functions {</span><span class="language-csharp">
+    <span class="hljs-function"><span class="hljs-built_in">int</span> <span class="hljs-title">M</span>()</span> { <span class="hljs-keyword">if</span> (<span class="hljs-literal">true</span>) { <span class="hljs-keyword">return</span> <span class="hljs-number">1</span>; } <span class="hljs-keyword">return</span> <span class="hljs-string">&#x27;&quot;&#x27;</span>; }
+</span><span class="hljs-built_in">}</span>
+<span class="hljs-tag">&lt;<span class="hljs-name">p</span>&gt;</span>text<span class="hljs-tag">&lt;/<span class="hljs-name">p</span>&gt;</span>
 """);
     }
 }

@@ -21,6 +21,15 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Meziantou.Framework.ResxSourceGenerator.Tests" />
+    <InternalsVisibleTo Include="Meziantou.Framework.ResxSourceGenerator.Fuzz" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="../Meziantou.Framework/Collections/ImmutableEquatableArray.cs" LinkBase="Collections" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" PrivateAssets="all" />
   </ItemGroup>
 </Project>

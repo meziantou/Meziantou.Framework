@@ -45,6 +45,14 @@ internal static class CollectionContainsPredicateAnalyzerCommon
             return false;
         }
 
+        // Assert.Contains(expected, actual) asks the collection, which can have its own comparer, such as a set that
+        // ignores the case. The predicate is then the way to check the exact casing.
+        if (expectedOperation.Type?.SpecialType is SpecialType.System_String or SpecialType.System_Char && !UsesDefaultComparer(actualOperation.Type))
+        {
+            match = default;
+            return false;
+        }
+
         var messageArgument = invocationOperation.Arguments.FirstOrDefault(argument => argument is { ArgumentKind: ArgumentKind.Explicit, Parameter.Name: "message" });
         match = new ContainsPredicateMatch(actualOperation, expectedOperation, messageArgument, targetMethod.Name);
         return true;
@@ -95,6 +103,22 @@ internal static class CollectionContainsPredicateAnalyzerCommon
         }
 
         return true;
+    }
+
+    private static bool UsesDefaultComparer(ITypeSymbol? collectionType)
+    {
+        if (collectionType is IArrayTypeSymbol)
+            return true;
+
+        // An interface, such as ICollection<T> or IEnumerable<T>, can be a set or the keys of a dictionary, and a custom
+        // collection can compare its items in any way
+        return collectionType is
+        {
+            MetadataName: "List`1" or "LinkedList`1" or "Queue`1" or "Stack`1" or
+                "Collection`1" or "ObservableCollection`1" or "ReadOnlyCollection`1" or
+                "ConcurrentBag`1" or "ConcurrentQueue`1" or "ConcurrentStack`1" or
+                "ImmutableArray`1" or "ImmutableList`1" or "ImmutableQueue`1" or "ImmutableStack`1",
+        } && collectionType.ContainingNamespace.ToDisplayString().StartsWith("System.Collections.", StringComparison.Ordinal);
     }
 
     private static bool IsParameterReference(IOperation operation, IParameterSymbol parameter)

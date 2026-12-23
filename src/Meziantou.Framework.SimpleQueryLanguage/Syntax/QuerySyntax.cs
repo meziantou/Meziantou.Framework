@@ -115,6 +115,13 @@ public abstract partial class QuerySyntax : QueryNodeOrToken
         }
     }
 
+    /// <summary>The deepest indentation <see cref="ToString"/> writes, so that the size of the text stays proportional to the one of the query.</summary>
+    private const int MaxIndent = 32;
+
+    /// <summary>
+    /// Returns a multi-line text describing the tree, for debugging. A chain of the same operator, such as <c>a b c</c>, is
+    /// written as one operator followed by all its operands.
+    /// </summary>
     public override string ToString()
     {
         using var stringWriter = new StringWriter();
@@ -127,7 +134,7 @@ public abstract partial class QuerySyntax : QueryNodeOrToken
 
             while (stack.TryPop(out var item))
             {
-                writer.Indent = item.Indent;
+                writer.Indent = Math.Min(item.Indent, MaxIndent);
                 switch (item.Node)
                 {
                     case null:
@@ -148,16 +155,32 @@ public abstract partial class QuerySyntax : QueryNodeOrToken
                         break;
 
                     case OrQuerySyntax node:
+                    {
                         writer.WriteLine("OR");
-                        stack.Push((node.Right, item.Indent + 1));
-                        stack.Push((node.Left, item.Indent + 1));
+                        QuerySyntax operand = node;
+                        while (operand is OrQuerySyntax orQuery)
+                        {
+                            stack.Push((orQuery.Right, item.Indent + 1));
+                            operand = orQuery.Left;
+                        }
+
+                        stack.Push((operand, item.Indent + 1));
                         break;
+                    }
 
                     case AndQuerySyntax node:
+                    {
                         writer.WriteLine("AND");
-                        stack.Push((node.Right, item.Indent + 1));
-                        stack.Push((node.Left, item.Indent + 1));
+                        QuerySyntax operand = node;
+                        while (operand is AndQuerySyntax andQuery)
+                        {
+                            stack.Push((andQuery.Right, item.Indent + 1));
+                            operand = andQuery.Left;
+                        }
+
+                        stack.Push((operand, item.Indent + 1));
                         break;
+                    }
 
                     case NegatedQuerySyntax node:
                         writer.WriteLine("NOT");

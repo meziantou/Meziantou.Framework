@@ -6,7 +6,7 @@ namespace Meziantou.DnsProxy.Forwarding;
 
 internal sealed class UpstreamDnsClientInfo : IUpstreamDnsClient, IDisposable
 {
-    public UpstreamDnsClientInfo(string displayName, string endpoint, DnsClient client, SocketsHttpHandler? httpHandler)
+    public UpstreamDnsClientInfo(string displayName, string endpoint, DnsClient client, HttpMessageHandler? httpHandler)
     {
         DisplayName = displayName;
         Endpoint = endpoint;
@@ -20,7 +20,7 @@ internal sealed class UpstreamDnsClientInfo : IUpstreamDnsClient, IDisposable
 
     public DnsClient Client { get; }
 
-    private SocketsHttpHandler? HttpHandler { get; }
+    private HttpMessageHandler? HttpHandler { get; }
 
     public Task<DnsResponseMessage> SendAsync(DnsQueryMessage query, CancellationToken cancellationToken)
     {

@@ -15,6 +15,9 @@ public class TemplateArgument
     /// <summary>Gets the name of the argument.</summary>
     public string Name { get; }
 
+    /// <summary>Gets the name of the parameter of the compiled method.</summary>
+    internal string MetadataName => field ??= CSharpIdentifier.GetMetadataName(Name);
+
     /// <summary>Gets the type of the argument, or <see langword="null"/> for dynamic type.</summary>
     public Type? Type { get; }
 }

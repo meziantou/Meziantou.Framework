@@ -14,22 +14,28 @@ internal sealed class AsfReader : IMediaTagReader
 
             // Reading is best effort: the objects parsed before a malformed one still carry usable tags.
             var tags = new MediaTagInfo { NativeFields = [] };
-            var attributes = new List<AsfAttribute>();
-            string? rating = null;
+
+            // The first value of an attribute is the one the oldest readers know: the one of the content description object, then
+            // of the extended content description object, then of the metadata objects, whatever the order of the objects.
+            var descriptions = new List<AsfAttribute>();
+            var extendedDescriptions = new List<AsfAttribute>();
+            var metadata = new List<AsfAttribute>();
             foreach (var child in header.Children)
             {
                 if (child.Id == AsfGuids.ContentDescription)
                 {
                     var values = AsfAttributes.ReadContentDescription(child.Data.Span);
-                    AddContentDescription(attributes, AsfFields.Title, values[AsfAttributes.TitleIndex]);
-                    AddContentDescription(attributes, AsfFields.Author, values[AsfAttributes.AuthorIndex]);
-                    AddContentDescription(attributes, AsfFields.Copyright, values[AsfAttributes.CopyrightIndex]);
-                    AddContentDescription(attributes, AsfFields.Description, values[AsfAttributes.DescriptionIndex]);
-                    rating ??= values[AsfAttributes.RatingIndex] is { Length: > 0 } value ? value : null;
+                    AddContentDescription(descriptions, AsfFields.Title, values[AsfAttributes.TitleIndex]);
+                    AddContentDescription(descriptions, AsfFields.Author, values[AsfAttributes.AuthorIndex]);
+                    AddContentDescription(descriptions, AsfFields.Copyright, values[AsfAttributes.CopyrightIndex]);
+                    AddContentDescription(descriptions, AsfFields.Description, values[AsfAttributes.DescriptionIndex]);
+
+                    // The rating has no property. It is a custom field, which the writer writes as an attribute of the same name.
+                    AddContentDescription(descriptions, AsfFields.Rating, values[AsfAttributes.RatingIndex]);
                 }
                 else if (child.Id == AsfGuids.ExtendedContentDescription)
                 {
-                    attributes.AddRange(AsfAttributes.ReadExtendedContentDescription(child.Data));
+                    extendedDescriptions.AddRange(AsfAttributes.ReadExtendedContentDescription(child.Data));
                 }
                 else if (child.Id == AsfGuids.HeaderExtension)
                 {
@@ -38,7 +44,7 @@ internal sealed class AsfReader : IMediaTagReader
                         if (extension.Id == AsfGuids.Metadata || extension.Id == AsfGuids.MetadataLibrary)
                         {
                             _ = AsfAttributes.TryReadMetadata(extension.Data, out var records);
-                            attributes.AddRange(records);
+                            metadata.AddRange(records);
                         }
                     }
                 }
@@ -53,22 +59,8 @@ internal sealed class AsfReader : IMediaTagReader
             }
 
             var nativeFields = new List<MediaNativeField>();
-            AsfFields.Apply(attributes, tags, nativeFields);
+            AsfFields.Apply([.. descriptions, .. extendedDescriptions, .. metadata], tags, nativeFields);
             tags.NativeFields = nativeFields;
-
-            // The rating of the content description has no property. It is a custom field, which the writer writes as an
-            // attribute of the same name.
-            if (rating is not null)
-                tags.CustomFields.TryAdd(AsfFields.Rating, rating);
-
-            // A custom field named like an attribute a property is written to, such as an unparsable WM/TrackNumber next to
-            // a valid one, is not written: the property wins. It is not read either, so the tags read are the ones a write keeps.
-            var propertyNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            _ = AsfFields.TryBuildAttributes(tags, [], out _, out _, out _, out _, propertyNames);
-            foreach (var key in tags.CustomFields.Keys.Where(propertyNames.Contains).ToList())
-            {
-                tags.CustomFields.Remove(key);
-            }
 
             return MediaTagResult<MediaTagInfo>.Success(tags);
         }

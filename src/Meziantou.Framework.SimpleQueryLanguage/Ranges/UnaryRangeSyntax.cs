@@ -14,6 +14,9 @@ internal sealed class UnaryRangeSyntax<T> : RangeSyntax<T>
 
     public override bool IsInRange(T value, IComparer<T>? comparer)
     {
+        if (Operator is not (KeyValueOperator.EqualTo or KeyValueOperator.NotEqualTo) && !CanBeOrdered(value, Operand, comparer))
+            return false;
+
         var c = Compare(value, Operand, comparer);
         return Operator switch
         {

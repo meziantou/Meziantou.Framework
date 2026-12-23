@@ -59,7 +59,7 @@ Assert.Equal("report", result);
 
 ## Reference assemblies
 
-By default, a template references the core library, LINQ, the collections, the console, the `Meziantou.Framework.Templating` assembly and the assembly of its [OutputType](cref:Meziantou.Framework.Templating.Template.OutputType). To use the types of another assembly, add it to [AssemblyReferences](cref:Meziantou.Framework.Templating.Template.AssemblyReferences), from a type, an assembly, a module or a path. An alias declares an `extern alias`:
+By default, a template references the core library, LINQ, the collections, the console, the `Meziantou.Framework.Templating` assembly and the assembly of its [OutputType](cref:Meziantou.Framework.Templating.Template.OutputType). To use the types of another assembly, add it to [AssemblyReferences](cref:Meziantou.Framework.Templating.Template.AssemblyReferences), from a type, an assembly, a module or a path. An alias declares an `extern alias`: the types of the assembly are then only visible through it, as `Alias::Namespace.Type`.
 
 <!-- ref:../../tests/Meziantou.Framework.Templating.Tests/TemplateTest.cs;region=Template_AssemblyReferences;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -90,7 +90,26 @@ Assert.Equal(@"c:\templates\shared-helpers.cs", directives[1].Value);
 ```
 <!-- endref -->
 
-- The paths are read when the template is compiled. A relative path is resolved from the current directory of the process: prefer full paths.
+For instance, this template uses a library that the application does not reference:
+
+<!-- ref:../../tests/Meziantou.Framework.Templating.Tests/TemplateTest.cs;region=Template_ReferenceAlias;format=md-fenced-code-block;dedent=true -->
+```csharp
+using var template = new Template();
+template.Load($"""
+    <%@ reference alias=Contoso {libraryPath} %>
+    <%= Contoso::Contoso.Ext.Hello() %>
+    """);
+
+var result = template.Run();
+Assert.Equal("hello", result);
+```
+<!-- endref -->
+
+- The paths are read when the template is compiled, and the template runs with what the compiler read: replacing or deleting a file has no effect until the next build. A relative path is resolved from the current directory of the process: prefer full paths. A file that cannot be read makes the build fail with a [TemplateException](cref:Meziantou.Framework.Templating.TemplateException).
+- When the template runs, it uses the assembly that your application provides, including through a handler of `AppDomain.AssemblyResolve`. When the application does not have it, the template loads the content of the file from memory: the file is not locked, and `Assembly.Location` is empty. The assembly is unloaded with the template.
+- The symbols (`.pdb`) next to the file give the stack traces their files and lines. The template runs without them when they cannot be read.
+- The dependencies of a referenced assembly are not found by themselves. Add a reference to each one that your application does not have.
+- For an assembly that your application loaded in its own `AssemblyLoadContext`, such as a plugin, add the `Assembly` or one of its types instead of its path. The template then uses that assembly, so its types are the same as the types of the values you pass.
 - An included file is compiled as C#, not as a template: it can declare helper classes for the template, but it writes nothing.
 - The types of arguments need a reference too. See [Passing arguments](04-PassingArguments.md#pass-values-of-your-own-types).
 

@@ -23,9 +23,11 @@ internal static class AssertionMethodSelectionAnalyzerCommon
             return false;
         }
 
-        if (TryGetNullCheckMatchFromBinaryOperation(conditionOperation, out match) ||
-            TryGetNullCheckMatchFromPattern(conditionOperation, out match) ||
-            TryGetNullCheckMatchFromHasValue(conditionOperation, out match))
+        // A pointer cannot be the argument of Assert.Null
+        if ((TryGetNullCheckMatchFromBinaryOperation(conditionOperation, out match) ||
+             TryGetNullCheckMatchFromPattern(conditionOperation, out match) ||
+             TryGetNullCheckMatchFromHasValue(conditionOperation, out match)) &&
+            match.ActualOperation.Type is not (IPointerTypeSymbol or IFunctionPointerTypeSymbol))
         {
             if (conditionExpectedToBeFalse)
                 match = match with { AssertionMethodName = NegateNullAssertionMethodName(match.AssertionMethodName) };

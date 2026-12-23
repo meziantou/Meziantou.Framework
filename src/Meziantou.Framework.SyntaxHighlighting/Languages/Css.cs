@@ -213,7 +213,9 @@ internal static class Css
         var cssNumberMode = new Mode
         {
             Scope = "number",
-            Begin = CommonModes.NumberRe + @"(" + UnitsRe + @")?",
+
+            // Deviation from highlight.js: a number can have no integer part (`.3s`) and an exponent (`1e3px`).
+            Begin = @"(?:\b\d+(?:\.\d+)?|\.\d+)(?:[eE][-+]?\d+)?(" + UnitsRe + @")?",
         };
         var cssVariable = new Mode { Scope = "attr", Begin = @"--[A-Za-z_][A-Za-z0-9_-]*" };
 

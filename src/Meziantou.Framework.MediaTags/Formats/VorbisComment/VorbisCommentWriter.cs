@@ -43,6 +43,36 @@ internal static class VorbisCommentWriter
         return length <= (uint)(data.Length - 4) ? data.Slice(4, (int)length).ToArray() : null;
     }
 
+    /// <summary>Gets the data after the last comment, or an empty span when the comments are malformed.</summary>
+    public static ReadOnlySpan<byte> ReadDataAfterComments(ReadOnlySpan<byte> data)
+    {
+        if (!TrySkipText(ref data) || data.Length < 4)
+            return [];
+
+        var count = BinaryPrimitives.ReadUInt32LittleEndian(data);
+        data = data[4..];
+        for (var i = 0u; i < count; i++)
+        {
+            if (!TrySkipText(ref data))
+                return [];
+        }
+
+        return data;
+
+        static bool TrySkipText(ref ReadOnlySpan<byte> data)
+        {
+            if (data.Length < 4)
+                return false;
+
+            var length = BinaryPrimitives.ReadUInt32LittleEndian(data);
+            if (length > (uint)(data.Length - 4))
+                return false;
+
+            data = data[(4 + (int)length)..];
+            return true;
+        }
+    }
+
     public static byte[] Build(MediaTagInfo tags, bool includePictures = true, byte[]? vendor = null, bool isOpus = false)
     {
         var comments = new List<string>();

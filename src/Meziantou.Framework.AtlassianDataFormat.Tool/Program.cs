@@ -109,6 +109,12 @@ internal static class Program
             Description = "Handling of nodes whose type is not part of the supported schema",
             DefaultValueFactory = _ => defaultOptions.UnknownNodeHandling,
         };
+        var allowedUrlSchemesOption = new Option<string[]>("--allowed-url-schemes")
+        {
+            Description = "Schemes of the URLs that can be the destination of a link or of an image, such as https. If omitted, all of them are allowed",
+            Arity = ArgumentArity.OneOrMore,
+            AllowMultipleArgumentsPerToken = true,
+        };
         var mentionFormatOption = new Option<string>("--mention-format")
         {
             Description = "Format used for mentions, where {text} is the display name and {id} the account identifier",
@@ -143,6 +149,7 @@ internal static class Program
         rootCommand.Options.Add(taskListStyleOption);
         rootCommand.Options.Add(decisionListStyleOption);
         rootCommand.Options.Add(unknownNodeHandlingOption);
+        rootCommand.Options.Add(allowedUrlSchemesOption);
         rootCommand.Options.Add(mentionFormatOption);
         rootCommand.Options.Add(statusFormatOption);
         rootCommand.Options.Add(dateFormatOption);
@@ -165,6 +172,7 @@ internal static class Program
                 TaskListStyle = parseResult.GetValue(taskListStyleOption),
                 DecisionListStyle = parseResult.GetValue(decisionListStyleOption),
                 UnknownNodeHandling = parseResult.GetValue(unknownNodeHandlingOption),
+                AllowedUrlSchemes = parseResult.GetResult(allowedUrlSchemesOption) is null ? null : parseResult.GetValue(allowedUrlSchemesOption),
                 MentionFormat = parseResult.GetRequiredValue(mentionFormatOption),
                 StatusFormat = parseResult.GetRequiredValue(statusFormatOption),
                 DateFormat = parseResult.GetRequiredValue(dateFormatOption),
@@ -197,7 +205,10 @@ internal static class Program
         string json;
         if (string.IsNullOrWhiteSpace(inputFile))
         {
-            json = await (input ?? Console.In).ReadToEndAsync(cancellationToken).ConfigureAwait(false);
+            // JSON is UTF-8, while Console.In decodes the input with the code page of the console on Windows, even when it
+            // is redirected, and keeps the byte order mark. What the user types in the console is in its encoding.
+            using var standardInput = input is null && Console.IsInputRedirected ? new StreamReader(Console.OpenStandardInput(), Encoding.UTF8) : null;
+            json = await (input ?? standardInput ?? Console.In).ReadToEndAsync(cancellationToken).ConfigureAwait(false);
         }
         else
         {
@@ -208,7 +219,15 @@ internal static class Program
                 return 1;
             }
 
-            json = await File.ReadAllTextAsync(inputPath, cancellationToken).ConfigureAwait(false);
+            try
+            {
+                json = await File.ReadAllTextAsync(inputPath, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                await error.WriteLineAsync(string.Create(CultureInfo.InvariantCulture, $"Cannot read the input file '{inputPath}': {ex.Message}").AsMemory(), cancellationToken);
+                return 1;
+            }
         }
 
         string markdown;
@@ -241,8 +260,17 @@ internal static class Program
         }
 
         var outputPath = FullPath.FromPath(outputFile);
-        outputPath.CreateParentDirectory();
-        await File.WriteAllTextAsync(outputPath, markdown, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), cancellationToken).ConfigureAwait(false);
+        try
+        {
+            outputPath.CreateParentDirectory();
+            await File.WriteAllTextAsync(outputPath, markdown, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            await error.WriteLineAsync(string.Create(CultureInfo.InvariantCulture, $"Cannot write the output file '{outputPath}': {ex.Message}").AsMemory(), cancellationToken);
+            return 1;
+        }
+
         return 0;
     }
 

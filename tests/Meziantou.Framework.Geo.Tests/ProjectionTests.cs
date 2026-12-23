@@ -435,6 +435,103 @@ public sealed class ProjectionTests
         Assert.Throws(exceptionType, () => CoordinateReferenceSystem.ParseWkt(wkt));
     }
 
+    private const string Wgs84Wkt = """GEOGCS["WGS 84",DATUM["WGS_1984",SPHEROID["WGS 84",6378137,298.257223563]],PRIMEM["Greenwich",0],UNIT["degree",0.0174532925199433]]""";
+
+    [Fact]
+    public void CoordinateReferenceSystem_ParseWkt_ParameterNames()
+    {
+        var paris = new GeoPosition(2.35, 48.86);
+
+        // The latitude of origin of a Mercator
+        var mercator = CoordinateReferenceSystem.ParseWkt($"""PROJCS["x",{Wgs84Wkt},PROJECTION["Mercator_1SP"],PARAMETER["latitude_of_origin",42],PARAMETER["central_meridian",0],PARAMETER["scale_factor",1],UNIT["metre",1]]""");
+        var expected = new ProjectedCoordinateSystem("x", CoordinateReferenceSystem.Wgs84, new MercatorConversion { LatitudeOfOrigin = 42 });
+        Assert.Equal(expected.FromWgs84(paris), mercator.FromWgs84(paris));
+
+        // The names of the EPSG dataset
+        var utm = CoordinateReferenceSystem.ParseWkt($"""PROJCS["x",{Wgs84Wkt},PROJECTION["Transverse_Mercator"],PARAMETER["Latitude of natural origin",0],PARAMETER["Longitude of natural origin",3],PARAMETER["Scale factor at natural origin",0.9996],PARAMETER["False easting",500000],PARAMETER["False northing",0],UNIT["metre",1]]""");
+        AssertProjected(utm, 2.35, 48.86, 452324.388220, 5412096.502545);
+        var lambert93 = CoordinateReferenceSystem.ParseWkt($"""PROJCS["x",{Wgs84Wkt},PROJECTION["Lambert_Conformal_Conic_2SP"],PARAMETER["Latitude of false origin",46.5],PARAMETER["Longitude of false origin",3],PARAMETER["Latitude of 1st standard parallel",49],PARAMETER["Latitude of 2nd standard parallel",44],PARAMETER["Easting at false origin",700000],PARAMETER["Northing at false origin",6600000],UNIT["metre",1]]""");
+        AssertProjected(lambert93, 2.35, 48.86, 652310.718019, 6862414.636762);
+
+        // The same value twice is not ambiguous
+        Assert.NotNull(CoordinateReferenceSystem.ParseWkt($"""PROJCS["x",{Wgs84Wkt},PROJECTION["Transverse_Mercator"],PARAMETER["central_meridian",3],PARAMETER["longitude_of_center",3],UNIT["metre",1]]"""));
+    }
+
+    [Theory]
+    [InlineData("Transverse_Mercator", """PARAMETER["centrall_meridian",3]""")]
+    [InlineData("Transverse_Mercator", """PARAMETER["standard_parallel_1",45]""")]
+    [InlineData("Mercator_Auxiliary_Sphere", """PARAMETER["Auxiliary_Sphere_Type",1]""")]
+    [InlineData("Mercator", """PARAMETER["standard_parallel_1",45],PARAMETER["scale_factor",0.9]""")]
+    [InlineData("Transverse_Mercator", """AXIS["Westing",WEST],AXIS["Southing",SOUTH]""")]
+    [InlineData("Transverse_Mercator", """AXIS["Easting","EAST"],AXIS["Southing","south"]""")]
+    public void CoordinateReferenceSystem_ParseWkt_NotSupportedParameter(string projection, string content)
+    {
+        Assert.Throws<NotSupportedException>(() => CoordinateReferenceSystem.ParseWkt($"""PROJCS["x",{Wgs84Wkt},PROJECTION["{projection}"],UNIT["metre",1],{content}]"""));
+    }
+
+    [Theory]
+    [InlineData("Lambert_Conformal_Conic", """PARAMETER["standard_parallel_1",30],PARAMETER["standard_parallel_2",-30]""")]
+    [InlineData("Lambert_Conformal_Conic", """PARAMETER["false_easting",0]""")]
+    [InlineData("Lambert_Conformal_Conic", """PARAMETER["standard_parallel_1",90],PARAMETER["standard_parallel_2",40]""")]
+    [InlineData("Lambert_Conformal_Conic", """PARAMETER["latitude_of_origin",-90],PARAMETER["standard_parallel_1",50],PARAMETER["standard_parallel_2",40]""")]
+    [InlineData("Lambert_Conformal_Conic", """PARAMETER["standard_parallel_1",95],PARAMETER["standard_parallel_2",40]""")]
+    [InlineData("Transverse_Mercator", """PARAMETER["scale_factor",0]""")]
+    [InlineData("Transverse_Mercator", """PARAMETER["scale_factor",-1]""")]
+    [InlineData("Transverse_Mercator", """PARAMETER["latitude_of_origin",91]""")]
+    [InlineData("Transverse_Mercator", """PARAMETER["false_easting",1E+308],PARAMETER["false_northing",1E+308],PARAMETER["scale_factor",1E+308]""")]
+    [InlineData("Transverse_Mercator", """PARAMETER["false_easting"]""")]
+    [InlineData("Transverse_Mercator", """PARAMETER["central_meridian",3],PARAMETER["longitude_of_center",4]""")]
+    [InlineData("Mercator", """PARAMETER["standard_parallel_1",90]""")]
+    [InlineData("Mercator", """PARAMETER["latitude_of_origin",-90]""")]
+    public void CoordinateReferenceSystem_ParseWkt_InvalidParameter(string projection, string content)
+    {
+        Assert.Throws<FormatException>(() => CoordinateReferenceSystem.ParseWkt($"""PROJCS["x",{Wgs84Wkt},PROJECTION["{projection}"],{content},UNIT["metre",1]]"""));
+    }
+
+    [Fact]
+    public void CoordinateReferenceSystem_ParseWkt_DatumShift()
+    {
+        // The code of the GEOGCS gives the shift when the name of the datum is not known
+        var grid = Assert.IsType<ProjectedCoordinateSystem>(CoordinateReferenceSystem.ParseWkt("""PROJCS["Local grid",GEOGCS["OSGB36",DATUM["Ordnance_Survey_of_Great_Britain_1936",SPHEROID["Airy 1830",6377563.396,299.3249646]],PRIMEM["Greenwich",0],UNIT["degree",0.0174532925199433],AUTHORITY["EPSG","4277"]],PROJECTION["Transverse_Mercator"],PARAMETER["latitude_of_origin",49],PARAMETER["central_meridian",-2],PARAMETER["scale_factor",0.9996012717],PARAMETER["false_easting",400000],PARAMETER["false_northing",-100000],UNIT["metre",1]]"""));
+        Assert.Equal(((GeographicCoordinateSystem)CoordinateReferenceSystem.FromEpsg(4277)!).ToWgs84Transformation, grid.GeographicCoordinateSystem.ToWgs84Transformation);
+        var london = new GeoPosition(-0.1276, 51.5072);
+        Assert.Equal(CoordinateReferenceSystem.FromEpsg(27700)!.FromWgs84(london), grid.FromWgs84(london));
+
+        // The null grid says not to change the datum, whatever the TOWGS84
+        var webMercator = CoordinateReferenceSystem.ParseWkt("""PROJCS["Popular Visualisation CRS / Mercator",GEOGCS["Popular Visualisation CRS",DATUM["Popular_Visualisation_Datum",SPHEROID["Popular Visualisation Sphere",6378137,0],TOWGS84[0,0,0,0,0,0,0]],PRIMEM["Greenwich",0],UNIT["degree",0.0174532925199433]],PROJECTION["Mercator_1SP"],PARAMETER["central_meridian",0],PARAMETER["scale_factor",1],UNIT["metre",1],EXTENSION["PROJ4","+proj=merc +a=6378137 +b=6378137 +nadgrids=@null +wktext +no_defs"]]""");
+        AssertProjected(webMercator, 2.35, 48.86, 261600.803364, 6251139.623506);
+    }
+
+    [Theory]
+    [InlineData(3857)]
+    [InlineData(3395)]
+    public void CoordinateReferenceSystem_EdgeOfTheWorld(int code)
+    {
+        var crs = CoordinateReferenceSystem.FromEpsg(code)!;
+        foreach (var longitude in new[] { 180.0, -180 })
+        {
+            Assert.Equal(longitude, crs.ToWgs84(crs.FromWgs84(new GeoPosition(longitude, 40))).Longitude);
+            Assert.Equal(longitude, crs.ToWgs84(new GeoPosition(Math.CopySign(20037508.3428, longitude), 0)).Longitude);
+        }
+
+        // Farther, the longitude is on the other side
+        Assert.Equal(-179, crs.ToWgs84(new GeoPosition(20037508.342789244 / 180 * 181, 0)).Longitude, 1e-9);
+    }
+
+    [Fact]
+    public void CoordinateReferenceSystem_TileAtTheEdgeOfTheWorld()
+    {
+        const double Max = 20037508.342789244;
+        const double Half = Max / 2;
+        var tile = new GeoPolygon([[new(Half, 0), new(Half, Half), new(Max, Half), new(Max, 0), new(Half, 0)]]);
+        var wgs84 = (GeoPolygon)tile.Transform(CoordinateReferenceSystem.WebMercator, CoordinateReferenceSystem.Wgs84);
+        var bounds = wgs84.GetBounds()!.Value;
+        Assert.Equal(90, bounds.West, 1e-9);
+        Assert.Equal(180, bounds.East);
+        Assert.True(wgs84.Contains(new GeoPosition(135, 30)));
+        Assert.False(wgs84.Contains(new GeoPosition(0, 30)));
+    }
+
     [Fact]
     public void CoordinateReferenceSystem_Custom()
     {

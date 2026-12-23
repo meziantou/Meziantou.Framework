@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Collections;
 using AssertionsAssert = Meziantou.Framework.Assertions.Assert;
 
@@ -384,6 +385,193 @@ public sealed class CollectionSnapshotTests
 
                 return ValueTask.CompletedTask;
             }
+        }
+    }
+
+    [Fact]
+    public async Task EnumeratorWhoseDisposeThrows_DoesNotReplaceTheFailure()
+    {
+        var errors = new List<string>();
+        Fails(() => AssertionsAssert.Equal(Values(1, 2), Values(1, 3)));
+        Fails(() => AssertionsAssert.Equal(Values(1, 2), Values(1)));
+        Fails(() => AssertionsAssert.NotEqual(Values(1), Values(1)));
+        Fails(() => AssertionsAssert.EqualUnordered(Values(1), Values(2)));
+        Fails(() => AssertionsAssert.NotEqualUnordered(Values(1, 2), Values(2, 1)));
+        Fails(() => AssertionsAssert.Contains(5, Values(1, 2)));
+        Fails(() => AssertionsAssert.DoesNotContain(1, Values(1, 2)));
+        Fails(() => AssertionsAssert.StartsWith([2], Values(1, 2)));
+        Fails(() => AssertionsAssert.DoesNotStartWith([1], Values(1, 2)));
+        Fails(() => AssertionsAssert.EndsWith([1], Values(1, 2)));
+        Fails(() => AssertionsAssert.DoesNotEndWith([2], Values(1, 2)));
+        Fails(() => AssertionsAssert.HasCount(1, Values(1, 2)));
+        Fails(() => AssertionsAssert.DoesNotHaveCount(2, Values(1, 2)));
+        Fails(() => AssertionsAssert.Empty(Values(1, 2)));
+        Fails(() => AssertionsAssert.NotEmpty(Values()));
+        Fails(() => AssertionsAssert.Single(Values(1, 2)));
+        Fails(() => AssertionsAssert.Distinct(Values(1, 1)));
+        Fails(() => AssertionsAssert.NotDistinct(Values(1, 2)));
+        Fails(() => AssertionsAssert.All(Values(1, 2), x => x < 2));
+        Fails(() => AssertionsAssert.DoesNotAll(Values(1, 2), x => x > 0));
+        Fails(() => AssertionsAssert.Collection(Values(1, 2), x => AssertionsAssert.Equal(1, x)));
+        Fails(() => AssertionsAssert.Subset(Values(1), Values(2)));
+        Fails(() => AssertionsAssert.NotProperSubset(Values(1, 2), Values(1)));
+        Fails(() => AssertionsAssert.Equal(new[] { Values(1, 2) }, new[] { Values(1, 3) }));
+        Fails(() => AssertionsAssert.Equivalent(Values(1, 2), Values(1, 3)));
+
+        await AssertionsAssert.ThrowsAsync<AssertionException>(() => AssertionsAssert.Equal(ValuesAsync(1, 2), ValuesAsync(1, 3)));
+        await AssertionsAssert.ThrowsAsync<AssertionException>(() => AssertionsAssert.Empty(ValuesAsync(1)));
+        await AssertionsAssert.ThrowsAsync<AssertionException>(() => AssertionsAssert.All(ValuesAsync(1), x => x < 1));
+
+        AssertionsAssert.Empty(errors);
+
+        void Fails(Action action, [System.Runtime.CompilerServices.CallerArgumentExpression(nameof(action))] string? expression = null)
+        {
+            if (global::Xunit.Record.Exception(action) is var exception and not AssertionException)
+            {
+                errors.Add($"{expression} threw {exception?.GetType()}");
+            }
+        }
+
+        static IEnumerable<int> Values(params int[] values) => new DisposeThrows(values);
+
+        static IAsyncEnumerable<int> ValuesAsync(params int[] values) => new DisposeAsyncThrows(values);
+    }
+
+    [Fact]
+    public void EnumeratorWhoseDisposeThrows_IsNotIgnoredWhenTheAssertionPasses()
+    {
+#pragma warning disable MFAS0001 // The lazy sequence is the expected value
+        AssertionsAssert.Throws<NotSupportedException>(() => AssertionsAssert.Equal(new DisposeThrows(1), [1]));
+#pragma warning restore MFAS0001
+        AssertionsAssert.Throws<NotSupportedException>(() => AssertionsAssert.NotEmpty(new DisposeThrows(1)));
+    }
+
+    private sealed class DisposeThrows(params int[] values) : IEnumerable<int>
+    {
+        public IEnumerator<int> GetEnumerator() => new Enumerator(values);
+
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+
+        private sealed class Enumerator(int[] values) : IEnumerator<int>
+        {
+            private int _index = -1;
+
+            public int Current => values[_index];
+
+            object IEnumerator.Current => Current;
+
+            public bool MoveNext() => ++_index < values.Length;
+
+            public void Reset() => _index = -1;
+
+            public void Dispose() => throw new NotSupportedException();
+        }
+    }
+
+    private sealed class DisposeAsyncThrows(params int[] values) : IAsyncEnumerable<int>
+    {
+        public IAsyncEnumerator<int> GetAsyncEnumerator(CancellationToken cancellationToken = default) => new Enumerator(values);
+
+        private sealed class Enumerator(int[] values) : IAsyncEnumerator<int>
+        {
+            private int _index = -1;
+
+            public int Current => values[_index];
+
+            public ValueTask<bool> MoveNextAsync() => ValueTask.FromResult(++_index < values.Length);
+
+            public ValueTask DisposeAsync() => throw new NotSupportedException();
+        }
+    }
+
+    [Fact]
+    public async Task DefaultImmutableArray_FailsLikeANullCollection()
+    {
+        ImmutableArray<int> value = default;
+        ImmutableArray<string> strings = default;
+        ImmutableArray<int> one = [1];
+        System.Collections.IEnumerable nonGeneric = value;
+
+        AssertionsAssert.Equal(value, value);
+        AssertionsAssert.EqualUnordered(value, value);
+        AssertionsAssert.Equivalent(value, value);
+        AssertionsAssert.NotEqual(value, one);
+        AssertionsAssert.NotEqualUnordered(value, one);
+        AssertionsAssert.NotProperSubset(one, value);
+        AssertionsAssert.NotProperSuperset(one, value);
+
+        Fails(() => AssertionsAssert.Equal(value, one));
+        Fails(() => AssertionsAssert.NotEqual(value, value));
+        Fails(() => AssertionsAssert.EqualUnordered(one, value));
+        Fails(() => AssertionsAssert.NotEqualUnordered(value, value));
+        Fails(() => AssertionsAssert.Equivalent(value, one));
+        Fails(() => AssertionsAssert.NotEquivalent(value, value));
+        Fails(() => AssertionsAssert.Contains(1, value));
+        Fails(() => AssertionsAssert.Contains(1, nonGeneric));
+        Fails(() => AssertionsAssert.Contains(value, x => x > 0));
+        Fails(() => AssertionsAssert.Contains(one, value));
+        Fails(() => AssertionsAssert.Contains(value, one));
+        Fails(() => AssertionsAssert.DoesNotContain(1, value));
+        Fails(() => AssertionsAssert.DoesNotContain(1, nonGeneric));
+        Fails(() => AssertionsAssert.DoesNotContain(value, x => x > 0));
+        Fails(() => AssertionsAssert.DoesNotContain(one, value));
+        Fails(() => AssertionsAssert.DoesNotContain(value, one));
+        Fails(() => AssertionsAssert.StartsWith(1, value));
+        Fails(() => AssertionsAssert.StartsWith(one, value));
+        Fails(() => AssertionsAssert.StartsWith(value, one));
+        Fails(() => AssertionsAssert.StartsWith(nonGeneric, nonGeneric));
+        Fails(() => AssertionsAssert.DoesNotStartWith(1, value));
+        Fails(() => AssertionsAssert.DoesNotStartWith(one, value));
+        Fails(() => AssertionsAssert.DoesNotStartWith(value, one));
+        Fails(() => AssertionsAssert.EndsWith(1, value));
+        Fails(() => AssertionsAssert.EndsWith(one, value));
+        Fails(() => AssertionsAssert.EndsWith(value, one));
+        Fails(() => AssertionsAssert.DoesNotEndWith(1, value));
+        Fails(() => AssertionsAssert.DoesNotEndWith(one, value));
+        Fails(() => AssertionsAssert.DoesNotEndWith(value, one));
+#pragma warning disable MFAS0030 // These assertions are the ones under test
+        Fails(() => AssertionsAssert.HasCount(0, value));
+        Fails(() => AssertionsAssert.HasCount(0, nonGeneric));
+        Fails(() => AssertionsAssert.HasCountGreaterThan(0, value));
+        Fails(() => AssertionsAssert.HasCountGreaterThanOrEqual(0, value));
+        Fails(() => AssertionsAssert.HasCountLessThan(1, value));
+#pragma warning restore MFAS0030
+        Fails(() => AssertionsAssert.HasCountLessThanOrEqual(1, value));
+        Fails(() => AssertionsAssert.DoesNotHaveCount(1, value));
+        Fails(() => AssertionsAssert.DoesNotHaveCount(1, nonGeneric));
+        Fails(() => AssertionsAssert.Empty(value));
+        Fails(() => AssertionsAssert.Empty(nonGeneric));
+        Fails(() => AssertionsAssert.NotEmpty(value));
+        Fails(() => AssertionsAssert.NotEmpty(nonGeneric));
+        Fails(() => AssertionsAssert.Single(value));
+        Fails(() => AssertionsAssert.Single(value, x => x > 0));
+        Fails(() => AssertionsAssert.Single(nonGeneric));
+        Fails(() => AssertionsAssert.All(value, x => x > 0));
+        Fails(() => AssertionsAssert.All(value, (int x) => AssertionsAssert.Equal(1, x)));
+        Fails(() => AssertionsAssert.All(nonGeneric, x => x is not null));
+        Fails(() => AssertionsAssert.DoesNotAll(value, x => x > 0));
+        Fails(() => AssertionsAssert.Collection(value, x => AssertionsAssert.Equal(1, x)));
+        Fails(() => AssertionsAssert.Distinct(value));
+        Fails(() => AssertionsAssert.NotDistinct(value));
+        Fails(() => AssertionsAssert.Subset(one, value));
+        Fails(() => AssertionsAssert.Subset(value, one));
+        Fails(() => AssertionsAssert.ProperSubset(one, value));
+        Fails(() => AssertionsAssert.Superset(one, value));
+        Fails(() => AssertionsAssert.ProperSuperset(one, value));
+        Fails(() => AssertionsAssert.NotProperSubset(value, one));
+        Fails(() => AssertionsAssert.Contains<object>("a", (IEnumerable<object>)strings));
+        Fails(() => AssertionsAssert.Null((object)value));
+
+#pragma warning disable MFAS0001 // The lazy sequence is the expected value
+        await AssertionsAssert.Equal(value, (IAsyncEnumerable<int>?)null);
+#pragma warning restore MFAS0001
+        await AssertionsAssert.ThrowsAsync<AssertionException>(() => AssertionsAssert.Equal(value, AsyncEnumerable.Range(0, 2)));
+        await AssertionsAssert.ThrowsAsync<AssertionException>(() => AssertionsAssert.StartsWith(value, AsyncEnumerable.Range(0, 2)));
+
+        static void Fails(Action action, [System.Runtime.CompilerServices.CallerArgumentExpression(nameof(action))] string? expression = null)
+        {
+            var exception = global::Xunit.Record.Exception(action);
+            global::Xunit.Assert.True(exception is AssertionException, $"{expression} threw {exception}");
         }
     }
 }

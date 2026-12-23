@@ -765,8 +765,43 @@ internal static class PolygonCombiner
                 current = next;
             }
 
-            contours.Add(GetContour(contour, firstLeaving, nextLeaving));
+            AddLoops(contour, firstLeaving, nextLeaving, contours);
         }
+    }
+
+    /// <summary>
+    /// Adds the loops of a contour: it is cut each time it comes back to a vertex it already has, as a ring cannot touch
+    /// itself. A hole that touches the exterior ring, or another hole, is a loop of the contour that goes around both.
+    /// </summary>
+    private static void AddLoops(List<(long X, long Y)> contour, Dictionary<(long X, long Y), int> firstLeaving, int[] nextLeaving, List<(long X, long Y)[]> contours)
+    {
+        // Only a vertex that several edges leave can be there twice
+        Dictionary<(long X, long Y), int>? indexes = null;
+        var loop = new List<(long X, long Y)>(contour.Count);
+        foreach (var point in contour)
+        {
+            if (nextLeaving[firstLeaving[point]] >= 0)
+            {
+                indexes ??= [];
+                if (indexes.TryGetValue(point, out var index))
+                {
+                    var inner = loop.GetRange(index, loop.Count - index);
+                    loop.RemoveRange(index, loop.Count - index);
+                    foreach (var vertex in inner)
+                    {
+                        indexes.Remove(vertex);
+                    }
+
+                    contours.Add(GetContour(inner, firstLeaving, nextLeaving));
+                }
+
+                indexes[point] = loop.Count;
+            }
+
+            loop.Add(point);
+        }
+
+        contours.Add(GetContour(loop, firstLeaving, nextLeaving));
     }
 
     /// <summary>
@@ -839,18 +874,16 @@ internal static class PolygonCombiner
 
     /// <summary>
     /// Gets the vertices of a contour, from its bottom-left vertex, without the vertices that are on the segment between
-    /// their neighbors, unless another contour touches it there.
+    /// their neighbors, unless another contour touches it there. The contour goes through each vertex once.
     /// </summary>
     private static (long X, long Y)[] GetContour(List<(long X, long Y)> contour, Dictionary<(long X, long Y), int> firstLeaving, int[] nextLeaving)
     {
-        // The contour starts at the same vertex whatever the edge it was followed from. It can go through that vertex
-        // more than once: it then starts where the vertex that follows is the first one.
+        // The contour starts at the same vertex whatever the edge it was followed from
         var count = contour.Count;
         var first = 0;
         for (var i = 1; i < count; i++)
         {
-            var order = Compare(contour[i], contour[first]);
-            if (order < 0 || (order == 0 && Compare(contour[(i + 1) % count], contour[(first + 1) % count]) < 0))
+            if (Compare(contour[i], contour[first]) < 0)
             {
                 first = i;
             }

@@ -64,6 +64,8 @@ static partial class StringExtensions
         });
     }
 
+    /// <summary>Removes the non-spacing marks, such as the accents, of a string, and composes the other characters (<see cref="NormalizationForm.FormC"/>).</summary>
+    /// <remarks>The unpaired surrogates and U+FFFE, which <see cref="string.Normalize()"/> rejects, are kept as is.</remarks>
     [return: NotNullIfNotNull(parameterName: nameof(str))]
     public static string? RemoveDiacritics(this string? str)
     {
@@ -77,18 +79,70 @@ static partial class StringExtensions
         // ASCII characters have no diacritics and are not changed by the normalization, so the ASCII prefix is copied as-is.
         // The last ASCII character is processed with the rest of the string, as it can combine with the next character.
         var prefixLength = Math.Max(0, firstNonAsciiIndex - 1);
-        var normalizedString = (prefixLength is 0 ? str : str[prefixLength..]).Normalize(NormalizationForm.FormD);
-        var stringBuilder = new StringBuilder(prefixLength + normalizedString.Length);
-        stringBuilder.Append(str, 0, prefixLength);
+        var start = prefixLength;
+        var index = IndexOfNotNormalizable(str, start);
+        if (index < 0)
+            return prefixLength is 0 ? RemoveDiacriticsCore(str) : string.Concat(str.AsSpan(0, prefixLength), RemoveDiacriticsCore(str[prefixLength..]));
+
+        // Such a character does not combine with the other ones, so the parts between them can be processed independently
+        var result = new StringBuilder(str.Length);
+        result.Append(str, 0, prefixLength);
+        while (index >= 0)
+        {
+            result.Append(RemoveDiacriticsCore(str[start..index]));
+            result.Append(str[index]);
+            start = index + 1;
+            index = IndexOfNotNormalizable(str, start);
+        }
+
+        result.Append(RemoveDiacriticsCore(str[start..]));
+        return result.ToString();
+    }
+
+    // The characters that string.Normalize rejects: the unpaired surrogates and U+FFFE
+    private static int IndexOfNotNormalizable(string str, int start)
+    {
+        for (var i = start; i < str.Length; i++)
+        {
+            var c = str[i];
+            if (c == '\uFFFE')
+                return i;
+
+            if (!char.IsSurrogate(c))
+                continue;
+
+            if (i + 1 == str.Length || !char.IsSurrogatePair(c, str[i + 1]))
+                return i;
+
+            i++;
+        }
+
+        return -1;
+    }
+
+    private static string RemoveDiacriticsCore(string str)
+    {
+        var normalizedString = str.Normalize(NormalizationForm.FormD);
+        var stringBuilder = new StringBuilder(normalizedString.Length);
 
         // InvariantMode doesn't support string normalization, so the decomposed characters are replaced using a table
         // generated from the Unicode Character Database (StringExtensions.g.cs)
         // https://source.dot.net/#System.Private.CoreLib/Normalization.cs,25
         var replaceDecomposableCharacters = GlobalizationMode.Invariant;
-        foreach (var c in normalizedString)
+        for (var i = 0; i < normalizedString.Length; i++)
         {
-            var unicodeCategory = CharUnicodeInfo.GetUnicodeCategory(c);
-            if (unicodeCategory != UnicodeCategory.NonSpacingMark)
+            var c = normalizedString[i];
+            if (char.IsHighSurrogate(c))
+            {
+                // The string has no unpaired surrogates
+                if (CharUnicodeInfo.GetUnicodeCategory(normalizedString, i) != UnicodeCategory.NonSpacingMark)
+                {
+                    stringBuilder.Append(normalizedString, i, 2);
+                }
+
+                i++;
+            }
+            else if (CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark)
             {
                 stringBuilder.Append(replaceDecomposableCharacters ? RemoveDiacritic(c) : c);
             }

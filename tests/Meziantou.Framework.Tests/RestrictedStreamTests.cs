@@ -1048,4 +1048,37 @@ public sealed class RestrictedStreamTests
         Assert.Throws<NotSupportedException>(() => stream.Write([5]));
         #endregion
     }
+
+    [Fact]
+    public void Timeouts_AreThoseOfTheInnerStream()
+    {
+        using var inner = new TimeoutStream { ReadTimeout = 10, WriteTimeout = 20 };
+        using var stream = new RestrictedStream(inner, new RestrictedStreamOptions { AllowReading = true });
+
+        Assert.True(stream.CanTimeout);
+        Assert.Equal(10, stream.ReadTimeout);
+        Assert.Equal(20, stream.WriteTimeout);
+
+        stream.ReadTimeout = 30;
+        stream.WriteTimeout = 40;
+        Assert.Equal(30, inner.ReadTimeout);
+        Assert.Equal(40, inner.WriteTimeout);
+    }
+
+    [Fact]
+    public void Timeouts_NotSupportedByTheInnerStream()
+    {
+        using var stream = new RestrictedStream(new MemoryStream(), new RestrictedStreamOptions { AllowReading = true });
+
+        Assert.False(stream.CanTimeout);
+        Assert.Throws<InvalidOperationException>(() => _ = stream.ReadTimeout);
+        Assert.Throws<InvalidOperationException>(() => stream.WriteTimeout = 1);
+    }
+
+    private sealed class TimeoutStream : MemoryStream
+    {
+        public override bool CanTimeout => true;
+        public override int ReadTimeout { get; set; }
+        public override int WriteTimeout { get; set; }
+    }
 }

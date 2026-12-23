@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 
 namespace Meziantou.Framework.SyntaxHighlighting.Engine;
@@ -16,11 +17,28 @@ internal static partial class BeginGuards
     [GeneratedRegex(@"^\s+extends\s+", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: -1)]
     private static partial Regex LeadingExtends();
 
-    public static bool Accept(string name, int index, int length, string input, ref ClosingTagIndex? closingTags) => name switch
+    // What follows the name and the type arguments of a tag: its end, a spread attribute, or the end or the value of its
+    // first attribute.
+    [GeneratedRegex(@"^\s*(?:/>|\{\s*\.\.\.)|^\s+[A-Za-z_$][\w$:.-]*\s*(?:=(?![=>])|/?>)", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: -1)]
+    private static partial Regex LeadingTagContent();
+
+    public static bool Accept(string name, int index, int length, string input, ref State state) => name switch
     {
-        "jsxTag" => IsTrulyOpeningTag(index, length, input, ref closingTags),
-        _ => true,
+        "jsxTag" => IsTrulyOpeningTag(index, length, input, ref state.ClosingTags),
+        "heredocBeforeWord" => (state.HeredocTerminators ??= new HeredocTerminatorIndex(input)).HasTerminator(input, index + length, wholeLine: false),
+        "heredocBeforeWholeLine" => (state.HeredocTerminators ??= new HeredocTerminatorIndex(input)).HasTerminator(input, index + length, wholeLine: true),
+        "markdownEmphasis" => (state.MarkdownEmphasis ??= new MarkdownEmphasisIndex(input)).IsClosed(index, length),
+        _ => throw new InvalidOperationException($"The begin guard '{name}' does not exist."),
     };
+
+    /// <summary>What the guards compute from the input of a run, the first time they need it.</summary>
+    [StructLayout(LayoutKind.Auto)]
+    internal struct State
+    {
+        public ClosingTagIndex? ClosingTags;
+        public HeredocTerminatorIndex? HeredocTerminators;
+        public MarkdownEmphasisIndex? MarkdownEmphasis;
+    }
 
     /// <summary>
     /// Port of highlight.js's <c>XML_TAG.isTrulyOpeningTag</c> from javascript.js:
@@ -30,10 +48,23 @@ internal static partial class BeginGuards
     private static bool IsTrulyOpeningTag(int index, int length, string input, ref ClosingTagIndex? closingTags)
     {
         var afterIndex = index + length;
+        var tagName = input.AsSpan(index + 1, length - 1);
+        var typeArgumentsIndex = tagName.IndexOf('<');
+        if (typeArgumentsIndex >= 0)
+        {
+            tagName = tagName[..typeArgumentsIndex];
+        }
+
         if (afterIndex >= input.Length)
-            return true;
+            return typeArgumentsIndex < 0;
 
         var nextChar = input[afterIndex];
+
+        // Deviation from highlight.js: a component with type arguments (`<List<Item> items={x} />`), which only the
+        // TypeScript grammar matches. `<Array<X>>` is one when it is closed, and a nested type otherwise.
+        if (typeArgumentsIndex >= 0 && nextChar is not '>')
+            return LeadingTagContent().IsMatch(input.AsSpan(afterIndex));
+
         // `<Array<X>>` (nested type) or `<T, U>` (type list) — not a tag.
         if (nextChar is '<' or ',')
             return false;
@@ -42,7 +73,7 @@ internal static partial class BeginGuards
         {
             // `<Tag>` is only a real tag if a matching `</Tag>` follows.
             closingTags ??= new ClosingTagIndex(input);
-            if (!closingTags.HasClosingTagAtOrAfter(input.AsSpan(index + 1, length - 1), afterIndex))
+            if (!closingTags.HasClosingTagAtOrAfter(tagName, afterIndex))
                 return false;
         }
 

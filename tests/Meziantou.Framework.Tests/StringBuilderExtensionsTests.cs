@@ -113,4 +113,77 @@ public class StringBuilderExtensionsTests
         Assert.Equal("1234.5 25 % of 1,000 3.14", sb.ToString());
         #endregion
     }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("a")]
+    [InlineData("aaaaaaaaaaaaaaaaaaaaaaaa")]
+    [InlineData("aaaaaaaaaaaaaaaaaaaabaaaaaaaaaaaaaaaaaaa")]
+    [InlineData("baaaaaaaaaaaaaaaaaaab")]
+    public void Trim_SeveralChunks(string text)
+    {
+        for (var capacity = 1; capacity < 20; capacity++)
+        {
+            Assert.Equal(text is ['a', ..], Create().StartsWith('a'));
+            Assert.Equal(text is [.., 'a'], Create().EndsWith('a'));
+
+            var sb = Create();
+            sb.TrimStart('a');
+            Assert.Equal(text.TrimStart('a'), sb.ToString());
+
+            sb = Create();
+            sb.TrimEnd('a');
+            Assert.Equal(text.TrimEnd('a'), sb.ToString());
+
+            sb = Create();
+            sb.Trim('a');
+            Assert.Equal(text.Trim('a'), sb.ToString());
+
+            StringBuilder Create()
+            {
+                var result = new StringBuilder(capacity);
+                foreach (var c in text)
+                {
+                    result.Append(c);
+                }
+
+                return result;
+            }
+        }
+    }
+
+    [Fact]
+    public void AppendInvariant_Numbers()
+    {
+        CultureInfoUtilities.UseCulture("sv-SE", () =>
+        {
+            var sb = new StringBuilder();
+            sb.AppendInvariant((byte)1).AppendInvariant((sbyte)-2).AppendInvariant((short)-3).AppendInvariant((ushort)4)
+                .AppendInvariant(-5).AppendInvariant(6u).AppendInvariant(-7L).AppendInvariant(8ul)
+                .AppendInvariant(-1.5f).AppendInvariant(-2.5d).AppendInvariant(-3.5m).AppendInvariant(double.NegativeInfinity)
+                .AppendInvariant((int?)null).AppendInvariant((int?)-9).AppendInvariant((double?)null).AppendInvariant((double?)-0.25);
+            Assert.Equal("1-2-34-56-78-1.5-2.5-3.5-Infinity-9-0.25", sb.ToString());
+        });
+    }
+
+    [Fact]
+    public void AppendInvariant_Numbers_DoNotAllocate()
+    {
+        var sb = new StringBuilder(capacity: 10_000);
+        Append(sb);
+        sb.Clear();
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < 100; i++)
+        {
+            Append(sb);
+        }
+
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+
+        static void Append(StringBuilder sb)
+        {
+            sb.AppendInvariant(int.MinValue).AppendInvariant(long.MaxValue).AppendInvariant(1.25d).AppendInvariant(1.25m).AppendInvariant((int?)42);
+        }
+    }
 }

@@ -41,6 +41,8 @@ public static class SyntaxHighlightingFuzzTargets
         "//", "/*", "*/", "<!--", "-->", "\"\"\"", "'''", "```", "${", "#{", "{{", "}}", "{%", "%}", "<%", "%>", "<?", "?>", "<![CDATA[", "]]>", "</", "/>", "=>", "->", "::", "...", "--", "#!",
         "&amp;", "&lt;", "</span>", "<span class=\"", "<script>", "</script>", "<style>", "</style>",
         "if", "else", "for", "while", "return", "function", "def", "class", "end", "let", "var", "const", "true", "false", "null", "nil", "SELECT", "FROM", "WHERE", "import", "#include", "package",
+        "<<'EOF'\n", "<<\"EOF\"\n", "<<\\EOF\n", "<<~EOF\n", "<<-EOF\n", "\nEOF\n", "$'", "@$\"", "$@\"", "?\"", "'\"'", "#=", "=#", "qq[", "q{", "s{", "y(", "\n__END__\n", "\n__DATA__\n", "=cut", "::", "\\\\", "\\*", "**", "__", "***", "\n\n", "<<:", "|\n", ">-\n",
+        "@functions {", "@code {", "@if (", "<?php", "<?=", "{% verbatim %}", "{% endverbatim %}", "<A<T> x={", "</A>", "#error ", "0x", "_0", "1_000", "t\"",
         "TODO:", "FIXME:", "ToDo:", "note:", "hac\u212A:", "f\u0131xme:", "\u212A", "css`", "html`", "gql`", "](", "][", "](http://", "Get-", "ConvertTo-", "rb'''",
         "0x1F", "1e10", "3.14", "\u00E9", "\u4E2D", "\U0001F600", "\u2028", "\uFEFF", "\uD800",
     ];
@@ -61,6 +63,9 @@ public static class SyntaxHighlightingFuzzTargets
         "\u00E9\u4E2D\U0001F600 \\\U0001F600 $\U0001F600 ?\U0001F600 #\U0001F600 x '\U0001F600' \"\u2028\" \t\r\n<>&\"' \uD800 x \uDC00",
         "[section]\nkey = value ; c\n# c\nmov eax, [ebx+4] ; c\nlabel: jmp label\nserver { listen 80; location / { proxy_pass http://x; } }\nFROM alpine:3\nRUN echo hi && \\\n  ls\n",
         "<?php echo \"<b>$x</b>\"; ?>\n{% if x %}{{ y | upper }}{% endif %}\n<%= @x %>\n@model M\n@{ var a = 1; }\n<template><div :class=\"c\" @click=\"f\">{{ x }}</div></template>\n",
+        "@if (x) {\n    <p>You don't</p>\n}\n@functions {\n    // it's }\n    int x = 1_000; char c = '}'; string p = @$\"C:\\{d}\\\";\n}\n<p>@x</p>\n<?php if ($x): // it's ?>\n  <p class=\"a\">don't</p>\n<?= \"b\" ?>\n{% verbatim %}{{ x }}{% endverbatim %}\nreturn <A<B<T>> x={x}>don't</A>;\n#error Don't\n#endif\n",
+        "cat <<'EOF' | x\ndon't #{x}\nEOF\necho $'it\\'s' $(( 1 << 2 )) <<< \"x\"\nRUN <<-\"EOF\"\n  it's\n  EOF\nx = <<~'EOS' + <<~EOS\n  #{a}\n  EOS\nNet::HTTP::Get.new(x)\nmy $q = qq[a [b] don't] . q{a {b}}; s{a}{b}g; m(a\\)b)i; y/a/b/;\n__END__\nit's\n\n=head1 X\n\n=cut\n",
+        "***\n\n# T\n\n*.cs f(**kwargs) snake_case __init__ \\*x\\* ``a ` b`` *a\nb* ***c*** **a *b* c** _d\n\n- e_ * * *\n___\nk: >\n  a\n\n  - it's\nl: |\n\n  x\nm:\n  <<: *n\n/**/ x /** a /* b */ c */ y #= a #= b =# c =# z\nif c = '\"' or ?\" t'{x}' :: it's\nTXT \"a;b\" ; c\n",
         "<!-- ToDo: HAC\u212A: f\u0131xme: XXX: --> /* note: OPTIMIZE: */ // Bug: x\n# todo: HACK: \u212A\n-- fixme: x\n' Note: x\nREM TODO: x\n{# hack: #} <# todo: #> ; FIXME: x\n",
     ];
 

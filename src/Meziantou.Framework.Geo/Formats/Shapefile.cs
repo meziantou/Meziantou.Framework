@@ -302,9 +302,12 @@ public static class Shapefile
         write(stream);
     }
 
-    private static GeoFeatureCollection ReadCore(Stream shp, Stream? dbf, string? codePage, string? projection, ShapefileReaderOptions? options)
+    private static GeoFeatureCollection ReadCore(Stream shp, Stream? dbf, string? codePage, string? projection, ShapefileReaderOptions? options) =>
+        SetCoordinateSystem(ReadFeatures(shp, dbf, codePage, options), projection, options);
+
+    // Sets the coordinate reference system of the .prj file, or converts the features from it
+    private static GeoFeatureCollection SetCoordinateSystem(GeoFeatureCollection features, string? projection, ShapefileReaderOptions? options)
     {
-        var features = ReadFeatures(shp, dbf, codePage, options);
         if (projection is null)
             return features;
 
@@ -357,10 +360,10 @@ public static class Shapefile
         var hasShapes = true;
         for (var i = 0; i < attributes.RecordCount; i++)
         {
-            var properties = attributes.Read(out var deleted);
+            var properties = attributes.Read();
             GeoGeometry? geometry = null;
             hasShapes = hasShapes && shapes.TryRead(out geometry);
-            if (!deleted)
+            if (properties is not null)
             {
                 features.Add(new GeoFeature(geometry, properties));
             }
@@ -430,14 +433,14 @@ public static class Shapefile
         var hasShapes = true;
         for (var i = 0; i < attributes.RecordCount; i++)
         {
-            var (properties, deleted) = await attributes.ReadAsync(cancellationToken).ConfigureAwait(false);
+            var properties = await attributes.ReadAsync(cancellationToken).ConfigureAwait(false);
             GeoGeometry? geometry = null;
             if (hasShapes)
             {
                 (hasShapes, geometry) = await shapes.TryReadAsync(cancellationToken).ConfigureAwait(false);
             }
 
-            if (!deleted)
+            if (properties is not null)
             {
                 yield return new GeoFeature(Transform(geometry, sourceSystem), properties);
             }
@@ -537,6 +540,8 @@ public static class Shapefile
 
     private static GeoFeatureCollection ReadZipCore(Stream zip, string? layerName, ShapefileReaderOptions? options)
     {
+        GeoFeatureCollection features;
+        string? projection = null;
         try
         {
             using var archive = new ZipArchive(zip, ZipArchiveMode.Read, leaveOpen: true);
@@ -549,7 +554,6 @@ public static class Shapefile
                 codePage = ReadCodePage(cpg);
             }
 
-            string? projection = null;
             if (prjEntry is not null)
             {
                 using var prj = prjEntry.Open();
@@ -558,9 +562,8 @@ public static class Shapefile
 
             using var shp = shpEntry.Open();
             using var dbf = dbfEntry?.Open();
-            var features = ReadCore(shp, dbf, codePage, projection, options);
+            features = ReadFeatures(shp, dbf, codePage, options);
             features.Name = shpEntry.Name[..^4];
-            return features;
         }
         catch (InvalidDataException ex)
         {
@@ -570,6 +573,9 @@ public static class Shapefile
         {
             throw new FormatException("The zip archive has an entry that cannot be read, such as an encrypted entry: " + ex.Message, ex);
         }
+
+        // Outside of the try block: an unsupported projection is a NotSupportedException, not an invalid archive
+        return SetCoordinateSystem(features, projection, options);
     }
 
     private static (ZipArchiveEntry Shp, ZipArchiveEntry? Dbf, ZipArchiveEntry? Cpg, ZipArchiveEntry? Prj) FindEntries(ZipArchive archive, string? layerName)

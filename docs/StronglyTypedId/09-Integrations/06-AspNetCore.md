@@ -37,4 +37,6 @@ Controllers bind route and query string values to IDs too: MVC model binding con
 
 ## Read and write JSON bodies
 
-Request and response bodies use System.Text.Json, which uses the [generated converter](02-SystemTextJson.md): an ID in a body is its value. A Native AOT application serializes with a source-generated `JsonSerializerContext`, which ignores the attribute that registers the converter: add the converters to the options of the context. See [Source generation and Native AOT](02-SystemTextJson.md#source-generation-and-native-aot).
+Request and response bodies use System.Text.Json, which uses the [generated converter](02-SystemTextJson.md): an ID in a body is its value. A value that is not valid for the underlying type makes the request fail with `400 Bad Request`.
+
+A Native AOT application serializes with a source-generated `JsonSerializerContext`, which ignores the attribute that registers the converter: add the converters to the options of the context. See [Source generation and Native AOT](02-SystemTextJson.md#source-generation-and-native-aot).

@@ -10,6 +10,7 @@ public static class LocaleFuzzTargets
         "en", "en-US", "fr-FR", "ar-SA", "zh-TW", "zh-Hant-TW", "iw_il", "EN-latn-us-U-CA-GREGORY", "en-US-u-fw-mon-hc-h23", "und", "und-Arab",
         "mo", "sh", "no", "en-GB-u-rg-uszzzz", "fr-u-sd-cazzzz", "sl-rozaj-biske-1994", "en-a-bbb-x-private", "de-t-en-us", "x-private", "", "e",
         "en--US", "en-US-", "i-klingon", "en-a-b", "root", "en-u-ca", "art-lojban", "zh-min-nan", "es-419", "sr-Latn-RS",
+        "en-" + string.Join('-', Enumerable.Range(0, 40).Select(i => $"vari{1000 + i}")), "en-u-" + string.Join('-', Enumerable.Range(0, 40).Select(i => $"attr{i}")),
     ];
 
     private static readonly string[] Tokens = ["-", "_", "u", "t", "x", "ca", "hc", "fw", "nu", "rg", "sd", "Latn", "Hant", "US", "419", "und", "gregory", "h23", "mon"];
@@ -18,7 +19,7 @@ public static class LocaleFuzzTargets
     /// The input is a language tag. A well-formed tag gives a locale whose name is canonical (parsing it again gives the same name), whose
     /// maximized and minimized forms are stable, and whose conventions are in range; another tag is rejected by Get and TryGet.
     /// </summary>
-    [FuzzTarget("locale-tag", MaxLength = 128)]
+    [FuzzTarget("locale-tag", MaxLength = 1024)]
     [FuzzSeedSource(nameof(GetSeeds))]
     [FuzzDictionary(nameof(Tokens))]
     internal static void Tag(string text)

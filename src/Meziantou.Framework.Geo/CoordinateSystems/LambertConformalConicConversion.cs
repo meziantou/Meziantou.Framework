@@ -51,6 +51,21 @@ public sealed class LambertConformalConicConversion : CoordinateConversion
         return (lambda, ellipsoid.GetLatitudeFromIsometric(psi));
     }
 
+    /// <summary>
+    /// Gets a value that indicates whether the parameters define a cone: the parallels are not poles, are not symmetric
+    /// around the equator (the cone would be a cylinder), and the pole opposite to the cone is not the origin.
+    /// </summary>
+    internal bool IsValid(Ellipsoid ellipsoid)
+    {
+        var parallel1 = StandardParallel1 ?? LatitudeOfOrigin;
+        var parallel2 = StandardParallel2 ?? parallel1;
+        if (Math.Abs(parallel1) >= 90 || Math.Abs(parallel2) >= 90 || Math.Abs(parallel1 + parallel2) < 1e-8)
+            return false;
+
+        var constants = GetConstants(ellipsoid);
+        return double.IsFinite(constants.Scale) && double.IsFinite(constants.OriginRadius);
+    }
+
     private static double GetRadius(Constants constants, Ellipsoid ellipsoid, double phi)
     {
         if (Math.Abs(Math.Abs(phi) - (Math.PI / 2)) < 1e-12)

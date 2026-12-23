@@ -137,4 +137,18 @@ struct Foo
     {
         AssertHighlighter("thrift", "", "");
     }
+
+    [Fact]
+    public void Number_FormatsAndHashComment()
+    {
+        AssertHighlighter("thrift",
+"""
+const i32 a = 0x1F # it's a comment
+const double b = 1.5e-3
+""",
+"""
+<span class="hljs-keyword">const</span> <span class="hljs-type">i32</span> a = <span class="hljs-number">0x1F</span> <span class="hljs-comment"># it&#x27;s a comment</span>
+<span class="hljs-keyword">const</span> <span class="hljs-type">double</span> b = <span class="hljs-number">1.5e-3</span>
+""");
+    }
 }

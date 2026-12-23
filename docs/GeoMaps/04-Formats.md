@@ -47,6 +47,8 @@ Assert.HasCount(26, map.Load(MapLayer.StatesProvinces));
 
 A layer is the table named after the layer with underscores, such as `states_provinces`, and the metadata of the map, the JSON of `metadata.json`, is in the metadata extension of the file. Its columns have the GeoPackage types of the properties: `rank` is a `MEDIUMINT`, `population` an `INTEGER` and `capital` a `BOOLEAN`. SQLite does not store NaN: a `NaN` value is written as `NULL`, so the feature does not have the property once read.
 
+The files are opened as [files from an untrusted source](../Geo/04-Formats/10-GeoPackage.md#read-a-file-from-an-untrusted-source): a layer that is a view, or that has a value larger than 64 MB, throws a `FormatException`.
+
 The layers are read by the GeoPackage reader of `Meziantou.Framework.Geo.GeoPackage`, which the package depends on: see [GeoPackage](../Geo/04-Formats/10-GeoPackage.md) to read the other GeoPackage files, such as the ones GDAL writes.
 
 ## Convert a bundle

@@ -28,7 +28,7 @@ internal static class GeoPackageReader
         var tables = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         using (var command = connection.CreateCommand())
         {
-            command.CommandText = "SELECT table_name FROM gpkg_contents WHERE data_type = 'features'";
+            command.CommandText = "SELECT table_name FROM gpkg_contents WHERE data_type = 'features' AND table_name IS NOT NULL";
             using var reader = command.ExecuteReader();
             while (reader.Read())
             {
@@ -48,10 +48,11 @@ internal static class GeoPackageReader
         return layers;
     }
 
+    // The tables of the format have no reason to be views, which are queries that a file that is not trusted can make endless
     private static bool TableExists(SqliteConnection connection, string name)
     {
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT 1 FROM sqlite_master WHERE name = $name AND type IN ('table', 'view')";
+        command.CommandText = "SELECT 1 FROM sqlite_master WHERE name = $name AND type = 'table'";
         command.Parameters.AddWithValue("$name", name);
         return command.ExecuteScalar() is not null;
     }

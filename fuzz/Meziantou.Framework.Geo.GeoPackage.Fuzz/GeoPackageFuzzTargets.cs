@@ -74,7 +74,8 @@ public static class GeoPackageFuzzTargets
     /// <summary>
     /// <c>west, south, east, north, geometry</c>: a GeoPackage geometry (its header, then the WKB), in a table of a database
     /// in memory. A geometry that is not valid throws a <see cref="FormatException"/>; a read with the box returns the
-    /// feature exactly when the bounds of its geometry intersect the box (the table has no spatial index).
+    /// feature exactly when the bounds of its geometry intersect the box (the table has no spatial index), whether the
+    /// geometry has an envelope or not.
     /// </summary>
     [FuzzTarget("geo-geopackage-geometry")]
     [FuzzSeedSource(nameof(GetGeometrySeeds))]
@@ -121,13 +122,47 @@ public static class GeoPackageFuzzTargets
         FuzzAssert.Equal("shape", feature.Properties["name"], "The property of the feature is not its column");
         Exercise(features);
 
+        var geometryBounds = feature.Geometry?.GetBounds();
+        var intersects = geometryBounds is { } bounds && box.Intersects(bounds);
+        var hasEnvelope = data.Length > 3 && ((data[3] >> 1) & 0b111) is not 0;
         var bounded = GeoPackage.Read(connection, options: new GeoPackageReaderOptions { Bounds = box });
-        var intersects = feature.Geometry?.GetBounds() is { } bounds && box.Intersects(bounds);
-        FuzzAssert.Equal(intersects ? 1 : 0, bounded.Count, "A read with a box does not return the feature exactly when its bounds intersect the box");
+        if (hasEnvelope)
+        {
+            // The envelope of the input can be any one: the reader skips the feature when it does not intersect the box
+            FuzzAssert.True(intersects || bounded.Count is 0, "A read with a box returns a feature whose bounds do not intersect the box");
+        }
+        else
+        {
+            FuzzAssert.Equal(intersects ? 1 : 0, bounded.Count, "A read with a box does not return the feature exactly when its bounds intersect the box");
+        }
+
+        // The same geometry, with its bounds as envelope. The WKB writer rejects the numbers that are not finite.
+        if (feature.Geometry is not null && geometryBounds is { } envelope && feature.Geometry.GetPositions().All(IsFinite))
+        {
+            byte[] withEnvelope = [(byte)'G', (byte)'P', 0, 0b11, .. new byte[4], .. BitConverter.GetBytes(envelope.West), .. BitConverter.GetBytes(envelope.East), .. BitConverter.GetBytes(envelope.South), .. BitConverter.GetBytes(envelope.North), .. WellKnownBinary.Write(feature.Geometry)];
+            using (var command = connection.CreateCommand())
+            {
+                command.CommandText = "UPDATE shapes SET geom = $geometry";
+                command.Parameters.AddWithValue("$geometry", withEnvelope);
+                command.ExecuteNonQuery();
+            }
+
+            bounded = GeoPackage.Read(connection, options: new GeoPackageReaderOptions { Bounds = box });
+            FuzzAssert.Equal(intersects ? 1 : 0, bounded.Count, "A read with a box does not return the feature exactly when its envelope intersects the box");
+            using (var command = connection.CreateCommand())
+            {
+                command.CommandText = "UPDATE shapes SET geom = $geometry";
+                command.Parameters.AddWithValue("$geometry", data.ToArray());
+                command.ExecuteNonQuery();
+            }
+        }
+
         var (streamed, error) = ReadAll(() => GeoPackage.ReadFeaturesAsync(connection));
         FuzzAssert.True(error is null, $"GeoPackage.ReadFeaturesAsync fails where GeoPackage.Read succeeds: {error?.Message}");
         FuzzAssert.Equal(Describe(features), Describe(streamed), "GeoPackage.ReadFeaturesAsync returns another feature than GeoPackage.Read");
     }
+
+    private static bool IsFinite(GeoPosition position) => double.IsFinite(position.Longitude) && double.IsFinite(position.Latitude) && double.IsFinite(position.Altitude ?? 0) && double.IsFinite(position.Measure ?? 0);
 
     private static IEnumerable<(string Name, byte[] Data)> GetFileSeeds()
     {
@@ -143,7 +178,7 @@ public static class GeoPackageFuzzTargets
         yield return ("point", [.. box, .. Header(envelope: 0), .. WellKnownBinary.Write(new GeoPoint(new GeoPosition(2.35, 48.86)))]);
         yield return ("point-z", [.. box, .. Header(envelope: 0), .. WellKnownBinary.Write(new GeoPoint(new GeoPosition(2.35, 48.86, 35)))]);
         yield return ("empty", [.. box, (byte)'G', (byte)'P', 0, 0x11, 0xE6, 0x10, 0, 0]);
-        yield return ("polygon-envelope", [1, 1, 3, 3, .. Header(envelope: 1), .. new byte[32], .. WellKnownBinary.Write(new GeoPolygon([[new(0, 0), new(4, 0), new(4, 4), new(0, 0)]]))]);
+        yield return ("polygon-envelope", [1, 1, 3, 3, .. Header(envelope: 1), .. BitConverter.GetBytes(0.0), .. BitConverter.GetBytes(4.0), .. BitConverter.GetBytes(0.0), .. BitConverter.GetBytes(4.0), .. WellKnownBinary.Write(new GeoPolygon([[new(0, 0), new(4, 0), new(4, 4), new(0, 0)]]))]);
         yield return ("line-envelope-zm", [.. box, .. Header(envelope: 4), .. new byte[64], .. WellKnownBinary.Write(new GeoLineString([new(0, 0) { Measure = 1 }, new(1, 1) { Measure = 2 }]))]);
 
         // "GP", version 0, the flags (little-endian, the envelope contents indicator), the SRS id 4326

@@ -20,7 +20,12 @@ internal abstract class ArchiveWriter : IDisposable
     public abstract void AddDirectory(string name, DateTimeOffset? lastWriteTime, UnixFileMode? unixFileMode);
 
     /// <summary>Adds a file with its content.</summary>
-    public abstract void AddFile(string name, Stream content, DateTimeOffset? lastWriteTime, UnixFileMode? unixFileMode);
+    /// <exception cref="OperationCanceledException">The conversion is canceled while the content is copied.</exception>
+    public void AddFile(string name, Stream content, DateTimeOffset? lastWriteTime, UnixFileMode? unixFileMode, CancellationToken cancellationToken)
+    {
+        using var stream = new CancellationStream(content, cancellationToken);
+        AddFile(name, stream, lastWriteTime, unixFileMode);
+    }
 
     /// <summary>Adds a symbolic link, and returns false when the format cannot store one.</summary>
     public abstract bool AddSymbolicLink(string name, string target, DateTimeOffset? lastWriteTime);
@@ -33,6 +38,8 @@ internal abstract class ArchiveWriter : IDisposable
         Dispose(disposing: true);
         GC.SuppressFinalize(this);
     }
+
+    protected abstract void AddFile(string name, Stream content, DateTimeOffset? lastWriteTime, UnixFileMode? unixFileMode);
 
     protected abstract void Dispose(bool disposing);
 }

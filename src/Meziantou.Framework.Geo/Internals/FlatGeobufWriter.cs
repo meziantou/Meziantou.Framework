@@ -8,9 +8,23 @@ namespace Meziantou.Framework.Geo.Internals;
 /// <summary>Writes FlatGeobuf data: the signature, the header, the optional index, then the size-prefixed features.</summary>
 internal static class FlatGeobufWriter
 {
+    // The index of a column has 16 bits
+    private const int MaxColumnCount = ushort.MaxValue + 1;
+
     public static void Write(GeoFeatureCollection features, Stream stream, FlatGeobufWriterOptions options)
     {
         foreach (var segment in WriteSegments(features, options))
+        {
+            stream.Write(segment);
+        }
+    }
+
+    /// <summary>Writes the data to a file. The existing file is only replaced when the features can be written.</summary>
+    public static void Write(GeoFeatureCollection features, string path, FlatGeobufWriterOptions options)
+    {
+        var segments = WriteSegments(features, options);
+        using var stream = File.Create(path);
+        foreach (var segment in segments)
         {
             stream.Write(segment);
         }
@@ -63,6 +77,9 @@ internal static class FlatGeobufWriter
         {
             if (feature.Geometry is not null)
             {
+                if (IsNestedTooDeeply(feature.Geometry, depth: 0))
+                    throw new ArgumentException("A feature has geometry collections nested too deeply for FlatGeobuf: 64 levels at most.", nameof(features));
+
                 var (geometryHasAltitude, geometryHasMeasure) = GeoPositionSpans.GetDimensions(feature.Geometry);
                 hasAltitude |= geometryHasAltitude;
                 hasMeasure |= geometryHasMeasure;
@@ -78,6 +95,8 @@ internal static class FlatGeobufWriter
 
         // The columns in the order the written features have them, so that writing what is read gives the same columns
         var columns = GetColumns(order.Select(i => features[i]));
+        if (columns.Count > MaxColumnCount)
+            throw new ArgumentException("The features have too many different properties for FlatGeobuf: 65,536 at most.", nameof(features));
 
         var buffers = new byte[features.Count][];
         var offsets = new long[features.Count];
@@ -140,10 +159,14 @@ internal static class FlatGeobufWriter
             header.AddString(FlatGeobufFormat.HeaderDescription, description);
         }
 
+        var headerBytes = FlatBufferBuilder.BuildSizePrefixed(header);
+        if (headerBytes.Length - 4 > FlatGeobufReader.MaxHeaderLength)
+            throw new ArgumentException("The header of the FlatGeobuf data would be too large: the names of the properties, the name, the title and the description take 10 MB at most.", nameof(features));
+
         var segments = new List<byte[]>(buffers.Length + 3)
         {
             new byte[] { (byte)'f', (byte)'g', (byte)'b', FlatGeobufFormat.MajorVersion, (byte)'f', (byte)'g', (byte)'b', FlatGeobufFormat.PatchVersion },
-            FlatBufferBuilder.BuildSizePrefixed(header),
+            headerBytes,
         };
 
         if (hasIndex)
@@ -154,6 +177,13 @@ internal static class FlatGeobufWriter
         segments.AddRange(buffers);
         return segments;
     }
+
+    private static bool IsNestedTooDeeply(GeoGeometry geometry, int depth) => depth > FlatGeobufReader.MaxDepth || geometry switch
+    {
+        GeoGeometryCollection collection => collection.Geometries.Any(part => IsNestedTooDeeply(part, depth + 1)),
+        GeoMultiPolygon { Polygons.Count: > 0 } => depth == FlatGeobufReader.MaxDepth,
+        _ => false,
+    };
 
     private static byte[] WriteFeature(GeoFeature feature, List<Column> columns, byte headerType, FlatGeobufDimensions dimensions)
     {
@@ -195,7 +225,7 @@ internal static class FlatGeobufWriter
                 break;
 
             case GeoPolygon polygon:
-                AddParts(table, polygon.RingArrays, dimensions);
+                AddParts(table, Array.ConvertAll(polygon.RingArrays, GeoRings.Close), dimensions);
                 break;
 
             case GeoMultiPolygon multiPolygon:

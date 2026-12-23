@@ -58,6 +58,9 @@ public sealed class UndoRedoTransaction : IUndoRedoAction, IAsyncDisposable
 
     internal UndoRedoManager Manager => _manager;
 
+    /// <summary>Gets a value indicating whether the actions of the transaction are currently applied.</summary>
+    internal bool IsApplied => _applied;
+
     internal bool HasActions => _actions.Count > 0;
 
     internal IUndoRedoAction? LastAction => _actions.Count > 0 ? _actions[^1] : null;
@@ -76,6 +79,14 @@ public sealed class UndoRedoTransaction : IUndoRedoAction, IAsyncDisposable
             _applied = true;
         }
     }
+
+    /// <summary>Indicates whether <paramref name="transaction"/> was committed in this transaction, directly or in one of its nested transactions.</summary>
+    internal bool Contains(UndoRedoTransaction transaction)
+        => _actions.Exists(action => action is UndoRedoTransaction nested && (nested == transaction || nested.Contains(transaction)));
+
+    /// <summary>Indicates whether this transaction, or a transaction committed in it directly or not, matches <paramref name="predicate"/>.</summary>
+    internal bool ExistsInTree(Predicate<UndoRedoTransaction> predicate)
+        => predicate(this) || _actions.Exists(action => action is UndoRedoTransaction nested && nested.ExistsInTree(predicate));
 
     internal void MarkCompleted() => _completed = true;
 
@@ -104,11 +115,11 @@ public sealed class UndoRedoTransaction : IUndoRedoAction, IAsyncDisposable
             {
                 // Must be inside the try block: a cancellation between two actions is compensated like a failure.
                 cancellationToken.ThrowIfCancellationRequested();
-                await _actions[i].ExecuteAsync(cancellationToken).ConfigureAwait(false);
+                await _actions[i].ExecuteAsync(cancellationToken).ConfigureAwait(true);
             }
             catch (Exception exception)
             {
-                await CompensateAsync(exception, () => RevertRangeAsync(0, i - 1)).ConfigureAwait(false);
+                await CompensateAsync(exception, () => RevertRangeAsync(0, i - 1)).ConfigureAwait(true);
                 throw;
             }
         }
@@ -132,11 +143,11 @@ public sealed class UndoRedoTransaction : IUndoRedoAction, IAsyncDisposable
             {
                 // Must be inside the try block: a cancellation between two actions is compensated like a failure.
                 cancellationToken.ThrowIfCancellationRequested();
-                await _actions[i].UnExecuteAsync(cancellationToken).ConfigureAwait(false);
+                await _actions[i].UnExecuteAsync(cancellationToken).ConfigureAwait(true);
             }
             catch (Exception exception)
             {
-                await CompensateAsync(exception, () => ReapplyRangeAsync(i + 1, _actions.Count - 1)).ConfigureAwait(false);
+                await CompensateAsync(exception, () => ReapplyRangeAsync(i + 1, _actions.Count - 1)).ConfigureAwait(true);
                 throw;
             }
         }
@@ -148,7 +159,7 @@ public sealed class UndoRedoTransaction : IUndoRedoAction, IAsyncDisposable
     {
         try
         {
-            await compensate().ConfigureAwait(false);
+            await compensate().ConfigureAwait(true);
         }
         catch (Exception compensationException)
         {
@@ -162,7 +173,7 @@ public sealed class UndoRedoTransaction : IUndoRedoAction, IAsyncDisposable
         for (var i = lastIndex; i >= firstIndex; i--)
         {
             // The compensation must run to completion even when the failure was a cancellation.
-            await _actions[i].UnExecuteAsync(CancellationToken.None).ConfigureAwait(false);
+            await _actions[i].UnExecuteAsync(CancellationToken.None).ConfigureAwait(true);
         }
     }
 
@@ -171,7 +182,7 @@ public sealed class UndoRedoTransaction : IUndoRedoAction, IAsyncDisposable
     {
         for (var i = firstIndex; i <= lastIndex; i++)
         {
-            await _actions[i].ExecuteAsync(CancellationToken.None).ConfigureAwait(false);
+            await _actions[i].ExecuteAsync(CancellationToken.None).ConfigureAwait(true);
         }
     }
 
@@ -179,6 +190,7 @@ public sealed class UndoRedoTransaction : IUndoRedoAction, IAsyncDisposable
     /// <param name="cancellationToken">A token to cancel the operation.</param>
     /// <exception cref="InvalidOperationException">The transaction is already completed, it is not the innermost open transaction, or an action is currently executing.</exception>
     /// <exception cref="AggregateException">An action failed and reverting the actions that already ran failed too, leaving them applied.</exception>
+    /// <exception cref="UndoRedoNotificationException">A <see cref="UndoRedoManager.HistoryChanged"/> or <see cref="UndoRedoManager.PropertyChanged"/> handler failed. The transaction was committed.</exception>
     public ValueTask CommitAsync(CancellationToken cancellationToken = default)
     {
         EnsureNotCompleted();
@@ -191,6 +203,7 @@ public sealed class UndoRedoTransaction : IUndoRedoAction, IAsyncDisposable
     /// <remarks>The transaction stays open if the rollback fails, so it can be retried once the cause is resolved.</remarks>
     /// <exception cref="InvalidOperationException">The transaction is already completed, it is not the innermost open transaction, or an action is currently executing.</exception>
     /// <exception cref="AggregateException">An action failed to revert and re-applying the actions that were already reverted failed too.</exception>
+    /// <exception cref="UndoRedoNotificationException">A <see cref="UndoRedoManager.PropertyChanged"/> handler failed. The transaction was rolled back.</exception>
     public ValueTask RollbackAsync(CancellationToken cancellationToken = default)
     {
         EnsureNotCompleted();
@@ -208,7 +221,7 @@ public sealed class UndoRedoTransaction : IUndoRedoAction, IAsyncDisposable
         if (_completed)
             return;
 
-        await RollbackAsync().ConfigureAwait(false);
+        await RollbackAsync().ConfigureAwait(true);
     }
 
     private void EnsureNotCompleted()

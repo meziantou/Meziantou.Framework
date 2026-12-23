@@ -1179,4 +1179,18 @@ value <span class="hljs-keyword">class</span> <span class="hljs-title class_">Pa
 trait <span class="hljs-title class_">Legacy</span> {}
 """);
     }
+
+    [Fact]
+    public void Comment_Empty()
+    {
+        AssertHighlighter("kotlin",
+"""
+class A { fun m() { foo(/**/); val s = "x"; /* end */ } }
+/** @see x */
+""",
+"""
+<span class="hljs-keyword">class</span> <span class="hljs-title class_">A</span> { <span class="hljs-function"><span class="hljs-keyword">fun</span> <span class="hljs-title">m</span><span class="hljs-params">()</span></span> { foo(<span class="hljs-comment">/**/</span>); <span class="hljs-keyword">val</span> s = <span class="hljs-string">&quot;x&quot;</span>; <span class="hljs-comment">/* end */</span> } }
+<span class="hljs-comment">/** <span class="hljs-doctag">@see</span> x */</span>
+""");
+    }
 }

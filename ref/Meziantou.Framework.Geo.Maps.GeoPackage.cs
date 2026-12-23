@@ -5,6 +5,7 @@
 //   Meziantou.Framework.Geo.GeoPackage
 //   Meziantou.Framework.Geo.Maps
 //   Microsoft.Data.Sqlite
+//   SQLitePCLRaw.core
 #nullable enable
 
 namespace Meziantou.Framework.Geo.Maps.GeoPackage

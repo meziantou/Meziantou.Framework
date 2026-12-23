@@ -16,7 +16,7 @@ Meziantou.Framework.FileConversion.Tool page.html --output-format md
 | Markdown | `.md`, `.markdown` | Yes | Yes |
 | HTML | `.html`, `.htm` | Yes | Yes |
 
-A Markdown or HTML file is recognized by its extension; a file without one is read as HTML when it starts with `<!DOCTYPE html>` or `<html>`. A Markdown file is read as UTF-8, unless it starts with a byte order mark; the outputs are written as UTF-8.
+A Markdown or HTML file is recognized by its extension; a file without one is read as HTML when it starts with `<!DOCTYPE html>` or `<html>`. A Markdown file is read as UTF-8, unless it starts with a byte order mark. An HTML file is decoded as a browser does: from its byte order mark, its `<meta charset>`, or as UTF-8. The outputs are written as UTF-8.
 
 ## Markdown to HTML
 
@@ -53,7 +53,7 @@ The raw HTML of a Markdown document is copied to the page as it is. For a docume
 | `--markdown-disable-html` | Write the raw HTML of the document as text |
 | `--html-fragment` | Write only the content, without `<html>`, `<head>` and `<body>` |
 | `--html-title` | The title of the page |
-| `--html-stylesheet` | The URL of a style sheet the page links to. Repeat it for several style sheets |
+| `--html-stylesheet` | The URL of a style sheet the page links to. Repeat it for several style sheets. The page has the URL as it is: a relative URL starts from the folder of the HTML output, or from the folder of the Markdown document when it is converted to pages (PDF, images) |
 
 ## Markdown and HTML to PDF
 
@@ -67,13 +67,15 @@ Meziantou.Framework.FileConversion.Tool page.html --output "page-{page}.png" --d
 
 The pages of all the inputs go to one PDF document, or to one document per input with `--per-input`, as for the other inputs. The title of the PDF document is the title of the page: `<title>` for an HTML document, the title of the front matter or the first heading for a Markdown document.
 
-The document loads the images, style sheets and fonts of its folder and of the folders below it, and nothing from the network: an image whose URL starts with `https://` is not shown. When the document uses files of a parent folder, such as `../images/logo.png` in a documentation site, set that folder with `--html-root`. Scripts do not run. An HTML document is decoded as a browser does: from its byte order mark, its `<meta charset>`, or as UTF-8.
+The document loads the images, style sheets and fonts of its folder and of the folders below it, and nothing from the network: an image whose URL starts with `https://` is not shown. The tool prints a warning for each file that is not loaded. When the document uses files of a parent folder, such as `../images/logo.png` in a documentation site, set that folder with `--html-root`. Scripts do not run, and a page that redirects to another one (`<meta http-equiv="refresh">`) is converted itself.
+
+In a PDF document, the headings are the bookmarks. When several documents go to one PDF document, a link from one of them to another goes to its page. A link to another local file is relative to the folder of the PDF document, and a link to a file that does not exist is left out.
 
 | Option | Description |
 | --- | --- |
 | `--layout-page-size` | `A3`, `A4` (the default), `A5`, `Letter`, `Legal`, or a size such as `210x297mm` |
-| `--layout-margin` | The margin of the pages, in millimeters. 15 by default |
-| `--layout-font-size` | The size of the text, in points. By default, the size the style sheets set |
+| `--layout-margin` | The margin of the pages, in millimeters. 15 by default. A margin that leaves no room for the text is an error |
+| `--layout-font-size` | The size of the text, in points, instead of the one the style sheets set for the page. The sizes that they set for some elements in `em` or `%` follow it |
 | `--html-root` | The folder whose files the document can load. By default, the folder of the document |
 | `--dpi` | The resolution of the images of the pages, for an image output. 150 by default |
 

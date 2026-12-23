@@ -1,7 +1,7 @@
-using System.Buffers.Binary;
 using System.Net;
 using System.Net.Quic;
 using System.Net.Security;
+using System.Runtime.Versioning;
 
 namespace Meziantou.Framework.DnsClient.Transport;
 
@@ -9,11 +9,21 @@ internal sealed class DnsQuicTransport : IDnsTransport
 {
     private readonly string _host;
     private readonly IPEndPoint _endpoint;
+    private readonly DnsConnectionPool _connections;
 
-    public DnsQuicTransport(string host, IPEndPoint endpoint)
+    public DnsQuicTransport(string host, IPEndPoint endpoint, DnsConnectionOptions connectionOptions)
     {
         _host = host;
         _endpoint = endpoint;
+        _connections = new DnsConnectionPool(connectionOptions.Reuse, CreateConnection);
+
+        DnsSharedConnection CreateConnection()
+        {
+            if (!QuicConnection.IsSupported)
+                throw new PlatformNotSupportedException("QUIC is not supported on this platform.");
+
+            return new DnsSharedQuicConnection(ConnectAsync, connectionOptions.IdleTimeout);
+        }
     }
 
     /// <summary>
@@ -22,16 +32,26 @@ internal sealed class DnsQuicTransport : IDnsTransport
     /// </summary>
     public RemoteCertificateValidationCallback? RemoteCertificateValidationCallback { get; init; }
 
-    public async Task<DnsTransportResponse> SendAsync(byte[] query, CancellationToken cancellationToken)
+    public Task<DnsTransportResponse> SendAsync(byte[] query, CancellationToken cancellationToken)
     {
-        if (!QuicConnection.IsSupported)
-            throw new PlatformNotSupportedException("QUIC is not supported on this platform.");
+        return _connections.SendAsync(query, cancellationToken);
+    }
 
+    public void Dispose()
+    {
+        _connections.Dispose();
+    }
+
+    [SupportedOSPlatform("linux")]
+    [SupportedOSPlatform("macos")]
+    [SupportedOSPlatform("windows")]
+    private ValueTask<QuicConnection> ConnectAsync(CancellationToken cancellationToken)
+    {
         var connectionOptions = new QuicClientConnectionOptions
         {
             RemoteEndPoint = _endpoint,
-            DefaultStreamErrorCode = 0,
-            DefaultCloseErrorCode = 0,
+            DefaultStreamErrorCode = DnsSharedQuicConnection.RequestCancelledErrorCode,
+            DefaultCloseErrorCode = DnsSharedQuicConnection.NoErrorCode,
             ClientAuthenticationOptions = new SslClientAuthenticationOptions
             {
                 TargetHost = _host,
@@ -40,30 +60,6 @@ internal sealed class DnsQuicTransport : IDnsTransport
             },
         };
 
-        var connection = await QuicConnection.ConnectAsync(connectionOptions, cancellationToken).ConfigureAwait(false);
-        await using var connectionScope = connection.ConfigureAwait(false);
-        var stream = await connection.OpenOutboundStreamAsync(QuicStreamType.Bidirectional, cancellationToken).ConfigureAwait(false);
-        await using var streamScope = stream.ConfigureAwait(false);
-
-        // RFC 9250: 2-byte length prefix
-        var lengthPrefix = new byte[2];
-        BinaryPrimitives.WriteUInt16BigEndian(lengthPrefix, (ushort)query.Length);
-        await stream.WriteAsync(lengthPrefix, cancellationToken).ConfigureAwait(false);
-        await stream.WriteAsync(query, cancellationToken).ConfigureAwait(false);
-        stream.CompleteWrites();
-
-        // Read response length prefix
-        await stream.ReadExactlyAsync(lengthPrefix, cancellationToken).ConfigureAwait(false);
-        var responseLength = BinaryPrimitives.ReadUInt16BigEndian(lengthPrefix);
-
-        // Read response data
-        var response = new byte[responseLength];
-        await stream.ReadExactlyAsync(response, cancellationToken).ConfigureAwait(false);
-
-        return new DnsTransportResponse(response);
-    }
-
-    public void Dispose()
-    {
+        return QuicConnection.ConnectAsync(connectionOptions, cancellationToken);
     }
 }

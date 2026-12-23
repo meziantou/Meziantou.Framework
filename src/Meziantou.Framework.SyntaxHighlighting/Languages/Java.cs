@@ -104,7 +104,8 @@ internal static class Java
             Illegal = "</|#",
             Contains =
             [
-                CommonModes.Comment(@"/\*\*", @"\*/", extraContains:
+                // Deviation from highlight.js: `/**/` is an empty comment, not the start of a documentation comment.
+                CommonModes.Comment(@"/\*\*(?!/)", @"\*/", extraContains:
                 [
                     // Eat the `@` of e-mail addresses so they are not doc tags
                     new Mode { Begin = CommonModes.RunStart(@"\w") + @"\w+@" },

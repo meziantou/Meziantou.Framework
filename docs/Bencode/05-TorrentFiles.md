@@ -35,7 +35,7 @@ await torrent.WriteToAsync(output, canonical: true);
 | [AnnounceList](cref:Meziantou.Framework.Bencode.Torrent.TorrentFile.AnnounceList) | `announce-list` | Tiers of tracker URLs. |
 | [Comment](cref:Meziantou.Framework.Bencode.Torrent.TorrentFile.Comment), [CreatedBy](cref:Meziantou.Framework.Bencode.Torrent.TorrentFile.CreatedBy), [Publisher](cref:Meziantou.Framework.Bencode.Torrent.TorrentFile.Publisher), [PublisherUrl](cref:Meziantou.Framework.Bencode.Torrent.TorrentFile.PublisherUrl) | `comment`, `created by`, `publisher`, `publisher-url` | Free text. |
 | [CreationDate](cref:Meziantou.Framework.Bencode.Torrent.TorrentFile.CreationDate) | `creation date` | A `DateTimeOffset`, stored as Unix seconds. |
-| [UrlList](cref:Meziantou.Framework.Bencode.Torrent.TorrentFile.UrlList) | `url-list` | Web seed URLs. A single string in the file is read as a list of one URL. |
+| [UrlList](cref:Meziantou.Framework.Bencode.Torrent.TorrentFile.UrlList) | `url-list` | Web seed URLs. A single string in the file is read as a list of one URL, or as an empty list when it is empty. |
 | [HttpSeeds](cref:Meziantou.Framework.Bencode.Torrent.TorrentFile.HttpSeeds) | `httpseeds` | HTTP seed URLs. |
 | [Nodes](cref:Meziantou.Framework.Bencode.Torrent.TorrentFile.Nodes) | `nodes` | DHT nodes, each with a [Host](cref:Meziantou.Framework.Bencode.Torrent.TorrentNode.Host) and a [Port](cref:Meziantou.Framework.Bencode.Torrent.TorrentNode.Port). |
 | [Encoding](cref:Meziantou.Framework.Bencode.Torrent.TorrentFile.Encoding) | `encoding` | The name of the code page of the text fields. See [Text encoding](#text-encoding). |
@@ -77,7 +77,38 @@ Assert.Equal(["project/images/a.png (100 bytes)", "project/readme.md (50 bytes)"
 ```
 <!-- endref -->
 
-The parser rejects a name or a path segment that is empty, `.` or `..`, or that contains `/` or `\`, so the segments can be combined into a path inside the download folder without leaving it.
+### Paths of the files
+
+The names come from the torrent, so do not trust them. On every platform, the parser rejects a name or a path segment that:
+
+- is empty, `.` or `..`;
+- contains `/`, `\` or a NUL character;
+- starts with a letter and a colon, such as `C:evil.exe`: on Windows, `Path.Combine` drops the folder before it.
+
+This does not make the segments valid file names, which depends on the file system. For instance, on Windows, `file.txt:stream` is an alternate data stream of `file.txt`, and `NUL` is a device. Before you create a file, replace the characters that the system does not accept, and check that the full path is in the download folder:
+
+<!-- ref:../../tests/Meziantou.Framework.Bencode.Tests/TorrentFileTests.cs;region=TorrentFile_DownloadPath;format=md-fenced-code-block;dedent=true -->
+```csharp
+var torrent = TorrentFile.Parse("d4:infod5:filesld6:lengthi100e4:pathl6:images9:10:30.pngeed6:lengthi50e4:pathl9:readme.mdeee4:name7:project12:piece lengthi16384e6:pieces20:01234567890123456789ee"u8);
+var downloadFolder = Path.GetFullPath("downloads");
+
+var paths = new List<string>();
+foreach (var file in torrent.Info.Files!)
+{
+    // Replace the characters that the file system does not accept, such as ':' on Windows
+    var segments = file.Path.Prepend(torrent.Info.Name).Select(segment => string.Join('_', segment.Split(Path.GetInvalidFileNameChars())));
+
+    // Resolve the path, as the system does when it opens the file, then check that it is in the folder
+    var path = Path.GetFullPath(Path.Combine([downloadFolder, .. segments]));
+    if (!path.StartsWith(downloadFolder + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+        throw new InvalidOperationException("The torrent has a file outside the download folder.");
+
+    paths.Add(path);
+}
+
+Assert.Equal(Path.Combine(downloadFolder, "project", "readme.md"), paths[1]);
+```
+<!-- endref -->
 
 ## BitTorrent v2 and hybrid torrents
 
@@ -148,7 +179,7 @@ Assert.Equal(data, torrent.ToUtf8ByteArray());
 
 ## Untrusted torrents
 
-[Parse](cref:Meziantou.Framework.Bencode.Torrent.TorrentFile.Parse) and [ParseAsync](cref:Meziantou.Framework.Bencode.Torrent.TorrentFile.ParseAsync) throw a `FormatException` when the data is not bencode, or is not a valid torrent: a missing `info`, `name`, `piece length` or `pieces`, `pieces` whose length is not a multiple of 20 or that does not hold [one hash per piece](#the-number-of-piece-hashes), both `length` and `files` or neither, a negative length, an unsafe path segment, a key of the wrong type, an integer out of the range of its property, or text that is not valid in its encoding. For BitTorrent v2, they also reject a `file tree` without a `meta version` of 2 or the reverse, a piece length that is not a power of two of at least 16 KiB, a file that is also a folder, a `pieces root` that is not 32 bytes, and `piece layers` whose hashes are not a multiple of 32 bytes. [TryParse](cref:Meziantou.Framework.Bencode.Torrent.TorrentFile.TryParse) returns `false` instead:
+[Parse](cref:Meziantou.Framework.Bencode.Torrent.TorrentFile.Parse) and [ParseAsync](cref:Meziantou.Framework.Bencode.Torrent.TorrentFile.ParseAsync) throw a `FormatException` when the data is not bencode, or is not a valid torrent: a missing `info`, `name`, `piece length` or `pieces`, `pieces` whose length is not a multiple of 20 or that does not hold [one hash per piece](#the-number-of-piece-hashes), both `length` and `files` or neither, a negative length, an [unsafe path segment](#paths-of-the-files), a key of the wrong type, an integer out of the range of its property, or text that is not valid in its encoding. For BitTorrent v2, they also reject a `file tree` without a `meta version` of 2 or the reverse, a piece length that is not a power of two of at least 16 KiB, a file that is also a folder, a `pieces root` that is not 32 bytes, and `piece layers` whose hashes are not a multiple of 32 bytes. [TryParse](cref:Meziantou.Framework.Bencode.Torrent.TorrentFile.TryParse) returns `false` instead:
 
 <!-- ref:../../tests/Meziantou.Framework.Bencode.Tests/TorrentFileTests.cs;region=TorrentFile_TryParse;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -225,7 +256,7 @@ var torrent = TorrentFile.Parse(data);
 
 var custom = (BencodeString)torrent.AdditionalKeys[new BencodeString("x-custom"u8.ToArray())];
 Assert.Equal("value", custom.ToUtf8String());
-Assert.True(torrent.Info.AdditionalKeys.ContainsKey(new BencodeString("x-tag"u8.ToArray())));
+Assert.Contains(new BencodeString("x-tag"u8.ToArray()), torrent.Info.AdditionalKeys);
 
 // They are written back, so the 'info' dictionary and the info-hash do not change
 var written = torrent.ToUtf8ByteArray();
@@ -238,4 +269,5 @@ torrent.AdditionalKeys.Add(new BencodeString("x-other"u8.ToArray()), new Bencode
 
 - A key of `AdditionalKeys` that the model represents, such as `private`, throws a `FormatException` when writing: set the property instead.
 - The writer encodes the model, except the `info` dictionary of a parsed torrent whose content did not change, which is written as it was read, so the info-hash does not change. Once its content changes, the `info` dictionary is written canonically, even with `canonical: false`, as the info-hash is computed.
+- Some torrents have empty strings in `announce-list`, `url-list`, `httpseeds` or `nodes`. They are kept in the model and written back, so skip them when you use the URLs. The exception is a `url-list` that is an empty string instead of a list: it is read, and written, as an empty list.
 - Writing with `canonical: false` writes the other keys in the order of the model, not in the order of the data.

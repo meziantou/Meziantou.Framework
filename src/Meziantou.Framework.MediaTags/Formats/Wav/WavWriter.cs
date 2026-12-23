@@ -32,8 +32,12 @@ internal sealed class WavWriter : IMediaTagWriter
             if (!complete)
                 return MediaTagResult.Failure(MediaTagError.CorruptFile, "The WAV chunks do not cover the whole file.");
 
-            if (options.PreserveUnrecognizedFrames && RiffTextEncoding.Get(chunks) is null && chunks.Exists(chunk => chunk.Id is "LIST-INFO"))
+            if (options.PreserveUnrecognizedFrames && RiffTextEncoding.Get(chunks) is null && chunks.Exists(chunk => chunk.Id is RiffChunk.InfoListId))
                 return MediaTagResult.Failure(MediaTagError.UnsupportedFormat, "The INFO texts of the file are in a code page that is not supported, so they cannot be rewritten.");
+
+            // The INFO list is replaced, so a text that could not be read would be lost
+            if (options.PreserveUnrecognizedFrames && chunks.Exists(chunk => chunk.HasUnreadText))
+                return MediaTagResult.Failure(MediaTagError.CorruptFile, "The INFO list of the file has a text that cannot be read.");
 
             // A tag chunk too large to be read is not in the tags, so dropping it would lose its content.
             if (options.PreserveUnrecognizedFrames && chunks.Exists(IsUnreadTagChunk))
@@ -51,7 +55,7 @@ internal sealed class WavWriter : IMediaTagWriter
             var preservedChunks = new List<RiffChunk>();
             foreach (var chunk in chunks)
             {
-                if (chunk.Id is "LIST-INFO" || RiffChunk.IsId3Chunk(chunk.Id))
+                if (chunk.Id is RiffChunk.InfoListId || RiffChunk.IsId3Chunk(chunk.Id))
                     continue; // Skip existing tag chunks
 
                 preservedChunks.Add(chunk);
@@ -113,7 +117,7 @@ internal sealed class WavWriter : IMediaTagWriter
         if (RiffChunk.IsId3Chunk(chunk.Id))
             return chunk is { Data: null, Size: > 0 };
 
-        return chunk.Id is "LIST-INFO" && chunk.SubChunks.Exists(child => child is { Data: null, Size: > 0 } && child.SubChunks.Count == 0);
+        return chunk.Id is RiffChunk.InfoListId && chunk.SubChunks.Exists(child => child is { Data: null, Size: > 0 } && child.SubChunks.Count == 0);
     }
 
     private static void WriteChunkHeader(Stream output, string id, long size)

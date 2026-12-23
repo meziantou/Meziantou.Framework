@@ -196,4 +196,75 @@ public sealed class ValidateCollectionItemsAttributeTests
     {
         public object? GetService(Type serviceType) => serviceType == typeof(ServiceProviderStub) ? this : null;
     }
+
+    [Fact]
+    public void NestedCollections_ReportsAllErrorsWithFullPaths()
+    {
+        var model = new RootModel
+        {
+            Groups =
+            [
+                new Group { Rows = [new Row { Items = [new Item { Name = "ok", Age = 1 }] }] },
+                new Group
+                {
+                    Rows =
+                    [
+                        new Row { Items = [new Item { Name = null, Age = 1 }, new Item { Name = "ok", Age = 99 }] },
+                        new Row { Items = [new Item { Name = "ok", Age = 1 }, new Item { Name = null, Age = 99 }] },
+                    ],
+                },
+            ],
+        };
+
+        var results = new List<ValidationResult>();
+        Assert.False(Validator.TryValidateObject(model, new ValidationContext(model), results, validateAllProperties: true));
+
+        var result = Assert.IsType<CollectionItemsValidationResult>(Assert.Single(results));
+        Assert.Equal(
+            ["Groups[1].Rows[0].Items[0].Name", "Groups[1].Rows[0].Items[1].Age", "Groups[1].Rows[1].Items[1].Name", "Groups[1].Rows[1].Items[1].Age"],
+            result.Errors.SelectMany(error => error.MemberNames).ToArray());
+        Assert.Equal("The Name field is required.", result.Errors[0].ErrorMessage);
+        Assert.Equal(["Groups[1].Rows[0].Items[0].Name"], result.MemberNames);
+        Assert.Equal("The Name field is required.", result.ErrorMessage);
+    }
+
+    [Fact]
+    public void NestedCollections_CustomMessageOnTheInnerAttribute()
+    {
+        var model = new CustomMessageRootModel
+        {
+            Children = [new CustomMessageModel { Items = [new Item { Name = null, Age = 1 }, new Item { Name = "ok", Age = 99 }] }],
+        };
+
+        var results = new List<ValidationResult>();
+        Assert.False(Validator.TryValidateObject(model, new ValidationContext(model), results, validateAllProperties: true));
+
+        var result = Assert.IsType<CollectionItemsValidationResult>(Assert.Single(results));
+        Assert.Equal("Items contains invalid values", result.ErrorMessage);
+        Assert.Equal(["Children[0].Items[0].Name", "Children[0].Items[1].Age"], result.Errors.SelectMany(error => error.MemberNames).ToArray());
+    }
+
+    private sealed class RootModel
+    {
+        [ValidateCollectionItems]
+        public List<Group>? Groups { get; set; }
+    }
+
+    private sealed class Group
+    {
+        [ValidateCollectionItems]
+        public List<Row>? Rows { get; set; }
+    }
+
+    private sealed class Row
+    {
+        [ValidateCollectionItems]
+        public List<Item>? Items { get; set; }
+    }
+
+    private sealed class CustomMessageRootModel
+    {
+        [ValidateCollectionItems]
+        public List<CustomMessageModel>? Children { get; set; }
+    }
 }

@@ -87,8 +87,96 @@ internal static class AntimeridianOperations
         return new GeoGeometryCollection([east, west]);
     }
 
-    /// <summary>Gets the ring with longitudes that do not jump at the edges that cross the 180th meridian, for its area and centroid.</summary>
-    public static IReadOnlyList<GeoPosition> UnwrapForCentroid(IReadOnlyList<GeoPosition> ring) => HasCrossingEdge(ring, closed: true) ? Unwrap(ring) : ring;
+    /// <summary>
+    /// Gets the signed area of a ring in square degrees, or a number that only has the sign of the area when the ring goes
+    /// around a pole: positive when the area is on the left of the ring, which turns counterclockwise seen from above.
+    /// </summary>
+    public static double GetSignedArea(IReadOnlyList<GeoPosition> ring)
+    {
+        if (!HasCrossingEdge(ring, closed: true))
+            return ShapefileRings.GetSignedArea(ring);
+
+        // Eastward, the North Pole is on the left
+        var unwrapped = GetUnwrappedPositions(ring);
+        var turn = GetTurnAroundPole(unwrapped);
+        return turn == 0 ? ShapefileRings.GetSignedArea(ToPositions(unwrapped)) : turn * GetNearestPole(ring);
+    }
+
+    /// <summary>
+    /// Gets the area of a ring in square degrees and its centroid, as on an equirectangular map. The ring can cross the 180th
+    /// meridian, and is closed through the pole it goes around, if any. When it crosses itself, its parts can cancel each
+    /// other and the centroid be anywhere: the mean of its positions is used instead when the centroid is out of its bounds.
+    /// </summary>
+    public static (double Area, GeoPosition Centroid) GetAreaAndCentroid(IReadOnlyList<GeoPosition> ring)
+    {
+        var unwrapped = GetUnwrappedPositions(ring);
+        if (GetTurnAroundPole(unwrapped) != 0)
+            return GetPolarAreaAndCentroid(ring, unwrapped);
+
+        var positions = ToPositions(unwrapped);
+        var (area, centroid) = GeoPolygon.GetAreaAndCentroid(positions);
+        var bounds = GeoBounds.FromPositions(positions)!.Value;
+        if (!(centroid.Longitude >= bounds.West && centroid.Longitude <= bounds.East && centroid.Latitude >= bounds.South && centroid.Latitude <= bounds.North))
+        {
+            centroid = GetMean([.. ring]);
+        }
+
+        return (Math.Abs(area), centroid with { Longitude = NormalizeLongitude(centroid.Longitude) });
+    }
+
+    // The sum of the areas between each edge and the pole, on a map from -180 to 180: it does not depend on the first position
+    private static (double Area, GeoPosition Centroid) GetPolarAreaAndCentroid(IReadOnlyList<GeoPosition> ring, UnwrappedPosition[] unwrapped)
+    {
+        var pole = GetNearestPole(ring);
+        var area = 0.0;
+        var momentX = 0.0;
+        var momentY = 0.0;
+        var minLatitude = pole;
+        var maxLatitude = pole;
+        for (var i = 0; i < unwrapped.Length; i++)
+        {
+            var a = unwrapped[i];
+            minLatitude = Math.Min(minLatitude, a.Latitude);
+            maxLatitude = Math.Max(maxLatitude, a.Latitude);
+            var b = unwrapped[(i + 1) % unwrapped.Length];
+            var (startX, startY) = (a.Longitude, a.Latitude - pole);
+            var (endX, endY) = (GetLongitudeAfter(a, b), b.Latitude - pole);
+
+            // The meridian ±180 between the ends, if any, cuts the edge in two
+            var meridian = GetMeridianAfter(Math.Min(startX, endX));
+            if (meridian < Math.Max(startX, endX))
+            {
+                var y = startY + ((endY - startY) * (meridian - startX) / (endX - startX));
+                Add(startX, startY, meridian, y);
+                Add(meridian, y, endX, endY);
+            }
+            else
+            {
+                Add(startX, startY, endX, endY);
+            }
+        }
+
+        var centroid = new GeoPosition(momentX / area, pole + (momentY / area));
+        if (!(Math.Abs(centroid.Longitude) <= 180 && centroid.Latitude >= minLatitude && centroid.Latitude <= maxLatitude))
+        {
+            // A repeated position, as the one that closes the ring, is counted once
+            var vertices = ring.Where((position, i) => ring[i == 0 ? ring.Count - 1 : i - 1] is var previous && (previous.Longitude != position.Longitude || previous.Latitude != position.Latitude)).ToArray();
+            centroid = new GeoPosition(vertices.Average(position => NormalizeLongitude(position.Longitude)), vertices.Average(position => position.Latitude));
+        }
+
+        return (Math.Abs(area), centroid);
+
+        void Add(double x0, double y0, double x1, double y1)
+        {
+            var offset = 360.0 * Math.Floor((((x0 + x1) / 2) + 180) / 360);
+            x0 -= offset;
+            x1 -= offset;
+            var width = x1 - x0;
+            area += width * (y0 + y1) / 2;
+            momentX += width * ((x0 * ((2 * y0) + y1)) + (x1 * (y0 + (2 * y1)))) / 6;
+            momentY += width * ((y0 * y0) + (y0 * y1) + (y1 * y1)) / 6;
+        }
+    }
 
     /// <summary>Gets the mean of positions, each one taken on the shortest way from the previous one, so that positions on both sides of the 180th meridian do not average to the other side of the world.</summary>
     public static GeoPosition GetMean(List<GeoPosition> positions)
@@ -174,18 +262,38 @@ internal static class AntimeridianOperations
 
     private static bool NeedsSplit(GeoPolygon polygon) => polygon.Rings.Any(ring => NeedsSplit(ring, closed: true));
 
-    /// <summary>Gets the positions with longitudes that take the shortest way at each edge that crosses the 180th meridian, so they go past ±180 instead of jumping.</summary>
-    private static GeoPosition[] Unwrap(IReadOnlyList<GeoPosition> positions) => [.. GetUnwrappedPositions(positions).Select(position => position.Shift(0))];
+    private static GeoPosition[] ToPositions(UnwrappedPosition[] positions) => Array.ConvertAll(positions, position => position.Shift(0));
 
+    /// <summary>Gets the longitude of the position at the end of an edge, on the way of the edge: it can be a number of turns away from the one of the position.</summary>
+    private static double GetLongitudeAfter(UnwrappedPosition start, UnwrappedPosition end) => end.Original.Longitude + GetOffsetAfter(start, end.Original);
+
+    private static double GetOffsetAfter(UnwrappedPosition start, GeoPosition end)
+    {
+        if (!IsCrossingEdge(start.Original, end))
+            return start.Offset;
+
+        return start.Offset - (360 * Math.Round((end.Longitude - start.Original.Longitude) / 360, MidpointRounding.AwayFromZero));
+    }
+
+    /// <summary>Gets the degrees of longitude between the start and the end of an unwrapped ring: 0, or whole turns for a ring that goes around a pole, such as the coast of Antarctica.</summary>
+    private static double GetTurnAroundPole(UnwrappedPosition[] ring) => GetOffsetAfter(ring[^1], ring[0].Original);
+
+    /// <summary>Gets the latitude of the pole a ring is nearest to.</summary>
+    private static double GetNearestPole(IReadOnlyList<GeoPosition> ring) => SphericalGeometry.IsNearNorthPole(ring) ? 90 : -90;
+
+    /// <summary>Gets the first meridian 180 + 360k after a longitude.</summary>
+    private static double GetMeridianAfter(double longitude) => 180 + (360 * (Math.Floor((longitude - 180) / 360) + 1));
+
+    /// <summary>Gets the positions with longitudes that take the shortest way at each edge that crosses the 180th meridian, so they go past ±180 instead of jumping.</summary>
     private static UnwrappedPosition[] GetUnwrappedPositions(IReadOnlyList<GeoPosition> positions)
     {
         var result = new UnwrappedPosition[positions.Count];
         var offset = 0.0;
         for (var i = 0; i < positions.Count; i++)
         {
-            if (i > 0 && IsCrossingEdge(positions[i - 1], positions[i]))
+            if (i > 0)
             {
-                offset -= 360 * Math.Round((positions[i].Longitude - positions[i - 1].Longitude) / 360, MidpointRounding.AwayFromZero);
+                offset = GetOffsetAfter(result[i - 1], positions[i]);
             }
 
             result[i] = new UnwrappedPosition(positions[i], offset);
@@ -282,8 +390,12 @@ internal static class AntimeridianOperations
         if (polygon.Rings.Count == 0 || polygon.Rings[0].Count == 0)
             return [polygon];
 
+        var exteriorPositions = GetUnwrappedPositions(polygon.Rings[0]);
+        if (GetTurnAroundPole(exteriorPositions) != 0)
+            return SplitPolarPolygon(polygon);
+
         // Unwrap the rings: their longitudes may go past ±180. Each hole moves by turns of 360° next to the exterior ring.
-        var exterior = UnwrapRing(polygon.Rings[0]);
+        var exterior = ToPositions(exteriorPositions);
         var exteriorWest = exterior.Min(position => position.Longitude);
         var rings = new List<IReadOnlyList<GeoPosition>> { exterior };
         foreach (var hole in polygon.Rings.Skip(1))
@@ -291,7 +403,7 @@ internal static class AntimeridianOperations
             if (hole.Count == 0)
                 continue;
 
-            var unwrapped = UnwrapRing(hole);
+            var unwrapped = ToPositions(GetUnwrappedPositions(hole));
             var turns = Math.Floor((unwrapped[0].Longitude - exteriorWest) / 360);
             rings.Add(turns == 0 ? unwrapped : [.. unwrapped.Select(position => position with { Longitude = position.Longitude - (360 * turns) })]);
         }
@@ -316,40 +428,119 @@ internal static class AntimeridianOperations
                 part = part.Transform(position => position with { Longitude = (PolygonCombiner.ToGrid(position.Longitude) - shift) / PolygonCombiner.GridScale });
             }
 
-            result.AddRange(part.GetSimpleGeometries().Cast<GeoPolygon>());
+            result.AddRange(part.GetSimpleGeometries().Cast<GeoPolygon>().Select(CutLongEdges));
         }
 
-        if (result.Count == 0)
-            return [new GeoPolygon(polygon.Rings.Select(ring => ring.Select(Normalize)))];
+        return result.Count == 0 ? [NormalizePolygon(polygon)] : result;
+    }
 
-        return result;
+    private static GeoPolygon NormalizePolygon(GeoPolygon polygon) => new(polygon.Rings.Select(ring => ring.Select(Normalize)));
+
+    /// <summary>
+    /// Cuts a polygon that goes around a pole along the 180th meridian: the result goes from -180 to 180, and is closed
+    /// through the pole there.
+    /// </summary>
+    private static List<GeoPolygon> SplitPolarPolygon(GeoPolygon polygon)
+    {
+        GeoOperations.ValidateCoordinates(polygon, paramName: null);
+        var pole = GetNearestPole(polygon.Rings[0]);
+        var south = Math.Min(-90, polygon.GetPositions().Min(position => position.Latitude));
+        var north = Math.Max(90, polygon.GetPositions().Max(position => position.Latitude));
+        GeoPosition[] map = [new(-180, south), new(180, south), new(180, north), new(-180, north)];
+
+        // Each ring is cut on its own: it can be there several times, and a position in an even number of them is outside
+        var parts = polygon.Rings.Where(ring => ring.Count > 0)
+            .Select(ring => PolygonCombiner.Combine(GetRingsAcrossMap(ring), [map], PolygonCombineMode.Intersect, PolygonFillRule.EvenOdd, PolygonFillRule.CounterClockwise))
+            .ToList();
+        var contours = parts[0];
+        if (contours.Count > 0 && parts.Count > 1)
+        {
+            contours = PolygonCombiner.Combine(ToRings(contours), parts.Skip(1).SelectMany(ToRings), PolygonCombineMode.Exclude, PolygonFillRule.CounterClockwise, PolygonFillRule.CounterClockwise);
+        }
+
+        return contours.Count == 0 ? [NormalizePolygon(polygon)] : [.. GeoOperations.ToGeometry(contours, asMultiPolygon: false).GetSimpleGeometries().Cast<GeoPolygon>().Select(CutLongEdges)];
+
+        static IEnumerable<IReadOnlyList<GeoPosition>> ToRings(List<(long X, long Y)[]> contours) => contours.Select(contour => Array.ConvertAll(contour, PolygonCombiner.ToPosition));
+
+        // The rings go on past ±180, so that the cut does not depend on their first position
+        IEnumerable<IReadOnlyList<GeoPosition>> GetRingsAcrossMap(IReadOnlyList<GeoPosition> ring)
+        {
+            var unwrapped = GetUnwrappedPositions(ring);
+            var west = unwrapped.Min(position => position.Longitude);
+            var east = unwrapped.Max(position => position.Longitude);
+            var turn = GetTurnAroundPole(unwrapped);
+            if (turn == 0)
+            {
+                // A hole can be on both sides of the meridian
+                for (var window = (int)Math.Floor((west + 180) / 360); window <= (int)Math.Ceiling((east - 180) / 360); window++)
+                {
+                    yield return Array.ConvertAll(unwrapped, position => position.Shift(window));
+                }
+
+                yield break;
+            }
+
+            // A ring that crosses itself can go around the pole several times: each of its turns is on the map
+            var turnCount = (int)Math.Abs(turn / 360);
+            for (var i = 0; i < turnCount; i++)
+            {
+                var offset = 360 * i;
+                yield return RepeatAroundPole(Array.ConvertAll(unwrapped, position => position with { Offset = position.Offset + offset }), west + offset, east + offset, turn, pole);
+            }
+        }
     }
 
     /// <summary>
-    /// Unwraps a ring. A ring that goes around a pole, such as the coast of Antarctica, does not come back to its first
-    /// longitude: it is closed through the pole it is nearest to.
+    /// Adds a position in the middle of the edges that are longer than 180° of longitude, which would be read as edges that
+    /// cross the 180th meridian. The polygon combiner makes them, from edges that follow each other on a parallel.
     /// </summary>
-    private static GeoPosition[] UnwrapRing(IReadOnlyList<GeoPosition> ring)
+    private static GeoPolygon CutLongEdges(GeoPolygon polygon)
     {
-        var unwrapped = Unwrap(ring);
-        var first = ring[0];
-        var last = unwrapped[^1];
-        var turns = IsCrossingEdge(ring[^1], first) ? Math.Round((first.Longitude - ring[^1].Longitude) / 360, MidpointRounding.AwayFromZero) : 0;
-        var end = first.Longitude + (last.Longitude - ring[^1].Longitude) - (360 * turns);
-        if (end == first.Longitude)
-            return unwrapped;
+        if (!polygon.Rings.Any(ring => HasCrossingEdge(ring, closed: true)))
+            return polygon;
 
-        var pole = ring.Average(position => position.Latitude) >= 0 ? 90.0 : -90.0;
-        var result = new List<GeoPosition>(unwrapped);
-        if (last.Longitude != end || last.Latitude != first.Latitude)
+        return new GeoPolygon(polygon.Rings.Select(ring => ring.SelectMany((position, i) =>
         {
-            result.Add(first with { Longitude = end });
+            if (i == 0 || !IsCrossingEdge(ring[i - 1], position))
+                return (GeoPosition[])[position];
+
+            var previous = ring[i - 1];
+            return [new GeoPosition((previous.Longitude + position.Longitude) / 2, (previous.Latitude + position.Latitude) / 2), position];
+        })));
+    }
+
+    /// <summary>
+    /// Gets a ring that goes around a pole as many times as it takes to cover the longitudes from -180 to 180, wherever it
+    /// starts, then comes back through the pole. The ends are outside of these longitudes.
+    /// </summary>
+    private static GeoPosition[] RepeatAroundPole(UnwrappedPosition[] ring, double west, double east, double turn, double pole)
+    {
+        // Eastward, so that the first turn is the western one
+        if (turn < 0)
+        {
+            ring = (UnwrappedPosition[])ring.Clone();
+            Array.Reverse(ring);
+            turn = -turn;
         }
 
-        result.Add(new GeoPosition(end, pole));
-        result.Add(new GeoPosition(first.Longitude, pole));
-        result.Add(first);
+        var firstTurn = (int)Math.Floor((-180 - east) / turn);
+        var endTurn = (int)Math.Ceiling((180 - west) / turn);
+        var result = new List<GeoPosition>((ring.Length * (endTurn - firstTurn)) + 3);
+        for (var i = firstTurn; i < endTurn; i++)
+        {
+            foreach (var position in ring)
+            {
+                result.Add(Move(position, i));
+            }
+        }
+
+        var end = Move(ring[0], endTurn);
+        result.Add(end);
+        result.Add(new GeoPosition(end.Longitude, pole));
+        result.Add(new GeoPosition(result[0].Longitude, pole));
         return [.. result];
+
+        GeoPosition Move(UnwrappedPosition position, int turns) => new UnwrappedPosition(position.Original, position.Offset + (turn * turns)).Shift(0);
     }
 
     /// <summary>A position whose longitude goes past ±180 by a number of turns: the original position is kept, so it comes back exactly when the turns are undone.</summary>

@@ -1,4 +1,6 @@
 using System.Collections.ObjectModel;
+using System.Dynamic;
+using System.Runtime.CompilerServices;
 
 namespace Meziantou.Framework.Templating;
 
@@ -50,6 +52,7 @@ public class HtmlEmailTemplate : Template
     /// <param name="metadata">Receives metadata extracted from the template, including title and content identifiers.</param>
     /// <param name="parameters">Named parameters to pass to the template.</param>
     /// <returns>The generated HTML content.</returns>
+    [OverloadResolutionPriority(1)] // Dictionary<,> implements the two interfaces
     public virtual string Run(out HtmlEmailMetadata? metadata, IDictionary<string, object?> parameters)
     {
         ArgumentNullException.ThrowIfNull(parameters);
@@ -63,6 +66,29 @@ public class HtmlEmailTemplate : Template
         Run(writer, out metadata, new ReadOnlyDictionary<string, object?>(parameters));
         return writer.ToString();
     }
+
+    /// <summary>Runs the template with named parameters and returns the generated HTML along with extracted metadata.</summary>
+    /// <param name="metadata">Receives metadata extracted from the template, including title and content identifiers.</param>
+    /// <param name="parameters">Named parameters to pass to the template.</param>
+    /// <returns>The generated HTML content.</returns>
+    public virtual string Run(out HtmlEmailMetadata? metadata, IReadOnlyDictionary<string, object?> parameters)
+    {
+        ArgumentNullException.ThrowIfNull(parameters);
+
+        using var writer = CreateStringWriter();
+        Run(writer, out metadata, parameters);
+        return writer.ToString();
+    }
+
+    // The runtime binder ignores OverloadResolutionPriorityAttribute: without the overloads that take a Dictionary<,>, a call that
+    // has a dynamic argument is ambiguous
+
+    /// <summary>Runs the template with named parameters and returns the generated HTML along with extracted metadata.</summary>
+    /// <param name="metadata">Receives metadata extracted from the template, including title and content identifiers.</param>
+    /// <param name="parameters">Named parameters to pass to the template.</param>
+    /// <returns>The generated HTML content.</returns>
+    public string Run(out HtmlEmailMetadata? metadata, Dictionary<string, object?> parameters)
+        => Run(out metadata, (IDictionary<string, object?>)parameters);
 
     /// <summary>Runs the template with positional parameters and returns the generated HTML along with extracted metadata.</summary>
     /// <param name="metadata">Receives metadata extracted from the template, including title and content identifiers.</param>
@@ -89,6 +115,7 @@ public class HtmlEmailTemplate : Template
     /// <param name="writer">The text writer to write the generated HTML to.</param>
     /// <param name="metadata">Receives metadata extracted from the template, including title and content identifiers.</param>
     /// <param name="parameters">Named parameters to pass to the template.</param>
+    [OverloadResolutionPriority(1)]
     public virtual void Run(TextWriter writer, out HtmlEmailMetadata? metadata, IReadOnlyDictionary<string, object?> parameters)
     {
         ArgumentNullException.ThrowIfNull(writer);
@@ -98,6 +125,31 @@ public class HtmlEmailTemplate : Template
         InvokeRunMethod(p);
         metadata = GetMetadata(p);
     }
+
+    /// <summary>Runs the template with named parameters and writes the generated HTML to the specified writer.</summary>
+    /// <param name="writer">The text writer to write the generated HTML to.</param>
+    /// <param name="metadata">Receives metadata extracted from the template, including title and content identifiers.</param>
+    /// <param name="parameters">Named parameters to pass to the template.</param>
+    public virtual void Run(TextWriter writer, out HtmlEmailMetadata? metadata, IDictionary<string, object?> parameters)
+    {
+        ArgumentNullException.ThrowIfNull(parameters);
+
+        Run(writer, out metadata, new ReadOnlyDictionary<string, object?>(parameters));
+    }
+
+    /// <summary>Runs the template with named parameters and writes the generated HTML to the specified writer.</summary>
+    /// <param name="writer">The text writer to write the generated HTML to.</param>
+    /// <param name="metadata">Receives metadata extracted from the template, including title and content identifiers.</param>
+    /// <param name="parameters">Named parameters to pass to the template.</param>
+    public void Run(TextWriter writer, out HtmlEmailMetadata? metadata, Dictionary<string, object?> parameters)
+        => Run(writer, out metadata, (IReadOnlyDictionary<string, object?>)parameters);
+
+    /// <summary>Runs the template with an object as its only positional parameter and writes the generated HTML to the specified writer.</summary>
+    /// <param name="writer">The text writer to write the generated HTML to.</param>
+    /// <param name="metadata">Receives metadata extracted from the template, including title and content identifiers.</param>
+    /// <param name="parameter">The value of the first argument of the template. To use its members as named parameters, convert it to <see cref="IDictionary{TKey, TValue}"/>.</param>
+    public void Run(TextWriter writer, out HtmlEmailMetadata? metadata, ExpandoObject? parameter)
+        => Run(writer, out metadata, [parameter]);
 
     /// <summary>Runs the template with positional parameters and writes the generated HTML to the specified writer.</summary>
     /// <param name="writer">The text writer to write the generated HTML to.</param>
@@ -124,8 +176,8 @@ public class HtmlEmailTemplate : Template
         metadata = GetMetadata(p);
     }
 
-    /// <summary>Runs the template, then rejects it if it left a section open.</summary>
-    /// <exception cref="TemplateException">The template started a section but never ended it.</exception>
+    /// <summary>Runs the template, then rejects it if its sections are not balanced.</summary>
+    /// <exception cref="TemplateException">The template started a section but never ended it, or ended a section that it never started.</exception>
     protected override void InvokeRunMethod(object?[] p)
     {
         base.InvokeRunMethod(p);
@@ -134,7 +186,7 @@ public class HtmlEmailTemplate : Template
         // including the inherited ones that never produce an HtmlEmailMetadata.
         foreach (var htmlEmailOutput in p.OfType<HtmlEmailOutput>())
         {
-            htmlEmailOutput.ThrowIfSectionsAreOpen();
+            htmlEmailOutput.ThrowIfSectionsAreNotBalanced();
         }
     }
 
@@ -145,11 +197,43 @@ public class HtmlEmailTemplate : Template
         {
             return new HtmlEmailMetadata
             {
-                Title = htmlEmailOutput.GetSection(HtmlEmailOutput.TitleSectionName),
+                Title = GetSingleLine(htmlEmailOutput.GetSection(HtmlEmailOutput.TitleSectionName)),
                 ContentIdentifiers = htmlEmailOutput.ContentIdentifiers,
             };
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Replaces each run of spaces and control characters by one space, as a browser shows a title. The subject of a message is a
+    /// header: a line break could add other headers to the message.
+    /// </summary>
+    [return: NotNullIfNotNull(nameof(title))]
+    private static string? GetSingleLine(string? title)
+    {
+        if (title is null)
+            return null;
+
+        var result = new StringBuilder(title.Length);
+        var pendingSpace = false;
+        foreach (var c in title)
+        {
+            if (c is ' ' or '\u2028' or '\u2029' || char.IsControl(c))
+            {
+                pendingSpace = result.Length > 0;
+                continue;
+            }
+
+            if (pendingSpace)
+            {
+                result.Append(' ');
+                pendingSpace = false;
+            }
+
+            result.Append(c);
+        }
+
+        return result.ToString();
     }
 }

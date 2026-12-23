@@ -402,14 +402,14 @@ public sealed class OggVorbisTests
         var expected = MediaFile.ReadTags(new MemoryStream(bytes), format).Value.Duration;
         Assert.NotNull(expected);
 
-        var pages = OggPacketUtilities.ReadAllPages(new MemoryStream(bytes));
+        var pages = OggPageInspector.ReadPages(bytes);
         using var stream = new MemoryStream();
         stream.Write(bytes);
         new OggPage
         {
             GranulePosition = -1,
             SerialNumber = pages[^1].SerialNumber,
-            PageSequenceNumber = pages[^1].PageSequenceNumber + 1,
+            PageSequenceNumber = pages[^1].SequenceNumber + 1,
             SegmentTable = [255],
             Data = new byte[255],
         }.Write(stream);
@@ -462,5 +462,119 @@ public sealed class OggVorbisTests
             output.Position = 0;
             return output;
         }
+    }
+
+    [Fact]
+    public void WriteTags_LargeFile_DoesNotKeepTheAudioInMemory()
+    {
+        // The audio is generated while it is read, and discarded while it is written
+        var pages = OggPageInspector.ReadPages(File.ReadAllBytes(GetTestFilePath("basic.ogg")));
+        var headerPageCount = pages.FindIndex(page => page.GranulePosition > 0);
+        byte[] header = [.. pages.Take(headerPageCount).SelectMany(page => CreatePage(page.SequenceNumber, page.GranulePosition, page.HeaderType, page.SegmentTable, page.Data).Serialize())];
+        const int PageCount = 2000;
+        using var input = new GeneratedPagesStream(header, PageCount, index => CreatePage((uint)(headerPageCount + index), index + 1, (byte)(index is PageCount - 1 ? OggPage.HeaderTypeEndOfStream : 0), [.. Enumerable.Repeat((byte)254, 255)], new byte[254 * 255]).Serialize());
+        Assert.True(input.Length > 100_000_000);
+
+        using var output = new ReadAheadStream(input);
+        var result = MediaFile.WriteTags(input, output, new MediaTagInfo { Title = "Title" }, MediaFormat.OggVorbis);
+        Assert.True(result.IsSuccess, result.ErrorMessage);
+        Assert.True(output.Length > 100_000_000);
+        Assert.True(output.MaxReadAhead < 1_000_000, $"The write reads {output.MaxReadAhead} bytes before it writes them.");
+
+        OggPage CreatePage(uint sequence, long granule, byte headerType, byte[] segmentTable, byte[] data)
+            => new() { SerialNumber = pages[0].SerialNumber, PageSequenceNumber = sequence, GranulePosition = granule, HeaderType = headerType, SegmentTable = segmentTable, Data = data };
+    }
+
+    /// <summary>A stream made of a header and of pages of the same length, which are created when they are read.</summary>
+    private sealed class GeneratedPagesStream(byte[] header, int pageCount, Func<int, byte[]> createPage) : Stream
+    {
+        private readonly int _pageLength = createPage(0).Length;
+        private int _currentIndex = -1;
+        private byte[] _current = [];
+
+        public override bool CanRead => true;
+        public override bool CanSeek => true;
+        public override bool CanWrite => false;
+        public override long Length => header.Length + ((long)pageCount * _pageLength);
+        public override long Position { get; set; }
+
+        public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
+
+        public override int Read(Span<byte> buffer)
+        {
+            ReadOnlySpan<byte> source = [];
+            if (Position < header.Length)
+            {
+                source = header.AsSpan((int)Position);
+            }
+            else if (Position < Length)
+            {
+                var (index, offset) = Math.DivRem(Position - header.Length, _pageLength);
+                if (index != _currentIndex)
+                {
+                    _currentIndex = (int)index;
+                    _current = createPage(_currentIndex);
+                }
+
+                source = _current.AsSpan((int)offset);
+            }
+
+            var count = Math.Min(buffer.Length, source.Length);
+            source[..count].CopyTo(buffer);
+            Position += count;
+            return count;
+        }
+
+        public override long Seek(long offset, SeekOrigin origin) => Position = origin switch
+        {
+            SeekOrigin.Begin => offset,
+            SeekOrigin.Current => Position + offset,
+            _ => Length + offset,
+        };
+
+        public override void Flush()
+        {
+        }
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
+    /// <summary>A write-only stream that discards its data, and measures how many bytes of the input are read before they are written.</summary>
+    private sealed class ReadAheadStream(Stream input) : Stream
+    {
+        private long _length;
+
+        public long MaxReadAhead { get; private set; }
+
+        public override bool CanRead => false;
+        public override bool CanSeek => false;
+        public override bool CanWrite => true;
+        public override long Length => _length;
+
+        public override long Position
+        {
+            get => _length;
+            set => throw new NotSupportedException();
+        }
+
+        public override void Write(byte[] buffer, int offset, int count) => Write(buffer.AsSpan(offset, count));
+
+        public override void Write(ReadOnlySpan<byte> buffer)
+        {
+            MaxReadAhead = Math.Max(MaxReadAhead, input.Position - _length);
+            _length += buffer.Length;
+        }
+
+        public override void Flush()
+        {
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
     }
 }

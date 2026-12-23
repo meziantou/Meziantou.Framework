@@ -22,9 +22,11 @@ internal static class Razor
         var helperKeyword = new Mode { Scope = "built_in", Begin = "@helper" };
         var helperOpenBrace = new Mode { Scope = "built_in", Begin = "{" };
         var helperCloseBrace = new Mode { Scope = "built_in", Begin = "}", EndsParent = true };
-        var codeBlock = new Mode { ReturnBegin = true, ReturnEnd = true, SubLanguage = "csharp" };
-        var codeBlockStart = new Mode { Scope = "built_in", Begin = "@(code\\s*)?\\{" };
-        var razorControl = new Mode { ReturnBegin = true, ReturnEnd = true, SubLanguage = "csharp" };
+        // Each block, expression and clause starts from the root of the C# grammar: otherwise, a quote in the text of an
+        // element (`<p>You don't have access.</p>` in an `@if` block) would make all the C# code after it a string.
+        var codeBlock = new Mode { ReturnBegin = true, ReturnEnd = true, SubLanguage = "csharp", RestartsSubLanguage = true };
+        var codeBlockStart = new Mode { Scope = "built_in", Begin = "@((code|functions)\\s*)?\\{" };
+        var razorControl = new Mode { ReturnBegin = true, ReturnEnd = true, SubLanguage = "csharp", RestartsSubLanguage = true };
         var razorControlInner = new Mode { ReturnBegin = true };
         var atSign = new Mode { Scope = "built_in", Begin = "@" };
         var csharpBlock = new Mode { SubLanguage = "csharp" };
@@ -48,15 +50,15 @@ internal static class Razor
         var nestedBraces = new Mode { Begin = "{", End = "}" };
         var doubleQuotedString = new Mode { Scope = "string", Begin = "\"", End = "\"", Illegal = "\\n" };
         var escapeSequence = new Mode { Begin = "\\\\[\\s\\S]" };
-        var awaitExpression = new Mode { Begin = "@await ", End = "(\\r|\\n|<|\\s)", ReturnBegin = true, SubLanguage = "csharp" };
+        var awaitExpression = new Mode { Begin = "@await ", End = "(\\r|\\n|<|\\s)", ReturnBegin = true, SubLanguage = "csharp", RestartsSubLanguage = true };
         var awaitKeyword = new Mode { Scope = "built_in", Begin = "@await " };
         var awaitTerminator = new Mode { Begin = "[<\\r\\n]", EndsParent = true };
-        var tryBlock = new Mode { Begin = "@try\\s*{", End = "}", ReturnBegin = true, ReturnEnd = true, SubLanguage = "csharp" };
+        var tryBlock = new Mode { Begin = "@try\\s*{", End = "}", ReturnBegin = true, ReturnEnd = true, SubLanguage = "csharp", RestartsSubLanguage = true };
         var tryAtSign = new Mode { Scope = "built_in", Begin = "@" };
         var tryStatement = new Mode { Begin = "try\\s*{", SubLanguage = "csharp" };
         var catchFinallyClause = new Mode { ReturnBegin = true };
         var tryCloseBrace = new Mode { Scope = "built_in", Begin = "}" };
-        var catchFinallyBody = new Mode { SubLanguage = "csharp" };
+        var catchFinallyBody = new Mode { SubLanguage = "csharp", RestartsSubLanguage = true };
         var catchClause = new Mode { Begin = "\\s*catch\\s*\\([^\\)]+\\)\\s*" };
         var finallyClause = new Mode { Begin = "\\s*finally\\s*" };
         var catchFinallyOpenBrace = new Mode { Scope = "built_in", Begin = "{" };
@@ -71,7 +73,7 @@ internal static class Razor
         var razorComment = new Mode { Scope = "comment", Begin = "@\\*", End = "\\*@" };
         var razorCommentDocTag = CommonModes.DocTag;
         var razorCommentSentence = new Mode { Begin = "[ ]+((?:I|a|is|so|us|to|at|if|in|it|on|[A-Za-z]+['](d|ve|re|ll|t|s|n)|[A-Za-z]+[-][a-z]+|[A-Za-z][a-z]{2,})[.]?[:]?([.][ ]|[ ])){3}" };
-        var razorExpression = new Mode { Begin = "@\\(", End = "\\)", ReturnBegin = true, ReturnEnd = true, SubLanguage = "csharp" };
+        var razorExpression = new Mode { Begin = "@\\(", End = "\\)", ReturnBegin = true, ReturnEnd = true, SubLanguage = "csharp", RestartsSubLanguage = true };
         var razorExpressionStart = new Mode { Scope = "built_in", Begin = "@\\(" };
         var nestedParen = new Mode { Begin = "\\(", End = "\\)", SubLanguage = "csharp" };
         var razorExpressionEnd = new Mode { Scope = "built_in", Begin = "\\)", EndsParent = true };
@@ -91,7 +93,7 @@ internal static class Razor
         var attrEquals = new Mode { Begin = "=\\s*" };
         var attrValue = new Mode { Scope = "string" };
         var attrDoubleQuoted = new Mode { Begin = "\"", End = "\"" };
-        var attrRazorExpression = new Mode { Begin = "@[A-Za-z0-9\\._:-]+", End = "(\\r|\\n|<|\\s|\"|')", ReturnBegin = true, ReturnEnd = true, SubLanguage = "csharp" };
+        var attrRazorExpression = new Mode { Begin = "@[A-Za-z0-9\\._:-]+", End = "(\\r|\\n|<|\\s|\"|')", ReturnBegin = true, ReturnEnd = true, SubLanguage = "csharp", RestartsSubLanguage = true };
         var attrRazorAt = new Mode { Scope = "built_in", Begin = "@" };
         var attrRazorBrackets = new Mode { Begin = "\\[", End = "\\]", Skip = true };
         var attrRazorParens = new Mode { Begin = "\\(", End = "\\)", Skip = true };
@@ -104,7 +106,7 @@ internal static class Razor
         var tagName = new Mode { Scope = "name", Begin = "[^/><\\s]+" };
         var elseClause = new Mode { ReturnBegin = true };
         var elseCloseBrace = new Mode { Scope = "built_in", Begin = "}" };
-        var elseStatement = new Mode { Begin = "\\s*else\\s*(if[^\\{]+|)", SubLanguage = "csharp" };
+        var elseStatement = new Mode { Begin = "\\s*else\\s*(if[^\\{]+|)", SubLanguage = "csharp", RestartsSubLanguage = true };
         var elseOpenBrace = new Mode { Scope = "built_in", Begin = "{" };
         var elseTransition = new Mode { Begin = "\\}\\s*else\\s*(if[^\\{]+|)\\{" };
         var forBlock = new Mode { Begin = "@for(?![\\w\\d])[^{]*\\{", End = "}" };
@@ -117,9 +119,13 @@ internal static class Razor
         var skipBraces = new Mode { Begin = "{", End = "}", Skip = true };
         var skipString = new Mode { Skip = true };
         var skipDoubleQuoted = new Mode { Begin = "\"", End = "\"", Skip = true };
-        var skipSingleQuoted = new Mode { Begin = "'", End = "'", Skip = true };
+        // Only a complete character literal: an apostrophe can also be in the text of an element.
+        var skipSingleQuoted = new Mode { Match = CSharp.CharacterLiteralRe, Skip = true };
+        // The braces and the quotes of a comment are not the ones of the block. A `//` after a `:` is in a URL.
+        var skipLineComment = new Mode { Begin = "(?<!:)//", End = "$", Skip = true };
+        var skipBlockComment = new Mode { Begin = "/\\*", End = "\\*/", Skip = true };
         var atBlock = new Mode { Begin = "@\\{", End = "}" };
-        var codeBlockAlt = new Mode { Begin = "@code\\s*\\{", End = "}" };
+        var codeBlockAlt = new Mode { Begin = "@(?:code|functions)\\s*\\{", End = "}" };
 
         root.Contains = [razorDirective, helperBlock, codeBlock, razorControl, razorSection, awaitExpression, tryBlock, skipMarker, textBlock, razorComment, razorExpression, docType, cdata, docTypeAlt, htmlComment, cdataAlt, xmlDeclaration, styleTag, scriptTag, htmlTag, attrRazorExpression, razorExpression];
         razorDirective.Contains = [directiveKeyword, directiveType];
@@ -161,8 +167,8 @@ internal static class Razor
         htmlTag.Contains = [tagName, tagAttributes];
         elseClause.Contains = [elseCloseBrace, elseStatement, elseOpenBrace];
         elseClause.Variants = [elseTransition];
-        skipBraces.Contains = [skipBraces];
-        skipString.Variants = [skipDoubleQuoted, skipSingleQuoted];
+        skipBraces.Contains = [skipBraces, skipString];
+        skipString.Variants = [skipDoubleQuoted, skipSingleQuoted, skipLineComment, skipBlockComment];
 
         return root;
     }

@@ -17,7 +17,7 @@ namespace Meziantou.Framework.Templating
         public string? Alias { get => throw null; }
         public string Path { get => throw null; }
         public AssemblyReference(string path, string? alias = null) { }
-        public bool Equals(Meziantou.Framework.Templating.AssemblyReference? other) => throw null;
+        public bool Equals([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] Meziantou.Framework.Templating.AssemblyReference? other) => throw null;
         public override bool Equals(object? obj) => throw null;
         public static Meziantou.Framework.Templating.AssemblyReference From(System.Reflection.Assembly assembly) => throw null;
         public static Meziantou.Framework.Templating.AssemblyReference From(System.Reflection.Module module) => throw null;
@@ -48,6 +48,7 @@ namespace Meziantou.Framework.Templating
 
     public class ClassMemberBlock : Meziantou.Framework.Templating.TemplateBlock
     {
+        public override bool WritesOutput { get => throw null; }
         public ClassMemberBlock(Meziantou.Framework.Templating.Template template, string text, int index) : base(default(Meziantou.Framework.Templating.Template), default(string), default(int)) { }
         public override string BuildCode() => throw null;
     }
@@ -55,14 +56,35 @@ namespace Meziantou.Framework.Templating
     public class CodeBlock : Meziantou.Framework.Templating.TemplateBlock
     {
         public bool IsExpression { get => throw null; }
+        public override bool WritesOutput { get => throw null; }
         public CodeBlock(Meziantou.Framework.Templating.Template template, string text, int index, bool isExpression = false) : base(default(Meziantou.Framework.Templating.Template), default(string), default(int)) { }
         public override string BuildCode() => throw null;
+    }
+
+    public readonly struct CodeMapping : System.IEquatable<Meziantou.Framework.Templating.CodeMapping>
+    {
+        public int CodeOffset { get => throw null; init { } }
+        public int Length { get => throw null; init { } }
+        public int TextOffset { get => throw null; init { } }
+        public CodeMapping(int TextOffset, int CodeOffset, int Length) { }
+        public void Deconstruct(out int TextOffset, out int CodeOffset, out int Length) => throw null;
+        public bool Equals(Meziantou.Framework.Templating.CodeMapping other) => throw null;
+        #nullable disable
+        public override bool Equals(object obj) => throw null;
+        #nullable restore
+        public override int GetHashCode() => throw null;
+        #nullable disable
+        public override string ToString() => throw null;
+        #nullable restore
+        public static bool operator ==(Meziantou.Framework.Templating.CodeMapping left, Meziantou.Framework.Templating.CodeMapping right) => throw null;
+        public static bool operator !=(Meziantou.Framework.Templating.CodeMapping left, Meziantou.Framework.Templating.CodeMapping right) => throw null;
     }
 
     public class DirectiveBlock : Meziantou.Framework.Templating.TemplateBlock
     {
         public string Name { get => throw null; }
         public string Value { get => throw null; }
+        public override bool WritesOutput { get => throw null; }
         public DirectiveBlock(Meziantou.Framework.Templating.Template template, string text, int index, string name, string value) : base(default(Meziantou.Framework.Templating.Template), default(string), default(int)) { }
         public virtual void ApplyDirective() { }
         public override string BuildCode() => throw null;
@@ -146,6 +168,8 @@ namespace Meziantou.Framework.Templating
         public override void WriteLine(string format, params object?[] arg) { }
         public override void WriteLine(char[] buffer, int index, int count) { }
         public override void WriteLine(string format, object? arg0, object? arg1) { }
+        public override System.Threading.Tasks.Task WriteLineAsync() => throw null;
+        public override System.Threading.Tasks.Task WriteLineAsync(System.Text.StringBuilder? value, System.Threading.CancellationToken cancellationToken = default) => throw null;
         public void WriteLineNoTabs(string value) { }
     }
 
@@ -208,9 +232,17 @@ namespace Meziantou.Framework.Templating
         public void Load(System.IO.TextReader reader) { }
         public void Load(string text) { }
         protected virtual System.Reflection.Assembly LoadAssembly(System.IO.MemoryStream peStream, System.IO.MemoryStream pdbStream) => throw null;
+        public string Run(System.Collections.Generic.Dictionary<string, object?> parameters) => throw null;
+        public string Run(System.Collections.Generic.IDictionary<string, object?> parameters) => throw null;
+        [System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
         public string Run(System.Collections.Generic.IReadOnlyDictionary<string, object?> parameters) => throw null;
+        public string Run(System.Dynamic.ExpandoObject? parameter) => throw null;
         public string Run(params object?[] parameters) => throw null;
+        public void Run(System.IO.TextWriter writer, System.Collections.Generic.Dictionary<string, object?> parameters) { }
+        public void Run(System.IO.TextWriter writer, System.Collections.Generic.IDictionary<string, object?> parameters) { }
+        [System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
         public virtual void Run(System.IO.TextWriter writer, System.Collections.Generic.IReadOnlyDictionary<string, object?> parameters) { }
+        public void Run(System.IO.TextWriter writer, System.Dynamic.ExpandoObject? parameter) { }
         public virtual void Run(System.IO.TextWriter writer, params object?[] parameters) { }
     }
 
@@ -229,9 +261,12 @@ namespace Meziantou.Framework.Templating
         public Meziantou.Framework.Templating.TextPosition Start { get => throw null; }
         public Meziantou.Framework.Templating.Template Template { get => throw null; }
         public string Text { get => throw null; }
+        public virtual bool WritesOutput { get => throw null; }
         protected TemplateBlock(Meziantou.Framework.Templating.Template template, string text, int index) { }
         public abstract string BuildCode();
         protected static string? EscapeVerbatimString(string? s) => throw null;
+        protected internal virtual Meziantou.Framework.Templating.CodeMapping? GetCodeMapping(string code) => throw null;
+        protected static string GetEndOfCall(string expression) => throw null;
     }
 
     public class TemplateException : System.Exception
@@ -245,6 +280,7 @@ namespace Meziantou.Framework.Templating
     {
         public TextBlock(Meziantou.Framework.Templating.Template template, string text, int index) : base(default(Meziantou.Framework.Templating.Template), default(string), default(int)) { }
         public override string BuildCode() => throw null;
+        protected internal override Meziantou.Framework.Templating.CodeMapping? GetCodeMapping(string code) => throw null;
     }
 
     public readonly struct TextPosition : System.IComparable, System.IComparable<Meziantou.Framework.Templating.TextPosition>, System.IEquatable<Meziantou.Framework.Templating.TextPosition>

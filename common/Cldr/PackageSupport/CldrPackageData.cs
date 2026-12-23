@@ -10,6 +10,17 @@ internal static partial class CldrPackageData
     private const string LocalesResourceName = "Meziantou.Framework.Globalization.Cldr.locales.bin";
     private const string SupplementalResourceName = "Meziantou.Framework.Globalization.Cldr.supplemental.bin";
 
+    /// <summary>
+    /// The number of entries of a generation of the caches (see <see cref="BoundedCache{TKey, TValue}"/>): each cache keeps at most
+    /// 512 entries, about 1 to 10 KB each. The locales, the time zones and the digits may come from the clients of an application.
+    /// </summary>
+    public const int CacheCapacity = 256;
+
+    /// <summary>The length of the longest language tags that the caches keep: the valid tags have no limit.</summary>
+    public const int MaximumCachedTagLength = 64;
+
+    private static readonly BoundedCache<string, CldrLocale> LocaleCache = new(CacheCapacity);
+
     private static CldrLocaleData? s_locales;
     private static CldrSupplemental? s_supplemental;
 
@@ -19,22 +30,22 @@ internal static partial class CldrPackageData
 
     /// <summary>
     /// Finds the locale whose data to use for a language tag (BCP 47, "-" or "_" separated, any case; the extensions are
-    /// ignored), with the fallback of CLDR: the deprecated language codes are replaced ("iw" is "he"), the aliases are
-    /// resolved ("fr-FR" is "fr", "zh-TW" is "zh-Hant-TW"), then the subtags are removed in turn. The root ("und") when
-    /// nothing matches or when the tag is not well-formed.
+    /// ignored), with the fallback of CLDR: the deprecated codes are replaced ("iw" is "he", "en-UK" is "en-GB"), the aliases
+    /// are resolved ("fr-FR" is "fr", "zh-TW" is "zh-Hant-TW"), then the subtags are removed in turn. The root ("und") when
+    /// nothing matches or when the tag is not well-formed. Nothing is allocated for a tag already used.
     /// </summary>
     public static CldrLocale FindLocale(string languageTag)
     {
+        if (languageTag.Length > MaximumCachedTagLength)
+            return FindLocaleCore(languageTag);
+
+        return LocaleCache.TryGetValue(languageTag, out var locale) ? locale : LocaleCache.GetOrAdd(languageTag, FindLocaleCore(languageTag));
+    }
+
+    private static CldrLocale FindLocaleCore(string languageTag)
+    {
         var data = Locales;
-        if (!LanguageId.TryParse(languageTag, out var id))
-            return data.Root;
-
-        if (Supplemental.TryGetAlias(LocaleAliasType.Language, id.Language, out var replacement) && LanguageId.TryParse(replacement.Split(' ')[0], out var replacementId))
-        {
-            id = new LanguageId(replacementId.Language, id.HasScript ? id.Script : replacementId.Script, id.HasRegion ? id.Region : replacementId.Region, id.Variants);
-        }
-
-        return data.FindLocale(id);
+        return LanguageId.TryParse(languageTag, out var id) ? data.FindLocale(LocaleCanonicalizer.CanonicalizeLanguageId(id)) : data.Root;
     }
 
     /// <summary>Gets the value of a keyword of the Unicode extension of a language tag (e.g. "nu" in "ar-EG-u-nu-latn"), or null.</summary>

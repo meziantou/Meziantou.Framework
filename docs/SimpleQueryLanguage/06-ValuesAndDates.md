@@ -3,7 +3,7 @@ title: Values and dates
 description: How values are parsed, the date keywords and relative dates, the time zone of days, the current time in tests, and parsing your own values.
 ---
 
-The handlers that take a `TValue`, in both builders, parse the value of the term before calling your handler. A value that cannot be parsed matches nothing.
+The handlers that take a `TValue`, in both builders, parse the value of the term before calling your handler. A value that cannot be parsed matches nothing, with `<>` too.
 
 ## Parsed types
 
@@ -11,13 +11,32 @@ The handlers that take a `TValue`, in both builders, parse the value of the term
 | --- | --- |
 | `int`, `long`, `short`, `byte` and their signed or unsigned versions, `Int128`, `UInt128`, `BigInteger`, `nint` | Integers, with the invariant culture. |
 | `double`, `float`, `Half`, `decimal`, and on .NET 11 `BFloat16`, `Decimal32`, `Decimal64`, `Decimal128` | Numbers with a `.` decimal separator and optional `,` thousands separators. |
-| `DateTime`, `DateTimeOffset` | Dates and times with the invariant culture, such as `2026-03-18` or `2026-03-18T10:30`. A value without an offset is read as UTC, and the result is in UTC. |
-| `DateOnly`, `TimeOnly` | Dates and times with the invariant culture. |
+| `DateTime`, `DateTimeOffset` | [Dates](#dates), with or without a time, such as `2026-03-18` or `2026-03-18T10:30`. A value without an offset is read as UTC, and the result is in UTC. |
+| `DateOnly` | [Dates](#dates). |
+| `TimeOnly` | Times with the invariant culture, such as `10:30`. |
 | Enums | A name, case-insensitive, or a number. |
 | `Nullable<T>` of these types | The same as `T`. |
 | Other types | Their static `TryParse(string, IFormatProvider, out T)` with the invariant culture, or else their `TryParse(string, out T)`, or else `Convert.ChangeType`. |
 
 Values never depend on the culture of the machine: `1.5` is one and a half everywhere.
+
+## Dates
+
+A date has a year, a month and a day. These forms are accepted, with the invariant culture:
+
+| Form | Examples |
+| --- | --- |
+| ISO 8601 | `2026-03-18`, `2026/03/18` |
+| Month, day, year | `03/18/2026`, `3-18-2026`, `3.18.2026` |
+| With the name of the month | `"18 Mar 2026"`, `"March 18, 2026"`, `"Wed, 18 Mar 2026"` |
+| With a time, for `DateTime` and `DateTimeOffset` | `2026-03-18T10:30`, `2026-03-18T10:30:15.123`, `"03/18/2026 10:30 AM"`, `"2026-03-18 AM 10:30"`, `"10:30, 2026-03-18"` |
+| With an offset, for `DateTime` and `DateTimeOffset` | `2026-03-18T10:30Z`, `2026-03-18T10:30-08:00`, `"Wed, 18 Mar 2026 10:30:00 GMT"` |
+| With the Chinese, Japanese or Korean units | `2026年3月18日`, `"2026年3月18日 10時30分"` |
+| A [month](#months), `yyyy-MM` | `2026-03` |
+
+A year of two digits is accepted when it comes last: `03/18/26`. A time written with units, such as `10時30分`, comes after the date, unless the date has units too.
+
+The missing parts of a date are never guessed: a date without a year (`3/18`, `1.5`, `3月18日`), a time without a date (`10:00`) and the other forms of a month (`03/2026`, `"Mar 2026"`) match nothing. Use the [date keywords](#date-keywords) and the [relative dates](#relative-dates) for the dates that depend on the current time.
 
 ## Days
 
@@ -33,6 +52,21 @@ When `TValue` is `DateTime` or `DateTimeOffset`, or their nullable versions, a d
 | `created<2026-01-31` and `created>=2026-01-31` | Before January 31, and from January 31. |
 
 A value with a time, such as `2026-01-31T10:00` or `2026-01-31T00:00:00Z`, is an instant. So is a [relative date](#relative-dates): `@today` is the start of the day. The day is in UTC, like the dates written in a query. This applies to [AddRangeHandler](cref:Meziantou.Framework.SimpleQueryLanguage.QueryBuilder{T}.AddRangeHandler) and to [ExpressionQueryBuilder\<T\>.AddHandler\<TValue\>](cref:Meziantou.Framework.SimpleQueryLanguage.ExpressionQueryBuilder{T}.AddHandler). The other handlers of [QueryBuilder\<T\>](cref:Meziantou.Framework.SimpleQueryLanguage.QueryBuilder{T}) receive the start of the day.
+
+## Months
+
+A month, written `2026-01`, is the whole month in UTC, for `DateTime`, `DateTimeOffset`, `DateOnly` and their nullable versions. It works with every operator, and as a bound of a range:
+
+| Query | Matches |
+| --- | --- |
+| `created:2026-01` | January. |
+| `created<>2026-01` | Before or after January. |
+| `created:2026-01..2026-03` | From January 1 to the end of March. |
+| `created<=2026-01` | Before February 1. |
+| `created>2026-01` | From February 1. |
+| `created<2026-01` and `created>=2026-01` | Before January 1, and from January 1. |
+
+The same handlers as for the days accept a month. The other handlers of [QueryBuilder\<T\>](cref:Meziantou.Framework.SimpleQueryLanguage.QueryBuilder{T}) receive a single date, not a range, so they do not accept it.
 
 ## Date keywords
 
@@ -150,4 +184,4 @@ Assert.False(queryBuilder.Build("comments>none").Evaluate(issue));
 ```
 <!-- endref -->
 
-For a date type, the keywords and relative dates are tried before your parser.
+For a date type, the keywords and relative dates are tried before your parser, and a [month](#months) after it, when your parser rejects the value.

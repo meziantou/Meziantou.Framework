@@ -196,13 +196,11 @@ public sealed class QueryBuilder<T>
         }
 
         // field>=1
-        if (tryParseValue(value, out var parsedValue))
-        {
-            var range = RangeSyntax.CreateComparison(op, value, parsedValue);
-            return obj => predicate(obj, range);
-        }
+        var comparison = RangeSyntax.ParseComparison(op, value, tryParseValue);
+        if (comparison is null)
+            return AlwaysFalsePredicate;
 
-        return AlwaysFalsePredicate;
+        return obj => predicate(obj, comparison);
     }
 
     private static Predicate<T> ApplyEqualOperator(KeyValueOperator op, Predicate<T> predicate)
@@ -270,84 +268,23 @@ public sealed class QueryBuilder<T>
 
     private Predicate<T> CreatePredicate(QuerySyntax syntax)
     {
-        var boundQuery = BoundQuery.Create(syntax);
-
         var context = new BuildContext(_freeTextFilter, _unhandledPropertyFilter);
-
-        // Evaluate with loops rather than nested delegates: a query can have thousands of disjunctions,
-        // and a chain of delegates that deep overflows the stack. The common shapes skip the loop they do not need.
-        if (boundQuery.Count is 1)
-        {
-            var disjunction = boundQuery[0];
-            var conjunctions = new Predicate<T>[disjunction.Count];
-            for (var i = 0; i < conjunctions.Length; i++)
-            {
-                conjunctions[i] = CreatePredicate(disjunction[i], context);
-            }
-
-            if (conjunctions is [var single])
-                return single;
-
-            return obj => MatchesAll(conjunctions, obj);
-        }
-
-        if (HasSingleTermDisjunctions(boundQuery))
-        {
-            var terms = new Predicate<T>[boundQuery.Count];
-            for (var i = 0; i < terms.Length; i++)
-            {
-                terms[i] = CreatePredicate(boundQuery[i][0], context);
-            }
-
-            return obj => MatchesAny(terms, obj);
-        }
-
-        // Distributing AND over OR repeats the same term in many disjunctions, so create its predicate once.
-        // Only a distribution repeats terms, and it puts at least two terms in each disjunction, so the shapes above have no repeated term.
-        var predicates = new Dictionary<BoundQuery, Predicate<T>>();
-        var disjunctions = new Predicate<T>[boundQuery.Count][];
-        for (var i = 0; i < boundQuery.Count; i++)
-        {
-            var disjunction = boundQuery[i];
-            var conjunctions = new Predicate<T>[disjunction.Count];
-            for (var j = 0; j < disjunction.Count; j++)
-            {
-                var node = disjunction[j];
-                if (!predicates.TryGetValue(node, out var predicate))
-                {
-                    predicate = CreatePredicate(node, context);
-                    predicates.Add(node, predicate);
-                }
-
-                conjunctions[j] = predicate;
-            }
-
-            disjunctions[i] = conjunctions;
-        }
-
-        return obj => Evaluate(disjunctions, obj);
-
-        static bool HasSingleTermDisjunctions(IReadOnlyList<IReadOnlyList<BoundQuery>> disjunctions)
-        {
-            for (var i = 0; i < disjunctions.Count; i++)
-            {
-                if (disjunctions[i].Count is not 1)
-                    return false;
-            }
-
-            return true;
-        }
+        return CreatePredicate(BoundQuery.CreateTree(syntax), context);
     }
 
-    private static bool Evaluate(Predicate<T>[][] disjunctions, T value)
+    // The operands of a group are evaluated with a loop: a query can have thousands of them, and a chain of delegates that deep
+    // overflows the stack. Only nested groups nest delegates, and their depth is limited.
+    private Predicate<T> CreatePredicate(BoundGroupQuery node, BuildContext context)
     {
-        foreach (var conjunctions in disjunctions)
+        var predicates = new Predicate<T>[node.Operands.Length];
+        for (var i = 0; i < predicates.Length; i++)
         {
-            if (MatchesAll(conjunctions, value))
-                return true;
+            predicates[i] = CreatePredicate(node.Operands[i], context);
         }
 
-        return false;
+        return node.IsAnd
+            ? obj => MatchesAll(predicates, obj)
+            : obj => MatchesAny(predicates, obj);
     }
 
     private static bool MatchesAll(Predicate<T>[] predicates, T value)
@@ -378,6 +315,7 @@ public sealed class QueryBuilder<T>
         {
             BoundTextQuery textQuery => CreatePredicate(textQuery, context),
             BoundKeyValueQuery keyValueQuery => CreatePredicate(keyValueQuery, context),
+            BoundGroupQuery groupQuery => CreatePredicate(groupQuery, context),
             _ => throw new ArgumentOutOfRangeException(nameof(node), $"Unexpected node: {node.GetType()}"),
         };
     }

@@ -73,6 +73,7 @@ Assert.Equal(["StartDictionary", "key name", "string Alice", "key scores", "Star
 - [GetBytes](cref:Meziantou.Framework.Bencode.BencodeReader.GetBytes) and [GetUtf8String](cref:Meziantou.Framework.Bencode.BencodeReader.GetUtf8String) read a string or a key; [GetInt64](cref:Meziantou.Framework.Bencode.BencodeReader.GetInt64), [TryGetInt64](cref:Meziantou.Framework.Bencode.BencodeReader.TryGetInt64) and [GetBigInteger](cref:Meziantou.Framework.Bencode.BencodeReader.GetBigInteger) read an integer. They throw an `InvalidOperationException` on another kind of token.
 - [CurrentDepth](cref:Meziantou.Framework.Bencode.BencodeReader.CurrentDepth) is the number of lists and dictionaries around the token, and [BytesConsumed](cref:Meziantou.Framework.Bencode.BencodeReader.BytesConsumed) the position after it.
 - A reader created from a stream closes it when it is disposed, unless you pass `leaveOpen: true`. A reader created from a `PipeReader` does not complete it.
+- After a canceled [ReadAsync](cref:Meziantou.Framework.Bencode.BencodeReader.ReadAsync), such as after a timeout, [TokenType](cref:Meziantou.Framework.Bencode.BencodeReader.TokenType) is `None`. Call [ReadAsync](cref:Meziantou.Framework.Bencode.BencodeReader.ReadAsync) again to read the same token: the reader keeps the part of it that arrived.
 
 [ReadValueAsync](cref:Meziantou.Framework.Bencode.BencodeReader.ReadValueAsync) returns the value that starts at the current token as a [BencodeValue](cref:Meziantou.Framework.Bencode.BencodeValue), and [SkipAsync](cref:Meziantou.Framework.Bencode.BencodeReader.SkipAsync) skips the content of a list or a dictionary. Both leave the reader on the last token of the value:
 
@@ -106,7 +107,9 @@ Assert.Equal(2, version.Value);
 ```
 <!-- endref -->
 
-The reader checks the encoding as it reads and throws a `FormatException` at the first invalid token. It does not keep the keys of the dictionaries, so it does not detect a key that appears twice; [ReadValueAsync](cref:Meziantou.Framework.Bencode.BencodeReader.ReadValueAsync) does.
+You cannot resume a canceled [ReadValueAsync](cref:Meziantou.Framework.Bencode.BencodeReader.ReadValueAsync) or [SkipAsync](cref:Meziantou.Framework.Bencode.BencodeReader.SkipAsync): calling either one again throws an `InvalidOperationException`. The reader is then inside the value, and [ReadAsync](cref:Meziantou.Framework.Bencode.BencodeReader.ReadAsync) returns its next token.
+
+The reader checks the encoding as it reads and throws a `FormatException` at the first invalid token. After that, reading again throws an `InvalidOperationException`. The reader does not keep the keys of the dictionaries, so it does not detect a key that appears twice; [ReadValueAsync](cref:Meziantou.Framework.Bencode.BencodeReader.ReadValueAsync) does.
 
 ## Navigate the values
 

@@ -21,16 +21,19 @@ namespace Meziantou.Framework.DnsClient
 
     public sealed class DnsClientOptions
     {
+        public System.TimeSpan ConnectionIdleTimeout { get => throw null; set { } }
         public bool DnssecOk { get => throw null; set { } }
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.DnsClient.DnssecTrustAnchor> DnssecTrustAnchors { get => throw null; set { } }
         public Meziantou.Framework.DnsClient.DnssecValidationMode DnssecValidationMode { get => throw null; set { } }
         public ushort EdnsUdpPayloadSize { get => throw null; set { } }
         public bool EnableCookies { get => throw null; set { } }
         public bool EnableEdns { get => throw null; set { } }
+        public bool EnablePadding { get => throw null; set { } }
         public System.Net.Http.HttpMessageHandler? HttpHandler { get => throw null; set { } }
         public System.Version HttpVersion { get => throw null; set { } }
         public System.Net.Http.HttpVersionPolicy HttpVersionPolicy { get => throw null; set { } }
         public bool RetryTruncatedOverTcp { get => throw null; set { } }
+        public bool ReuseConnections { get => throw null; set { } }
         public System.Func<string, System.Collections.Generic.IReadOnlyList<System.Net.IPAddress>>? ServerAddressResolver { get => throw null; set { } }
         public System.TimeProvider TimeProvider { get => throw null; set { } }
         public System.TimeSpan Timeout { get => throw null; set { } }
@@ -307,6 +310,9 @@ namespace Meziantou.Framework.DnsClient.Response
         InvalidData = 14,
         ChainQueryFailed = 15,
         QueryBudgetExceeded = 16,
+        ValidationLimitExceeded = 17,
+        UnsupportedNsec3Iterations = 18,
+        Nsec3OptOut = 19,
     }
 
     public sealed class DnssecValidationResult
@@ -341,7 +347,9 @@ namespace Meziantou.Framework.DnsClient.Response.Records
     {
         public byte Flags { get => throw null; }
         public string Tag { get => throw null; }
+        public System.ReadOnlyMemory<byte> TagBytes { get => throw null; }
         public string Value { get => throw null; }
+        public System.ReadOnlyMemory<byte> ValueBytes { get => throw null; }
     }
 
     public sealed class DnsCnameRecord : Meziantou.Framework.DnsClient.Response.DnsRecord
@@ -379,7 +387,9 @@ namespace Meziantou.Framework.DnsClient.Response.Records
     public sealed class DnsHinfoRecord : Meziantou.Framework.DnsClient.Response.DnsRecord
     {
         public string Cpu { get => throw null; }
+        public System.ReadOnlyMemory<byte> CpuBytes { get => throw null; }
         public string Os { get => throw null; }
+        public System.ReadOnlyMemory<byte> OsBytes { get => throw null; }
     }
 
     public sealed class DnsLocRecord : Meziantou.Framework.DnsClient.Response.DnsRecord
@@ -402,11 +412,14 @@ namespace Meziantou.Framework.DnsClient.Response.Records
     public sealed class DnsNaptrRecord : Meziantou.Framework.DnsClient.Response.DnsRecord
     {
         public string Flags { get => throw null; }
+        public System.ReadOnlyMemory<byte> FlagsBytes { get => throw null; }
         public ushort Order { get => throw null; }
         public ushort Preference { get => throw null; }
         public string Regexp { get => throw null; }
+        public System.ReadOnlyMemory<byte> RegexpBytes { get => throw null; }
         public string Replacement { get => throw null; }
         public string Services { get => throw null; }
+        public System.ReadOnlyMemory<byte> ServicesBytes { get => throw null; }
     }
 
     public sealed class DnsNsRecord : Meziantou.Framework.DnsClient.Response.DnsRecord
@@ -532,6 +545,7 @@ namespace Meziantou.Framework.DnsClient.Response.Records
     public sealed class DnsTxtRecord : Meziantou.Framework.DnsClient.Response.DnsRecord
     {
         public System.Collections.Generic.IReadOnlyList<string> Text { get => throw null; }
+        public System.Collections.Generic.IReadOnlyList<System.ReadOnlyMemory<byte>> TextBytes { get => throw null; }
     }
 
     public sealed class DnsUnknownRecord : Meziantou.Framework.DnsClient.Response.DnsRecord
@@ -543,6 +557,7 @@ namespace Meziantou.Framework.DnsClient.Response.Records
     {
         public ushort Priority { get => throw null; }
         public string Target { get => throw null; }
+        public System.ReadOnlyMemory<byte> TargetBytes { get => throw null; }
         public ushort Weight { get => throw null; }
     }
 }

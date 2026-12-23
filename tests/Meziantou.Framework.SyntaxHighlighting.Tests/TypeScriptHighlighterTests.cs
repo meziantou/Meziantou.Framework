@@ -1,4 +1,4 @@
-﻿namespace Meziantou.Framework.SyntaxHighlighting.Tests;
+namespace Meziantou.Framework.SyntaxHighlighting.Tests;
 
 public class TypeScriptHighlighterTests
 {
@@ -3262,6 +3262,34 @@ const t = html`<p>${s}</p>`;
 """
 <span class="hljs-keyword">const</span> <span class="hljs-attr">s</span>: <span class="hljs-built_in">string</span> = css`<span class="language-css"><span class="hljs-selector-tag">b</span> { <span class="hljs-attribute">top</span>: <span class="hljs-number">0</span> }`</span>;
 <span class="hljs-keyword">const</span> t = html`<span class="language-xml"><span class="hljs-tag">&lt;<span class="hljs-name">p</span>&gt;</span></span><span class="hljs-subst">${s}</span><span class="language-xml"><span class="hljs-tag">&lt;/<span class="hljs-name">p</span>&gt;</span>`</span>;
+""");
+    }
+
+    [Fact]
+    public void Tsx_TypeArguments()
+    {
+        AssertHighlighter("typescript",
+"""
+const f = () => { return <A<T> x={x}>don't</A>; };
+const g = () => <List<Item<string>> items={a} />;
+const h = "a";
+""",
+"""
+<span class="hljs-keyword">const</span> <span class="hljs-title function_">f</span> = (<span class="hljs-params"></span>) =&gt; { <span class="hljs-keyword">return</span> <span class="language-xml">&lt;A<span class="hljs-tag">&lt;<span class="hljs-name">T</span>&gt;</span> x={x}&gt;don&#x27;t<span class="hljs-tag">&lt;/<span class="hljs-name">A</span>&gt;</span></span>; };
+<span class="hljs-keyword">const</span> <span class="hljs-title function_">g</span> = (<span class="hljs-params"></span>) =&gt; <span class="language-xml">&lt;List&lt;Item<span class="hljs-tag">&lt;<span class="hljs-name">string</span>&gt;</span>&gt; items={a} /&gt;</span>;
+<span class="hljs-keyword">const</span> h = <span class="hljs-string">&quot;a&quot;</span>;
+""");
+    }
+
+    [Fact]
+    public void TypeArguments_NotTsx()
+    {
+        AssertHighlighter("typescript",
+"""
+const a = <T<U>>(x: T<U>) => x; const b = new Map<string, Array<number>>(); if (a <b && c> d) { }
+""",
+"""
+<span class="hljs-keyword">const</span> a = &lt;T&lt;U&gt;&gt;<span class="hljs-function">(<span class="hljs-params"><span class="hljs-attr">x</span>: T&lt;U&gt;</span>) =&gt;</span> x; <span class="hljs-keyword">const</span> b = <span class="hljs-keyword">new</span> <span class="hljs-title class_">Map</span>&lt;<span class="hljs-built_in">string</span>, <span class="hljs-title class_">Array</span>&lt;<span class="hljs-built_in">number</span>&gt;&gt;(); <span class="hljs-keyword">if</span> (a &lt;b &amp;&amp; c&gt; d) { }
 """);
     }
 }

@@ -62,8 +62,8 @@ public sealed class AdfDocument
             throw new AdfException("The document has a string that is not valid UTF-16", ex);
         }
 
-        using var document = JsonDocument.Parse(json);
-        return AdfJsonReader.ReadDocument(document.RootElement);
+        // A node built in memory can be nested deeper than the parser accepts: it is rejected as a string is
+        return Parse(json);
     }
 
     /// <summary>Tries to parse an ADF document from its JSON representation.</summary>

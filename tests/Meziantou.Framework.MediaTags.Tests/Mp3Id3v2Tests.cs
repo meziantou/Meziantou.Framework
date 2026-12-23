@@ -1,6 +1,8 @@
 #pragma warning disable CA5394 // The random inputs of the tests are not security sensitive
+using System.Buffers.Binary;
 using System.IO.Compression;
 using Meziantou.Framework.MediaTags.Formats.Id3v2;
+using Meziantou.Framework.MediaTags.Internals;
 
 namespace Meziantou.Framework.MediaTags.Tests;
 
@@ -1626,5 +1628,366 @@ public sealed class Mp3Id3v2Tests
             AllowAsynchronousCalls = true,
             MaxReadLength = maxBytesPerRead,
         });
+    }
+
+    /// <summary>Replaces the synchsafe size of a frame of an ID3v2.4 tag with a plain one, as old versions of iTunes write it.</summary>
+    private static byte[] UsePlainFrameSizes(byte[] file)
+    {
+        file = [.. file];
+        var end = 10 + SynchsafeInteger.Decode(file.AsSpan(6, 4));
+        for (var offset = 10; offset < end;)
+        {
+            var size = SynchsafeInteger.Decode(file.AsSpan(offset + 4, 4));
+            BinaryPrimitives.WriteInt32BigEndian(file.AsSpan(offset + 4), size);
+            offset += 10 + size;
+        }
+
+        return file;
+    }
+
+    private static byte[] CreatePictureBody(int size)
+    {
+        var image = new byte[size];
+        new Random(42).NextBytes(image);
+        return [0, .. "image/jpeg\0"u8, 3, 0, .. image];
+    }
+
+    [Theory]
+    [InlineData(3004, false)]
+    [InlineData(3004, true)]
+    [InlineData(200, false)]
+    [InlineData(200, true)]
+    [InlineData(40_000, false)]
+    public void ReadAndWriteTags_PlainFrameSizesInAnId3v24Tag(int imageSize, bool pictureIsLast)
+    {
+        var picture = ("APIC", (ushort)0, CreatePictureBody(imageSize));
+        (string, ushort, byte[])[] texts = [("TPE1", 0, TextBody("Artist")), ("TALB", 0, TextBody("Album")), ("TPUB", 0, TextBody("Publisher"))];
+        var file = UsePlainFrameSizes(BuildId3Tag(4, 0, [("TIT2", 0, TextBody("Title")), .. pictureIsLast ? texts : [], picture, .. pictureIsLast ? [] : texts]));
+
+        var tags = ReadMp3(file);
+        for (var i = 0; i < 2; i++)
+        {
+            Assert.Equal("Artist", tags.Artist);
+            Assert.Equal("Album", tags.Album);
+            Assert.Equal(CreatePictureBody(imageSize)[14..], Assert.Single(tags.Pictures).Data);
+            Assert.Equal("TPUB", Assert.Single(tags.NativeFields!).Id);
+            tags.Title = "NEW";
+            tags = ReadMp3(WriteMp3(file, tags));
+            Assert.Equal("NEW", tags.Title);
+        }
+    }
+
+    [Fact]
+    public void ReadTags_SynchsafeFrameSizesFollowedByGarbage()
+    {
+        // The plain sizes lead to fewer frames, and neither form leads to the end of the tag
+        var file = BuildId3Tag(4, 0, ("TIT2", 0, TextBody("Title")), ("TPE1", 0, TextBody(new string('a', 300))), ("TALB", 0, TextBody("Album")), ("\u0001\u0002\u0003\u0004", 0, [1, 2, 3]));
+        var tags = ReadMp3(file);
+        Assert.Equal(new string('a', 300), tags.Artist);
+        Assert.Equal("Album", tags.Album);
+    }
+
+    [Theory]
+    [InlineData(3)]
+    [InlineData(4)]
+    public void ReadTags_CompressedFrames_AreBoundedTogether(byte version)
+    {
+        // Each frame is below the limit of a frame, but not all of them together
+        const int FrameSize = 9 * 1024 * 1024;
+        var compressed = Compress(new byte[FrameSize]);
+        byte[] sizeBytes = version is 4 ? EncodeSynchsafe(FrameSize) : [(byte)(FrameSize >> 24), (byte)(FrameSize >> 16), (FrameSize >> 8) & 0xFF, FrameSize & 0xFF];
+        byte[] body = [.. sizeBytes, .. compressed];
+        var flags = version is 4 ? (ushort)0x0009 : (ushort)0x0080;
+        var title = TextBody("Compressed title");
+        byte[] titleBody = [0, 0, 0, (byte)title.Length, .. Compress(title)];
+        var file = BuildId3Tag(version, 0, [("TIT2", flags, titleBody), .. Enumerable.Range(0, 60).Select(i => ("XB" + (char)('A' + (i / 26)) + (char)('A' + (i % 26)), flags, body))]);
+
+        var tags = ReadMp3(file);
+        Assert.Equal("Compressed title", tags.Title);
+        Assert.HasCount(60, tags.NativeFields!);
+        Assert.InRange(tags.NativeFields!.Sum(field => (long)field.Data.Length), FrameSize, 40 * 1024 * 1024);
+
+        // The frames that are not decoded are kept as stored
+        var written = WriteMp3(file, tags);
+        var last = ReadMp3(written).NativeFields![^1];
+        Assert.Equal(0x0009, last.Flags);
+        Assert.Equal([.. EncodeSynchsafe(FrameSize), .. compressed], last.Data);
+    }
+
+    private static byte[] BuildV23Frame(string id, ushort flags, byte[] body)
+    {
+        var frame = new byte[10 + body.Length];
+        Encoding.ASCII.GetBytes(id, frame);
+        BinaryPrimitives.WriteInt32BigEndian(frame.AsSpan(4), body.Length);
+        BinaryPrimitives.WriteUInt16BigEndian(frame.AsSpan(8), flags);
+        body.CopyTo(frame, 10);
+        return frame;
+    }
+
+    private static byte[] BuildV24Frame(string id, ushort flags, byte[] body)
+    {
+        var frame = BuildV23Frame(id, flags, body);
+        EncodeSynchsafe(body.Length).CopyTo(frame, 4);
+        return frame;
+    }
+
+    [Fact]
+    public void WriteTags_V23Chapters_AreConverted()
+    {
+        byte[] chapterHeader = [.. "ch0\0"u8, 0, 0, 0, 0, 0, 0, 0x10, 0, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF];
+        byte[] contentsHeader = [.. "toc\0"u8, 3, 2, .. "ch0\0ch1\0"u8];
+        var picture = CreatePictureBody(3004);
+        Assert.HasCount(3018, picture);
+        var compressed = Compress(TextBody("Text"));
+        byte[] chapter =
+        [
+            .. chapterHeader,
+            .. BuildV23Frame("TIT2", 0, TextBody(new string('t', 200))),
+            .. BuildV23Frame("APIC", 0x4000, picture),
+            .. BuildV23Frame("TYER", 0, TextBody("2024")),
+            .. BuildV23Frame("TSIZ", 0, TextBody("1")),
+            .. BuildV23Frame("TIT3", 0x00A0, [0, 0, 0, 5, 7, .. compressed]),
+            .. BuildV23Frame("TPUB", 0x8000, TextBody("Discarded when the tag is altered")),
+        ];
+        byte[] contents = [.. contentsHeader, .. BuildV23Frame("TIT2", 0, TextBody(new string('c', 200))), 0, 0, 0];
+        byte[] malformed = [.. chapterHeader, .. BuildV23Frame("TIT2", 0, TextBody(new string('t', 200))), 1, 2];
+
+        var file = BuildId3Tag(3, 0, ("CHAP", 0, chapter), ("CTOC", 0, contents), ("CHAP", 0, malformed), ("CHAP", 0, [.. "no end"u8]));
+        var tags = ReadMp3(file);
+        byte[][] expected =
+        [
+            [
+                .. chapterHeader,
+                .. BuildV24Frame("TIT2", 0, TextBody(new string('t', 200))),
+                .. BuildV24Frame("APIC", 0x2000, picture),
+                .. BuildV24Frame("TDRC", 0, TextBody("2024")),
+                .. BuildV24Frame("TIT3", 0x0049, [7, 0, 0, 0, 5, .. compressed]),
+            ],
+            [.. contentsHeader, .. BuildV24Frame("TIT2", 0, TextBody(new string('c', 200)))],
+            malformed,
+            [.. "no end"u8],
+        ];
+        Assert.True(expected[0].AsSpan().IndexOf((ReadOnlySpan<byte>)[.. "APIC"u8, 0, 0, 0x17, 0x4A]) > 0);
+        Assert.Equal(expected.Select(Convert.ToHexString), tags.NativeFields!.Select(field => Convert.ToHexString(field.Data)));
+
+        // The frames are the same when the tags do not hold them, and are not converted again
+        var written = WriteMp3(file, new MediaTagInfo { Title = "Title" });
+        Assert.Equal(expected.Select(Convert.ToHexString), ReadMp3(written).NativeFields!.Select(field => Convert.ToHexString(field.Data)));
+    }
+
+    [Fact]
+    public void ReadAndWriteTags_V22LinkedPicture_IsNotAJpeg()
+    {
+        var file = BuildId3v22Tag(("PIC", [0, .. "-->"u8, 3, 0, .. "http://a.b/img.jpg"u8]));
+        var picture = Assert.Single(ReadMp3(file).Pictures);
+        Assert.Equal("-->", picture.MimeType);
+        Assert.Equal("http://a.b/img.jpg"u8.ToArray(), picture.Data);
+
+        var written = Assert.Single(ReadMp3(WriteMp3(file, ReadMp3(file))).Pictures);
+        Assert.Equal("-->", written.MimeType);
+        Assert.Equal(picture.Data, written.Data);
+    }
+
+    public static TheoryData<string, Func<MediaTagInfo, string?>, Action<MediaTagInfo, string>> TextProperties() => new()
+    {
+        { "TIT2", tags => tags.Title, (tags, value) => tags.Title = value },
+        { "TPE1", tags => tags.Artist, (tags, value) => tags.Artist = value },
+        { "TALB", tags => tags.Album, (tags, value) => tags.Album = value },
+        { "TPE2", tags => tags.AlbumArtist, (tags, value) => tags.AlbumArtist = value },
+        { "TCOM", tags => tags.Composer, (tags, value) => tags.Composer = value },
+        { "TPE3", tags => tags.Conductor, (tags, value) => tags.Conductor = value },
+        { "TCOP", tags => tags.Copyright, (tags, value) => tags.Copyright = value },
+        { "TSRC", tags => tags.Isrc, (tags, value) => tags.Isrc = value },
+    };
+
+    [Theory]
+    [MemberData(nameof(TextProperties))]
+    public void ReadAndWriteTags_SeveralValues(string frameId, Func<MediaTagInfo, string?> get, Action<MediaTagInfo, string> set)
+    {
+        byte[] utf16LittleEndian = [1, 0xFF, 0xFE, .. Encoding.Unicode.GetBytes("First\0"), 0xFF, 0xFE, .. Encoding.Unicode.GetBytes("S\u00E9cond\0"), 0xFF, 0xFE, .. Encoding.Unicode.GetBytes("Third\0")];
+        byte[] mixedUtf16 = [1, 0xFE, 0xFF, .. Encoding.BigEndianUnicode.GetBytes("First\0S\u00E9cond\0"), 0xFF, 0xFE, .. Encoding.Unicode.GetBytes("Third")];
+        byte[] utf16WithoutMark = [1, .. Encoding.Unicode.GetBytes("First\0S\u00E9cond\0Third")];
+        byte[] utf16BigEndian = [2, .. Encoding.BigEndianUnicode.GetBytes("First\0S\u00E9cond\0Third\0\0")];
+        byte[] latin1 = [0, .. Encoding.Latin1.GetBytes("First\0S\u00E9cond\0Third")];
+        foreach (var body in new[] { utf16LittleEndian, mixedUtf16, utf16WithoutMark, utf16BigEndian, latin1, TextBody("First\0S\u00E9cond\0Third") })
+        {
+            var file = BuildId3Tag(4, 0, (frameId, 0, body), ("TBPM", 0, TextBody("120")));
+            var tags = ReadMp3(file);
+            Assert.Equal("First", get(tags));
+
+            tags.Bpm = 121;
+            var written = WriteMp3(file, tags);
+            Assert.Equal("First\0S\u00E9cond\0Third", ReadTextFrame(written, frameId));
+            Assert.Equal("First", get(ReadMp3(written)));
+
+            set(tags, "Changed");
+            Assert.Equal("Changed", ReadTextFrame(WriteMp3(file, tags), frameId));
+        }
+    }
+
+    [Fact]
+    public void ReadAndWriteTags_SeveralValues_OtherFrames()
+    {
+        var file = BuildId3Tag(4, 0,
+            ("COMM", 0, CommentBody("", "Comment\0Other comment")),
+            ("USLT", 0, CommentBody("", "\0Lyrics\0Other lyrics")),
+            ("TXXX", 0, TextBody("MusicBrainz Artist Id\0id1\0id2")),
+            ("TXXX", 0, TextBody("MusicBrainz Track Id\0track1\0track2")),
+            ("TXXX", 0, TextBody("Mood\0Happy\0Sad")),
+            ("TXXX", 0, TextBody("title\0custom\0field")),
+            ("TRCK", 0, TextBody("3/12\0ignored")));
+        var tags = ReadMp3(file);
+        Assert.Equal("Comment", tags.Comment);
+        Assert.Equal("Lyrics", tags.Lyrics);
+        Assert.Equal("id1", tags.MusicBrainzArtistId);
+        Assert.Equal("track1", tags.MusicBrainzTrackId);
+        Assert.Equal("Happy", tags.CustomFields["Mood"]);
+        Assert.Equal(3, tags.TrackNumber);
+        Assert.Equal(12, tags.TrackTotal);
+
+        tags.Title = "New";
+        var written = WriteMp3(file, tags);
+        Assert.Equal("New", ReadTextFrame(written, "TIT2"));
+        Assert.Equal("eng\0Comment\0Other comment", ReadTextFrame(written, "COMM"));
+        Assert.Equal("eng\0\0Lyrics\0Other lyrics", ReadTextFrame(written, "USLT"));
+        Assert.Equal(
+            ["Mood\0Happy\0Sad", "MusicBrainz Artist Id\0id1\0id2", "MusicBrainz Track Id\0track1\0track2", "title\0custom\0field"],
+            ReadFrameBodies(written, "TXXX").Select(body => Encoding.UTF8.GetString(body, 1, body.Length - 1)).Order(StringComparer.Ordinal));
+
+        tags.CustomFields["Mood"] = "Calm";
+        tags.MusicBrainzArtistId = "id3";
+        tags.Comment = "Changed";
+        written = WriteMp3(file, tags);
+        Assert.Equal("eng\0Changed", ReadTextFrame(written, "COMM"));
+        Assert.Contains("Mood\0Calm", ReadFrameBodies(written, "TXXX").Select(body => Encoding.UTF8.GetString(body, 1, body.Length - 1)));
+        Assert.Contains("MusicBrainz Artist Id\0id3", ReadFrameBodies(written, "TXXX").Select(body => Encoding.UTF8.GetString(body, 1, body.Length - 1)));
+    }
+
+    [Theory]
+    [InlineData("basic.flac")]
+    [InlineData("basic.m4a")]
+    [InlineData("basic.wma")]
+    [InlineData("basic.opus")]
+    public void WriteTags_SeveralValuesToAFormatWithoutThem_WritesTheFirstOne(string fileName)
+    {
+        var tags = ReadMp3(BuildId3Tag(4, 0,
+            ("TIT2", 0, TextBody("Title1\0Title2")), ("TPE1", 0, TextBody("First\0Second")), ("TCOM", 0, TextBody("A\0B")), ("TCON", 0, TextBody("Rock\0Pop")),
+            ("COMM", 0, CommentBody("", "C1\0C2")), ("TXXX", 0, TextBody("Mood\0Happy\0Sad")), ("TXXX", 0, TextBody("MusicBrainz Artist Id\0id1\0id2"))));
+
+        var file = File.ReadAllBytes(GetTestFilePath(fileName));
+        var format = MediaFile.DetectFormat(new MemoryStream(file))!.Value;
+        using var output = new MemoryStream();
+        var result = MediaFile.WriteTags(new MemoryStream(file), output, tags, format);
+        Assert.True(result.IsSuccess, result.ErrorMessage);
+        output.Position = 0;
+        var readBack = MediaFile.ReadTags(output).Value;
+        Assert.Equal("Title1", readBack.Title);
+        Assert.Equal("First", readBack.Artist);
+        Assert.Equal("A", readBack.Composer);
+        Assert.Equal("Rock", readBack.Genre);
+        Assert.Equal("C1", readBack.Comment);
+        Assert.Equal("Happy", readBack.CustomFields["Mood"]);
+        Assert.Equal("id1", readBack.MusicBrainzArtistId);
+    }
+
+    [Theory]
+    [InlineData("TRCK", "A1", 4)]
+    [InlineData("TRCK", "A1/12", 4)]
+    [InlineData("TRCK", "3/B", 4)]
+    [InlineData("TPOS", "B/C", 4)]
+    [InlineData("TBPM", "128.5", 4)]
+    [InlineData("TDRC", "May 2004", 4)]
+    [InlineData("TCMP", "yes", 4)]
+    [InlineData("TRCK", "A1", 3)]
+    [InlineData("TBPM", "128.5", 3)]
+    [InlineData("TYER", "May 2004", 3)]
+    [InlineData("TCMP", "2", 3)]
+    public void ReadAndWriteTags_ValueThatCannotBeParsed(string frameId, string text, byte version)
+    {
+        var file = BuildId3Tag(version, 0, ("TIT2", 0, TextBody("Title")), (frameId, 0, TextBody(text)));
+        var writtenId = frameId is "TYER" ? "TDRC" : frameId;
+        for (var i = 0; i < 2; i++)
+        {
+            var tags = ReadMp3(file);
+            Assert.True(tags is { DiscNumber: null, Bpm: null, Year: null, IsCompilation: null });
+            Assert.Equal(text is "A1/12" ? 12 : null, tags.TrackTotal);
+            Assert.Equal(text is "3/B" ? 3 : null, tags.TrackNumber);
+            Assert.Equal(writtenId, Assert.Single(tags.NativeFields!).Id);
+
+            tags.Title = "NEW" + i;
+            file = WriteMp3(file, tags);
+            Assert.Equal(text, ReadTextFrame(file, writtenId));
+        }
+
+        // A new value replaces the old one, whether the tags hold it or not
+        foreach (var tags in new[] { ReadMp3(file), new MediaTagInfo() })
+        {
+            tags.TrackNumber = 7;
+            tags.TrackTotal = null;
+            tags.DiscNumber = 7;
+            tags.Bpm = 7;
+            tags.Year = 7;
+            tags.IsCompilation = true;
+            var written = WriteMp3(file, tags);
+            Assert.Equal(writtenId switch { "TDRC" => "0007", "TCMP" => "1", _ => "7" }, ReadTextFrame(written, writtenId));
+            Assert.Empty(ReadMp3(written).NativeFields!);
+        }
+    }
+
+    [Theory]
+    [InlineData(4, 0x3000)]
+    [InlineData(3, 0x6000)]
+    public void WriteTags_ValueThatCannotBeParsed_KeepsTheStatusFlags(byte version, ushort flags)
+    {
+        var file = BuildId3Tag(version, 0, ("TRCK", flags, TextBody("A1")));
+        for (var i = 0; i < 2; i++)
+        {
+            Assert.Equal(0x3000, (int)Assert.Single(ReadMp3(file).NativeFields!).Flags);
+            file = WriteMp3(file, ReadMp3(file));
+        }
+    }
+
+    [Fact]
+    public void ReadAndWriteTags_V22ValueThatCannotBeParsed()
+    {
+        var file = BuildId3v22Tag(("TRK", TextBody("A1")), ("TBP", TextBody("128.5")), ("TYE", TextBody("Unknown")), ("ZZZ", TextBody("Unknown frame")));
+        var written = WriteMp3(file, ReadMp3(file));
+        Assert.Equal("A1", ReadTextFrame(written, "TRCK"));
+        Assert.Equal("128.5", ReadTextFrame(written, "TBPM"));
+        Assert.Equal("Unknown", ReadTextFrame(written, "TDRC"));
+        Assert.HasCount(3, ReadMp3(written).NativeFields!);
+    }
+
+    [Fact]
+    public void ReadTags_ValueThatCannotBeParsed_IsReplacedByTheOneOfTheId3v1Tag()
+    {
+        var id3v1 = new byte[128];
+        "TAG"u8.CopyTo(id3v1);
+        id3v1[126] = 5;
+        id3v1[127] = 0xFF;
+        byte[] file = [.. BuildId3Tag(4, 0, ("TRCK", 0, TextBody("A1")))[..^4], .. CreateSyntheticMp3(3, includeId3v2Tag: false), .. id3v1];
+
+        var tags = ReadMp3(file);
+        Assert.Equal(5, tags.TrackNumber);
+        Assert.Empty(tags.NativeFields!);
+        Assert.Equal("5", ReadTextFrame(WriteMp3(file, tags), "TRCK"));
+    }
+
+    [Theory]
+    [InlineData("TRCK", "3", false)]
+    [InlineData("TRCK", "A1", true)]
+    [InlineData("TCMP", "1", false)]
+    [InlineData("TCMP", "maybe", true)]
+    [InlineData("TDRC", "2024", false)]
+    [InlineData("TIT2", "Title", false)]
+    [InlineData("TBPM", "", false)]
+    public void WriteTags_NativeFieldOfAProperty(string frameId, string text, bool isAccepted)
+    {
+        var tags = new MediaTagInfo { NativeFields = [new MediaNativeField { TagType = MediaTagType.Id3v2, Id = frameId, Data = TextBody(text) }] };
+        using var output = new MemoryStream();
+        var result = MediaFile.WriteTags(new MemoryStream(BuildId3Tag(4, 0)), output, tags, MediaFormat.Mp3);
+        Assert.Equal(isAccepted ? null : MediaTagError.InvalidTagData, result.IsSuccess ? null : result.Error);
+        if (isAccepted)
+            Assert.Equal(text, ReadTextFrame(output.ToArray(), frameId));
     }
 }

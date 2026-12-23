@@ -69,12 +69,14 @@ on:
           - process-wrapper
           - public-api-generator
           - relative-date
+          - resx-source-generator
           - robots-txt
           - roslyn
           - scheduling
           - simple-query-language
           - slug
           - snapshot-testing
+          - strongly-typed-id
           - syntax-highlighting
           - tagged-values
           - tds-server
@@ -84,6 +86,7 @@ on:
           - text-diff
           - toml
           - type-converter
+          - undo-redo
           - unicode
           - uri
           - value-string-builder

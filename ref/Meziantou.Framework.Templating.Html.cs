@@ -8,8 +8,10 @@ namespace Meziantou.Framework.Templating
 {
     public class HtmlEmailCodeBlock : Meziantou.Framework.Templating.CodeBlock
     {
+        public override bool WritesOutput { get => throw null; }
         public HtmlEmailCodeBlock(Meziantou.Framework.Templating.Template template, string text, int index) : base(default(Meziantou.Framework.Templating.Template), default(string), default(int), default(bool)) { }
         public override string BuildCode() => throw null;
+        protected override Meziantou.Framework.Templating.CodeMapping? GetCodeMapping(string code) => throw null;
         [return: System.Diagnostics.CodeAnalysis.NotNullIfNotNull("html")]
         protected virtual string? HtmlDecode(string? html) => throw null;
     }
@@ -39,6 +41,8 @@ namespace Meziantou.Framework.Templating
         public override void Write(string? value) { }
         public override void Write(string format, params object?[] args) { }
         public virtual void WriteContentIdentifier(string cid) { }
+        public virtual void WriteHref(object? value) { }
+        public virtual void WriteHref(string? value) { }
         public virtual void WriteHtmlAttributeEncode(object? value) { }
         public virtual void WriteHtmlAttributeEncode(string? value) { }
         public virtual void WriteHtmlAttributeEncode(string format, params object?[] args) { }
@@ -58,9 +62,16 @@ namespace Meziantou.Framework.Templating
         protected override void InvokeRunMethod(object?[] p) { }
         public virtual string Run(out Meziantou.Framework.Templating.HtmlEmailMetadata? metadata) => throw null;
         public virtual void Run(System.IO.TextWriter writer, out Meziantou.Framework.Templating.HtmlEmailMetadata? metadata) => throw null;
+        public string Run(out Meziantou.Framework.Templating.HtmlEmailMetadata? metadata, System.Collections.Generic.Dictionary<string, object?> parameters) => throw null;
+        [System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
         public virtual string Run(out Meziantou.Framework.Templating.HtmlEmailMetadata? metadata, System.Collections.Generic.IDictionary<string, object?> parameters) => throw null;
+        public virtual string Run(out Meziantou.Framework.Templating.HtmlEmailMetadata? metadata, System.Collections.Generic.IReadOnlyDictionary<string, object?> parameters) => throw null;
         public virtual string Run(out Meziantou.Framework.Templating.HtmlEmailMetadata? metadata, params object?[] parameters) => throw null;
+        public void Run(System.IO.TextWriter writer, out Meziantou.Framework.Templating.HtmlEmailMetadata? metadata, System.Collections.Generic.Dictionary<string, object?> parameters) => throw null;
+        public virtual void Run(System.IO.TextWriter writer, out Meziantou.Framework.Templating.HtmlEmailMetadata? metadata, System.Collections.Generic.IDictionary<string, object?> parameters) => throw null;
+        [System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
         public virtual void Run(System.IO.TextWriter writer, out Meziantou.Framework.Templating.HtmlEmailMetadata? metadata, System.Collections.Generic.IReadOnlyDictionary<string, object?> parameters) => throw null;
+        public void Run(System.IO.TextWriter writer, out Meziantou.Framework.Templating.HtmlEmailMetadata? metadata, System.Dynamic.ExpandoObject? parameter) => throw null;
         public virtual void Run(System.IO.TextWriter writer, out Meziantou.Framework.Templating.HtmlEmailMetadata? metadata, params object?[] parameters) => throw null;
     }
 }

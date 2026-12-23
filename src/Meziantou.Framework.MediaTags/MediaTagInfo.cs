@@ -1,3 +1,4 @@
+using Meziantou.Framework.MediaTags.Formats.Asf;
 using Meziantou.Framework.MediaTags.Formats.Mp4;
 using Meziantou.Framework.MediaTags.Formats.VorbisComment;
 using Meziantou.Framework.MediaTags.Internals;
@@ -186,6 +187,10 @@ public sealed class MediaTagInfo
     /// fails with <see cref="MediaTagError.InvalidTagData"/>. User-defined text fields (ID3v2 <c>TXXX</c> frames, MP4 freeform
     /// items, APEv2 text items and ASF text attributes) are in <see cref="CustomFields"/>.
     /// </para>
+    /// <para>
+    /// The value of an ID3v2 frame or an MP4 date that its property cannot represent, such as the track <c>A1</c>, is a native field. It is
+    /// written while the property is unchanged.
+    /// </para>
     /// </remarks>
     [SuppressMessage("Usage", "CA2227:Collection properties should be read only", Justification = "null keeps the fields of the file")]
     public IList<MediaNativeField>? NativeFields { get; set; }
@@ -211,8 +216,16 @@ public sealed class MediaTagInfo
     /// </summary>
     internal List<string>? Id3v2Genres { get; set; }
 
+    /// <summary>
+    /// Gets or sets the texts that hold several values, by the name of the property or custom field that is the first one. See <see cref="NullSeparatedValues"/>.
+    /// </summary>
+    internal Dictionary<string, string>? NullSeparatedTexts { get; set; }
+
     /// <summary>Gets or sets the Vorbis comments that repeat a field.</summary>
     internal List<VorbisRepeatedComment>? RepeatedVorbisComments { get; set; }
+
+    /// <summary>Gets or sets the ASF attributes that the file has several times.</summary>
+    internal List<AsfRepeatedAttribute>? AsfRepeatedAttributes { get; set; }
 
     /// <summary>Gets or sets the language of the ID3v2 frame <see cref="Comment"/> was read from.</summary>
     internal string? Id3v2CommentLanguage { get; set; }

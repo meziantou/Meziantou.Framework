@@ -6,7 +6,7 @@ using Microsoft.CodeAnalysis.CSharp;
 namespace Meziantou.Framework.StronglyTypedId.Benchmarks;
 
 /// <summary>
-/// Measures a full generation: a new generator driver runs on a project that declares many strongly-typed ids.
+/// Measures the generator on a project that declares many strongly-typed ids: a full generation, and an edit of a file that has no id.
 /// </summary>
 [MemoryDiagnoser]
 public class StronglyTypedIdSourceGeneratorBenchmark
@@ -14,8 +14,11 @@ public class StronglyTypedIdSourceGeneratorBenchmark
     private static readonly string[] IdTypes = ["int", "long", "global::System.Guid", "string"];
 
     private Compilation _compilation = null!;
+    private SyntaxTree _unrelatedTree = null!;
+    private GeneratorDriver _driver = null!;
+    private int _editCount;
 
-    [Params(500)]
+    [Params(1000)]
     public int IdCount { get; set; }
 
     [GlobalSetup]
@@ -36,10 +39,11 @@ public class StronglyTypedIdSourceGeneratorBenchmark
             .Select(static path => MetadataReference.CreateFromFile(path))
             .Append(MetadataReference.CreateFromFile(typeof(StronglyTypedIdAttribute).Assembly.Location));
 
-        _compilation = CSharpCompilation.Create("Benchmark", [CSharpSyntaxTree.ParseText(sb.ToString())], references, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        _unrelatedTree = CSharpSyntaxTree.ParseText("class Unrelated { }");
+        _compilation = CSharpCompilation.Create("Benchmark", [CSharpSyntaxTree.ParseText(sb.ToString()), _unrelatedTree], references, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
         // Bind the compilation once, so the benchmark measures the generator rather than the first binding
-        _ = Generate();
+        _driver = Generate();
     }
 
     [Benchmark]
@@ -47,6 +51,16 @@ public class StronglyTypedIdSourceGeneratorBenchmark
     {
         GeneratorDriver driver = CSharpGeneratorDriver.Create(new StronglyTypedIdSourceGenerator());
         return driver.RunGenerators(_compilation);
+    }
+
+    /// <summary>
+    /// What the IDE does when the user types in a file that has no id. The compilation is new each time, so its symbols are bound again.
+    /// </summary>
+    [Benchmark]
+    public GeneratorDriver EditUnrelatedFile()
+    {
+        var tree = CSharpSyntaxTree.ParseText(string.Create(CultureInfo.InvariantCulture, $"class Unrelated {{ int _field{_editCount++}; }}"));
+        return _driver.RunGenerators(_compilation.ReplaceSyntaxTree(_unrelatedTree, tree));
     }
 
     private static bool IsManagedAssembly(string path)

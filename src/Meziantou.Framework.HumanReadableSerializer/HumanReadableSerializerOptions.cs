@@ -67,6 +67,7 @@ public sealed record HumanReadableSerializerOptions
 
         MaxDepth = options.MaxDepth;
         ShowInvisibleCharactersInValues = options.ShowInvisibleCharactersInValues;
+        QuoteAmbiguousStrings = options.QuoteAmbiguousStrings;
         _newLine = options._newLine;
         PropertyOrder = options.PropertyOrder;
         DictionaryKeyOrder = options.DictionaryKeyOrder;
@@ -116,9 +117,28 @@ public sealed record HumanReadableSerializerOptions
     /// Every value and property name is affected, including single-line ones. A space is kept between other characters,
     /// but written as <c>␠</c> at the start or the end of a line. The other space characters, the zero-width characters, the format characters
     /// (for example soft hyphens and bidirectional marks) and the C1 control characters, which have no control picture,
-    /// are written as their code point, for example <c>&lt;U+00A0&gt;</c> for a no-break space.
+    /// are written as their code point, for example <c>&lt;U+00A0&gt;</c> for a no-break space. So are the other characters that have no glyph
+    /// (for example Hangul fillers, variation selectors and Unicode tags) and the unpaired surrogates.
+    /// The zero-width joiners, the variation selectors and the tags that are part of an emoji are kept.
     /// </remarks>
     public bool ShowInvisibleCharactersInValues
+    {
+        get;
+        set
+        {
+            VerifyMutable();
+            field = value;
+        }
+    }
+
+    /// <summary>Gets or sets whether to quote the strings that could be read as another value. The default is <see langword="false"/>.</summary>
+    /// <remarks>
+    /// By default, a string is written without quotes, so <c>"&lt;null&gt;"</c> gives the same text as <see langword="null"/>, and <c>"1"</c> the same text as <c>1</c>.
+    /// When this option is <see langword="true"/>, a string is written between double quotes, with its double quotes and backslashes escaped by a backslash, when its text is the one
+    /// of a <see langword="null"/> value, an empty collection, an empty object, a number or a boolean, or looks like the members of an object or the items of a collection.
+    /// The other strings, the names of the members and the keys of the dictionaries are not quoted.
+    /// </remarks>
+    public bool QuoteAmbiguousStrings
     {
         get;
         set
@@ -162,8 +182,8 @@ public sealed record HumanReadableSerializerOptions
     /// <summary>Gets or sets the comparer used to sort dictionary keys when serializing dictionaries.</summary>
     /// <remarks>
     /// When <see langword="null"/>, the keys of dictionaries that keep an order (for example <see cref="Dictionary{TKey, TValue}"/>) are written in enumeration order.
-    /// The keys of hash-based collections that have no meaningful order (<see cref="System.Collections.Hashtable"/>, <see cref="System.Collections.Specialized.HybridDictionary"/>
-    /// and <see cref="System.Collections.Specialized.StringDictionary"/>) are always sorted, using <see cref="StringComparer.Ordinal"/> by default,
+    /// The keys of hash-based collections that have no meaningful order (<see cref="System.Collections.Hashtable"/>, <see cref="System.Collections.Specialized.HybridDictionary"/>,
+    /// <see cref="System.Collections.Specialized.StringDictionary"/> and <see cref="System.Collections.Immutable.ImmutableDictionary{TKey, TValue}"/>) are always sorted, using <see cref="StringComparer.Ordinal"/> by default,
     /// so the output does not depend on the process. The comparer also applies to the other non-generic <see cref="System.Collections.IDictionary"/> implementations.
     /// </remarks>
     public IComparer<string>? DictionaryKeyOrder
@@ -689,12 +709,16 @@ public sealed record HumanReadableSerializerOptions
             new IPNetworkConverter(),
             new FieldInfoConverter(),
             new GuidConverter(),
+            new Matrix3x2Converter(),
+            new Matrix4x4Converter(),
             new MediaTypeHeaderValueConverter(),
             new MemoryConverterFactory(),
             new MethodInfoConverter(),
             new NameValueCollectionConverter(),
             new ParameterInfoConverter(),
+            new PlaneConverter(),
             new PropertyInfoConverter(),
+            new QuaternionConverter(),
             new ReadOnlyMemoryConverterFactory(),
             new RegexConverter(),
             new SByteConverter(),
@@ -713,9 +737,14 @@ public sealed record HumanReadableSerializerOptions
             new UInt128Converter(),
             new UIntPtrConverter(),
             new UriConverter(),
+            new Vector2Converter(),
+            new Vector3Converter(),
+            new Vector4Converter(),
+            new VectorConverterFactory(),
             new VersionConverter(),
             new XmlNodeConverter(),
             new XObjectConverter(),
+            new EncodingConverter(),
             new EnumConverter(),
             new JsonNodeConverter(),
             new JsonDocumentConverter(),

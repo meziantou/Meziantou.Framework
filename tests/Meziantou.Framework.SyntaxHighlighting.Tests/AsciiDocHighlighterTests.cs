@@ -980,4 +980,20 @@ $ dotnet add package Meziantou.Framework
 The <span class="hljs-code">`Parse`</span> method returns a <span class="hljs-emphasis">_result_</span> object.
 """);
     }
+
+    [Fact]
+    public void Emphasis_Constrained()
+    {
+        AssertHighlighter("asciidoc",
+"""
+_a_ __b__ _c
+d_ *e* **f** *g
+h*
+""",
+"""
+<span class="hljs-emphasis">_a_</span> <span class="hljs-emphasis">__b__</span> <span class="hljs-emphasis">_c
+d_</span> <span class="hljs-strong">*e*</span> <span class="hljs-strong">**f**</span> <span class="hljs-strong">*g
+h*</span>
+""");
+    }
 }

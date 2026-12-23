@@ -46,11 +46,10 @@ internal sealed class DependencyCollector
     private readonly MetadataReader _reader;
     private readonly TypeReferenceProvider _provider;
     private readonly ArchitectureModel _architecture;
-    private readonly Dictionary<(string Target, DependencyKind Kind, MemberElement? Source, string? TargetMember), Dependency> _dependencies = [];
+    private readonly Dictionary<(string Target, DependencyKind Kind, MemberElement? Source, (string DeclaringType, string Name)? TargetMember), Dependency> _dependencies = [];
     private readonly List<Dependency> _result = [];
     private readonly List<TypeReference> _namedTypes = [];
     private readonly Dictionary<MethodElement, AccessorDependencies> _accessorDependencies = [];
-    private Dictionary<TypeDefinitionHandle, CodeOwner>? _generatedTypeOwners;
 
     // The accessor whose code is being read: its dependencies are also recorded in its own list
     private MethodElement? _currentAccessor;
@@ -92,13 +91,21 @@ internal sealed class DependencyCollector
             }
 
             AddAttributes(definition.GetCustomAttributes(), sourceMember: null, location: null);
-            AddGenericConstraints(definition.GetGenericParameters(), context, sourceMember: null, location: null);
+            AddGenericParameters(definition.GetGenericParameters(), context, sourceMember: null, location: null, isGenerated: false);
         });
 
         foreach (var handle in definition.GetFields())
         {
             if (_owner.GetField(handle) is not { } field)
-                continue; // backing fields: the property gives the type
+            {
+                // The property gives the type of its backing field, which can have attributes ("[field: Attribute]")
+                if (_owner.FindPropertyOfBackingField(handle) is { } property)
+                {
+                    Try(() => AddAttributes(_reader.GetFieldDefinition(handle).GetCustomAttributes(), property, property.Location));
+                }
+
+                continue;
+            }
 
             Try(() =>
             {
@@ -135,14 +142,16 @@ internal sealed class DependencyCollector
 
         foreach (var handle in definition.GetMethods())
         {
-            var name = _reader.GetString(_reader.GetMethodDefinition(handle).Name);
-            var isGenerated = MetadataNames.IsCompilerGeneratedMemberName(name);
-            var owner = isGenerated ? FindGeneratedCodeOwner(name, generatedType: default) : new CodeOwner(_owner.GetSourceMember(handle), _owner.GetAccessor(handle));
-            AddMethod(handle, context, owner, isGenerated);
+            if (MetadataNames.IsCompilerGeneratedMemberName(_reader.GetString(_reader.GetMethodDefinition(handle).Name)))
+            {
+                AddGeneratedMethod(handle, context);
+            }
+            else
+            {
+                AddMethod(handle, context, new CodeOwner(_owner.GetSourceMember(handle), _owner.GetAccessor(handle)), isGenerated: false);
+            }
         }
 
-        _generatedTypeOwners = [];
-        FindGeneratedTypeOwners(_generatedTypeOwners);
         foreach (var generatedType in _owner.GeneratedTypes)
         {
             AddGeneratedType(generatedType);
@@ -161,15 +170,11 @@ internal sealed class DependencyCollector
         {
             Try(() =>
             {
-                var field = _reader.GetFieldDefinition(fieldHandle);
-                var owner = FindGeneratedCodeOwner(memberName: null, handle);
-                _currentAccessor = owner.Accessor;
-                try
+                var fieldType = _reader.GetFieldDefinition(fieldHandle).DecodeSignature(_provider, context);
+                foreach (var owner in _owner.GeneratedCodeOwners.GetOwners(handle))
                 {
-                    Add(field.DecodeSignature(_provider, context), DependencyKind.LocalVariable, owner.Member);
-                }
-                finally
-                {
+                    _currentAccessor = owner.Accessor;
+                    Add(fieldType, DependencyKind.LocalVariable, owner.Member);
                     _currentAccessor = null;
                 }
             });
@@ -177,8 +182,15 @@ internal sealed class DependencyCollector
 
         foreach (var methodHandle in definition.GetMethods())
         {
-            var name = _reader.GetString(_reader.GetMethodDefinition(methodHandle).Name);
-            AddMethod(methodHandle, context, FindGeneratedCodeOwner(name, handle), isGenerated: true);
+            AddGeneratedMethod(methodHandle, context);
+        }
+    }
+
+    private void AddGeneratedMethod(MethodDefinitionHandle handle, GenericContext typeContext)
+    {
+        foreach (var owner in _owner.GeneratedCodeOwners.GetOwners(handle))
+        {
+            AddMethod(handle, typeContext, owner, isGenerated: true);
         }
     }
 
@@ -222,7 +234,7 @@ internal sealed class DependencyCollector
                 }
             }
 
-            AddGenericConstraints(method.GetGenericParameters(), context, sourceMember, declarationLocation);
+            AddGenericParameters(method.GetGenericParameters(), context, sourceMember, declarationLocation, isGenerated);
 
             if (body is null)
                 return;
@@ -373,95 +385,21 @@ internal sealed class DependencyCollector
         }
     }
 
-    private void AddGenericConstraints(GenericParameterHandleCollection parameters, GenericContext context, MemberElement? sourceMember, SourceLocation? location)
+    private void AddGenericParameters(GenericParameterHandleCollection parameters, GenericContext context, MemberElement? sourceMember, SourceLocation? location, bool isGenerated)
     {
         foreach (var parameterHandle in parameters)
         {
-            foreach (var constraintHandle in _reader.GetGenericParameter(parameterHandle).GetConstraints())
+            var parameter = _reader.GetGenericParameter(parameterHandle);
+            if (!isGenerated)
+            {
+                AddAttributes(parameter.GetCustomAttributes(), sourceMember, location);
+            }
+
+            foreach (var constraintHandle in parameter.GetConstraints())
             {
                 Add(DecodeType(_reader.GetGenericParameterConstraint(constraintHandle).Type, context), DependencyKind.GenericConstraint, sourceMember, location: location);
             }
         }
-    }
-
-    // The member whose code the compiler moved to a lambda, a local function or a state machine. The name of a lambda or a local function
-    // contains the name of the member ("<Run>b__0_0"). A closure has no such name ("<>c__DisplayClass0_0"): it belongs to the member that creates it.
-    private CodeOwner FindGeneratedCodeOwner(string? memberName, TypeDefinitionHandle generatedType)
-    {
-        if (memberName is not null && MetadataNames.GetGeneratedCodeOwnerName(memberName) is { } ownerName && _owner.FindMemberByMethodName(ownerName) is { } member)
-            return new CodeOwner(member, _owner.FindAccessorByMethodName(ownerName));
-
-        for (var type = generatedType; !type.IsNil && type != _owner.Handle; type = _reader.GetTypeDefinition(type).GetDeclaringType())
-        {
-            if (_generatedTypeOwners is not null && _generatedTypeOwners.TryGetValue(type, out var owner))
-                return owner;
-
-            if (MetadataNames.GetGeneratedCodeOwnerName(_reader.GetString(_reader.GetTypeDefinition(type).Name)) is { } typeOwnerName)
-                return new CodeOwner(_owner.FindMemberByMethodName(typeOwnerName), _owner.FindAccessorByMethodName(typeOwnerName));
-        }
-
-        return default;
-    }
-
-    // Finds the member that creates each closure and state machine (newobj, or initobj for a struct state machine)
-    private void FindGeneratedTypeOwners(Dictionary<TypeDefinitionHandle, CodeOwner> owners)
-    {
-        if (_owner.GeneratedTypes.Count == 0)
-            return;
-
-        var generatedTypes = _owner.GeneratedTypes.ToHashSet();
-        foreach (var handle in _reader.GetTypeDefinition(_owner.Handle).GetMethods())
-        {
-            var name = _reader.GetString(_reader.GetMethodDefinition(handle).Name);
-            ScanCreatedTypes(handle, MetadataNames.IsCompilerGeneratedMemberName(name) ? FindGeneratedCodeOwner(name, generatedType: default) : new CodeOwner(_owner.GetSourceMember(handle), _owner.GetAccessor(handle)));
-        }
-
-        // The closures created by the code of a lambda or of another closure
-        for (var pass = 0; pass < 8; pass++)
-        {
-            var count = owners.Count;
-            foreach (var generatedType in _owner.GeneratedTypes)
-            {
-                foreach (var methodHandle in _reader.GetTypeDefinition(generatedType).GetMethods())
-                {
-                    ScanCreatedTypes(methodHandle, FindGeneratedCodeOwner(_reader.GetString(_reader.GetMethodDefinition(methodHandle).Name), generatedType));
-                }
-            }
-
-            if (owners.Count == count)
-                break;
-        }
-
-        void ScanCreatedTypes(MethodDefinitionHandle methodHandle, CodeOwner owner)
-        {
-            if (owner.Member is null || _image.GetMethodBody(_reader.GetMethodDefinition(methodHandle)) is not { } body)
-                return;
-
-            Try(() =>
-            {
-                foreach (var reference in ILScanner.Scan(body.GetILReader()))
-                {
-                    if (reference.Kind is ILTokenKind.ObjectCreation or ILTokenKind.Type && GetTypeDefinition(reference.Handle) is { IsNil: false } type && generatedTypes.Contains(type))
-                    {
-                        owners.TryAdd(type, owner);
-                    }
-                }
-            });
-        }
-    }
-
-    // The type definition of this assembly a token refers to: the type itself, or the declaring type of a method
-    private TypeDefinitionHandle GetTypeDefinition(EntityHandle handle)
-    {
-        var typeHandle = handle.Kind switch
-        {
-            HandleKind.MethodDefinition => _reader.GetMethodDefinition((MethodDefinitionHandle)handle).GetDeclaringType(),
-            HandleKind.MemberReference => MetadataNames.GetNamedTypeHandle(_reader, _reader.GetMemberReference((MemberReferenceHandle)handle).Parent),
-            HandleKind.MethodSpecification => GetTypeDefinition(_reader.GetMethodSpecification((MethodSpecificationHandle)handle).Method),
-            _ => MetadataNames.GetNamedTypeHandle(_reader, handle),
-        };
-
-        return typeHandle.Kind == HandleKind.TypeDefinition ? (TypeDefinitionHandle)typeHandle : default;
     }
 
     private TypeReference DecodeType(EntityHandle handle, GenericContext context) => DecodeType(_provider, _reader, handle, context);
@@ -470,6 +408,9 @@ internal sealed class DependencyCollector
     {
         _namedTypes.Clear();
         type.CollectNamedTypes(_namedTypes);
+
+        // The same type can be the argument of several generic types: "new Order()" is not "new List<Order>()"
+        (string DeclaringType, string Name)? targetMemberKey = targetMember is null ? null : (targetMember.DeclaringType.FullName, targetMember.Name);
         var accessor = _currentAccessor is { } current && current.AccessorOwner == sourceMember ? current : null;
         foreach (var target in _namedTypes)
         {
@@ -484,13 +425,13 @@ internal sealed class DependencyCollector
                     _accessorDependencies.Add(accessor, accessorDependencies);
                 }
 
-                if (accessorDependencies.Keys.Add((target.FullName, kind, targetMember?.Name)))
+                if (accessorDependencies.Keys.Add((target.FullName, kind, targetMemberKey)))
                 {
                     accessorDependencies.Dependencies.Add(new Dependency(_owner, accessor, target, targetMember, kind, location));
                 }
             }
 
-            var key = (target.FullName, kind, sourceMember, targetMember?.Name);
+            var key = (target.FullName, kind, sourceMember, targetMemberKey);
             if (_dependencies.ContainsKey(key))
                 continue;
 
@@ -536,12 +477,9 @@ internal sealed class DependencyCollector
     // The dependencies of the type, and the ones of the code of each accessor of its properties and events
     public sealed record Result(IReadOnlyList<Dependency> Dependencies, Dictionary<MethodElement, IReadOnlyList<Dependency>> AccessorDependencies);
 
-    // The member a piece of code belongs to, and the accessor when it is the code of an accessor of a property or an event
-    private readonly record struct CodeOwner(MemberElement? Member, MethodElement? Accessor);
-
     private sealed class AccessorDependencies
     {
-        public HashSet<(string Target, DependencyKind Kind, string? TargetMember)> Keys { get; } = [];
+        public HashSet<(string Target, DependencyKind Kind, (string DeclaringType, string Name)? TargetMember)> Keys { get; } = [];
 
         public List<Dependency> Dependencies { get; } = [];
     }

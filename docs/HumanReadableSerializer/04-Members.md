@@ -58,7 +58,7 @@ Assert.Equal("""
 | `[HumanReadableDefaultValue(value)]` | Sets the default value used by the [WhenWritingDefault](cref:Meziantou.Framework.HumanReadable.HumanReadableIgnoreCondition.WhenWritingDefault) conditions |
 | `[HumanReadableConverter(typeof(MyConverter))]` | Writes the member, or every value of the type, with a converter. See [Converters](05-Converters.md) |
 
-By default, the serializer writes the public properties that have a public getter. It skips fields unless [IncludeFields](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptions.IncludeFields) is `true` (public fields only), and members marked `[Obsolete]` unless [IncludeObsoleteMembers](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptions.IncludeObsoleteMembers) is `true`.
+By default, the serializer writes the public properties that have a public getter. It skips fields unless [IncludeFields](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptions.IncludeFields) is `true` (public fields only), and members marked `[Obsolete]` unless [IncludeObsoleteMembers](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptions.IncludeObsoleteMembers) is `true`. The members whose type is a `ref struct`, such as `Span<T>`, cannot be read by reflection: they are skipped, and a member of such a type with [\[HumanReadableInclude\]](cref:Meziantou.Framework.HumanReadable.HumanReadableIncludeAttribute) throws a `NotSupportedException` that gives its name.
 
 ## Skip default and empty values
 
@@ -83,7 +83,7 @@ Assert.Equal("Name: Ada", HumanReadableSerializer.Serialize(user, options));
 | [Always](cref:Meziantou.Framework.HumanReadable.HumanReadableIgnoreCondition.Always) | Always |
 | [WhenWritingNull](cref:Meziantou.Framework.HumanReadable.HumanReadableIgnoreCondition.WhenWritingNull) | The value is `null` (reference types and `Nullable<T>`) |
 | [WhenWritingDefault](cref:Meziantou.Framework.HumanReadable.HumanReadableIgnoreCondition.WhenWritingDefault) | The value is the default of its type, or the value of [\[HumanReadableDefaultValue\]](cref:Meziantou.Framework.HumanReadable.HumanReadableDefaultValueAttribute) |
-| [WhenWritingEmptyCollection](cref:Meziantou.Framework.HumanReadable.HumanReadableIgnoreCondition.WhenWritingEmptyCollection) | The value is an empty collection |
+| [WhenWritingEmptyCollection](cref:Meziantou.Framework.HumanReadable.HumanReadableIgnoreCondition.WhenWritingEmptyCollection) | The value is an empty collection. A default `ImmutableArray<T>` or `ArraySegment<T>`, written as `<null>`, is not empty |
 | [WhenWritingDefaultOrEmptyCollection](cref:Meziantou.Framework.HumanReadable.HumanReadableIgnoreCondition.WhenWritingDefaultOrEmptyCollection) | The value is the default or an empty collection |
 | [Custom](cref:Meziantou.Framework.HumanReadable.HumanReadableIgnoreCondition.Custom) | [CustomCondition](cref:Meziantou.Framework.HumanReadable.HumanReadableIgnoreAttribute.CustomCondition) returns `true` |
 

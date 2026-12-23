@@ -141,7 +141,8 @@ internal static class Kotlin
             Keywords = keywords,
             Contains =
             [
-                CommonModes.Comment(@"/\*\*", @"\*/", extraContains: [new Mode { Scope = "doctag", Begin = "@[A-Za-z]+" }]),
+                // Deviation from highlight.js: `/**/` is an empty comment, not the start of a documentation comment.
+                CommonModes.Comment(@"/\*\*(?!/)", @"\*/", extraContains: [new Mode { Scope = "doctag", Begin = "@[A-Za-z]+" }]),
                 CommonModes.CLineCommentMode,
                 nestedComment,
                 keywordsWithLabel,

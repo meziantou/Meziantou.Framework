@@ -11,6 +11,7 @@ using Meziantou.Framework.FileConversionTool.Outputs;
 using Meziantou.Framework.FileConversionTool.Tests;
 using Meziantou.Framework.Fuzzing;
 using Meziantou.Framework.Imaging;
+using Meziantou.Framework.Pdf;
 using Meziantou.Framework.WebPlatform.Dom;
 using ZipArchive = System.IO.Compression.ZipArchive;
 using ZipArchiveMode = System.IO.Compression.ZipArchiveMode;
@@ -19,7 +20,7 @@ namespace Meziantou.Framework.FileConversionTool.Fuzz;
 
 /// <summary>
 /// The inputs the tool reads besides the image, PDF and archive files (fuzzed in their own projects): the output name
-/// templates, the page ranges, the PDF permissions, the conversions between Markdown and HTML, the URLs of the local files of HTML documents, the rendering of the SVG documents, the EPUB packages, the MOBI and KF8 books and their fonts, the pages of the comic book archives and the copy of the entries of an
+/// templates, the page ranges, the PDF permissions, the conversions between Markdown and HTML, the URLs of the local files of HTML documents, the layout of the HTML documents and of their links, the rendering of the SVG documents, the EPUB packages, the EPUB documents that are not well-formed, the MOBI and KF8 books and their fonts, the pages of the comic book archives and the copy of the entries of an
 /// archive to another format, the detection of the email formats and the conversions between the email message formats.
 /// </summary>
 public static class FileConversionFuzzTargets
@@ -33,6 +34,13 @@ public static class FileConversionFuzzTargets
     private static readonly string[] MarkdownTokens = ["---\n", "title:", "\"", "'", "# ", "=====\n", "-----\n", "| a | b |\n|---|---|\n", "- [x] ", "*", "_", "`", "```\n", "<", ">", "&", "<script>", "[link](", ")", "\n", "\r\n", "> "];
 
     private static readonly string[] HtmlTokens = ["<!DOCTYPE html>", "<html>", "<head>", "<title>", "</title>", "<body>", "</body>", "<h1>", "<p>", "<b>", "<ul>", "<li>", "<table>", "<tr>", "<td>", "<pre>", "<code>", "&amp;", "&lt;", "\uFEFF"];
+
+    private static readonly string[] HtmlLayoutTokens =
+    [
+        .. HtmlTokens, "<a href=\"", "other.html", "#target", "page.html", "missing.html", "https://example.com/", "\">", "</a>", " id=\"", "<h2>", "<div style=\"break-before: page\">", "</div>",
+        "<img src=\"pixel.png\">", "<link rel=\"stylesheet\" href=\"style.css\">", "<style>", "</style>", "@page { size: 100px 100px }", "<meta http-equiv=\"refresh\" content=\"0; url=other.html\">",
+        "%20", "?", "<svg>", "</svg>", "/>", "<title/>", "<?xml version=\"1.0\" encoding=\"windows-1252\"?>", "&nbsp;", "<br>", "<br/>",
+    ];
 
     private static readonly string[] EpubTokens =
     [
@@ -207,6 +215,74 @@ public static class FileConversionFuzzTargets
         FuzzAssert.True(Layout.LocalFileDocumentLoader.TryResolvePath(root, url, out var again) && again == path, "The resolution of a URL is not deterministic");
     }
 
+    /// <summary>
+    /// Lays out an HTML document that can load a few files, merges its pages with the ones of another document, and reads the PDF
+    /// document back: its links go to its pages or to the web, and never to the URLs that only exist in the tool.
+    /// </summary>
+    [FuzzTarget("file-conversion-html-layout", MaxLength = 2 * 1024)]
+    [FuzzSeedSource(nameof(GetHtmlLayoutSeeds))]
+    [FuzzDictionary(nameof(HtmlLayoutTokens))]
+    internal static void HtmlLayout(ReadOnlySpan<byte> data)
+    {
+        var loader = new InMemorySiteLoader(data.ToArray());
+        var links = new DocumentLinks(InMemorySiteLoader.BaseUrl, InMemorySiteLoader.GetDocumentKey);
+        var document = new PdfDocument();
+        var navigation = new PdfNavigationCopier(document, FullPath.FromPath("out.pdf"));
+        try
+        {
+            foreach (var url in new[] { InMemorySiteLoader.Url, InMemorySiteLoader.OtherUrl })
+            {
+                foreach (var page in LayoutRenderer.Render(loader, url, new PdfSize(300, 400), new ConversionSettings(), renderToPdf: true, firstPageNumber: 0, links, CancellationToken.None))
+                {
+                    navigation.AddPage(page, document.Pages.Add(page.GetPdfPage()!));
+                }
+            }
+        }
+        catch (InsufficientExecutionStackException)
+        {
+            // The documented error of elements nested too deeply
+            return;
+        }
+
+        navigation.Copy(copyAttachments: true);
+        var output = PdfDocument.Open(document.ToByteArray());
+        FuzzAssert.Equal(document.Pages.Count, output.Pages.Count, "The PDF document does not have the pages of the documents");
+        foreach (var link in output.Pages.SelectMany(page => page.Annotations.OfType<PdfLinkAnnotation>()))
+        {
+            FuzzAssert.False(link.Uri is { } uri && links.IsInternalUrl(uri.OriginalString), "A link goes to a URL that only exists in the tool");
+            FuzzAssert.True(link.Destination is null || output.Pages.IndexOf(link.Destination.Page) >= 0, "A link goes to a page that the document does not have");
+        }
+
+        CheckOutline(output, output.Outlines);
+
+        static void CheckOutline(PdfDocument output, PdfOutlineCollection items)
+        {
+            foreach (var item in items)
+            {
+                FuzzAssert.True(item.Destination is null || output.Pages.IndexOf(item.Destination.Page) >= 0, "A bookmark goes to a page that the document does not have");
+                CheckOutline(output, item.Children);
+            }
+        }
+    }
+
+    [FuzzTarget("file-conversion-xhtml-repair")]
+    [FuzzSeedSource(nameof(GetXhtmlSeeds))]
+    [FuzzDictionary(nameof(HtmlLayoutTokens))]
+    internal static void XhtmlRepairTarget(ReadOnlySpan<byte> data)
+    {
+        var bytes = data.ToArray();
+        var error = XhtmlRepair.GetError(bytes);
+        FuzzAssert.True(error is null || error.Length > 0, "The error of a document has no message");
+
+        // The encoding is a token that a Content-Type header can contain
+        var encoding = XhtmlRepair.GetEncodingName(bytes);
+        FuzzAssert.True(encoding.Length > 0 && encoding.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-'), "The name of the encoding is not valid");
+
+        var html = XhtmlRepair.ToHtml(bytes);
+        FuzzAssert.True(html.AsSpan().SequenceEqual(XhtmlRepair.ToHtml(html)), "An empty element is left in the HTML document");
+        FuzzAssert.True(html.AsSpan().Count((byte)'<') >= bytes.AsSpan().Count((byte)'<'), "A tag of the document is lost");
+    }
+
     [FuzzTarget("file-conversion-html-to-markdown")]
     [FuzzSeedSource(nameof(GetHtmlSeeds))]
     [FuzzDictionary(nameof(HtmlTokens))]
@@ -215,7 +291,7 @@ public static class FileConversionFuzzTargets
         string markdown;
         try
         {
-            markdown = TextDocumentConverter.HtmlToMarkdown(html, new ConversionSettings());
+            markdown = TextDocumentConverter.HtmlToMarkdown(HtmlInputDocument.Parse(Encoding.UTF8.GetBytes(html)), new ConversionSettings());
         }
         catch (ArgumentException)
         {
@@ -242,6 +318,14 @@ public static class FileConversionFuzzTargets
         if (comparer.Compare(a, b) <= 0 && comparer.Compare(b, c) <= 0)
         {
             FuzzAssert.True(comparer.Compare(a, c) <= 0, "The comparison is not transitive");
+        }
+
+        // The files of a folder are together: no file of another folder is between two of them
+        var folder = a.Replace('\\', '/').TrimEnd('/') + "/";
+        var other = b.Replace('\\', '/');
+        if (!other.StartsWith(folder, StringComparison.OrdinalIgnoreCase))
+        {
+            FuzzAssert.Equal(Math.Sign(comparer.Compare(folder + "1", other)), Math.Sign(comparer.Compare(folder + "2", other)), "A file is between the files of another folder");
         }
     }
 
@@ -437,9 +521,10 @@ public static class FileConversionFuzzTargets
         var format = Converter.DetectFormat(stream, "input.bin");
         if (format is { Kind: FileFormatKind.Image })
         {
-            // A TIFF file is a DNG file when its first directory has a DNGVersion tag: the converter looks for it in the first
-            // bytes of the file only (fuzz regression: the tag past the first 68 bytes)
-            FuzzAssert.Equal(format.ImageFormat, Image.DetectFormat(data[..Math.Min(data.Length, Converter.TiffDetectionLength)]), "The detected format is not the image format of the content");
+            // A TIFF file is a DNG file when its first directory has a DNGVersion tag, and the brands of an AVIF or HEIC file are in
+            // its first box: the converter looks for them in the first bytes of the file only (fuzz regressions: a tag and a brand past
+            // the first 68 bytes)
+            FuzzAssert.Equal(format.ImageFormat, Image.DetectFormat(data[..Math.Min(data.Length, Converter.ImageDetectionLength)]), "The detected format is not the image format of the content");
         }
 
         if (format is { Kind: FileFormatKind.Archive })
@@ -534,10 +619,10 @@ public static class FileConversionFuzzTargets
             var mbox = directory / "output.mbox";
             try
             {
-                EmailOutputWriter.WriteMessage(input, format, eml, FileFormat.Eml);
-                EmailOutputWriter.WriteMessage(input, format, msg, FileFormat.Msg);
-                EmailOutputWriter.WriteMessage(input, format, emlx, FileFormat.Emlx);
-                EmailOutputWriter.WriteMessages([(input, format), (input, format)], mbox, FileFormat.Mbox, new ConversionSettings(), TextWriter.Null);
+                EmailOutputWriter.WriteMessage(input, format, eml, FileFormat.Eml, CancellationToken.None);
+                EmailOutputWriter.WriteMessage(input, format, msg, FileFormat.Msg, CancellationToken.None);
+                EmailOutputWriter.WriteMessage(input, format, emlx, FileFormat.Emlx, CancellationToken.None);
+                EmailOutputWriter.WriteMessages([(input, format), (input, format)], mbox, FileFormat.Mbox, new ConversionSettings(), TextWriter.Null, CancellationToken.None);
             }
             catch (EmailException)
             {
@@ -856,6 +941,38 @@ public static class FileConversionFuzzTargets
         }
     }
 
+    private static IEnumerable<(string Name, byte[] Data)> GetHtmlLayoutSeeds()
+    {
+        // The documents of the unit tests
+        string[] documents =
+        [
+            """<title>Doc A</title><h1>A</h1><p><a href="other.html#target">B</a></p><p><a href="notes%20c.txt?x#y">C</a></p><p><a href="#end">D</a></p><h2 id="end">End</h2>""",
+            """<link rel="stylesheet" href="style.css"><img src="pixel.png"><img src="missing.png"><p>One</p><p style="break-before: page">Two</p>""",
+            """<head><meta http-equiv="refresh" content="0; url=other.html"></head><p>First document</p>""",
+            """<h1>Contents</h1><a href="https://example.com/a?b#c">Site</a><a href="other.html">Two</a><div><div><div>Nested</div></div></div>""",
+            "",
+        ];
+        for (var i = 0; i < documents.Length; i++)
+        {
+            yield return FuzzSeed.FromText($"layout-{i}", documents[i]);
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetXhtmlSeeds()
+    {
+        string[] documents =
+        [
+            """<?xml version="1.0" encoding="UTF-8"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title/><script/></head><body><a id="start"/><p>Second & last<br>chapter</body></html>""",
+            """<?xml version='1.0' encoding='windows-1252'?><html xmlns="http://www.w3.org/1999/xhtml"><body><p>Text</p><br/><img src="a.png"/></body></html>""",
+            """<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.1//EN" "http://www.w3.org/TR/xhtml11/DTD/xhtml11.dtd"><html xmlns="http://www.w3.org/1999/xhtml"><body>&nbsp;</body></html>""",
+            "<a x//><b  //>",
+        ];
+        for (var i = 0; i < documents.Length; i++)
+        {
+            yield return FuzzSeed.FromText($"xhtml-{i}", documents[i]);
+        }
+    }
+
     private static IEnumerable<(string Name, byte[] Data)> GetPageRangeSeeds()
     {
         string[] ranges = ["1-3,7,10-", "5", "2-3,5", "1-2", "3-1", "1,,2"];
@@ -869,6 +986,8 @@ public static class FileConversionFuzzTargets
     {
         yield return FuzzSeed.FromText("pages", "page10.jpg\nPage2.jpg\npage01.jpg");
         yield return FuzzSeed.FromText("numbers", "001\n1\n01");
+        yield return FuzzSeed.FromText("folders", "Chapter 1\nChapter 1.5/1.jpg\nChapter 1/2.jpg");
+        yield return FuzzSeed.FromText("extensions", "01.jpg\n01-2.jpg\n01");
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetEpubPathSeeds()
@@ -908,6 +1027,7 @@ public static class FileConversionFuzzTargets
         yield return ("kf8-joint-corrupt", TestFiles.CreateTextKf8(mobi6Html: "<p>MOBI 6</p>", corruptFdst: true));
         yield return ("kf8-comic", TestFiles.CreateComicKf8());
         yield return ("kf8-svg-cover", TestFiles.CreateKf8([TestFiles.CreateKf8Xhtml("""<div><img src="kindle:flow:0002?mime=image/svg+xml" alt=""/></div>""")], ["p { margin: 0 }", """<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 30 40"><image width="30" height="40" xlink:href="kindle:embed:0001?mime=image/jpeg"/></svg>"""], [TestFiles.CreateImage(30, 40, ImageFormat.Jpeg)], coverIndex: 1));
+        yield return ("kf8-svg-shown-several-times", TestFiles.CreateKf8([TestFiles.CreateKf8Xhtml(string.Concat(Enumerable.Repeat("""<img src="kindle:flow:0002?mime=image/svg+xml" alt=""/>""", 5)))], ["p { margin: 0 }", """<svg xmlns="http://www.w3.org/2000/svg"><g><g><desc>Nested</desc></g></g></svg>"""]));
         yield return ("kf8-font", TestFiles.CreateKf8([TestFiles.CreateKf8Xhtml("<p>Text</p>")], ["@font-face { src: url(kindle:embed:0001?mime=application/x-font-ttf) }"], [TestFiles.CreateFontRecord([0, 1, 0, 0, 1, 2, 3], compress: true, obfuscate: true)]));
     }
 
@@ -975,6 +1095,8 @@ public static class FileConversionFuzzTargets
     {
         yield return ("image-epub", TestFiles.CreateImageEpub());
         yield return ("text-epub", TestFiles.CreateTextEpub());
+        yield return ("nested-epub", TestFiles.CreateEpub([("page.xhtml", TestFiles.CreateXhtml("<div><svg><g><title>Title</title><g><desc>Description</desc></g></g></svg><div><div><img src=\"1.png\" alt=\"\"/></div></div></div>"))], [("1.png", TestFiles.CreateImage(1, 1, ImageFormat.Png))]));
+        yield return ("encrypted-epub", TestFiles.AddZipEntry(TestFiles.CreateEpub([("a.xhtml", TestFiles.CreateXhtml("<p>Text</p>"))]), "META-INF/encryption.xml", """<encryption><EncryptedData><EncryptionMethod Algorithm="http://www.w3.org/2001/04/xmlenc#aes256-cbc"/><CipherData><CipherReference URI="OEBPS/a.xhtml"/></CipherData></EncryptedData></encryption>"""u8.ToArray()));
         yield return ("cbz", TestFiles.CreateZip(("2.png", TestFiles.CreateImage(2, 2, ImageFormat.Png)), ("10.jpg", TestFiles.CreateImage(2, 2, ImageFormat.Jpeg)), ("__MACOSX/1.png", [1]), ("notes.txt", [1])));
         yield return ("cb7", TestFiles.CreateSevenZip(("dir/", []), ("dir/1.png", TestFiles.CreateImage(2, 2, ImageFormat.Png)), ("a.txt", "A"u8.ToArray())));
         yield return ("cbr", TestFiles.CreateRar(("10.png", TestFiles.CreateImage(2, 2, ImageFormat.Png)), ("2.jpg", TestFiles.CreateImage(2, 2, ImageFormat.Jpeg)), ("ComicInfo.xml", "<ComicInfo/>"u8.ToArray())));
@@ -982,6 +1104,37 @@ public static class FileConversionFuzzTargets
         yield return ("tar-gz", TestFiles.CreateTar(gzip: true, ("a.txt", "A"u8.ToArray()), ("b/c.txt", "C"u8.ToArray())));
         yield return ("png", TestFiles.CreateImage(1, 1, ImageFormat.Png));
         yield return ("pdf", TestFiles.CreatePdf(1));
+    }
+
+    /// <summary>Serves a document, and a few files it can use: another document, a style sheet, and an image.</summary>
+    private sealed class InMemorySiteLoader(byte[] content) : DocumentLoader
+    {
+        public const string BaseUrl = "https://local.invalid/";
+        public const string Url = BaseUrl + "page.html";
+        public const string OtherUrl = BaseUrl + "other.html";
+
+        private static readonly byte[] Pixel = TestFiles.CreateImage(1, 1, ImageFormat.Png);
+
+        public static string? GetDocumentKey(string url)
+        {
+            var end = url.AsSpan().IndexOfAny('?', '#');
+            var path = end < 0 ? url : url[..end];
+            return path is Url or OtherUrl ? path : null;
+        }
+
+        public override ValueTask<DocumentResource?> LoadAsync(DocumentRequest request, CancellationToken cancellationToken)
+        {
+            (byte[] Content, string MediaType)? file = request.Url switch
+            {
+                Url => (content, "text/html"),
+                OtherUrl => ("""<title>Other</title><h1>Other</h1><p><a href="page.html#end">Page</a></p><h2 id="target">Target</h2>"""u8.ToArray(), "text/html"),
+                BaseUrl + "style.css" => ("p { color: red; margin: 1cm }"u8.ToArray(), "text/css"),
+                BaseUrl + "pixel.png" => (Pixel, "image/png"),
+                _ => null,
+            };
+
+            return ValueTask.FromResult(file is { } value ? new DocumentResource(value.Content) { Headers = [new("Content-Type", value.MediaType)] } : null);
+        }
     }
 
     /// <summary>Serves an SVG document, and nothing else: the resources it references are network errors.</summary>

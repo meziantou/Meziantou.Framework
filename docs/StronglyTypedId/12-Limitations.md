@@ -7,7 +7,9 @@ description: What the generator does not do, and the behaviors to know before yo
 
 - **Only the [supported underlying types](04-UnderlyingTypes.md#supported-types)** can be wrapped. An ID wraps a single value: there are no composite IDs.
 - **No generic IDs**, and no IDs nested in a generic type ([MFSTID0004](11-Diagnostics.md#mfstid0004-generic-types-are-not-supported)).
+- **No `static` or `abstract` classes, `ref struct` or `file`-local types** ([MFSTID0006](11-Diagnostics.md#mfstid0006-not-supported-type-declaration)).
 - **The type and its containing types must be `partial`.**
+- **The generated code needs C# 8 or later** ([MFSTID0007](11-Diagnostics.md#mfstid0007-c-8-or-later-is-required)).
 - **The generic attribute needs .NET 10 or later.** On older targets, use `[StronglyTypedId(typeof(int))]`. See [Declaring IDs](03-DeclaringIds.md#use-typeof-on-older-targets).
 
 ## Behavior

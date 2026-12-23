@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Globalization;
 using Meziantou.Framework.Globalization.Cldr;
 
@@ -20,7 +19,7 @@ namespace Meziantou.Framework.Globalization;
 /// </example>
 public sealed class CompactNumberFormatter
 {
-    private static readonly ConcurrentDictionary<(string Locale, string NumberingSystem, CompactDisplay Display, NumberDigits? Digits), CompactNumberFormatter> Cache = new();
+    private static readonly BoundedCache<(string Locale, string NumberingSystem, CompactDisplay Display, NumberDigits? Digits), CompactNumberFormatter> Cache = new(CldrPackageData.CacheCapacity);
 
     private readonly NumberFormatRecord _record;
 
@@ -70,8 +69,9 @@ public sealed class CompactNumberFormatter
         if (display is not (CompactDisplay.Short or CompactDisplay.Long))
             throw new ArgumentOutOfRangeException(nameof(display), display, "The display is not valid.");
 
-        var record = PackageNumberFormat.Create(locale);
-        return Cache.GetOrAdd((record.Locale, record.NumberingSystem, display, digits), static (key, record) => new CompactNumberFormatter(record, key.Display, key.Digits), record);
+        var numberLocale = PackageNumberFormat.GetLocale(locale);
+        var key = (numberLocale.Name, numberLocale.NumberingSystem, display, digits);
+        return Cache.TryGetValue(key, out var formatter) ? formatter : Cache.GetOrAdd(key, new CompactNumberFormatter(PackageNumberFormat.CreateRecord(numberLocale), display, digits));
     }
 
     /// <summary>Gets the formatter of a culture.</summary>

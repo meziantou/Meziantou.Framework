@@ -133,5 +133,5 @@ internal static class XmlElementReader
         return value;
     }
 
-    public static bool TryParseTime(string? text, out DateTimeOffset value) => DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AllowWhiteSpaces, out value);
+    public static bool TryParseTime(string? text, out DateTimeOffset value) => IsoDateTime.TryParse(text, out value);
 }

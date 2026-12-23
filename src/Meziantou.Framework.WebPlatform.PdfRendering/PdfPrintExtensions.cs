@@ -75,9 +75,10 @@ public static class PdfPrintExtensions
     {
         return document.RunPrintingSteps(() =>
         {
-            using var session = document.BeginPrint(printOptions ?? PrintOptions.Default);
+            printOptions ??= PrintOptions.Default;
+            using var session = document.BeginPrint(printOptions);
             session.FetchResources();
-            return new PdfDocumentWriter(document, options).Write(session.Paint());
+            return new PdfDocumentWriter(document, options, hasAllPages: string.IsNullOrWhiteSpace(printOptions.PageRanges)).Write(session.Paint());
         });
     }
 

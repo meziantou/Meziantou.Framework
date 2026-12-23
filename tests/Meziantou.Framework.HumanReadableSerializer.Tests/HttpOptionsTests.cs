@@ -726,4 +726,18 @@ public sealed class HttpOptionsTests : SerializerTestsBase
     {
         protected override void WriteValue(HumanReadableTextWriter writer, StringContent? value, HumanReadableSerializerOptions options) => writer.WriteValue("custom");
     }
+
+    [Fact]
+    public void RedactContentSecurityPolicyNonce_KeywordIsCaseInsensitive()
+    {
+        using var response = new HttpResponseMessage();
+        response.Headers.TryAddWithoutValidation("Content-Security-Policy", "script-src 'NONCE-abc' 'Nonce-def'");
+
+        var options = new HumanReadableSerializerOptions().AddHttpConverters(new HumanReadableHttpOptions
+        {
+            ResponseMessageOptions = new HumanReadableHttpResponseMessageOptions { RedactContentSecurityPolicyNonce = true },
+        });
+
+        Assert.Contains("script-src 'NONCE-[redacted]' 'Nonce-[redacted]'", HumanReadableSerializer.Serialize(response, options), StringComparison.Ordinal);
+    }
 }

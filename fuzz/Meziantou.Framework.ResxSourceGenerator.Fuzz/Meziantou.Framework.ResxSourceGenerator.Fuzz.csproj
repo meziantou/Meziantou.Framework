@@ -1,0 +1,23 @@
+<Project Sdk="Meziantou.NET.Sdk.Test">
+  <!-- Fuzz targets of Meziantou.Framework.ResxSourceGenerator. See fuzz/README.md. -->
+  <PropertyGroup>
+    <TargetFrameworks>$(LatestTargetFrameworks)</TargetFrameworks>
+    <IncludeDefaultTestReferences>false</IncludeDefaultTestReferences>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The texts of the unit tests and the resx files of the integration tests are the seeds -->
+    <EmbeddedResource Include="..\..\tests\Meziantou.Framework.ResxSourceGenerator.Tests\ResxGeneratorTest.cs" LogicalName="ResxGeneratorTest.cs" Link="Seeds\ResxGeneratorTest.cs" />
+    <!-- The names have another extension, and the culture is not read from them, so that MSBuild embeds the files as they are -->
+    <EmbeddedResource Include="..\..\tests\Meziantou.Framework.ResxSourceGenerator.GeneratorTests\*.resx" Type="Non-Resx" WithCulture="false" LogicalName="Resx/%(Filename).xml" Link="Seeds\%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.12.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Meziantou.Framework.Fuzzing\Meziantou.Framework.Fuzzing.csproj" />
+    <ProjectReference Include="..\..\src\Meziantou.Framework.ResxSourceGenerator\Meziantou.Framework.ResxSourceGenerator.csproj" />
+  </ItemGroup>
+</Project>

@@ -67,6 +67,7 @@ public partial class Assert
     [SuppressMessage("Naming", "CA1720:Identifier contains type name")]
     public static T Single<T>([NotNull] IEnumerable<T>? actual, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null)
     {
+        actual = NullIfDefaultImmutableArray(actual);
         if (actual is null)
         {
             ThrowNullCollection(nameof(Single), actualExpression, message);
@@ -100,6 +101,7 @@ public partial class Assert
     [SuppressMessage("Naming", "CA1720:Identifier contains type name")]
     public static T Single<T>([NotNull] IEnumerable<T>? actual, Func<T, bool> predicate, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null, [CallerArgumentExpression(nameof(predicate))] string? predicateExpression = null)
     {
+        actual = NullIfDefaultImmutableArray(actual);
         if (actual is null)
             throw new AssertionException(ErrorFormatter.Format(new PredicateNullActualAssertionError(nameof(Single), actualExpression, predicateExpression, message)));
 
@@ -122,6 +124,7 @@ public partial class Assert
     [SuppressMessage("Naming", "CA1720:Identifier contains type name")]
     public static object? Single([NotNull] System.Collections.IEnumerable? actual, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null)
     {
+        actual = NullIfDefaultImmutableArray(actual);
         if (actual is null)
         {
             ThrowNullCollection(nameof(Single), actualExpression, message);

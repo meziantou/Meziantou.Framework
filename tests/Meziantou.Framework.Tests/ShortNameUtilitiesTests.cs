@@ -53,4 +53,18 @@ public class ShortNameUtilitiesTests
         Assert.Equal("Custe", shortNames["CustomerAddress"]);
         #endregion
     }
+
+    [Fact]
+    public void Create_DoesNotCutSurrogatePairs()
+    {
+        for (var maxLength = 1; maxLength < 8; maxLength++)
+        {
+            var names = ShortName.Create(["ab😀😀😀cd", "ab😀😀😀ef", "😀😀😀😀😀"], maxLength + 1, StringComparer.Ordinal);
+            foreach (var name in names.Values)
+            {
+                Assert.HasCountLessThanOrEqual(maxLength + 1, name);
+                Assert.DoesNotContain(Rune.ReplacementChar, name.EnumerateRunes());
+            }
+        }
+    }
 }

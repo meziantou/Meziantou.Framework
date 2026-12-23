@@ -599,4 +599,91 @@ public sealed class CollectionTagTests : TaggedValuesAnalyzerTestBase
             }
             """);
     }
+
+    [Fact]
+    public async Task NoDiagnostic_ForCollectionsOfObject()
+    {
+        const string Source = """
+            class Sample
+            {
+                [ValueTag("OrderId")] public Guid OrderId;
+                [ValueTag("ProjectId")] public Guid ProjectId;
+
+                void M([ValueTag("OrderId")] List<string> codes)
+                {
+                    var parameters = new Dictionary<string, object> { ["orderId"] = OrderId };
+                    parameters["projectId"] = ProjectId;
+                    parameters.Add("otherId", ProjectId);
+                    parameters["date"] = DateTime.UtcNow;
+
+                    var args = new List<object> { OrderId };
+                    args.Add(ProjectId);
+
+                    var array = new object[] { OrderId, 1 };
+                    array[1] = ProjectId;
+
+                    object[] expression = [OrderId];
+                    expression[0] = ProjectId;
+
+                    object[] spread = [.. codes];
+                    spread[0] = ProjectId;
+
+                    List<dynamic> dynamics = [OrderId];
+                    dynamics.Add(ProjectId);
+
+                    object value = OrderId;
+                    value = ProjectId;
+
+                    var untyped = new List<object>();
+                    _ = untyped.Append(OrderId).Append(ProjectId);
+                }
+            }
+            """;
+        await VerifyAsync(Source);
+        await VerifyStrictAsync(Source);
+    }
+
+    [Fact]
+    public async Task ReportDiagnostic_ForExplicitlyTaggedObjects()
+    {
+        await VerifyAsync("""
+            class Sample
+            {
+                [ValueTag("OrderId")] public List<object> OrderIds = [];
+
+                void M([ValueTag("OrderId")] object orderId, [ValueTag("OrderId")] Guid otherOrderId, [ValueTag("ProjectId")] Guid projectId)
+                {
+                    OrderIds.Add({|MFTV0002:projectId|});
+
+                    object /* ValueTag=OrderId */ tagged = orderId;
+                    tagged = {|MFTV0002:projectId|};
+
+                    var copy = orderId;
+                    copy = {|MFTV0002:projectId|};
+
+                    var ids = new List<Guid> { otherOrderId };
+                    ids.Add({|MFTV0002:projectId|});
+                }
+            }
+            """);
+    }
+
+    [Fact]
+    public async Task ReportDiagnostic_ForAssignmentsThroughAnIndexFromTheEnd()
+    {
+        await VerifyAsync("""
+            class Sample
+            {
+                void M([ValueTag("OrderId")] List<Guid> ids, [ValueTag("OrderId")] Guid[] array, [ValueTag("ProjectId")] Guid projectId, [ValueTag("OrderId")] Guid orderId)
+                {
+                    ids[0] = {|MFTV0002:projectId|};
+                    ids[^1] = {|MFTV0002:projectId|};
+                    ids[^1] = orderId;
+
+                    Span<Guid> span = array;
+                    span[^1] = {|MFTV0002:projectId|};
+                }
+            }
+            """);
+    }
 }

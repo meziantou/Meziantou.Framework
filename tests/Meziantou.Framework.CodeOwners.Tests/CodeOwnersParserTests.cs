@@ -164,7 +164,7 @@ public sealed class CodeOwnersParserTests
         var file = CodeOwnersFile.Parse("""
             /docs/User\ Guide.md @docs-team
             \#notes.txt @user1
-            """, CodeOwnersDialect.GitHub);
+            """, CodeOwnersDialect.GitLab);
 
         // The backslashes are removed from the pattern
         Assert.Equal("/docs/User Guide.md", file.Entries[0].Pattern);
@@ -325,13 +325,26 @@ public sealed class CodeOwnersParserTests
     [InlineData("docs\\\n*.js @user1", CodeOwnersDialect.GitHub)]
     [InlineData("docs\\\r\n*.js @user1", CodeOwnersDialect.GitHub)]
     [InlineData("docs\\\r*.js @user1", CodeOwnersDialect.GitHub)]
-    [InlineData("docs\\\n*.js @user1", CodeOwnersDialect.GitLab)]
     public void ParseBackslashAtTheEndOfALineDoesNotEscapeTheLineBreak(string content, CodeOwnersDialect dialect)
     {
         var actual = CodeOwnersFile.Parse(content, dialect).Entries;
 
         var expected = new[] { Entry(dialect, "docs", "docs"), Entry(dialect, "*.js", "*.js", User("user1")) };
         Assert.Equal(expected, actual);
+    }
+
+    [Fact]
+    public void GitLabIgnoresTheBackslashAtTheEndOfAPattern()
+    {
+        var file = CodeOwnersFile.Parse("[Docs] @docs\ndocs\\\na\\ \n\\\n", CodeOwnersDialect.GitLab);
+
+        Assert.Equal(["docs", "a", ""], file.Entries.Select(entry => entry.Pattern));
+        Assert.Equal(["docs\\", "a\\", "\\"], file.Entries.Select(entry => entry.ToString()));
+        Assert.Equal([User("docs")], file.GetOwners("docs"));
+        Assert.Equal([User("docs")], file.GetOwners("a"));
+        Assert.Empty(file.GetOwners("docs\\"));
+        Assert.Empty(file.GetOwners("\\"));
+        Assert.All(file.Entries, entry => Assert.Equal([entry], CodeOwnersFile.Parse(entry.Section + "\n" + entry, CodeOwnersDialect.GitLab).Entries));
     }
 
     [Fact]
@@ -620,19 +633,19 @@ public sealed class CodeOwnersParserTests
     }
 
     [Fact]
-    public void SectionHeadingEdgeCase_DefaultOwnersShouldBePrecededBySpace()
+    public void SectionHeadingEdgeCase_DefaultOwnersDoNotNeedALeadingSpace()
     {
         const string Content = "[Test1]@defaultOwner1\n" +
                                "*\n" +
-                               "[Test2][2]@defaultOwner2\n" +
+                               "[Test2][2]@defaultOwner2 docs@example.com\n" +
                                "*\n";
 
         var actual = CodeOwnersFile.Parse(Content, CodeOwnersDialect.GitLab).Entries;
 
         var expected = new[]
         {
-            Entry("*", new CodeOwnersSection("Test1", requiredReviewerCount: 1)),
-            Entry("*", new CodeOwnersSection("Test2", requiredReviewerCount: 2)),
+            Entry("*", new CodeOwnersSection("Test1", requiredReviewerCount: 1, defaultOwners: [User("defaultOwner1")]), User("defaultOwner1")),
+            Entry("*", new CodeOwnersSection("Test2", requiredReviewerCount: 2, defaultOwners: [User("defaultOwner2"), Email("docs@example.com")]), User("defaultOwner2"), Email("docs@example.com")),
         };
         Assert.Equal(expected, actual);
     }
@@ -722,7 +735,7 @@ public sealed class CodeOwnersParserTests
     [Fact]
     public void ParseSpanInvalidFileReportsThePositionRelativeToTheSpan()
     {
-        var buffer = "<<* @user1\n[Test][0]\n>>".ToCharArray();
+        var buffer = "<<* @user1\n[Test][x]\n>>".ToCharArray();
         var expected = new CodeOwnersParseError(CodeOwnersParseErrorKind.InvalidRequiredReviewerCount, 2, 7);
 
         var exception = Assert.Throws<CodeOwnersParseException>(() => CodeOwnersFile.Parse(buffer.AsSpan(2, buffer.Length - 4), CodeOwnersDialect.GitLab));
@@ -746,10 +759,10 @@ public sealed class CodeOwnersParserTests
     [Fact]
     public void ErrorAndExceptionMessageDescribeTheProblem()
     {
-        Assert.False(CodeOwnersFile.TryParse("* @user1\n[Test][0]\n", CodeOwnersDialect.GitLab, out _, out var error));
+        Assert.False(CodeOwnersFile.TryParse("* @user1\n[Test][x]\n", CodeOwnersDialect.GitLab, out _, out var error));
         Assert.Equal("line 2, position 7: the required reviewer count is not a positive integer", error.ToString());
 
-        var exception = Assert.Throws<CodeOwnersParseException>(() => CodeOwnersFile.Parse("* @user1\n[Test][0]\n", CodeOwnersDialect.GitLab));
+        var exception = Assert.Throws<CodeOwnersParseException>(() => CodeOwnersFile.Parse("* @user1\n[Test][x]\n", CodeOwnersDialect.GitLab));
         Assert.Equal("The CODEOWNERS file is invalid at line 2, position 7: the required reviewer count is not a positive integer", exception.Message);
     }
 
@@ -770,7 +783,9 @@ public sealed class CodeOwnersParserTests
     [Theory]
     [InlineData("[Backend\n*.cs @user1", CodeOwnersParseErrorKind.UnterminatedSectionHeader, 1, 1)]
     [InlineData("* @user1\n[Backend", CodeOwnersParseErrorKind.UnterminatedSectionHeader, 2, 1)]
-    [InlineData("[Test][0]\n* @user1", CodeOwnersParseErrorKind.InvalidRequiredReviewerCount, 1, 7)]
+    [InlineData("[Test][]\n* @user1", CodeOwnersParseErrorKind.InvalidRequiredReviewerCount, 1, 7)]
+    [InlineData("[Test][1 2]\n* @user1", CodeOwnersParseErrorKind.InvalidRequiredReviewerCount, 1, 7)]
+    [InlineData("[Test][+3]\n* @user1", CodeOwnersParseErrorKind.InvalidRequiredReviewerCount, 1, 7)]
     [InlineData("[Test][-3]\n* @user1", CodeOwnersParseErrorKind.InvalidRequiredReviewerCount, 1, 7)]
     [InlineData("[Test][abc]\n* @user1", CodeOwnersParseErrorKind.InvalidRequiredReviewerCount, 1, 7)]
     [InlineData("[Test][2\n* @user1", CodeOwnersParseErrorKind.UnterminatedRequiredReviewerCount, 1, 7)]
@@ -780,6 +795,22 @@ public sealed class CodeOwnersParserTests
     [InlineData("* justsometext", CodeOwnersParseErrorKind.InvalidOwner, 1, 3)]
     [InlineData("* missing.local.part@", CodeOwnersParseErrorKind.InvalidOwner, 1, 3)]
     [InlineData("[Test] justsometext\n*", CodeOwnersParseErrorKind.InvalidOwner, 1, 8)]
+    [InlineData("[Test]justsometext\n*", CodeOwnersParseErrorKind.InvalidOwner, 1, 7)]
+    [InlineData("[Test]@\n*", CodeOwnersParseErrorKind.EmptyOwner, 1, 7)]
+    [InlineData("[Test][2]@a,\n*", CodeOwnersParseErrorKind.InvalidOwner, 1, 10)]
+    [InlineData("* justsometext # @user1", CodeOwnersParseErrorKind.InvalidOwner, 1, 3)]
+    // GitLab reads no owner in these words
+    [InlineData("* @.", CodeOwnersParseErrorKind.InvalidOwner, 1, 3)]
+    [InlineData("* @-a", CodeOwnersParseErrorKind.InvalidOwner, 1, 3)]
+    [InlineData("* a@@b", CodeOwnersParseErrorKind.InvalidOwner, 1, 3)]
+    [InlineData("* @@owner,", CodeOwnersParseErrorKind.InvalidOwner, 1, 3)]
+    [InlineData("a\\\\ @user1 b", CodeOwnersParseErrorKind.InvalidOwner, 1, 12)]
+    // Only a '\n' ends a line
+    [InlineData("* @user1\r*.js @\r", CodeOwnersParseErrorKind.InvalidOwner, 1, 10)]
+    [InlineData("* user@...", CodeOwnersParseErrorKind.InvalidOwner, 1, 3)]
+    // The default owners of a section cannot have these characters
+    [InlineData("[Test] first+last@example.com\n*", CodeOwnersParseErrorKind.InvalidOwner, 1, 8)]
+    [InlineData("[Test] user@example.com, @a\n*", CodeOwnersParseErrorKind.InvalidOwner, 1, 8)]
     public void ParseInvalidFileThrows(string content, CodeOwnersParseErrorKind kind, int lineNumber, int linePosition)
     {
         var expected = new CodeOwnersParseError(kind, lineNumber, linePosition);
@@ -799,7 +830,7 @@ public sealed class CodeOwnersParserTests
     public void ParseThrowsOnTheFirstError()
     {
         const string Content = "* @user1\n" +
-                               "[Test][0]\n" +
+                               "[Test][x]\n" +
                                "*.js @\n" +
                                "\n" +
                                "*.go justsometext";
@@ -812,7 +843,7 @@ public sealed class CodeOwnersParserTests
     [Fact]
     public void ParseReportsTheLineNumberWithCarriageReturnLineEndings()
     {
-        var exception = Assert.Throws<CodeOwnersParseException>(() => CodeOwnersFile.Parse("* @user1\r*.js @\r", CodeOwnersDialect.GitLab));
+        var exception = Assert.Throws<CodeOwnersParseException>(() => CodeOwnersFile.Parse("* @user1\r*.js @\r", CodeOwnersDialect.GitHub));
 
         Assert.Equal(new CodeOwnersParseError(CodeOwnersParseErrorKind.EmptyOwner, 2, 6), exception.Error);
     }
@@ -851,27 +882,46 @@ public sealed class CodeOwnersParserTests
                                "*.js @user1\r" +
                                "*.go @user2";
 
-        var actual = CodeOwnersFile.Parse(Content, CodeOwnersDialect.GitLab).Entries;
+        var actual = CodeOwnersFile.Parse(Content, CodeOwnersDialect.GitHub).Entries;
 
         var expected = new[]
         {
-            Entry("*.js", User("user1")),
-            Entry("*.go", User("user2")),
+            Entry(CodeOwnersDialect.GitHub, "*.js", "*.js", User("user1")),
+            Entry(CodeOwnersDialect.GitHub, "*.go", "*.go", User("user2")),
         };
         Assert.Equal(expected, actual);
     }
 
     [Fact]
-    public void ParseSectionWithDefaultOwnersAndCarriageReturnLineEndings()
+    public void GitLabReadsACarriageReturnAsAWhitespace()
     {
-        const string Content = "[Test] @defaultOwner1\r" +
-                               "[Other] @defaultOwner2\r" +
-                               "*";
+        Assert.Empty(CodeOwnersFile.Parse("# comment\r* @user1", CodeOwnersDialect.GitLab).Entries);
 
-        var actual = CodeOwnersFile.Parse(Content, CodeOwnersDialect.GitLab).Entries;
+        var entry = Assert.Single(CodeOwnersFile.Parse("\v[Test]\r@a\f@b\r\n\f*.js\v\r\n", CodeOwnersDialect.GitLab).Entries);
+        Assert.Equal("*.js @a @b", entry.ToString());
+    }
 
-        var expected = new[] { Entry("*", new CodeOwnersSection("Other", requiredReviewerCount: 1, defaultOwners: [User("defaultOwner2")]), User("defaultOwner2")) };
-        Assert.Equal(expected, actual);
+    [Fact]
+    public void GitLabSkipsTheLinesMadeOfUnicodeWhitespace()
+    {
+        var file = CodeOwnersFile.Parse("\u00A0\n \u0085\u3000 \n\u00A0 #\n", CodeOwnersDialect.GitLab);
+
+        var entry = Assert.Single(file.Entries);
+        Assert.Equal("\u00A0 #", entry.ToString());
+        Assert.Equal([entry], CodeOwnersFile.Parse(entry.ToString(), CodeOwnersDialect.GitLab).Entries);
+    }
+
+    [Theory]
+    [InlineData("[Test][0]", 1, "[Test]")]
+    [InlineData("[Test][1]", 1, "[Test]")]
+    [InlineData("[Test][ 02\t]", 2, "[Test][2]")]
+    [InlineData("[Test][99999999999]", int.MaxValue, "[Test][2147483647]")]
+    public void GitLabRequiresAtLeastOneApproval(string header, int expectedCount, string expectedHeader)
+    {
+        var section = Assert.Single(CodeOwnersFile.Parse(header + "\n*", CodeOwnersDialect.GitLab).Entries).Section!;
+
+        Assert.Equal(expectedCount, section.RequiredReviewerCount);
+        Assert.Equal(expectedHeader, section.ToString());
     }
 
     [Fact]
@@ -948,8 +998,8 @@ public sealed class CodeOwnersParserTests
     [InlineData("!docs.md", "!docs.md")]
     public void EntriesOfDifferentDialectsAreNotEqual(string pattern, string path)
     {
-        var github = Assert.Single(CodeOwnersFile.Parse(pattern + " @team", CodeOwnersDialect.GitHub).Entries);
-        var gitlab = Assert.Single(CodeOwnersFile.Parse(pattern + " @team", CodeOwnersDialect.GitLab).Entries);
+        var github = Assert.Single(CodeOwnersFile.Parse(pattern, CodeOwnersDialect.GitHub).Entries);
+        var gitlab = Assert.Single(CodeOwnersFile.Parse(pattern, CodeOwnersDialect.GitLab).Entries);
 
         // The entries are written the same way, but they do not match the same paths
         Assert.Equal(github.ToString(), gitlab.ToString());
@@ -1034,8 +1084,9 @@ public sealed class CodeOwnersParserTests
         var github = CodeOwnersFile.Parse("[abc].txt @user1", CodeOwnersDialect.GitHub).Entries;
         Assert.Equal([Entry(CodeOwnersDialect.GitHub, "[abc].txt", "[abc].txt", User("user1"))], github);
 
-        var gitlab = CodeOwnersFile.Parse("[abc].txt @user1", CodeOwnersDialect.GitLab).Entries;
-        Assert.Empty(gitlab);
+        // The text that follows the header is not an owner.
+        Assert.False(CodeOwnersFile.TryParse("[abc].txt @user1", CodeOwnersDialect.GitLab, out _, out var error));
+        Assert.Equal(new CodeOwnersParseError(CodeOwnersParseErrorKind.InvalidOwner, 1, 6), error);
     }
 
     [Fact]
@@ -1067,7 +1118,7 @@ public sealed class CodeOwnersParserTests
 
     [Theory]
     [InlineData("[Backend\n*.cs @user1")]
-    [InlineData("[Test][0]\n* @user1")]
+    [InlineData("[Test][x]\n* @user1")]
     [InlineData("[Test][2\n* @user1")]
     public void GitHubDialectDoesNotReportSectionErrors(string content)
     {
@@ -1151,8 +1202,255 @@ public sealed class CodeOwnersParserTests
     [InlineData("* @user@example.com")]
     public void AUsernameCannotContainAnAtSign(string content)
     {
-        Assert.False(CodeOwnersFile.TryParse(content, CodeOwnersDialect.GitLab, out _, out var error));
+        Assert.False(CodeOwnersFile.TryParse(content, CodeOwnersDialect.GitHub, out _, out var error));
         Assert.Equal(CodeOwnersParseErrorKind.InvalidOwner, error.Kind);
+    }
+
+    [Theory]
+    [InlineData("* @a,")]
+    [InlineData("* @a, @b")]
+    [InlineData("* @a;")]
+    [InlineData("* @b#c")]
+    [InlineData("* @(user)")]
+    [InlineData("* @us\\er")]
+    [InlineData("* @us\u00E9r")]
+    [InlineData("* @/team")]
+    [InlineData("* @org/")]
+    [InlineData("* @org//team")]
+    [InlineData("* @-a")]
+    [InlineData("* @org/-team")]
+    [InlineData("* a@@")]
+    [InlineData("* a@@b")]
+    [InlineData("* a@")]
+    public void GitHubNameThatNoUserHasIsAnInvalidOwner(string content)
+    {
+        Assert.False(CodeOwnersFile.TryParse(content, CodeOwnersDialect.GitHub, out _, out var error));
+        Assert.Equal(new CodeOwnersParseError(CodeOwnersParseErrorKind.InvalidOwner, 1, 3), error);
+    }
+
+    [Theory]
+    [InlineData("user")]
+    [InlineData("User-1")]
+    [InlineData("user_company")]
+    [InlineData("user-")]
+    [InlineData("first.last")]
+    [InlineData("org/team-name")]
+    [InlineData("group/sub.group/sub_group")]
+    public void ANameWithTheCharactersOfTheHostsIsAUsername(string name)
+    {
+        foreach (var dialect in Enum.GetValues<CodeOwnersDialect>())
+        {
+            Assert.Equal([User(name)], Assert.Single(CodeOwnersFile.Parse("* @" + name, dialect).Entries).Owners);
+        }
+    }
+
+    [Theory]
+    [InlineData("@user,", "@user")]
+    [InlineData("@user;", "@user")]
+    [InlineData("@org/", "@org")]
+    [InlineData("@org//team", "@org")]
+    [InlineData("@org/-team", "@org")]
+    [InlineData("@org./team", "@org")]
+    [InlineData("@us@er", "@us us@er")]
+    [InlineData("@us\\er", "@us")]
+    [InlineData("@us\u00E9r", "@us")]
+    [InlineData("@b#c", "@b")]
+    [InlineData("@user1,@user2", "@user1 user1,@user2 @user2")]
+    [InlineData("(@user)", "(@user @user")]
+    [InlineData("(@user-", "(@user @user-")]
+    [InlineData("@user @user", "@user")]
+    [InlineData("@User @user", "@User @user")]
+    // GitLab does not allow the names that end with '.git' or '.atom'
+    [InlineData("@user.git", "@user.gi")]
+    [InlineData("@user.atom", "@user.ato")]
+    [InlineData("@user.git/team", "@user.gi")]
+    [InlineData("@a/b/c/d/e/f/g/h/i/j/k/l/m/n/o/p/q/r/s/t/u/v", "@a/b/c/d/e/f/g/h/i/j/k/l/m/n/o/p/q/r/s/t/u")]
+    [InlineData("user@example.com,", "user@example.com")]
+    [InlineData("user@example.com.", "user@example.com")]
+    [InlineData("user@example.com;)", "user@example.com")]
+    [InlineData("first+last@example.com", "first+last@example.com")]
+    [InlineData("a@b@c", "a@b")]
+    [InlineData("@user.", "@user")]
+    [InlineData("@user...", "@user")]
+    [InlineData("@org/team.", "@org/team")]
+    [InlineData("@first.last", "@first.last")]
+    public void GitLabFindsTheOwnersInAWord(string owner, string expectedOwner)
+    {
+        var entry = Assert.Single(CodeOwnersFile.Parse($"* {owner} @next", CodeOwnersDialect.GitLab).Entries);
+
+        Assert.Equal(expectedOwner + " @next", string.Join(' ', entry.Owners));
+        Assert.Equal([entry], CodeOwnersFile.Parse(entry.ToString(), CodeOwnersDialect.GitLab).Entries);
+    }
+
+    [Theory]
+    [InlineData("user@example.com,")]
+    [InlineData("a@b@c")]
+    [InlineData("@user.")]
+    [InlineData("@user.git")]
+    [InlineData("@user @user")]
+    public void GitHubOwnersAreReadAsWritten(string owner)
+    {
+        var entry = Assert.Single(CodeOwnersFile.Parse($"* {owner} @next", CodeOwnersDialect.GitHub).Entries);
+        Assert.Equal($"* {owner} @next", entry.ToString());
+    }
+
+    [Fact]
+    public void GitLabLimitsTheLengthOfTheOwners()
+    {
+        var name = new string('a', 256);
+        var localPart = new string('b', 100);
+        var domain = new string('c', 255);
+        var entry = Assert.Single(CodeOwnersFile.Parse($"* @{name}aa b{localPart}@{domain}cc", CodeOwnersDialect.GitLab).Entries);
+
+        Assert.Equal([User(name), Email(localPart + "@" + domain)], entry.Owners);
+    }
+
+    [Fact]
+    public void GitLabReadsAnEmailAddressAndAUserInAWordWithPunctuation()
+    {
+        var entry = Assert.Single(CodeOwnersFile.Parse("* (@user-", CodeOwnersDialect.GitLab).Entries);
+
+        Assert.Equal([Email("(@user"), User("user-")], entry.Owners);
+    }
+
+    [Fact]
+    public void GitLabIgnoresTheTextAfterAnExclusion()
+    {
+        var file = CodeOwnersFile.Parse("[Docs] @docs\n!*.md not an owner\n!a\\  b\n*", CodeOwnersDialect.GitLab);
+
+        Assert.Empty(file.Entries[0].Owners);
+        Assert.Equal(["!*.md", "!a\\  #", "* @docs"], file.Entries.Select(entry => entry.ToString()));
+        Assert.All(file.Entries, entry => Assert.Equal([entry], CodeOwnersFile.Parse(entry.Section + "\n" + entry, CodeOwnersDialect.GitLab).Entries));
+        Assert.Empty(file.GetOwners("a.md"));
+        Assert.Empty(file.GetOwners("a "));
+        Assert.Equal([User("docs")], file.GetOwners("a"));
+    }
+
+    [Fact]
+    public void GitLabReadsAWhitespaceAfterAnEscapedBackslashAsAPartOfThePattern()
+    {
+        var entry = Assert.Single(CodeOwnersFile.Parse("a\\\\ b @user1", CodeOwnersDialect.GitLab).Entries);
+
+        Assert.Equal([User("user1")], entry.Owners);
+        Assert.Equal("a b", entry.Pattern);
+        Assert.Equal("a\\\\ b @user1", entry.ToString());
+        Assert.True(entry.IsMatch("a b"));
+        Assert.False(entry.IsMatch("a\\ b"));
+    }
+
+    [Theory]
+    [InlineData("a\\\tb", "a b", true)]
+    [InlineData("a\\\rb", "a b", true)]
+    [InlineData("a\\\tb", "a\tb", false)]
+    [InlineData("**\\/a", "b/a", true)]
+    [InlineData("**\\/a", "a", false)]
+    [InlineData("/**\\/a", "a", false)]
+    [InlineData("/**\\/a", "b/a", true)]
+    [InlineData("/**\\/a", "b/c/a", false)]
+    [InlineData("/**\\/**\\/a", "b/c/a", true)]
+    [InlineData("/\\", "a", false)]
+    [InlineData("a/\\", "a/b", false)]
+    public void GitLabEscapesOfFnmatch(string pattern, string path, bool expected)
+    {
+        Assert.Equal(expected, Assert.Single(CodeOwnersFile.Parse(pattern, CodeOwnersDialect.GitLab).Entries).IsMatch(path));
+    }
+
+    [Theory]
+    [InlineData("stra\u00DFe", "STRASSE")]
+    [InlineData("\uFB01le", "File")]
+    [InlineData("\u212A", "k")]
+    [InlineData("\u00C9quipe", "\u00E9quipe")]
+    public void GitLabMergesTheSectionsWithTheUnicodeCaseFolding(string first, string second)
+    {
+        var file = CodeOwnersFile.Parse($"[{first}]\n* @a\n[{second}]\n* @b", CodeOwnersDialect.GitLab);
+
+        Assert.Equal([User("b")], file.GetOwners("file"));
+    }
+
+    [Fact]
+    public void GetOwnersReturnsARoleOnce()
+    {
+        var file = CodeOwnersFile.Parse("* @@owner\n[Docs]\n* @@Owners @@maintainer", CodeOwnersDialect.GitLab);
+
+        Assert.Equal([Role("owner"), Role("maintainer")], file.GetOwners("a"));
+    }
+
+    [Fact]
+    public void GitLabIgnoresTheDotAfterADefaultOwner()
+    {
+        var file = CodeOwnersFile.Parse("[Docs] @docs. docs@example.com.\n*", CodeOwnersDialect.GitLab);
+
+        Assert.Equal([User("docs"), Email("docs@example.com")], Assert.Single(file.Entries).Owners);
+    }
+
+    [Fact]
+    public void DocumentationExample_InlineComments()
+    {
+        #region CodeOwners_InlineComments
+        const string Content = """
+            *.rb @ruby-team # approved by @alice
+            """;
+
+        // GitHub ignores the comment
+        var github = CodeOwnersFile.Parse(Content, CodeOwnersDialect.GitHub);
+        Assert.Equal(["ruby-team"], github.GetOwners("app.rb").Select(owner => owner.Name));
+
+        // GitLab has no inline comments: it reads the owners after the '#'
+        var gitlab = CodeOwnersFile.Parse(Content, CodeOwnersDialect.GitLab);
+        Assert.Equal(["ruby-team", "alice"], gitlab.GetOwners("app.rb").Select(owner => owner.Name));
+        #endregion
+    }
+
+    [Fact]
+    public void GitLabInlineCommentPreventsTheDefaultOwners()
+    {
+        var file = CodeOwnersFile.Parse("""
+            *.rb @a # approved by @b
+
+            [Docs] @docs
+            *.md # nobody
+            *.txt # ask @bob
+            *.cs
+            """, CodeOwnersDialect.GitLab);
+
+        Assert.Equal([User("a"), User("b")], file.GetOwners("a.rb"));
+        Assert.Empty(file.GetOwners("a.md"));
+        Assert.Equal([User("bob")], file.GetOwners("a.txt"));
+        Assert.Equal([User("docs")], file.GetOwners("a.cs"));
+
+        // Without the '#', the entry would get the default owners when it is read back
+        Assert.Equal("*.md #", file.Entries[1].ToString());
+        Assert.Equal([file.Entries[1]], CodeOwnersFile.Parse(file.Entries[1].Section + "\n" + file.Entries[1], CodeOwnersDialect.GitLab).Entries);
+    }
+
+    [Theory]
+    [InlineData("# nobody, really: a/b [x] ^ !", "")]
+    [InlineData("#", "")]
+    [InlineData("# @bob", "@bob")]
+    [InlineData("#@bob", "#@bob @bob")]
+    [InlineData("# (@bob), @alice. @org/team/", "(@bob @bob @alice @org/team")]
+    [InlineData("# @a,@b", "@a a,@b @b")]
+    [InlineData("# @ @. @-a @@ @@@owner @@guest", "")]
+    [InlineData("# @@owner @@Developers x@@owner @@owner,", "@@owner @@Developers")]
+    [InlineData("# docs@example.com, a@b@c @", "docs@example.com a@b")]
+    [InlineData("# docs@... @bob,x@y", "@bob bob,x@y")]
+    [InlineData("#\t@a\t@a", "@a")]
+    public void GitLabReadsTheOwnersOfAnInlineComment(string comment, string expectedOwners)
+    {
+        var file = CodeOwnersFile.Parse("[Docs] @docs\n*.md @first " + comment + "\n*.txt " + comment + "\n", CodeOwnersDialect.GitLab);
+
+        Assert.Equal(("@first " + expectedOwners).TrimEnd(), string.Join(' ', file.Entries[0].Owners));
+        Assert.Equal(expectedOwners, string.Join(' ', file.Entries[1].Owners));
+        Assert.All(file.Entries, entry => Assert.Equal([entry], CodeOwnersFile.Parse(entry.Section + "\n" + entry, CodeOwnersDialect.GitLab).Entries));
+    }
+
+    [Fact]
+    public void GitHubIgnoresInlineComments()
+    {
+        var file = CodeOwnersFile.Parse("*.rb @a # approved by @b\n*.md # ask @bob", CodeOwnersDialect.GitHub);
+
+        Assert.Equal([User("a")], file.GetOwners("a.rb"));
+        Assert.Empty(file.GetOwners("a.md"));
     }
 
     [Fact]
@@ -1618,6 +1916,118 @@ public sealed class CodeOwnersParserTests
 
         Assert.Equal(["owner"], file.GetOwners("README.md").Select(owner => owner.Name));
         Assert.Equal(2, file.Entries[0].Owners.Count);
+    }
+
+    [Fact]
+    public void GetOwnersRemovesTheDuplicatesThatDifferByCase()
+    {
+        foreach (var dialect in Enum.GetValues<CodeOwnersDialect>())
+        {
+            var file = CodeOwnersFile.Parse("* @User @user docs@example.com Docs@Example.com @USER", dialect);
+
+            Assert.Equal([User("User"), Email("docs@example.com")], file.GetOwners("README.md"));
+            Assert.HasCount(5, file.Entries[0].Owners);
+        }
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(8)]
+    [InlineData(9)]
+    [InlineData(10)]
+    [InlineData(100_000)]
+    public void GetOwnersKeepsTheOrderOfManyOwners(int count)
+    {
+        // With a quadratic search, 100,000 owners take several seconds
+        var names = Enumerable.Range(0, count).Select(i => string.Create(CultureInfo.InvariantCulture, $"u{i}")).ToArray();
+        var file = CodeOwnersFile.Parse("* @" + string.Join(" @", names) + " @" + string.Join(" @", names.Reverse()).ToUpperInvariant(), CodeOwnersDialect.GitHub);
+
+        Assert.Equal(names, file.GetOwners("README.md").Select(owner => owner.Name));
+    }
+
+    [Fact]
+    public void DocumentationExample_MergedOptionalSection()
+    {
+        #region CodeOwners_MergedOptionalSection
+        var file = CodeOwnersFile.Parse("""
+            [Docs]
+            *.md @docs-team
+
+            ^[Docs]
+            /guides/ @writers
+            """, CodeOwnersDialect.GitLab);
+
+        // The header of the entry is optional, but the merged section is required
+        CodeOwnersEntry entry = Assert.Single(file.FindEntries("guides/index.md"));
+        Assert.True(entry.Section!.IsOptional);
+        Assert.False(entry.IsOptional);
+        #endregion
+    }
+
+    [Theory]
+    [InlineData("^[Docs]\n*.md @a", true)]
+    [InlineData("^[Docs]\n*.txt @b\n^[docs]\n*.md @a", true)]
+    [InlineData("[Docs]\n*.txt @b\n^[docs]\n*.md @a", false)]
+    [InlineData("^[Docs]\n*.md @a\n[DOCS]\n*.txt @b", false)]
+    [InlineData("^[Docs]\n*.md @a\n[Docs]\n!*.txt", false)]
+    [InlineData("[Other]\n*.txt @b\n^[Docs]\n*.md @a", true)]
+    // A header without entries does not count
+    [InlineData("[Docs]\n^[Docs]\n*.md @a", true)]
+    // The required entry is replaced
+    [InlineData("[Docs]\n*.md @b\n^[Docs]\n*.md @a", true)]
+    [InlineData("*.txt @b\n^[codeowners]\n*.md @a", false)]
+    public void GitLabMergedSectionIsOptionalWhenAllItsEntriesAre(string content, bool expected)
+    {
+        var file = CodeOwnersFile.Parse(content, CodeOwnersDialect.GitLab);
+
+        var entry = file.FindEntries("a.md")[^1];
+        Assert.Equal([User("a")], entry.Owners);
+        Assert.Equal(expected, entry.IsOptional);
+        Assert.True(entry.Section!.IsOptional);
+    }
+
+    [Theory]
+    [InlineData("!*.rb\n*.rb @ruby", "a.rb", "ruby")]
+    [InlineData("*.rb @ruby\n!*.rb", "a.rb", "")]
+    [InlineData("!*.rb\n*.rb @ruby\n!*.rb", "a.rb", "")]
+    [InlineData("!*.rb\n/**/*.rb @ruby", "a.rb", "ruby")]
+    [InlineData("!*\n/ @ruby", "a.rb", "ruby")]
+    [InlineData("!/docs/\n/docs/**/* @docs", "docs/a.md", "docs")]
+    [InlineData("!\\#a\n/**/#a @a", "#a", "a")]
+    [InlineData("!a\\\tb\na\\ b @a", "a b", "a")]
+    // The patterns match the same path, but they are not the same pattern
+    [InlineData("!*.rb\na.rb @ruby", "a.rb", "")]
+    // An entry only replaces the entries of its section
+    [InlineData("!*.rb\n[Ruby]\n*.rb @ruby", "a.rb", "ruby")]
+    [InlineData("[Ruby]\n!*.rb\n[Other]\n*.rb @other\n[ruby]\n*.rb @ruby", "a.rb", "ruby other")]
+    public void GitLabEntryReplacesTheEntriesWithTheSamePattern(string content, string path, string expectedOwners)
+    {
+        var file = CodeOwnersFile.Parse(content, CodeOwnersDialect.GitLab);
+
+        Assert.Equal(expectedOwners, string.Join(' ', file.GetOwners(path).Select(owner => owner.Name)));
+    }
+
+    [Theory]
+    [InlineData("*.md @default\n[codeowners]\n!*.md", "")]
+    [InlineData("*.md @default\n[codeowners]\n*.md @other", "other")]
+    [InlineData("*.md @default\n[Docs]\n*.md @docs\n[CodeOwners]\n*.md @other", "other docs")]
+    [InlineData("[Docs]\n*.md @docs\n[codeowners]\n*.md @other", "other docs")]
+    // GitLab compares the first header with case
+    [InlineData("*.md @default\n[CodeOwners]\n*.md @other", "default other")]
+    [InlineData("*.md @default\n[CodeOwners]\n*.md @other\n[CodeOwners]\n*.md @third", "third other")]
+    public void GitLabSectionNamedCodeOwnersIsTheDefaultSection(string content, string expectedOwners)
+    {
+        var file = CodeOwnersFile.Parse(content, CodeOwnersDialect.GitLab);
+
+        Assert.Equal(expectedOwners, string.Join(' ', file.GetOwners("a.md").Select(owner => owner.Name)));
+    }
+
+    [Fact]
+    public void GitLabOrdersTheSectionsByTheirFirstHeaderEvenWithoutEntries()
+    {
+        var file = CodeOwnersFile.Parse("[A]\n[B]\n* @b\n[A]\n* @a", CodeOwnersDialect.GitLab);
+
+        Assert.Equal(["a", "b"], file.GetOwners("README.md").Select(owner => owner.Name));
     }
 
     [Fact]

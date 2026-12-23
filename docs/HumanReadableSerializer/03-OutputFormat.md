@@ -44,7 +44,7 @@ Assert.Equal("""
 
 | Value | Output |
 | --- | --- |
-| `null` | `<null>` |
+| `null`, and a default `ImmutableArray<T>` or `ArraySegment<T>` | `<null>` |
 | Object | One `Name: value` line per member, indented below its parent. An object without members is `{}` |
 | Collection | One `- item` line per item. An empty collection is `[]` |
 | Dictionary | One `key: value` line per entry when the keys are strings or scalar values; otherwise one `- Key:` / `Value:` item per entry |
@@ -53,6 +53,9 @@ Assert.Equal("""
 | `DateTime`, `DateTimeOffset` | ISO 8601 (`2024-06-15T12:30:00+02:00`), with the fractional seconds when there are any |
 | Enum | Name of the value, or the names of the flags separated by `, `. An undefined value is written as a number |
 | `byte[]` | Base64 |
+| Vector (`Vector2`, `Vector<T>`, `Vector128<T>`...), `Quaternion`, `Complex` | The numbers between angle brackets: `<1; 2; 3>` |
+| Matrix (`Matrix3x2`, `Matrix4x4`) | One item per row: `- <1; 0>` |
+| `Encoding` | Web name: `utf-8` |
 | `Type` | Full name of the type, followed by the name of its assembly |
 
 Many other types have their own converter, among them `Guid`, `Uri`, `Version`, `TimeSpan`, `DateOnly`, `TimeOnly`, `IPAddress`, `CultureInfo`, `Regex`, `StringBuilder`, `BigInteger`, `Int128`, `Half`, `Complex`, and on .NET 11 `BFloat16`, `Decimal32`, `Decimal64`, `Decimal128` and `Complex<T>`, `BitArray`, `Memory<T>`, value tuples, multi-dimensional arrays, `IAsyncEnumerable<T>`, LINQ groupings, expression trees, reflection objects, F# options and discriminated unions, `JsonNode`, `JsonElement`, `XmlNode` and `XElement`.
@@ -61,7 +64,7 @@ A type that has a `TypeConverter` able to convert it to a string is written as t
 
 ## Dictionaries and sets
 
-The keys of a `Dictionary<TKey, TValue>` are written in enumeration order. The keys of the hash-based collections that have no meaningful order, `Hashtable`, `HybridDictionary` and `StringDictionary`, are always sorted, so the output does not change from one process to the next. Set [DictionaryKeyOrder](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptions.DictionaryKeyOrder) to sort the keys of every dictionary; see [Members](04-Members.md#order-members-and-dictionary-keys).
+The keys of a `Dictionary<TKey, TValue>` are written in enumeration order. The keys of the hash-based collections that have no meaningful order, `Hashtable`, `HybridDictionary`, `StringDictionary` and `ImmutableDictionary<TKey, TValue>`, are always sorted, so the output does not change from one process to the next. So are the items of an `ImmutableHashSet<T>`, by their text. The sorted collections, such as `ImmutableSortedDictionary<TKey, TValue>` and `ImmutableSortedSet<T>`, keep their own order. Set [DictionaryKeyOrder](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptions.DictionaryKeyOrder) to sort the keys of every dictionary; see [Members](04-Members.md#order-members-and-dictionary-keys).
 
 A dictionary is written as a map, one `key: value` line per entry, when its keys are strings or scalar values: numbers, enums, `bool`, `char`, `Guid`, `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly`, `TimeSpan`, `Uri`, `Version` and `IPAddress`. Each key is written the way the same value would be, so the converters you register apply to the keys too. This covers the types that implement `IDictionary<TKey, TValue>` or `IReadOnlyDictionary<TKey, TValue>`, wherever they are in the graph, and the non-generic dictionaries whose keys are all scalar values of the same type:
 
@@ -87,6 +90,46 @@ Assert.Equal("""
 <!-- endref -->
 
 The other dictionaries are written as a list of entries, each with a `Key` and a `Value`: those whose keys are objects, those whose keys have different types (`1` and `"1"` would look the same), and those with a key written on several lines.
+
+## Values that give the same text
+
+The output does not contain the types of the values, and the strings are not quoted. Different values can therefore give the same text: the string `"1"` and the number `1`, the string `"<null>"` and `null`, or two objects of different types that have the same members. Set [QuoteAmbiguousStrings](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptions.QuoteAmbiguousStrings) to quote the strings that could be read as another value:
+
+<!-- ref:../../tests/Meziantou.Framework.HumanReadableSerializer.Tests/HumanReadableSerializerOptionsTests.cs;region=HumanReadableSerializer_QuoteAmbiguousStrings;format=md-fenced-code-block;dedent=true -->
+```csharp
+var value = new
+{
+    Missing = (string?)null,
+    Text = "<null>",
+    Number = 1,
+    Digits = "1",
+    Name = "Ada",
+};
+
+// By default, the strings are written without quotes
+Assert.Equal("""
+    Missing: <null>
+    Text: <null>
+    Number: 1
+    Digits: 1
+    Name: Ada
+    """, HumanReadableSerializer.Serialize(value));
+
+// Only the strings that could be read as another value are quoted
+var options = new HumanReadableSerializerOptions { QuoteAmbiguousStrings = true };
+Assert.Equal("""
+    Missing: <null>
+    Text: "<null>"
+    Number: 1
+    Digits: "1"
+    Name: Ada
+    """, HumanReadableSerializer.Serialize(value, options));
+```
+<!-- endref -->
+
+- The quoted strings are those that look like `null`, a number, a boolean, an empty collection or object, a cycle, the members of an object (`Name: value`) or the items of a collection (`- value`), and those that start with a double quote. Their double quotes and backslashes are escaped by a backslash.
+- The other strings, the names of the members and the keys of the dictionaries are not quoted. A string can still give the same text as a value such as a `Guid`, a date or an enum.
+- The types are not written, with or without this option. When the type of an item matters, as in a list of a base type, add a property that identifies it, or write the type with a [converter](05-Converters.md).
 
 ## Exceptions
 
@@ -145,7 +188,7 @@ Assert.Equal("Name: Ada \r\nNotes:\r\n  line1\tend\r\n  line2", HumanReadableSer
 ```
 <!-- endref -->
 
-- [ShowInvisibleCharactersInValues](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptions.ShowInvisibleCharactersInValues) writes the control characters as their Unicode control pictures (`␉` for a tab, `␊` for a line feed), and a space as `␠` at the start or the end of a line. The other invisible characters, such as a no-break space, a zero-width character, a soft hyphen or a bidirectional mark, are written as their code point, for instance `<U+00A0>`. Use it when two snapshots differ only by whitespace.
+- [ShowInvisibleCharactersInValues](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptions.ShowInvisibleCharactersInValues) writes the control characters as their Unicode control pictures (`␉` for a tab, `␊` for a line feed), and a space as `␠` at the start or the end of a line. The other invisible characters, such as a no-break space, a zero-width character, a soft hyphen, a bidirectional mark, a Hangul filler, a Unicode tag or an unpaired surrogate, are written as their code point, for instance `<U+00A0>`. The joiners, variation selectors and tags that are part of an emoji are kept. Use it when two snapshots differ only by whitespace.
 - [NewLine](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptions.NewLine) is `"\n"` by default on every platform. Set it to `"\r\n"` for Windows line endings; line breaks inside values are rewritten too. Other values throw an `ArgumentException`.
 
 ## Depth and cycles

@@ -4,6 +4,7 @@
     <OutputType>Exe</OutputType>
     <TargetFramework>$(LatestTargetFramework)</TargetFramework>
     <ValidateProjectTargets>false</ValidateProjectTargets>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <IncludeSharedHttpClient>true</IncludeSharedHttpClient>
   </PropertyGroup>
 

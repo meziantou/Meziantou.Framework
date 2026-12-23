@@ -5,6 +5,7 @@ using Meziantou.Framework.DnsClient.Query;
 using Meziantou.Framework.DnsClient.Response;
 using Meziantou.Framework.DnsClient.Response.Records;
 using System.Net.Quic;
+using System.Net.Security;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
@@ -832,7 +833,7 @@ public sealed class DnsClientIntegrationTests
 
         using var certificate = CreateSelfSignedCertificate();
         await using var server = await LocalDnsServer.StartAsync(certificate);
-        using var transport = new DnsQuicTransport("127.0.0.1", server.QuicEndPoint!)
+        using var transport = new DnsQuicTransport("127.0.0.1", server.QuicEndPoint!, DnsConnectionOptions.Default)
         {
             RemoteCertificateValidationCallback = (_, _, _, _) => true,
         };
@@ -1125,6 +1126,567 @@ public sealed class DnsClientIntegrationTests
         Assert.Equal([8, 16], receivedCookies.Select(cookie => cookie!.Length));
     }
 
+    private static IPAddress GetAddress(DnsResponseMessage response) => Assert.Single(response.Answers.OfType<DnsARecord>()).Address;
+
+    private static byte[] WithAnotherId(byte[] message)
+    {
+        message = [.. message];
+        message[1] ^= 0xFF;
+        return message;
+    }
+
+    public static TheoryData<string> InvalidDatagrams => ["other-id", "too-short", "other-question", "query", "malformed"];
+
+    [Theory]
+    [MemberData(nameof(InvalidDatagrams))]
+    public async Task Udp_InvalidDatagramBeforeTheResponse_IsIgnored(string kind)
+    {
+        await using var server = new ScriptedDnsServer(udp: query => [CreateInvalidDatagram(query, kind), ScriptedDnsServer.Answer(query)]);
+        using var client = new DnsClient(server.Address, DnsClientProtocol.Udp);
+
+        var response = await client.QueryAsync("1.example.com", DnsQueryType.A, XunitCancellationToken);
+
+        Assert.Equal(IPAddress.Parse("192.0.2.1"), GetAddress(response));
+        Assert.Equal(0, server.ConnectionCount);
+    }
+
+    [Theory]
+    [MemberData(nameof(InvalidDatagrams))]
+    public async Task Udp_OnlyInvalidDatagrams_TimesOut(string kind)
+    {
+        await using var server = new ScriptedDnsServer(udp: query => [CreateInvalidDatagram(query, kind), CreateInvalidDatagram(query, kind)]);
+        using var client = new DnsClient(server.Address, DnsClientProtocol.Udp, new DnsClientOptions { Timeout = TimeSpan.FromSeconds(1) });
+
+        var exception = await Assert.ThrowsAsync<TimeoutException>(() => client.QueryAsync("1.example.com", DnsQueryType.A, XunitCancellationToken));
+
+        Assert.Contains("2 invalid datagram(s) were ignored", exception.Message);
+    }
+
+    private static byte[] CreateInvalidDatagram(byte[] query, string kind)
+    {
+        var answer = ScriptedDnsServer.Answer(query);
+        switch (kind)
+        {
+            case "other-id":
+                return WithAnotherId(answer);
+            case "too-short":
+                return [1, 2, 3];
+            case "other-question":
+                answer[13] = (byte)'2';
+                return answer;
+            case "query":
+                return query;
+            case "malformed":
+                return answer[..^1];
+            default:
+                throw new ArgumentOutOfRangeException(nameof(kind));
+        }
+    }
+
+    [Fact]
+    public async Task Udp_WithATsigKey_UnsignedResponseBeforeTheSignedOne_IsIgnored()
+    {
+        var key = new DnsTsigKey("key", DnsTsigAlgorithm.HmacSha256, RandomNumberGenerator.GetBytes(32));
+        await using var server = new ScriptedDnsServer(udp: query =>
+        {
+            var forged = DnsTestMessages.CreateResponse(query, [DnsTestMessages.A("1.example.com", "203.0.113.1")]);
+            var signed = DnsTestMessages.SignResponses([ScriptedDnsServer.Answer(query)], key, DnsTestMessages.VerifyQuerySignature(query, key)!, (ulong)DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+            return [forged, signed[0]];
+        });
+        using var client = new DnsClient(server.Address, DnsClientProtocol.Udp, new DnsClientOptions { TsigKey = key });
+
+        var response = await client.QueryAsync("1.example.com", DnsQueryType.A, XunitCancellationToken);
+
+        Assert.Equal(IPAddress.Parse("192.0.2.1"), GetAddress(response));
+    }
+
+    [Fact]
+    public async Task Udp_TruncatedResponseCutAnywhereAfterTheQuestion_IsRetriedOverTcp()
+    {
+        var removedLength = 0;
+        var remainingLength = 0;
+        await using var server = new ScriptedDnsServer(udp: query =>
+        {
+            var answer = CreateTruncatedAnswer(query);
+            remainingLength = answer.Length - removedLength - DnsTestMessages.GetQuestionSectionEnd(query);
+            return [WithAnotherId(answer[..^removedLength]), answer[..^removedLength]];
+        });
+        using var client = new DnsClient(server.Address, DnsClientProtocol.Udp);
+
+        do
+        {
+            var response = await client.QueryAsync("1.example.com", DnsQueryType.A, XunitCancellationToken);
+
+            Assert.False(response.Header.IsTruncated);
+            Assert.Equal(IPAddress.Parse("192.0.2.1"), GetAddress(response));
+            removedLength++;
+        }
+        while (remainingLength > 0);
+
+        Assert.True(removedLength > 30);
+        Assert.Equal(1, server.ConnectionCount);
+    }
+
+    [Fact]
+    public async Task Udp_TruncatedResponseWithoutRetry_ReturnsTheRecordsBeforeTheCut()
+    {
+        var removedLength = 0;
+        await using var server = new ScriptedDnsServer(udp: query => [CreateTruncatedAnswer(query)[..^removedLength]]);
+        using var client = new DnsClient(server.Address, DnsClientProtocol.Udp, new DnsClientOptions { RetryTruncatedOverTcp = false });
+
+        var counts = new List<int>();
+        foreach (var length in new[] { 0, 1, 7, 29, 30, 58 })
+        {
+            removedLength = length;
+            var response = await client.QueryAsync("1.example.com", DnsQueryType.A, XunitCancellationToken);
+            Assert.True(response.Header.IsTruncated);
+            counts.Add(response.Answers.Count);
+        }
+
+        // Each record has 29 bytes
+        Assert.Equal([2, 1, 1, 1, 0, 0], counts);
+        Assert.Equal(0, server.ConnectionCount);
+    }
+
+    private static byte[] CreateTruncatedAnswer(byte[] query)
+    {
+        var answer = DnsTestMessages.CreateResponse(query, [DnsTestMessages.A("1.example.com", "203.0.113.1"), DnsTestMessages.A("1.example.com", "203.0.113.2")]);
+        answer[2] |= 0x02; // TC
+        return answer;
+    }
+
+    [Fact]
+    public async Task Udp_WithCookies_ResponseWithoutTheExpectedCookie_IsNotAccepted()
+    {
+        var queryCount = 0;
+        await using var server = new ScriptedDnsServer(
+            udp: query => ++queryCount is 1 ? [AnswerWithCookie(query)] : [DnsTestMessages.CreateResponse(query, [DnsTestMessages.A("1.example.com", "203.0.113.1")])],
+            tcp: async (connection, _, cancellationToken) =>
+            {
+                while (await connection.ReadMessageAsync(cancellationToken) is { } query)
+                {
+                    await connection.WriteMessageAsync(AnswerWithCookie(query), cancellationToken);
+                }
+            });
+        using var client = new DnsClient(server.Address, DnsClientProtocol.Udp, new DnsClientOptions { EnableCookies = true });
+
+        Assert.Equal(IPAddress.Parse("192.0.2.1"), GetAddress(await client.QueryAsync("1.example.com", DnsQueryType.A, XunitCancellationToken)));
+        Assert.Equal(0, server.ConnectionCount);
+
+        // The server still sends cookies over TCP, so its cookie is kept, and the next forged response is refused too
+        for (var i = 0; i < 2; i++)
+        {
+            Assert.Equal(IPAddress.Parse("192.0.2.1"), GetAddress(await client.QueryAsync("1.example.com", DnsQueryType.A, XunitCancellationToken)));
+            Assert.Equal(1, server.ConnectionCount);
+        }
+
+        static byte[] AnswerWithCookie(byte[] query)
+        {
+            byte[] cookie = [.. DnsTestMessages.GetCookie(query)!.AsSpan(0, 8), 1, 2, 3, 4, 5, 6, 7, 8];
+            return DnsTestMessages.CreateResponse(query, [DnsTestMessages.A("1.example.com", "192.0.2.1")], cookie: cookie);
+        }
+    }
+
+    [Fact]
+    public async Task Udp_WithCookies_ServerThatStopsSendingCookies_IsUsedAgainOverUdp()
+    {
+        var udpQueryCount = 0;
+        var tcpQueryCount = 0;
+        await using var server = new ScriptedDnsServer(
+            udp: query =>
+            {
+                byte[]? cookie = ++udpQueryCount is 1 ? [.. DnsTestMessages.GetCookie(query)!.AsSpan(0, 8), 1, 2, 3, 4, 5, 6, 7, 8] : null;
+                return [DnsTestMessages.CreateResponse(query, [], cookie: cookie)];
+            },
+            tcp: async (connection, _, cancellationToken) =>
+            {
+                while (await connection.ReadMessageAsync(cancellationToken) is { } query)
+                {
+                    tcpQueryCount++;
+                    await connection.WriteMessageAsync(ScriptedDnsServer.Answer(query), cancellationToken);
+                }
+            });
+        using var client = new DnsClient(server.Address, DnsClientProtocol.Udp, new DnsClientOptions { EnableCookies = true });
+
+        for (var i = 0; i < 5; i++)
+        {
+            await client.QueryAsync("1.example.com", DnsQueryType.A, XunitCancellationToken);
+        }
+
+        Assert.Equal(5, udpQueryCount);
+        Assert.Equal(1, tcpQueryCount);
+    }
+
+    [Fact]
+    public async Task Udp_WithCookies_ServerThatNeverSendsCookies_IsNotQueriedOverTcp()
+    {
+        await using var server = new ScriptedDnsServer(udp: query => [ScriptedDnsServer.Answer(query)]);
+        using var client = new DnsClient(server.Address, DnsClientProtocol.Udp, new DnsClientOptions { EnableCookies = true });
+
+        for (var i = 0; i < 3; i++)
+        {
+            await client.QueryAsync("1.example.com", DnsQueryType.A, XunitCancellationToken);
+        }
+
+        Assert.Equal(0, server.ConnectionCount);
+    }
+
+    [Theory]
+    [InlineData(true, 1)]
+    [InlineData(false, 10)]
+    public async Task Tcp_SequentialQueries_ShareAConnectionUnlessDisabled(bool reuseConnections, int expectedConnectionCount)
+    {
+        await using var server = new ScriptedDnsServer();
+        using var client = new DnsClient(server.Address, DnsClientProtocol.Tcp, new DnsClientOptions { ReuseConnections = reuseConnections });
+
+        for (var i = 0; i < 10; i++)
+        {
+            var response = await client.QueryAsync(i.ToString(CultureInfo.InvariantCulture) + ".example.com", DnsQueryType.A, XunitCancellationToken);
+            Assert.Equal(new IPAddress([192, 0, 2, (byte)i]), GetAddress(response));
+        }
+
+        Assert.Equal(expectedConnectionCount, server.ConnectionCount);
+    }
+
+    [Fact]
+    public async Task Tcp_ConcurrentQueries_ShareAConnectionAndCanBeAnsweredInAnyOrder()
+    {
+        await using var server = new ScriptedDnsServer(tcp: async (connection, _, cancellationToken) =>
+        {
+            var queries = new List<byte[]>();
+            while (queries.Count < 10 && await connection.ReadMessageAsync(cancellationToken) is { } query)
+            {
+                queries.Add(query);
+            }
+
+            foreach (var query in Enumerable.Reverse(queries))
+            {
+                await connection.WriteMessageAsync(ScriptedDnsServer.Answer(query), cancellationToken);
+            }
+
+            await ScriptedDnsServer.AnswerEveryQueryAsync(connection, 0, cancellationToken);
+        });
+        using var client = new DnsClient(server.Address, DnsClientProtocol.Tcp);
+
+        var responses = await Task.WhenAll(Enumerable.Range(0, 10).Select(i => client.QueryAsync(i.ToString(CultureInfo.InvariantCulture) + ".example.com", DnsQueryType.A, XunitCancellationToken)));
+
+        Assert.Equal(Enumerable.Range(0, 10).Select(i => new IPAddress([192, 0, 2, (byte)i])), responses.Select(GetAddress));
+        Assert.Equal(1, server.ConnectionCount);
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5359:Do Not Disable Certificate Validation", Justification = "The local server has a self-signed certificate")]
+    public async Task Tls_SequentialAndConcurrentQueries_ShareAConnection()
+    {
+        using var certificate = CreateSelfSignedCertificate();
+        await using var server = new ScriptedDnsServer(certificate: certificate);
+        using var transport = new DnsTlsTransport("127.0.0.1", server.EndPoint, DnsConnectionOptions.Default)
+        {
+            RemoteCertificateValidationCallback = (_, _, _, _) => true,
+        };
+        using var client = new DnsClient(transport, DnsClientProtocol.Tls, options: null);
+
+        await client.QueryAsync("1.example.com", DnsQueryType.A, XunitCancellationToken);
+        var responses = await Task.WhenAll(Enumerable.Range(0, 10).Select(i => client.QueryAsync(i.ToString(CultureInfo.InvariantCulture) + ".example.com", DnsQueryType.A, XunitCancellationToken)));
+
+        Assert.Equal(Enumerable.Range(0, 10).Select(i => new IPAddress([192, 0, 2, (byte)i])), responses.Select(GetAddress));
+        Assert.Equal(1, server.ConnectionCount);
+    }
+
+    [Fact]
+    public async Task Tcp_ServerThatClosesTheConnectionAfterEachAnswer_FailsNoQuery()
+    {
+        await using var server = new ScriptedDnsServer(tcp: async (connection, _, cancellationToken) =>
+        {
+            if (await connection.ReadMessageAsync(cancellationToken) is { } query)
+            {
+                await connection.WriteMessageAsync(ScriptedDnsServer.Answer(query), cancellationToken);
+            }
+        });
+        using var client = new DnsClient(server.Address, DnsClientProtocol.Tcp);
+
+        for (var i = 0; i < 20; i++)
+        {
+            await client.QueryAsync("1.example.com", DnsQueryType.A, XunitCancellationToken);
+        }
+
+        var responses = await Task.WhenAll(Enumerable.Range(0, 10).Select(i => client.QueryAsync(i.ToString(CultureInfo.InvariantCulture) + ".example.com", DnsQueryType.A, XunitCancellationToken)));
+        Assert.Equal(Enumerable.Range(0, 10).Select(i => new IPAddress([192, 0, 2, (byte)i])), responses.Select(GetAddress));
+    }
+
+    [Fact]
+    public async Task Tcp_ServerThatClosesANewConnectionWithoutAnswering_FailsTheQuery()
+    {
+        await using var server = new ScriptedDnsServer(tcp: async (connection, _, cancellationToken) => await connection.ReadMessageAsync(cancellationToken));
+        using var client = new DnsClient(server.Address, DnsClientProtocol.Tcp);
+
+        await Assert.ThrowsAnyAsync<IOException>(() => client.QueryAsync("1.example.com", DnsQueryType.A, XunitCancellationToken));
+
+        Assert.Equal(1, server.ConnectionCount);
+    }
+
+    [Fact]
+    public async Task Tcp_ResponseWithAnotherId_FailsTheQuery()
+    {
+        await using var server = new ScriptedDnsServer(tcp: async (connection, _, cancellationToken) =>
+        {
+            while (await connection.ReadMessageAsync(cancellationToken) is { } query)
+            {
+                await connection.WriteMessageAsync(WithAnotherId(ScriptedDnsServer.Answer(query)), cancellationToken);
+            }
+        });
+        using var client = new DnsClient(server.Address, DnsClientProtocol.Tcp);
+
+        await Assert.ThrowsAsync<DnsProtocolException>(() => client.QueryAsync("1.example.com", DnsQueryType.A, XunitCancellationToken));
+    }
+
+    [Fact]
+    public async Task Tcp_CanceledQuery_DoesNotAffectTheOtherQueriesOfTheConnection()
+    {
+        var firstQueryReceived = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var answerFirstQuery = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var server = new ScriptedDnsServer(tcp: async (connection, connectionIndex, cancellationToken) =>
+        {
+            if (connectionIndex is not 0)
+            {
+                await ScriptedDnsServer.AnswerEveryQueryAsync(connection, connectionIndex, cancellationToken);
+                return;
+            }
+
+            var firstQuery = await connection.ReadMessageAsync(cancellationToken);
+            firstQueryReceived.SetResult();
+            var secondQuery = await connection.ReadMessageAsync(cancellationToken);
+            await connection.WriteMessageAsync(ScriptedDnsServer.Answer(secondQuery!), cancellationToken);
+            var thirdQuery = await connection.ReadMessageAsync(cancellationToken);
+            await answerFirstQuery.Task.WaitAsync(cancellationToken);
+            await connection.WriteMessageAsync(ScriptedDnsServer.Answer(firstQuery!), cancellationToken);
+            await connection.WriteMessageAsync(ScriptedDnsServer.Answer(thirdQuery!), cancellationToken);
+            await ScriptedDnsServer.AnswerEveryQueryAsync(connection, connectionIndex, cancellationToken);
+        });
+        using var client = new DnsClient(server.Address, DnsClientProtocol.Tcp);
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(XunitCancellationToken);
+
+        var firstTask = client.SendAsync(CreateQuery("1.example.com", id: 1), cts.Token);
+        await firstQueryReceived.Task;
+        Assert.Equal(IPAddress.Parse("192.0.2.2"), GetAddress(await client.SendAsync(CreateQuery("2.example.com", id: 2), XunitCancellationToken)));
+        await cts.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => firstTask);
+
+        // The response to the canceled query is still expected on the connection, so its identifier is not used again there
+        var thirdTask = client.SendAsync(CreateQuery("3.example.com", id: 3), XunitCancellationToken);
+        Assert.Equal(1, server.ConnectionCount);
+        Assert.Equal(IPAddress.Parse("192.0.2.4"), GetAddress(await client.SendAsync(CreateQuery("4.example.com", id: 1), XunitCancellationToken)));
+        Assert.Equal(2, server.ConnectionCount);
+
+        answerFirstQuery.SetResult();
+        Assert.Equal(IPAddress.Parse("192.0.2.3"), GetAddress(await thirdTask));
+        Assert.Equal(IPAddress.Parse("192.0.2.5"), GetAddress(await client.SendAsync(CreateQuery("5.example.com", id: 1), XunitCancellationToken)));
+        Assert.Equal(2, server.ConnectionCount);
+    }
+
+    private static DnsQueryMessage CreateQuery(string name, ushort id)
+    {
+        var message = new DnsQueryMessage { Id = id };
+        message.Questions.Add(new DnsQuestion(name, DnsQueryType.A));
+        return message;
+    }
+
+    [Fact]
+    public async Task Tcp_ConcurrentQueriesWithTheSameId_UseAnotherConnection()
+    {
+        var queryCount = 0;
+        var allReceived = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var server = new ScriptedDnsServer(tcp: async (connection, _, cancellationToken) =>
+        {
+            while (await connection.ReadMessageAsync(cancellationToken) is { } query)
+            {
+                if (Interlocked.Increment(ref queryCount) is 3)
+                {
+                    allReceived.SetResult();
+                }
+
+                await allReceived.Task.WaitAsync(cancellationToken);
+                await connection.WriteMessageAsync(ScriptedDnsServer.Answer(query), cancellationToken);
+            }
+        });
+        using var client = new DnsClient(server.Address, DnsClientProtocol.Tcp);
+
+        var responses = await Task.WhenAll(Enumerable.Range(0, 3).Select(i => client.SendAsync(CreateQuery(i.ToString(CultureInfo.InvariantCulture) + ".example.com", id: 42), XunitCancellationToken)));
+
+        Assert.Equal(Enumerable.Range(0, 3).Select(i => new IPAddress([192, 0, 2, (byte)i])), responses.Select(GetAddress));
+        Assert.Equal(3, server.ConnectionCount);
+    }
+
+    [Fact]
+    public async Task Tcp_IdleConnection_IsClosedAfterTheIdleTimeout()
+    {
+        var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var server = new ScriptedDnsServer(tcp: async (connection, connectionIndex, cancellationToken) =>
+        {
+            await ScriptedDnsServer.AnswerEveryQueryAsync(connection, connectionIndex, cancellationToken);
+            closed.TrySetResult();
+        });
+        using var client = new DnsClient(server.Address, DnsClientProtocol.Tcp, new DnsClientOptions { ConnectionIdleTimeout = TimeSpan.FromMilliseconds(100) });
+
+        await client.QueryAsync("1.example.com", DnsQueryType.A, XunitCancellationToken);
+        await closed.Task.WaitAsync(TimeSpan.FromSeconds(30), XunitCancellationToken);
+        await client.QueryAsync("1.example.com", DnsQueryType.A, XunitCancellationToken);
+
+        Assert.Equal(2, server.ConnectionCount);
+    }
+
+    [Fact]
+    public async Task Tcp_ConnectionThatNoLongerAnswers_IsNotReusedAfterATimeout()
+    {
+        await using var server = new ScriptedDnsServer(tcp: async (connection, connectionIndex, cancellationToken) =>
+        {
+            if (connectionIndex is 0)
+            {
+                // Answers once, then reads the queries without answering, as when the server disappears from the network
+                await connection.WriteMessageAsync(ScriptedDnsServer.Answer((await connection.ReadMessageAsync(cancellationToken))!), cancellationToken);
+                while (await connection.ReadMessageAsync(cancellationToken) is not null)
+                {
+                }
+            }
+            else
+            {
+                await ScriptedDnsServer.AnswerEveryQueryAsync(connection, connectionIndex, cancellationToken);
+            }
+        });
+        using var client = new DnsClient(server.Address, DnsClientProtocol.Tcp, new DnsClientOptions { Timeout = TimeSpan.FromSeconds(1) });
+
+        await client.QueryAsync("1.example.com", DnsQueryType.A, XunitCancellationToken);
+        await Assert.ThrowsAsync<TimeoutException>(() => client.QueryAsync("1.example.com", DnsQueryType.A, XunitCancellationToken));
+        await client.QueryAsync("1.example.com", DnsQueryType.A, XunitCancellationToken);
+
+        Assert.Equal(2, server.ConnectionCount);
+    }
+
+    [Fact]
+    public async Task Tcp_Dispose_EndsTheQueriesInProgress()
+    {
+        var received = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var server = new ScriptedDnsServer(tcp: async (connection, _, cancellationToken) =>
+        {
+            await connection.ReadMessageAsync(cancellationToken);
+            received.TrySetResult();
+            await connection.ReadMessageAsync(cancellationToken);
+        });
+        var client = new DnsClient(server.Address, DnsClientProtocol.Tcp);
+
+        var query = client.QueryAsync("1.example.com", DnsQueryType.A, XunitCancellationToken);
+        await received.Task;
+        client.Dispose();
+
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => query);
+    }
+
+    [Fact]
+    public async Task Tcp_ServerThatCannotBeReached_FailsEveryQuery()
+    {
+        string address;
+        await using (var server = new ScriptedDnsServer())
+        {
+            address = server.Address;
+        }
+
+        using var client = new DnsClient(address, DnsClientProtocol.Tcp, new DnsClientOptions { Timeout = TimeSpan.FromSeconds(30) });
+
+        await Task.WhenAll(Enumerable.Range(0, 3).Select(_ => Assert.ThrowsAsync<SocketException>(() => client.QueryAsync("1.example.com", DnsQueryType.A, XunitCancellationToken))));
+    }
+
+    [Fact]
+    public async Task Tcp_WithATsigKey_SignedQueriesShareAConnection()
+    {
+        var key = new DnsTsigKey("key", DnsTsigAlgorithm.HmacSha256, RandomNumberGenerator.GetBytes(32));
+        await using var server = new ScriptedDnsServer(tcp: async (connection, _, cancellationToken) =>
+        {
+            while (await connection.ReadMessageAsync(cancellationToken) is { } query)
+            {
+                var signed = DnsTestMessages.SignResponses([ScriptedDnsServer.Answer(query)], key, DnsTestMessages.VerifyQuerySignature(query, key)!, (ulong)DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+                await connection.WriteMessageAsync(signed[0], cancellationToken);
+            }
+        });
+        using var client = new DnsClient(server.Address, DnsClientProtocol.Tcp, new DnsClientOptions { TsigKey = key });
+
+        var responses = await Task.WhenAll(Enumerable.Range(0, 5).Select(i => client.QueryAsync(i.ToString(CultureInfo.InvariantCulture) + ".example.com", DnsQueryType.A, XunitCancellationToken)));
+
+        Assert.Equal(Enumerable.Range(0, 5).Select(i => new IPAddress([192, 0, 2, (byte)i])), responses.Select(GetAddress));
+        Assert.Equal(1, server.ConnectionCount);
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5359:Do Not Disable Certificate Validation", Justification = "The local server has a self-signed certificate")]
+    public async Task Quic_Queries_ShareAConnectionAndOpenANewOneWhenItIsClosed()
+    {
+        QuicTestHelpers.SkipIfServerTriggersFirewallPrompt();
+        if (!QuicListener.IsSupported || !QuicConnection.IsSupported)
+        {
+            global::Xunit.Assert.Skip("QUIC is not supported on this platform.");
+            return;
+        }
+
+        using var certificate = CreateSelfSignedCertificate();
+        var serverOptions = new QuicServerConnectionOptions
+        {
+            DefaultStreamErrorCode = 0,
+            DefaultCloseErrorCode = 0,
+            ServerAuthenticationOptions = new SslServerAuthenticationOptions
+            {
+                ServerCertificate = certificate,
+                ApplicationProtocols = [new SslApplicationProtocol("doq")],
+            },
+        };
+        await using var listener = await QuicListener.ListenAsync(new System.Net.Quic.QuicListenerOptions
+        {
+            ListenEndPoint = new IPEndPoint(IPAddress.Loopback, 0),
+            ApplicationProtocols = [new SslApplicationProtocol("doq")],
+            ConnectionOptionsCallback = (_, _, _) => ValueTask.FromResult(serverOptions),
+        }, XunitCancellationToken);
+
+        using var transport = new DnsQuicTransport("127.0.0.1", listener.LocalEndPoint, DnsConnectionOptions.Default)
+        {
+            RemoteCertificateValidationCallback = (_, _, _, _) => true,
+        };
+        using var client = new DnsClient(transport, DnsClientProtocol.Quic, options: null);
+
+        for (var connectionIndex = 0; connectionIndex < 2; connectionIndex++)
+        {
+            var acceptTask = listener.AcceptConnectionAsync(XunitCancellationToken).AsTask();
+            var queries = Enumerable.Range(0, 5).Select(i => client.QueryAsync(i.ToString(CultureInfo.InvariantCulture) + ".example.com", DnsQueryType.A, XunitCancellationToken)).ToArray();
+            await using var connection = await acceptTask;
+            await AnswerAsync(connection, queries.Length);
+            var responses = await Task.WhenAll(queries);
+            Assert.Equal(Enumerable.Range(0, 5).Select(i => new IPAddress([192, 0, 2, (byte)i])), responses.Select(GetAddress));
+
+            var sequentialQuery = client.QueryAsync("7.example.com", DnsQueryType.A, XunitCancellationToken);
+            await AnswerAsync(connection, count: 1);
+            Assert.Equal(IPAddress.Parse("192.0.2.7"), GetAddress(await sequentialQuery));
+
+            // The next queries must open a new connection
+            await connection.CloseAsync(0, XunitCancellationToken);
+        }
+
+#pragma warning disable CA2000 // Dispose objects before losing scope - the QUIC connection owns its streams
+        static async Task AnswerAsync(QuicConnection connection, int count)
+        {
+            var streams = new List<(QuicStream Stream, byte[] Query)>();
+            for (var i = 0; i < count; i++)
+            {
+                var stream = await connection.AcceptInboundStreamAsync(XunitCancellationToken);
+                var query = await new DnsStreamConnection(stream, owner: null).ReadMessageAsync(XunitCancellationToken);
+                streams.Add((stream, query!));
+            }
+
+            foreach (var (stream, query) in Enumerable.Reverse(streams))
+            {
+                await new DnsStreamConnection(stream, owner: null).WriteMessageAsync(ScriptedDnsServer.Answer(query), XunitCancellationToken);
+                stream.CompleteWrites();
+            }
+        }
+#pragma warning restore CA2000
+    }
+
     private static async Task<List<T>> ToListAsync<T>(IAsyncEnumerable<T> source)
     {
         var result = new List<T>();
@@ -1265,6 +1827,143 @@ public sealed class DnsClientIntegrationTests
                         await stream.WriteAsync(new byte[] { (byte)(response.Length >> 8), (byte)response.Length }, _cts.Token);
                         await stream.WriteAsync(response, _cts.Token);
                     }
+                }
+                catch (Exception ex) when (ex is IOException or OperationCanceledException or SocketException)
+                {
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// A server on the loopback interface whose handlers get the raw queries: the UDP handler returns the datagrams to
+    /// send, and the TCP handler gets each connection, over TLS when the server has a certificate.
+    /// </summary>
+    private sealed class ScriptedDnsServer : IAsyncDisposable
+    {
+        private readonly TcpListener _tcpListener;
+        private readonly UdpClient _udpClient;
+        private readonly Func<byte[], IReadOnlyList<byte[]>> _respondOverUdp;
+        private readonly Func<DnsStreamConnection, int, CancellationToken, Task> _handleConnection;
+        private readonly X509Certificate2? _certificate;
+        private readonly CancellationTokenSource _cts = new();
+        private readonly Task _udpLoop;
+        private readonly Task _tcpLoop;
+        private int _connectionCount;
+
+        public ScriptedDnsServer(Func<byte[], IReadOnlyList<byte[]>>? udp = null, Func<DnsStreamConnection, int, CancellationToken, Task>? tcp = null, X509Certificate2? certificate = null)
+        {
+            _respondOverUdp = udp ?? (static _ => []);
+            _handleConnection = tcp ?? AnswerEveryQueryAsync;
+            _certificate = certificate;
+            for (var attempt = 1; ; attempt++)
+            {
+                _tcpListener = new TcpListener(IPAddress.Loopback, 0);
+                _tcpListener.Start();
+                try
+                {
+                    _udpClient = new UdpClient((IPEndPoint)_tcpListener.LocalEndpoint);
+                    break;
+                }
+                catch (SocketException) when (attempt < 100)
+                {
+                    _tcpListener.Dispose();
+                }
+            }
+
+            EndPoint = (IPEndPoint)_tcpListener.LocalEndpoint;
+            _udpLoop = RunUdpAsync();
+            _tcpLoop = RunTcpAsync();
+        }
+
+        public IPEndPoint EndPoint { get; }
+
+        public string Address => EndPoint.ToString();
+
+        /// <summary>Gets the number of TCP connections the server accepted.</summary>
+        public int ConnectionCount => Volatile.Read(ref _connectionCount);
+
+        /// <summary>Answers the queries of a connection until the client closes it.</summary>
+        public static async Task AnswerEveryQueryAsync(DnsStreamConnection connection, int connectionIndex, CancellationToken cancellationToken)
+        {
+            while (await connection.ReadMessageAsync(cancellationToken) is { } query)
+            {
+                await connection.WriteMessageAsync(Answer(query), cancellationToken);
+            }
+        }
+
+        /// <summary>Answers a query with an address whose last byte is the first digit of the name, so that a response tells its query.</summary>
+        public static byte[] Answer(byte[] query)
+        {
+            var name = Protocol.DnsMessageEncoder.DecodeResponse(query).Questions[0].Name;
+            var digit = name.FirstOrDefault(char.IsAsciiDigit, '0') - '0';
+            return DnsTestMessages.CreateResponse(query, [DnsTestMessages.A(name, "192.0.2." + digit.ToString(CultureInfo.InvariantCulture))]);
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            await _cts.CancelAsync();
+            await _udpLoop;
+            await _tcpLoop;
+            _udpClient.Dispose();
+            _tcpListener.Dispose();
+            _cts.Dispose();
+        }
+
+        private async Task RunUdpAsync()
+        {
+            while (!_cts.IsCancellationRequested)
+            {
+                try
+                {
+                    var query = await _udpClient.ReceiveAsync(_cts.Token);
+                    foreach (var datagram in _respondOverUdp(query.Buffer))
+                    {
+                        await _udpClient.SendAsync(datagram, query.RemoteEndPoint, _cts.Token);
+                    }
+                }
+                catch (Exception ex) when (ex is OperationCanceledException or SocketException)
+                {
+                    // SocketException: the client closed its socket (ICMP port unreachable)
+                }
+            }
+        }
+
+        private async Task RunTcpAsync()
+        {
+            var connections = new List<Task>();
+            try
+            {
+                while (true)
+                {
+                    var client = await _tcpListener.AcceptTcpClientAsync(_cts.Token);
+                    connections.Add(HandleAsync(client, Interlocked.Increment(ref _connectionCount) - 1));
+                }
+            }
+            catch (OperationCanceledException)
+            {
+            }
+
+            await Task.WhenAll(connections);
+        }
+
+        private async Task HandleAsync(TcpClient client, int index)
+        {
+            using (client)
+            {
+                client.NoDelay = true;
+                try
+                {
+                    Stream stream = client.GetStream();
+                    if (_certificate is not null)
+                    {
+                        var sslStream = new SslStream(stream);
+                        stream = sslStream;
+                        await sslStream.AuthenticateAsServerAsync(new SslServerAuthenticationOptions { ServerCertificate = _certificate }, _cts.Token);
+                    }
+
+                    await using var connection = new DnsStreamConnection(stream, client);
+                    await _handleConnection(connection, index, _cts.Token);
                 }
                 catch (Exception ex) when (ex is IOException or OperationCanceledException or SocketException)
                 {
@@ -1443,24 +2142,25 @@ public sealed class DnsClientIntegrationTests
             return response;
         }
 
-        // The port is probed over TCP first: on Windows, the TCP excluded port ranges (Hyper-V, WinNAT) overlap the
-        // dynamic port range, and a port the system gives to a UDP socket can be in one of them. Kestrel then fails
-        // to bind it over TCP with an access denied error, and the retries can keep failing, as the next UDP probes
-        // get nearby ports. The system never gives a TCP socket a port of an excluded range.
+        // The candidates are random ports of the dynamic range (RFC 6335), not ports that the system assigns. Windows
+        // excludes blocks of ports from this range (Hyper-V, WinNAT), often 100 ports or more, and the blocks of TCP and
+        // UDP are different. The system assigns consecutive ports that are only known to be usable over one protocol, so
+        // all the attempts can fail in the same excluded block of the other protocol. With random ports, an attempt that
+        // falls in a block does not make the next one fail.
         private static int FindPortAvailableOverTcpAndUdp()
         {
+            const int MinDynamicPort = 49152;
             const int MaxAttempts = 100;
             for (var attempt = 1; ; attempt++)
             {
+                var endPoint = new IPEndPoint(IPAddress.Loopback, RandomNumberGenerator.GetInt32(MinDynamicPort, IPEndPoint.MaxPort + 1));
                 using var tcpSocket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
-                tcpSocket.Bind(new IPEndPoint(IPAddress.Loopback, 0));
-                var port = ((IPEndPoint)tcpSocket.LocalEndPoint!).Port;
-
                 using var udpSocket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
                 try
                 {
-                    udpSocket.Bind(new IPEndPoint(IPAddress.Loopback, port));
-                    return port;
+                    tcpSocket.Bind(endPoint);
+                    udpSocket.Bind(endPoint);
+                    return endPoint.Port;
                 }
                 catch (SocketException exception) when (attempt < MaxAttempts && exception.SocketErrorCode is SocketError.AddressAlreadyInUse or SocketError.AccessDenied)
                 {

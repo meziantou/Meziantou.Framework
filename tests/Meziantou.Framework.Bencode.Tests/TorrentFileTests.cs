@@ -102,6 +102,31 @@ public sealed class TorrentFileTests
     }
 
     [Fact]
+    public void Documentation_DownloadPath()
+    {
+        #region TorrentFile_DownloadPath
+        var torrent = TorrentFile.Parse("d4:infod5:filesld6:lengthi100e4:pathl6:images9:10:30.pngeed6:lengthi50e4:pathl9:readme.mdeee4:name7:project12:piece lengthi16384e6:pieces20:01234567890123456789ee"u8);
+        var downloadFolder = Path.GetFullPath("downloads");
+
+        var paths = new List<string>();
+        foreach (var file in torrent.Info.Files!)
+        {
+            // Replace the characters that the file system does not accept, such as ':' on Windows
+            var segments = file.Path.Prepend(torrent.Info.Name).Select(segment => string.Join('_', segment.Split(Path.GetInvalidFileNameChars())));
+
+            // Resolve the path, as the system does when it opens the file, then check that it is in the folder
+            var path = Path.GetFullPath(Path.Combine([downloadFolder, .. segments]));
+            if (!path.StartsWith(downloadFolder + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+                throw new InvalidOperationException("The torrent has a file outside the download folder.");
+
+            paths.Add(path);
+        }
+
+        Assert.Equal(Path.Combine(downloadFolder, "project", "readme.md"), paths[1]);
+        #endregion
+    }
+
+    [Fact]
     public void Parse_SingleFileTorrent()
     {
         var torrent = TorrentFile.Parse(SingleFileTorrent);
@@ -155,7 +180,10 @@ public sealed class TorrentFileTests
     }
 
     [Theory]
-    [InlineData("l7:a:b.mp3e", "a:b.mp3")]
+    [InlineData("l8:ab:c.mp3e", "ab:c.mp3")]
+    [InlineData("l5:1:b.ce", "1:b.c")]
+    [InlineData("l2::ae", ":a")]
+    [InlineData("l1:Ce", "C")]
     [InlineData("l3:..ae", "..a")]
     [InlineData("l7:sub dir8:file.bine", "sub dir")]
     public void Parse_LegitimatePathSegment_IsAccepted(string pathList, string expectedFirstSegment)
@@ -164,6 +192,28 @@ public sealed class TorrentFileTests
 
         Assert.NotNull(torrent.Info.Files);
         Assert.Equal(expectedFirstSegment, torrent.Info.Files[0].Path[0]);
+    }
+
+    [Fact]
+    public void DriveLetterOrNulInPathSegment_IsRejected()
+    {
+        foreach (var segment in (string[])["C:evil.exe", "c:evil.exe", "C:", "x:y", "a\0b", "\0", "a\0"])
+        {
+            var text = $"{segment.Length.ToString(CultureInfo.InvariantCulture)}:{segment}";
+            Assert.False(TorrentFile.TryParse(MultiFileTorrent($"l{text}e"), out _));
+            Assert.False(TorrentFile.TryParse(MultiFileTorrent($"l3:dir{text}e"), out _));
+            Assert.False(TorrentFile.TryParse(MultiFileTorrent("l8:file.bine", text), out _));
+            Assert.False(TorrentFile.TryParse(FileTreeTorrent($"{text}d0:d6:lengthi0eee"), out _));
+            Assert.False(TorrentFile.TryParse(FileTreeTorrent($"{text}d1:ad0:d6:lengthi0eeee"), out _));
+
+            var torrent = TorrentFile.Parse(MultiFileTorrent("l8:file.bine"));
+            torrent.Info.Name = segment;
+            Assert.Throws<FormatException>(() => torrent.ToUtf8ByteArray());
+        }
+
+        Assert.True(TorrentFile.TryParse(FileTreeTorrent("1:ad0:d6:lengthi0eee"), out _));
+
+        static byte[] FileTreeTorrent(string entry) => Encoding.ASCII.GetBytes($"d4:infod9:file treed{entry}e12:meta versioni2e4:name4:test12:piece lengthi16384eee");
     }
 
     [Fact]
@@ -504,6 +554,50 @@ public sealed class TorrentFileTests
     }
 
     [Fact]
+    public void Parse_UrlListAsAnEmptyString_IsReadAsAnEmptyList()
+    {
+        var torrent = TorrentFile.Parse("d4:infod6:lengthi1e4:name1:x12:piece lengthi16384e6:pieces20:01234567890123456789e8:url-list0:e"u8);
+
+        Assert.NotNull(torrent.UrlList);
+        Assert.Empty(torrent.UrlList);
+        Assert.Equal("d4:infod6:lengthi1e4:name1:x12:piece lengthi16384e6:pieces20:01234567890123456789e8:url-listlee"u8.ToArray(), torrent.ToUtf8ByteArray());
+    }
+
+    [Theory]
+    [InlineData("8:url-listl0:e")]
+    [InlineData("8:url-listl0:14:https://w.teste")]
+    [InlineData("9:httpseedsl0:e")]
+    [InlineData("13:announce-listll0:ee")]
+    [InlineData("13:announce-listllel0:14:https://t.testee")]
+    [InlineData("5:nodesll0:i6881eee")]
+    [InlineData("8:announce0:")]
+    public void EmptyText_IsWrittenBack(string field)
+    {
+        const string Info = "4:infod6:lengthi1e4:name1:x12:piece lengthi16384e6:pieces20:01234567890123456789e";
+        var torrent = TorrentFile.Parse(Encoding.ASCII.GetBytes($"d{Info}{field}e"));
+        torrent.Comment = "c";
+
+        var expected = BencodeDocument.Parse(Encoding.ASCII.GetBytes($"d7:comment1:c{Info}{field}e")).ToArray();
+        Assert.Equal(expected, torrent.ToUtf8ByteArray());
+    }
+
+    [Fact]
+    public void ToUtf8ByteArray_NullListEntry_Throws()
+    {
+        Assert.Throws<FormatException>(() => Create(torrent => torrent.UrlList = [null!]).ToUtf8ByteArray());
+        Assert.Throws<FormatException>(() => Create(torrent => torrent.HttpSeeds = [null!]).ToUtf8ByteArray());
+        Assert.Throws<FormatException>(() => Create(torrent => torrent.AnnounceList = [[null!]]).ToUtf8ByteArray());
+        Assert.Throws<FormatException>(() => Create(torrent => torrent.Nodes = [new TorrentNode { Host = null!, Port = 1 }]).ToUtf8ByteArray());
+
+        static TorrentFile Create(Action<TorrentFile> configure)
+        {
+            var torrent = TorrentFile.Parse(SingleFileTorrent);
+            configure(torrent);
+            return torrent;
+        }
+    }
+
+    [Fact]
     public void Parse_HttpSeeds()
     {
         var content = Encoding.ASCII.GetBytes("d9:httpseedsl20:https://seed.test/abe4:infod6:lengthi123e4:name8:file.txt12:piece lengthi16384e6:pieces20:01234567890123456789ee");
@@ -756,7 +850,7 @@ public sealed class TorrentFileTests
 
         var custom = (BencodeString)torrent.AdditionalKeys[new BencodeString("x-custom"u8.ToArray())];
         Assert.Equal("value", custom.ToUtf8String());
-        Assert.True(torrent.Info.AdditionalKeys.ContainsKey(new BencodeString("x-tag"u8.ToArray())));
+        Assert.Contains(new BencodeString("x-tag"u8.ToArray()), torrent.Info.AdditionalKeys);
 
         // They are written back, so the 'info' dictionary and the info-hash do not change
         var written = torrent.ToUtf8ByteArray();

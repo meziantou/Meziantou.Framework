@@ -7,6 +7,8 @@ public partial class Assert
 {
     public static void NotEqual(Half expected, Half actual, Half tolerance, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null, [CallerArgumentExpression(nameof(expected))] string? expectedExpression = null)
     {
+        ThrowIfInvalidTolerance(tolerance);
+
         if (expected.Equals(actual) || MathF.Abs((float)expected - (float)actual) <= (float)tolerance)
         {
             throw new AssertionException(ErrorFormatter.Format(new NegativeEqualWithToleranceAssertionError<Half>(expected, actual, tolerance, message, actualExpression, expectedExpression)));
@@ -15,6 +17,8 @@ public partial class Assert
 
     public static void NotEqual(float expected, float actual, float tolerance, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null, [CallerArgumentExpression(nameof(expected))] string? expectedExpression = null)
     {
+        ThrowIfInvalidTolerance(tolerance);
+
         if (expected.Equals(actual) || MathF.Abs(expected - actual) <= tolerance)
         {
             throw new AssertionException(ErrorFormatter.Format(new NegativeEqualWithToleranceAssertionError<float>(expected, actual, tolerance, message, actualExpression, expectedExpression)));
@@ -23,6 +27,8 @@ public partial class Assert
 
     public static void NotEqual(double expected, double actual, double tolerance, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null, [CallerArgumentExpression(nameof(expected))] string? expectedExpression = null)
     {
+        ThrowIfInvalidTolerance(tolerance);
+
         if (expected.Equals(actual) || Math.Abs(expected - actual) <= tolerance)
         {
             throw new AssertionException(ErrorFormatter.Format(new NegativeEqualWithToleranceAssertionError<double>(expected, actual, tolerance, message, actualExpression, expectedExpression)));
@@ -31,6 +37,8 @@ public partial class Assert
 
     public static void NotEqual(decimal expected, decimal actual, decimal tolerance, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null, [CallerArgumentExpression(nameof(expected))] string? expectedExpression = null)
     {
+        ThrowIfInvalidTolerance(tolerance);
+
         if (IsWithinTolerance(expected, actual, tolerance))
         {
             throw new AssertionException(ErrorFormatter.Format(new NegativeEqualWithToleranceAssertionError<decimal>(expected, actual, tolerance, message, actualExpression, expectedExpression)));
@@ -40,6 +48,8 @@ public partial class Assert
     public static void NotEqual<T>(T expected, T actual, T tolerance, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null, [CallerArgumentExpression(nameof(expected))] string? expectedExpression = null)
         where T : IFloatingPoint<T>
     {
+        ThrowIfInvalidTolerance(tolerance);
+
         if (expected.Equals(actual) || T.Abs(expected - actual) <= tolerance)
         {
             throw new AssertionException(ErrorFormatter.Format(new NegativeEqualWithToleranceAssertionError<T>(expected, actual, tolerance, message, actualExpression, expectedExpression)));
@@ -131,6 +141,8 @@ public partial class Assert
 
     public static void NotEqual(DateTime expected, DateTime actual, TimeSpan precision, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null, [CallerArgumentExpression(nameof(expected))] string? expectedExpression = null)
     {
+        ArgumentOutOfRangeException.ThrowIfLessThan(precision, TimeSpan.Zero);
+
         var difference = (expected - actual).Duration();
         if (difference > precision)
             return;
@@ -140,6 +152,8 @@ public partial class Assert
 
     public static void NotEqual(DateTimeOffset expected, DateTimeOffset actual, TimeSpan precision, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null, [CallerArgumentExpression(nameof(expected))] string? expectedExpression = null)
     {
+        ArgumentOutOfRangeException.ThrowIfLessThan(precision, TimeSpan.Zero);
+
         var difference = (expected - actual).Duration();
         if (difference > precision)
             return;
@@ -273,13 +287,19 @@ public partial class Assert
             return;
         }
 
+        if (comparer is null && CompareContentBeyondItems(expected, actual) is { } areEqual)
+        {
+            ThrowIfContentIsEqual(areEqual, expected, actual, message, actualExpression, expectedExpression);
+            return;
+        }
+
         using var actualSnapshot = CollectionSnapshot.Create<T>(actual);
         using var expectedSnapshot = CollectionSnapshot.Create<T>(expected);
         if (IndexOfFirstDifference(expectedSnapshot, actualSnapshot, comparer) >= 0)
             return;
 
         // The sequences may not be enumerable twice, so the message is built from what the comparison already read.
-        throw new AssertionException(ErrorFormatter.Format(new NotEqualAssertionError<IReadOnlyList<T>, IReadOnlyList<T>>("Not expected", expectedSnapshot.Items, actualSnapshot.Items, actualExpression, expectedExpression, message)));
+        throw new AssertionException(ErrorFormatter.Format(new NotEqualAssertionError<IReadOnlyList<T>, IReadOnlyList<T>>("Not expected", expectedSnapshot.GetReportedItems(), actualSnapshot.GetReportedItems(), actualExpression, expectedExpression, message)));
     }
 
     [OverloadResolutionPriority(-1)]
@@ -293,12 +313,18 @@ public partial class Assert
             return;
         }
 
+        if (CompareContentBeyondItems(expected, actual) is { } areEqual)
+        {
+            ThrowIfContentIsEqual(areEqual, expected, actual, message, actualExpression, expectedExpression);
+            return;
+        }
+
         using var actualSnapshot = CollectionSnapshot.Create<TActual>(actual);
         using var expectedSnapshot = CollectionSnapshot.Create<TExpected>(expected);
         if (IndexOfFirstValueDifference(expectedSnapshot, actualSnapshot, comparer: null) >= 0)
             return;
 
-        throw new AssertionException(ErrorFormatter.Format(new NotEqualAssertionError<IReadOnlyList<TExpected>, IReadOnlyList<TActual>>("Not expected", expectedSnapshot.Items, actualSnapshot.Items, actualExpression, expectedExpression, message)));
+        throw new AssertionException(ErrorFormatter.Format(new NotEqualAssertionError<IReadOnlyList<TExpected>, IReadOnlyList<TActual>>("Not expected", expectedSnapshot.GetReportedItems(), actualSnapshot.GetReportedItems(), actualExpression, expectedExpression, message)));
     }
 
     public static async Task NotEqual<T>(IAsyncEnumerable<T>? expected, IAsyncEnumerable<T>? actual, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null, [CallerArgumentExpression(nameof(expected))] string? expectedExpression = null)
@@ -319,7 +345,7 @@ public partial class Assert
         if (await IndexOfFirstDifferenceAsync(expectedSnapshot, actualSnapshot, comparer).ConfigureAwait(false) >= 0)
             return;
 
-        throw new AssertionException(ErrorFormatter.Format(new NotEqualAssertionError<IReadOnlyList<T>, IReadOnlyList<T>>("Not expected", expectedSnapshot.Items, actualSnapshot.Items, actualExpression, expectedExpression, message)));
+        throw new AssertionException(ErrorFormatter.Format(new NotEqualAssertionError<IReadOnlyList<T>, IReadOnlyList<T>>("Not expected", expectedSnapshot.GetReportedItems(), actualSnapshot.GetReportedItems(), actualExpression, expectedExpression, message)));
     }
 
     [OverloadResolutionPriority(-1)]
@@ -336,7 +362,29 @@ public partial class Assert
         if (await IndexOfFirstValueDifferenceAsync(expectedSnapshot, actualSnapshot, comparer: null).ConfigureAwait(false) >= 0)
             return;
 
-        throw new AssertionException(ErrorFormatter.Format(new NotEqualAssertionError<IReadOnlyList<TExpected>, IReadOnlyList<TActual>>("Not expected", expectedSnapshot.Items, actualSnapshot.Items, actualExpression, expectedExpression, message)));
+        throw new AssertionException(ErrorFormatter.Format(new NotEqualAssertionError<IReadOnlyList<TExpected>, IReadOnlyList<TActual>>("Not expected", expectedSnapshot.GetReportedItems(), actualSnapshot.GetReportedItems(), actualExpression, expectedExpression, message)));
+    }
+
+    /// <summary>Asserts that a sequence and an asynchronous sequence do not hold equal items in the same order.</summary>
+    /// <param name="expected">The unexpected value.</param>
+    /// <param name="actual">The value to inspect.</param>
+    /// <param name="actualExpression">The expression that produced the actual value.</param>
+    /// <param name="expectedExpression">The expression that produced the expected value.</param>
+    [OverloadResolutionPriority(-1)]
+    public static async Task NotEqual<T>(IEnumerable<T>? expected, IAsyncEnumerable<T>? actual, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null, [CallerArgumentExpression(nameof(expected))] string? expectedExpression = null)
+    {
+        await NotEqual(NullIfDefaultImmutableArray(expected)?.ToAsyncEnumerable(), actual, comparer: (IEqualityComparer<T>?)null, message, actualExpression, expectedExpression).ConfigureAwait(false);
+    }
+
+    /// <summary>Asserts that a sequence and an asynchronous sequence do not hold equal items in the same order.</summary>
+    /// <param name="expected">The unexpected value.</param>
+    /// <param name="actual">The value to inspect.</param>
+    /// <param name="actualExpression">The expression that produced the actual value.</param>
+    /// <param name="expectedExpression">The expression that produced the expected value.</param>
+    [OverloadResolutionPriority(-1)]
+    public static async Task NotEqual<T>(IAsyncEnumerable<T>? expected, IEnumerable<T>? actual, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null, [CallerArgumentExpression(nameof(expected))] string? expectedExpression = null)
+    {
+        await NotEqual(expected, NullIfDefaultImmutableArray(actual)?.ToAsyncEnumerable(), comparer: (IEqualityComparer<T>?)null, message, actualExpression, expectedExpression).ConfigureAwait(false);
     }
 
     public static void NotEqual(System.Collections.IEnumerable? expected, System.Collections.IEnumerable? actual, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null, [CallerArgumentExpression(nameof(expected))] string? expectedExpression = null)
@@ -358,12 +406,24 @@ public partial class Assert
         if (!HaveSameArrayShape(expected, actual))
             return;
 
+        if (comparer is null && CompareContentBeyondItems(expected, actual) is { } areEqual)
+        {
+            ThrowIfContentIsEqual(areEqual, expected, actual, message, actualExpression, expectedExpression);
+            return;
+        }
+
         using var actualSnapshot = CollectionSnapshot.Create(actual);
         using var expectedSnapshot = CollectionSnapshot.Create(expected);
         if (IndexOfFirstValueDifference(expectedSnapshot, actualSnapshot, comparer) >= 0)
             return;
 
-        throw new AssertionException(ErrorFormatter.Format(new NotEqualAssertionError<IReadOnlyList<object?>, IReadOnlyList<object?>>("Not expected", expectedSnapshot.Items, actualSnapshot.Items, actualExpression, expectedExpression, message)));
+        throw new AssertionException(ErrorFormatter.Format(new NotEqualAssertionError<IReadOnlyList<object?>, IReadOnlyList<object?>>("Not expected", expectedSnapshot.GetReportedItems(), actualSnapshot.GetReportedItems(), actualExpression, expectedExpression, message)));
+    }
+
+    private static void ThrowIfContentIsEqual(bool areEqual, object expected, object actual, string? message, string? actualExpression, string? expectedExpression)
+    {
+        if (areEqual)
+            throw new AssertionException(ErrorFormatter.Format(new NotEqualAssertionError<object, object>("Not expected", expected, actual, actualExpression, expectedExpression, message)));
     }
 
     /// <summary>Called when at least one collection is null: a null collection only equals another null collection.</summary>

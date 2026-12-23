@@ -12,26 +12,45 @@ internal static class SphericalGeometry
         return delta <= -180 ? delta + 360 : delta;
     }
 
+    /// <summary>
+    /// Gets a value that indicates whether the pole a ring is nearest to is the North Pole. It does not depend on the first
+    /// position of the ring: a position that is repeated, as the one that closes a ring, is counted once.
+    /// </summary>
+    public static bool IsNearNorthPole(IReadOnlyList<GeoPosition> ring)
+    {
+        var latitudes = 0.0;
+        for (int i = 0, j = ring.Count - 1; i < ring.Count; j = i++)
+        {
+            if (ring[i].Longitude != ring[j].Longitude || ring[i].Latitude != ring[j].Latitude)
+            {
+                latitudes += ring[i].Latitude;
+            }
+        }
+
+        // The rounding of the sum depends on the order
+        return latitudes >= -1e-9;
+    }
+
     /// <summary>Gets a value that indicates whether a position is inside the rings (even-odd rule), whose edges are great-circle arcs.</summary>
     public static bool Contains(GeoPosition[][] rings, GeoPosition position)
     {
         // A ring separates the position from the north pole when the meridian from the position to the pole crosses it an
-        // odd number of times. A ring that turns around a pole contains the pole it is nearest to, and no other ring does.
+        // odd number of times. A ring that turns around a pole contains the pole it is nearest to, and no other ring does: one
+        // that crosses itself and turns twice around it has the pole inside of its two turns, so outside of the polygon.
         var inside = false;
-        foreach (var ring in rings)
+        foreach (var positions in rings)
         {
-            if (ring.Length == 0)
+            if (positions.Length == 0)
                 continue;
 
+            var ring = AddPolesOnEdges(positions, closed: true) ?? positions;
             var winding = 0.0;
-            var latitudes = 0.0;
             var hasNorthPole = false;
             var hasSouthPole = false;
             for (int i = 0, j = ring.Length - 1; i < ring.Length; j = i++)
             {
                 var a = ring[j];
                 var b = ring[i];
-                latitudes += b.Latitude;
                 if (IsPole(a))
                 {
                     hasNorthPole |= a.Latitude > 0;
@@ -45,7 +64,7 @@ internal static class SphericalGeometry
                     // other along a circle around the pole, so small that only the positions on its meridians see it
                     var from = GetMeridianToPole(ring, j);
                     var to = IsPole(b) ? a.Longitude : b.Longitude;
-                    var delta = NormalizeDelta(to - from);
+                    var delta = GetWayAroundPole(from, to);
                     winding += delta;
                     if (a.Latitude > 0 && position.Latitude < 90 && IsOnWay(from, to, delta, position.Longitude))
                     {
@@ -67,14 +86,61 @@ internal static class SphericalGeometry
             }
 
             // The nearest pole is the one that the ring goes through, if any
-            var isNearNorthPole = hasNorthPole == hasSouthPole ? latitudes >= 0 : hasNorthPole;
-            if (Math.Abs(winding) > 180 && isNearNorthPole)
+            if (Math.Round(Math.Abs(winding) / 360, MidpointRounding.AwayFromZero) % 2 == 1 && (hasNorthPole == hasSouthPole ? IsNearNorthPole(ring) : hasNorthPole))
             {
                 inside = !inside;
             }
         }
 
         return inside;
+    }
+
+    /// <summary>
+    /// Adds the poles that the edges go over: the shortest arc between two positions whose longitudes differ by 180 degrees
+    /// follows a meridian to the nearest pole, then the opposite one. It does not cross the meridians between them.
+    /// </summary>
+    /// <returns>The positions with the poles, or <see langword="null"/> when no edge goes over a pole.</returns>
+    private static GeoPosition[]? AddPolesOnEdges(IReadOnlyList<GeoPosition> positions, bool closed)
+    {
+        List<GeoPosition>? result = null;
+        var count = closed ? positions.Count : positions.Count - 1;
+        for (var i = 0; i < count; i++)
+        {
+            var a = positions[i];
+            var b = positions[(i + 1) % positions.Count];
+            var goesOverPole = Math.Abs(b.Longitude - a.Longitude) >= 180 && NormalizeDelta(b.Longitude - a.Longitude) == 180 && !IsPole(a) && !IsPole(b);
+            if (goesOverPole && result is null)
+            {
+                result = [.. positions.Take(i)];
+            }
+
+            result?.Add(a);
+            if (goesOverPole)
+            {
+                result!.Add(new GeoPosition(a.Longitude, a.Latitude + b.Latitude >= 0 ? 90 : -90));
+            }
+        }
+
+        if (!closed)
+        {
+            result?.Add(positions[positions.Count - 1]);
+        }
+
+        return result?.ToArray();
+    }
+
+    /// <summary>
+    /// Gets the way from a meridian to another one around a pole, positive to the east. The two ways between opposite
+    /// meridians have the same length: the choice does not depend on the direction, so that a ring and the reversed ring
+    /// contain the same positions.
+    /// </summary>
+    private static double GetWayAroundPole(double from, double to)
+    {
+        var delta = NormalizeDelta(to - from);
+        if (delta < 180)
+            return delta;
+
+        return NormalizeDelta(from) < NormalizeDelta(to) ? 180 : -180;
     }
 
     /// <summary>Gets the longitude of the meridian along which a ring comes to the pole that is one of its vertices.</summary>
@@ -145,7 +211,7 @@ internal static class SphericalGeometry
         {
             south = Math.Min(south, position.Latitude);
             north = Math.Max(north, position.Latitude);
-            (IsPole(position) ? poleLongitudes : longitudes).Add(position.Longitude, 0);
+            (IsPole(position) ? poleLongitudes : longitudes).AddSides(position.Longitude, position.Longitude);
         }
 
         void AddLine(IReadOnlyList<GeoPosition> positions, bool closed)
@@ -153,22 +219,26 @@ internal static class SphericalGeometry
             if (positions.Count == 0)
                 return;
 
+            positions = AddPolesOnEdges(positions, closed) ?? positions;
             var winding = 0.0;
-            var latitudes = 0.0;
             AddPosition(positions[0]);
             var count = closed ? positions.Count : positions.Count - 1;
             for (var i = 0; i < count; i++)
             {
                 var a = positions[i];
                 var b = positions[(i + 1) % positions.Count];
-                latitudes += a.Latitude;
                 AddPosition(b);
                 if (IsPole(a) || IsPole(b))
                     continue;
 
                 var delta = NormalizeDelta(b.Longitude - a.Longitude);
                 winding += delta;
-                longitudes.Add(delta >= 0 ? a.Longitude : b.Longitude, Math.Abs(delta));
+                if (delta != 0)
+                {
+                    var (west, east) = delta > 0 ? (a.Longitude, b.Longitude) : (b.Longitude, a.Longitude);
+                    longitudes.AddSides(west, east);
+                }
+
                 var (min, max) = GetArcLatitudes(a, b);
                 south = Math.Min(south, min);
                 north = Math.Max(north, max);
@@ -178,7 +248,7 @@ internal static class SphericalGeometry
             if (closed && Math.Abs(winding) > 180)
             {
                 longitudes.AddFull();
-                if (latitudes >= 0)
+                if (IsNearNorthPole(positions))
                 {
                     north = 90;
                 }

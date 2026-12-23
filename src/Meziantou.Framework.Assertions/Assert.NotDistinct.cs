@@ -52,6 +52,7 @@ public partial class Assert
 
     public static void NotDistinct<T>([NotNull] IEnumerable<T>? actual, IEqualityComparer<T>? comparer = null, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null)
     {
+        actual = NullIfDefaultImmutableArray(actual);
         if (actual is null)
         {
             ThrowNullCollection(nameof(NotDistinct), actualExpression, message, "Not expected", "all distinct items");
@@ -76,11 +77,12 @@ public partial class Assert
         }
 
         actualSnapshot.EnsureComplete();
-        throw new AssertionException(ErrorFormatter.Format(new NegativeActualValueAssertionError<IReadOnlyList<T>>(nameof(NotDistinct), "all distinct items", actualSnapshot.Items, actualExpression, message)));
+        throw new AssertionException(ErrorFormatter.Format(new NegativeActualValueAssertionError<IReadOnlyList<T>>(nameof(NotDistinct), "all distinct items", actualSnapshot.GetReportedItems(), actualExpression, message)));
     }
 
     public static void NotDistinct([NotNull] System.Collections.IEnumerable? actual, System.Collections.IEqualityComparer? comparer = null, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null)
     {
+        actual = NullIfDefaultImmutableArray(actual);
         if (actual is null)
         {
             ThrowNullCollection(nameof(NotDistinct), actualExpression, message, "Not expected", "all distinct items");
@@ -106,7 +108,7 @@ public partial class Assert
         }
 
         actualSnapshot.EnsureComplete();
-        throw new AssertionException(ErrorFormatter.Format(new NegativeActualValueAssertionError<IReadOnlyList<object?>>(nameof(NotDistinct), "all distinct items", actualSnapshot.Items, actualExpression, message)));
+        throw new AssertionException(ErrorFormatter.Format(new NegativeActualValueAssertionError<IReadOnlyList<object?>>(nameof(NotDistinct), "all distinct items", actualSnapshot.GetReportedItems(), actualExpression, message)));
     }
 
     public static async Task NotDistinct<T>([NotNull] IAsyncEnumerable<T>? actual, IEqualityComparer<T>? comparer = null, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null)
@@ -135,6 +137,6 @@ public partial class Assert
         }
 
         // Every item was observed to find that they are all distinct, so they can be reported like a synchronous sequence.
-        throw new AssertionException(ErrorFormatter.Format(new NegativeActualValueAssertionError<IReadOnlyList<T>>(nameof(NotDistinct), "all distinct items", actualSnapshot.Items, actualExpression, message)));
+        throw new AssertionException(ErrorFormatter.Format(new NegativeActualValueAssertionError<IReadOnlyList<T>>(nameof(NotDistinct), "all distinct items", actualSnapshot.GetReportedItems(), actualExpression, message)));
     }
 }

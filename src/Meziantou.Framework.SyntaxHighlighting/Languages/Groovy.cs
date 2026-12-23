@@ -31,7 +31,8 @@ internal static class Groovy
             [
                 CommonModes.CLineCommentMode,
                 // highlight.js lists the block comment first, so it always wins and doc comments never get their doc tags.
-                CommonModes.Comment(@"/\*\*", @"\*/", extraContains:
+                // `/**/` is an empty comment, not the start of a doc comment.
+                CommonModes.Comment(@"/\*\*(?!/)", @"\*/", extraContains:
                 [
                     // Eat the `@` of e-mail addresses so they are not doc tags
                     new Mode { Begin = CommonModes.RunStart(@"\w") + @"\w+@" },

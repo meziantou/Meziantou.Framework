@@ -32,6 +32,7 @@ internal sealed record Person(string FullName, DateTime DateOfBirth);
 - `AddHandler`: supported operators: `:`
 - `AddRangeHandler`: supported operators: `:`, `<`, `<=`, `>`, `>=`, `..` (range). Use `*` for an open bound: `10..*` is `>=10` and `*..10` is `<=10`
 - `SetTextFilterHandler` matches all non-bound filters
+- Dates: `2026-01-31` is the whole day, `2026-01` is the whole month, and `2026-01-31T10:00` is an instant, in UTC. A date without a year, or a time without a date, matches nothing.
 - Special values: `today`, `yesterday`, `this week`, `this month`, `last month`, `this year`, `last year`. The two-word values also accept an underscore, which needs no quotes: `this_week`, `this_month`, `last_month`, `this_year`, `last_year`.
 - Relative dates: `@today`, optionally followed by an offset in days (`d`) or weeks (`w`): `@today-1w`, `@today+3d`. The value is the start of that day in UTC and can be used wherever a date is expected, including range bounds.
 - Special values and relative dates are resolved when the query is built, so rebuild a query that is kept across days.
@@ -46,6 +47,7 @@ Examples:
 - `stars:10..*` or `created:*..2024-12-31` (open bound)
 - `created>@today-1w` or `created:@today-2w..@today`
 - `age>=21`
+- `created:2026-01` or `created:2026-01..2026-03` (whole months)
 - `is_open:true free form text`
 - `is_open:true AND NOT "free form text"`
 

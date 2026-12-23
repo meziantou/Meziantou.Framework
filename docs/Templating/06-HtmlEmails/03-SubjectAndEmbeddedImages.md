@@ -21,7 +21,7 @@ Assert.Equal("Meziantou", metadata.Title);
 ```
 <!-- endref -->
 
-[Title](cref:Meziantou.Framework.Templating.HtmlEmailMetadata.Title) is plain text, ready to use as the subject of the message: the HTML that the section contains is decoded.
+[Title](cref:Meziantou.Framework.Templating.HtmlEmailMetadata.Title) is one line of text, ready to use as the subject of the message. The HTML-encoded characters that the section contains are decoded, and each run of spaces, line breaks and control characters becomes one space, so a value cannot add a header to the message. The tags are kept: do not write `Your <b>order</b>` in the section.
 
 <!-- ref:../../../tests/Meziantou.Framework.Templating.Html.Tests/EmailTemplateTest.cs;region=HtmlEmailTemplate_TitleIsPlainText;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -48,7 +48,8 @@ Assert.Equal("The template is invalid: no end_section directive for 'title'.", e
 ```
 <!-- endref -->
 
-- `{{@end_section}}` ends the last section that was started; `{{@end_section title}}` ends the section with that name.
+- `{{@end_section}}` ends the last section that was started; `{{@end_section title}}` ends the section with that name. An `end_section` that ends nothing, for instance because its name has a typo, makes the run fail too.
+- The names of the sections are case-insensitive.
 - [Title](cref:Meziantou.Framework.Templating.HtmlEmailMetadata.Title) is `null` when the template has no `title` section. Sections with other names are written to the HTML, but [HtmlEmailMetadata](cref:Meziantou.Framework.Templating.HtmlEmailMetadata) does not return their content.
 
 ## Embed images

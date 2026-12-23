@@ -124,6 +124,8 @@ public sealed class CldrDataTests
     [InlineData("zh-CN", "zh-Hans")]
     [InlineData("sr-ME", "sr-Latn-ME")]
     [InlineData("en-AU", "en-AU")]
+    [InlineData("nb", "nb")]
+    [InlineData("nb-NO", "nb")]
     public void GetLocale_Alias(string name, string expected)
     {
         Assert.Equal(expected, GetLocale(name).Name);
@@ -135,10 +137,15 @@ public sealed class CldrDataTests
     [InlineData("en-XX-u-ca-buddhist", "en")]
     [InlineData("de-CH-1996", "de-CH")]
     [InlineData("zh-MO", "zh-Hant-MO")]
+    [InlineData("nb-SJ", "nb")]
+    [InlineData("en-Latn-GB", "en-GB")]
     [InlineData("zh-Hant-XX", "zh-Hant")]
     [InlineData("sr-Latn-XX", "sr-Latn")]
     [InlineData("az-Cyrl-XX", "und")]
     [InlineData("en-Shaw", "und")]
+    [InlineData("ur-Aran-PK", "ur")]
+    [InlineData("ur-Aran-IN", "ur-IN")]
+    [InlineData("pa-Aran-PK", "und")]
     [InlineData("xx", "und")]
     [InlineData("und", "und")]
     public void FindLocale(string tag, string expected)

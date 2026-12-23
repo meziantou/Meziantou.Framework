@@ -7,7 +7,7 @@ internal sealed class StringWriterConverter : HumanReadableConverter<StringWrite
     protected override void WriteValue(HumanReadableTextWriter writer, StringWriter? value, HumanReadableSerializerOptions options)
     {
         Debug.Assert(value is not null);
-        writer.WriteValue(value.ToString());
+        writer.WriteTextValue(value.ToString());
     }
 }
 

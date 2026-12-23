@@ -262,8 +262,9 @@ internal static class TimeZoneNameFormatter
     }
 
     /// <summary>
-    /// The localized GMT format: the gmtFormat with the offset in the hourFormat (long), or with the hours without padding
-    /// and the minutes only when they are not zero (short). As ICU, a zero offset is "GMT+0" and not the gmtZeroFormat.
+    /// The localized GMT format: the gmtFormat with the offset in the hourFormat, with two digits for the hours whatever the
+    /// length of the field ("+H:mm" in Czech), as UTS 35 specifies (long), or with the hours without padding and the minutes
+    /// only when they are not zero (short). As ICU, a zero offset is "GMT+0" and not the gmtZeroFormat.
     /// </summary>
     public static string FormatLocalizedGmt(CldrLocale locale, int offsetSeconds, bool isShort, string[]? digits)
     {
@@ -291,18 +292,16 @@ internal static class TimeZoneNameFormatter
             switch (c)
             {
                 case 'H':
-                    AppendNumber(result, hours, isShort ? 1 : length, digits);
+                    AppendNumber(result, hours, isShort ? 1 : 2, digits);
                     hoursEnd = result.Length;
                     break;
 
                 case 'm':
                     if (isShort && minutes == 0 && seconds == 0)
                     {
-                        // Remove the separator before the minutes
-                        while (result.Length > hoursEnd)
-                        {
-                            result.Length--;
-                        }
+                        // Remove the separator before the minutes, and the text after them (a mark in Hebrew), as ICU
+                        result.Length = hoursEnd;
+                        i = pattern.Length;
                     }
                     else
                     {

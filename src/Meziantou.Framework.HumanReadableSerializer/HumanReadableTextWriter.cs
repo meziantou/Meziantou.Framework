@@ -52,6 +52,29 @@ public sealed class HumanReadableTextWriter
 
     internal int Length => _text.Length;
 
+    internal ReadOnlySpan<char> WrittenText => _text.WrittenSpan;
+
+    // The text is the key of a dictionary: the names are never quoted
+    internal bool IsWritingKey { get; init; }
+
+    // Makes the writer as new, whatever a converter wrote, and keeps its buffer
+    internal void Reset()
+    {
+        _text.Truncate(0);
+        _scopes.Clear();
+        _indentation = 0;
+        _depth = 0;
+        _valueDepth = 0;
+        _pendingArrayItemSeparator = null;
+        Array.Clear(_path, 0, _pathCount);
+        _pathCount = 0;
+        _pendingValue = null;
+        _pendingPropertyName = null;
+        _pendingItemLabel = null;
+        _pendingItemIndex = -1;
+        _context = WriterContext.None;
+    }
+
     // The separator after a property name or an array item marker is only written when content follows on the same line,
     // so an empty value does not leave trailing whitespace
     private void WritePendingText(bool indent, bool hasContent)
@@ -164,23 +187,47 @@ public sealed class HumanReadableTextWriter
             // Printable ASCII characters between the leading and trailing whitespace are written as is, so copy them in bulk
             if (i >= start && i < end)
             {
-                var visibleLength = value[i..end].IndexOfAnyExceptInRange(' ', '~');
-                if (visibleLength < 0)
+                var asciiLength = value[i..end].IndexOfAnyExceptInRange(' ', '~');
+                if (asciiLength < 0)
                 {
-                    visibleLength = end - i;
+                    asciiLength = end - i;
                 }
 
-                if (visibleLength > 0)
+                if (asciiLength > 0)
                 {
-                    sb.Append(value.Slice(i, visibleLength));
-                    i += visibleLength;
+                    sb.Append(value.Slice(i, asciiLength));
+                    i += asciiLength;
                     if (i >= value.Length)
                         break;
                 }
             }
 
             var c = value[i];
-            if (c is ' ' && i >= start && i < end)
+            if (char.IsSurrogate(c))
+            {
+                if (Rune.DecodeFromUtf16(value[i..], out var rune, out var charsConsumed) is not OperationStatus.Done)
+                {
+                    // An unpaired surrogate is displayed as a replacement character or as nothing, and is lost when the text is encoded
+                    AppendCodePoint(ref sb, c);
+                    continue;
+                }
+
+                var visibleLength = charsConsumed;
+                if (InvisibleCharacters.IsInvisible(rune))
+                {
+                    visibleLength = InvisibleCharacters.GetSubdivisionFlagTagsLength(value[..i], value[i..]);
+                    if (visibleLength is 0)
+                    {
+                        AppendCodePoint(ref sb, rune.Value);
+                        i += charsConsumed - 1;
+                        continue;
+                    }
+                }
+
+                sb.Append(value.Slice(i, visibleLength));
+                i += visibleLength - 1;
+            }
+            else if (c is ' ' && i >= start && i < end)
             {
                 sb.Append(c);
             }
@@ -192,23 +239,28 @@ public sealed class HumanReadableTextWriter
             {
                 sb.Append('\u2421');
             }
-            else if (c is ZeroWidthJoiner && IsInEmojiSequence(value, i, ref graphemeClusterEnd))
+            else if ((c is ZeroWidthJoiner && IsInEmojiSequence(value, i, ref graphemeClusterEnd)) || InvisibleCharacters.IsEmojiVariationSelector(value, i))
             {
                 sb.Append(c);
             }
-            else if (IsSpaceOrZeroWidth(c) || char.GetUnicodeCategory(c) is UnicodeCategory.Control or UnicodeCategory.Format)
+            else if (InvisibleCharacters.IsInvisible(new Rune(c)))
             {
                 // Other spaces look like a regular space or like nothing at all, and have no control picture.
                 // Format characters (e.g. soft hyphen, bidirectional marks and overrides) and C1 control characters are invisible too,
                 // and a bidirectional override would even reorder the rest of the line when displayed.
-                sb.Append("<U+");
-                sb.AppendHex4(c);
-                sb.Append('>');
+                AppendCodePoint(ref sb, c);
             }
             else
             {
                 sb.Append(c);
             }
+        }
+
+        static void AppendCodePoint(ref PooledCharBuffer sb, int codePoint)
+        {
+            sb.Append("<U+");
+            sb.AppendHex4(codePoint);
+            sb.Append('>');
         }
 
         static bool IsSpaceOrZeroWidth(char c) => char.IsWhiteSpace(c) || c is '\u200B' or '\u200C' or ZeroWidthJoiner or '\u2060' or '\uFEFF';
@@ -267,6 +319,19 @@ public sealed class HumanReadableTextWriter
     public void WriteValue(string value)
     {
         WriteValue(value.AsSpan());
+    }
+
+    // Writes a text that comes from the value (a string, a StringBuilder, ...), as opposed to the text that represents another value (a number, a date, ...)
+    internal void WriteTextValue(ReadOnlySpan<char> value)
+    {
+        if (_options.QuoteAmbiguousStrings && !IsWritingKey && AmbiguousStrings.IsAmbiguous(value))
+        {
+            WriteValue(AmbiguousStrings.Quote(value));
+        }
+        else
+        {
+            WriteValue(value);
+        }
     }
 
     // Formats into a stack buffer, so writing a number or a date does not allocate a string
@@ -422,17 +487,17 @@ public sealed class HumanReadableTextWriter
         for (var i = 1; i < frameCount; i++)
         {
             ref readonly var frame = ref _path[i];
-            AppendSegment(sb, frame.PropertyName, frame.ItemLabel, frame.ItemIndex);
+            AppendSegment(sb, _path[i - 1].Value, frame.PropertyName, frame.ItemLabel, frame.ItemIndex);
         }
 
         if (appendPending)
         {
-            AppendSegment(sb, _pendingPropertyName, _pendingItemLabel, _pendingItemIndex);
+            AppendSegment(sb, frameCount > 0 ? _path[frameCount - 1].Value : null, _pendingPropertyName, _pendingItemLabel, _pendingItemIndex);
         }
 
         return sb.ToString();
 
-        static void AppendSegment(StringBuilder sb, string? propertyName, string? itemLabel, int itemIndex)
+        static void AppendSegment(StringBuilder sb, object? parent, string? propertyName, string? itemLabel, int itemIndex)
         {
             if (propertyName is not null)
             {
@@ -451,9 +516,29 @@ public sealed class HumanReadableTextWriter
             }
             else if (itemIndex >= 0)
             {
-                sb.Append(CultureInfo.InvariantCulture, $"[{itemIndex}]");
+                // The indices of the items of a multi-dimensional array are not kept as text, which would allocate a string per item
+                if (parent is Array array && !array.GetType().IsSZArray)
+                {
+                    sb.Append('[').AppendJoin(", ", GetArrayIndices(array, itemIndex)).Append(']');
+                }
+                else
+                {
+                    sb.Append(CultureInfo.InvariantCulture, $"[{itemIndex}]");
+                }
             }
         }
+    }
+
+    private static string[] GetArrayIndices(Array array, int itemIndex)
+    {
+        var result = new string[array.Rank];
+        for (var dimension = array.Rank - 1; dimension >= 0; dimension--)
+        {
+            (itemIndex, var index) = Math.DivRem(itemIndex, array.GetLength(dimension));
+            result[dimension] = (array.GetLowerBound(dimension) + index).ToString(CultureInfo.InvariantCulture);
+        }
+
+        return result;
     }
 
     private static readonly SearchValues<char> PropertyNameCharacters = SearchValues.Create("_0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz");
@@ -558,9 +643,7 @@ public sealed class HumanReadableTextWriter
     /// <param name="index">An optional index or label for the array item.</param>
     public void StartArrayItem(string? index = null)
     {
-        _pendingPropertyName = null;
-        _pendingItemLabel = index;
-        _pendingItemIndex = _pathCount > 0 ? _path[_pathCount - 1].NextItemIndex++ : -1;
+        SetPendingItem(index);
 
         if (string.IsNullOrEmpty(index))
         {
@@ -576,9 +659,92 @@ public sealed class HumanReadableTextWriter
             _pendingArrayItemSeparator = marker[trimmedMarker.Length..];
         }
 
+        StartArrayItemScope();
+    }
+
+    /// <summary>Starts writing the item of a multi-dimensional array, without allocating the text of its indices.</summary>
+    internal void StartArrayItem(ReadOnlySpan<int> indices)
+    {
+        SetPendingItem(label: null);
+
+        Write("- [");
+        for (var i = 0; i < indices.Length; i++)
+        {
+            if (i > 0)
+            {
+                _text.Append(", ");
+            }
+
+            _text.AppendInvariant(indices[i]);
+        }
+
+        _text.Append("]:");
+        _pendingArrayItemSeparator = " ";
+        StartArrayItemScope();
+    }
+
+    private void SetPendingItem(string? label)
+    {
+        _pendingPropertyName = null;
+        _pendingItemLabel = label;
+        _pendingItemIndex = _pathCount > 0 ? _path[_pathCount - 1].NextItemIndex++ : -1;
+    }
+
+    private void StartArrayItemScope()
+    {
         Indent(); // "- " is the same length as one indentation
         _context = WriterContext.ArrayItemStart;
         _scopes.Push(new Scope(this, unindent: true));
+    }
+
+    /// <summary>Starts writing an item of a collection whose order has no meaning. The items are sorted once they are all written.</summary>
+    /// <returns>The position of the item in the text, to give to <see cref="SortArrayItems"/>.</returns>
+    internal int StartUnorderedArrayItem()
+    {
+        // Write the line break and the indentation first, as they separate the items and do not move with them
+        WritePendingText(indent: true, hasContent: true);
+        var position = _text.Length;
+        StartArrayItem();
+
+        // The index of the item changes from one process to the next, so it must not be in the path of a cycle
+        _pendingItemLabel = "*";
+        return position;
+    }
+
+    /// <summary>Sorts the items written since the first position by their text, using an ordinal comparison.</summary>
+    /// <remarks>
+    /// The items are sorted in the buffer instead of being written separately, so that the cycle detection and the depth limit apply to them,
+    /// and nested collections are written only once.
+    /// </remarks>
+    internal void SortArrayItems(ReadOnlySpan<int> positions)
+    {
+        if (positions.Length < 2)
+            return;
+
+        // The line break and the indentation between two items
+        var separatorLength = _options.NewLine.Length + (_indentation * Indentation.Length);
+        var start = positions[0];
+        var text = _text.WrittenSpan[start..].ToString();
+        var items = new ReadOnlyMemory<char>[positions.Length];
+        for (var i = 0; i < items.Length; i++)
+        {
+            var itemEnd = i + 1 < positions.Length ? positions[i + 1] - separatorLength - start : text.Length;
+            items[i] = text.AsMemory((positions[i] - start)..itemEnd);
+        }
+
+        Array.Sort(items, static (a, b) => a.Span.SequenceCompareTo(b.Span));
+
+        _text.Truncate(start);
+        for (var i = 0; i < items.Length; i++)
+        {
+            if (i > 0)
+            {
+                _text.Append(_options.NewLine);
+                _text.Append(' ', _indentation * Indentation.Length);
+            }
+
+            _text.Append(items[i].Span);
+        }
     }
 
     /// <summary>Ends writing an array item.</summary>

@@ -98,6 +98,7 @@ internal sealed class DnsRequestProcessor
             IsResponse = true,
             OpCode = (DnsOpCode)((flags >> 11) & 0x0F),
             RecursionDesired = (flags & 0x0100) != 0,
+            CheckingDisabled = (flags & 0x0010) != 0,
             ResponseCode = DnsResponseCode.FormError,
         };
 

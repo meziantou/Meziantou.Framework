@@ -4,8 +4,8 @@ using System.Reflection.Metadata;
 
 namespace Meziantou.Framework.Assertions.Architecture.Reading;
 
-// Decodes the signatures and the custom attribute values of an assembly of the architecture into TypeReference
-internal sealed class TypeReferenceProvider : ISignatureTypeProvider<TypeReference, GenericContext>, ICustomAttributeTypeProvider<TypeReference>
+// Decodes the types of the signatures and of the custom attribute values of an assembly of the architecture into TypeReference
+internal sealed class TypeReferenceProvider : ISignatureTypeProvider<TypeReference, GenericContext>
 {
     private static readonly TypeNameParseOptions SerializedNameParseOptions = new() { MaxNodes = 1024 };
 
@@ -58,8 +58,6 @@ internal sealed class TypeReferenceProvider : ISignatureTypeProvider<TypeReferen
 
     public TypeReference GetSystemType() => _architecture.SystemType;
 
-    public bool IsSystemType(TypeReference type) => type.Kind == TypeReferenceKind.Named && string.Equals(type.FullName, "System.Type", StringComparison.Ordinal);
-
     public TypeReference GetTypeFromSerializedName(string name)
     {
         if (!TypeName.TryParse(name.AsSpan().Trim(), out var typeName, SerializedNameParseOptions))
@@ -68,10 +66,11 @@ internal sealed class TypeReferenceProvider : ISignatureTypeProvider<TypeReferen
         return Convert(typeName);
     }
 
-    public PrimitiveTypeCode GetUnderlyingEnumType(TypeReference type)
+    // Returns null when the assembly that defines the enum is not found
+    public PrimitiveTypeCode? GetUnderlyingEnumType(TypeReference type)
     {
-        if (_architecture.Resolver.FindType(type.AssemblyName, type.FullName) is not { } resolved)
-            throw new BadImageFormatException($"The enum '{type}' cannot be found.");
+        if (_architecture.Resolver.FindType(type) is not { } resolved)
+            return null;
 
         var reader = resolved.Image.Reader;
         foreach (var fieldHandle in reader.GetTypeDefinition(resolved.Handle).GetFields())
@@ -105,7 +104,7 @@ internal sealed class TypeReferenceProvider : ISignatureTypeProvider<TypeReferen
                     var definition = reader.GetTypeDefinition((TypeDefinitionHandle)handle);
                     var declaringTypeHandle = definition.GetDeclaringType();
                     var declaringType = declaringTypeHandle.IsNil ? null : GetNamedType(declaringTypeHandle);
-                    return TypeReference.CreateNamed(_architecture, GetString(reader, definition.Namespace), reader.GetString(definition.Name), _image.Name, declaringType);
+                    return TypeReference.CreateNamed(_architecture, GetString(reader, definition.Namespace), reader.GetString(definition.Name), _image.Name, declaringType, new TypeReferenceOrigin(_image, IsSameAssembly: true));
                 }
 
             case HandleKind.TypeReference:
@@ -114,27 +113,33 @@ internal sealed class TypeReferenceProvider : ISignatureTypeProvider<TypeReferen
                     var scope = reference.ResolutionScope;
                     TypeReference? declaringType = null;
                     string? assemblyName;
+                    TypeReferenceOrigin origin;
                     switch (scope.Kind)
                     {
                         case HandleKind.TypeReference:
                             declaringType = GetNamedType(scope);
                             assemblyName = declaringType.AssemblyName;
+                            origin = declaringType.Origin;
                             break;
 
                         case HandleKind.AssemblyReference:
-                            assemblyName = reader.GetString(reader.GetAssemblyReference((AssemblyReferenceHandle)scope).Name);
+                            var assemblyReference = reader.GetAssemblyReference((AssemblyReferenceHandle)scope);
+                            assemblyName = reader.GetString(assemblyReference.Name);
+                            origin = new TypeReferenceOrigin(_image, assemblyReference.Version);
                             break;
 
                         case HandleKind.ModuleDefinition or HandleKind.ModuleReference:
                             assemblyName = _image.Name;
+                            origin = new TypeReferenceOrigin(_image, IsSameAssembly: true);
                             break;
 
                         default:
                             assemblyName = null;
+                            origin = new TypeReferenceOrigin(_image);
                             break;
                     }
 
-                    return TypeReference.CreateNamed(_architecture, GetString(reader, reference.Namespace), reader.GetString(reference.Name), assemblyName, declaringType);
+                    return TypeReference.CreateNamed(_architecture, GetString(reader, reference.Namespace), reader.GetString(reference.Name), assemblyName, declaringType, origin);
                 }
 
             default:
@@ -154,20 +159,23 @@ internal sealed class TypeReferenceProvider : ISignatureTypeProvider<TypeReferen
             return TypeReference.CreateByReference(Convert(typeName.GetElementType()));
 
         if (typeName.IsConstructedGenericType)
-            return TypeReference.CreateGenericInstance(ConvertNamed(typeName.GetGenericTypeDefinition(), typeName.AssemblyName?.Name), [.. typeName.GetGenericArguments().Select(Convert)]);
+            return TypeReference.CreateGenericInstance(ConvertNamed(typeName.GetGenericTypeDefinition(), typeName.AssemblyName), [.. typeName.GetGenericArguments().Select(Convert)]);
 
-        return ConvertNamed(typeName, typeName.AssemblyName?.Name);
+        return ConvertNamed(typeName, typeName.AssemblyName);
     }
 
-    private TypeReference ConvertNamed(TypeName typeName, string? assemblyName)
+    private TypeReference ConvertNamed(TypeName typeName, AssemblyNameInfo? assemblyName)
     {
-        assemblyName ??= typeName.AssemblyName?.Name;
+        assemblyName ??= typeName.AssemblyName;
+
+        // Without an assembly name, the type is defined in the assembly that uses the attribute, or in the core library
+        var origin = new TypeReferenceOrigin(_image, assemblyName?.Version, IsSameAssembly: assemblyName is null);
         if (typeName.IsNested)
-            return TypeReference.CreateNamed(_architecture, string.Empty, typeName.Name, assemblyName, ConvertNamed(typeName.DeclaringType, assemblyName));
+            return TypeReference.CreateNamed(_architecture, string.Empty, typeName.Name, assemblyName?.Name, ConvertNamed(typeName.DeclaringType, assemblyName), origin);
 
         var fullName = typeName.FullName;
         var separatorIndex = fullName.LastIndexOf(".", StringComparison.Ordinal);
-        return TypeReference.CreateNamed(_architecture, separatorIndex < 0 ? string.Empty : fullName[..separatorIndex], separatorIndex < 0 ? fullName : fullName[(separatorIndex + 1)..], assemblyName, declaringType: null);
+        return TypeReference.CreateNamed(_architecture, separatorIndex < 0 ? string.Empty : fullName[..separatorIndex], separatorIndex < 0 ? fullName : fullName[(separatorIndex + 1)..], assemblyName?.Name, declaringType: null, origin);
     }
 
     private static string GetString(MetadataReader reader, StringHandle handle) => handle.IsNil ? string.Empty : reader.GetString(handle);

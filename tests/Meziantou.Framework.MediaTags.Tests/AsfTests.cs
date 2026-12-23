@@ -260,10 +260,11 @@ public sealed class AsfTests
         var streamRecord = CreateMetadataRecord(language: 0, stream: 1, "WM/StreamName", "Audio");
         var fileRecord = CreateMetadataRecord(language: 0, stream: 0, "WM/AlbumTitle", "Library Album");
         var file = AddToHeaderExtension(ReadTestFile("basic.wma"), CreateObject(new Guid("44231C94-9498-49D1-A141-1D134E457054"), [2, 0, .. streamRecord, .. fileRecord]));
-        Assert.Equal("Library Album", Read(file).Album);
+        Assert.Equal("Test Album", Read(file).Album);
 
         var written = Write(file, new MediaTagInfo { Title = "Title" });
         Assert.True(written.AsSpan().IndexOf(streamRecord) >= 0);
+        Assert.True(written.AsSpan().IndexOf(fileRecord) < 0);
         Assert.Null(Read(written).Album);
 
         using var output = new MemoryStream();
@@ -360,5 +361,96 @@ public sealed class AsfTests
         var tags = Read(file);
         Assert.Equal("unknown", tags.CustomFields["REPLAYGAIN_ALBUM_PEAK"]);
         Assert.Equal("unknown", Read(Write(file, tags)).CustomFields["REPLAYGAIN_ALBUM_PEAK"]);
+    }
+
+    private static readonly Guid MetadataLibrary = new("44231C94-9498-49D1-A141-1D134E457054");
+
+    private static string[] ReadAttributeValues(byte[] file, string name)
+    {
+        // The records of the metadata library object hold the size of the name, the type, the size of the value, the name and the value
+        var values = new List<string>();
+        var nameBytes = Encoding.Unicode.GetBytes(name + "\0");
+        for (var index = file.AsSpan().IndexOf(nameBytes); index >= 0;)
+        {
+            if (BinaryPrimitives.ReadUInt16LittleEndian(file.AsSpan(index - 8)) == nameBytes.Length && BinaryPrimitives.ReadUInt16LittleEndian(file.AsSpan(index - 6)) == 0)
+                values.Add(Encoding.Unicode.GetString(file.AsSpan(index + nameBytes.Length, BinaryPrimitives.ReadInt32LittleEndian(file.AsSpan(index - 4)))).TrimEnd('\0'));
+
+            var next = file.AsSpan(index + 2).IndexOf(nameBytes);
+            index = next < 0 ? -1 : index + 2 + next;
+        }
+
+        return [.. values];
+    }
+
+    private static byte[] AddAttributes(byte[] file, params (string Name, string Value)[] attributes)
+        => AddToHeaderExtension(file, CreateObject(MetadataLibrary, [(byte)attributes.Length, 0, .. attributes.SelectMany(attribute => CreateMetadataRecord(0, 0, attribute.Name, attribute.Value))]));
+
+    [Fact]
+    public void WriteTags_RepeatedAttributes_AreKeptUnlessTheFieldChanges()
+    {
+        // The first artist is in the content description object, as mutagen writes it
+        var file = AddAttributes(
+            Write(ReadTestFile("basic.wma"), new MediaTagInfo { Artist = "First" }),
+            ("Author", "Second"), ("Author", "Third"),
+            ("WM/Genre", "Rock"), ("WM/Genre", "Jazz"),
+            ("WM/Composer", "C1"), ("WM/Composer", "C2"),
+            ("Custom", "x"), ("custom", "y"),
+            ("WM/TrackNumber", "3"), ("WM/TrackNumber", "A3"));
+        var tags = Read(file);
+        CheckTags(tags);
+
+        tags.Title = "New title";
+        for (var i = 0; i < 2; i++)
+        {
+            file = Write(file, tags);
+            tags = Read(file);
+            CheckTags(tags);
+            Assert.Equal("New title", tags.Title);
+            Assert.Equal(["Second", "Third"], ReadAttributeValues(file, "Author"));
+            Assert.Equal(["Jazz"], ReadAttributeValues(file, "WM/Genre"));
+            Assert.Equal(["C2"], ReadAttributeValues(file, "WM/Composer"));
+            Assert.Equal(["y"], ReadAttributeValues(file, "custom"));
+            Assert.Equal(["A3"], ReadAttributeValues(file, "WM/TrackNumber"));
+        }
+
+        tags.Artist = "Artist";
+        tags.Genre = null;
+        tags.CustomFields["Custom"] = "z";
+        tags.TrackNumber = 4;
+        file = Write(file, tags);
+        Assert.Empty(ReadAttributeValues(file, "Author"));
+        Assert.Empty(ReadAttributeValues(file, "WM/Genre"));
+        Assert.Equal(["C2"], ReadAttributeValues(file, "WM/Composer"));
+        Assert.Empty(ReadAttributeValues(file, "custom"));
+        Assert.Empty(ReadAttributeValues(file, "WM/TrackNumber"));
+        tags = Read(file);
+        Assert.Equal("Artist", tags.Artist);
+        Assert.Null(tags.Genre);
+        Assert.Equal("z", tags.CustomFields["Custom"]);
+        Assert.Equal(4, tags.TrackNumber);
+
+        static void CheckTags(MediaTagInfo tags)
+        {
+            Assert.Equal("First", tags.Artist);
+            Assert.Equal("Rock", tags.Genre);
+            Assert.Equal("C1", tags.Composer);
+            Assert.Equal("x", tags.CustomFields["Custom"]);
+            Assert.Equal(3, tags.TrackNumber);
+        }
+    }
+
+    [Fact]
+    public void ReadTags_TheFirstValueIsTheOneOfTheContentDescriptionObjects()
+    {
+        // The header extension object, which holds the metadata library, comes first
+        var source = Write(ReadTestFile("basic.wma"), new MediaTagInfo { Artist = "First", Album = "First album" });
+        var extension = source.AsSpan().IndexOf(new Guid("5FBF03B5-A92E-11CF-8EE3-00C00C205365").ToByteArray());
+        var extensionSize = (int)BinaryPrimitives.ReadUInt64LittleEndian(source.AsSpan(extension + 16));
+        source = [.. source.AsSpan(0, 30), .. source.AsSpan(extension, extensionSize), .. source.AsSpan(30, extension - 30), .. source.AsSpan(extension + extensionSize)];
+
+        var tags = Read(AddAttributes(source, ("Author", "Second"), ("WM/AlbumTitle", "Second album")));
+
+        Assert.Equal("First", tags.Artist);
+        Assert.Equal("First album", tags.Album);
     }
 }

@@ -60,7 +60,8 @@ public sealed class ListFormatter
         ValidateOptions(type, style);
 
         var data = CldrPackageData.FindLocale(locale);
-        return Cache.GetOrAdd((data.Name, type, style), static (key, data) => new ListFormatter(data, key.Type, key.Style), data);
+        var key = (data.Name, type, style);
+        return Cache.TryGetValue(key, out var formatter) ? formatter : Cache.GetOrAdd(key, static (key, data) => new ListFormatter(data, key.Type, key.Style), data);
     }
 
     /// <summary>Gets the formatter of a culture.</summary>

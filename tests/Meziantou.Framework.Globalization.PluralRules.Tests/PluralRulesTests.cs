@@ -325,4 +325,58 @@ public sealed class PluralRulesTests
         Assert.Equal(PluralOperands.Parse("7.9228162514264337593543950335"), PluralOperands.Create(-7.9228162514264337593543950335m));
         Assert.Equal(PluralOperands.Parse("0.0000000000000000000000000001"), PluralOperands.Create(-0.0000000000000000000000000001m));
     }
+
+    [Theory]
+    [InlineData("iw", "he")]
+    [InlineData("iw-IL", "he")]
+    [InlineData("ji", "yi")]
+    [InlineData("JI", "yi")]
+    [InlineData("pt-Latn-PT", "pt-PT")]
+    [InlineData("pt_latn_pt", "pt-PT")]
+    [InlineData("pt-Latn-BR", "pt")]
+    [InlineData("en-Latn-GB", "en")]
+    public void Get_Aliases(string locale, string expected)
+    {
+        foreach (var type in new[] { PluralRuleType.Cardinal, PluralRuleType.Ordinal })
+        {
+            Assert.Same(PluralRules.Get(expected, type), PluralRules.Get(locale, type));
+        }
+
+        Assert.Equal(expected, PluralRules.Get(locale).Locale);
+    }
+
+    [Fact]
+    public void Get_AliasesOfTheCldr()
+    {
+        var count = 0;
+        foreach (var (aliases, locale) in PluralRulesData.Aliases)
+        {
+            foreach (var alias in aliases.Split(' '))
+            {
+                count++;
+                foreach (var type in new[] { PluralRuleType.Cardinal, PluralRuleType.Ordinal })
+                {
+                    // The CLDR also has the rules of some deprecated codes ("tl"), which are the ones of their replacement
+                    var expected = PluralRules.Get(locale, type);
+                    var actual = PluralRules.Get(alias, type);
+                    Assert.True(ReferenceEquals(expected, actual) || actual.Locale == alias, alias);
+                    Assert.Equal(expected.Categories, actual.Categories);
+                }
+            }
+        }
+
+        Assert.True(count > 100, "The aliases are incomplete");
+    }
+
+    [Fact]
+    public void Get_LongTags()
+    {
+        // The last tag takes minutes when the time is quadratic
+        foreach (var tag in new[] { "pl-x-" + GlobalizationTestHelpers.CreateSubtags(5_000), "pl" + new string('-', 100_000), string.Concat(Enumerable.Repeat("pl-", 1_000_000)) })
+        {
+            var stopwatch = ThreadCpuStopwatch.StartNew();
+            Assert.Equal("pl", PluralRules.Get(tag).Locale);
+            Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(5), $"{tag.Length} characters: {stopwatch.Elapsed}");
+        }
+    }
 }

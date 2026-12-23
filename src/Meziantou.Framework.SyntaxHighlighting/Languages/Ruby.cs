@@ -11,6 +11,11 @@ internal static class Ruby
     private const string ClassNameRe = @"(?:\b([A-Z]+[a-z0-9]+)+|\b([A-Z]+[a-z0-9]+)+[A-Z]+)";
     private const string ClassNameWithNamespaceRe = ClassNameRe + @"(::\w+)*";
 
+    // Put in front of a class name with a namespace that is searched for (`Net::HTTP`). A name that follows the name of a
+    // class in the same path can also be reached from that class, so it is not tried: otherwise, each name of a long path
+    // that is not followed by the expected text would rescan the rest of it. The class must not be before the scan start.
+    private const string NotAfterClassNamespaceRe = @"(?=" + ClassNameRe + @")(?:\G|(?<!(?=" + ClassNameRe + @"::)(?:(?:\w(?!\G))+:(?!\G):(?!\G))+?))";
+
     private const string PercentLiteralRe = "%[qQwWxiI]?";
 
     private const string Decimal = "[1-9](_?[0-9])*|0";
@@ -91,12 +96,19 @@ internal static class Ruby
                 new Mode { Begin = @"\B\?(\\M-\\C-|\\M-\\c|\\c\\M-|\\M-|\\C-\\M-)[\x20-\x7e]" },
                 new Mode { Begin = @"\B\?\\(c|C-)[\x20-\x7e]" },
                 new Mode { Begin = @"\B\?\\?\S" },
-                // Heredocs. The lookahead makes sure that the whole heredoc is there, terminator included.
-                // Deviation from highlight.js: a double-quoted or backquoted terminator (`<<~"EOS"`) is a heredoc
-                // too, not only a bare or single-quoted one.
+                // Heredocs. The guard makes sure that the whole heredoc is there, terminator included.
+                // Deviations from highlight.js: a double-quoted or backquoted terminator (`<<~"EOS"`) is a heredoc
+                // too, not only a bare or single-quoted one, and a single-quoted one is not interpolated.
                 new Mode
                 {
-                    Begin = @"<<[-~]?['""`]?(?=(\w+)(?=\W)[^\n]*\n(?:[^\n]*\n)*?\s*\1\b)",
+                    Begin = @"<<[-~]?'(?=\w)",
+                    BeginGuard = "heredocBeforeWord",
+                    Contains = [new Mode { Begin = @"(\w+)", End = @"(\w+)", EndSameAsBegin = true }],
+                },
+                new Mode
+                {
+                    Begin = @"<<[-~]?[""`]?(?=\w)",
+                    BeginGuard = "heredocBeforeWord",
                     Contains =
                     [
                         new Mode
@@ -218,7 +230,7 @@ internal static class Ruby
             // Object creation
             new Mode
             {
-                BeginParts = [ClassNameWithNamespaceRe, @"\.new[. (]"],
+                BeginParts = [NotAfterClassNamespaceRe + ClassNameWithNamespaceRe, @"\.new[. (]"],
                 BeginScope = new Dictionary<int, string> { [1] = "title.class" },
             },
             // Upper case constant

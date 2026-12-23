@@ -301,4 +301,71 @@ public sealed class CollectionContainsPredicateRuleTests : AssertionsAnalyzerTes
         string[] collections = ["[]", $"[({itemType})0]", $"[({itemType})1]", $"[({itemType})0, ({itemType})1]"];
         await AssertCodeFixKeepsTheResultsAsync(source, fixedSource, collections.SelectMany(collection => new[] { $"TestClass.AssertContains({collection})", $"TestClass.AssertDoesNotContain({collection})" }));
     }
+
+    [Theory]
+    [InlineData("ISet<string>")]
+    [InlineData("IReadOnlySet<string>")]
+    [InlineData("HashSet<string>")]
+    [InlineData("SortedSet<string>")]
+    [InlineData("ICollection<string>")]
+    [InlineData("IEnumerable<string>")]
+    [InlineData("Dictionary<string, int>.KeyCollection")]
+    [InlineData("CustomCollection")]
+    public async Task Analyzer_DoesNotReportDiagnostic_WhenTheCollectionMayHaveAComparer(string type)
+    {
+        var source = $$"""
+            using System.Collections.Generic;
+            using System.Collections.ObjectModel;
+            using Meziantou.Framework.Assertions;
+
+            namespace Sample;
+
+            public class CustomCollection : KeyedCollection<string, string>
+            {
+                protected override string GetKeyForItem(string item) => item;
+            }
+
+            public static class TestClass
+            {
+                public static void M({{type}} collection)
+                {
+                    Assert.Contains(collection, x => x == "a");
+                    Assert.DoesNotContain(collection, x => x == "a");
+                }
+            }
+            """;
+
+        await CreateAnalyzerTest<CollectionContainsPredicateAnalyzerType>(source).RunAsync(XunitCancellationToken);
+    }
+
+    [Theory]
+    [InlineData("List<string>", "\"a\"")]
+    [InlineData("string[]", "\"a\"")]
+    [InlineData("Collection<string>", "\"a\"")]
+    [InlineData("ImmutableArray<string>", "\"a\"")]
+    [InlineData("HashSet<int>", "1")]
+    [InlineData("ICollection<int>", "1")]
+    public async Task Analyzer_ReportDiagnostic_AndCodeFix_WhenTheComparerDoesNotMatter(string type, string value)
+    {
+        var source = $$"""
+            using System.Collections.Generic;
+            using System.Collections.Immutable;
+            using System.Collections.ObjectModel;
+            using Meziantou.Framework.Assertions;
+
+            namespace Sample;
+
+            public static class TestClass
+            {
+                public static void M({{type}} collection)
+                {
+                    {|MFAS0054:Assert.Contains(collection, x => x == {{value}})|};
+                }
+            }
+            """;
+
+        var fixedSource = source.Replace($"{{|MFAS0054:Assert.Contains(collection, x => x == {value})|}}", $"Assert.Contains({value}, collection)", StringComparison.Ordinal);
+
+        await CreateCodeFixTest<CollectionContainsPredicateAnalyzerType, CollectionContainsPredicateCodeFixProviderType>(source, fixedSource).RunAsync(XunitCancellationToken);
+    }
 }

@@ -1056,7 +1056,7 @@ msg=<span class="hljs-string">&#x27;no \$expansion here&#x27;</span>
 msg=$'line1\nline2'
 """,
 """
-msg=$<span class="hljs-string">&#x27;line1\nline2&#x27;</span>
+msg=<span class="hljs-string">$&#x27;line1\nline2&#x27;</span>
 """);
     }
 
@@ -1140,9 +1140,9 @@ no $expansion
 EOF
 """,
 """
-<span class="hljs-built_in">cat</span> &lt;&lt; <span class="hljs-string">&#x27;EOF&#x27;</span>
-no <span class="hljs-variable">$expansion</span>
-EOF
+<span class="hljs-built_in">cat</span> &lt;&lt; <span class="hljs-string">&#x27;EOF&#x27;
+no $expansion
+EOF</span>
 """);
     }
 
@@ -2163,6 +2163,66 @@ fi
 <span class="hljs-keyword">if</span> <span class="hljs-literal">true</span>; <span class="hljs-keyword">then</span>
     <span class="hljs-built_in">export</span> FOO=bar
 <span class="hljs-keyword">fi</span>
+""");
+    }
+
+    [Fact]
+    public void HeredocHerestring_QuotedDelimiters()
+    {
+        AssertHighlighter("bash",
+"""
+cat <<'EOF'
+don't
+EOF
+echo a
+cat <<"EOF" | grep x
+don't
+EOF
+echo b
+cat <<\EOF
+don't
+EOF
+echo c
+cat <<-'END-OF_FILE'
+	don't
+	END-OF_FILE
+echo $(( 1 << 2 ))
+cat <<< "text"
+echo d
+""",
+"""
+<span class="hljs-built_in">cat</span> &lt;&lt;<span class="hljs-string">&#x27;EOF&#x27;
+don&#x27;t
+EOF</span>
+<span class="hljs-built_in">echo</span> a
+<span class="hljs-built_in">cat</span> &lt;&lt;<span class="hljs-string">&quot;EOF&quot; | grep x
+don&#x27;t
+EOF</span>
+<span class="hljs-built_in">echo</span> b
+<span class="hljs-built_in">cat</span> &lt;&lt;<span class="hljs-string">\EOF
+don&#x27;t
+EOF</span>
+<span class="hljs-built_in">echo</span> c
+<span class="hljs-built_in">cat</span> &lt;&lt;-<span class="hljs-string">&#x27;END-OF_FILE&#x27;
+	don&#x27;t
+	END-OF_FILE</span>
+<span class="hljs-built_in">echo</span> $(( <span class="hljs-number">1</span> &lt;&lt; <span class="hljs-number">2</span> ))
+<span class="hljs-built_in">cat</span> &lt;&lt;&lt; <span class="hljs-string">&quot;text&quot;</span>
+<span class="hljs-built_in">echo</span> d
+""");
+    }
+
+    [Fact]
+    public void String_AnsiCEscapedQuote()
+    {
+        AssertHighlighter("bash",
+"""
+echo $'it\'s'
+echo a
+""",
+"""
+<span class="hljs-built_in">echo</span> <span class="hljs-string">$&#x27;it\&#x27;s&#x27;</span>
+<span class="hljs-built_in">echo</span> a
 """);
     }
 }

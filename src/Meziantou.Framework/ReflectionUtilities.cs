@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 using System.Reflection.PortableExecutable;
+using System.Runtime.CompilerServices;
 
 namespace Meziantou.Framework;
 
@@ -42,10 +43,17 @@ static class ReflectionUtilities
 
         ArgumentNullException.ThrowIfNull(targetType);
 
-        // The operator can be declared by the source type or by the target type
+        // The operator can be declared by the source type, by the target type, or by a base class of the source type
         var valueType = value.GetType();
-        return FindImplicitOperator(valueType, valueType, targetType)
+        var implicitOperator = FindImplicitOperator(valueType, valueType, targetType)
             ?? FindImplicitOperator(targetType, valueType, targetType);
+
+        for (var baseType = valueType.BaseType; implicitOperator is null && baseType is not null; baseType = baseType.BaseType)
+        {
+            implicitOperator = FindImplicitOperator(baseType, valueType, targetType);
+        }
+
+        return implicitOperator;
 
         static MethodInfo? FindImplicitOperator(Type declaringType, Type sourceType, Type targetType)
         {
@@ -80,7 +88,8 @@ static class ReflectionUtilities
     /// <summary>Retrieves the source file path and the first sequence point for the specified method using portable PDB information if available.</summary>
     /// <remarks>This method requires that the target assembly has an accessible portable PDBs (embedded or next to the dll). If the method
     /// or its assembly does not meet this requirement, an exception is thrown. The returned sequence point typically
-    /// corresponds to the first executable line of the method in the source file.</remarks>
+    /// corresponds to the first executable line of the method in the source file. For an async method or an iterator, it is the first line of its body,
+    /// even though the compiler moves this body to a state machine.</remarks>
     /// <param name="methodInfo">The reflection metadata for the method whose source location is to be determined.</param>
     /// <returns>A tuple containing the source file path and the first sequence point for the method, or null if the assembly location is unavailable.</returns>
     [UnconditionalSuppressMessage("SingleFile", "IL3000:Avoid accessing Assembly file path when publishing as a single file", Justification = "An empty location, as returned for an assembly embedded in a single-file or NativeAOT application, is handled by returning null")]
@@ -99,7 +108,8 @@ static class ReflectionUtilities
     /// <summary>Retrieves the source file path and the first sequence point for the specified method using portable PDB information if available.</summary>
     /// <remarks>This method requires that the target assembly has an accessible portable PDBs (embedded or next to the dll). If the method
     /// or its assembly does not meet this requirement, an exception is thrown. The returned sequence point typically
-    /// corresponds to the first executable line of the method in the source file.</remarks>
+    /// corresponds to the first executable line of the method in the source file. For an async method or an iterator, it is the first line of its body,
+    /// even though the compiler moves this body to a state machine.</remarks>
     /// <param name="methodInfo">The reflection metadata for the method whose source location is to be determined.</param>
     /// <returns>A tuple containing the source file path and the first sequence point for the method, or null if the assembly location is unavailable.</returns>
     [UnconditionalSuppressMessage("SingleFile", "IL3000:Avoid accessing Assembly file path when publishing as a single file", Justification = "An empty location, as returned for an assembly embedded in a single-file or NativeAOT application, is handled by returning null")]
@@ -140,17 +150,20 @@ static class ReflectionUtilities
             }
 
             var pdbReader = pdbReaderProvider.GetMetadataReader();
-            var methodHandle = MetadataTokens.MethodDefinitionHandle(methodInfo.MetadataToken);
+            var methodHandle = GetMethodWithCode(methodInfo, reader);
             var methodDebugInfo = pdbReader.GetMethodDebugInformation(methodHandle);
             if (!methodDebugInfo.SequencePointsBlob.IsNil)
             {
-                var sequencePoints = methodDebugInfo.GetSequencePoints();
-                var firstSequencePoint = sequencePoints.FirstOrDefault();
-                if (firstSequencePoint.Document.IsNil == false)
+                foreach (var sequencePoint in methodDebugInfo.GetSequencePoints())
                 {
-                    var document = pdbReader.GetDocument(firstSequencePoint.Document);
+                    // A hidden sequence point is not a location: its line is 0xFEEFEE. The compiler starts a method with one
+                    // for the code it generates, such as the creation of a closure.
+                    if (sequencePoint.IsHidden || sequencePoint.Document.IsNil)
+                        continue;
+
+                    var document = pdbReader.GetDocument(sequencePoint.Document);
                     var filePath = pdbReader.GetString(document.Name);
-                    return (filePath, firstSequencePoint);
+                    return (filePath, sequencePoint);
                 }
             }
 
@@ -160,5 +173,22 @@ static class ReflectionUtilities
         {
             pdbReaderProvider?.Dispose();
         }
+    }
+
+    // The code of an async method or of an iterator is in the MoveNext method of the type generated by the compiler
+    private static MethodDefinitionHandle GetMethodWithCode(MethodInfo methodInfo, PEReader reader)
+    {
+        if (methodInfo.GetCustomAttribute<StateMachineAttribute>(inherit: false) is { StateMachineType: { } stateMachineType })
+        {
+            var metadataReader = reader.GetMetadataReader();
+            var stateMachine = metadataReader.GetTypeDefinition(MetadataTokens.TypeDefinitionHandle(stateMachineType.MetadataToken));
+            foreach (var handle in stateMachine.GetMethods())
+            {
+                if (metadataReader.StringComparer.Equals(metadataReader.GetMethodDefinition(handle).Name, "MoveNext"))
+                    return handle;
+            }
+        }
+
+        return MetadataTokens.MethodDefinitionHandle(methodInfo.MetadataToken);
     }
 }

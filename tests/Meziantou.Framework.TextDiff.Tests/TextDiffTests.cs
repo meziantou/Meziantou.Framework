@@ -455,6 +455,51 @@ public sealed class TextDiffTests
         Assert.Throws<ArgumentOutOfRangeException>("options", () => UnifiedDiff.Create("a", "b", new UnifiedDiffOptions { ContextLines = -1 }));
     }
 
+    [Theory]
+    [InlineData("src/file.txt", "src/file.txt")]
+    [InlineData("src\\file name.txt", "src\\file name.txt")]
+    [InlineData("caf\u00E9 \"1\"", "caf\u00E9 \"1\"")]
+    [InlineData("", "")]
+    [InlineData("a/b\nc", "\"a/b\\nc\"")]
+    [InlineData("a\tb", "\"a\\tb\"")]
+    [InlineData("a\r", "\"a\\r\"")]
+    [InlineData("\"a\"", "\"\\\"a\\\"\"")]
+    [InlineData("\"a\" b", "\"\\\"a\\\" b\"")]
+    [InlineData("\"a", "\"a")]
+    [InlineData("\"caf\\351.txt\"", "\"caf\\351.txt\"")]
+    [InlineData("a\\\n\u00E9", "\"a\\\\\\n\u00E9\"")]
+    [InlineData("\u0001\u0007\u0008\u000B\u000C\u001F\u007F", "\"\\001\\a\\b\\v\\f\\037\\177\"")]
+    [InlineData("a\n+++ other\n@@ -1 +1 @@\n-x\n+z\n--- a", "\"a\\n+++ other\\n@@ -1 +1 @@\\n-x\\n+z\\n--- a\"")]
+    public void UnifiedDiff_FileName_RoundTrips(string fileName, string written)
+    {
+        var patch = UnifiedDiff.Create("x\n", "y\n", new UnifiedDiffOptions { OldFileName = fileName, NewFileName = fileName }).ToString();
+
+        Assert.Equal("--- " + written + "\n+++ " + written + "\n@@ -1 +1 @@\n-x\n+y\n", patch);
+        var file = Assert.Single(UnifiedDiff.Parse(patch));
+        Assert.Equal(fileName, file.OldFileName);
+        Assert.Equal(fileName, file.NewFileName);
+    }
+
+    [Theory]
+    [InlineData("\"a/caf\\303\\251\"", "a/caf\u00E9")]
+    [InlineData("\"a/b\\tc\"\t2024-01-01 10:00:00", "a/b\tc")]
+    [InlineData("\"a b\" 2024-01-01", "a b")]
+    [InlineData("\"a", "\"a")]
+    [InlineData("\"a\"b", "\"a\"b")]
+    [InlineData("\"a\\", "\"a\\")]
+    [InlineData("\"a\\x\"", "\"a\\x\"")]
+    [InlineData("\"a\\400\"", "\"a\\400\"")]
+    [InlineData("\"caf\\351.txt\"", "\"caf\\351.txt\"")]
+    [InlineData("\"\\303\"", "\"\\303\"")]
+    [InlineData("\"\\303\\n\\251\"", "\"\\303\\n\\251\"")]
+    public void UnifiedDiff_Parse_QuotedFileName(string written, string expected)
+    {
+        var file = Assert.Single(UnifiedDiff.Parse("--- " + written + "\r\n+++ b\r\n"));
+
+        Assert.Equal(expected, file.OldFileName);
+        Assert.Equal("b", file.NewFileName);
+    }
+
     [Fact]
     public void DocumentationExample_ParsePatch()
     {
@@ -536,6 +581,120 @@ public sealed class TextDiffTests
         Assert.Throws<UnifiedDiffApplyException>(() => UnifiedDiff.Apply("a\nb\n", patch));
     }
 
+    [Theory]
+    [InlineData("a\nz\n", "--- a\n+++ b\n@@ -1 +1,2 @@\n a\n+b\n\\ No newline at end of file\n")]
+    [InlineData("a\nz", "--- a\n+++ b\n@@ -1 +1 @@\n-a\n+b\n\\ No newline at end of file\n")]
+    [InlineData("a", "--- a\n+++ b\n@@ -1,0 +2 @@\n+x\n")]
+    [InlineData("a\nb", "--- a\n+++ b\n@@ -1 +0,0 @@\n-a\n@@ -2,0 +2 @@\n+x\n")]
+    public void UnifiedDiff_Apply_WouldJoinTwoLines_Throws(string text, string patch)
+    {
+        Assert.Throws<UnifiedDiffApplyException>(() => UnifiedDiff.Apply(text, patch));
+    }
+
+    [Fact]
+    public void UnifiedDiff_Apply_HunkAfterTheEndOfTheNewText_Throws()
+    {
+        var patch = "--- a\n+++ b\n@@ -1 +1 @@\n-a\n+b\n\\ No newline at end of file\n@@ -1,0 +2 @@\n+c\n";
+
+        var exception = Assert.Throws<UnifiedDiffApplyException>(() => UnifiedDiff.Apply("a\n", patch));
+
+        Assert.Equal(1, exception.HunkIndex);
+    }
+
+    [Fact]
+    public void UnifiedDiff_Apply_AddedLastLineWithoutLineFeed_MatchesAtTheEndOfTheText()
+    {
+        var patch = UnifiedDiff.Create("a\n", "a\nb").ToString();
+
+        // The first "a" is where the header says, but the last one is the end of the text
+        Assert.Equal("a\nz\na\nb", UnifiedDiff.Apply("a\nz\na\n", patch));
+    }
+
+    [Theory]
+    [InlineData("a", "--- a\n+++ b\n@@ -1 +0,0 @@\n-a\n\\ No newline at end of file\n@@ -1,0 +1 @@\n+x\n", "x\n")]
+    [InlineData("a\nb", "--- a\n+++ b\n@@ -2 +2 @@\n-b\n\\ No newline at end of file\n+b\n@@ -2,0 +3 @@\n+c\n\\ No newline at end of file\n", "a\nb\nc")]
+    [InlineData("a\nb", "--- a\n+++ b\n@@ -1 +0,0 @@\n-a\n", "b")]
+    public void UnifiedDiff_Apply_LastLineWithoutLineFeed(string text, string patch, string expected)
+    {
+        Assert.Equal(expected, UnifiedDiff.Apply(text, patch));
+    }
+
+    [Theory]
+    [InlineData("z\n", "@@ -0,0 +1 @@")]
+    [InlineData("a\nb\nc\n", "@@ -2,0 +3 @@")]
+    public void UnifiedDiff_Apply_LastLineWithoutLineFeedAndWithoutOldLines_IsNotMoved(string text, string header)
+    {
+        var patch = "--- a\n+++ b\n" + header + "\n+x\n\\ No newline at end of file\n";
+
+        Assert.Throws<UnifiedDiffApplyException>(() => UnifiedDiff.Apply(text, patch));
+    }
+
+    [Theory]
+    [InlineData("", "@@ -0,0 +1 @@", "x")]
+    [InlineData("a\nb\n", "@@ -2,0 +3 @@", "a\nb\nx")]
+    [InlineData("a\n", "@@ -1 +1 @@\n-a\n+b\n@@ -0,0 +2 @@", "b\nx")]
+    public void UnifiedDiff_Apply_LastLineWithoutLineFeedAndWithoutOldLines_AtTheEndOfTheText(string text, string header, string expected)
+    {
+        var patch = "--- a\n+++ b\n" + header + "\n+x\n\\ No newline at end of file\n";
+
+        Assert.Equal(expected, UnifiedDiff.Apply(text, patch));
+    }
+
+    [Theory]
+    [InlineData(1234)]
+    [InlineData(5678)]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void UnifiedDiff_Apply_UsesTheClosestMatch(int seed)
+    {
+        var random = new Random(seed);
+        for (var iteration = 0; iteration < 500; iteration++)
+        {
+            // Few distinct lines, so a hunk matches at several places, and more lines than the first window of the search
+            var lines = new string[random.Next(1, 400)];
+            for (var i = 0; i < lines.Length; i++)
+            {
+                lines[i] = random.Next(8) is 0 ? "b" : "a";
+            }
+
+            var patternStart = random.Next(lines.Length);
+            var pattern = lines[patternStart..Math.Min(lines.Length, patternStart + random.Next(1, 12))];
+            var header = random.Next(1, lines.Length + 20);
+            var patch = string.Create(CultureInfo.InvariantCulture, $"--- a\n+++ b\n@@ -{header},{pattern.Length} +{header},{pattern.Length + 1} @@\n+new\n") + string.Concat(pattern.Select(line => " " + line + "\n"));
+
+            var maximum = lines.Length - pattern.Length;
+            var expected = Math.Clamp(header - 1, 0, maximum);
+            var start = Enumerable.Range(0, maximum + 1)
+                .Where(position => lines.AsSpan(position, pattern.Length).SequenceEqual(pattern))
+                .OrderBy(position => Math.Abs(position - expected))
+                .ThenByDescending(position => position)
+                .First();
+
+            Assert.Equal(string.Join('\n', [.. lines[..start], "new", .. lines[start..], ""]), UnifiedDiff.Apply(string.Join('\n', [.. lines, ""]), patch));
+        }
+    }
+
+    [Fact]
+    public void UnifiedDiff_Apply_RepetitiveText_IsNotQuadratic()
+    {
+        const int LineCount = 400_000;
+        var text = string.Concat(Enumerable.Repeat("a\n", LineCount));
+        var patch = string.Create(CultureInfo.InvariantCulture, $"--- a\n+++ b\n@@ -1,{(LineCount / 2) + 1} +1,{LineCount / 2} @@\n") + string.Concat(Enumerable.Repeat(" a\n", LineCount / 2)) + "-b\n";
+
+        // The quadratic search takes minutes
+        using var cancellationTokenSource = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        Assert.Throws<UnifiedDiffApplyException>(() => UnifiedDiff.Apply(text, patch, cancellationTokenSource.Token));
+    }
+
+    [Fact]
+    public void UnifiedDiff_Apply_CanceledToken_Throws()
+    {
+        var diff = UnifiedDiff.Create("a\n", "b\n");
+        var cancellationToken = new CancellationToken(canceled: true);
+
+        Assert.Throws<OperationCanceledException>(() => diff.Apply("a\n", cancellationToken));
+        Assert.Throws<OperationCanceledException>(() => UnifiedDiff.Apply("a\n", diff.ToString(), cancellationToken));
+    }
+
     [Fact]
     public void UnifiedDiff_Apply_SeveralFiles_Throws()
     {
@@ -596,6 +755,8 @@ public sealed class TextDiffTests
     [InlineData("--- a\n+++ b\n@@ -0,0 +1 @@\n\\ No newline at end of file\n+a\n")]
     [InlineData("--- a\n+++ b\n@@ -1 +1 @@\n-a\n\\ No newline at end of file\n\\ No newline at end of file\n+b\n")]
     [InlineData("--- a\n+++ b\n@@ -1 +1 @@\n-a\n+b\n+c\n")]
+    [InlineData("--- a\n+++ b\n@@ -1 +1,2 @@\n-a\n+b\n\\ No newline at end of file\n+c\n")]
+    [InlineData("--- a\n+++ b\n@@ -1 +1,2 @@\n a\n\\ No newline at end of file\n+c\n")]
     [InlineData("--- a\n+++ b\n@@ -1 +1 @@\n-a\n+b\n c\n")]
     [InlineData("--- a\n+++ b\n@@ -1 +1 @@\n-a\n+b\n-c\n")]
     public void UnifiedDiff_Parse_MalformedHunk_Throws(string patch)
@@ -1590,6 +1751,18 @@ public sealed class TextDiffTests
     }
 
     [Fact]
+    public void ComputeDiff_IgnoreEndOfLine_KeepsTheFormFeed()
+    {
+        var options = new TextDiffOptions { IgnoreEndOfLine = true };
+
+        Assert.True(Diff.ComputeDiff("a\fb", "a\nb", options).HasDifferences);
+
+        var result = Diff.ComputeDiff("a\fb\r\n\rc\u0085\u2028\r", "a\fb\n\nc\n\n\n", options);
+        Assert.False(result.HasDifferences);
+        Assert.Equal(["a\fb\n", "\n", "c\n", "\n", "\n", ""], result.Entries.Select(entry => entry.OldText));
+    }
+
+    [Fact]
     public void ComputeDiff_EndOfLineSensitive_HasDifferences()
     {
         var result = Diff.ComputeDiff("line1\r\nline2", "line1\nline2");
@@ -1931,6 +2104,112 @@ public sealed class TextDiffTests
         Assert.HasCount(2, result.Entries.Where(entry => entry.MoveId is 0));
     }
 
+    [Fact]
+    public void ComputeDiff_DetectMoves_BlockStartingWithBlankLines()
+    {
+        var options = new TextDiffOptions { DetectMoves = true };
+
+        // Only two of the three deleted blank lines are inserted before "x"
+        var result = TextDiff.ComputeDiff("\n\n\nx\na\nb\nc\nd\ne\n", "a\nb\nc\nd\ne\n\n\nx\n", options);
+
+        Assert.Equal([null, 0, 0, 0], result.Entries.Where(entry => entry.Operation is TextDiffOperation.Delete).Select(entry => entry.MoveId));
+        Assert.Equal([0, 0, 0], result.Entries.Where(entry => entry.Operation is TextDiffOperation.Insert).Select(entry => entry.MoveId));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("x\n")]
+    public void ComputeDiff_DetectMoves_LongBlockOfBlankLines_IsNotQuadratic(string afterBlankLines)
+    {
+        const int LineCount = 50_000;
+        var blankLines = new string('\n', LineCount);
+        var lines = string.Concat(Enumerable.Range(0, LineCount + 10).Select(i => string.Create(CultureInfo.InvariantCulture, $"l{i}\n")));
+
+        // The insertions of "x" follow fewer blank lines than its deletion
+        var inserted = string.Concat(Enumerable.Repeat(new string('\n', LineCount / 4) + "y\n" + afterBlankLines, 4));
+        var options = new TextDiffOptions { DetectMoves = true, Algorithm = TextDiffAlgorithm.Patience };
+
+        // The quadratic search takes minutes
+        using var cancellationTokenSource = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var result = TextDiff.ComputeDiff(blankLines + afterBlankLines + lines, lines + inserted, options, cancellationTokenSource.Token);
+
+        Assert.True(result.HasDifferences);
+        Assert.HasCount(afterBlankLines.Length is 0 ? 0 : 2, result.Entries.Where(entry => entry.MoveId is not null));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void ComputeDiff_DetectMoves_MatchesExhaustiveReference(bool ignoreWhitespace)
+    {
+        string[] alphabet = ["", "", "", " ", "a", "b", " b"];
+        var random = new Random(99);
+        var moveCount = 0;
+        for (var iteration = 0; iteration < 1000; iteration++)
+        {
+            var oldText = string.Join('\n', Enumerable.Range(0, random.Next(60)).Select(_ => alphabet[random.Next(alphabet.Length)]));
+            var newText = string.Join('\n', Enumerable.Range(0, random.Next(60)).Select(_ => alphabet[random.Next(alphabet.Length)]));
+            var options = new TextDiffOptions { IgnoreWhitespace = ignoreWhitespace, DetectMoves = true };
+
+            var expected = DetectMovesReference(TextDiff.ComputeDiff(oldText, newText, new TextDiffOptions { IgnoreWhitespace = ignoreWhitespace }).Entries, ignoreWhitespace);
+            var actual = TextDiff.ComputeDiff(oldText, newText, options).Entries.Select(entry => entry.MoveId).ToArray();
+
+            Assert.Equal(expected, actual);
+            moveCount += actual.Max() + 1 ?? 0;
+        }
+
+        Assert.True(moveCount > 1000);
+    }
+
+    // Measures the whole match of each deleted chunk with each insertion of the other blocks. The texts are too small to
+    // reach the limits on the number of candidates.
+    private static int?[] DetectMovesReference(IReadOnlyList<TextDiffEntry> entries, bool ignoreWhitespace)
+    {
+        var moveIds = new int?[entries.Count];
+        var nextMoveId = 0;
+        for (var i = 0; i < entries.Count; i++)
+        {
+            var bestStart = -1;
+            var bestLength = 0;
+            for (var candidate = 0; candidate < entries.Count; candidate++)
+            {
+                var length = 0;
+                while (IsMovable(i + length, TextDiffOperation.Delete)
+                    && IsMovable(candidate + length, TextDiffOperation.Insert)
+                    && AreEqual(entries[i + length].Text, entries[candidate + length].Text))
+                {
+                    length++;
+                }
+
+                if (length > bestLength && !IsSameBlock(i, candidate))
+                {
+                    bestStart = candidate;
+                    bestLength = length;
+                }
+            }
+
+            if (entries.Skip(i).Take(bestLength).All(entry => string.IsNullOrWhiteSpace(entry.Text)))
+                continue;
+
+            for (var k = 0; k < bestLength; k++)
+            {
+                moveIds[i + k] = nextMoveId;
+                moveIds[bestStart + k] = nextMoveId;
+            }
+
+            nextMoveId++;
+        }
+
+        return moveIds;
+
+        bool IsMovable(int index, TextDiffOperation operation) => index < entries.Count && entries[index].Operation == operation && moveIds[index] is null;
+
+        bool AreEqual(string left, string right) => ignoreWhitespace ? left.AsSpan().Trim().SequenceEqual(right.AsSpan().Trim()) : string.Equals(left, right, StringComparison.Ordinal);
+
+        bool IsSameBlock(int left, int right) => entries.Skip(Math.Min(left, right)).Take(Math.Abs(left - right)).All(entry => entry.Operation is not TextDiffOperation.Equal);
+    }
+
     [Theory]
     [MemberData(nameof(AllAlgorithms))]
     [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
@@ -2198,6 +2477,29 @@ public sealed class TextDiffTests
 
         Assert.False(result.HasConflicts);
         Assert.Equal("a\nb\nc\n", result.Text);
+    }
+
+    [Fact]
+    public void TextMerge_IgnoreEndOfLine_KeepsTheFormFeed()
+    {
+        var options = new TextMergeOptions { DiffOptions = new TextDiffOptions { IgnoreEndOfLine = true } };
+
+        var result = TextMerge.Merge("a\fb\nc\n", "a\fb\r\nd\r\n", "a\fb\nc\n", options);
+
+        Assert.Equal("a\fb\nd\n", result.Text);
+    }
+
+    [Theory]
+    [InlineData("a\nb")]
+    [InlineData("a\r")]
+    [InlineData("\u0085")]
+    [InlineData("a\u2028b")]
+    [InlineData("a\u2029b")]
+    public void TextMerge_LabelWithLineTerminator_Throws(string label)
+    {
+        Assert.Throws<ArgumentException>("options", () => TextMerge.Merge("a", "b", "c", new TextMergeOptions { OursLabel = label }));
+        Assert.Throws<ArgumentException>("options", () => TextMerge.Merge("a", "b", "c", new TextMergeOptions { BaseLabel = label }));
+        Assert.Throws<ArgumentException>("options", () => TextMerge.Merge("a", "b", "c", new TextMergeOptions { TheirsLabel = label }));
     }
 
     [Fact]

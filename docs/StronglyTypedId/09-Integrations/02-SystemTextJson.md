@@ -25,9 +25,20 @@ Assert.Equal(line, deserialized);
 ```
 <!-- endref -->
 
-The JSON type of the value depends on the [underlying type](../04-UnderlyingTypes.md#supported-types): a number for the numeric types, a string for `Guid`, `string`, the dates and `ObjectId`, and `true` or `false` for `bool`. `Int128`, `UInt128` and `BigInteger` are written as numbers with all their digits, and also read from strings.
+The JSON type of the value depends on the [underlying type](../04-UnderlyingTypes.md#supported-types): a number for the numeric types, a string for `Guid`, `string`, the dates and `ObjectId`, and `true` or `false` for `bool`. `Int128`, `UInt128` and `BigInteger` are written as numbers with all their digits, and also read from strings. A `BigInteger` cannot be read from a number that has an exponent (`1e3`).
 
 A `null` ID of a class type is written as `null` and read back as `null`.
+
+## Read invalid values
+
+A value that is not valid for the underlying type throws a `JsonException`, whose `Path` is the location of the value in the document:
+
+<!-- ref:../../../tests/Meziantou.Framework.StronglyTypedId.GeneratorTests/StronglyTypedIdTests.cs;region=StronglyTypedId_SystemTextJsonInvalidValue;format=md-fenced-code-block;dedent=true -->
+```csharp
+var exception = Assert.Throws<System.Text.Json.JsonException>(() => System.Text.Json.JsonSerializer.Deserialize<ProjectId[]>("""[1,"abc"]"""));
+Assert.Equal("$[1]", exception.Path);
+```
+<!-- endref -->
 
 ## Use IDs as dictionary keys
 

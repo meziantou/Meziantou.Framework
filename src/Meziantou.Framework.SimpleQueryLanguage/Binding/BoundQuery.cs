@@ -21,7 +21,103 @@ public abstract class BoundQuery
     /// </summary>
     private const int MaxTerms = 1 << 18;
 
+    /// <summary>
+    /// The largest number of AND and OR groups nested in each other. Evaluating, compiling and translating a query recurse
+    /// through its groups, on threads whose stack can be small, and an overflow of the stack kills the process.
+    /// </summary>
+    private const int MaxGroupDepth = 100;
+
+    /// <summary>
+    /// Creates the tree the builders evaluate: a term, or a <see cref="BoundGroupQuery"/> whose operands alternate between AND
+    /// and OR. Negations are moved onto the terms, and nested groups of the same kind are merged, so the size of the tree is the
+    /// one of the query, and its depth does not depend on the length of the chains.
+    /// </summary>
+    /// <exception cref="QueryTooComplexException">The query nests expressions too deeply, or has too many terms.</exception>
+    internal static BoundQuery CreateTree(QuerySyntax syntax)
+    {
+        try
+        {
+            var termCount = 0;
+            return CreateTree(syntax, isNegated: false, depth: 0, ref termCount);
+        }
+        catch (InsufficientExecutionStackException ex)
+        {
+            throw new QueryTooComplexException("The query nests expressions too deeply to be evaluated", ex);
+        }
+    }
+
+    private static BoundQuery CreateTree(QuerySyntax node, bool isNegated, int depth, ref int termCount)
+    {
+        node = SkipParenthesesAndNegations(node, ref isNegated);
+        if (!TryGetChainOperands(node, isNegated, out _, out _, out var isAnd))
+        {
+            termCount++;
+            EnsureTermCountIsSupported(termCount);
+            return CreateTerm(node, isNegated);
+        }
+
+        if (depth >= MaxGroupDepth)
+            throw new QueryTooComplexException($"The query nests more than {MaxGroupDepth} AND and OR groups");
+
+        var operandCount = CountOperands(node, isNegated, isAnd);
+        EnsureTermCountIsSupported(operandCount);
+
+        var previousTermCount = termCount;
+        var operands = new BoundQuery[operandCount];
+        var index = operands.Length;
+        FillOperands(node, isNegated, isAnd, operands, ref index, depth, ref termCount);
+        Debug.Assert(index is 0);
+        return new BoundGroupQuery(isAnd, operands, termCount - previousTermCount);
+
+        static void EnsureTermCountIsSupported(int count)
+        {
+            if (count > MaxTerms)
+                throw new QueryTooComplexException($"The query has more than {MaxTerms} terms");
+        }
+
+        // Chains are walked with a loop down their left operands, as the parser builds them as left-leaning trees as deep as
+        // their term count. Only the right operands that continue the chain, as in a (b (c d)), recurse.
+        static int CountOperands(QuerySyntax node, bool isNegated, bool isAnd)
+        {
+            RuntimeHelpers.EnsureSufficientExecutionStack();
+
+            var count = 0;
+            while (true)
+            {
+                node = SkipParenthesesAndNegations(node, ref isNegated);
+                if (!TryGetChainOperands(node, isNegated, out var left, out var right, out var nodeIsAnd) || nodeIsAnd != isAnd)
+                    return count + 1;
+
+                count += CountOperands(right, isNegated, isAnd);
+                node = left;
+            }
+        }
+
+        // The right operands are filled first, from the end of the array
+        static void FillOperands(QuerySyntax node, bool isNegated, bool isAnd, BoundQuery[] operands, ref int index, int depth, ref int termCount)
+        {
+            RuntimeHelpers.EnsureSufficientExecutionStack();
+
+            while (true)
+            {
+                node = SkipParenthesesAndNegations(node, ref isNegated);
+                if (!TryGetChainOperands(node, isNegated, out var left, out var right, out var nodeIsAnd) || nodeIsAnd != isAnd)
+                {
+                    operands[--index] = CreateTree(node, isNegated, depth + 1, ref termCount);
+                    return;
+                }
+
+                FillOperands(right, isNegated, isAnd, operands, ref index, depth, ref termCount);
+                node = left;
+            }
+        }
+    }
+
     /// <summary>Creates a disjunctive normal form representation of the query syntax tree.</summary>
+    /// <remarks>
+    /// The size of the result can grow exponentially with the number of OR groups combined with AND. The builders do not use
+    /// it: they evaluate the groups of the query as they are.
+    /// </remarks>
     /// <param name="syntax">The query syntax tree to bind.</param>
     /// <returns>A list of disjunctions, where each disjunction is a list of conjunctions.</returns>
     /// <exception cref="QueryTooComplexException">The query nests expressions too deeply, or expands to too many disjunctions or terms.</exception>
@@ -163,13 +259,7 @@ public abstract class BoundQuery
                 node = SkipParenthesesAndNegations(node, ref isNegated);
                 if (!TryGetChainOperands(node, isNegated, out var left, out var right, out _))
                 {
-                    terms[--index] = node switch
-                    {
-                        TextQuerySyntax textQuery => CreateTextExpression(textQuery, isNegated),
-                        KeyValueQuerySyntax keyValueQuery => CreateKeyValueExpression(keyValueQuery, isNegated),
-                        _ => throw new ArgumentOutOfRangeException(nameof(node), $"Unexpected node {node.Kind}"),
-                    };
-
+                    terms[--index] = CreateTerm(node, isNegated);
                     return;
                 }
 
@@ -177,45 +267,55 @@ public abstract class BoundQuery
                 node = left;
             }
         }
+    }
 
-        static QuerySyntax SkipParenthesesAndNegations(QuerySyntax node, ref bool isNegated)
+    private static BoundQuery CreateTerm(QuerySyntax node, bool isNegated)
+    {
+        return node switch
         {
-            while (true)
-            {
-                switch (node)
-                {
-                    case ParenthesizedQuerySyntax parenthesizedQuery:
-                        node = parenthesizedQuery.Query;
-                        break;
+            TextQuerySyntax textQuery => CreateTextExpression(textQuery, isNegated),
+            KeyValueQuerySyntax keyValueQuery => CreateKeyValueExpression(keyValueQuery, isNegated),
+            _ => throw new ArgumentOutOfRangeException(nameof(node), $"Unexpected node {node.Kind}"),
+        };
+    }
 
-                    case NegatedQuerySyntax negatedQuery:
-                        node = negatedQuery.Query;
-                        isNegated = !isNegated;
-                        break;
-
-                    default:
-                        return node;
-                }
-            }
-        }
-
-        // Negation swaps AND and OR
-        static bool TryGetChainOperands(QuerySyntax node, bool isNegated, [NotNullWhen(true)] out QuerySyntax? left, [NotNullWhen(true)] out QuerySyntax? right, out bool isAnd)
+    private static QuerySyntax SkipParenthesesAndNegations(QuerySyntax node, ref bool isNegated)
+    {
+        while (true)
         {
             switch (node)
             {
-                case AndQuerySyntax andQuery:
-                    (left, right, isAnd) = (andQuery.Left, andQuery.Right, !isNegated);
-                    return true;
+                case ParenthesizedQuerySyntax parenthesizedQuery:
+                    node = parenthesizedQuery.Query;
+                    break;
 
-                case OrQuerySyntax orQuery:
-                    (left, right, isAnd) = (orQuery.Left, orQuery.Right, isNegated);
-                    return true;
+                case NegatedQuerySyntax negatedQuery:
+                    node = negatedQuery.Query;
+                    isNegated = !isNegated;
+                    break;
 
                 default:
-                    (left, right, isAnd) = (null, null, false);
-                    return false;
+                    return node;
             }
+        }
+    }
+
+    /// <summary>Gets the operands of an AND or OR node, taking into account that negation swaps AND and OR.</summary>
+    private static bool TryGetChainOperands(QuerySyntax node, bool isNegated, [NotNullWhen(true)] out QuerySyntax? left, [NotNullWhen(true)] out QuerySyntax? right, out bool isAnd)
+    {
+        switch (node)
+        {
+            case AndQuerySyntax andQuery:
+                (left, right, isAnd) = (andQuery.Left, andQuery.Right, !isNegated);
+                return true;
+
+            case OrQuerySyntax orQuery:
+                (left, right, isAnd) = (orQuery.Left, orQuery.Right, isNegated);
+                return true;
+
+            default:
+                (left, right, isAnd) = (null, null, false);
+                return false;
         }
     }
 

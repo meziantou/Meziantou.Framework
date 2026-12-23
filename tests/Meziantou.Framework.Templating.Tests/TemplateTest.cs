@@ -1,6 +1,10 @@
+using System.Dynamic;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.Loader;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.Emit;
 
 namespace Meziantou.Framework.Templating.Tests;
 
@@ -1375,7 +1379,8 @@ public class TemplateTest
 
         template.Build(CancellationToken.None);
 
-        Assert.Contains("public class Template : BaseClass, IFoo, IBar", template.SourceCode);
+        var sourceCode = string.Join(' ', template.SourceCode!.ReplaceLineEndings("\n").Split('\n').Where(line => line is not ['#', ..]).Select(line => line.Trim()));
+        Assert.Contains("public class Template : BaseClass, IFoo, IBar {", sourceCode);
     }
 
     [Fact]
@@ -1630,11 +1635,649 @@ public class TemplateTest
         template.Build(CancellationToken.None);
 
         var lines = template.SourceCode!.ReplaceLineEndings("\n").Split('\n');
-        var directiveIndex = Array.FindIndex(lines, line => line.StartsWith("#line (", StringComparison.Ordinal));
+        var directiveIndex = Array.FindIndex(lines, line => line.StartsWith("#line (1, 4)", StringComparison.Ordinal));
         Assert.True(directiveIndex >= 0, "No #line directive was emitted");
 
         var columnOffset = int.Parse(lines[directiveIndex].Split(' ')[^2], CultureInfo.InvariantCulture);
         Assert.Equal("__output__);", lines[directiveIndex + 1][columnOffset..]);
+    }
+
+    [Theory]
+    [InlineData("Items: <% foreach (var i in new[] { 1, 2 }) { %><%= i %><% } %>\nNext", "Items: 12\nNext")]
+    [InlineData("X <%= 1 %> <% /* c */ %>\nB", "X 1 \nB")]
+    [InlineData("X <% /* c */ %>\nB", "X \nB")]
+    [InlineData("<%= 1 %><%@ using System.IO %>\nB", "1\nB")]
+    [InlineData("<%= 1 %><%+ static int M() => 1; %>\r\nB", "1\r\nB")]
+    [InlineData("X <% /* c */ %> <% /* c */ %>\nB", "X  \nB")]
+    [InlineData("<%= 1 %>\n<% /* c */ %>\nB", "1\nB")]
+    [InlineData("<%= 1 %>\n  <% /* c */ %> <% /* c */ %> \nB", "1\n   B")]
+    [InlineData("<%@ using System.IO %><%@ using System.Net %>\nB", "B")]
+    [InlineData("<%@ using System.IO %>\n<%@ using System.Net %>\nB", "B")]
+    [InlineData("<% /*\n*/ %>\nB", "B")]
+    [InlineData("<%<% <% /* c */ %>\nB", "<% \nB")]
+    public void Template_BlockThatWritesNothing_KeepsTheLineBreakOfALineThatHasContent(string source, string expected)
+    {
+        using var template = new Template();
+        template.Load(source);
+
+        Assert.Equal(expected, template.Run());
+    }
+
+    [Fact]
+    public void Template_CustomBlock_ChoosesWhetherItsLineIsRemoved()
+    {
+        using var template = new TemplateWithCustomBlocks();
+        template.Load("a\n<% write %>\n<% skip %>\nb");
+
+        Assert.Equal("a\nwritten\nb", template.Run());
+    }
+
+    [Theory]
+    [InlineData("a\n<%= Nmae %>\nx", "/t/a.txt(2,5): error CS0103")]
+    [InlineData("<%@ using Foo.Bar %>\nx", "/t/a.txt(1,11): error CS0246")]
+    [InlineData("a\n<%@ using   Foo.Bar;  %>\nx", "/t/a.txt(2,13): error CS0246")]
+    [InlineData("a\n<%@ inherits Foo.Bar %>\nx", "/t/a.txt(2,14): error CS0246")]
+    [InlineData("a\n<%@ implements System.IDisposable, IFooBar, IFoo %>\nx", "/t/a.txt(2,36): error CS0246: The type or namespace name 'IFooBar'")]
+    [InlineData("a\n<%@ implements System.IDisposable, IFooBar, IFoo %>\nx", "/t/a.txt(2,45): error CS0246: The type or namespace name 'IFoo'")]
+    [InlineData("a\n<%= string.Concat(\"http:--a\" %>\nx", "/t/a.txt(2,31): error CS1026")]
+    [InlineData("a\n<%= string.Concat(\"http://a\" %>\nx", "/t/a.txt(2,31): error CS1026")]
+    [InlineData("a\n<%= string.Concat(/* // */ \"a\" %>\nx", "/t/a.txt(2,33): error CS1026")]
+    [InlineData("a\n<%= string.Concat(1 /// one\n%>\nx", "/t/a.txt(3,2): error CS1026")]
+    [InlineData("a\n<% if (true) { %>\nx", "/t/a.txt(3,2): error CS1513")]
+    [InlineData("a\n<%+ static void M() { %>\nx", "/t/a.txt(3,2): error CS1513")]
+    [InlineData("a\n<%@ using %>\nx", "/t/a.txt(2,5): error: The directive 'using' must have a value.")]
+    [InlineData("a\n<%@ reference alias=a-b /a.dll %>\nx", "/t/a.txt(2,5): error: The alias 'a-b' is not a valid C# identifier.")]
+    [InlineData("a\n<%@ reference alias= /a.dll %>\nx", "/t/a.txt(2,5): error: The alias of a reference directive must have a value")]
+    [InlineData("a\n<%@ reference /missing/a.dll %>\nx", "/t/a.txt(2,5): error: The assembly '/missing/a.dll' cannot be read")]
+    [InlineData("a\n<%@ include /missing/a.cs %>\nx", "/t/a.txt(2,5): error: The file '/missing/a.cs' cannot be read")]
+    public void Template_InvalidTemplate_ReportsThePositionInTheTemplate(string source, string expected)
+    {
+        using var template = new Template { SourceFileName = "/t/a.txt" };
+        template.Load(source);
+
+        var exception = Assert.Throws<TemplateException>(() => template.Build(CancellationToken.None));
+        Assert.Contains(expected, exception.Message);
+    }
+
+    [Fact]
+    public void Template_InvalidSettingsOfTheApplication_ReportTheNameOfTheProperty()
+    {
+        using var template = new Template
+        {
+            SourceFileName = "/t/a.txt",
+            BaseClassFullTypeName = "Missing.Base",
+        };
+        template.Usings.Add("Missing.Using");
+        template.ImplementedInterfaces.Add("System.IDisposable");
+        template.ImplementedInterfaces.Add("Missing.IInterface");
+        template.Load("<%@ using System.IO %>\nx");
+        var usingIndex = template.Usings.IndexOf("Missing.Using") + 1;
+
+        var exception = Assert.Throws<TemplateException>(() => template.Build(CancellationToken.None));
+        Assert.Contains($"[Template.Usings]({usingIndex},1): error CS0246", exception.Message);
+        Assert.Contains("[Template.BaseClassFullTypeName](1,1): error CS0246", exception.Message);
+        Assert.Contains("[Template.ImplementedInterfaces](2,1): error CS0246", exception.Message);
+        Assert.DoesNotContain("/t/a.txt", exception.Message);
+    }
+
+    [Fact]
+    public void Template_InaccessibleArgumentType_ReportsTheArguments()
+    {
+        using var template = new Template { SourceFileName = "/t/a.txt" };
+        template.AssemblyReferences.Add(typeof(InaccessibleModel));
+        template.Arguments.Add(new TemplateArgument("value", typeof(InaccessibleModel)));
+        template.Load("x");
+
+        var exception = Assert.Throws<TemplateException>(() => template.Build(CancellationToken.None));
+        Assert.Contains("[Template.Arguments](1,1): error CS0122", exception.Message);
+    }
+
+    [Fact]
+    public void Template_MissingFileOfTheApplication_ThrowsATemplateException()
+    {
+        using var template = new Template();
+        template.AssemblyReferences.Add("/missing/a.dll");
+        template.Load("x");
+
+        var exception = Assert.Throws<TemplateException>(() => template.Build(CancellationToken.None));
+        Assert.StartsWith("The assembly '/missing/a.dll' cannot be read", exception.Message);
+        Assert.IsAssignableTo<IOException>(exception.InnerException);
+    }
+
+    [Fact]
+    public void Template_CodeBlockAfterTheLastColumnOfALineDirective_Renders()
+    {
+        var text = new string('x', 70_000);
+        using var template = new Template();
+        template.Load("a\n" + text + "<%= 1 %>" + text + "<%= 2 %>");
+
+        Assert.Equal("a\n" + text + "1" + text + "2", template.Run());
+    }
+
+    [Theory]
+    [InlineData(70_000)]
+    [InlineData(65_530)]
+    public void Template_CodeBlockAfterTheLastColumnOfALineDirective_ReportsTheLine(int length)
+    {
+        using var template = new Template { SourceFileName = "/t/a.txt" };
+        template.Load("a\n" + new string('x', length) + "<%= Missing_0123456789 %>");
+
+        var exception = Assert.Throws<TemplateException>(() => template.Build(CancellationToken.None));
+        Assert.Contains("/t/a.txt(2,", exception.Message);
+        Assert.Contains("error CS0103", exception.Message);
+        Assert.DoesNotContain("CS8938", exception.Message);
+    }
+
+    [Fact]
+    public void Template_CodeBlockAcrossTheLastColumnOfALineDirective_Renders()
+    {
+        var text = new string('x', 65_530);
+        using var template = new Template();
+        template.Load(text + "<%= 1 + 2 + 3 + 4 + 5 %>");
+
+        Assert.Equal(text + "15", template.Run());
+    }
+
+    [Theory]
+    [InlineData("C:\\temp\\a.txt")]
+    [InlineData("a\"b.txt")]
+    [InlineData("a\r\nb.txt")]
+    [InlineData("a\u0085b\u2028c\u2029d.txt")]
+    [InlineData("a\"\nstatic class Injected { }//.txt")]
+    [InlineData("{0} {{a}}.txt")]
+    public void Template_SourceFileName_IsReportedUnchanged(string fileName)
+    {
+        using var template = new Template { SourceFileName = fileName };
+        template.Load("<%= Nope %>");
+        var exception = Assert.Throws<TemplateException>(() => template.Build(CancellationToken.None));
+        Assert.Contains(fileName + "(1,5): error CS0103", exception.Message);
+
+        using var validTemplate = new Template { SourceFileName = fileName };
+        validTemplate.Load("<%= typeof(Template).Assembly.GetTypes().Count(type => !type.IsNested && type.Namespace is null) %>");
+        Assert.Equal("1", validTemplate.Run());
+    }
+
+    [Fact]
+    public void Template_SourceFileName_IsUnchangedInTheStackTrace()
+    {
+        using var template = new Template
+        {
+            Debug = true,
+            SourceFileName = @"C:\temp\a.txt",
+        };
+        template.Load("a\n<% throw new System.InvalidOperationException(); %>");
+
+        var exception = Assert.Throws<TargetInvocationException>(() => template.Run());
+        Assert.Contains(@"C:\temp\a.txt:line 2", exception.InnerException!.StackTrace!);
+    }
+
+    [Theory]
+    [InlineData("a-b")]
+    [InlineData("1a")]
+    [InlineData("a b")]
+    [InlineData("@")]
+    [InlineData("@@a")]
+    [InlineData("Name = null) { } public static void Other(dynamic __output__, string Name")]
+    public void Template_InvalidNames_AreRejected(string name)
+    {
+        using var template = new Template();
+        var exception = Assert.Throws<ArgumentException>(() => template.Arguments.Add(new TemplateArgument(name, type: null)));
+        Assert.Contains($"'{name}'", exception.Message);
+
+        exception = Assert.Throws<ArgumentException>(() => template.OutputParameterName = name);
+        Assert.Contains($"'{name}'", exception.Message);
+    }
+
+    [Theory]
+    [InlineData("class", "class")]
+    [InlineData("class", "@class")]
+    [InlineData("@class", "class")]
+    [InlineData("@class", "@class")]
+    [InlineData("@value", "value")]
+    [InlineData("value", "@value")]
+    public void Template_ArgumentName_CanBeEscaped(string argumentName, string key)
+    {
+        using var template = new Template { ThrowOnMissingArgument = true };
+        template.Arguments.Add(new TemplateArgument(argumentName, typeof(string)));
+        template.Load(argumentName.EndsWith("class", StringComparison.Ordinal) ? "[<%= @class %>]" : "[<%= value %>]");
+
+        Assert.Equal("[v]", template.Run(new Dictionary<string, object?>(StringComparer.Ordinal) { [key] = "v" }));
+    }
+
+    [Fact]
+    public void Template_ArgumentName_CanContainFormattingCharacters()
+    {
+        const string Name = "va\u200Dlue";
+        using var template = new Template { ThrowOnMissingArgument = true };
+        template.Arguments.Add(new TemplateArgument(Name, typeof(string)));
+        template.Load("[<%= value %>]");
+
+        Assert.Equal("[v]", template.Run(new Dictionary<string, object?>(StringComparer.Ordinal) { [Name] = "v" }));
+    }
+
+    [Theory]
+    [InlineData("class")]
+    [InlineData("@output")]
+    public void Template_OutputParameterName_CanBeEscaped(string name)
+    {
+        using var template = new Template { OutputParameterName = name };
+        template.Arguments.Add(new TemplateArgument("value", typeof(int)));
+        template.Load("<%= value %><% @" + name.TrimStart('@') + ".Write(\"!\"); %>");
+
+        Assert.Equal("1!", template.Run(new Dictionary<string, object?>(StringComparer.Ordinal) { ["value"] = 1 }));
+    }
+
+    [Theory]
+    [InlineData("name", "@name", "The argument '@name' is declared more than once.")]
+    [InlineData("name", "__output__", "The argument '__output__' has the name of the output parameter.")]
+    public void Template_DuplicateNames_AreRejected(string name1, string name2, string expected)
+    {
+        using var template = new Template();
+        template.Arguments.Add(new TemplateArgument(name1, type: null));
+        template.Arguments.Add(new TemplateArgument(name2, type: null));
+        template.Load("x");
+
+        var exception = Assert.Throws<TemplateException>(() => template.Build(CancellationToken.None));
+        Assert.Equal(expected, exception.Message);
+    }
+
+    [Theory]
+    [InlineData("<%= 1 // one %>|", "1|")]
+    [InlineData("<%= \"http://a\" %>|", "http://a|")]
+    [InlineData("<%= \"http://a\" // one %>|", "http://a|")]
+    [InlineData("<%= 1 /// one %>|", "1|")]
+    [InlineData("<%= 1 //%>|", "1|")]
+    [InlineData("<%= 1\n#pragma warning disable CS0168 // one%>|", "1|")]
+    [InlineData("<%= // one\n1 %>|", "1|")]
+    [InlineData("<%= 1 // one\n// two%>|", "1|")]
+    [InlineData("<%= $\"{1 /* // */}//\" %>|", "1//|")]
+    [InlineData("<%@ using System.IO; %>\n<%= Path.GetFileName(\"a/b\") %>", "b")]
+    [InlineData("<%@ using IO = System.IO ; %>\n<%= IO.Path.GetFileName(\"a/b\") %>", "b")]
+    public void Template_TolerantSyntax(string source, string expected)
+    {
+        using var template = new Template();
+        template.Load(source);
+
+        Assert.Equal(expected, template.Run());
+    }
+
+    [Fact]
+    public void Template_RunWithNamedParameters_AcceptsTheDictionaryTypes()
+    {
+        var values = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase) { ["NAME"] = "John" };
+        using var template = new Template();
+        template.Arguments.Add(new TemplateArgument("name", type: null));
+        template.Load("Hello <%= name %>");
+
+        Assert.Equal("Hello John", template.Run(values));
+        Assert.Equal("Hello John", template.Run((IDictionary<string, object?>)values));
+        Assert.Equal("Hello John", template.Run((IReadOnlyDictionary<string, object?>)values));
+
+        using var writer = new StringWriter();
+        template.Run(writer, values);
+        template.Run(writer, (IDictionary<string, object?>)values);
+        template.Run(writer, (IReadOnlyDictionary<string, object?>)values);
+        Assert.Equal("Hello JohnHello JohnHello John", writer.ToString());
+    }
+
+    [Fact]
+    public void Template_RunWithADynamicArgument_AcceptsADictionary()
+    {
+        var values = new Dictionary<string, object?>(StringComparer.Ordinal) { ["name"] = "John" };
+        dynamic dynamicValues = values;
+        using var template = new Template();
+        template.Arguments.Add(new TemplateArgument("name", type: null));
+        template.Load("Hello <%= name %>");
+
+        Assert.Equal("Hello John", (string)template.Run(dynamicValues));
+
+        using var writer = new StringWriter();
+        dynamic dynamicWriter = writer;
+        template.Run(dynamicWriter, values);
+        template.Run(writer, dynamicValues);
+        Assert.Equal("Hello JohnHello John", writer.ToString());
+    }
+
+    [Fact]
+    public void Template_RunWithAnExpandoObject_IsTheValueOfTheArgument()
+    {
+        var model = new ExpandoObject();
+        ((IDictionary<string, object?>)model)["Name"] = "John";
+        dynamic dynamicModel = model;
+        using var template = new Template();
+        template.Arguments.Add(new TemplateArgument("Model", type: null));
+        template.Load("Hello <%= Model.Name %>");
+
+        Assert.Equal("Hello John", template.Run(model));
+        Assert.Equal("Hello John", (string)template.Run(dynamicModel));
+
+        using var writer = new StringWriter();
+        template.Run(writer, model);
+        template.Run(writer, dynamicModel);
+        Assert.Equal("Hello JohnHello John", writer.ToString());
+    }
+
+    [Fact]
+    public void Template_RunWithAnExpandoObject_CanBeConvertedToADictionary()
+    {
+        IDictionary<string, object?> values = new ExpandoObject();
+        values["Name"] = "John";
+        using var template = new Template();
+        template.Arguments.Add(new TemplateArgument("Name", type: null));
+        template.Load("Hello <%= Name %>");
+
+        Assert.Equal("Hello John", template.Run(values));
+    }
+
+    [Fact]
+    public void DocumentationExample_ReferenceAlias()
+    {
+        using var directory = TemporaryDirectory.Create();
+        string libraryPath = CompileLibrary(directory, "hello");
+
+        #region Template_ReferenceAlias
+        using var template = new Template();
+        template.Load($"""
+            <%@ reference alias=Contoso {libraryPath} %>
+            <%= Contoso::Contoso.Ext.Hello() %>
+            """);
+
+        var result = template.Run();
+        Assert.Equal("hello", result);
+        #endregion
+    }
+
+    [Theory]
+    [InlineData("<%@ reference {0} %>\n<%= Contoso.Ext.Hello() %>")]
+    [InlineData("<%@ reference alias=Foo {0} %>\n<%= Foo::Contoso.Ext.Hello() %>")]
+    [InlineData("<%@ reference alias=Foo {0} %>\n<%@ using E = Foo::Contoso.Ext %>\n<%= E.Hello() %>")]
+    [InlineData("<%@ reference alias=Foo {0} %>\n<%@ reference alias=Foo {0} %>\n<%@ reference alias=@class {0} %>\n<%= Foo::Contoso.Ext.Hello() %>")]
+    public void Template_ReferenceDirective_RunsTheAssembly(string source)
+    {
+        using var directory = TemporaryDirectory.Create();
+        var path = CompileLibrary(directory, "hello");
+
+        using var template = new Template();
+        template.Load(source.Replace("{0}", path, StringComparison.Ordinal));
+
+        Assert.Equal("hello", template.Run());
+    }
+
+    [Theory]
+    [InlineData(null, "<%= Contoso.Ext.Hello() %>")]
+    [InlineData("global", "<%= Contoso.Ext.Hello() %>")]
+    [InlineData("Foo", "<%= Foo::Contoso.Ext.Hello() %>")]
+    public void Template_AssemblyReferences_RunTheAssembly(string? alias, string source)
+    {
+        using var directory = TemporaryDirectory.Create();
+        var path = CompileLibrary(directory, "hello");
+
+        using var template = new Template();
+        template.AssemblyReferences.Add(new AssemblyReference(path, alias));
+        template.Load(source);
+
+        Assert.Equal("hello", template.Run());
+    }
+
+    [Fact]
+    public void Template_AssemblyReferences_ReadTheFileAgain()
+    {
+        using var directory = TemporaryDirectory.Create();
+        using var template1 = new Template();
+        using var template2 = new Template();
+
+        // The first template is still loaded when the file changes
+        Assert.Equal("one,one", Render(template1, "one"));
+        Assert.Equal("another,another", Render(template2, "another"));
+
+        string Render(Template template, string message)
+        {
+            template.AssemblyReferences.Add(CompileLibrary(directory, message));
+            template.Load("<%= Contoso.Ext.Const %>,<%= Contoso.Ext.Hello() %>");
+            return template.Run();
+        }
+    }
+
+    [Fact]
+    public void Template_CreateReferences_OutsideOfABuild_DoesNotKeepTheContentOfTheFiles()
+    {
+        using var directory = TemporaryDirectory.Create();
+        using var template = new TemplateExposingItsReferences();
+        template.AssemblyReferences.Add(CompileLibrary(directory, "one"));
+        template.Load("<%= Contoso.Ext.Const %>,<%= Contoso.Ext.Hello() %>");
+        template.GetReferences();
+        CompileLibrary(directory, "two");
+
+        Assert.Equal("two,two", template.Run());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Template_AssemblyReferences_UseTheFileThatTheCompilerRead(bool deleteFile)
+    {
+        using var directory = TemporaryDirectory.Create();
+        var path = CompileLibrary(directory, "one");
+        using var template = new Template();
+        template.AssemblyReferences.Add(path);
+        template.Load("<%= Contoso.Ext.Const %>,<%= Contoso.Ext.Hello() %>");
+        template.Build(CancellationToken.None);
+
+        if (deleteFile)
+        {
+            File.Delete(path);
+        }
+        else
+        {
+            CompileLibrary(directory, "two");
+        }
+
+        Assert.Equal("one,one", template.Run());
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("not an assembly")]
+    public void Template_AssemblyReferences_InvalidFile_IsReportedByTheCompiler(string content)
+    {
+        using var directory = TemporaryDirectory.Create();
+        string path = directory.GetFullPath("Contoso.Ext.dll");
+        File.WriteAllText(path, content);
+        using var template = new Template();
+        template.AssemblyReferences.Add(path);
+        template.Load("x");
+
+        var exception = Assert.Throws<TemplateException>(() => template.Build(CancellationToken.None));
+        Assert.Contains("Contoso.Ext.dll", exception.Message);
+    }
+
+    [Fact]
+    public void Template_AssemblyReferences_AreNotUsedWhenTheApplicationResolvesTheAssembly()
+    {
+        // Nothing else uses this name: the event is shared by all the tests
+        const string LibraryName = "Contoso.Resolved";
+        using var directory = TemporaryDirectory.Create();
+        var path = CompileLibrary(directory, "hello", LibraryName);
+        var requestCount = 0;
+        var assembly = Assembly.Load(File.ReadAllBytes(path));
+        AppDomain.CurrentDomain.AssemblyResolve += ResolveAssembly;
+        try
+        {
+            using var template = new Template();
+            template.Arguments.Add(new TemplateArgument("item", typeof(object)));
+            template.AssemblyReferences.Add(path);
+            template.Load("<%= item is Contoso.Item %>");
+
+            Assert.Equal("True", template.Run(assembly.CreateInstance("Contoso.Item")));
+            Assert.Equal(1, requestCount);
+        }
+        finally
+        {
+            AppDomain.CurrentDomain.AssemblyResolve -= ResolveAssembly;
+        }
+
+        Assembly? ResolveAssembly(object? sender, ResolveEventArgs args)
+        {
+            if (new AssemblyName(args.Name).Name is not LibraryName)
+                return null;
+
+            requestCount++;
+            return assembly;
+        }
+    }
+
+    [Fact]
+    public void Template_AssemblyReferences_CanBeNewerThanTheAssemblyOfTheApplication()
+    {
+        const string LibraryName = "Microsoft.CodeAnalysis.CSharp";
+        Assert.Equal(LibraryName, typeof(CSharpCompilation).Assembly.GetName().Name);
+
+        using var directory = TemporaryDirectory.Create();
+        var path = CompileLibrary(directory, "unused", LibraryName, """[assembly: System.Reflection.AssemblyVersion("999.0.0.0")] public static class Newer { public static string Get() => "newer"; }""");
+        using var template = new Template();
+        template.AssemblyReferences.Add(path);
+        template.Load("<%= Newer.Get() %>");
+
+        Assert.Equal("newer", template.Run());
+    }
+
+    [Fact]
+    public void Template_AssemblyReferences_FindTheDependenciesAndTheAssembliesLoadedByName()
+    {
+        using var directory = TemporaryDirectory.Create();
+        var dependencyPath = CompileLibrary(directory, "hello");
+        var path = CompileLibrary(directory, "unused", "Contoso.Dependent", "public static class Dependent { public static string Get() => Contoso.Ext.Hello(); }", dependencyPath);
+        using var template = new Template();
+        template.AssemblyReferences.Add(path);
+        template.AssemblyReferences.Add(dependencyPath);
+        template.Load("""<%= Dependent.Get() %>,<%= System.Reflection.Assembly.Load("Contoso.Ext").GetName().Name %>,<%= System.Type.GetType("Dependent, Contoso.Dependent").Name %>""");
+
+        Assert.Equal("hello,Contoso.Ext,Dependent", template.Run());
+    }
+
+    [Fact]
+    public async Task Template_AssemblyReferences_ConcurrentRuns()
+    {
+        using var directory = TemporaryDirectory.Create();
+        var path = CompileLibrary(directory, "hello");
+        for (var i = 0; i < 10; i++)
+        {
+            using var template = new Template { OutputType = typeof(Output) };
+            template.AssemblyReferences.Add(path);
+            template.Load("<%= Contoso.Ext.Hello() %>");
+            template.Build(CancellationToken.None);
+
+            var results = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Task.Run(() => template.Run(), TestContext.Current.CancellationToken)));
+            Assert.All(results, result => Assert.Equal("hello", result));
+        }
+    }
+
+    [Fact]
+    public void Template_AssemblyReferences_ReadTheSymbols()
+    {
+        using var directory = TemporaryDirectory.Create();
+        var path = CompileLibrary(directory, "unused", "Contoso.Symbols", "public static class Failing {\npublic static string Get()\n=> throw new System.InvalidOperationException(); }");
+
+        Assert.Contains("Contoso.cs:line 3", GetStackTrace(path));
+
+        // The symbols of another build have other lines
+        CompileLibrary(directory, "unused", "Contoso.Symbols", "\n\n\npublic static class Failing {\npublic static string Get()\n=> throw new System.InvalidOperationException(); }");
+        var otherSymbols = File.ReadAllBytes(Path.ChangeExtension(path, ".pdb"));
+        CompileLibrary(directory, "unused", "Contoso.Symbols", "public static class Failing {\npublic static string Get()\n=> throw new System.InvalidOperationException(); }");
+        File.WriteAllBytes(Path.ChangeExtension(path, ".pdb"), otherSymbols);
+        Assert.DoesNotContain("Contoso.cs", GetStackTrace(path));
+
+        using (new FileStream(Path.ChangeExtension(path, ".pdb"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            Assert.DoesNotContain("Contoso.cs", GetStackTrace(path));
+        }
+
+        static string GetStackTrace(string path)
+        {
+            using var template = new Template();
+            template.AssemblyReferences.Add(path);
+            template.Load("<%= Failing.Get() %>");
+            var exception = Assert.Throws<TargetInvocationException>(() => template.Run());
+            return Assert.IsType<InvalidOperationException>(exception.InnerException).StackTrace!;
+        }
+    }
+
+    [Fact]
+    public void Template_AssemblyOfAnotherLoadContext_CanBeTheTypeOfAnArgument()
+    {
+        // The default context has an assembly of the same name, whose types are not the ones of the plugin
+        var context = new AssemblyLoadContext("plugin", isCollectible: true);
+        try
+        {
+            var type = context.LoadFromAssemblyPath(typeof(Invoice).Assembly.Location).GetType(typeof(Invoice).FullName!, throwOnError: true)!;
+            var listType = typeof(List<>).MakeGenericType(type);
+            Assert.NotEqual(typeof(Invoice), type);
+
+            using var template = new Template();
+            template.Arguments.Add(new TemplateArgument("invoice", type));
+            template.Arguments.Add(new TemplateArgument("invoices", listType));
+            template.AssemblyReferences.Add(type);
+            template.Load("<%= invoice.Customer %>,<%= invoices.Count %>,<%= new Meziantou.Framework.Templating.Tests.Invoice(\"b\", 3).ItemCount %>");
+
+            Assert.Equal("a,0,3", template.Run(Activator.CreateInstance(type, "a", 1), Activator.CreateInstance(listType)));
+        }
+        finally
+        {
+            context.Unload();
+        }
+    }
+
+    [Fact]
+    public void Template_WithAReferencedAssembly_IsUnloaded()
+    {
+        using var directory = TemporaryDirectory.Create();
+        var path = CompileLibrary(directory, "hello");
+        AssertUnloaded(RunWithReferenceAndGetLoadContext(path));
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static WeakReference RunWithReferenceAndGetLoadContext(string path)
+        {
+            using var template = new TemplateTrackingItsLoadContext { OutputType = typeof(Output) };
+            template.AssemblyReferences.Add(path);
+            template.Load("<%= Contoso.Ext.Hello() %>");
+            Assert.Equal("hello", template.Run());
+            return template.LoadContext!;
+        }
+    }
+
+    [Fact]
+    public void Template_CreateReferences_ReusesTheFrameworkReferences()
+    {
+        using var template1 = new TemplateExposingItsReferences();
+        using var template2 = new TemplateExposingItsReferences();
+        template1.AssemblyReferences.Add(typeof(FactAttribute));
+        template2.AssemblyReferences.Add(typeof(FactAttribute));
+
+        var references1 = template1.GetReferences();
+        var references2 = template2.GetReferences();
+        Assert.NotSame(references1, references2);
+        Assert.HasCount(references1.Length, references2);
+        for (var i = 0; i < references1.Length - 1; i++)
+        {
+            Assert.Same(references1[i], references2[i]);
+        }
+
+        Assert.NotSame(references1[^1], references2[^1]);
+    }
+
+    [Fact]
+    public async Task IndentedTextWriter_WriteLineAsync_IndentsTheNextLine()
+    {
+        await using var output = new StringWriter { NewLine = "\n" };
+        await using var writer = new IndentedTextWriter(output, "\t") { Indent = 1 };
+        await writer.WriteLineAsync("a");
+        await writer.WriteLineAsync(new StringBuilder("b"), TestContext.Current.CancellationToken);
+        await writer.WriteLineAsync("c".AsMemory(), TestContext.Current.CancellationToken);
+        await writer.WriteLineAsync('d');
+        await writer.WriteLineAsync();
+        await writer.WriteLineAsync("e");
+
+        Assert.Equal("a\n\tb\n\tc\n\td\n\t\n\te\n", output.ToString());
     }
 
     [Fact]
@@ -1849,8 +2492,50 @@ public class TemplateTest
         }
     }
 
+    /// <summary>Compiles a library that nothing else loads.</summary>
+    private static string CompileLibrary(TemporaryDirectory directory, string message, string assemblyName = "Contoso.Ext", string? source = null, params string[] references)
+    {
+        var path = directory.GetFullPath(assemblyName + ".dll");
+        source ??= $$"""
+            namespace Contoso;
+            public static class Ext
+            {
+                public const string Const = "{{message}}";
+                public static string Hello() => Const;
+            }
+
+            public class Item;
+            """;
+        var compilation = CSharpCompilation.Create(
+            assemblyName,
+            [CSharpSyntaxTree.ParseText(source, path: "Contoso.cs", encoding: Encoding.UTF8)],
+            [MetadataReference.CreateFromFile(typeof(object).Assembly.Location), .. references.Select(reference => MetadataReference.CreateFromFile(reference))],
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        using var assembly = File.Create(path);
+        using var symbols = File.Create(path.ChangeExtension(".pdb"));
+        var result = compilation.Emit(assembly, symbols, options: new EmitOptions(debugInformationFormat: DebugInformationFormat.PortablePdb));
+        Assert.True(result.Success, string.Join('\n', result.Diagnostics));
+        return path;
+    }
+
+    private sealed class InaccessibleModel;
+
+    private sealed class TemplateWithCustomBlocks : Template
+    {
+        protected override CodeBlock CreateCodeBlock(string text, int index) => new CustomBlock(this, text, index);
+
+        private sealed class CustomBlock(Template template, string text, int index) : CodeBlock(template, text, index)
+        {
+            public override bool WritesOutput => Text.Trim() is "write";
+
+            public override string BuildCode() => WritesOutput ? Template.OutputParameterName + ".Write(\"written\");" : "";
+        }
+    }
+
     private sealed class TemplateExposingItsReferences : Template
     {
+        public MetadataReference[] GetReferences() => CreateReferences();
+
         public IEnumerable<string?> GetReferencePaths() => CreateReferences().Select(reference => reference.Display);
     }
 

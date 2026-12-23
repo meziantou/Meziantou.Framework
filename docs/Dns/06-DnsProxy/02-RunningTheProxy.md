@@ -19,7 +19,7 @@ Meziantou.DnsProxy
 
 With the default settings, the proxy:
 
-- answers DNS queries over UDP and TCP on port 5053, on the loopback addresses only (`127.0.0.1` and `::1`);
+- answers DNS queries over UDP and TCP on port 5053, on the loopback addresses only (`127.0.0.1` and `::1`). When one of them is not available, such as `::1` on a host without IPv6, the proxy logs a warning and uses the other one;
 - serves the diagnostics page on `http://localhost:5080`. See [Diagnostics](05-Diagnostics.md);
 - downloads two public block lists, then refreshes them every 30 minutes. See [Filter lists](03-Configuration.md#filter-lists);
 - forwards the other queries to public resolvers over DNS over HTTPS and DNS over QUIC. See [Upstreams](03-Configuration.md#upstreams).
@@ -57,7 +57,7 @@ The settings are in the `DnsProxy` section of the ASP.NET Core configuration. Se
   "DnsProxy": {
     "DnsPort": 5053,
     "HttpPort": 5080,
-    "BindAddresses": [ "127.0.0.1", "::1" ],
+    "BindAddresses": [],
     "AllowedClientNetworks": [],
     "DnsOverHttpsPort": 0,
     "DnsOverHttpsPath": "/dns-query",
@@ -74,7 +74,11 @@ The settings are in the `DnsProxy` section of the ASP.NET Core configuration. Se
     "NegativeCacheDuration": "00:05:00",
     "MaximumCacheDuration": "01:00:00",
     "MaxCacheEntries": 10000,
+    "MaxCacheSizeInBytes": 33554432,
     "MaxDnsQueriesPerClientPerMinute": 600,
+    "RateLimitIPv6PrefixLength": 64,
+    "MaxConcurrentUdpQueries": 4096,
+    "FilterAliases": true,
     "DnssecValidationMode": "None",
     "BootstrapDnsServers": [
       "9.9.9.9",

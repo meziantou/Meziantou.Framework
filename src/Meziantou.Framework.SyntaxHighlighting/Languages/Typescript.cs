@@ -5,6 +5,9 @@ namespace Meziantou.Framework.SyntaxHighlighting.Languages;
 
 internal static class Typescript
 {
+    // Deviation from highlight.js: a component can have type arguments (`<List<Item> items={x} />`), up to 3 nested levels.
+    private const string JsxTagRe = "<[A-Za-z0-9\\\\._:-]+(?><(?:[^<>;()=]|<(?:[^<>;()=]|<[^<>;()=]*>)*>)*>)?";
+
     public static CompiledMode Instance { get; } = Compiler.Compile(CreateMode());
 
     private static Mode CreateMode()
@@ -67,10 +70,10 @@ internal static class Typescript
         var paramComma = new Mode { Begin = "," };
         var paramWhitespace = new Mode { Match = "\\s+" };
         var jsx = new Mode { SubLanguage = "xml" };
-        var jsxSelfTag = new Mode { Begin = "<[A-Za-z0-9\\\\._:-]+", End = "\\/[A-Za-z0-9\\\\._:-]+>|\\/>", Skip = true };
+        var jsxSelfTag = new Mode { Begin = JsxTagRe, End = "\\/[A-Za-z0-9\\\\._:-]+>|\\/>", Skip = true };
         var jsxFragment = new Mode { Begin = "<>", End = "</>" };
-        var jsxSelfClose = new Mode { Match = "<[A-Za-z0-9\\\\._:-]+\\s*\\/>" };
-        var jsxTag = new Mode { Begin = "<[A-Za-z0-9\\\\._:-]+", End = "\\/[A-Za-z0-9\\\\._:-]+>|\\/>", BeginGuard = "jsxTag" };
+        var jsxSelfClose = new Mode { Match = JsxTagRe + "\\s*\\/>" };
+        var jsxTag = new Mode { Begin = JsxTagRe, End = "\\/[A-Za-z0-9\\\\._:-]+>|\\/>", BeginGuard = "jsxTag" };
         var functionDef = new Mode { Illegal = "%", BeginScope = new Dictionary<int, string> { [1] = "keyword", [3] = "title.function" } };
         var namedFunction = new Mode { BeginParts = ["function", "\\s+", "[A-Za-z$_][0-9A-Za-z$_]*", "(?=\\s*\\()"] };
         var anonymousFunction = new Mode { BeginParts = ["function", "\\s*(?=\\()"] };

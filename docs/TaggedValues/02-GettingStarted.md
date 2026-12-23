@@ -11,6 +11,8 @@ Add the `Meziantou.Framework.TaggedValues` package to your project:
 
 The package contains the [\[ValueTag\]](cref:Meziantou.Framework.TaggedValues.ValueTagAttribute) attribute, and a Roslyn analyzer with its code fixes for C#. The analyzer runs during the build and in the IDE: there is nothing to register.
 
+The analyzer needs the .NET 10 SDK or later (Roslyn 5.0, Visual Studio 2026). The target framework of the project does not matter: a project that targets .NET Framework or .NET 8 is analyzed when a recent SDK builds it. An older compiler does not load the analyzer: the attributes still compile, but nothing is checked, and the build reports the warning `CS9057`.
+
 The examples of this documentation omit the `using` directives: they need `using Meziantou.Framework.TaggedValues;`.
 
 ## Tag your ids

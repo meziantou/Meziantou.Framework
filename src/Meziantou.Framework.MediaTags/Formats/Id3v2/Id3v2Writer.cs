@@ -29,43 +29,38 @@ internal static class Id3v2Writer
 
         var frames = new List<byte[]>();
 
-        AddTextFrame(frames, Id3v2FrameId.Title, tags.Title);
-        AddTextFrame(frames, Id3v2FrameId.Artist, tags.Artist);
-        AddTextFrame(frames, Id3v2FrameId.Album, tags.Album);
-        AddTextFrame(frames, Id3v2FrameId.AlbumArtist, tags.AlbumArtist);
+        AddTextFrame(frames, Id3v2FrameId.Title, NullSeparatedValues.Format(tags, nameof(MediaTagInfo.Title), tags.Title));
+        AddTextFrame(frames, Id3v2FrameId.Artist, NullSeparatedValues.Format(tags, nameof(MediaTagInfo.Artist), tags.Artist));
+        AddTextFrame(frames, Id3v2FrameId.Album, NullSeparatedValues.Format(tags, nameof(MediaTagInfo.Album), tags.Album));
+        AddTextFrame(frames, Id3v2FrameId.AlbumArtist, NullSeparatedValues.Format(tags, nameof(MediaTagInfo.AlbumArtist), tags.AlbumArtist));
 
         if (tags.Genre is not null)
-            AddTextFrame(frames, Id3v2FrameId.Genre, Id3v2Genre.Format(tags.Id3v2Genres is { } genres && genres[0] == tags.Genre ? genres : [tags.Genre]));
+            AddTextFrame(frames, Id3v2FrameId.Genre, Id3v2Genre.Format(tags.Id3v2Genres is { } genres && genres[0] == tags.Genre ? genres : [NullSeparatedValues.Format(tags, nameof(MediaTagInfo.Genre), tags.Genre)]));
 
-        AddTextFrame(frames, Id3v2FrameId.Year, RecordingDate.Format(tags, RecordingDateSource.Id3v2));
+        AddParsedFrame(Id3v2FrameId.Year);
+        AddParsedFrame(Id3v2FrameId.TrackNumber);
+        AddParsedFrame(Id3v2FrameId.DiscNumber);
 
-        // The number and the total share one frame, so writing the frame only when the number is set would
-        // discard a total that was supplied on its own.
-        AddTextFrame(frames, Id3v2FrameId.TrackNumber, TagFieldMapping.FormatNumberPair(tags.TrackNumber, tags.TrackTotal));
-        AddTextFrame(frames, Id3v2FrameId.DiscNumber, TagFieldMapping.FormatNumberPair(tags.DiscNumber, tags.DiscTotal));
+        AddTextFrame(frames, Id3v2FrameId.Composer, NullSeparatedValues.Format(tags, nameof(MediaTagInfo.Composer), tags.Composer));
+        AddTextFrame(frames, Id3v2FrameId.Conductor, NullSeparatedValues.Format(tags, nameof(MediaTagInfo.Conductor), tags.Conductor));
+        AddTextFrame(frames, Id3v2FrameId.Copyright, NullSeparatedValues.Format(tags, nameof(MediaTagInfo.Copyright), tags.Copyright));
 
-        AddTextFrame(frames, Id3v2FrameId.Composer, tags.Composer);
-        AddTextFrame(frames, Id3v2FrameId.Conductor, tags.Conductor);
-        AddTextFrame(frames, Id3v2FrameId.Copyright, tags.Copyright);
-
-        if (tags.Bpm is not null)
-            AddTextFrame(frames, Id3v2FrameId.Bpm, tags.Bpm.Value.ToString(CultureInfo.InvariantCulture));
+        AddParsedFrame(Id3v2FrameId.Bpm);
 
         // TLEN is parsed by Id3v2Reader, so not writing it would drop the value on a read-modify-write. A duration
         // computed from the audio is not written: stored in the tag, it would override the audio on every later read.
         if (tags.Duration is { } duration && duration > TimeSpan.Zero && duration != tags.DurationFromAudio)
             AddTextFrame(frames, Id3v2FrameId.Duration, ((long)duration.TotalMilliseconds).ToString(CultureInfo.InvariantCulture));
 
-        AddTextFrame(frames, Id3v2FrameId.Isrc, tags.Isrc);
+        AddTextFrame(frames, Id3v2FrameId.Isrc, NullSeparatedValues.Format(tags, nameof(MediaTagInfo.Isrc), tags.Isrc));
 
-        if (tags.IsCompilation is not null)
-            AddTextFrame(frames, Id3v2FrameId.Compilation, tags.IsCompilation.Value ? "1" : "0");
+        AddParsedFrame(Id3v2FrameId.Compilation);
 
         if (tags.Comment is not null)
-            AddDescribedTextFrame(frames, Id3v2FrameId.Comment, GetLanguage(tags, Id3v2FrameId.Comment), tags.Comment);
+            AddDescribedTextFrame(frames, Id3v2FrameId.Comment, GetLanguage(tags, Id3v2FrameId.Comment), NullSeparatedValues.Format(tags, nameof(MediaTagInfo.Comment), tags.Comment));
 
         if (tags.Lyrics is not null)
-            AddDescribedTextFrame(frames, Id3v2FrameId.Lyrics, GetLanguage(tags, Id3v2FrameId.Lyrics), tags.Lyrics);
+            AddDescribedTextFrame(frames, Id3v2FrameId.Lyrics, GetLanguage(tags, Id3v2FrameId.Lyrics), NullSeparatedValues.Format(tags, nameof(MediaTagInfo.Lyrics), tags.Lyrics));
 
         foreach (var picture in tags.Pictures)
         {
@@ -91,7 +86,7 @@ internal static class Id3v2Writer
             AddUserDefinedTextFrame(frames, key, value);
         }
 
-        foreach (var (key, value) in TagFieldMapping.EnumerateMusicBrainzFields(tags, useVorbisNames: false))
+        foreach (var (key, value) in TagFieldMapping.EnumerateMusicBrainzTexts(tags, useVorbisNames: false))
         {
             // The recording ID has its own frame. A TXXX frame holds the values this frame cannot store.
             if (key == TagFieldMapping.MusicBrainzTrackIdItunes && Id3v2UniqueFileIdentifier.TryBuildMusicBrainzFrame(value, out var uniqueFileIdentifier))
@@ -109,7 +104,7 @@ internal static class Id3v2Writer
                 return false;
             }
 
-            AddUserDefinedTextFrame(frames, key, value);
+            AddUserDefinedTextFrame(frames, key, NullSeparatedValues.Format(tags, NullSeparatedValues.GetCustomFieldName(key), value));
         }
 
         frames.AddRange(preservedFrames);
@@ -159,7 +154,32 @@ internal static class Id3v2Writer
         // Remaining bytes are already 0 (padding)
         tag = result;
         return true;
+
+        // The preserved frame holds a value the property does not represent, and the property did not change.
+        void AddParsedFrame(string frameId)
+        {
+            if (!preservedFrames.Any(frame => Encoding.ASCII.GetString(frame, 0, 4) == frameId))
+                AddTextFrame(frames, frameId, FormatParsedFrame(tags, frameId));
+        }
     }
+
+    /// <summary>Gets the text of a frame for which <see cref="Id3v2Reader.IsParsedFrame"/> is <see langword="true"/>, or <see langword="null"/> when the properties are not set.</summary>
+    private static string? FormatParsedFrame(MediaTagInfo tags, string frameId) => frameId switch
+    {
+        Id3v2FrameId.Year => RecordingDate.Format(tags, RecordingDateSource.Id3v2),
+
+        // The number and the total share one frame, so writing the frame only when the number is set would
+        // discard a total that was supplied on its own.
+        Id3v2FrameId.TrackNumber => TagFieldMapping.FormatNumberPair(tags.TrackNumber, tags.TrackTotal),
+        Id3v2FrameId.DiscNumber => TagFieldMapping.FormatNumberPair(tags.DiscNumber, tags.DiscTotal),
+        Id3v2FrameId.Bpm => tags.Bpm?.ToString(CultureInfo.InvariantCulture),
+        _ => tags.IsCompilation switch
+        {
+            null => null,
+            true => "1",
+            false => "0",
+        },
+    };
 
     private static void AddTextFrame(List<byte[]> frames, string frameId, string? value)
     {
@@ -201,21 +221,46 @@ internal static class Id3v2Writer
         if (field.TagType != MediaTagType.Id3v2 || field.Id != Id3v2FrameId.UniqueFileIdentifier)
             return false;
 
-        if (Id3v2Reader.DecodeV24Payload(field.Data, (ushort)field.Flags, tagIsUnsynchronised: false) is not { } decodedPayload)
+        if (!TryDecode(field, out payload))
+            return false;
+
+        return Id3v2UniqueFileIdentifier.IsMusicBrainzFrame(payload);
+    }
+
+    private static bool TryDecode(MediaNativeField field, out ReadOnlySpan<byte> payload)
+    {
+        payload = default;
+        if (Id3v2Reader.DecodeV24Payload(field.Data, (ushort)field.Flags, tagIsUnsynchronised: false, new InflateBudget(field.Data.Length)) is not { } decodedPayload)
             return false;
 
         payload = decodedPayload.Span;
-        return Id3v2UniqueFileIdentifier.IsMusicBrainzFrame(payload);
+        return true;
+    }
+
+    /// <summary>Gets whether a frame holds a value that its property does not represent, such as the track <c>A1</c>, and the properties read from it.</summary>
+    private static bool IsUnparsedFrame(MediaNativeField field, [NotNullWhen(true)] out MediaTagInfo? tags)
+    {
+        tags = null;
+        return field.TagType == MediaTagType.Id3v2 && Id3v2Reader.IsParsedFrame(field.Id) && TryDecode(field, out var payload) && !Id3v2Reader.TryParseFrame(field.Id, payload, out tags);
+    }
+
+    /// <summary>Removes the native fields that the properties set after they were read replace. See <see cref="FilterConflicts"/>.</summary>
+    internal static void RemoveConflicts(MediaTagInfo tags)
+    {
+        if (tags.NativeFields is { Count: > 0 } fields)
+            tags.NativeFields = FilterConflicts(fields, tags);
     }
 
     /// <summary>
     /// Removes the frames that cannot be written next to the ones of the properties: the comments and the lyrics in the same
-    /// language, and all of them when the property is not set, as one of them would then be read as the property; and the
-    /// MusicBrainz identifier that is not text, when the property is set, as there is one identifier per owner.
+    /// language, and all of them when the property is not set, as one of them would then be read as the property; the
+    /// MusicBrainz identifier that is not text, when the property is set, as there is one identifier per owner; and the values
+    /// that could not be parsed, when the property is changed.
     /// </summary>
     internal static List<MediaNativeField> FilterConflicts(IEnumerable<MediaNativeField> fields, MediaTagInfo tags)
     {
         var languages = new HashSet<(string, string)>();
+        var parsedFrameIds = new HashSet<string>(StringComparer.Ordinal);
         var result = new List<MediaNativeField>();
         foreach (var field in fields)
         {
@@ -227,6 +272,9 @@ internal static class Id3v2Writer
             }
 
             if (tags.MusicBrainzTrackId is not null && IsMusicBrainzIdentifier(field, out _))
+                continue;
+
+            if (IsUnparsedFrame(field, out var frameTags) && (FormatParsedFrame(tags, field.Id) != FormatParsedFrame(frameTags, field.Id) || !parsedFrameIds.Add(field.Id)))
                 continue;
 
             result.Add(field);
@@ -269,7 +317,7 @@ internal static class Id3v2Writer
         frames.Add(BuildFrame(Id3v2FrameId.UserDefinedText, frameData));
     }
 
-    private static byte[] BuildFrame(string frameId, ReadOnlySpan<byte> data, ushort flags = 0)
+    internal static byte[] BuildFrame(string frameId, ReadOnlySpan<byte> data, ushort flags = 0)
     {
         // ID3v2.4 frame: 4-byte ID + 4-byte synchsafe size + 2-byte flags + data
         var frame = new byte[10 + data.Length];
@@ -355,7 +403,7 @@ internal static class Id3v2Writer
             return false;
         }
 
-        if (IsRegeneratedFrame(field.Id))
+        if (IsRegeneratedFrame(field.Id) && !IsUnparsedFrame(field, out _))
         {
             error = $"The ID3v2 frame '{field.Id}' is written from a property of MediaTagInfo, and cannot be written as a native field.";
             return false;
@@ -386,11 +434,6 @@ internal static class Id3v2Writer
     {
         var result = new List<MediaNativeField>();
 
-        // ID3v2.2 frame identifiers have three characters, and there is no general mapping to ID3v2.4 for the
-        // frames this library does not know.
-        if (header.MajorVersion == 2)
-            return result;
-
         // The frames the reader turned into the comment and the lyrics are regenerated from MediaTagInfo.
         var commentIndex = Id3v2Reader.SelectDescribedTextFrame(frames, header.MajorVersion, Id3v2FrameId.Comment);
         var lyricsIndex = Id3v2Reader.SelectDescribedTextFrame(frames, header.MajorVersion, Id3v2FrameId.Lyrics);
@@ -401,6 +444,22 @@ internal static class Id3v2Writer
                 continue;
 
             var frame = frames[i];
+
+            // The value of these frames is only regenerated when it was parsed.
+            var normalizedFrameId = Id3v2Reader.NormalizeFrameId(frame.Id, header.MajorVersion);
+            if (Id3v2Reader.IsParsedFrame(normalizedFrameId))
+            {
+                if (frame.Payload is { } text && !Id3v2Reader.TryParseFrame(normalizedFrameId, text.Span, out _))
+                    result.Add(new MediaNativeField { TagType = MediaTagType.Id3v2, Id = normalizedFrameId, Data = text.ToArray(), Flags = GetV24StatusFlags(frame, header.MajorVersion) });
+
+                continue;
+            }
+
+            // ID3v2.2 frame identifiers have three characters, and there is no general mapping to ID3v2.4 for the
+            // frames this library does not know.
+            if (header.MajorVersion == 2)
+                continue;
+
             var frameId = header.MajorVersion == 3 ? ConvertV23FrameId(frame.Id) : frame.Id;
             if (frameId is null || IsRegeneratedFrame(frameId))
                 continue;
@@ -427,6 +486,15 @@ internal static class Id3v2Writer
         return result;
     }
 
+    /// <summary>Gets the file alter preservation and read-only flags of a frame, as ID3v2.4 stores them.</summary>
+    private static ushort GetV24StatusFlags(in Id3v2Frame frame, byte majorVersion) => majorVersion switch
+    {
+        // ID3v2.3 status flags are one bit to the left of their ID3v2.4 equivalents.
+        3 => (ushort)((frame.Flags >> 1) & 0x3000),
+        4 => (ushort)(frame.Flags & 0x3000),
+        _ => 0,
+    };
+
     private static (byte[] Data, ushort Flags)? PreserveV24Frame(in Id3v2Frame frame, bool tagIsUnsynchronised)
     {
         // Tag alter preservation: the frame must be discarded when the tag is altered and the frame is unknown.
@@ -434,7 +502,7 @@ internal static class Id3v2Writer
             return null;
 
         // File alter preservation and read-only are kept; the format flags describe the stored content.
-        var statusFlags = (ushort)(frame.Flags & 0x3000);
+        var statusFlags = GetV24StatusFlags(frame, majorVersion: 4);
         if (frame.Payload is { } payload)
             return (payload.ToArray(), statusFlags);
 
@@ -446,20 +514,23 @@ internal static class Id3v2Writer
 
     private static (byte[] Data, ushort Flags)? PreserveV23Frame(in Id3v2Frame frame)
     {
-        // Tag alter preservation, and encrypted frames, whose ID3v2.3 layout has no ID3v2.4 equivalent.
-        if ((frame.Flags & 0x8000) != 0 || frame.Payload is not { } payload)
+        // Tag alter preservation
+        if ((frame.Flags & 0x8000) != 0)
             return null;
 
-        // ID3v2.3 status flags are one bit to the left of their ID3v2.4 equivalents.
-        var statusFlags = (ushort)((frame.Flags >> 1) & 0x3000);
-        return (payload.ToArray(), statusFlags);
+        // The stored content is converted when it cannot be decoded, except when it is encrypted.
+        if (frame.Payload is not { } payload)
+            return Id3v2Chapter.TryConvertStoredFrame(frame.StoredData.Span, frame.Flags, out var data, out var flags) ? (data, flags) : null;
+
+        var statusFlags = GetV24StatusFlags(frame, majorVersion: 3);
+        return (Id3v2Chapter.IsChapterFrame(frame.Id) ? Id3v2Chapter.ConvertV23ToV24(frame.Id, payload.Span) : payload.ToArray(), statusFlags);
     }
 
     /// <summary>
     /// Gets the ID3v2.4 identifier of an ID3v2.3 frame, or <see langword="null"/> for a frame that has no place
     /// in an ID3v2.4 tag.
     /// </summary>
-    private static string? ConvertV23FrameId(string frameId) => frameId switch
+    internal static string? ConvertV23FrameId(string frameId) => frameId switch
     {
         // The date parts are regenerated as TDRC.
         Id3v2FrameId.YearV23 or Id3v2FrameId.DateV23 or Id3v2FrameId.TimeV23 or "TRDA" => null,

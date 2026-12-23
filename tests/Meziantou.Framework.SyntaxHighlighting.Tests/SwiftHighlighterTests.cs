@@ -1523,4 +1523,16 @@ func f(x: Int = #line) { }
 <span class="hljs-keyword">func</span> <span class="hljs-title function_">f</span>(<span class="hljs-params">x</span>: <span class="hljs-type">Int</span> <span class="hljs-operator">=</span> <span class="hljs-keyword">#line</span>) { }
 """);
     }
+
+    [Fact]
+    public void Function_Parameters()
+    {
+        AssertHighlighter("swift",
+"""
+func f(a b: Int, _ c: String, d: [Int]) { }
+""",
+"""
+<span class="hljs-keyword">func</span> <span class="hljs-title function_">f</span>(<span class="hljs-params">a</span> <span class="hljs-params">b</span>: <span class="hljs-type">Int</span>, <span class="hljs-keyword">_</span> <span class="hljs-params">c</span>: <span class="hljs-type">String</span>, <span class="hljs-params">d</span>: [<span class="hljs-type">Int</span>]) { }
+""");
+    }
 }

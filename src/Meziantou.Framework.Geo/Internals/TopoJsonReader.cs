@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Text.Json;
 
 namespace Meziantou.Framework.Geo.Internals;
@@ -5,6 +6,14 @@ namespace Meziantou.Framework.Geo.Internals;
 /// <summary>Reads the objects of a TopoJSON topology: decodes its arcs once and stitches them into lines and rings.</summary>
 internal sealed class TopoJsonReader
 {
+    // An arc is copied in each geometry that references it, so a small document with a long arc and many references to it
+    // can describe a huge topology. A border is used by two shapes in each object: a position of an arc takes at least 6
+    // bytes ("[0,0],"), so this lets the geometries of an ordinary document use each of its arcs 24 times.
+    private const long MinimumMaxPositions = 1_000_000;
+    private const long MaxPositionsPerByte = 4;
+
+    private readonly long _maxPositions;
+    private long _positionCount;
     private readonly JsonElement[] _arcs;
     private readonly GeoPosition[]?[] _decodedArcs;
     private readonly bool _hasTransform;
@@ -21,6 +30,7 @@ internal sealed class TopoJsonReader
         if (!root.TryGetProperty("objects", out var objects) || objects.ValueKind is not JsonValueKind.Object)
             throw new FormatException("A TopoJSON topology must have an 'objects' object.");
 
+        _maxPositions = MinimumMaxPositions + (MaxPositionsPerByte * JsonMarshal.GetRawUtf8Value(root).Length);
         Objects = objects;
         if (root.TryGetProperty("arcs", out var arcs))
         {
@@ -130,46 +140,55 @@ internal sealed class TopoJsonReader
             "GeometryCollection" => new GeoGeometryCollection([.. GetArray(element, "geometries").EnumerateArray().Select(ReadGeometry).OfType<GeoGeometry>()]),
             "Point" => new GeoPoint(ReadPoint(GetArray(element, "coordinates"))),
             "MultiPoint" => new GeoMultiPoint([.. GetArray(element, "coordinates").EnumerateArray().Select(ReadPoint)]),
-            "LineString" => new GeoLineString(Stitch(GetArray(element, "arcs"))),
-            "MultiLineString" => new GeoMultiLineString([.. GetArray(element, "arcs").EnumerateArray().Select(line => new GeoLineString(Stitch(line)))]),
+            "LineString" => GeoLineString.FromOwnedArray(Stitch(GetArray(element, "arcs"))),
+            "MultiLineString" => new GeoMultiLineString([.. GetArray(element, "arcs").EnumerateArray().Select(line => GeoLineString.FromOwnedArray(Stitch(line)))]),
             "Polygon" => ReadPolygon(GetArray(element, "arcs")),
             "MultiPolygon" => new GeoMultiPolygon([.. GetArray(element, "arcs").EnumerateArray().Select(ReadPolygon)]),
             _ => throw new FormatException($"'{type}' is not a TopoJSON geometry type."),
         };
     }
 
-    private GeoPolygon ReadPolygon(JsonElement rings) => new([.. EnumerateArray(rings).Select(Stitch)]);
+    private GeoPolygon ReadPolygon(JsonElement rings) => GeoPolygon.FromOwnedArrays([.. EnumerateArray(rings).Select(Stitch)]);
 
     // The arcs of a line or a ring follow each other: the last position of an arc is the first of the next one
-    private List<GeoPosition> Stitch(JsonElement arcIndexes)
+    private GeoPosition[] Stitch(JsonElement arcIndexes)
     {
-        var positions = new List<GeoPosition>();
+        // The positions are counted before they are copied, so that a hostile document cannot make the reader allocate them
+        var count = 0L;
         foreach (var item in EnumerateArray(arcIndexes))
         {
-            if (item.ValueKind is not JsonValueKind.Number || !item.TryGetInt32(out var index))
-                throw new FormatException("An arc index of a TopoJSON geometry must be an integer.");
+            count = Math.Max(0, count - 1) + GetArc(ReadArcIndex(item, out _)).Length;
+        }
 
-            var reversed = index < 0;
-            var arc = GetArc(reversed ? ~index : index);
-            if (positions.Count > 0)
-            {
-                positions.RemoveAt(positions.Count - 1);
-            }
+        _positionCount += count;
+        if (_positionCount > _maxPositions || count > Array.MaxLength)
+            throw new FormatException($"The geometries of the TopoJSON topology reference its arcs too many times: they have more than {_maxPositions} positions.");
 
+        var positions = new GeoPosition[count];
+        var offset = 0;
+        foreach (var item in EnumerateArray(arcIndexes))
+        {
+            var arc = GetArc(ReadArcIndex(item, out var reversed));
+            var destination = positions.AsSpan(Math.Max(0, offset - 1));
+            arc.CopyTo(destination);
             if (reversed)
             {
-                for (var i = arc.Length - 1; i >= 0; i--)
-                {
-                    positions.Add(arc[i]);
-                }
+                destination[..arc.Length].Reverse();
             }
-            else
-            {
-                positions.AddRange(arc);
-            }
+
+            offset = Math.Max(0, offset - 1) + arc.Length;
         }
 
         return positions;
+    }
+
+    private static int ReadArcIndex(JsonElement item, out bool reversed)
+    {
+        if (item.ValueKind is not JsonValueKind.Number || !item.TryGetInt32(out var index))
+            throw new FormatException("An arc index of a TopoJSON geometry must be an integer.");
+
+        reversed = index < 0;
+        return reversed ? ~index : index;
     }
 
     private GeoPosition[] GetArc(int index)

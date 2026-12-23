@@ -12,6 +12,19 @@ internal static class LocaleCanonicalizer
 
     private static Tables Data => Volatile.Read(ref s_tables) ?? CldrLazy.InitializeOnce(ref s_tables, new Tables(CldrSource.Supplemental));
 
+    /// <summary>Replaces the aliases of a language id: "iw" is "he", "en-UK" is "en-GB".</summary>
+    public static LanguageId CanonicalizeLanguageId(LanguageId id)
+    {
+        var tag = new LanguageTag { Language = id.Language, Script = id.Script, Region = id.Region };
+        if (id.HasVariants)
+        {
+            tag.Variants.AddRange(id.Variants.Split('-'));
+        }
+
+        CanonicalizeLanguageId(tag, transformed: false);
+        return new LanguageId(tag.Language, tag.Script, tag.Region, string.Join('-', tag.Variants));
+    }
+
     /// <summary>Replaces the aliases of a language id (or of a tlang, whose subtags are in lower case) and sorts its variants.</summary>
     public static void CanonicalizeLanguageId(LanguageTag tag, bool transformed)
     {

@@ -302,4 +302,50 @@ public sealed class RandomExtensionsTests
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => new Random(42).NextDateTime(new DateTime(2027, 1, 1), new DateTime(2026, 1, 1)));
     }
+
+    [Fact]
+    public void NextFloatingPointAndDecimal_NarrowRanges_StayWithinTheRange()
+    {
+        var random = new Random(42);
+        for (var i = 0; i < 100_000; i++)
+        {
+            var minDouble = (RandomExtensions.NextDouble(random) - 0.5) * Math.Pow(10, random.NextInt32(-20, 20));
+            var maxDouble = AddUlps(minDouble, random.NextInt32(1, 5));
+            var doubleValue = RandomExtensions.NextDouble(random, minDouble, maxDouble);
+            Assert.True(minDouble <= doubleValue && doubleValue < maxDouble);
+
+            var minSingle = (float)minDouble;
+            var maxSingle = MathF.BitIncrement(MathF.BitIncrement(minSingle));
+            var singleValue = RandomExtensions.NextSingle(random, minSingle, maxSingle);
+            Assert.True(minSingle <= singleValue && singleValue < maxSingle);
+
+            var scale = random.NextByte(0, 29);
+            var minDecimal = new decimal(random.NextInt32(), random.NextInt32(), random.NextInt32(), random.NextBoolean(), scale);
+            var maxDecimal = minDecimal + new decimal(random.NextInt32(1, 5), 0, 0, isNegative: false, scale);
+            if (minDecimal < maxDecimal)
+            {
+                var decimalValue = random.NextDecimal(minDecimal, maxDecimal);
+                Assert.True(minDecimal <= decimalValue && decimalValue < maxDecimal);
+            }
+        }
+
+        static double AddUlps(double value, int count)
+        {
+            for (var i = 0; i < count; i++)
+            {
+                value = Math.BitIncrement(value);
+            }
+
+            return value;
+        }
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(5)]
+    public void NextString_NoCharacters_Throws(int length)
+    {
+        Assert.Throws<ArgumentException>("chars", () => new Random(42).NextString(length, ""));
+        Assert.Throws<ArgumentException>("chars", () => new Random(42).NextString(length, length + 1, ""));
+    }
 }

@@ -2,60 +2,48 @@ using Meziantou.Framework.Imaging;
 
 namespace Meziantou.Framework.FileConversionTool.Inputs;
 
-/// <summary>An image file: one page (with its animation frames), or the pages of a TIFF document.</summary>
+/// <summary>
+/// An image file: one page (with its animation frames), or the pages of a TIFF document. The file is read when its pages are used,
+/// and released after, so that many images can be open at the same time.
+/// </summary>
 internal sealed class ImageInputDocument : InputDocument
 {
-    private readonly byte[] _data;
-    private readonly ImageCollection? _pages;
+    private readonly int _pageCount;
 
-    private ImageInputDocument(FullPath path, FileFormat format, byte[] data, ImageCollection? pages)
+    private ImageInputDocument(FullPath path, FileFormat format, int pageCount)
         : base(path, format)
     {
-        _data = data;
-        _pages = pages;
+        _pageCount = pageCount;
     }
 
-    public override int? PageCount => _pages?.Count ?? 1;
+    public override int? PageCount => _pageCount;
 
     public static ImageInputDocument Open(FullPath path, FileFormat format)
     {
-        var data = File.ReadAllBytes(path);
-        ImageCollection? pages = null;
+        // Only a TIFF file can have several pages
+        var pageCount = 1;
         if (format.ImageFormat is ImageFormat.Tiff)
         {
-            pages = ImageCollection.Load(data);
-            if (pages.Count <= 1)
-            {
-                pages.Dispose();
-                pages = null;
-            }
+            using var pages = ImageCollection.Load(File.ReadAllBytes(path));
+            pageCount = Math.Max(1, pages.Count);
         }
 
-        return new ImageInputDocument(path, format, data, pages);
+        return new ImageInputDocument(path, format, pageCount);
     }
 
     public override IEnumerable<ConversionPage> GetPages(CancellationToken cancellationToken)
     {
-        if (_pages is null)
+        if (_pageCount is 1)
         {
-            yield return new EncodedImagePage(1, new EncodedImage(_data, Format.ImageFormat));
+            yield return new EncodedImagePage(1, new EncodedImage(File.ReadAllBytes(Path), Format.ImageFormat), name: null);
             yield break;
         }
 
-        for (var i = 0; i < _pages.Count; i++)
+        using var pages = ImageCollection.Load(File.ReadAllBytes(Path));
+        for (var i = 0; i < pages.Count; i++)
         {
-            yield return new CollectionEntryPage(i + 1, _pages[i]);
+            yield return new CollectionEntryPage(i + 1, pages[i]);
         }
-    }
-
-    protected override void Dispose(bool disposing)
-    {
-        if (disposing)
-        {
-            _pages?.Dispose();
-        }
-
-        base.Dispose(disposing);
     }
 
     private sealed class CollectionEntryPage(int pageNumber, ImageCollectionEntry entry) : ConversionPage(pageNumber)

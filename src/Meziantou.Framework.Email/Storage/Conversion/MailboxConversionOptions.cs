@@ -3,6 +3,13 @@ namespace Meziantou.Framework.Email.Storage;
 /// <summary>The options of <see cref="MailboxConverter"/>.</summary>
 public sealed class MailboxConversionOptions
 {
+    /// <summary>
+    /// Gets or sets the format of the mailbox the converter reads, or <see langword="null"/>, the default, to detect it (see
+    /// <see cref="MailboxConverter.DetectFormat"/>). Set it to read a file whose content is not recognized, such as an mbox file
+    /// that starts with an empty line.
+    /// </summary>
+    public MailboxFormat? SourceFormat { get; set; }
+
     /// <summary>Gets or sets the variant of the mbox files the converter reads and writes.</summary>
     public MboxFormat MboxFormat { get; set; } = MboxFormat.Mboxrd;
 

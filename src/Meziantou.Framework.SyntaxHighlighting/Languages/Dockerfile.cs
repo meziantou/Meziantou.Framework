@@ -18,7 +18,18 @@ internal static class Dockerfile
         var doubleQuotedString = new Mode { Scope = "string", Begin = "\"", End = "\"", Illegal = "\\n" };
         var number = new Mode { Scope = "number", Begin = "\\b\\d+(\\.\\d+)?" };
         var shellInstruction = new Mode { BeginKeywords = ["run", "cmd", "entrypoint", "volume", "add", "copy", "workdir", "label", "healthcheck", "shell"] };
-        var shellBody = new Mode { End = "[^\\\\]$", SubLanguage = "bash" };
+
+        // Deviation from highlight.js, whose instructions end with their line: the heredoc of a `RUN`, `COPY` or `ADD`
+        // instruction (`RUN <<EOF`) goes up to the line that only has its delimiter. As in BuildKit, `<<` starts a word and
+        // directly precedes the delimiter. The delimiter of the last line is left to the instruction, which ends after it.
+        var heredoc = new Mode
+        {
+            Skip = true,
+            Begin = "(?<=\\s)\\d*<<-?(?!\\d)" + Bash.HeredocDelimiterRe,
+            End = "^[ \\t]*(?=(\\w[\\w.-]*)$)",
+            EndSameAsBegin = true,
+        };
+        var shellBody = new Mode { End = "[^\\\\]$", SubLanguage = "bash", Contains = [heredoc] };
 
         root.Contains = [comment, singleQuotedString, doubleQuotedString, number, shellInstruction];
         comment.Contains = [docTag, commentSentence];

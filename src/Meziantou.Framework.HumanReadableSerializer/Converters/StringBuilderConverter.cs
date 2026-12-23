@@ -6,6 +6,6 @@ internal sealed class StringBuilderConverter : HumanReadableConverter<StringBuil
     protected override void WriteValue(HumanReadableTextWriter writer, StringBuilder? value, HumanReadableSerializerOptions options)
     {
         Debug.Assert(value is not null);
-        writer.WriteValue(value.ToString());
+        writer.WriteTextValue(value.ToString());
     }
 }

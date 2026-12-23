@@ -47,33 +47,51 @@ internal static class DictionaryKeyFormatter
     public static string[]? FormatKeys<TKey>(IReadOnlyList<TKey> keys, Type keyType, HumanReadableSerializerOptions options)
     {
         var result = new string[keys.Count];
-        for (var i = 0; i < keys.Count; i++)
+
+        // One writer for all the keys: it has a buffer and a stack, which are much larger than the text of a key.
+        // It is not used anymore after an exception, as a converter could have left it in any state.
+        HumanReadableTextWriter? writer = null;
+        try
         {
-            var key = keys[i];
-            if (key is string str)
+            for (var i = 0; i < keys.Count; i++)
             {
-                result[i] = str;
-                continue;
+                var key = keys[i];
+                if (key is string str)
+                {
+                    result[i] = str;
+                    continue;
+                }
+
+                if (writer is null)
+                {
+                    writer = new HumanReadableTextWriter(options) { IsWritingKey = true };
+                }
+                else
+                {
+                    writer.Reset();
+                }
+
+                HumanReadableSerializer.Serialize(writer, key, key?.GetType() ?? keyType, options);
+                if (StringUtils.IsMultiLines(writer.WrittenText))
+                    return null;
+
+                result[i] = writer.ToString();
             }
-
-            var writer = new HumanReadableTextWriter(options);
-            HumanReadableSerializer.Serialize(writer, key, key?.GetType() ?? keyType, options);
-            var text = writer.ToString();
-            if (StringUtils.IsMultiLines(text))
-                return null;
-
-            result[i] = text;
+        }
+        finally
+        {
+            writer?.ReturnBuffer();
         }
 
         return result;
     }
 
-    public static void WriteMap<TValue>(HumanReadableTextWriter writer, IReadOnlyList<string> keys, IReadOnlyList<TValue> values, HumanReadableSerializerOptions options)
+    public static void WriteMap<TValue>(HumanReadableTextWriter writer, IReadOnlyList<string> keys, IReadOnlyList<TValue> values, IComparer<string>? keyOrder, HumanReadableSerializerOptions options)
     {
         IEnumerable<int> indices = Enumerable.Range(0, keys.Count);
-        if (options.DictionaryKeyOrder is not null)
+        if (keyOrder is not null)
         {
-            indices = indices.OrderBy(index => keys[index], options.DictionaryKeyOrder);
+            indices = indices.OrderBy(index => keys[index], keyOrder);
         }
 
         var hasItem = false;

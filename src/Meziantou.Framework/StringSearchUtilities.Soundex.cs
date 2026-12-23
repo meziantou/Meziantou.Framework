@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Diagnostics;
 
 namespace Meziantou.Framework;
@@ -101,128 +102,144 @@ public static partial class StringSearchUtilities
     {
         ArgumentNullException.ThrowIfNull(s);
 
-        var sb = new StringBuilder();
-        foreach (var t in s.TrimStart().ToUpperInvariant().RemoveDiacritics())
+        var text = s.TrimStart().ToUpperInvariant().RemoveDiacritics();
+        var firstWordLength = text.IndexOf(' ', StringComparison.Ordinal);
+        if (firstWordLength < 0)
         {
-            if (t != ' ')
-            {
-                sb.Append(t);
-            }
-            else
-            {
-                break;
-            }
+            firstWordLength = text.Length;
         }
 
-        if (sb.Length is 0)
-        {
+        if (firstWordLength is 0)
             return "    ";
-        }
 
-        if (sb.Length is 1)
+        if (firstWordLength is 1)
+            return text[0] + "   ";
+
+        const int StackAllocThreshold = 256;
+        char[]? rentedBuffer = null;
+        var buffer = firstWordLength <= StackAllocThreshold
+            ? stackalloc char[StackAllocThreshold]
+            : (rentedBuffer = ArrayPool<char>.Shared.Rent(firstWordLength));
+
+        try
         {
-            sb.Append("   ");
-            return sb.ToString();
+            var word = buffer[..firstWordLength];
+            text.AsSpan(0, firstWordLength).CopyTo(word);
+            return Soundex2Core(word);
         }
+        finally
+        {
+            if (rentedBuffer is not null)
+            {
+                ArrayPool<char>.Shared.Return(rentedBuffer);
+            }
+        }
+    }
 
-        sb = sb.Replace("GUI", "KI");
-        sb = sb.Replace("GUE", "KE");
-        sb = sb.Replace("GA", "KA");
-        sb = sb.Replace("GO", "KO");
-        sb = sb.Replace("GU", "K");
-        sb = sb.Replace("CA", "KA");
-        sb = sb.Replace("CO", "KO");
-        sb = sb.Replace("CU", "KU");
-        sb = sb.Replace("Q", "K");
-        sb = sb.Replace("CC", "K");
-        sb = sb.Replace("CK", "K");
+    // Each step writes the characters to keep at the beginning of the word, so the time is linear
+    private static string Soundex2Core(Span<char> word)
+    {
+        word = ReplaceAll(word, "GUI", "KI");
+        word = ReplaceAll(word, "GUE", "KE");
+        word = ReplaceAll(word, "GA", "KA");
+        word = ReplaceAll(word, "GO", "KO");
+        word = ReplaceAll(word, "GU", "K");
+        word = ReplaceAll(word, "CA", "KA");
+        word = ReplaceAll(word, "CO", "KO");
+        word = ReplaceAll(word, "CU", "KU");
+        word.Replace('Q', 'K');
+        word = ReplaceAll(word, "CC", "K");
+        word = ReplaceAll(word, "CK", "K");
 
         // Replace E, I, O, U by A
-        for (var i = 1; i < sb.Length; i++)
-        {
-            switch (sb[i])
-            {
-                case 'E':
-                case 'I':
-                case 'O':
-                case 'U':
-                    sb[i] = 'A';
-                    break;
-            }
-        }
+        word[1..].ReplaceAny(Soundex2Vowels, 'A');
 
-        ChangePrefix(sb, "MAC", "MCC");
-        ChangePrefix(sb, "ASA", "AZA");
-        ChangePrefix(sb, "KN", "NN");
-        ChangePrefix(sb, "PF", "FF");
-        ChangePrefix(sb, "SCH", "SSS");
-        ChangePrefix(sb, "PH", "FF");
+        ChangePrefix(word, "MAC", "MCC");
+        ChangePrefix(word, "ASA", "AZA");
+        ChangePrefix(word, "KN", "NN");
+        ChangePrefix(word, "PF", "FF");
+        ChangePrefix(word, "SCH", "SSS");
+        ChangePrefix(word, "PH", "FF");
 
         // Remove H except if the previous letter is a C or an S
-        var cs = false;
-        for (var i = 0; i < sb.Length; i++)
-        {
-            if (sb[i] == 'H' && !cs)
-            {
-                sb = sb.Remove(i, 1);
-                i = i is 0 ? 0 : i - 1;
-            }
-
-            if (sb.Length > i)
-            {
-                cs = "CS".Contains(sb[i], StringComparison.Ordinal);
-            }
-        }
+        word = RemoveUnlessAfter(word, 'H', "CS");
 
         // Remove Y except if the previous letter is an A
-        var a = false;
-        for (var i = 0; i < sb.Length; i++)
-        {
-            if (sb[i] == 'Y' && !a)
-            {
-                sb = sb.Remove(i, 1);
-                i = i is 0 ? 0 : i - 1;
-            }
-
-            if (sb.Length > i)
-            {
-                a = sb[i] == 'A';
-            }
-        }
+        word = RemoveUnlessAfter(word, 'Y', "A");
 
         // Remove the last character if it's an A or a T or a D or an S
-        if (sb.Length > 0 && "ATDS".Contains(sb[^1], StringComparison.Ordinal))
+        if (word is [.., 'A' or 'T' or 'D' or 'S'])
         {
-            sb = sb.Remove(sb.Length - 1, 1);
+            word = word[..^1];
         }
 
-        // Remove all A except if the A is the first letter
-        for (var i = 1; i < sb.Length; i++)
+        // Remove all A except if the A is the first letter, and the repeated letters. The soundex must be four character long.
+        Span<char> code = [' ', ' ', ' ', ' '];
+        var length = 0;
+        for (var i = 0; i < word.Length && length < code.Length; i++)
         {
-            if (sb[i] == 'A')
-            {
-                sb = sb.Remove(i, 1);
-                i--;
-            }
+            var c = word[i];
+            if ((c == 'A' && i > 0) || (length > 0 && code[length - 1] == c))
+                continue;
+
+            code[length] = c;
+            length++;
         }
 
-        // Remove substring composed of repeated letters
-        for (var i = 0; i < sb.Length - 1; i++)
+        return code.ToString();
+    }
+
+    // The new value must not be longer than the old one
+    private static Span<char> ReplaceAll(Span<char> word, string oldValue, string newValue)
+    {
+        var index = word.IndexOf(oldValue, StringComparison.Ordinal);
+        if (index < 0)
+            return word;
+
+        var length = index;
+        var remaining = word[index..];
+        while (true)
         {
-            if (sb[i] == sb[i + 1])
-            {
-                sb = sb.Remove(i, 1);
-                i--;
-            }
+            newValue.CopyTo(word[length..]);
+            length += newValue.Length;
+            remaining = remaining[oldValue.Length..];
+
+            index = remaining.IndexOf(oldValue, StringComparison.Ordinal);
+            var unchanged = index < 0 ? remaining : remaining[..index];
+            unchanged.CopyTo(word[length..]);
+            length += unchanged.Length;
+            if (index < 0)
+                return word[..length];
+
+            remaining = remaining[index..];
+        }
+    }
+
+    private static Span<char> RemoveUnlessAfter(Span<char> word, char value, string previousValues)
+    {
+        if (word.IsEmpty)
+            return word;
+
+        // When the first letter is removed, the next one is always kept, even if it is the same
+        var length = 0;
+        var index = word[0] == value ? 1 : 0;
+        if (index < word.Length)
+        {
+            word[length] = word[index];
+            length++;
+            index++;
         }
 
-        // The soundex must be four character long.
-        while (sb.Length < 4)
+        for (; index < word.Length; index++)
         {
-            sb.Append(' ');
+            if (word[index] == value && !previousValues.Contains(word[length - 1], StringComparison.Ordinal))
+                continue;
+
+            word[length] = word[index];
+            length++;
         }
 
-        return sb.ToString(0, 4);
+        return word[..length];
     }
 
     /// <summary>Compute English soundex.</summary>
@@ -240,6 +257,8 @@ public static partial class StringSearchUtilities
     {
         return Soundex(s, SoundexFrenchValues);
     }
+
+    private static readonly SearchValues<char> Soundex2Vowels = SearchValues.Create("EIOU");
 
     // Read-only: they are only passed to Soundex, which only reads them
     private static readonly Dictionary<char, byte> SoundexEnglishValues = new()
@@ -286,11 +305,11 @@ public static partial class StringSearchUtilities
         {'V', 9},
     };
 
-    private static void ChangePrefix(StringBuilder sb, string prefix, string replace)
+    private static void ChangePrefix(Span<char> word, string prefix, string replace)
     {
-        if (sb.StartsWith(prefix))
+        if (word.StartsWith(prefix, StringComparison.Ordinal))
         {
-            sb.Replace(prefix, replace, 0, prefix.Length);
+            replace.CopyTo(word);
         }
     }
 

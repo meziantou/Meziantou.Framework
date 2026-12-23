@@ -12,7 +12,7 @@ namespace Meziantou.Framework.MediaTags.Fuzz;
 /// <remarks>
 /// <para>The way each format changes a value, as implemented by its reader and writer:</para>
 /// <list type="bullet">
-/// <item>Text is stored as UTF-8, so an unpaired surrogate reads back as U+FFFD. ID3v2 and MP4 values lose their trailing
+/// <item>Text is stored as UTF-8, so an unpaired surrogate reads back as U+FFFD. MP4 values lose their trailing
 /// null characters, and an empty value is not written (an empty text is the same as a missing one).</item>
 /// <item>ID3v2 stores the track and disc numbers as "number/total", where "0/total" is a total without a number. MP4 stores
 /// them, the BPM included, as 16-bit values where 0 is a missing value; a larger value is refused.</item>
@@ -21,7 +21,7 @@ namespace Meziantou.Framework.MediaTags.Fuzz;
 /// BMP and JPEG types: it refuses the others, and infers a missing type from the image. ID3v2 drops a picture without data. APE stores no MIME type: it is read from the image. APE stores one
 /// picture per type, and a type it has no key for as "Other"; JPEG is assumed for an image of another format. ASF stores the
 /// MIME type and the description as UTF-16.</item>
-/// <item>APE stores text as UTF-8 and ASF as UTF-16: both lose the trailing null characters of a value. ASF stores the track
+/// <item>APE stores text as UTF-8 and ASF as UTF-16, which loses the trailing null characters of a value. ASF stores the track
 /// number and the total as two integers, and the disc number and the total as "number/total".</item>
 /// <item>An APE item key has 2 to 255 printable ASCII characters, and cannot be ID3, TAG, OggS or MP+; another custom field
 /// name is refused. An ASF attribute name has at most 32766 characters. Both drop a custom field with an empty value, and ASF
@@ -32,7 +32,7 @@ namespace Meziantou.Framework.MediaTags.Fuzz;
 /// <item>ID3v2 refuses a null character in a custom field name or in a picture MIME type or description, and Vorbis comments
 /// refuse a '=' in a field name: they would end the name early. The other characters of a Vorbis comment name are ASCII 0x20 to
 /// 0x7D.</item>
-/// <item>A null character separates the genres of an ID3v2 tag, and the first genre reads back.</item>
+/// <item>A null character separates the values of an ID3v2 or APE text, and the first one that is not empty reads back.</item>
 /// </list>
 /// </remarks>
 public static partial class MediaTagsFuzzTargets
@@ -425,7 +425,7 @@ public static partial class MediaTagsFuzzTargets
             Artist = NormalizeText(family, tags.Artist),
             Album = NormalizeText(family, tags.Album),
             AlbumArtist = NormalizeText(family, tags.AlbumArtist),
-            Genre = NormalizeText(family, family is TagFamily.Id3v2 ? tags.Genre?.Split('\0', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() : tags.Genre),
+            Genre = NormalizeText(family, tags.Genre),
             Year = tags.Year,
             Comment = NormalizeText(family, tags.Comment),
             Lyrics = NormalizeText(family, tags.Lyrics),
@@ -520,8 +520,12 @@ public static partial class MediaTagsFuzzTargets
     {
         TagFamily.VorbisComment => Utf8(value),
         TagFamily.Asf => Utf16(value).TrimEnd('\0'),
+        TagFamily.Id3v2 or TagFamily.Ape => GetFirstValue(Utf8(value)),
         _ => Utf8(value).TrimEnd('\0'),
     };
+
+    /// <summary>Gets the first of the values separated by null characters that is not empty.</summary>
+    private static string GetFirstValue(string value) => value.Split('\0', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "";
 
     private static (int? Number, int? Total) NormalizeNumberPair(TagFamily family, int? number, int? total) => family switch
     {
@@ -536,13 +540,13 @@ public static partial class MediaTagsFuzzTargets
         switch (family)
         {
             case TagFamily.Id3v2:
-                return (Utf8(key), Utf8(value).TrimEnd('\0'));
+                return (Utf8(key), GetFirstValue(Utf8(value)));
 
             case TagFamily.VorbisComment:
                 return (Utf8(key), Utf8(value));
 
             case TagFamily.Ape:
-                value = Utf8(value).TrimEnd('\0');
+                value = GetFirstValue(Utf8(value));
                 return value.Length is 0 ? null : (key, value);
 
             case TagFamily.Asf:

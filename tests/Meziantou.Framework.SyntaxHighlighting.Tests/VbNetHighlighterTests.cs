@@ -527,7 +527,7 @@ Dim c = "A"c
 Dim msg = $"Hello {name}"
 """,
 """
-<span class="hljs-keyword">Dim</span> msg = $<span class="hljs-string">&quot;Hello {name}&quot;</span>
+<span class="hljs-keyword">Dim</span> msg = <span class="hljs-string">$&quot;Hello <span class="hljs-subst">{name}</span>&quot;</span>
 """);
     }
 
@@ -539,7 +539,7 @@ Dim msg = $"Hello {name}"
 Dim msg = $"Price: {price:C2}"
 """,
 """
-<span class="hljs-keyword">Dim</span> msg = $<span class="hljs-string">&quot;Price: {price:C2}&quot;</span>
+<span class="hljs-keyword">Dim</span> msg = <span class="hljs-string">$&quot;Price: <span class="hljs-subst">{price:C2}</span>&quot;</span>
 """);
     }
 
@@ -551,7 +551,7 @@ Dim msg = $"Price: {price:C2}"
 Dim msg = $"Sum: {a + b}"
 """,
 """
-<span class="hljs-keyword">Dim</span> msg = $<span class="hljs-string">&quot;Sum: {a + b}&quot;</span>
+<span class="hljs-keyword">Dim</span> msg = <span class="hljs-string">$&quot;Sum: <span class="hljs-subst">{a + b}</span>&quot;</span>
 """);
     }
 
@@ -1200,7 +1200,7 @@ End Sub
 """,
 """
 <span class="hljs-keyword">Sub</span> Greet(name <span class="hljs-keyword">As</span> <span class="hljs-type">String</span>)
-    Console.WriteLine($<span class="hljs-string">&quot;Hello {name}&quot;</span>)
+    Console.WriteLine(<span class="hljs-string">$&quot;Hello <span class="hljs-subst">{name}</span>&quot;</span>)
 <span class="hljs-keyword">End</span> <span class="hljs-keyword">Sub</span>
 """);
     }
@@ -1400,7 +1400,7 @@ End Sub
 """,
 """
 <span class="hljs-keyword">Sub</span> Greet(name <span class="hljs-keyword">As</span> <span class="hljs-type">String</span>, <span class="hljs-keyword">Optional</span> greeting <span class="hljs-keyword">As</span> <span class="hljs-type">String</span> = <span class="hljs-string">&quot;Hello&quot;</span>)
-    Console.WriteLine($<span class="hljs-string">&quot;{greeting} {name}&quot;</span>)
+    Console.WriteLine(<span class="hljs-string">$&quot;<span class="hljs-subst">{greeting}</span> <span class="hljs-subst">{name}</span>&quot;</span>)
 <span class="hljs-keyword">End</span> <span class="hljs-keyword">Sub</span>
 """);
     }
@@ -1993,7 +1993,7 @@ End Property
 """
 <span class="hljs-keyword">Public</span> <span class="hljs-keyword">ReadOnly</span> <span class="hljs-keyword">Property</span> FullName <span class="hljs-keyword">As</span> <span class="hljs-type">String</span>
     <span class="hljs-keyword">Get</span>
-        <span class="hljs-keyword">Return</span> $<span class="hljs-string">&quot;{First} {Last}&quot;</span>
+        <span class="hljs-keyword">Return</span> <span class="hljs-string">$&quot;<span class="hljs-subst">{First}</span> <span class="hljs-subst">{Last}</span>&quot;</span>
     <span class="hljs-keyword">End</span> <span class="hljs-keyword">Get</span>
 <span class="hljs-keyword">End</span> <span class="hljs-keyword">Property</span>
 """);
@@ -3357,7 +3357,7 @@ End Module
 <span class="hljs-keyword">Module</span> Program
     <span class="hljs-keyword">Sub</span> Main(args <span class="hljs-keyword">As</span> <span class="hljs-type">String</span>())
         <span class="hljs-keyword">Dim</span> name = <span class="hljs-keyword">If</span>(args.Length &gt; <span class="hljs-number">0</span>, args(<span class="hljs-number">0</span>), <span class="hljs-string">&quot;world&quot;</span>)
-        Console.WriteLine($<span class="hljs-string">&quot;Hello, {name}!&quot;</span>)
+        Console.WriteLine(<span class="hljs-string">$&quot;Hello, <span class="hljs-subst">{name}</span>!&quot;</span>)
     <span class="hljs-keyword">End</span> <span class="hljs-keyword">Sub</span>
 <span class="hljs-keyword">End</span> <span class="hljs-keyword">Module</span>
 """);
@@ -3470,7 +3470,7 @@ Next
               }
 
 <span class="hljs-keyword">For</span> <span class="hljs-keyword">Each</span> row <span class="hljs-keyword">In</span> summary
-    Console.WriteLine($<span class="hljs-string">&quot;{row.Country}: {row.Users} users, avg age {row.AvgAge:F1}&quot;</span>)
+    Console.WriteLine(<span class="hljs-string">$&quot;<span class="hljs-subst">{row.Country}</span>: <span class="hljs-subst">{row.Users}</span> users, avg age <span class="hljs-subst">{row.AvgAge:F1}</span>&quot;</span>)
 <span class="hljs-keyword">Next</span>
 """);
     }
@@ -3578,6 +3578,20 @@ End Class
 <span class="hljs-keyword">Class</span> Foo
 <span class="hljs-keyword">End</span> <span class="hljs-keyword">Class</span>
 
+""");
+    }
+
+    [Fact]
+    public void String_InterpolationNestedString()
+    {
+        AssertHighlighter("vbnet",
+"""
+Dim x = $"a{"b"}c" ' c
+Dim y = $"a{{b""c{x:N2}" & "x"
+""",
+"""
+<span class="hljs-keyword">Dim</span> x = <span class="hljs-string">$&quot;a<span class="hljs-subst">{<span class="hljs-string">&quot;b&quot;</span>}</span>c&quot;</span> <span class="hljs-comment">&#x27; c</span>
+<span class="hljs-keyword">Dim</span> y = <span class="hljs-string">$&quot;a{{b&quot;&quot;c<span class="hljs-subst">{x:N2}</span>&quot;</span> &amp; <span class="hljs-string">&quot;x&quot;</span>
 """);
     }
 }

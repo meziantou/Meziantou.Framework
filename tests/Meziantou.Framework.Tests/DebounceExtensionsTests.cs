@@ -211,4 +211,63 @@ public sealed class DebounceExtensionsTests
         Assert.Equal(["mez"], searches);
         #endregion
     }
+
+    [Fact]
+    public void Debounce_CallMadeByTheAction_RunsTheActionAgain()
+    {
+        var timeProvider = new FakeTimeProvider();
+        var observed = new List<int>();
+        Action<int>? debounced = null;
+        debounced = ((Action<int>)(value =>
+        {
+            observed.Add(value);
+            if (value is 1)
+            {
+                debounced!(2);
+            }
+        })).Debounce(TimeSpan.FromSeconds(1), timeProvider);
+
+        debounced(1);
+        timeProvider.Advance(TimeSpan.FromSeconds(1));
+        timeProvider.Advance(TimeSpan.FromSeconds(1));
+
+        Assert.Equal([1, 2], observed);
+    }
+
+    [Fact]
+    public void Debounce_InvalidInterval_Throws()
+    {
+        Action action = () => { };
+        foreach (var interval in new[] { TimeSpan.FromMilliseconds(-2), TimeSpan.FromSeconds(-5), TimeSpan.FromDays(60), TimeSpan.MinValue, TimeSpan.MaxValue })
+        {
+            Assert.Throws<ArgumentOutOfRangeException>("interval", () => action.Debounce(interval));
+            Assert.Throws<ArgumentOutOfRangeException>("interval", () => ((Action<int, int>)((_, _) => { })).Debounce(interval, new FakeTimeProvider()));
+        }
+
+        // The limits of the timers
+        action.Debounce(Timeout.InfiniteTimeSpan)();
+        action.Debounce(TimeSpan.FromMilliseconds(uint.MaxValue - 1))();
+    }
+
+    [Fact]
+    public void Debounce_RunsInTheExecutionContextOfTheLastCall()
+    {
+        var timeProvider = new FakeTimeProvider();
+        var context = new AsyncLocal<string?>();
+        var observed = new List<string?>();
+        var debounced = ((Action)(() => observed.Add(context.Value))).Debounce(TimeSpan.FromSeconds(1), timeProvider);
+
+        foreach (var value in new[] { "first", "second" })
+        {
+            context.Value = value + " (ignored)";
+            debounced();
+            context.Value = value;
+            debounced();
+            context.Value = null;
+            timeProvider.Advance(TimeSpan.FromSeconds(1));
+        }
+
+        Assert.Equal(["first", "second"], observed);
+        Assert.Null(context.Value);
+    }
 }

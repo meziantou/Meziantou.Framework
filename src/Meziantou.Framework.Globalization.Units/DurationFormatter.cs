@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Globalization;
 using Meziantou.Framework.Globalization.Cldr;
 
@@ -19,7 +18,7 @@ namespace Meziantou.Framework.Globalization;
 /// </example>
 public sealed class DurationFormatter
 {
-    private static readonly ConcurrentDictionary<(string Locale, string NumberingSystem, DurationStyle Style, int? FractionalDigits), DurationFormatter> Cache = new();
+    private static readonly BoundedCache<(string Locale, string NumberingSystem, DurationStyle Style, int? FractionalDigits), DurationFormatter> Cache = new(CldrPackageData.CacheCapacity);
 
     private readonly Slots _record;
 
@@ -91,8 +90,9 @@ public sealed class DurationFormatter
         if (fractionalDigits is < 0 or > 9)
             throw new ArgumentOutOfRangeException(nameof(fractionalDigits), fractionalDigits, "The number of fraction digits must be between 0 and 9.");
 
-        var record = PackageNumberFormat.Create(locale);
-        return Cache.GetOrAdd((record.Locale, record.NumberingSystem, style, fractionalDigits), static (key, locale) => new DurationFormatter(locale, key.NumberingSystem, key.Style, key.FractionalDigits), record.DataLocale);
+        var numberLocale = PackageNumberFormat.GetLocale(locale);
+        var key = (numberLocale.Name, numberLocale.NumberingSystem, style, fractionalDigits);
+        return Cache.TryGetValue(key, out var formatter) ? formatter : Cache.GetOrAdd(key, new DurationFormatter(numberLocale.DataLocale, numberLocale.NumberingSystem, style, fractionalDigits));
     }
 
     /// <summary>Gets the formatter of a culture.</summary>

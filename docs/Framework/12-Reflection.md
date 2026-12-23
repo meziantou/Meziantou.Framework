@@ -56,7 +56,9 @@ private sealed class Counter
 - Wrap a `Type` to reach its static members, and to create an instance with [CreateInstance](cref:Meziantou.Framework.ReflectionDynamicObject.CreateInstance). [CreateInstance](cref:Meziantou.Framework.ReflectionDynamicObject.CreateInstance) tries the public constructors that have as many parameters as the arguments, and throws an `ArgumentException` when none of them accepts them.
 - The values are `dynamic`: cast them when an overload must be chosen, as in `(string)counterType.Name`.
 - Casting the wrapper returns the wrapped object when it is of the target type, such as a base type or an interface, and uses `Convert.ChangeType` for the other conversions of an `IConvertible` value.
-- An indexer is chosen by its parameters: the ones whose types accept the indexes as they are come first, then the public ones before the private ones and the explicit interface implementations. An exception thrown by the indexer, such as a `KeyNotFoundException`, is rethrown as is.
+- An indexer is chosen by its parameters: the ones whose types accept the indexes as they are come first, then the public ones before the private ones and the explicit interface implementations.
+- An exception thrown by a method, a property or an indexer, such as a `KeyNotFoundException`, is rethrown as is, without the `TargetInvocationException` that reflection adds.
+- A property that overrides only the getter or the setter of a base property uses the other accessor of the base class, as in C#.
 - A member that does not exist throws a `RuntimeBinderException` when it is used.
 - The debugger and the tools that list the members of a `dynamic` object see the instance members for an object and the static members for a type. Indexers and compiler-generated fields, such as the backing fields of auto-properties, are not listed.
 
@@ -120,7 +122,7 @@ Assert.Null(ReflectionUtilities.GetImplicitConversion(42, typeof(long)));
 
 - [IsNullableOfT](cref:Meziantou.Framework.ReflectionUtilities.IsNullableOfT) tells whether a type is a `Nullable<T>`, such as `int?`.
 - [IsFlagsEnum](cref:Meziantou.Framework.ReflectionUtilities.IsFlagsEnum) tells whether a type is an enum marked with `[Flags]`. It returns `false` for any other type.
-- `GetImplicitConversion(value, targetType)` returns the `op_Implicit` operator that converts the value to the target type, declared by the type of the value or by the target type, or `null`. It does not see the conversions built into the language.
+- `GetImplicitConversion(value, targetType)` returns the `op_Implicit` operator that converts the value to the target type, declared by the type of the value, by one of its base classes, or by the target type, or `null`. The operator of a derived class comes before the ones of its base classes. It does not see the conversions built into the language.
 
 [GetMethodLocation](cref:Meziantou.Framework.ReflectionUtilities.GetMethodLocation) finds the source file and the first line of a method, from the portable PDB of its assembly, embedded or next to the file:
 
@@ -136,7 +138,7 @@ Assert.True(location.Value.SequencePoint.StartLine > 0);
 ```
 <!-- endref -->
 
-It returns `null` when the assembly has no file, as in a single-file or Native AOT application, when the PDB cannot be found, or when the method has no source information. [GetMethodLocationAsync](cref:Meziantou.Framework.ReflectionUtilities.GetMethodLocationAsync) reads the assembly file asynchronously.
+It returns `null` when the assembly has no file, as in a single-file or Native AOT application, when the PDB cannot be found, or when the method has no source information. For an `async` method or an iterator, it returns the location of the code you wrote, not of the generated state machine. [GetMethodLocationAsync](cref:Meziantou.Framework.ReflectionUtilities.GetMethodLocationAsync) reads the assembly file asynchronously.
 
 ## Parse enums
 
@@ -206,8 +208,8 @@ Assert.Equal("Order #42", DataBinder.Eval(order, "Number", "Order #{0}"));
 <!-- endref -->
 
 - The parts of the path are separated by dots. Property names are case-insensitive.
-- An index is written between `[]` or `()`: a number for arrays and lists, a number or a quoted string for any type with an indexer, such as a dictionary. A quoted string can contain dots and brackets, as in `Settings["a.b"]`.
-- [Eval](cref:Meziantou.Framework.DataBinder.Eval) returns `null` when the container or an intermediate value is `null`. A property that does not exist throws an `ArgumentException`.
+- An index is written between `[]` or `()`: a number for arrays and lists, a number or a quoted string for any type with an indexer, such as a dictionary. A quoted string can contain dots and brackets, as in `Settings["a.b"]`. Several indexes can follow each other, as in `Matrix[0][1]`.
+- [Eval](cref:Meziantou.Framework.DataBinder.Eval) returns `null` when the container or an intermediate value is `null`. A property that does not exist, and an expression that is not valid, such as `Items[0]abc`, throw an `ArgumentException`.
 - The overload with a format returns a string: an empty string for `null`, otherwise the value formatted with `string.Format` and the current culture.
 - [GetPropertyValue](cref:Meziantou.Framework.DataBinder.GetPropertyValue) and [GetIndexedPropertyValue](cref:Meziantou.Framework.DataBinder.GetIndexedPropertyValue) evaluate one part of a path.
 
@@ -249,6 +251,8 @@ Assert.Equal(["Ada", "Keyboard", "Mouse"], collector.Strings.Order(StringCompare
 <!-- endref -->
 
 - Each object is visited once, compared by reference, so cycles do not loop forever. A value type is not visited again inside itself, such as `DateTime.Date` that returns another `DateTime`.
-- The properties of primitive types, enums, `decimal`, `DateTime`, `DateTimeOffset`, `TimeSpan`, `DateOnly`, `TimeOnly` and `Guid` are not visited: these values are visited, but not walked into.
+- The properties of primitive types, enums, `decimal`, `DateTime`, `DateTimeOffset`, `TimeSpan`, `DateOnly`, `TimeOnly`, `Guid`, `Uri`, `IPAddress`, `Type`, `FileInfo` and `DirectoryInfo` are not visited: these values are visited, but not walked into.
+- A property that throws is skipped, and the visit continues. Override [OnPropertyError](cref:Meziantou.Framework.ObjectGraphVisitor.OnPropertyError) to know which one failed, or to stop the visit by throwing an exception.
+- The depth of the graph is not limited by the size of the stack, so long linked lists can be visited. A graph without end, such as a property that returns a new object each time, throws an `InvalidOperationException` when it has more than [MaxDepth](cref:Meziantou.Framework.ObjectGraphVisitor.MaxDepth) nested objects (2,000,000 by default): override this property to stop earlier.
 - Indexers and write-only properties are skipped. Strings are visited as values, not as collections of characters.
 - The properties of every object are visited, including the ones of arrays and collections, such as `Length` or `Count`.

@@ -22,18 +22,11 @@ internal sealed class OggVorbisWriter : IMediaTagWriter
         {
             inputStream.Position = 0;
 
-            var pages = OggPacketUtilities.ReadAllPages(inputStream);
-            if (pages.Count < 2)
-                return MediaTagResult.Failure(MediaTagError.CorruptFile, "OGG file has fewer than 2 pages.");
-
-            if (OggPacketUtilities.GetSingleStreamSerialNumber(pages) is null)
-                return MediaTagResult.Failure(MediaTagError.UnsupportedFormat, "Multiplexed or chained OGG streams are not supported.");
-
             if (!VorbisComment.VorbisCommentWriter.TryValidate(tags, out var validationError))
                 return MediaTagResult.Failure(MediaTagError.InvalidTagData, validationError);
 
             // "\x03vorbis" header + comments + framing bit
-            var outputPages = OggPacketUtilities.ReplacePacket(pages, VorbisCommentPrefix, packet =>
+            return OggPacketUtilities.ReplacePacket(inputStream, outputStream, VorbisCommentPrefix, packet =>
             {
                 var commentData = VorbisComment.VorbisCommentWriter.Build(tags, vendor: VorbisComment.VorbisCommentWriter.ReadVendor(packet.AsSpan(VorbisCommentPrefix.Length)));
                 var newCommentPacket = new byte[VorbisCommentPrefix.Length + commentData.Length + 1];
@@ -42,12 +35,6 @@ internal sealed class OggVorbisWriter : IMediaTagWriter
                 newCommentPacket[^1] = VorbisFramingBit;
                 return newCommentPacket;
             });
-            for (var i = 0; i < outputPages.Count; i++)
-            {
-                outputPages[i].Write(outputStream);
-            }
-
-            return MediaTagResult.Success();
         }
         catch (Exception ex) when (MediaTagErrors.TryMap(ex, out var error))
         {

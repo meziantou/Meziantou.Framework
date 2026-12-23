@@ -5,6 +5,12 @@ namespace Meziantou.Framework.SyntaxHighlighting.Languages;
 
 internal static class Bash
 {
+    /// <summary>The delimiter of a heredoc, optionally quoted. The delimiter without its quotes is the only group that matches.</summary>
+    internal const string HeredocDelimiterRe = @"(?:'(\w[\w.-]*)'|""(\w[\w.-]*)""|\\?(\w[\w.-]*))";
+
+    /// <summary>The end of a heredoc: a line that only has the delimiter, which the group captures.</summary>
+    internal const string HeredocEndRe = @"^[ \t]*(\w[\w.-]*)$";
+
     public static CompiledMode Instance { get; } = Compiler.Compile(CreateMode());
 
     private static bool ValidateKeyword(string input, int index, ReadOnlySpan<char> word)
@@ -38,9 +44,11 @@ internal static class Bash
         var comment = new Mode { BeginParts = ["(^|\\s)", "#.*$"], BeginScope = new Dictionary<int, string> { [2] = "comment" } };
         var docTag = CommonModes.DocTag;
         var commentSentence = new Mode { Begin = "[ ]+((?:I|a|is|so|us|to|at|if|in|it|on|[A-Za-z]+['](d|ve|re|ll|t|s|n)|[A-Za-z]+[-][a-z]+|[A-Za-z][a-z]{2,})[.]?[:]?([.][ ]|[ ])){3}" };
-        var heredocStart = new Mode { Begin = "<<-?\\s*(?=\\w+)" };
+        // Deviations from highlight.js: the delimiter can be quoted (`<<'EOF'`, `<<"EOF"`, `<<\EOF`), the heredoc ends at the
+        // line that only has the delimiter, and a here-string (`<<< text`) is not a heredoc.
+        var heredocStart = new Mode { Begin = "(?<!<)<<-?[ \\t]*(?=" + HeredocDelimiterRe + ")" };
         var heredocBody = new Mode { };
-        var heredocString = new Mode { Scope = "string", Begin = "(\\w+)", End = "(\\w+)", EndSameAsBegin = true };
+        var heredocString = new Mode { Scope = "string", Begin = HeredocDelimiterRe, End = HeredocEndRe, EndSameAsBegin = true };
         var path = new Mode { Match = "(\\/[a-z._-]+)+" };
         var doubleQuotedString = new Mode { Scope = "string", Begin = "\"", End = "\"" };
         var escapeSequence = new Mode { Begin = "\\\\[\\s\\S]" };
@@ -49,7 +57,10 @@ internal static class Bash
         var singleQuotedString = new Mode { Scope = "string", Begin = "'", End = "'" };
         var escapedSingleQuote = new Mode { Match = "\\\\'" };
 
-        root.Contains = [shebangKnownShell, shebangGeneric, functionDef, arithmeticExpansion, comment, heredocStart, path, doubleQuotedString, escapedDoubleQuote, singleQuotedString, escapedSingleQuote, variable];
+        // Deviation from highlight.js: the backslash is an escape character in `$'it\'s'`.
+        var ansiCString = new Mode { Scope = "string", Begin = "\\$'", End = "'", Contains = [escapeSequence] };
+
+        root.Contains = [shebangKnownShell, shebangGeneric, functionDef, arithmeticExpansion, comment, heredocStart, path, doubleQuotedString, escapedDoubleQuote, ansiCString, singleQuotedString, escapedSingleQuote, variable];
         functionDef.Contains = [functionName];
         arithmeticExpansion.Contains = [basedNumber, decimalNumber, variable];
         variable.Variants = [simpleVariable, bracedVariable];

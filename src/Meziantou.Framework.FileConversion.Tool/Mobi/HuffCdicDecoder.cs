@@ -12,6 +12,10 @@ internal sealed class HuffCdicDecoder
     private const int MaxPhraseDepth = 32;
     private const int MaxExpandedPhrasesLength = MobiBook.MaxTextLength;
 
+    // The text of a record is at most 4096 bytes in the books that the tools write. The limit is larger to be lenient, but a few
+    // bytes whose phrases contain each other must not give megabytes of text (fuzz regression)
+    internal const int MaxRecordLength = 4 * 4096;
+
     private readonly CodeEntry[] _codes;
     private readonly ulong[] _minCodes;
     private readonly ulong[] _maxCodes;
@@ -77,7 +81,12 @@ internal sealed class HuffCdicDecoder
 
     /// <summary>Decompresses a record and appends its text to the output.</summary>
     /// <exception cref="InvalidDataException">The compressed text is not valid, or the text is too long.</exception>
-    public void Decompress(ReadOnlySpan<byte> input, MobiBuffer output) => Decompress(input, output, depth: 0);
+    public void Decompress(ReadOnlySpan<byte> input, MobiBuffer output)
+    {
+        var record = new MobiBuffer(MaxRecordLength, "text of a record of the book");
+        Decompress(input, record, depth: 0);
+        output.Append(record.WrittenSpan);
+    }
 
     private static void ReadPhrases(ReadOnlyMemory<byte> record, List<Phrase> phrases)
     {
@@ -182,7 +191,7 @@ internal sealed class HuffCdicDecoder
             throw new InvalidDataException("A phrase of the HUFF/CDIC compression uses itself");
 
         _phrases[index] = phrase with { IsExpanding = true };
-        var buffer = new MobiBuffer((int)Math.Min(int.MaxValue, MaxExpandedPhrasesLength - _expandedPhrasesLength));
+        var buffer = new MobiBuffer((int)Math.Min(MaxRecordLength, MaxExpandedPhrasesLength - _expandedPhrasesLength), "text of a record of the book");
         Decompress(phrase.Data.Span, buffer, depth + 1);
         _expandedPhrasesLength += buffer.Length;
 

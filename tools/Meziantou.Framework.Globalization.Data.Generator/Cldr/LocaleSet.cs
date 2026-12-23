@@ -4,9 +4,10 @@ namespace Meziantou.Framework.Globalization.Data.Generator.Cldr;
 
 /// <summary>
 /// The locales embedded in the engine: the locales of CLDR coverage modern and moderate (cldr-core coverageLevels.json),
-/// their parents (parentLocales.json and the inheritance rules of UTS 35), and their aliases (the default content locales,
-/// e.g. "fr-FR" -> "fr", and the language-region identifiers whose likely script is not the default one of the language,
-/// e.g. "zh-TW" -> "zh-Hant-TW" -> "zh-Hant").
+/// their parents (parentLocales.json and the inheritance rules of UTS 35), the locales whose explicit parent is one of them
+/// (e.g. "nb", whose data is all in its parent "no", so that CLDR gives it no coverage level), and their aliases (the default
+/// content locales, e.g. "fr-FR" -> "fr", and the language-region identifiers whose likely script is not the default one of
+/// the language, e.g. "zh-TW" -> "zh-Hant-TW" -> "zh-Hant").
 /// </summary>
 internal sealed class LocaleSet
 {
@@ -48,16 +49,40 @@ internal sealed class LocaleSet
             }
         }
 
+        // The locales whose explicit parent is embedded: without them, the lookup of "nb" would find the root and not "no".
+        // The ones that have no data in cldr-json are aliases of their parent.
+        bool added;
+        do
+        {
+            added = false;
+            foreach (var (locale, parent) in _explicitParents)
+            {
+                if (parent is not Root && locales.Contains(parent) && available.Contains(locale))
+                {
+                    added |= locales.Add(locale);
+                }
+            }
+        }
+        while (added);
+
+        var aliases = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (locale, parent) in _explicitParents)
+        {
+            if (parent is not Root && locales.Contains(parent) && !locales.Contains(locale))
+            {
+                aliases.Add(locale, parent);
+            }
+        }
+
         Locales = [.. locales];
 
         // Default content locales: they have the data of their parent
-        var aliases = new SortedDictionary<string, string>(StringComparer.Ordinal);
         using (var defaultContent = source.Read("cldr-core/defaultContent.json"))
         {
             var defaultContentLocales = defaultContent.RootElement.GetProperty("defaultContent").EnumerateArray().Select(item => item.GetString()!).ToHashSet(StringComparer.Ordinal);
             foreach (var locale in defaultContentLocales.Order(StringComparer.Ordinal))
             {
-                if (locales.Contains(locale))
+                if (locales.Contains(locale) || aliases.ContainsKey(locale))
                     continue;
 
                 var target = GetParent(locale);
@@ -91,6 +116,13 @@ internal sealed class LocaleSet
         }
 
         Aliases = aliases;
+
+        // The lookup of a locale of cldr-json that inherits from an embedded locale other than the root must not find the root
+        foreach (var (locale, parent) in _explicitParents)
+        {
+            if (parent is not Root && available.Contains(locale) && (locales.Contains(parent) || aliases.ContainsKey(parent)) && !locales.Contains(locale) && !aliases.ContainsKey(locale))
+                throw new InvalidDataException($"The locale '{locale}' is not embedded, but its parent '{parent}' is");
+        }
     }
 
     /// <summary>Gets the locales, sorted by ordinal, with the root ("und").</summary>

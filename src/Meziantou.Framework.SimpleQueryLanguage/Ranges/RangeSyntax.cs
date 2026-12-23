@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace Meziantou.Framework.SimpleQueryLanguage.Ranges;
 
 internal static class RangeSyntax
@@ -9,13 +11,12 @@ internal static class RangeSyntax
 
         ArgumentNullException.ThrowIfNull(scalarParser);
 
-        if (scalarParser(text, out var simpleOperand))
+        if (TryParseOperand(text, scalarParser, out var operand))
         {
-            // A date without a time is the whole day: 2026-01-31 is from the start of that day to the start of the next one
-            if (TryGetEndOfDay(text, simpleOperand, out var endOfDay, out var endOfDayIncluded))
-                return new BinaryRangeSyntax<T>(simpleOperand, lowerBoundIncluded: true, endOfDay, endOfDayIncluded);
-
-            return new UnaryRangeSyntax<T>(KeyValueOperator.EqualTo, simpleOperand);
+            // A day or a month is from its start to the start of the next one
+            return operand.IsPeriod
+                ? new BinaryRangeSyntax<T>(operand.Start, lowerBoundIncluded: true, operand.End, operand.IsEndIncluded)
+                : new UnaryRangeSyntax<T>(KeyValueOperator.EqualTo, operand.Start);
         }
 
         var indexOfDotDot = text.IndexOf("..", StringComparison.Ordinal);
@@ -28,38 +29,79 @@ internal static class RangeSyntax
             return (leftText, rightText) switch
             {
                 (UnboundedValue, UnboundedValue) => null,
-                (UnboundedValue, _) => scalarParser(rightText, out var right) ? CreateComparison(KeyValueOperator.LessThanOrEqual, rightText, right) : null,
-                (_, UnboundedValue) => scalarParser(leftText, out var left) ? new UnaryRangeSyntax<T>(KeyValueOperator.GreaterThanOrEqual, left) : null,
-                _ => scalarParser(leftText, out var left) && scalarParser(rightText, out var right) ? CreateBinaryRange(left, rightText, right) : null,
+                (UnboundedValue, _) => ParseComparison(KeyValueOperator.LessThanOrEqual, rightText, scalarParser),
+                (_, UnboundedValue) => ParseComparison(KeyValueOperator.GreaterThanOrEqual, leftText, scalarParser),
+                _ => TryParseOperand(leftText, scalarParser, out var left) && TryParseOperand(rightText, scalarParser, out var right) ? CreateBinaryRange(left, right) : null,
             };
         }
 
         return null;
 
-        static BinaryRangeSyntax<T> CreateBinaryRange(T left, string rightText, T right)
+        // The upper bound is included: when it is a day or a month, the range includes all of it
+        static BinaryRangeSyntax<T> CreateBinaryRange(Operand<T> left, Operand<T> right)
         {
-            // The upper bound is included: when it is a day, the range includes the whole day
-            if (TryGetEndOfDay(rightText, right, out var endOfDay, out var endOfDayIncluded))
-                return new BinaryRangeSyntax<T>(left, lowerBoundIncluded: true, endOfDay, endOfDayIncluded);
-
-            return new BinaryRangeSyntax<T>(left, lowerBoundIncluded: true, right, upperBoundIncluded: true);
+            return right.IsPeriod
+                ? new BinaryRangeSyntax<T>(left.Start, lowerBoundIncluded: true, right.End, right.IsEndIncluded)
+                : new BinaryRangeSyntax<T>(left.Start, lowerBoundIncluded: true, right.Start, upperBoundIncluded: true);
         }
     }
 
     /// <summary>
-    /// Creates the comparison <c>key op value</c>. A date without a time is the whole day: <c>&lt;=2026-01-31</c> includes the
-    /// whole day, and <c>&gt;2026-01-31</c> starts after it. <c>&lt;</c> and <c>&gt;=</c> already compare with the start of the day.
+    /// Parses the operand of <c>&lt;</c>, <c>&lt;=</c>, <c>&gt;</c> or <c>&gt;=</c>. A date without a time is the whole day, and a
+    /// month is the whole month: <c>&lt;=2026-01-31</c> includes the whole day, and <c>&gt;2026-01-31</c> starts after it.
+    /// <c>&lt;</c> and <c>&gt;=</c> already compare with the start of the day. Returns <see langword="null"/> when the value cannot be parsed.
     /// </summary>
-    public static UnaryRangeSyntax<T> CreateComparison<T>(KeyValueOperator op, string text, T value)
+    public static UnaryRangeSyntax<T>? ParseComparison<T>(KeyValueOperator op, string text, ScalarParser<T> scalarParser)
     {
-        if (op is KeyValueOperator.LessThanOrEqual or KeyValueOperator.GreaterThan && TryGetEndOfDay(text, value, out var endOfDay, out var endOfDayIncluded))
+        if (!TryParseOperand(text, scalarParser, out var operand))
+            return null;
+
+        return (op, operand.IsPeriod) switch
         {
-            return op is KeyValueOperator.LessThanOrEqual
-                ? new UnaryRangeSyntax<T>(endOfDayIncluded ? KeyValueOperator.LessThanOrEqual : KeyValueOperator.LessThan, endOfDay)
-                : new UnaryRangeSyntax<T>(endOfDayIncluded ? KeyValueOperator.GreaterThan : KeyValueOperator.GreaterThanOrEqual, endOfDay);
+            (KeyValueOperator.LessThanOrEqual, true) => new UnaryRangeSyntax<T>(operand.IsEndIncluded ? KeyValueOperator.LessThanOrEqual : KeyValueOperator.LessThan, operand.End),
+            (KeyValueOperator.GreaterThan, true) => new UnaryRangeSyntax<T>(operand.IsEndIncluded ? KeyValueOperator.GreaterThan : KeyValueOperator.GreaterThanOrEqual, operand.End),
+            _ => new UnaryRangeSyntax<T>(op, operand.Start),
+        };
+    }
+
+    private static bool TryParseOperand<T>(string text, ScalarParser<T> scalarParser, out Operand<T> operand)
+    {
+        if (scalarParser(text, out var value))
+        {
+            operand = TryGetEndOfDay(text, value, out var endOfDay, out var isEndOfDayIncluded)
+                ? new Operand<T>(value, endOfDay, isEndOfDayIncluded)
+                : new Operand<T>(value);
+
+            return true;
         }
 
-        return new UnaryRangeSyntax<T>(op, value);
+        return TryParseMonth(text, out operand);
+    }
+
+    /// <summary>Reads a month, <c>2026-01</c>, as the period from its first day, in UTC, to the first day of the next month.</summary>
+    private static bool TryParseMonth<T>(string text, out Operand<T> operand)
+    {
+        if (!IsDateType<T>() || !DateOnly.TryParseExact(text, "yyyy-M", CultureInfo.InvariantCulture, DateTimeStyles.AllowLeadingWhite | DateTimeStyles.AllowTrailingWhite, out var firstDay))
+        {
+            operand = default;
+            return false;
+        }
+
+        // The last month ends at the last value that can be represented, included
+        var isLastMonth = firstDay is { Year: 9999, Month: 12 };
+        var start = firstDay.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+        var end = isLastMonth ? DateTime.SpecifyKind(DateTime.MaxValue, DateTimeKind.Utc) : start.AddMonths(1);
+        operand = new Operand<T>(Convert(start), Convert(end), isLastMonth);
+        return true;
+
+        static T Convert(DateTime value)
+        {
+            var type = Nullable.GetUnderlyingType(typeof(T)) ?? typeof(T);
+            if (type == typeof(DateOnly))
+                return (T)(object)DateOnly.FromDateTime(value);
+
+            return type == typeof(DateTimeOffset) ? (T)(object)new DateTimeOffset(value) : (T)(object)value;
+        }
     }
 
     /// <summary>
@@ -67,7 +109,7 @@ internal static class RangeSyntax
     /// <see cref="DateTimeOffset"/> and <paramref name="text"/> is a date without a time, such as <c>2026-01-31</c>. The end is
     /// the start of the next day, excluded, or the last instant that can be represented, included, for the last day.
     /// </summary>
-    public static bool TryGetEndOfDay<T>(string text, T value, [MaybeNullWhen(false)] out T endOfDay, out bool endOfDayIncluded)
+    private static bool TryGetEndOfDay<T>(string text, T value, [MaybeNullWhen(false)] out T endOfDay, out bool endOfDayIncluded)
     {
         endOfDay = default;
         endOfDayIncluded = false;
@@ -77,7 +119,8 @@ internal static class RangeSyntax
             return false;
 
         // DateOnly accepts the same dates as DateTime, and rejects the values that have an offset or a time, except the
-        // ISO 8601 ones such as 2026-01-31T10:00, whose time has a colon
+        // ISO 8601 ones such as 2026-01-31T10:00, whose time has a colon. An incomplete date, such as 3/18, only gets here when
+        // the parser of the application accepts it: it is then a day too
         if (text.Contains(':', StringComparison.Ordinal) || !DateOnly.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AllowWhiteSpaces, out _))
             return false;
 
@@ -380,5 +423,29 @@ internal static class RangeSyntax
 
         value = new DateTimeOffset(new DateTime(startTicks, DateTimeKind.Unspecified), startOffset);
         return true;
+    }
+
+    /// <summary>The value of a term, or a bound of a range: a single value, or a period, such as a day, whose end is another value.</summary>
+    [StructLayout(LayoutKind.Auto)]
+    private readonly struct Operand<T>
+    {
+        public Operand(T value)
+        {
+            Start = value;
+            End = value;
+        }
+
+        public Operand(T start, T end, bool isEndIncluded)
+        {
+            Start = start;
+            End = end;
+            IsPeriod = true;
+            IsEndIncluded = isEndIncluded;
+        }
+
+        public T Start { get; }
+        public T End { get; }
+        public bool IsPeriod { get; }
+        public bool IsEndIncluded { get; }
     }
 }

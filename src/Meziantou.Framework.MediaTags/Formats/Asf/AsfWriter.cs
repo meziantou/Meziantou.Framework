@@ -28,12 +28,12 @@ internal sealed class AsfWriter : IMediaTagWriter
                 return MediaTagResult.Failure(MediaTagError.CorruptFile, "The ASF header objects do not cover the whole header.");
 
             var nativeFields = GetNativeFields(header, tags, options);
-            if (!AsfFields.TryBuildAttributes(tags, nativeFields, out var contentDescription, out var attributes, out var nativeAttributes, out var buildError))
+            if (!AsfFields.TryBuildAttributes(tags, nativeFields, out var contentDescription, out var attributes, out var repeatableAttributes, out var buildError))
                 return MediaTagResult.Failure(MediaTagError.InvalidTagData, buildError);
 
             // Short attributes go in the extended content description object, which every reader knows. The others go in the
-            // metadata library object, whose values have a 32-bit length and which can hold a name several times. Native fields
-            // all go there, so they read back in the order they were written.
+            // metadata library object, whose values have a 32-bit length and which can hold a name several times: the other
+            // values of an attribute go there, after the first one. Native fields all go there too, so they read back in the order they were written.
             var shortAttributes = new List<AsfAttribute>();
             var libraryAttributes = new List<AsfAttribute>();
             foreach (var attribute in attributes)
@@ -42,7 +42,7 @@ internal sealed class AsfWriter : IMediaTagWriter
                 (isShort ? shortAttributes : libraryAttributes).Add(attribute);
             }
 
-            libraryAttributes.AddRange(nativeAttributes);
+            libraryAttributes.AddRange(repeatableAttributes);
             if (shortAttributes.Count > ushort.MaxValue || libraryAttributes.Count > ushort.MaxValue)
                 return MediaTagResult.Failure(MediaTagError.InvalidTagData, "An ASF file cannot store more than 65535 attributes in one object.");
 

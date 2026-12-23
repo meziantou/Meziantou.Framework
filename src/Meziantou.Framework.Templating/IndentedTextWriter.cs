@@ -103,6 +103,19 @@ public sealed class IndentedTextWriter : TextWriter
         _tabsPending = false;
     }
 
+    private async Task OutputTabsAsync(CancellationToken cancellationToken)
+    {
+        if (!_tabsPending)
+            return;
+
+        for (var index = 0; index < _indentLevel; ++index)
+        {
+            await InnerWriter.WriteAsync(_tabString.AsMemory(), cancellationToken).ConfigureAwait(false);
+        }
+
+        _tabsPending = false;
+    }
+
     /// <summary>Writes the specified string to the text stream.</summary>
     /// <param name="value"> The string to write. </param>
     public override void Write(string? value)
@@ -235,6 +248,24 @@ public sealed class IndentedTextWriter : TextWriter
     {
         OutputTabs();
         InnerWriter.WriteLine();
+        _tabsPending = true;
+    }
+
+    /// <summary>Writes a line terminator asynchronously.</summary>
+    public override async Task WriteLineAsync()
+    {
+        await OutputTabsAsync(CancellationToken.None).ConfigureAwait(false);
+        await InnerWriter.WriteLineAsync().ConfigureAwait(false);
+        _tabsPending = true;
+    }
+
+    /// <summary>Writes the content of a string builder, followed by a line terminator, asynchronously.</summary>
+    /// <param name="value"> The string builder to write. </param>
+    /// <param name="cancellationToken"> The token to monitor for cancellation requests. </param>
+    public override async Task WriteLineAsync(StringBuilder? value, CancellationToken cancellationToken = default)
+    {
+        await OutputTabsAsync(cancellationToken).ConfigureAwait(false);
+        await InnerWriter.WriteLineAsync(value, cancellationToken).ConfigureAwait(false);
         _tabsPending = true;
     }
 

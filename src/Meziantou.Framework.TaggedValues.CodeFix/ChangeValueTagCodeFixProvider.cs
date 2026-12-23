@@ -263,22 +263,10 @@ public sealed class ChangeValueTagCodeFixProvider : CodeFixProvider
         foreach (var edit in edits.AttributeEdits)
         {
             var declaration = root.GetAnnotatedNodes(declarationAnnotations[edit.Part.Declaration]).Single();
-            root = root.ReplaceNode(declaration, ChangeAttribute(generator, declaration, edit.Tags, edit.TargetKeyword, replacedAttributeAnnotation));
+            root = root.ReplaceNode(declaration, ChangeAttribute(generator, declaration, edit.Tags, edit.TargetKeyword, replacedAttributeAnnotation, removedAttributeAnnotation));
         }
 
-        var removedAttributes = root.GetAnnotatedNodes(removedAttributeAnnotation).ToList();
-        if (removedAttributes.Count > 0)
-        {
-            var editor = new SyntaxEditor(root, document.Project.Solution.Services);
-            foreach (var attribute in removedAttributes)
-            {
-                editor.RemoveNode(attribute);
-            }
-
-            root = editor.GetChangedRoot();
-        }
-
-        return root;
+        return AttributeRemover.Remove(root, [.. root.GetAnnotatedNodes(removedAttributeAnnotation).OfType<AttributeSyntax>()]);
 
         void AddNodeAnnotation(SyntaxNode node, SyntaxAnnotation annotation)
         {
@@ -294,8 +282,9 @@ public sealed class ChangeValueTagCodeFixProvider : CodeFixProvider
 
     /// <summary>
     /// Replaces the value tags of the target attribute lists of <paramref name="declaration"/>, located by <paramref name="replacedAttributeAnnotation"/>, with a new attribute.
+    /// The attributes that remain to remove get <paramref name="removedAttributeAnnotation"/>.
     /// </summary>
-    private static SyntaxNode ChangeAttribute(SyntaxGenerator generator, SyntaxNode declaration, TagInfo tags, SyntaxKind? targetKeyword, SyntaxAnnotation replacedAttributeAnnotation)
+    private static SyntaxNode ChangeAttribute(SyntaxGenerator generator, SyntaxNode declaration, TagInfo tags, SyntaxKind? targetKeyword, SyntaxAnnotation replacedAttributeAnnotation, SyntaxAnnotation removedAttributeAnnotation)
     {
         var arguments = new List<SyntaxNode>();
         foreach (var tag in tags.Tags)
@@ -325,23 +314,21 @@ public sealed class ChangeValueTagCodeFixProvider : CodeFixProvider
         var replaced = false;
         foreach (var attributeList in GetAttributeLists(declaration))
         {
-            var attributes = attributeList.Attributes
-                .Where(attribute => !IsTargetList(attributeList, targetKeyword) || !attribute.HasAnnotation(replacedAttributeAnnotation))
-                .ToList();
-
-            if (attributes.Count == attributeList.Attributes.Count)
+            if (!IsTargetList(attributeList, targetKeyword))
             {
                 lists.Add(attributeList);
             }
-            else if (attributes.Count > 0)
-            {
-                lists.Add(attributeList.WithAttributes(SyntaxFactory.SeparatedList(attributes)));
-            }
-            else if (!replaced)
+            else if (!replaced && attributeList.Attributes.All(attribute => attribute.HasAnnotation(replacedAttributeAnnotation)))
             {
                 // The new attribute replaces the first list that only contained value tags, and keeps its comments and its layout
                 lists.Add(newAttributeList.WithTriviaFrom(attributeList));
                 replaced = true;
+            }
+            else
+            {
+                lists.Add(attributeList.ReplaceNodes(
+                    attributeList.Attributes.Where(attribute => attribute.HasAnnotation(replacedAttributeAnnotation)),
+                    (_, attribute) => attribute.WithAdditionalAnnotations(removedAttributeAnnotation)));
             }
         }
 

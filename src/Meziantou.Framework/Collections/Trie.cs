@@ -5,7 +5,7 @@ namespace Meziantou.Framework.Collections;
 public sealed class Trie<TValue> : IEnumerable<KeyValuePair<string, TValue>>
 {
     private readonly bool _ignoreCase;
-    private readonly TrieNode _root = new();
+    private readonly TrieNode _root = new('\0');
 
     public Trie()
         : this(ignoreCase: false)
@@ -137,7 +137,7 @@ public sealed class Trie<TValue> : IEnumerable<KeyValuePair<string, TValue>>
     public struct Enumerator : IEnumerator<KeyValuePair<string, TValue>>
     {
         private readonly TrieNode? _start;
-        private Dictionary<char, TrieNode>.Enumerator[]? _stack;
+        private Frame[]? _stack;
         private int _depth;
         private bool _started;
 
@@ -161,21 +161,19 @@ public sealed class Trie<TValue> : IEnumerable<KeyValuePair<string, TValue>>
                 Push(_start);
                 if (_start.HasValue)
                 {
-                    Current = new(_start.Key!, _start.Value);
+                    Current = new(_start.Key, _start.Value);
                     return true;
                 }
             }
 
             while (_depth > 0)
             {
-                ref var enumerator = ref _stack![_depth - 1];
-                if (enumerator.MoveNext())
+                if (_stack![_depth - 1].TryGetNextChild(out var child))
                 {
-                    var child = enumerator.Current.Value;
                     Push(child);
                     if (child.HasValue)
                     {
-                        Current = new(child.Key!, child.Value);
+                        Current = new(child.Key, child.Value);
                         return true;
                     }
                 }
@@ -192,16 +190,16 @@ public sealed class Trie<TValue> : IEnumerable<KeyValuePair<string, TValue>>
 
         private void Push(TrieNode node)
         {
-            if (node.Children is null)
+            if (!node.HasChildren)
                 return;
 
-            _stack ??= new Dictionary<char, TrieNode>.Enumerator[4];
+            _stack ??= new Frame[4];
             if (_depth == _stack.Length)
             {
                 Array.Resize(ref _stack, _stack.Length * 2);
             }
 
-            _stack[_depth] = node.Children.GetEnumerator();
+            _stack[_depth] = new Frame(node);
             _depth++;
         }
 
@@ -220,6 +218,81 @@ public sealed class Trie<TValue> : IEnumerable<KeyValuePair<string, TValue>>
         public readonly void Dispose()
         {
         }
+
+        /// <summary>Enumerates the children of a node. As for a dictionary, removing children during the enumeration is supported, but adding children is not.</summary>
+        private struct Frame
+        {
+            private readonly TrieNode _node;
+
+            // The children of the node, or a DictionaryEnumerator when they are in a dictionary
+            private readonly object _children;
+            private readonly ushort _version;
+            private int _index;
+
+            public Frame(TrieNode node)
+            {
+                _node = node;
+                _children = node.Children is Dictionary<char, TrieNode> dictionary ? new DictionaryEnumerator(dictionary) : node.Children!;
+                _version = node.Version;
+            }
+
+            public bool TryGetNextChild([NotNullWhen(true)] out TrieNode? child)
+            {
+                if (_version != _node.Version)
+                    throw new InvalidOperationException("Collection was modified; enumeration operation may not execute.");
+
+                if (_children is TrieNode singleChild)
+                {
+                    if (_index is 0)
+                    {
+                        _index++;
+                        child = singleChild;
+                        return IsStillChild(child);
+                    }
+                }
+                else if (_children is ChildList list)
+                {
+                    while (_index < list.Nodes.Length)
+                    {
+                        child = list.Nodes[_index];
+                        _index++;
+                        if (IsStillChild(child))
+                            return true;
+                    }
+                }
+                else
+                {
+                    return ((DictionaryEnumerator)_children).TryGetNext(out child);
+                }
+
+                child = null;
+                return false;
+            }
+
+            // The list is not modified in place, so it still contains the children that were removed
+            private readonly bool IsStillChild(TrieNode child)
+            {
+                return ReferenceEquals(_children, _node.Children) || (_node.TryGetChild(child.Character, out var current) && ReferenceEquals(child, current));
+            }
+        }
+
+        // Not a field of the frames: few nodes have a dictionary, and its enumerator is larger than the rest of the frame
+        private sealed class DictionaryEnumerator(Dictionary<char, TrieNode> dictionary)
+        {
+            private Dictionary<char, TrieNode>.Enumerator _enumerator = dictionary.GetEnumerator();
+
+            public bool TryGetNext([NotNullWhen(true)] out TrieNode? child)
+            {
+                if (_enumerator.MoveNext())
+                {
+                    child = _enumerator.Current.Value;
+                    return true;
+                }
+
+                child = null;
+                return false;
+            }
+        }
     }
 
     private sealed class NodeEnumerable(TrieNode node) : IEnumerable<KeyValuePair<string, TValue>>
@@ -228,33 +301,98 @@ public sealed class Trie<TValue> : IEnumerable<KeyValuePair<string, TValue>>
         IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
-    internal sealed class TrieNode
+    /// <summary>The children of a node that has a few children. The arrays are replaced when a child is added or removed, and never modified.</summary>
+    internal sealed class ChildList(char[] characters, TrieNode[] nodes)
     {
-        private Dictionary<char, TrieNode>? _children;
+        // Above this number of children, a dictionary is faster
+        public const int MaxLength = 16;
 
-        public bool HasValue { get; private set; }
+        public char[] Characters { get; } = characters;
+        public TrieNode[] Nodes { get; } = nodes;
+    }
+
+    // There is one node per character of the keys, and most of them have a single child, so the size of this class matters.
+    internal sealed class TrieNode(char character)
+    {
+        // null, the only child (TrieNode), a few children (ChildList), or many children (Dictionary<char, TrieNode>)
+        private object? _children;
+
+        /// <summary>The character that leads to this node from its parent.</summary>
+        public char Character { get; } = character;
+
+        /// <summary>Changes when a child is added.</summary>
+        public ushort Version { get; private set; }
+
+        [MemberNotNullWhen(true, nameof(Key))]
+        public bool HasValue => Key is not null;
         public TValue Value { get; private set; } = default!;
         public string? Key { get; private set; }
-        public bool HasChildren => _children is { Count: > 0 };
-        public Dictionary<char, TrieNode>? Children => _children;
+        public bool HasChildren => _children is not null;
+        public object? Children => _children;
 
         public TrieNode GetOrAddChild(char c)
         {
-            _children ??= [];
+            if (TryGetChild(c, out var child))
+                return child;
 
-            if (!_children.TryGetValue(c, out var child))
-            {
-                child = new TrieNode();
-                _children.Add(c, child);
-            }
-
+            child = new TrieNode(c);
+            AddChild(child);
+            Version++;
             return child;
+        }
+
+        private void AddChild(TrieNode child)
+        {
+            if (_children is null)
+            {
+                _children = child;
+            }
+            else if (_children is TrieNode firstChild)
+            {
+                _children = new ChildList([firstChild.Character, child.Character], [firstChild, child]);
+            }
+            else if (_children is ChildList list)
+            {
+                if (list.Nodes.Length < ChildList.MaxLength)
+                {
+                    _children = new ChildList([.. list.Characters, child.Character], [.. list.Nodes, child]);
+                }
+                else
+                {
+                    var dictionary = new Dictionary<char, TrieNode>(ChildList.MaxLength + 1);
+                    foreach (var node in list.Nodes)
+                    {
+                        dictionary.Add(node.Character, node);
+                    }
+
+                    dictionary.Add(child.Character, child);
+                    _children = dictionary;
+                }
+            }
+            else
+            {
+                ((Dictionary<char, TrieNode>)_children).Add(child.Character, child);
+            }
         }
 
         public bool TryGetChild(char c, [NotNullWhen(true)] out TrieNode? child)
         {
-            if (_children is not null && _children.TryGetValue(c, out child))
+            var children = _children;
+            if (children is TrieNode node)
+            {
+                child = node.Character == c ? node : null;
                 return child is not null;
+            }
+
+            if (children is ChildList list)
+            {
+                var index = list.Characters.AsSpan().IndexOf(c);
+                child = index >= 0 ? list.Nodes[index] : null;
+                return child is not null;
+            }
+
+            if (children is not null)
+                return ((Dictionary<char, TrieNode>)children).TryGetValue(c, out child);
 
             child = null;
             return false;
@@ -262,26 +400,43 @@ public sealed class Trie<TValue> : IEnumerable<KeyValuePair<string, TValue>>
 
         public void RemoveChild(char c)
         {
-            if (_children is null)
-                return;
-
-            _children.Remove(c);
-            if (_children.Count is 0)
+            if (_children is TrieNode node)
             {
-                _children = null;
+                if (node.Character == c)
+                {
+                    _children = null;
+                }
+            }
+            else if (_children is ChildList list)
+            {
+                var index = list.Characters.AsSpan().IndexOf(c);
+                if (index < 0)
+                    return;
+
+                _children = list.Nodes.Length is 2
+                    ? list.Nodes[1 - index]
+                    : new ChildList(
+                        [.. list.Characters.AsSpan(0, index), .. list.Characters.AsSpan(index + 1)],
+                        [.. list.Nodes.AsSpan(0, index), .. list.Nodes.AsSpan(index + 1)]);
+            }
+            else if (_children is Dictionary<char, TrieNode> dictionary)
+            {
+                dictionary.Remove(c);
+                if (dictionary.Count is 0)
+                {
+                    _children = null;
+                }
             }
         }
 
         public void SetValue(string key, TValue value)
         {
-            HasValue = true;
             Key = key;
             Value = value;
         }
 
         public void ClearValue()
         {
-            HasValue = false;
             Key = null;
             Value = default!;
         }

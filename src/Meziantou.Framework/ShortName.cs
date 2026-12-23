@@ -18,31 +18,40 @@ public static class ShortName
     /// <param name="maxLength">Maximum length of computed short name.</param>
     /// <param name="name">The name to shorten.</param>
     /// <returns>A string representing the short name; <see langword="null"/> if the short name cannot be created</returns>
+    /// <remarks>The length is a number of UTF-16 code units. A surrogate pair, such as an emoji, is never cut: the short name is shorter when the pair does not fit.</remarks>
     public static string? Create(ISet<string> shortNames, int maxLength, string name)
     {
         ArgumentNullException.ThrowIfNull(shortNames);
         ArgumentNullException.ThrowIfNull(name);
 
-        var shortName = name[..((name.Length < maxLength) ? name.Length : maxLength)];
+        var shortName = Truncate(name, maxLength).ToString();
         var number = 0;
-        var pos = maxLength;
+        var pos = name.Length <= maxLength ? maxLength : shortName.Length;
         string? oldName = null;
-        while (shortNames.Contains(shortName))
+
+        // The truncated name is empty when it starts with a surrogate pair that does not fit
+        while (shortNames.Contains(shortName) || (shortName.Length is 0 && name.Length > 0 && maxLength > 0))
         {
             if ((name.Length <= maxLength) || (pos >= name.Length))
             {
                 var sn = number.ToString(CultureInfo.InvariantCulture);
                 if (sn.Length < maxLength)
                 {
-                    shortName = string.Concat(name.AsSpan(0, (name.Length < (maxLength - sn.Length)) ? name.Length : (maxLength - sn.Length)), sn);
+                    shortName = string.Concat(Truncate(name, maxLength - sn.Length), sn);
                 }
 
                 number++;
             }
             else
             {
-                shortName = name[..(maxLength - 1)] + name[pos];
-                pos++;
+                // Replace the end of the name with one of the next characters
+                var characterLength = pos + 1 < name.Length && char.IsSurrogatePair(name[pos], name[pos + 1]) ? 2 : 1;
+                if (characterLength <= maxLength)
+                {
+                    shortName = string.Concat(Truncate(name, maxLength - characterLength), name.AsSpan(pos, characterLength));
+                }
+
+                pos += characterLength;
             }
 
             if (number > 1 && string.Equals(oldName, shortName, StringComparison.Ordinal))
@@ -52,6 +61,19 @@ public static class ShortName
         }
 
         return shortName;
+    }
+
+    private static ReadOnlySpan<char> Truncate(string name, int length)
+    {
+        if (name.Length <= length)
+            return name;
+
+        if (length > 0 && char.IsSurrogatePair(name[length - 1], name[length]))
+        {
+            length--;
+        }
+
+        return name.AsSpan(0, length);
     }
 
     /// <summary>Create a short name, making sure it does not collide with an existing collection of short names.</summary>

@@ -1,4 +1,5 @@
 using Meziantou.Framework.MediaTags.Formats.Id3v1;
+using Meziantou.Framework.MediaTags.Internals;
 
 namespace Meziantou.Framework.MediaTags.Formats.Id3v2;
 
@@ -12,16 +13,15 @@ namespace Meziantou.Framework.MediaTags.Formats.Id3v2;
 internal static class Id3v2Genre
 {
     /// <summary>Gets the distinct genres of a frame.</summary>
-    public static List<string> Parse(string value, byte encoding, byte majorVersion)
+    public static List<string> Parse(string value, byte majorVersion)
     {
-        var genres = new List<string>();
-        foreach (var part in value.Split('\0'))
+        var genres = new GenreCollection();
+        foreach (var range in value.AsSpan().Split('\0'))
         {
-            // Each UTF-16 text of the frame can have its own byte order mark; the first one is already removed.
-            var text = encoding == Id3v2TextEncoding.Utf16WithBom ? part.TrimStart('\uFEFF') : part;
+            var text = value.AsSpan(range);
             if (majorVersion == 4)
             {
-                Add(genres, Resolve(text));
+                genres.Add(Resolve(text));
             }
             else
             {
@@ -29,19 +29,19 @@ internal static class Id3v2Genre
             }
         }
 
-        return genres;
+        return genres.Items;
     }
 
-    private static void ParseText(string text, List<string> genres)
+    private static void ParseText(ReadOnlySpan<char> text, GenreCollection genres)
     {
         string? reference = null;
-        while (text.StartsWith('(', StringComparison.Ordinal) && !text.StartsWith("((", StringComparison.Ordinal))
+        while (text.StartsWith('(') && !text.StartsWith("((", StringComparison.Ordinal))
         {
-            var closeIndex = text.IndexOf(')', StringComparison.Ordinal);
-            if (closeIndex < 0 || !TryResolve(text.AsSpan(1, closeIndex - 1), out var genre))
+            var closeIndex = text.IndexOf(')');
+            if (closeIndex < 0 || !TryResolve(text[1..closeIndex], out var genre))
                 break;
 
-            Add(genres, reference);
+            genres.Add(reference);
             reference = genre;
 
             // A number that is not an ID3v1 genre is only useful as a text.
@@ -54,7 +54,7 @@ internal static class Id3v2Genre
         if (text.StartsWith("((", StringComparison.Ordinal))
             text = text[1..];
 
-        Add(genres, text.Length > 0 ? Resolve(text) : reference);
+        genres.Add(text.Length > 0 ? Resolve(text) : reference);
     }
 
     /// <summary>Gets the content of the ID3v2.4 frame of the given genres.</summary>
@@ -70,13 +70,13 @@ internal static class Id3v2Genre
         if (string.IsNullOrEmpty(tags.Genre))
             return;
 
-        var genres = Parse(tags.Genre, Id3v2TextEncoding.Utf8, majorVersion: 4);
+        var genres = Parse(NullSeparatedValues.Format(tags, nameof(MediaTagInfo.Genre), tags.Genre), majorVersion: 4);
         tags.Genre = genres.Count > 0 ? genres[0] : "";
         if (genres.Count > 1)
-            tags.Id3v2Genres = genres;
+            tags.Id3v2Genres ??= genres;
     }
 
-    private static string Resolve(string text) => TryResolve(text, out var genre) && genre is not null ? genre : text;
+    private static string Resolve(ReadOnlySpan<char> text) => TryResolve(text, out var genre) && genre is not null ? genre : text.ToString();
 
     /// <summary>Resolves a reference. The genre is <see langword="null"/> when the reference is a number that is not an ID3v1 genre.</summary>
     private static bool TryResolve(ReadOnlySpan<char> reference, out string? genre)
@@ -100,9 +100,17 @@ internal static class Id3v2Genre
         return true;
     }
 
-    private static void Add(List<string> genres, string? genre)
+    /// <summary>The distinct genres, in the order of the frame, which can hold a large number of them.</summary>
+    private sealed class GenreCollection
     {
-        if (!string.IsNullOrEmpty(genre) && !genres.Contains(genre, StringComparer.Ordinal))
-            genres.Add(genre);
+        private readonly HashSet<string> _set = new(StringComparer.Ordinal);
+
+        public List<string> Items { get; } = [];
+
+        public void Add(string? genre)
+        {
+            if (!string.IsNullOrEmpty(genre) && _set.Add(genre))
+                Items.Add(genre);
+        }
     }
 }

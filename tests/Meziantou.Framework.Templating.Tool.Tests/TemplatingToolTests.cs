@@ -1,3 +1,6 @@
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+
 namespace Meziantou.Framework.Templating.Tool.Tests;
 
 public sealed class TemplatingToolTests(ITestOutputHelper testOutputHelper)
@@ -465,6 +468,10 @@ public sealed class TemplatingToolTests(ITestOutputHelper testOutputHelper)
     [InlineData("[1, 2]", "The root of the arguments file must be an object")]
     [InlineData("{ \"Name\": ", "is not valid JSON")]
     [InlineData("{ \"not valid\": 1 }", "is not a valid C# identifier")]
+    [InlineData("{ \"S\": \"\\ud800\" }", "arguments.json: error: The value of the argument 'S' is not valid Unicode text")]
+    [InlineData("{ \"\\ud800\": 1 }", "arguments.json: error: The name of an argument is not valid Unicode text")]
+    [InlineData("{ \"S\": 1e400 }", "arguments.json: error: The value of the argument 'S' is a number out of range")]
+    [InlineData("{ \"S\": 1e-400 }", "arguments.json: error: The value of the argument 'S' is a number out of range")]
     public async Task ArgumentsFile_Invalid_ReturnsError(string json, string expectedError)
     {
         await using var temp = TemporaryDirectory.Create();
@@ -708,5 +715,217 @@ public sealed class TemplatingToolTests(ITestOutputHelper testOutputHelper)
         Assert.Contains("a.tt(1,4)", console.Error, ignoreCase: false);
         Assert.False(File.Exists(temp.GetFullPath("a.txt")));
         Assert.Equal("B", await File.ReadAllTextAsync(temp.GetFullPath("b.txt"), XunitCancellationToken));
+    }
+
+    [Theory]
+    [InlineData("<%@ include nope.cs %>\nx", "a.tt(1,5): error: The file 'nope.cs' cannot be read")]
+    [InlineData("<%@ reference nope.dll %>\nx", "a.tt(1,5): error: The assembly 'nope.dll' cannot be read")]
+    [InlineData("<%@ using %>\nx", "a.tt(1,5): error: The directive 'using' must have a value.")]
+    public async Task MultipleInputs_InvalidDirective_OtherTemplatesAreRendered(string content, string expectedError)
+    {
+        await using var temp = TemporaryDirectory.Create();
+        await temp.CreateTextFileAsync("a.tt", content, XunitCancellationToken);
+        await temp.CreateTextFileAsync("b.tt", "B", XunitCancellationToken);
+        await temp.CreateTextFileAsync("c.tt", "C", XunitCancellationToken);
+
+        var console = new ConsoleHelper(testOutputHelper);
+        var result = await Program.MainImpl(["--input", "*.tt", "--root-directory", temp.FullPath.ToString(), "--output-extension", ".txt"], console.ConfigureConsole);
+
+        Assert.Equal(1, result);
+        Assert.Contains(expectedError, console.Error, ignoreCase: false);
+        Assert.HasCount(1, console.Error.ReplaceLineEndings("\n").TrimEnd('\n').Split('\n'));
+        Assert.False(File.Exists(temp.GetFullPath("a.txt")));
+        Assert.Equal("B", await File.ReadAllTextAsync(temp.GetFullPath("b.txt"), XunitCancellationToken));
+        Assert.Equal("C", await File.ReadAllTextAsync(temp.GetFullPath("c.txt"), XunitCancellationToken));
+    }
+
+    [Fact]
+    public async Task MultipleInputs_OutputCannotBeWritten_OtherTemplatesAreRendered()
+    {
+        await using var temp = TemporaryDirectory.Create();
+        await temp.CreateTextFileAsync("a.tt", "A", XunitCancellationToken);
+        await temp.CreateTextFileAsync("b.tt", "B", XunitCancellationToken);
+        temp.CreateDirectory("a.txt");
+
+        var console = new ConsoleHelper(testOutputHelper);
+        var result = await Program.MainImpl(["--input", "*.tt", "--root-directory", temp.FullPath.ToString(), "--output-extension", ".txt"], console.ConfigureConsole);
+
+        Assert.Equal(1, result);
+        Assert.Contains($"a.tt: error: The output file '{temp.GetFullPath("a.txt")}' cannot be written", console.Error, ignoreCase: false);
+        Assert.Equal("B", await File.ReadAllTextAsync(temp.GetFullPath("b.txt"), XunitCancellationToken));
+    }
+
+    [Fact]
+    public async Task OutputIsADirectory_ReturnsError()
+    {
+        await using var temp = TemporaryDirectory.Create();
+        var inputPath = await temp.CreateTextFileAsync("a.tt", "A", XunitCancellationToken);
+
+        var console = new ConsoleHelper(testOutputHelper);
+        var result = await Program.MainImpl(["--input", inputPath.ToString(), "--output", temp.FullPath.ToString()], console.ConfigureConsole);
+
+        Assert.Equal(1, result);
+        Assert.Contains("a.tt: error: The output file", console.Error, ignoreCase: false);
+    }
+
+    [Theory]
+    [InlineData("utf-7")]
+    [InlineData("not-an-encoding")]
+    public async Task OutputEncoding_NotSupported_ReturnsError(string encoding)
+    {
+        await using var temp = TemporaryDirectory.Create();
+        var inputPath = await temp.CreateTextFileAsync("a.tt", "A", XunitCancellationToken);
+
+        var console = new ConsoleHelper(testOutputHelper);
+        var result = await Program.MainImpl(["--input", inputPath.ToString(), "--output-extension", ".txt", "--output-encoding", encoding], console.ConfigureConsole);
+
+        Assert.Equal(1, result);
+        Assert.Contains("Invalid output encoding", console.Error, ignoreCase: false);
+    }
+
+    [Theory]
+    [InlineData("us-ascii", "a\u00E9\u20AC", "U+00E9")]
+    [InlineData("us-ascii", "a\U0001F600", "U+1F600")]
+    [InlineData("utf8", "a<%= '\\ud800' %>", "U+D800")]
+    [InlineData("utf8-bom", "a<%= '\\ud800' %>", "U+D800")]
+    [InlineData("utf-16", "a<%= '\\ud800' %>", "U+D800")]
+    public async Task OutputEncoding_CharacterThatCannotBeWritten_ReturnsErrorAndKeepsTheFile(string encoding, string content, string character)
+    {
+        await using var temp = TemporaryDirectory.Create();
+        var inputPath = await temp.CreateTextFileAsync("a.tt", content, XunitCancellationToken);
+        var outputPath = await temp.CreateTextFileAsync("a.txt", "previous", XunitCancellationToken);
+
+        var console = new ConsoleHelper(testOutputHelper);
+        var result = await Program.MainImpl(["--input", inputPath.ToString(), "--output", outputPath.ToString(), "--output-encoding", encoding], console.ConfigureConsole);
+
+        Assert.Equal(1, result);
+        Assert.Contains($"a.tt: error: The character {character} cannot be written with the output encoding", console.Error, ignoreCase: false);
+        Assert.Equal("previous", await File.ReadAllTextAsync(outputPath, XunitCancellationToken));
+    }
+
+    [Fact]
+    public async Task OutputEncoding_WritesThePreamble()
+    {
+        await using var temp = TemporaryDirectory.Create();
+        var inputPath = await temp.CreateTextFileAsync("a.tt", "a\u00E9", XunitCancellationToken);
+        var outputPath = temp.GetFullPath("a.txt");
+
+        var console = new ConsoleHelper(testOutputHelper);
+        var result = await Program.MainImpl(["--input", inputPath.ToString(), "--output", outputPath.ToString(), "--output-encoding", "utf-16"], console.ConfigureConsole);
+
+        Assert.Equal(0, result);
+        Assert.Equal([0xFF, 0xFE, (byte)'a', 0, 0xE9, 0], await File.ReadAllBytesAsync(outputPath, XunitCancellationToken));
+    }
+
+    [Fact]
+    public async Task OutputIsAnotherTemplate_ReturnsErrorAndKeepsTheFiles()
+    {
+        await using var temp = TemporaryDirectory.Create();
+        var inputPath1 = await temp.CreateTextFileAsync("b.src", "<%@ outputextension .tt %>\nGENERATED", XunitCancellationToken);
+        var inputPath2 = await temp.CreateTextFileAsync("b.tt", "TEMPLATE", XunitCancellationToken);
+
+        var console = new ConsoleHelper(testOutputHelper);
+        var result = await Program.MainImpl(["--input", inputPath1.ToString(), inputPath2.ToString(), "--output-extension", ".out"], console.ConfigureConsole);
+
+        Assert.Equal(1, result);
+        Assert.Contains($"{inputPath1}: error: The output file would overwrite the template '{inputPath2}'", console.Error, ignoreCase: false);
+        Assert.Equal("TEMPLATE", await File.ReadAllTextAsync(inputPath2, XunitCancellationToken));
+        Assert.False(File.Exists(temp.GetFullPath("b.out")));
+    }
+
+    [Fact]
+    public async Task OutputIsTheInput_ReturnsErrorAndKeepsTheFile()
+    {
+        await using var temp = TemporaryDirectory.Create();
+        var inputPath = await temp.CreateTextFileAsync("a.txt", "Hello <%= 1 %>", XunitCancellationToken);
+
+        var console = new ConsoleHelper(testOutputHelper);
+        var result = await Program.MainImpl(["--input", inputPath.ToString(), "--output", inputPath.ToString()], console.ConfigureConsole);
+
+        Assert.Equal(1, result);
+        Assert.Contains($"{inputPath}: error: The output file would overwrite the template '{inputPath}'", console.Error, ignoreCase: false);
+        Assert.Equal("Hello <%= 1 %>", await File.ReadAllTextAsync(inputPath, XunitCancellationToken));
+    }
+
+    [Theory]
+    [InlineData("1e-30", "Double 1E-30")]
+    [InlineData("1.23e-27", "Double 1.23E-27")]
+    [InlineData("-1e-30", "Double -1E-30")]
+    [InlineData("1e-28", "Decimal 0.0000000000000000000000000001")]
+    [InlineData("0.10", "Decimal 0.10")]
+    [InlineData("0.0", "Decimal 0.0")]
+    [InlineData("0e5", "Decimal 0")]
+    [InlineData("1e5", "Decimal 100000")]
+    [InlineData("12345678901234567890", "Decimal 12345678901234567890")]
+    [InlineData("0.1234567890123456789012345678901234", "Decimal 0.1234567890123456789012345679")]
+    [InlineData("1e100", "Double 1E+100")]
+    public async Task ArgumentsFile_Number_KeepsItsValue(string number, string expected)
+    {
+        await using var temp = TemporaryDirectory.Create();
+        var inputPath = await temp.CreateTextFileAsync("a.tt", "<%= S.GetType().Name %> <%= S.ToString(System.Globalization.CultureInfo.InvariantCulture) %>", XunitCancellationToken);
+        var argumentsPath = await temp.CreateTextFileAsync("a.json", $$"""{ "S": {{number}} }""", XunitCancellationToken);
+
+        var console = new ConsoleHelper(testOutputHelper);
+        var result = await Program.MainImpl(["--input", inputPath.ToString(), "--arguments-file", argumentsPath.ToString()], console.ConfigureConsole);
+
+        Assert.Equal(string.Empty, console.Error);
+        Assert.Equal(0, result);
+        Assert.Equal(expected, console.Output);
+    }
+
+    [Theory]
+    [InlineData("LF", "a\fb\n\u2028c\u0085d\ne\n\nf\u2029")]
+    [InlineData("CRLF", "a\fb\r\n\u2028c\u0085d\r\ne\r\n\r\nf\u2029")]
+    [InlineData("CR", "a\fb\r\u2028c\u0085d\re\r\rf\u2029")]
+    public async Task LineEnding_ReplacesOnlyTheLineBreaks(string lineEnding, string expected)
+    {
+        await using var temp = TemporaryDirectory.Create();
+        var inputPath = await temp.CreateTextFileAsync("a.tt", "a\fb\n\u2028c\u0085d\r\ne\r\r\nf\u2029", XunitCancellationToken);
+        var outputPath = temp.GetFullPath("a.txt");
+
+        var console = new ConsoleHelper(testOutputHelper);
+        var result = await Program.MainImpl(["--input", inputPath.ToString(), "--output", outputPath.ToString(), "--line-ending", lineEnding], console.ConfigureConsole);
+
+        Assert.Equal(0, result);
+        Assert.Equal(expected, await File.ReadAllTextAsync(outputPath, XunitCancellationToken));
+    }
+
+    [Fact]
+    public async Task ValuesStartingWithAt_AreNotResponseFiles()
+    {
+        await using var temp = TemporaryDirectory.Create();
+        await temp.CreateTextFileAsync("@x/a.tt", "@{= S }", XunitCancellationToken);
+
+        var console = new ConsoleHelper(testOutputHelper);
+        var result = await Program.MainImpl(
+            ["--input", "@x/a.tt", "--root-directory", temp.FullPath.ToString(), "--start-code-block-delimiter", "@{", "--end-code-block-delimiter", "}", "--arg", "S=@v"],
+            console.ConfigureConsole);
+
+        Assert.Equal(string.Empty, console.Error);
+        Assert.Equal(0, result);
+        Assert.Equal("@v", console.Output);
+    }
+
+    [Theory]
+    [InlineData("<%@ reference {0} %>\n<%= Contoso.Ext.Hello() %>")]
+    [InlineData("<%@ reference alias=Foo {0} %>\n<%= Foo::Contoso.Ext.Hello() %>")]
+    public async Task ReferenceDirective_RunsTheAssembly(string content)
+    {
+        await using var temp = TemporaryDirectory.Create();
+        var assemblyPath = temp.GetFullPath("Contoso.Ext.dll");
+        var compilation = CSharpCompilation.Create(
+            "Contoso.Ext",
+            [CSharpSyntaxTree.ParseText("""namespace Contoso; public static class Ext { public static string Hello() => "hello"; }""", cancellationToken: XunitCancellationToken)],
+            [MetadataReference.CreateFromFile(typeof(object).Assembly.Location)],
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        Assert.True(compilation.Emit(assemblyPath, cancellationToken: XunitCancellationToken).Success);
+        var inputPath = await temp.CreateTextFileAsync("a.tt", content.Replace("{0}", assemblyPath, StringComparison.Ordinal), XunitCancellationToken);
+
+        var console = new ConsoleHelper(testOutputHelper);
+        var result = await Program.MainImpl(["--input", inputPath.ToString()], console.ConfigureConsole);
+
+        Assert.Equal(string.Empty, console.Error);
+        Assert.Equal(0, result);
+        Assert.Equal("hello", console.Output);
     }
 }

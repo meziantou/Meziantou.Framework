@@ -81,7 +81,10 @@ internal static class Python
         var literalBracket = new Mode { Begin = @"\{\{" };
 
         const string Prefix = "([uU]|[bB]|[rR]|[bB][rR]|[rR][bB])";
-        const string FormattedPrefix = "([fF][rR]|[rR][fF]|[fF])";
+
+        // Deviation from highlight.js: the template strings of Python 3.14 (`t'...'`). The prefix is a whole word, so that the
+        // `t` of `print"..."` (Python 2) is not one.
+        const string FormattedPrefix = @"\b([fFtT][rR]|[rR][fFtT]|[fFtT])";
 
         // `Prefix?` then the quotes. The optional prefix gives the regex engine nothing to search for, so it would try the
         // pattern at every position. The lookahead, which every match satisfies, limits it to the prefix letters and the
@@ -122,7 +125,7 @@ internal static class Python
                 new Mode { Begin = "(" + PointFloatRe + ")[jJ]?" },
 
                 // decinteger, bininteger, octinteger, hexinteger, optionally "long" (Python 2)
-                new Mode { Begin = @"\b([1-9](_?[0-9])*|0+(_?0)*)[lLjJ]?(?=" + lookahead + ")" },
+                new Mode { Begin = @"\b([1-9](_?[0-9])*|0(_?0)*)[lLjJ]?(?=" + lookahead + ")" },
                 new Mode { Begin = @"\b0[bB](_?[01])+[lL]?(?=" + lookahead + ")" },
                 new Mode { Begin = @"\b0[oO](_?[0-7])+[lL]?(?=" + lookahead + ")" },
                 new Mode { Begin = @"\b0[xX](_?[0-9a-fA-F])+[lL]?(?=" + lookahead + ")" },

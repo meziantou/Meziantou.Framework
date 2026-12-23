@@ -49,7 +49,7 @@ internal sealed class Mp3TagReader : IMediaTagReader
             stream.Position = 0;
             Id3v2Reader.TryReadTag(stream, tags);
 
-            // Then the APE and ID3v1 tags at the end of the file: they only fill the fields the ID3v2 tag does not set.
+            // Then the APE, Lyrics3 and ID3v1 tags at the end of the file: they only fill the fields the ID3v2 tag does not set.
             // "TAG" inside the ID3v2 tag is not an ID3v1 tag, even in the last 128 bytes of the file. The items of the APE
             // tag that no property represents are not read: the writer replaces the APE tag with the ID3v2 tag.
             if (Mp3AudioLocator.TryLocate(stream, out var audioStart, out _, out _))
@@ -69,6 +69,7 @@ internal sealed class Mp3TagReader : IMediaTagReader
             }
 
             Id3v2Genre.Normalize(tags);
+            Id3v2Writer.RemoveConflicts(tags);
 
             if (tags.Duration is null)
             {

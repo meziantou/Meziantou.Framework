@@ -13,11 +13,18 @@ internal static class GeoOperations
     {
         GeoPolygon polygon => ToGeometry(RepairPolygon(polygon), asMultiPolygon: false),
         GeoMultiPolygon multiPolygon => ToGeometry(RepairMultiPolygon(multiPolygon.Polygons), asMultiPolygon: true),
-        GeoLineString lineString => new GeoLineString(RemoveDuplicates(lineString.Positions)),
-        GeoMultiLineString multiLineString => new GeoMultiLineString(multiLineString.LineStrings.Select(lineString => new GeoLineString(RemoveDuplicates(lineString.Positions)))),
+        GeoLineString lineString => RepairLine(lineString),
+        GeoMultiLineString multiLineString => new GeoMultiLineString(multiLineString.LineStrings.Select(RepairLine)),
         GeoGeometryCollection collection => new GeoGeometryCollection(collection.Geometries.Select(MakeValidCore)),
         _ => geometry,
     };
+
+    // A line must have two positions: when they are all the same, the first and the last ones are kept
+    private static GeoLineString RepairLine(GeoLineString lineString)
+    {
+        var positions = RemoveDuplicates(lineString.Positions);
+        return GeoLineString.FromOwnedArray(positions.Length is 1 && lineString.Positions.Count > 1 ? [positions[0], lineString.Positions[^1]] : positions);
+    }
 
     public static GeoGeometry? Clip(GeoGeometry geometry, GeoBounds bounds)
     {
@@ -167,12 +174,12 @@ internal static class GeoOperations
         {
             case GeoLineString lineString:
                 var line = SimplifyLine(lineString.Positions, tolerance);
-                return line.Count < 2 ? null : new GeoLineString(line);
+                return IsCollapsed(line) ? null : new GeoLineString(line);
 
             case GeoMultiLineString multiLineString:
                 var lines = multiLineString.LineStrings
                     .Select(part => SimplifyLine(part.Positions, tolerance))
-                    .Where(part => part.Count >= 2)
+                    .Where(part => !IsCollapsed(part))
                     .Select(part => new GeoLineString(part))
                     .ToArray();
                 return lines.Length == 0 ? null : new GeoMultiLineString(lines);
@@ -193,6 +200,9 @@ internal static class GeoOperations
         }
 
         static GeoGeometry? NullWhenEmpty(GeoGeometry geometry) => geometry.IsEmpty ? null : geometry;
+
+        // The two ends of a closed line are the same position
+        static bool IsCollapsed(List<GeoPosition> line) => line.Count < 2 || (line.Count is 2 && IsSameLocation(line[0], line[1]));
     }
 
     /// <summary>Simplifies the rings of a polygon, without repairing it: the rings that collapse are dropped, and the polygon when its exterior ring does.</summary>
@@ -383,13 +393,31 @@ internal static class GeoOperations
             current.Clear();
         }
 
-        // The ends are exact, so that a piece starts where the previous one ends
-        static GeoPosition GetPosition(GeoPosition a, GeoPosition b, double t) => t switch
+        // The ends are exact, so that a piece starts where the previous one ends. The positions between them are on a side of
+        // the box: they get its exact coordinate, and the rounding of the other one cannot move them out of the box.
+        GeoPosition GetPosition(GeoPosition a, GeoPosition b, double t)
         {
-            0 => a,
-            1 => b,
-            _ => Interpolate(a, b, t),
-        };
+            var position = t switch
+            {
+                0 => a,
+                1 => b,
+                _ => Interpolate(a, b, t),
+            };
+
+            if (t is > 0 and < 1)
+            {
+                position = position with
+                {
+                    Longitude = t == GetSideRatio(a.Longitude, b.Longitude, bounds.West) ? bounds.West : t == GetSideRatio(a.Longitude, b.Longitude, bounds.East) ? bounds.East : position.Longitude,
+                    Latitude = t == GetSideRatio(a.Latitude, b.Latitude, bounds.South) ? bounds.South : t == GetSideRatio(a.Latitude, b.Latitude, bounds.North) ? bounds.North : position.Latitude,
+                };
+            }
+
+            return IsInside(bounds, position) ? position : position with { Longitude = Math.Clamp(position.Longitude, bounds.West, bounds.East), Latitude = Math.Clamp(position.Latitude, bounds.South, bounds.North) };
+        }
+
+        // Where a segment reaches a side, computed as TryClipSegment does
+        static double GetSideRatio(double start, double end, double side) => (side - start) / (end - start);
     }
 
     private static bool TryClipSegment(GeoPosition a, GeoPosition b, GeoBounds bounds, out double t0, out double t1)

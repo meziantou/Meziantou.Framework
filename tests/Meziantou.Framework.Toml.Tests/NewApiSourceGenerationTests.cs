@@ -2368,7 +2368,7 @@ public sealed class GeneratedRequiredLastWinsModel
     public int B { get; set; }
 }
 
-// A generic type with a required member is created with an object initializer, once its members are read
+// A generic type with a required member is created with an accessor, then its members are set
 public sealed class GeneratedRequiredSingleOrArrayModel<T>
 {
     public required T? A { get; init; }
@@ -2827,7 +2827,7 @@ public sealed class GeneratedNonHidingNullableArgumentDerived : GeneratedNonHidi
     public static new int X { get; set; }
 }
 
-// A generic type is created with an object initializer, which cannot name the init-only member of the base type
+// The init-only member of the base type is hidden, so it can only be set with an accessor
 public class GeneratedNonHidingInitBase<T>
 {
     public int X { get; init; }
@@ -3224,6 +3224,20 @@ public struct GeneratedObsoleteRequiredStruct
     public required int B { get; set; }
 }
 
+public sealed class GeneratedObsoleteRequiredParameterizedConstructor
+{
+    [Obsolete("x", error: true)]
+    public GeneratedObsoleteRequiredParameterizedConstructor(int a)
+    {
+        A = a;
+    }
+
+    public int A { get; }
+
+    public required int B { get; set; }
+}
+
+[TomlSerializable(typeof(GeneratedObsoleteRequiredParameterizedConstructor))]
 [TomlSerializable(typeof(GeneratedObsoleteModel))]
 [TomlSerializable(typeof(GeneratedObsoleteConstructor))]
 [TomlSerializable(typeof(GeneratedObsoleteStructConstructor))]
@@ -3232,6 +3246,235 @@ public struct GeneratedObsoleteRequiredStruct
 [TomlSerializable(typeof(GeneratedObsoleteAnnotatedConstructor))]
 [TomlSerializable(typeof(GeneratedObsoleteRequiredStruct))]
 internal sealed partial class TestTomlSerializerContextObsolete : TomlSerializerContext
+{
+}
+
+public sealed class GeneratedSelfReferencingList : List<GeneratedSelfReferencingList>;
+
+public sealed class GeneratedSelfReferencingMap : Dictionary<string, GeneratedSelfReferencingMap>;
+
+public sealed class GeneratedMutualListA : List<GeneratedMutualListB>;
+
+public sealed class GeneratedMutualListB : List<GeneratedMutualListA>;
+
+public sealed class GeneratedSelfReferencingMixed : Dictionary<string, List<GeneratedSelfReferencingMixed>>;
+
+public sealed class GeneratedSelfReferencingHolder
+{
+    public GeneratedSelfReferencingList? Trees { get; set; }
+
+    public GeneratedSelfReferencingMap? Map { get; set; }
+
+    public GeneratedMutualListA? First { get; set; }
+
+    public GeneratedMutualListB? Second { get; set; }
+
+    public Dictionary<string, GeneratedSelfReferencingMixed>? Mixed { get; set; }
+}
+
+[TomlSerializable(typeof(GeneratedSelfReferencingList))]
+[TomlSerializable(typeof(GeneratedSelfReferencingMap))]
+[TomlSerializable(typeof(GeneratedMutualListA))]
+[TomlSerializable(typeof(GeneratedSelfReferencingHolder))]
+internal sealed partial class TestTomlSerializerContextSelfReferencingCollections : TomlSerializerContext
+{
+}
+
+internal static class GeneratedConstructorCallCounter
+{
+    [ThreadStatic]
+    public static int Value;
+}
+
+public sealed class GeneratedConstructorCallsGeneric<T>
+{
+    public GeneratedConstructorCallsGeneric()
+    {
+        GeneratedConstructorCallCounter.Value++;
+    }
+
+    public T? Id { get; init; }
+
+    [TomlSingleOrArray]
+    public List<int> Items { get; } = [];
+}
+
+[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Auto)]
+public struct GeneratedConstructorCallsGenericStruct<T>
+{
+    public GeneratedConstructorCallsGenericStruct()
+    {
+        GeneratedConstructorCallCounter.Value++;
+    }
+
+    public required T? Id { get; init; }
+
+    [TomlSingleOrArray]
+    public List<int> Items { get; } = [];
+}
+
+[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Auto)]
+public struct GeneratedConstructorCallsStruct
+{
+    public GeneratedConstructorCallsStruct()
+    {
+        GeneratedConstructorCallCounter.Value++;
+    }
+
+    public int Id { get; init; }
+
+    [TomlSingleOrArray]
+    public List<int> Items { get; } = [];
+}
+
+public sealed class GeneratedConstructorCallsParameters<T>
+{
+    public GeneratedConstructorCallsParameters(T id)
+    {
+        GeneratedConstructorCallCounter.Value++;
+        Id = id;
+    }
+
+    public T Id { get; }
+
+    [TomlSingleOrArray]
+    public List<int> Items { get; init; } = [];
+}
+
+[TomlSerializable(typeof(GeneratedConstructorCallsGeneric<int>))]
+[TomlSerializable(typeof(GeneratedConstructorCallsGenericStruct<int>))]
+[TomlSerializable(typeof(GeneratedConstructorCallsStruct))]
+[TomlSerializable(typeof(GeneratedConstructorCallsParameters<int>))]
+internal sealed partial class TestTomlSerializerContextConstructorCalls : TomlSerializerContext
+{
+}
+
+public class GeneratedAccessorChild
+{
+    public int A { get; set; }
+}
+
+internal sealed class GeneratedConstrainedGeneric<TText, TNumber, TKind, TChild>
+    where TText : class, IComparable<TText>
+    where TNumber : unmanaged
+    where TKind : struct, Enum
+    where TChild : GeneratedAccessorChild, new()
+{
+    public required int Id { get; init; }
+
+    public TText? Text { get; init; }
+
+    public TNumber? Number { get; init; }
+
+    public TKind Kind { get; init; }
+
+    public TChild? Child { get; init; }
+
+    public Dictionary<string, TNumber>? Extra { get; init; }
+}
+
+public static class GeneratedAccessorOuter<TOuter>
+{
+    public static class Middle<TInner>
+    {
+        public sealed class Inner
+        {
+            public required TOuter Outer { get; init; }
+
+            public TInner? InnerValue { get; init; }
+
+            public Dictionary<string, List<TOuter>>? Both { get; init; }
+        }
+    }
+}
+
+internal static class GeneratedThrowingInit
+{
+    public static int Validate(int value) => value < 0 ? throw new InvalidOperationException("Negative value") : value;
+}
+
+public sealed class GeneratedThrowingInitGeneric<T>
+{
+    private readonly int _value;
+
+    public int Value { get => _value; init => _value = GeneratedThrowingInit.Validate(value); }
+
+    public T? Other { get; init; }
+}
+
+[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Auto)]
+public struct GeneratedThrowingInitGenericStruct<T>
+{
+    private readonly int _value;
+
+    public int Value { readonly get => _value; init => _value = GeneratedThrowingInit.Validate(value); }
+
+    public T? Other { get; init; }
+}
+
+public sealed class GeneratedThrowingInitExtensionData<T>
+{
+    private readonly Dictionary<string, object?>? _extra;
+
+    [TomlExtensionData]
+    public Dictionary<string, object?>? Extra { get => _extra; init => _extra = value is null ? null : throw new InvalidOperationException("Negative value"); }
+
+    public T? Other { get; init; }
+}
+
+[TomlSerializable(typeof(GeneratedThrowingInitGeneric<int>))]
+[TomlSerializable(typeof(GeneratedThrowingInitGenericStruct<int>))]
+[TomlSerializable(typeof(GeneratedThrowingInitExtensionData<int>))]
+[TomlSerializable(typeof(GeneratedConstrainedGeneric<string, int, DayOfWeek, GeneratedAccessorChild>))]
+[TomlSerializable(typeof(GeneratedAccessorOuter<int>.Middle<string>.Inner))]
+internal sealed partial class TestTomlSerializerContextGenericAccessors : TomlSerializerContext
+{
+    public TomlTypeInfo<T> GetTypeInfo<T>() => (TomlTypeInfo<T>)GetTypeInfo(typeof(T), Options)!;
+}
+
+// The accessors of a context nested in a generic type use reflection
+internal static partial class GeneratedAccessorGenericHost<THost>
+{
+    public static TomlTypeInfo<GeneratedAccessorOuter<int>.Middle<string>.Inner> GetNestedTypeInfo()
+        => (TomlTypeInfo<GeneratedAccessorOuter<int>.Middle<string>.Inner>)Context.Default.GetTypeInfo(typeof(GeneratedAccessorOuter<int>.Middle<string>.Inner), Context.Default.Options)!;
+
+    [TomlSerializable(typeof(GeneratedAccessorOuter<int>.Middle<string>.Inner))]
+    [TomlSerializable(typeof(GeneratedThrowingInitGeneric<int>))]
+    [TomlSerializable(typeof(GeneratedThrowingInitGenericStruct<int>))]
+    [TomlSerializable(typeof(GeneratedThrowingInitExtensionData<int>))]
+    internal sealed partial class Context : TomlSerializerContext
+    {
+    }
+}
+
+public sealed class GeneratedNamedTupleConverter : TomlConverter<(int Left, int Right)>
+{
+    public override (int Left, int Right) Read(TomlReader reader)
+    {
+        var parts = reader.GetString()!.Split('-');
+        return (int.Parse(parts[0], CultureInfo.InvariantCulture), int.Parse(parts[1], CultureInfo.InvariantCulture));
+    }
+
+    public override void Write(TomlWriter writer, (int Left, int Right) value) => writer.WriteStringValue(string.Create(CultureInfo.InvariantCulture, $"{value.Left}-{value.Right}"));
+}
+
+public sealed class GeneratedNamedTupleGeneric<T>
+{
+    public T? Item { get; init; }
+}
+
+public sealed class GeneratedNamedTupleModel
+{
+    public (int Left, int Right) Value { get; set; }
+
+    public List<(int Left, int Right)>? Values { get; set; }
+
+    public GeneratedNamedTupleGeneric<(int Left, int Right)>? Generic { get; set; }
+}
+
+[TomlSourceGenerationOptions(Converters = [typeof(GeneratedNamedTupleConverter)])]
+[TomlSerializable(typeof(GeneratedNamedTupleModel))]
+internal sealed partial class TestTomlSerializerContextNamedTuple : TomlSerializerContext
 {
 }
 
@@ -5110,6 +5353,133 @@ public class NewApiSourceGenerationTests
         Assert.Equal(TomlSerializer.Serialize(reflection), TomlSerializer.Serialize(generated, TestTomlSerializerContextPrivateGetter.Default.GeneratedPrivateGetterModel));
     }
 
+    [Theory]
+    [InlineData("[[Trees]]\n", false)]
+    [InlineData("Trees = [[], [[]], [[], [[[]]]]]\n", true)]
+    [InlineData("[Map.a.b]\n[Map.a.c.d]\n[Map.e]\n", true)]
+    [InlineData("First = [[[]], []]\nSecond = [[], [[]]]\n", true)]
+    [InlineData("[Mixed.a]\nb = [{}, { c = [] }]\n", true)]
+    [InlineData("Trees = [1]\n", false)]
+    [InlineData("[Map]\na = 1\n", false)]
+    public void SelfReferencingCollections_MatchReflection(string toml, bool isValid)
+    {
+        var context = TestTomlSerializerContextSelfReferencingCollections.Default;
+        var reflectionOptions = context.Options with { TypeInfoResolver = null };
+
+        var reflection = Read(() => TomlSerializer.Deserialize<GeneratedSelfReferencingHolder>(toml, reflectionOptions), value => TomlSerializer.Serialize(value, reflectionOptions));
+        var generated = Read(() => TomlSerializer.Deserialize(toml, context.GeneratedSelfReferencingHolder), value => TomlSerializer.Serialize(value, context.GeneratedSelfReferencingHolder));
+
+        Assert.Equal(reflection, generated);
+        Assert.Equal(isValid, generated.IsValid);
+
+        static (bool IsValid, string Text) Read(Func<GeneratedSelfReferencingHolder?> read, Func<GeneratedSelfReferencingHolder, string> write)
+        {
+            try
+            {
+                return (true, write(read()!));
+            }
+            catch (TomlException ex)
+            {
+                return (false, ex.Message);
+            }
+        }
+    }
+
+    [Fact]
+    public void SelfReferencingDictionary_AsRoot_MatchesReflection()
+    {
+        const string Toml = "[a.b]\n[c]\n";
+        var typeInfo = TestTomlSerializerContextSelfReferencingCollections.Default.GeneratedSelfReferencingMap;
+
+        var generated = TomlSerializer.Deserialize(Toml, typeInfo)!;
+        var reflection = TomlSerializer.Deserialize<GeneratedSelfReferencingMap>(Toml)!;
+
+        Assert.Empty(generated["a"]["b"]);
+        Assert.Empty(generated["c"]);
+        Assert.Equal(TomlSerializer.Serialize(reflection), TomlSerializer.Serialize(generated, typeInfo));
+    }
+
+    // The members of a generic type with init members are set on the instance that the constructor creates
+    [Fact]
+    public void ConstructorOfAGenericTypeOrStruct_IsCalledOnce()
+    {
+        const string Toml = "Id = 2\nItems = [3]\n";
+        var context = TestTomlSerializerContextConstructorCalls.Default;
+
+        AssertCalledOnce(() => TomlSerializer.Deserialize(Toml, context.GeneratedConstructorCallsGenericInt32)!.Id);
+        AssertCalledOnce(() => TomlSerializer.Deserialize<GeneratedConstructorCallsGeneric<int>>(Toml)!.Id);
+        AssertCalledOnce(() => TomlSerializer.Deserialize(Toml, context.GeneratedConstructorCallsGenericStructInt32).Id);
+        AssertCalledOnce(() => TomlSerializer.Deserialize<GeneratedConstructorCallsGenericStruct<int>>(Toml).Id);
+        AssertCalledOnce(() => TomlSerializer.Deserialize(Toml, context.GeneratedConstructorCallsStruct).Id);
+        AssertCalledOnce(() => TomlSerializer.Deserialize(Toml, context.GeneratedConstructorCallsParametersInt32)!.Id);
+        AssertCalledOnce(() => TomlSerializer.Deserialize<GeneratedConstructorCallsParameters<int>>(Toml)!.Id);
+
+        static void AssertCalledOnce(Func<int> read)
+        {
+            GeneratedConstructorCallCounter.Value = 0;
+            Assert.Equal(2, read());
+            Assert.Equal(1, GeneratedConstructorCallCounter.Value);
+        }
+    }
+
+    [Fact]
+    public void ConstrainedAndNestedGenericTypes_WithInitMembers_MatchReflection()
+    {
+        var context = TestTomlSerializerContextGenericAccessors.Default;
+
+        const string Constrained = "Id = 1\nText = 'a'\nNumber = 2\nKind = 1\n[Child]\nA = 3\n[Extra]\nz = 4\n";
+        AssertSame(Constrained, "z = 4", context.GetTypeInfo<GeneratedConstrainedGeneric<string, int, DayOfWeek, GeneratedAccessorChild>>());
+
+        const string Nested = "Outer = 1\nInnerValue = 'b'\nBoth = { k = [5] }\n";
+        AssertSame(Nested, "5", context.GetTypeInfo<GeneratedAccessorOuter<int>.Middle<string>.Inner>());
+        AssertSame(Nested, "5", GeneratedAccessorGenericHost<int>.GetNestedTypeInfo());
+
+        static void AssertSame<T>(string toml, string expected, TomlTypeInfo<T> typeInfo)
+        {
+            var generated = TomlSerializer.Deserialize(toml, typeInfo)!;
+            var written = TomlSerializer.Serialize(generated, typeInfo);
+
+            Assert.Equal(TomlSerializer.Serialize(TomlSerializer.Deserialize<T>(toml)), written);
+            Assert.Contains(expected, written, StringComparison.Ordinal);
+        }
+    }
+
+    // The accessors of the second context, and the ones of the extension data, use reflection
+    [Fact]
+    public void ThrowingInitAccessors_OfGenericTypes_AreNotWrapped()
+    {
+        foreach (var context in new TomlSerializerContext[] { TestTomlSerializerContextGenericAccessors.Default, GeneratedAccessorGenericHost<int>.Context.Default })
+        {
+            AssertNotWrapped<GeneratedThrowingInitGeneric<int>>("Value = -1", context);
+            AssertNotWrapped<GeneratedThrowingInitGenericStruct<int>>("Value = -1", context);
+            AssertNotWrapped<GeneratedThrowingInitExtensionData<int>>("Value = -1", context);
+        }
+
+        static void AssertNotWrapped<T>(string toml, TomlSerializerContext context)
+        {
+            Assert.Equal("Negative value", Assert.Throws<InvalidOperationException>(() => TomlSerializer.Deserialize<T>(toml)).Message);
+            Assert.Equal("Negative value", Assert.Throws<InvalidOperationException>(() => TomlSerializer.Deserialize(toml, typeof(T), context)).Message);
+        }
+    }
+
+    // The names of the elements of a tuple are part of the type that the converter handles
+    [Fact]
+    public void NamedTupleMembers_UseTheConverterOfTheOptions()
+    {
+        const string Toml = "Value = '1-2'\nValues = ['3-4', '5-6']\nGeneric = { Item = '7-8' }\n";
+        var typeInfo = TestTomlSerializerContextNamedTuple.Default.GeneratedNamedTupleModel;
+
+        var value = TomlSerializer.Deserialize(Toml, typeInfo)!;
+        var roundTrip = TomlSerializer.Deserialize(TomlSerializer.Serialize(value, typeInfo), typeInfo)!;
+
+        foreach (var model in new[] { value, roundTrip })
+        {
+            Assert.Equal((1, 2), model.Value);
+            Assert.Equal([(3, 4), (5, 6)], model.Values);
+            Assert.Equal((7, 8), model.Generic!.Item);
+        }
+    }
+
     [Fact]
     public void ObsoleteConstructors_OfEveryShape_AreCalledThroughAnAccessor()
     {
@@ -5119,13 +5489,15 @@ public class NewApiSourceGenerationTests
         var generic = TomlSerializer.Deserialize("B = 4", context.GeneratedObsoleteGenericConstructorInt32)!;
         var parameterized = TomlSerializer.Deserialize("B = 4", context.GeneratedObsoleteParameterizedConstructor)!;
         var annotated = TomlSerializer.Deserialize("B = 4", context.GeneratedObsoleteAnnotatedConstructor)!;
-        var exception = Assert.Throws<TomlException>(() => TomlSerializer.TryDeserialize("B = 4", context.GeneratedObsoleteRequiredStruct, out _));
+        var requiredStruct = TomlSerializer.Deserialize("B = 4", context.GeneratedObsoleteRequiredStruct);
+        var exception = Assert.Throws<TomlException>(() => TomlSerializer.TryDeserialize("A = 1\nB = 4", context.GeneratedObsoleteRequiredParameterizedConstructor, out _));
 
         Assert.Equal(10, structValue.B);
         Assert.Equal(4, structValue.C);
         Assert.Equal(4, generic.B);
         Assert.Equal(4, parameterized.B);
         Assert.Equal(4, annotated.B);
+        Assert.Equal(4, requiredStruct.B);
         Assert.Contains("is obsolete with an error", exception.Message, StringComparison.Ordinal);
     }
 

@@ -49,6 +49,10 @@ internal static partial class DnsSeeds
     public static byte[][] ProxyTokens { get; } =
     [.. WireTokens, .. FuzzDictionary.Binary("\u0004_ipp\u0004_tcp\u0005local\u0000", "\u0001 ", "\u0001\\", "\u0001.", "\u0001\u0000", "\u0003a b", "\u0003a\\b", "\u0003a.b")];
 
+    // The names of the configuration of the handler
+    public static byte[][] ProxyHandlerTokens { get; } =
+    [.. ProxyTokens, .. FuzzDictionary.Binary("\u0007blocked\u0007example\u0000", "\u0001x\u0007blocked\u0007example\u0000", "\u0002x\\\u0007blocked\u0007example\u0000", "\u0006custom\u0007example\u0000", "\u0000=")];
+
     public static IReadOnlyList<string> FilterTokens { get; } =
     [
         "||", "^", "@@", "$", ",", "|", "~", "*", "/", "\\", "#", "!", "[Adblock Plus 2.0]", "0.0.0.0 ", "127.0.0.1 ", "::1 ", "\n", "\r\n", "\t", "'", "\"",
@@ -119,6 +123,46 @@ internal static partial class DnsSeeds
 
     public static IEnumerable<(string Name, byte[] Data)> GetResponseSeeds() => WithPrefix(GetMessages(), [0], [3], [4]);
 
+    /// <summary>The messages, each cut after 12 bytes (the header), in the middle, near the end, and not cut.</summary>
+    public static IEnumerable<(string Name, byte[] Data)> GetTruncatedResponseSeeds()
+    {
+        foreach (var (name, message) in GetMessages())
+        {
+            foreach (var length in new[] { 12, message.Length / 2, message.Length - 3, message.Length })
+            {
+                yield return (string.Create(CultureInfo.InvariantCulture, $"{name}-{length}"), [(byte)(length >> 8), (byte)length, .. message]);
+            }
+        }
+    }
+
+    /// <summary>Names of the queries, with every TSIG algorithm and without a key.</summary>
+    public static IEnumerable<(string Name, byte[] Data)> GetPaddingSeeds()
+    {
+        string[] names = ["", "com", "www.example.com", "a.very.long.name.with.many.labels." + new string('a', 63) + "." + new string('b', 63) + ".example.com"];
+        for (byte algorithm = 0; algorithm < 6; algorithm++)
+        {
+            for (var i = 0; i < names.Length; i++)
+            {
+                yield return (string.Create(CultureInfo.InvariantCulture, $"{algorithm}-{i}"), [algorithm, (byte)(i * 8), .. Encoding.ASCII.GetBytes(names[i])]);
+            }
+        }
+    }
+
+    /// <summary>The bytes a server sends for the queries 0x0100 to 0x0103: in order, in reverse order, twice, with an unknown identifier, cut.</summary>
+    public static IEnumerable<(string Name, byte[] Data)> GetSharedConnectionSeeds()
+    {
+        static byte[] Messages(params byte[] ids) => [.. ids.SelectMany(id => (byte[])[0, 4, 1, id, 0x81, 0x80])];
+
+        yield return ("in-order", [0, .. Messages(0, 1, 2, 3)]);
+        yield return ("reverse", [1, .. Messages(3, 2, 1, 0)]);
+        yield return ("one-missing", [3, .. Messages(0, 3, 1)]);
+        yield return ("twice", [5, .. Messages(0, 0, 1)]);
+        yield return ("unknown-id", [0, .. Messages(1, 9, 2)]);
+        yield return ("cut", [2, .. Messages(1, 2)[..^3]]);
+        yield return ("empty-message", [0, .. Messages(1), 0, 0, .. Messages(2)]);
+        yield return ("nothing", [0]);
+    }
+
     public static IEnumerable<(string Name, byte[] Data)> GetDifferentialSeeds() => WithPrefix(GetMessages(), Array.Empty<byte>());
 
     public static IEnumerable<(string Name, byte[] Data)> GetProxySeeds()
@@ -154,6 +198,54 @@ internal static partial class DnsSeeds
                 .. instance, 0x00, 0x21, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2C, 0x00, (byte)(6 + target.Length), 0x00, 0x00, 0x00, 0x00, 0x02, 0x77, .. target,
             ];
             yield return ("dns-sd-" + name, message);
+        }
+    }
+
+    /// <summary>The length of a query, the query, then the answer of the upstream server.</summary>
+    public static IEnumerable<(string Name, byte[] Data)> GetProxyHandlerSeeds()
+    {
+        static byte[] Query(string name, DnsQueryType type, bool checkingDisabled = false, bool dnssecOk = false)
+        {
+            // The server library only writes responses, and the handler does not check the QR flag
+            var query = new DnsMessage { Id = 0x1234, RecursionDesired = true, CheckingDisabled = checkingDisabled };
+            query.Questions.Add(new DnsQuestion(name, type));
+            if (dnssecOk)
+            {
+                query.EdnsOptions = new DnsEdnsOptions { UdpPayloadSize = 1232, DnssecOk = true };
+            }
+
+            return DnsMessageEncoder.EncodeResponse(query);
+        }
+
+        static byte[] Answer(DnsQueryType type, DnsResourceRecordData data)
+        {
+            var answer = new DnsMessage { IsResponse = true, RecursionAvailable = true };
+            answer.Answers.Add(new DnsResourceRecord { Name = "www.example.com", Type = type, Class = DnsQueryClass.IN, TimeToLive = 300, Data = data });
+            return DnsMessageEncoder.EncodeResponse(answer);
+        }
+
+        static (string Name, byte[] Data) Seed(string name, byte[] query, byte[] answer) => (name, [(byte)query.Length, .. query, .. answer]);
+
+        var address = Answer(DnsQueryType.A, new DnsARecordData { Address = IPAddress.Loopback });
+        yield return Seed("forwarded", Query("www.example.com", DnsQueryType.A), address);
+        yield return Seed("checking-disabled", Query("www.example.com", DnsQueryType.A, checkingDisabled: true, dnssecOk: true), address);
+        yield return Seed("unknown-type", Query("www.example.com", (DnsQueryType)61), address);
+        yield return Seed("blocked", Query("www.blocked.example", DnsQueryType.A), address);
+        yield return Seed("blocked-unusual-label", Query("x=1.blocked.example", DnsQueryType.A), address);
+        yield return Seed("blocked-backslash", Query(@"x\.blocked.example", DnsQueryType.A), address);
+        yield return Seed("blocked-space", Query("a b.blocked.example", DnsQueryType.A), address);
+        yield return Seed("custom-record", Query("custom.example", DnsQueryType.ANY), address);
+        yield return Seed("alias", Query("www.example.com", DnsQueryType.A), Answer(DnsQueryType.CNAME, new DnsCnameRecordData { CanonicalName = "cdn.blocked.example" }));
+        yield return Seed("alias-https", Query("www.example.com", DnsQueryType.HTTPS), Answer(DnsQueryType.HTTPS, new DnsSvcbRecordData { Priority = 1, TargetName = "blocked.example" }));
+
+        var query = Query("example.com", DnsQueryType.A, dnssecOk: true);
+        foreach (var (name, message) in GetMessages())
+        {
+            yield return Seed("answer-" + name, query, message);
+            if (message.Length <= byte.MaxValue)
+            {
+                yield return Seed("query-" + name, message, address);
+            }
         }
     }
 
@@ -381,6 +473,21 @@ internal static partial class DnsSeeds
             Record(nsec3CoverAllOwner, DnsQueryType.RRSIG, Rrsig(DnsQueryType.NSEC3, 13, 3, "example.com")),
         ]);
 
+        // ent.example.com has no record, but a.ent.example.com exists
+        var emptyNonTerminal = CreateResponse("ent.example.com", DnsQueryType.A, [], DnsResponseCode.NoError,
+        [
+            Record("example.com", DnsQueryType.NSEC, new DnsNsecRecordData { NextDomainName = "a.ent.example.com", TypeBitMaps = [DnsQueryType.NS, DnsQueryType.SOA, DnsQueryType.RRSIG, DnsQueryType.NSEC, DnsQueryType.DNSKEY] }),
+            Record("example.com", DnsQueryType.RRSIG, Rrsig(DnsQueryType.NSEC, 13, 2, "example.com")),
+        ]);
+
+        // The NSEC3 record of the queried name, which proves the NODATA only with known flags and few iterations
+        var nsec3NoDataOwner = Nsec3OwnerName("www.example.com", "example.com");
+        byte[] CreateNsec3NoData(byte flags, ushort iterations) => CreateResponse("www.example.com", DnsQueryType.AAAA, [], DnsResponseCode.NoError,
+        [
+            Record(nsec3NoDataOwner, DnsQueryType.NSEC3, new DnsNsec3RecordData { HashAlgorithm = 1, Flags = flags, Iterations = iterations, Salt = [], NextHashedOwnerName = [.. Enumerable.Repeat((byte)0xFF, 20)], TypeBitMaps = [DnsQueryType.A, DnsQueryType.RRSIG] }),
+            Record(nsec3NoDataOwner, DnsQueryType.RRSIG, Rrsig(DnsQueryType.NSEC3, 13, 3, "example.com")),
+        ]);
+
         yield return Dnssec("positive", positive, chain);
         yield return Dnssec("cname", cname, chain);
         yield return Dnssec("wildcard", wildcard, chain);
@@ -415,6 +522,10 @@ internal static partial class DnsSeeds
         yield return Dnssec("nxdomain-existing-wildcard-nsec", nxdomainExistingWildcardNsec, chain);
         yield return Dnssec("wildcard-child-zone-nsec3", wildcardChildZoneNsec3, [.. chain, subDs, subDnskey]);
         yield return Dnssec("wildcard-child-zone-parent-nsec3", wildcardChildZoneParentNsec3, [.. chain, subDs, subDnskey]);
+        yield return Dnssec("nodata-empty-non-terminal", emptyNonTerminal, chain);
+        yield return Dnssec("nodata-nsec3", CreateNsec3NoData(flags: 0, iterations: 0), chain);
+        yield return Dnssec("nodata-nsec3-unknown-flag", CreateNsec3NoData(flags: 0x80, iterations: 0), chain);
+        yield return Dnssec("nodata-nsec3-iterations", CreateNsec3NoData(flags: 0, iterations: 51), [.. chain, CreateNsec3NoData(flags: 0, iterations: 51)]);
     }
 
     public static IEnumerable<(string Name, byte[] Data)> GetFilterListSeeds()
@@ -490,6 +601,10 @@ internal static partial class DnsSeeds
             (16, "xZ+5Cgm463xugtkY5B0Jx6erFTXp13rYegst0qRtNsOYnaVpMx0Z/c5EiA9x8wWbDDct/U3FhYWA", "3kgROaDjrh0H2iuixWBrc8g2EpBBLCdGzHmn+G2MpTPhpj/OiBVHHSfPodx1FYYUcJKm1MDpJtIA", 9713, "3cPAHkmlnxcDHMyg7vFC34l0blBhuG1qpwLmjInI8w1CMB29FkEAIJUA0amxWndkmnBZ6SKiwZSAxGILn/NBtOXft0+Gj7FSvOKxE/07+4RQvE581N3Aj/JtIyaiYVdnYtyMWbSNyGEY2213WKsJlwEA"),
             (16, "WEykD3ht3MHkU8iH4uVOLz8JLwtRBSqiBoM6fF72+Mrp/u5gjxuB1DV6NnPO2BlZdz4hdSTkOdOA", "kkreGWoccSDmUBGAe7+zsbG6ZAFQp+syPmYUurBRQc3tDjeMCJcVMRDmgcNLp5HlHAMy12VoISsA", 38353, "E1/oLjSGIbmLny/4fcgM1z4oL6aqo+izT3urCyHyvEp4Sp8Syg1eI+lJ57CSnZqjJP41O/9l4m0AsQ4f7qI1gVnML8vWWiyW2KXhT9kuAICUSxv5OWbf81Rq7Yu60npabODB0QFPb/rkW3kUZmQ0YQUA"),
         ];
+
+        // Points that are not on the curves
+        yield return ("ecdsa-p256-invalid-key", [4, .. new byte[63], 1, .. new byte[64], 1, 2, 3]);
+        yield return ("ecdsa-p384-invalid-key", [5, .. new byte[95], 1, .. new byte[96], 1, 2, 3]);
 
         var index = 0;
         foreach (var example in examples)

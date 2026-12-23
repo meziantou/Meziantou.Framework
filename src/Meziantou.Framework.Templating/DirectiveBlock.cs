@@ -22,6 +22,8 @@ public class DirectiveBlock : TemplateBlock
     /// <summary>Gets the directive value.</summary>
     public string Value { get; }
 
+    public override bool WritesOutput => false;
+
     /// <summary>Builds the C# code for this directive block.</summary>
     /// <returns>An empty string as directives are not emitted as executable code by default.</returns>
     public override string BuildCode()
@@ -30,11 +32,13 @@ public class DirectiveBlock : TemplateBlock
     }
 
     /// <summary>Applies the directive to the template.</summary>
+    /// <exception cref="TemplateException">The value of the directive is not valid.</exception>
     public virtual void ApplyDirective()
     {
         if (string.Equals(Name, "using", StringComparison.OrdinalIgnoreCase))
         {
-            Template.Usings.Add(Value);
+            // In C#, the directive ends with a semicolon
+            Template.Usings.Add(GetRequiredValue(Value.TrimEnd([';', ' ', '\t', '\r', '\n'])));
         }
         else if (string.Equals(Name, "inherits", StringComparison.OrdinalIgnoreCase))
         {
@@ -49,25 +53,31 @@ public class DirectiveBlock : TemplateBlock
         }
         else if (string.Equals(Name, "reference", StringComparison.OrdinalIgnoreCase))
         {
-            Template.AssemblyReferences.Add(ParseAssemblyReference(Value));
+            Template.AssemblyReferences.Add(ParseAssemblyReference(GetRequiredValue(Value)));
         }
         else if (string.Equals(Name, "include", StringComparison.OrdinalIgnoreCase))
         {
-            Template.IncludedSourceFiles.Add(Value);
+            Template.IncludedSourceFiles.Add(GetRequiredValue(Value));
         }
+    }
+
+    private string GetRequiredValue(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            throw new TemplateException($"The directive '{Name}' must have a value.");
+
+        return value;
     }
 
     private static AssemblyReference ParseAssemblyReference(string value)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(value);
-
         var trimmedValue = value.Trim();
         const string AliasPrefix = "alias=";
         if (trimmedValue.StartsWith(AliasPrefix, StringComparison.OrdinalIgnoreCase))
         {
             var aliasSeparatorIndex = trimmedValue.IndexOfAny([' ', '\t']);
             if (aliasSeparatorIndex <= AliasPrefix.Length)
-                throw new ArgumentException("The reference directive alias must contain a value.", nameof(value));
+                throw new TemplateException("The alias of a reference directive must have a value, followed by the path of the assembly.");
 
             var alias = trimmedValue[AliasPrefix.Length..aliasSeparatorIndex];
             var path = trimmedValue[(aliasSeparatorIndex + 1)..].TrimStart();

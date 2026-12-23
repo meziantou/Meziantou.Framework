@@ -517,6 +517,30 @@ public sealed partial class StronglyTypedIdTests
     }
 
     [Fact]
+    public void Docs_SystemTextJsonInvalidValue()
+    {
+        #region StronglyTypedId_SystemTextJsonInvalidValue
+        var exception = Assert.Throws<System.Text.Json.JsonException>(() => System.Text.Json.JsonSerializer.Deserialize<ProjectId[]>("""[1,"abc"]"""));
+        Assert.Equal("$[1]", exception.Path);
+        #endregion
+    }
+
+    [Fact]
+    public void Docs_NewtonsoftJsonStringSettings()
+    {
+        #region StronglyTypedId_NewtonsoftJsonStringSettings
+        var json = "\"2024-01-02T03:04:05\"";
+
+        // By default, Newtonsoft.Json converts the strings that look like dates before the converter reads them
+        Assert.Throws<Newtonsoft.Json.JsonSerializationException>(() => Newtonsoft.Json.JsonConvert.DeserializeObject<Sku>(json));
+
+        var settings = new Newtonsoft.Json.JsonSerializerSettings { DateParseHandling = Newtonsoft.Json.DateParseHandling.None };
+        var sku = Newtonsoft.Json.JsonConvert.DeserializeObject<Sku>(json, settings);
+        Assert.Equal("2024-01-02T03:04:05", sku!.Value);
+        #endregion
+    }
+
+    [Fact]
     public void Docs_NewtonsoftJson()
     {
         #region StronglyTypedId_NewtonsoftJson
@@ -744,6 +768,419 @@ public sealed partial class StronglyTypedIdTests
         var defaultValue = value.GetType() == typeof(string) ? null : Activator.CreateInstance(value.GetType());
         var defaultInstance = from.Invoke(null, [defaultValue]);
         Assert.NotEqual(instance, defaultInstance);
+    }
+
+    [Theory]
+    [MemberData(nameof(GetData))]
+    public void TypeConverter_ConvertsFromAndToEveryDeclaredType(Type type, string fromMethodName, object value)
+    {
+        var instance = ((MethodInfo)type.GetMember(fromMethodName).Single()).Invoke(null, [value]);
+        var converter = TypeDescriptor.GetConverter(type);
+        foreach (var otherType in new[] { typeof(string), value.GetType(), type })
+        {
+            Assert.True(converter.CanConvertTo(otherType));
+            var converted = converter.ConvertTo(instance, otherType)!;
+            Assert.Equal(otherType, converted.GetType());
+
+            Assert.True(converter.CanConvertFrom(otherType));
+            Assert.Equal(instance, converter.ConvertFrom(converted));
+        }
+
+        Assert.Equal("", converter.ConvertTo(null, typeof(string)));
+    }
+
+    [Theory]
+    [MemberData(nameof(GetData))]
+    public void SystemTextJson_InvalidValue_ThrowsJsonExceptionWithPath(Type type, string fromMethodName, object value)
+    {
+        _ = fromMethodName;
+        var arrayType = type.MakeArrayType();
+        foreach (var json in new[] { "[[]]", "[{\"Value\":[]}]" })
+        {
+            Assert.StartsWith("$[0]", Assert.Throws<System.Text.Json.JsonException>(() => System.Text.Json.JsonSerializer.Deserialize(json, arrayType)).Path);
+        }
+
+        if (value is string)
+            return;
+
+        foreach (var json in new[] { "[\"abc\"]", "[{\"Value\":\"abc\"}]", "[{\"Value\":null}]", value is bool ? "[1]" : "[true]" })
+        {
+            Assert.StartsWith("$[0]", Assert.Throws<System.Text.Json.JsonException>(() => System.Text.Json.JsonSerializer.Deserialize(json, arrayType)).Path);
+        }
+
+        var dictionaryType = typeof(Dictionary<,>).MakeGenericType(type, typeof(int));
+        Assert.Equal("$.abc", Assert.Throws<System.Text.Json.JsonException>(() => System.Text.Json.JsonSerializer.Deserialize("""{"abc":1}""", dictionaryType)).Path);
+    }
+
+    [Fact]
+    public void SystemTextJson_EscapedString()
+    {
+        Assert.Equal(IdInt128.FromInt128(1), System.Text.Json.JsonSerializer.Deserialize<IdInt128>("""  "\u0031"  """));
+        Assert.Equal(IdUInt128.FromUInt128(1), System.Text.Json.JsonSerializer.Deserialize<IdUInt128>("""  "\u0031"  """));
+        Assert.Equal(IdBigInteger.FromBigInteger(1), System.Text.Json.JsonSerializer.Deserialize<IdBigInteger>("""  "\u0031"  """));
+        Assert.Equal(IdHalf.FromHalf((Half)1), System.Text.Json.JsonSerializer.Deserialize<IdHalf>("""  "\u0031"  """));
+        Assert.Equal(BsonObjectId.Parse("1f77bcf86cd799439011abcd"), System.Text.Json.JsonSerializer.Deserialize<BsonObjectId>("""  "\u0031f77bcf86cd799439011abcd"  """));
+    }
+
+    [Fact]
+    public void SystemTextJson_DictionaryKeyRejectedByTheConstructor_ThrowsJsonException()
+    {
+        Assert.Throws<System.Text.Json.JsonException>(() => System.Text.Json.JsonSerializer.Deserialize<Dictionary<IdInt32Validated, int>>("""{"-1":1}"""));
+    }
+
+    [Fact]
+    public async Task SystemTextJson_ObjectForm_FromStream()
+    {
+        // The JSON is larger than the buffers of the serializer, so the converter gets a reader that does not have the end of the text
+        var json = "[" + string.Join(',', Enumerable.Repeat("""{"a":{"b":[1,2,3]},"Value":42,"c":[{}]}""", 5000)) + "]";
+        using var stream = new MemoryStream(Encoding.UTF8.GetBytes(json));
+        var ids = await System.Text.Json.JsonSerializer.DeserializeAsync<IdInt32[]>(stream, cancellationToken: XunitCancellationToken);
+        Assert.HasCount(5000, ids!);
+        Assert.All(ids!, id => Assert.Equal(IdInt32.FromInt32(42), id));
+    }
+
+    [Theory]
+    [InlineData("{")]
+    [InlineData("""{"Other" """)]
+    [InlineData("""{"Other":[1""")]
+    [InlineData("""{"Other":1""")]
+    [InlineData("""{"Value":"1" """)]
+    [InlineData("""{"Value":"1","Other":{""")]
+    public void SystemTextJson_ObjectForm_IncompleteReader_ThrowsJsonException(string json)
+    {
+        Check(new IdString.IdStringJsonConverter());
+        Check(new IdClassString.IdClassStringJsonConverter());
+        Check(new IdBigInteger.IdBigIntegerJsonConverter());
+
+        void Check<T>(System.Text.Json.Serialization.JsonConverter<T> converter)
+        {
+            Assert.Throws<System.Text.Json.JsonException>(() =>
+            {
+                var reader = new System.Text.Json.Utf8JsonReader(Encoding.UTF8.GetBytes(json), isFinalBlock: false, state: default);
+                Assert.True(reader.Read());
+                converter.Read(ref reader, typeof(T), System.Text.Json.JsonSerializerOptions.Default);
+            });
+        }
+    }
+
+    private sealed record IdRequest<T>(T Id);
+
+    [Fact]
+    public async Task AspNetCore_InvalidJsonBody_IsBadRequest()
+    {
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.WebHost.UseTestServer();
+        await using var app = builder.Build();
+        app.MapPost("/int", (IdRequest<IdInt32> request) => "ok");
+        app.MapPost("/int128", (IdRequest<IdInt128> request) => "ok");
+        app.MapPost("/biginteger", (IdRequest<IdBigInteger> request) => "ok");
+        app.MapPost("/ids", (Dictionary<IdInt32, int> request) => "ok");
+        await app.StartAsync(XunitCancellationToken);
+
+        using var client = app.GetTestClient();
+        Assert.Equal(HttpStatusCode.OK, await Post("/int", """{"id":1}"""));
+        Assert.Equal(HttpStatusCode.OK, await Post("/int128", """{"id":1}"""));
+        Assert.Equal(HttpStatusCode.OK, await Post("/ids", """{"1":1}"""));
+        Assert.Equal(HttpStatusCode.BadRequest, await Post("/int", """{"id":"abc"}"""));
+        Assert.Equal(HttpStatusCode.BadRequest, await Post("/int128", """{"id":"abc"}"""));
+        Assert.Equal(HttpStatusCode.BadRequest, await Post("/biginteger", """{"id":"abc"}"""));
+        Assert.Equal(HttpStatusCode.BadRequest, await Post("/ids", """{"abc":1}"""));
+
+        async Task<HttpStatusCode> Post(string path, string json)
+        {
+            using var content = new StringContent(json, Encoding.UTF8, "application/json");
+            using var response = await client.PostAsync(new Uri(path, UriKind.Relative), content, XunitCancellationToken);
+            return response.StatusCode;
+        }
+    }
+
+    [Theory]
+    [InlineData("1e100000000")]
+    [InlineData("1E3")]
+    public void BigInteger_ExponentIsNotAccepted(string value)
+    {
+        Assert.False(IdBigInteger.TryParse(value, out _));
+        Assert.False(IdBigInteger.TryParse(value.AsSpan(), out _));
+        Assert.False(TryParseUtf8<IdBigInteger>(Encoding.UTF8.GetBytes(value), out _));
+        Assert.Throws<System.Text.Json.JsonException>(() => System.Text.Json.JsonSerializer.Deserialize<IdBigInteger>(value));
+        Assert.Throws<System.Text.Json.JsonException>(() => System.Text.Json.JsonSerializer.Deserialize<IdBigInteger>("\"" + value + "\""));
+
+        static bool TryParseUtf8<T>(ReadOnlySpan<byte> value, [MaybeNullWhen(false)] out T result) where T : IUtf8SpanParsable<T> => T.TryParse(value, provider: null, out result);
+    }
+
+    [Theory]
+    [InlineData("0", "0")]
+    [InlineData("-12345678901234567890123456789012345678901234567890", "-12345678901234567890123456789012345678901234567890")]
+    [InlineData(" 1,234.00 ", "1234")]
+    public void BigInteger_Parse(string value, string expected)
+    {
+        var id = IdBigInteger.Parse(value);
+        Assert.Equal(expected, id.ValueAsString);
+        Assert.Equal(id, IdBigInteger.Parse(id.ValueAsString));
+    }
+
+    [Fact]
+    public void NaN_IsEqualToItself()
+    {
+        Check(IdDouble.FromDouble(double.NaN), IdDouble.FromDouble(0));
+        Check(IdSingle.FromSingle(float.NaN), IdSingle.FromSingle(0));
+        Check(IdHalf.FromHalf(Half.NaN), IdHalf.FromHalf(Half.Zero));
+        Check(IdClassDouble.FromDouble(double.NaN), IdClassDouble.FromDouble(0));
+        Check(IdClassSingle.FromSingle(float.NaN), IdClassSingle.FromSingle(0));
+        Check(IdClassHalf.FromHalf(Half.NaN), IdClassHalf.FromHalf(Half.Zero));
+
+        static void Check<T>(T nan, T zero) where T : IEquatable<T>
+        {
+            Assert.True(nan.Equals(nan));
+            Assert.True(nan.Equals((object)nan));
+            Assert.False(nan.Equals(zero));
+            Assert.False(zero.Equals(nan));
+            Assert.Contains(nan, new HashSet<T> { nan });
+        }
+    }
+
+    [Fact]
+    public void String_ParseDoesNotCopyTheString()
+    {
+        var text = new string('a', 200);
+        Assert.Same(text, IdString.Parse(text).Value);
+        Assert.True(IdString.TryParse(text, out var id));
+        Assert.Same(text, id.Value);
+
+        var allocatedBytes = GC.GetAllocatedBytesForCurrentThread();
+        _ = IdString.Parse(text);
+        _ = IdString.TryParse(text, out _);
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - allocatedBytes);
+    }
+
+    [Theory]
+    [InlineData("2024-01-01T00:00:00Z")]
+    [InlineData("2024-01-01T00:00:00+02:00")]
+    [InlineData("1.10")]
+    [InlineData("abc")]
+    public void NewtonsoftJson_StringId_NeverGetsAnotherText(string value)
+    {
+        var json = "\"" + value + "\"";
+        var settings = new Newtonsoft.Json.JsonSerializerSettings { DateParseHandling = Newtonsoft.Json.DateParseHandling.None };
+        Assert.Equal(value, Newtonsoft.Json.JsonConvert.DeserializeObject<IdString>(json, settings).Value);
+        Assert.Equal(value, Newtonsoft.Json.JsonConvert.DeserializeObject<IdClassString>(json, settings)!.Value);
+
+        // The converter chooses how the value of the object form is read
+        Assert.Equal(value, Newtonsoft.Json.JsonConvert.DeserializeObject<IdString>("{\"Value\":" + json + "}").Value);
+
+        // By default, the reader converts the text to a date before it calls the converter
+        if (value.Contains('T', StringComparison.Ordinal))
+        {
+            var exception = Assert.Throws<Newtonsoft.Json.JsonSerializationException>(() => Newtonsoft.Json.JsonConvert.DeserializeObject<IdString[]>("[" + json + "]"));
+            Assert.Contains("DateParseHandling.None", exception.Message, StringComparison.Ordinal);
+            Assert.Contains("Path '[0]'", exception.Message, StringComparison.Ordinal);
+        }
+        else
+        {
+            Assert.Equal(value, Newtonsoft.Json.JsonConvert.DeserializeObject<IdString>(json).Value);
+        }
+    }
+
+    [Fact]
+    public void NewtonsoftJson_StringId_OtherTokens()
+    {
+        var settings = new Newtonsoft.Json.JsonSerializerSettings { FloatParseHandling = Newtonsoft.Json.FloatParseHandling.Decimal };
+        Assert.Throws<Newtonsoft.Json.JsonSerializationException>(() => Newtonsoft.Json.JsonConvert.DeserializeObject<IdString>("1.10"));
+        Assert.Equal("1.10", Newtonsoft.Json.JsonConvert.DeserializeObject<IdString>("1.10", settings).Value);
+        Assert.Equal("1.10", Newtonsoft.Json.JsonConvert.DeserializeObject<IdString>("""{"Value":1.10}""").Value);
+        Assert.Equal("42", Newtonsoft.Json.JsonConvert.DeserializeObject<IdString>("42").Value);
+        Assert.Equal("true", Newtonsoft.Json.JsonConvert.DeserializeObject<IdString>("true").Value);
+        Assert.Equal("true", Newtonsoft.Json.JsonConvert.DeserializeObject<IdString>("""{"Value":true}""").Value);
+    }
+
+    [Fact]
+    public void NewtonsoftJson_CommentBeforeTheValue()
+    {
+        // The value after the comment is checked like a value without a comment
+        Assert.Throws<Newtonsoft.Json.JsonSerializationException>(() => Newtonsoft.Json.JsonConvert.DeserializeObject<IdString>("/*a*/ \"2024-01-02T03:04:05\""));
+        Assert.Throws<Newtonsoft.Json.JsonSerializationException>(() => Newtonsoft.Json.JsonConvert.DeserializeObject<IdString>("//a\n/*b*/1.10"));
+        Assert.Throws<Newtonsoft.Json.JsonSerializationException>(() => Newtonsoft.Json.JsonConvert.DeserializeObject<IdString[]>("[/*a*/ 1e400]"));
+
+        Assert.Equal("abc", Newtonsoft.Json.JsonConvert.DeserializeObject<IdString>("/*a*/ /*b*/ \"abc\"").Value);
+        Assert.Equal("2024-01-02T03:04:05", Newtonsoft.Json.JsonConvert.DeserializeObject<IdString>("""/*a*/{/*b*/"Value":/*c*/"2024-01-02T03:04:05"/*d*/}""").Value);
+        Assert.Equal(42, Newtonsoft.Json.JsonConvert.DeserializeObject<IdInt32>("""/*a*/{"a":/*b*/{"Value":1},/*c*/"Value":/*d*/42/*e*/}""").Value);
+        Assert.Null(Newtonsoft.Json.JsonConvert.DeserializeObject<IdInt32?>("/*a*/ null"));
+    }
+
+    [Theory]
+    [InlineData("1.10", "1.1")]
+    [InlineData("-0.25", "-0.25")]
+    [InlineData("12345678901234.5678", null)]
+    [InlineData("1234567890123456789.12345678", null)]
+    public void NewtonsoftJson_DecimalId(string json, string? defaultSettingsValue)
+    {
+        var settings = new Newtonsoft.Json.JsonSerializerSettings { FloatParseHandling = Newtonsoft.Json.FloatParseHandling.Decimal };
+        Assert.Equal(json, Newtonsoft.Json.JsonConvert.DeserializeObject<IdDecimal>(json, settings).ValueAsString);
+        Assert.Equal(json, Newtonsoft.Json.JsonConvert.DeserializeObject<IdDecimal>("{\"Value\":" + json + "}").ValueAsString);
+
+        // With the default settings, the reader gives a double, which has 15 to 17 digits
+        if (defaultSettingsValue is not null)
+        {
+            Assert.Equal(defaultSettingsValue, Newtonsoft.Json.JsonConvert.DeserializeObject<IdDecimal>(json).ValueAsString);
+        }
+    }
+
+    [Fact]
+    public void NewtonsoftJson_DateTimeOffsetId()
+    {
+        const string Json = "\"2024-01-01T01:02:03+02:00\"";
+        var expected = new DateTimeOffset(2024, 1, 1, 1, 2, 3, TimeSpan.FromHours(2));
+
+        // With the default settings, only the offset is lost
+        Assert.Equal(expected, Newtonsoft.Json.JsonConvert.DeserializeObject<IdDateTimeOffset>(Json).Value);
+
+        foreach (var dateParseHandling in new[] { Newtonsoft.Json.DateParseHandling.None, Newtonsoft.Json.DateParseHandling.DateTimeOffset })
+        {
+            var settings = new Newtonsoft.Json.JsonSerializerSettings { DateParseHandling = dateParseHandling };
+            var value = Newtonsoft.Json.JsonConvert.DeserializeObject<IdDateTimeOffset>(Json, settings).Value;
+            Assert.Equal(expected, value);
+            Assert.Equal(expected.Offset, value.Offset);
+        }
+
+        var objectFormValue = Newtonsoft.Json.JsonConvert.DeserializeObject<IdDateTimeOffset>("{\"Value\":" + Json + "}").Value;
+        Assert.Equal(expected, objectFormValue);
+        Assert.Equal(expected.Offset, objectFormValue.Offset);
+    }
+
+    [Theory]
+    [InlineData("\"2024-01-02T03:04:05\"")]
+    [InlineData("\"2024-01-02T03:04:05+05:00\"")]
+    public void NewtonsoftJson_DateTimeOffsetId_UtcDateTimeZoneHandling(string json)
+    {
+        var settings = new Newtonsoft.Json.JsonSerializerSettings { DateTimeZoneHandling = Newtonsoft.Json.DateTimeZoneHandling.Utc };
+        var id = Newtonsoft.Json.JsonConvert.DeserializeObject<IdDateTimeOffset>(json, settings);
+        Assert.Equal(TimeSpan.Zero, id.Value.Offset);
+        Assert.Equal(id, Newtonsoft.Json.JsonConvert.DeserializeObject<IdDateTimeOffset>("{\"Value\":" + json + "}", settings));
+    }
+
+    [Fact]
+    public void NewtonsoftJson_CustomDateConverter()
+    {
+        var expected = new DateTimeOffset(2024, 12, 31, 0, 0, 0, TimeSpan.Zero);
+        Check("1735603200", new Newtonsoft.Json.Converters.UnixDateTimeConverter());
+        Check("\"31/12/2024\"", new Newtonsoft.Json.Converters.IsoDateTimeConverter { DateTimeFormat = "dd/MM/yyyy", Culture = CultureInfo.InvariantCulture, DateTimeStyles = DateTimeStyles.AssumeUniversal });
+
+        void Check(string json, Newtonsoft.Json.JsonConverter converter)
+        {
+            foreach (var text in new[] { json, "{\"Value\":" + json + "}" })
+            {
+                Assert.Equal(expected, Newtonsoft.Json.JsonConvert.DeserializeObject<IdDateTimeOffset>(text, converter).Value);
+                Assert.Equal(expected, Newtonsoft.Json.JsonConvert.DeserializeObject<IdClassDateTimeOffset>(text, converter)!.Value);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("2", "20")]
+    [InlineData("1.5", "15")]
+    [InlineData("\"2.5\"", "25")]
+    public void NewtonsoftJson_CustomDecimalConverter(string json, string expected)
+    {
+        var converterSettings = new Newtonsoft.Json.JsonSerializerSettings { Converters = [new MultiplyByTenConverter()] };
+        var contractSettings = new Newtonsoft.Json.JsonSerializerSettings { ContractResolver = new MultiplyByTenContractResolver() };
+        foreach (var settings in new[] { converterSettings, contractSettings })
+        {
+            foreach (var text in new[] { json, "{\"Value\":" + json + "}" })
+            {
+                Assert.Equal(decimal.Parse(expected, CultureInfo.InvariantCulture), Newtonsoft.Json.JsonConvert.DeserializeObject<IdDecimal>(text, settings).Value);
+            }
+        }
+    }
+
+    [Fact]
+    public void NewtonsoftJson_CustomStringConverter()
+    {
+        var converter = new UpperCaseConverter();
+        foreach (var json in new[] { "true", "{\"Value\":true}", "\"true\"", "{\"Value\":\"true\"}" })
+        {
+            Assert.Equal("TRUE", Newtonsoft.Json.JsonConvert.DeserializeObject<IdString>(json, converter).Value);
+        }
+    }
+
+    private sealed class MultiplyByTenConverter : Newtonsoft.Json.JsonConverter<decimal>
+    {
+        public override decimal ReadJson(Newtonsoft.Json.JsonReader reader, Type objectType, decimal existingValue, bool hasExistingValue, Newtonsoft.Json.JsonSerializer serializer) => Convert.ToDecimal(reader.Value, CultureInfo.InvariantCulture) * 10;
+
+        public override void WriteJson(Newtonsoft.Json.JsonWriter writer, decimal value, Newtonsoft.Json.JsonSerializer serializer) => throw new NotSupportedException();
+    }
+
+    private sealed class MultiplyByTenContractResolver : Newtonsoft.Json.Serialization.DefaultContractResolver
+    {
+        protected override Newtonsoft.Json.JsonConverter? ResolveContractConverter(Type objectType) => objectType == typeof(decimal) ? new MultiplyByTenConverter() : base.ResolveContractConverter(objectType);
+    }
+
+    private sealed class UpperCaseConverter : Newtonsoft.Json.JsonConverter<string>
+    {
+        public override string? ReadJson(Newtonsoft.Json.JsonReader reader, Type objectType, string? existingValue, bool hasExistingValue, Newtonsoft.Json.JsonSerializer serializer) => Convert.ToString(reader.Value, CultureInfo.InvariantCulture)?.ToUpperInvariant();
+
+        public override void WriteJson(Newtonsoft.Json.JsonWriter writer, string? value, Newtonsoft.Json.JsonSerializer serializer) => throw new NotSupportedException();
+    }
+
+    [Theory]
+    [InlineData("1e2147483647400")]
+    [InlineData("1e21474836471000001")]
+    [InlineData("79228162514264337593543950335.7")]
+    [InlineData("79228162514264337593543950336.0")]
+    [InlineData("1e400")]
+    [InlineData("NaN")]
+    [InlineData("\"\"")]
+    public void NewtonsoftJson_InvalidDecimal_ThrowsJsonException(string json)
+    {
+        foreach (var text in new[] { json, "{\"Value\":" + json + "}" })
+        {
+            Assert.ThrowsAny<Newtonsoft.Json.JsonException>(() => Newtonsoft.Json.JsonConvert.DeserializeObject<IdDecimal>(text));
+            Assert.ThrowsAny<Newtonsoft.Json.JsonException>(() => Newtonsoft.Json.JsonConvert.DeserializeObject<IdDecimal?>(text));
+            Assert.ThrowsAny<Newtonsoft.Json.JsonException>(() => Newtonsoft.Json.JsonConvert.DeserializeObject<IdClassDecimal>(text));
+        }
+    }
+
+    [Fact]
+    public void NewtonsoftJson_ObjectForm_RestoresTheReaderSettings()
+    {
+        // The settings of the reader only change for the value of the ID
+        var values = Newtonsoft.Json.JsonConvert.DeserializeObject<object[]>("""[1.5,"2024-01-02T03:04:05Z"]""")!;
+        var tuple = Newtonsoft.Json.JsonConvert.DeserializeObject<Tuple<IdDecimal, IdDateTimeOffset, object, object>>("""{"Item1":{"Value":1.5},"Item2":{"Value":"2024-01-02T03:04:05Z"},"Item3":1.5,"Item4":"2024-01-02T03:04:05Z"}""")!;
+        Assert.IsType<double>(tuple.Item3);
+        Assert.IsType<DateTime>(tuple.Item4);
+        Assert.Equal(values, [tuple.Item3, tuple.Item4]);
+    }
+
+    [Theory]
+    [MemberData(nameof(GetData))]
+    public void NewtonsoftJson_InvalidJson_ThrowsJsonException(Type type, string fromMethodName, object value)
+    {
+        _ = fromMethodName;
+        foreach (var json in new[] { "{", "{\"a\"", "{\"a\":", "{\"a\":1", "{\"a\":[", "{\"Value\"", "{\"Value\":", "{\"Value\":1", "[]", "{\"Value\":[]}" })
+        {
+            Assert.ThrowsAny<Newtonsoft.Json.JsonException>(() => Newtonsoft.Json.JsonConvert.DeserializeObject(json, type));
+        }
+
+        if (value is not string)
+        {
+            Assert.ThrowsAny<Newtonsoft.Json.JsonException>(() => Newtonsoft.Json.JsonConvert.DeserializeObject("\"abc\"", type));
+        }
+    }
+
+    [Theory]
+    [InlineData("-170141183460469231731687303715884105729")]
+    [InlineData("170141183460469231731687303715884105728")]
+    [InlineData("1e300")]
+    public void NewtonsoftJson_Int128OutOfRange_ThrowsJsonException(string json)
+    {
+        Assert.Throws<Newtonsoft.Json.JsonSerializationException>(() => Newtonsoft.Json.JsonConvert.DeserializeObject<IdInt128>(json));
+        Assert.Throws<Newtonsoft.Json.JsonSerializationException>(() => Newtonsoft.Json.JsonConvert.DeserializeObject<IdUInt128>("-1"));
+    }
+
+    [Fact]
+    public void Yaml_InvalidObjectId_ThrowsYamlException()
+    {
+        var exception = Assert.Throws<Meziantou.Framework.Yaml.YamlException>(() => Meziantou.Framework.Yaml.YamlSerializer.Deserialize<BsonObjectId>("abc"));
+        Assert.Contains("Invalid ObjectId value 'abc'.", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]

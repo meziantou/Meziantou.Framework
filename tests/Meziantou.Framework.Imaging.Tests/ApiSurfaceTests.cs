@@ -593,7 +593,7 @@ public sealed class ApiSurfaceTests
         Assert.True(allocator.GetMethod(nameof(ImageBufferAllocator.GetBufferLength))!.IsVirtual);
         var property = GetDeclaredProperty(typeof(ImageConfiguration), nameof(ImageConfiguration.BufferAllocator));
         Assert.Equal(allocator, property.PropertyType);
-        Assert.True(property.GetSetMethod()!.ReturnParameter.GetRequiredCustomModifiers().Contains(typeof(System.Runtime.CompilerServices.IsExternalInit)));
+        Assert.Contains(typeof(System.Runtime.CompilerServices.IsExternalInit), property.GetSetMethod()!.ReturnParameter.GetRequiredCustomModifiers());
     }
 
     [Fact]

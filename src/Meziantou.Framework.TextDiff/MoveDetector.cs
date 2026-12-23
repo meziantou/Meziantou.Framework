@@ -58,6 +58,14 @@ internal static class MoveDetector
         if (insertions.Count is 0)
             return;
 
+        // A block that holds only whitespace is not a move, so a deleted whitespace chunk is part of a move only when the match
+        // goes past the whitespace chunks that follow it, up to whitespaceEnd. The candidates are checked from that end:
+        // whitespaceMatches[position] is how many of these chunks match the ones before position, the insertion that
+        // matches the chunk at whitespaceEnd. It does not depend on the chunk the match starts at, so a long run of
+        // whitespace chunks is not compared again for each of its chunks.
+        var whitespaceEnd = 0;
+        var whitespaceMatches = new Dictionary<int, int>();
+
         var moveIds = new int[count];
         var nextMoveId = 1; // 0 means "not moved"
         for (var i = 0; i < count; i++)
@@ -67,6 +75,25 @@ internal static class MoveDetector
 
             if (budget.IsExpired())
                 break;
+
+            if (whitespaceEnd <= i)
+            {
+                whitespaceEnd = i;
+                while (IsMovable(entries, moveIds, whitespaceEnd, TextDiffOperation.Delete) && string.IsNullOrWhiteSpace(entries[whitespaceEnd].OldText))
+                {
+                    whitespaceEnd++;
+                }
+
+                whitespaceMatches.Clear();
+            }
+
+            var whitespaceLength = whitespaceEnd - i;
+            if (whitespaceLength > 0
+                && (!IsMovable(entries, moveIds, whitespaceEnd, TextDiffOperation.Delete) || !insertions.ContainsKey(entries[whitespaceEnd].OldText!)))
+            {
+                i = whitespaceEnd - 1;
+                continue;
+            }
 
             if (!insertions.TryGetValue(entries[i].OldText!, out var candidates))
                 continue;
@@ -95,7 +122,10 @@ internal static class MoveDetector
                 if (++inspected > MaxCandidatesPerChunk)
                     break;
 
-                var length = 0;
+                if (whitespaceLength > 0 && !IsWhitespaceMatch(candidate + whitespaceLength, whitespaceLength))
+                    continue;
+
+                var length = whitespaceLength;
                 while (IsMovable(entries, moveIds, i + length, TextDiffOperation.Delete)
                     && IsMovable(entries, moveIds, candidate + length, TextDiffOperation.Insert)
                     && comparer.Equals(entries[i + length].OldText, entries[candidate + length].NewText))
@@ -110,7 +140,7 @@ internal static class MoveDetector
                 }
             }
 
-            if (bestLength is 0 || !HasNonWhitespace(entries, i, bestLength))
+            if (bestLength is 0)
                 continue;
 
             for (var k = 0; k < bestLength; k++)
@@ -130,19 +160,30 @@ internal static class MoveDetector
                 entries[i] = new TextDiffEntry(entry.Operation, entry.OldText, entry.NewText, moveIds[i] - 1);
             }
         }
+
+        // Whether the insertion at position matches the chunk after the whitespace, and the ones before it match the whitespace
+        bool IsWhitespaceMatch(int position, int whitespaceLength)
+        {
+            if (!IsMovable(entries, moveIds, position, TextDiffOperation.Insert) || !comparer.Equals(entries[whitespaceEnd].OldText, entries[position].NewText))
+                return false;
+
+            // The whitespace that remains gets shorter, so a match that was too short can be long enough for a later chunk
+            if (!whitespaceMatches.TryGetValue(position, out var length))
+            {
+                while (length < whitespaceLength
+                    && IsMovable(entries, moveIds, position - length - 1, TextDiffOperation.Insert)
+                    && comparer.Equals(entries[whitespaceEnd - length - 1].OldText, entries[position - length - 1].NewText))
+                {
+                    length++;
+                }
+
+                whitespaceMatches.Add(position, length);
+            }
+
+            return length >= whitespaceLength;
+        }
     }
 
     private static bool IsMovable(List<TextDiffEntry> entries, int[] moveIds, int index, TextDiffOperation operation)
         => index < entries.Count && entries[index].Operation == operation && moveIds[index] is 0;
-
-    private static bool HasNonWhitespace(List<TextDiffEntry> entries, int start, int length)
-    {
-        for (var i = start; i < start + length; i++)
-        {
-            if (!string.IsNullOrWhiteSpace(entries[i].OldText))
-                return true;
-        }
-
-        return false;
-    }
 }

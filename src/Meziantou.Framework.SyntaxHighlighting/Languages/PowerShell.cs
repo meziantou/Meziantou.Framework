@@ -68,6 +68,9 @@ internal static class PowerShell
             Scope = "variable",
             Variants =
             [
+                // Deviation from highlight.js: `${my var}` is a variable. A brace in the name is escaped, so the name
+                // stops at an opening brace, which keeps a run of `${` from being rescanned from each of them.
+                new Mode { Begin = @"\$\{(?:`[^\n]|[^`{}\n])+\}" },
                 new Mode { Begin = @"\$\B" },
                 new Mode { Scope = "keyword", Begin = @"\$this" },
                 new Mode { Begin = @"\$[\w\d][\w\d_:]*" },
@@ -212,12 +215,20 @@ internal static class PowerShell
             ],
         };
 
+        // Deviation from highlight.js, which only knows the decimal numbers: hexadecimal and binary numbers, exponents, type
+        // suffixes (`10L`, `1.5d`) and multipliers (`10MB`).
+        var number = new Mode
+        {
+            Scope = "number",
+            Begin = @"\b(?:0x[0-9a-f]+|0b[01]+|\d+(?:\.\d+)?(?:e[-+]?\d+)?)(?:(?:u?[ysln]|u|d)?(?:[kmgtp]b)?\b)?",
+        };
+
         var gentlemansSet = new List<Mode>
         {
             psMethods,
             psComment,
             backtickEscape,
-            CommonModes.NumberMode,
+            number,
             quoteString,
             aposString,
             cmdlets,

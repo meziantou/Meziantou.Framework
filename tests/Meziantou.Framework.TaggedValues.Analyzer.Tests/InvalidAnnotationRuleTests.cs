@@ -483,4 +483,439 @@ public sealed class InvalidAnnotationRuleTests : TaggedValuesAnalyzerTestBase
             }
             """);
     }
+
+    [Fact]
+    public async Task NoDiagnostic_ForTagsInACollectionExpression()
+    {
+        await VerifyAsync("""
+            [assembly: ValueTag(typeof(External), "Id", ["OrderId"])]
+            [assembly: ValueTag(tags: new[] { "OrderId" }, type: typeof(External), memberName: "Other")]
+            [assembly: {|MFTV0005:ValueTag(tags: new[] { "OrderId" }, type: typeof(External), memberName: "Missing")|}]
+
+            class External { public Guid Id; public Guid Other; }
+
+            class Sample
+            {
+                [ValueTag(["OrderId"])] public Guid OrderId;
+                [ValueTag(tags: ["OrderId", "InvoiceId"])] public Guid Either;
+                [ValueTag("ProjectId")] public Guid ProjectId;
+                [{|MFTV0005:ValueTag([])|}] public Guid Empty;
+                [{|MFTV0005:ValueTag([""])|}] public Guid Blank;
+
+                void M(External external)
+                {
+                    _ = {|MFTV0001:OrderId == ProjectId|};
+                    _ = {|MFTV0001:Either == ProjectId|};
+                    _ = {|MFTV0001:external.Id == ProjectId|};
+                    _ = {|MFTV0001:external.Other == ProjectId|};
+                }
+            }
+            """);
+    }
+
+    [Fact]
+    public async Task ReportDiagnostic_ForTheAttributesOfAnAccessor()
+    {
+        await VerifyAsync("""
+            class Sample
+            {
+                public Guid OrderId { [return: {|MFTV0005:ValueTag("OrderId")|}] get; [param: {|MFTV0005:ValueTag("OrderId")|}] set; }
+
+                public Guid this[int index] { [return: {|MFTV0005:ValueTag("OrderId")|}] get => Guid.Empty; }
+            }
+            """);
+    }
+
+    [Fact]
+    public async Task ReportDiagnostic_ForKeyAndValueMisuse_OnEveryReturnValue()
+    {
+        await VerifyAsync("""
+            [return: {|MFTV0005:ValueTag(Key = "OrderId")|}]
+            delegate Guid Loader();
+
+            [return: ValueTag(Key = "OrderId")]
+            delegate Dictionary<Guid, string> MapLoader();
+
+            class Sample
+            {
+                [return: {|MFTV0005:ValueTag(Key = "OrderId")|}]
+                public static Sample operator +(Sample left, Sample right) => left;
+
+                [return: {|MFTV0005:ValueTag(Key = "OrderId")|}]
+                public static explicit operator int(Sample value) => 0;
+
+                void M()
+                {
+                    [return: {|MFTV0005:ValueTag(Key = "OrderId")|}] Guid Local() => Guid.Empty;
+                    [return: ValueTag(Key = "OrderId")] Dictionary<Guid, string> Map() => [];
+                    _ = Local();
+                    _ = Map();
+
+                    var lambda = [return: {|MFTV0005:ValueTag(Key = "OrderId")|}] () => Guid.Empty;
+                }
+            }
+            """);
+    }
+
+    [Fact]
+    public async Task BlockCommentsOnTheLineOfTheStatementTagTheVariables()
+    {
+        await VerifyAsync("""
+            class Sample
+            {
+                void Braces([ValueTag("ProjectId")] Guid projectId) { /* ValueTag=OrderId */ Guid id = Guid.NewGuid(); _ = {|MFTV0001:id == projectId|}; }
+
+                void Statements([ValueTag("ProjectId")] Guid projectId, int value)
+                {
+                    _ = projectId; /* ValueTag=OrderId */ Guid a = Guid.NewGuid(), b = Guid.NewGuid();
+                    _ = {|MFTV0001:a == projectId|};
+                    _ = {|MFTV0001:b == projectId|};
+
+                    switch (value)
+                    {
+                        case 1: /* ValueTag=OrderId */ var c = Guid.NewGuid();
+                            _ = {|MFTV0001:c == projectId|};
+                            break;
+                    }
+
+                    _ = projectId; {|MFTV0005:/* ValueTag=OrderId */|}
+                    Guid d = Guid.NewGuid();
+                    _ = d == projectId;
+
+                    _ = projectId; {|MFTV0005:/* ValueTag=OrderId */|} _ = projectId;
+                    _ = projectId; {|MFTV0005:/* ValueTag=OrderId */|} // comment
+                    Guid e = Guid.NewGuid();
+                    _ = e == projectId;
+                }
+            }
+            """);
+    }
+
+    [Fact]
+    public async Task CodeFix_KeepsTheDocumentationAndTheCommentsOfTheMember()
+    {
+        await VerifyCodeFixAsync<RemoveValueTagCodeFixProviderType>(
+            """
+            public class Order
+            {
+                /// <summary>Gets the customer of the order.</summary>
+                [{|MFTV0005:ValueTag("")|}]
+                public Guid CustomerId { get; set; }
+
+                // Do not rename, used by the import tool
+                [{|MFTV0005:ValueTag("")|}] // see the import page
+                public Guid Reference { get; set; }
+
+                // Comment
+                [{|MFTV0005:ValueTag("")|}] /* kept */ public Guid SameLine { get; set; }
+
+                [Obsolete]
+                // Between
+                [{|MFTV0005:ValueTag("")|}]
+                // After
+                public Guid Between { get; set; }
+
+                #region Ids
+                [{|MFTV0005:ValueTag("")|}]
+                #endregion
+                [Obsolete] [{|MFTV0005:ValueTag("")|}]
+                public Guid Region { get; set; }
+
+                /// <summary>Two attributes.</summary>
+                [{|MFTV0005:ValueTag("")|}]
+                // First
+                [{|MFTV0005:ValueTag("")|}] // Second
+                public Guid Two { get; set; }
+
+                [Obsolete, /* a */ {|MFTV0005:ValueTag("")|}]
+                public Guid List { get; set; }
+
+                [{|MFTV0005:ValueTag("")|}, Obsolete]
+                public Guid First { get; set; }
+
+                void Load([{|MFTV0005:ValueTag("")|}] Guid a, /* b */ [{|MFTV0005:ValueTag("")|}] Guid b) { }
+            }
+            """,
+            """
+            public class Order
+            {
+                /// <summary>Gets the customer of the order.</summary>
+                public Guid CustomerId { get; set; }
+
+                // Do not rename, used by the import tool
+                // see the import page
+                public Guid Reference { get; set; }
+
+                // Comment
+                /* kept */ public Guid SameLine { get; set; }
+
+                [Obsolete]
+                // Between
+                // After
+                public Guid Between { get; set; }
+
+                #region Ids
+                #endregion
+                [Obsolete]
+                public Guid Region { get; set; }
+
+                /// <summary>Two attributes.</summary>
+                // First
+                // Second
+                public Guid Two { get; set; }
+
+                [Obsolete /* a */]
+                public Guid List { get; set; }
+
+                [Obsolete]
+                public Guid First { get; set; }
+
+                void Load(Guid a, /* b */ Guid b) { }
+            }
+            """);
+    }
+
+    [Fact]
+    public async Task CodeFix_KeepsTheDocumentationWhenTheAttributeIsRedundant()
+    {
+        await VerifyCodeFixAsync<RemoveValueTagCodeFixProviderType>(
+            """
+            public class Order
+            {
+                /// <summary>Gets the customer of the order.</summary>
+                [{|MFTV0007:ValueTag("CustomerId")|}]
+                public Guid CustomerId { get; set; }
+
+                /// <summary>Gets the project of the order.</summary>
+                [{|MFTV0007:ValueTag("ProjectId")|}]
+                public Guid ProjectId { get; set; }
+            }
+            """,
+            """
+            public class Order
+            {
+                /// <summary>Gets the customer of the order.</summary>
+                public Guid CustomerId { get; set; }
+
+                /// <summary>Gets the project of the order.</summary>
+                public Guid ProjectId { get; set; }
+            }
+            """, inferTagsFromNames: true);
+    }
+
+    [Fact]
+    public async Task CodeFix_DoesNotJoinTheTokensAroundTheComment()
+    {
+        await VerifyCodeFixAsync<RemoveValueTagCodeFixProviderType>(
+            """
+            class Sample
+            {
+                Guid{|MFTV0005:/* ValueTag=A */|}_field;
+
+                int M(int x)
+                {
+                    if (x is 0)
+                        return {|MFTV0005:/* ValueTag=A */|}x;
+
+                    x = x -{|MFTV0005:/* ValueTag=A */|}-x;
+                    x = {|MFTV0005:/* ValueTag=A */|}(x);
+                    return{|MFTV0005:/* ValueTag=A */|}{|MFTV0005:/* ValueTag=B */|}x;
+                }
+            }
+            """,
+            """
+            class Sample
+            {
+                Guid _field;
+
+                int M(int x)
+                {
+                    if (x is 0)
+                        return x;
+
+                    x = x - -x;
+                    x = (x);
+                    return x;
+                }
+            }
+            """);
+    }
+
+        [Fact]
+        public async Task CodeFix_KeepsTheLayoutAroundTheRemovedAnnotation()
+        {
+            await VerifyCodeFixAsync<RemoveValueTagCodeFixProviderType>(
+                """
+                public class Order
+                {
+                    [
+                        {|MFTV0005:ValueTag("")|}, // First
+                        Obsolete
+                    ]
+                    public Guid First { get; set; }
+
+                    [Obsolete, {|MFTV0005:ValueTag("")|}, System.ComponentModel.DataAnnotations.Key]
+                    public Guid Middle { get; set; }
+
+                    [Obsolete,
+                #if true
+                    {|MFTV0005:ValueTag("")|}
+                #endif
+                    ]
+                    public Guid Directives { get; set; }
+
+                    {|MFTV0005:/* ValueTag=A */|}Guid _indented;
+
+                    Guid _beforePunctuation {|MFTV0005:/* ValueTag=A */|}{|MFTV0005:/* ValueTag=B */|};
+                }
+                """,
+                """
+                public class Order
+                {
+                    [
+                        // First
+                        Obsolete
+                    ]
+                    public Guid First { get; set; }
+
+                    [Obsolete, System.ComponentModel.DataAnnotations.Key]
+                    public Guid Middle { get; set; }
+
+                    [Obsolete
+                #if true
+                #endif
+                    ]
+                    public Guid Directives { get; set; }
+
+                    Guid _indented;
+
+                    Guid _beforePunctuation;
+                }
+                """);
+        }
+
+    [Fact]
+    public async Task ReportDiagnostic_ForTheReceiverOfAnExtensionBlock()
+    {
+        await VerifyAsync("""
+            static class Extensions
+            {
+                extension([{|MFTV0005:ValueTag("")|}] Guid id) { public void Load1() { } }
+                extension([{|MFTV0005:ValueTag(Key = "OrderId")|}] Guid id) { public void Load2() { } }
+                extension([{|MFTV0005:ValueTag("OrderId")|}] Dictionary<Guid, string> names) { public void Load3() { } }
+                extension([ValueTag("OrderId")] Guid id) { public void Load4() { } }
+                extension([ValueTag(Key = "OrderId")] Dictionary<Guid, string> names) { public void Load5() { } }
+            }
+            """);
+    }
+
+    [Fact]
+    public async Task CodeFix_KeepsTheCommentsAndTheLayoutOfAListWithATrailingComma()
+    {
+        await VerifyCodeFixAsync<RemoveValueTagCodeFixProviderType>(
+            """
+            public class Order
+            {
+                [
+                    {|MFTV0005:ValueTag("")|}, // removed
+                    Obsolete, // keep me
+                ]
+                public Guid First { get; set; }
+
+                [
+                    Obsolete, // keep 1
+                    {|MFTV0005:ValueTag("")|}, // keep 2
+                ]
+                public Guid Last { get; set; }
+
+                [
+                    Obsolete, // keep 1
+                    // keep 2
+                    {|MFTV0005:ValueTag("")|}, // keep 3
+                    System.ComponentModel.DataAnnotations.Key, // keep 4
+                ]
+                public Guid Middle { get; set; }
+
+                [
+                    Obsolete,
+                    {|MFTV0005:ValueTag("")|},
+                    System.ComponentModel.DataAnnotations.Key,
+                ]
+                public Guid NoComment { get; set; }
+
+                [
+                    Obsolete,
+                    {|MFTV0005:ValueTag("")|},
+                ]
+                public Guid NoCommentLast { get; set; }
+
+                [
+                    {|MFTV0005:ValueTag("")|},
+                ]
+                public Guid Only { get; set; }
+
+                [Obsolete, {|MFTV0005:ValueTag("")|},]
+                public Guid SameLine { get; set; }
+
+                [Obsolete, {|MFTV0005:ValueTag("")|} /* a */, System.ComponentModel.DataAnnotations.Key,]
+                public Guid SameLineMiddle { get; set; }
+
+                [Obsolete,
+            #if true
+                {|MFTV0005:ValueTag("")|},
+            #endif
+                ]
+                public Guid Directives { get; set; }
+            }
+            """,
+            """
+            public class Order
+            {
+                [
+                    // removed
+                    Obsolete, // keep me
+                ]
+                public Guid First { get; set; }
+
+                [
+                    Obsolete, // keep 1
+                    // keep 2
+                ]
+                public Guid Last { get; set; }
+
+                [
+                    Obsolete, // keep 1
+                    // keep 2
+                    // keep 3
+                    System.ComponentModel.DataAnnotations.Key, // keep 4
+                ]
+                public Guid Middle { get; set; }
+
+                [
+                    Obsolete,
+                    System.ComponentModel.DataAnnotations.Key,
+                ]
+                public Guid NoComment { get; set; }
+
+                [
+                    Obsolete,
+                ]
+                public Guid NoCommentLast { get; set; }
+
+                public Guid Only { get; set; }
+
+                [Obsolete,]
+                public Guid SameLine { get; set; }
+
+                [Obsolete, /* a */ System.ComponentModel.DataAnnotations.Key,]
+                public Guid SameLineMiddle { get; set; }
+
+                [Obsolete,
+            #if true
+            #endif
+                ]
+                public Guid Directives { get; set; }
+            }
+            """);
+    }
 }

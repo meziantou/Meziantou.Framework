@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.ExceptionServices;
 
 namespace Meziantou.Framework.Assertions;
 
@@ -8,6 +9,8 @@ internal sealed class AsyncCollectionSnapshot<T> : IAsyncEnumerable<T>, IAsyncDi
     private readonly IAsyncEnumerable<T> _source;
     private IAsyncEnumerator<T>? _enumerator;
     private bool _isComplete;
+    private ExceptionDispatchInfo? _disposeError;
+    private bool _isFailureReported;
 
     public AsyncCollectionSnapshot(IAsyncEnumerable<T> source)
     {
@@ -37,6 +40,14 @@ internal sealed class AsyncCollectionSnapshot<T> : IAsyncEnumerable<T>, IAsyncDi
     public string GetCountText()
     {
         return CollectionSnapshot.FormatCount(ObservedCount, IsComplete);
+    }
+
+    /// <inheritdoc cref="CollectionSnapshot{T}.GetReportedItems"/>
+    public IReadOnlyList<T> GetReportedItems()
+    {
+        _isFailureReported = true;
+
+        return Items;
     }
 
     /// <inheritdoc cref="CollectionSnapshot{T}.StopDiscardingItems"/>
@@ -94,20 +105,34 @@ internal sealed class AsyncCollectionSnapshot<T> : IAsyncEnumerable<T>, IAsyncDi
 
     public async ValueTask DisposeAsync()
     {
-        if (_enumerator is not null)
+        await DisposeEnumeratorAsync().ConfigureAwait(false);
+        if (!_isFailureReported)
         {
-            await _enumerator.DisposeAsync().ConfigureAwait(false);
-            _enumerator = null;
+            _disposeError?.Throw();
         }
     }
 
     private async ValueTask CompleteEnumerationAsync()
     {
         _isComplete = true;
-        if (_enumerator is not null)
+        await DisposeEnumeratorAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>Disposes the enumerator, and keeps the exception it throws for <see cref="DisposeAsync"/>: the result of the assertion is not known yet.</summary>
+    private async ValueTask DisposeEnumeratorAsync()
+    {
+        if (_enumerator is null)
+            return;
+
+        var enumerator = _enumerator;
+        _enumerator = null;
+        try
         {
-            await _enumerator.DisposeAsync().ConfigureAwait(false);
-            _enumerator = null;
+            await enumerator.DisposeAsync().ConfigureAwait(false);
+        }
+        catch (Exception exception)
+        {
+            _disposeError ??= ExceptionDispatchInfo.Capture(exception);
         }
     }
 

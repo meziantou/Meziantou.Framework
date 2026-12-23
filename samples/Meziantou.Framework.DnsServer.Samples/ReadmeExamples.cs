@@ -77,6 +77,24 @@ internal static class ReadmeExamples
         return certificate;
     }
 
+    // The certificates must outlive the server, so the caller owns them
+    public static (X509Certificate2 Certificate, X509Certificate2Collection Chain) CertificateChain(WebApplicationBuilder builder)
+    {
+        #region DnsServer_CertificateChain
+        var certificate = X509Certificate2.CreateFromPemFile("cert.pem", "key.pem");
+        var chain = new X509Certificate2Collection();
+        chain.ImportFromPemFile("fullchain.pem");
+
+        builder.AddDnsServer(options =>
+        {
+            options.AddTlsListener(port: 8853, certificate, chain);
+            options.AddQuicListener(port: 8853, certificate, chain);
+        });
+        #endregion
+
+        return (certificate, chain);
+    }
+
     // The certificate must outlive the server, so the caller owns it
     public static X509Certificate2 DnsOverQuic(WebApplicationBuilder builder)
     {
@@ -103,12 +121,19 @@ internal static class ReadmeExamples
             // comes from DNS Flag Day 2020 and also bounds how much a spoofed query can amplify.
             options.MaxUdpResponseSize = 1232;
 
+            // How many UDP queries may be in progress at once. The queries above this limit are dropped.
+            options.MaxConcurrentUdpQueries = 10_000;
+
             // Closes TCP and DNS over TLS connections that go this long without a complete query
-            // (RFC 7766 6.2.3). Use Timeout.InfiniteTimeSpan to disable.
+            // (RFC 7766 6.2.3), or whose client does not read its responses. Use Timeout.InfiniteTimeSpan
+            // to disable.
             options.TcpIdleTimeout = TimeSpan.FromSeconds(30);
 
-            // Idle timeout for DNS over QUIC connections.
+            // The same for DNS over QUIC connections, and for each of their queries.
             options.QuicIdleTimeout = TimeSpan.FromSeconds(30);
+
+            // How many DNS over QUIC connections may be open at once.
+            options.MaxConcurrentQuicConnections = 10_000;
 
             // How many queries one connection may have in flight at once.
             options.MaxConcurrentQueriesPerConnection = 16;

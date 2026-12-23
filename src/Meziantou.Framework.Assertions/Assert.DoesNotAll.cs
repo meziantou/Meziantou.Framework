@@ -11,6 +11,7 @@ public partial class Assert
     /// <param name="predicateExpression">The expression that produced the predicate.</param>
     public static void DoesNotAll<T>([NotNull] IEnumerable<T>? actual, Func<T, bool> predicate, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null, [CallerArgumentExpression(nameof(predicate))] string? predicateExpression = null)
     {
+        actual = NullIfDefaultImmutableArray(actual);
         if (actual is null)
             throw new AssertionException(ErrorFormatter.Format(new PredicateNullActualAssertionError(nameof(DoesNotAll), actualExpression, predicateExpression, message)));
 

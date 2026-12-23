@@ -1,4 +1,5 @@
 using System.Globalization;
+using Meziantou.Xunit;
 
 namespace Meziantou.Framework.Globalization.Tests;
 
@@ -56,7 +57,7 @@ public sealed class CompactNumberFormatterTests
         }
     }
 
-    [Fact]
+    [Fact(DisableParallelization = true)] // The cache is shared by all the tests
     public void Get()
     {
         var formatter = CompactNumberFormatter.Get(CultureInfo.InvariantCulture, CompactDisplay.Long);
@@ -68,5 +69,41 @@ public sealed class CompactNumberFormatterTests
         Assert.Throws<ArgumentNullException>(() => CompactNumberFormatter.Get((string)null!));
         Assert.Throws<ArgumentOutOfRangeException>(() => CompactNumberFormatter.Get("en", (CompactDisplay)2));
         Assert.Throws<ArgumentOutOfRangeException>(() => CompactNumberFormatter.Get("en", digits: new NumberDigits { MaximumFractionDigits = 101 }));
+    }
+
+    [Theory]
+    [MemberData(nameof(GlobalizationTestHelpers.Locales), MemberType = typeof(GlobalizationTestHelpers))]
+    public void Get_FindsTheDataOfTheLocale(string locale, string expected)
+    {
+        Assert.Equal(expected, CompactNumberFormatter.Get(locale).Locale);
+    }
+
+    [Fact]
+    [RunIf(globalizationMode: TestGlobalizationMode.NotInvariant)]
+    public void Get_CulturesHaveData()
+    {
+        GlobalizationTestHelpers.AssertCulturesHaveData(culture => CompactNumberFormatter.Get(culture).Locale);
+    }
+
+    [Fact]
+    public void Get_AllocatesNothing()
+    {
+        GlobalizationTestHelpers.AssertAllocatesNothing(() => CompactNumberFormatter.Get("en-US", CompactDisplay.Long));
+    }
+
+    [Fact(DisableParallelization = true)] // The cache is shared by all the tests
+    public void Get_MoreArgumentsThanTheCacheKeeps()
+    {
+        var formatter = CompactNumberFormatter.Get("en-AU");
+        foreach (var locale in new[] { "en", "fr", "ar-EG", "en-u-nu-thai", "ja", "ru", "de", "es", "it", "pl", "sv", "tr", "uk" })
+        {
+            for (var digits = 0; digits <= 100; digits++)
+            {
+                Assert.Equal(digits, CompactNumberFormatter.Get(locale, digits: new NumberDigits { MinimumFractionDigits = digits }).Digits!.MinimumFractionDigits);
+            }
+        }
+
+        Assert.NotSame(formatter, CompactNumberFormatter.Get("en-AU"));
+        Assert.Equal(formatter.Format(12345), CompactNumberFormatter.Get("en-AU").Format(12345));
     }
 }

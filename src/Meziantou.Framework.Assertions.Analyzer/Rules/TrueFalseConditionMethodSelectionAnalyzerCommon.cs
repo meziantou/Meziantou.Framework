@@ -56,9 +56,11 @@ internal static class TrueFalseConditionMethodSelectionAnalyzerCommon
             .OfType<IMethodSymbol>()
             .FirstOrDefault(m => m.Parameters.Length == 1);
 
-        var enumerableContainsMethods = enumerableType.GetMembers("Contains")
+        // With C# 14, the extension methods of MemoryExtensions apply to the arrays, before the ones of Enumerable
+        var extensionContainsMethods = enumerableType.GetMembers("Contains")
+            .Concat(compilation.GetTypeByMetadataName("System.MemoryExtensions")?.GetMembers("Contains") ?? [])
             .OfType<IMethodSymbol>()
-            .Where(m => m is { IsStatic: true, IsExtensionMethod: true })
+            .Where(m => m is { IsStatic: true, IsExtensionMethod: true, IsGenericMethod: true })
             .Select(m => m.OriginalDefinition)
             .ToImmutableArray();
 
@@ -99,7 +101,7 @@ internal static class TrueFalseConditionMethodSelectionAnalyzerCommon
             genericCollectionContainsDefinition,
             genericDictionaryContainsKeyDefinition,
             genericReadOnlyDictionaryContainsKeyDefinition,
-            enumerableContainsMethods,
+            extensionContainsMethods,
             enumerableAnyWithPredicateMethods,
             enumerableAnyMethods,
             enumerableAllMethods,
@@ -294,7 +296,7 @@ internal static class TrueFalseConditionMethodSelectionAnalyzerCommon
                 return false;
             }
 
-            // Handle bool ignoreCase (for StartsWith and EndsWith overloads)
+            // Handle bool ignoreCase (for StartsWith and EndsWith overloads), which use the current culture
             if (secondArg.Parameter?.Name == "ignoreCase" && secondArg.Parameter.Type.SpecialType == SpecialType.System_Boolean)
             {
                 // Third arg: CultureInfo culture — must be null
@@ -312,22 +314,11 @@ internal static class TrueFalseConditionMethodSelectionAnalyzerCommon
 
                 if (secondArgOp.ConstantValue is { HasValue: true, Value: bool ignoreCaseBool })
                 {
-                    if (ignoreCaseBool)
-                    {
-                        match = new TrueFalseConditionMatch(
-                            innerInvocation,
-                            assertionMethodName,
-                            [valueOperation, actualOperation],
-                            IgnoreCaseValue: true);
-                    }
-                    else
-                    {
-                        match = new TrueFalseConditionMatch(
-                            innerInvocation,
-                            assertionMethodName,
-                            [valueOperation, actualOperation]);
-                    }
-
+                    match = new TrueFalseConditionMatch(
+                        innerInvocation,
+                        assertionMethodName,
+                        [valueOperation, actualOperation],
+                        StringComparisonName: ignoreCaseBool ? "CurrentCultureIgnoreCase" : "CurrentCulture");
                     return true;
                 }
 
@@ -341,8 +332,13 @@ internal static class TrueFalseConditionMethodSelectionAnalyzerCommon
             return false;
         }
 
-        // No comparison argument — simple case
-        match = new TrueFalseConditionMatch(innerInvocation, assertionMethodName, [valueOperation, actualOperation]);
+        // No comparison argument. string.Contains is ordinal, like the assertions, while string.StartsWith and
+        // string.EndsWith use the current culture.
+        match = new TrueFalseConditionMatch(
+            innerInvocation,
+            assertionMethodName,
+            [valueOperation, actualOperation],
+            StringComparisonName: innerInvocation.TargetMethod.Name is "Contains" ? null : "CurrentCulture");
         return true;
     }
 
@@ -404,6 +400,7 @@ internal static class TrueFalseConditionMethodSelectionAnalyzerCommon
 
         IOperation? collectionOperation = null;
         IOperation? itemOperation = null;
+        IOperation? comparerOperation = null;
 
         // ICollection<T>.Contains instance method
         if (!targetMethod.IsStatic && innerInvocation.Instance is not null && innerInvocation.Arguments.Length == 1)
@@ -415,26 +412,28 @@ internal static class TrueFalseConditionMethodSelectionAnalyzerCommon
             }
         }
 
-        // Enumerable.Contains extension method
+        // Enumerable.Contains and MemoryExtensions.Contains extension methods
         if (collectionOperation is null && targetMethod.IsExtensionMethod && innerInvocation.Arguments.Length >= 1)
         {
             var originalDef = (targetMethod.ReducedFrom ?? targetMethod).OriginalDefinition;
-            if (symbols.EnumerableContainsMethods.Contains(originalDef, SymbolEqualityComparer.Default))
+            if (symbols.ExtensionContainsMethods.Contains(originalDef, SymbolEqualityComparer.Default))
             {
-                if (innerInvocation.Instance is not null)
+                collectionOperation = (innerInvocation.Instance ?? innerInvocation.Arguments.FirstOrDefault(a => a.Parameter?.Name is "source" or "span")?.Value)?.UnwrapImplicitConversions();
+                itemOperation = innerInvocation.Arguments.FirstOrDefault(a => a.Parameter?.Name == "value")?.Value.UnwrapImplicitConversions();
+                comparerOperation = innerInvocation.Arguments.FirstOrDefault(a => a is { Parameter.Name: "comparer", ArgumentKind: not ArgumentKind.DefaultValue })?.Value.UnwrapImplicitConversions();
+
+                // MemoryExtensions is only supported for the arrays that C# 14 converts to a span
+                if (originalDef.ContainingType.Name is "MemoryExtensions" && collectionOperation?.Type is not IArrayTypeSymbol)
                 {
-                    collectionOperation = innerInvocation.Instance.UnwrapImplicitConversions();
-                    itemOperation = innerInvocation.Arguments[0].Value.UnwrapImplicitConversions();
+                    match = default;
+                    return false;
                 }
-                else
+
+                // Without a comparer, a set uses its own one, while Enumerable.Contains(source, value, null) does not
+                if (comparerOperation is not null && IsNullLiteral(comparerOperation))
                 {
-                    var sourceArg = innerInvocation.Arguments.FirstOrDefault(a => a.Parameter?.Name == "source");
-                    var valueArg = innerInvocation.Arguments.FirstOrDefault(a => a.Parameter?.Name == "value");
-                    if (sourceArg is not null && valueArg is not null)
-                    {
-                        collectionOperation = sourceArg.Value.UnwrapImplicitConversions();
-                        itemOperation = valueArg.Value.UnwrapImplicitConversions();
-                    }
+                    match = default;
+                    return false;
                 }
             }
         }
@@ -445,21 +444,34 @@ internal static class TrueFalseConditionMethodSelectionAnalyzerCommon
             return false;
         }
 
-        // Confirm the receiver is not a string (it might have already been handled)
-        if (collectionOperation.Type?.SpecialType == SpecialType.System_String)
+        // Confirm the receiver is not a string (it might have already been handled), and can be an argument
+        if (collectionOperation.Type?.SpecialType == SpecialType.System_String || AssertionsAnalyzerHelpers.IsBaseReference(collectionOperation))
         {
             match = default;
             return false;
         }
 
         var assertionMethodName = conditionExpectedToBeFalse ? "DoesNotContain" : "Contains";
-        // Assert.Contains(item, collection) — item first, collection second
-        match = new TrueFalseConditionMatch(innerInvocation, assertionMethodName, [itemOperation, collectionOperation]);
+        // Assert.Contains(item, collection, comparer) — item first, collection second
+        match = new TrueFalseConditionMatch(
+            innerInvocation,
+            assertionMethodName,
+            comparerOperation is null ? [itemOperation, collectionOperation] : [itemOperation, collectionOperation, comparerOperation],
+            IsSupportedOverload: IsItemOverload);
         return true;
+
+        // The value can also bind to the overload that looks for a subsequence, such as an array in a list of objects,
+        // or to the one that looks for a key
+        static bool IsItemOverload(IMethodSymbol method)
+            => method.OriginalDefinition is { TypeParameters: [var typeParameter], Parameters: [var expectedParameter, ..] } && SymbolEqualityComparer.Default.Equals(expectedParameter.Type, typeParameter);
     }
 
     private static bool IsCollectionContainsMethod(IMethodSymbol method, Symbols symbols)
     {
+        // The type of the variable can be the interface itself, or an interface that inherits from it
+        if (SymbolEqualityComparer.Default.Equals(method.OriginalDefinition, symbols.GenericCollectionContainsDefinition))
+            return true;
+
         foreach (var interfaceType in method.ContainingType.AllInterfaces)
         {
             if (!SymbolEqualityComparer.Default.Equals(interfaceType.OriginalDefinition, symbols.GenericCollectionContainsDefinition.ContainingType))
@@ -503,6 +515,12 @@ internal static class TrueFalseConditionMethodSelectionAnalyzerCommon
         }
 
         var dictOperation = innerInvocation.Instance.UnwrapImplicitConversions();
+        if (AssertionsAnalyzerHelpers.IsBaseReference(dictOperation))
+        {
+            match = default;
+            return false;
+        }
+
         var keyOperation = innerInvocation.Arguments[0].Value.UnwrapImplicitConversions();
 
         var assertionMethodName = conditionExpectedToBeFalse ? "DoesNotContain" : "Contains";
@@ -513,6 +531,13 @@ internal static class TrueFalseConditionMethodSelectionAnalyzerCommon
 
     private static bool IsDictionaryContainsKeyMethod(IMethodSymbol method, Symbols symbols)
     {
+        // The type of the variable can be the interface itself, or an interface that inherits from it
+        if (SymbolEqualityComparer.Default.Equals(method.OriginalDefinition, symbols.GenericDictionaryContainsKeyDefinition) ||
+            SymbolEqualityComparer.Default.Equals(method.OriginalDefinition, symbols.GenericReadOnlyDictionaryContainsKeyDefinition))
+        {
+            return true;
+        }
+
         foreach (var interfaceType in method.ContainingType.AllInterfaces)
         {
             if (!SymbolEqualityComparer.Default.Equals(interfaceType.OriginalDefinition, symbols.GenericDictionaryContainsKeyDefinition.ContainingType) &&
@@ -681,18 +706,26 @@ internal static class TrueFalseConditionMethodSelectionAnalyzerCommon
         IMethodSymbol GenericCollectionContainsDefinition,
         IMethodSymbol GenericDictionaryContainsKeyDefinition,
         IMethodSymbol GenericReadOnlyDictionaryContainsKeyDefinition,
-        ImmutableArray<IMethodSymbol> EnumerableContainsMethods,
+        ImmutableArray<IMethodSymbol> ExtensionContainsMethods,
         ImmutableArray<IMethodSymbol> EnumerableAnyWithPredicateMethods,
         ImmutableArray<IMethodSymbol> EnumerableAnyMethods,
         ImmutableArray<IMethodSymbol> EnumerableAllMethods,
         INamedTypeSymbol? CultureInfoType,
         INamedTypeSymbol? StringComparisonType);
 
+    /// <param name="InnerInvocation">The condition of the assertion.</param>
+    /// <param name="AssertionMethodName">The name of the assertion to use instead.</param>
+    /// <param name="Arguments">The first arguments of the assertion to use instead.</param>
+    /// <param name="IgnoreCaseValue">The value of the <c>ignoreCase</c> argument to add, if any.</param>
+    /// <param name="StringComparisonName">The member of <see cref="StringComparison"/> to add as an argument, if any.</param>
+    /// <param name="IsSupportedOverload">Whether an overload of the assertion does the same comparison as the condition.</param>
     internal readonly record struct TrueFalseConditionMatch(
         IInvocationOperation InnerInvocation,
         string AssertionMethodName,
         IOperation[] Arguments,
-        bool? IgnoreCaseValue = null)
+        bool? IgnoreCaseValue = null,
+        string? StringComparisonName = null,
+        Func<IMethodSymbol, bool>? IsSupportedOverload = null)
     {
         public bool HasIgnoreCase => IgnoreCaseValue.HasValue;
     }

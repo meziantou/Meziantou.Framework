@@ -2,158 +2,169 @@ namespace Meziantou.Framework;
 
 public static partial class StringBuilderExtensions
 {
+    // Formats the number without allocating a string
+    private static StringBuilder AppendNumber<T>(StringBuilder sb, T value)
+        where T : struct, ISpanFormattable
+    {
+        // Large enough for all the types that use this method: the longest text is the one of decimal.MinValue with a scale of 28 (31 characters)
+        Span<char> buffer = stackalloc char[32];
+        return value.TryFormat(buffer, out var charsWritten, format: default, CultureInfo.InvariantCulture)
+            ? sb.Append(buffer[..charsWritten])
+            : sb.Append(value.ToString(format: null, CultureInfo.InvariantCulture));
+    }
+
     public static StringBuilder AppendInvariant(this StringBuilder sb, byte value)
     {
-        return sb.Append(value.ToString(CultureInfo.InvariantCulture));
+        return AppendNumber(sb, value);
     }
 
     public static StringBuilder AppendInvariant(this StringBuilder sb, byte? value)
     {
         if (value is not null)
-            return sb.Append(value.GetValueOrDefault().ToString(CultureInfo.InvariantCulture));
+            return AppendNumber(sb, value.GetValueOrDefault());
 
         return sb;
     }
 
     public static StringBuilder AppendInvariant(this StringBuilder sb, sbyte value)
     {
-        return sb.Append(value.ToString(CultureInfo.InvariantCulture));
+        return AppendNumber(sb, value);
     }
 
     public static StringBuilder AppendInvariant(this StringBuilder sb, sbyte? value)
     {
         if (value is not null)
-            return sb.Append(value.GetValueOrDefault().ToString(CultureInfo.InvariantCulture));
+            return AppendNumber(sb, value.GetValueOrDefault());
 
         return sb;
     }
 
     public static StringBuilder AppendInvariant(this StringBuilder sb, short value)
     {
-        return sb.Append(value.ToString(CultureInfo.InvariantCulture));
+        return AppendNumber(sb, value);
     }
 
     public static StringBuilder AppendInvariant(this StringBuilder sb, short? value)
     {
         if (value is not null)
-            return sb.Append(value.GetValueOrDefault().ToString(CultureInfo.InvariantCulture));
+            return AppendNumber(sb, value.GetValueOrDefault());
 
         return sb;
     }
 
     public static StringBuilder AppendInvariant(this StringBuilder sb, ushort value)
     {
-        return sb.Append(value.ToString(CultureInfo.InvariantCulture));
+        return AppendNumber(sb, value);
     }
 
     public static StringBuilder AppendInvariant(this StringBuilder sb, ushort? value)
     {
         if (value is not null)
-            return sb.Append(value.GetValueOrDefault().ToString(CultureInfo.InvariantCulture));
+            return AppendNumber(sb, value.GetValueOrDefault());
 
         return sb;
     }
 
     public static StringBuilder AppendInvariant(this StringBuilder sb, int value)
     {
-        return sb.Append(value.ToString(CultureInfo.InvariantCulture));
+        return AppendNumber(sb, value);
     }
 
     public static StringBuilder AppendInvariant(this StringBuilder sb, int? value)
     {
         if (value is not null)
-            return sb.Append(value.GetValueOrDefault().ToString(CultureInfo.InvariantCulture));
+            return AppendNumber(sb, value.GetValueOrDefault());
 
         return sb;
     }
 
     public static StringBuilder AppendInvariant(this StringBuilder sb, uint value)
     {
-        return sb.Append(value.ToString(CultureInfo.InvariantCulture));
+        return AppendNumber(sb, value);
     }
 
     public static StringBuilder AppendInvariant(this StringBuilder sb, uint? value)
     {
         if (value is not null)
-            return sb.Append(value.GetValueOrDefault().ToString(CultureInfo.InvariantCulture));
+            return AppendNumber(sb, value.GetValueOrDefault());
 
         return sb;
     }
 
     public static StringBuilder AppendInvariant(this StringBuilder sb, long value)
     {
-        return sb.Append(value.ToString(CultureInfo.InvariantCulture));
+        return AppendNumber(sb, value);
     }
 
     public static StringBuilder AppendInvariant(this StringBuilder sb, long? value)
     {
         if (value is not null)
-            return sb.Append(value.GetValueOrDefault().ToString(CultureInfo.InvariantCulture));
+            return AppendNumber(sb, value.GetValueOrDefault());
 
         return sb;
     }
 
     public static StringBuilder AppendInvariant(this StringBuilder sb, ulong value)
     {
-        return sb.Append(value.ToString(CultureInfo.InvariantCulture));
+        return AppendNumber(sb, value);
     }
 
     public static StringBuilder AppendInvariant(this StringBuilder sb, ulong? value)
     {
         if (value is not null)
-            return sb.Append(value.GetValueOrDefault().ToString(CultureInfo.InvariantCulture));
+            return AppendNumber(sb, value.GetValueOrDefault());
 
         return sb;
     }
 
     public static StringBuilder AppendInvariant(this StringBuilder sb, Half value)
     {
-        return sb.Append(value.ToString(CultureInfo.InvariantCulture));
+        return AppendNumber(sb, value);
     }
 
     public static StringBuilder AppendInvariant(this StringBuilder sb, Half? value)
     {
         if (value != null)
-            return sb.Append(value.GetValueOrDefault().ToString(CultureInfo.InvariantCulture));
+            return AppendNumber(sb, value.GetValueOrDefault());
 
         return sb;
     }
 
     public static StringBuilder AppendInvariant(this StringBuilder sb, float value)
     {
-        return sb.Append(value.ToString(CultureInfo.InvariantCulture));
+        return AppendNumber(sb, value);
     }
 
     public static StringBuilder AppendInvariant(this StringBuilder sb, float? value)
     {
         if (value is not null)
-            return sb.Append(value.GetValueOrDefault().ToString(CultureInfo.InvariantCulture));
+            return AppendNumber(sb, value.GetValueOrDefault());
 
         return sb;
     }
 
     public static StringBuilder AppendInvariant(this StringBuilder sb, double value)
     {
-        return sb.Append(value.ToString(CultureInfo.InvariantCulture));
+        return AppendNumber(sb, value);
     }
 
     public static StringBuilder AppendInvariant(this StringBuilder sb, double? value)
     {
         if (value is not null)
-            return sb.Append(value.GetValueOrDefault().ToString(CultureInfo.InvariantCulture));
+            return AppendNumber(sb, value.GetValueOrDefault());
 
         return sb;
     }
 
     public static StringBuilder AppendInvariant(this StringBuilder sb, decimal value)
     {
-        return sb.Append(value.ToString(CultureInfo.InvariantCulture));
+        return AppendNumber(sb, value);
     }
 
     public static StringBuilder AppendInvariant(this StringBuilder sb, decimal? value)
     {
         if (value is not null)
-            return sb.Append(value.GetValueOrDefault().ToString(CultureInfo.InvariantCulture));
+            return AppendNumber(sb, value.GetValueOrDefault());
 
         return sb;
     }

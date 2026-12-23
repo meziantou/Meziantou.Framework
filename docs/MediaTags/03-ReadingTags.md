@@ -62,7 +62,9 @@ Assert.NotEmpty(cover.Data); // Save it with File.WriteAllBytes("cover.png", cov
 
 ## Custom fields
 
-[CustomFields](cref:Meziantou.Framework.MediaTags.MediaTagInfo.CustomFields) holds the text fields that have no property, such as a `MOOD` Vorbis comment, keyed by name with a case-insensitive comparison. It also holds a field whose value cannot be parsed, such as a Vorbis `TRACKNUMBER=A1`, so that writing the tags back keeps it.
+[CustomFields](cref:Meziantou.Framework.MediaTags.MediaTagInfo.CustomFields) holds the text fields that have no property, such as a `MOOD` Vorbis comment, keyed by name with a case-insensitive comparison. It also holds a Vorbis comment, an APE item or an ASF text attribute whose value cannot be parsed, such as `TRACKNUMBER=A1`, so that writing the tags back keeps it. In an ID3v2 tag or an MP4 file, such a value is a [native field](#native-fields).
+
+A text can hold several values, such as a `TXXX` frame or an APE item whose values are separated by a null character. The first one is read, for a custom field as for a property. The others are kept when the tags are written; see [Change some fields](04-WritingTags.md#change-some-fields).
 
 ## Video files
 
@@ -87,7 +89,7 @@ Assert.Equal(48, tags.VideoHeight);
 
 ## Native fields
 
-[NativeFields](cref:Meziantou.Framework.MediaTags.MediaTagInfo.NativeFields) holds what the other properties do not: the ID3v2 frames such as `PRIV`, ratings (`POPM`) or the publisher (`TPUB`), the MP4 items such as the encoder (`©too`), the binary APEv2 items, and the ASF attributes that are not text. Each [MediaNativeField](cref:Meziantou.Framework.MediaTags.MediaNativeField) has the [TagType](cref:Meziantou.Framework.MediaTags.MediaNativeField.TagType) it belongs to, its [Id](cref:Meziantou.Framework.MediaTags.MediaNativeField.Id), its [Data](cref:Meziantou.Framework.MediaTags.MediaNativeField.Data) as stored, and its [Flags](cref:Meziantou.Framework.MediaTags.MediaNativeField.Flags):
+[NativeFields](cref:Meziantou.Framework.MediaTags.MediaTagInfo.NativeFields) holds what the other properties do not: the ID3v2 frames such as `PRIV`, ratings (`POPM`) or the publisher (`TPUB`), the MP4 items such as the encoder (`©too`), the binary APEv2 items, and the ASF attributes that are not text. It also holds the values that cannot be parsed into their property: the track number, the disc number, the date, the BPM and the compilation flag of an ID3v2 tag, such as a `TRCK` frame of `A1/12`, and the date (`©day`) of an MP4 file. Each [MediaNativeField](cref:Meziantou.Framework.MediaTags.MediaNativeField) has the [TagType](cref:Meziantou.Framework.MediaTags.MediaNativeField.TagType) it belongs to, its [Id](cref:Meziantou.Framework.MediaTags.MediaNativeField.Id), its [Data](cref:Meziantou.Framework.MediaTags.MediaNativeField.Data) as stored, and its [Flags](cref:Meziantou.Framework.MediaTags.MediaNativeField.Flags):
 
 | [MediaTagType](cref:Meziantou.Framework.MediaTags.MediaTagType) | Id | Data | Flags |
 | --- | --- | --- | --- |
@@ -179,7 +181,7 @@ foreach (var path in Directory.EnumerateFiles("Music", "*", SearchOption.AllDire
 
 ## Detect the format
 
-[MediaFile.DetectFormat](cref:Meziantou.Framework.MediaTags.MediaFile.DetectFormat) reads the first bytes of a file to recognize its format, and falls back to its extension. It returns `null` for a file that is not a supported audio or video file:
+[MediaFile.DetectFormat](cref:Meziantou.Framework.MediaTags.MediaFile.DetectFormat) reads the first bytes of a file to recognize its format, and falls back to its extension when it does not know the content. It returns `null` for a file that is not a supported audio or video file:
 
 <!-- ref:../../tests/Meziantou.Framework.MediaTags.Tests/FlacTests.cs;region=MediaFile_DetectFormat;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -187,6 +189,8 @@ Assert.Equal(MediaFormat.OggOpus, MediaFile.DetectFormat("TestFiles/basic.opus")
 Assert.Null(MediaFile.DetectFormat("TestFiles/cover.png"));
 ```
 <!-- endref -->
+
+The extension is not used when the content is known not to be supported: an OGG file with a FLAC, Speex or Theora stream, an AAC file without a container (ADTS), a Matroska or AVI file, or an AVIF or HEIC image without a movie. So `DetectFormat` returns `null` for a Speex file named `voice.ogg`, and reading or writing its tags fails with [UnsupportedFormat](cref:Meziantou.Framework.MediaTags.MediaTagError.UnsupportedFormat). An MP3 file with other bytes before its first frame needs the `.mp3` extension to be recognized.
 
 [ReadTags](cref:Meziantou.Framework.MediaTags.MediaFile.ReadTags) detects the format itself: call [DetectFormat](cref:Meziantou.Framework.MediaTags.MediaFile.DetectFormat) only when you need the format without the tags.
 

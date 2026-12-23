@@ -426,7 +426,7 @@ colored underline
 colorful text
 
 <!--@ marks/nested_marks.json @-->
-**bold** ***bold+italic*** **end**
+**bold *bold+italic* end**
 
 <!--@ marks/strike.json @-->
 ~~strike~~
@@ -587,8 +587,6 @@ After rule
 
 <!--@ panels/panel_empty.json @-->
 > ℹ️
->
->
 
 <!--@ panels/panel_error.json @-->
 > ❌ Test error panel
@@ -632,7 +630,7 @@ Here is some text with a  node in between.
 <!--@ tables/complex_table_autopandoc_fallback.json @-->
 |  |  |
 | --- | --- |
-| complex cell |  |
+| complex cell |
 | cell 1 | cell 2 |
 
 <!--@ tables/simple_table_autopandoc.json @-->
@@ -654,7 +652,7 @@ Here is some text with a  node in between.
 <!--@ tables/table_auto_complex.json @-->
 |  |  |
 | --- | --- |
-| complex cell |  |
+| complex cell |
 | cell 1 | cell 2 |
 
 <!--@ tables/table_codeblock_auto.json @-->
@@ -732,7 +730,7 @@ Here is some text with a  node in between.
 <!--@ tables/table_rowspan_pandoc.json @-->
 | Span | A | B |
 | --- | --- | --- |
-| 1 | 2 |  |
+| 1 | 2 |
 
 <!--@ tables/table_simple.json @-->
 | a | b | c |

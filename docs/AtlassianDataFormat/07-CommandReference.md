@@ -36,6 +36,7 @@ Convert Atlassian Document Format (ADF) documents to Markdown using Meziantou.Fr
 | `--task-list-style <Checkbox\|PlainText>` | Style used for task lists | `Checkbox` |
 | `--decision-list-style <BulletList\|PlainText>` | Style used for decision lists | `BulletList` |
 | `--unknown-node-handling <KeepContent\|Skip\|Throw>` | Handling of nodes whose type is not part of the supported schema | `Skip` |
+| `--allowed-url-schemes <allowed-url-schemes>` | Schemes of the URLs that can be the destination of a link or of an image, such as https. If omitted, all of them are allowed |  |
 | `--mention-format <mention-format>` | Format used for mentions, where {text} is the display name and {id} the account identifier | `@{text}` |
 | `--status-format <status-format>` | Format used for status lozenges, where {text} is the text and {color} the color | `` `{text}` `` |
 | `--date-format <date-format>` | Format used for dates, applied with the invariant culture | `yyyy-MM-dd` |

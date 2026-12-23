@@ -777,4 +777,119 @@ public sealed class FlowMismatchRuleTests : TaggedValuesAnalyzerTestBase
             }
             """);
     }
+
+    [Fact]
+    public async Task ReportDiagnostic_ForTheValuesReturnedByALambda()
+    {
+        await VerifyAsync("""
+            class Order { [ValueTag("OrderId")] public Guid Id; [ValueTag("ProjectId")] public Guid ProjectId; }
+            class Project { [ValueTag("ProjectId")] public Guid Id; }
+
+            class Sample
+            {
+                [ValueTag(Key = "OrderId", Value = "OrderId")] private readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, Guid> _parents = new();
+
+                [return: ValueTag("ProjectId")]
+                static Guid GetProjectId(Project project) => project.Id;
+
+                void M(List<Order> orders, List<Project> projects, IQueryable<Order> orderQuery, Order order, Project project)
+                {
+                    _ = orders.Join(projects, o => o.Id, p => {|MFTV0002:p.Id|}, (o, p) => p);
+                    _ = orders.Join(projects, o => o.Id, {|MFTV0002:GetProjectId|}, (o, p) => p);
+                    _ = orders.Join(projects, o => o.Id, {|MFTV0002:[return: ValueTag("ProjectId")] (p) => p.Id|}, (o, p) => p);
+                    _ = orders.GroupJoin(projects, o => o.Id, p => {|MFTV0002:p.Id|}, (o, p) => p);
+                    _ = orderQuery.Join(projects, o => o.Id, p => {|MFTV0002:p.Id|}, (o, p) => p);
+                    _ = from o in orders join p in projects on o.Id equals {|MFTV0002:p.Id|} select p;
+                    _ = from o in orders join p in projects on o.Id equals {|MFTV0002:p.Id|} into g select g;
+                    _ = from o in orderQuery join p in projects on o.Id equals {|MFTV0002:p.Id|} select p;
+
+                    _ = _parents.GetOrAdd(order.Id, _ => {|MFTV0002:project.Id|});
+                    _ = _parents.GetOrAdd(order.Id, _ =>
+                    {
+                        if (projects.Count is 0)
+                            return order.Id;
+
+                        return {|MFTV0002:project.Id|};
+                    });
+                }
+            }
+            """);
+    }
+
+    [Fact]
+    public async Task NoDiagnostic_ForTheValuesReturnedByALambda_WhenTheyBindANewTypeParameter()
+    {
+        await VerifyAsync("""
+            class Order { [ValueTag("OrderId")] public Guid Id; [ValueTag("ProjectId")] public Guid ProjectId; }
+            class Project { [ValueTag("ProjectId")] public Guid Id; }
+
+            class Sample
+            {
+                static void Log<T>(Func<T> first, Func<T> second) { }
+
+                void M(List<Order> orders, List<Project> projects, [ValueTag("OrderId")] List<Guid> orderIds, Dictionary<Guid, Order> map)
+                {
+                    _ = orders.Join(projects, o => o.ProjectId, p => p.Id, (o, p) => o.Id);
+                    _ = from o in orders join p in projects on o.ProjectId equals p.Id select p;
+                    _ = orderIds.Select(id => map[id].ProjectId);
+                    _ = orderIds.GroupBy(id => map[id].ProjectId);
+                    _ = orders.ToDictionary(o => o.Id, o => o.ProjectId);
+                    _ = orders.OrderBy(o => o.Id).ThenBy(o => o.ProjectId);
+                    Log<object>(() => orders[0].Id, () => orders[0].ProjectId);
+                }
+            }
+            """);
+    }
+
+    [Fact]
+    public async Task ReportDiagnostic_ForTheMembersOfAnExtensionBlock()
+    {
+        await VerifyAsync("""
+            static class Extensions
+            {
+                public static void Load1([ValueTag("OrderId")] this Guid orderId) { }
+                public static T First1<T>(this IEnumerable<T> source) => source.First();
+                public static bool Has1<T>(this IEnumerable<T> source, T value) => source.Contains(value);
+
+                extension([ValueTag("OrderId")] Guid orderId)
+                {
+                    public void Load2() { }
+                    public bool IsNew => false;
+                    public bool Is([ValueTag("ProjectId")] Guid projectId) => {|MFTV0001:orderId == projectId|};
+                }
+
+                extension<T>(IEnumerable<T> source)
+                {
+                    public T First2() => source.First();
+                    public T Last2 => source.Last();
+                    public bool Has2(T value) => source.Contains(value);
+                    public IEnumerable<T> Where2(Func<T, bool> predicate) => source.Where(predicate);
+                }
+            }
+
+            class Sample
+            {
+                void M([ValueTag("ProjectId")] Guid projectId, [ValueTag("OrderId")] Guid orderId, [ValueTag("OrderId")] List<Guid> orderIds, [ValueTag("Code")] string code)
+                {
+                    {|MFTV0002:projectId|}.Load1();
+                    {|MFTV0002:projectId|}.Load2();
+                    Extensions.Load2({|MFTV0002:projectId|});
+                    _ = {|MFTV0002:projectId|}.IsNew;
+                    orderId.Load2();
+                    _ = orderId.IsNew;
+
+                    _ = {|MFTV0001:orderIds.First1() == projectId|};
+                    _ = {|MFTV0001:orderIds.First2() == projectId|};
+                    _ = {|MFTV0001:orderIds.Last2 == projectId|};
+                    _ = {|MFTV0001:Extensions.First2(orderIds) == projectId|};
+                    _ = orderIds.Where2(id => {|MFTV0001:id == projectId|});
+
+                    _ = orderIds.Has1({|MFTV0002:projectId|});
+                    _ = orderIds.Has2({|MFTV0002:projectId|});
+                    _ = orderIds.Has2(orderId);
+                    _ = code.First2() == code.Last2;
+                }
+            }
+            """);
+    }
 }

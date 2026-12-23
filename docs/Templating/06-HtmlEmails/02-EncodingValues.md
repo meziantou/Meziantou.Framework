@@ -8,11 +8,12 @@ A value written into HTML must be encoded for the place it is written to: otherw
 | Place in the HTML | Block |
 | --- | --- |
 | Text of an element: `<p>…</p>` | `{{#html value}}` |
-| Value of an attribute: `alt="…"`, `href="…"` | `{{#attr value}}` |
+| Value of an attribute: `alt="…"` | `{{#attr value}}` |
+| A complete URL in an attribute: `href="…"`, `src="…"` | `{{#href value}}` |
 | A part of a URL: a path segment, a query string value | `{{#url value}}` |
 | HTML that you built and trust | `{{# value}}` |
 
-A `null` value writes nothing.
+A `null` value writes nothing. Numbers and dates are formatted with the culture of the writer, as in [the other templates](../03-TemplateSyntax.md#write-a-value).
 
 ## Encode text
 
@@ -55,7 +56,25 @@ Assert.Equal("Hello <a href=\"Sample&amp;Sample\">Meziantou</a>!", result);
 ```
 <!-- endref -->
 
-Use it to write a complete URL in an `href` or a `src` attribute too: the encoded characters are decoded when the HTML is read.
+## Write a complete URL
+
+`{{#href value}}` writes a complete URL in an `href` or a `src` attribute. It encodes the value like `#attr`, and checks its scheme first:
+
+<!-- ref:../../../tests/Meziantou.Framework.Templating.Html.Tests/EmailTemplateTest.cs;region=HtmlEmailTemplate_Href;format=md-fenced-code-block;dedent=true -->
+```csharp
+using var template = new HtmlEmailTemplate();
+template.Arguments.Add(new TemplateArgument("url", typeof(string)));
+template.Load("<a href=\"{{#href url}}\">Profile</a>");
+
+Assert.Equal("<a href=\"&#x2F;users&#x2F;1\">Profile</a>", template.Run("/users/1"));
+Assert.Equal("<a href=\"about&#x3A;invalid\">Profile</a>", template.Run("javascript:alert(1)"));
+```
+<!-- endref -->
+
+It accepts the relative URLs and the `http`, `https`, `mailto`, `tel` and `cid` schemes. Any other URL is replaced by `about:invalid`, a link that does nothing.
+
+> [!WARNING]
+> Do not write a URL that comes from a user with `#attr`: it encodes the value but accepts any URL, and `javascript:…` stays an active link when the HTML is shown in a browser. `#href` does not check where a link goes: a user can still give the address of any website.
 
 ## Encode a part of a URL
 

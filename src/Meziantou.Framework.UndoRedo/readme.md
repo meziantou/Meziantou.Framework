@@ -24,7 +24,7 @@ Assert.Equal([1], list);
 ```
 <!-- endref -->
 
-`CanUndo` and `CanRedo` indicate whether the corresponding operation would succeed right now: they are `false` while a transaction is open or an action is running, so they can be bound directly to a command's availability. `UndoRedoManager` implements `INotifyPropertyChanged` and raises it for `CanUndo`, `CanRedo`, `UndoableActions`, `RedoableActions` and `TransactionDepth`; the `HistoryChanged` event is raised whenever the buffers change.
+`CanUndo` and `CanRedo` indicate whether the corresponding operation would succeed right now: they are `false` while a transaction is open or an action is running, so they can be bound directly to a command's availability. `UndoRedoManager` implements `INotifyPropertyChanged` and raises it for `CanUndo`, `CanRedo`, `UndoableActions`, `RedoableActions`, `ActionIsExecuting` and `TransactionDepth`, including when an action starts, completes or fails; the `HistoryChanged` event is raised whenever the buffers change, once the operation has completed.
 
 The `execute` and `unexecute` delegates can each be synchronous or asynchronous, and the two may be mixed. Build the action with `UndoRedoDelegateAction` and record it:
 
@@ -131,13 +131,15 @@ Nested transactions must also be completed from the innermost out; committing or
 
 A commit or a rollback that fails leaves the transaction open, so it can be rolled back or retried once the cause is resolved. If the compensating revert fails too, an `AggregateException` carrying both the original failure and the compensation failure is thrown, and the actions that could not be reverted stay applied.
 
+An event handler that throws does not make an operation fail: the operation completes, then an `UndoRedoNotificationException` is thrown. After such an exception, a transaction is committed, and disposing it does not roll it back.
+
 ## Merge consecutive actions
 
 When an action sets `AllowToMergeWithPrevious` and the previous action's `TryToMergeAsync` returns `true`, both collapse into a single undo step. This is useful for chains of similar operations such as typing or dragging, and works both at the top level and inside a transaction.
 
 `followingAction` is in the same applied state as the action absorbing it — both are already applied at the top level and in an `Immediate` transaction, neither is in a `Deferred` one — so an implementation must absorb its effect without applying it. Returning `true` discards `followingAction`: the merging action becomes responsible for applying and reverting both effects.
 
-> Note: `UndoRedoManager` is not thread-safe; operate on it from a single logical flow. An action must not record, undo, or redo anything while it is executing — including from `TryToMergeAsync`: those operations throw an `InvalidOperationException` as long as `ActionIsExecuting` is `true`.
+> Note: `UndoRedoManager` is not thread-safe; operate on it from a single logical flow. The actions and the event handlers run on the `SynchronizationContext` the operation was called from, such as the UI thread. An action must not record, undo, or redo anything while it is executing — including from `TryToMergeAsync`: those operations throw an `InvalidOperationException` as long as `ActionIsExecuting` is `true`.
 
 ## Migrating from 3.x
 

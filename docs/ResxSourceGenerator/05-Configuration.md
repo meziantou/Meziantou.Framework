@@ -17,7 +17,7 @@ description: Choose the namespace, class name, resource name and visibility of t
 </PropertyGroup>
 ```
 
-By default, the namespace is the root namespace of the project followed by the folders of the file: `Resources/Errors.resx` is in `<RootNamespace>.Resources`. Any visibility other than `public`, whatever its case, gives `internal` classes.
+By default, the namespace is the root namespace of the project followed by the folders of the file: `Resources/Errors.resx` is in `<RootNamespace>.Resources`. The names that are not C# identifiers are converted, as MSBuild does for the names of the embedded resources: the folder `My-Folder` gives `My_Folder`, and `2024` gives `_2024`. A keyword is escaped: the folder `class` gives `@class`. Any visibility other than `public`, whatever its case, gives `internal` classes.
 
 ## Per-file metadata
 
@@ -42,6 +42,8 @@ Set metadata on the `AdditionalFiles` item of a file to configure it alone. Meta
 | `ResourceName` | The manifest resource name computed by MSBuild | Name of the embedded resource that the `ResourceManager` reads. |
 | `GenerateResourcesType` | `true` | `false` to not generate the resource class. |
 | `GenerateKeyNamesType` | `true` | `false` to not generate the names class. |
+
+The namespace and the class name that you set must be valid C# names. They are not converted: [MFRG0007](06-Diagnostics.md#mfrg0007-invalid-class-name-or-namespace) reports the other ones.
 
 Use `Update` to change an item that a wildcard already includes, as above, or `Include` to add a single file with its metadata.
 

@@ -262,4 +262,47 @@ public sealed class CollectionWhereAssertionRuleTests : AssertionsAnalyzerTestBa
 
         await CreateAnalyzerTest<CollectionWhereAssertionAnalyzerType>(source).RunAsync(XunitCancellationToken);
     }
+
+    [Fact]
+    public async Task CodeFix_KeepsTheComments()
+    {
+        var source = """
+            using System.Collections.Generic;
+            using System.Linq;
+            using Meziantou.Framework.Assertions;
+
+            namespace Sample;
+
+            public static class TestClass
+            {
+                public static void M(IEnumerable<int> list)
+                {
+                    {|MFAS0051:Assert.NotEmpty(/* a */ list.Where(/* b */ x => /* c */ x > 1) /* d */, /* e */ "message" /* f */)|};
+                    {|MFAS0053:Assert.Single(
+                        // only one
+                        list.Where(x => x > 1))|};
+                }
+            }
+            """;
+
+        var fixedSource = """
+            using System.Collections.Generic;
+            using System.Linq;
+            using Meziantou.Framework.Assertions;
+
+            namespace Sample;
+
+            public static class TestClass
+            {
+                public static void M(IEnumerable<int> list)
+                {
+                    Assert.Contains(/* a */ list /* b */, x => /* c */ x > 1 /* d */, /* e */ "message" /* f */);
+                    // only one
+                    Assert.Single(list, x => x > 1);
+                }
+            }
+            """;
+
+        await CreateCodeFixTest<CollectionWhereAssertionAnalyzerType, CollectionWhereAssertionCodeFixProviderType>(source, fixedSource).RunAsync(XunitCancellationToken);
+    }
 }

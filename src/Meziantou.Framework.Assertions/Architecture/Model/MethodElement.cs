@@ -32,7 +32,7 @@ public sealed class MethodElement : MemberElement
 
         _signature = new(DecodeSignature);
         _customAttributes = new(() => AttributeElement.Create(DeclaringType.Provider, DeclaringType.Image.Reader, DeclaringType.Image.Reader.GetMethodDefinition(Handle).GetCustomAttributes()));
-        _location = new(() => SequencePointMap.Create(DeclaringType.Image, Handle)?.First ?? DeclaringType.FindGeneratedCodeLocation(Name));
+        _location = new(() => SequencePointMap.Create(DeclaringType.Image, Handle)?.First ?? DeclaringType.FindGeneratedCodeLocation(this));
     }
 
     internal MethodDefinitionHandle Handle { get; }

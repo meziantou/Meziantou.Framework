@@ -51,13 +51,27 @@ Assert.DoesNotContain("Tokyo", names);
 ```
 <!-- endref -->
 
+Without an index, every row is read, but the geometries whose stored envelope is outside the box are not decoded.
+
 The features are kept whole: a feature that crosses the edge of the box is not cut. Cut them with [Clip](cref:Meziantou.Framework.Geo.GeoGeometry.Clip), see [geometry operations](../06-GeometryOperations.md).
 
 ## What the reader keeps
 
 - **Geometries**: the standard GeoPackage geometries, read as [WellKnownBinary](cref:Meziantou.Framework.Geo.WellKnownBinary) reads them, with their altitudes and measures. An empty or `NULL` geometry gives a feature without geometry. The extended geometries of GeoPackage extensions throw a `FormatException`.
 - **Identifier**: the [Id](cref:Meziantou.Framework.Geo.GeoFeature.Id) of a feature is the text of the primary key of the table, such as `fid`.
-- **Properties**: the other columns, with the type their declared type gives: a `bool` for `BOOLEAN`, an `sbyte`, `short`, `int` or `long` for `TINYINT`, `SMALLINT`, `MEDIUMINT` and `INTEGER`, a `float` for `FLOAT`, a `double` for `DOUBLE` and `REAL`, a `string` for `TEXT`, a `DateOnly` for `DATE`, a `DateTimeOffset` for `DATETIME` and an array of bytes for `BLOB`. A `NULL` value is not a property.
+- **Properties**: the other columns, with the type their declared type gives: a `bool` for `BOOLEAN`, an `sbyte`, `short`, `int` or `long` for `TINYINT`, `SMALLINT`, `MEDIUMINT` and `INTEGER`, a `float` for `FLOAT`, a `double` for `DOUBLE` and `REAL`, a `string` for `TEXT`, a `DateOnly` for `DATE`, a `DateTimeOffset` for `DATETIME` and an array of bytes for `BLOB`. A `DATE` or a `DATETIME` that is not in ISO 8601 with a full date, such as `10:30`, is the `string` of the file. A `NULL` value is not a property.
 - **Not kept**: the coordinate system of the table. The coordinates are expected to be longitudes and latitudes (EPSG:4326), and are not converted otherwise.
+
+## Read a file from an untrusted source
+
+The schema of a SQLite database is code: a feature table can be a view, a query that SQLite runs as it is read. A file of a few kilobytes can compute gigabytes of data, or never return. For the files it opens, the reader limits this:
+
+- A value or a row larger than [MaxValueLength](cref:Meziantou.Framework.Geo.GeoPackageReaderOptions.MaxValueLength), 64 MB by default, throws a `FormatException`.
+- The schema of the file cannot call the functions of SQLite that have side effects (`PRAGMA trusted_schema = OFF`), and the tables of the format, such as `gpkg_contents`, cannot be views.
+- Canceling the token of [ReadFeaturesAsync](cref:Meziantou.Framework.Geo.GeoPackage.ReadFeaturesAsync) stops the query that is running.
+
+The number of rows and the duration of a read are not limited. Set [AllowViews](cref:Meziantou.Framework.Geo.GeoPackageReaderOptions.AllowViews) to `false` to reject the feature tables that are views, or use `ReadFeaturesAsync` with a token that is canceled after a time, and stop after a number of features.
+
+When you give an open `SqliteConnection`, its settings are yours: set `PRAGMA trusted_schema` and the limits of SQLite before you call the reader. With a token, `ReadFeaturesAsync` uses the progress handler of the connection (`sqlite3_progress_handler`), and removes the one it had.
 
 The reader opens the file in read-only mode and needs the native SQLite library of `Microsoft.Data.Sqlite`, with its R-tree module to read a region.

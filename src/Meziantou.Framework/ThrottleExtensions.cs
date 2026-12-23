@@ -21,13 +21,18 @@ public static class ThrottleExtensions
     /// <summary>
     /// Wraps the specified <paramref name="action"/> so that it is invoked at most once per <paramref name="interval"/>.
     /// The first call schedules an invocation after the interval using the most recent arguments; calls made while
-    /// an invocation is pending are ignored except for updating the arguments.
+    /// an invocation is pending are ignored except for updating the arguments. A call made while <paramref name="action"/> is
+    /// running schedules another invocation once it ends, so <paramref name="action"/> always runs after the last call.
     /// </summary>
-    /// <remarks>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</remarks>
+    /// <remarks>
+    /// <para>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</para>
+    /// <para><paramref name="action"/> runs in the <see cref="ExecutionContext"/> of the last call, so it sees its <see cref="AsyncLocal{T}"/> values.</para>
+    /// </remarks>
     /// <param name="action">The action to throttle.</param>
     /// <param name="interval">The minimum amount of time between invocations of <paramref name="action"/>.</param>
     /// <returns>A throttled delegate that wraps <paramref name="action"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="action"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="interval"/> is negative and is not <see cref="Timeout.InfiniteTimeSpan"/>, or is greater than 4294967294 milliseconds (about 49 days), the maximum of a timer.</exception>
     public static Action Throttle(this Action action, TimeSpan interval)
     {
         return Throttle(action, interval, TimeProvider.System, onError: null);
@@ -36,14 +41,19 @@ public static class ThrottleExtensions
     /// <summary>
     /// Wraps the specified <paramref name="action"/> so that it is invoked at most once per <paramref name="interval"/>.
     /// The first call schedules an invocation after the interval using the most recent arguments; calls made while
-    /// an invocation is pending are ignored except for updating the arguments.
+    /// an invocation is pending are ignored except for updating the arguments. A call made while <paramref name="action"/> is
+    /// running schedules another invocation once it ends, so <paramref name="action"/> always runs after the last call.
     /// </summary>
-    /// <remarks>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</remarks>
+    /// <remarks>
+    /// <para>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</para>
+    /// <para><paramref name="action"/> runs in the <see cref="ExecutionContext"/> of the last call, so it sees its <see cref="AsyncLocal{T}"/> values.</para>
+    /// </remarks>
     /// <param name="action">The action to throttle.</param>
     /// <param name="interval">The minimum amount of time between invocations of <paramref name="action"/>.</param>
     /// <param name="timeProvider">The <see cref="TimeProvider"/> used to measure the <paramref name="interval"/>.</param>
     /// <returns>A throttled delegate that wraps <paramref name="action"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="action"/> or <paramref name="timeProvider"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="interval"/> is negative and is not <see cref="Timeout.InfiniteTimeSpan"/>, or is greater than 4294967294 milliseconds (about 49 days), the maximum of a timer.</exception>
     public static Action Throttle(this Action action, TimeSpan interval, TimeProvider timeProvider)
     {
         return Throttle(action, interval, timeProvider, onError: null);
@@ -52,8 +62,10 @@ public static class ThrottleExtensions
     /// <summary>
     /// Wraps the specified <paramref name="action"/> so that it is invoked at most once per <paramref name="interval"/>.
     /// The first call schedules an invocation after the interval using the most recent arguments; calls made while
-    /// an invocation is pending are ignored except for updating the arguments.
+    /// an invocation is pending are ignored except for updating the arguments. A call made while <paramref name="action"/> is
+    /// running schedules another invocation once it ends, so <paramref name="action"/> always runs after the last call.
     /// </summary>
+    /// <remarks><paramref name="action"/> and <paramref name="onError"/> run in the <see cref="ExecutionContext"/> of the last call, so they see its <see cref="AsyncLocal{T}"/> values.</remarks>
     /// <param name="action">The action to throttle.</param>
     /// <param name="interval">The minimum amount of time between invocations of <paramref name="action"/>.</param>
     /// <param name="timeProvider">The <see cref="TimeProvider"/> used to measure the <paramref name="interval"/>.</param>
@@ -63,62 +75,32 @@ public static class ThrottleExtensions
     /// </param>
     /// <returns>A throttled delegate that wraps <paramref name="action"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="action"/> or <paramref name="timeProvider"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="interval"/> is negative and is not <see cref="Timeout.InfiniteTimeSpan"/>, or is greater than 4294967294 milliseconds (about 49 days), the maximum of a timer.</exception>
     public static Action Throttle(this Action action, TimeSpan interval, TimeProvider timeProvider, Action<Exception>? onError)
     {
         ArgumentNullException.ThrowIfNull(action);
         ArgumentNullException.ThrowIfNull(timeProvider);
 
-        var l = new object();
-        ITimer? timer = null;
-        var pending = false;
-        return () =>
-        {
-            lock (l)
-            {
-                // pending is only ever read and written under the lock, so the scheduling decision
-                // cannot be made against a stale value.
-                if (pending)
-                    return;
-
-                pending = true;
-
-                // A single timer is reused for every interval, instead of allocating a delay and a continuation each time
-                timer ??= timeProvider.CreateTimer(_ =>
-                {
-                    try
-                    {
-                        action();
-                    }
-                    catch (Exception ex) when (onError is not null)
-                    {
-                        onError(ex);
-                    }
-                    finally
-                    {
-                        // Reset in a finally so an action that throws does not stall the throttle forever
-                        lock (l)
-                        {
-                            pending = false;
-                        }
-                    }
-                }, state: null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
-
-                timer.Change(interval, Timeout.InfiniteTimeSpan);
-            }
-        };
+        var throttledAction = new ThrottledAction<ValueTuple>(_ => action(), interval, timeProvider, onError);
+        return () => throttledAction.Invoke(default);
     }
 
     /// <summary>
     /// Wraps the specified <paramref name="action"/> so that it is invoked at most once per <paramref name="interval"/>.
     /// The first call schedules an invocation after the interval using the most recent arguments; calls made while
-    /// an invocation is pending are ignored except for updating the arguments.
+    /// an invocation is pending are ignored except for updating the arguments. A call made while <paramref name="action"/> is
+    /// running schedules another invocation once it ends, so <paramref name="action"/> always runs after the last call.
     /// </summary>
-    /// <remarks>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</remarks>
+    /// <remarks>
+    /// <para>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</para>
+    /// <para><paramref name="action"/> runs in the <see cref="ExecutionContext"/> of the last call, so it sees its <see cref="AsyncLocal{T}"/> values.</para>
+    /// </remarks>
     /// <typeparam name="T0">The type of the parameter 0 of the action.</typeparam>
     /// <param name="action">The action to throttle.</param>
     /// <param name="interval">The minimum amount of time between invocations of <paramref name="action"/>.</param>
     /// <returns>A throttled delegate that wraps <paramref name="action"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="action"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="interval"/> is negative and is not <see cref="Timeout.InfiniteTimeSpan"/>, or is greater than 4294967294 milliseconds (about 49 days), the maximum of a timer.</exception>
     public static Action<T0> Throttle<T0>(this Action<T0> action, TimeSpan interval)
     {
         return Throttle(action, interval, TimeProvider.System, onError: null);
@@ -127,15 +109,20 @@ public static class ThrottleExtensions
     /// <summary>
     /// Wraps the specified <paramref name="action"/> so that it is invoked at most once per <paramref name="interval"/>.
     /// The first call schedules an invocation after the interval using the most recent arguments; calls made while
-    /// an invocation is pending are ignored except for updating the arguments.
+    /// an invocation is pending are ignored except for updating the arguments. A call made while <paramref name="action"/> is
+    /// running schedules another invocation once it ends, so <paramref name="action"/> always runs after the last call.
     /// </summary>
-    /// <remarks>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</remarks>
+    /// <remarks>
+    /// <para>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</para>
+    /// <para><paramref name="action"/> runs in the <see cref="ExecutionContext"/> of the last call, so it sees its <see cref="AsyncLocal{T}"/> values.</para>
+    /// </remarks>
     /// <typeparam name="T0">The type of the parameter 0 of the action.</typeparam>
     /// <param name="action">The action to throttle.</param>
     /// <param name="interval">The minimum amount of time between invocations of <paramref name="action"/>.</param>
     /// <param name="timeProvider">The <see cref="TimeProvider"/> used to measure the <paramref name="interval"/>.</param>
     /// <returns>A throttled delegate that wraps <paramref name="action"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="action"/> or <paramref name="timeProvider"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="interval"/> is negative and is not <see cref="Timeout.InfiniteTimeSpan"/>, or is greater than 4294967294 milliseconds (about 49 days), the maximum of a timer.</exception>
     public static Action<T0> Throttle<T0>(this Action<T0> action, TimeSpan interval, TimeProvider timeProvider)
     {
         return Throttle(action, interval, timeProvider, onError: null);
@@ -144,8 +131,10 @@ public static class ThrottleExtensions
     /// <summary>
     /// Wraps the specified <paramref name="action"/> so that it is invoked at most once per <paramref name="interval"/>.
     /// The first call schedules an invocation after the interval using the most recent arguments; calls made while
-    /// an invocation is pending are ignored except for updating the arguments.
+    /// an invocation is pending are ignored except for updating the arguments. A call made while <paramref name="action"/> is
+    /// running schedules another invocation once it ends, so <paramref name="action"/> always runs after the last call.
     /// </summary>
+    /// <remarks><paramref name="action"/> and <paramref name="onError"/> run in the <see cref="ExecutionContext"/> of the last call, so they see its <see cref="AsyncLocal{T}"/> values.</remarks>
     /// <typeparam name="T0">The type of the parameter 0 of the action.</typeparam>
     /// <param name="action">The action to throttle.</param>
     /// <param name="interval">The minimum amount of time between invocations of <paramref name="action"/>.</param>
@@ -156,80 +145,33 @@ public static class ThrottleExtensions
     /// </param>
     /// <returns>A throttled delegate that wraps <paramref name="action"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="action"/> or <paramref name="timeProvider"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="interval"/> is negative and is not <see cref="Timeout.InfiniteTimeSpan"/>, or is greater than 4294967294 milliseconds (about 49 days), the maximum of a timer.</exception>
     public static Action<T0> Throttle<T0>(this Action<T0> action, TimeSpan interval, TimeProvider timeProvider, Action<Exception>? onError)
     {
         ArgumentNullException.ThrowIfNull(action);
         ArgumentNullException.ThrowIfNull(timeProvider);
 
-        var l = new object();
-        ITimer? timer = null;
-        var pending = false;
-        T0 args = default!;
-        return (T0 arg0) =>
-        {
-            lock (l)
-            {
-                // Published under the lock: writing a multi-field tuple is not atomic, so an
-                // unsynchronized write let the scheduled invocation observe a torn combination of
-                // arguments coming from different calls.
-                args = arg0;
-
-                // pending is only ever read and written under the lock, so the scheduling decision
-                // cannot be made against a stale value.
-                if (pending)
-                    return;
-
-                pending = true;
-
-                // A single timer is reused for every interval, instead of allocating a delay and a continuation each time
-                timer ??= timeProvider.CreateTimer(_ =>
-                {
-                    T0 pendingArgs;
-                    lock (l)
-                    {
-                        pendingArgs = args;
-                    }
-
-                    try
-                    {
-                        action(pendingArgs);
-                    }
-                    catch (Exception ex) when (onError is not null)
-                    {
-                        onError(ex);
-                    }
-                    finally
-                    {
-                        // Reset in a finally so an action that throws does not stall the throttle forever
-                        lock (l)
-                        {
-                            pending = false;
-
-                            // The delegate lives as long as its owner: keeping the arguments of the last call
-                            // would keep them alive long after the action used them. This also clears the
-                            // arguments of the calls made while the action was running.
-                            args = default!;
-                        }
-                    }
-                }, state: null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
-
-                timer.Change(interval, Timeout.InfiniteTimeSpan);
-            }
-        };
+        var throttledAction = new ThrottledAction<T0>(action, interval, timeProvider, onError);
+        return (T0 arg0) => throttledAction.Invoke(arg0);
     }
 
     /// <summary>
     /// Wraps the specified <paramref name="action"/> so that it is invoked at most once per <paramref name="interval"/>.
     /// The first call schedules an invocation after the interval using the most recent arguments; calls made while
-    /// an invocation is pending are ignored except for updating the arguments.
+    /// an invocation is pending are ignored except for updating the arguments. A call made while <paramref name="action"/> is
+    /// running schedules another invocation once it ends, so <paramref name="action"/> always runs after the last call.
     /// </summary>
-    /// <remarks>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</remarks>
+    /// <remarks>
+    /// <para>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</para>
+    /// <para><paramref name="action"/> runs in the <see cref="ExecutionContext"/> of the last call, so it sees its <see cref="AsyncLocal{T}"/> values.</para>
+    /// </remarks>
     /// <typeparam name="T0">The type of the parameter 0 of the action.</typeparam>
     /// <typeparam name="T1">The type of the parameter 1 of the action.</typeparam>
     /// <param name="action">The action to throttle.</param>
     /// <param name="interval">The minimum amount of time between invocations of <paramref name="action"/>.</param>
     /// <returns>A throttled delegate that wraps <paramref name="action"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="action"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="interval"/> is negative and is not <see cref="Timeout.InfiniteTimeSpan"/>, or is greater than 4294967294 milliseconds (about 49 days), the maximum of a timer.</exception>
     public static Action<T0, T1> Throttle<T0, T1>(this Action<T0, T1> action, TimeSpan interval)
     {
         return Throttle(action, interval, TimeProvider.System, onError: null);
@@ -238,9 +180,13 @@ public static class ThrottleExtensions
     /// <summary>
     /// Wraps the specified <paramref name="action"/> so that it is invoked at most once per <paramref name="interval"/>.
     /// The first call schedules an invocation after the interval using the most recent arguments; calls made while
-    /// an invocation is pending are ignored except for updating the arguments.
+    /// an invocation is pending are ignored except for updating the arguments. A call made while <paramref name="action"/> is
+    /// running schedules another invocation once it ends, so <paramref name="action"/> always runs after the last call.
     /// </summary>
-    /// <remarks>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</remarks>
+    /// <remarks>
+    /// <para>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</para>
+    /// <para><paramref name="action"/> runs in the <see cref="ExecutionContext"/> of the last call, so it sees its <see cref="AsyncLocal{T}"/> values.</para>
+    /// </remarks>
     /// <typeparam name="T0">The type of the parameter 0 of the action.</typeparam>
     /// <typeparam name="T1">The type of the parameter 1 of the action.</typeparam>
     /// <param name="action">The action to throttle.</param>
@@ -248,6 +194,7 @@ public static class ThrottleExtensions
     /// <param name="timeProvider">The <see cref="TimeProvider"/> used to measure the <paramref name="interval"/>.</param>
     /// <returns>A throttled delegate that wraps <paramref name="action"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="action"/> or <paramref name="timeProvider"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="interval"/> is negative and is not <see cref="Timeout.InfiniteTimeSpan"/>, or is greater than 4294967294 milliseconds (about 49 days), the maximum of a timer.</exception>
     public static Action<T0, T1> Throttle<T0, T1>(this Action<T0, T1> action, TimeSpan interval, TimeProvider timeProvider)
     {
         return Throttle(action, interval, timeProvider, onError: null);
@@ -256,8 +203,10 @@ public static class ThrottleExtensions
     /// <summary>
     /// Wraps the specified <paramref name="action"/> so that it is invoked at most once per <paramref name="interval"/>.
     /// The first call schedules an invocation after the interval using the most recent arguments; calls made while
-    /// an invocation is pending are ignored except for updating the arguments.
+    /// an invocation is pending are ignored except for updating the arguments. A call made while <paramref name="action"/> is
+    /// running schedules another invocation once it ends, so <paramref name="action"/> always runs after the last call.
     /// </summary>
+    /// <remarks><paramref name="action"/> and <paramref name="onError"/> run in the <see cref="ExecutionContext"/> of the last call, so they see its <see cref="AsyncLocal{T}"/> values.</remarks>
     /// <typeparam name="T0">The type of the parameter 0 of the action.</typeparam>
     /// <typeparam name="T1">The type of the parameter 1 of the action.</typeparam>
     /// <param name="action">The action to throttle.</param>
@@ -269,74 +218,26 @@ public static class ThrottleExtensions
     /// </param>
     /// <returns>A throttled delegate that wraps <paramref name="action"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="action"/> or <paramref name="timeProvider"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="interval"/> is negative and is not <see cref="Timeout.InfiniteTimeSpan"/>, or is greater than 4294967294 milliseconds (about 49 days), the maximum of a timer.</exception>
     public static Action<T0, T1> Throttle<T0, T1>(this Action<T0, T1> action, TimeSpan interval, TimeProvider timeProvider, Action<Exception>? onError)
     {
         ArgumentNullException.ThrowIfNull(action);
         ArgumentNullException.ThrowIfNull(timeProvider);
 
-        var l = new object();
-        ITimer? timer = null;
-        var pending = false;
-        (T0, T1) args = default;
-        return (T0 arg0, T1 arg1) =>
-        {
-            lock (l)
-            {
-                // Published under the lock: writing a multi-field tuple is not atomic, so an
-                // unsynchronized write let the scheduled invocation observe a torn combination of
-                // arguments coming from different calls.
-                args = (arg0, arg1);
-
-                // pending is only ever read and written under the lock, so the scheduling decision
-                // cannot be made against a stale value.
-                if (pending)
-                    return;
-
-                pending = true;
-
-                // A single timer is reused for every interval, instead of allocating a delay and a continuation each time
-                timer ??= timeProvider.CreateTimer(_ =>
-                {
-                    (T0, T1) pendingArgs;
-                    lock (l)
-                    {
-                        pendingArgs = args;
-                    }
-
-                    try
-                    {
-                        action(pendingArgs.Item1, pendingArgs.Item2);
-                    }
-                    catch (Exception ex) when (onError is not null)
-                    {
-                        onError(ex);
-                    }
-                    finally
-                    {
-                        // Reset in a finally so an action that throws does not stall the throttle forever
-                        lock (l)
-                        {
-                            pending = false;
-
-                            // The delegate lives as long as its owner: keeping the arguments of the last call
-                            // would keep them alive long after the action used them. This also clears the
-                            // arguments of the calls made while the action was running.
-                            args = default;
-                        }
-                    }
-                }, state: null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
-
-                timer.Change(interval, Timeout.InfiniteTimeSpan);
-            }
-        };
+        var throttledAction = new ThrottledAction<(T0, T1)>(args => action(args.Item1, args.Item2), interval, timeProvider, onError);
+        return (T0 arg0, T1 arg1) => throttledAction.Invoke((arg0, arg1));
     }
 
     /// <summary>
     /// Wraps the specified <paramref name="action"/> so that it is invoked at most once per <paramref name="interval"/>.
     /// The first call schedules an invocation after the interval using the most recent arguments; calls made while
-    /// an invocation is pending are ignored except for updating the arguments.
+    /// an invocation is pending are ignored except for updating the arguments. A call made while <paramref name="action"/> is
+    /// running schedules another invocation once it ends, so <paramref name="action"/> always runs after the last call.
     /// </summary>
-    /// <remarks>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</remarks>
+    /// <remarks>
+    /// <para>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</para>
+    /// <para><paramref name="action"/> runs in the <see cref="ExecutionContext"/> of the last call, so it sees its <see cref="AsyncLocal{T}"/> values.</para>
+    /// </remarks>
     /// <typeparam name="T0">The type of the parameter 0 of the action.</typeparam>
     /// <typeparam name="T1">The type of the parameter 1 of the action.</typeparam>
     /// <typeparam name="T2">The type of the parameter 2 of the action.</typeparam>
@@ -344,6 +245,7 @@ public static class ThrottleExtensions
     /// <param name="interval">The minimum amount of time between invocations of <paramref name="action"/>.</param>
     /// <returns>A throttled delegate that wraps <paramref name="action"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="action"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="interval"/> is negative and is not <see cref="Timeout.InfiniteTimeSpan"/>, or is greater than 4294967294 milliseconds (about 49 days), the maximum of a timer.</exception>
     public static Action<T0, T1, T2> Throttle<T0, T1, T2>(this Action<T0, T1, T2> action, TimeSpan interval)
     {
         return Throttle(action, interval, TimeProvider.System, onError: null);
@@ -352,9 +254,13 @@ public static class ThrottleExtensions
     /// <summary>
     /// Wraps the specified <paramref name="action"/> so that it is invoked at most once per <paramref name="interval"/>.
     /// The first call schedules an invocation after the interval using the most recent arguments; calls made while
-    /// an invocation is pending are ignored except for updating the arguments.
+    /// an invocation is pending are ignored except for updating the arguments. A call made while <paramref name="action"/> is
+    /// running schedules another invocation once it ends, so <paramref name="action"/> always runs after the last call.
     /// </summary>
-    /// <remarks>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</remarks>
+    /// <remarks>
+    /// <para>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</para>
+    /// <para><paramref name="action"/> runs in the <see cref="ExecutionContext"/> of the last call, so it sees its <see cref="AsyncLocal{T}"/> values.</para>
+    /// </remarks>
     /// <typeparam name="T0">The type of the parameter 0 of the action.</typeparam>
     /// <typeparam name="T1">The type of the parameter 1 of the action.</typeparam>
     /// <typeparam name="T2">The type of the parameter 2 of the action.</typeparam>
@@ -363,6 +269,7 @@ public static class ThrottleExtensions
     /// <param name="timeProvider">The <see cref="TimeProvider"/> used to measure the <paramref name="interval"/>.</param>
     /// <returns>A throttled delegate that wraps <paramref name="action"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="action"/> or <paramref name="timeProvider"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="interval"/> is negative and is not <see cref="Timeout.InfiniteTimeSpan"/>, or is greater than 4294967294 milliseconds (about 49 days), the maximum of a timer.</exception>
     public static Action<T0, T1, T2> Throttle<T0, T1, T2>(this Action<T0, T1, T2> action, TimeSpan interval, TimeProvider timeProvider)
     {
         return Throttle(action, interval, timeProvider, onError: null);
@@ -371,8 +278,10 @@ public static class ThrottleExtensions
     /// <summary>
     /// Wraps the specified <paramref name="action"/> so that it is invoked at most once per <paramref name="interval"/>.
     /// The first call schedules an invocation after the interval using the most recent arguments; calls made while
-    /// an invocation is pending are ignored except for updating the arguments.
+    /// an invocation is pending are ignored except for updating the arguments. A call made while <paramref name="action"/> is
+    /// running schedules another invocation once it ends, so <paramref name="action"/> always runs after the last call.
     /// </summary>
+    /// <remarks><paramref name="action"/> and <paramref name="onError"/> run in the <see cref="ExecutionContext"/> of the last call, so they see its <see cref="AsyncLocal{T}"/> values.</remarks>
     /// <typeparam name="T0">The type of the parameter 0 of the action.</typeparam>
     /// <typeparam name="T1">The type of the parameter 1 of the action.</typeparam>
     /// <typeparam name="T2">The type of the parameter 2 of the action.</typeparam>
@@ -385,74 +294,26 @@ public static class ThrottleExtensions
     /// </param>
     /// <returns>A throttled delegate that wraps <paramref name="action"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="action"/> or <paramref name="timeProvider"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="interval"/> is negative and is not <see cref="Timeout.InfiniteTimeSpan"/>, or is greater than 4294967294 milliseconds (about 49 days), the maximum of a timer.</exception>
     public static Action<T0, T1, T2> Throttle<T0, T1, T2>(this Action<T0, T1, T2> action, TimeSpan interval, TimeProvider timeProvider, Action<Exception>? onError)
     {
         ArgumentNullException.ThrowIfNull(action);
         ArgumentNullException.ThrowIfNull(timeProvider);
 
-        var l = new object();
-        ITimer? timer = null;
-        var pending = false;
-        (T0, T1, T2) args = default;
-        return (T0 arg0, T1 arg1, T2 arg2) =>
-        {
-            lock (l)
-            {
-                // Published under the lock: writing a multi-field tuple is not atomic, so an
-                // unsynchronized write let the scheduled invocation observe a torn combination of
-                // arguments coming from different calls.
-                args = (arg0, arg1, arg2);
-
-                // pending is only ever read and written under the lock, so the scheduling decision
-                // cannot be made against a stale value.
-                if (pending)
-                    return;
-
-                pending = true;
-
-                // A single timer is reused for every interval, instead of allocating a delay and a continuation each time
-                timer ??= timeProvider.CreateTimer(_ =>
-                {
-                    (T0, T1, T2) pendingArgs;
-                    lock (l)
-                    {
-                        pendingArgs = args;
-                    }
-
-                    try
-                    {
-                        action(pendingArgs.Item1, pendingArgs.Item2, pendingArgs.Item3);
-                    }
-                    catch (Exception ex) when (onError is not null)
-                    {
-                        onError(ex);
-                    }
-                    finally
-                    {
-                        // Reset in a finally so an action that throws does not stall the throttle forever
-                        lock (l)
-                        {
-                            pending = false;
-
-                            // The delegate lives as long as its owner: keeping the arguments of the last call
-                            // would keep them alive long after the action used them. This also clears the
-                            // arguments of the calls made while the action was running.
-                            args = default;
-                        }
-                    }
-                }, state: null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
-
-                timer.Change(interval, Timeout.InfiniteTimeSpan);
-            }
-        };
+        var throttledAction = new ThrottledAction<(T0, T1, T2)>(args => action(args.Item1, args.Item2, args.Item3), interval, timeProvider, onError);
+        return (T0 arg0, T1 arg1, T2 arg2) => throttledAction.Invoke((arg0, arg1, arg2));
     }
 
     /// <summary>
     /// Wraps the specified <paramref name="action"/> so that it is invoked at most once per <paramref name="interval"/>.
     /// The first call schedules an invocation after the interval using the most recent arguments; calls made while
-    /// an invocation is pending are ignored except for updating the arguments.
+    /// an invocation is pending are ignored except for updating the arguments. A call made while <paramref name="action"/> is
+    /// running schedules another invocation once it ends, so <paramref name="action"/> always runs after the last call.
     /// </summary>
-    /// <remarks>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</remarks>
+    /// <remarks>
+    /// <para>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</para>
+    /// <para><paramref name="action"/> runs in the <see cref="ExecutionContext"/> of the last call, so it sees its <see cref="AsyncLocal{T}"/> values.</para>
+    /// </remarks>
     /// <typeparam name="T0">The type of the parameter 0 of the action.</typeparam>
     /// <typeparam name="T1">The type of the parameter 1 of the action.</typeparam>
     /// <typeparam name="T2">The type of the parameter 2 of the action.</typeparam>
@@ -461,6 +322,7 @@ public static class ThrottleExtensions
     /// <param name="interval">The minimum amount of time between invocations of <paramref name="action"/>.</param>
     /// <returns>A throttled delegate that wraps <paramref name="action"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="action"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="interval"/> is negative and is not <see cref="Timeout.InfiniteTimeSpan"/>, or is greater than 4294967294 milliseconds (about 49 days), the maximum of a timer.</exception>
     public static Action<T0, T1, T2, T3> Throttle<T0, T1, T2, T3>(this Action<T0, T1, T2, T3> action, TimeSpan interval)
     {
         return Throttle(action, interval, TimeProvider.System, onError: null);
@@ -469,9 +331,13 @@ public static class ThrottleExtensions
     /// <summary>
     /// Wraps the specified <paramref name="action"/> so that it is invoked at most once per <paramref name="interval"/>.
     /// The first call schedules an invocation after the interval using the most recent arguments; calls made while
-    /// an invocation is pending are ignored except for updating the arguments.
+    /// an invocation is pending are ignored except for updating the arguments. A call made while <paramref name="action"/> is
+    /// running schedules another invocation once it ends, so <paramref name="action"/> always runs after the last call.
     /// </summary>
-    /// <remarks>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</remarks>
+    /// <remarks>
+    /// <para>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</para>
+    /// <para><paramref name="action"/> runs in the <see cref="ExecutionContext"/> of the last call, so it sees its <see cref="AsyncLocal{T}"/> values.</para>
+    /// </remarks>
     /// <typeparam name="T0">The type of the parameter 0 of the action.</typeparam>
     /// <typeparam name="T1">The type of the parameter 1 of the action.</typeparam>
     /// <typeparam name="T2">The type of the parameter 2 of the action.</typeparam>
@@ -481,6 +347,7 @@ public static class ThrottleExtensions
     /// <param name="timeProvider">The <see cref="TimeProvider"/> used to measure the <paramref name="interval"/>.</param>
     /// <returns>A throttled delegate that wraps <paramref name="action"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="action"/> or <paramref name="timeProvider"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="interval"/> is negative and is not <see cref="Timeout.InfiniteTimeSpan"/>, or is greater than 4294967294 milliseconds (about 49 days), the maximum of a timer.</exception>
     public static Action<T0, T1, T2, T3> Throttle<T0, T1, T2, T3>(this Action<T0, T1, T2, T3> action, TimeSpan interval, TimeProvider timeProvider)
     {
         return Throttle(action, interval, timeProvider, onError: null);
@@ -489,8 +356,10 @@ public static class ThrottleExtensions
     /// <summary>
     /// Wraps the specified <paramref name="action"/> so that it is invoked at most once per <paramref name="interval"/>.
     /// The first call schedules an invocation after the interval using the most recent arguments; calls made while
-    /// an invocation is pending are ignored except for updating the arguments.
+    /// an invocation is pending are ignored except for updating the arguments. A call made while <paramref name="action"/> is
+    /// running schedules another invocation once it ends, so <paramref name="action"/> always runs after the last call.
     /// </summary>
+    /// <remarks><paramref name="action"/> and <paramref name="onError"/> run in the <see cref="ExecutionContext"/> of the last call, so they see its <see cref="AsyncLocal{T}"/> values.</remarks>
     /// <typeparam name="T0">The type of the parameter 0 of the action.</typeparam>
     /// <typeparam name="T1">The type of the parameter 1 of the action.</typeparam>
     /// <typeparam name="T2">The type of the parameter 2 of the action.</typeparam>
@@ -504,74 +373,26 @@ public static class ThrottleExtensions
     /// </param>
     /// <returns>A throttled delegate that wraps <paramref name="action"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="action"/> or <paramref name="timeProvider"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="interval"/> is negative and is not <see cref="Timeout.InfiniteTimeSpan"/>, or is greater than 4294967294 milliseconds (about 49 days), the maximum of a timer.</exception>
     public static Action<T0, T1, T2, T3> Throttle<T0, T1, T2, T3>(this Action<T0, T1, T2, T3> action, TimeSpan interval, TimeProvider timeProvider, Action<Exception>? onError)
     {
         ArgumentNullException.ThrowIfNull(action);
         ArgumentNullException.ThrowIfNull(timeProvider);
 
-        var l = new object();
-        ITimer? timer = null;
-        var pending = false;
-        (T0, T1, T2, T3) args = default;
-        return (T0 arg0, T1 arg1, T2 arg2, T3 arg3) =>
-        {
-            lock (l)
-            {
-                // Published under the lock: writing a multi-field tuple is not atomic, so an
-                // unsynchronized write let the scheduled invocation observe a torn combination of
-                // arguments coming from different calls.
-                args = (arg0, arg1, arg2, arg3);
-
-                // pending is only ever read and written under the lock, so the scheduling decision
-                // cannot be made against a stale value.
-                if (pending)
-                    return;
-
-                pending = true;
-
-                // A single timer is reused for every interval, instead of allocating a delay and a continuation each time
-                timer ??= timeProvider.CreateTimer(_ =>
-                {
-                    (T0, T1, T2, T3) pendingArgs;
-                    lock (l)
-                    {
-                        pendingArgs = args;
-                    }
-
-                    try
-                    {
-                        action(pendingArgs.Item1, pendingArgs.Item2, pendingArgs.Item3, pendingArgs.Item4);
-                    }
-                    catch (Exception ex) when (onError is not null)
-                    {
-                        onError(ex);
-                    }
-                    finally
-                    {
-                        // Reset in a finally so an action that throws does not stall the throttle forever
-                        lock (l)
-                        {
-                            pending = false;
-
-                            // The delegate lives as long as its owner: keeping the arguments of the last call
-                            // would keep them alive long after the action used them. This also clears the
-                            // arguments of the calls made while the action was running.
-                            args = default;
-                        }
-                    }
-                }, state: null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
-
-                timer.Change(interval, Timeout.InfiniteTimeSpan);
-            }
-        };
+        var throttledAction = new ThrottledAction<(T0, T1, T2, T3)>(args => action(args.Item1, args.Item2, args.Item3, args.Item4), interval, timeProvider, onError);
+        return (T0 arg0, T1 arg1, T2 arg2, T3 arg3) => throttledAction.Invoke((arg0, arg1, arg2, arg3));
     }
 
     /// <summary>
     /// Wraps the specified <paramref name="action"/> so that it is invoked at most once per <paramref name="interval"/>.
     /// The first call schedules an invocation after the interval using the most recent arguments; calls made while
-    /// an invocation is pending are ignored except for updating the arguments.
+    /// an invocation is pending are ignored except for updating the arguments. A call made while <paramref name="action"/> is
+    /// running schedules another invocation once it ends, so <paramref name="action"/> always runs after the last call.
     /// </summary>
-    /// <remarks>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</remarks>
+    /// <remarks>
+    /// <para>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</para>
+    /// <para><paramref name="action"/> runs in the <see cref="ExecutionContext"/> of the last call, so it sees its <see cref="AsyncLocal{T}"/> values.</para>
+    /// </remarks>
     /// <typeparam name="T0">The type of the parameter 0 of the action.</typeparam>
     /// <typeparam name="T1">The type of the parameter 1 of the action.</typeparam>
     /// <typeparam name="T2">The type of the parameter 2 of the action.</typeparam>
@@ -581,6 +402,7 @@ public static class ThrottleExtensions
     /// <param name="interval">The minimum amount of time between invocations of <paramref name="action"/>.</param>
     /// <returns>A throttled delegate that wraps <paramref name="action"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="action"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="interval"/> is negative and is not <see cref="Timeout.InfiniteTimeSpan"/>, or is greater than 4294967294 milliseconds (about 49 days), the maximum of a timer.</exception>
     public static Action<T0, T1, T2, T3, T4> Throttle<T0, T1, T2, T3, T4>(this Action<T0, T1, T2, T3, T4> action, TimeSpan interval)
     {
         return Throttle(action, interval, TimeProvider.System, onError: null);
@@ -589,9 +411,13 @@ public static class ThrottleExtensions
     /// <summary>
     /// Wraps the specified <paramref name="action"/> so that it is invoked at most once per <paramref name="interval"/>.
     /// The first call schedules an invocation after the interval using the most recent arguments; calls made while
-    /// an invocation is pending are ignored except for updating the arguments.
+    /// an invocation is pending are ignored except for updating the arguments. A call made while <paramref name="action"/> is
+    /// running schedules another invocation once it ends, so <paramref name="action"/> always runs after the last call.
     /// </summary>
-    /// <remarks>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</remarks>
+    /// <remarks>
+    /// <para>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</para>
+    /// <para><paramref name="action"/> runs in the <see cref="ExecutionContext"/> of the last call, so it sees its <see cref="AsyncLocal{T}"/> values.</para>
+    /// </remarks>
     /// <typeparam name="T0">The type of the parameter 0 of the action.</typeparam>
     /// <typeparam name="T1">The type of the parameter 1 of the action.</typeparam>
     /// <typeparam name="T2">The type of the parameter 2 of the action.</typeparam>
@@ -602,6 +428,7 @@ public static class ThrottleExtensions
     /// <param name="timeProvider">The <see cref="TimeProvider"/> used to measure the <paramref name="interval"/>.</param>
     /// <returns>A throttled delegate that wraps <paramref name="action"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="action"/> or <paramref name="timeProvider"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="interval"/> is negative and is not <see cref="Timeout.InfiniteTimeSpan"/>, or is greater than 4294967294 milliseconds (about 49 days), the maximum of a timer.</exception>
     public static Action<T0, T1, T2, T3, T4> Throttle<T0, T1, T2, T3, T4>(this Action<T0, T1, T2, T3, T4> action, TimeSpan interval, TimeProvider timeProvider)
     {
         return Throttle(action, interval, timeProvider, onError: null);
@@ -610,8 +437,10 @@ public static class ThrottleExtensions
     /// <summary>
     /// Wraps the specified <paramref name="action"/> so that it is invoked at most once per <paramref name="interval"/>.
     /// The first call schedules an invocation after the interval using the most recent arguments; calls made while
-    /// an invocation is pending are ignored except for updating the arguments.
+    /// an invocation is pending are ignored except for updating the arguments. A call made while <paramref name="action"/> is
+    /// running schedules another invocation once it ends, so <paramref name="action"/> always runs after the last call.
     /// </summary>
+    /// <remarks><paramref name="action"/> and <paramref name="onError"/> run in the <see cref="ExecutionContext"/> of the last call, so they see its <see cref="AsyncLocal{T}"/> values.</remarks>
     /// <typeparam name="T0">The type of the parameter 0 of the action.</typeparam>
     /// <typeparam name="T1">The type of the parameter 1 of the action.</typeparam>
     /// <typeparam name="T2">The type of the parameter 2 of the action.</typeparam>
@@ -626,74 +455,26 @@ public static class ThrottleExtensions
     /// </param>
     /// <returns>A throttled delegate that wraps <paramref name="action"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="action"/> or <paramref name="timeProvider"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="interval"/> is negative and is not <see cref="Timeout.InfiniteTimeSpan"/>, or is greater than 4294967294 milliseconds (about 49 days), the maximum of a timer.</exception>
     public static Action<T0, T1, T2, T3, T4> Throttle<T0, T1, T2, T3, T4>(this Action<T0, T1, T2, T3, T4> action, TimeSpan interval, TimeProvider timeProvider, Action<Exception>? onError)
     {
         ArgumentNullException.ThrowIfNull(action);
         ArgumentNullException.ThrowIfNull(timeProvider);
 
-        var l = new object();
-        ITimer? timer = null;
-        var pending = false;
-        (T0, T1, T2, T3, T4) args = default;
-        return (T0 arg0, T1 arg1, T2 arg2, T3 arg3, T4 arg4) =>
-        {
-            lock (l)
-            {
-                // Published under the lock: writing a multi-field tuple is not atomic, so an
-                // unsynchronized write let the scheduled invocation observe a torn combination of
-                // arguments coming from different calls.
-                args = (arg0, arg1, arg2, arg3, arg4);
-
-                // pending is only ever read and written under the lock, so the scheduling decision
-                // cannot be made against a stale value.
-                if (pending)
-                    return;
-
-                pending = true;
-
-                // A single timer is reused for every interval, instead of allocating a delay and a continuation each time
-                timer ??= timeProvider.CreateTimer(_ =>
-                {
-                    (T0, T1, T2, T3, T4) pendingArgs;
-                    lock (l)
-                    {
-                        pendingArgs = args;
-                    }
-
-                    try
-                    {
-                        action(pendingArgs.Item1, pendingArgs.Item2, pendingArgs.Item3, pendingArgs.Item4, pendingArgs.Item5);
-                    }
-                    catch (Exception ex) when (onError is not null)
-                    {
-                        onError(ex);
-                    }
-                    finally
-                    {
-                        // Reset in a finally so an action that throws does not stall the throttle forever
-                        lock (l)
-                        {
-                            pending = false;
-
-                            // The delegate lives as long as its owner: keeping the arguments of the last call
-                            // would keep them alive long after the action used them. This also clears the
-                            // arguments of the calls made while the action was running.
-                            args = default;
-                        }
-                    }
-                }, state: null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
-
-                timer.Change(interval, Timeout.InfiniteTimeSpan);
-            }
-        };
+        var throttledAction = new ThrottledAction<(T0, T1, T2, T3, T4)>(args => action(args.Item1, args.Item2, args.Item3, args.Item4, args.Item5), interval, timeProvider, onError);
+        return (T0 arg0, T1 arg1, T2 arg2, T3 arg3, T4 arg4) => throttledAction.Invoke((arg0, arg1, arg2, arg3, arg4));
     }
 
     /// <summary>
     /// Wraps the specified <paramref name="action"/> so that it is invoked at most once per <paramref name="interval"/>.
     /// The first call schedules an invocation after the interval using the most recent arguments; calls made while
-    /// an invocation is pending are ignored except for updating the arguments.
+    /// an invocation is pending are ignored except for updating the arguments. A call made while <paramref name="action"/> is
+    /// running schedules another invocation once it ends, so <paramref name="action"/> always runs after the last call.
     /// </summary>
-    /// <remarks>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</remarks>
+    /// <remarks>
+    /// <para>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</para>
+    /// <para><paramref name="action"/> runs in the <see cref="ExecutionContext"/> of the last call, so it sees its <see cref="AsyncLocal{T}"/> values.</para>
+    /// </remarks>
     /// <typeparam name="T0">The type of the parameter 0 of the action.</typeparam>
     /// <typeparam name="T1">The type of the parameter 1 of the action.</typeparam>
     /// <typeparam name="T2">The type of the parameter 2 of the action.</typeparam>
@@ -704,6 +485,7 @@ public static class ThrottleExtensions
     /// <param name="interval">The minimum amount of time between invocations of <paramref name="action"/>.</param>
     /// <returns>A throttled delegate that wraps <paramref name="action"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="action"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="interval"/> is negative and is not <see cref="Timeout.InfiniteTimeSpan"/>, or is greater than 4294967294 milliseconds (about 49 days), the maximum of a timer.</exception>
     public static Action<T0, T1, T2, T3, T4, T5> Throttle<T0, T1, T2, T3, T4, T5>(this Action<T0, T1, T2, T3, T4, T5> action, TimeSpan interval)
     {
         return Throttle(action, interval, TimeProvider.System, onError: null);
@@ -712,9 +494,13 @@ public static class ThrottleExtensions
     /// <summary>
     /// Wraps the specified <paramref name="action"/> so that it is invoked at most once per <paramref name="interval"/>.
     /// The first call schedules an invocation after the interval using the most recent arguments; calls made while
-    /// an invocation is pending are ignored except for updating the arguments.
+    /// an invocation is pending are ignored except for updating the arguments. A call made while <paramref name="action"/> is
+    /// running schedules another invocation once it ends, so <paramref name="action"/> always runs after the last call.
     /// </summary>
-    /// <remarks>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</remarks>
+    /// <remarks>
+    /// <para>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</para>
+    /// <para><paramref name="action"/> runs in the <see cref="ExecutionContext"/> of the last call, so it sees its <see cref="AsyncLocal{T}"/> values.</para>
+    /// </remarks>
     /// <typeparam name="T0">The type of the parameter 0 of the action.</typeparam>
     /// <typeparam name="T1">The type of the parameter 1 of the action.</typeparam>
     /// <typeparam name="T2">The type of the parameter 2 of the action.</typeparam>
@@ -726,6 +512,7 @@ public static class ThrottleExtensions
     /// <param name="timeProvider">The <see cref="TimeProvider"/> used to measure the <paramref name="interval"/>.</param>
     /// <returns>A throttled delegate that wraps <paramref name="action"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="action"/> or <paramref name="timeProvider"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="interval"/> is negative and is not <see cref="Timeout.InfiniteTimeSpan"/>, or is greater than 4294967294 milliseconds (about 49 days), the maximum of a timer.</exception>
     public static Action<T0, T1, T2, T3, T4, T5> Throttle<T0, T1, T2, T3, T4, T5>(this Action<T0, T1, T2, T3, T4, T5> action, TimeSpan interval, TimeProvider timeProvider)
     {
         return Throttle(action, interval, timeProvider, onError: null);
@@ -734,8 +521,10 @@ public static class ThrottleExtensions
     /// <summary>
     /// Wraps the specified <paramref name="action"/> so that it is invoked at most once per <paramref name="interval"/>.
     /// The first call schedules an invocation after the interval using the most recent arguments; calls made while
-    /// an invocation is pending are ignored except for updating the arguments.
+    /// an invocation is pending are ignored except for updating the arguments. A call made while <paramref name="action"/> is
+    /// running schedules another invocation once it ends, so <paramref name="action"/> always runs after the last call.
     /// </summary>
+    /// <remarks><paramref name="action"/> and <paramref name="onError"/> run in the <see cref="ExecutionContext"/> of the last call, so they see its <see cref="AsyncLocal{T}"/> values.</remarks>
     /// <typeparam name="T0">The type of the parameter 0 of the action.</typeparam>
     /// <typeparam name="T1">The type of the parameter 1 of the action.</typeparam>
     /// <typeparam name="T2">The type of the parameter 2 of the action.</typeparam>
@@ -751,74 +540,26 @@ public static class ThrottleExtensions
     /// </param>
     /// <returns>A throttled delegate that wraps <paramref name="action"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="action"/> or <paramref name="timeProvider"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="interval"/> is negative and is not <see cref="Timeout.InfiniteTimeSpan"/>, or is greater than 4294967294 milliseconds (about 49 days), the maximum of a timer.</exception>
     public static Action<T0, T1, T2, T3, T4, T5> Throttle<T0, T1, T2, T3, T4, T5>(this Action<T0, T1, T2, T3, T4, T5> action, TimeSpan interval, TimeProvider timeProvider, Action<Exception>? onError)
     {
         ArgumentNullException.ThrowIfNull(action);
         ArgumentNullException.ThrowIfNull(timeProvider);
 
-        var l = new object();
-        ITimer? timer = null;
-        var pending = false;
-        (T0, T1, T2, T3, T4, T5) args = default;
-        return (T0 arg0, T1 arg1, T2 arg2, T3 arg3, T4 arg4, T5 arg5) =>
-        {
-            lock (l)
-            {
-                // Published under the lock: writing a multi-field tuple is not atomic, so an
-                // unsynchronized write let the scheduled invocation observe a torn combination of
-                // arguments coming from different calls.
-                args = (arg0, arg1, arg2, arg3, arg4, arg5);
-
-                // pending is only ever read and written under the lock, so the scheduling decision
-                // cannot be made against a stale value.
-                if (pending)
-                    return;
-
-                pending = true;
-
-                // A single timer is reused for every interval, instead of allocating a delay and a continuation each time
-                timer ??= timeProvider.CreateTimer(_ =>
-                {
-                    (T0, T1, T2, T3, T4, T5) pendingArgs;
-                    lock (l)
-                    {
-                        pendingArgs = args;
-                    }
-
-                    try
-                    {
-                        action(pendingArgs.Item1, pendingArgs.Item2, pendingArgs.Item3, pendingArgs.Item4, pendingArgs.Item5, pendingArgs.Item6);
-                    }
-                    catch (Exception ex) when (onError is not null)
-                    {
-                        onError(ex);
-                    }
-                    finally
-                    {
-                        // Reset in a finally so an action that throws does not stall the throttle forever
-                        lock (l)
-                        {
-                            pending = false;
-
-                            // The delegate lives as long as its owner: keeping the arguments of the last call
-                            // would keep them alive long after the action used them. This also clears the
-                            // arguments of the calls made while the action was running.
-                            args = default;
-                        }
-                    }
-                }, state: null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
-
-                timer.Change(interval, Timeout.InfiniteTimeSpan);
-            }
-        };
+        var throttledAction = new ThrottledAction<(T0, T1, T2, T3, T4, T5)>(args => action(args.Item1, args.Item2, args.Item3, args.Item4, args.Item5, args.Item6), interval, timeProvider, onError);
+        return (T0 arg0, T1 arg1, T2 arg2, T3 arg3, T4 arg4, T5 arg5) => throttledAction.Invoke((arg0, arg1, arg2, arg3, arg4, arg5));
     }
 
     /// <summary>
     /// Wraps the specified <paramref name="action"/> so that it is invoked at most once per <paramref name="interval"/>.
     /// The first call schedules an invocation after the interval using the most recent arguments; calls made while
-    /// an invocation is pending are ignored except for updating the arguments.
+    /// an invocation is pending are ignored except for updating the arguments. A call made while <paramref name="action"/> is
+    /// running schedules another invocation once it ends, so <paramref name="action"/> always runs after the last call.
     /// </summary>
-    /// <remarks>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</remarks>
+    /// <remarks>
+    /// <para>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</para>
+    /// <para><paramref name="action"/> runs in the <see cref="ExecutionContext"/> of the last call, so it sees its <see cref="AsyncLocal{T}"/> values.</para>
+    /// </remarks>
     /// <typeparam name="T0">The type of the parameter 0 of the action.</typeparam>
     /// <typeparam name="T1">The type of the parameter 1 of the action.</typeparam>
     /// <typeparam name="T2">The type of the parameter 2 of the action.</typeparam>
@@ -830,6 +571,7 @@ public static class ThrottleExtensions
     /// <param name="interval">The minimum amount of time between invocations of <paramref name="action"/>.</param>
     /// <returns>A throttled delegate that wraps <paramref name="action"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="action"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="interval"/> is negative and is not <see cref="Timeout.InfiniteTimeSpan"/>, or is greater than 4294967294 milliseconds (about 49 days), the maximum of a timer.</exception>
     public static Action<T0, T1, T2, T3, T4, T5, T6> Throttle<T0, T1, T2, T3, T4, T5, T6>(this Action<T0, T1, T2, T3, T4, T5, T6> action, TimeSpan interval)
     {
         return Throttle(action, interval, TimeProvider.System, onError: null);
@@ -838,9 +580,13 @@ public static class ThrottleExtensions
     /// <summary>
     /// Wraps the specified <paramref name="action"/> so that it is invoked at most once per <paramref name="interval"/>.
     /// The first call schedules an invocation after the interval using the most recent arguments; calls made while
-    /// an invocation is pending are ignored except for updating the arguments.
+    /// an invocation is pending are ignored except for updating the arguments. A call made while <paramref name="action"/> is
+    /// running schedules another invocation once it ends, so <paramref name="action"/> always runs after the last call.
     /// </summary>
-    /// <remarks>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</remarks>
+    /// <remarks>
+    /// <para>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</para>
+    /// <para><paramref name="action"/> runs in the <see cref="ExecutionContext"/> of the last call, so it sees its <see cref="AsyncLocal{T}"/> values.</para>
+    /// </remarks>
     /// <typeparam name="T0">The type of the parameter 0 of the action.</typeparam>
     /// <typeparam name="T1">The type of the parameter 1 of the action.</typeparam>
     /// <typeparam name="T2">The type of the parameter 2 of the action.</typeparam>
@@ -853,6 +599,7 @@ public static class ThrottleExtensions
     /// <param name="timeProvider">The <see cref="TimeProvider"/> used to measure the <paramref name="interval"/>.</param>
     /// <returns>A throttled delegate that wraps <paramref name="action"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="action"/> or <paramref name="timeProvider"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="interval"/> is negative and is not <see cref="Timeout.InfiniteTimeSpan"/>, or is greater than 4294967294 milliseconds (about 49 days), the maximum of a timer.</exception>
     public static Action<T0, T1, T2, T3, T4, T5, T6> Throttle<T0, T1, T2, T3, T4, T5, T6>(this Action<T0, T1, T2, T3, T4, T5, T6> action, TimeSpan interval, TimeProvider timeProvider)
     {
         return Throttle(action, interval, timeProvider, onError: null);
@@ -861,8 +608,10 @@ public static class ThrottleExtensions
     /// <summary>
     /// Wraps the specified <paramref name="action"/> so that it is invoked at most once per <paramref name="interval"/>.
     /// The first call schedules an invocation after the interval using the most recent arguments; calls made while
-    /// an invocation is pending are ignored except for updating the arguments.
+    /// an invocation is pending are ignored except for updating the arguments. A call made while <paramref name="action"/> is
+    /// running schedules another invocation once it ends, so <paramref name="action"/> always runs after the last call.
     /// </summary>
+    /// <remarks><paramref name="action"/> and <paramref name="onError"/> run in the <see cref="ExecutionContext"/> of the last call, so they see its <see cref="AsyncLocal{T}"/> values.</remarks>
     /// <typeparam name="T0">The type of the parameter 0 of the action.</typeparam>
     /// <typeparam name="T1">The type of the parameter 1 of the action.</typeparam>
     /// <typeparam name="T2">The type of the parameter 2 of the action.</typeparam>
@@ -879,74 +628,26 @@ public static class ThrottleExtensions
     /// </param>
     /// <returns>A throttled delegate that wraps <paramref name="action"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="action"/> or <paramref name="timeProvider"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="interval"/> is negative and is not <see cref="Timeout.InfiniteTimeSpan"/>, or is greater than 4294967294 milliseconds (about 49 days), the maximum of a timer.</exception>
     public static Action<T0, T1, T2, T3, T4, T5, T6> Throttle<T0, T1, T2, T3, T4, T5, T6>(this Action<T0, T1, T2, T3, T4, T5, T6> action, TimeSpan interval, TimeProvider timeProvider, Action<Exception>? onError)
     {
         ArgumentNullException.ThrowIfNull(action);
         ArgumentNullException.ThrowIfNull(timeProvider);
 
-        var l = new object();
-        ITimer? timer = null;
-        var pending = false;
-        (T0, T1, T2, T3, T4, T5, T6) args = default;
-        return (T0 arg0, T1 arg1, T2 arg2, T3 arg3, T4 arg4, T5 arg5, T6 arg6) =>
-        {
-            lock (l)
-            {
-                // Published under the lock: writing a multi-field tuple is not atomic, so an
-                // unsynchronized write let the scheduled invocation observe a torn combination of
-                // arguments coming from different calls.
-                args = (arg0, arg1, arg2, arg3, arg4, arg5, arg6);
-
-                // pending is only ever read and written under the lock, so the scheduling decision
-                // cannot be made against a stale value.
-                if (pending)
-                    return;
-
-                pending = true;
-
-                // A single timer is reused for every interval, instead of allocating a delay and a continuation each time
-                timer ??= timeProvider.CreateTimer(_ =>
-                {
-                    (T0, T1, T2, T3, T4, T5, T6) pendingArgs;
-                    lock (l)
-                    {
-                        pendingArgs = args;
-                    }
-
-                    try
-                    {
-                        action(pendingArgs.Item1, pendingArgs.Item2, pendingArgs.Item3, pendingArgs.Item4, pendingArgs.Item5, pendingArgs.Item6, pendingArgs.Item7);
-                    }
-                    catch (Exception ex) when (onError is not null)
-                    {
-                        onError(ex);
-                    }
-                    finally
-                    {
-                        // Reset in a finally so an action that throws does not stall the throttle forever
-                        lock (l)
-                        {
-                            pending = false;
-
-                            // The delegate lives as long as its owner: keeping the arguments of the last call
-                            // would keep them alive long after the action used them. This also clears the
-                            // arguments of the calls made while the action was running.
-                            args = default;
-                        }
-                    }
-                }, state: null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
-
-                timer.Change(interval, Timeout.InfiniteTimeSpan);
-            }
-        };
+        var throttledAction = new ThrottledAction<(T0, T1, T2, T3, T4, T5, T6)>(args => action(args.Item1, args.Item2, args.Item3, args.Item4, args.Item5, args.Item6, args.Item7), interval, timeProvider, onError);
+        return (T0 arg0, T1 arg1, T2 arg2, T3 arg3, T4 arg4, T5 arg5, T6 arg6) => throttledAction.Invoke((arg0, arg1, arg2, arg3, arg4, arg5, arg6));
     }
 
     /// <summary>
     /// Wraps the specified <paramref name="action"/> so that it is invoked at most once per <paramref name="interval"/>.
     /// The first call schedules an invocation after the interval using the most recent arguments; calls made while
-    /// an invocation is pending are ignored except for updating the arguments.
+    /// an invocation is pending are ignored except for updating the arguments. A call made while <paramref name="action"/> is
+    /// running schedules another invocation once it ends, so <paramref name="action"/> always runs after the last call.
     /// </summary>
-    /// <remarks>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</remarks>
+    /// <remarks>
+    /// <para>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</para>
+    /// <para><paramref name="action"/> runs in the <see cref="ExecutionContext"/> of the last call, so it sees its <see cref="AsyncLocal{T}"/> values.</para>
+    /// </remarks>
     /// <typeparam name="T0">The type of the parameter 0 of the action.</typeparam>
     /// <typeparam name="T1">The type of the parameter 1 of the action.</typeparam>
     /// <typeparam name="T2">The type of the parameter 2 of the action.</typeparam>
@@ -959,6 +660,7 @@ public static class ThrottleExtensions
     /// <param name="interval">The minimum amount of time between invocations of <paramref name="action"/>.</param>
     /// <returns>A throttled delegate that wraps <paramref name="action"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="action"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="interval"/> is negative and is not <see cref="Timeout.InfiniteTimeSpan"/>, or is greater than 4294967294 milliseconds (about 49 days), the maximum of a timer.</exception>
     public static Action<T0, T1, T2, T3, T4, T5, T6, T7> Throttle<T0, T1, T2, T3, T4, T5, T6, T7>(this Action<T0, T1, T2, T3, T4, T5, T6, T7> action, TimeSpan interval)
     {
         return Throttle(action, interval, TimeProvider.System, onError: null);
@@ -967,9 +669,13 @@ public static class ThrottleExtensions
     /// <summary>
     /// Wraps the specified <paramref name="action"/> so that it is invoked at most once per <paramref name="interval"/>.
     /// The first call schedules an invocation after the interval using the most recent arguments; calls made while
-    /// an invocation is pending are ignored except for updating the arguments.
+    /// an invocation is pending are ignored except for updating the arguments. A call made while <paramref name="action"/> is
+    /// running schedules another invocation once it ends, so <paramref name="action"/> always runs after the last call.
     /// </summary>
-    /// <remarks>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</remarks>
+    /// <remarks>
+    /// <para>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</para>
+    /// <para><paramref name="action"/> runs in the <see cref="ExecutionContext"/> of the last call, so it sees its <see cref="AsyncLocal{T}"/> values.</para>
+    /// </remarks>
     /// <typeparam name="T0">The type of the parameter 0 of the action.</typeparam>
     /// <typeparam name="T1">The type of the parameter 1 of the action.</typeparam>
     /// <typeparam name="T2">The type of the parameter 2 of the action.</typeparam>
@@ -983,6 +689,7 @@ public static class ThrottleExtensions
     /// <param name="timeProvider">The <see cref="TimeProvider"/> used to measure the <paramref name="interval"/>.</param>
     /// <returns>A throttled delegate that wraps <paramref name="action"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="action"/> or <paramref name="timeProvider"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="interval"/> is negative and is not <see cref="Timeout.InfiniteTimeSpan"/>, or is greater than 4294967294 milliseconds (about 49 days), the maximum of a timer.</exception>
     public static Action<T0, T1, T2, T3, T4, T5, T6, T7> Throttle<T0, T1, T2, T3, T4, T5, T6, T7>(this Action<T0, T1, T2, T3, T4, T5, T6, T7> action, TimeSpan interval, TimeProvider timeProvider)
     {
         return Throttle(action, interval, timeProvider, onError: null);
@@ -991,8 +698,10 @@ public static class ThrottleExtensions
     /// <summary>
     /// Wraps the specified <paramref name="action"/> so that it is invoked at most once per <paramref name="interval"/>.
     /// The first call schedules an invocation after the interval using the most recent arguments; calls made while
-    /// an invocation is pending are ignored except for updating the arguments.
+    /// an invocation is pending are ignored except for updating the arguments. A call made while <paramref name="action"/> is
+    /// running schedules another invocation once it ends, so <paramref name="action"/> always runs after the last call.
     /// </summary>
+    /// <remarks><paramref name="action"/> and <paramref name="onError"/> run in the <see cref="ExecutionContext"/> of the last call, so they see its <see cref="AsyncLocal{T}"/> values.</remarks>
     /// <typeparam name="T0">The type of the parameter 0 of the action.</typeparam>
     /// <typeparam name="T1">The type of the parameter 1 of the action.</typeparam>
     /// <typeparam name="T2">The type of the parameter 2 of the action.</typeparam>
@@ -1010,74 +719,26 @@ public static class ThrottleExtensions
     /// </param>
     /// <returns>A throttled delegate that wraps <paramref name="action"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="action"/> or <paramref name="timeProvider"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="interval"/> is negative and is not <see cref="Timeout.InfiniteTimeSpan"/>, or is greater than 4294967294 milliseconds (about 49 days), the maximum of a timer.</exception>
     public static Action<T0, T1, T2, T3, T4, T5, T6, T7> Throttle<T0, T1, T2, T3, T4, T5, T6, T7>(this Action<T0, T1, T2, T3, T4, T5, T6, T7> action, TimeSpan interval, TimeProvider timeProvider, Action<Exception>? onError)
     {
         ArgumentNullException.ThrowIfNull(action);
         ArgumentNullException.ThrowIfNull(timeProvider);
 
-        var l = new object();
-        ITimer? timer = null;
-        var pending = false;
-        (T0, T1, T2, T3, T4, T5, T6, T7) args = default;
-        return (T0 arg0, T1 arg1, T2 arg2, T3 arg3, T4 arg4, T5 arg5, T6 arg6, T7 arg7) =>
-        {
-            lock (l)
-            {
-                // Published under the lock: writing a multi-field tuple is not atomic, so an
-                // unsynchronized write let the scheduled invocation observe a torn combination of
-                // arguments coming from different calls.
-                args = (arg0, arg1, arg2, arg3, arg4, arg5, arg6, arg7);
-
-                // pending is only ever read and written under the lock, so the scheduling decision
-                // cannot be made against a stale value.
-                if (pending)
-                    return;
-
-                pending = true;
-
-                // A single timer is reused for every interval, instead of allocating a delay and a continuation each time
-                timer ??= timeProvider.CreateTimer(_ =>
-                {
-                    (T0, T1, T2, T3, T4, T5, T6, T7) pendingArgs;
-                    lock (l)
-                    {
-                        pendingArgs = args;
-                    }
-
-                    try
-                    {
-                        action(pendingArgs.Item1, pendingArgs.Item2, pendingArgs.Item3, pendingArgs.Item4, pendingArgs.Item5, pendingArgs.Item6, pendingArgs.Item7, pendingArgs.Item8);
-                    }
-                    catch (Exception ex) when (onError is not null)
-                    {
-                        onError(ex);
-                    }
-                    finally
-                    {
-                        // Reset in a finally so an action that throws does not stall the throttle forever
-                        lock (l)
-                        {
-                            pending = false;
-
-                            // The delegate lives as long as its owner: keeping the arguments of the last call
-                            // would keep them alive long after the action used them. This also clears the
-                            // arguments of the calls made while the action was running.
-                            args = default;
-                        }
-                    }
-                }, state: null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
-
-                timer.Change(interval, Timeout.InfiniteTimeSpan);
-            }
-        };
+        var throttledAction = new ThrottledAction<(T0, T1, T2, T3, T4, T5, T6, T7)>(args => action(args.Item1, args.Item2, args.Item3, args.Item4, args.Item5, args.Item6, args.Item7, args.Item8), interval, timeProvider, onError);
+        return (T0 arg0, T1 arg1, T2 arg2, T3 arg3, T4 arg4, T5 arg5, T6 arg6, T7 arg7) => throttledAction.Invoke((arg0, arg1, arg2, arg3, arg4, arg5, arg6, arg7));
     }
 
     /// <summary>
     /// Wraps the specified <paramref name="action"/> so that it is invoked at most once per <paramref name="interval"/>.
     /// The first call schedules an invocation after the interval using the most recent arguments; calls made while
-    /// an invocation is pending are ignored except for updating the arguments.
+    /// an invocation is pending are ignored except for updating the arguments. A call made while <paramref name="action"/> is
+    /// running schedules another invocation once it ends, so <paramref name="action"/> always runs after the last call.
     /// </summary>
-    /// <remarks>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</remarks>
+    /// <remarks>
+    /// <para>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</para>
+    /// <para><paramref name="action"/> runs in the <see cref="ExecutionContext"/> of the last call, so it sees its <see cref="AsyncLocal{T}"/> values.</para>
+    /// </remarks>
     /// <typeparam name="T0">The type of the parameter 0 of the action.</typeparam>
     /// <typeparam name="T1">The type of the parameter 1 of the action.</typeparam>
     /// <typeparam name="T2">The type of the parameter 2 of the action.</typeparam>
@@ -1091,6 +752,7 @@ public static class ThrottleExtensions
     /// <param name="interval">The minimum amount of time between invocations of <paramref name="action"/>.</param>
     /// <returns>A throttled delegate that wraps <paramref name="action"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="action"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="interval"/> is negative and is not <see cref="Timeout.InfiniteTimeSpan"/>, or is greater than 4294967294 milliseconds (about 49 days), the maximum of a timer.</exception>
     public static Action<T0, T1, T2, T3, T4, T5, T6, T7, T8> Throttle<T0, T1, T2, T3, T4, T5, T6, T7, T8>(this Action<T0, T1, T2, T3, T4, T5, T6, T7, T8> action, TimeSpan interval)
     {
         return Throttle(action, interval, TimeProvider.System, onError: null);
@@ -1099,9 +761,13 @@ public static class ThrottleExtensions
     /// <summary>
     /// Wraps the specified <paramref name="action"/> so that it is invoked at most once per <paramref name="interval"/>.
     /// The first call schedules an invocation after the interval using the most recent arguments; calls made while
-    /// an invocation is pending are ignored except for updating the arguments.
+    /// an invocation is pending are ignored except for updating the arguments. A call made while <paramref name="action"/> is
+    /// running schedules another invocation once it ends, so <paramref name="action"/> always runs after the last call.
     /// </summary>
-    /// <remarks>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</remarks>
+    /// <remarks>
+    /// <para>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</para>
+    /// <para><paramref name="action"/> runs in the <see cref="ExecutionContext"/> of the last call, so it sees its <see cref="AsyncLocal{T}"/> values.</para>
+    /// </remarks>
     /// <typeparam name="T0">The type of the parameter 0 of the action.</typeparam>
     /// <typeparam name="T1">The type of the parameter 1 of the action.</typeparam>
     /// <typeparam name="T2">The type of the parameter 2 of the action.</typeparam>
@@ -1116,6 +782,7 @@ public static class ThrottleExtensions
     /// <param name="timeProvider">The <see cref="TimeProvider"/> used to measure the <paramref name="interval"/>.</param>
     /// <returns>A throttled delegate that wraps <paramref name="action"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="action"/> or <paramref name="timeProvider"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="interval"/> is negative and is not <see cref="Timeout.InfiniteTimeSpan"/>, or is greater than 4294967294 milliseconds (about 49 days), the maximum of a timer.</exception>
     public static Action<T0, T1, T2, T3, T4, T5, T6, T7, T8> Throttle<T0, T1, T2, T3, T4, T5, T6, T7, T8>(this Action<T0, T1, T2, T3, T4, T5, T6, T7, T8> action, TimeSpan interval, TimeProvider timeProvider)
     {
         return Throttle(action, interval, timeProvider, onError: null);
@@ -1124,8 +791,10 @@ public static class ThrottleExtensions
     /// <summary>
     /// Wraps the specified <paramref name="action"/> so that it is invoked at most once per <paramref name="interval"/>.
     /// The first call schedules an invocation after the interval using the most recent arguments; calls made while
-    /// an invocation is pending are ignored except for updating the arguments.
+    /// an invocation is pending are ignored except for updating the arguments. A call made while <paramref name="action"/> is
+    /// running schedules another invocation once it ends, so <paramref name="action"/> always runs after the last call.
     /// </summary>
+    /// <remarks><paramref name="action"/> and <paramref name="onError"/> run in the <see cref="ExecutionContext"/> of the last call, so they see its <see cref="AsyncLocal{T}"/> values.</remarks>
     /// <typeparam name="T0">The type of the parameter 0 of the action.</typeparam>
     /// <typeparam name="T1">The type of the parameter 1 of the action.</typeparam>
     /// <typeparam name="T2">The type of the parameter 2 of the action.</typeparam>
@@ -1144,74 +813,26 @@ public static class ThrottleExtensions
     /// </param>
     /// <returns>A throttled delegate that wraps <paramref name="action"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="action"/> or <paramref name="timeProvider"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="interval"/> is negative and is not <see cref="Timeout.InfiniteTimeSpan"/>, or is greater than 4294967294 milliseconds (about 49 days), the maximum of a timer.</exception>
     public static Action<T0, T1, T2, T3, T4, T5, T6, T7, T8> Throttle<T0, T1, T2, T3, T4, T5, T6, T7, T8>(this Action<T0, T1, T2, T3, T4, T5, T6, T7, T8> action, TimeSpan interval, TimeProvider timeProvider, Action<Exception>? onError)
     {
         ArgumentNullException.ThrowIfNull(action);
         ArgumentNullException.ThrowIfNull(timeProvider);
 
-        var l = new object();
-        ITimer? timer = null;
-        var pending = false;
-        (T0, T1, T2, T3, T4, T5, T6, T7, T8) args = default;
-        return (T0 arg0, T1 arg1, T2 arg2, T3 arg3, T4 arg4, T5 arg5, T6 arg6, T7 arg7, T8 arg8) =>
-        {
-            lock (l)
-            {
-                // Published under the lock: writing a multi-field tuple is not atomic, so an
-                // unsynchronized write let the scheduled invocation observe a torn combination of
-                // arguments coming from different calls.
-                args = (arg0, arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8);
-
-                // pending is only ever read and written under the lock, so the scheduling decision
-                // cannot be made against a stale value.
-                if (pending)
-                    return;
-
-                pending = true;
-
-                // A single timer is reused for every interval, instead of allocating a delay and a continuation each time
-                timer ??= timeProvider.CreateTimer(_ =>
-                {
-                    (T0, T1, T2, T3, T4, T5, T6, T7, T8) pendingArgs;
-                    lock (l)
-                    {
-                        pendingArgs = args;
-                    }
-
-                    try
-                    {
-                        action(pendingArgs.Item1, pendingArgs.Item2, pendingArgs.Item3, pendingArgs.Item4, pendingArgs.Item5, pendingArgs.Item6, pendingArgs.Item7, pendingArgs.Item8, pendingArgs.Item9);
-                    }
-                    catch (Exception ex) when (onError is not null)
-                    {
-                        onError(ex);
-                    }
-                    finally
-                    {
-                        // Reset in a finally so an action that throws does not stall the throttle forever
-                        lock (l)
-                        {
-                            pending = false;
-
-                            // The delegate lives as long as its owner: keeping the arguments of the last call
-                            // would keep them alive long after the action used them. This also clears the
-                            // arguments of the calls made while the action was running.
-                            args = default;
-                        }
-                    }
-                }, state: null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
-
-                timer.Change(interval, Timeout.InfiniteTimeSpan);
-            }
-        };
+        var throttledAction = new ThrottledAction<(T0, T1, T2, T3, T4, T5, T6, T7, T8)>(args => action(args.Item1, args.Item2, args.Item3, args.Item4, args.Item5, args.Item6, args.Item7, args.Item8, args.Item9), interval, timeProvider, onError);
+        return (T0 arg0, T1 arg1, T2 arg2, T3 arg3, T4 arg4, T5 arg5, T6 arg6, T7 arg7, T8 arg8) => throttledAction.Invoke((arg0, arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8));
     }
 
     /// <summary>
     /// Wraps the specified <paramref name="action"/> so that it is invoked at most once per <paramref name="interval"/>.
     /// The first call schedules an invocation after the interval using the most recent arguments; calls made while
-    /// an invocation is pending are ignored except for updating the arguments.
+    /// an invocation is pending are ignored except for updating the arguments. A call made while <paramref name="action"/> is
+    /// running schedules another invocation once it ends, so <paramref name="action"/> always runs after the last call.
     /// </summary>
-    /// <remarks>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</remarks>
+    /// <remarks>
+    /// <para>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</para>
+    /// <para><paramref name="action"/> runs in the <see cref="ExecutionContext"/> of the last call, so it sees its <see cref="AsyncLocal{T}"/> values.</para>
+    /// </remarks>
     /// <typeparam name="T0">The type of the parameter 0 of the action.</typeparam>
     /// <typeparam name="T1">The type of the parameter 1 of the action.</typeparam>
     /// <typeparam name="T2">The type of the parameter 2 of the action.</typeparam>
@@ -1226,6 +847,7 @@ public static class ThrottleExtensions
     /// <param name="interval">The minimum amount of time between invocations of <paramref name="action"/>.</param>
     /// <returns>A throttled delegate that wraps <paramref name="action"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="action"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="interval"/> is negative and is not <see cref="Timeout.InfiniteTimeSpan"/>, or is greater than 4294967294 milliseconds (about 49 days), the maximum of a timer.</exception>
     public static Action<T0, T1, T2, T3, T4, T5, T6, T7, T8, T9> Throttle<T0, T1, T2, T3, T4, T5, T6, T7, T8, T9>(this Action<T0, T1, T2, T3, T4, T5, T6, T7, T8, T9> action, TimeSpan interval)
     {
         return Throttle(action, interval, TimeProvider.System, onError: null);
@@ -1234,9 +856,13 @@ public static class ThrottleExtensions
     /// <summary>
     /// Wraps the specified <paramref name="action"/> so that it is invoked at most once per <paramref name="interval"/>.
     /// The first call schedules an invocation after the interval using the most recent arguments; calls made while
-    /// an invocation is pending are ignored except for updating the arguments.
+    /// an invocation is pending are ignored except for updating the arguments. A call made while <paramref name="action"/> is
+    /// running schedules another invocation once it ends, so <paramref name="action"/> always runs after the last call.
     /// </summary>
-    /// <remarks>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</remarks>
+    /// <remarks>
+    /// <para>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</para>
+    /// <para><paramref name="action"/> runs in the <see cref="ExecutionContext"/> of the last call, so it sees its <see cref="AsyncLocal{T}"/> values.</para>
+    /// </remarks>
     /// <typeparam name="T0">The type of the parameter 0 of the action.</typeparam>
     /// <typeparam name="T1">The type of the parameter 1 of the action.</typeparam>
     /// <typeparam name="T2">The type of the parameter 2 of the action.</typeparam>
@@ -1252,6 +878,7 @@ public static class ThrottleExtensions
     /// <param name="timeProvider">The <see cref="TimeProvider"/> used to measure the <paramref name="interval"/>.</param>
     /// <returns>A throttled delegate that wraps <paramref name="action"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="action"/> or <paramref name="timeProvider"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="interval"/> is negative and is not <see cref="Timeout.InfiniteTimeSpan"/>, or is greater than 4294967294 milliseconds (about 49 days), the maximum of a timer.</exception>
     public static Action<T0, T1, T2, T3, T4, T5, T6, T7, T8, T9> Throttle<T0, T1, T2, T3, T4, T5, T6, T7, T8, T9>(this Action<T0, T1, T2, T3, T4, T5, T6, T7, T8, T9> action, TimeSpan interval, TimeProvider timeProvider)
     {
         return Throttle(action, interval, timeProvider, onError: null);
@@ -1260,8 +887,10 @@ public static class ThrottleExtensions
     /// <summary>
     /// Wraps the specified <paramref name="action"/> so that it is invoked at most once per <paramref name="interval"/>.
     /// The first call schedules an invocation after the interval using the most recent arguments; calls made while
-    /// an invocation is pending are ignored except for updating the arguments.
+    /// an invocation is pending are ignored except for updating the arguments. A call made while <paramref name="action"/> is
+    /// running schedules another invocation once it ends, so <paramref name="action"/> always runs after the last call.
     /// </summary>
+    /// <remarks><paramref name="action"/> and <paramref name="onError"/> run in the <see cref="ExecutionContext"/> of the last call, so they see its <see cref="AsyncLocal{T}"/> values.</remarks>
     /// <typeparam name="T0">The type of the parameter 0 of the action.</typeparam>
     /// <typeparam name="T1">The type of the parameter 1 of the action.</typeparam>
     /// <typeparam name="T2">The type of the parameter 2 of the action.</typeparam>
@@ -1281,66 +910,14 @@ public static class ThrottleExtensions
     /// </param>
     /// <returns>A throttled delegate that wraps <paramref name="action"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="action"/> or <paramref name="timeProvider"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="interval"/> is negative and is not <see cref="Timeout.InfiniteTimeSpan"/>, or is greater than 4294967294 milliseconds (about 49 days), the maximum of a timer.</exception>
     public static Action<T0, T1, T2, T3, T4, T5, T6, T7, T8, T9> Throttle<T0, T1, T2, T3, T4, T5, T6, T7, T8, T9>(this Action<T0, T1, T2, T3, T4, T5, T6, T7, T8, T9> action, TimeSpan interval, TimeProvider timeProvider, Action<Exception>? onError)
     {
         ArgumentNullException.ThrowIfNull(action);
         ArgumentNullException.ThrowIfNull(timeProvider);
 
-        var l = new object();
-        ITimer? timer = null;
-        var pending = false;
-        (T0, T1, T2, T3, T4, T5, T6, T7, T8, T9) args = default;
-        return (T0 arg0, T1 arg1, T2 arg2, T3 arg3, T4 arg4, T5 arg5, T6 arg6, T7 arg7, T8 arg8, T9 arg9) =>
-        {
-            lock (l)
-            {
-                // Published under the lock: writing a multi-field tuple is not atomic, so an
-                // unsynchronized write let the scheduled invocation observe a torn combination of
-                // arguments coming from different calls.
-                args = (arg0, arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8, arg9);
-
-                // pending is only ever read and written under the lock, so the scheduling decision
-                // cannot be made against a stale value.
-                if (pending)
-                    return;
-
-                pending = true;
-
-                // A single timer is reused for every interval, instead of allocating a delay and a continuation each time
-                timer ??= timeProvider.CreateTimer(_ =>
-                {
-                    (T0, T1, T2, T3, T4, T5, T6, T7, T8, T9) pendingArgs;
-                    lock (l)
-                    {
-                        pendingArgs = args;
-                    }
-
-                    try
-                    {
-                        action(pendingArgs.Item1, pendingArgs.Item2, pendingArgs.Item3, pendingArgs.Item4, pendingArgs.Item5, pendingArgs.Item6, pendingArgs.Item7, pendingArgs.Item8, pendingArgs.Item9, pendingArgs.Item10);
-                    }
-                    catch (Exception ex) when (onError is not null)
-                    {
-                        onError(ex);
-                    }
-                    finally
-                    {
-                        // Reset in a finally so an action that throws does not stall the throttle forever
-                        lock (l)
-                        {
-                            pending = false;
-
-                            // The delegate lives as long as its owner: keeping the arguments of the last call
-                            // would keep them alive long after the action used them. This also clears the
-                            // arguments of the calls made while the action was running.
-                            args = default;
-                        }
-                    }
-                }, state: null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
-
-                timer.Change(interval, Timeout.InfiniteTimeSpan);
-            }
-        };
+        var throttledAction = new ThrottledAction<(T0, T1, T2, T3, T4, T5, T6, T7, T8, T9)>(args => action(args.Item1, args.Item2, args.Item3, args.Item4, args.Item5, args.Item6, args.Item7, args.Item8, args.Item9, args.Item10), interval, timeProvider, onError);
+        return (T0 arg0, T1 arg1, T2 arg2, T3 arg3, T4 arg4, T5 arg5, T6 arg6, T7 arg7, T8 arg8, T9 arg9) => throttledAction.Invoke((arg0, arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8, arg9));
     }
 
 }

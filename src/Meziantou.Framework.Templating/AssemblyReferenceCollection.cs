@@ -25,7 +25,7 @@ public sealed class AssemblyReferenceCollection : FreezableCollection<AssemblyRe
     public void Add(Assembly assembly, string alias)
     {
         ArgumentNullException.ThrowIfNull(assembly);
-        Add(new AssemblyReference(assembly.Location, alias));
+        Add(new AssemblyReference(assembly, alias));
     }
 
     public void Add(Module module)

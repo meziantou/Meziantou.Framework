@@ -20,10 +20,17 @@ public static partial class StringBuilderExtensions
         if (stringBuilder.Length < prefix.Length)
             return false;
 
-        for (var i = 0; i < prefix.Length; i++)
+        // The indexer of StringBuilder searches the chunk that contains the index each time
+        var remaining = prefix.AsSpan();
+        foreach (var chunk in stringBuilder.GetChunks())
         {
-            if (stringBuilder[i] != prefix[i])
+            var length = Math.Min(chunk.Length, remaining.Length);
+            if (!chunk.Span[..length].SequenceEqual(remaining[..length]))
                 return false;
+
+            remaining = remaining[length..];
+            if (remaining.IsEmpty)
+                break;
         }
 
         return true;
@@ -61,9 +68,16 @@ public static partial class StringBuilderExtensions
         ArgumentNullException.ThrowIfNull(stringBuilder);
 
         var count = 0;
-        while (count < stringBuilder.Length && stringBuilder[count] == trimChar)
+        foreach (var chunk in stringBuilder.GetChunks())
         {
-            count++;
+            var index = chunk.Span.IndexOfAnyExcept(trimChar);
+            if (index >= 0)
+            {
+                count += index;
+                break;
+            }
+
+            count += chunk.Length;
         }
 
         if (count > 0)
@@ -76,10 +90,21 @@ public static partial class StringBuilderExtensions
     {
         ArgumentNullException.ThrowIfNull(stringBuilder);
 
-        var length = stringBuilder.Length;
-        while (length > 0 && stringBuilder[length - 1] == trimChar)
+        if (!stringBuilder.EndsWith(trimChar))
+            return;
+
+        // The chunks can only be enumerated from the first one. A chunk that does not end with the character is not searched.
+        var length = 0;
+        var chunkStart = 0;
+        foreach (var chunk in stringBuilder.GetChunks())
         {
-            length--;
+            var index = chunk.Span.LastIndexOfAnyExcept(trimChar);
+            if (index >= 0)
+            {
+                length = chunkStart + index + 1;
+            }
+
+            chunkStart += chunk.Length;
         }
 
         stringBuilder.Length = length;

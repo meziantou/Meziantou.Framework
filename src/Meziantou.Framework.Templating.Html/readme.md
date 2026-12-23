@@ -65,6 +65,21 @@ Assert.Equal("Hello <a href=\"Sample&amp;Sample\">Meziantou</a>!", result);
 ```
 <!-- endref -->
 
+#### Complete URLs (`#href`)
+
+Write a complete URL in an `href` or a `src` attribute. A URL whose scheme is not `http`, `https`, `mailto`, `tel` or `cid`, such as `javascript:`, is replaced by `about:invalid`. Prefer it to `#attr` for the URLs that come from a user:
+
+<!-- ref:../../tests/Meziantou.Framework.Templating.Html.Tests/EmailTemplateTest.cs;region=HtmlEmailTemplate_Href;format=md-fenced-code-block;dedent=true -->
+```csharp
+using var template = new HtmlEmailTemplate();
+template.Arguments.Add(new TemplateArgument("url", typeof(string)));
+template.Load("<a href=\"{{#href url}}\">Profile</a>");
+
+Assert.Equal("<a href=\"&#x2F;users&#x2F;1\">Profile</a>", template.Run("/users/1"));
+Assert.Equal("<a href=\"about&#x3A;invalid\">Profile</a>", template.Run("javascript:alert(1)"));
+```
+<!-- endref -->
+
 #### URL Encoding (`#url`)
 
 Encode values for use in URLs:
@@ -129,7 +144,7 @@ Assert.Equal("Meziantou", metadata.Title);
 
 The `HtmlEmailMetadata` class contains extracted information from the template:
 
-- `Title` - Content from the "title" section (typically used for email subject)
+- `Title` - Content from the "title" section, as one line of text (typically used for email subject)
 - `ContentIdentifiers` - List of content identifiers (CIDs) referenced in the template
 
 <!-- ref:../../tests/Meziantou.Framework.Templating.Html.Tests/EmailTemplateTest.cs;region=HtmlEmailTemplate_Metadata;format=md-fenced-code-block;dedent=true -->

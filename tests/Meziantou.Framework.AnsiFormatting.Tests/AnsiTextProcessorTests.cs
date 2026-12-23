@@ -68,6 +68,27 @@ public class AnsiTextProcessorTests
 
         // An escape character that does not start a CSI or OSC sequence is kept
         Assert.Equal("a\u001bb", AnsiTextProcessor.RemoveAnsiSequences("a\u001bb"));
+
+        // An incomplete sequence is removed when a complete one interrupts it
+        Assert.Equal("text", AnsiTextProcessor.RemoveAnsiSequences("\u001b[31\u001b[0mtext"));
+        #endregion
+    }
+
+    [Fact]
+    public void Documentation_UntrustedText()
+    {
+        #region AnsiTextProcessor_UntrustedText
+        static string Sanitize(string text)
+        {
+            // Remove the complete sequences first, so that their parameters do not stay in the text
+            var withoutSequences = AnsiTextProcessor.RemoveAnsiSequences(text);
+
+            // Then remove the control characters that are left, including the escape characters
+            return string.Concat(withoutSequences.Where(c => !char.IsControl(c) || c is '\n' or '\t'));
+        }
+
+        // ESC c resets the terminal, and some terminals read U+009B as ESC [
+        Assert.Equal("c2Jred\n", Sanitize("\u001bc\u009b2J\u001b[31mred\u001b[0m\n"));
         #endregion
     }
 
@@ -321,6 +342,137 @@ public class AnsiTextProcessorTests
         Assert.Equal(expected, AnsiTextProcessor.ParseTextWithAnsiStyles(input).Text);
     }
 
+    [Theory]
+    [InlineData("\u001b[31\u001b[0mtext", "text")]
+    [InlineData("\u001b[\u001b[0mtext", "text")]
+    [InlineData("a\u001b[31\u001b[32\u001b[0mtext", "atext")]
+    [InlineData("\u001b[38;5\u001b]0;title\u0007text", "text")]
+    [InlineData("\u001b\u001b[0m[31mred", "[31mred")]
+    [InlineData("\u001b\u001b[0m]0;title\u0007text", "]0;title\u0007text")]
+    [InlineData("\u001b\u001b]0;title\u0007[31mred", "[31mred")]
+    [InlineData("\u001b\u001b\u001b[0m[31mred", "[31mred")]
+    [InlineData("\u001b\u001b[3\u001b[0m[31mred", "[31mred")]
+    [InlineData("\u001b\u001b[0m\u001b[0m[31mred", "[31mred")]
+    [InlineData("\u001b[3\u001b[0m1mred", "1mred")]
+    [InlineData("\u001b]0;title\u001b\u001b[0m\\text", "\u001b]0;title\\text")]
+    [InlineData("a\u001b\u001b[0mb", "ab")]
+    [InlineData("a\u001bb\u001b[0mc", "a\u001bbc")]
+    [InlineData("\u001b[1;2\n\u001b[0mHello", "\nHello")]
+    [InlineData("\u001b[2\n\u001b[0mJ", "\nJ")]
+    [InlineData("\u001b[1\n2\r\n\u001b[0mHello", "\n\r\nHello")]
+    [InlineData("\u001b[1\n\u001b[2\t\u001b[0mHello", "\n\tHello")]
+    [InlineData("\u001b\n\u001b[0m[31mred", "\n[31mred")]
+    [InlineData("\u001b[1\u0000\n\u007f\u001b[0mHello", "\nHello")]
+    [InlineData("\u001b\n[2\u001b[0mJ", "\nJ")]
+    [InlineData("\u001b\n[[2\u001b[0mJ", "\u001b\n[[2J")]
+    [InlineData("\u001b[1\n\u001b]0;title\u0007Hello", "\nHello")]
+    [InlineData("\u001b[1\u0018\u001b[0mHello", "\u001b[1\u0018Hello")]
+    [InlineData("\u001b[1\u001a\u001b[0mHello", "\u001b[1\u001aHello")]
+    public void SequenceInterruptedByARemovedSequenceIsRemoved(string input, string expected)
+    {
+        Assert.True(AnsiTextProcessor.ContainsAnsiSequences(input));
+        Assert.True(AnsiTextProcessor.ContainsAnsiSequences(input.AsSpan()));
+        Assert.Equal(expected, AnsiTextProcessor.RemoveAnsiSequences(input));
+        Assert.Equal(expected, AnsiTextProcessor.RemoveAnsiSequences(input.AsSpan()));
+        Assert.Equal(expected, AnsiTextProcessor.ParseTextWithAnsiStyles(input).Text);
+        Assert.False(AnsiTextProcessor.ContainsAnsiSequences(expected));
+    }
+
+    [Theory]
+    [InlineData("\u001b[1;2\nHello")]
+    [InlineData("\u001b[1;2\r\nHello")]
+    [InlineData("\u001b[1\tm")]
+    [InlineData("\u001b[1\u0007m")]
+    [InlineData("\u001b[1\u0018m")]
+    [InlineData("\u001b[1\u00e9m")]
+    [InlineData("\u001b[31\u001b[32")]
+    [InlineData("\u001b[31\u001bm")]
+    public void CsiSequenceWithACharacterThatCannotBePartOfItIsKept(string input)
+    {
+        Assert.False(AnsiTextProcessor.ContainsAnsiSequences(input));
+        Assert.Same(input, AnsiTextProcessor.RemoveAnsiSequences(input));
+
+        var parsed = AnsiTextProcessor.ParseTextWithAnsiStyles(input);
+        Assert.Same(input, parsed.Text);
+        Assert.Same(AnsiTextProcessor.AnsiStyle.None, Assert.Single(parsed.Runs).Style);
+    }
+
+    [Theory]
+    [InlineData("\u001b[1;2\nHello\u001b[0m", "\u001b[1;2\nHello")]
+    [InlineData("\u001b[1;2\nHello \u001b[31mred\u001b[0m", "\u001b[1;2\nHello red")]
+    public void SequencesAfterAnIncompleteCsiSequenceAreRemoved(string input, string expected)
+    {
+        Assert.True(AnsiTextProcessor.ContainsAnsiSequences(input));
+        Assert.Equal(expected, AnsiTextProcessor.RemoveAnsiSequences(input));
+        Assert.Equal(expected, AnsiTextProcessor.ParseTextWithAnsiStyles(input).Text);
+    }
+
+    [Theory]
+    [InlineData("\u001b[!pA")]
+    [InlineData("\u001b[2 qA")]
+    [InlineData("\u001b[?1$pA")]
+    [InlineData("\u001b[>4;2mA")]
+    [InlineData("\u001b[ 4mA")]
+    [InlineData("\u001b[3\u00001mA")]
+    [InlineData("\u001b[3\u007f1mA")]
+    public void RemoveAnsiSequences_CsiParameterAndIntermediateCharacters(string input)
+    {
+        Assert.Equal("A", AnsiTextProcessor.RemoveAnsiSequences(input));
+        Assert.Equal("A", AnsiTextProcessor.ParseTextWithAnsiStyles(input).Text);
+    }
+
+    [Fact]
+    public void ParseTextWithAnsiStyles_InterruptedSequenceDoesNotHideTheNextOne()
+    {
+        var parsed = AnsiTextProcessor.ParseTextWithAnsiStyles("\u001b[1mbold\u001b[31\u001b[0mtext");
+
+        Assert.Equal("boldtext", parsed.Text);
+        Assert.Equal([(0, 4, true), (4, 8, false)], parsed.Runs.Select(run => (run.Start, run.End, run.Style.Bold)));
+        Assert.Same(AnsiTextProcessor.AnsiStyle.None, parsed.Runs[1].Style);
+    }
+
+    [Fact]
+    public void ParseTextWithAnsiStyles_ControlCharactersOfAnInterruptedSequenceHaveTheStyleBeforeTheSequence()
+    {
+        var parsed = AnsiTextProcessor.ParseTextWithAnsiStyles("\u001b[1mbold\u001b[31\n\u001b[0mtext");
+
+        Assert.Equal("bold\ntext", parsed.Text);
+        Assert.Equal([(0, 5, true), (5, 9, false)], parsed.Runs.Select(run => (run.Start, run.End, run.Style.Bold)));
+    }
+
+    [Fact]
+    public void ManyNestedSequences()
+    {
+        const int Count = 100_000;
+        var input = string.Concat(Enumerable.Repeat("\u001b", Count)) + string.Concat(Enumerable.Repeat("\u001b[0m[31m", Count)) + "A";
+        var expected = string.Concat(Enumerable.Repeat("[31m", Count)) + "A";
+
+        Assert.Equal(expected, AnsiTextProcessor.RemoveAnsiSequences(input));
+        Assert.Equal(expected, AnsiTextProcessor.ParseTextWithAnsiStyles(input).Text);
+        Assert.False(AnsiTextProcessor.ContainsAnsiSequences(expected));
+    }
+
+    [Fact]
+    public void ManyInterruptedCsiSequences()
+    {
+        var input = string.Concat(Enumerable.Repeat("\u001b[31", 100_000));
+
+        Assert.Same(input, AnsiTextProcessor.RemoveAnsiSequences(input));
+        Assert.Equal("A", AnsiTextProcessor.RemoveAnsiSequences(input + "\u001b[0mA"));
+        Assert.Equal("A", AnsiTextProcessor.ParseTextWithAnsiStyles(input + "\u001b[0mA").Text);
+    }
+
+    [Fact]
+    public void ManyInterruptedCsiSequencesWithControlCharacters()
+    {
+        const int Count = 100_000;
+        var input = string.Concat(Enumerable.Repeat("\u001b[31\n", Count));
+
+        Assert.Same(input, AnsiTextProcessor.RemoveAnsiSequences(input));
+        Assert.Equal(new string('\n', Count) + "A", AnsiTextProcessor.RemoveAnsiSequences(input + "\u001b[0mA"));
+        Assert.Equal(new string('\n', Count) + "A", AnsiTextProcessor.ParseTextWithAnsiStyles(input + "\u001b[0mA").Text);
+    }
+
     [Fact]
     public void ParseTextWithAnsiStyles_OscSequenceIsRemovedAndCarriesNoStyle()
     {
@@ -461,6 +613,28 @@ public class AnsiTextProcessorTests
         Assert.True(style.Underline);
         Assert.False(style.Italic);
         Assert.False(style.Bold);
+    }
+
+    [Theory]
+    [InlineData("\u001b[4:0mA", false)]
+    [InlineData("\u001b[4m\u001b[4:0mA", false)]
+    [InlineData("\u001b[4:3m\u001b[4:0mA", false)]
+    [InlineData("\u001b[4;4:0mA", false)]
+    [InlineData("\u001b[4:0;4:3mA", true)]
+    [InlineData("\u001b[4:1mA", true)]
+    public void ParseTextWithAnsiStyles_UnderlineStyle(string input, bool underline)
+    {
+        Assert.Equal(underline, SingleColonRunStyle(input).Underline);
+    }
+
+    [Fact]
+    public void ParseTextWithAnsiStyles_NoUnderlineKeepsTheOtherAttributes()
+    {
+        var style = SingleColonRunStyle("\u001b[1;3;4:3;31m\u001b[4:0mA");
+        Assert.True(style.Bold);
+        Assert.True(style.Italic);
+        Assert.False(style.Underline);
+        Assert.Equal(AnsiTextProcessor.AnsiColor.FromIndexed(1), style.Foreground);
     }
 
     [Fact]

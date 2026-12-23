@@ -35,7 +35,8 @@ public static partial class GeoFuzzTargets
     /// the areas of the boolean operations of the repaired polygons add up: |A ∪ B| + |A ∩ B| = |A| + |B| and
     /// |A \ B| = |A| - |A ∩ B|. A clipped geometry is in its box (to about two units of the grid of the polygon combiner,
     /// for shapes larger than a few units), a simplified line keeps a subset of the positions, and the vertices of a convex
-    /// hull are the first positions of their coordinates.
+    /// hull are the first positions of their coordinates. A ring of a repaired polygon, or of the result of a boolean
+    /// operation, does not go twice through a position.
     /// </summary>
     [FuzzTarget("geo-operations")]
     [FuzzSeedSource(nameof(GetOperationsSeeds))]
@@ -65,6 +66,11 @@ public static partial class GeoFuzzTargets
             AssertConvexHull(geometry);
             var valid = geometry.MakeValid();
             Exercise(valid);
+            AssertSimpleRings(valid);
+            foreach (var repairedLine in valid.GetSimpleGeometries().OfType<GeoLineString>())
+            {
+                FuzzAssert.True(repairedLine.Positions.Count >= 2 || line.Positions.Count is 1 || geometry is GeoMultiLineString, "MakeValid returns a line of a single position");
+            }
 
             // The combiner cuts the edges at the vertices within 1.5 units of the grid: a sliver a unit or two wide can
             // disappear when a repaired polygon is repaired again, which hardly changes its area
@@ -87,6 +93,7 @@ public static partial class GeoFuzzTargets
             if (result is not null)
             {
                 Exercise(result);
+                AssertSimpleRings(result);
                 FuzzAssert.True(result is GeoPolygon or GeoMultiPolygon, "A boolean operation does not return polygons");
                 FuzzAssert.False(result.IsEmpty, "A boolean operation returns an empty geometry instead of null");
             }

@@ -2093,4 +2093,595 @@ public sealed class FileConversionToolTests(ITestOutputHelper testOutputHelper)
 
         Assert.Equal(["1.png", "ComicInfo.xml"], ReadArchive(temp.GetFullPath("comic.zip")).Keys.ToArray());
     }
+
+    [Fact]
+    public async Task Image_MetadataTheOutputCannotStoreAreLeftOut()
+    {
+        await using var temp = TemporaryDirectory.Create();
+        using (var image = new Image<Rgba32>(10, 5, new Rgba32(200, 30, 30)))
+        {
+            image.Metadata.Orientation = Imaging.Metadata.ExifOrientation.RightTop;
+            image.Metadata.XmpProfile = new Imaging.Metadata.XmpProfile(new Imaging.Metadata.MetadataBlob("""<x:xmpmeta xmlns:x="adobe:ns:meta/"/>"""u8));
+            image.Metadata.IccProfile = Imaging.Metadata.IccProfile.DisplayP3;
+            image.Metadata.Resolution = new Imaging.Metadata.ImageResolution(300, 300);
+            image.Metadata.TextEntries.Add(new Imaging.Metadata.ImageTextEntry(Imaging.Metadata.ImageTextEntry.CommentKeyword, "A comment"));
+            image.Save(temp.GetFullPath("photo.png"));
+        }
+
+        foreach (var format in FileFormat.All.Where(format => format is { Kind: FileFormatKind.Image, CanWrite: true }))
+        {
+            var output = temp.GetFullPath("out" + format.DefaultExtension);
+            var (exitCode, console) = await RunAsync(temp.GetFullPath("photo.png"), "-o", output, "--output-format", format.Name);
+
+            Assert.True(exitCode is 0, $"{format.Name}: {console.Error}");
+
+            // The image is turned as it is displayed, whether the output stores the orientation or not
+            using var converted = Image.Load(output);
+            converted.AutoOrient(XunitCancellationToken);
+            Assert.True(converted.Size == new Size(5, 10), $"{format.Name}: {converted.Size.Width}x{converted.Size.Height}");
+        }
+    }
+
+    [Fact]
+    public async Task Image_OrientationIsAppliedBeforeTheMaximumSize()
+    {
+        await using var temp = TemporaryDirectory.Create();
+        var input = await WriteFileAsync(temp, "photo.jpg", TestFiles.CreateOrientedJpeg(200, 100, Imaging.Metadata.ExifOrientation.RightTop));
+
+        foreach (var extension in new[] { ".png", ".jpg", ".tiff", ".bmp" })
+        {
+            var output = temp.GetFullPath("out" + extension);
+            Assert.Equal(0, (await RunAsync(input, "-o", output, "--max-width", "50")).ExitCode);
+            Assert.Equal(new Size(50, 100), Identify(output).Size);
+        }
+    }
+
+    [Fact]
+    public async Task AnimatedImage_ToAFormatWithoutAnimation_ConvertsTheFirstFrame()
+    {
+        await using var temp = TemporaryDirectory.Create();
+        using (var image = new Image<Rgba32>(10, 5, new Rgba32(255, 0, 0)))
+        using (var second = new Image<Rgba32>(10, 5, new Rgba32(0, 0, 255)))
+        {
+            image.AppendFrame(second.Frames[0]);
+            image.Animation = new Imaging.Metadata.AnimationMetadata();
+            image.Save(temp.GetFullPath("animation.gif"));
+        }
+
+        foreach (var name in new[] { "out.jpg", "out.pdf", "out.bmp" })
+        {
+            var (exitCode, console) = await RunAsync(temp.GetFullPath("animation.gif"), "-o", temp.GetFullPath(name));
+            Assert.Equal(0, exitCode);
+            Assert.Contains("animation.gif: the image is animated", console.Error);
+        }
+
+        var (webpExitCode, webpConsole) = await RunAsync(temp.GetFullPath("animation.gif"), "-o", temp.GetFullPath("out.webp"));
+        Assert.Equal(0, webpExitCode);
+        Assert.Empty(webpConsole.Error);
+        using var webp = Image.Load(temp.GetFullPath("out.webp"));
+        Assert.Equal(2, webp.Frames.Count);
+    }
+
+    [Fact]
+    public async Task Epub_DocumentsThatAreNotWellFormedAreReadAsHtml()
+    {
+        await using var temp = TemporaryDirectory.Create();
+        var input = await WriteFileAsync(temp, "book.epub", TestFiles.CreateEpub(
+        [
+            ("valid.xhtml", TestFiles.CreateXhtml("<p>First chapter</p>")),
+            ("invalid.xhtml", """<?xml version="1.0" encoding="UTF-8"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title/><script/></head><body><a id="start"/><p>Second & last<br>chapter é</body></html>"""),
+        ]));
+
+        var (exitCode, console) = await RunAsync(input, "-o", temp.GetFullPath("out.pdf"));
+
+        Assert.Equal(0, exitCode);
+        Assert.Contains("'OEBPS/invalid.xhtml' is not valid XML", console.Error);
+        Assert.DoesNotContain("'OEBPS/valid.xhtml'", console.Error);
+        var document = PdfDocument.Open(File.ReadAllBytes(temp.GetFullPath("out.pdf")));
+        Assert.HasCount(2, document.Pages);
+        var text = document.Pages[1].ExtractText();
+        Assert.Contains("Second & last", text);
+        Assert.Contains("chapter é", text);
+    }
+
+    [Theory]
+    [InlineData("http://www.w3.org/2001/04/xmlenc#aes256-cbc", "OEBPS/chapter1.xhtml", true)]
+    [InlineData("http://www.idpf.org/2008/embedding", "OEBPS/fonts/font.otf", false)]
+    [InlineData("http://ns.adobe.com/pdf/enc#RC", "OEBPS/fonts/font.otf", false)]
+    [InlineData("http://www.w3.org/2001/04/xmlenc#aes256-cbc", "OEBPS/images/unused.png", false)]
+    public async Task Epub_ProtectedByDrm(string algorithm, string path, bool isProtected)
+    {
+        await using var temp = TemporaryDirectory.Create();
+        var input = await WriteFileAsync(temp, "book.epub", TestFiles.AddZipEntry(TestFiles.CreateEpub([("chapter1.xhtml", TestFiles.CreateXhtml("<p>Text</p>"))]), "META-INF/encryption.xml", Encoding.UTF8.GetBytes($"""
+            <encryption xmlns="urn:oasis:names:tc:opendocument:xmlns:container" xmlns:enc="http://www.w3.org/2001/04/xmlenc#">
+              <enc:EncryptedData><enc:EncryptionMethod Algorithm="{algorithm}"/><enc:CipherData><enc:CipherReference URI="{path}"/></enc:CipherData></enc:EncryptedData>
+            </encryption>
+            """)));
+
+        var (exitCode, console) = await RunAsync(input, "-o", temp.GetFullPath("out.pdf"));
+
+        Assert.Equal(isProtected ? 1 : 0, exitCode);
+        Assert.Equal(isProtected, console.Error.Contains("protected by DRM", StringComparison.Ordinal));
+        Assert.Equal(!isProtected, File.Exists(temp.GetFullPath("out.pdf")));
+    }
+
+    [Fact]
+    public async Task Epub_MissingDocumentsAreReportedAndAllTheAuthorsAreCopied()
+    {
+        await using var temp = TemporaryDirectory.Create();
+        var epub = TestFiles.CreateEpub([("chapter1.xhtml", TestFiles.CreateXhtml("<p>Text</p>"))]);
+        epub = TestFiles.ReplaceInZipEntry(epub, "OEBPS/content.opf", text => text
+            .Replace("<dc:creator>Test author</dc:creator>", "<dc:creator>Alice</dc:creator><dc:creator>Bob</dc:creator>", StringComparison.Ordinal)
+            .Replace("</manifest>", """<item id="lost" href="lost.xhtml" media-type="application/xhtml+xml"/></manifest>""", StringComparison.Ordinal)
+            .Replace("</spine>", """<itemref idref="lost"/><itemref idref="unknown"/></spine>""", StringComparison.Ordinal));
+        var input = await WriteFileAsync(temp, "book.epub", epub);
+
+        var (exitCode, console) = await RunAsync(input, "-o", temp.GetFullPath("out.pdf"));
+
+        Assert.Equal(0, exitCode);
+        Assert.Contains("'OEBPS/lost.xhtml'", console.Error);
+        Assert.Contains("'unknown'", console.Error);
+        Assert.Equal("Alice, Bob", PdfDocument.Open(File.ReadAllBytes(temp.GetFullPath("out.pdf"))).Information.Author);
+    }
+
+    [Fact]
+    public void EpubPackage_ParseXml_NestedTooDeeply()
+    {
+        var xml = Encoding.UTF8.GetBytes(string.Concat(Enumerable.Repeat("<a>", 100_000)) + string.Concat(Enumerable.Repeat("</a>", 100_000)));
+
+        Assert.Throws<InvalidDataException>(() => Epub.EpubPackage.ParseXml(xml, "content.opf"));
+    }
+
+    [Fact]
+    public async Task DeeplyNestedElements_DoNotCrash()
+    {
+        // The depth that the layout supports depends on the size of the stack frames: smaller in a Release build
+        await using var temp = TemporaryDirectory.Create();
+        const int Depth = 20_000;
+        var html = await WriteFileAsync(temp, "deep.html", Encoding.UTF8.GetBytes(string.Concat(Enumerable.Repeat("<div>", Depth)) + "Text"));
+
+        var (exitCode, console) = await RunAsync(html, "-o", temp.GetFullPath("html.pdf"));
+
+        Assert.Equal(exitCode is 0, File.Exists(temp.GetFullPath("html.pdf")));
+        if (exitCode is not 0)
+        {
+            Assert.Equal(1, exitCode);
+            Assert.Contains("deep.html: The elements of the document are nested too deeply", console.Error);
+        }
+    }
+
+    [Fact]
+    public void ConversionErrors_ElementsNestedTooDeeply()
+    {
+        var exception = new InsufficientExecutionStackException();
+
+        Assert.True(ConversionErrors.IsFileError(exception));
+        Assert.EndsWith("deep.html: The elements of the document are nested too deeply", ConversionErrors.AddInput(exception, FullPath.FromPath("deep.html")).Message);
+    }
+
+    [Fact]
+    public async Task Html_RefreshDoesNotReplaceTheDocument()
+    {
+        await using var temp = TemporaryDirectory.Create();
+        await WriteFileAsync(temp, "other.html", "<p>Other document</p>"u8.ToArray());
+        var input = await WriteFileAsync(temp, "page.html", """<head><meta http-equiv="refresh" content="0; url=other.html"></head><p>First document</p>"""u8.ToArray());
+
+        Assert.Equal(0, (await RunAsync(input, "-o", temp.GetFullPath("out.pdf"))).ExitCode);
+
+        Assert.Contains("First document", PdfDocument.Open(File.ReadAllBytes(temp.GetFullPath("out.pdf"))).Pages[0].ExtractText());
+    }
+
+    [Fact]
+    public async Task Cancellation_StopsBetweenTheOutputs()
+    {
+        await using var temp = TemporaryDirectory.Create();
+        var first = await WriteFileAsync(temp, "in/1.png", TestFiles.CreateImage(10, 10, ImageFormat.Png));
+        var second = await WriteFileAsync(temp, "in/2.png", TestFiles.CreateImage(10, 10, ImageFormat.Png));
+        var console = new ConsoleHelper(testOutputHelper);
+        using var cancellation = new CancellationTokenSource();
+
+        // Canceled when the path of the first output is written
+        using var output = new CancelingWriter(cancellation);
+        var exitCode = await Program.MainImpl([first, second, "-o", temp.GetFullPath("out/{name}.jpg")], configuration =>
+        {
+            console.ConfigureConsole(configuration);
+            configuration.Output = output;
+        }, cancellation.Token);
+
+        Assert.Equal(Program.CanceledExitCode, exitCode);
+        Assert.Contains(Program.CanceledMessage, console.Error);
+        Assert.Equal(["1.jpg"], Directory.GetFiles(temp.GetFullPath("out")).Select(Path.GetFileName).ToArray());
+    }
+
+    [Theory]
+    [InlineData("out.pdf")]
+    [InlineData("out.zip")]
+    [InlineData("out.mbox")]
+    [InlineData("out.html")]
+    [InlineData("out.cbz")]
+    public async Task Cancellation_LeavesNoFile(string outputName)
+    {
+        await using var temp = TemporaryDirectory.Create();
+        var input = outputName switch
+        {
+            "out.zip" => await WriteFileAsync(temp, "in/a.tar", TestFiles.CreateTar(gzip: false, ("a.txt", "text"u8.ToArray()))),
+            "out.mbox" => await WriteFileAsync(temp, "in/a.eml", TestFiles.CreateEml("Subject")),
+            "out.html" => await WriteFileAsync(temp, "in/a.md", "# Title"u8.ToArray()),
+            _ => await WriteFileAsync(temp, "in/a.png", TestFiles.CreateImage(10, 10, ImageFormat.Png)),
+        };
+        var console = new ConsoleHelper(testOutputHelper);
+        using var cancellation = new CancellationTokenSource();
+        await cancellation.CancelAsync();
+
+        var exitCode = await Program.MainImpl([input, "-o", temp.GetFullPath("out/" + outputName)], console.ConfigureConsole, cancellation.Token);
+
+        Assert.NotEqual(0, exitCode);
+        Assert.False(Directory.Exists(temp.GetFullPath("out")) && Directory.EnumerateFileSystemEntries(temp.GetFullPath("out")).Any());
+    }
+
+    [Fact]
+    public async Task EpubToPdf_LinksGoToThePages()
+    {
+        await using var temp = TemporaryDirectory.Create();
+        var input = await WriteFileAsync(temp, "book.epub", TestFiles.CreateEpub(
+        [
+            ("text/toc.xhtml", TestFiles.CreateXhtml("""<h1>Contents</h1><p><a href="chapter%201.xhtml">One</a></p><p><a href="chapter2.xhtml#s%C3%A9ction">Two</a></p><p><a href="missing.xhtml">Missing</a></p><p><a href="https://example.com/a?b#c">Site</a></p>""")),
+            ("text/chapter 1.xhtml", TestFiles.CreateXhtml("<h1>First</h1>")),
+            ("text/chapter2.xhtml", TestFiles.CreateXhtml("""<h1>Second</h1><div style="break-before: page"><a id="séction"></a>Section</div>""")),
+        ]));
+
+        Assert.Equal(0, (await RunAsync(input, "-o", temp.GetFullPath("out.pdf"))).ExitCode);
+
+        var document = PdfDocument.Open(File.ReadAllBytes(temp.GetFullPath("out.pdf")));
+        Assert.HasCount(4, document.Pages);
+        var links = document.Pages[0].Annotations.OfType<PdfLinkAnnotation>().ToList();
+        Assert.Equal([1, 3], links.Where(link => link.Destination is not null).Select(link => document.Pages.IndexOf(link.Destination!.Page)).ToArray());
+        Assert.Equal(["https://example.com/a?b#c"], links.Where(link => link.Uri is not null).Select(link => link.Uri!.OriginalString).ToArray());
+        Assert.Equal(["Contents", "First", "Second"], document.Outlines.Select(item => item.Title).ToArray());
+        Assert.Equal([0, 1, 2], document.Outlines.Select(item => document.Pages.IndexOf(item.Destination!.Page)).ToArray());
+    }
+
+    [Fact]
+    public async Task Kf8ToPdf_LinksGoToThePages()
+    {
+        await using var temp = TemporaryDirectory.Create();
+        var input = await WriteFileAsync(temp, "book.azw3", TestFiles.CreateTextKf8());
+
+        Assert.Equal(0, (await RunAsync(input, "-o", temp.GetFullPath("out.pdf"))).ExitCode);
+
+        var document = PdfDocument.Open(File.ReadAllBytes(temp.GetFullPath("out.pdf")));
+        var links = document.Pages.SelectMany(page => page.Annotations.OfType<PdfLinkAnnotation>()).ToList();
+        Assert.NotEmpty(links);
+        Assert.All(links, link => Assert.True(link.Destination is not null || !link.Uri!.OriginalString.Contains(".invalid", StringComparison.Ordinal)));
+        Assert.Contains(links, link => link.Destination is not null && document.Pages.IndexOf(link.Destination.Page) > 0);
+    }
+
+    [Fact]
+    public async Task MergedHtmlDocuments_LinksGoToThePagesOrToTheFiles()
+    {
+        await using var temp = TemporaryDirectory.Create();
+        var first = await WriteFileAsync(temp, "docs/a.html", """<title>Doc A</title><h1>A</h1><p><a href="b.html#target">B</a></p><p><a href="notes%20c.txt?x#y">C</a></p><p><a href="missing.txt">D</a></p>"""u8.ToArray());
+        var second = await WriteFileAsync(temp, "docs/b.html", """<title>Doc B</title><h1>B</h1><h2 id="target">Target</h2>"""u8.ToArray());
+        await WriteFileAsync(temp, "docs/notes c.txt", "text"u8.ToArray());
+
+        Assert.Equal(0, (await RunAsync(first, second, "-o", temp.GetFullPath("out/out.pdf"))).ExitCode);
+
+        var document = PdfDocument.Open(File.ReadAllBytes(temp.GetFullPath("out/out.pdf")));
+        var links = document.Pages[0].Annotations.OfType<PdfLinkAnnotation>().ToList();
+        Assert.HasCount(2, links);
+        Assert.Equal(1, document.Pages.IndexOf(links.Single(link => link.Destination is not null).Destination!.Page));
+        Assert.Equal("../docs/notes%20c.txt?x#y", links.Single(link => link.Destination is null).Uri!.OriginalString);
+
+        // Each document has an item with its title
+        Assert.Equal(["Doc A", "Doc B"], document.Outlines.Select(item => item.Title).ToArray());
+        Assert.Equal(["B"], document.Outlines[1].Children.Select(item => item.Title).ToArray());
+        Assert.Equal(["Target"], document.Outlines[1].Children[0].Children.Select(item => item.Title).ToArray());
+    }
+
+    private static byte[] CreateRichPdf(string name)
+    {
+        var document = PdfDocument.Open(TestFiles.CreatePdf(3));
+        document.Information.Title = name;
+        document.Information.Subject = "Subject of " + name;
+        document.Language = "fr";
+        document.PageLabels.Set(0, new PdfPageLabel(PdfPageLabelStyle.LowercaseRoman));
+        document.PageLabels.Set(1, new PdfPageLabel(PdfPageLabelStyle.Decimal, "A-", 5));
+        var part = new PdfOutlineItem("Part " + name, PdfDestination.Fit(document.Pages[0]));
+        part.Children.Add(new PdfOutlineItem("Chapter " + name, PdfDestination.Xyz(document.Pages[2], 10, 200, zoom: null)) { IsBold = true });
+        document.Outlines.Add(part);
+        document.Form.AddTextField(document.Pages[1], "field", new PdfRectangle(20, 300, 300, 330), new PdfTextFieldOptions { Value = "Value" });
+        document.EmbeddedFiles.Add("data.txt", Encoding.UTF8.GetBytes(name));
+        return document.ToByteArray();
+    }
+
+    [Theory]
+    [InlineData("--pdf-linearize")]
+    [InlineData("--pdf-optimize")]
+    [InlineData("--pdf-output-password secret")]
+    [InlineData("--pages 1-3")]
+    public async Task PdfToPdf_KeepsTheDocument(string options)
+    {
+        await using var temp = TemporaryDirectory.Create();
+        var input = await WriteFileAsync(temp, "doc.pdf", CreateRichPdf("One"));
+
+        var (exitCode, console) = await RunAsync([input, "-o", temp.GetFullPath("out.pdf"), .. options.Split(' ')]);
+
+        Assert.Equal(0, exitCode);
+        Assert.Empty(console.Error);
+        var document = PdfDocument.Open(File.ReadAllBytes(temp.GetFullPath("out.pdf")), new PdfReadOptions { Password = "secret" });
+        Assert.HasCount(3, document.Pages);
+        Assert.Equal("One", document.Information.Title);
+        Assert.Equal("Subject of One", document.Information.Subject);
+        Assert.Equal("fr", document.Language);
+        Assert.Equal("Chapter One", document.Outlines[0].Children[0].Title);
+        Assert.Equal(2, document.Pages.IndexOf(document.Outlines[0].Children[0].Destination!.Page));
+        Assert.Equal("A-5", document.PageLabels.GetLabel(1));
+        Assert.HasCount(1, document.Form.GetFields());
+        Assert.Equal("One"u8.ToArray(), document.EmbeddedFiles.Single().GetData());
+    }
+
+    [Fact]
+    public async Task PdfToPdf_SelectedPagesKeepTheirBookmarksAndLabels()
+    {
+        await using var temp = TemporaryDirectory.Create();
+        var input = await WriteFileAsync(temp, "doc.pdf", CreateRichPdf("One"));
+
+        Assert.Equal(0, (await RunAsync(input, "-o", temp.GetFullPath("out.pdf"), "--pages", "2-3")).ExitCode);
+
+        var document = PdfDocument.Open(File.ReadAllBytes(temp.GetFullPath("out.pdf")));
+        Assert.HasCount(2, document.Pages);
+
+        // The page of the parent is not in the output: the item is kept for its child
+        var part = Assert.Single(document.Outlines);
+        Assert.Null(part.Destination);
+        var chapter = Assert.Single(part.Children);
+        Assert.True(chapter.IsBold);
+        Assert.Equal(1, document.Pages.IndexOf(chapter.Destination!.Page));
+        Assert.Equal(200, chapter.Destination.Top);
+        Assert.Equal(["A-5", "A-6"], new[] { document.PageLabels.GetLabel(0), document.PageLabels.GetLabel(1) });
+        Assert.Equal("Subject of One", document.Information.Subject);
+        Assert.HasCount(1, document.EmbeddedFiles);
+    }
+
+    [Fact]
+    public async Task PdfMerge_KeepsTheBookmarksAndTheAttachments()
+    {
+        await using var temp = TemporaryDirectory.Create();
+        var first = await WriteFileAsync(temp, "1.pdf", CreateRichPdf("One"));
+        var image = await WriteFileAsync(temp, "2.png", TestFiles.CreateImage(10, 10, ImageFormat.Png));
+        var last = await WriteFileAsync(temp, "3.pdf", CreateRichPdf("Two"));
+
+        var (exitCode, console) = await RunAsync(first, image, last, "-o", temp.GetFullPath("out.pdf"));
+
+        Assert.Equal(0, exitCode);
+        Assert.Empty(console.Error);
+        var document = PdfDocument.Open(File.ReadAllBytes(temp.GetFullPath("out.pdf")));
+        Assert.HasCount(7, document.Pages);
+        Assert.Equal(["One", "Two"], document.Outlines.Select(item => item.Title).ToArray());
+        Assert.Equal(6, document.Pages.IndexOf(document.Outlines[1].Children[0].Children[0].Destination!.Page));
+        Assert.Equal(["i", "A-5", "A-6", "4", "i", "A-5", "A-6"], Enumerable.Range(0, 7).Select(document.PageLabels.GetLabel).ToArray());
+        Assert.Equal(["data (2).txt", "data.txt"], document.EmbeddedFiles.Select(file => file.FileName).Order(StringComparer.Ordinal).ToArray());
+
+        // PDF/A-2 does not allow the attached files
+        var (archiveExitCode, _) = await RunAsync(first, "-o", temp.GetFullPath("archive.pdf"), "--pdf-conformance", "PdfA2U");
+        Assert.Equal(0, archiveExitCode);
+        Assert.Empty(PdfDocument.Open(File.ReadAllBytes(temp.GetFullPath("archive.pdf"))).EmbeddedFiles);
+
+        // PDF/A-3 does
+        Assert.Equal(0, (await RunAsync(first, "-o", temp.GetFullPath("archive3.pdf"), "--pdf-conformance", "PdfA3U")).ExitCode);
+        Assert.HasCount(1, PdfDocument.Open(File.ReadAllBytes(temp.GetFullPath("archive3.pdf"))).EmbeddedFiles);
+    }
+
+    [Theory]
+    [InlineData("--zip-password secret", "out.7z", "--zip-password only encrypts")]
+    [InlineData("--7z-password secret", "out.zip", "--7z-password only encrypts")]
+    [InlineData("--7z-encrypt-headers", "out.7z", "--7z-encrypt-headers needs --7z-password")]
+    [InlineData("--pdf-output-password secret", "out.cbz", "--pdf-output-password only encrypts")]
+    [InlineData("--pdf-owner-password secret", "out.zip", "--pdf-owner-password only encrypts")]
+    [InlineData("--zip-password ", "out.zip", "is empty")]
+    [InlineData("--pdf-output-password ", "out.pdf", "is empty")]
+    public async Task Error_PasswordThatDoesNotEncryptTheOutput(string options, string outputName, string expectedError)
+    {
+        await using var temp = TemporaryDirectory.Create();
+        var input = await WriteFileAsync(temp, "in.cbz", TestFiles.CreateZip(("1.png", TestFiles.CreateImage(10, 10, ImageFormat.Png))));
+
+        var (exitCode, console) = await RunAsync([input, "-o", temp.GetFullPath(outputName), .. options.Split(' ')]);
+
+        Assert.Equal(1, exitCode);
+        Assert.Contains(expectedError, console.Error);
+        Assert.False(File.Exists(temp.GetFullPath(outputName)));
+    }
+
+    [Fact]
+    public async Task HtmlToMarkdown_UsesTheEncodingOfTheDocument()
+    {
+        await using var temp = TemporaryDirectory.Create();
+        var documents = new (string Name, byte[] Content, string Expected)[]
+        {
+            ("meta.html", Encoding.Latin1.GetBytes("""<meta charset="windows-1252"><p>Café</p>"""), "Café"),
+            ("shift-jis.html", [.. """<meta charset="shift_jis"><p>"""u8, 0x93, 0xFA, 0x96, 0x7B, .. "</p>"u8], "日本"),
+            ("utf-8.html", Encoding.UTF8.GetBytes("""<meta charset="utf-8"><p>Café</p>"""), "Café"),
+            ("utf-8-bom.html", [0xEF, 0xBB, 0xBF, .. Encoding.UTF8.GetBytes("<p>Café</p>")], "Café"),
+            ("utf-16.html", [0xFF, 0xFE, .. Encoding.Unicode.GetBytes("<p>Café</p>")], "Café"),
+        };
+
+        foreach (var (name, content, expected) in documents)
+        {
+            var input = await WriteFileAsync(temp, name, content);
+            Assert.Equal(0, (await RunAsync(input, "-o", temp.GetFullPath("out.md"), "--overwrite")).ExitCode);
+            Assert.Equal(expected, (await File.ReadAllTextAsync(temp.GetFullPath("out.md"), XunitCancellationToken)).Trim());
+        }
+    }
+
+    [Fact]
+    public void NaturalStringComparer_KeepsTheFilesOfAFolderTogether()
+    {
+        string[] names = ["Chapter 1.5/1.jpg", "Chapter 1/2.jpg", "Chapter 1/10.jpg", "Chapter 1 bonus/1.jpg", "01-2.jpg", "01.jpg"];
+
+        Assert.Equal(["01.jpg", "01-2.jpg", "Chapter 1/2.jpg", "Chapter 1/10.jpg", "Chapter 1 bonus/1.jpg", "Chapter 1.5/1.jpg"], names.Order(NaturalStringComparer.Instance).ToArray());
+    }
+
+    [Fact]
+    public async Task Pages_TheNextPagesAreNotRead()
+    {
+        await using var temp = TemporaryDirectory.Create();
+        var input = await WriteFileAsync(temp, "in.cbz", TestFiles.CreateZip(("1.png", TestFiles.CreateImage(10, 10, ImageFormat.Png)), ("2.png", "not an image"u8.ToArray())));
+
+        Assert.Equal(0, (await RunAsync(input, "--pages", "1", "-o", temp.GetFullPath("first.pdf"))).ExitCode);
+
+        var (exitCode, console) = await RunAsync(input, "-o", temp.GetFullPath("all.pdf"));
+        Assert.Equal(1, exitCode);
+        Assert.Contains("in.cbz", console.Error);
+        Assert.Contains("2.png", console.Error);
+        Assert.False(File.Exists(temp.GetFullPath("all.pdf")));
+    }
+
+    [Fact]
+    public void Kf8Content_SvgImageShownManyTimes_IsLimited()
+    {
+        var svg = $"""<svg xmlns="http://www.w3.org/2000/svg"><desc>{new string('a', 1024 * 1024)}</desc></svg>""";
+        var body = string.Concat(Enumerable.Repeat("""<img src="kindle:flow:0002?mime=image/svg+xml" alt=""/>""", 100));
+        var book = Mobi.MobiBook.Read(TestFiles.CreateKf8([TestFiles.CreateKf8Xhtml(body)], ["p { margin: 0 }", svg]));
+
+        Assert.Throws<InvalidDataException>(() => Mobi.Kf8Content.Read(book, book.Kf8!));
+    }
+
+    [Fact]
+    public async Task Error_AnInputThatIsNotValidDoesNotStopTheOthers()
+    {
+        await using var temp = TemporaryDirectory.Create();
+        var image = await WriteFileAsync(temp, "1.png", TestFiles.CreateImage(10, 10, ImageFormat.Png));
+        var truncated = await WriteFileAsync(temp, "2.png", TestFiles.CreateImage(10, 10, ImageFormat.Png)[..40]);
+        var unknown = await WriteFileAsync(temp, "3.bin", "unknown"u8.ToArray());
+        var last = await WriteFileAsync(temp, "4.png", TestFiles.CreateImage(10, 10, ImageFormat.Png));
+
+        foreach (var options in new string[][] { ["-o", temp.GetFullPath("images/{name}.jpg")], ["-o", temp.GetFullPath("documents/{name}.pdf"), "--per-input"] })
+        {
+            var (exitCode, console) = await RunAsync([image, truncated, unknown, last, .. options]);
+
+            Assert.Equal(1, exitCode);
+            Assert.Contains("2.png", console.Error);
+            Assert.Contains("3.bin", console.Error);
+            Assert.DoesNotContain("1.png", console.Error);
+            Assert.HasCount(2, console.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+        }
+
+        Assert.Equal(["1.jpg", "4.jpg"], Directory.GetFiles(temp.GetFullPath("images")).Select(Path.GetFileName).Order(StringComparer.Ordinal).ToArray());
+
+        // An output with several inputs is not written without one of them
+        var (mergedExitCode, mergedConsole) = await RunAsync(image, truncated, last, "-o", temp.GetFullPath("merged.pdf"));
+        Assert.Equal(1, mergedExitCode);
+        Assert.Contains("2.png", mergedConsole.Error);
+        Assert.False(File.Exists(temp.GetFullPath("merged.pdf")));
+    }
+
+    [Theory]
+    [InlineData("--layout-margin 80")]
+    [InlineData("--page-margin 80 --page-size A5")]
+    public async Task Error_MarginLargerThanThePage(string options)
+    {
+        await using var temp = TemporaryDirectory.Create();
+        var input = options.StartsWith("--layout", StringComparison.Ordinal)
+            ? await WriteFileAsync(temp, "a.html", "<p>Text</p>"u8.ToArray())
+            : await WriteFileAsync(temp, "a.png", TestFiles.CreateImage(10, 10, ImageFormat.Png));
+
+        var (exitCode, console) = await RunAsync([input, "-o", temp.GetFullPath("out.pdf"), "--layout-page-size", "A5", .. options.Split(' ')]);
+
+        Assert.Equal(1, exitCode);
+        Assert.Contains(options.Split(' ')[0], console.Error);
+        Assert.False(File.Exists(temp.GetFullPath("out.pdf")));
+    }
+
+    [Fact]
+    public async Task OutputTemplate_CountOfALaidOutDocument()
+    {
+        await using var temp = TemporaryDirectory.Create();
+        var input = await WriteFileAsync(temp, "doc.html", """<p>One</p><p style="break-before: page">Two</p>"""u8.ToArray());
+
+        Assert.Equal(0, (await RunAsync(input, "-o", temp.GetFullPath("{name}-{page}-{count}.png"), "--dpi", "20")).ExitCode);
+        Assert.Equal(0, (await RunAsync(input, "-o", temp.GetFullPath("{name}-{count}.pdf"))).ExitCode);
+
+        Assert.True(File.Exists(temp.GetFullPath("doc-1-2.png")));
+        Assert.True(File.Exists(temp.GetFullPath("doc-2-2.png")));
+        Assert.True(File.Exists(temp.GetFullPath("doc-2.pdf")));
+    }
+
+    [Fact]
+    public async Task MergedOutput_ReportsTheInputsWithoutPages()
+    {
+        await using var temp = TemporaryDirectory.Create();
+        var first = await WriteFileAsync(temp, "long.pdf", TestFiles.CreatePdf(3));
+        var second = await WriteFileAsync(temp, "short.pdf", TestFiles.CreatePdf(1));
+
+        var (exitCode, console) = await RunAsync(first, second, "--pages", "2-", "-o", temp.GetFullPath("out.pdf"));
+
+        Assert.Equal(0, exitCode);
+        Assert.Contains("short.pdf: the input has no page to convert", console.Error);
+        Assert.DoesNotContain("long.pdf", console.Error);
+    }
+
+    [Fact]
+    public async Task Password_CanStartWithAnAtSign()
+    {
+        await using var temp = TemporaryDirectory.Create();
+        var input = await WriteFileAsync(temp, "doc.pdf", TestFiles.CreatePdf(1));
+
+        var (exitCode, console) = await RunAsync(input, "-o", temp.GetFullPath("out.pdf"), "--pdf-output-password", "@secret");
+
+        Assert.Equal(0, exitCode);
+        Assert.Empty(console.Error);
+        Assert.HasCount(1, PdfDocument.Open(File.ReadAllBytes(temp.GetFullPath("out.pdf")), new PdfReadOptions { Password = "@secret" }).Pages);
+    }
+
+    [Fact]
+    public async Task Html_ReportsTheFilesThatAreNotLoaded()
+    {
+        await using var temp = TemporaryDirectory.Create();
+        var input = await WriteFileAsync(temp, "site/page.html", """<img src="missing.png"><img src="missing.png"><img src="https://example.com/a.png"><p>Text</p>"""u8.ToArray());
+
+        var (exitCode, console) = await RunAsync(input, "-o", temp.GetFullPath("{name}-{count}.pdf"));
+
+        Assert.Equal(0, exitCode);
+        var lines = console.Error.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        Assert.HasCount(2, lines);
+        Assert.Contains(lines, line => line.Contains("missing.png' is not loaded: it does not exist", StringComparison.Ordinal));
+        Assert.Contains(lines, line => line.Contains("'https://example.com/a.png' is not loaded", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task LayoutFontSize_AppliesToTheBody()
+    {
+        await using var temp = TemporaryDirectory.Create();
+        var input = await WriteFileAsync(temp, "page.html", "<style>body { font-size: 8px }</style><p>Text</p>"u8.ToArray());
+
+        Assert.Equal(0, (await RunAsync(input, "-o", temp.GetFullPath("out.pdf"), "--layout-font-size", "30")).ExitCode);
+
+        var words = PdfDocument.Open(File.ReadAllBytes(temp.GetFullPath("out.pdf"))).Pages[0].ExtractTextLayout().Lines[0].Words;
+        Assert.Equal(30, words[0].Glyphs[0].FontSize, tolerance: 0.5);
+    }
+
+    [Fact]
+    public async Task MaildirFolder_KeepsTheEndOfItsName()
+    {
+        await using var temp = TemporaryDirectory.Create();
+        await WriteFileAsync(temp, "john.doe/cur/1.eml", TestFiles.CreateEml("Hello"));
+        Directory.CreateDirectory(temp.GetFullPath("john.doe/new"));
+        Directory.CreateDirectory(temp.GetFullPath("john.doe/tmp"));
+
+        var (exitCode, console) = await RunAsync(temp.GetFullPath("john.doe"), "-o", temp.GetFullPath("out/{name}.mbox"));
+
+        Assert.Equal(0, exitCode);
+        Assert.Contains("john.doe.mbox", console.Output);
+
+        Assert.True(Path.Exists(temp.GetFullPath("out/john.doe.mbox")));
+    }
+
+    private sealed class CancelingWriter(CancellationTokenSource cancellation) : StringWriter(CultureInfo.InvariantCulture)
+    {
+        public override void WriteLine(string? value)
+        {
+            base.WriteLine(value);
+            cancellation.Cancel();
+        }
+    }
 }

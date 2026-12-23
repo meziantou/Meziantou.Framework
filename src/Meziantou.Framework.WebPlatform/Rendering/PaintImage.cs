@@ -66,6 +66,22 @@ internal sealed class PaintImage
         _decoded = image;
     }
 
+    /// <summary>
+    /// Creates an image that has the encoded bytes and the animation clock of the resource of this image, but shares nothing
+    /// else with it: what this image decodes can be collected while the new image is kept.
+    /// </summary>
+    internal PaintImage CreateWithoutDecodedPixels()
+    {
+        var root = Root;
+        return new(root.Url, root.Width, root.Height, Data, MimeType, _resource.EncodedOrientation)
+        {
+            IsCorsSameOrigin = IsCorsSameOrigin,
+            ContentDpr = ContentDpr,
+            AnimationClock = AnimationClock,
+            IsAnimated = IsAnimated,
+        };
+    }
+
     /// <summary>Creates a variant of an image: another orientation or another frame.</summary>
     private PaintImage(PaintImage root, ExifOrientation orientation, int frame)
     {

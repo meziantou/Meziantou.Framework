@@ -1,4 +1,6 @@
+using System.Runtime.CompilerServices;
 using Meziantou.Framework.WebPlatform.Dom;
+using Meziantou.Framework.WebPlatform.Rendering;
 using Meziantou.Framework.WebPlatform.Scripting;
 using Meziantou.Framework.WebPlatform.Tests.Scripting;
 
@@ -16,6 +18,7 @@ public sealed class ImageElementTests : IDisposable
     private readonly List<ScriptError> _errors = [];
     private readonly List<string> _requests = [];
     private readonly List<CancellationToken> _slowRequestTokens = [];
+    private readonly List<WeakReference<byte[]>> _largeImages = [];
     private readonly ScriptEngine _engine = TestScriptEngines.Create();
 
     public void Dispose()
@@ -42,7 +45,7 @@ public sealed class ImageElementTests : IDisposable
 
     /// <summary>
     /// Serves a PNG for the URLs ending with .png (with the Content-DPR header of their <c>dpr</c> query parameter) and a text
-    /// file for the other ones. The response of slow.png never comes.
+    /// file for the other ones. The response of slow.png never comes, and an image whose name starts with "large" has 1 MiB.
     /// </summary>
     private sealed class ImageLoader(ImageElementTests test) : DocumentLoader
     {
@@ -53,6 +56,16 @@ public sealed class ImageElementTests : IDisposable
             {
                 test._slowRequestTokens.Add(cancellationToken);
                 return new ValueTask<DocumentResource?>(new TaskCompletionSource<DocumentResource?>().Task);
+            }
+
+            // The encoded bytes of an SVG image are kept by the document without rendering backend too (and not by the HTTP cache)
+            if (request.Url.Contains("/large", StringComparison.Ordinal))
+            {
+                var svg = new byte[1024 * 1024];
+                svg.AsSpan().Fill((byte)' ');
+                "<svg xmlns='http://www.w3.org/2000/svg' width='2' height='3'/>"u8.CopyTo(svg);
+                test._largeImages.Add(new WeakReference<byte[]>(svg));
+                return ValueTask.FromResult<DocumentResource?>(new DocumentResource(svg) { Headers = [new("Content-Type", "image/svg+xml"), new("Cache-Control", "no-store")] });
             }
 
             // A JPEG of 3x2 pixels whose EXIF orientation rotates it to 2x3, served by both origins; redirect.jpg redirects to
@@ -557,6 +570,92 @@ public sealed class ImageElementTests : IDisposable
         _contexts.EventLoop.RunUntilIdle();
         Assert.Equal("https://example.com/a.png", image.CurrentSrc);
         Assert.Equal(["Image https://example.com/a.png"], _requests);
+    }
+
+    [Fact]
+    public void AvailableImages_DoNotKeepAllTheLoadedImagesInMemory()
+    {
+        const int Count = 60;
+        var document = Load("<img id=first><img id=second>");
+        var first = (HtmlImageElement)document.GetElementById("first")!;
+        var second = (HtmlImageElement)document.GetElementById("second")!;
+        first.Src = "large0.svg";
+        for (var i = 1; i <= Count; i++)
+        {
+            second.Src = $"large{i}.svg";
+            _contexts.EventLoop.RunUntilIdle();
+            Assert.True(second.Complete);
+        }
+
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        Assert.Equal(Count + 1, _largeImages.Count);
+        Assert.InRange(_largeImages.Count(image => image.TryGetTarget(out _)), 10, 20);
+
+        // The images that are displayed and the last ones are available synchronously; the other ones are fetched again
+        _requests.Clear();
+        AssertIsAvailable("large0.svg", expected: true);
+        AssertIsAvailable($"large{Count - 5}.svg", expected: true);
+        Assert.Empty(_requests);
+        AssertIsAvailable("large1.svg", expected: false);
+        GC.KeepAlive(document);
+
+        void AssertIsAvailable(string src, bool expected)
+        {
+            var image = (HtmlImageElement)document.CreateElement("img");
+            image.Src = src;
+            Assert.Equal(expected, image.Complete);
+            Assert.Equal(expected ? 2u : 0u, image.NaturalWidth);
+        }
+    }
+
+    [Fact]
+    public void AvailableImages_DoNotKeepTheDecodedPixelsOfTheImagesThatAreNotDisplayed()
+    {
+        var document = Load("<img src=large.svg>");
+        var image = Image(document);
+        var paintImage = GetPaintImage(image);
+        image.RemoveAttribute("src");
+        _contexts.EventLoop.RunUntilIdle();
+        GC.Collect();
+        Assert.False(paintImage.TryGetTarget(out _));
+
+        // The encoded image is still available
+        image.Src = "large.svg";
+        Assert.True(image.Complete);
+        Assert.Single(_requests);
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static WeakReference<PaintImage> GetPaintImage(HtmlImageElement image) => new(image.GetPaintImage()!);
+    }
+
+    [Fact]
+    public void AvailableImages_ABlobUrlIsRemovedWhenItIsRevoked()
+    {
+        var document = Load("""
+            <img onload="step()">
+            <script>
+              const svg = "<svg xmlns='http://www.w3.org/2000/svg' width='2' height='3'/>";
+              const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+              const results = [];
+              function isAvailable(suffix) {
+                const image = new Image();
+                image.src = url + suffix;
+                return image.complete && image.naturalWidth === 2;
+              }
+              function step() {
+                results.push(isAvailable(''));
+                URL.revokeObjectURL(url);
+                results.push(isAvailable(''), document.images[0].naturalWidth);
+                const image = new Image();
+                image.onerror = () => document.title = results + ',error';
+                image.src = url;
+              }
+              document.images[0].src = url;
+            </script>
+            """);
+        Assert.Equal("true,false,2,error", document.Title);
     }
 
     [Fact]

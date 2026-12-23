@@ -428,6 +428,11 @@ element has a `crossorigin` attribute, and its referrer policy is the one of the
 with `loading="lazy"` are fetched when they are about to intersect the viewport and do not delay the load event (see
 [Lazy loading](#lazy-loading)).
 
+The [list of available images](https://html.spec.whatwg.org/multipage/images.html#list-of-available-images) of a document
+(`AvailableImageList`) has the images in use, and the encoded bytes of the ones used most recently, up to 16 MiB
+(`AvailableImageList.MaxRetainedBytes`): another image is fetched again. The decoded pixels of an image that nothing
+displays are not kept. The image of a `blob:` URL leaves the list when the URL is revoked, as in Chromium.
+
 ### Lazy loading
 
 The `img` and `iframe` elements whose `loading` attribute is `lazy` are [loaded lazily](https://html.spec.whatwg.org/multipage/urls-and-fetching.html#lazy-loading-attributes)

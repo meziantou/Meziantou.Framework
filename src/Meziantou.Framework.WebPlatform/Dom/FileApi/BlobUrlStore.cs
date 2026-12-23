@@ -135,6 +135,8 @@ internal sealed class BlobUrlStore
 
             _entries.Remove(key);
         }
+
+        environment.AvailableImages.Remove(key);
     }
 
     /// <summary>https://w3c.github.io/FileAPI/#blob-url-resolve</summary>

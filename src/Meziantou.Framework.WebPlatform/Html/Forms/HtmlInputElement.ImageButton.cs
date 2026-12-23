@@ -121,7 +121,7 @@ public partial class HtmlInputElement
 
         // As in Chrome and Safari, an image of the list of available images (https://html.spec.whatwg.org/multipage/images.html#list-of-available-images)
         // is available at once (e.g. an image preloaded by an img element), the load event is fired by a task
-        if (document.AvailableImages is { } availableImages && availableImages.TryGetValue(request.Key.Value, out var availableImage))
+        if (document.AvailableImages.TryGetValue(request.Key.Value, out var availableImage))
         {
             request.State = ImageRequestState.CompletelyAvailable;
             request.NaturalSize = availableImage.NaturalSize;
@@ -132,7 +132,7 @@ public partial class HtmlInputElement
                 if (request.Aborted)
                     return;
 
-                document.ProcessImageThatFinishedLoading(this, request.CurrentUrl, availableImage.NaturalSize, availableImage.Image is null ? long.MaxValue : availableImage.ContentLength);
+                document.ProcessImageThatFinishedLoading(this, request.CurrentUrl, availableImage.NaturalSize, availableImage.ContentLength);
                 FireImageButtonEvent("load");
             });
             return;
@@ -208,7 +208,7 @@ public partial class HtmlInputElement
         request.Image = image;
         if (request.Key is { } key)
         {
-            (document.AvailableImages ??= [])[key] = new AvailableImage(naturalSize, image, bytes.Length, resource?.IsCorsSameOrigin ?? false);
+            document.AvailableImages.Add(key, new AvailableImage(naturalSize, image, bytes.Length, resource?.IsCorsSameOrigin ?? false));
         }
 
         // https://w3c.github.io/paint-timing/#sec-modifications-HTML: the image of the element finished loading (element timing)

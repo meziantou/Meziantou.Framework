@@ -841,7 +841,7 @@ public partial class SvgImageElement
         // e.g. an image loaded by an img element) is available at once; the load event is fired by a task
         var corsState = HtmlImageElement.GetCorsSettingsState(GetAttributeValue("crossorigin"));
         var key = new AvailableImageKey(url.Serialize(), corsState, corsState == 0 ? null : document.SerializeOrigin());
-        if (document.AvailableImages is { } availableImages && availableImages.TryGetValue(key, out var availableImage))
+        if (document.AvailableImages.TryGetValue(key, out var availableImage))
         {
             NaturalSize = availableImage.NaturalSize;
             Image = availableImage.Image;
@@ -854,7 +854,7 @@ public partial class SvgImageElement
                     return;
 
                 StopDelayingTheLoadEvent();
-                document.ProcessImageThatFinishedLoading(this, key.Url, availableImage.NaturalSize, availableImage.Image is null ? long.MaxValue : availableImage.ContentLength);
+                document.ProcessImageThatFinishedLoading(this, key.Url, availableImage.NaturalSize, availableImage.ContentLength);
                 SettleDecodes(CanDecode());
                 FireEvent(new Event("load"));
             });

@@ -148,14 +148,6 @@ internal sealed class ImageRequest(string currentUrl, double currentPixelDensity
     }
 }
 
-/// <summary>
-/// The key of an image in the list of available images (https://html.spec.whatwg.org/multipage/images.html#list-of-available-images):
-/// its URL, the state of the crossorigin attribute (0 no CORS, 1 anonymous, 2 use credentials) and, when it is a CORS
-/// request, the origin of the document.
-/// </summary>
-[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Auto)]
-internal readonly record struct AvailableImageKey(string Url, int CorsState, string? Origin);
-
 // The images of the img elements (https://html.spec.whatwg.org/multipage/images.html#images-processing-model): the source
 // is selected from the src, srcset and sizes attributes and the source elements of a parent picture element, and fetched
 // by the DocumentLoader of the browsing context (RequestDestination.Image), the data: and the
@@ -589,7 +581,7 @@ public partial class HtmlImageElement
             return false;
 
         var key = GetAvailableImageKey(document, url.Serialize());
-        if (document.AvailableImages?.TryGetValue(key, out var availableImage) is not true && (LazyLoading.WillLazyLoad(this) || !TryCreateDataUrlImage(document, url, key, out availableImage)))
+        if (!document.AvailableImages.TryGetValue(key, out var availableImage) && (LazyLoading.WillLazyLoad(this) || !TryCreateDataUrlImage(document, url, key, out availableImage)))
             return false;
 
         // https://html.spec.whatwg.org/multipage/images.html#update-the-image-data, step 6
@@ -608,7 +600,7 @@ public partial class HtmlImageElement
                 return;
 
             request.CurrentUrl = key.Url;
-            NodeDocument.ProcessImageThatFinishedLoading(this, key.Url, availableImage.NaturalSize, availableImage.Image is null ? long.MaxValue : availableImage.ContentLength);
+            NodeDocument.ProcessImageThatFinishedLoading(this, key.Url, availableImage.NaturalSize, availableImage.ContentLength);
             FireImageEvent("load");
         });
 
@@ -630,7 +622,7 @@ public partial class HtmlImageElement
         }
 
         availableImage = new AvailableImage(naturalSize, image, bytes.Length, IsCorsSameOrigin: true);
-        (document.AvailableImages ??= [])[key] = availableImage;
+        document.AvailableImages.Add(key, availableImage);
         return true;
     }
 
@@ -966,7 +958,7 @@ public partial class HtmlImageElement
         request.IsCorsSameOrigin = corsSameOrigin;
         if (request.Key is { } key)
         {
-            (document.AvailableImages ??= [])[key] = new AvailableImage(naturalSize, image, bytes.Length, corsSameOrigin);
+            document.AvailableImages.Add(key, new AvailableImage(naturalSize, image!, bytes.Length, corsSameOrigin));
         }
 
         // https://w3c.github.io/paint-timing/#sec-modifications-HTML: the associated image request became completely available
@@ -978,7 +970,7 @@ public partial class HtmlImageElement
     /// Reads the image of a response (null for a network error): its natural size from its header, and the image the painting
     /// draws (see <see cref="Document.CreatePaintImage"/>). Returns whether the response is a valid image of a supported type.
     /// </summary>
-    internal static bool TryCreateImage(Document document, string url, DocumentResource? resource, bool corsSameOrigin, out ReadOnlyMemory<byte> bytes, out ImageNaturalSize naturalSize, out PaintImage? image)
+    internal static bool TryCreateImage(Document document, string url, DocumentResource? resource, bool corsSameOrigin, out ReadOnlyMemory<byte> bytes, out ImageNaturalSize naturalSize, [NotNullWhen(true)] out PaintImage? image)
     {
         bytes = resource is null ? default : resource.ContentBytes ?? System.Text.Encoding.UTF8.GetBytes(resource.Content ?? "");
         naturalSize = default;
@@ -1813,8 +1805,8 @@ internal static class ImageHeaders
 
 public partial class Document
 {
-    /// <summary>The list of available images (https://html.spec.whatwg.org/multipage/images.html#list-of-available-images): the natural size and the image of the requests.</summary>
-    internal Dictionary<AvailableImageKey, AvailableImage>? AvailableImages { get; set; }
+    /// <summary>The list of available images (https://html.spec.whatwg.org/multipage/images.html#list-of-available-images).</summary>
+    internal AvailableImageList AvailableImages => field ??= new AvailableImageList(this);
 
     /// <summary>
     /// Whether an img element of the document has used srcset or picture: the images are then updated when the environment
@@ -1963,12 +1955,6 @@ public partial class Document
         }
     }
 }
-
-/// <summary>
-/// An image of the list of available images: its natural size, the image the painting draws, the length of its data (for
-/// the paint timing), and whether its response is CORS-same-origin.
-/// </summary>
-internal sealed record AvailableImage(ImageNaturalSize NaturalSize, PaintImage? Image, long ContentLength, bool IsCorsSameOrigin);
 
 public partial class HtmlSourceElement
 {

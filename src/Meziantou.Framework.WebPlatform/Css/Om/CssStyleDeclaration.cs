@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using Meziantou.Framework.WebPlatform.Css.Syntax;
@@ -84,6 +85,12 @@ public partial class CssStyleDeclaration : IReadOnlyList<string>
     /// <summary>The value of the style attribute the declarations were parsed from (the owner node's declarations are updated lazily).</summary>
     private string? _source;
 
+    // Whether the value of the style attribute is the serialization of the declarations, not computed yet (see SerializeOutdatedStyleAttribute)
+    private bool _isStyleAttributeOutdated;
+
+    // Whether the declarations of the style attribute, now or since the attribute was parsed, may declare a named timeline
+    private bool _mayDeclareTimeline;
+
     // Whether the updates of the style attribute are deferred (see SetComputedProperties)
     private bool _deferStyleAttributeUpdate;
 
@@ -118,7 +125,7 @@ public partial class CssStyleDeclaration : IReadOnlyList<string>
     {
         get
         {
-            if (_ownerNode is not null)
+            if (_ownerNode is not null && !_isStyleAttributeOutdated)
             {
                 var value = _ownerNode.GetAttributeValue("style");
                 if (!ReferenceEquals(value, _source))
@@ -126,6 +133,8 @@ public partial class CssStyleDeclaration : IReadOnlyList<string>
                     // The attribute changed and the updating flag is unset: the declarations are reparsed, unless the value is
                     // blocked by a content security policy (https://html.spec.whatwg.org/multipage/dom.html#the-style-attribute)
                     _declarations.Clear();
+                    Version++;
+                    _mayDeclareTimeline = value is not null && MayDeclareTimeline(value);
                     if (value is not null && !ReferenceEquals(value, (_ownerNode.RareDataOrNull as Dom.ElementRareData)?.BlockedStyleAttribute))
                     {
                         ParseDeclarationBlock(value, _declarations, atRule: null, IsQuirksMode);
@@ -139,6 +148,9 @@ public partial class CssStyleDeclaration : IReadOnlyList<string>
             return _declarations;
         }
     }
+
+    /// <summary>Changes when the declarations change through the CSSOM or with the style attribute (see <see cref="Declarations"/>).</summary>
+    internal int Version { get; private set; }
 
     /// <summary>
     /// Gets or sets the serialization of the declaration block. Setting the value replaces all the declarations.
@@ -154,9 +166,10 @@ public partial class CssStyleDeclaration : IReadOnlyList<string>
             ThrowIfReadOnly();
             var declarations = Declarations;
             declarations.Clear();
+            Version++;
             ParseDeclarationBlock(value ?? "", declarations, _atRule, IsQuirksMode);
             SetBaseUrls(declarations);
-            UpdateStyleAttribute();
+            UpdateStyleAttribute(allDeclarationsChanged: true);
         }
     }
 
@@ -407,6 +420,7 @@ public partial class CssStyleDeclaration : IReadOnlyList<string>
         if (declared.ShorthandName is null && !string.Equals(declared.Value, value, StringComparison.Ordinal) && string.Equals(declared.Value, value, StringComparison.OrdinalIgnoreCase))
         {
             declaration.Value = declared with { Value = value, TypedValue = null };
+            Version++;
             UpdateStyleAttribute();
         }
     }
@@ -1061,6 +1075,14 @@ public partial class CssStyleDeclaration : IReadOnlyList<string>
     private bool SetDeclaration(CssLonghandValue value, bool important, Dictionary<string, CssDeclarationEntry>? index = null)
     {
         var declarations = Declarations;
+        Version++;
+        if (_ownerNode is not null)
+        {
+            // The features that the change of the attribute records are the ones of its new declarations
+            _ownerNode.RecordInlineStyleFeatures(value.Name);
+            _mayDeclareTimeline = _mayDeclareTimeline || MayDeclareTimeline(value.Name) || MayDeclareTimeline(value.Value) || (value.ShorthandValue is { } shorthandValue && MayDeclareTimeline(shorthandValue));
+        }
+
         var declaration = index is not null ? index.GetValueOrDefault(value.Name) : FindByName(declarations, value.Name);
         if (declaration is not null)
         {
@@ -1186,6 +1208,7 @@ public partial class CssStyleDeclaration : IReadOnlyList<string>
     {
         var removed = false;
         var declarations = Declarations;
+        Version++;
         if (GetShorthand(property) is { } shorthand)
         {
             var longhands = new HashSet<string>(CssPropertyRegistry.GetLonghandsRecursive(shorthand), StringComparer.Ordinal);
@@ -1204,10 +1227,31 @@ public partial class CssStyleDeclaration : IReadOnlyList<string>
     {
         if (IsReadOnly)
             throw DomException.NoModificationAllowed("The declarations are read-only");
+
+        // The value of the attribute before the change is reported (e.g. to a mutation observer that was added since the value is out of date)
+        if (_isStyleAttributeOutdated && _ownerNode!.NeedsStyleAttributeValues())
+        {
+            _ownerNode.GetAttributeValue("style");
+        }
     }
 
-    /// <summary>https://drafts.csswg.org/cssom/#update-style-attribute-for</summary>
-    private void UpdateStyleAttribute()
+    private static bool MayDeclareTimeline(string text) => text.Contains("timeline", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Returns the value of the style attribute that <see cref="UpdateStyleAttribute"/> did not compute.</summary>
+    internal string SerializeOutdatedStyleAttribute()
+    {
+        Debug.Assert(_isStyleAttributeOutdated);
+        _source = SerializeDeclarationBlock(_declarations);
+        _isStyleAttributeOutdated = false;
+        return _source;
+    }
+
+    /// <summary>
+    /// https://drafts.csswg.org/cssom/#update-style-attribute-for: the value of the attribute is only serialized when it is
+    /// read, so the time of a change does not depend on the number of declarations.
+    /// </summary>
+    /// <param name="allDeclarationsChanged">Whether all the declarations were replaced, without calling <see cref="SetDeclaration"/>.</param>
+    private void UpdateStyleAttribute(bool allDeclarationsChanged = false)
     {
         if (_deferStyleAttributeUpdate)
             return;
@@ -1217,6 +1261,12 @@ public partial class CssStyleDeclaration : IReadOnlyList<string>
         {
             Cascade.CssStyleVersion.Increment(_parentRule);
             _parentRule?.ParentStyleSheet?.RequestCssResourcesUpdate();
+            return;
+        }
+
+        if (!allDeclarationsChanged && _ownerNode.TrySetOutdatedStyleAttribute(_mayDeclareTimeline))
+        {
+            _isStyleAttributeOutdated = true;
             return;
         }
 

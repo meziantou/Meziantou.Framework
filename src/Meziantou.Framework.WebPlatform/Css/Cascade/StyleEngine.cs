@@ -3815,7 +3815,7 @@ internal sealed partial class StyleEngine
         }
 
         // The style attribute (https://drafts.csswg.org/css-style-attr/)
-        if (pseudoElement is null && element.GetAttributeValue("style") is not null && !_userAgentOriginOnly)
+        if (pseudoElement is null && element.HasAttributeWithLocalName("style") && !_userAgentOriginOnly)
         {
             hasOwnDeclarations = true;
             var declarations = element.GetInlineStyle().Declarations;

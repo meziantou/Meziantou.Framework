@@ -196,6 +196,29 @@ public partial class Document
         IncrementDomVersionCore();
     }
 
+    /// <summary>
+    /// Records a change of the declarations of the style attribute of an element, whose values are not known (see
+    /// <see cref="Element.TrySetOutdatedStyleAttribute"/>), and increments <see cref="DomVersion"/>. The consecutive changes of
+    /// the same element are recorded once.
+    /// </summary>
+    internal void OnInlineStyleChangedForStyles(Element element, bool mayDeclareTimeline)
+    {
+        if (element.IsConnected)
+        {
+            if (mayDeclareTimeline)
+            {
+                // The timelines of the animations are looked up by name in the styles of other elements
+                StyleInvalidations.SetFull();
+            }
+            else if (StyleInvalidations.Entries is not [.., { Kind: StyleInvalidationKind.Attribute, Name: "style", Namespace: null } last] || !ReferenceEquals(last.Target, element))
+            {
+                StyleInvalidations.Add(new StyleInvalidation(StyleInvalidationKind.Attribute, element, Name: "style"));
+            }
+        }
+
+        IncrementDomVersionCore();
+    }
+
     /// <summary>Increments <see cref="DomVersion"/> for the attributes that a parser appended to an element that is not connected (see <see cref="Element.AppendParsedAttribute"/>).</summary>
     internal void OnParsedAttributesAppended() => IncrementDomVersionCore();
 

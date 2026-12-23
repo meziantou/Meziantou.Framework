@@ -1,3 +1,4 @@
+using System.Globalization;
 using Meziantou.Framework.WebPlatform.Css.Om;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Formatting;
@@ -527,6 +528,122 @@ public sealed class CssomTests
         var rule = (CssImportRule)document.StyleSheets[0].CssRules[0];
         Assert.Null(rule.LayerName);
         Assert.Equal(1u, rule.Media.Length);
+    }
+
+    [Fact]
+    public void StyleAttribute_IsSerializedWhenItIsRead()
+    {
+        var element = CreateElement("color: red");
+        var document = element.OwnerDocument!;
+        var style = element.Style;
+        style.SetProperty("color", "green");
+        style.SetProperty("--a", "1");
+        Assert.Equal("green", style.Color);
+        Assert.Equal(2u, style.Length);
+        Assert.True(element.HasAttribute("style"));
+        Assert.Equal("color: green; --a: 1;", element.GetAttribute("style"));
+
+        style.RemoveProperty("--a");
+        Assert.Equal("<div style=\"color: green;\"></div>", element.OuterHtml);
+
+        style.SetProperty("width", "1px");
+        var clone = (HtmlElement)element.CloneNode();
+        Assert.Equal("color: green; width: 1px;", clone.GetAttribute("style"));
+        Assert.Equal("1px", clone.Style.Width);
+        Assert.True(clone.IsEqualNode(element));
+
+        style.SetProperty("width", "2px");
+        Assert.False(clone.IsEqualNode(element));
+        Assert.Same(element, document.QuerySelector("[style*='width: 2px']"));
+
+        style.SetProperty("width", "3px");
+        var attribute = element.GetAttributeNode("style")!;
+        Assert.Equal("color: green; width: 3px;", attribute.Value);
+        style.SetProperty("width", "4px");
+        Assert.Equal("color: green; width: 4px;", attribute.Value);
+
+        // The node keeps the last value once it is removed
+        style.SetProperty("width", "5px");
+        Assert.Same(attribute, element.RemoveAttributeNode(attribute));
+        Assert.Equal("color: green; width: 5px;", attribute.Value);
+        Assert.Equal(0u, style.Length);
+
+        style.SetProperty("height", "1px");
+        style.SetProperty("height", "2px");
+        element.SetAttribute("style", "color: blue");
+        Assert.Equal("color: blue;", style.CssText);
+        style.SetProperty("color", "red");
+        style.CssText = "top: 0px";
+        Assert.Equal("top: 0px;", element.GetAttribute("style"));
+        style.RemoveProperty("top");
+        Assert.Equal("", element.GetAttribute("style"));
+    }
+
+    [Fact]
+    public void StyleAttribute_MutationObservers()
+    {
+        var element = CreateElement("color: red");
+        var style = element.Style;
+        style.SetProperty("--a", "1");
+
+        // The observer without old value does not need the values
+        var observer = new MutationObserver((_, _) => { });
+        observer.Observe(element, new MutationObserverInit { Attributes = true });
+        style.SetProperty("--a", "2");
+        style.SetProperty("--a", "3");
+        style.RemoveProperty("--b");
+        var records = observer.TakeRecords();
+        Assert.Equal(["style", "style"], records.Select(record => record.AttributeName));
+        Assert.All(records, record => Assert.Null(record.OldValue));
+
+        // An observer of an ancestor, added while the value of the attribute is not serialized
+        var ancestorObserver = new MutationObserver((_, _) => { });
+        ancestorObserver.Observe(element.OwnerDocument!, new MutationObserverInit { AttributeOldValue = true, AttributeFilter = ["style"], Subtree = true });
+        style.SetProperty("--a", "4");
+        style.SetProperty("--a", "5");
+        style.RemoveProperty("--a");
+        Assert.Equal(["color: red; --a: 3;", "color: red; --a: 4;", "color: red; --a: 5;"], ancestorObserver.TakeRecords().Select(record => record.OldValue));
+        ancestorObserver.Disconnect();
+
+        var otherObserver = new MutationObserver((_, _) => { });
+        otherObserver.Observe(element, new MutationObserverInit { AttributeOldValue = true, AttributeFilter = ["class"] });
+        style.SetProperty("--a", "6");
+        Assert.Empty(otherObserver.TakeRecords());
+        Assert.Equal(4, observer.TakeRecords().Count);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void StyleAttribute_TimeOfAChangeDoesNotDependOnTheNumberOfDeclarations(bool observed)
+    {
+        // The write of the theme variables on the root element
+        long GetAllocatedBytesPerChange(int count)
+        {
+            var element = CreateElement("color: red");
+            if (observed)
+            {
+                new MutationObserver((_, _) => { }).Observe(element, new MutationObserverInit { Attributes = true });
+            }
+
+            for (var i = 0; i < count; i++)
+            {
+                element.Style.SetProperty("--p" + i.ToString(CultureInfo.InvariantCulture), "#123456");
+            }
+
+            var allocated = GC.GetAllocatedBytesForCurrentThread();
+            for (var i = 0; i < 64; i++)
+            {
+                element.Style.SetProperty("--p1", (i & 1) == 0 ? "red" : "blue");
+            }
+
+            return (GC.GetAllocatedBytesForCurrentThread() - allocated) / 64;
+        }
+
+        GetAllocatedBytesPerChange(4);
+        var small = GetAllocatedBytesPerChange(50);
+        var large = GetAllocatedBytesPerChange(2000);
+        Assert.InRange(large, 0, small + 2048);
     }
 
     [Fact]

@@ -17,11 +17,16 @@ public partial class Element : Node
     private struct AttributeSlot
     {
         public string LocalName;
-        public string Value;
+
+        /// <summary>
+        /// The value, or null for the <c>style</c> attribute whose value is the serialization of declarations changed through the
+        /// CSSOM that was not computed yet: read it with <see cref="GetSlotValue"/>.
+        /// </summary>
+        public string? StoredValue;
 
         /// <summary>
         /// The <see cref="Attr"/> node (which has the namespace and the prefix), an <see cref="AttributeNamespace"/>, the
-        /// classes of the class attribute parsed from <see cref="Value"/> (see <see cref="GetClassNames"/>), or null.
+        /// classes of the class attribute parsed from its value (see <see cref="GetClassNames"/>), or null.
         /// </summary>
         public object? Extra;
 
@@ -369,7 +374,45 @@ public partial class Element : Node
 
     internal string? GetAttributePrefix(int index) => _attributes![index].Prefix;
 
-    internal string GetAttributeValue(int index) => _attributes![index].Value;
+    internal string GetAttributeValue(int index) => GetSlotValue(ref _attributes![index]);
+
+    private string GetSlotValue(ref AttributeSlot slot) => slot.StoredValue ??= ElementRareData.Style!.SerializeOutdatedStyleAttribute();
+
+    /// <summary>
+    /// Changes the value of the <c>style</c> attribute to the serialization of the declarations of <see cref="GetInlineStyle"/>,
+    /// which changed (https://drafts.csswg.org/cssom/#update-style-attribute-for), without computing this value: it is
+    /// serialized when it is read. The steps of a change of the attribute run (see <see cref="HandleAttributeChanges"/>),
+    /// except the ones that only read the declarations of the value: the caller records them. Returns false, without
+    /// changing the attribute, when the element has no <c>style</c> attribute or when one of these steps needs the values.
+    /// </summary>
+    /// <param name="mayDeclareTimeline">Whether the previous or the current declarations may declare a named timeline.</param>
+    internal bool TrySetOutdatedStyleAttribute(bool mayDeclareTimeline)
+    {
+        var index = FindAttribute(null, "style");
+        if (index < 0 || NeedsStyleAttributeValues())
+            return false;
+
+        _attributes![index].StoredValue = null;
+        var document = NodeDocument;
+        if (document.HasMutationObservers)
+        {
+            MutationObserver.QueueMutationRecord("attributes", this, "style", @namespace: null, oldValue: null, [], [], previousSibling: null, nextSibling: null);
+        }
+
+        if (InteractionContext.Current is not null)
+        {
+            document.RecordNodeModifiedForInteractionPaintTiming(this);
+        }
+
+        document.OnInlineStyleChangedForStyles(this, mayDeclareTimeline);
+        return true;
+    }
+
+    /// <summary>Whether a change of the <c>style</c> attribute reports its values: to an editing transaction, to an <c>attributeChangedCallback</c>, or to a mutation observer that records the old values.</summary>
+    internal bool NeedsStyleAttributeValues()
+        => NodeDocument.EditingRecorder is not null
+            || (IsCustom && CustomElementDefinition!.ObservesAttribute("style"))
+            || (NodeDocument.HasMutationObservers && MutationObserver.RecordsOldAttributeValue(this, "style"));
 
     /// <summary>Returns the qualified name of the attribute at <paramref name="index"/>.</summary>
     internal string GetAttributeQualifiedName(int index)
@@ -382,14 +425,14 @@ public partial class Element : Node
     internal string? GetAttributeValue(string localName)
     {
         var index = FindAttribute(null, localName);
-        return index < 0 ? null : _attributes![index].Value;
+        return index < 0 ? null : GetSlotValue(ref _attributes![index]);
     }
 
     /// <summary>Returns the value of the attribute with the given namespace and local name, or null.</summary>
     internal string? GetAttributeValue(string? @namespace, string localName)
     {
         var index = FindAttribute(@namespace, localName);
-        return index < 0 ? null : _attributes![index].Value;
+        return index < 0 ? null : GetSlotValue(ref _attributes![index]);
     }
 
     /// <summary>
@@ -480,7 +523,7 @@ public partial class Element : Node
     {
         var index = IndexOfAttributeNode(attr);
         Debug.Assert(index >= 0);
-        return _attributes![index].Value;
+        return GetSlotValue(ref _attributes![index]);
     }
 
     /// <summary>Returns the Attr node for the attribute at <paramref name="index"/>, creating it when needed.</summary>
@@ -490,7 +533,7 @@ public partial class Element : Node
         if (slot.Node is { } node)
             return node;
 
-        node = new Attr(NodeDocument, slot.LocalName, slot.Namespace, slot.Prefix, slot.Value) { OwnerElement = this };
+        node = new Attr(NodeDocument, slot.LocalName, slot.Namespace, slot.Prefix, GetSlotValue(ref slot)) { OwnerElement = this };
         slot.Extra = node;
         return node;
     }
@@ -544,7 +587,7 @@ public partial class Element : Node
             Array.Resize(ref _attributes, _attributes.Length * 2);
         }
 
-        _attributes[_attributeCount++] = new AttributeSlot { LocalName = localName, Value = value, Extra = AttributeSlot.CreateExtra(@namespace, prefix, node) };
+        _attributes[_attributeCount++] = new AttributeSlot { LocalName = localName, StoredValue = value, Extra = AttributeSlot.CreateExtra(@namespace, prefix, node) };
         if (node is not null)
         {
             node.OwnerElement = this;
@@ -571,8 +614,8 @@ public partial class Element : Node
     private void ChangeAttributeAt(int index, string value)
     {
         ref var slot = ref _attributes![index];
-        var oldValue = slot.Value;
-        slot.Value = value;
+        var oldValue = GetSlotValue(ref slot);
+        slot.StoredValue = value;
         if (slot.Extra is List<string>)
         {
             // The classes parsed from the old value
@@ -585,7 +628,8 @@ public partial class Element : Node
     /// <summary>https://dom.spec.whatwg.org/#concept-element-attributes-remove</summary>
     internal Attr? RemoveAttributeAt(int index, bool createNode)
     {
-        var slot = _attributes![index];
+        var value = GetSlotValue(ref _attributes![index]);
+        var slot = _attributes[index];
         Array.Copy(_attributes, index + 1, _attributes, index, _attributeCount - index - 1);
         _attributeCount--;
         _attributes[_attributeCount] = default;
@@ -593,16 +637,16 @@ public partial class Element : Node
         var node = slot.Node;
         if (node is null && createNode)
         {
-            node = new Attr(NodeDocument, slot.LocalName, slot.Namespace, slot.Prefix, slot.Value);
+            node = new Attr(NodeDocument, slot.LocalName, slot.Namespace, slot.Prefix, value);
         }
 
         if (node is not null)
         {
-            node.DetachedValue = slot.Value;
+            node.DetachedValue = value;
             node.OwnerElement = null;
         }
 
-        HandleAttributeChanges(slot.LocalName, slot.Namespace, slot.Value, newValue: null);
+        HandleAttributeChanges(slot.LocalName, slot.Namespace, value, newValue: null);
         return node;
     }
 
@@ -880,35 +924,42 @@ public partial class Element : Node
     {
         if (value is not null)
         {
-            var document = NodeDocument;
-            if (!document.InlineStylesDeclareAnimations && (value.Contains("animation", StringComparison.OrdinalIgnoreCase) || value.Contains("transition", StringComparison.OrdinalIgnoreCase)))
-            {
-                // The CSS animations and transitions of the document are updated at each frame
-                document.InlineStylesDeclareAnimations = true;
-            }
-
-            if (!document.InlineStylesDeclareContentVisibility && (value.Contains("content-visibility", StringComparison.OrdinalIgnoreCase) || value.Contains("contain-intrinsic", StringComparison.OrdinalIgnoreCase)))
-            {
-                // The document is laid out by the rendering steps (see StyleEngine.MayHaveContentVisibility)
-                document.InlineStylesDeclareContentVisibility = true;
-            }
-
-            if (!document.InlineStylesDeclarePositionTryFallbacks && value.Contains("position-try", StringComparison.OrdinalIgnoreCase))
-            {
-                // The document is laid out by the rendering steps (see StyleEngine.MayHavePositionTryFallbacks)
-                document.InlineStylesDeclarePositionTryFallbacks = true;
-            }
-
-            if (!document.InlineStylesDeclareScrollSnapType && value.Contains("scroll-snap-type", StringComparison.OrdinalIgnoreCase))
-            {
-                // The document is laid out by the rendering steps (see StyleEngine.MayHaveScrollSnapContainers)
-                document.InlineStylesDeclareScrollSnapType = true;
-            }
+            RecordInlineStyleFeatures(value);
         }
 
         if (this is HtmlElement or SvgElement or MathMLElement && (value is not null || RareDataOrNull is ElementRareData { BlockedStyleAttribute: not null }))
         {
             CheckStyleAttribute(value);
+        }
+    }
+
+    /// <summary>Records the features of the document that the declarations of a style attribute use.</summary>
+    /// <param name="text">The value of the attribute, or the name of a declaration.</param>
+    internal void RecordInlineStyleFeatures(string text)
+    {
+        var document = NodeDocument;
+        if (!document.InlineStylesDeclareAnimations && (text.Contains("animation", StringComparison.OrdinalIgnoreCase) || text.Contains("transition", StringComparison.OrdinalIgnoreCase)))
+        {
+            // The CSS animations and transitions of the document are updated at each frame
+            document.InlineStylesDeclareAnimations = true;
+        }
+
+        if (!document.InlineStylesDeclareContentVisibility && (text.Contains("content-visibility", StringComparison.OrdinalIgnoreCase) || text.Contains("contain-intrinsic", StringComparison.OrdinalIgnoreCase)))
+        {
+            // The document is laid out by the rendering steps (see StyleEngine.MayHaveContentVisibility)
+            document.InlineStylesDeclareContentVisibility = true;
+        }
+
+        if (!document.InlineStylesDeclarePositionTryFallbacks && text.Contains("position-try", StringComparison.OrdinalIgnoreCase))
+        {
+            // The document is laid out by the rendering steps (see StyleEngine.MayHavePositionTryFallbacks)
+            document.InlineStylesDeclarePositionTryFallbacks = true;
+        }
+
+        if (!document.InlineStylesDeclareScrollSnapType && text.Contains("scroll-snap-type", StringComparison.OrdinalIgnoreCase))
+        {
+            // The document is laid out by the rendering steps (see StyleEngine.MayHaveScrollSnapContainers)
+            document.InlineStylesDeclareScrollSnapType = true;
         }
     }
 
@@ -971,7 +1022,7 @@ public partial class Element : Node
     {
         ArgumentNullException.ThrowIfNull(qualifiedName);
         var index = FindAttributeByQualifiedName(qualifiedName);
-        return index < 0 ? null : _attributes![index].Value;
+        return index < 0 ? null : GetSlotValue(ref _attributes![index]);
     }
 
     /// <summary>
@@ -1201,13 +1252,13 @@ public partial class Element : Node
             // https://dom.spec.whatwg.org/#concept-element-attributes-replace
             var oldAttr = GetAttributeNodeAt(index);
             ref var slot = ref _attributes![index];
-            var oldValue = slot.Value;
-            slot.Value = attr.DetachedValue;
+            var oldValue = GetSlotValue(ref slot);
+            slot.StoredValue = attr.DetachedValue;
             slot.Extra = attr;
             attr.OwnerElement = this;
             oldAttr.DetachedValue = oldValue;
             oldAttr.OwnerElement = null;
-            HandleAttributeChanges(slot.LocalName, slot.Namespace, oldValue, slot.Value);
+            HandleAttributeChanges(slot.LocalName, slot.Namespace, oldValue, attr.DetachedValue);
             return oldAttr;
         }
 
@@ -1340,7 +1391,7 @@ public partial class Element : Node
                     continue;
 
                 if ((slot.Prefix == "xmlns" && slot.LocalName == prefix) || (prefix is null && slot.Prefix is null && slot.LocalName == "xmlns"))
-                    return slot.Value.Length == 0 ? null : slot.Value;
+                    return string.IsNullOrEmpty(slot.StoredValue) ? null : slot.StoredValue;
             }
         }
 
@@ -1358,7 +1409,7 @@ public partial class Element : Node
             for (var i = 0; i < element._attributeCount; i++)
             {
                 ref var slot = ref element._attributes![i];
-                if (slot.Prefix == "xmlns" && slot.Value == @namespace)
+                if (slot.Prefix == "xmlns" && slot.StoredValue == @namespace)
                     return slot.LocalName;
             }
         }
@@ -1420,7 +1471,7 @@ public partial class Element : Node
         for (var i = 0; i < _attributeCount; i++)
         {
             ref var slot = ref _attributes![i];
-            copy.AppendAttribute(slot.LocalName, slot.Namespace, slot.Prefix, slot.Value);
+            copy.AppendAttribute(slot.LocalName, slot.Namespace, slot.Prefix, GetSlotValue(ref slot));
         }
 
         if (copyStyleAttribute)
@@ -1449,7 +1500,7 @@ public partial class Element : Node
         {
             ref var slot = ref _attributes![i];
             var otherIndex = other.FindAttribute(slot.Namespace, slot.LocalName);
-            if (otherIndex < 0 || other._attributes![otherIndex].Value != slot.Value)
+            if (otherIndex < 0 || other.GetAttributeValue(otherIndex) != GetSlotValue(ref slot))
                 return false;
         }
 

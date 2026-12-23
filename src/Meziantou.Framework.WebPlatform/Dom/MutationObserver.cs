@@ -355,6 +355,25 @@ public sealed class MutationObserver
         }
     }
 
+    /// <summary>Returns whether the mutation record of a change of an attribute without namespace has its old value, for one of its observers (see <see cref="QueueMutationRecord"/>).</summary>
+    internal static bool RecordsOldAttributeValue(Element target, string localName)
+    {
+        for (Node? node = target; node is not null; node = node.ParentNode)
+        {
+            if (node.RegisteredObserverList is not { Count: > 0 } registeredObservers)
+                continue;
+
+            foreach (var registered in registeredObservers)
+            {
+                var options = registered.Options;
+                if (options is { Attributes: true, AttributeOldValue: true } && (options.Subtree || ReferenceEquals(node, target)) && (options.AttributeFilter is null || options.AttributeFilter.Contains(localName)))
+                    return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>https://dom.spec.whatwg.org/#queue-a-mutation-record</summary>
     internal static void QueueMutationRecord(string type, Node target, string? name, string? @namespace, string? oldValue, IReadOnlyList<Node> addedNodes, IReadOnlyList<Node> removedNodes, Node? previousSibling, Node? nextSibling)
     {

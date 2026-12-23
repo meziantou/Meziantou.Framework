@@ -42,24 +42,16 @@ public static partial class MemoryDump
 
         try
         {
-            int lastError;
-            using (var fileHandle = File.OpenHandle(filePath, FileMode.Create, FileAccess.ReadWrite, FileShare.None))
+            using var fileHandle = File.OpenHandle(filePath, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None);
+            bool succeeded;
+            unsafe
             {
-                bool succeeded;
-                unsafe
-                {
-                    var callbackInformation = new MiniDumpCallbackInformation { CallbackRoutine = &MiniDumpCallback };
-                    succeeded = WindowsInterop.MiniDumpWriteDump((nint)snapshotHandle.Value, (uint)process.Id, fileHandle, (uint)GetMiniDumpType(dumpType), exceptionParam: null, userStreamParam: null, &callbackInformation);
-                }
-
-                if (succeeded)
-                    return;
-
-                lastError = Marshal.GetLastPInvokeError();
+                var callbackInformation = new MiniDumpCallbackInformation { CallbackRoutine = &MiniDumpCallback };
+                succeeded = WindowsInterop.MiniDumpWriteDump((nint)snapshotHandle.Value, (uint)process.Id, fileHandle, (uint)GetMiniDumpType(dumpType), exceptionParam: null, userStreamParam: null, &callbackInformation);
             }
 
-            TryDeleteFile(filePath);
-            throw new Win32Exception(lastError);
+            if (!succeeded)
+                throw new Win32Exception(Marshal.GetLastPInvokeError());
         }
         finally
         {

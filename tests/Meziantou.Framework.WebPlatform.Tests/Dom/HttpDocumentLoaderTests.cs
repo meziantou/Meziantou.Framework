@@ -234,10 +234,119 @@ public sealed class HttpDocumentLoaderTests
         Assert.Null(await DocumentLoader.Create(client).LoadAsync(new DocumentRequest("https://example.com/"), TestContext.Current.CancellationToken));
     }
 
+    [Fact]
+    public async Task BrowsingContext_BlockedResponses_CloseTheirConnections()
+    {
+        // The responses without Access-Control-Allow-Origin have a body that is not received: the page needs their connections
+        using var listener = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var openConnections = 0;
+        var acceptedConnections = 0;
+        var server = Task.Run(async () =>
+        {
+            while (true)
+            {
+                var connection = await listener.AcceptTcpClientAsync(stop.Token);
+                Interlocked.Increment(ref openConnections);
+                Interlocked.Increment(ref acceptedConnections);
+                _ = Task.Run(async () =>
+                {
+                    using (connection)
+                    {
+                        try
+                        {
+                            var stream = connection.GetStream();
+                            var buffer = new byte[4096];
+                            _ = await stream.ReadAsync(buffer, stop.Token);
+                            await stream.WriteAsync("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 100000000\r\n\r\nbody"u8.ToArray(), stop.Token);
+
+                            // The client closes the connection
+                            while (await stream.ReadAsync(buffer, stop.Token) > 0)
+                            {
+                            }
+                        }
+                        catch (Exception ex) when (ex is IOException or OperationCanceledException)
+                        {
+                        }
+                    }
+
+                    Interlocked.Decrement(ref openConnections);
+                }, CancellationToken.None);
+            }
+        }, TestContext.Current.CancellationToken);
+
+        var engine = Scripting.TestScriptEngines.Create();
+        using var handler = new SocketsHttpHandler { MaxConnectionsPerServer = 2 };
+        using var client = new HttpClient(handler);
+        using var context = new BrowsingContext(new BrowsingContextOptions { DocumentLoader = DocumentLoader.Create(client), ScriptEngine = engine });
+        var document = context.Navigate("http://localhost/", _ => $$"""
+            <script>
+              (async () => {
+                for (let i = 0; i < 6; i++) {
+                  try { await fetch('http://127.0.0.1:{{port}}/' + i); } catch { }
+                }
+
+                document.title = 'done';
+              })();
+            </script>
+            """);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        timeout.CancelAfter(TimeSpan.FromMinutes(1));
+        await context.EventLoop.RunUntilAsync(() => document.Title == "done", timeout.Token);
+        Assert.Equal(6, Volatile.Read(ref acceptedConnections));
+        while (Volatile.Read(ref openConnections) > 0)
+        {
+            await Task.Delay(5, timeout.Token);
+        }
+
+        await stop.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => server);
+        context.Dispose();
+        Scripting.TestScriptEngines.Dispose(engine);
+    }
+
+    [Fact]
+    public async Task BrowsingContext_Dispose_ReleasesTheBodyOfTheDocumentBeingParsed()
+    {
+        var body = System.Threading.Channels.Channel.CreateUnbounded<byte[]>();
+        var stream = new ChannelStream(body.Reader);
+        using var handler = new StubHandler(_ =>
+        {
+            var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(stream) };
+            response.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("text/html") { CharSet = "utf-8" };
+            return response;
+        });
+
+        using var client = new HttpClient(handler);
+        var context = new BrowsingContext(new BrowsingContextOptions { DocumentLoader = DocumentLoader.Create(client) });
+        context.Navigate("https://example.com/");
+        body.Writer.TryWrite("<p id=a>a</p>"u8.ToArray());
+        await context.EventLoop.RunUntilAsync(() => context.Document.GetElementById("a") is not null, TestContext.Current.CancellationToken);
+        Assert.False(stream.IsDisposed);
+
+        // The end of the body never arrives. The canceled read releases the stream on another thread
+        context.Dispose();
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        timeout.CancelAfter(TimeSpan.FromMinutes(1));
+        while (!stream.IsDisposed)
+        {
+            await Task.Delay(5, timeout.Token);
+        }
+    }
     /// <summary>A stream whose bytes are written to a channel.</summary>
     private sealed class ChannelStream(System.Threading.Channels.ChannelReader<byte[]> reader) : Stream
     {
         private ReadOnlyMemory<byte> _current;
+
+        public bool IsDisposed { get; private set; }
+
+        protected override void Dispose(bool disposing)
+        {
+            IsDisposed = true;
+            base.Dispose(disposing);
+        }
 
         public override bool CanRead => true;
 

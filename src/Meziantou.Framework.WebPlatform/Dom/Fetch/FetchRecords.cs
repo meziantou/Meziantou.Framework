@@ -476,6 +476,22 @@ internal sealed partial class FetchRequest
     /// </summary>
     public UrlRecord? HttpsUpgradeFallbackUrl { get; set; }
 
+    /// <summary>The last request given to the loader, or null.</summary>
+    public DocumentRequest? LoaderRequest { get; set; }
+
+    /// <summary>The rest of the body of the last response of the loader or of a service worker, when it arrives over time.</summary>
+    public IAsyncEnumerable<ReadOnlyMemory<byte>>? ResponseBody { get; set; }
+
+    /// <summary>Discards the rest of the body of the last response, which is not used: its connection is closed.</summary>
+    public void DiscardResponseBody()
+    {
+        if (ResponseBody is { } body)
+        {
+            ResponseBody = null;
+            ResponseBodies.Discard(body);
+        }
+    }
+
     /// <summary>https://fetch.spec.whatwg.org/#concept-request-clone (the body is immutable, so it is shared).</summary>
     public FetchRequest Clone()
     {
@@ -486,6 +502,8 @@ internal sealed partial class FetchRequest
         clone.Timing = new FetchTimestamps();
         clone.PreloadedResponseCandidate = null;
         clone.ConsumedPreload = false;
+        clone.ResponseBody = null;
+        clone.LoaderRequest = null;
         return clone;
     }
 }

@@ -213,6 +213,8 @@ public sealed class HtmlDocumentParser
             return document;
         }
 
+        // The rest of the body of a document that is aborted or destroyed is not read
+        streamedInput.FetchGroupRecord = document.FetchGroup.Add(() => ResponseBodies.Discard(remainingBytes));
         streamedInput.Receive(firstBytes.Span, endOfFile: false);
         parser.Resume();
         ReceiveNextChunk(streamedInput);
@@ -251,6 +253,9 @@ public sealed class HtmlDocumentParser
         public DomEventLoop? EventLoop => eventLoop;
 
         public IAsyncEnumerator<ReadOnlyMemory<byte>> Chunks => chunks;
+
+        /// <summary>The body in the fetch group of the document, until its end.</summary>
+        public IDisposable? FetchGroupRecord { get; set; }
 
         /// <summary>
         /// The bytes received so far while the encoding of the document is not declared and can still be detected (they are
@@ -543,6 +548,7 @@ public sealed class HtmlDocumentParser
                     // The parser was aborted (e.g. the document was unloaded): the rest of the response is ignored
                     if (parser.IsFinished)
                     {
+                        streamedInput.FetchGroupRecord?.Dispose();
                         _ = chunks.DisposeAsync().AsTask();
                         return;
                     }
@@ -559,6 +565,7 @@ public sealed class HtmlDocumentParser
                     }
                     else
                     {
+                        streamedInput.FetchGroupRecord?.Dispose();
                         streamedInput.Receive([], endOfFile: true);
                         parser.Document.MarkNavigationResponseEnd();
                         _ = chunks.DisposeAsync().AsTask();

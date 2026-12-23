@@ -87,7 +87,30 @@ internal static class Fetching
         // https://privacycg.github.io/storage-access/#fetching: whether the request can use the storage access of its client
         request.StorageAccessEligibility = StorageAccess.DetermineInitialEligibility(request);
 
-        return WebPlatformTelemetry.TraceFetch(request, static (request, cancellationToken) => MainFetchAsync(request, recursive: false, cancellationToken), cancellationToken);
+        return WebPlatformTelemetry.TraceFetch(request, static (request, cancellationToken) => DiscardUnusedBodyAsync(request, MainFetchAsync(request, recursive: false, cancellationToken)), cancellationToken);
+    }
+
+    /// <summary>
+    /// Discards the body of the last response of the loader when the fetch replaced it by a network error (e.g. the CORS
+    /// check, the cross-origin resource policy, a content security policy or the integrity metadata blocked it): its
+    /// connection would stay open until the garbage collector finalizes it. The response replaced by the one of another
+    /// request of the same fetch (e.g. after an authentication) is discarded before that request is sent.
+    /// </summary>
+    private static async Task<FetchResponse> DiscardUnusedBodyAsync(FetchRequest request, Task<FetchResponse> fetch)
+    {
+        FetchResponse? response = null;
+        try
+        {
+            response = await fetch.ConfigureAwait(false);
+            return response;
+        }
+        finally
+        {
+            if (response is null or { IsNetworkError: true })
+            {
+                request.DiscardResponseBody();
+            }
+        }
     }
 
     private static async Task ForwardAsync(Task<FetchResponse> task, TaskCompletionSource<FetchResponse> completion)
@@ -336,7 +359,7 @@ internal static class Fetching
     {
         try
         {
-            return Core();
+            return DiscardUnusedBodyAsync(request, Core());
         }
 #pragma warning disable CA1031 // A failure of the fetch is a network error
         catch (Exception)
@@ -653,6 +676,7 @@ internal static class Fetching
 
         if (request.ServiceWorkersMode == ServiceWorkersMode.All && await ServiceWorkerFetchHandling.HandleFetchAsync(request, cancellationToken).ConfigureAwait(false) is { } serviceWorkerResponse)
         {
+            request.ResponseBody = serviceWorkerResponse.Internal.Resource?.RemainingContentBytes;
             if (serviceWorkerResponse.Type == FetchResponseType.Error
                 || (request.Mode == RequestMode.SameOrigin && serviceWorkerResponse.Type == FetchResponseType.Cors)
                 || (request.Mode != RequestMode.NoCors && serviceWorkerResponse.Type == FetchResponseType.Opaque)
@@ -897,6 +921,9 @@ internal static class Fetching
 
     private static async Task<FetchResponse> HttpNetworkOrCacheFetchCoreAsync(FetchRequest request, bool isAuthenticationFetch, bool isNewConnectionFetch, CancellationToken cancellationToken)
     {
+        // The response of the previous request of the fetch (a redirect, an authentication, a retry) is not used anymore
+        request.DiscardResponseBody();
+
         var headers = new List<KeyValuePair<string, string>>(request.HeaderList);
 
         // Steps 8.5 to 8.7: Content-Length
@@ -1596,6 +1623,19 @@ internal static class Fetching
         var isWebSocket = request.Mode == RequestMode.WebSocket;
         DocumentResource? resource;
 
+        // The request is canceled when its response is discarded, and with the page: only the keepalive requests (and the pings) outlive it.
+        // The connection of a WebSocket is closed by the WebSocket.
+        CancellationTokenSource? loaderCancellation = null;
+        var loaderToken = cancellationToken;
+        if (!isWebSocket)
+        {
+            var pageToken = request.Keepalive || request.Destination == RequestDestination.Ping ? CancellationToken.None : (request.Navigable ?? request.Client?.BrowsingContext)?.Top.DisposalToken ?? CancellationToken.None;
+#pragma warning disable CA2000 // The source is disposed at the end of the body (see LoaderResponseBody)
+            loaderCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, pageToken);
+#pragma warning restore CA2000
+            loaderToken = loaderCancellation.Token;
+        }
+
         // The fast fallback of an upgraded request (https://whatpr.org/fetch/1655.html#https-upgrade-fallback): the request is
         // canceled when it has no response after the fallback timeout, which is then a failure of the network
         if (request.IsHttpsUpgrade && request.Navigable?.Options.HttpsUpgrades?.FallbackTimeout is { } fallbackTimeout)
@@ -1604,19 +1644,29 @@ internal static class Fetching
             // the request), the timer is
             var timeout = new CancellationTokenSource(fallbackTimeout, eventLoop.TimeProvider);
 #pragma warning disable CA2000 // The token is used after the response is returned
-            var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
+            var linked = CancellationTokenSource.CreateLinkedTokenSource(loaderToken, timeout.Token);
 #pragma warning restore CA2000
             resource = await LoadAsync(eventLoop, loader.LoadAsync, documentRequest, request.Synchronous, linked.Token).ConfigureAwait(false);
             timeout.Dispose();
-            if (linked.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+            if (linked.IsCancellationRequested && !loaderToken.IsCancellationRequested)
             {
-                DisposeConnection(resource);
+                DiscardResource(resource);
                 resource = null;
             }
         }
         else
         {
-            resource = await LoadAsync(eventLoop, isWebSocket ? loader.ConnectWebSocketAsync : loader.LoadAsync, documentRequest, request.Synchronous, cancellationToken).ConfigureAwait(false);
+            resource = await LoadAsync(eventLoop, isWebSocket ? loader.ConnectWebSocketAsync : loader.LoadAsync, documentRequest, request.Synchronous, loaderToken).ConfigureAwait(false);
+        }
+
+        if (resource?.RemainingContentBytes is { } loaderBody && loaderCancellation is not null)
+        {
+            resource = resource.WithRemainingContentBytes(new LoaderResponseBody(loaderBody, loaderCancellation));
+            request.ResponseBody = resource.RemainingContentBytes;
+        }
+        else
+        {
+            loaderCancellation?.Dispose();
         }
 
         // https://w3c.github.io/network-error-logging/: the response (or the failure) of the request generates a network-error
@@ -1656,18 +1706,26 @@ internal static class Fetching
         }
 
         // A body that arrives over time is interpreted as its bytes arrive by the HTML document of a navigation, by an event
-        // source, by the media and track elements and by fetch() (a ReadableStream); the other requests, the redirects and
-        // the responses without body wait for the complete body
-        if (resource is { ContentBytes: not null, RemainingContentBytes: not null } streamedResource && !isWebSocket
+        // source, by the media and track elements and by fetch() (a ReadableStream); the other requests, and the redirects
+        // without location, wait for the complete body. A body that is never used is not waited for: it may never end. The one
+        // of a response that the CORS check blocks is discarded with the response (the HTTP cache only stores complete bodies).
+        if (resource is { RemainingContentBytes: { } unusedBody } && !isWebSocket && IsBodyIgnored(request, resource))
+        {
+            ResponseBodies.Discard(unusedBody);
+            request.ResponseBody = null;
+            resource = resource.WithoutBody();
+        }
+        else if (resource is { ContentBytes: not null, RemainingContentBytes: not null } streamedResource && !isWebSocket
             && (!request.StreamsBody || !CanHaveBody(request, resource.StatusCode))
-            && (request.Mode != RequestMode.Navigate || (resource.MimeType?.Essence ?? "text/html") != "text/html"))
+            && (request.Mode != RequestMode.Navigate || (resource.MimeType?.Essence ?? "text/html") != "text/html")
+            && !IsBlockedByCorsCheck(request, documentRequest, resource))
         {
             resource = await LoadAsync(eventLoop, (_, token) => new ValueTask<DocumentResource?>(ReadCompleteBodyAsync(streamedResource, token)), documentRequest, request.Synchronous, cancellationToken).ConfigureAwait(false);
         }
 
         if (cancellationToken.IsCancellationRequested)
         {
-            DisposeConnection(resource);
+            DiscardResource(resource);
             return FetchResponse.NetworkError(aborted: true);
         }
 
@@ -1676,7 +1734,7 @@ internal static class Fetching
         // connection ended before the final response (https://fetch.spec.whatwg.org/#http-network-fetch)
         if (resource is not null && (interimResponses.Failed || resource.StatusCode is >= 100 and <= 199 and not 101))
         {
-            DisposeConnection(resource);
+            DiscardResource(resource);
             resource = null;
         }
 
@@ -1688,7 +1746,7 @@ internal static class Fetching
         var addressSpace = resource.AddressSpace ?? LocalNetworkAccess.GetAddressSpace(request.CurrentUrl);
         if (!LocalNetworkAccess.IsAllowed(request, addressSpace))
         {
-            DisposeConnection(resource);
+            DiscardResource(resource);
             return FetchResponse.NetworkError();
         }
 
@@ -1705,7 +1763,7 @@ internal static class Fetching
             var normalizedValue = FetchHeaders.Normalize(value);
             if (!FetchHeaders.IsHeaderName(name) || !FetchHeaders.IsHeaderValue(normalizedValue))
             {
-                DisposeConnection(resource);
+                DiscardResource(resource);
                 return FetchResponse.NetworkError();
             }
 
@@ -1724,7 +1782,7 @@ internal static class Fetching
         // the checks of main fetch and the response tainting apply to each of them
         if (resource.Url is { } responseUrl && responseUrl != documentRequest.Url && !ApplyLoaderRedirects(request, [.. resource.RedirectUrls, responseUrl]))
         {
-            DisposeConnection(resource);
+            DiscardResource(resource);
             return FetchResponse.NetworkError();
         }
 
@@ -1890,7 +1948,7 @@ internal static class Fetching
             Url = resource.Url,
             RedirectUrls = resource.RedirectUrls,
             AddressSpace = resource.AddressSpace,
-            RemainingContentBytes = DecodeAsync(resource, coding, dictionary),
+            RemainingContentBytes = resource.RemainingContentBytes is { } source ? new TransformedResponseBody(DecodeAsync(resource, coding, dictionary), source) : DecodeAsync(resource, coding, dictionary),
         };
 
         static async IAsyncEnumerable<ReadOnlyMemory<byte>> DecodeAsync(DocumentResource resource, string coding, CompressionDictionary? dictionary, [EnumeratorCancellation] CancellationToken cancellationToken = default)
@@ -1918,6 +1976,22 @@ internal static class Fetching
             yield return decoded;
         }
     }
+
+    /// <summary>
+    /// Whether the body of a response is never used: a response with a null body status, a response to a HEAD or CONNECT
+    /// request, or a redirect to the URL of its <c>Location</c> header (a redirect without location is a response as another).
+    /// </summary>
+    private static bool IsBodyIgnored(FetchRequest request, DocumentResource resource)
+        => !CanHaveBody(request, resource.StatusCode)
+            && (resource.StatusCode is not (301 or 302 or 303 or 307 or 308) || HeaderList.Get(resource.Headers, "Location") is not null || request.Method is "HEAD" or "CONNECT");
+
+    /// <summary>
+    /// Whether the CORS check of the response of the loader fails. The redirects followed by the loader change the response
+    /// tainting and the origin of the request: their response is checked later (see <see cref="ApplyLoaderRedirects"/>).
+    /// </summary>
+    private static bool IsBlockedByCorsCheck(FetchRequest request, DocumentRequest documentRequest, DocumentResource resource)
+        => request.ResponseTainting == FetchResponseTainting.Cors && (resource.Url is null || resource.Url == documentRequest.Url)
+            && !CorsCheck(request, [.. resource.Headers.Select(header => new KeyValuePair<string, string>(header.Key, FetchHeaders.Normalize(header.Value)))]);
 
     private static bool CanHaveBody(FetchRequest request, int status) => status is not (101 or 103 or 204 or 205 or 304 or 301 or 302 or 303 or 307 or 308) && request.Method is not ("HEAD" or "CONNECT");
 
@@ -2018,6 +2092,13 @@ internal static class Fetching
         var permissions = GetStorageAccessPermissions(request);
         var context = CookieContexts.ForRequest(request.NavigationDestination ?? request.Destination, origin is not null && request.TaintedOrigin ? "null" : origin, siteForCookies, topLevelOrigin, request.Method, request.StorageAccessEligibility, permissions, request.CurrentUrl, previousUrls);
         return StorageAccess.GetStatus(request, siteForCookies is null ? null : context, cookieJar, permissions);
+    }
+
+    /// <summary>Releases the connection of a response that is not used: the one of a WebSocket, or the one that sends the rest of its body.</summary>
+    private static void DiscardResource(DocumentResource? resource)
+    {
+        DisposeConnection(resource);
+        ResponseBodies.Discard(resource);
     }
 
     /// <summary>Disposes the connection of a response that is not used (e.g. the fetch was aborted).</summary>
@@ -2218,9 +2299,11 @@ internal static class Fetching
     }
 
     /// <summary>https://fetch.spec.whatwg.org/#concept-cors-check</summary>
-    private static bool CorsCheck(FetchRequest request, FetchResponse response)
+    private static bool CorsCheck(FetchRequest request, FetchResponse response) => CorsCheck(request, response.HeaderList);
+
+    private static bool CorsCheck(FetchRequest request, IReadOnlyList<KeyValuePair<string, string>> headers)
     {
-        var origin = HeaderList.Get(response.HeaderList, "Access-Control-Allow-Origin");
+        var origin = HeaderList.Get(headers, "Access-Control-Allow-Origin");
         if (origin is null)
             return false;
 
@@ -2233,7 +2316,7 @@ internal static class Fetching
         if (request.CredentialsMode != FetchCredentialsMode.Include)
             return true;
 
-        return HeaderList.Get(response.HeaderList, "Access-Control-Allow-Credentials") == "true";
+        return HeaderList.Get(headers, "Access-Control-Allow-Credentials") == "true";
     }
 
     /// <summary>Whether the origin of a URL is the serialized origin (an opaque origin is not the same origin as any URL).</summary>

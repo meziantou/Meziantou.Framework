@@ -1651,9 +1651,34 @@ public sealed class DocumentResource
     /// sequence is enumerated with the cancellation token of the request, which is canceled when the event source is
     /// closed). The other requests, and the navigations to a document that is not an HTML document, wait for the end of
     /// the sequence and get the complete body; an HTML document created from its decoded content ignores the sequence. The
-    /// enumerator is disposed when the body is not needed (e.g. a navigation whose response does not create a document).
+    /// enumerator is disposed when the body is not needed (e.g. a navigation whose response does not create a document). The
+    /// body of a response that is not used (e.g. a response blocked by the CORS check) may never be enumerated: an enumerator is
+    /// created and disposed, and the cancellation token given to <see cref="DocumentLoader.LoadAsync"/> is canceled, so that
+    /// the loader can close its connection.
     /// </summary>
     public IAsyncEnumerable<ReadOnlyMemory<byte>>? RemainingContentBytes { get; init; }
+
+    /// <summary>The same response, with another sequence for the rest of its body.</summary>
+    internal DocumentResource WithRemainingContentBytes(IAsyncEnumerable<ReadOnlyMemory<byte>> remainingContentBytes)
+        => new(this) { RemainingContentBytes = remainingContentBytes };
+
+    /// <summary>Returns the resource without its body.</summary>
+    internal DocumentResource WithoutBody() => new(this, hasBody: false);
+
+    private DocumentResource(DocumentResource resource, bool hasBody = true)
+    {
+        Content = hasBody ? resource.Content : null;
+        ContentBytes = hasBody ? resource.ContentBytes : ReadOnlyMemory<byte>.Empty;
+        StatusCode = resource.StatusCode;
+        StatusText = resource.StatusText;
+        Headers = resource.Headers;
+        Url = resource.Url;
+        HasRewrittenUrl = resource.HasRewrittenUrl;
+        RedirectUrls = resource.RedirectUrls;
+        AddressSpace = resource.AddressSpace;
+        ResponseType = resource.ResponseType;
+        Connection = resource.Connection;
+    }
 
     /// <summary>
     /// Gets or sets the HTTP status code of the response (https://fetch.spec.whatwg.org/#concept-response-status). The

@@ -101,7 +101,14 @@ public sealed partial class BrowsingContext : IDisposable
     internal static int LastNavigationId => Volatile.Read(ref s_nextNavigationId);
 #pragma warning disable CA2213 // The cancellation of an aborted navigation is not disposed, as the loader may still use its token
     private CancellationTokenSource? _loaderCancellation;
+
+    // The source is canceled when the browsing context is destroyed: it has nothing else to release
+    private readonly CancellationTokenSource _disposal = new();
 #pragma warning restore CA2213
+
+    /// <summary>Canceled when this top-level browsing context is destroyed (see <see cref="Top"/> for a nested one).</summary>
+    internal CancellationToken DisposalToken => _disposal.Token;
+
     private DocumentParameters? _pendingDocumentParameters;
     private BlobUrlStore? _blobUrls;
     private List<BroadcastChannel>? _broadcastChannels;
@@ -1211,6 +1218,7 @@ public sealed partial class BrowsingContext : IDisposable
         if (!parameters.OpaqueOrigin && !ApplyOpenerPolicy(urlRecord, parameters, documentResource.Headers))
         {
             // A network error: a sandboxed document cannot have an opener policy
+            ResponseBodies.Discard(documentResource);
             documentResource = new DocumentResource("");
             parameters.OpaqueOrigin = true;
         }
@@ -2545,6 +2553,12 @@ public sealed partial class BrowsingContext : IDisposable
             }
         }
 
+        if (response.IsNetworkError)
+        {
+            // The body of a blocked response is not read
+            ResponseBodies.Discard(internalResponse.Resource);
+        }
+
         if (response.IsNetworkError && !blockedByOpenerPolicy)
         {
             // The document of a network error has no opener policy
@@ -2647,6 +2661,7 @@ public sealed partial class BrowsingContext : IDisposable
         // cancels the prerendering
         if (Parent is null && IsPrerendering && !IsPrerenderingResponseAllowed(url, resource))
         {
+            ResponseBodies.Discard(resource);
             CancelPrerendering();
             return;
         }
@@ -2669,9 +2684,9 @@ public sealed partial class BrowsingContext : IDisposable
             // (its load event is not fired); a download is not reported. The rest of a body that arrives over time is not read,
             // unless the response is handled as a download.
             _isTraversalOngoing = false;
-            if (!(resource.StatusCode is not (204 or 205) && TryHandleNavigationAsDownload(url, parameters, resource)) && resource.RemainingContentBytes is { } remainingBytes)
+            if (!(resource.StatusCode is not (204 or 205) && TryHandleNavigationAsDownload(url, parameters, resource)))
             {
-                _ = remainingBytes.GetAsyncEnumerator().DisposeAsync().AsTask();
+                ResponseBodies.Discard(resource);
             }
 
             if (resource.StatusCode is 204 or 205)
@@ -2725,6 +2740,7 @@ public sealed partial class BrowsingContext : IDisposable
         if (!parameters.OpaqueOrigin && (IsNavigationResponseBlocked(url, resource.Headers, resource.StatusCode, checkResourcePolicy: !checkedByNavigationFetch, parameters) || (!checkedByNavigationFetch && !ApplyOpenerPolicy(url, parameters, resource.Headers))))
         {
             // A network error: an error document, whose origin is opaque
+            ResponseBodies.Discard(resource);
             resource = new DocumentResource("");
             parameters.OpaqueOrigin = true;
             parameters.IsNetworkError = true;
@@ -4217,7 +4233,17 @@ public sealed partial class BrowsingContext : IDisposable
             Options.ScriptEngine?.DestroyRealm(window);
         }
 
+        CancelRequests();
         Options.BrowsingContextDestroyed?.Invoke(CallbackContext.For(this));
+    }
+
+    /// <summary>Cancels the requests of the page of a destroyed top-level browsing context that are not finished (e.g. a subresource whose body never ends).</summary>
+    private void CancelRequests()
+    {
+        if (Parent is null)
+        {
+            _disposal.Cancel();
+        }
     }
 
     /// <summary>
@@ -4409,6 +4435,7 @@ public sealed partial class BrowsingContext : IDisposable
             Options.ScriptEngine?.DestroyRealm(window);
         }
 
+        CancelRequests();
         IdentityProviderDialogs.NotifyDestroyed(this);
         Options.BrowsingContextDestroyed?.Invoke(CallbackContext.For(this));
     }

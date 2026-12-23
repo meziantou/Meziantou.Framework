@@ -1015,6 +1015,135 @@ public sealed class FetchTests : IDisposable
         await WaitUntilAsync(() => document.Title == "a:canceled" && body.IsDisposed, () => document.Title + ":" + body.IsDisposed);
     }
 
+    [Theory]
+    [InlineData("fetch('https://example.com/body', { redirect: 'error' }).catch(() => {})", 302, "Location: /other")]
+    [InlineData("fetch('https://example.com/body').catch(() => {})", 302, "Location: http://[")]
+    [InlineData("document.head.append(Object.assign(document.createElement('script'), { src: 'https://other.example/body', crossOrigin: 'anonymous' }))", 200, "Content-Type: text/javascript")]
+    [InlineData("document.body.append(Object.assign(document.createElement('iframe'), { src: 'https://example.com/body' }))", 204, "")]
+    [InlineData("fetch('https://other.example/body').catch(() => {})", 200, "")]
+    [InlineData("fetch('https://other.example/body', { mode: 'no-cors' }).catch(() => {})", 200, "Cross-Origin-Resource-Policy: same-origin")]
+    [InlineData("const xhr = new XMLHttpRequest(); xhr.open('GET', 'https://other.example/body'); xhr.send()", 200, "")]
+    [InlineData("new EventSource('https://other.example/body')", 200, "Content-Type: text/event-stream")]
+    [InlineData("new EventSource('https://example.com/body')", 200, "Content-Type: text/plain")]
+    [InlineData("new EventSource('https://example.com/body')", 500, "Content-Type: text/event-stream")]
+    [InlineData("document.body.append(Object.assign(document.createElement('iframe'), { src: 'https://example.com/body' }))", 200, "X-Frame-Options: DENY")]
+    public async Task ResponseThatIsNotUsed_ReleasesItsBody(string script, int status, string header)
+    {
+        var body = new PendingBody();
+        List<KeyValuePair<string, string>> headers = header.Split(": ", 2) is [var name, var value] ? [new(name, value)] : [];
+        _loader.Handler = request => request.Url.EndsWith("/body", StringComparison.Ordinal)
+            ? new DocumentResource(ReadOnlyMemory<byte>.Empty) { StatusCode = status, Headers = headers, RemainingContentBytes = body }
+            : null;
+        var document = Load("<body><script>" + script + "</script>");
+        await WaitUntilAsync(() => body.IsReleased || _loader.IsCanceled("/body"), () => "The body is not released");
+        Assert.True(document.IsFullyActive);
+    }
+
+    [Fact]
+    public async Task StreamedResponse_ThatCanBeUsed_KeepsItsBody()
+    {
+        // The body of a redirect without location is the one of the response
+        static async IAsyncEnumerable<ReadOnlyMemory<byte>> GetChunks()
+        {
+            await Task.Yield();
+            yield return "b"u8.ToArray();
+        }
+
+        _loader.Handler = request => request.Url switch
+        {
+            "https://example.com/redirect" => new DocumentResource("a"u8.ToArray()) { StatusCode = 302, RemainingContentBytes = GetChunks() },
+            "https://other.example/script.js" => new DocumentResource("window."u8.ToArray()) { Headers = [new("Content-Type", "text/javascript"), new("Cache-Control", "max-age=600"), new("Access-Control-Allow-Origin", " https://example.com ")], RemainingContentBytes = GetScript() },
+            "https://other.example/blocked.js" => new DocumentResource("window."u8.ToArray()) { Headers = [new("Content-Type", "text/javascript"), new("Cache-Control", "max-age=600")], RemainingContentBytes = GetScript() },
+            _ => null,
+        };
+        static async IAsyncEnumerable<ReadOnlyMemory<byte>> GetScript()
+        {
+            await Task.Yield();
+            yield return "count = (window.count ?? 0) + 1;"u8.ToArray();
+        }
+
+        var document = Load("""
+            <body><script>
+              const load = (src, crossOrigin) => new Promise(resolve => document.body.append(Object.assign(document.createElement('script'), { src, crossOrigin, onload() { resolve('load ' + window.count); }, onerror() { resolve('error ' + window.count); } })));
+              (async () => {
+                const response = await fetch('redirect');
+                const results = [response.status, await response.text()];
+                results.push(await load('https://other.example/script.js', 'anonymous'));
+                results.push(await load('https://other.example/blocked.js', 'anonymous'));
+                results.push(await load('https://other.example/blocked.js', null));
+                document.title = results.join();
+              })();
+            </script>
+            """);
+        await WaitUntilAsync(() => document.Title.Length > 0, () => "Not loaded");
+
+        Assert.Equal("302,ab,load 1,error 1,load 2", document.Title);
+    }
+
+    [Fact]
+    public async Task Fetch_ResponseReplacedByARetry_ReleasesItsBody()
+    {
+        var bodies = new List<PendingBody>();
+        _loader.Handler = request =>
+        {
+            if (request.Url != "https://example.com/body")
+                return null;
+
+            if (bodies.Count == 1)
+                return new DocumentResource("retried");
+
+            bodies.Add(new PendingBody());
+            return new DocumentResource(ReadOnlyMemory<byte>.Empty) { StatusCode = 421, RemainingContentBytes = bodies[0] };
+        };
+        var document = Load("<script>fetch('body').then(response => response.text()).then(text => document.title = text)</script>");
+        await WaitUntilAsync(() => document.Title == "retried" && (bodies[0].IsReleased || _loader.IsCanceled("/body")), () => document.Title);
+    }
+
+    [Theory]
+    [InlineData("fetch('body')")]
+    [InlineData("fetch('body').then(response => response.text())")]
+    [InlineData("fetch('body').then(response => response.body.getReader().read())")]
+    [InlineData("fetch('https://other.example/body', { mode: 'no-cors' })")]
+    [InlineData("const xhr = new XMLHttpRequest(); xhr.open('GET', 'body'); xhr.send()")]
+    [InlineData("new EventSource('body')")]
+    [InlineData("new Image().src = 'body'")]
+    [InlineData("document.head.append(Object.assign(document.createElement('script'), { src: 'body' }))")]
+    [InlineData("document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: 'body' }))")]
+    [InlineData("document.head.append(Object.assign(document.createElement('link'), { rel: 'prefetch', href: 'body' }))")]
+    [InlineData("document.body.append(Object.assign(document.createElement('iframe'), { src: 'body' }))")]
+    [InlineData("new Worker('body')")]
+    public async Task Dispose_ReleasesTheBodiesOfTheRequests(string script)
+    {
+        var body = new PendingBody();
+        List<KeyValuePair<string, string>> headers = script.Contains("EventSource", StringComparison.Ordinal) ? [new("Content-Type", "text/event-stream")] : [];
+        _loader.Handler = request => request.Url.EndsWith("/body", StringComparison.Ordinal) ? new DocumentResource("a"u8.ToArray()) { Headers = headers, RemainingContentBytes = body } : null;
+        var document = Load("<body><script>" + script + "</script>");
+        var context = document.BrowsingContext!;
+        await WaitUntilAsync(() => _loader.Requests.Exists(request => request.Url.EndsWith("/body", StringComparison.Ordinal)), () => "The request is not sent");
+
+        // The rest of the body never arrives
+        for (var i = 0; i < 5; i++)
+        {
+            await Task.Delay(1, TestContext.Current.CancellationToken);
+            _contexts.EventLoop.RunUntilIdle();
+        }
+
+        Assert.False(body.IsReleased);
+        context.Dispose();
+        await WaitForAsync(() => body.IsReleased || _loader.IsCanceled("/body"), "The body is not released");
+    }
+
+    private static async Task WaitForAsync(Func<bool> condition, string description)
+    {
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(30);
+        while (!condition())
+        {
+            if (DateTime.UtcNow > deadline)
+                throw new TimeoutException(description);
+
+            await Task.Delay(5, TestContext.Current.CancellationToken);
+        }
+    }
     // https://github.com/annevk/orb
     [Theory]
     [InlineData("text/html", "", "<!DOCTYPE html><p>", true)]
@@ -2012,13 +2141,46 @@ public sealed class FetchTests : IDisposable
 
         public List<DocumentRequest> Requests { get; } = [];
 
+        private readonly List<CancellationToken> _cancellationTokens = [];
+
         /// <summary>The response of a request whose URL has no response in <see cref="Responses"/>, or null.</summary>
         public Func<DocumentRequest, DocumentResource?>? Handler { get; set; }
 
         public override ValueTask<DocumentResource?> LoadAsync(DocumentRequest request, CancellationToken cancellationToken)
         {
             Requests.Add(request);
+            _cancellationTokens.Add(cancellationToken);
             return ValueTask.FromResult(Responses.GetValueOrDefault(request.Url) ?? Handler?.Invoke(request));
+        }
+
+        /// <summary>Whether the first request whose URL ends with <paramref name="path"/> was canceled.</summary>
+        public bool IsCanceled(string path) => _cancellationTokens[Requests.FindIndex(request => request.Url.EndsWith(path, StringComparison.Ordinal))].IsCancellationRequested;
+    }
+
+    /// <summary>A body whose next chunk never arrives, which records whether an enumerator was disposed, even when it was never moved.</summary>
+    private sealed class PendingBody : IAsyncEnumerable<ReadOnlyMemory<byte>>
+    {
+        private volatile bool _isReleased;
+
+        public bool IsReleased => _isReleased;
+
+        public IAsyncEnumerator<ReadOnlyMemory<byte>> GetAsyncEnumerator(CancellationToken cancellationToken = default) => new Enumerator(this, cancellationToken);
+
+        private sealed class Enumerator(PendingBody body, CancellationToken cancellationToken) : IAsyncEnumerator<ReadOnlyMemory<byte>>
+        {
+            public ReadOnlyMemory<byte> Current => default;
+
+            public async ValueTask<bool> MoveNextAsync()
+            {
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+                return false;
+            }
+
+            public ValueTask DisposeAsync()
+            {
+                body._isReleased = true;
+                return ValueTask.CompletedTask;
+            }
         }
     }
 

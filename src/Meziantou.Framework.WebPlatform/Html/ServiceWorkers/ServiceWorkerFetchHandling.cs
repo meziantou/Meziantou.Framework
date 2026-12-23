@@ -356,7 +356,15 @@ internal static class ServiceWorkerFetchHandling
                     CancelNetwork(networkCancellation);
                 }
 
-                result.TrySetResult((response, "fetch-event"));
+                if (result.TrySetResult((response, "fetch-event")))
+                {
+                    _ = network.ContinueWith(_ => DiscardNetworkResponse(response), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+                }
+                else if (response is not null && !(network.IsCompletedSuccessfully && ReferenceEquals(response, network.Result)))
+                {
+                    // The network won: the response of the fetch event is not used
+                    ResponseBodies.Discard(response.Internal.Resource);
+                }
             },
             CancellationToken.None,
             TaskContinuationOptions.ExecuteSynchronously,
@@ -369,6 +377,16 @@ internal static class ServiceWorkerFetchHandling
         }
 
         return routedResponse;
+
+        // The fetch event won: the connection of the response of the network is closed, unless the service worker reads it
+        void DiscardNetworkResponse(FetchResponse? usedResponse)
+        {
+            var response = Fetching.GetResult(network);
+            if (response.IsNetworkError || ReferenceEquals(response, usedResponse) || registration.Active is not { } activeWorker || activeWorker.IsRaceResponseUsed(network))
+                return;
+
+            networkRequest.DiscardResponseBody();
+        }
 
         static void CancelNetwork(CancellationTokenSource cancellation)
         {

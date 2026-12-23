@@ -115,11 +115,8 @@ internal sealed class FetchBodyReader
             _ = DisposeEnumeratorAsync(enumerator);
         }
 
-        // The writer of a body that is not read yet stops reading it (e.g. the stream of a service worker is canceled)
-        if (_remaining is FetchBodyChannel channel)
-        {
-            channel.Cancel();
-        }
+        // What sends a body that is not read yet is released (e.g. the stream of a service worker is canceled)
+        ResponseBodies.Discard(_remaining);
     }
 
     private static async Task DisposeEnumeratorAsync(IAsyncEnumerator<ReadOnlyMemory<byte>> enumerator)

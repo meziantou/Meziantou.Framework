@@ -851,8 +851,10 @@ internal sealed class HttpCacheEntryBody
 /// <see cref="HttpCache"/> stores: the chunks are kept as they are read, and the complete body is given to the callback at
 /// the end of the body (a body that fails, that is not fully read or that is too long is not stored).
 /// </summary>
-internal sealed class HttpCacheBody(ReadOnlyMemory<byte> first, IAsyncEnumerable<ReadOnlyMemory<byte>> remaining, Action<byte[]> store) : IAsyncEnumerable<ReadOnlyMemory<byte>>
+internal sealed class HttpCacheBody(ReadOnlyMemory<byte> first, IAsyncEnumerable<ReadOnlyMemory<byte>> remaining, Action<byte[]> store) : IDiscardableBody
 {
+    public void Discard() => ResponseBodies.Discard(remaining);
+
     public async IAsyncEnumerator<ReadOnlyMemory<byte>> GetAsyncEnumerator(CancellationToken cancellationToken = default)
     {
         var body = new ArrayBufferWriter<byte>();

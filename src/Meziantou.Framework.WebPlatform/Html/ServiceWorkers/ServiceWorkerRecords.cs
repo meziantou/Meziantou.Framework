@@ -231,9 +231,20 @@ internal sealed class ServiceWorkerRecord
     {
         lock (_raceResponses)
         {
-            return _raceResponses.GetValueOrDefault(url);
+            var response = _raceResponses.GetValueOrDefault(url);
+            if (response is not null)
+            {
+                _usedRaceResponses.AddOrUpdate(response, response);
+            }
+
+            return response;
         }
     }
+
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<Task<FetchResponse>, object> _usedRaceResponses = [];
+
+    /// <summary>Whether the worker got the network response of a race (see <see cref="GetRaceResponse"/>): it may read its body.</summary>
+    public bool IsRaceResponseUsed(Task<FetchResponse> response) => _usedRaceResponses.TryGetValue(response, out _);
 
     /// <summary>The agent of the running service worker, or null (https://w3c.github.io/ServiceWorker/#running).</summary>
     public WorkerAgent? Agent { get; set; }

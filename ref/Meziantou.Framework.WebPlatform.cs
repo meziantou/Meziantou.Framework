@@ -19663,6 +19663,7 @@ namespace Meziantou.Framework.WebPlatform.Dom
         public (double X, double Y) MapToDocument(Meziantou.Framework.WebPlatform.Dom.Document document, double x, double y) => throw null;
         public static (double X, double Y) MapToTopLevel(Meziantou.Framework.WebPlatform.Dom.Document document, double x, double y) => throw null;
         public bool Pinch(double x, double y, double scale) => throw null;
+        public void ResetClickCounts() { }
         public bool Wheel(double x, double y, double deltaX, double deltaY) => throw null;
     }
 

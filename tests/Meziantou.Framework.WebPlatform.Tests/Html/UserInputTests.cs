@@ -792,6 +792,30 @@ public sealed class UserInputTests : IDisposable
     }
 
     [Fact]
+    public void ResetClickCounts_TheNextClickIsASingleClick()
+    {
+        var document = _contexts.Create().Navigate("https://example.com/", _ => "<!DOCTYPE html><button id=a style='display: block; width: 100px; height: 30px'>Click</button>");
+        var input = document.DefaultView!.BrowsingContext!.Input;
+        var details = new List<string>();
+        var button = document.GetElementById("a")!;
+        button.AddEventListener("click", e => details.Add("click " + ((UIEvent)e).Detail));
+        button.AddEventListener("dblclick", _ => details.Add("dblclick"));
+
+        Click();
+        input.ResetClickCounts();
+        Click();
+        Click();
+        Assert.Equal(["click 1", "click 1", "click 2", "dblclick"], details);
+
+        void Click()
+        {
+            input.Mouse.Move(20, 20);
+            input.Mouse.Down();
+            input.Mouse.Up();
+        }
+    }
+
+    [Fact]
     public void ShowFilePicker_IsInvokedWhenTheUserActivatesAFileInput()
     {
         var shown = new List<(CallbackContext Context, HtmlInputElement Input)>();

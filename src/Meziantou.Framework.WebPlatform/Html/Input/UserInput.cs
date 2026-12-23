@@ -121,8 +121,11 @@ public sealed partial class UserInput
 
     private int AllocatePointerId() => _nextPointerId++;
 
-    /// <summary>Ends the multiple clicks in progress: the next press of a button is a single click.</summary>
-    internal void ResetClickCounts()
+    /// <summary>
+    /// Ends the multiple clicks in progress: the next press of a button is a single click (<see cref="UIEvent.Detail"/> is 1),
+    /// even when it comes just after a click at the same position.
+    /// </summary>
+    public void ResetClickCounts()
     {
         foreach (var pointer in _pointers)
         {

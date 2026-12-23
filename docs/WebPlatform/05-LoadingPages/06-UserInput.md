@@ -40,7 +40,7 @@ The positions are in CSS pixels, in the viewport of the top-level browsing conte
 
 | Member | Effect |
 | --- | --- |
-| `Input.Mouse` | The mouse: `Move(x, y)`, `Down(button)`, `Up(button)`. A press and a release make a `click` (`dblclick` for a second click, `contextmenu` for the secondary button) |
+| `Input.Mouse` | The mouse: `Move(x, y)`, `Down(button)`, `Up(button)`. A press and a release make a `click` (`dblclick` for a second click, `contextmenu` for the secondary button). `Input.ResetClickCounts()` makes the next click a single click, even just after another one |
 | `Input.CreatePointer("touch")`, `CreatePointer("pen")` | A finger or a pen, with the same methods; a moving touch pans the page, and two touches that move pinch it |
 | `Input.Wheel(x, y, deltaX, deltaY)` | A turn of the wheel at a position: the `wheel` event, then the scroll |
 | [Input.Pinch(x, y, scale)](cref:Meziantou.Framework.WebPlatform.Dom.UserInput.Pinch) | A pinch of the touchpad at a position: a `wheel` event with `ctrlKey`, then the zoom |

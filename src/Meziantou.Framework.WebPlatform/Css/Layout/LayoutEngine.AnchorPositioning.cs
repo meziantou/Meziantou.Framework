@@ -191,10 +191,6 @@ internal sealed partial class LayoutEngine
 
         state.RegisteredPass = LayoutCount + 1;
         (_anchorPositionedBoxes ??= []).Add(state);
-
-        // The anchor queries find the fragments of the anchors laid out by the pass: the layout result cache is not used anymore
-        // (see UpdateLayout)
-        UsesAnchorPositioning = true;
     }
 
     /// <summary>Forgets the anchor-positioned boxes of the previous pass (before a layout pass).</summary>

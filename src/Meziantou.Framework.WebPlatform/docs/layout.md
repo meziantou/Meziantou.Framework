@@ -493,10 +493,15 @@ intrinsic block sizes (`IntrinsicSizesCache`, `IntrinsicBlockSizeCache`) are kep
   the container queries), the subgrids (their parent grid gives them their tracks) and the grid lanes containers, the boxes laid out by a layout API class, the
   multi-column containers and the fragmentation, the videos with cues, the scroll containers whose classic scrollbars size
   their intrinsic sizes; the fragments with absolutely positioned descendants whose containing block is an ancestor (laid
-  out by it); the boxes that receive the outside marker of their list item or whose margins are trimmed. No result is used
-  by the printing, nor in a document with anchor-positioned boxes (the anchor queries find the fragments laid out by the
-  pass: the pass that lays out the first one is computed again without the cache), scroll navigation controls,
-  `contain-intrinsic-size: auto` boxes or an active view transition (`LayoutEngine.CanUseLayoutCache`).
+  out by it); the boxes that receive the outside marker of their list item or whose margins are trimmed; the anchor-positioned
+  boxes (their layout depends on the position of their anchors). No result is used by the printing, nor in a document with
+  scroll navigation controls or an active view transition (`LayoutEngine.CanUseLayoutCache`).
+- **Anchor-positioned boxes.** An anchor query finds the fragment of the anchor in the result of its last layout, in this pass
+  or in a previous one (`AnchorQuery.FindLayoutFragment`); when this fragment is not in the fragment tree of the host yet, it
+  is searched in it. The sticky offsets of the previous layout are removed before a pass (`StickyPosition.Reset`), so the
+  fragments used again are at their position in the flow. The style of an anchor-positioned box changes during the layout
+  (its position option, its resolved anchor functions): it must be set with `LayoutResultCache.SetPositionedBoxStyle`, which
+  drops the results of the box.
 - **Fragments used again.** The parents set the offsets of their child fragments and change some of their properties (the
   used margins of the flex and grid items and of the absolutely positioned boxes, `IsHiddenForPaint`, the alignment of the
   contents of a table cell, the sticky offsets): the state of a fragment when it was laid out is restored when it is used

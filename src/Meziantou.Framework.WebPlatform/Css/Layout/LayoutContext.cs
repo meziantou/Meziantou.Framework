@@ -285,7 +285,7 @@ internal sealed class LayoutContext
 
     /// <summary>
     /// Whether the pass uses the results of the previous passes (see <see cref="LayoutResultCache"/>), and the intrinsic sizes they
-    /// computed: false when the layout engine does not (e.g. a document with anchor-positioned boxes, the printing), and for the
+    /// computed: false when the layout engine does not (e.g. a document with scroll navigation controls, the printing), and for the
     /// layout that verifies the incremental layout (see <see cref="LayoutEngine.VerifyIncrementalLayout"/>).
     /// </summary>
     public bool UsesLayoutCache { get; init; }

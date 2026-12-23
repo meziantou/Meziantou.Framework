@@ -26,7 +26,8 @@ namespace Meziantou.Framework.WebPlatform.Css.Layout;
 /// <para>
 /// A result is not kept when the layout of the box had effects outside of its fragments that the next passes need (see
 /// <see cref="LayoutContext.PreventLayoutCaching"/>: the sizes of the size containers, the subgrids and the grid lanes containers, the boxes of the
-/// cues of a video, the boxes laid out by a layout API class, the multi-column and paged layouts), when its fragment has
+/// cues of a video, the boxes laid out by a layout API class, the anchor-positioned boxes (their position depends on the boxes laid out
+/// before them), the multi-column and paged layouts), when its fragment has
 /// absolutely positioned descendants whose containing block is an ancestor (they are laid out by it), and when the box is laid
 /// out in a fragmentation context. A fragment is returned again in the same pass only when the layouts that used it were discarded
 /// (e.g. a grid item measured, then laid out in its grid area, see <see cref="CanReuseInPass"/>): a parent keeps the offsets
@@ -374,14 +375,33 @@ internal static class LayoutResultCache
         {
             if (current is ContainerBox container)
             {
-                container.LayoutResult = null;
-                container.MeasureLayoutResult = null;
-                container.IntrinsicSizesCache = null;
-                container.IntrinsicBlockSizeCache = null;
-                container.ContributionCache = null;
-                container.HasOnlyText = null;
+                Drop(container);
             }
         }
+    }
+
+    /// <summary>
+    /// Replaces the style of an anchor-positioned box by the one of a position option, or by its computed style, and drops its own
+    /// results and its intrinsic sizes: they are the ones of its previous style. The ones of its ancestors do not depend on it (the
+    /// box is out of flow), and its contents only depend on the constraint space it gives them.
+    /// </summary>
+    public static void SetPositionedBoxStyle(ContainerBox box, Cascade.ComputedStyle style)
+    {
+        if (ReferenceEquals(box.Style, style))
+            return;
+
+        box.Style = style;
+        Drop(box);
+    }
+
+    private static void Drop(ContainerBox box)
+    {
+        box.LayoutResult = null;
+        box.MeasureLayoutResult = null;
+        box.IntrinsicSizesCache = null;
+        box.IntrinsicBlockSizeCache = null;
+        box.ContributionCache = null;
+        box.HasOnlyText = null;
     }
 
     /// <summary>

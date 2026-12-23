@@ -80,7 +80,7 @@ internal static class AnchorPositioning
     {
         if (box.Style.PositionBaseStyle is { } baseStyle)
         {
-            box.Style = baseStyle;
+            LayoutResultCache.SetPositionedBoxStyle(box, baseStyle);
         }
 
         var style = box.Style;
@@ -101,6 +101,8 @@ internal static class AnchorPositioning
     public static BoxFragment Layout(LayoutContext context, OutOfFlowCandidate candidate, BoxFragment hostFragment, List<BoxFragment>? laidOut,
         PhysicalRect containingBlockRect, WritingDirection containingBlock)
     {
+        // The box is laid out by each pass, with the boxes that contain it: its position depends on its anchors
+        context.PreventLayoutCaching();
         var box = candidate.Box;
         var baseStyle = box.Style;
         var engine = context.Engine;
@@ -221,8 +223,6 @@ internal static class AnchorPositioning
         // again, so there is no loop)
         if (box is { PseudoElement: null, Element: { } container } && (baseStyle.Layout.ContainerType & ContainerType.Anchored) != ContainerType.Normal)
         {
-            // (the applied option is recorded by each pass)
-            context.PreventLayoutCaching();
             var option = chosen.Option;
             var applied = option.IsBase ? null : new AnchoredFallback(option.Text, option.RuleName, option.Tactics, option.PositionArea, containingBlock, WritingDirection.FromStyle(baseStyle.Layout));
             engine.RecordAnchoredFallback(container, applied, context.Pass);
@@ -230,7 +230,7 @@ internal static class AnchorPositioning
             if (styleEngine.IsQueriedWithAnotherFallback(container, option.Text))
             {
                 styleEngine.InvalidateQueryContainerDescendants(container);
-                box.Style = baseStyle;
+                LayoutResultCache.SetPositionedBoxStyle(box, baseStyle);
                 engine.BoxTree?.RebuildContents(box);
                 chosen = layout.Try(option, hypothetical: false);
             }
@@ -253,7 +253,7 @@ internal static class AnchorPositioning
         state.TransitionValues = transitionValues;
         state.OptionDeclarations = layout.ComputesTransitionValues ? layout.GetDeclarations(chosen.Option) : null;
         state.OptionFallbacks = baseStyle.GetComputedValue("position-try-fallbacks");
-        box.Style = chosen.Style;
+        LayoutResultCache.SetPositionedBoxStyle(box, chosen.Style);
         state.UsedOption = chosen.Option.Text;
         // The anchors of the options tried by the previous passes still influence the position of a box with position options
         if (options.Count == 1)
@@ -283,6 +283,7 @@ internal static class AnchorPositioning
         state.Visibility = chosen.Style.Layout.Anchor.Visibility;
         state.Follower = chosen.Follower;
         chosen.Result.Fragment.AnchorScrollShift = PhysicalOffset.Zero;
+        chosen.Result.Fragment.IsForceHidden = false;
         engine.RegisterAnchorPositionedFragment(state);
         return chosen.Result.Fragment;
     }
@@ -398,7 +399,7 @@ internal static class AnchorPositioning
         if (!CssTransitionUpdater.MayHaveTransitions(style) || !CssTransitionUpdater.UpdateFromLayout(style, previousValues, GetTransitionValues(style.CreateAfterChangeStyle(), option: null, state: null)))
             return false;
 
-        box.Style = style.WithCurrentAnimations(includeNewAnimations: true);
+        LayoutResultCache.SetPositionedBoxStyle(box, style.WithCurrentAnimations(includeNewAnimations: true));
         return true;
     }
 
@@ -661,14 +662,14 @@ internal static class AnchorPositioning
             var resolution = Resolve(option, hypothetical: true, zeroAutoInsets: true);
             var box = query.Box;
             var previous = box.Style;
-            box.Style = resolution.Style;
+            LayoutResultCache.SetPositionedBoxStyle(box, resolution.Style);
             try
             {
                 return PositionedLayout.LayoutInContainingBlock(query.Context, query.Candidate, resolution.ContainingBlockRect, containingBlock, resolution.Parameters, measureOnly: true).InsetModifiedContainingBlock;
             }
             finally
             {
-                box.Style = previous;
+                LayoutResultCache.SetPositionedBoxStyle(box, previous);
             }
         }
 
@@ -676,7 +677,7 @@ internal static class AnchorPositioning
         {
             var resolution = Resolve(option, hypothetical, zeroAutoInsets: false);
             var box = query.Box;
-            box.Style = resolution.Style;
+            LayoutResultCache.SetPositionedBoxStyle(box, resolution.Style);
             UpdateInheritedStyles(box);
 
             // (the boxes with position options of the subtree are nested in this one, see IsNestedOptionBudgetUsedUp)

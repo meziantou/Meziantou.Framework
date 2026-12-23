@@ -258,21 +258,25 @@ public sealed class LineClampTests : IDisposable
         Assert.Contains(document.GetDisplayList()!.Dump().Split('\n'), line => line.Trim().StartsWith("clip-rect (-10000000, -10000000, 20000000x10000010)", StringComparison.Ordinal));
     }
 
+    private const string AnchorPositionedBox = "<div style='anchor-name: --a'>x</div><div style='position: absolute; position-anchor: --a; top: anchor(bottom)'>y</div>";
+    private const string ScrollMarkers = "<style>#s { overflow: auto; height: 10px; scroll-marker-group: after } #s div::scroll-marker { content: '' }</style><div id=s><div>x</div></div>";
+
     [Theory(Timeout = 60_000)]
-    [InlineData("line-clamp: 1", false, 10)]
-    [InlineData("line-clamp: auto; max-height: 15px", false, 10)]
-    [InlineData("line-clamp: 1", true, 20)]
-    [InlineData("line-clamp: auto; max-height: 15px", true, 15)]
-    public async Task NestedContainers_LaidOutInLinearTime(string style, bool anchorPositioning, double innermostHeight)
+    [InlineData("line-clamp: 1", "", 10)]
+    [InlineData("line-clamp: auto; max-height: 15px", "", 10)]
+    [InlineData("line-clamp: 1", AnchorPositionedBox, 10)]
+    [InlineData("line-clamp: auto; max-height: 15px", AnchorPositionedBox, 10)]
+    [InlineData("line-clamp: 1", ScrollMarkers, 20)]
+    [InlineData("line-clamp: auto; max-height: 15px", ScrollMarkers, 15)]
+    public async Task NestedContainers_LaidOutInLinearTime(string style, string otherContent, double innermostHeight)
     {
         await Task.Yield();
 
         // Each container is laid out several times (to find the clamp point, then clamped): a nested container is not laid out
-        // again by each layout of its parent (the layout passes of a document with anchor-positioned boxes do not use the layout
+        // again by each layout of its parent (the layout passes of a document with scroll markers do not use the layout
         // result cache: the innermost containers are not clamped once the nested containers were laid out again too many times)
         const int Depth = 40;
-        var anchor = anchorPositioning ? "<div style='anchor-name: --a'>x</div><div style='position: absolute; position-anchor: --a; top: anchor(bottom)'>y</div>" : "";
-        var html = anchor + $"<div id=c style='{style}'>aa<br><div id=n style='{style}'>aa<br>" + string.Concat(Enumerable.Repeat($"<div style='{style}'>aa<br>", Depth)) + $"<div id=last style='{style}'>aa<br>bb" + string.Concat(Enumerable.Repeat("</div>", Depth + 3));
+        var html = otherContent + $"<div id=c style='{style}'>aa<br><div id=n style='{style}'>aa<br>" + string.Concat(Enumerable.Repeat($"<div style='{style}'>aa<br>", Depth)) + $"<div id=last style='{style}'>aa<br>bb" + string.Concat(Enumerable.Repeat("</div>", Depth + 3));
         var document = Parse(html);
 
         var fragment = GetFragment(document, "c");

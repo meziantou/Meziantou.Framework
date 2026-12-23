@@ -468,7 +468,7 @@ internal sealed class AnchorQuery
         BoxFragment? measuredFragment = null;
         var rectInFragment = default(PhysicalRect);
         var measuredInScrolledContents = false;
-        if (laidOutBox.LastLayoutFragment is { } fragment && fragment.LayoutPass == _context.Pass && TryMapToHost(fragment, fragment.LocalRect, inScrolledContents: false, ref scrollContainers, out scrolled) is { } mapped)
+        if (FindLayoutFragment(laidOutBox) is { } fragment && TryMapToHost(fragment, fragment.LocalRect, inScrolledContents: false, ref scrollContainers, out scrolled) is { } mapped)
         {
             if (ReferenceEquals(laidOutBox, anchor) || !anchor.IsInlineBox)
             {
@@ -547,6 +547,92 @@ internal sealed class AnchorQuery
             RectInFragment = rectInFragment,
             InScrolledContents = measuredInScrolledContents,
         };
+    }
+
+    /// <summary>
+    /// Returns the fragment a box was laid out in by the pass, or null: the one of its last layout, or, when the pass did not lay it
+    /// out because it used the result of a box that contains it (see <see cref="LayoutResultCache"/>), its only fragment in the
+    /// fragment tree of the host and in the boxes laid out before by the same containing block.
+    /// </summary>
+    private BoxFragment? FindLayoutFragment(ContainerBox box)
+    {
+        var last = box.LastLayoutFragment;
+        if (last is null || last.LayoutPass == _context.Pass && _context.LayoutCacheHitCount == 0)
+            return last;
+
+        if (_context.LayoutCacheHitCount == 0)
+            return null;
+
+        if (IsInHost(last))
+            return last;
+
+        // The fragments that contain the fragment of a box are the ones of the boxes that contain it, and their line boxes
+        var ancestors = new HashSet<LayoutBox>(ReferenceEqualityComparer.Instance);
+        for (LayoutBox? ancestor = box.Parent; ancestor is not null; ancestor = ancestor.Parent)
+        {
+            ancestors.Add(ancestor);
+        }
+
+        BoxFragment? result = null;
+        var stack = new Stack<Fragment>();
+        PushChildren(_hostFragment);
+        if (_laidOut is not null)
+        {
+            foreach (var laidOut in _laidOut)
+            {
+                Push(laidOut);
+            }
+        }
+
+        while (stack.TryPop(out var fragment))
+        {
+            if (!ReferenceEquals(fragment.Box, box))
+            {
+                PushChildren(fragment);
+                continue;
+            }
+
+            // (the slices of a fragmented box are not the fragment it was laid out in)
+            if (result is not null || fragment is not BoxFragment { LayoutPass: not 0 } found)
+                return null;
+
+            result = found;
+        }
+
+        if (result is not null)
+        {
+            box.LastLayoutFragment = result;
+        }
+
+        return result;
+
+        void PushChildren(Fragment fragment)
+        {
+            foreach (var child in fragment.ChildrenSpan)
+            {
+                Push(child);
+            }
+        }
+
+        void Push(Fragment fragment)
+        {
+            if (fragment.Box is not { } fragmentBox || ReferenceEquals(fragmentBox, box) || ancestors.Contains(fragmentBox))
+            {
+                stack.Push(fragment);
+            }
+        }
+    }
+
+    /// <summary>Returns whether a fragment is in the fragment tree of the host, or in a box laid out before by the same containing block.</summary>
+    private bool IsInHost(Fragment fragment)
+    {
+        var root = fragment;
+        while (root.Parent is { } parent && !ReferenceEquals(root, _hostFragment))
+        {
+            root = parent;
+        }
+
+        return ReferenceEquals(root, _hostFragment) || (root is BoxFragment laidOut && _laidOut is not null && _laidOut.Contains(laidOut));
     }
 
     /// <summary>Returns the outermost multi-column container that contains an anchor in the containing block of the positioned box, or null.</summary>

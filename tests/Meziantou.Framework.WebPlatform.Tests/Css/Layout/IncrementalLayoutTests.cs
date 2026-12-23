@@ -472,6 +472,96 @@ public sealed class IncrementalLayoutTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData("<style>#target { anchor-name: --a } #extra { position: absolute; position-anchor: --a; top: anchor(bottom); left: anchor(left) }</style>")]
+    [InlineData("<style>#extra { contain-intrinsic-size: auto 100px }</style>")]
+    public void Layout_AnchorsAndRememberedSizes_DoNotLayOutTheWholeDocument(string style)
+    {
+        var expected = Count(10);
+        Assert.InRange(expected, 1, 30);
+        Assert.Equal(expected, Count(60));
+
+        long Count(int cards)
+        {
+            var document = Parse(style + "<style>.g { display: grid; grid-template-columns: 1fr } .c { display: flex } .on { color: red }</style><div id=extra>tip</div><div class=g><div class=c><p id=target>a</p></div>"
+                + string.Concat(Enumerable.Repeat("<div class=c><p>text</p><p><b>bold</b></p></div>", cards)) + "</div>");
+            var count = CountLayouts(document, () => Find(document, "#target").ClassList.Add("on"));
+            AssertVerified(document, () => Find(document, "#target").TextContent = "another text");
+            return count;
+        }
+    }
+
+    [Fact]
+    public void Layout_AnchorPositionedBox_FollowsTheAnchorOfABoxThatWasNotLaidOutAgain()
+    {
+        // The box of the anchor, or a box that contains it, is not laid out again: it moves with a box before it, in the scrolled
+        // contents of a scroll container, in a sticky positioned box, or in a transformed one
+        var document = Parse("""
+            <style>body { margin: 0 } .tall { height: 77px } .on { color: red } .tip { position: absolute; width: 20px; height: 10px; top: anchor(bottom); left: anchor(right) } p { margin: 5px 0 }</style>
+            <p id=p>a</p>
+            <section><div><div><b id=a1 style="anchor-name: --a1">inline</b></div></div></section>
+            <section style="overflow: auto; height: 60px"><div style="height: 30px"></div><div><p id=a2 style="anchor-name: --a2; width: 100px">block</p></div><div style="height: 300px"></div></section>
+            <section style="transform: translate(20px, 10px) scale(0.5)"><div><p id=a3 style="anchor-name: --a3; width: 100px">transformed</p></div></section>
+            <section style="overflow: auto; height: 60px" id=scroller><div><div style="position: sticky; top: 0"><p id=a4 style="anchor-name: --a4; width: 100px">sticky</p></div></div><div style="height: 300px"></div></section>
+            <div class=tip id=t1 style="position-anchor: --a1"></div><div class=tip id=t2 style="position-anchor: --a2"></div>
+            <div class=tip id=t3 style="position-anchor: --a3; position-try-fallbacks: flip-block"></div><div class=tip id=t4 style="position-anchor: --a4"></div>
+            <div class=tip id=t5 style="position-anchor: --a1; top: anchor(--a3 bottom); width: anchor-size(--a2 width)">text</div>
+            """);
+        var engine = document.GetLayoutEngine();
+        engine.EnsureLayout();
+        var hits = engine.LayoutCacheHitCount;
+        AssertVerified(document, () => Find(document, "#p").ClassList.Add("tall"));
+        Assert.True(engine.LayoutCacheHitCount > hits);
+        AssertAnchored();
+        AssertVerified(document, () => Find(document, "#p").ClassList.Add("on"));
+        Find(document, "#scroller").ScrollTop = 40;
+        _contexts.EventLoop.RunUntilIdle();
+        AssertVerified(document, () => Find(document, "#p").ClassList.Remove("tall"));
+        AssertAnchored();
+        AssertVerified(document, () => Find(document, "#a2").SetAttribute("style", "anchor-name: --a2; width: 150px"));
+        AssertAnchored();
+        AssertVerified(document, () => Find(document, "#t1").ClassList.Add("on"));
+        AssertVerified(document, () => Find(document, "#t3").Remove());
+        AssertVerified(document, () => Find(document, "#a1").SetAttribute("style", ""));
+
+        void AssertAnchored()
+        {
+            for (var i = 1; i <= 4; i++)
+            {
+                var anchor = Find(document, "#a" + i.ToString(System.Globalization.CultureInfo.InvariantCulture)).GetBoundingClientRect();
+                var tip = Find(document, "#t" + i.ToString(System.Globalization.CultureInfo.InvariantCulture)).GetBoundingClientRect();
+                Assert.Equal(anchor.Right, tip.X, 0.01);
+                Assert.Equal(anchor.Bottom, tip.Y, 0.01);
+            }
+        }
+    }
+
+    [Fact]
+    public void Layout_RememberedSizes_AreUsedWhenTheContentsAreSkipped()
+    {
+        var document = Parse("""
+            <style>.box { contain-intrinsic-size: auto 50px; width: 200px } .hidden { content-visibility: hidden } .tall { height: 120px }</style>
+            <section><div id=b class=box><p id=p>text</p></div></section><p id=after>after</p>
+            """);
+        var engine = document.GetLayoutEngine();
+        engine.EnsureLayout();
+        AssertVerified(document, () => Find(document, "#p").ClassList.Add("tall"));
+        engine.UpdateRendering();
+        var height = GetHeight();
+        Assert.Equal(120, height);
+        AssertVerified(document, () => Find(document, "#b").ClassList.Add("hidden"), patched: null);
+        Assert.Equal(height, GetHeight());
+        AssertVerified(document, () => Find(document, "#after").TextContent = "x");
+        engine.UpdateRendering();
+        AssertVerified(document, () => Find(document, "#p").ClassList.Remove("tall"));
+        AssertVerified(document, () => Find(document, "#b").ClassList.Remove("hidden"), patched: null);
+        engine.UpdateRendering();
+        AssertVerified(document, () => Find(document, "#b").ClassList.Add("hidden"), patched: null);
+        Assert.True(GetHeight() < 120);
+
+        double GetHeight() => engine.GetBorderBoxRect(Find(document, "#b"))!.Value.Height;
+    }
+
     [Fact]
     public void Layout_TableCellsAndAlignment()
     {

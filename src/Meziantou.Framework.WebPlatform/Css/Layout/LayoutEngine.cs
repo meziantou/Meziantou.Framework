@@ -115,20 +115,16 @@ internal sealed partial class LayoutEngine
     /// <summary>The number of results of the previous passes used by the layout (see <see cref="LayoutResultCache"/>), for the tests and the diagnostics.</summary>
     public int LayoutCacheHitCount { get; private set; }
 
-    /// <summary>Whether an anchor-positioned box was laid out: the layout result cache is not used anymore (see <see cref="CanUseLayoutCache"/>).</summary>
-    internal bool UsesAnchorPositioning { get; private set; }
-
     /// <summary>Whether the layout result cache can be used, for the tests (it is used when <see cref="CanUseLayoutCache"/> allows it).</summary>
     internal static bool IsLayoutCacheEnabled { get; set; } = System.Environment.GetEnvironmentVariable("WEBPLATFORM_DISABLE_LAYOUT_CACHE") != "1";
 
     /// <summary>
     /// Whether the next pass uses the results of the previous passes (see <see cref="LayoutResultCache"/>): not for the printing,
-    /// nor for the documents with anchor-positioned boxes (the anchor queries find the fragments of the anchors laid out by the
-    /// pass), with scroll navigation controls (their boxes are collected again by the layout), with boxes whose
-    /// <c>contain-intrinsic-size</c> remembers their size (it changes after the layout), or with an active view transition.
+    /// nor for the documents with scroll navigation controls (their boxes are collected again by the layout), or with an active
+    /// view transition.
     /// </summary>
     private bool CanUseLayoutCache()
-        => IsLayoutCacheEnabled && _printSession is null && !UsesAnchorPositioning && _boxTree is { ScrollControls: null, ContainIntrinsicSizeAutoBoxes.Count: 0 }
+        => IsLayoutCacheEnabled && _printSession is null && _boxTree is { ScrollControls: null }
             && _document.ViewTransitionPseudoTree is null && !_document.HasScopedViewTransitions;
 
     /// <summary>
@@ -163,8 +159,9 @@ internal sealed partial class LayoutEngine
         if (LayoutResultCache.DescribeDifference(_root!, full, rebuiltBoxes) is { } difference)
             throw new InvalidOperationException($"Incremental layout: the fragment tree differs from the layout without the results of the previous passes ({_document.Url}, {context.LayoutCacheHitCount} results used): {difference}");
 
-        // (the boxes keep the results of the reference that used the cache, whose fragments are then the ones of the document)
-        if (!rebuiltBoxes && !usesOwnResults)
+        // (the boxes keep the results of the reference that used the cache, whose fragments are then the ones of the document; the
+        // states of the anchor-positioned boxes refer to the fragments of the last layout too)
+        if (!rebuiltBoxes && !usesOwnResults && _anchorPositionedBoxes is not { Count: > 0 })
             return context;
 
         _root = full;
@@ -291,6 +288,14 @@ internal sealed partial class LayoutEngine
             var previousBoxTree = _boxTree ?? _discardedBoxTree;
             _discardedBoxTree = null;
             anchoring = _printSession is null && QueueScrollAnchoringAdjustments(previousBoxTree, stylesChanged: _boxTree is null || styleVersion != _boxTreeStyleVersion);
+
+            // The fragments of the previous layout used again by this one are at their position in the flow, as the ones it lays out (the
+            // anchor queries read their offsets); the sticky offsets are applied again after the layout
+            if (_stickyFragments is not null && _printSession is null)
+            {
+                StickyPosition.Reset(_stickyFragments);
+            }
+
             if (_boxTree is null || styleVersion != _boxTreeStyleVersion)
             {
                 boxTreeMeasure = WebPlatformTelemetry.StartLayoutBoxTree();
@@ -351,7 +356,6 @@ internal sealed partial class LayoutEngine
             for (var attempt = 0; ; attempt++)
             {
                 ClearAnchorPositionedBoxes();
-                var usedAnchorPositioning = UsesAnchorPositioning;
                 context = new LayoutContext(this, _document, styleEngine.Environment) { UsesLayoutCache = CanUseLayoutCache() };
                 passes++;
                 passActivity = WebPlatformTelemetry.StartLayoutPass();
@@ -367,15 +371,6 @@ internal sealed partial class LayoutEngine
                     _root = _boxTree.Viewport is { } viewport ? LayoutViewport(context, viewport) : null;
                     LayoutCacheHitCount += context.LayoutCacheHitCount;
                     cacheHits += context.LayoutCacheHitCount;
-
-                    // The anchor queries of the first anchor-positioned box find the anchors laid out by the pass: the pass is
-                    // computed again without the results of the previous passes
-                    if (!usedAnchorPositioning && UsesAnchorPositioning && context.LayoutCacheHitCount > 0)
-                    {
-                        LayoutCount++;
-                        WebPlatformTelemetry.StopLayoutPass(ref passActivity, context.LayoutCacheHitCount);
-                        continue;
-                    }
 
                     if (VerifyIncrementalLayout && context.LayoutCacheHitCount > 0 && _boxTree.Viewport is { } verifiedViewport)
                     {

@@ -53,6 +53,7 @@ public abstract class AudioNode : EventTarget
         _channelCountMode = channelCountMode;
         _channelInterpretation = channelInterpretation;
         var length = context.RenderQuantumSizeInternal;
+        BaseAudioContext.EnsureCanAllocateSamples((numberOfInputs + numberOfOutputs) * (long)length);
         _inputs = new NodeInput[numberOfInputs];
         for (var i = 0; i < numberOfInputs; i++)
         {
@@ -621,6 +622,15 @@ public abstract class AudioNode : EventTarget
 
         return active;
     }
+
+    /// <summary>The number of channels that an output of the node can have by itself, whatever the outputs connected to the node.</summary>
+    internal virtual int MaxIntrinsicOutputChannels => _channelCountMode is ChannelCountMode.Explicit ? (int)_channelCount : 1;
+
+    /// <summary>
+    /// Gets the approximate number of samples that the rendering of the node allocates, when its inputs and its outputs have a
+    /// number of channels. The first channel is allocated with the node.
+    /// </summary>
+    internal virtual long EstimateRenderingSamples(int channels) => (((_inputs.Length + _outputs.Length) * (channels - 1L)) + NodeParameters.Count()) * Context.RenderQuantumSizeInternal;
 
     /// <summary>The computedNumberOfChannels of an input from the maximum number of channels of its connections.</summary>
     private protected int ComputeNumberOfChannels(int maxChannels) => _channelCountMode switch

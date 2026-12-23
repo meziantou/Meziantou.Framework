@@ -322,6 +322,8 @@ public sealed class PannerNode : AudioNode
 
     private protected override void OnBecameInactive() => _hrtf?.Reset();
 
+    internal override int MaxIntrinsicOutputChannels => 2;
+
     private protected override void Process(long startFrame, int length)
     {
         var input = GetInputBus(0);

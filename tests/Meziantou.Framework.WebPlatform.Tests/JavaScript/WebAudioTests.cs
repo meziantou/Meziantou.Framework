@@ -1,4 +1,5 @@
 using Meziantou.Framework.WebPlatform.Dom;
+using Meziantou.Framework.WebPlatform.JavaScript;
 using Meziantou.Framework.WebPlatform.Scripting;
 using Meziantou.Framework.WebPlatform.Tests.Scripting;
 using Meziantou.Framework.WebPlatform.WebAudio;
@@ -558,6 +559,162 @@ public sealed class WebAudioTests : IDisposable
     }
 
     [Theory]
+    [InlineData(1, 65)]
+    [InlineData(1, 1100)]
+    [InlineData(3, 80)]
+    [InlineData(5, 3000)]
+    [InlineData(63, 20_000)]
+    [InlineData(64, 129)]
+    [InlineData(128, 65)]
+    [InlineData(128, 128)]
+    [InlineData(128, 129)]
+    [InlineData(128, 2047)]
+    [InlineData(128, 2048)]
+    [InlineData(128, 40_000)]
+    [InlineData(441, 30_000)]
+    [InlineData(5000, 70)]
+    [InlineData(5000, 4999)]
+    [InlineData(5000, 15_000)]
+    [InlineData(20_000, 45_000)]
+    public void Convolver_ComputesTheConvolution(int blockSize, int responseLength)
+    {
+        var random = new Random(responseLength);
+        var response = new float[responseLength];
+        for (var i = 0; i < response.Length; i++)
+        {
+            response[i] = random.NextSingle() - 0.5f;
+        }
+
+        // The input is made of a few samples, on the boundaries of the blocks and everywhere
+        var length = (int)(Math.Ceiling((responseLength + 40_000.0) / blockSize) * blockSize);
+        var input = new SortedDictionary<int, float> { [0] = 0.5f, [blockSize - 1] = -0.25f, [Math.Min(blockSize, length - 1)] = 0.75f, [length - 1] = 1 };
+        for (var i = 0; i < 40; i++)
+        {
+            input[random.Next(length)] = random.NextSingle() - 0.5f;
+        }
+
+        const double Scale = 0.5;
+        var expected = new double[length];
+        foreach (var (position, sample) in input)
+        {
+            for (var i = 0; i < responseLength && position + i < length; i++)
+            {
+                expected[position + i] += sample * Scale * response[i];
+            }
+        }
+
+        // The second pass checks that nothing remains of the first one
+        var convolver = new Convolver(response, Scale, blockSize);
+        AssertConvolution(convolver, "first pass");
+        convolver.Reset();
+        AssertConvolution(convolver, "after a reset");
+        AssertConvolution(convolver.CloneResponse(), "clone");
+
+        void AssertConvolution(Convolver convolver, string description)
+        {
+            var block = new float[blockSize];
+            var output = new float[blockSize];
+            for (var start = 0; start < length; start += blockSize)
+            {
+                Array.Clear(block);
+                var silent = true;
+                for (var i = 0; i < blockSize; i++)
+                {
+                    if (input.TryGetValue(start + i, out var sample))
+                    {
+                        block[i] = sample;
+                        silent = false;
+                    }
+                }
+
+                convolver.Process(silent ? [] : block, output, accumulate: false);
+                for (var i = 0; i < blockSize; i++)
+                {
+                    if (Math.Abs(output[i] - expected[start + i]) > 1e-6)
+                        Assert.Fail($"{description}, sample {start + i}: {output[i]} instead of {expected[start + i]}");
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void Convolver_LongResponseWithASmallRenderQuantum_DoesNotMultiplyThePartsOfAQuantum()
+    {
+        // The parts of a response of 3 million samples would be as many transforms with a render quantum of 1 frame
+        var response = new float[3_000_000];
+        Array.Fill(response, 0.001f);
+        var sample = CpuTimeBudget.Run("The convolution of 40,000 samples with a response of 3 million samples", TimeSpan.FromSeconds(60), () =>
+        {
+            var convolver = new Convolver(response, 1, blockSize: 1);
+            var output = new float[1];
+            for (var i = 0; i < 40_000; i++)
+            {
+                convolver.Process([1f], output, accumulate: false);
+            }
+
+            return output[0];
+        });
+
+        Assert.True(Math.Abs(sample - 40) < 0.001, $"{sample}");
+    }
+
+    [Theory]
+    [InlineData(4)]
+    [InlineData(8)]
+    [InlineData(128)]
+    [InlineData(4096)]
+    public void RealFft_ComputesTheFirstHalfOfTheSpectrum(int size)
+    {
+        var random = new Random(size);
+        var values = new double[size];
+        for (var i = 0; i < size; i++)
+        {
+            values[i] = random.NextDouble() - 0.5;
+        }
+
+        var expectedReal = values.ToArray();
+        var expectedImaginary = new double[size];
+        Fft.Get(size).Transform(expectedReal, expectedImaginary, inverse: false);
+
+        var fft = RealFft.Get(size);
+        var real = new double[fft.BinCount];
+        var imaginary = new double[fft.BinCount];
+        fft.Forward(values, real, imaginary);
+        expectedImaginary[0] = expectedReal[size / 2];
+        for (var i = 0; i < fft.BinCount; i++)
+        {
+            Assert.True(Math.Abs(real[i] - expectedReal[i]) < 1e-11, $"Real part of the bin {i}");
+            Assert.True(Math.Abs(imaginary[i] - expectedImaginary[i]) < 1e-11, $"Imaginary part of the bin {i}");
+        }
+
+        var result = new double[size];
+        fft.Inverse(real, imaginary, result);
+        for (var i = 0; i < size; i++)
+        {
+            Assert.True(Math.Abs((result[i] / size) - values[i]) < 1e-14, $"Value {i}");
+        }
+    }
+
+    [Fact]
+    public void Fft_OnlyTheTablesOfTheSmallSizesAreKept()
+    {
+        var small = GetReference(1024);
+        var large = GetReference(1 << 18);
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        Assert.True(small.IsAlive);
+        Assert.False(large.IsAlive);
+
+        // A large size is shared while it is used
+        var fft = Fft.Get(1 << 18);
+        Assert.Same(fft, Fft.Get(1 << 18));
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        static WeakReference GetReference(int size) => new(Fft.Get(size));
+    }
+
+    [Theory]
     [InlineData(2)]
     [InlineData(4)]
     [InlineData(8)]
@@ -802,6 +959,55 @@ public sealed class WebAudioTests : IDisposable
             """);
 
         Assert.Equal("0.5,0.5,0,0.032,0.032,true,state:running,statechange:running,ended", document.Title);
+    }
+
+    [Theory]
+    [InlineData("for (let i = 0; i < 20; i++) context.createChannelSplitter(32);")]
+    [InlineData("for (let i = 0; i < 100; i++) context.createGain();")]
+    [InlineData("const buffer = context.createBuffer(1, 1_000_000, 768000); const convolver = context.createConvolver(); convolver.buffer = buffer;")]
+    [InlineData("const source = context.createConstantSource(); const gain = context.createGain(); gain.channelCount = 32; gain.channelCountMode = 'explicit'; source.connect(gain).connect(context.destination); source.start(); context.startRendering();")]
+    public void Script_BuffersOfTheNodesAboveTheMemoryLimitOfTheScript_AreRefused(string script)
+    {
+        using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { MemoryLimit = 32 * 1024 * 1024 });
+        var errors = new List<string>();
+        var context = _contexts.Create(new BrowsingContextOptions { ScriptEngine = engine, TimeProvider = _clock, UnhandledScriptError = (_, error) => errors.Add(error.Message) });
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var document = context.Navigate("https://example.com/", _ => $$"""
+            <script>
+              const context = new OfflineAudioContext({ numberOfChannels: 1, length: 1, sampleRate: 768000, renderSizeHint: 460800 });
+              document.title = 'started';
+              {{script}}
+              document.title = 'continued';
+            </script>
+            """);
+        _contexts.EventLoop.RunUntilIdle();
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal("started", document.Title);
+        Assert.Single(errors);
+        Assert.True(allocated < 50_000_000, $"{allocated} bytes");
+    }
+
+    [Fact]
+    public void Script_TheTimersRunDuringALongRendering()
+    {
+        // The render quanta of a graph of many nodes are slow: the frames of a task are limited by their duration too
+        var document = Load("""
+            <script>
+              const context = new OfflineAudioContext({ numberOfChannels: 1, length: 16000, sampleRate: 48000, renderSizeHint: 1 });
+              const source = context.createConstantSource();
+              source.start();
+              for (let i = 0; i < 400; i++)
+                source.connect(context.createGain()).connect(context.destination);
+
+              let tasks = 0;
+              const channel = new MessageChannel();
+              channel.port1.onmessage = () => { tasks++; channel.port2.postMessage(''); };
+              channel.port2.postMessage('');
+              context.startRendering().then(buffer => { channel.port1.close(); document.title = `${buffer.getChannelData(0)[15999]} ${tasks > 2}`; });
+            </script>
+            """);
+
+        Assert.Equal("400 true", document.Title);
     }
 
     [Fact]

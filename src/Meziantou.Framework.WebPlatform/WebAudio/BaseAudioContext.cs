@@ -362,6 +362,45 @@ public abstract class BaseAudioContext : EventTarget
         _graphChanged = true;
     }
 
+    /// <summary>Throws when the memory limit of the running script does not allow an allocation of samples.</summary>
+    internal static void EnsureCanAllocateSamples(long count)
+    {
+        // The engine checks the small allocations by itself
+        const int MinimumCount = 16384;
+        if (count >= MinimumCount)
+        {
+            Scripting.RunningScript.EnsureCanAllocate(count * sizeof(float));
+        }
+    }
+
+    /// <summary>
+    /// Throws when the memory limit of the running script does not allow the rendering of the graph: the nodes allocate a part
+    /// of their buffers when they process their first render quantum, outside of the script.
+    /// </summary>
+    private protected void EnsureCanAllocateRenderingBuffers()
+    {
+        // The buffers of a render quantum of the default size are not larger than the other objects of a node
+        if (RenderQuantumSizeInternal <= DefaultRenderQuantumSize)
+            return;
+
+        var channels = 1;
+        foreach (var node in _nodes)
+        {
+            channels = Math.Max(channels, node.MaxIntrinsicOutputChannels);
+        }
+
+        var samples = 0L;
+        foreach (var node in _nodes)
+        {
+            if (node.HasConnections || node.RequiresProcessing)
+            {
+                samples += node.EstimateRenderingSamples(channels);
+            }
+        }
+
+        EnsureCanAllocateSamples(samples);
+    }
+
     /// <summary>Called when a connection is added or removed, or when a node starts or stops requiring the rendering.</summary>
     internal void OnGraphChanged() => _graphChanged = true;
 

@@ -53,6 +53,8 @@ public sealed class StereoPannerNode : AudioNode
             throw new DomException("The channel count mode of a stereo panner cannot be 'max'", "NotSupportedError");
     }
 
+    internal override int MaxIntrinsicOutputChannels => 2;
+
     private protected override void Process(long startFrame, int length)
     {
         var input = GetInputBus(0);

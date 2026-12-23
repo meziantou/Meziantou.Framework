@@ -182,6 +182,8 @@ public sealed class AudioBufferSourceNode : AudioScheduledSourceNode
 
     private protected override bool IsSourceActive(long startFrame, int length) => !_finished && base.IsSourceActive(startFrame, length);
 
+    internal override int MaxIntrinsicOutputChannels => (int)(_buffer?.NumberOfChannels ?? 1);
+
     private protected override void Process(long startFrame, int length)
     {
         var output = GetOutputBus(0);

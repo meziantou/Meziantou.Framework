@@ -159,6 +159,8 @@ public sealed class ScriptProcessorNode : AudioNode
     // https://webaudio.github.io/web-audio-api/#AudioNode-actively-processing: a script processor is actively processing when its input or output is connected
     private protected override bool IsSourceActive(long startFrame, int length) => HasConnections;
 
+    internal override int MaxIntrinsicOutputChannels => _outputChannels;
+
     private protected override void Process(long startFrame, int length)
     {
         var input = GetInputBus(0);

@@ -332,6 +332,8 @@ public sealed class AudioWorkletNode : AudioNode
         return IsInputActive(0) ? Math.Max(GetInputBus(0).NumberOfChannels, 1) : 1;
     }
 
+    internal override int MaxIntrinsicOutputChannels => _outputChannelCounts is { Length: > 0 } counts ? counts.Max() : 1;
+
     private protected override void Process(long startFrame, int length)
     {
         var globalScope = Context.AudioWorklet.GlobalScope;

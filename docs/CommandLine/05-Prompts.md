@@ -19,7 +19,7 @@ var confirm = Prompt.YesNo("Are you sure?", defaultValue: null);
 
 // Custom yes/no labels
 var delete = Prompt.YesNo("Delete file?", "Yes", "No", defaultValue: false);
-// Displays: Delete file? [y/N]
+// Displays: Delete file? [Yes/No]
 
 // Prompts are case-insensitive and loop until valid input
 var result = Prompt.YesNo("Enable feature?", defaultValue: true);

@@ -8,7 +8,7 @@ description: Three small helpers for console applications, an argument parser, a
 ## What you can do with it
 
 - **Read arguments**: named arguments such as `/name=value` or `-verbose`, positional arguments, and the standard help switches. See [Parsing arguments](03-ParsingArguments.md).
-- **Quote arguments for Windows**: build a command line that a Windows program, or `cmd.exe`, splits back into the original arguments, whatever characters they contain. See [Quoting arguments](04-QuotingArguments.md).
+- **Quote arguments for Windows**: build a command line that a Windows program, or `cmd.exe`, splits back into the original arguments. See [Quoting arguments](04-QuotingArguments.md).
 - **Ask yes/no questions** in the console, with an optional default answer. See [Prompts](05-Prompts.md).
 
 ## Namespace

@@ -546,6 +546,7 @@ internal sealed partial class StyleEngine
         var blocks = _contentRuleBlocks ?? [];
         _contentRuleBlocks = null;
         var context = new SelectorContext(_document) { UseInstanceRoot = _useInstanceRoot, VisitedLink = _cascadeVisitedLink };
+        using var selectorCacheScope = SelectorMatchingCache.Use(GetSelectorMatchingCache());
         try
         {
             foreach (var rules in contentRules.GetCandidates(element))
@@ -3559,6 +3560,7 @@ internal sealed partial class StyleEngine
         // The subject of the conditions of the rules of the select element (a cascade can be nested in another one)
         var (previousElement, previousPseudoElement, previousParent, previousState, previousVisitedLink) = (_cascadeElement, _cascadePseudoElement, _cascadeParent, _cascadeSelectState, _cascadeVisitedLink);
         (_cascadeElement, _cascadePseudoElement, _cascadeParent, _cascadeSelectState, _cascadeVisitedLink) = (element, pseudoElement, parent, null, visitedLink);
+        using var selectorCacheScope = SelectorMatchingCache.Use(GetSelectorMatchingCache());
         try
         {
             return CascadeCore(element, pseudoElement, out shared);
@@ -3566,6 +3568,36 @@ internal sealed partial class StyleEngine
         finally
         {
             (_cascadeElement, _cascadePseudoElement, _cascadeParent, _cascadeSelectState, _cascadeVisitedLink) = (previousElement, previousPseudoElement, previousParent, previousState, previousVisitedLink);
+        }
+    }
+
+    /// <summary>The results of the selectors shared by the elements whose styles are computed (see <see cref="GetSelectorMatchingCache"/>).</summary>
+    private SelectorMatchingCache _selectorMatchingCache = new();
+
+    /// <summary>The versions of the document and of the styles that <see cref="_selectorMatchingCache"/> is valid for.</summary>
+    private (int DomVersion, int ElementStateVersion, int StyleVersion) _selectorMatchingCacheVersion;
+
+    /// <summary>
+    /// Returns the results of the selectors shared by the elements whose styles are computed since the last change of the
+    /// tree, of the states of the elements or of the other versions the styles depend on (see <see cref="EnsureUpToDate"/>).
+    /// </summary>
+    private SelectorMatchingCache GetSelectorMatchingCache()
+    {
+        var version = (_document.DomVersion, _document.ElementStateVersion, _version);
+        if (version != _selectorMatchingCacheVersion)
+        {
+            _selectorMatchingCacheVersion = version;
+            ClearSelectorMatchingCache();
+        }
+
+        return _selectorMatchingCache;
+    }
+
+    private void ClearSelectorMatchingCache()
+    {
+        if (!_selectorMatchingCache.IsEmpty)
+        {
+            _selectorMatchingCache = new SelectorMatchingCache();
         }
     }
 

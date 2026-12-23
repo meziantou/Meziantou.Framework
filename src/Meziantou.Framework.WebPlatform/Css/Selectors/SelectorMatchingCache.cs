@@ -3,42 +3,83 @@ using Meziantou.Framework.WebPlatform.Dom;
 namespace Meziantou.Framework.WebPlatform.Css.Selectors;
 
 /// <summary>
-/// The results that the elements matched by a query (querySelector(), querySelectorAll()) share, so that they are not computed
-/// again for each element: the selectors that depend on the siblings of an element (<c>:nth-child(An+B of S)</c>, <c>:has()</c>
-/// with a subsequent-sibling combinator, the subsequent-sibling combinator) and the auto directionality of <c>:dir()</c>.
-/// Without them, querying the children of a large parent (or the descendants of a <c>dir=auto</c> element) is quadratic. They are
-/// valid while the tree does not change, which it does not while a query matches the elements.
+/// The results that the elements matched by a query (querySelector(), querySelectorAll()) or styled by a <see cref="Cascade.StyleEngine"/>
+/// share, so that they are not computed again for each element: the selectors that depend on the siblings of an element
+/// (<c>:nth-child(An+B of S)</c>, <c>:has()</c> with a subsequent-sibling combinator, the subsequent-sibling combinator) and the
+/// auto directionality of <c>:dir()</c>. Without them, matching the children of a large parent (or the descendants of a
+/// <c>dir=auto</c> element) is quadratic. They are valid while the tree and the states of the elements do not change: a query does
+/// not change them, and the style engine starts with an empty cache after a change (see <see cref="Use"/>).
 /// </summary>
+/// <remarks>
+/// The results of a selector for the children of a parent are the ones of the last context they were matched in: the contexts
+/// that differ by an element (e.g. the scoping roots of a <c>@scope</c> rule) do not keep the results of all the children for each
+/// of these elements.
+/// </remarks>
 internal sealed class SelectorMatchingCache
 {
     [ThreadStatic]
-    private static bool s_isQuerying;
+    private static bool s_isActive;
 
     [ThreadStatic]
     private static SelectorMatchingCache? s_current;
 
-    /// <summary>The cache of the query being run on this thread (allocated when it is first used), or null outside of a query.</summary>
-    public static SelectorMatchingCache? Current => s_isQuerying ? s_current ??= new SelectorMatchingCache() : null;
+    private readonly Dictionary<(Node Parent, SelectorList Filter), (SelectorContext Context, int[] Counts)> _nthOfCounts = [];
+    private readonly Dictionary<(Node Parent, ComplexSelector Selector), (SelectorContext Context, int LastAnchor)> _lastHasSiblingAnchors = [];
+    private readonly Dictionary<(Node Parent, ComplexSelector Selector, int Index), (SelectorContext Context, SubsequentSiblingResults? Results)> _subsequentSiblings = [];
+    private readonly Dictionary<Element, bool?> _autoDirectionalities = [];
 
-    /// <summary>The number of element children matching the selector list of <c>:nth-child(An+B of S)</c> before each element child (and all of them, at the end).</summary>
-    public Dictionary<(Node Parent, SelectorList Filter, SelectorContext Context), int[]> NthOfCounts { get; } = [];
+    /// <summary>The cache of the query or of the style engine that matches elements on this thread (allocated when it is first used), or null.</summary>
+    public static SelectorMatchingCache? Current => s_isActive ? s_current ??= new SelectorMatchingCache() : null;
 
-    /// <summary>The index of the last element child that matches a <c>:has()</c> relative selector starting with a subsequent-sibling combinator (-1 when none does): the previous ones match too.</summary>
-    public Dictionary<(Node Parent, ComplexSelector Selector, SelectorContext Context), int> LastHasSiblingAnchors { get; } = [];
+    /// <summary>
+    /// Returns the cache for the selectors matched in a context, or null when their results are not shared: the ones that depend on
+    /// the visited link of the subject (see <see cref="SelectorContext.VisitedLink"/>) are different for each link.
+    /// </summary>
+    public static SelectorMatchingCache? GetCurrent(in SelectorContext context) => context.VisitedLink is null ? Current : null;
 
-    /// <summary>The results of the compound selectors on the left of a subsequent-sibling combinator for the element children.</summary>
-    public Dictionary<(Node Parent, ComplexSelector Selector, int Index, SelectorContext Context), SubsequentSiblingResults> SubsequentSiblings { get; } = [];
+    /// <summary>Whether the cache has no result.</summary>
+    public bool IsEmpty => _nthOfCounts.Count == 0 && _lastHasSiblingAnchors.Count == 0 && _subsequentSiblings.Count == 0 && _autoDirectionalities.Count == 0;
+
+    /// <summary>Returns the number of element children matching the selector list of <c>:nth-child(An+B of S)</c> before each element child (and all of them, at the end), or null when it is not known.</summary>
+    public int[]? GetNthOfCounts(Node parent, SelectorList filter, in SelectorContext context) =>
+        _nthOfCounts.TryGetValue((parent, filter), out var entry) && entry.Context == context ? entry.Counts : null;
+
+    public void SetNthOfCounts(Node parent, SelectorList filter, in SelectorContext context, int[] counts) => _nthOfCounts[(parent, filter)] = (context, counts);
+
+    /// <summary>Returns the index of the last element child that matches a <c>:has()</c> relative selector starting with a subsequent-sibling combinator (-1 when none does; the previous ones match too), or null when it is not known.</summary>
+    public int? GetLastHasSiblingAnchor(Node parent, ComplexSelector selector, in SelectorContext context) =>
+        _lastHasSiblingAnchors.TryGetValue((parent, selector), out var entry) && entry.Context == context ? entry.LastAnchor : null;
+
+    public void SetLastHasSiblingAnchor(Node parent, ComplexSelector selector, in SelectorContext context, int lastAnchor) => _lastHasSiblingAnchors[(parent, selector)] = (context, lastAnchor);
+
+    /// <summary>
+    /// Returns the results of the compound selectors on the left of a subsequent-sibling combinator for the element children; false
+    /// when they were not used yet. The results are null when they were used once (see <see cref="SetSubsequentSiblings"/>).
+    /// </summary>
+    public bool TryGetSubsequentSiblings(Node parent, ComplexSelector selector, int index, in SelectorContext context, out SubsequentSiblingResults? results)
+    {
+        if (_subsequentSiblings.TryGetValue((parent, selector, index), out var entry) && entry.Context == context)
+        {
+            results = entry.Results;
+            return true;
+        }
+
+        results = null;
+        return false;
+    }
+
+    public void SetSubsequentSiblings(Node parent, ComplexSelector selector, int index, in SelectorContext context, SubsequentSiblingResults? results) => _subsequentSiblings[(parent, selector, index)] = (context, results);
 
     /// <summary>The auto directionality of the elements (https://html.spec.whatwg.org/multipage/dom.html#auto-directionality).</summary>
-    public Dictionary<Element, bool?> AutoDirectionalities { get; } = [];
+    public Dictionary<Element, bool?> AutoDirectionalities => _autoDirectionalities;
 
-    /// <summary>Starts caching the results for the query run on this thread; returns false when a query is already running (its cache is used).</summary>
+    /// <summary>Starts caching the results for the query run on this thread, in a new cache; returns false when a query is already running (its cache is used).</summary>
     public static bool Enter()
     {
-        if (s_isQuerying)
+        if (s_isActive)
             return false;
 
-        s_isQuerying = true;
+        s_isActive = true;
         return true;
     }
 
@@ -47,8 +88,27 @@ internal sealed class SelectorMatchingCache
     {
         if (entered)
         {
-            s_isQuerying = false;
+            s_isActive = false;
             s_current = null;
+        }
+    }
+
+    /// <summary>Uses a cache on this thread until the returned scope is disposed: the owner of the cache checks that its results are still valid.</summary>
+    public static UseScope Use(SelectorMatchingCache cache)
+    {
+        var scope = new UseScope(s_isActive, s_current);
+        s_isActive = true;
+        s_current = cache;
+        return scope;
+    }
+
+    /// <summary>The scope returned by <see cref="Use"/>.</summary>
+    internal readonly struct UseScope(bool wasActive, SelectorMatchingCache? previous) : IDisposable
+    {
+        public void Dispose()
+        {
+            s_isActive = wasActive;
+            s_current = previous;
         }
     }
 }

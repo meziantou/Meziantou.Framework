@@ -402,6 +402,8 @@ internal sealed partial class StyleEngine
     /// </summary>
     private void VerifyKeptStyles()
     {
+        // (the selectors are matched again too)
+        ClearSelectorMatchingCache();
         foreach (var ((element, pseudoElement), style) in _styles.ToArray())
         {
             if (pseudoElement is not null || !element.IsConnected || !ReferenceEquals(element.NodeDocument, _document) || element is WebVtt.WebVttElement)
@@ -733,6 +735,8 @@ internal sealed partial class StyleEngine
             if (autoRoot is not null)
             {
                 _subtrees.Add(autoRoot);
+                if (!Apply(GetScope(static features => features.GetPseudoClassScope(PseudoClass.Dir)), autoRoot))
+                    return false;
             }
 
             // A change of a text only changes the match of the arguments of :has() with :empty (their scopes are in features.Empty) or

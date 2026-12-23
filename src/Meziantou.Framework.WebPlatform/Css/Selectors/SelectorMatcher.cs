@@ -390,16 +390,28 @@ internal static class SelectorMatcher
 
     private static MatchResult MatchSubsequentSiblings(ComplexSelector selector, int index, Node node, in SelectorContext context, Element? anchor)
     {
-        // Trying the previous siblings of each child of a large parent is quadratic: in a query, their results are shared
-        if (anchor is null && node.AsElement is { } element && node.ParentNode is { } parent && parent.ChildCount >= MinCachedElementIndexChildCount && SelectorMatchingCache.Current is { } cache)
-            return MatchSubsequentSiblingsCached(selector, index, element, parent, context, cache);
+        // Trying the previous siblings of each child of a large parent is quadratic: their results are shared by the elements of a
+        // query or of a style update, once a second element needs more than the results of its nearest siblings
+        SelectorMatchingCache? cache = null;
+        if (anchor is null && node.AsElement is { } element && node.ParentNode is { } parent && parent.ChildCount >= MinCachedElementIndexChildCount)
+        {
+            cache = SelectorMatchingCache.GetCurrent(context);
+            if (cache is not null && cache.TryGetSubsequentSiblings(parent, selector, index, context, out var results))
+                return MatchSubsequentSiblingsCached(selector, index, element, parent, context, cache, results);
+        }
 
         // When the selector fails for all the siblings of a sibling, it fails for the next ones too: their previous siblings were tried
+        var count = 0;
         for (var sibling = PreviousElementSibling(node); sibling is not null; sibling = PreviousElementSibling(sibling))
         {
             var result = MatchFrom(selector, index - 1, sibling, context, anchor);
             if (result != MatchResult.FailsLocally)
                 return result;
+
+            if (++count == MinCachedElementIndexChildCount)
+            {
+                cache?.SetSubsequentSiblings(node.ParentNode!, selector, index, context, results: null);
+            }
         }
 
         return MatchResult.FailsAllSiblings;
@@ -410,13 +422,12 @@ internal static class SelectorMatcher
     /// element, as <see cref="MatchSubsequentSiblings"/> does: the result is the one of the nearest previous sibling that does not
     /// fail locally, and the results of the siblings are computed once for all the children, in order.
     /// </summary>
-    private static MatchResult MatchSubsequentSiblingsCached(ComplexSelector selector, int index, Element element, Node parent, in SelectorContext context, SelectorMatchingCache cache)
+    private static MatchResult MatchSubsequentSiblingsCached(ComplexSelector selector, int index, Element element, Node parent, in SelectorContext context, SelectorMatchingCache cache, SubsequentSiblingResults? results)
     {
-        var key = (parent, selector, index, context);
-        if (!cache.SubsequentSiblings.TryGetValue(key, out var results))
+        if (results is null)
         {
             results = new SubsequentSiblingResults(GetElementChildren(parent));
-            cache.SubsequentSiblings.Add(key, results);
+            cache.SetSubsequentSiblings(parent, selector, index, context, results);
         }
 
         var position = GetElementIndex(element, parent);
@@ -1181,12 +1192,12 @@ internal static class SelectorMatcher
             return 0;
 
         // Counting the siblings of each child is quadratic: the indexes of the children are cached, and the counts of the
-        // children matching the selector list of :nth-child(An+B of S) are shared by the elements of a query
+        // children matching the selector list of :nth-child(An+B of S) are shared by the elements of a query or of a style update
         if (element.ParentNode is { } parent)
         {
             if (filter is not null)
             {
-                if (parent.ChildCount >= MinCachedElementIndexChildCount && SelectorMatchingCache.Current is { } cache)
+                if (parent.ChildCount >= MinCachedElementIndexChildCount && SelectorMatchingCache.GetCurrent(context) is { } cache)
                 {
                     var counts = GetNthOfCounts(parent, filter, context, cache);
                     var index = GetElementIndex(element, parent);
@@ -1222,18 +1233,17 @@ internal static class SelectorMatcher
     /// <summary>Returns the number of element children matching the selector list before each element child, followed by the number of all of them.</summary>
     private static int[] GetNthOfCounts(Node parent, SelectorList filter, in SelectorContext context, SelectorMatchingCache cache)
     {
-        var key = (parent, filter, context);
-        if (cache.NthOfCounts.TryGetValue(key, out var counts))
-            return counts;
+        if (cache.GetNthOfCounts(parent, filter, context) is { } cachedCounts)
+            return cachedCounts;
 
         var elements = GetElementChildren(parent);
-        counts = new int[elements.Length + 1];
+        var counts = new int[elements.Length + 1];
         for (var i = 0; i < elements.Length; i++)
         {
             counts[i + 1] = counts[i] + (MatchesList(filter, elements[i], context) ? 1 : 0);
         }
 
-        cache.NthOfCounts[key] = counts;
+        cache.SetNthOfCounts(parent, filter, context, counts);
         return counts;
     }
 
@@ -1465,9 +1475,9 @@ internal static class SelectorMatcher
 
                 // With a subsequent-sibling combinator (e.g. :has(~ p)), the candidates of an anchor are candidates of the previous
                 // siblings: the anchors that match are the first element children of the parent, up to the last one, which a query
-                // finds once for all of them. Trying the siblings of a few children costs less than the search, unless their
+                // or a style update finds once for all of them. Trying the siblings of a few children costs less than the search, unless their
                 // descendants are tried too.
-                if (combinator == Combinator.SubsequentSibling && anchor.ParentNode is { } parent && (!siblingsOnly || parent.ChildCount >= MinCachedElementIndexChildCount) && SelectorMatchingCache.Current is { } cache)
+                if (combinator == Combinator.SubsequentSibling && anchor.ParentNode is { } parent && (!siblingsOnly || parent.ChildCount >= MinCachedElementIndexChildCount) && SelectorMatchingCache.GetCurrent(context) is { } cache)
                 {
                     if (GetElementIndex(anchor, parent) <= GetLastHasSiblingAnchor(selector, parent, siblingsOnly, context, cache))
                         return true;
@@ -1562,12 +1572,11 @@ internal static class SelectorMatcher
     /// </summary>
     private static int GetLastHasSiblingAnchor(ComplexSelector selector, Node parent, bool siblingsOnly, in SelectorContext context, SelectorMatchingCache cache)
     {
-        var key = (parent, selector, context);
-        if (cache.LastHasSiblingAnchors.TryGetValue(key, out var lastAnchor))
-            return lastAnchor;
+        if (cache.GetLastHasSiblingAnchor(parent, selector, context) is { } cachedAnchor)
+            return cachedAnchor;
 
         var elements = GetElementChildren(parent);
-        lastAnchor = -1;
+        var lastAnchor = -1;
         var low = 0;
         var high = elements.Length - 1;
         while (low <= high)
@@ -1584,7 +1593,7 @@ internal static class SelectorMatcher
             }
         }
 
-        cache.LastHasSiblingAnchors[key] = lastAnchor;
+        cache.SetLastHasSiblingAnchor(parent, selector, context, lastAnchor);
         return lastAnchor;
     }
 

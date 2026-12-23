@@ -584,6 +584,64 @@ public sealed class StyleInvalidationTests : IDisposable
         Assert.Equal(Green, Get(document, "#label", "color"));
     }
 
+    [Theory]
+    [InlineData("i ~ p")]
+    [InlineData("b.x ~ p")]
+    [InlineData("p:nth-child(3n of .a)")]
+    [InlineData("p:nth-last-child(even of :not(:hover))")]
+    [InlineData("p:has(~ .x)")]
+    [InlineData("p:has(~ b i)")]
+    [InlineData("p:hover ~ p")]
+    [InlineData("p:dir(rtl) ~ p")]
+    public void SiblingSelectors_OfALargeParent_FollowTheChanges(string selector)
+    {
+        var document = Parse($"<style>{selector} {{ --m: 1 }}</style><div id=d>" + string.Concat(Enumerable.Repeat("<p class=a></p>", 60)) + "</div>");
+        var parent = Find(document, "#d");
+        Check();
+        parent.InsertBefore(document.CreateElement("i"), parent.Children[20]);
+        Check();
+        parent.AppendChild(document.CreateElement("b")).AppendChild(document.CreateElement("i"));
+        Check();
+        ((Element)parent.LastChild!).ClassName = "x";
+        Check();
+        parent.InsertBefore(parent.LastChild!, parent.Children[40]);
+        Check();
+        ((Element)parent.Children[35]).ClassName = "x";
+        Check();
+        ((Element)parent.Children[5]).SetAttribute("dir", "auto");
+        Check();
+        parent.Children[5].TextContent = "\u05D0";
+        Check();
+        document.DesignatedElement = (Element)parent.Children[30];
+        Check();
+        document.DesignatedElement = (Element)parent.Children[50];
+        Check();
+        parent.Children[20].Remove();
+        Check();
+        Find(document, "style").TextContent = "p:first-child ~ :nth-child(2n of p) { --m: 1 }";
+        selector = "p:first-child ~ :nth-child(2n of p)";
+        Check();
+
+        // (the elements are matched one by one: the results of their siblings are not shared)
+        void Check()
+        {
+            var engine = document.GetStyleEngine();
+            Assert.Equal([.. parent.Children.Cast<Element>().Select(element => element.Matches(selector))], parent.Children.Cast<Element>().Select(element => engine.GetStyle(element).GetCustomPropertyValue("--m") is not null).ToArray());
+        }
+    }
+
+    [Theory(DisableParallelization = true)]
+    [InlineData("i ~ p")]
+    [InlineData("p:nth-child(2n of .a)")]
+    [InlineData("p:has(~ i)")]
+    [InlineData("p:not(i ~ p) + p")]
+    [InlineData("p:dir(rtl)")]
+    public void SiblingSelectors_OfALargeParent_StyledInLinearTime(string selector)
+    {
+        var document = Parse($"<style>{selector} {{ color: green }}</style><div dir=auto>" + string.Concat(Enumerable.Repeat("<p class=a></p>", 60_000)) + "</div>");
+        Assert.Equal(60_005, CpuTimeBudget.Run("Computing the styles of many siblings", TimeSpan.FromSeconds(8), () => ComputeAll(document)).Count);
+    }
+
     [Fact]
     public void Has_ChangeOfAText()
     {

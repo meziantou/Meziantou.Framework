@@ -615,7 +615,7 @@ internal static class HtmlElementStates
 
     /// <summary>
     /// Returns the auto directionality of the element (see <see cref="GetAutoDirectionality"/>), shared by the elements matched by a
-    /// query (see <see cref="SelectorMatchingCache"/>): finding it for each descendant of a dir=auto element is quadratic.
+    /// query or styled by a style update (see <see cref="SelectorMatchingCache"/>): finding it for each descendant of a dir=auto element is quadratic.
     /// </summary>
     private static bool? GetCachedAutoDirectionality(Element element)
     {

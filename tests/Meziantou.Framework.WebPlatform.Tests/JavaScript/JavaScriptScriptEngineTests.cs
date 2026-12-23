@@ -2372,6 +2372,30 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
     }
 
     [Fact]
+    public void Observable_SignalReadAfterTheSubscriptionIsClosed_IsAborted()
+    {
+        var document = Load("""
+            <script>
+              const log = [];
+              const subscribe = steps => {
+                let subscriber;
+                new Observable(s => { subscriber = s; steps(s); }).subscribe({ error: () => {} });
+                const signal = subscriber.signal;
+                log.push(signal === subscriber.signal, signal.aborted, signal.reason?.name ?? signal.reason);
+              };
+              subscribe(s => {});
+              subscribe(s => s.complete());
+              subscribe(s => s.error('failure'));
+              subscribe(s => s.error(undefined));
+              subscribe(s => { s.signal.onabort = () => log.push('abort ' + s.active); s.error('late'); });
+              document.title = log.join();
+            </script>
+            """);
+        Assert.Equal("true,false,,true,true,AbortError,true,true,failure,true,true,AbortError,abort false,true,true,late", document.Title);
+        Assert.Empty(_errors);
+    }
+
+    [Fact]
     public void Observable_FlatMap_ManyQueuedValues()
     {
         // The inner observables of the queued values complete while they are subscribed to

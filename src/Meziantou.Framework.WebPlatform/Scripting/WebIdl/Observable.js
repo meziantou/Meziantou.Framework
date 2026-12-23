@@ -273,7 +273,7 @@
 
     get active() { return thisRecord(this, 'Subscriber').active; }
 
-    get signal() { return controllerSignal(thisRecord(this, 'Subscriber').controller); }
+    get signal() { return subscriberSignal(thisRecord(this, 'Subscriber')); }
   }
 
   defineInterface(Subscriber, 'Subscriber');
@@ -283,12 +283,32 @@
     subscriber.observable = observable;
     subscriber.observers = [];
     subscriber.teardowns = [];
-    subscriber.controller = newAbortController();
+    subscriber.controller = undefined;
+    subscriber.beforeAbort = undefined;
     subscriber.active = true;
+    subscriber.hasReason = false;
+    subscriber.reason = undefined;
     return subscriber;
   }
 
-  const subscriberSignal = (subscriber) => controllerSignal(subscriber.controller);
+  // The signal of the subscription controller. The controller is created when its signal is first used: most subscriptions (e.g.
+  // the inner ones of flatMap()) never use it.
+  function subscriberSignal(subscriber) {
+    if (subscriber.controller === undefined) {
+      subscriber.controller = newAbortController();
+      if (!subscriber.active) abortSubscriptionController(subscriber);
+    }
+
+    return controllerSignal(subscriber.controller);
+  }
+
+  function abortSubscriptionController(subscriber) {
+    if (subscriber.hasReason) {
+      signalAbort(subscriber.controller, subscriber.reason);
+    } else {
+      signalAbortWithoutReason(subscriber.controller);
+    }
+  }
 
   // https://wicg.github.io/observable/#dom-subscriber-next
   function subscriberNext(subscriber, value) {
@@ -329,7 +349,10 @@
   // https://wicg.github.io/observable/#close-a-subscription
   function closeSubscription(subscriber, hasReason, reason) {
     if (!subscriber.active) return;
+    if (subscriber.beforeAbort !== undefined) subscriber.beforeAbort();
     subscriber.active = false;
+    subscriber.hasReason = hasReason;
+    subscriber.reason = reason;
 
     // The signals of the observers have nothing to abort anymore: their algorithms would keep the subscription in memory as
     // long as the signals (e.g. the signal of a component, or of an outer subscription)
@@ -338,11 +361,7 @@
 
     // The weak subscriber of the Observable is shared only while it is active: an inactive one does not keep its observers alive
     if (subscriber.observable.weakSubscriber === subscriber) subscriber.observable.weakSubscriber = null;
-    if (hasReason) {
-      signalAbort(subscriber.controller, reason);
-    } else {
-      signalAbortWithoutReason(subscriber.controller);
-    }
+    if (subscriber.controller !== undefined) abortSubscriptionController(subscriber);
 
     const teardowns = subscriber.teardowns;
     for (let i = teardowns.length - 1; i >= 0; i--) {
@@ -744,8 +763,7 @@
     const iteratorMethod = getMethod(value, SymbolIterator);
     if (iteratorMethod !== undefined) {
       return createNativeObservable((subscriber) => {
-        const signal = subscriberSignal(subscriber);
-        if (isAborted(signal)) return;
+        if (!subscriber.active) return;
         let iteratorRecord;
         try {
           iteratorRecord = getIterator(value, false);
@@ -754,11 +772,12 @@
           return;
         }
 
-        if (isAborted(signal)) return;
-        // The iterator is not closed when the iteration has completed (e.g. the abort of the completed subscription)
-        addAbortAlgorithm(signal, () => {
-          if (!iteratorRecord.done) iteratorClose(iteratorRecord);
-        });
+        if (!subscriber.active) return;
+        // The abort algorithm closes the iterator. It is added when the subscription is closed, and only when the iteration has not
+        // completed: the abort of a completed subscription does not close the iterator.
+        subscriber.beforeAbort = () => {
+          if (!iteratorRecord.done) addAbortAlgorithm(subscriberSignal(subscriber), () => iteratorClose(iteratorRecord));
+        };
         while (true) {
           let done;
           let nextValue;
@@ -789,7 +808,7 @@
           }
 
           subscriberNext(subscriber, nextValue);
-          if (isAborted(signal)) break;
+          if (!subscriber.active) break;
         }
       });
     }
@@ -821,7 +840,7 @@
 
   // The nextAlgorithm of the conversion of an async iterable
   function asyncIterableNext(subscriber, iteratorRecord) {
-    if (isAborted(subscriberSignal(subscriber))) return;
+    if (!subscriber.active) return;
     let nextPromise;
     try {
       nextPromise = promiseResolvedWith(iteratorNext(iteratorRecord));

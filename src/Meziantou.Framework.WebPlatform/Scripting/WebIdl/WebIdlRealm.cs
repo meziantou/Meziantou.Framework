@@ -1809,6 +1809,13 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
     // The closures of the conversions are created in their own methods: ToJs would otherwise allocate them on each call
     private TValue CreateDate(DateTime dateTime) => Adapter.RunInRealm(EngineRealm, () => Adapter.CreateDate((dateTime.ToUniversalTime() - DateTime.UnixEpoch).TotalMilliseconds));
 
+    /// <summary>
+    /// Returns the Date object of a time value, or null. A time value that a Date object cannot have (https://tc39.es/ecma262/#sec-timeclip:
+    /// after the year 275760) is NaN.
+    /// </summary>
+    internal TValue FromTimeValue(double? timeValue)
+        => timeValue is { } value ? Adapter.RunInRealm(EngineRealm, () => Adapter.CreateDate(Math.Abs(value) <= 8.64e15 ? value : double.NaN)) : Adapter.Null;
+
     /// <summary>Returns the Date object of a date and time; null is a Date object whose time value is NaN (an "Invalid Date").</summary>
     public TValue FromDate(DateTime? dateTime) => dateTime is { } value ? CreateDate(value) : Adapter.RunInRealm(EngineRealm, () => Adapter.CreateDate(double.NaN));
 

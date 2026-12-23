@@ -375,8 +375,8 @@ public sealed partial class WebIdlRealm<TAdapter, TValue> : IJsBufferOwner
         return value;
     }
 
-    /// <summary>A date (https://html.spec.whatwg.org/multipage/input.html#dom-input-valueasdate): a Date object whose time value is NaN is null.</summary>
-    internal DateTime? ToDate(TValue? value)
+    /// <summary>The time value of a Date object (https://html.spec.whatwg.org/multipage/input.html#dom-input-valueasdate): NaN for an invalid date, or null for null.</summary>
+    internal double? ToTimeValue(TValue? value)
     {
         if (IsNullOrUndefined(value))
             return null;
@@ -384,8 +384,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue> : IJsBufferOwner
         if (!Adapter.IsDate(value))
             throw CreateTypeError("The value is not a Date object");
 
-        var time = Adapter.AsDate(value);
-        return double.IsNaN(time) ? null : DateTime.UnixEpoch.AddMilliseconds(time);
+        return Adapter.AsDate(value);
     }
 
     /// <summary>https://webidl.spec.whatwg.org/#js-sequence</summary>

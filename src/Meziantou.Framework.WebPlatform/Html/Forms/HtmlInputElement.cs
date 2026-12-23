@@ -529,6 +529,9 @@ public partial class HtmlInputElement : IEditableTextControl
 
     private static string StripWhitespace(string value) => InfraAscii.StripLeadingAndTrailingAsciiWhitespace(value).ToString();
 
+    /// <summary>The largest integer n such that n and n + 1 are both represented exactly by a double.</summary>
+    private const double MaxSafeInteger = (1L << 53) - 1;
+
     /// <summary>https://html.spec.whatwg.org/multipage/input.html#range-state-(type=range)</summary>
     private void SanitizeRange()
     {
@@ -541,7 +544,7 @@ public partial class HtmlInputElement : IEditableTextControl
         }
         else
         {
-            value = maximum < minimum ? minimum : minimum + ((maximum - minimum) / 2);
+            value = maximum < minimum ? minimum : minimum + ((maximum / 2) - (minimum / 2));
         }
 
         // Underflow, overflow and step mismatch are not possible: the value is clamped to the range and to the step
@@ -554,14 +557,19 @@ public partial class HtmlInputElement : IEditableTextControl
             value = maximum;
         }
 
-        if (GetAllowedValueStep() is { } step)
+        // The step does not change the value when it is smaller than the precision of the value (the quotient has no fractional
+        // part, or is not finite)
+        if (GetAllowedValueStep() is { } step && GetStepBase() is var stepBase && (value - stepBase) / step is var quotient && Math.Abs(quotient) < MaxSafeInteger)
         {
-            var stepBase = GetStepBase();
-            var steps = Math.Round((value - stepBase) / step, MidpointRounding.AwayFromZero);
+            var steps = Math.Round(quotient, MidpointRounding.AwayFromZero);
             var rounded = stepBase + (steps * step);
-            if (rounded > maximum && maximum >= minimum)
+            if ((rounded > maximum && maximum >= minimum) || double.IsPositiveInfinity(rounded))
             {
-                rounded -= step;
+                rounded = stepBase + ((steps - 1) * step);
+            }
+            else if (rounded < minimum)
+            {
+                rounded = stepBase + ((steps + 1) * step);
             }
 
             value = RoundToStepPrecision(rounded, stepBase, step);
@@ -834,10 +842,25 @@ public partial class HtmlInputElement : IEditableTextControl
         }
     }
 
-    /// <summary>https://html.spec.whatwg.org/multipage/input.html#dom-input-valueasdate</summary>
+    /// <summary>
+    /// Gets or sets the value as a date (https://html.spec.whatwg.org/multipage/input.html#dom-input-valueasdate): null when the
+    /// value is empty, or when the attribute does not apply to the type of the element.
+    /// </summary>
+    /// <remarks>The scripts can read and set the dates after the year 9999, which <see cref="DateTime"/> cannot represent: use <see cref="ValueAsNumber"/> to do the same.</remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The value is a date after the year 9999.</exception>
     /// <seealso href="https://html.spec.whatwg.org/multipage/input.html#dom-input-valueasdate"/>
     [IdlMember("valueAsDate", "https://html.spec.whatwg.org/multipage/input.html#dom-input-valueasdate")]
     public DateTime? ValueAsDate
+    {
+        get => ValueAsTimeValue is { } timeValue ? DateTime.UnixEpoch.AddMilliseconds(timeValue) : null;
+        set => ValueAsTimeValue = value is { } date ? (date.ToUniversalTime() - DateTime.UnixEpoch).TotalMilliseconds : null;
+    }
+
+    /// <summary>
+    /// The time value (https://tc39.es/ecma262/#sec-time-values-and-time-range) of <c>valueAsDate</c>, for the script bindings: a
+    /// number of milliseconds since the epoch, or null. Setting NaN (an invalid date) sets the empty string.
+    /// </summary>
+    internal double? ValueAsTimeValue
     {
         get
         {
@@ -850,20 +873,19 @@ public partial class HtmlInputElement : IEditableTextControl
                 number = Microsyntaxes.DateToMilliseconds(1970 + (int)Math.Floor(months / 12.0), (int)(((months % 12) + 12) % 12) + 1, 1);
             }
 
-            return DateTime.UnixEpoch.AddMilliseconds(number);
+            return number;
         }
         set
         {
             if (!ValueAsDateApplies)
                 throw DomException.InvalidState("valueAsDate does not apply to this input type");
 
-            if (value is null)
+            if (value is not { } milliseconds || double.IsNaN(milliseconds))
             {
                 Value = "";
                 return;
             }
 
-            var milliseconds = (value.Value.ToUniversalTime() - DateTime.UnixEpoch).TotalMilliseconds;
             if (_type == InputType.Month)
             {
                 var (year, month, _) = Microsyntaxes.DateFromDays((long)Math.Floor(milliseconds / MillisecondsPerDay));
@@ -873,15 +895,6 @@ public partial class HtmlInputElement : IEditableTextControl
 
             Value = ConvertNumberToString(milliseconds);
         }
-    }
-
-    /// <summary>The value to set when valueAsDate is a date with the NaN time value.</summary>
-    internal void SetValueAsInvalidDate()
-    {
-        if (!ValueAsDateApplies)
-            throw DomException.InvalidState("valueAsDate does not apply to this input type");
-
-        Value = "";
     }
 
     private double? GetMinimum() => GetAttributeValue("min") is { } min && ConvertStringToNumber(min) is { } value ? value : _type == InputType.Range ? 0 : null;

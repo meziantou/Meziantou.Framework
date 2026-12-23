@@ -34,6 +34,95 @@ public sealed class BinaryDataTests
         return options;
     }
 
+    // indexOf, includes, lastIndexOf, reverse, toReversed, fill and with work on the bytes of the elements: the results are
+    // the ones of the algorithms of the specification, written with the elements
+    [Theory]
+    [InlineData("Int8Array", "[0, 1, -1, 127, -128, 5]", "[-0, 128, 255, 1.5, NaN, Infinity, -Infinity, 2 ** 32, undefined, '1', null, 1n, true]")]
+    [InlineData("Uint8Array", "[0, 1, 255, 128, 5]", "[-0, -1, 256, 1.5, NaN, Infinity, 2 ** 32, undefined, '1', 1n]")]
+    [InlineData("Uint8ClampedArray", "[0, 1, 255, 128, 5]", "[-0, -1, 256, 300, 1.5, NaN, Infinity, undefined]")]
+    [InlineData("Int16Array", "[0, 1, -1, 32767, -32768]", "[-0, 32768, 65535, 0.5, NaN, undefined]")]
+    [InlineData("Uint16Array", "[0, 1, 65535, 256]", "[-0, -1, 65536, 0.5, NaN]")]
+    [InlineData("Int32Array", "[0, 1, -1, 2147483647, -2147483648]", "[-0, 2147483648, 4294967295, 0.5, NaN]")]
+    [InlineData("Uint32Array", "[0, 1, 4294967295, 65536]", "[-0, -1, 4294967296, 0.5, NaN]")]
+    [InlineData("Float16Array", "[0, -0, 1, -1, 1.5, NaN, Infinity, -Infinity, 65504, 2 ** -24]", "[0.1, 65505, 1e-9, undefined, 1n]")]
+    [InlineData("Float32Array", "[0, -0, 1, -1, 1.5, NaN, Infinity, -Infinity, 2 ** -149, 16777216]", "[0.1, 16777217, 1e-50, 1e300, undefined, 1n]")]
+    [InlineData("Float64Array", "[0, -0, 1, -1, 0.1, NaN, Infinity, -Infinity, 5e-324, 1e300]", "[0.2, undefined, 1n]")]
+    [InlineData("BigInt64Array", "[0n, 1n, -1n, 2n ** 63n - 1n, -(2n ** 63n)]", "[2n ** 63n, 2n ** 64n, 2n ** 64n - 1n, 0, 1, undefined, NaN]")]
+    [InlineData("BigUint64Array", "[0n, 1n, 2n ** 64n - 1n, 2n ** 63n]", "[-1n, 2n ** 64n, 0, 1, undefined, NaN]")]
+    public void TypedArray_SearchAndReverseMatchTheElements(string type, string values, string absentValues)
+    {
+        using var engine = new JsEngine();
+        var result = engine.CreateRealm().Execute($$"""
+            const same = (a, b) => a.length === b.length && a.every((v, i) => Object.is(v, b[i]));
+            const values = {{values}}, absentValues = {{absentValues}}, errors = [];
+            const zero = values[0];
+
+            // The lengths around the ones of the vectors; the views that do not start at the beginning of the buffer
+            for (const length of [0, 1, 2, 3, 7, 8, 9, 15, 16, 17, 31, 33, 63, 64, 65, 200]) {
+                for (const offset of [0, 1, 3]) {
+                    const buffer = new ArrayBuffer((length + offset + 2) * {{type}}.BYTES_PER_ELEMENT);
+                    const a = new {{type}}(buffer, offset * {{type}}.BYTES_PER_ELEMENT, length);
+                    const around = new {{type}}(buffer);
+                    for (const filler of values.slice(1, 3)) {
+                        for (const value of [...values, ...absentValues]) {
+                            for (const position of [0, 1, length >> 1, length - 2, length - 1]) {
+                                // The elements around the view must not be found
+                                around.fill(typeof value === typeof zero ? value : zero);
+                                a.fill(filler);
+                                if (position >= 0 && position < length && typeof value === typeof zero) a[position] = value;
+                                const elements = [...a];
+                                for (const from of [undefined, 0, 1, position, position + 1, -1, -position, 1e9, -1e9]) {
+                                    const start = from === undefined ? [] : [from];
+                                    if (a.indexOf(value, ...start) !== elements.indexOf(value, ...start)) errors.push(['indexOf', length, offset, String(value), from]);
+                                    if (a.includes(value, ...start) !== elements.includes(value, ...start)) errors.push(['includes', length, offset, String(value), from]);
+                                    if (a.lastIndexOf(value, ...start) !== elements.lastIndexOf(value, ...start)) errors.push(['lastIndexOf', length, offset, String(value), from]);
+                                }
+                            }
+                        }
+                    }
+
+                    for (let i = 0; i < length; i++) a[i] = values[(i * 7 + 3) % values.length];
+                    const elements = [...a];
+                    const [before, after] = [around.slice(0, offset), around.slice(offset + length)];
+                    if (!same([...a.toReversed()], elements.toReversed()) || !same([...a], elements)) errors.push(['toReversed', length, offset]);
+                    if (length > 0 && !same([...a.with(length >> 1, values[1])], elements.with(length >> 1, values[1]))) errors.push(['with', length, offset]);
+                    if (a.reverse() !== a || !same([...a], elements.reverse())) errors.push(['reverse', length, offset]);
+                    a.fill(values.at(-1), 1, -1);
+                    if (!same([...a], elements.fill(values.at(-1), 1, -1))) errors.push(['fill', length, offset]);
+                    if (!same(before, around.slice(0, offset)) || !same(after, around.slice(offset + length))) errors.push(['bounds', length, offset]);
+                }
+            }
+
+            errors.slice(0, 10).join('; ');
+            """);
+        Assert.Equal("", result.AsString());
+    }
+
+    // The conversions of the arguments shrink the buffer of a length-tracking array, or a growable shared buffer grows
+    [Theory]
+    [InlineData("a.indexOf(0, { valueOf() { b.resize(4); return 5; } })", "-1")]
+    [InlineData("a.indexOf(0, { valueOf() { b.resize(4); return 3; } })", "3")]
+    [InlineData("a.lastIndexOf(0, { valueOf() { b.resize(4); return 7; } })", "3")]
+    [InlineData("a.includes(undefined, { valueOf() { b.resize(4); return 7; } })", "true")]
+    [InlineData("a.includes(undefined, { valueOf() { b.resize(4); return 8; } })", "false")]
+    [InlineData("a.includes(undefined, { valueOf() { b.resize(16); return 0; } })", "false")]
+    [InlineData("a.indexOf(0, { valueOf() { b.resize(16); return 8; } })", "-1")]
+    [InlineData("a.includes(0, { valueOf() { b.transfer(); return 0; } })", "false")]
+    [InlineData("a.includes(undefined, { valueOf() { b.transfer(); return 0; } })", "true")]
+    [InlineData("a.with(1, { valueOf() { b.resize(4); return 9; } }).join()", "0,9,0,0,0,0,0,0")]
+    [InlineData("try { a.with(5, { valueOf() { b.resize(4); return 9; } }) } catch (e) { e.name }", "RangeError")]
+    [InlineData("new Float32Array(b).with(0, { valueOf() { b.resize(4); return 9; } }).join()", "9,NaN")]
+    [InlineData("try { new BigInt64Array(b).with(0, { valueOf() { b.resize(4); return 9n; } }) } catch (e) { e.name }", "RangeError")]
+    [InlineData("try { b.resize(16); new BigInt64Array(b).with(0, { valueOf() { b.resize(8); return 9n; } }) } catch (e) { e.name }", "TypeError")]
+    [InlineData("var s = new SharedArrayBuffer(4, { maxByteLength: 8 }), t = new Uint8Array(s); [t.indexOf(0, { valueOf() { s.grow(8); return 4; } }), t.indexOf(0, 4), t.includes(1), t.reverse().length].join()", "-1,4,false,8")]
+    public void TypedArray_ResizedWhileTheArgumentsAreConverted(string code, string expected)
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        realm.Execute("var b = new ArrayBuffer(8, { maxByteLength: 16 }), a = new Uint8Array(b);");
+        Assert.Equal(expected, realm.Execute($"String(eval({System.Text.Json.JsonSerializer.Serialize(code)}))").AsString());
+    }
+
     // The binary data built-ins are created when they are first needed: by a global, or by another built-in
     [Theory]
     [InlineData("var d = Object.getOwnPropertyDescriptor(globalThis, 'Uint8Array'); [typeof d.value, d.writable, d.enumerable, d.configurable, d.value.name].join()", "function,true,false,true,Uint8Array")]
@@ -1366,6 +1455,25 @@ public sealed class BinaryDataTests
         Assert.Equal("+/8=", Call(bytes, "toBase64").AsString());
         Assert.Equal("-_8=", Call(bytes, "toBase64", Options(context, "alphabet", "base64url")).AsString());
         Assert.Equal("+/8", Call(bytes, "toBase64", Options(context, "omitPadding", true)).AsString());
+        for (var length = 0; length < 100; length++)
+        {
+            var data = Enumerable.Range(0, length).Select(i => (byte)((i * 37) + 248)).ToArray();
+            var array = New(context, "Uint8Array", length);
+            for (var i = 0; i < length; i++)
+            {
+                array.Set(new PropertyKey((uint)i), data[i], throwOnFailure: true);
+            }
+
+            var base64 = Convert.ToBase64String(data);
+            var base64Url = base64.Replace('+', '-').Replace('/', '_');
+            var options = Options(context, "alphabet", "base64url");
+            Assert.Equal(base64, Call(array, "toBase64").AsString());
+            Assert.Equal(base64Url, Call(array, "toBase64", options).AsString());
+            Assert.Equal(base64.TrimEnd('='), Call(array, "toBase64", Options(context, "omitPadding", true)).AsString());
+            options.CreateDataPropertyOrThrow("omitPadding", true);
+            Assert.Equal(base64Url.TrimEnd('='), Call(array, "toBase64", options).AsString());
+        }
+
         context.AssertThrows(ErrorType.TypeError, () => JsOperations.Call(Get(bytes, "toBase64"), New(context, "Int8Array", 1), []));
 
         // setFromBase64 writes up to the error, or up to the length of the target

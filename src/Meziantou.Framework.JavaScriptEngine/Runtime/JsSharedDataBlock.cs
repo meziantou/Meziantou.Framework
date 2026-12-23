@@ -79,6 +79,7 @@ public sealed class JsSharedDataBlock
             return null;
 
         JsEngine.EnsureCurrentCanAllocate(capacity + (Alignment - 1));
+        JsEngine.CountCurrentVectorizedWork(capacity);
         return CreatePinned(byteLength, maxByteLength, capacity);
     }
 

@@ -384,6 +384,9 @@ with their kind, style and display (the fixups of their parent give the same box
   runs and to its anonymous boxes, and `LayoutResultCache.SetPlacedBoxStyle` marks its layout results. The cost of moving a
   container (a drag, an animation) does not depend on the number of its descendants. The boxes of the inline elements, of
   the fieldsets (their style is derived from the one of the element) and of the anchor-positioned elements are built again.
+- The SVG elements generate no box, except the outermost `svg` elements and the `foreignObject` elements: a change of the
+  content of an outermost `svg` that contains no `foreignObject` (`Document.ContainsForeignObject`) keeps the boxes, whatever
+  the number of SVG elements.
 - The layout results of the kept boxes that depend on the boxes around them are dropped: the box of the first formatted line of
   an ancestor whose `::first-line` style changed (`InlineLayoutAlgorithm.GetFirstLineStyles`, compared before and after the
   patch), and a block-level box in an inline box, whose `SplitInlineParent` is the new inline box. A rebuilt block-level box in

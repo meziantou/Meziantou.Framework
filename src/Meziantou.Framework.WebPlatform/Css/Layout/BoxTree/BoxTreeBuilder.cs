@@ -1426,7 +1426,7 @@ internal sealed partial class BoxTreeBuilder
 
         for (var child = element.FirstElementChild; child is not null; child = child.NextElementSibling)
         {
-            if (!BoxGeneration.IsSvgElement(child) || BoxGeneration.IsNeverRenderedSvgElement(child))
+            if (!child.NodeDocument.ContainsForeignObject(child) || BoxGeneration.IsNeverRenderedSvgElement(child))
                 continue;
 
             var style = _engine.GetStyle(child);

@@ -221,8 +221,8 @@ styles builds it again. Which cached styles are discarded depends on the change:
   following siblings (and their subtrees), in the argument of `:has()` the anchors (the ancestors, and their siblings for the
   sibling relative selectors), in the argument of `:nth-child(… of S)` its siblings; the insertion or the removal of a child
   affects the siblings that have the id, the class, the attribute or the type that a compound selector with a structural
-  pseudo-class (`:first-child`, `:nth-child()`...) or on the right of a sibling combinator requires
-  (`StyleInvalidationFeatures.GetSiblingsScope`), its parent for `:empty`, its ancestors (and their siblings) for `:has()` when the child or a descendant has the id,
+  pseudo-class (`:first-child`, `:nth-child()`...) or on the right of a sibling combinator requires, or whose parent has the
+  one that the selector requires of it (`ul > :first-child`) (`StyleInvalidationFeatures.GetSiblingsScope`), its parent for `:empty`, its ancestors (and their siblings) for `:has()` when the child or a descendant has the id,
   the class, the attribute or the type that the subject of an argument requires (`StyleInvalidationFeatures.GetHasScope`; any
   element for an argument that requires none, no text), and its siblings when a declaration
   or a keyframe uses `sibling-index()` or `sibling-count()`; the descendants of the outermost element with [auto
@@ -252,7 +252,7 @@ styles builds it again. Which cached styles are discarded depends on the change:
   the document added, removed or changed), of the environment (the viewport, the user preferences), of the fonts, of the
   visited links, of the snapshots of the scroll-state queries and of the scroll markers, and the changes that are not
   recorded: the other attribute changes (only the `class`, `id` and `style` attributes, the presentation attributes of the
-  SVG elements and the attributes that only the selectors and `attr()` read, `hidden`, the `href` of the links of a document without visited links,
+  SVG elements, the attributes of their geometry (`points`, `x`, `viewBox`..., which no style depends on) and the attributes that only the selectors and `attr()` read, `hidden`, the `href` of the links of a document without visited links,
   and the attributes of the form controls above are invalidated by element: the `data-*` and
   `aria-*` attributes, and the `title`, `role`, `translate`, `accesskey`, `draggable`, `autocapitalize`, `inputmode`,
   `enterkeyhint`, `tabindex` and microdata (`itemprop`, `itemscope`, `itemtype`, `itemid`, `itemref`) attributes of the HTML
@@ -263,8 +263,7 @@ styles builds it again. Which cached styles are discarded depends on the change:
   elements of the head of the document, of the root and body elements, of the `select` and `object` elements, the form-associated
   custom elements, the radio buttons, the controls associated with a form that does not contain them, the forms,
   the labels, the options, the slots and the shadow hosts, the changes of the children of the `select`, `option`, `datalist`, `details`, `fieldset`,
-  `label`, `textarea`, `style`, `object`, media, `picture`, `map` and `frameset` elements, the insertion or the removal of the
-  SVG elements and the changes of their children (the style elements of SVG, the elements referenced by the `use` elements),
+  `label`, `textarea`, `style` (HTML and SVG), `object`, media, `picture`, `map` and `frameset` elements,
   an id change when a selector uses `:target`, a change of a `style` attribute that declares a timeline, the other state changes (`IncrementElementStateVersion()`: the selectedness of
   the options, the pickers of the `select` elements, the dialogs, the popovers, the assignment of the slots...), the animations without target, and more
   than 1,000 recorded changes (e.g. while the parser builds the document). The nodes inserted in (or removed from) an element

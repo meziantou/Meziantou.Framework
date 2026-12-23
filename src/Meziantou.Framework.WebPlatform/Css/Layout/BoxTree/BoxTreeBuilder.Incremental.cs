@@ -109,6 +109,10 @@ internal sealed partial class BoxTreeBuilder
     /// fails when the subtrees contain quotes, or contained some (see <see cref="MayChangeQuotes"/>). The trees that use run-in boxes,
     /// <c>::first-letter</c> boxes, scroll navigation controls, the top layer or view transitions are built again.
     /// </para>
+    /// <para>
+    /// The SVG elements do not generate boxes, except the outermost svg elements and the <c>foreignObject</c> elements: no box is
+    /// built for the changes of the other ones (see <see cref="IsSvgContentWithoutBox"/>).
+    /// </para>
     /// </remarks>
     public static bool TryPatch(BoxTree tree, Document document, BoxTreeChanges changes)
     {
@@ -121,8 +125,19 @@ internal sealed partial class BoxTreeBuilder
         var engine = document.GetStyleEngine();
         var roots = new HashSet<Element>(ReferenceEqualityComparer.Instance);
 
+        // The outermost svg elements whose SVG content changed, and whether their boxes are kept
+        Dictionary<Element, bool>? svgRoots = null;
+
         // The changed elements and their ancestors: the boxes of the other elements can be kept
         var changed = new HashSet<Element>(ReferenceEqualityComparer.Instance);
+        foreach (var svg in changes.SvgContents)
+        {
+            if (document.ContainsForeignObject(svg) || tree.GetPrincipalBox(svg) is not { Kind: ContainerBoxKind.Replaced, FirstChild: null })
+            {
+                changes.Elements.Add(svg);
+            }
+        }
+
         IEnumerable<Element> elements = changes.Elements;
         if (changes.RestyledElements.Count > 0)
         {
@@ -133,6 +148,9 @@ internal sealed partial class BoxTreeBuilder
         {
             // (the boxes of a removed element are removed with the boxes of its parent, whose children changed)
             if (!element.IsConnected || !ReferenceEquals(element.NodeDocument, document) || IsInUnrenderedSubtree(engine, element))
+                continue;
+
+            if (IsSvgContentWithoutBox(tree, element, ref svgRoots))
                 continue;
 
             if (FindPatchRoot(tree, engine, element, documentElement) is not { } root)
@@ -205,6 +223,15 @@ internal sealed partial class BoxTreeBuilder
             tree.Counters ??= builder._counters;
         }
 
+        // The places of the foreignObject elements depend on the bounding boxes of the other SVG elements (transform-box: fill-box)
+        foreach (var svg in svgRoots?.Keys ?? Enumerable.Empty<Element>())
+        {
+            if (tree.GetPrincipalBox(svg) is { FirstChild: not null } svgBox)
+            {
+                LayoutResultCache.Invalidate(svgBox);
+            }
+        }
+
         // The boxes of the collapsible white space removed by the fixups stay in the boxes by node (as in a build): the ones of the
         // removed text nodes are pruned when they may be many
         if (tree.Boxes.Count > (2 * tree.PrunedBoxCount) + 256)
@@ -259,6 +286,51 @@ internal sealed partial class BoxTreeBuilder
 
         LayoutResultCache.SetPlacedBoxStyle(box, style);
         return true;
+    }
+
+    /// <summary>
+    /// Returns whether an element is in the SVG content of an outermost svg element whose boxes do not depend on it: neither the
+    /// element nor its descendants have a <c>foreignObject</c> element, and the <c>foreignObject</c> elements that have a box are
+    /// still in the svg element.
+    /// </summary>
+    private static bool IsSvgContentWithoutBox(BoxTree tree, Element element, ref Dictionary<Element, bool>? svgRoots)
+    {
+        if (element is not SvgElement || element.NodeDocument.ContainsForeignObject(element))
+            return false;
+
+        var svg = GetTopmostSvgElement(element);
+        if (ReferenceEquals(svg, element))
+            return false;
+
+        svgRoots ??= new(ReferenceEqualityComparer.Instance);
+        if (!svgRoots.TryGetValue(svg, out var isKept))
+        {
+            isKept = BoxGeneration.IsSvgRoot(svg) && tree.GetPrincipalBox(svg) is { Kind: ContainerBoxKind.Replaced } box && ReferenceEquals(box.Element, svg) && ContainsForeignObjects(box, svg);
+            svgRoots.Add(svg, isKept);
+        }
+
+        return isKept;
+
+        static bool ContainsForeignObjects(ContainerBox box, Element svg)
+        {
+            for (var child = box.FirstChild; child is not null; child = child.NextSibling)
+            {
+                if (child.Element is not SvgForeignObjectElement { IsConnected: true } foreignObject || !ReferenceEquals(GetTopmostSvgElement(foreignObject), svg))
+                    return false;
+            }
+
+            return true;
+        }
+
+        static Element GetTopmostSvgElement(Element element)
+        {
+            while (element.ParentNode is SvgElement parent and not SvgForeignObjectElement)
+            {
+                element = parent;
+            }
+
+            return element;
+        }
     }
 
     /// <summary>Returns whether an ancestor of an element is not rendered (display: none): the element has no box, and the changes of its ancestors are recorded with them.</summary>

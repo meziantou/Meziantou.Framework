@@ -68,6 +68,105 @@ public sealed class IncrementalLayoutTests : IDisposable
     }
 
     [Fact]
+    public void ChangeInSvgContent_KeepsTheBoxes()
+    {
+        var document = Parse("<style>.hidden { display: none } .on { transform: scale(2) }</style><p>a <svg id=s><g id=g><rect id=r width=10 height=10 /></g><text id=t>b</text></svg> c</p>");
+        var engine = document.GetLayoutEngine();
+        engine.EnsureLayout();
+        var paragraph = engine.BoxTree!.GetPrincipalBox(Find(document, "p"));
+        Action[] changes =
+        [
+            () => Find(document, "#g").AppendChild(document.CreateElementNS("http://www.w3.org/2000/svg", "circle")),
+            () => Find(document, "#r").SetAttribute("width", "20"),
+            () => Find(document, "#g").ClassList.Add("on"),
+            () => Find(document, "#t").TextContent = "text",
+            () => Find(document, "#g").ClassList.Add("hidden"),
+            () => Find(document, "#r").Remove(),
+        ];
+        foreach (var change in changes)
+        {
+            AssertIncremental(document, change, checkPatchedTree: () => Assert.Same(paragraph, engine.BoxTree!.GetPrincipalBox(Find(document, "p"))));
+            paragraph = engine.BoxTree!.GetPrincipalBox(Find(document, "p"));
+        }
+
+        // The svg element itself
+        AssertIncremental(document, () => Find(document, "#s").SetAttribute("width", "50"));
+        AssertIncremental(document, () => Find(document, "#s").ClassList.Add("hidden"));
+    }
+
+    [Fact]
+    public void ForeignObjectChanges_UpdateTheBoxes()
+    {
+        const string Svg = "http://www.w3.org/2000/svg";
+        var document = Parse("<style>.hidden { display: none }</style><div><svg id=s><g id=g style='transform-box: fill-box; transform-origin: 100% 100%; rotate: 90deg'><rect id=r width=10 height=10 /><g id=h></g></g><g id=i><rect width=5 height=5 /></g></svg></div><div><svg id=s2><g id=j></g></svg></div>");
+        var foreignObject = document.CreateElementNS(Svg, "foreignObject");
+        foreignObject.SetAttribute("width", "20");
+        foreignObject.SetAttribute("height", "30");
+        foreignObject.AppendChild(document.CreateElement("p")).TextContent = "text";
+        Action[] changes =
+        [
+            () => Find(document, "#h").AppendChild(foreignObject),
+
+            // The bounding box of the group, which is the reference box of its transform, contains the rect
+            () => Find(document, "#r").SetAttribute("width", "60"),
+            () => foreignObject.SetAttribute("x", "5"),
+            () => foreignObject.FirstChild!.TextContent = "other text",
+            () => Find(document, "#i").AppendChild(document.CreateElementNS(Svg, "rect")),
+            () => Find(document, "#i").AppendChild(foreignObject),
+            () => Find(document, "#i").AppendChild(foreignObject.CloneNode(true)),
+            () => Find(document, "#j").AppendChild(foreignObject),
+            () => Find(document, "#j").ClassList.Add("hidden"),
+            () => Find(document, "#j").ClassList.Remove("hidden"),
+            () => foreignObject.Remove(),
+            () => Find(document, "#i").Remove(),
+            () => Find(document, "#g").InnerHtml = "<g><foreignObject width=5 height=5><svg><rect id=n /></svg></foreignObject></g>",
+            () => Find(document, "#n").SetAttribute("width", "60"),
+            () => Find(document, "#g").InnerHtml = "",
+        ];
+        foreach (var change in changes)
+        {
+            AssertIncremental(document, change);
+        }
+    }
+
+    [Fact(DisableParallelization = true)]
+    public void MeasuringANewSvgElement_DoesNotDependOnTheNumberOfElements()
+    {
+        // The bytes allocated to append an element, to measure it and to remove it
+        var small = Measure(500);
+        var large = Measure(5000);
+        Assert.InRange(large, 1, (2 * small) + 20_000);
+
+        long Measure(int count)
+        {
+            var document = Parse($"<svg id=s width=800 height=600>{string.Concat(Enumerable.Repeat("<rect width=5 height=5 fill=red />", count))}</svg>");
+            var svg = Find(document, "#s");
+            for (var i = 0; i < 5; i++)
+            {
+                AppendAndMeasure();
+            }
+
+            var allocated = GC.GetAllocatedBytesForCurrentThread();
+            for (var i = 0; i < 10; i++)
+            {
+                AppendAndMeasure();
+            }
+
+            return (GC.GetAllocatedBytesForCurrentThread() - allocated) / 10;
+
+            void AppendAndMeasure()
+            {
+                var rect = (SvgGraphicsElement)document.CreateElementNS("http://www.w3.org/2000/svg", "rect");
+                rect.SetAttribute("width", "5");
+                rect.SetAttribute("height", "6");
+                svg.AppendChild(rect);
+                Assert.Equal(6, rect.GetBBox().Height);
+                rect.Remove();
+            }
+        }
+    }
+
+    [Fact]
     public void ClassChange_PatchesTheBoxesOfTheElement()
     {
         var document = Parse("<style>.on { border: 1px solid } .on p { color: green } .flex { display: flex }</style><div id=a><p>a</p></div><div id=b><p>b</p><ul><li>x<li>y</ul></div>");

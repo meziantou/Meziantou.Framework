@@ -225,6 +225,27 @@ public sealed class SvgLayoutTests : IDisposable
         Assert.Equal("10000", RunScript($"<svg id=s>{element}</svg>", $"for (let i = 0; i < 10000; i++) {{ {change} }} return {result}"));
     }
 
+    [Theory(DisableParallelization = true)]
+    [InlineData("getBBox().width")]
+    [InlineData("getComputedTextLength()")]
+    [InlineData("getCTM().a")]
+    public void MeasuringEachNewLabel_CompletesWithTheDefaultLimitsOfTheScripts(string measure)
+    {
+        Assert.Equal("true 2000", RunScript("<svg id=s width=800 height=600></svg>", $$"""
+            let sum = 0;
+            for (let i = 0; i < 2000; i++) {
+                const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+                text.setAttribute('x', i);
+                text.setAttribute('y', 50);
+                text.textContent = 'label ' + i;
+                s.appendChild(text);
+                sum += text.{{measure}};
+            }
+
+            return (sum > 0) + ' ' + s.childElementCount
+            """));
+    }
+
     /// <summary>Runs the body of a function in a script of the document, and returns its result, or the exception, as text.</summary>
     private string RunScript(string html, string body)
     {

@@ -1377,6 +1377,27 @@ internal sealed class SvgResourceDocumentCache
     }
 }
 
+public partial class SvgForeignObjectElement
+{
+    internal override void InsertionSteps()
+    {
+        base.InsertionSteps();
+        if (IsConnected)
+        {
+            NodeDocument.AddForeignObject(this);
+        }
+    }
+
+    internal override void RemovingSteps(bool isSubtreeRoot, Node oldAncestor)
+    {
+        base.RemovingSteps(isSubtreeRoot, oldAncestor);
+        if (!IsConnected)
+        {
+            oldAncestor.NodeDocument.RemoveForeignObject(this);
+        }
+    }
+}
+
 public partial class SvgScriptElement
 {
     /// <summary>https://svgwg.org/svg2-draft/interact.html#__svg__SVGScriptElement__crossOrigin</summary>

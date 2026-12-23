@@ -89,6 +89,10 @@ internal sealed partial class StyleEngine
                     AddBoxTreeStyleChange(element);
                     break;
 
+                case StyleInvalidationKind.Text or StyleInvalidationKind.ChildInserted or StyleInvalidationKind.ChildRemoved when change.Target is SvgSvgElement svg && Layout.BoxGeneration.IsSvgRoot(svg):
+                    _boxTreeChanges?.SvgContents.Add(svg);
+                    break;
+
                 case StyleInvalidationKind.Attribute or StyleInvalidationKind.Text or StyleInvalidationKind.ChildInserted or StyleInvalidationKind.ChildRemoved when change.Target is Element element:
                     AddBoxTreeChange(element);
                     break;

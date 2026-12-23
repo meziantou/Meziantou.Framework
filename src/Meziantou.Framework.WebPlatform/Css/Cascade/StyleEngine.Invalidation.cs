@@ -810,8 +810,8 @@ internal sealed partial class StyleEngine
     /// elements than its siblings and ancestors, beyond the selectors: the elements of the head of the document (the style
     /// sheets, the base URL, the color scheme), the root and body elements, the forms, the labels and the options (see
     /// <see cref="Document.OnElementInsertedOrRemovedForStyles"/> for the form controls), the slots and the shadow hosts (the elements of the shadow trees
-    /// and the assigned nodes are not their descendants). The elements of SVG (the style elements, the elements referenced by the
-    /// use elements) are not invalidated element by element.
+    /// and the assigned nodes are not their descendants), and the SVG style elements. The styles of the instances of the elements
+    /// referenced by the SVG use elements are not kept between the updates (see <see cref="GetUseInstanceStyle"/>).
     /// </summary>
     internal static bool IsSensitiveNode(Element element)
     {
@@ -825,8 +825,16 @@ internal sealed partial class StyleEngine
                 || (element is HtmlElement { IsCustomizedFormAssociatedCustomElement: true });
         }
 
-        return element.NamespaceUri != Namespaces.MathML;
+        return element is SvgStyleElement || !(element is SvgElement || element.NamespaceUri == Namespaces.MathML);
     }
+
+    /// <summary>
+    /// Whether an attribute of the SVG elements describes their geometry: no computed style depends on it (it is read by the
+    /// layout and the painting, even for the elements where it is not a presentation attribute).
+    /// </summary>
+    private static bool IsSvgGeometryAttribute(string name)
+        => name is "points" or "x" or "y" or "dx" or "dy" or "rotate" or "x1" or "y1" or "x2" or "y2" or "width" or "height" or "viewBox"
+            or "preserveAspectRatio" or "offset" or "pathLength" or "textLength" or "lengthAdjust" or "startOffset";
 
     /// <summary>The elements whose styles are checked or discarded for a set of changes.</summary>
     private sealed class InvalidationWork(StyleEngine engine)
@@ -1013,8 +1021,8 @@ internal sealed partial class StyleEngine
                     // The other attributes may change the states of other elements (e.g. lang, dir), the
                     // presentational hints of other elements (e.g. the attributes of a table, of a body element) or the style
                     // sheets: only the attributes that only the selectors and attr() read (see IsSelectorOnlyAttribute) are
-                    // invalidated element by element, and the presentation attributes of the SVG elements, which only declare the
-                    // properties of their element (as its style attribute)
+                    // invalidated element by element, the presentation attributes of the SVG elements, which only declare the
+                    // properties of their element (as its style attribute), and the attributes of their geometry
                     if (IsSelectorOnlyAttribute(element, name))
                     {
                         // The boxes of the element are not built again for the change (see AddBoxTreeChanges), but its candidate
@@ -1026,7 +1034,7 @@ internal sealed partial class StyleEngine
                             engine.AddBoxTreeChange(element);
                         }
                     }
-                    else if (!(element is SvgElement && PresentationalHints.IsSvgPresentationAttribute(element, name)))
+                    else if (!(element is SvgElement && (PresentationalHints.IsSvgPresentationAttribute(element, name) || IsSvgGeometryAttribute(name))))
                     {
                         return false;
                     }
@@ -1470,7 +1478,7 @@ internal sealed partial class StyleEngine
         /// Returns whether a change of the children of an element may change the styles of other elements than its children,
         /// its siblings and its ancestors, beyond the selectors: the contents of the select, option, datalist and details
         /// elements (they are rendered in pseudo-elements, their first summary, their selected options), the first legend of a
-        /// fieldset, the default value of a textarea, the text of a style element, the sources of the media and picture
+        /// fieldset, the default value of a textarea, the text of a style element (HTML or SVG), the sources of the media and picture
         /// elements, the areas of an image map and the frames of a frameset.
         /// </summary>
         private static bool IsSensitiveParent(Element element)
@@ -1482,7 +1490,7 @@ internal sealed partial class StyleEngine
                     or TagId.Label;
             }
 
-            return element.NamespaceUri != Namespaces.MathML;
+            return element is SvgStyleElement || !(element is SvgElement || element.NamespaceUri == Namespaces.MathML);
         }
 
         /// <summary>Returns the outermost inclusive ancestor of the element with auto directionality (https://html.spec.whatwg.org/multipage/dom.html#auto-directionality), or null.</summary>

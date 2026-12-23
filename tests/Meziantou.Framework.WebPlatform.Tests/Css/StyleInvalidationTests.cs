@@ -1061,6 +1061,82 @@ public sealed class StyleInvalidationTests : IDisposable
     }
 
     [Theory]
+    [InlineData(".card > :first-child { color: green }")]
+    [InlineData(".card > :not(:nth-child(2)) { color: green }")]
+    [InlineData(".card > :is(:first-child, b + *) { color: green }")]
+    [InlineData(".card > :not(i + *) { color: green }")]
+    [InlineData(".card > :not(i ~ *) { color: green }")]
+    [InlineData("div:has(> :first-child.x) > .x { color: green }", true)]
+    public void Siblings_SelectorsWithAFeatureOfTheParentOnly(string rule, bool isFull = false)
+    {
+        var document = Parse($"<style>{rule}</style><div class=card><p class=x id=x></p></div><div id=other><u id=u></u></div>");
+        var engine = document.GetStyleEngine();
+        var before = ComputeAll(document);
+        var fullInvalidations = engine.FullInvalidationCount;
+        Assert.Equal(Green, Get(document, "#x", "color"));
+
+        // The children of another element
+        var element = document.CreateElement("i");
+        Find(document, "#u").Before(element);
+        Assert.Empty(Restyled(document, before));
+        element.Remove();
+
+        Find(document, "#x").Before(element);
+        Assert.Equal("rgb(0, 0, 0)", Get(document, "#x", "color"));
+        element.Remove();
+        Assert.Equal(Green, Get(document, "#x", "color"));
+
+        // The class of the parent
+        Find(document, "#x").Before(element);
+        Assert.Equal("rgb(0, 0, 0)", Get(document, "#x", "color"));
+        Assert.Equal(isFull, engine.FullInvalidationCount != fullInvalidations);
+        AssertSameAsNewStyles(document);
+    }
+
+    [Fact]
+    public void SvgContent_IsInvalidatedElementByElement()
+    {
+        var document = Parse("""
+            <style>.on rect { fill: green } text:first-of-type { fill: green } rect + circle { fill: green }</style>
+            <svg id=svg viewBox="0 0 10 10"><defs id=defs><g id=content><rect id=r width=5 height=5 /></g></defs><use id=use href="#content"/><text id=t>a</text><circle id=c r=2 /><g id=g><path id=p d="M0 0h5"/></g></svg>
+            """);
+        var engine = document.GetStyleEngine();
+        var before = ComputeAll(document);
+        var fullInvalidations = engine.FullInvalidationCount;
+
+        // The geometry attributes, and the changes of the children that no selector reads
+        Find(document, "#svg").SetAttribute("viewBox", "0 0 20 20");
+        Find(document, "#r").SetAttribute("width", "6");
+        Find(document, "#g").AppendChild(document.CreateElementNS("http://www.w3.org/2000/svg", "path"));
+        Find(document, "#t").TextContent = "b";
+        Assert.DoesNotContain("p", Restyled(document, before));
+        Assert.DoesNotContain("c", Restyled(document, before));
+
+        // The insertions that the selectors read
+        Find(document, "#t").Before(document.CreateElementNS("http://www.w3.org/2000/svg", "text"));
+        Assert.NotEqual("rgb(0, 128, 0)", Get(document, "#t", "fill"));
+        Find(document, "#c").Before(document.CreateElementNS("http://www.w3.org/2000/svg", "rect"));
+        Assert.Equal("rgb(0, 128, 0)", Get(document, "#c", "fill"));
+        Find(document, "#content").SetAttribute("class", "on");
+        Assert.Equal("rgb(0, 128, 0)", Get(document, "#r", "fill"));
+        Assert.Equal(fullInvalidations, engine.FullInvalidationCount);
+        AssertSameAsNewStyles(document);
+
+        // The style elements
+        var style = document.CreateElementNS("http://www.w3.org/2000/svg", "style");
+        var group = document.CreateElementNS("http://www.w3.org/2000/svg", "g");
+        style.TextContent = "path { fill: green }";
+        group.AppendChild(style);
+        Find(document, "#g").AppendChild(group);
+        Assert.Equal("rgb(0, 128, 0)", Get(document, "#p", "fill"));
+        style.TextContent = "path { fill: blue }";
+        Assert.Equal("rgb(0, 0, 255)", Get(document, "#p", "fill"));
+        group.Remove();
+        Assert.Equal("rgb(0, 0, 0)", Get(document, "#p", "fill"));
+        AssertSameAsNewStyles(document);
+    }
+
+    [Theory]
     [InlineData(".x", "<p class=x></p>")]
     [InlineData(".x span", "<p class=x><span></span></p>")]
     [InlineData(":not(b)", "<p></p>")]

@@ -22,6 +22,9 @@ internal sealed class BoxTreeChanges
     /// </summary>
     public HashSet<Element> RestyledElements { get; } = new(ReferenceEqualityComparer.Instance);
 
+    /// <summary>The outermost svg elements whose children changed: their SVG content does not generate boxes, except its <c>foreignObject</c> elements.</summary>
+    public HashSet<Element> SvgContents { get; } = new(ReferenceEqualityComparer.Instance);
+
     /// <summary>Whether the changes are not known element by element: the box tree must be built again.</summary>
     public bool IsFull { get; private set; }
 
@@ -30,5 +33,6 @@ internal sealed class BoxTreeChanges
         IsFull = true;
         Elements.Clear();
         RestyledElements.Clear();
+        SvgContents.Clear();
     }
 }

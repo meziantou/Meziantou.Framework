@@ -10,6 +10,9 @@ public partial class Document
     private (int Dom, int ElementState, int Style) _fontFacesBeforeLoadVersion = (-1, -1, -1);
     private int _cueRenderingVersion;
 
+    /// <summary>Whether cues were rendered over a video element of the document.</summary>
+    internal bool HasRenderedCues => _cueRenderingVersion != 0;
+
     /// <summary>Whether a STYLE block of the WebVTT file of a text track of the document may reference an image (a <c>data:</c> URL).</summary>
     internal bool CueStyleSheetsMayReferenceImages { get; set; }
     private HashSet<(string Url, bool Cors, Css.Values.CssRequestModifiers Modifiers)>? _fetchedCssImages;

@@ -283,6 +283,115 @@ public sealed class CssResourceFetchingTests : IDisposable
     }
 
     [Fact]
+    public void ImagesOfChangedElements_AreFetchedWithoutExaminingTheOtherElements()
+    {
+        const int Count = 500;
+        var document = Load("<!DOCTYPE html><style>b { background-image: url(a.gif) } .c { background-image: url(c.gif) } .d::before { content: url(d.gif) } .e::first-letter { background-image: url(e.gif) } .h { display: none }</style><b></b><div id=t>text</div><div id=h class=h><p class=hidden>x</p></div>"
+            + string.Concat(Enumerable.Repeat("<p>x</p>", Count)));
+        var changes = document.GetStyleEngine().ResourceChanges;
+        var paragraphs = document.QuerySelectorAll("body > p").Cast<Element>().ToArray();
+        Assert.Equal([BaseUrl[..^9] + "a.gif"], GetImages());
+
+        // The change of a text does not change the styles
+        for (var i = 0; i < 3; i++)
+        {
+            var examined = changes.ExaminedElementCount;
+            ((Text)document.GetElementById("t")!.FirstChild!).Data = "text " + i;
+            RenderFrame();
+            Assert.True(changes.ExaminedElementCount - examined < 10, $"{changes.ExaminedElementCount - examined} elements were examined");
+        }
+
+        var count = changes.ExaminedElementCount;
+        paragraphs[1].SetAttribute("class", "c");
+        RenderFrame();
+        paragraphs[2].SetAttribute("class", "d");
+        RenderFrame();
+        paragraphs[3].SetAttribute("class", "e");
+        RenderFrame();
+        paragraphs[4].SetAttribute("style", "background-image: url(f.gif)");
+        RenderFrame();
+        paragraphs[5].AppendChild(CreateImageElement("g.gif"));
+        RenderFrame();
+        document.QuerySelector(".hidden")!.SetAttribute("style", "background-image: url(h.gif)");
+        RenderFrame();
+        Assert.Equal(["a.gif", "c.gif", "d.gif", "e.gif", "f.gif", "g.gif"], GetImages().Select(static url => url[(url.LastIndexOf('/') + 1)..]));
+
+        document.GetElementById("h")!.RemoveAttribute("class");
+        RenderFrame();
+        Assert.EndsWith("h.gif", GetImages()[^1]);
+        Assert.True(changes.ExaminedElementCount - count < Count / 2, $"{changes.ExaminedElementCount - count} elements were examined");
+
+        // A change of the style sheets examines all the elements
+        document.QuerySelector("style")!.TextContent = "body > p:last-child { background-image: url(i.gif) }";
+        RenderFrame();
+        Assert.EndsWith("i.gif", GetImages()[^1]);
+
+        List<string> GetImages() => [.. _loader.Requests.Where(static request => request.Url.EndsWith(".gif", StringComparison.Ordinal)).Select(static request => request.Url)];
+
+        Element CreateImageElement(string url)
+        {
+            var parent = document.CreateElement("div");
+            var child = document.CreateElement("i");
+            child.SetAttribute("style", $"background-image: url({url})");
+            parent.AppendChild(child);
+            return parent;
+        }
+    }
+
+    [Fact]
+    public void ImageOfTheOnlyElementThatReferencesOne_IsFetchedWhenItsStyleWasNotComputed()
+    {
+        var document = Load("<!DOCTYPE html><p id=a>a</p><p id=b>b</p><p id=c>c</p>");
+        _ = document.GetStyleEngine().GetStyle(document.GetElementById("a")!);
+        RenderFrame();
+        document.GetElementById("b")!.SetAttribute("style", "background-image: url(a.gif)");
+        RenderFrame();
+        Assert.EndsWith("/a.gif", _loader.Requests[^1].Url);
+    }
+
+    [Fact]
+    public void ImageOfAnElementAssignedToASlot_IsFetched()
+    {
+        var document = Load("<!DOCTYPE html><style>p { background-image: url(a.gif) }</style><div id=host><p slot=a>a</p></div>");
+        var root = document.GetElementById("host")!.AttachShadow(new ShadowRootInit { Mode = ShadowRootMode.Open });
+        var slot = document.CreateElement("slot");
+        slot.SetAttribute("name", "b");
+        root.AppendChild(slot);
+        _loader.Requests.Clear();
+        document.QuerySelector("style")!.TextContent = "p { background-image: url(b.gif) }";
+        RenderFrame();
+        Assert.DoesNotContain(_loader.Requests, static request => request.Url.EndsWith("b.gif", StringComparison.Ordinal));
+
+        document.QuerySelector("p")!.SetAttribute("slot", "b");
+        RenderFrame();
+        Assert.Contains(_loader.Requests, static request => request.Url.EndsWith("b.gif", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ImagesThatNoElementUses_AreReleased()
+    {
+        var document = Load("<!DOCTYPE html><p style='background-image: url(a.gif)'>a</p><b>b</b>");
+        var element = document.QuerySelector<HtmlElement>("b")!;
+        var data = "data:image/gif;base64," + Convert.ToBase64String(GifData);
+        var maxCount = 0;
+        for (var i = 0; i < 2 * CssImageUsage.MinCount + 100; i++)
+        {
+            element.Style.SetProperty("background-image", string.Create(System.Globalization.CultureInfo.InvariantCulture, $"url('{data}#{i}')"));
+            RenderFrame();
+            maxCount = Math.Max(maxCount, document.CssPaintImages!.Count);
+        }
+
+        Assert.True(maxCount <= CssImageUsage.MinCount + 2, $"{maxCount} images were kept");
+        Assert.True(document.CssImageNaturalSizes!.Count <= CssImageUsage.MinCount + 2);
+        Assert.Contains(document.CssPaintImages!.Keys, static key => key.Url.EndsWith("/a.gif", StringComparison.Ordinal));
+
+        // A released image is fetched again
+        element.Style.SetProperty("background-image", $"url('{data}#1')");
+        RenderFrame();
+        Assert.Contains(document.CssPaintImages!.Keys, static key => key.Url.EndsWith("#1", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void RequestUrlModifiers_ApplyToTheRequestOfAnImage()
     {
         Load("<div style=\"background-image: url('https://other.example/a.png' cross-origin(use-credentials) integrity('sha256-abc') referrer-policy(no-referrer))\"></div>");

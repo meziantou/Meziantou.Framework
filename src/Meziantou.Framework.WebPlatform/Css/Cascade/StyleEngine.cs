@@ -1478,6 +1478,7 @@ internal sealed partial class StyleEngine
         if (!found)
             return;
         AddBoxTreeChange(element);
+        ResourceChanges.Add(element, subtree: true);
         var node = (Node?)element;
         while (node is not null)
         {
@@ -1810,6 +1811,7 @@ internal sealed partial class StyleEngine
 
         FullInvalidationCount++;
         AddFullBoxTreeChange();
+        ResourceChanges.SetFull();
         var previousStyles = _styles;
         _styles = _spareStyles;
         _pseudoElementStyleNames.Clear();
@@ -2065,6 +2067,7 @@ internal sealed partial class StyleEngine
     internal void InvalidateQueryContainerDescendants(Element container)
     {
         AddBoxTreeChange(container);
+        ResourceChanges.Add(container, subtree: true);
         FloatSiblings = null;
         var subtree = new Dictionary<Element, bool>(ReferenceEqualityComparer.Instance) { [container] = true };
         var keys = new List<(Element Element, string? PseudoElement)>();

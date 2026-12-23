@@ -23,6 +23,9 @@ public partial class Document
     /// </summary>
     internal Dictionary<(string Url, Css.Values.CssRequestModifiers Modifiers), Rendering.PaintImage>? CssPaintImages { get; set; }
 
+    /// <summary>The size of the encoded bytes kept by <see cref="CssPaintImages"/>.</summary>
+    internal long CssPaintImagesSize { get; set; }
+
     /// <summary>The layout of the document when something used it, else null.</summary>
     internal LayoutEngine? LayoutEngineOrNull => _layoutEngine;
 

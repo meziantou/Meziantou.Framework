@@ -1,4 +1,5 @@
 using System.Collections.Frozen;
+using System.Runtime.InteropServices;
 using Meziantou.Framework.WebPlatform.Css.Cascade;
 using Meziantou.Framework.WebPlatform.Css.Syntax;
 using Meziantou.Framework.WebPlatform.Css.Values;
@@ -100,18 +101,97 @@ internal static class CssImageFetching
         return value.Contains("var(", StringComparison.OrdinalIgnoreCase) || value.Contains("attr(", StringComparison.OrdinalIgnoreCase) || value.Contains("if(", StringComparison.OrdinalIgnoreCase);
     }
 
-    /// <summary>Fetches the images referenced by the computed values of the rendered elements of a document that were not fetched yet.</summary>
+    /// <summary>
+    /// Fetches the images referenced by the computed values of the rendered elements of a document that were not fetched yet. Only
+    /// the elements whose styles changed since the last call are examined, when they are known (see <see cref="StyleResourceChanges"/>).
+    /// </summary>
     public static void FetchUsedImages(Document document, HashSet<(string Url, bool Cors, CssRequestModifiers Modifiers)> fetchedImages)
     {
         var engine = document.GetStyleEngine();
-        var (mayReferenceImages, mayReferenceResources) = MayReferenceImages(document, engine);
+        var changes = engine.ResourceChanges;
+
+        // (the rules of the document are collected first: this updates the styles and records the changes)
+        var images = engine.TreeReferencesImages(document);
+        var resources = engine.TreeReferencesExternalResources(document);
+        var baseUrl = document.DocumentBaseUrl;
+
+        // (the images used are only known when all the elements are examined)
+        if (document.PrintSession is null && changes.Images.ExceedsLimits(document))
+        {
+            changes.SetFull();
+            changes.Images.Used = [];
+        }
+
+        // The styles of the cues do not depend on the styles of the elements
+        var hasCues = document.CueStyleSheetsMayReferenceImages || document.HasRenderedCues;
+        if (changes.IsFull || hasCues || (!ReferenceEquals(baseUrl, changes.BaseUrl) && baseUrl.Serialize() != changes.BaseUrl?.Serialize()))
+        {
+            changes.Take();
+            changes.BaseUrl = baseUrl;
+            for (Node? node = document.FirstChild; node is not null && !(images && resources); node = Next(node))
+            {
+                if (node is Element element)
+                {
+                    AddReferences(element, engine, ref images, ref resources);
+                }
+            }
+
+            (changes.MayReferenceImages, changes.MayReferenceExternalResources) = (images, resources);
+            FetchImagesOfElements(document, engine, EnumerateRenderedElements(document, engine), baseUrl, fetchedImages);
+            changes.Images.ReleaseUnusedImages(document, fetchedImages);
+            return;
+        }
+
+        var elements = changes.Take();
+        if (elements.Count > 0)
+        {
+            images |= changes.MayReferenceImages;
+            resources |= changes.MayReferenceExternalResources;
+            var examined = new HashSet<Element>(ReferenceEqualityComparer.Instance);
+            foreach (var (root, subtree) in elements)
+            {
+                Node? node = root;
+                while (node is not null && !(images && resources))
+                {
+                    if (node is Element element)
+                    {
+                        // (a subtree that contains the root of another one)
+                        if (subtree && !examined.Add(element))
+                        {
+                            node = NextSkippingChildren(node, root);
+                            continue;
+                        }
+
+                        AddReferences(element, engine, ref images, ref resources);
+                    }
+
+                    node = subtree ? Next(node, root) : null;
+                }
+            }
+
+            (changes.MayReferenceImages, changes.MayReferenceExternalResources) = (images, resources);
+            FetchImagesOfElements(document, engine, EnumerateRenderedElements(document, engine, elements), baseUrl, fetchedImages);
+        }
+
+        if (StyleEngine.VerifyInvalidations)
+        {
+            var count = fetchedImages.Count;
+            FetchImagesOfElements(document, engine, EnumerateRenderedElements(document, engine), baseUrl, fetchedImages);
+            if (fetchedImages.Count != count)
+                throw new InvalidOperationException($"An image used by an element whose style changed was not fetched: {fetchedImages.Last().Url}");
+        }
+    }
+
+    private static void FetchImagesOfElements(Document document, StyleEngine engine, IEnumerable<Element> elements, UrlRecord baseUrl, HashSet<(string Url, bool Cors, CssRequestModifiers Modifiers)> fetchedImages)
+    {
+        var (mayReferenceImages, mayReferenceResources) = (engine.ResourceChanges.MayReferenceImages, engine.ResourceChanges.MayReferenceExternalResources);
         if (!document.CueStyleSheetsMayReferenceImages && !mayReferenceImages && !mayReferenceResources)
             return;
 
-        var baseUrl = document.DocumentBaseUrl;
         var urls = new List<(string Url, CssRequestModifiers Modifiers)>();
-        foreach (var element in EnumerateRenderedElements(document, engine))
+        foreach (var element in elements)
         {
+            engine.ResourceChanges.ExaminedElementCount++;
             var elementStyle = engine.GetStyle(element);
             if (mayReferenceResources)
             {
@@ -253,6 +333,7 @@ internal static class CssImageFetching
                 // https://drafts.csswg.org/css-values-4/#fetch-a-style-resource: the request URL modifiers apply to the request
                 var cors = modifiers.IsCors(defaultCors);
                 var key = parsedUrl.Serialize();
+                style.Engine.ResourceChanges.Images.Used?.Add((key, modifiers));
                 if (!fetchedImages.Add((key, cors, modifiers)))
                     continue;
 
@@ -321,7 +402,10 @@ internal static class CssImageFetching
             // The encoded bytes are kept for the painting when the document has a rendering backend (without one, the image is
             // painted into the display list without its bytes, for the paint timing)
             var bytes = resource.ContentBytes ?? System.Text.Encoding.UTF8.GetBytes(resource.Content ?? "");
-            (document.CssPaintImages ??= [])[(url, modifiers)] = document.CreatePaintImage(url, size, bytes, resource.MimeType?.Essence, corsSameOrigin);
+            var image = document.CreatePaintImage(url, size, bytes, resource.MimeType?.Essence, corsSameOrigin);
+            ref var entry = ref CollectionsMarshal.GetValueRefOrAddDefault(document.CssPaintImages ??= [], (url, modifiers), out _);
+            document.CssPaintImagesSize += image.Data.Length - (entry?.Data.Length ?? 0);
+            entry = image;
 
             // https://w3c.github.io/paint-timing/#sec-modifications-CSS: the image requests of the CSS images finished loading
             document.ProcessCssImageThatFinishedLoading(url, size, bytes.Length);
@@ -373,54 +457,44 @@ internal static class CssImageFetching
     }
 
     /// <summary>
-    /// Returns whether a style sheet of the document or of a shadow tree, a style attribute or a presentational hint may
-    /// reference an image, and whether one may reference an element of another document (see <see cref="ResourceProperties"/>).
+    /// Adds whether the style sheets of the shadow tree of an element, its style attribute or its presentational hints may reference
+    /// an image, and whether one may reference an element of another document (see <see cref="ResourceProperties"/>).
     /// </summary>
-    private static (bool Images, bool Resources) MayReferenceImages(Document document, StyleEngine engine)
+    private static void AddReferences(Element element, StyleEngine engine, ref bool images, ref bool resources)
     {
-        var images = engine.TreeReferencesImages(document);
-        var resources = engine.TreeReferencesExternalResources(document);
-        for (Node? node = document.FirstChild; node is not null && !(images && resources); node = Next(node))
+        if (element.AttachedShadowRoot is { } shadowRoot)
         {
-            if (node is not Element element)
-                continue;
+            images |= engine.TreeReferencesImages(shadowRoot);
+            resources |= engine.TreeReferencesExternalResources(shadowRoot);
+        }
 
-            if (element.AttachedShadowRoot is { } shadowRoot)
+        if (element.AttributeCount == 0)
+            return;
+
+        if (element.HasAttribute("style"))
+        {
+            var declarations = element.GetInlineStyle().Declarations;
+            images = images || ReferencesImages(declarations);
+            resources = resources || ReferencesExternalResources(declarations);
+        }
+
+        // The background attribute is a presentational hint of background-image (https://html.spec.whatwg.org/multipage/rendering.html#tables-2)
+        images = images || element.HasAttribute("background");
+
+        // The presentation attributes of the SVG elements (a mask is fetched as an image)
+        if (!(images && resources) && element is SvgElement)
+        {
+            for (var i = 0; i < element.AttributeCount; i++)
             {
-                images |= engine.TreeReferencesImages(shadowRoot);
-                resources |= engine.TreeReferencesExternalResources(shadowRoot);
-            }
-
-            if (element.AttributeCount == 0)
-                continue;
-
-            if (element.HasAttribute("style"))
-            {
-                var declarations = element.GetInlineStyle().Declarations;
-                images = images || ReferencesImages(declarations);
-                resources = resources || ReferencesExternalResources(declarations);
-            }
-
-            // The background attribute is a presentational hint of background-image (https://html.spec.whatwg.org/multipage/rendering.html#tables-2)
-            images = images || element.HasAttribute("background");
-
-            // The presentation attributes of the SVG elements (a mask is fetched as an image)
-            if (!(images && resources) && element is SvgElement)
-            {
-                for (var i = 0; i < element.AttributeCount; i++)
+                var value = element.GetAttributeValue(i);
+                var localName = element.GetAttributeLocalName(i);
+                if (element.GetAttributeNamespace(i) is null && value.Contains("url(", StringComparison.OrdinalIgnoreCase) && ResourceAttributes.Contains(localName) && MayReferenceExternalResource(value))
                 {
-                    var value = element.GetAttributeValue(i);
-                    var localName = element.GetAttributeLocalName(i);
-                    if (element.GetAttributeNamespace(i) is null && value.Contains("url(", StringComparison.OrdinalIgnoreCase) && ResourceAttributes.Contains(localName) && MayReferenceExternalResource(value))
-                    {
-                        images = images || localName == "mask";
-                        resources = resources || localName != "mask";
-                    }
+                    images = images || localName == "mask";
+                    resources = resources || localName != "mask";
                 }
             }
         }
-
-        return (images, resources);
     }
 
     /// <summary>
@@ -487,8 +561,7 @@ internal static class CssImageFetching
         {
             if (node is Element element)
             {
-                var notSlotted = element.ParentNode is Element { AttachedShadowRoot: not null } && element.Slottable?.AssignedSlot is null;
-                if (notSlotted || engine.GetStyle(element).GetComputedValue("display") == "none")
+                if (!IsRenderedInParent(element, engine))
                 {
                     node = NextSkippingChildren(node);
                     continue;
@@ -501,18 +574,90 @@ internal static class CssImageFetching
         }
     }
 
-    /// <summary>The next node in the tree order of the document and of its shadow trees (the shadow root of a host precedes its children).</summary>
-    private static Node? Next(Node node)
+    /// <summary>
+    /// Enumerates the elements that changed, and their descendants when they changed too, that are rendered (see
+    /// <see cref="EnumerateRenderedElements(Document, StyleEngine)"/>), once each.
+    /// </summary>
+    private static IEnumerable<Element> EnumerateRenderedElements(Document document, StyleEngine engine, Dictionary<Element, bool> changes)
     {
-        if (node is Element { AttachedShadowRoot: { } shadowRoot })
-            return shadowRoot.FirstChild ?? node.FirstChild ?? NextSkippingChildren(node);
+        // Whether the elements examined so far are rendered, and the elements enumerated with their descendants
+        var rendered = new Dictionary<Element, bool>(ReferenceEqualityComparer.Instance);
+        var examined = new HashSet<Element>(ReferenceEqualityComparer.Instance);
+        var ancestors = new Stack<Element>();
+        foreach (var (root, subtree) in changes)
+        {
+            if (!root.IsConnected || !ReferenceEquals(root.NodeDocument, document) || !IsRendered(root))
+                continue;
 
-        return node.FirstChild ?? NextSkippingChildren(node);
+            if (!subtree)
+            {
+                if (!examined.Contains(root))
+                    yield return root;
+
+                continue;
+            }
+
+            Node? node = root;
+            while (node is not null)
+            {
+                if (node is Element element)
+                {
+                    if (!examined.Add(element) || !IsRendered(element))
+                    {
+                        node = NextSkippingChildren(node, root);
+                        continue;
+                    }
+
+                    yield return element;
+                }
+
+                node = Next(node, root);
+            }
+        }
+
+        bool IsRendered(Element element)
+        {
+            var isParentRendered = true;
+            Element? current = element;
+            for (; current is not null; current = GetParent(current))
+            {
+                if (rendered.TryGetValue(current, out var known))
+                {
+                    isParentRendered = known;
+                    break;
+                }
+
+                ancestors.Push(current);
+            }
+
+            while (ancestors.TryPop(out var ancestor))
+            {
+                isParentRendered = isParentRendered && IsRenderedInParent(ancestor, engine);
+                rendered[ancestor] = isParentRendered;
+            }
+
+            return isParentRendered;
+        }
+
+        static Element? GetParent(Element element) => element.ParentNode as Element ?? (element.ParentNode as ShadowRoot)?.Host;
     }
 
-    private static Node? NextSkippingChildren(Node node)
+    /// <summary>Whether an element whose parent is rendered is rendered: it is not <c>display: none</c>, nor the child of a shadow host that is not assigned to a slot.</summary>
+    private static bool IsRenderedInParent(Element element, StyleEngine engine)
+        => (element.ParentNode is not Element { AttachedShadowRoot: not null } || element.Slottable?.AssignedSlot is not null) && engine.GetStyle(element).GetComputedValue("display") != "none";
+
+    /// <summary>The next node in the tree order of the document and of its shadow trees (the shadow root of a host precedes its children).</summary>
+    private static Node? Next(Node node, Element? root = null)
     {
-        for (var current = node; current is not null;)
+        if (node is Element { AttachedShadowRoot: { } shadowRoot })
+            return shadowRoot.FirstChild ?? node.FirstChild ?? NextSkippingChildren(node, root);
+
+        return node.FirstChild ?? NextSkippingChildren(node, root);
+    }
+
+    private static Node? NextSkippingChildren(Node node, Element? root = null)
+    {
+        for (var current = node; current is not null && !ReferenceEquals(current, root);)
         {
             if (current.NextSibling is { } sibling)
                 return sibling;

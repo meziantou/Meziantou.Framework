@@ -179,6 +179,7 @@ internal sealed partial class StyleEngine
         // Nothing to invalidate (the before-change styles of a previous update wait for the next computation of the styles)
         if (_styles.Count == 0)
         {
+            ResourceChanges.SetFull();
             if (domChanged)
             {
                 PruneBeforeChangeStyles();
@@ -498,6 +499,7 @@ internal sealed partial class StyleEngine
 
     private void RecomputeDescendants(Element element)
     {
+        ResourceChanges.Add(element, subtree: true);
         var mayHaveTransitions = MayHaveTransitions();
         var descendants = new List<Element>();
         var stack = new Stack<Element>(GetInheritanceChildren(element).Reverse());
@@ -610,6 +612,7 @@ internal sealed partial class StyleEngine
             return false;
 
         AddBoxTreeChange(element);
+        ResourceChanges.Add(element, subtree: false);
         foreach (var name in names)
         {
             if (_styles.Remove((element, name), out var style) && keepBeforeChange)
@@ -1386,7 +1389,14 @@ internal sealed partial class StyleEngine
 
             foreach (var element in _checks)
             {
-                if (element.IsConnected && engine._styles.TryGetValue((element, null), out var style) && _checked.Add(element))
+                if (!element.IsConnected)
+                    continue;
+
+                if (!engine._styles.TryGetValue((element, null), out var style))
+                {
+                    engine.ResourceChanges.Add(element, subtree: true);
+                }
+                else if (_checked.Add(element))
                 {
                     Check(element, style, mayHaveTransitions);
                 }
@@ -1427,6 +1437,7 @@ internal sealed partial class StyleEngine
                 engine._styles.Remove((element, null));
                 (engine._replacedStyles ??= new(ReferenceEqualityComparer.Instance))[element] = style;
                 engine.AddBoxTreeChange(element);
+                engine.ResourceChanges.Add(element, subtree: false);
                 if (mayHaveTransitions)
                 {
                     engine._beforeChangeStyles[(element, null)] = style;
@@ -1458,11 +1469,15 @@ internal sealed partial class StyleEngine
             var node = (Node?)root;
             while (node is not null)
             {
-                if (node is Element element && engine._styles.TryGetValue((element, null), out var style))
+                if (node is Element element)
                 {
-                    // (an element whose style is discarded is skipped with its descendants)
-                    if ((_checked.Contains(element) || (_checked.Add(element) && !Check(element, style, mayHaveTransitions))) && GetFirstChild(element) is { } firstChild)
+                    if (!engine._styles.TryGetValue((element, null), out var style))
                     {
+                        engine.ResourceChanges.Add(element, subtree: true);
+                    }
+                    else if ((_checked.Contains(element) || (_checked.Add(element) && !Check(element, style, mayHaveTransitions))) && GetFirstChild(element) is { } firstChild)
+                    {
+                        // (an element whose style is discarded is skipped with its descendants)
                         node = firstChild;
                         continue;
                     }
@@ -1591,6 +1606,12 @@ internal sealed partial class StyleEngine
             {
                 engine.AddBoxTreeChange(root);
             }
+
+            if (root.IsConnected)
+            {
+                engine.ResourceChanges.Add(root, subtree: true);
+            }
+
             if (keepBeforeChange && root.IsConnected)
             {
                 engine.AddRecalculationRoot(root, subtree: true);
@@ -1635,6 +1656,7 @@ internal sealed partial class StyleEngine
                             if (assignedNode is Element assignedElement)
                             {
                                 (assigned ??= []).Push(assignedElement);
+                                engine.ResourceChanges.Add(assignedElement, subtree: true);
                             }
                         }
                     }

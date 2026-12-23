@@ -202,9 +202,9 @@ public sealed class TextLayoutTests : IDisposable
     public void TabSize_ManyTabsOnALine_AreLaidOutInLinearTime()
     {
         const int Count = 150_000;
-        var html = "<div id=d style='white-space: pre; tab-size: 10px'>" + new string('\t', Count) + "X</div>";
+        var html = "<div id=d style='white-space: pre; tab-size: 2'>" + new string('\t', Count) + "X</div>";
         var rect = CpuTimeBudget.Run("Laying out a line with many tabs", TimeSpan.FromSeconds(30), () => GetTextFragments(Parse(html), "d")[^1].GetRectInRoot());
-        Assert.Equal(new PhysicalRect(Count * 10, 0, 10, 10), rect);
+        Assert.Equal(new PhysicalRect(Count * 20, 0, 10, 10), rect);
     }
 
     [Fact(DisableParallelization = true)]
@@ -214,7 +214,7 @@ public sealed class TextLayoutTests : IDisposable
         var html = new System.Text.StringBuilder("<div style='width: 4000000px; text-align-last: justify'>");
         html.Insert(html.Length, "<b>X</b> ", Count);
         html.Append("<b id=last>X</b></div>");
-        var rect = CpuTimeBudget.Run("Justifying a line with many inline boxes", TimeSpan.FromSeconds(60), () => GetRect(Parse(html.ToString()), "last"));
+        var rect = CpuTimeBudget.Run("Justifying a line with many inline boxes", TimeSpan.FromSeconds(30), () => GetRect(Parse(html.ToString()), "last"));
         Assert.Equal(4_000_000, rect.X + rect.Width, 0.1);
     }
 

@@ -186,24 +186,31 @@ internal sealed partial class CssRuleParser
     }
 
     /// <summary>
-    /// Returns whether the order of the rules is valid: the @import rules (and @layer statements) first, then the
-    /// @namespace rules, then the other rules.
+    /// Returns whether the order of the rules is valid once a rule is inserted at an index: the @import rules (and @layer
+    /// statements) first, then the @namespace rules, then the other rules. The order of the rules of the list is valid: only
+    /// the rules at its start, up to the first one that is not one of these at-rules, are examined.
     /// </summary>
-    private static bool IsValidOrder(List<CssRule> rules)
+    private static bool CanInsertRule(List<CssRule> rules, int index, CssRule rule)
     {
-        var state = 0;
-        foreach (var rule in rules)
+        var previousState = 0;
+        for (var i = 0; i < index && previousState < 2; i++)
         {
-            state = GetNextOrderState(state, rule);
-            if (state < 0)
-                return false;
+            previousState = GetNextOrderState(previousState, rules[i]);
         }
 
-        return true;
+        // The rules that follow stay valid from the first one after which the state is the same with and without the inserted rule
+        var state = GetNextOrderState(previousState, rule);
+        for (var i = index; i < rules.Count && state >= 0 && state != previousState; i++)
+        {
+            previousState = GetNextOrderState(previousState, rules[i]);
+            state = GetNextOrderState(state, rules[i]);
+        }
+
+        return state >= 0;
     }
 
     /// <summary>
-    /// Returns the state of the order of the rules (see <see cref="IsValidOrder"/>) after a rule: 0 while there are only
+    /// Returns the state of the order of the rules (see <see cref="CanInsertRule"/>) after a rule: 0 while there are only
     /// @import rules and @layer statements, 1 after a @namespace rule, 2 after another rule, or -1 when the rule cannot follow
     /// the previous ones.
     /// </summary>
@@ -294,9 +301,7 @@ internal sealed partial class CssRuleParser
 
         if (context == CssRuleContext.TopLevel)
         {
-            var copy = new List<CssRule>(list);
-            copy.Insert((int)index, rule);
-            if (!IsValidOrder(copy))
+            if (!CanInsertRule(list, (int)index, rule))
             {
                 if (rule is CssNamespaceRule && list.Exists(r => r is not CssImportRule and not CssNamespaceRule))
                     throw DomException.InvalidState("@namespace rules cannot be inserted after other rules");

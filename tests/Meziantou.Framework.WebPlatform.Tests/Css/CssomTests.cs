@@ -544,6 +544,80 @@ public sealed class CssomTests
     }
 
     [Fact]
+    public void InsertRule_OrderOfTheRules()
+    {
+        // Every rule inserted at every position of every list of up to 4 rules: the order is the one that the parser accepts
+        // (https://drafts.csswg.org/cssom/#insert-a-css-rule), except for @namespace, which cannot be inserted next to a rule that is not
+        // @import or @namespace
+        string[] rules = ["@import 'a.css';", "@layer a;", "@namespace url(b);", ".a { }"];
+        for (var length = 0; length <= 4; length++)
+        {
+            for (var code = 0; code < 1 << (2 * length); code++)
+            {
+                var list = Enumerable.Range(0, length).Select(i => (code >> (2 * i)) & 3).ToList();
+                if (!IsValid(list))
+                    continue;
+
+                for (var index = 0; index <= length; index++)
+                {
+                    for (var rule = 0; rule < rules.Length; rule++)
+                    {
+                        var expected = list.ToList();
+                        expected.Insert(index, rule);
+                        var document = HtmlDocumentParser.ParseDocument("<style>" + string.Concat(list.Select(r => rules[r])) + "</style>");
+                        var sheet = document.StyleSheets[0];
+                        Assert.Equal((uint)length, sheet.CssRules.Length);
+                        var inserted = true;
+                        try
+                        {
+                            sheet.InsertRule(rules[rule], (uint)index);
+                        }
+                        catch (DomException)
+                        {
+                            inserted = false;
+                        }
+
+                        Assert.True((IsValid(expected) && (rule != 2 || list.TrueForAll(r => r is 0 or 2))) == inserted, string.Join(' ', list) + " <- " + rule + " at " + index);
+                        Assert.Equal((uint)(inserted ? length + 1 : length), sheet.CssRules.Length);
+                    }
+                }
+            }
+        }
+
+        // The @import rules and the @layer statements, then the @namespace rules, then the other rules
+        static bool IsValid(List<int> list)
+        {
+            var state = 0;
+            foreach (var rule in list)
+            {
+                if ((rule == 0 && state > 0) || (rule == 2 && state > 1))
+                    return false;
+
+                state = Math.Max(state, rule switch { 0 => 0, 1 => state == 0 ? 0 : 2, 2 => 1, _ => 2 });
+            }
+
+            return true;
+        }
+    }
+
+    [Fact]
+    public void InsertRule_DoesNotCopyTheRules()
+    {
+        // The append of the CSS-in-JS libraries
+        const int Count = 4000;
+        var sheet = new CssStyleSheet();
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0u; i < Count; i++)
+        {
+            sheet.InsertRule("a { }", i);
+        }
+
+        // A copy of the rules at each insertion allocates 64 MB
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocated, 0, 24 * 1024 * 1024);
+        Assert.Equal((uint)Count, sheet.CssRules.Length);
+    }
+
+    [Fact]
     public void MediaListParsing()
     {
         var list = new MediaList("  SCREEN  ,  print and (COLOR), bad$, (width >= 100px), not all and (monochrome)");

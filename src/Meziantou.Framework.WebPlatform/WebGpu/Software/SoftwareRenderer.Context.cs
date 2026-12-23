@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Numerics;
 using System.Runtime.InteropServices;
 using Meziantou.Framework.WebPlatform.Wgsl;
 
@@ -47,32 +48,6 @@ internal sealed partial class SoftwareRenderer
         public required bool StencilReadOnly { get; init; }
     }
 
-    /// <summary>A rasterized primitive: its vertices in the framebuffer, the values of its first vertex (flat interpolation), its facing.</summary>
-    private sealed class Primitive
-    {
-        public required ScreenVertex[] Vertices { get; init; }
-
-        public required double[] Provoking { get; init; }
-
-        public bool IsFrontFacing { get; init; } = true;
-
-        public uint Index { get; init; }
-
-        public double DepthBias { get; init; }
-
-        /// <summary>The weights of the vertices (in the framebuffer, without perspective) at a point.</summary>
-        public required Func<double, double, double[]> Weights { get; init; }
-    }
-
-    /// <summary>A pixel of a quad: its coverage (a bit per sample).</summary>
-    [StructLayout(LayoutKind.Auto)]
-    private struct QuadPixel
-    {
-        public int X;
-        public int Y;
-        public uint Coverage;
-    }
-
     private sealed class DrawContext
     {
         private readonly SoftwareRenderer _renderer;
@@ -83,15 +58,37 @@ internal sealed partial class SoftwareRenderer
         private readonly ShaderExecution? _fragmentExecution;
         private readonly ColorTarget?[] _targets;
         private readonly DepthTarget? _depth;
-        private readonly List<QuadPixel[]> _quads = [];
         private readonly (int Slot, GpuVertexAttribute Attribute, GpuVertexBufferLayout Layout)?[] _attributes;
         private readonly int[] _varyingSources;
         private readonly ShaderInterfaceVariable? _fragDepth;
         private readonly ShaderInterfaceVariable? _sampleMaskOutput;
+        private readonly double _minDepth;
+        private readonly double _maxDepth;
 
-        public DrawContext(SoftwareRenderer renderer, GpuDrawCommand draw, SoftwareRenderProgram program, ShaderBudget budget)
+        // The vertices of the draw: the vertex of each index, and the distinct ones. The next instances and the next chunks reuse them
+        private readonly Dictionary<long, int> _vertexNumbers = [];
+        private readonly List<long> _vertexIndices = [];
+        private readonly List<ClipVertex> _vertices = [];
+        private readonly int[] _indexVertices;
+        private readonly List<ClipVertex> _clippedVertices = [];
+        private int _clippedVertexCount;
+
+        // The pixels of the batch being filled: the lane 4q + i is the pixel (i % 2, i / 2) of the quad q
+        private readonly int[] _x = new int[MaxLanes];
+        private readonly int[] _y = new int[MaxLanes];
+        private readonly uint[] _coverage = new uint[MaxLanes];
+        private int _laneCount;
+
+        // The state of the batch being shaded: the weights of the vertices at the centers of the pixels, and the samples that
+        // passed the depth and stencil tests
+        private readonly VertexWeights[] _weights = new VertexWeights[MaxLanes];
+        private readonly VertexWeights[] _perspectiveWeights = new VertexWeights[MaxLanes];
+        private readonly uint[] _passedSamples = new uint[MaxLanes];
+
+        public DrawContext(SoftwareRenderer renderer, GpuDrawCommand draw, SoftwareRenderProgram program, ShaderBudget budget, int indexCount)
         {
             _renderer = renderer;
+            _indexVertices = new int[indexCount];
             _draw = draw;
             _program = program;
             _budget = budget;
@@ -125,6 +122,8 @@ internal sealed partial class SoftwareRenderer
             _varyingSources = program.Varyings.ConvertAll(varying => program.Vertex.Outputs.Find(output => output.Variable.Location == varying.Location)!.ComponentOffset).ToArray();
             _targets = CreateColorTargets(renderer._pass, Descriptor, program.Fragment);
             _depth = CreateDepthTarget(renderer._pass, Descriptor);
+            _minDepth = Math.Min(renderer._viewport.MinDepth, renderer._viewport.MaxDepth);
+            _maxDepth = Math.Max(renderer._viewport.MinDepth, renderer._viewport.MaxDepth);
         }
 
         public GpuRenderPipelineDescriptor Descriptor { get; }
@@ -140,6 +139,9 @@ internal sealed partial class SoftwareRenderer
         }
 
         public SoftwareRenderProgram Program => _program;
+
+        /// <summary>The fragment shader runs for each sample of the pixels.</summary>
+        public bool IsPerSample => _program.IsPerSample && _fragmentExecution is not null;
 
         /// <summary>Counts work of the draw that is not a statement of its shaders (e.g. the rasterization) in the budget.</summary>
         public void Charge(long count) => _vertexExecution.Charge(count);
@@ -201,42 +203,59 @@ internal sealed partial class SoftwareRenderer
 
         // ---- Vertex stage
 
-        /// <summary>Runs the vertex stage for the indices of an instance (each distinct vertex once).</summary>
-        public ClipVertex[] ShadeVertices(long[] indices, uint instance)
+        /// <summary>Sets the indices of the vertices to shade (-1 for a primitive restart): each distinct vertex is shaded once.</summary>
+        public void SetIndices(ReadOnlySpan<long> indices)
         {
-            var result = new ClipVertex[indices.Length];
-            var shaded = new Dictionary<long, ClipVertex>();
-            var pending = new List<long>();
-            foreach (var index in indices)
-            {
-                if (index >= 0 && !shaded.ContainsKey(index) && !pending.Contains(index))
-                {
-                    pending.Add(index);
-                    if (pending.Count == MaxLanes)
-                    {
-                        ShadeBatch(pending, instance, shaded);
-                        pending.Clear();
-                    }
-                }
-            }
-
-            if (pending.Count > 0)
-            {
-                ShadeBatch(pending, instance, shaded);
-            }
-
+            _vertexNumbers.Clear();
+            _vertexIndices.Clear();
             for (var i = 0; i < indices.Length; i++)
             {
-                if (indices[i] >= 0)
+                var index = indices[i];
+                if (index < 0)
+                    continue;
+
+                ref var number = ref CollectionsMarshal.GetValueRefOrAddDefault(_vertexNumbers, index, out var exists);
+                if (!exists)
                 {
-                    result[i] = shaded[indices[i]];
+                    number = _vertexIndices.Count;
+                    _vertexIndices.Add(index);
                 }
+
+                _indexVertices[i] = number;
             }
 
-            return result;
+            while (_vertices.Count < _vertexIndices.Count)
+            {
+                _vertices.Add(new ClipVertex(_program.VaryingSize, _program.ClipDistanceCount));
+            }
         }
 
-        private void ShadeBatch(List<long> indices, uint instance, Dictionary<long, ClipVertex> shaded)
+        /// <summary>The vertex of an index of <see cref="SetIndices"/> that is not a primitive restart.</summary>
+        public ClipVertex GetVertex(int position) => _vertices[_indexVertices[position]];
+
+        /// <summary>Gets a vertex for a clipped primitive, until the next call of <see cref="ReleaseClippedVertices"/>.</summary>
+        public ClipVertex RentClippedVertex()
+        {
+            if (_clippedVertexCount == _clippedVertices.Count)
+            {
+                _clippedVertices.Add(new ClipVertex(_program.VaryingSize, _program.ClipDistanceCount));
+            }
+
+            return _clippedVertices[_clippedVertexCount++];
+        }
+
+        public void ReleaseClippedVertices() => _clippedVertexCount = 0;
+
+        /// <summary>Runs the vertex stage for the vertices of an instance.</summary>
+        public void ShadeVertices(uint instance)
+        {
+            for (var start = 0; start < _vertexIndices.Count; start += MaxLanes)
+            {
+                ShadeVertexBatch(start, Math.Min(MaxLanes, _vertexIndices.Count - start), instance);
+            }
+        }
+
+        private void ShadeVertexBatch(int start, int count, uint instance)
         {
             var execution = _vertexExecution;
             var program = _program.Vertex;
@@ -246,11 +265,11 @@ internal sealed partial class SoftwareRenderer
             {
                 var input = program.Inputs[i];
                 var register = execution.Registers[input.Register];
-                var count = input.Variable.Type.ComponentCount;
+                var componentCount = input.Variable.Type.ComponentCount;
                 var kind = ShaderTypeLayout.GetKind(input.Variable.Type.ScalarType!);
-                for (var lane = 0; lane < indices.Count; lane++)
+                for (var lane = 0; lane < count; lane++)
                 {
-                    var vertexIndex = (uint)indices[lane];
+                    var vertexIndex = (uint)_vertexIndices[start + lane];
                     switch (input.Variable.Builtin)
                     {
                         case "vertex_index":
@@ -262,28 +281,29 @@ internal sealed partial class SoftwareRenderer
                     }
 
                     FetchAttribute(i, vertexIndex, instance, kind, components);
-                    for (var c = 0; c < count; c++)
+                    for (var c = 0; c < componentCount; c++)
                     {
                         register[((input.ComponentOffset + c) * lanes) + lane] = components[c];
                     }
                 }
             }
 
-            var mask = execution.GetFirstLanes(indices.Count);
+            var mask = execution.GetFirstLanes(count);
             Array.Clear(execution.Helpers);
             program.Run(execution, mask);
 
             var output = execution.Registers[program.ResultRegister];
-            for (var lane = 0; lane < indices.Count; lane++)
+            for (var lane = 0; lane < count; lane++)
             {
-                var position = new double[4];
+                var vertex = _vertices[start + lane];
+                var position = vertex.Position;
                 var positionOffset = _program.Position?.ComponentOffset ?? 0;
                 for (var c = 0; c < 4; c++)
                 {
                     position[c] = ShaderOperations.ToSingle(output[((positionOffset + c) * lanes) + lane]);
                 }
 
-                var varyings = new double[_program.VaryingSize];
+                var varyings = vertex.Varyings;
                 for (var v = 0; v < _program.Varyings.Count; v++)
                 {
                     var varying = _program.Varyings[v];
@@ -294,7 +314,7 @@ internal sealed partial class SoftwareRenderer
                     }
                 }
 
-                var clipDistances = new double[_program.ClipDistanceCount];
+                var clipDistances = vertex.ClipDistances;
                 if (_program.ClipDistances is { } distances)
                 {
                     for (var c = 0; c < clipDistances.Length; c++)
@@ -302,8 +322,6 @@ internal sealed partial class SoftwareRenderer
                         clipDistances[c] = ShaderOperations.ToSingle(output[((distances.ComponentOffset + c) * lanes) + lane]);
                     }
                 }
-
-                shaded[indices[lane]] = new ClipVertex(position, varyings, clipDistances);
             }
         }
 
@@ -330,224 +348,204 @@ internal sealed partial class SoftwareRenderer
 
         // ---- Fragment stage and output merging
 
-        /// <summary>Adds a quad (4 pixels, row by row) of the current primitive.</summary>
-        public void AddQuad(QuadPixel[] pixels) => _quads.Add(pixels);
-
-        public void Flush()
+        /// <summary>Adds a quad of the current primitive, at the pixel (x, y), with the covered samples of its pixels; a full batch is shaded.</summary>
+        /// <param name="primitive">The primitive.</param>
+        /// <param name="sample">The sample to shade, or -1 when the shader runs once per pixel.</param>
+        /// <param name="x">The left column of the quad.</param>
+        /// <param name="y">The top row of the quad.</param>
+        /// <param name="topLeft">The covered samples of the pixel (x, y).</param>
+        /// <param name="topRight">The covered samples of the pixel (x + 1, y).</param>
+        /// <param name="bottomLeft">The covered samples of the pixel (x, y + 1).</param>
+        /// <param name="bottomRight">The covered samples of the pixel (x + 1, y + 1).</param>
+        public void AddQuad(Primitive primitive, int sample, int x, int y, uint topLeft, uint topRight, uint bottomLeft, uint bottomRight)
         {
+            var samples = sample < 0 ? uint.MaxValue : 1u << sample;
+            AddPixel(x, y, topLeft & samples);
+            AddPixel(x + 1, y, topRight & samples);
+            AddPixel(x, y + 1, bottomLeft & samples);
+            AddPixel(x + 1, y + 1, bottomRight & samples);
+            if (_laneCount == MaxLanes)
+            {
+                ShadeQuads(primitive, sample);
+            }
         }
 
-        /// <summary>Shades the quads of a primitive and merges the fragments in the attachments.</summary>
-        public void ShadePrimitive(Primitive primitive)
+        private void AddPixel(int x, int y, uint coverage)
         {
-            if (_quads.Count == 0)
+            _x[_laneCount] = x;
+            _y[_laneCount] = y;
+            _coverage[_laneCount] = coverage;
+            _laneCount++;
+        }
+
+        /// <summary>Shades the quads that were added, and merges their fragments in the attachments.</summary>
+        public void ShadeQuads(Primitive primitive, int sample)
+        {
+            var laneCount = _laneCount;
+            _laneCount = 0;
+            if (laneCount == 0)
                 return;
 
-            var samples = _renderer._samplePositions.Length;
-            if (_program.IsPerSample && _fragmentExecution is not null)
+            for (var lane = 0; lane < laneCount; lane++)
             {
-                for (var sample = 0; sample < samples; sample++)
-                {
-                    ShadeQuads(primitive, sample);
-                }
-            }
-            else
-            {
-                ShadeQuads(primitive, sample: -1);
+                _weights[lane] = primitive.GetWeights(_x[lane] + 0.5, _y[lane] + 0.5);
             }
 
-            _quads.Clear();
-        }
-
-        private void ShadeQuads(Primitive primitive, int sample)
-        {
-            for (var start = 0; start < _quads.Count; start += MaxQuads)
+            if (_fragmentExecution is not { } execution)
             {
-                var count = Math.Min(MaxQuads, _quads.Count - start);
-                var pixels = new QuadPixel[count * 4];
-                for (var q = 0; q < count; q++)
-                {
-                    _quads[start + q].CopyTo(pixels, q * 4);
-                }
-
-                if (sample >= 0)
-                {
-                    for (var i = 0; i < pixels.Length; i++)
-                    {
-                        pixels[i].Coverage &= 1u << sample;
-                    }
-                }
-
-                ShadeBatch(primitive, pixels, sample);
-            }
-        }
-
-        private void ShadeBatch(Primitive primitive, QuadPixel[] pixels, int sample)
-        {
-            var lanes = pixels.Length;
-            var outputs = new uint[lanes][];
-            var shaded = new bool[lanes];
-            var fragDepth = new double?[lanes];
-            var sampleMask = new uint[lanes];
-            Array.Fill(sampleMask, uint.MaxValue);
-            if (_fragmentExecution is { } execution)
-            {
-                var program = _program.Fragment!;
-                Array.Clear(execution.Helpers);
-                for (var lane = 0; lane < lanes; lane++)
-                {
-                    if (pixels[lane].Coverage == 0)
-                    {
-                        ShaderMask.Set(execution.Helpers, lane);
-                    }
-
-                    SetInputs(execution, program, primitive, pixels[lane], lane, sample);
-                }
-
-                program.Run(execution, execution.GetFirstLanes(lanes));
-                var result = program.ResultRegister >= 0 ? execution.Registers[program.ResultRegister] : null;
-                for (var lane = 0; lane < lanes; lane++)
-                {
-                    if (ShaderMask.Contains(execution.Helpers, lane))
-                        continue;
-
-                    shaded[lane] = true;
-                    if (result is null)
-                        continue;
-
-                    var components = program.RegisterSizes[program.ResultRegister];
-                    var values = new uint[components];
-                    for (var c = 0; c < components; c++)
-                    {
-                        values[c] = result[(c * execution.Lanes) + lane];
-                    }
-
-                    outputs[lane] = values;
-                    if (_fragDepth is not null)
-                    {
-                        fragDepth[lane] = ShaderOperations.ToSingle(values[_fragDepth.ComponentOffset]);
-                    }
-
-                    if (_sampleMaskOutput is not null)
-                    {
-                        sampleMask[lane] = values[_sampleMaskOutput.ComponentOffset];
-                    }
-                }
-            }
-            else
-            {
-                for (var lane = 0; lane < lanes; lane++)
-                {
-                    shaded[lane] = pixels[lane].Coverage != 0;
-                }
+                TestFragments(primitive, laneCount);
+                return;
             }
 
-            for (var lane = 0; lane < lanes; lane++)
+            // The lanes to run: the quads that have a fragment to shade
+            var fragments = GetCoveredLanes(laneCount);
+            var quads = (fragments | (fragments >> 1) | (fragments >> 2) | (fragments >> 3)) & 0x1111_1111_1111_1111;
+            if (quads == 0)
+                return;
+
+            var program = _program.Fragment!;
+            var mask = execution.GetFirstLanes(laneCount);
+            mask[0] = quads * 0b1111;
+            execution.Helpers[0] = mask[0] & ~fragments;
+            SetInputs(execution, primitive, mask, sample);
+            program.Run(execution, mask);
+
+            // The fragments that the shader discarded are helpers
+            fragments &= ~execution.Helpers[0];
+            var outputs = program.ResultRegister >= 0 ? execution.Registers[program.ResultRegister] : null;
+            for (; fragments != 0; fragments &= fragments - 1)
             {
-                if (shaded[lane])
-                {
-                    Merge(primitive, pixels[lane], outputs[lane], fragDepth[lane], sampleMask[lane]);
-                }
-            }
-        }
-
-        /// <summary>The point where a pixel is shaded: its center, or the position of the sample.</summary>
-        private (double X, double Y) GetShadingPoint(QuadPixel pixel, int sample, bool centroid)
-        {
-            var positions = _renderer._samplePositions;
-            if (sample >= 0)
-                return (pixel.X + positions[sample].X, pixel.Y + positions[sample].Y);
-
-            // A centroid is the center when it is covered, otherwise a covered sample
-            if (centroid && positions.Length > 1 && pixel.Coverage != 0 && pixel.Coverage != (1u << positions.Length) - 1)
-            {
-                var first = System.Numerics.BitOperations.TrailingZeroCount(pixel.Coverage);
-                return (pixel.X + positions[first].X, pixel.Y + positions[first].Y);
-            }
-
-            return (pixel.X + 0.5, pixel.Y + 0.5);
-        }
-
-        private void SetInputs(ShaderExecution execution, ShaderProgram program, Primitive primitive, QuadPixel pixel, int lane, int sample)
-        {
-            var lanes = execution.Lanes;
-
-            // The position is the center of the pixel, even when the shader runs per sample: only the inputs sampled at
-            // "sample" use the position of the sample
-            var (x, y) = (pixel.X + 0.5, pixel.Y + 0.5);
-            var weights = primitive.Weights(x, y);
-            var sampleWeights = sample >= 0 ? WeightsAt(GetShadingPoint(pixel, sample, centroid: false)) : weights;
-            foreach (var input in program.Inputs)
-            {
-                var register = execution.Registers[input.Register];
-                var offset = input.ComponentOffset;
-                switch (input.Variable.Builtin)
-                {
-                    case "position":
-                    {
-                        var inverseW = 0.0;
-                        var depth = 0.0;
-                        for (var i = 0; i < weights.Length; i++)
-                        {
-                            inverseW += weights[i] * primitive.Vertices[i].InverseW;
-                            depth += weights[i] * primitive.Vertices[i].Z;
-                        }
-
-                        register[(offset * lanes) + lane] = ShaderOperations.FromSingle((float)x);
-                        register[((offset + 1) * lanes) + lane] = ShaderOperations.FromSingle((float)y);
-                        register[((offset + 2) * lanes) + lane] = ShaderOperations.FromSingle((float)depth);
-                        register[((offset + 3) * lanes) + lane] = ShaderOperations.FromSingle((float)inverseW);
-                        continue;
-                    }
-
-                    case "front_facing":
-                        register[(offset * lanes) + lane] = primitive.IsFrontFacing ? 1u : 0u;
-                        continue;
-                    case "sample_index":
-                        register[(offset * lanes) + lane] = (uint)Math.Max(0, sample);
-                        continue;
-                    case "sample_mask":
-                        register[(offset * lanes) + lane] = pixel.Coverage;
-                        continue;
-                    case "primitive_index":
-                        register[(offset * lanes) + lane] = primitive.Index;
-                        continue;
-                    case "subgroup_invocation_id":
-                        register[(offset * lanes) + lane] = (uint)(lane % execution.SubgroupSize);
-                        continue;
-                    case "subgroup_size":
-                        register[(offset * lanes) + lane] = (uint)execution.SubgroupSize;
-                        continue;
-                }
-
-                if (input.Variable.Location is not { } location || _program.Varyings.Find(varying => varying.Location == location) is not { } varyingInfo)
+                var lane = BitOperations.TrailingZeroCount(fragments);
+                var passed = TestShadedFragment(primitive, lane, outputs);
+                if (outputs is null)
                     continue;
 
-                var varyingWeights = varyingInfo.Sampling switch
+                for (; passed != 0; passed &= passed - 1)
                 {
-                    "sample" => sampleWeights,
-                    "centroid" => WeightsAt(GetShadingPoint(pixel, sample: -1, centroid: true)),
-                    _ => weights,
-                };
-                var perspective = varyingInfo.Interpolation == "perspective" ? GetPerspectiveWeights(primitive, varyingWeights) : varyingWeights;
-                var count = Math.Min(varyingInfo.Count, input.Variable.Type.ComponentCount);
-                for (var c = 0; c < count; c++)
-                {
-                    double value;
-                    if (varyingInfo.Interpolation == "flat")
-                    {
-                        value = primitive.Provoking[varyingInfo.Offset + c];
-                    }
-                    else
-                    {
-                        value = 0;
-                        for (var i = 0; i < perspective.Length; i++)
-                        {
-                            value += perspective[i] * primitive.Vertices[i].Varyings[varyingInfo.Offset + c];
-                        }
-                    }
+                    WriteColors(outputs, lane, BitOperations.TrailingZeroCount(passed));
+                }
+            }
+        }
 
-                    register[((offset + c) * lanes) + lane] = varyingInfo.Kind switch
+        private ulong GetCoveredLanes(int laneCount)
+        {
+            var result = 0UL;
+            for (var lane = 0; lane < laneCount; lane++)
+            {
+                if (_coverage[lane] != 0)
+                {
+                    result |= 1UL << lane;
+                }
+            }
+
+            return result;
+        }
+
+        /// <summary>
+        /// Runs the depth and stencil tests of the fragments before their shading: the samples that passed are in
+        /// <see cref="_passedSamples"/>. Returns the lanes with a sample that passed.
+        /// </summary>
+        private ulong TestFragments(Primitive primitive, int laneCount)
+        {
+            var result = 0UL;
+            for (var lane = 0; lane < laneCount; lane++)
+            {
+                var passed = _coverage[lane] == 0 ? 0 : TestSamples(primitive, lane, _coverage[lane], fragDepth: null);
+                _passedSamples[lane] = passed;
+                if (passed != 0)
+                {
+                    result |= 1UL << lane;
+                }
+            }
+
+            return result;
+        }
+
+        /// <summary>Sets the inputs of the fragment stage for the lanes of a mask.</summary>
+        private void SetInputs(ShaderExecution execution, Primitive primitive, ulong[] mask, int sample)
+        {
+            var lanes = execution.Lanes;
+            if (_program.HasPerspectiveVaryings)
+            {
+                foreach (var lane in ShaderMask.Lanes(mask))
+                {
+                    _perspectiveWeights[lane] = primitive.ApplyPerspective(_weights[lane]);
+                }
+            }
+
+            foreach (var input in _program.FragmentInputs)
+            {
+                var register = execution.Registers[input.Register];
+                var offset = input.ComponentOffset * lanes;
+                switch (input.Kind)
+                {
+                    case SoftwareFragmentInputKind.Varying:
+                        SetVarying(register, primitive, input, input.Varying!, lanes, mask, sample);
+                        break;
+
+                    // The position is the center of the pixel, even when the shader runs per sample: only the inputs sampled at
+                    // "sample" use the position of the sample
+                    case SoftwareFragmentInputKind.Position:
+                        foreach (var lane in ShaderMask.Lanes(mask))
+                        {
+                            register[offset + lane] = ShaderOperations.FromSingle((float)(_x[lane] + 0.5));
+                            register[offset + lanes + lane] = ShaderOperations.FromSingle((float)(_y[lane] + 0.5));
+                            register[offset + (2 * lanes) + lane] = ShaderOperations.FromSingle((float)primitive.GetDepth(_weights[lane], 0));
+                            register[offset + (3 * lanes) + lane] = ShaderOperations.FromSingle((float)primitive.GetInverseW(_weights[lane]));
+                        }
+
+                        break;
+                    case SoftwareFragmentInputKind.SampleMask:
+                        _coverage.AsSpan(0, MaxLanes).CopyTo(register.AsSpan(offset));
+                        break;
+                    case SoftwareFragmentInputKind.SubgroupInvocationId:
+                        for (var lane = 0; lane < lanes; lane++)
+                        {
+                            register[offset + lane] = (uint)(lane % execution.SubgroupSize);
+                        }
+
+                        break;
+                    default:
+                        register.AsSpan(offset, lanes).Fill(input.Kind switch
+                        {
+                            SoftwareFragmentInputKind.FrontFacing => primitive.IsFrontFacing ? 1u : 0u,
+                            SoftwareFragmentInputKind.SampleIndex => (uint)Math.Max(0, sample),
+                            SoftwareFragmentInputKind.PrimitiveIndex => primitive.Index,
+                            _ => (uint)execution.SubgroupSize,
+                        });
+                        break;
+                }
+            }
+        }
+
+        /// <summary>Interpolates a varying (https://gpuweb.github.io/gpuweb/wgsl/#interpolation) for the lanes of a mask.</summary>
+        private void SetVarying(uint[] register, Primitive primitive, SoftwareFragmentInput input, SoftwareVarying varying, int lanes, ulong[] mask, int sample)
+        {
+            var isFlat = varying.Interpolation == "flat";
+            var isPerspective = varying.Interpolation == "perspective";
+            var isCenter = varying.Sampling is not ("sample" or "centroid");
+            foreach (var lane in ShaderMask.Lanes(mask))
+            {
+                VertexWeights weights = default;
+                if (isCenter)
+                {
+                    weights = isPerspective ? _perspectiveWeights[lane] : _weights[lane];
+                }
+                else if (!isFlat)
+                {
+                    var (x, y) = varying.Sampling == "sample" ? GetSamplePoint(lane, sample) : GetCentroid(lane);
+                    weights = primitive.GetWeights(x, y);
+                    if (isPerspective)
+                    {
+                        weights = primitive.ApplyPerspective(weights);
+                    }
+                }
+
+                for (var c = 0; c < input.Count; c++)
+                {
+                    var component = varying.Offset + c;
+                    var value = isFlat ? primitive.Provoking[component] : primitive.GetVarying(weights, component);
+                    register[((input.ComponentOffset + c) * lanes) + lane] = varying.Kind switch
                     {
                         ShaderComponentKind.F32 => ShaderOperations.FromSingle((float)value),
                         ShaderComponentKind.F16 => ShaderOperations.FromDouble(value, isHalf: true),
@@ -555,81 +553,86 @@ internal sealed partial class SoftwareRenderer
                     };
                 }
             }
-
-            double[] WeightsAt((double X, double Y) point) => primitive.Weights(point.X, point.Y);
         }
 
-        private static double[] GetPerspectiveWeights(Primitive primitive, double[] weights)
+        /// <summary>The position of a sample of a pixel, or its center when the sample is -1.</summary>
+        private (double X, double Y) GetSamplePoint(int lane, int sample)
         {
-            var result = new double[weights.Length];
-            var sum = 0.0;
-            for (var i = 0; i < weights.Length; i++)
-            {
-                result[i] = weights[i] * primitive.Vertices[i].InverseW;
-                sum += result[i];
-            }
+            if (sample < 0)
+                return (_x[lane] + 0.5, _y[lane] + 0.5);
 
-            if (sum != 0)
-            {
-                for (var i = 0; i < result.Length; i++)
-                {
-                    result[i] /= sum;
-                }
-            }
-
-            return result;
+            var position = _renderer._samplePositions[sample];
+            return (_x[lane] + position.X, _y[lane] + position.Y);
         }
 
-        /// <summary>The depth and stencil tests, then the writes of the colors, for each sample covered by a fragment.</summary>
-        private void Merge(Primitive primitive, QuadPixel pixel, uint[]? outputs, double? fragDepth, uint shaderMask)
+        /// <summary>The centroid of a pixel: its center when all its samples are covered (or none), otherwise a covered sample.</summary>
+        private (double X, double Y) GetCentroid(int lane)
         {
-            var renderer = _renderer;
-            var positions = renderer._samplePositions;
-            var sampleCount = positions.Length;
-            var multisample = Descriptor.Multisample;
-            var coverage = pixel.Coverage & multisample.Mask & shaderMask & ((1u << sampleCount) - 1);
-            if (multisample.AlphaToCoverageEnabled && outputs is not null && _targets.Length > 0 && _targets[0]?.Output is { } output0)
+            var sampleCount = _renderer._samplePositions.Length;
+            var coverage = _coverage[lane];
+            return GetSamplePoint(lane, sampleCount > 1 && coverage != 0 && coverage != (1u << sampleCount) - 1 ? BitOperations.TrailingZeroCount(coverage) : -1);
+        }
+
+        /// <summary>Runs the depth and stencil tests of a fragment after its shading, with the depth and the sample mask of the shader; returns the samples that passed.</summary>
+        private uint TestShadedFragment(Primitive primitive, int lane, uint[]? outputs)
+        {
+            var coverage = _coverage[lane];
+            if (outputs is null)
+                return TestSamples(primitive, lane, coverage, fragDepth: null);
+
+            if (_sampleMaskOutput is not null)
             {
-                var alpha = Math.Clamp(ShaderOperations.ToSingle(outputs[output0.ComponentOffset + 3]), 0, 1);
-                var covered = (int)Math.Round(alpha * sampleCount, MidpointRounding.AwayFromZero);
+                coverage &= outputs[(_sampleMaskOutput.ComponentOffset * MaxLanes) + lane];
+            }
+
+            if (Descriptor.Multisample.AlphaToCoverageEnabled && _targets.Length > 0 && _targets[0]?.Output is { } output)
+            {
+                var alpha = Math.Clamp(ShaderOperations.ToSingle(outputs[((output.ComponentOffset + 3) * MaxLanes) + lane]), 0, 1);
+                var covered = (int)Math.Round(alpha * _renderer._samplePositions.Length, MidpointRounding.AwayFromZero);
                 coverage &= covered >= 32 ? uint.MaxValue : (1u << covered) - 1;
             }
 
-            var (minDepth, maxDepth) = (Math.Min(renderer._viewport.MinDepth, renderer._viewport.MaxDepth), Math.Max(renderer._viewport.MinDepth, renderer._viewport.MaxDepth));
-            for (var sample = 0; sample < sampleCount; sample++)
-            {
-                if ((coverage & (1u << sample)) == 0)
-                    continue;
+            return TestSamples(primitive, lane, coverage, _fragDepth is null ? null : ShaderOperations.ToSingle(outputs[(_fragDepth.ComponentOffset * MaxLanes) + lane]));
+        }
 
-                double depth;
-                if (fragDepth is { } written)
+        /// <summary>The depth and stencil tests of the samples of a fragment, and the count of the occlusion query; returns the samples that passed.</summary>
+        private uint TestSamples(Primitive primitive, int lane, uint coverage, double? fragDepth)
+        {
+            var renderer = _renderer;
+            var sampleCount = renderer._samplePositions.Length;
+            coverage &= Descriptor.Multisample.Mask & ((1u << sampleCount) - 1);
+            if (_depth is not null)
+            {
+                for (var remaining = coverage; remaining != 0; remaining &= remaining - 1)
                 {
-                    depth = written;
-                }
-                else
-                {
-                    var weights = primitive.Weights(pixel.X + positions[sample].X, pixel.Y + positions[sample].Y);
-                    depth = primitive.DepthBias;
-                    for (var i = 0; i < weights.Length; i++)
+                    var sample = BitOperations.TrailingZeroCount(remaining);
+                    double depth;
+                    if (fragDepth is { } written)
                     {
-                        depth += weights[i] * primitive.Vertices[i].Z;
+                        depth = written;
+                    }
+                    else
+                    {
+                        // The only sample of a pixel is its center
+                        var (x, y) = GetSamplePoint(lane, sample);
+                        var weights = sampleCount == 1 ? _weights[lane] : primitive.GetWeights(x, y);
+                        depth = primitive.GetDepth(weights, primitive.DepthBias);
+                    }
+
+                    depth = Math.Clamp(double.IsNaN(depth) ? _minDepth : depth, _minDepth, _maxDepth);
+                    if (!TestDepthStencil(primitive, _x[lane], _y[lane], sample, depth))
+                    {
+                        coverage &= ~(1u << sample);
                     }
                 }
-
-                depth = Math.Clamp(double.IsNaN(depth) ? minDepth : depth, minDepth, maxDepth);
-                if (!TestDepthStencil(primitive, pixel.X, pixel.Y, sample, depth))
-                    continue;
-
-                if (renderer._occlusionIndex >= 0)
-                {
-                    renderer._occlusionCount++;
-                }
-
-                if (outputs is not null)
-                {
-                    WriteColors(outputs, pixel.X, pixel.Y, sample);
-                }
             }
+
+            if (renderer._occlusionIndex >= 0)
+            {
+                renderer._occlusionCount += (uint)BitOperations.PopCount(coverage);
+            }
+
+            return coverage;
         }
 
         private bool TestDepthStencil(Primitive primitive, int x, int y, int sample, double depth)
@@ -713,8 +716,13 @@ internal sealed partial class SoftwareRenderer
             data[offset] = (byte)((value & ~mask) | (result & mask));
         }
 
-        private void WriteColors(uint[] outputs, int x, int y, int sample)
+        /// <summary>Writes the colors of a sample of a fragment in the attachments.</summary>
+        /// <param name="outputs">The register of the outputs of the fragment stage.</param>
+        /// <param name="lane">The lane of the fragment.</param>
+        /// <param name="sample">The sample.</param>
+        private void WriteColors(uint[] outputs, int lane, int sample)
         {
+            var (x, y) = (_x[lane], _y[lane]);
             Span<double> source = stackalloc double[4];
             Span<double> source1 = stackalloc double[4];
             Span<double> destination = stackalloc double[4];
@@ -724,16 +732,23 @@ internal sealed partial class SoftwareRenderer
                 if (target is null || target.Output is not { } output || target.State.WriteMask == 0)
                     continue;
 
-                ReadOutput(outputs, output, source);
+                ReadOutput(outputs, lane, output, source);
                 if (target.Source1 is { } source1Output)
                 {
-                    ReadOutput(outputs, source1Output, source1);
+                    ReadOutput(outputs, lane, source1Output, source1);
                 }
 
                 var texture = target.Texture;
                 var data = texture.GetData(SoftwareTexturePlane.Color, target.MipLevel);
                 var bytes = texture.Info.BlockBytes;
                 var texel = data.Slice(texture.GetOffset(SoftwareTexturePlane.Color, target.MipLevel, target.Slice, (uint)x, (uint)y) + (sample * bytes), bytes);
+                var writeMask = target.State.WriteMask;
+                if (target.State.Blend is null && (writeMask & 0xF) == 0xF)
+                {
+                    GpuTexelCodec.Encode(target.Format, source, texel);
+                    continue;
+                }
+
                 GpuTexelCodec.Decode(target.Format, texel, destination);
                 if (target.State.Blend is { } blend)
                 {
@@ -768,7 +783,6 @@ internal sealed partial class SoftwareRenderer
                     source.CopyTo(result);
                 }
 
-                var writeMask = target.State.WriteMask;
                 for (var i = 0; i < 4; i++)
                 {
                     if ((writeMask & (1u << i)) == 0)
@@ -781,7 +795,7 @@ internal sealed partial class SoftwareRenderer
             }
         }
 
-        private static void ReadOutput(uint[] outputs, ShaderInterfaceVariable output, Span<double> value)
+        private static void ReadOutput(uint[] outputs, int lane, ShaderInterfaceVariable output, Span<double> value)
         {
             var type = output.Variable.Type;
             var kind = type.ScalarType!.Kind;
@@ -791,7 +805,7 @@ internal sealed partial class SoftwareRenderer
             value[3] = 1;
             for (var c = 0; c < type.ComponentCount && c < 4; c++)
             {
-                value[c] = ShaderOperations.ToDouble(outputs[output.ComponentOffset + c], kind);
+                value[c] = ShaderOperations.ToDouble(outputs[((output.ComponentOffset + c) * MaxLanes) + lane], kind);
             }
         }
 

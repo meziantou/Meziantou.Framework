@@ -759,6 +759,59 @@ public sealed class WgslTests
         return data;
     }
 
+    [Theory]
+    [InlineData("reflect", "vec3f(1.5, -2.25, 0.1)", "vec3f(0.6, 0.0, -0.8)")]
+    [InlineData("reflect", "vec3f(1e30, 2, 3)", "vec3f(1e-3, 1e3, 7)")]
+    [InlineData("reflect", "vec3h(1.5, -2.25, 0.1)", "vec3h(0.6, 0.3, -0.8)")]
+    [InlineData("reflect", "vec2f(0.1, 0.7)", "vec2f(3.3, 0.2)")]
+    [InlineData("reflect", "vec4f(0.1, 0.7, -9.3, 1e-9)", "vec4f(3.3, 0.2, 1, 8)")]
+    [InlineData("cross", "vec3f(1.1, -2.2, 0.1)", "vec3f(0.6, 0.7, -0.8)")]
+    [InlineData("cross", "vec3f(1e18, 1.7, 0.3)", "vec3f(3.1, 1e19, 0.9)")]
+    [InlineData("cross", "vec3h(1.1, -2.2, 0.1)", "vec3h(0.6, 0.7, -0.8)")]
+    public void Execute_TheVectorFunctionsAgreeWithTheConstantEvaluation(string function, string e1, string e2)
+    {
+        var type = e1[..e1.IndexOf('(', StringComparison.Ordinal)];
+        var size = type[3] - '0';
+        var results = string.Concat(Enumerable.Range(0, size).Select(i => $"out[{i}] = f32(runtime[{i}]); out[{i + size}] = f32(constant[{i}]);"));
+        var data = Execute($$"""
+            enable f16;
+            @group(0) @binding(0) var<storage, read_write> out: array<f32>;
+
+            @compute @workgroup_size(1)
+            fn main() {
+                var a = {{e1}};
+                var b = {{e2}};
+                let runtime = {{function}}(a, b);
+                const constant = {{function}}({{e1}}, {{e2}});
+                {{results}}
+            }
+            """, size * 8);
+        var values = Enumerable.Range(0, size * 2).Select(i => BitConverter.ToSingle(data, i * 4)).ToArray();
+        Assert.Equal(values[size..], values[..size]);
+        Assert.Contains(values, value => value != 0);
+    }
+
+    [Theory]
+    [InlineData("reflect(a, a)")]
+    [InlineData("cross(a, a.yzx)")]
+    public void Execute_AVectorThatCannotBeRepresentedIsZero(string expression)
+    {
+        var data = Execute($$"""
+            @group(0) @binding(0) var<storage, read_write> out: array<f32>;
+
+            @compute @workgroup_size(1)
+            fn main() {
+                var a = vec3f(1e30, 2e30, 1);
+                let v = {{expression}};
+                out[0] = v.x;
+                out[1] = v.y;
+                out[2] = v.z;
+                out[3] = 1;
+            }
+            """, 16);
+        Assert.Equal([0f, 0f, 0f, 1f], Enumerable.Range(0, 4).Select(i => BitConverter.ToSingle(data, i * 4)));
+    }
+
     // The smallest budget with which the statement runs 100 times
     private static long CountSteps(string statement)
     {

@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace Meziantou.Framework.WebPlatform.WebGpu;
 
 internal sealed partial class SoftwareRenderer
@@ -13,56 +15,53 @@ internal sealed partial class SoftwareRenderer
     /// </summary>
     private const double GuardBand = 16;
 
-    /// <summary>The planes of the view volume and the clip distances (https://gpuweb.github.io/gpuweb/#primitive-clipping): a vertex is kept when its distance is not negative.</summary>
-    private List<Func<ClipVertex, double>> GetClipPlanes(DrawContext context, bool clipXY = true)
+    // The planes that clip the primitives: the 4 planes of x and y, the near and far planes, then the clip distances
+    private const int DepthPlane = 4;
+    private const int FarPlane = 5;
+    private const int ClipDistancePlane = 6;
+
+    /// <summary>
+    /// The distance of a vertex to a plane of the view volume, or one of its clip distances
+    /// (https://gpuweb.github.io/gpuweb/#primitive-clipping): the vertex is kept when it is not negative.
+    /// </summary>
+    private static double GetPlaneDistance(ClipVertex vertex, int plane, bool unclippedDepth)
     {
-        var planes = new List<Func<ClipVertex, double>>();
-        if (clipXY)
+        var position = vertex.Position;
+        return plane switch
         {
-            planes.Add(static v => v.Position[3] + v.Position[0]);
-            planes.Add(static v => v.Position[3] - v.Position[0]);
-            planes.Add(static v => v.Position[3] + v.Position[1]);
-            planes.Add(static v => v.Position[3] - v.Position[1]);
-        }
+            0 => position[3] + position[0],
+            1 => position[3] - position[0],
+            2 => position[3] + position[1],
+            3 => position[3] - position[1],
 
-        if (context.Descriptor.Primitive.UnclippedDepth)
-        {
-            planes.Add(static v => v.Position[3] - 1e-30);
-        }
-        else
-        {
-            planes.Add(static v => v.Position[2]);
-            planes.Add(static v => v.Position[3] - v.Position[2]);
-        }
-
-        for (var i = 0; i < context.Program.ClipDistanceCount; i++)
-        {
-            var index = i;
-            planes.Add(v => v.ClipDistances[index]);
-        }
-
-        return planes;
+            // Without the clipping of the depth, only the vertices behind the eye are clipped
+            DepthPlane => unclippedDepth ? position[3] - 1e-30 : position[2],
+            FarPlane => unclippedDepth ? 0 : position[3] - position[2],
+            _ => vertex.ClipDistances[plane - ClipDistancePlane],
+        };
     }
 
     /// <summary>
-    /// The point of a clipped edge, at the parameter <paramref name="t"/> in clip space. The varyings interpolated without
-    /// perspective are linear in the framebuffer, so they use the parameter of the projected point.
+    /// Computes the point of a clipped edge, at the parameter <paramref name="t"/> in clip space. The varyings interpolated
+    /// without perspective are linear in the framebuffer, so they use the parameter of the projected point.
     /// </summary>
-    private static ClipVertex Lerp(ClipVertex a, ClipVertex b, double t, bool[] linearComponents)
+    private static ClipVertex Lerp(DrawContext context, ClipVertex a, ClipVertex b, double t)
     {
-        static double[] Mix(double[] x, double[] y, double t)
+        static void Mix(double[] x, double[] y, double t, double[] result)
         {
-            var result = new double[x.Length];
             for (var i = 0; i < result.Length; i++)
             {
                 result[i] = x[i] + ((y[i] - x[i]) * t);
             }
-
-            return result;
         }
 
-        var varyings = Mix(a.Varyings, b.Varyings, t);
-        var w = a.Position[3] + ((b.Position[3] - a.Position[3]) * t);
+        var vertex = context.RentClippedVertex();
+        var varyings = vertex.Varyings;
+        Mix(a.Position, b.Position, t, vertex.Position);
+        Mix(a.Varyings, b.Varyings, t, varyings);
+        Mix(a.ClipDistances, b.ClipDistances, t, vertex.ClipDistances);
+        var linearComponents = context.Program.LinearComponents;
+        var w = vertex.Position[3];
         if (w != 0)
         {
             var screenT = t * b.Position[3] / w;
@@ -75,7 +74,7 @@ internal sealed partial class SoftwareRenderer
             }
         }
 
-        return new ClipVertex(Mix(a.Position, b.Position, t), varyings, Mix(a.ClipDistances, b.ClipDistances, t));
+        return vertex;
     }
 
     /// <summary>Projects a clip position to the framebuffer (https://gpuweb.github.io/gpuweb/#coordinate-systems) with the viewport.</summary>
@@ -102,23 +101,33 @@ internal sealed partial class SoftwareRenderer
 
     // ---- Triangles
 
-    private void DrawTriangle(DrawContext context, ClipVertex[] corners, uint primitiveIndex)
+    private void DrawTriangle(DrawContext context, ClipVertex corner0, ClipVertex corner1, ClipVertex corner2, uint primitiveIndex)
     {
-        // Sutherland-Hodgman clipping of the triangle in homogeneous coordinates
-        var inGuardBand = Array.TrueForAll(corners, static v => v.Position[3] > 0 && Math.Abs(v.Position[0]) <= GuardBand * v.Position[3] && Math.Abs(v.Position[1]) <= GuardBand * v.Position[3]);
-        var polygon = new List<ClipVertex>(corners);
-        foreach (var plane in GetClipPlanes(context, clipXY: !inGuardBand))
+        static bool IsInGuardBand(ClipVertex vertex)
         {
-            if (polygon.Count == 0)
-                break;
+            var position = vertex.Position;
+            return position[3] > 0 && Math.Abs(position[0]) <= GuardBand * position[3] && Math.Abs(position[1]) <= GuardBand * position[3];
+        }
 
-            var clipped = new List<ClipVertex>(polygon.Count + 2);
+        // Sutherland-Hodgman clipping of the triangle in homogeneous coordinates
+        context.ReleaseClippedVertices();
+        var inGuardBand = IsInGuardBand(corner0) && IsInGuardBand(corner1) && IsInGuardBand(corner2);
+        var unclippedDepth = context.Descriptor.Primitive.UnclippedDepth;
+        var planeCount = ClipDistancePlane + context.Program.ClipDistanceCount;
+        var (polygon, clipped) = (_polygon, _clippedPolygon);
+        polygon.Clear();
+        polygon.Add(corner0);
+        polygon.Add(corner1);
+        polygon.Add(corner2);
+        for (var plane = inGuardBand ? DepthPlane : 0; plane < planeCount && polygon.Count > 0; plane++)
+        {
+            clipped.Clear();
+            var current = polygon[0];
+            var d0 = GetPlaneDistance(current, plane, unclippedDepth);
             for (var i = 0; i < polygon.Count; i++)
             {
-                var current = polygon[i];
-                var next = polygon[(i + 1) % polygon.Count];
-                var d0 = plane(current);
-                var d1 = plane(next);
+                var next = polygon[i + 1 == polygon.Count ? 0 : i + 1];
+                var d1 = GetPlaneDistance(next, plane, unclippedDepth);
                 if (d0 >= 0)
                 {
                     clipped.Add(current);
@@ -126,21 +135,25 @@ internal sealed partial class SoftwareRenderer
 
                 if ((d0 >= 0) != (d1 >= 0))
                 {
-                    clipped.Add(Lerp(current, next, d0 / (d0 - d1), context.Program.LinearComponents));
+                    clipped.Add(Lerp(context, current, next, d0 / (d0 - d1)));
                 }
+
+                (current, d0) = (next, d1);
             }
 
-            polygon = clipped;
+            (polygon, clipped) = (clipped, polygon);
         }
 
         if (polygon.Count < 3)
             return;
 
-        var projected = polygon.ConvertAll(Project);
-        var provoking = corners[0].Varyings;
-        for (var i = 1; i + 1 < projected.Count; i++)
+        var first = Project(polygon[0]);
+        var previous = Project(polygon[1]);
+        for (var i = 2; i < polygon.Count; i++)
         {
-            RasterizeTriangle(context, projected[0], projected[i], projected[i + 1], provoking, primitiveIndex);
+            var next = Project(polygon[i]);
+            RasterizeTriangle(context, first, previous, next, corner0.Varyings, primitiveIndex);
+            previous = next;
         }
     }
 
@@ -171,42 +184,18 @@ internal sealed partial class SoftwareRenderer
             area = -area;
         }
 
-        var vertices = new[] { v0, v1, v2 };
-        var depthBias = GetDepthBias(context, v0, v1, v2, area);
-        var primitive = new Primitive
-        {
-            Vertices = vertices,
-            Provoking = provoking,
-            IsFrontFacing = front,
-            Index = primitiveIndex,
-            DepthBias = depthBias,
-            Weights = (x, y) => [Edge(v1, v2, x, y) / area, Edge(v2, v0, x, y) / area, Edge(v0, v1, x, y) / area],
-        };
-
-        var topLeft0 = IsTopLeft(v1, v2);
-        var topLeft1 = IsTopLeft(v2, v0);
-        var topLeft2 = IsTopLeft(v0, v1);
+        var primitive = _primitive;
+        primitive.SetTriangle(v0, v1, v2, area);
+        primitive.Provoking = provoking;
+        primitive.IsFrontFacing = front;
+        primitive.Index = primitiveIndex;
+        primitive.DepthBias = GetDepthBias(context, v0, v1, v2, area);
         var (minX, minY, maxX, maxY) = GetDrawableArea();
         minX = Math.Max(minX, (int)Math.Floor(Math.Min(v0.X, Math.Min(v1.X, v2.X))));
         minY = Math.Max(minY, (int)Math.Floor(Math.Min(v0.Y, Math.Min(v1.Y, v2.Y))));
         maxX = Math.Min(maxX, (int)Math.Ceiling(Math.Max(v0.X, Math.Max(v1.X, v2.X))));
         maxY = Math.Min(maxY, (int)Math.Ceiling(Math.Max(v0.Y, Math.Max(v1.Y, v2.Y))));
-        var positions = _samplePositions;
-        RasterizeQuads(context, primitive, minX, minY, maxX, maxY, (x, y) =>
-        {
-            var coverage = 0u;
-            for (var s = 0; s < positions.Length; s++)
-            {
-                var px = x + positions[s].X;
-                var py = y + positions[s].Y;
-                if (IsInside(Edge(v1, v2, px, py), topLeft0) && IsInside(Edge(v2, v0, px, py), topLeft1) && IsInside(Edge(v0, v1, px, py), topLeft2))
-                {
-                    coverage |= 1u << s;
-                }
-            }
-
-            return coverage;
-        });
+        RasterizeQuads(context, primitive, minX, minY, maxX, maxY);
     }
 
     /// <summary>The depth bias of a triangle (https://gpuweb.github.io/gpuweb/#abstract-opdef-biased-fragment-depth).</summary>
@@ -248,54 +237,275 @@ internal sealed partial class SoftwareRenderer
         return bias;
     }
 
-    /// <summary>Visits the quads of a bounding box: the quads with a covered pixel are shaded (the other pixels of the quad are helpers).</summary>
-    private static void RasterizeQuads(DrawContext context, Primitive primitive, int minX, int minY, int maxX, int maxY, Func<int, int, uint> coverage)
+    /// <summary>Shades the quads of a bounding box that have a covered pixel (the other pixels of the quad are helpers), by batches.</summary>
+    private void RasterizeQuads(DrawContext context, Primitive primitive, int minX, int minY, int maxX, int maxY)
     {
         if (minX > maxX || minY > maxY)
             return;
 
-        // Each visited quad counts as a statement, so that the rasterization and the output merger of the primitives are
-        // bounded by the budget too
-        context.Charge(((((long)maxX - (minX & ~1)) / 2) + 1) * ((((long)maxY - (minY & ~1)) / 2) + 1));
-        for (var qy = minY & ~1; qy <= maxY; qy += 2)
+        // A shader that runs per sample shades all the quads for a sample, then for the next one
+        var passes = context.IsPerSample ? _samplePositions.Length : 1;
+        for (var pass = 0; pass < passes; pass++)
         {
-            for (var qx = minX & ~1; qx <= maxX; qx += 2)
+            var sample = context.IsPerSample ? pass : -1;
+            for (var y = minY & ~1; y <= maxY; y += 2)
             {
-                var pixels = new QuadPixel[4];
-                var any = false;
-                for (var i = 0; i < 4; i++)
+                // Only the quads near the primitive are visited. Each one counts as a statement, and each row too, so that the
+                // rasterization and the output merger of the primitives are bounded by the budget
+                var (left, right) = primitive.GetHorizontalRange(y, y + 2);
+                var rowMinX = (int)Math.Clamp(Math.Floor(left) - 1, minX, maxX);
+                var rowMaxX = (int)Math.Clamp(Math.Ceiling(right) + 1, minX, maxX);
+                context.Charge(1 + Math.Max(0, ((rowMaxX - (rowMinX & ~1)) / 2) + 1));
+                for (var x = rowMinX & ~1; x <= rowMaxX; x += 2)
                 {
-                    var x = qx + (i & 1);
-                    var y = qy + (i >> 1);
-                    pixels[i].X = x;
-                    pixels[i].Y = y;
-                    if (x >= minX && x <= maxX && y >= minY && y <= maxY)
+                    var hasTop = y >= minY;
+                    var hasBottom = y + 1 <= maxY;
+                    var hasLeft = x >= minX;
+                    var hasRight = x + 1 <= maxX;
+                    var topLeft = hasTop && hasLeft ? GetCoverage(primitive, x, y) : 0;
+                    var topRight = hasTop && hasRight ? GetCoverage(primitive, x + 1, y) : 0;
+                    var bottomLeft = hasBottom && hasLeft ? GetCoverage(primitive, x, y + 1) : 0;
+                    var bottomRight = hasBottom && hasRight ? GetCoverage(primitive, x + 1, y + 1) : 0;
+                    if ((topLeft | topRight | bottomLeft | bottomRight) != 0)
                     {
-                        pixels[i].Coverage = coverage(x, y);
-                        any |= pixels[i].Coverage != 0;
+                        context.AddQuad(primitive, sample, x, y, topLeft, topRight, bottomLeft, bottomRight);
                     }
                 }
+            }
 
-                if (any)
-                {
-                    context.AddQuad(pixels);
-                }
+            context.ShadeQuads(primitive, sample);
+        }
+    }
+
+    /// <summary>The samples of a pixel that the primitive covers (a bit per sample).</summary>
+    private uint GetCoverage(Primitive primitive, int x, int y)
+    {
+        var positions = _samplePositions;
+        var coverage = 0u;
+        for (var s = 0; s < positions.Length; s++)
+        {
+            if (primitive.Covers(x + positions[s].X, y + positions[s].Y))
+            {
+                coverage |= 1u << s;
             }
         }
 
-        context.ShadePrimitive(primitive);
+        return coverage;
+    }
+
+    // The primitive being drawn, and the polygons of its clipping: they are reused by the next primitives
+    private readonly Primitive _primitive = new();
+    private readonly List<ClipVertex> _polygon = [];
+    private readonly List<ClipVertex> _clippedPolygon = [];
+
+    /// <summary>The weights of the vertices of a primitive at a point; zero for the vertices that a line or a point does not have.</summary>
+    [StructLayout(LayoutKind.Auto)]
+    private readonly record struct VertexWeights(double W0, double W1, double W2);
+
+    private enum PrimitiveShape
+    {
+        Triangle,
+        Line,
+        Point,
+    }
+
+    /// <summary>A rasterized primitive: its vertices in the framebuffer, the values of its first vertex (flat interpolation), its facing.</summary>
+    private sealed class Primitive
+    {
+        private PrimitiveShape _shape;
+        private ScreenVertex _v0;
+        private ScreenVertex _v1;
+        private ScreenVertex _v2;
+
+        // A triangle
+        private double _area;
+        private bool _topLeft0;
+        private bool _topLeft1;
+        private bool _topLeft2;
+
+        // A line
+        private double _dx;
+        private double _dy;
+        private double _length2;
+
+        public double[] Provoking { get; set; } = [];
+
+        public bool IsFrontFacing { get; set; }
+
+        public uint Index { get; set; }
+
+        public double DepthBias { get; set; }
+
+        /// <summary>Sets the vertices of a triangle whose area is positive.</summary>
+        public void SetTriangle(in ScreenVertex v0, in ScreenVertex v1, in ScreenVertex v2, double area)
+        {
+            _shape = PrimitiveShape.Triangle;
+            (_v0, _v1, _v2) = (v0, v1, v2);
+            _area = area;
+            _topLeft0 = IsTopLeft(v1, v2);
+            _topLeft1 = IsTopLeft(v2, v0);
+            _topLeft2 = IsTopLeft(v0, v1);
+        }
+
+        /// <summary>Sets the vertices of a line whose length is not zero.</summary>
+        public void SetLine(in ScreenVertex v0, in ScreenVertex v1)
+        {
+            _shape = PrimitiveShape.Line;
+            (_v0, _v1, _v2) = (v0, v1, default);
+            _dx = v1.X - v0.X;
+            _dy = v1.Y - v0.Y;
+            _length2 = (_dx * _dx) + (_dy * _dy);
+            IsFrontFacing = true;
+            DepthBias = 0;
+        }
+
+        public void SetPoint(in ScreenVertex vertex)
+        {
+            _shape = PrimitiveShape.Point;
+            (_v0, _v1, _v2) = (vertex, default, default);
+            IsFrontFacing = true;
+            DepthBias = 0;
+        }
+
+        /// <summary>Whether the primitive covers a point (https://gpuweb.github.io/gpuweb/#rasterization).</summary>
+        public bool Covers(double x, double y)
+        {
+            switch (_shape)
+            {
+                case PrimitiveShape.Triangle:
+                    return IsInside(Edge(_v1, _v2, x, y), _topLeft0) && IsInside(Edge(_v2, _v0, x, y), _topLeft1) && IsInside(Edge(_v0, _v1, x, y), _topLeft2);
+
+                // The parallelogram of width 1 around the segment, along the minor axis (https://gpuweb.github.io/gpuweb/#line-rasterization)
+                case PrimitiveShape.Line when Math.Abs(_dx) >= Math.Abs(_dy):
+                {
+                    var t = (x - _v0.X) / _dx;
+                    return t >= 0 && t < 1 && Math.Abs(y - (_v0.Y + (t * _dy))) < 0.5;
+                }
+
+                case PrimitiveShape.Line:
+                {
+                    var t = (y - _v0.Y) / _dy;
+                    return t >= 0 && t < 1 && Math.Abs(x - (_v0.X + (t * _dx))) < 0.5;
+                }
+
+                // A square of 1 pixel centered on the point
+                default:
+                    return x >= _v0.X - 0.5 && x < _v0.X + 0.5 && y >= _v0.Y - 0.5 && y < _v0.Y + 0.5;
+            }
+        }
+
+        /// <summary>
+        /// A range that contains the x coordinates of the points covered between two y coordinates, or infinities. The rounding
+        /// errors are much lower than a pixel: the caller adds a margin, and <see cref="Covers"/> decides.
+        /// </summary>
+        public (double Left, double Right) GetHorizontalRange(double top, double bottom)
+        {
+            var (left, right) = (double.NegativeInfinity, double.PositiveInfinity);
+            switch (_shape)
+            {
+                case PrimitiveShape.Triangle:
+                    ClipToEdge(_v1, _v2, top, bottom, ref left, ref right);
+                    ClipToEdge(_v2, _v0, top, bottom, ref left, ref right);
+                    ClipToEdge(_v0, _v1, top, bottom, ref left, ref right);
+                    break;
+
+                // The points are at less than half a pixel of a point of the segment, on the minor axis
+                case PrimitiveShape.Line when _dy != 0:
+                {
+                    var x0 = _v0.X + ((top - 0.5 - _v0.Y) / _dy * _dx);
+                    var x1 = _v0.X + ((bottom + 0.5 - _v0.Y) / _dy * _dx);
+                    left = Math.Min(x0, x1) - 0.5;
+                    right = Math.Max(x0, x1) + 0.5;
+                    break;
+                }
+            }
+
+            return (left, right);
+        }
+
+        /// <summary>Clips a horizontal range to the inner side of an edge, between two y coordinates.</summary>
+        private static void ClipToEdge(in ScreenVertex a, in ScreenVertex b, double top, double bottom, ref double left, ref double right)
+        {
+            var dy = b.Y - a.Y;
+            if (dy == 0)
+                return;
+
+            // The inner side of an edge that goes down is on its left, since the area is positive
+            var slope = (b.X - a.X) / dy;
+            var x0 = a.X + ((top - a.Y) * slope);
+            var x1 = a.X + ((bottom - a.Y) * slope);
+            if (dy > 0)
+            {
+                right = Math.Min(right, Math.Max(x0, x1));
+            }
+            else
+            {
+                left = Math.Max(left, Math.Min(x0, x1));
+            }
+        }
+
+        /// <summary>The weights of the vertices (in the framebuffer, without perspective) at a point.</summary>
+        public VertexWeights GetWeights(double x, double y)
+        {
+            switch (_shape)
+            {
+                case PrimitiveShape.Triangle:
+                    return new VertexWeights(Edge(_v1, _v2, x, y) / _area, Edge(_v2, _v0, x, y) / _area, Edge(_v0, _v1, x, y) / _area);
+                case PrimitiveShape.Line:
+                {
+                    var t = Math.Clamp((((x - _v0.X) * _dx) + ((y - _v0.Y) * _dy)) / _length2, 0, 1);
+                    return new VertexWeights(1 - t, t, 0);
+                }
+
+                default:
+                    return new VertexWeights(1, 0, 0);
+            }
+        }
+
+        /// <summary>The weights of the vertices for the values that are linear in the space of the scene.</summary>
+        public VertexWeights ApplyPerspective(in VertexWeights weights)
+        {
+            var w0 = weights.W0 * _v0.InverseW;
+            var w1 = weights.W1 * _v1.InverseW;
+            var w2 = weights.W2 * _v2.InverseW;
+            var sum = 0.0 + w0 + w1 + w2;
+            return sum != 0 ? new VertexWeights(w0 / sum, w1 / sum, w2 / sum) : new VertexWeights(w0, w1, w2);
+        }
+
+        public double GetInverseW(in VertexWeights weights) => 0.0 + (weights.W0 * _v0.InverseW) + (weights.W1 * _v1.InverseW) + (weights.W2 * _v2.InverseW);
+
+        /// <summary>The depth at a point, added to an offset.</summary>
+        public double GetDepth(in VertexWeights weights, double offset) => offset + (weights.W0 * _v0.Z) + (weights.W1 * _v1.Z) + (weights.W2 * _v2.Z);
+
+        /// <summary>The value of a component of the varyings at a point.</summary>
+        public double GetVarying(in VertexWeights weights, int component)
+        {
+            var value = 0.0 + (weights.W0 * _v0.Varyings[component]);
+            if (_shape != PrimitiveShape.Point)
+            {
+                value += weights.W1 * _v1.Varyings[component];
+            }
+
+            if (_shape == PrimitiveShape.Triangle)
+            {
+                value += weights.W2 * _v2.Varyings[component];
+            }
+
+            return value;
+        }
     }
 
     // ---- Lines and points
 
-    private void DrawLine(DrawContext context, ClipVertex[] corners, uint primitiveIndex)
+    private void DrawLine(DrawContext context, ClipVertex a, ClipVertex b, uint primitiveIndex)
     {
-        var (a, b) = (corners[0], corners[1]);
         double start = 0, end = 1;
-        foreach (var plane in GetClipPlanes(context))
+        var unclippedDepth = context.Descriptor.Primitive.UnclippedDepth;
+        var planeCount = ClipDistancePlane + context.Program.ClipDistanceCount;
+        for (var plane = 0; plane < planeCount; plane++)
         {
-            var d0 = plane(a);
-            var d1 = plane(b);
+            var d0 = GetPlaneDistance(a, plane, unclippedDepth);
+            var d1 = GetPlaneDistance(b, plane, unclippedDepth);
             if (d0 < 0 && d1 < 0)
                 return;
 
@@ -312,101 +522,44 @@ internal sealed partial class SoftwareRenderer
         if (start > end)
             return;
 
-        var p0 = Project(start > 0 ? Lerp(a, b, start, context.Program.LinearComponents) : a);
-        var p1 = Project(end < 1 ? Lerp(a, b, end, context.Program.LinearComponents) : b);
-        var dx = p1.X - p0.X;
-        var dy = p1.Y - p0.Y;
-        var length2 = (dx * dx) + (dy * dy);
-        if (length2 == 0)
+        context.ReleaseClippedVertices();
+        var p0 = Project(start > 0 ? Lerp(context, a, b, start) : a);
+        var p1 = Project(end < 1 ? Lerp(context, a, b, end) : b);
+        if (p0.X == p1.X && p0.Y == p1.Y)
             return;
 
-        var xMajor = Math.Abs(dx) >= Math.Abs(dy);
-        var primitive = new Primitive
-        {
-            Vertices = [p0, p1],
-            Provoking = corners[0].Varyings,
-            Index = primitiveIndex,
-            Weights = (x, y) =>
-            {
-                var t = Math.Clamp((((x - p0.X) * dx) + ((y - p0.Y) * dy)) / length2, 0, 1);
-                return [1 - t, t];
-            },
-        };
-
-        // The parallelogram of width 1 around the segment, along the minor axis (https://gpuweb.github.io/gpuweb/#line-rasterization)
+        var primitive = _primitive;
+        primitive.SetLine(p0, p1);
+        primitive.Provoking = a.Varyings;
+        primitive.Index = primitiveIndex;
         var (minX, minY, maxX, maxY) = GetDrawableArea();
         minX = Math.Max(minX, (int)Math.Floor(Math.Min(p0.X, p1.X) - 1));
         minY = Math.Max(minY, (int)Math.Floor(Math.Min(p0.Y, p1.Y) - 1));
         maxX = Math.Min(maxX, (int)Math.Ceiling(Math.Max(p0.X, p1.X) + 1));
         maxY = Math.Min(maxY, (int)Math.Ceiling(Math.Max(p0.Y, p1.Y) + 1));
-        var positions = _samplePositions;
-        RasterizeQuads(context, primitive, minX, minY, maxX, maxY, (x, y) =>
-        {
-            var coverage = 0u;
-            for (var s = 0; s < positions.Length; s++)
-            {
-                var px = x + positions[s].X;
-                var py = y + positions[s].Y;
-                bool inside;
-                if (xMajor)
-                {
-                    var t = (px - p0.X) / dx;
-                    inside = t >= 0 && t < 1 && Math.Abs(py - (p0.Y + (t * dy))) < 0.5;
-                }
-                else
-                {
-                    var t = (py - p0.Y) / dy;
-                    inside = t >= 0 && t < 1 && Math.Abs(px - (p0.X + (t * dx))) < 0.5;
-                }
-
-                if (inside)
-                {
-                    coverage |= 1u << s;
-                }
-            }
-
-            return coverage;
-        });
+        RasterizeQuads(context, primitive, minX, minY, maxX, maxY);
     }
 
     private void DrawPoint(DrawContext context, ClipVertex vertex, uint primitiveIndex)
     {
-        foreach (var plane in GetClipPlanes(context))
+        var unclippedDepth = context.Descriptor.Primitive.UnclippedDepth;
+        var planeCount = ClipDistancePlane + context.Program.ClipDistanceCount;
+        for (var plane = 0; plane < planeCount; plane++)
         {
-            if (plane(vertex) < 0)
+            if (GetPlaneDistance(vertex, plane, unclippedDepth) < 0)
                 return;
         }
 
         var point = Project(vertex);
-        var primitive = new Primitive
-        {
-            Vertices = [point],
-            Provoking = vertex.Varyings,
-            Index = primitiveIndex,
-            Weights = static (_, _) => [1],
-        };
-
-        // A square of 1 pixel centered on the point
+        var primitive = _primitive;
+        primitive.SetPoint(point);
+        primitive.Provoking = vertex.Varyings;
+        primitive.Index = primitiveIndex;
         var (minX, minY, maxX, maxY) = GetDrawableArea();
         minX = Math.Max(minX, (int)Math.Floor(point.X - 0.5));
         minY = Math.Max(minY, (int)Math.Floor(point.Y - 0.5));
         maxX = Math.Min(maxX, (int)Math.Floor(point.X + 0.5));
         maxY = Math.Min(maxY, (int)Math.Floor(point.Y + 0.5));
-        var positions = _samplePositions;
-        RasterizeQuads(context, primitive, minX, minY, maxX, maxY, (x, y) =>
-        {
-            var coverage = 0u;
-            for (var s = 0; s < positions.Length; s++)
-            {
-                var px = x + positions[s].X;
-                var py = y + positions[s].Y;
-                if (px >= point.X - 0.5 && px < point.X + 0.5 && py >= point.Y - 0.5 && py < point.Y + 0.5)
-                {
-                    coverage |= 1u << s;
-                }
-            }
-
-            return coverage;
-        });
+        RasterizeQuads(context, primitive, minX, minY, maxX, maxY);
     }
 }

@@ -1736,6 +1736,97 @@ public sealed class WebGpuTests : IDisposable
         Assert.Empty(_errors);
     }
 
+    [Fact]
+    public void Render_TheWorkOfAPrimitiveDependsOnItsPixels()
+    {
+        // The bounding box of each primitive is the target: 100 primitives would visit 26 million quads, and they need about
+        // 1,000 statements each for their rows
+        var result = Run(CreateDevice + """
+            const module = device.createShaderModule({ code: `
+                @vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
+                    let x = select(-0.99, 0.99, i % 3 == 1) + select(0., 1e-3, i % 3 == 2);
+                    return vec4f(x, select(-0.99, 0.99, i % 3 == 1), 0, 1);
+                }
+
+                @fragment fn fs() -> @location(0) vec4f { return vec4f(1); }` });
+            const target = device.createTexture({ size: [1024, 1024], format: 'rgba8unorm', usage: GPUTextureUsage.RENDER_ATTACHMENT });
+            const results = [];
+            device.lost.then(info => results.push(info.reason));
+            for (const topology of ['triangle-list', 'line-strip']) {
+                const pipeline = device.createRenderPipeline({ layout: 'auto', vertex: { module }, primitive: { topology }, fragment: { module, targets: [{ format: 'rgba8unorm' }] } });
+                const encoder = device.createCommandEncoder();
+                const pass = encoder.beginRenderPass({ colorAttachments: [{ view: target.createView(), loadOp: 'clear', storeOp: 'store' }] });
+                pass.setPipeline(pipeline);
+                pass.draw(300);
+                pass.end();
+                device.queue.submit([encoder.finish()]);
+                await device.queue.onSubmittedWorkDone();
+                results.push(topology);
+            }
+
+            document.title = results.join();
+            """, options => options with { WebGpuBackend = new WebGpu.SoftwareWebGpuBackend { ShaderStepBudget = 5_000_000 } });
+
+        Assert.Equal("triangle-list,line-strip", result);
+    }
+
+    [Fact]
+    public void Render_TheAllocationsOfADrawDoNotDependOnItsPixels()
+    {
+        Assert.Equal("ready", Run(CreateDevice + """
+            const module = device.createShaderModule({ code: `
+                struct Varyings { @builtin(position) position: vec4f, @location(0) uv: vec2f }
+
+                @vertex fn vs(@builtin(vertex_index) i: u32) -> Varyings {
+                    let position = vec2f(f32(i & 1) * 4 - 1, f32(i >> 1) * 4 - 1);
+                    return Varyings(vec4f(position, 0.5, 1), position);
+                }
+
+                @fragment fn fs(in: Varyings) -> @location(0) vec4f {
+                    var color = vec4f(fract(in.uv), 0, 1);
+                    for (var i = 0; i < 3; i++) {
+                        if (in.uv.x > 0 && in.uv.y > f32(i) / 4) { color.z += 0.25; } else { continue; }
+                    }
+
+                    return color;
+                }` });
+            const pipeline = device.createRenderPipeline({ layout: 'auto', vertex: { module }, fragment: { module, targets: [{ format: 'rgba8unorm' }] } });
+            for (const [id, size] of [['small', 16], ['large', 512]]) {
+                const target = device.createTexture({ size: [size, size], format: 'rgba8unorm', usage: GPUTextureUsage.RENDER_ATTACHMENT });
+                const createCommands = () => {
+                    const encoder = device.createCommandEncoder();
+                    const pass = encoder.beginRenderPass({ colorAttachments: [{ view: target.createView(), loadOp: 'clear', storeOp: 'store' }] });
+                    pass.setPipeline(pipeline);
+                    pass.draw(3);
+                    pass.end();
+                    return encoder.finish();
+                };
+
+                // The memory of the target is allocated by the first draw
+                device.queue.submit([createCommands()]);
+                const commands = createCommands();
+                const button = document.body.appendChild(document.createElement('button'));
+                button.id = id;
+                button.onclick = () => device.queue.submit([commands]);
+            }
+
+            document.title = 'ready';
+            """));
+
+        long Measure(string id)
+        {
+            var button = (HtmlElement)_document!.GetElementById(id)!;
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            button.Click();
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+
+        // 260,000 pixels: an object per pixel is megabytes
+        var small = Measure("small");
+        Assert.InRange(Measure("large"), 0, small + 100_000);
+        Assert.Empty(_errors);
+    }
+
     // Each function declares 16000 bytes of function variables: the program has 64 KiB of memory per invocation
     private const string ManyFunctionVariables = """
         function createCode(count) {

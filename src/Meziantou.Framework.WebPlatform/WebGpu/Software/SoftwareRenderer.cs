@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Runtime.InteropServices;
 using Meziantou.Framework.WebPlatform.Wgsl;
 
 namespace Meziantou.Framework.WebPlatform.WebGpu;
@@ -10,8 +11,8 @@ namespace Meziantou.Framework.WebPlatform.WebGpu;
 /// </summary>
 internal sealed partial class SoftwareRenderer
 {
+    /// <summary>The invocations that run together: 64 vertices, or 16 quads of fragments.</summary>
     private const int MaxLanes = 64;
-    private const int MaxQuads = MaxLanes / 4;
 
     // The number of vertices of a draw that are fetched, shaded and assembled together, so that the memory of a draw does not
     // depend on its vertex count. It is a multiple of the sizes of the primitives, so the primitives of a list do not cross chunks.
@@ -89,16 +90,17 @@ internal sealed partial class SoftwareRenderer
     // ---- Draws
 
     /// <summary>A vertex after the vertex stage: its clip position, its varyings (the floats as values, the integers as their bits), its clip distances.</summary>
-    private sealed class ClipVertex(double[] position, double[] varyings, double[] clipDistances)
+    private sealed class ClipVertex(int varyingSize, int clipDistanceCount)
     {
-        public double[] Position { get; } = position;
+        public double[] Position { get; } = new double[4];
 
-        public double[] Varyings { get; } = varyings;
+        public double[] Varyings { get; } = varyingSize == 0 ? [] : new double[varyingSize];
 
-        public double[] ClipDistances { get; } = clipDistances;
+        public double[] ClipDistances { get; } = clipDistanceCount == 0 ? [] : new double[clipDistanceCount];
     }
 
     /// <summary>A vertex in the framebuffer: its position (snapped to 1/256), its depth, the reciprocal of its clip w.</summary>
+    [StructLayout(LayoutKind.Auto)]
     private readonly record struct ScreenVertex(double X, double Y, double Z, double InverseW, double[] Varyings);
 
     private void Draw(GpuDrawCommand draw)
@@ -110,7 +112,7 @@ internal sealed partial class SoftwareRenderer
 
         // The bindings, the attachments and the memory of the shaders are prepared by each draw
         _budget.Charge(DrawSteps);
-        var context = new DrawContext(this, draw, program, _budget);
+        var context = new DrawContext(this, draw, program, _budget, (int)Math.Min(DrawChunkSize, count));
         try
         {
             Draw(context, draw, count, instanceCount, first, baseVertex, firstInstance);
@@ -133,7 +135,7 @@ internal sealed partial class SoftwareRenderer
             _ => 0u,
         };
 
-        var allIndices = count <= DrawChunkSize ? GetIndices(draw, 0, count, first, baseVertex, topology) : null;
+        var indices = new long[Math.Min(DrawChunkSize, count)];
         for (var instance = 0u; instance < instanceCount; instance++)
         {
             var primitiveIndex = 0u;
@@ -142,42 +144,27 @@ internal sealed partial class SoftwareRenderer
             while (true)
             {
                 var chunkCount = Math.Min(DrawChunkSize, count - start);
+                var chunk = indices.AsSpan(0, (int)chunkCount);
 
                 // The indices are read and assembled even when the primitives draw nothing
                 context.Charge(chunkCount);
-                var indices = allIndices ?? GetIndices(draw, start, chunkCount, first, baseVertex, topology);
-                var vertices = context.ShadeVertices(indices, firstInstance + instance);
+
+                // The instances share the indices when they are read at once
+                if (instance == 0 || count > DrawChunkSize)
+                {
+                    ReadIndices(draw, chunk, start, first, baseVertex, topology);
+                    context.SetIndices(chunk);
+                }
+
+                context.ShadeVertices(firstInstance + instance);
 
                 // The winding of the triangles of a strip depends on their position in the strip, which can start in a previous chunk
                 var parity = (int)(Math.Max(0L, start - stripStart) & 1);
-                foreach (var primitive in AssemblePrimitives(indices, topology, parity))
-                {
-                    var corners = new ClipVertex[primitive.Length];
-                    for (var i = 0; i < primitive.Length; i++)
-                    {
-                        corners[i] = vertices[primitive[i]];
-                    }
-
-                    switch (corners.Length)
-                    {
-                        case 3:
-                            DrawTriangle(context, corners, primitiveIndex);
-                            break;
-                        case 2:
-                            DrawLine(context, corners, primitiveIndex);
-                            break;
-                        default:
-                            DrawPoint(context, corners[0], primitiveIndex);
-                            break;
-                    }
-
-                    primitiveIndex++;
-                }
-
+                DrawPrimitives(context, chunk, topology, parity, ref primitiveIndex);
                 if (count - start <= DrawChunkSize)
                     break;
 
-                var lastRestart = Array.LastIndexOf(indices, -1L);
+                var lastRestart = chunk.LastIndexOf(-1L);
                 if (lastRestart >= 0)
                 {
                     stripStart = start + lastRestart + 1L;
@@ -185,8 +172,6 @@ internal sealed partial class SoftwareRenderer
 
                 start += chunkCount - overlap;
             }
-
-            context.Flush();
         }
     }
 
@@ -229,28 +214,27 @@ internal sealed partial class SoftwareRenderer
         return count > 0 && instanceCount > 0;
     }
 
-    /// <summary>The vertex indices of <paramref name="count"/> vertices of the draw from the vertex <paramref name="start"/> (with the base vertex); -1 is a primitive restart.</summary>
-    private static long[] GetIndices(GpuDrawCommand draw, uint start, uint count, uint first, int baseVertex, GpuPrimitiveTopology topology)
+    /// <summary>Reads the vertex indices of the draw from the vertex <paramref name="start"/> (with the base vertex); -1 is a primitive restart.</summary>
+    private static void ReadIndices(GpuDrawCommand draw, Span<long> indices, uint start, uint first, int baseVertex, GpuPrimitiveTopology topology)
     {
-        var indices = new long[count];
         first += start;
         if (!draw.Indexed || draw.IndexBuffer is not { } indexBuffer)
         {
-            for (var i = 0u; i < count; i++)
+            for (var i = 0; i < indices.Length; i++)
             {
-                indices[i] = first + i;
+                indices[i] = first + (uint)i;
             }
 
-            return indices;
+            return;
         }
 
         var storage = (SoftwareGpuBuffer)indexBuffer.Buffer.Storage!;
         var data = storage.Bytes;
         var is16 = indexBuffer.Format == GpuIndexFormat.Uint16;
         var restart = topology is GpuPrimitiveTopology.LineStrip or GpuPrimitiveTopology.TriangleStrip;
-        for (var i = 0u; i < count; i++)
+        for (var i = 0; i < indices.Length; i++)
         {
-            var offset = indexBuffer.Offset + ((ulong)(first + i) * (is16 ? 2UL : 4UL));
+            var offset = indexBuffer.Offset + ((ulong)(first + (uint)i) * (is16 ? 2UL : 4UL));
             uint index = is16 ? BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan((int)offset)) : BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan((int)offset));
             if (restart && index == (is16 ? 0xFFFFu : 0xFFFF_FFFFu))
             {
@@ -260,15 +244,13 @@ internal sealed partial class SoftwareRenderer
 
             indices[i] = (uint)(index + baseVertex);
         }
-
-        return indices;
     }
 
     /// <summary>
-    /// The primitives of a topology, as positions in the indices (https://gpuweb.github.io/gpuweb/#primitive-assembly).
+    /// Assembles the primitives of a topology from the indices (https://gpuweb.github.io/gpuweb/#primitive-assembly), and draws them.
     /// <paramref name="parity"/> is the position, modulo 2, of the first index in its strip when the strip starts before the indices.
     /// </summary>
-    private static IEnumerable<int[]> AssemblePrimitives(long[] indices, GpuPrimitiveTopology topology, int parity)
+    private void DrawPrimitives(DrawContext context, ReadOnlySpan<long> indices, GpuPrimitiveTopology topology, int parity, ref uint primitiveIndex)
     {
         var size = topology switch
         {
@@ -277,36 +259,34 @@ internal sealed partial class SoftwareRenderer
             _ => 3,
         };
 
-        var strip = topology is GpuPrimitiveTopology.LineStrip or GpuPrimitiveTopology.TriangleStrip;
+        var step = topology is GpuPrimitiveTopology.LineStrip or GpuPrimitiveTopology.TriangleStrip ? 1 : size;
         var start = 0;
         while (start < indices.Length)
         {
             // A strip ends at a restart
-            var end = start;
-            while (end < indices.Length && indices[end] >= 0)
+            var length = indices[start..].IndexOf(-1L);
+            var end = length < 0 ? indices.Length : start + length;
+            for (var i = start; i + size <= end; i += step)
             {
-                end++;
-            }
-
-            if (strip)
-            {
-                for (var i = start; i + size <= end; i++)
+                var vertex = context.GetVertex(i);
+                switch (size)
                 {
                     // The odd triangles of a strip keep their first vertex and their winding: (i, i + 2, i + 1)
-                    yield return size == 3 ? ((i - start + parity) % 2 == 0 ? [i, i + 1, i + 2] : [i, i + 2, i + 1]) : [i, i + 1];
+                    case 3 when step == 1 && (i - start + parity) % 2 != 0:
+                        DrawTriangle(context, vertex, context.GetVertex(i + 2), context.GetVertex(i + 1), primitiveIndex);
+                        break;
+                    case 3:
+                        DrawTriangle(context, vertex, context.GetVertex(i + 1), context.GetVertex(i + 2), primitiveIndex);
+                        break;
+                    case 2:
+                        DrawLine(context, vertex, context.GetVertex(i + 1), primitiveIndex);
+                        break;
+                    default:
+                        DrawPoint(context, vertex, primitiveIndex);
+                        break;
                 }
-            }
-            else
-            {
-                for (var i = start; i + size <= end; i += size)
-                {
-                    yield return size switch
-                    {
-                        1 => [i],
-                        2 => [i, i + 1],
-                        _ => [i, i + 1, i + 2],
-                    };
-                }
+
+                primitiveIndex++;
             }
 
             start = end + 1;

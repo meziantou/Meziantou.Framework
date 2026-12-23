@@ -5,6 +5,27 @@ namespace Meziantou.Framework.WebPlatform.WebGpu;
 /// <summary>An output of the vertex stage passed to the fragment stage: its location, its components in the vertex outputs, its interpolation.</summary>
 internal sealed record SoftwareVarying(int Location, int Offset, int Count, ShaderComponentKind Kind, string Interpolation, string Sampling);
 
+/// <summary>The values that the renderer gives to the inputs of a fragment stage.</summary>
+internal enum SoftwareFragmentInputKind
+{
+    Varying,
+    Position,
+    FrontFacing,
+    SampleIndex,
+    SampleMask,
+    PrimitiveIndex,
+    SubgroupInvocationId,
+    SubgroupSize,
+}
+
+/// <summary>An input of the fragment stage: its register components, and the varying it receives.</summary>
+/// <param name="Kind">The value of the input.</param>
+/// <param name="Register">The register of the input.</param>
+/// <param name="ComponentOffset">The first component of the input in the register.</param>
+/// <param name="Varying">The varying, when the input is not a built-in value.</param>
+/// <param name="Count">The number of components read from the varying.</param>
+internal sealed record SoftwareFragmentInput(SoftwareFragmentInputKind Kind, int Register, int ComponentOffset, SoftwareVarying? Varying = null, int Count = 0);
+
 /// <summary>The compiled stages of a render pipeline, and the layout of the outputs of its vertices.</summary>
 internal sealed class SoftwareRenderProgram
 {
@@ -28,6 +49,12 @@ internal sealed class SoftwareRenderProgram
 
     /// <summary>The outputs of the vertex stage with a location, packed in the varyings of a vertex.</summary>
     public List<SoftwareVarying> Varyings { get; } = [];
+
+    /// <summary>The inputs of the fragment stage.</summary>
+    public List<SoftwareFragmentInput> FragmentInputs { get; } = [];
+
+    /// <summary>A varying is interpolated with perspective at the center of the pixels.</summary>
+    public bool HasPerspectiveVaryings { get; private set; }
 
     /// <summary>The number of components of the varyings of a vertex.</summary>
     public int VaryingSize { get; private set; }
@@ -92,5 +119,32 @@ internal sealed class SoftwareRenderProgram
         }
 
         IsPerSample = Fragment?.Inputs.Exists(input => input.Variable.Builtin == "sample_index" || input.Variable.Interpolation?.Sampling == "sample") == true;
+        if (Fragment is null)
+            return;
+
+        foreach (var input in Fragment.Inputs)
+        {
+            SoftwareFragmentInputKind? kind = input.Variable.Builtin switch
+            {
+                "position" => SoftwareFragmentInputKind.Position,
+                "front_facing" => SoftwareFragmentInputKind.FrontFacing,
+                "sample_index" => SoftwareFragmentInputKind.SampleIndex,
+                "sample_mask" => SoftwareFragmentInputKind.SampleMask,
+                "primitive_index" => SoftwareFragmentInputKind.PrimitiveIndex,
+                "subgroup_invocation_id" => SoftwareFragmentInputKind.SubgroupInvocationId,
+                "subgroup_size" => SoftwareFragmentInputKind.SubgroupSize,
+                _ => null,
+            };
+
+            if (kind is { } builtin)
+            {
+                FragmentInputs.Add(new SoftwareFragmentInput(builtin, input.Register, input.ComponentOffset));
+            }
+            else if (input.Variable.Location is { } location && Varyings.Find(varying => varying.Location == location) is { } varying)
+            {
+                FragmentInputs.Add(new SoftwareFragmentInput(SoftwareFragmentInputKind.Varying, input.Register, input.ComponentOffset, varying, Math.Min(varying.Count, input.Variable.Type.ComponentCount)));
+                HasPerspectiveVaryings |= varying is { Interpolation: "perspective", Sampling: not ("sample" or "centroid") };
+            }
+        }
     }
 }

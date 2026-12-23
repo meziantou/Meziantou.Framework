@@ -43,6 +43,12 @@ internal sealed partial class ShaderCompiler
             case "faceForward":
                 return CompileFaceForward(CompileValue(call.Arguments[0]), CompileValue(call.Arguments[1]), CompileValue(call.Arguments[2]));
 
+            case "reflect":
+                return CompileReflect(CompileValue(call.Arguments[0]), CompileValue(call.Arguments[1]));
+
+            case "cross":
+                return CompileCross(CompileValue(call.Arguments[0]), CompileValue(call.Arguments[1]));
+
             case "length":
                 return CompileLength(CompileValue(call.Arguments[0]), resultType!);
 
@@ -431,6 +437,85 @@ internal sealed partial class ShaderCompiler
                 for (var c = 0; c < count; c++)
                 {
                     result[(c * lanes) + lane] = source[(c * lanes) + lane] ^ sign;
+                }
+            }
+        });
+    }
+
+    /// <summary>reflect(e1, e2) is e1 - 2 * dot(e2, e1) * e2 (https://gpuweb.github.io/gpuweb/wgsl/#reflect-builtin).</summary>
+    private ShaderValue CompileReflect(ShaderValue e1, ShaderValue e2)
+    {
+        var count = e1.Type.ComponentCount;
+        return CompileVectorFunction(e1, e2, work: 4, (a, b, result) =>
+        {
+            var dot = 0.0;
+            for (var c = 0; c < count; c++)
+            {
+                dot += b[c] * a[c];
+            }
+
+            for (var c = 0; c < count; c++)
+            {
+                result[c] = a[c] - (2 * dot * b[c]);
+            }
+        });
+    }
+
+    /// <summary>cross(e1, e2) (https://gpuweb.github.io/gpuweb/wgsl/#cross-builtin): the products are rounded to the type of the components.</summary>
+    private ShaderValue CompileCross(ShaderValue e1, ShaderValue e2)
+    {
+        var isHalf = e1.Type.ScalarType!.Kind == WgslScalarKind.F16;
+        double Multiply(double x, double y) => ShaderOperations.ToSingle(ShaderOperations.FromDouble(x * y, isHalf));
+        return CompileVectorFunction(e1, e2, work: 4, (a, b, result) =>
+        {
+            result[0] = Multiply(a[1], b[2]) - Multiply(a[2], b[1]);
+            result[1] = Multiply(a[2], b[0]) - Multiply(a[0], b[2]);
+            result[2] = Multiply(a[0], b[1]) - Multiply(a[1], b[0]);
+        });
+    }
+
+    private delegate void VectorFunction(ReadOnlySpan<double> e1, ReadOnlySpan<double> e2, Span<double> result);
+
+    /// <summary>
+    /// A function of two floating point vectors of the type of the result. As with the constant evaluation, the result is zero
+    /// when one of its components cannot be represented.
+    /// </summary>
+    private ShaderValue CompileVectorFunction(ShaderValue e1, ShaderValue e2, int work, VectorFunction function)
+    {
+        var isHalf = e1.Type.ScalarType!.Kind == WgslScalarKind.F16;
+        var count = e1.Type.ComponentCount;
+        var register = AddResult(count, work);
+        return new ShaderValue(register, e1.Type, (execution, mask) =>
+        {
+            e1.Run(execution, mask);
+            e2.Run(execution, mask);
+            var lanes = execution.Lanes;
+            var left = execution.Registers[e1.Register];
+            var right = execution.Registers[e2.Register];
+            var result = execution.Registers[register];
+            Span<double> a = stackalloc double[4];
+            Span<double> b = stackalloc double[4];
+            Span<double> values = stackalloc double[4];
+            foreach (var lane in ShaderMask.Lanes(mask))
+            {
+                for (var c = 0; c < count; c++)
+                {
+                    a[c] = ShaderOperations.ToSingle(left[(c * lanes) + lane]);
+                    b[c] = ShaderOperations.ToSingle(right[(c * lanes) + lane]);
+                }
+
+                function(a, b, values);
+                var isFinite = true;
+                for (var c = 0; c < count; c++)
+                {
+                    var bits = ShaderOperations.FromDouble(values[c], isHalf);
+                    isFinite &= float.IsFinite(ShaderOperations.ToSingle(bits));
+                    result[(c * lanes) + lane] = bits;
+                }
+
+                for (var c = 0; !isFinite && c < count; c++)
+                {
+                    result[(c * lanes) + lane] = 0;
                 }
             }
         });

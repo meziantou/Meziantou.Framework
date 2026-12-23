@@ -14,7 +14,8 @@ namespace Meziantou.Framework.Ntp.Fuzz;
 /// Kiss-o'-Death packets that answer the request and whose code is RATE, DENY or RSTR. The server answers a request with a reply that the
 /// client accepts, authenticated with the key of the request, a crypto-NAK when the MAC is not valid, or nothing. A MAC
 /// written after a packet is found and verifies, and any change to the packet breaks it. The selection algorithm keeps a
-/// majority of the candidates, whatever their order, and combines them into an offset within their range.
+/// majority of the candidates, whatever their order, and combines them into an offset within their range. The root distance
+/// of a measurement covers the error of its offset, unless the clock of the server was set while it answered.
 /// </summary>
 public static class NtpFuzzTargets
 {
@@ -23,11 +24,18 @@ public static class NtpFuzzTargets
     private const int OriginateTimestampOffset = 24;
     private const int MaxCandidates = 16;
 
+    /// <summary>The maximum root distance of the selection: the middle of the range of the candidates.</summary>
+    private const long MaximumRootDistance = 0x8000 * 100L;
+
+    /// <summary>The random value of the requests of the client.</summary>
+    private const ulong TransmitTimestamp = 0x0123_4567_89AB_CDEF;
+
     private const uint RateKissCode = 0x52415445;
     private const uint DenyKissCode = 0x44454E59;
     private const uint RstrKissCode = 0x52535452;
     private const uint InitKissCode = 0x494E4954;
 
+    private static readonly IPEndPoint ServerEndPoint = new(IPAddress.Loopback, 123);
     private static readonly DateTimeOffset RequestTime = new(2026, 1, 2, 3, 4, 5, TimeSpan.Zero);
     private static readonly DateTimeOffset DestinationTime = RequestTime.AddMilliseconds(20);
 
@@ -67,9 +75,9 @@ public static class NtpFuzzTargets
     internal static void ClientResponse(byte options, ReadOnlySpan<byte> data)
     {
         var clientOptions = CreateClientOptions(options);
-        var request = NtpClient.CreateRequest(clientOptions, RequestTime);
+        var request = NtpClient.CreateRequest(clientOptions, TransmitTimestamp);
 
-        var isAccepted = NtpClient.TryReadResponse(clientOptions, data, request, DestinationTime, out var response, out var rejection, out var refusalCode);
+        var isAccepted = NtpClient.TryReadResponse(clientOptions, ServerEndPoint, data, request, RequestTime, DestinationTime, out var response, out var rejection, out var refusalCode);
         FuzzAssert.Equal(GetExpectedRefusalCode(clientOptions, data, request), refusalCode, "The refusal does not match the packet");
 
         if (!isAccepted)
@@ -79,6 +87,8 @@ public static class NtpFuzzTargets
         }
 
         FuzzAssert.True(response is not null, "An accepted reply has no response");
+        FuzzAssert.Equal(RequestTime, response.OriginateTimestamp, "The time of the request comes from the reply");
+        FuzzAssert.Equal(DestinationTime, response.DestinationTimestamp, "The time of the reply comes from the reply");
         FuzzAssert.True(refusalCode is null, "A refusal was accepted");
         FuzzAssert.True(data.Length >= HeaderSize, "A reply shorter than the header was accepted");
         FuzzAssert.Equal(4, data[0] & 0x07, "A reply that is not in server mode was accepted");
@@ -197,7 +207,7 @@ public static class NtpFuzzTargets
             return;
 
         var clientOptions = new NtpClientOptions { AuthenticationKey = key };
-        FuzzAssert.True(NtpClient.TryReadResponse(clientOptions, reply, data, DestinationTime, out var response, out var rejection, out _), "The client rejects the reply of the server: " + rejection);
+        FuzzAssert.True(NtpClient.TryReadResponse(clientOptions, ServerEndPoint, reply, data, RequestTime, DestinationTime, out var response, out var rejection, out _), "The client rejects the reply of the server: " + rejection);
         FuzzAssert.Equal(ServerTime, response.TransmitTimestamp, "The reply does not carry the time of the server");
     }
 
@@ -235,8 +245,9 @@ public static class NtpFuzzTargets
 
     /// <summary>
     /// Up to 16 candidates of 4 bytes: a signed offset and a root distance. A selection keeps more than half of the
-    /// candidates, all of which intersect its bounds, does not depend on the order of the candidates, and combines them
-    /// into an offset within the range of their offsets. A single candidate is always selected.
+    /// candidates whose root distance is not above the maximum, all of which intersect its bounds, does not depend on the
+    /// order of the candidates, and combines them into an offset within the range of their offsets. A single candidate is
+    /// always selected. Without the candidates above the maximum, the result is the same.
     /// </summary>
     [FuzzTarget("ntp-clock-selection")]
     [FuzzSeedSource(nameof(GetSelectionSeeds))]
@@ -252,20 +263,29 @@ public static class NtpFuzzTargets
         }
 
         var selected = new bool[count];
-        var isSelected = NtpClockSelection.TrySelect(offsets, rootDistances, selected, out var low, out var high);
-        if (count is 0)
+        var isSelected = NtpClockSelection.TrySelect(offsets, rootDistances, MaximumRootDistance, selected, out var low, out var high);
+
+        var voters = Enumerable.Range(0, count).Where(i => rootDistances[i] <= MaximumRootDistance).ToArray();
+        var voterSelected = new bool[voters.Length];
+        var isVoterSelected = NtpClockSelection.TrySelect(voters.Select(i => offsets[i]).ToArray(), voters.Select(i => rootDistances[i]).ToArray(), long.MaxValue, voterSelected, out var voterLow, out var voterHigh);
+        FuzzAssert.Equal(isVoterSelected, isSelected, "A candidate above the maximum root distance changes the selection");
+        FuzzAssert.Equal(voterLow, low, "A candidate above the maximum root distance changes the lower bound");
+        FuzzAssert.Equal(voterHigh, high, "A candidate above the maximum root distance changes the upper bound");
+        FuzzAssert.True(voters.Where((_, i) => voterSelected[i]).SequenceEqual(Enumerable.Range(0, count).Where(i => selected[i])), "A candidate above the maximum root distance changes the selected candidates");
+
+        if (voters.Length is 0)
         {
             FuzzAssert.False(isSelected, "An empty list has a selection");
             return;
         }
 
-        if (count is 1)
+        if (voters.Length is 1)
         {
-            FuzzAssert.True(isSelected && selected[0], "A single candidate is not selected");
+            FuzzAssert.True(isSelected && selected[voters[0]], "A single candidate is not selected");
         }
 
         var reversedSelected = new bool[count];
-        var isReversedSelected = NtpClockSelection.TrySelect(Enumerable.Reverse(offsets).ToArray(), Enumerable.Reverse(rootDistances).ToArray(), reversedSelected, out var reversedLow, out var reversedHigh);
+        var isReversedSelected = NtpClockSelection.TrySelect(Enumerable.Reverse(offsets).ToArray(), Enumerable.Reverse(rootDistances).ToArray(), MaximumRootDistance, reversedSelected, out var reversedLow, out var reversedHigh);
         FuzzAssert.Equal(isSelected, isReversedSelected, "The selection depends on the order of the candidates");
         if (!isSelected)
             return;
@@ -289,11 +309,97 @@ public static class NtpFuzzTargets
             FuzzAssert.True(offsets[i] - rootDistances[i] <= high && offsets[i] + rootDistances[i] >= low, "A selected candidate does not intersect the bounds");
         }
 
-        FuzzAssert.True(selectedCount * 2 > count, "The selection is not a majority");
+        FuzzAssert.True(selectedCount * 2 > voters.Length, "The selection is not a majority");
 
         var (offset, jitter) = NtpClockSelection.Combine(offsets, rootDistances, selected);
         FuzzAssert.True(offset >= minOffset && offset <= maxOffset, "The combined offset is out of the range of the selected offsets");
         FuzzAssert.True(jitter >= 0 && jitter <= maxOffset - minOffset, "The jitter is out of range");
+    }
+
+    /// <summary>
+    /// The precision of the server, the offset of its clock in milliseconds, then up to 8 samples of 10 bytes: the time the
+    /// request and the reply spend on the network, the time the server takes, all in microseconds, and how much its clock is
+    /// set forward or backward while it answers, in milliseconds. A sample is discarded only when the clock moved, and always
+    /// when it moved forward by more than the round trip. When the clock did not move, the error of the offset of the
+    /// measurement is within its root distance, and the best sample has the shortest delay.
+    /// </summary>
+    [FuzzTarget("ntp-server-measurement")]
+    [FuzzSeedSource(nameof(GetMeasurementSeeds))]
+    internal static void ServerMeasurement(sbyte precision, short offset, ReadOnlySpan<byte> data)
+    {
+        const int SampleSize = 10;
+        const int MaxSamples = 8;
+
+        var options = new NtpClientOptions();
+        var request = NtpClient.CreateRequest(options, TransmitTimestamp);
+        var clockOffset = TimeSpan.FromMilliseconds(offset);
+
+        List<NtpResponse> samples = [];
+        var isClockStable = true;
+        for (var i = 0; i < Math.Min(data.Length / SampleSize, MaxSamples); i++)
+        {
+            var sample = data.Slice(i * SampleSize, SampleSize);
+            var outbound = TimeSpan.FromMicroseconds(BinaryPrimitives.ReadUInt16BigEndian(sample));
+            var processing = TimeSpan.FromMicroseconds(BinaryPrimitives.ReadUInt16BigEndian(sample[2..]));
+            var inbound = TimeSpan.FromMicroseconds(BinaryPrimitives.ReadUInt16BigEndian(sample[4..]));
+            var step = TimeSpan.FromMilliseconds(BinaryPrimitives.ReadInt32BigEndian(sample[6..]));
+
+            var reply = BuildReply(request);
+            reply[3] = unchecked((byte)precision);
+            NtpTimestamp.Encode(RequestTime + clockOffset + outbound, reply.AsSpan(32));
+            NtpTimestamp.Encode(RequestTime + clockOffset + outbound + processing + step, reply.AsSpan(TransmitTimestampOffset));
+
+            FuzzAssert.True(NtpClient.TryReadResponse(options, ServerEndPoint, reply, request, RequestTime, RequestTime + outbound + processing + inbound, out var response, out var rejection, out _), "The reply is rejected: " + rejection);
+
+            var isValid = NtpServerMeasurement.HasValidDelay(response);
+            FuzzAssert.True(isValid || step > TimeSpan.Zero, "A sample is discarded while the clock of the server did not move forward");
+
+            // The precision of the server is a power of 2 in seconds: ignore the values that tolerate any step
+            var tolerance = TimeSpan.FromSeconds(Math.ScaleB(1, Math.Min((int)precision, 16))) + TimeSpan.FromMicroseconds(2);
+            FuzzAssert.True(!isValid || step <= outbound + inbound + tolerance, "A sample with a negative delay is kept");
+            if (!isValid)
+                continue;
+
+            samples.Add(response);
+            isClockStable &= step == TimeSpan.Zero;
+        }
+
+        if (samples.Count is 0)
+            return;
+
+        var measurement = new NtpServerMeasurement(new NtpClient("127.0.0.1"), samples, []);
+        FuzzAssert.True(samples.Contains(measurement.BestSample), "The best sample is not one of the samples");
+        FuzzAssert.True(measurement.RootDistance >= TimeSpan.Zero, "The root distance is negative");
+        FuzzAssert.True(measurement.Jitter >= TimeSpan.Zero, "The jitter is negative");
+        foreach (var sample in samples)
+        {
+            FuzzAssert.True(sample.RoundTripDelay <= TimeSpan.Zero || measurement.RoundTripDelay <= sample.RoundTripDelay, "The best sample does not have the shortest delay");
+        }
+
+        if (isClockStable)
+        {
+            // The conversions of the timestamps truncate them to 100 nanoseconds
+            var error = (measurement.ClockOffset - clockOffset).Duration();
+            FuzzAssert.True(error <= measurement.RootDistance + TimeSpan.FromTicks(4), $"The error of the offset, {error}, exceeds the root distance, {measurement.RootDistance}");
+        }
+    }
+
+    /// <summary>
+    /// A duration written in the short format of NTP is read back with a precision of 2^-16 second, or is the bound of the
+    /// format when it is out of its range, from 0 to about 18 hours and 12 minutes.
+    /// </summary>
+    [FuzzTarget("ntp-short-format")]
+    [FuzzSeedSource(nameof(GetShortFormatSeeds))]
+    internal static void ShortFormat(long ticks)
+    {
+        Span<byte> buffer = stackalloc byte[4];
+        NtpTimestamp.EncodeShortFormat(TimeSpan.FromTicks(ticks), buffer);
+        var decoded = NtpTimestamp.DecodeShortFormat(buffer).Ticks;
+
+        const long MaxTicks = 65_536 * TimeSpan.TicksPerSecond;
+        const long Resolution = (TimeSpan.TicksPerSecond / 65_536) + 2;
+        var expected = Math.Clamp(ticks, 0, MaxTicks);
+        FuzzAssert.True(decoded <= expected && expected - decoded <= Resolution, $"{ticks} ticks are read back as {decoded}");
     }
 
     private static NtpClientOptions CreateClientOptions(byte options) => new()
@@ -327,7 +433,7 @@ public static class NtpFuzzTargets
         for (var options = 0; options < ClientKeys.Length * 2; options++)
         {
             var clientOptions = CreateClientOptions((byte)options);
-            var request = NtpClient.CreateRequest(clientOptions, RequestTime);
+            var request = NtpClient.CreateRequest(clientOptions, TransmitTimestamp);
             var key = clientOptions.AuthenticationKey;
 
             yield return Seed($"valid-{options}", options, Sign(BuildReply(request), key));
@@ -401,6 +507,47 @@ public static class NtpFuzzTargets
         yield return ("touching", Candidates((0, 10), (20, 10), (40, 10)));
         yield return ("nested", Candidates((0, 1000), (0, 1), (900, 100)));
         yield return ("zero-distances", Candidates((5, 0), (5, 0), (6, 0)));
+        yield return ("above-maximum-completes-a-majority", Candidates((0, 10), (1000, 10), (400, 65000)));
+        yield return ("above-maximum-and-majority", Candidates((0, 10), (0, 10), (30000, 65000), (30000, 65000)));
+        yield return ("all-above-maximum", Candidates((0, 65000), (0, 65000)));
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetMeasurementSeeds()
+    {
+        yield return ("one-sample", Measurement(-20, 0, (100, 10, 100, 0)));
+        yield return ("symmetric", Measurement(-20, 250, (100, 10, 100, 0), (300, 10, 300, 0), (50, 10, 50, 0)));
+        yield return ("asymmetric", Measurement(-20, -250, (100, 10, 60000, 0), (60000, 10, 100, 0)));
+        yield return ("no-delay", Measurement(-20, 0, (0, 0, 0, 0), (0, 0, 0, 0)));
+        yield return ("clock-set-forward", Measurement(-20, 0, (100, 10, 100, 0), (100, 10, 100, 0), (100, 10, 100, 3_600_000)));
+        yield return ("clock-set-backward", Measurement(-20, 0, (100, 10, 100, 0), (100, 10, 100, -3_600_000)));
+        yield return ("only-negative-delay", Measurement(-20, 0, (100, 10, 100, 3_600_000)));
+        yield return ("coarse-clock", Measurement(-6, 0, (100, 10, 100, 1), (100, 10, 100, 100)));
+        yield return ("bogus-precision", Measurement(127, 0, (100, 10, 100, 3_600_000)));
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetShortFormatSeeds()
+    {
+        foreach (var ticks in new[] { long.MinValue, -1, 0, 1, TimeSpan.TicksPerSecond, (65_536 * TimeSpan.TicksPerSecond) - 1, 65_536 * TimeSpan.TicksPerSecond, 163 * TimeSpan.TicksPerDay, 200 * TimeSpan.TicksPerDay, long.MaxValue })
+        {
+            yield return (ticks.ToString(System.Globalization.CultureInfo.InvariantCulture), BitConverter.GetBytes(ticks));
+        }
+    }
+
+    private static byte[] Measurement(sbyte precision, short offset, params (ushort Outbound, ushort Processing, ushort Inbound, int Step)[] samples)
+    {
+        var buffer = new byte[3 + (samples.Length * 10)];
+        buffer[0] = unchecked((byte)precision);
+        BitConverter.TryWriteBytes(buffer.AsSpan(1), offset);
+        for (var i = 0; i < samples.Length; i++)
+        {
+            var sample = buffer.AsSpan(3 + (i * 10));
+            BinaryPrimitives.WriteUInt16BigEndian(sample, samples[i].Outbound);
+            BinaryPrimitives.WriteUInt16BigEndian(sample[2..], samples[i].Processing);
+            BinaryPrimitives.WriteUInt16BigEndian(sample[4..], samples[i].Inbound);
+            BinaryPrimitives.WriteInt32BigEndian(sample[6..], samples[i].Step);
+        }
+
+        return buffer;
     }
 
     private static (string Name, byte[] Data) Seed(string name, int options, byte[] data) => (name, (byte[])[(byte)options, .. data]);

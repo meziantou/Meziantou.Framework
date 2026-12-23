@@ -40,4 +40,25 @@ public sealed class NtpMeasurementOptions
             field = value;
         }
     } = TimeSpan.FromSeconds(2);
+
+    /// <summary>
+    /// Gets or sets the largest <see cref="NtpServerMeasurement.RootDistance"/> of a server that takes part in the selection
+    /// of a measurement of several servers. Default is 1.5 seconds. Use <see cref="TimeSpan.MaxValue"/> for no limit.
+    /// </summary>
+    /// <remarks>
+    /// The root distance is the maximum error of the offset of a server. A server whose error is large agrees with every
+    /// other one, so it would complete a majority that does not exist: it is rejected instead, as RFC 5905 requires
+    /// (section 10), and is listed in <see cref="NtpClockMeasurement.RejectedServers"/>. Increase the value to use servers
+    /// that are far away or not accurate. It does not apply to a measurement of a single server.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The value is negative or zero.</exception>
+    public TimeSpan MaximumRootDistance
+    {
+        get;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(value, TimeSpan.Zero);
+            field = value;
+        }
+    } = TimeSpan.FromSeconds(1.5);
 }

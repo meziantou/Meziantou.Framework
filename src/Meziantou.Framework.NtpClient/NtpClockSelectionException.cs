@@ -3,7 +3,8 @@ namespace Meziantou.Framework.Ntp;
 /// <summary>
 /// The exception thrown when the servers queried by
 /// <see cref="NtpClient.MeasureAsync(IEnumerable{NtpClient}, NtpMeasurementOptions?, CancellationToken)"/>
-/// answered, but no majority of them agrees on the time.
+/// answered, but no majority of them agrees on the time, or the root distance of all of them exceeds
+/// <see cref="NtpMeasurementOptions.MaximumRootDistance"/>.
 /// </summary>
 public sealed class NtpClockSelectionException : Exception
 {

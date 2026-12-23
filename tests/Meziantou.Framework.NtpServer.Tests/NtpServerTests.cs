@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Net;
+using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using Microsoft.Extensions.Time.Testing;
 
@@ -485,6 +486,39 @@ public sealed class NtpServerTests : IAsyncLifetime
 
         Assert.Equal("GPS", response.ReferenceIdentifierText);
         Assert.True(Math.Abs((response.RootDispersion - TimeSpan.FromMilliseconds(5)).TotalMilliseconds) < 1, $"RootDispersion was {response.RootDispersion}");
+    }
+
+    [Theory]
+    [InlineData(1L * TimeSpan.TicksPerDay)]
+    [InlineData(163L * TimeSpan.TicksPerDay)]
+    [InlineData(200L * TimeSpan.TicksPerDay)]
+    [InlineData(300L * TimeSpan.TicksPerDay)]
+    [InlineData(65_536L * TimeSpan.TicksPerSecond)]
+    [InlineData(long.MaxValue)]
+    public void Server_LimitsTheRootDispersionToTheMaximumOfTheFormat(long rootDispersionTicks)
+    {
+        using var server = new NtpServer(new NtpServerOptions { RootDispersion = TimeSpan.FromTicks(rootDispersionTicks) });
+
+        var response = server.CreateResponse(BuildRequest(), IPAddress.Loopback, activity: null);
+
+        Assert.NotNull(response);
+        Assert.Equal(uint.MaxValue, BinaryPrimitives.ReadUInt32BigEndian(response.AsSpan(8, 4)));
+    }
+
+    [Theory]
+    [InlineData(-1L, 0u)]
+    [InlineData(0L, 0u)]
+    [InlineData(TimeSpan.TicksPerSecond / 2, 0x8000u)]
+    [InlineData(TimeSpan.TicksPerSecond, 0x1_0000u)]
+    [InlineData((65_536L * TimeSpan.TicksPerSecond) - 1, uint.MaxValue)]
+    public void Server_EncodesTheRootDispersion(long rootDispersionTicks, uint expected)
+    {
+        using var server = new NtpServer(new NtpServerOptions { RootDispersion = TimeSpan.FromTicks(rootDispersionTicks) });
+
+        var response = server.CreateResponse(BuildRequest(), IPAddress.Loopback, activity: null);
+
+        Assert.NotNull(response);
+        Assert.Equal(expected, BinaryPrimitives.ReadUInt32BigEndian(response.AsSpan(8, 4)));
     }
 
     [Fact]
@@ -1013,6 +1047,63 @@ public sealed class NtpServerTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task MeasureServers_AServerWithALargeRootDistanceIsNotAVote()
+    {
+        // Its interval is so wide that it agrees with both of the other servers, which disagree with each other
+        using var server1 = new NtpServer(new NtpServerOptions { Port = 0, BindAddress = IPAddress.Loopback });
+        using var server2 = new NtpServer(new NtpServerOptions { Port = 0, BindAddress = IPAddress.Loopback, TimeProvider = new FakeTimeProvider(DateTimeOffset.UtcNow.AddHours(1)) });
+        using var vagueServer = new NtpServer(new NtpServerOptions
+        {
+            Port = 0,
+            BindAddress = IPAddress.Loopback,
+            TimeProvider = new FakeTimeProvider(DateTimeOffset.UtcNow.AddMinutes(20)),
+            RootDispersion = TimeSpan.FromHours(18),
+        });
+        await server1.StartAsync(XunitCancellationToken);
+        await server2.StartAsync(XunitCancellationToken);
+        await vagueServer.StartAsync(XunitCancellationToken);
+
+        var exception = await Assert.ThrowsAsync<NtpClockSelectionException>(() => NtpClient.MeasureAsync(
+            [CreateClient(server1), CreateClient(server2), CreateClient(vagueServer)],
+            new NtpMeasurementOptions { SampleCount = 1 },
+            XunitCancellationToken));
+
+        Assert.HasCount(3, exception.Measurements);
+        Assert.Contains("the root distance of 1 of them exceeds", exception.Message);
+    }
+
+    [Fact]
+    public async Task MeasureServers_AServerAboveTheMaximumRootDistanceIsRejected()
+    {
+        using var preciseServer = new NtpServer(new NtpServerOptions { Port = 0, BindAddress = IPAddress.Loopback });
+        using var vagueServer = new NtpServer(new NtpServerOptions { Port = 0, BindAddress = IPAddress.Loopback, RootDispersion = TimeSpan.FromSeconds(10) });
+        await preciseServer.StartAsync(XunitCancellationToken);
+        await vagueServer.StartAsync(XunitCancellationToken);
+        NtpClient[] clients = [CreateClient(vagueServer), CreateClient(preciseServer)];
+
+        var measurement = await NtpClient.MeasureAsync(clients, new NtpMeasurementOptions { SampleCount = 1 }, XunitCancellationToken);
+
+        Assert.Same(clients[1], Assert.Single(measurement.SelectedServers).Client);
+        Assert.Same(clients[0], Assert.Single(measurement.RejectedServers).Client);
+
+        var tolerantMeasurement = await NtpClient.MeasureAsync(clients, new NtpMeasurementOptions { SampleCount = 1, MaximumRootDistance = TimeSpan.FromSeconds(30) }, XunitCancellationToken);
+
+        Assert.HasCount(2, tolerantMeasurement.SelectedServers);
+        Assert.Empty(tolerantMeasurement.RejectedServers);
+    }
+
+    [Fact]
+    public async Task MeasureServers_FailsWhenEveryServerIsAboveTheMaximumRootDistance()
+    {
+        var exception = await Assert.ThrowsAsync<NtpClockSelectionException>(() => NtpClient.MeasureAsync(
+            [CreateClient(_server)],
+            new NtpMeasurementOptions { SampleCount = 1, MaximumRootDistance = TimeSpan.FromMilliseconds(1) },
+            XunitCancellationToken));
+
+        Assert.HasCount(1, exception.Measurements);
+    }
+
+    [Fact]
     public async Task MeasureServers_ReportsTheServersThatDoNotAnswer()
     {
         using var silentServer = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
@@ -1094,6 +1185,41 @@ public sealed class NtpServerTests : IAsyncLifetime
         await cts.CancelAsync();
 
         await server.Completion.WaitAsync(TimeSpan.FromSeconds(5), XunitCancellationToken);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task CancellingTheStartToken_ReleasesThePort(bool cancelBeforeStart)
+    {
+        // Another test can take the port between the end of the server and the bind, so allow a few attempts
+        for (var attempt = 1; ; attempt++)
+        {
+            using var cts = new CancellationTokenSource();
+            using var server = new NtpServer(new NtpServerOptions { Port = 0, BindAddress = IPAddress.Loopback });
+            if (cancelBeforeStart)
+            {
+                await cts.CancelAsync();
+            }
+
+            await server.StartAsync(cts.Token);
+            await cts.CancelAsync();
+            await server.Completion.WaitAsync(TimeSpan.FromSeconds(5), XunitCancellationToken);
+
+            using var otherServer = new NtpServer(new NtpServerOptions { Port = server.Port, BindAddress = IPAddress.Loopback });
+            try
+            {
+                await otherServer.StartAsync(XunitCancellationToken);
+            }
+            catch (SocketException) when (attempt < 5)
+            {
+                continue;
+            }
+
+            var response = await CreateClient(otherServer).QueryAsync(XunitCancellationToken);
+            Assert.Equal(2, response.Stratum);
+            return;
+        }
     }
 
     [Fact]
@@ -1197,6 +1323,155 @@ public sealed class NtpServerTests : IAsyncLifetime
 
         Assert.Null(response);
         Assert.False(server.Completion.IsCompleted);
+    }
+
+    /// <summary>
+    /// The operating system answers a client bound to the loopback address from the loopback address, whatever the address
+    /// the client sent its query to, unless the server chooses the source address of its reply.
+    /// </summary>
+    [Theory]
+    [InlineData(AddressFamily.InterNetwork)]
+    [InlineData(AddressFamily.InterNetworkV6)]
+    public async Task Server_WildcardAddress_RepliesFromTheAddressOfTheQuery(AddressFamily addressFamily)
+    {
+        var isIPv6 = addressFamily is AddressFamily.InterNetworkV6;
+        var loopback = isIPv6 ? IPAddress.IPv6Loopback : IPAddress.Loopback;
+
+        var testedAddressCount = 0;
+        foreach (var address in GetOtherLocalAddresses(addressFamily))
+        {
+            // Not every address can be reached from the loopback address: a server bound to the address tells which ones can,
+            // and the scope identifier of the reply, which is not always the one of the interface of the address on macOS
+            var expected = await GetReplySourceAsync(address, address, loopback);
+            if (expected is null)
+                continue;
+
+            testedAddressCount++;
+            Assert.Equal(address.GetAddressBytes(), expected.GetAddressBytes());
+            Assert.Equal(expected, await GetReplySourceAsync(isIPv6 ? IPAddress.IPv6Any : IPAddress.Any, address, loopback));
+        }
+
+        if (testedAddressCount is 0)
+        {
+            global::Xunit.Assert.Skip($"The machine has no {addressFamily} address that can be reached from {loopback}");
+        }
+    }
+
+    [Fact]
+    public async Task DatagramSender_RefusesTheBroadcastAddressOfASubnet()
+    {
+        List<(IPAddress Address, IPAddress Broadcast)> subnets = [];
+        foreach (var networkInterface in NetworkInterface.GetAllNetworkInterfaces())
+        {
+            if (networkInterface.OperationalStatus is not OperationalStatus.Up || networkInterface.NetworkInterfaceType is NetworkInterfaceType.Loopback)
+                continue;
+
+            foreach (var unicastAddress in networkInterface.GetIPProperties().UnicastAddresses)
+            {
+                if (unicastAddress.Address.AddressFamily is AddressFamily.InterNetwork && unicastAddress.PrefixLength <= 30)
+                {
+                    var hostMask = uint.MaxValue >> unicastAddress.PrefixLength;
+                    var bytes = unicastAddress.Address.GetAddressBytes();
+                    BinaryPrimitives.WriteUInt32BigEndian(bytes, BinaryPrimitives.ReadUInt32BigEndian(bytes) | hostMask);
+                    subnets.Add((unicastAddress.Address, new IPAddress(bytes)));
+                }
+            }
+        }
+
+        if (!DatagramSender.IsSupported || subnets.Count is 0)
+        {
+            global::Xunit.Assert.Skip("The machine has no IPv4 subnet with a broadcast address");
+        }
+
+        using var receiver = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+        var destination = ((IPEndPoint)receiver.Client.LocalEndPoint!).Serialize();
+        foreach (var (address, broadcast) in subnets)
+        {
+            // macOS checks the source address only until the socket has sent datagrams from two addresses
+            using var sender = new UdpClient(new IPEndPoint(IPAddress.Any, 0));
+            Assert.True(DatagramSender.TrySend(sender.Client, [1], destination, IPAddress.Loopback, interfaceIndex: 0));
+            Assert.Equal(IPAddress.Loopback, (await ReceiveAsync()).RemoteEndPoint.Address);
+            _ = DatagramSender.TrySend(sender.Client, [2], destination, address, interfaceIndex: 0);
+
+            Assert.False(DatagramSender.TrySend(sender.Client, [3], destination, broadcast, interfaceIndex: 0), $"{broadcast} is a source address");
+            Assert.False(DatagramSender.TrySend(sender.Client, [3], destination, IPAddress.Parse("224.0.1.1"), interfaceIndex: 0));
+            Assert.False(DatagramSender.TrySend(sender.Client, [3], destination, source: null, interfaceIndex: 0));
+
+            // The datagram sent from the address of the machine can be missing, as not every system delivers it to the loopback address
+            Assert.True(DatagramSender.TrySend(sender.Client, [4], destination, IPAddress.Loopback, interfaceIndex: 0));
+            var result = await ReceiveAsync();
+            if (result.Buffer is [2])
+            {
+                Assert.Equal(address, result.RemoteEndPoint.Address);
+                result = await ReceiveAsync();
+            }
+
+            Assert.Equal(4, Assert.Single(result.Buffer));
+            Assert.Equal(IPAddress.Loopback, result.RemoteEndPoint.Address);
+        }
+
+        Task<UdpReceiveResult> ReceiveAsync() => receiver.ReceiveAsync(XunitCancellationToken).AsTask().WaitAsync(TimeSpan.FromSeconds(5), XunitCancellationToken);
+    }
+
+    [Fact]
+    public void DatagramSender_RefusesAnIPv6MulticastAddress()
+    {
+        if (!Socket.OSSupportsIPv6)
+        {
+            global::Xunit.Assert.Skip("The machine does not support IPv6");
+        }
+
+        using var sender = new UdpClient(new IPEndPoint(IPAddress.IPv6Any, 0));
+        var destination = new IPEndPoint(IPAddress.IPv6Loopback, ((IPEndPoint)sender.Client.LocalEndPoint!).Port).Serialize();
+
+        Assert.False(DatagramSender.TrySend(sender.Client, [1], destination, IPAddress.Parse("ff02::1"), interfaceIndex: 0));
+    }
+
+    /// <summary>The local addresses other than the usual loopback one. Linux and Windows answer on the whole 127.0.0.0/8 range.</summary>
+    private static List<IPAddress> GetOtherLocalAddresses(AddressFamily addressFamily)
+    {
+        List<IPAddress> addresses = [];
+        if (addressFamily is AddressFamily.InterNetwork && !OperatingSystem.IsMacOS())
+        {
+            addresses.Add(IPAddress.Parse("127.0.0.2"));
+        }
+
+        foreach (var networkInterface in NetworkInterface.GetAllNetworkInterfaces())
+        {
+            if (networkInterface.OperationalStatus is not OperationalStatus.Up)
+                continue;
+
+            foreach (var unicastAddress in networkInterface.GetIPProperties().UnicastAddresses)
+            {
+                var address = unicastAddress.Address;
+                if (address.AddressFamily == addressFamily && !address.Equals(IPAddress.Loopback) && !address.Equals(IPAddress.IPv6Loopback))
+                {
+                    addresses.Add(address);
+                }
+            }
+        }
+
+        return addresses;
+    }
+
+    /// <summary>Returns the address the reply to a query comes from, or <see langword="null"/> when there is no reply.</summary>
+    private static async Task<IPAddress?> GetReplySourceAsync(IPAddress bindAddress, IPAddress queriedAddress, IPAddress clientAddress)
+    {
+        try
+        {
+            using var server = new NtpServer(new NtpServerOptions { Port = 0, BindAddress = bindAddress });
+            await server.StartAsync(XunitCancellationToken);
+
+            // The socket is not connected, so it also receives a reply that comes from another address
+            using var client = new UdpClient(new IPEndPoint(clientAddress, 0));
+            await client.SendAsync(BuildRequest(), new IPEndPoint(queriedAddress, server.Port), XunitCancellationToken);
+            var result = await client.ReceiveAsync(XunitCancellationToken).AsTask().WaitAsync(TimeSpan.FromSeconds(1), XunitCancellationToken);
+            return result.RemoteEndPoint.Address;
+        }
+        catch (Exception ex) when (ex is SocketException or TimeoutException)
+        {
+            return null;
+        }
     }
 
     [Fact]

@@ -50,7 +50,11 @@ public sealed class NtpClockMeasurement
     /// <summary>Gets the servers that agree with the majority (the truechimers of RFC 5905), whose offsets make <see cref="ClockOffset"/>.</summary>
     public IReadOnlyList<NtpServerMeasurement> SelectedServers { get; }
 
-    /// <summary>Gets the servers whose time disagrees with the majority (the falsetickers of RFC 5905). Their offsets are ignored.</summary>
+    /// <summary>
+    /// Gets the servers whose offsets are ignored: the ones whose time disagrees with the majority (the falsetickers of
+    /// RFC 5905), and the ones whose root distance exceeds <see cref="NtpMeasurementOptions.MaximumRootDistance"/>, which
+    /// do not count to find the majority.
+    /// </summary>
     public IReadOnlyList<NtpServerMeasurement> RejectedServers { get; }
 
     /// <summary>Gets the clients whose server gave no valid reply, with the reason.</summary>

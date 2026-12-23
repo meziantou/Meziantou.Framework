@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Net;
 
 namespace Meziantou.Framework.Ntp;
 
@@ -7,7 +8,7 @@ namespace Meziantou.Framework.Ntp;
 /// </summary>
 public sealed class NtpResponse
 {
-    internal NtpResponse(NtpPacket packet, DateTimeOffset destinationTimestamp)
+    internal NtpResponse(IPEndPoint endpoint, NtpPacket packet, DateTimeOffset originateTimestamp, DateTimeOffset destinationTimestamp)
     {
         // The client rejects a response missing any of these before constructing the result, so the
         // offset and delay below can never be computed from an unset timestamp. The receive and transmit
@@ -16,6 +17,7 @@ public sealed class NtpResponse
         Debug.Assert(packet.ReceiveTimestamp is not null || packet.Stratum is NtpPacket.KissOfDeathStratum, "The receive timestamp must be validated before building a response");
         Debug.Assert(packet.TransmitTimestamp is not null || packet.Stratum is NtpPacket.KissOfDeathStratum, "The transmit timestamp must be validated before building a response");
 
+        EndPoint = endpoint;
         LeapIndicator = packet.LeapIndicator;
         Version = packet.Version;
         Stratum = packet.Stratum;
@@ -25,11 +27,14 @@ public sealed class NtpResponse
         RootDispersion = packet.RootDispersion;
         ReferenceIdentifier = packet.ReferenceIdentifier;
         ReferenceTimestamp = packet.ReferenceTimestamp;
-        OriginateTimestamp = packet.OriginateTimestamp.GetValueOrDefault();
+        OriginateTimestamp = originateTimestamp;
         ReceiveTimestamp = packet.ReceiveTimestamp.GetValueOrDefault();
         TransmitTimestamp = packet.TransmitTimestamp.GetValueOrDefault();
         DestinationTimestamp = destinationTimestamp;
     }
+
+    /// <summary>Gets the address and the port of the server that answered: a host name can resolve to several addresses.</summary>
+    public IPEndPoint EndPoint { get; }
 
     /// <summary>Gets the leap indicator from the server.</summary>
     public NtpLeapIndicator LeapIndicator { get; }
@@ -92,7 +97,13 @@ public sealed class NtpResponse
     /// </summary>
     public DateTimeOffset? ReferenceTimestamp { get; }
 
-    /// <summary>Gets the time at which the request was sent by the client (copied from the client's transmit timestamp).</summary>
+    /// <summary>Gets the local time at which the request was sent by the client.</summary>
+    /// <remarks>
+    /// It is not in the packets: the client sends a random value instead of its clock, and checks that the reply echoes it.
+    /// It is <see cref="DestinationTimestamp"/> minus the elapsed time, which does not depend on the local clock, so setting
+    /// the clock during the query changes neither <see cref="ClockOffset"/> nor <see cref="RoundTripDelay"/>. When the clock
+    /// is set forward, or when the machine is suspended, during the query, the client sends a new request.
+    /// </remarks>
     public DateTimeOffset OriginateTimestamp { get; }
 
     /// <summary>Gets the time at which the request arrived at the server.</summary>

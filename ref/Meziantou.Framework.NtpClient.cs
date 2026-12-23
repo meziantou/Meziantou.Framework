@@ -79,6 +79,7 @@ namespace Meziantou.Framework.Ntp
 
     public sealed class NtpMeasurementOptions
     {
+        public System.TimeSpan MaximumRootDistance { get => throw null; set { } }
         public int SampleCount { get => throw null; set { } }
         public System.TimeSpan SampleInterval { get => throw null; set { } }
     }
@@ -87,6 +88,7 @@ namespace Meziantou.Framework.Ntp
     {
         public System.TimeSpan ClockOffset { get => throw null; }
         public System.DateTimeOffset DestinationTimestamp { get => throw null; }
+        public System.Net.IPEndPoint EndPoint { get => throw null; }
         public bool IsKissOfDeath { get => throw null; }
         public string? KissCode { get => throw null; }
         public Meziantou.Framework.Ntp.NtpLeapIndicator LeapIndicator { get => throw null; }

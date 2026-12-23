@@ -22,6 +22,9 @@ internal static class NtpTimestamp
     private const long FractionScale = 0x1_0000_0000L;
     private const long ShortFormatScale = 0x1_0000L;
 
+    /// <summary>The first duration that is too long for the 16 bits of seconds of the short format (18:12:16).</summary>
+    private const long ShortFormatExclusiveMaxTicks = 0x1_0000L * TimeSpan.TicksPerSecond;
+
     private static readonly DateTimeOffset Era0 = new(1900, 1, 1, 0, 0, 0, TimeSpan.Zero);
     private static readonly DateTimeOffset Era1 = Era0.AddSeconds(SecondsPerEra);
 
@@ -83,8 +86,14 @@ internal static class NtpTimestamp
     /// <summary>Writes a 32-bit NTP short format value, saturating at the ~18.2 hours it can represent.</summary>
     public static void EncodeShortFormat(TimeSpan value, Span<byte> buffer)
     {
-        var scaled = value <= TimeSpan.Zero ? 0 : value.Ticks * ShortFormatScale / TimeSpan.TicksPerSecond;
+        // Compare before scaling: the multiplication overflows above 162 days
+        var scaled = value.Ticks switch
+        {
+            <= 0 => 0u,
+            >= ShortFormatExclusiveMaxTicks => uint.MaxValue,
+            var ticks => (uint)(ticks * ShortFormatScale / TimeSpan.TicksPerSecond),
+        };
 
-        BinaryPrimitives.WriteUInt32BigEndian(buffer, (uint)Math.Min(scaled, uint.MaxValue));
+        BinaryPrimitives.WriteUInt32BigEndian(buffer, scaled);
     }
 }

@@ -1,7 +1,9 @@
+using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Net.Sockets;
+using System.Security.Cryptography;
 
 namespace Meziantou.Framework.Ntp;
 
@@ -16,6 +18,12 @@ namespace Meziantou.Framework.Ntp;
 /// </remarks>
 public sealed class NtpClient
 {
+    /// <summary>
+    /// How much more than the elapsed time the local clock can advance during a query. The operating system adjusts the clock
+    /// by much less than that during the few seconds of a query, unless it sets it.
+    /// </summary>
+    private static readonly TimeSpan MaximumClockAdjustment = TimeSpan.FromMilliseconds(100);
+
     private readonly string _server;
     private readonly NtpClientOptions _options;
 
@@ -44,6 +52,9 @@ public sealed class NtpClient
     /// <summary>Gets the host name or the IP address of the server.</summary>
     public string Server => _server;
 
+    /// <summary>Gets the clock and the elapsed time of the queries, that the tests replace. The timeouts do not use it.</summary>
+    internal TimeProvider TimeProvider { get; init; } = TimeProvider.System;
+
     /// <summary>Queries the NTP server and returns the time response.</summary>
     /// <param name="cancellationToken">A cancellation token.</param>
     /// <returns>The NTP response containing timestamps and computed offset/delay.</returns>
@@ -52,16 +63,15 @@ public sealed class NtpClient
     /// <exception cref="AggregateException">Every resolved address failed, for differing reasons.</exception>
     public Task<NtpResponse> QueryAsync(CancellationToken cancellationToken = default)
     {
-        return QueryCoreAsync(refusals: null, cancellationToken);
+        return QueryCoreAsync(measurement: null, cancellationToken);
     }
 
-    /// <param name="refusals">
-    /// The addresses that refused a query of the same measurement, which are not queried again, or
-    /// <see langword="null"/> for a query that is not part of a measurement. A Kiss-o'-Death packet is never a sample, so
-    /// it is an error in a measurement even when <see cref="NtpClientOptions.ValidateResponse"/> is disabled.
+    /// <param name="measurement">
+    /// The state of the measurement the query is part of, or <see langword="null"/>. A Kiss-o'-Death packet is never a
+    /// sample, so it is an error in a measurement even when <see cref="NtpClientOptions.ValidateResponse"/> is disabled.
     /// </param>
     /// <param name="cancellationToken">A cancellation token.</param>
-    private async Task<NtpResponse> QueryCoreAsync(Dictionary<IPEndPoint, NtpKissOfDeathException>? refusals, CancellationToken cancellationToken)
+    private async Task<NtpResponse> QueryCoreAsync(MeasurementState? measurement, CancellationToken cancellationToken)
     {
         using var activity = NtpTelemetry.ActivitySource.StartActivity("ntp.query");
         activity?.SetTag("ntp.server", _server);
@@ -69,12 +79,13 @@ public sealed class NtpClient
 
         try
         {
-            var endpoints = await ResolveEndpointsAsync(cancellationToken).ConfigureAwait(false);
+            var endpoints = measurement?.EndPoints ?? await ResolveEndpointsAsync(cancellationToken).ConfigureAwait(false);
+            measurement?.EndPoints = endpoints;
 
             List<Exception> exceptions = [];
             foreach (var endpoint in endpoints)
             {
-                if (refusals is not null && refusals.TryGetValue(endpoint, out var previousRefusal))
+                if (measurement is not null && measurement.Refusals.TryGetValue(endpoint, out var previousRefusal))
                 {
                     exceptions.Add(previousRefusal);
                     continue;
@@ -83,7 +94,7 @@ public sealed class NtpClient
                 try
                 {
                     var response = await QueryEndpointAsync(endpoint, activity, cancellationToken).ConfigureAwait(false);
-                    if (refusals is not null && response.IsKissOfDeath)
+                    if (measurement is not null && response.IsKissOfDeath)
                         throw new NtpKissOfDeathException(endpoint, response.KissCode);
 
                     activity?.SetTag("ntp.stratum", response.Stratum);
@@ -102,7 +113,7 @@ public sealed class NtpClient
 
                     if (ex is NtpKissOfDeathException { IsRefusal: true } refusal)
                     {
-                        refusals?.Add(endpoint, refusal);
+                        measurement?.Refusals.Add(endpoint, refusal);
                     }
                 }
             }
@@ -124,8 +135,19 @@ public sealed class NtpClient
     /// <param name="cancellationToken">A cancellation token.</param>
     /// <returns>The samples, the best one, and the jitter and root distance of the measurement.</returns>
     /// <remarks>
+    /// <para>
+    /// The host name is resolved once, and all the samples come from the first address that gives one: the addresses of a
+    /// name can be different machines, whose clocks cannot be compared. When this address stops answering, its queries are
+    /// errors. <see cref="NtpResponse.EndPoint"/> tells which address answered.
+    /// </para>
+    /// <para>
     /// An address that refuses a query (<see cref="NtpKissOfDeathException"/>) is not queried again. The measurement ends
-    /// when every address of the server refused, with the samples it already has.
+    /// when the address that gives the samples, or every address of the server, refused, with the samples it already has.
+    /// </para>
+    /// <para>
+    /// A reply whose round-trip delay is negative, because the clock of the server was set while it answered, is an error
+    /// (<see cref="InvalidDataException"/>), not a sample.
+    /// </para>
     /// </remarks>
     /// <exception cref="TimeoutException">No query got a valid reply in time.</exception>
     /// <exception cref="NtpKissOfDeathException">The server refused the first query. Do not query it again immediately.</exception>
@@ -138,7 +160,7 @@ public sealed class NtpClient
 
         List<NtpResponse> samples = [];
         List<Exception> errors = [];
-        var refusals = new Dictionary<IPEndPoint, NtpKissOfDeathException>();
+        var state = new MeasurementState();
         for (var i = 0; i < sampleCount; i++)
         {
             if (i > 0 && sampleInterval > TimeSpan.Zero)
@@ -148,7 +170,14 @@ public sealed class NtpClient
 
             try
             {
-                samples.Add(await QueryCoreAsync(refusals, cancellationToken).ConfigureAwait(false));
+                var sample = await QueryCoreAsync(state, cancellationToken).ConfigureAwait(false);
+                if (!NtpServerMeasurement.HasValidDelay(sample))
+                    throw new InvalidDataException($"The reply of the NTP server '{sample.EndPoint}' was discarded because its round-trip delay is negative ({sample.RoundTripDelay}): the clock of the server was set while it answered.");
+
+                samples.Add(sample);
+
+                // The clock filter compares the samples of one clock: do not query another address from now on
+                state.EndPoints = [sample.EndPoint];
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -181,14 +210,20 @@ public sealed class NtpClient
     /// <param name="options">The number of samples per server and the delay between them. Default is 4 samples, 2 seconds apart.</param>
     /// <param name="cancellationToken">A cancellation token.</param>
     /// <returns>The combined clock offset, its bounds, and the measurement of each server.</returns>
-    /// <remarks>The servers are queried concurrently. A server that does not answer is listed in <see cref="NtpClockMeasurement.FailedServers"/>.</remarks>
+    /// <remarks>
+    /// The servers are queried concurrently. A server that does not answer is listed in <see cref="NtpClockMeasurement.FailedServers"/>.
+    /// A server whose root distance exceeds <see cref="NtpMeasurementOptions.MaximumRootDistance"/> is not a vote, and is
+    /// listed in <see cref="NtpClockMeasurement.RejectedServers"/>.
+    /// </remarks>
     /// <exception cref="ArgumentException"><paramref name="clients"/> is empty or contains <see langword="null"/>.</exception>
     /// <exception cref="TimeoutException">No server gave a valid reply in time.</exception>
     /// <exception cref="AggregateException">No server gave a valid reply, for differing reasons.</exception>
-    /// <exception cref="NtpClockSelectionException">Servers answered, but no majority of them agrees on the time.</exception>
+    /// <exception cref="NtpClockSelectionException">Servers answered, but no majority of them agrees on the time, or none is accurate enough to vote.</exception>
     public static async Task<NtpClockMeasurement> MeasureAsync(IEnumerable<NtpClient> clients, NtpMeasurementOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(clients);
+
+        var maximumRootDistance = (options ?? NtpMeasurementOptions.Default).MaximumRootDistance;
 
         List<NtpClient> clientList = [];
         foreach (var client in clients)
@@ -250,8 +285,14 @@ public sealed class NtpClient
         }
 
         var selected = new bool[measurements.Count];
-        if (!NtpClockSelection.TrySelect(offsets, rootDistances, selected, out var low, out var high))
-            throw new NtpClockSelectionException($"No majority of the {measurements.Count} NTP servers that answered agrees on the time.", measurements, failedServers);
+        if (!NtpClockSelection.TrySelect(offsets, rootDistances, maximumRootDistance.Ticks, selected, out var low, out var high))
+        {
+            var voterCount = rootDistances.Count(rootDistance => rootDistance <= maximumRootDistance.Ticks);
+            var message = voterCount == measurements.Count
+                ? $"No majority of the {measurements.Count} NTP servers that answered agrees on the time."
+                : $"No majority of the NTP servers agrees on the time: {measurements.Count} answered, and the root distance of {measurements.Count - voterCount} of them exceeds the maximum of {maximumRootDistance}.";
+            throw new NtpClockSelectionException(message, measurements, failedServers);
+        }
 
         var (offset, jitter) = NtpClockSelection.Combine(offsets, rootDistances, selected);
 
@@ -274,23 +315,17 @@ public sealed class NtpClient
 
     private async Task<NtpResponse> QueryEndpointAsync(IPEndPoint endpoint, Activity? activity, CancellationToken cancellationToken)
     {
-        using var client = new UdpClient(endpoint.AddressFamily);
-
-        // Connecting the socket makes the OS drop datagrams from every other source, so an
-        // off-path attacker cannot race the real server by guessing only the source port.
-        client.Connect(endpoint);
-
         var attemptCount = _options.RetryCount + 1;
         for (var attempt = 1; ; attempt++)
         {
             try
             {
-                return await QueryEndpointOnceAsync(client, endpoint, activity, cancellationToken).ConfigureAwait(false);
+                return await QueryEndpointOnceAsync(endpoint, activity, cancellationToken).ConfigureAwait(false);
             }
             catch (TimeoutException) when (attempt < attemptCount)
             {
-                // A lost request or reply: send a new request. A late reply to the previous one does not echo the new
-                // transmit timestamp, so it is ignored.
+                // A lost request or reply: send a new request, from another port. A late reply to the previous one goes to a
+                // closed port, so it cannot be taken for a reply to the new one, even when the replies are not validated.
                 activity?.AddEvent(new ActivityEvent("ntp.retry", tags: new ActivityTagsCollection
                 {
                     { "ntp.peer.address", endpoint.ToString() },
@@ -304,8 +339,14 @@ public sealed class NtpClient
         }
     }
 
-    private async Task<NtpResponse> QueryEndpointOnceAsync(UdpClient client, IPEndPoint endpoint, Activity? activity, CancellationToken cancellationToken)
+    private async Task<NtpResponse> QueryEndpointOnceAsync(IPEndPoint endpoint, Activity? activity, CancellationToken cancellationToken)
     {
+        using var client = new UdpClient(endpoint.AddressFamily);
+
+        // Connecting the socket makes the OS drop datagrams from every other source, so an
+        // off-path attacker cannot race the real server by guessing only the source port.
+        client.Connect(endpoint);
+
         // Every address gets its own timeout. Sharing one budget across the whole list lets a single
         // unresponsive address -- a AAAA record on a host with no IPv6 route, typically -- consume it
         // all, leaving no time for the address that would have answered.
@@ -316,16 +357,31 @@ public sealed class NtpClient
         string? lastRejection = null;
         try
         {
-            var requestBuffer = CreateRequest(_options, DateTimeOffset.UtcNow);
-            await client.SendAsync(requestBuffer, timeoutToken).ConfigureAwait(false);
+            var (requestBuffer, departureTime, departure) = await SendRequestAsync(client, timeoutToken).ConfigureAwait(false);
 
             while (true)
             {
                 var result = await client.ReceiveAsync(timeoutToken).ConfigureAwait(false);
-                var destinationTimestamp = DateTimeOffset.UtcNow;
 
-                if (TryReadResponse(_options, result.Buffer, requestBuffer, destinationTimestamp, out var response, out var rejection, out var refusalCode))
-                    return response;
+                // Read the elapsed time last, as it is read first at the departure: when the thread is paused between the two
+                // reads, the delay is longer, so it covers the error of the offset
+                var destinationTimestamp = TimeProvider.GetUtcNow();
+                var elapsed = TimeProvider.GetElapsedTime(departure);
+
+                // Count back from the arrival: when the local clock is set back during the query, the offset is the one of the
+                // clock after the change, and the delay does not depend on it
+                var isRequestInvalid = false;
+                if (TryReadResponse(_options, endpoint, result.Buffer, requestBuffer, destinationTimestamp - elapsed, destinationTimestamp, out var response, out var rejection, out var refusalCode))
+                {
+                    // The clock advanced more than the elapsed time: it was set forward, or the machine was suspended, which
+                    // the elapsed time does not always count. In the second case, the reply is older than it looks and its
+                    // offset is wrong by the time the machine slept. Nothing tells which one it is, so ask again.
+                    if (response.IsKissOfDeath || destinationTimestamp - departureTime - elapsed <= MaximumClockAdjustment)
+                        return response;
+
+                    isRequestInvalid = true;
+                    rejection = "the local clock was set, or the machine was suspended, during the query";
+                }
 
                 lastRejection = rejection;
                 activity?.AddEvent(new ActivityEvent("ntp.response_rejected", tags: new ActivityTagsCollection
@@ -338,6 +394,11 @@ public sealed class NtpClient
                 if (refusalCode is not null)
                     throw new NtpKissOfDeathException(endpoint, refusalCode);
 
+                if (isRequestInvalid)
+                {
+                    (requestBuffer, departureTime, departure) = await SendRequestAsync(client, timeoutToken).ConfigureAwait(false);
+                }
+
                 // Keep waiting for a valid reply instead of failing, so a single stray or forged
                 // datagram cannot deny service for the whole timeout.
             }
@@ -349,15 +410,45 @@ public sealed class NtpClient
         }
     }
 
+    /// <summary>Sends a new request, and returns it with the time of the local clock and the timestamp of its departure.</summary>
+    private async Task<(byte[] Request, DateTimeOffset DepartureTime, long Departure)> SendRequestAsync(UdpClient client, CancellationToken cancellationToken)
+    {
+        var request = CreateRequest(_options, CreateTransmitTimestamp());
+        var departure = TimeProvider.GetTimestamp();
+        var departureTime = TimeProvider.GetUtcNow();
+        await client.SendAsync(request, cancellationToken).ConfigureAwait(false);
+
+        return (request, departureTime, departure);
+    }
+
+    /// <summary>
+    /// Creates the random value sent as the transmit timestamp of a request. The server does not interpret it: it copies it to
+    /// its reply, and nothing else ties the reply to the request. The time would be easy to guess, and would disclose the
+    /// clock of the client.
+    /// </summary>
+    private static ulong CreateTransmitTimestamp()
+    {
+        Span<byte> buffer = stackalloc byte[sizeof(ulong)];
+        ulong value;
+        do
+        {
+            RandomNumberGenerator.Fill(buffer);
+            value = BinaryPrimitives.ReadUInt64BigEndian(buffer);
+        }
+        while (value is 0); // Zero means that there is no timestamp
+
+        return value;
+    }
+
     /// <summary>Creates a client request, followed by its MAC when <see cref="NtpClientOptions.AuthenticationKey"/> is set.</summary>
-    internal static byte[] CreateRequest(NtpClientOptions options, DateTimeOffset transmitTimestamp)
+    internal static byte[] CreateRequest(NtpClientOptions options, ulong transmitTimestamp)
     {
         var request = NtpPacket.CreateClientRequest(options.Version);
-        request.TransmitTimestamp = transmitTimestamp;
 
         var key = options.AuthenticationKey;
         var buffer = new byte[NtpPacket.PacketSize + (key is null ? 0 : NtpMac.GetMacSize(key))];
         request.Encode(buffer);
+        BinaryPrimitives.WriteUInt64BigEndian(buffer.AsSpan(NtpPacket.TransmitTimestampOffset), transmitTimestamp);
         if (key is not null)
         {
             NtpMac.Write(key, buffer, NtpPacket.PacketSize);
@@ -373,8 +464,10 @@ public sealed class NtpClient
     /// </remarks>
     internal static bool TryReadResponse(
         NtpClientOptions options,
+        IPEndPoint endpoint,
         ReadOnlySpan<byte> buffer,
         ReadOnlySpan<byte> request,
+        DateTimeOffset originateTimestamp,
         DateTimeOffset destinationTimestamp,
         [NotNullWhen(true)] out NtpResponse? response,
         [NotNullWhen(false)] out string? rejection,
@@ -446,8 +539,7 @@ public sealed class NtpClient
         if (options.ValidateResponse)
         {
             // RFC 5905 TEST2. The originate timestamp is the only thing binding a reply to this
-            // request, so compare the raw bytes: decoding to DateTimeOffset is lossy and would leave
-            // an attacker more room than the wire format does.
+            // request: it is a random value, not a time, so compare the raw bytes.
             var echoed = buffer.Slice(NtpPacket.OriginateTimestampOffset, NtpTimestamp.Size);
             var sent = request.Slice(NtpPacket.TransmitTimestampOffset, NtpTimestamp.Size);
             if (!echoed.SequenceEqual(sent))
@@ -486,7 +578,7 @@ public sealed class NtpClient
             }
         }
 
-        response = new NtpResponse(packet, destinationTimestamp);
+        response = new NtpResponse(endpoint, packet, originateTimestamp, destinationTimestamp);
         rejection = null;
 
         return true;
@@ -545,5 +637,15 @@ public sealed class NtpClient
             throw new InvalidOperationException($"Could not resolve host: {_server}");
 
         return Array.ConvertAll(addresses, a => new IPEndPoint(a, _options.Port));
+    }
+
+    /// <summary>What the queries of a measurement share.</summary>
+    private sealed class MeasurementState
+    {
+        /// <summary>Gets or sets the addresses to query: the ones of the host name once it is resolved, then the one that gave the first sample.</summary>
+        public IPEndPoint[]? EndPoints { get; set; }
+
+        /// <summary>Gets the addresses that refused a query, which are not queried again.</summary>
+        public Dictionary<IPEndPoint, NtpKissOfDeathException> Refusals { get; } = [];
     }
 }

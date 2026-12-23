@@ -74,7 +74,7 @@ public sealed class LayoutEngineTests : IDisposable
     /// action on it, on a thread whose stack is 1 MB (the default stack on Windows): a recursion over the tree that does not
     /// continue on a new stack overflows the stack and kills the process.
     /// </summary>
-    private static void RunOnDeepTree(int depth, string style, string element, string leaf, Action<Document, BrowsingContextScope> action)
+    private static void RunOnDeepTree(int depth, string style, string element, string leaf, Action<Document, BrowsingContextScope> action, string root = "")
     {
         Exception? exception = null;
         var thread = new Thread(() =>
@@ -83,7 +83,7 @@ public sealed class LayoutEngineTests : IDisposable
             {
                 using var contexts = new BrowsingContextScope();
                 var context = contexts.Create(new BrowsingContextOptions { Viewport = new ViewportOptions { Width = 800, Height = 600 } });
-                var html = "<!DOCTYPE html><style>body { margin: 0 }" + style + "</style>"
+                var html = "<!DOCTYPE html><style>body { margin: 0 }" + style + "</style>" + root
                     + string.Concat(Enumerable.Repeat("<" + element + ">", depth)) + leaf;
                 var document = context.Navigate("https://example.com/", _ => html);
                 contexts.EventLoop.RunUntilIdle();
@@ -113,6 +113,22 @@ public sealed class LayoutEngineTests : IDisposable
             StackGuard.ChainedThreads = StackGuard.MaxChainedThreads;
             Assert.Throws<InsufficientExecutionStackException>(() => document.GetLayoutEngine().EnsureLayout());
         });
+    }
+
+    [Theory]
+    [InlineData("div { float: left }", "div", "")]
+    [InlineData("div { width: max-content }", "div", "")]
+    [InlineData("div { display: flex }", "div", "")]
+    [InlineData("div { display: grid }", "div", "")]
+    [InlineData("div { display: table-cell }", "div", "")]
+    [InlineData("table { border-spacing: 0 } td { padding: 0 }", "table><tr><td", "")]
+    [InlineData("table { border-spacing: 0 }", "table><caption", "")]
+    [InlineData("fieldset, legend { margin: 0; padding: 0; border: 0; min-width: 0 }", "fieldset><legend", "")]
+    [InlineData("", "mtable><mtr><mtd", "<math>")]
+    public void DeeplyNestedFormattingContexts_5000Levels_DoNotOverflowTheStack(string style, string element, string root)
+    {
+        // (the intrinsic sizes of the whole tree are computed by the layout of the first box)
+        RunOnDeepTree(5_000, style, element, root.Length > 0 ? "<mtext id=leaf>x</mtext>" : "<span id=leaf>x</span>", (document, _) => Assert.True(document.GetLayoutEngine().GetBorderBoxRect(document.GetElementById("leaf")!)!.Value.Width > 0), root);
     }
 
     [Fact]

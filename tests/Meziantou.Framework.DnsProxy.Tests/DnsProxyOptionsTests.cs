@@ -5,6 +5,7 @@ using Meziantou.DnsProxy.Proxy;
 using Meziantou.Framework.DnsClient;
 using Meziantou.Framework.DnsServer.Protocol;
 using Meziantou.Framework.DnsServer.Protocol.Records;
+using Meziantou.Xunit;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using DnsServerQuestion = Meziantou.Framework.DnsServer.Protocol.DnsQuestion;
@@ -479,8 +480,20 @@ public sealed class DnsProxyOptionsTests
     [InlineData("PTR", "0123456789012345678901234567890123456789012345678901234567890123.example")]
     [InlineData("MX", "10 a..example")]
     [InlineData("SRV", "1 2 3 a..example")]
-    [InlineData("NS", "\u200E.example")]
+    [InlineData("NS", "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé.example")]
     public void CustomDnsRecordProvider_ReportsTheValuesThatCannotBeEncoded(string type, string value)
+    {
+        AssertReportsTheValueThatCannotBeEncoded(type, value);
+    }
+
+    // Without ICU, IdnMapping accepts the characters that IDNA does not allow
+    [Fact, RunIf(globalizationMode: TestGlobalizationMode.NotInvariant)]
+    public void CustomDnsRecordProvider_ReportsTheValuesWithACharacterThatIdnaDoesNotAllow()
+    {
+        AssertReportsTheValueThatCannotBeEncoded("NS", "\u200E.example");
+    }
+
+    private static void AssertReportsTheValueThatCannotBeEncoded(string type, string value)
     {
         var logger = new ListLogger<CustomDnsRecordProvider>();
         var provider = new CustomDnsRecordProvider(

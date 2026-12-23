@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net;
 using System.Reflection;
 using System.Text.RegularExpressions;
+using Meziantou.Xunit;
 
 namespace Meziantou.Framework.DnsFilter.Tests;
 
@@ -845,11 +846,17 @@ public sealed class DnsFilterListReaderTests
 
     [Theory]
     [InlineData("||ads-*.пример.example^", @"^(?:.*\.)?ads-.*\.xn--e1afmkfd\.example$")]
-    [InlineData("||*.ПРИМЕР.рф^", @"^(?:.*\.)?.*\.xn--e1afmkfd\.xn--p1ai$")]
     [InlineData("||пример.", @"^(?:.*\.)?xn--e1afmkfd\..*$")]
     public void ParseAdBlock_WildcardPattern_ConvertsTheLabelsWithoutWildcardToPunycode(string line, string expectedPattern)
     {
         Assert.Equal(expectedPattern, Assert.Single(DnsFilterListReader.Parse(line, DnsFilterListFormat.AdBlock)).PatternText);
+    }
+
+    // Without ICU, IdnMapping does not lowercase the labels before it converts them
+    [Fact, RunIf(globalizationMode: TestGlobalizationMode.NotInvariant)]
+    public void ParseAdBlock_WildcardPattern_LowercasesTheLabelsBeforeThePunycodeConversion()
+    {
+        Assert.Equal(@"^(?:.*\.)?.*\.xn--e1afmkfd\.xn--p1ai$", Assert.Single(DnsFilterListReader.Parse("||*.ПРИМЕР.рф^", DnsFilterListFormat.AdBlock)).PatternText);
     }
 
     [Theory]

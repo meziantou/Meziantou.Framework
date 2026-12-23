@@ -810,6 +810,7 @@ internal sealed class BlockFormattingContext : FormattingContext
 
         // https://drafts.csswg.org/css2/#flow-control: "the top outer edge of the float must be below the bottom outer edge of
         // all earlier left-floating boxes (in the case of 'clear: left')..."
+        exclusions.RecordRead(ceiling);
         if (exclusions.GetClearanceOffset(ExclusionSpace.GetClearSides(layout.Clear, writingDirection)) is { } clearOffset)
         {
             ceiling = Math.Max(ceiling, clearOffset);
@@ -841,7 +842,7 @@ internal sealed class BlockFormattingContext : FormattingContext
             exclusionBox = marginBox with { Size = new LogicalSize(marginBoxSize.Inline, Math.Max(0, exclusionEnd - position.Block)) };
         }
 
-        exclusions.Add(side, exclusionBox, FloatShapes.Create(box, fragment, writingDirection, marginBox, content.InlineSize), visibleFrom, isDeferred);
+        blockFormattingContext.AddFloat(side, exclusionBox, FloatShapes.Create(box, fragment, writingDirection, marginBox, content.InlineSize), visibleFrom, isDeferred);
         if (context.MultiColumnDepth > 0)
         {
             context.FloatPlacements[box] = position.Block;
@@ -997,6 +998,24 @@ internal sealed class BlockFormattingContext : FormattingContext
         return fragment;
     }
 
+    /// <summary>The tolerance of the comparison of a box with the area next to the floats (see <see cref="PlaceNextToFloats"/>).</summary>
+    private const double FitEpsilon = 1e-6;
+
+    /// <summary>Returns whether the size of a block-level box in the inline axis of its containing block, and the layout of its contents, do not depend on the space available in this axis: its sizes are lengths, or percentages of the containing block.</summary>
+    private static bool HasFixedInlineSize(ContainerBox box, WritingDirection containingBlock)
+    {
+        if (box.Kind != ContainerBoxKind.Normal || box.LayoutApi is not null || box.Display.Inside is not (DisplayInside.Flow or DisplayInside.FlowRoot or DisplayInside.Flex or DisplayInside.Grid)
+            || WritingDirection.FromStyle(box.Style.Layout).IsOrthogonalTo(containingBlock))
+        {
+            return false;
+        }
+
+        var boxModel = box.Style.Layout.Box;
+        return boxModel.GetSize(containingBlock.IsHorizontal).IsLengthPercentage && IsFixedLimit(boxModel.GetMinSize(containingBlock.IsHorizontal)) && IsFixedLimit(boxModel.GetMaxSize(containingBlock.IsHorizontal));
+
+        static bool IsFixedLimit(Size size) => size.IsAuto || size.IsNone || size.IsLengthPercentage;
+    }
+
     /// <summary>
     /// Finds the position of a box that avoids the floats (see <see cref="LayoutIndependentBox"/>): the first layout opportunity
     /// at or below <paramref name="ceiling"/> (the block offset of its border box in the block formatting context) where it fits.
@@ -1036,12 +1055,25 @@ internal sealed class BlockFormattingContext : FormattingContext
         var area = firstArea;
         var blockOffset = ceiling;
         var blockSize = writingDirection.ToLogical(fragment.Size).Block;
+        var hasFixedInlineSize = HasFixedInlineSize(box, writingDirection);
         for (var attempt = 0; attempt < exclusions.Exclusions.Count * 4 + 8; attempt++)
         {
             // (the band of the first fragment of a box that is fragmented)
             var bandSize = GetBandSize(breaks, blockOffset, blockSize);
             var opportunity = exclusions.GetOpportunity(blockOffset, bandSize, containingBlockLineLeft, containingBlockInlineSize, useFloatAreas: false);
             var desired = GetArea(exclusions, blockOffset, bandSize, containingBlockLineLeft, containingBlockInlineSize, lineLeftMargin, lineRightMargin, writingDirection);
+            if (hasFixedInlineSize && !double.IsPositiveInfinity(opportunity.NextBlockOffset))
+            {
+                // A box whose size does not depend on the area does not fit in an area smaller than it, whatever its margins: it is
+                // not laid out in each opportunity it goes past
+                var (limitLineLeft, limitLineRight) = GetLimits(desired);
+                if (writingDirection.ToLogical(fragment.Size).Inline > limitLineRight - limitLineLeft + (2 * FitEpsilon))
+                {
+                    blockOffset = opportunity.NextBlockOffset;
+                    continue;
+                }
+            }
+
             if (desired.LineLeft != area.LineLeft || desired.InlineSize != area.InlineSize)
             {
                 if (context.FloatAvoiderRelayoutDepth > 0)
@@ -1136,13 +1168,16 @@ internal sealed class BlockFormattingContext : FormattingContext
 
         bool Fits(BoxFragment fragment, in FloatAvoidingArea area)
         {
-            const double Epsilon = 1e-6;
             var borderBoxLineLeft = GetBorderBoxLineLeft(fragment, area);
             var borderBoxLineRight = borderBoxLineLeft + writingDirection.ToLogical(fragment.Size).Inline;
-            var limitLineLeft = area.IsNarrowed ? Math.Max(area.FloatLineLeft, containingBlockLineLeft) : area.FloatLineLeft;
-            var limitLineRight = area.IsNarrowed ? Math.Min(area.FloatLineRight, containingBlockLineLeft + containingBlockInlineSize) : area.FloatLineRight;
-            return borderBoxLineLeft >= limitLineLeft - Epsilon && borderBoxLineRight <= limitLineRight + Epsilon;
+            var (limitLineLeft, limitLineRight) = GetLimits(area);
+            return borderBoxLineLeft >= limitLineLeft - FitEpsilon && borderBoxLineRight <= limitLineRight + FitEpsilon;
         }
+
+        // The edges that the border box must not overflow in an area
+        (double LineLeft, double LineRight) GetLimits(in FloatAvoidingArea area) => area.IsNarrowed
+            ? (Math.Max(area.FloatLineLeft, containingBlockLineLeft), Math.Min(area.FloatLineRight, containingBlockLineLeft + containingBlockInlineSize))
+            : (area.FloatLineLeft, area.FloatLineRight);
 
         // The box is laid out again in the area of each next fragment whose area differs from the area of the previous one: its
         // fragment in the strip gets the content of these layouts (the content that starts in each fragment)

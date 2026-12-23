@@ -662,6 +662,71 @@ public sealed class FloatTests : IDisposable
     }
 
     [Fact]
+    public void BoxOfFixedSize_IsNotLaidOutNextToEachFloatItGoesPast()
+    {
+        // Each box starts above the floats, and goes down below all of them but the narrowest ones
+        var count = Count(30);
+        Assert.InRange(Count(120), count, count * 5);
+
+        long Count(int n)
+        {
+            var document = Parse($"<style>i {{ float: left; clear: left; height: 1px }} b {{ display: flow-root; width: 999px; height: 1px; margin-bottom: -{n + 1}px }}</style><div style='width: 1000px'>"
+                + string.Concat(Enumerable.Range(0, n).Select(i => $"<i style='width: {n + 2 - i}px'></i>")) + string.Concat(Enumerable.Repeat("<b></b>", n)) + "<b id=last></b></div>");
+            Assert.Equal(n, GetRect(document, "last").Y);
+            return document.GetLayoutEngine().BoxLayoutCount;
+        }
+    }
+
+    [Theory]
+    [InlineData("inset(0)", 1_000_010)]
+    [InlineData("polygon(0 0, 100% 0, 100% 100%, 0 100%)", 1_000_010)]
+    [InlineData("inset(0 100px 999500px 0)", 510)]
+    public void LineThatDoesNotFitNextToAShape_SkipsTheShape(string shape, double y)
+    {
+        var document = Parse($"<div style='width: 300px'><div style='float: left; width: 295px; height: 1000000px; margin-top: 10px; shape-outside: {shape}'></div>"
+            + string.Concat(Enumerable.Repeat("<p style='margin: 0'>verylongwordthatdoesnotfit</p>", 40)) + "<p style='margin: 0'><span id=last>verylongwordthatdoesnotfit</span></p></div>");
+        Assert.Equal(y + 400, GetRect(document, "last").Y, 1);
+    }
+
+#pragma warning disable CA5394 // Random is not used for security
+    [Fact]
+    public void ExclusionSpace_IndexedFloats_GiveTheSpaceOfTheFloatsReadOneByOne()
+    {
+        var random = new Random(7860);
+        for (var iteration = 0; iteration < 50; iteration++)
+        {
+            var floats = new List<(FloatSide Side, LogicalRect Rect)>();
+            for (var i = 0; i < 40; i++)
+            {
+                floats.Add((random.Next(2) == 0 ? FloatSide.LineLeft : FloatSide.LineRight, new LogicalRect(new LogicalOffset(random.Next(60), random.Next(40)), new LogicalSize(random.Next(30), random.Next(12)))));
+            }
+
+            var indexed = Create();
+            for (var i = 0; i < 100; i++)
+            {
+                var start = random.Next(-2, 60) + (random.Next(3) == 0 ? 0.5 : 0);
+                var size = random.Next(3) == 0 ? 0 : random.Next(15);
+
+                // (a new space reads its floats one by one)
+                Assert.Equal(Create().GetOpportunity(start, size, 0, 100, useFloatAreas: false), indexed.GetOpportunity(start, size, 0, 100, useFloatAreas: false));
+                Assert.Equal(Create().GetFloatEdges(start, size), indexed.GetFloatEdges(start, size));
+            }
+
+            ExclusionSpace Create()
+            {
+                var result = new ExclusionSpace();
+                foreach (var (side, rect) in floats)
+                {
+                    result.Add(side, rect);
+                }
+
+                return result;
+            }
+        }
+    }
+#pragma warning restore CA5394
+
+    [Fact]
     public void Floats_SumOfFloatingPointSizes_FitInTheContainingBlock()
     {
         var floats = string.Concat(Enumerable.Repeat("<span style='float: left; width: 0.87em; height: 0.87em'></span>", 9));

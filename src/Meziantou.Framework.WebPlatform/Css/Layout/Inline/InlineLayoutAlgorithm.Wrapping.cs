@@ -434,7 +434,7 @@ internal sealed partial class InlineLayoutAlgorithm
             }
 
             _deferredFloats.Clear();
-            if (end.IsForced && GetClearOffsetAfterForcedBreak(end) is { } clearOffset && clearOffset > blockOffset)
+            if (end.IsForced && GetClearOffsetAfterForcedBreak(end, blockOffset) is { } clearOffset && clearOffset > blockOffset)
             {
                 blockOffset = clearOffset;
             }

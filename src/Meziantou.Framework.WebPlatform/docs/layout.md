@@ -479,10 +479,15 @@ intrinsic block sizes (`IntrinsicSizesCache`, `IntrinsicBlockSizeCache`) are kep
   spanners, nor margins separated by clearance. When the context has no float, the layout does not depend on the position: the
   changes of the state made by the layout are recorded (`BlockFormattingContextState.Operation`: the advances, the adjoined,
   collapsed, discarded and restored margins) and made again when the result is used. When the context has floats, or when the
-  layout restored a saved state (the look-ahead of the margins of the first children), the result is used only at the same
+  layout restored a saved state (the look-ahead of the margins of the first children), the result is used at the same
   position after the same floats (`BlockFormattingContextState.AbsoluteState`), and the state is set to the one after the
   layout, with the floats that the box placed. The floats are compared once per pass (`ExclusionNode`); the ones with a
-  `shape-outside` area, the initial letter boxes and the floats of a fragmented flow are never the same.
+  `shape-outside` area, the initial letter boxes and the floats of a fragmented flow are never the same. The result is also
+  used at another position when neither the previous layout nor the new one reaches the floats placed before the box
+  (`LayoutResultCache.CanMove`): the exclusion space records the first position that a layout reads
+  (`ExclusionSpace.RecordRead`, called by every method that reads the floats), which must be below the end of these floats
+  in the two cases; the floats that the box placed move with it. The articles of a page that each contain a float are then
+  not laid out again when a box above them grows.
 - **Not kept.** The results of the layouts that have effects outside of their fragments needed by the next passes
   (`LayoutContext.PreventLayoutCaching`, for the box and its ancestors): the size containers (their sizes are recorded for
   the container queries), the subgrids (their parent grid gives them their tracks) and the grid lanes containers, the boxes laid out by a layout API class, the
@@ -524,7 +529,8 @@ intrinsic block sizes (`IntrinsicSizesCache`, `IntrinsicBlockSizeCache`) are kep
   edges, baselines, scrollbars and grid tracks of the box fragments, the ranges of the text fragments). When the
   verification builds the contents of a size container again, the boxes are compared by what they are generated for, and its
   fragments replace the ones of the pass. A layout without the cache reaches the limits of the number of layouts of nested
-  containers (`LayoutContext.ReachedRelayoutLimit`: the line clamps, the scrollbars, the anchor fallbacks, the allowed wraps)
+  containers (`LayoutContext.ReachedRelayoutLimit`: the line clamps, the scrollbars, the anchor fallbacks, the allowed wraps,
+  the measures of automatic block sizes, the steps along the float areas)
   in documents where the layout with the cache does not, and is not a reference then: the document is compared to a layout
   that uses the cache but no result of a previous pass, the first layout of a new document. `WEBPLATFORM_DISABLE_LAYOUT_CACHE=1` disables the cache. `LayoutEngine.LayoutCacheHitCount` counts the results used, and
   `LayoutEngine.BoxLayoutCount` the boxes laid out (tests: the number of boxes laid out by a change does not depend on the
@@ -1481,7 +1487,11 @@ formatting context (`ExclusionSpace`, owned by `BlockFormattingContextState`).
   makes an `auto` inline size wider than the space: the available inline size is not negative, a border box wider than the
   space), it is moved down below the first float that ends. The floats that do not narrow the containing block (their margin
   box has no inline size, `ExclusionSpace.GetFloatEdges`, or is outside of it) do not change its layout: its negative margins
-  make it wider than the containing block. A box moved down has clearance.
+  make it wider than the containing block. A box moved down has clearance. A box whose inline size does not depend on the
+  space (a length or a percentage) skips the opportunities that are too narrow for it without being laid out in them.
+- **Index of the floats** (`ExclusionIndex`): once an exclusion space with at least 16 floats was searched a few times, the
+  floats are indexed by their block position, so finding the floats of a band does not read all of them. The floats read one
+  by one give the same result (the fuzz target `webplatform-exclusion-index` compares them).
 - **Line boxes** ([§9.5](https://drafts.csswg.org/css2/#floats), `InlineLayoutAlgorithm.LayoutLine`): a line is broken in the
   space at its position; once its height is known, the floats that intrude into the band of the line shorten it too (it is
   laid out again in the narrower space). "If a shortened line box is too small to contain any content, then the line box is

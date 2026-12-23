@@ -629,7 +629,7 @@ internal sealed partial class InlineLayoutAlgorithm
         var origin = _content.BlockFormattingContextOffset;
         var opportunity = exclusions.IsEmpty
             ? new LayoutOpportunity(origin.Inline, origin.Inline + _content.InlineSize, IsShortened: false, double.PositiveInfinity)
-            : exclusions.GetOpportunity(origin.Block + blockOffset, blockSize, origin.Inline, _content.InlineSize, useFloatAreas: true);
+            : exclusions.GetOpportunity(origin.Block + blockOffset, blockSize, origin.Inline, _content.InlineSize, useFloatAreas: true, skipsConstantShape: wrapExclusions is null);
         if (wrapExclusions is not null)
         {
             opportunity = WrappingContext.GetSegment(wrapExclusions, opportunity, origin.Block + blockOffset, blockSize, origin.Inline, origin.Inline + _content.InlineSize, _writingDirection.IsRightToLeft, segmentStart);
@@ -651,6 +651,12 @@ internal sealed partial class InlineLayoutAlgorithm
 
     /// <summary>The largest number of steps a line box is moved down along the float areas (see <see cref="ExclusionSpace.ShapeStep"/>) before it is placed where it is.</summary>
     private const int MaxShapeSteps = 100_000;
+
+    /// <summary>
+    /// The largest number of steps the line boxes are moved down along the float areas in a layout pass (see <see cref="LayoutContext.ShapeStepCount"/>):
+    /// beyond it, a line that does not fit next to a float area is placed where it is.
+    /// </summary>
+    private const int MaxPassShapeSteps = 500_000;
 
     /// <summary>
     /// Breaks and builds the line that starts at <paramref name="position"/>, at or below <paramref name="blockOffset"/>, next to
@@ -739,13 +745,15 @@ internal sealed partial class InlineLayoutAlgorithm
             }
 
             // (the steps along a float area do not count: they are bounded by the block size of the float)
-            if (opportunity.StepsAlongShape && shapeSteps < MaxShapeSteps)
+            if (opportunity.StepsAlongShape && shapeSteps < MaxShapeSteps && _context.ShapeStepCount < MaxPassShapeSteps)
             {
                 shapeSteps++;
+                _context.ShapeStepCount++;
             }
             else
             {
                 attempts++;
+                _context.ReachedRelayoutLimit |= opportunity.StepsAlongShape && _context.ShapeStepCount >= MaxPassShapeSteps;
             }
 
             // (the line of an initial letter box is not moved below the floats: the initial letter is at its start)
@@ -906,7 +914,7 @@ internal sealed partial class InlineLayoutAlgorithm
     /// </summary>
     private void ClearAfterForcedBreak(ref LineLayoutState lines, in LineEnd end)
     {
-        if (GetClearOffsetAfterForcedBreak(end) is not { } blockOffset || blockOffset <= lines.BlockOffset)
+        if (GetClearOffsetAfterForcedBreak(end, lines.BlockOffset) is not { } blockOffset || blockOffset <= lines.BlockOffset)
             return;
 
         var blockFormattingContext = _blockFormattingContext!;
@@ -925,7 +933,9 @@ internal sealed partial class InlineLayoutAlgorithm
     /// Returns the block offset (from the block-start edge of the content box) below the floats that the <c>clear</c> property
     /// of the <c>br</c> element that ends a line clears (see <see cref="ClearAfterForcedBreak"/>), or null.
     /// </summary>
-    private double? GetClearOffsetAfterForcedBreak(in LineEnd end)
+    /// <param name="end">The end of the line.</param>
+    /// <param name="lineBlockEnd">The block offset after the line, from the block-start edge of the content box: the floats that end above it have no effect.</param>
+    private double? GetClearOffsetAfterForcedBreak(in LineEnd end, double lineBlockEnd)
     {
         // The forced line break of the line, before the ends of the inline boxes that stay on the line
         var items = Items;
@@ -939,7 +949,12 @@ internal sealed partial class InlineLayoutAlgorithm
             return null;
 
         var sides = ExclusionSpace.GetClearSides(run.Style.Layout.Clear, _writingDirection);
-        if (sides == ClearSides.None || _blockFormattingContext!.Exclusions.GetClearanceOffset(sides) is not { } clearOffset)
+        if (sides == ClearSides.None)
+            return null;
+
+        var exclusions = _blockFormattingContext!.Exclusions;
+        exclusions.RecordRead(_content.BlockFormattingContextOffset.Block + lineBlockEnd);
+        if (exclusions.GetClearanceOffset(sides) is not { } clearOffset)
             return null;
 
         return clearOffset - _content.BlockFormattingContextOffset.Block;

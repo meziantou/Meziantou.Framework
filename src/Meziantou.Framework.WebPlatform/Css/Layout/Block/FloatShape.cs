@@ -19,6 +19,12 @@ internal abstract class FloatShape
     /// <paramref name="blockEnd"/> (a single position when they are equal), or false when the band does not intersect it.
     /// </summary>
     public abstract bool TryGetLineExtent(double blockStart, double blockEnd, out double lineLeft, out double lineRight);
+
+    /// <summary>
+    /// Returns a position such that the edges of the float area are the same at all the positions from <paramref name="blockOffset"/>,
+    /// which intersects the area, to that position (excluded), or <paramref name="blockOffset"/> when they may change after it.
+    /// </summary>
+    public abstract double GetConstantExtentEnd(double blockOffset);
 }
 
 /// <summary>
@@ -65,6 +71,13 @@ internal sealed class RoundedRectangleShape : FloatShape
         lineLeft = _left + GetCornerInset(start, end, _leftTop, _leftBottom);
         lineRight = _right - GetCornerInset(start, end, _rightTop, _rightBottom);
         return true;
+    }
+
+    public override double GetConstantExtentEnd(double blockOffset)
+    {
+        // The edges are straight between the corners
+        var end = _bottom - Math.Max(_leftBottom.Y, _rightBottom.Y);
+        return blockOffset >= _top + Math.Max(_leftTop.Y, _rightTop.Y) && blockOffset < end ? end : blockOffset;
     }
 
     /// <summary>Returns the smallest distance between a side and its curved corners in the band from <paramref name="start"/> to <paramref name="end"/>.</summary>
@@ -119,6 +132,32 @@ internal sealed class PolygonShape : FloatShape
         }
 
         return found;
+    }
+
+    public override double GetConstantExtentEnd(double blockOffset)
+    {
+        if (_margin > 0)
+            return blockOffset;
+
+        // The extent only changes at the vertices when the edges at the position are vertical
+        var end = double.PositiveInfinity;
+        foreach (var vertices in _contours)
+        {
+            for (var i = 0; i < vertices.Length; i++)
+            {
+                var p = vertices[i];
+                var q = vertices[(i + 1) % vertices.Length];
+                if (p.Y > blockOffset)
+                {
+                    end = Math.Min(end, p.Y);
+                }
+
+                if (p.X != q.X && Math.Min(p.Y, q.Y) <= blockOffset && Math.Max(p.Y, q.Y) >= blockOffset)
+                    return blockOffset;
+            }
+        }
+
+        return double.IsFinite(end) ? end : blockOffset;
     }
 
     /// <summary>Returns whether the band overlaps the bounding box of the polygons (an edge of the box that only touches the band is not in it).</summary>
@@ -287,6 +326,29 @@ internal sealed class ImageShape : FloatShape
         }
 
         return found;
+    }
+
+    public override double GetConstantExtentEnd(double blockOffset)
+    {
+        if (_margin > 0)
+            return blockOffset;
+
+        // The extent only changes at the edges of the rows
+        var end = double.PositiveInfinity;
+        foreach (var row in _rows)
+        {
+            if (row.BlockStart > blockOffset)
+            {
+                end = Math.Min(end, row.BlockStart);
+            }
+
+            if (row.BlockEnd > blockOffset)
+            {
+                end = Math.Min(end, row.BlockEnd);
+            }
+        }
+
+        return double.IsFinite(end) ? end : blockOffset;
     }
 }
 

@@ -16,11 +16,12 @@ namespace Meziantou.Framework.WebPlatform.Css.Layout;
 /// image is loaded, the box tree is built again...). A box that participates in the block formatting context of its parent
 /// (<see cref="ConstraintSpace.BlockFormattingContext"/>, a new state for each layout of the root of the context) is laid out
 /// relative to the current position of the context: its result is valid when the context has the same
-/// adjoining margins, no line clamping, text group alignment, column spanners nor margins separated by clearance, and either no
-/// float (its layout does not depend on its position then: the changes of the state of the context made by its layout, see
-/// <see cref="BlockFormattingContextState.Operation"/>, are made again when the result is used), or the same floats at the
-/// same positions and the same position (the state is set to the one after the layout of the box, with the floats it placed,
-/// see <see cref="BlockFormattingContextState.AbsoluteState"/>).
+/// adjoining margins, no line clamping, text group alignment, column spanners nor margins separated by clearance, and either
+/// the same floats at the same positions and the same position (the state is set to the one after the layout of the box, with
+/// the floats it placed, see <see cref="BlockFormattingContextState.AbsoluteState"/>), or only floats that end above the first
+/// position where the layout of the box reads the floats, as when it was laid out (its layout does not depend on its position
+/// then: the changes of the state of the context made by its layout, with the floats it placed, see
+/// <see cref="BlockFormattingContextState.Operation"/>, are made again when the result is used, see <see cref="ExclusionSpace.RecordRead"/>).
 /// </para>
 /// <para>
 /// A result is not kept when the layout of the box had effects outside of its fragments that the next passes need (see
@@ -72,9 +73,14 @@ internal static class LayoutResultCache
         if (entry.ParticipatesInBlockFormattingContext != blockFormattingContext is not null || !IsSameLayout(context, box, entry, space with { BlockFormattingContext = null }, isOtherKind))
             return false;
 
-        // (without floats, the layout of the box does not depend on its position)
-        if (blockFormattingContext is not null && (entry.Operations is null ? !blockFormattingContext.IsInState(entry.StartState) : !blockFormattingContext.Exclusions.IsEmpty || entry.StartState.CurrentMargin != blockFormattingContext.CurrentMargin))
-            return false;
+        // (the layout of the box does not depend on its position when it does not depend on the floats placed before it)
+        var isInSameState = false;
+        if (blockFormattingContext is not null)
+        {
+            isInSameState = blockFormattingContext.IsInState(entry.StartState);
+            if (!isInSameState && !CanMove(entry, blockFormattingContext))
+                return false;
+        }
 
         if (entry.Pass == context.Pass && !CanReuseInPass(context, entry))
             return false;
@@ -106,23 +112,39 @@ internal static class LayoutResultCache
         entry.Fragment.PrepareForReuse(entry.FragmentState);
         if (blockFormattingContext is not null)
         {
-            if (entry.Operations is { } operations)
+            // (the entry does not retain the floats of the previous passes)
+            var start = blockFormattingContext.GetAbsoluteState();
+            blockFormattingContext.Exclusions.RecordRead(start.BlockOffset + entry.FirstReadOffset);
+            if (isInSameState)
             {
-                blockFormattingContext.Replay(operations);
+                blockFormattingContext.SetStateAfterBox(entry.StartState, entry.EndState, entry.Operations);
             }
             else
             {
-                // (the entry does not retain the floats of the previous passes)
-                var start = blockFormattingContext.GetAbsoluteState();
-                blockFormattingContext.SetStateAfterBox(entry.StartState, entry.EndState);
-                entry.StartState = start;
-                entry.EndState = blockFormattingContext.GetAbsoluteState();
+                blockFormattingContext.Replay(entry.Operations!);
             }
+
+            entry.StartState = start;
+            entry.EndState = blockFormattingContext.GetAbsoluteState();
         }
 
         context.LayoutCacheHitCount++;
         fragment = entry.Fragment;
         return true;
+    }
+
+    /// <summary>
+    /// Returns whether the result of a box that participates in the block formatting context of its parent can be used at the current
+    /// position of the context, which is not the one of its layout: its layout did not read the floats that were placed before it,
+    /// and it would not read the ones placed now. A few properties behave differently as soon as the context has a float, wherever it is
+    /// (<c>text-fit</c>, <c>text-wrap: balance</c>, the lines after ruby annotations).
+    /// </summary>
+    private static bool CanMove(LayoutResultCacheEntry entry, BlockFormattingContextState blockFormattingContext)
+    {
+        var exclusions = blockFormattingContext.Exclusions;
+        return entry.Operations is not null && entry.IsPositionIndependent && entry.StartState.CurrentMargin == blockFormattingContext.CurrentMargin
+            && entry.StartState.LastExclusion is null == exclusions.IsEmpty
+            && ExclusionSpace.IsBelowFloats(blockFormattingContext.BlockOffset + entry.FirstReadOffset, exclusions.FloatsEnd);
     }
 
     /// <summary>Returns whether a result is the one of the layout of a box in a constraint space (see <see cref="IsSameSpace"/> and <see cref="IsSameTextLayout"/>).</summary>
@@ -286,7 +308,9 @@ internal static class LayoutResultCache
             PreventionCount: context.LayoutCachingPreventionCount,
             OperationStart: blockFormattingContext?.StartRecording() ?? 0,
             InvalidRecordings: blockFormattingContext?.InvalidRecordingCount ?? 0,
-            StartState: blockFormattingContext?.GetAbsoluteState() ?? default);
+            StartState: blockFormattingContext?.GetAbsoluteState() ?? default,
+            FloatsEnd: blockFormattingContext?.Exclusions.FloatsEnd ?? double.NegativeInfinity,
+            OuterFirstReadOffset: blockFormattingContext?.Exclusions.BeginReads() ?? double.PositiveInfinity);
     }
 
     /// <summary>Keeps the result of the layout of a box (see <see cref="BeginLayout"/>) when it can be used again.</summary>
@@ -297,6 +321,7 @@ internal static class LayoutResultCache
             return;
 
         var blockFormattingContext = space.BlockFormattingContext;
+        var firstReadOffset = state.IsCacheable && blockFormattingContext is not null ? blockFormattingContext.Exclusions.EndReads(state.OuterFirstReadOffset) : double.PositiveInfinity;
         if (!state.IsCacheable || state.PreventionCount != context.LayoutCachingPreventionCount || fragment.PendingOutOfFlow is not null || fragment.HasPendingOutOfFlowDescendants
             || (blockFormattingContext is not null && (blockFormattingContext.SeparationCount != 0 || blockFormattingContext.WrapExclusions is not null || blockFormattingContext.Exclusions.Last is { IsComparable: false })))
         {
@@ -318,15 +343,16 @@ internal static class LayoutResultCache
         entry.StartState = state.StartState;
         entry.EndState = default;
         entry.Operations = null;
+        entry.FirstReadOffset = double.PositiveInfinity;
+        entry.IsPositionIndependent = false;
         if (blockFormattingContext is not null)
         {
-            if (blockFormattingContext.Exclusions.IsEmpty && blockFormattingContext.InvalidRecordingCount == state.InvalidRecordings)
+            entry.EndState = blockFormattingContext.GetAbsoluteState();
+            entry.FirstReadOffset = firstReadOffset - state.StartState.BlockOffset;
+            entry.IsPositionIndependent = ExclusionSpace.IsBelowFloats(firstReadOffset, state.FloatsEnd);
+            if (blockFormattingContext.InvalidRecordingCount == state.InvalidRecordings)
             {
                 entry.Operations = blockFormattingContext.EndRecording(state.OperationStart);
-            }
-            else
-            {
-                entry.EndState = blockFormattingContext.GetAbsoluteState();
             }
         }
 
@@ -512,7 +538,7 @@ internal static class LayoutResultCache
     }
 
     /// <summary>The state of the layout cache when the layout of a box starts (see <see cref="BeginLayout"/>).</summary>
-    internal readonly record struct StoreState(bool IsCacheable, int PreventionCount, int OperationStart, int InvalidRecordings, BlockFormattingContextState.AbsoluteState StartState);
+    internal readonly record struct StoreState(bool IsCacheable, int PreventionCount, int OperationStart, int InvalidRecordings, BlockFormattingContextState.AbsoluteState StartState, double FloatsEnd, double OuterFirstReadOffset);
 }
 
 /// <summary>The result of the last layout of a box (see <see cref="LayoutResultCache"/>).</summary>
@@ -524,17 +550,26 @@ internal sealed class LayoutResultCacheEntry
     /// <summary>Whether the box was laid out in the block formatting context of its parent.</summary>
     public bool ParticipatesInBlockFormattingContext;
 
-    /// <summary>The state of the block formatting context before the layout of the box: only its adjoining margins matter when <see cref="Operations"/> is not null.</summary>
+    /// <summary>The state of the block formatting context before the last layout that returned the fragment.</summary>
     public BlockFormattingContextState.AbsoluteState StartState;
 
-    /// <summary>The state of the block formatting context after the layout of the box, when <see cref="Operations"/> is null.</summary>
+    /// <summary>The state of the block formatting context after the last layout that returned the fragment.</summary>
     public BlockFormattingContextState.AbsoluteState EndState;
 
     /// <summary>
     /// The changes of the state of the block formatting context made by the layout of the box, relative to its position, or null when
-    /// the result is only valid at the same position after the same floats (the context has floats, or the changes are not known).
+    /// they are not known: the result is only valid at the same position after the same floats.
     /// </summary>
     public BlockFormattingContextState.Operation[]? Operations;
+
+    /// <summary>
+    /// The highest position where the layout of the box read the floats (see <see cref="ExclusionSpace.RecordRead"/>), from the position of
+    /// the context before the layout, or +∞.
+    /// </summary>
+    public double FirstReadOffset;
+
+    /// <summary>Whether the layout of the box did not depend on the floats placed before it: it only read the floats below them.</summary>
+    public bool IsPositionIndependent;
 
     public BoxFragment Fragment = null!;
 

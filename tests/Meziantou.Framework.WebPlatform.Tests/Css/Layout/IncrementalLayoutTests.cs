@@ -374,6 +374,54 @@ public sealed class IncrementalLayoutTests : IDisposable
         }
     }
 
+    /// <summary>Returns the number of boxes laid out by the layout after a change.</summary>
+    private static long CountLayouts(Document document, Action change)
+    {
+        var engine = document.GetLayoutEngine();
+        engine.EnsureLayout();
+        change();
+        var count = engine.BoxLayoutCount;
+        engine.EnsureLayout();
+        return engine.BoxLayoutCount - count;
+    }
+
+    [Fact]
+    public void Layout_ContentAfterFloats_IsMovedWithoutBeingLaidOutAgain()
+    {
+        var expected = Count(10);
+        Assert.InRange(expected, 1, 30);
+        Assert.Equal(expected, Count(60));
+
+        // The height of the first paragraph changes: the articles after it, which contain floats, move
+        long Count(int articles)
+        {
+            var document = Parse("<style>body { margin: 0 } .f { float: right; width: 50px; height: 60px } .tall { height: 90px }</style><p id=p>a</p><div>"
+                + string.Concat(Enumerable.Repeat("<article><h2>title</h2><div class=f>f</div><p>text <b>bold</b> text</p><ul><li>a<li>b</ul><p style='clear: both'>c</p></article>", articles)) + "</div>");
+            var count = CountLayouts(document, () => Find(document, "#p").ClassList.Add("tall"));
+            AssertVerified(document, () => Find(document, "#p").ClassList.Remove("tall"));
+            return count;
+        }
+    }
+
+    [Fact]
+    public void Layout_ContentAfterFloats_IsLaidOutAgainWhenItReachesThem()
+    {
+        // The text is below the float, then next to it, and its own floats too
+        var document = Parse("""
+            <style>body { margin: 0 } .f { float: left; width: 100px; height: 100px } .f2 { float: left; width: 30px; height: 30px } .h { height: 90px } .c { clear: left }</style>
+            <div class=f id=f></div><p id=p class=h>a</p><div id=d><p>text of the first paragraph</p><div class=f2></div><p>text next to the second float</p><p class=c>below</p></div><p>end</p>
+            """);
+        foreach (var margin in new[] { "20px", "-50px", "0.1px", "10px", "300px", "10.05px" })
+        {
+            AssertVerified(document, () => Find(document, "#p").SetAttribute("style", "margin-bottom: " + margin));
+        }
+
+        foreach (var height in new[] { "20px", "150px", "106px", "105.9999px", "400px", "0" })
+        {
+            AssertVerified(document, () => Find(document, "#f").SetAttribute("style", "height: " + height));
+        }
+    }
+
     [Fact]
     public void Layout_FirstLineStyleOfAnAncestor_AppliesToTheBoxesThatDidNotChange()
     {

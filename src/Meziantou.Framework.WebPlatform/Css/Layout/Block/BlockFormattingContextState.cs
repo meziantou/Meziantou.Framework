@@ -105,6 +105,26 @@ internal sealed class BlockFormattingContextState
         _operations?.Add(new Operation(OperationKind.AdjoinMargins, 0, margin));
     }
 
+    /// <summary>
+    /// Adds a placed float (see <see cref="ExclusionSpace.Add"/>). A float area defined by <c>shape-outside</c>, and the position of
+    /// a float in a fragmentation context, are not relative to the current position.
+    /// </summary>
+    public void AddFloat(FloatSide side, LogicalRect marginBox, FloatShape? shape, double visibleFrom, bool isDeferred)
+    {
+        Exclusions.Add(side, marginBox, shape, visibleFrom, isDeferred);
+        if (shape is not null || isDeferred || !double.IsNegativeInfinity(visibleFrom))
+        {
+            InvalidRecordingCount++;
+        }
+        else
+        {
+            _operations?.Add(new Operation(OperationKind.AddFloat, 0, default)
+            {
+                Float = new RecordedFloat(side, marginBox with { Offset = new LogicalOffset(marginBox.Offset.Inline, marginBox.Offset.Block - BlockOffset) }),
+            });
+        }
+    }
+
     /// <summary>The number of calls to <see cref="CollapseMargins"/>: tells whether something separated the margins since a given point.</summary>
     public int CollapseCount { get; private set; }
 
@@ -242,8 +262,8 @@ internal sealed class BlockFormattingContextState
 
     /// <summary>
     /// Makes again the changes of the state recorded by the layout of a box (see <see cref="EndRecording"/>): the layout
-    /// of a box in a context without float does not depend on its position, it changes the state relatively to it. The
-    /// operations are recorded as one operation when the state is recorded.
+    /// of a box that does not depend on the floats placed before it does not depend on its position, it changes the state (and places
+    /// its floats) relatively to it. The operations are recorded as one operation when the state is recorded.
     /// </summary>
     public void Replay(Operation[] operations)
     {
@@ -262,10 +282,20 @@ internal sealed class BlockFormattingContextState
     /// Sets the state of the context after a box whose layout result is used again, when the state is the one before the layout of
     /// the box (<paramref name="start"/>, see <see cref="IsInState"/>): the position, the margins and the floats after its layout.
     /// </summary>
-    public void SetStateAfterBox(in AbsoluteState start, in AbsoluteState end)
+    /// <param name="start">The state before the layout of the box.</param>
+    /// <param name="end">The state after the layout of the box.</param>
+    /// <param name="operations">The operations of the layout of the box, recorded for the ancestors of the box, or null when they are not known.</param>
+    public void SetStateAfterBox(in AbsoluteState start, in AbsoluteState end, Operation[]? operations)
     {
-        // (the results of the ancestors of the box depend on their position too)
-        InvalidRecordingCount++;
+        if (operations is null)
+        {
+            InvalidRecordingCount++;
+        }
+        else
+        {
+            _operations?.Add(new Operation(OperationKind.Replay, 0, default, operations));
+        }
+
         BlockOffset = end.BlockOffset;
         CurrentMargin = end.CurrentMargin;
         CollapseCount += end.CollapseCount - start.CollapseCount;
@@ -308,6 +338,10 @@ internal sealed class BlockFormattingContextState
                     case OperationKind.RestoreMargins:
                         RestoreMargins(operation.Margins);
                         break;
+                    case OperationKind.AddFloat:
+                        var marginBox = operation.Float!.MarginBox;
+                        Exclusions.Add(operation.Float.Side, marginBox with { Offset = new LogicalOffset(marginBox.Offset.Inline, marginBox.Offset.Block + BlockOffset) });
+                        break;
                     default:
                         Apply(operation.Operations!);
                         break;
@@ -330,13 +364,23 @@ internal sealed class BlockFormattingContextState
         DiscardMargins,
         RestoreMargins,
 
+        /// <summary>A float was placed (see <see cref="AddFloat"/>).</summary>
+        AddFloat,
+
         /// <summary>The operations of a box whose layout result was used again (see <see cref="Replay"/>).</summary>
         Replay,
     }
 
     /// <summary>A change of the state recorded for the layout result cache: the methods that change the state, with their argument.</summary>
     [StructLayout(LayoutKind.Auto)]
-    internal readonly record struct Operation(OperationKind Kind, double Value, MarginStrut Margins, Operation[]? Operations = null);
+    internal readonly record struct Operation(OperationKind Kind, double Value, MarginStrut Margins, Operation[]? Operations = null)
+    {
+        /// <summary>The float of <see cref="OperationKind.AddFloat"/>, or null.</summary>
+        public RecordedFloat? Float { get; init; }
+    }
+
+    /// <summary>A float placed by the layout of a box: its margin box is relative to the current position in the block axis.</summary>
+    internal sealed record RecordedFloat(FloatSide Side, LogicalRect MarginBox);
 
     /// <summary>A saved state of the context (see <see cref="Save"/>).</summary>
     [StructLayout(LayoutKind.Auto)]
@@ -363,7 +407,8 @@ internal sealed class BlockFormattingContextState
             return null;
 
         var hypotheticalPosition = GetPositionWithoutClearance(blockStartMargin);
-        if (Exclusions.GetClearanceOffset(sides, hypotheticalPosition) is not { } clearOffset || hypotheticalPosition >= clearOffset)
+        Exclusions.RecordRead(hypotheticalPosition);
+        if (Exclusions.GetClearanceOffset(sides, hypotheticalPosition) is not { } clearOffset || hypotheticalPosition + ExclusionSpace.PositionEpsilon >= clearOffset)
             return null;
 
         return Math.Max(hypotheticalPosition, clearOffset) - GetPositionWithZeroClearance(blockStartMargin);

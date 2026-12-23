@@ -68,6 +68,8 @@ namespace Meziantou.Framework.ChromiumTracing
 
     public closed class ChromiumTracingContextEvent : Meziantou.Framework.ChromiumTracing.ChromiumTracingEvent
     {
+        [System.Text.Json.Serialization.JsonPropertyName("id")]
+        public string? Id { get => throw null; set { } }
     }
 
     public sealed class ChromiumTracingCounterEvent : Meziantou.Framework.ChromiumTracing.ChromiumTracingEvent
@@ -97,7 +99,7 @@ namespace Meziantou.Framework.ChromiumTracing
     public closed class ChromiumTracingEvent
     {
         [System.Text.Json.Serialization.JsonPropertyName("args")]
-        public System.Collections.Generic.IReadOnlyDictionary<string, object?>? Arguments { get => throw null; set { } }
+        public virtual System.Collections.Generic.IReadOnlyDictionary<string, object?>? Arguments { get => throw null; set { } }
         [System.Text.Json.Serialization.JsonPropertyName("cat")]
         public string? Category { get => throw null; set { } }
         [System.Text.Json.Serialization.JsonPropertyName("cname")]
@@ -135,6 +137,8 @@ namespace Meziantou.Framework.ChromiumTracing
 
     public closed class ChromiumTracingFlowEvent : Meziantou.Framework.ChromiumTracing.ChromiumTracingEvent
     {
+        [System.Text.Json.Serialization.JsonPropertyName("id")]
+        public required int Id { get => throw null; set { } }
     }
 
     public sealed class ChromiumTracingFlowStepEvent : Meziantou.Framework.ChromiumTracing.ChromiumTracingFlowEvent
@@ -174,6 +178,8 @@ namespace Meziantou.Framework.ChromiumTracing
 
     public closed class ChromiumTracingMemoryDumpEvent : Meziantou.Framework.ChromiumTracing.ChromiumTracingEvent
     {
+        [System.Text.Json.Serialization.JsonPropertyName("id")]
+        public string? Id { get => throw null; set { } }
     }
 
     public sealed class ChromiumTracingMemoryDumpGlobalEvent : Meziantou.Framework.ChromiumTracing.ChromiumTracingMemoryDumpEvent
@@ -219,6 +225,10 @@ namespace Meziantou.Framework.ChromiumTracing
 
     public sealed class ChromiumTracingObjectSnapshotEvent : Meziantou.Framework.ChromiumTracing.ChromiumTracingObjectEvent
     {
+        [System.Text.Json.Serialization.JsonPropertyName("args")]
+        public override System.Collections.Generic.IReadOnlyDictionary<string, object?>? Arguments { get => throw null; set { } }
+        [System.Text.Json.Serialization.JsonIgnore]
+        public object? Snapshot { get => throw null; set { } }
         [System.Text.Json.Serialization.JsonPropertyName("ph")]
         public override string Type { get => throw null; }
     }

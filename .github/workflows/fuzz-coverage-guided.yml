@@ -29,6 +29,7 @@ on:
           - bloomfilter
           - byte-size
           - charts
+          - chromium-tracing
           - codedom
           - codeowners
           - command-line

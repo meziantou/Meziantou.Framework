@@ -18,12 +18,12 @@ public closed class ChromiumTracingEvent
     [JsonPropertyName("cat")]
     public string? Category { get; set; }
 
-    /// <summary>Gets or sets the timestamp when the event occurred.</summary>
+    /// <summary>Gets or sets the timestamp when the event occurred. It is written as the number of microseconds since the Unix epoch. An elapsed time added to the default value is written as the number of microseconds elapsed, so an event that does not set its timestamp is at 0.</summary>
     [JsonPropertyName("ts")]
     [JsonConverter(typeof(DateTimeOffsetToTimestampJsonConverter))]
     public DateTimeOffset Timestamp { get; set; }
 
-    /// <summary>Gets or sets the thread clock timestamp when the event occurred.</summary>
+    /// <summary>Gets or sets the thread clock timestamp when the event occurred. It is written as the <see cref="Timestamp"/>.</summary>
     [JsonPropertyName("tts")]
     [JsonConverter(typeof(NullableDateTimeOffsetToTimestampJsonConverter))]
     public DateTimeOffset? ThreadTimestamp { get; set; }
@@ -46,5 +46,5 @@ public closed class ChromiumTracingEvent
 
     /// <summary>Gets or sets additional arguments or metadata associated with the event.</summary>
     [JsonPropertyName("args")]
-    public IReadOnlyDictionary<string, object?>? Arguments { get; set; }
+    public virtual IReadOnlyDictionary<string, object?>? Arguments { get; set; }
 }

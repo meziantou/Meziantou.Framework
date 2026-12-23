@@ -55,7 +55,7 @@ internal sealed partial class GlslCodeGenerator
     {
         var address = _size;
         _size += Math.Max(slots, 0);
-        if (_size > GlslParser.MaxPrivateSlots * 8)
+        if (_size > GlslParser.MaxMemorySlots)
             throw new GlslCompileException("The program uses too much memory");
 
         return address;

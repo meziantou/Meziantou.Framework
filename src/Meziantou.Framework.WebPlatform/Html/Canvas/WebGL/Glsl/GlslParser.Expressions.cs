@@ -332,6 +332,20 @@ internal sealed partial class GlslParser
         return new GlslVariableExpression { Variable = variable, Type = variable.Type, Line = token.Line, Depth = 1, Constant = variable.ConstantValue };
     }
 
+    /// <summary>
+    /// Counts the constants that the compilation creates: a value can have <see cref="MaxVariableSlots"/> slots, and a few
+    /// characters of the source are enough to create it.
+    /// </summary>
+    private void CountConstant(GlslToken token, GlslType type, params ReadOnlySpan<GlslExpression> operands)
+    {
+        _constantSlots += type.SlotCount;
+        foreach (var operand in operands)
+            _constantSlots += operand.Type.SlotCount;
+
+        if (_constantSlots > MaxMemorySlots)
+            Fail(token, "Total size of the constant expressions exceeds implementation-defined limit");
+    }
+
     private static GlslLiteralExpression MakeLiteral(GlslType type, float[] value, int line) => new() { Type = type, Line = line, Depth = 1, Constant = value };
 
     private GlslLiteralExpression ParseNumberLiteral(GlslToken token)
@@ -595,7 +609,10 @@ internal sealed partial class GlslParser
         var array = arguments.ToArray();
         var result = new GlslBuiltinCallExpression { Builtin = match, Arguments = array, Type = match.ReturnType, Line = name.Line, Depth = ComputeDepth(name, array), HasCall = AnyCall(array) };
         if (match.IsFoldable && match.OutParameters == 0 && Array.TrueForAll(array, a => a.Constant is not null))
+        {
+            CountConstant(name, result.Type, array);
             result.Constant = GlslConstantFolder.Evaluate(result);
+        }
 
         return result;
     }
@@ -670,7 +687,10 @@ internal sealed partial class GlslParser
         var array = arguments.ToArray();
         var result = new GlslConstructorExpression { Arguments = array, Type = type, Line = token.Line, Depth = ComputeDepth(token, array), HasCall = AnyCall(array) };
         if (Array.TrueForAll(array, a => a.Constant is not null))
+        {
+            CountConstant(token, type, array);
             result.Constant = GlslConstantFolder.Evaluate(result);
+        }
 
         return result;
     }
@@ -687,7 +707,10 @@ internal sealed partial class GlslParser
             var field = type.Struct.Fields[index];
             var result = new GlslFieldExpression { Base = expression, FieldIndex = index, Type = field.Type, Line = name.Line, Depth = ComputeDepth(name, expression), HasCall = expression.HasCall };
             if (expression.Constant is not null)
+            {
+                CountConstant(name, field.Type);
                 result.Constant = expression.Constant.AsSpan(field.SlotOffset, field.Type.SlotCount).ToArray();
+            }
 
             return result;
         }
@@ -792,6 +815,7 @@ internal sealed partial class GlslParser
         if (expression.Constant is not null && index.Constant is not null)
         {
             var element = BitConverter.SingleToInt32Bits(index.Constant[0]);
+            CountConstant(token, elementType);
             result.Constant = expression.Constant.AsSpan(element * elementType.SlotCount, elementType.SlotCount).ToArray();
         }
 
@@ -904,7 +928,10 @@ internal sealed partial class GlslParser
 
         var result = new GlslUnaryExpression { Operator = op, Operand = operand, Type = type, Line = token.Line, Depth = ComputeDepth(token, operand), HasCall = operand.HasCall };
         if (operand.Constant is not null && op is GlslOperator.Negate or GlslOperator.Plus or GlslOperator.LogicalNot or GlslOperator.BitwiseNot)
+        {
+            CountConstant(token, type, operand);
             result.Constant = GlslConstantFolder.Evaluate(result);
+        }
 
         return result;
     }
@@ -982,7 +1009,10 @@ internal sealed partial class GlslParser
 
         var result = new GlslBinaryExpression { Operator = op, Left = left, Right = right, Type = type, Line = token.Line, Depth = ComputeDepth(token, left, right), HasCall = AnyCall(left, right) };
         if (left.Constant is not null && right.Constant is not null)
+        {
+            CountConstant(token, type, left, right);
             result.Constant = GlslConstantFolder.Evaluate(result);
+        }
 
         return result;
     }

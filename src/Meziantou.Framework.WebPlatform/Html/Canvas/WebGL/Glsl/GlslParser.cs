@@ -24,6 +24,12 @@ internal sealed partial class GlslParser
     /// <summary>The largest private storage (globals and locals) of a shader, in 32-bit slots.</summary>
     internal const int MaxPrivateSlots = 1 << 20;
 
+    /// <summary>
+    /// The largest memory of a stage of a program (the variables, the temporaries and the constants), in 32-bit slots. The
+    /// constant expressions that the parser evaluates have the same limit, in all.
+    /// </summary>
+    internal const int MaxMemorySlots = MaxPrivateSlots * 8;
+
     private readonly List<GlslToken> _tokens;
     private readonly GlslDiagnostics _diagnostics;
     private readonly GlslCompileOptions _options;
@@ -41,6 +47,7 @@ internal sealed partial class GlslParser
     private int _statementDepth;
     private int _recursionDepth;
     private int _privateSlots;
+    private long _constantSlots;
     private bool _defaultRowMajor;
     private int _anonymousStructCount;
 

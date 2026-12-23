@@ -688,6 +688,27 @@ public sealed class GlslTests
     }
 
     [Fact]
+    public void Robustness_TheFoldedConstantsAreLimited()
+    {
+        const string Declarations = """
+            struct A { mat4 a, b, c, d; }; struct B { A a, b, c, d, e, f, g, h; }; struct C { B a, b, c, d, e, f, g, h; }; struct D { C a, b, c, d, e, f, g, h; };
+            const mat4 m = mat4(1.0); const A a = A(m, m, m, m); const B b = B(a, a, a, a, a, a, a, a); const C c = C(b, b, b, b, b, b, b, b);
+            const D d = D(c, c, c, c, c, c, c, c);
+
+            """;
+        var statements = string.Concat(Enumerable.Repeat("D(c, c, c, c, c, c, c, c);\n", 4000));
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var log = CompileError(Declarations + "void main() { " + statements + " gl_Position = vec4(0.0); }", GlslShaderStage.Vertex);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Contains("constant", log, StringComparison.Ordinal);
+
+        // 4000 constants of 32768 components are 1 GB
+        Assert.True(allocated < 200_000_000, $"{allocated} bytes");
+
+        CompileOk(Declarations + "void main() { D(c, c, c, c, c, c, c, c); gl_Position = vec4(0.0); }", GlslShaderStage.Vertex);
+    }
+
+    [Fact]
     public void Robustness_OutOfBoundsIndexing()
     {
         var program = LinkOk(SimpleVertex, "precision mediump float; uniform int i; uniform float a[2]; void main() { gl_FragColor = vec4(a[i], vec3(1)[i], 0, 1); }", new GlslCompileOptions { IsWebGL2 = true });

@@ -224,6 +224,7 @@ internal static partial class ContextExtensions
     public static void ReportDiagnostic(this DiagnosticReporter context, DiagnosticDescriptor descriptor, ImmutableDictionary<string, string?>? properties, IOperation operation, params object?[]? messageArgs)
         => context.ReportDiagnostic(CreateDiagnostic(descriptor, operation.Syntax.GetLocation(), properties, messageArgs));
 
+    public static void ReportDiagnostic(this DiagnosticReporter context, DiagnosticDescriptor descriptor, ILocalFunctionOperation operation, DiagnosticMethodReportOptions options, params object?[]? messageArgs) => ReportDiagnostic(context, descriptor, ImmutableDictionary<string, string?>.Empty, operation, options, messageArgs);
     public static void ReportDiagnostic(this DiagnosticReporter context, DiagnosticDescriptor descriptor, ImmutableDictionary<string, string?>? properties, ILocalFunctionOperation operation, DiagnosticMethodReportOptions options, params object?[]? messageArgs)
     {
         if (options.HasFlag(DiagnosticMethodReportOptions.ReportOnMethodName) && operation.Syntax is LocalFunctionStatementSyntax memberAccessExpression)
@@ -241,20 +242,25 @@ internal static partial class ContextExtensions
         context.ReportDiagnostic(descriptor, properties, operation, messageArgs);
     }
 
+    public static void ReportDiagnostic(this DiagnosticReporter context, DiagnosticDescriptor descriptor, IInvocationOperation operation, DiagnosticInvocationReportOptions options, params object?[]? messageArgs) => ReportDiagnostic(context, descriptor, ImmutableDictionary<string, string?>.Empty, operation, options, messageArgs);
     public static void ReportDiagnostic(this DiagnosticReporter context, DiagnosticDescriptor descriptor, ImmutableDictionary<string, string?>? properties, IInvocationOperation operation, DiagnosticInvocationReportOptions options, params object?[]? messageArgs)
     {
         TextSpan? span = null;
 
-        if (options.HasFlag(DiagnosticInvocationReportOptions.ReportOnMember) &&
-            operation.Syntax.ChildNodes().FirstOrDefault() is MemberAccessExpressionSyntax memberAccessExpression)
+        if (operation.Syntax is InvocationExpressionSyntax invocationExpression)
         {
-            SetSpan(memberAccessExpression.Name.Span);
-        }
+            var reportOnMember = options.HasFlag(DiagnosticInvocationReportOptions.ReportOnMember);
+            var reportOnArguments = options.HasFlag(DiagnosticInvocationReportOptions.ReportOnArguments);
 
-        if (options.HasFlag(DiagnosticInvocationReportOptions.ReportOnArguments) &&
-            operation.Syntax is InvocationExpressionSyntax invocationExpression)
-        {
-            SetSpan(invocationExpression.ArgumentList.Span);
+            if (reportOnMember && GetMemberName(invocationExpression.Expression, reportOnArguments) is { } memberName)
+            {
+                SetSpan(memberName.Span);
+            }
+
+            if (reportOnArguments)
+            {
+                SetSpan(invocationExpression.ArgumentList.Span);
+            }
         }
 
         if (span is not null)
@@ -264,6 +270,18 @@ internal static partial class ContextExtensions
         }
 
         context.ReportDiagnostic(descriptor, properties, operation, messageArgs);
+
+        // "Foo(1)" has no member access: ReportOnMember alone uses the whole invocation
+        static SimpleNameSyntax? GetMemberName(ExpressionSyntax expression, bool includeSimpleName)
+        {
+            return expression switch
+            {
+                MemberAccessExpressionSyntax memberAccess => memberAccess.Name,
+                MemberBindingExpressionSyntax memberBinding => memberBinding.Name,
+                SimpleNameSyntax simpleName when includeSimpleName => simpleName,
+                _ => null,
+            };
+        }
 
         void SetSpan(TextSpan newSpan)
         {

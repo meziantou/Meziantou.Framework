@@ -87,7 +87,7 @@ public sealed class RoslynPackageTests(RoslynPackageFixture fixture) : IClassFix
               </ItemGroup>
             </Project>
             """);
-        temporaryDirectory.CreateTextFile("consumer/Consumer.cs", CreateConsumerSourceWithConstantChecks([.. GetRoslyn56Constants(), "ROSLYN_WORKSPACES"]));
+        temporaryDirectory.CreateTextFile("consumer/Consumer.cs", CreateConsumerSourceWithConstantChecks(CreateConstantChecks("5.6.0", expectWorkspaces: true)));
 
         await RunDotNetCommand(projectDirectory, ["restore", "--disable-build-servers"], expectedExitCode: 0);
         await RunDotNetCommand(projectDirectory, ["build", "--no-restore", "--disable-build-servers", "-nologo"], expectedExitCode: 0);
@@ -131,10 +131,65 @@ public sealed class RoslynPackageTests(RoslynPackageFixture fixture) : IClassFix
               </ItemGroup>
             </Project>
             """);
-        temporaryDirectory.CreateTextFile("consumer-cpm/Consumer.cs", CreateConstantChecksSource(GetRoslyn56Constants(), unexpectedConstants: ["ROSLYN_WORKSPACES"]));
+        temporaryDirectory.CreateTextFile("consumer-cpm/Consumer.cs", CreateConstantChecksSource("5.6.0", expectWorkspaces: false));
 
         await RunDotNetCommand(projectDirectory, ["restore", "--disable-build-servers"], expectedExitCode: 0);
         await RunDotNetCommand(projectDirectory, ["build", "--no-restore", "--disable-build-servers", "-nologo"], expectedExitCode: 0);
+    }
+
+    [Theory]
+    [InlineData("""<PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="[4.8.0]" />""", null, "4.8.0", false)]
+    [InlineData("""<PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.12.*" />""", null, "4.12.0", false)]
+    [InlineData("""<PackageReference Include="Microsoft.CodeAnalysis" Version="5.12.0" />""", null, "5.12.0", true)]
+    [InlineData("""<PackageReference Include="Microsoft.CodeAnalysis.CSharp.Features" Version="5.9.0" />""", null, "5.9.0", true)]
+    [InlineData(
+        """<PackageReference Include="Microsoft.CodeAnalysis.CSharp" VersionOverride="4.8.0" />""",
+        """<PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.6.0" />""",
+        "4.8.0",
+        false)]
+    [InlineData(
+        """<PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" />""",
+        """<PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.6.0" /><PackageVersion Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="4.8.0" />""",
+        "4.8.0",
+        true)]
+    public async Task Package_AddsTheConstantsOfTheResolvedVersion(string packageReference, string? packageVersions, string expectedVersion, bool expectWorkspaces)
+    {
+        await using var temporaryDirectory = TemporaryDirectory.Create();
+        var projectDirectory = CreateConsumerProject(temporaryDirectory, packageReference, packageVersions, additionalProperties: "<TargetFramework>net10.0</TargetFramework>");
+        temporaryDirectory.CreateTextFile("consumer/Consumer.cs", CreateConstantChecksSource(expectedVersion, expectWorkspaces));
+
+        await RunDotNetCommand(projectDirectory, ["build", "--disable-build-servers", "-nologo"], expectedExitCode: 0);
+    }
+
+    [Theory]
+    [InlineData("4.8.0")]
+    [InlineData("5.12.0")]
+    public async Task Package_CompilesInANetStandardProject(string roslynVersion)
+    {
+        await using var temporaryDirectory = TemporaryDirectory.Create();
+        var projectDirectory = CreateConsumerProject(
+            temporaryDirectory,
+            $"""<PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="{roslynVersion}" PrivateAssets="all" />""",
+            packageVersions: null,
+            additionalProperties: "<TargetFramework>netstandard2.0</TargetFramework><LangVersion>latest</LangVersion><Nullable>enable</Nullable><EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules><TreatWarningsAsErrors>true</TreatWarningsAsErrors>");
+        temporaryDirectory.CreateTextFile("consumer/Consumer.cs", CreateConsumerSourceWithConstantChecks(CreateConstantChecks(roslynVersion, expectWorkspaces: false)));
+
+        await RunDotNetCommand(projectDirectory, ["build", "--disable-build-servers", "-nologo"], expectedExitCode: 0);
+    }
+
+    [Theory]
+    [InlineData("<TargetFramework>netstandard2.0</TargetFramework>", "7.3")]
+    [InlineData("<TargetFramework>net10.0</TargetFramework><LangVersion>12</LangVersion>", "12")]
+    public async Task Package_ReportsAnErrorWhenTheLanguageVersionIsTooOld(string properties, string expectedVersion)
+    {
+        await using var temporaryDirectory = TemporaryDirectory.Create();
+        var projectDirectory = CreateConsumerProject(temporaryDirectory, """<PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.8.0" />""", packageVersions: null, properties);
+
+        var result = await RunDotNetCommand(projectDirectory, ["build", "--disable-build-servers", "-nologo"], expectedExitCode: 1);
+
+        var output = string.Join('\n', result.Output);
+        Assert.Contains($"error MFROSLYN001: Meziantou.Framework.Roslyn requires C# 13 or later, but the language version of the project is {expectedVersion}.", output);
+        Assert.DoesNotContain("error CS", output);
     }
 
     [Fact]
@@ -161,6 +216,46 @@ public sealed class RoslynPackageTests(RoslynPackageFixture fixture) : IClassFix
 
         var output = string.Join('\n', result.Output);
         Assert.Contains("CS0436", output);
+    }
+
+    private FullPath CreateConsumerProject(TemporaryDirectory temporaryDirectory, string packageReference, string? packageVersions, string additionalProperties)
+    {
+        var projectDirectory = temporaryDirectory.CreateDirectory("consumer");
+        CreateGlobalJson(projectDirectory, fixture.DotnetSdkVersion);
+        CreateNuGetConfig(projectDirectory, fixture.PackagesDirectory);
+
+        var versionAttribute = $"Version=\"{fixture.PackageVersion}\"";
+        if (packageVersions is not null)
+        {
+            temporaryDirectory.CreateTextFile("consumer/Directory.Packages.props", $"""
+                <Project>
+                  <PropertyGroup>
+                    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+                  </PropertyGroup>
+
+                  <ItemGroup>
+                    <PackageVersion Include="{RoslynPackageFixture.PackageName}" {versionAttribute} />
+                    {packageVersions}
+                  </ItemGroup>
+                </Project>
+                """);
+            versionAttribute = "";
+        }
+
+        temporaryDirectory.CreateTextFile("consumer/Sample.csproj", $"""
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                {additionalProperties}
+              </PropertyGroup>
+
+              <ItemGroup>
+                <PackageReference Include="{RoslynPackageFixture.PackageName}" {versionAttribute} PrivateAssets="all" />
+                {packageReference}
+              </ItemGroup>
+            </Project>
+            """);
+
+        return projectDirectory;
     }
 
     private FullPath CreateInternalsVisibleToProjects(TemporaryDirectory temporaryDirectory, string directoryName, string additionalProperties)
@@ -192,7 +287,7 @@ public sealed class RoslynPackageTests(RoslynPackageFixture fixture) : IClassFix
         temporaryDirectory.CreateTextFile($"{directoryName}/Library/AssemblyInfo.cs", """
             [assembly: System.Runtime.CompilerServices.InternalsVisibleTo("Consumer")]
             """);
-        temporaryDirectory.CreateTextFile($"{directoryName}/Library/Library.cs", CreateConsumerSourceWithConstantChecks([]));
+        temporaryDirectory.CreateTextFile($"{directoryName}/Library/Library.cs", CreateConsumerSourceWithConstantChecks(constantChecks: ""));
 
         temporaryDirectory.CreateTextFile($"{directoryName}/Consumer/Consumer.csproj", """
             <Project Sdk="Microsoft.NET.Sdk">
@@ -201,7 +296,7 @@ public sealed class RoslynPackageTests(RoslynPackageFixture fixture) : IClassFix
               </ItemGroup>
             </Project>
             """);
-        temporaryDirectory.CreateTextFile($"{directoryName}/Consumer/Consumer.cs", CreateConsumerSourceWithConstantChecks([]));
+        temporaryDirectory.CreateTextFile($"{directoryName}/Consumer/Consumer.cs", CreateConsumerSourceWithConstantChecks(constantChecks: ""));
 
         return rootDirectory;
     }
@@ -222,7 +317,7 @@ public sealed class RoslynPackageTests(RoslynPackageFixture fixture) : IClassFix
         return reader.ReadToEnd();
     }
 
-    private static string CreateConsumerSourceWithConstantChecks(string[] expectedConstants)
+    private static string CreateConsumerSourceWithConstantChecks(string constantChecks)
     {
         return $$"""
             using System.Threading;
@@ -231,7 +326,7 @@ public sealed class RoslynPackageTests(RoslynPackageFixture fixture) : IClassFix
             using Microsoft.CodeAnalysis.Operations;
             using Meziantou.Framework.Roslyn;
 
-            {{CreateConstantChecks(expectedConstants)}}
+            {{constantChecks}}
 
             namespace Demo;
 
@@ -259,47 +354,31 @@ public sealed class RoslynPackageTests(RoslynPackageFixture fixture) : IClassFix
             """;
     }
 
-    private static string CreateConstantChecksSource(string[] expectedConstants, string[]? unexpectedConstants = null)
+    private static string CreateConstantChecksSource(string roslynVersion, bool expectWorkspaces)
     {
         return $$"""
-            {{CreateConstantChecks(expectedConstants, unexpectedConstants)}}
+            {{CreateConstantChecks(roslynVersion, expectWorkspaces)}}
 
             namespace Demo;
 
-            internal static class Consumer;
+            internal static class Consumer
+            {
+            {{string.Join('\n', CSharpVersions.Select(version => $"#if {version.Constant}\npublic const Microsoft.CodeAnalysis.CSharp.LanguageVersion {version.LanguageVersion} = Microsoft.CodeAnalysis.CSharp.LanguageVersion.{version.LanguageVersion};\n#endif"))}}
+            }
             """;
     }
 
-    private static string CreateConstantChecks(string[] expectedConstants, string[]? unexpectedConstants = null)
+    /// <summary>Checks that all the constants of a Roslyn version are defined, and that the constants of the later versions are not.</summary>
+    private static string CreateConstantChecks(string roslynVersion, bool expectWorkspaces)
     {
-        var checks = expectedConstants
-            .Select(constant => $"#if !{constant}\n#error Expected {constant}.\n#endif")
-            .Concat((unexpectedConstants ?? []).Select(constant => $"#if {constant}\n#error Unexpected {constant}.\n#endif"));
+        var version = Version.Parse(roslynVersion);
+        var constants = StableRoslynVersions.Select(stableVersion => (Constant: GetRoslynConstantName(stableVersion), Expected: Version.Parse(stableVersion) <= version))
+            .Concat(CSharpVersions.Select(item => (item.Constant, Expected: Version.Parse(item.FirstRoslynVersion) <= version)))
+            .Append((Constant: "ROSLYN_WORKSPACES", Expected: expectWorkspaces));
 
-        return string.Join('\n', checks);
-    }
-
-    private static string[] GetRoslyn56Constants()
-    {
-        return
-        [
-            .. GetStableRoslynConstants("5.6.0"),
-            "CSHARP9_OR_GREATER",
-            "CSHARP10_OR_GREATER",
-            "CSHARP11_OR_GREATER",
-            "CSHARP12_OR_GREATER",
-            "CSHARP13_OR_GREATER",
-            "CSHARP14_OR_GREATER",
-            "CSHARP15_OR_GREATER",
-        ];
-    }
-
-    private static string[] GetStableRoslynConstants(string maximumVersion)
-    {
-        return StableRoslynVersions
-            .TakeWhile(version => string.Compare(version, maximumVersion, StringComparison.Ordinal) <= 0)
-            .Select(GetRoslynConstantName)
-            .ToArray();
+        return string.Join('\n', constants.Select(item => item.Expected
+            ? $"#if !{item.Constant}\n#error Expected {item.Constant}.\n#endif"
+            : $"#if {item.Constant}\n#error Unexpected {item.Constant}.\n#endif"));
     }
 
     private static string GetRoslynConstantName(string version)
@@ -311,6 +390,18 @@ public sealed class RoslynPackageTests(RoslynPackageFixture fixture) : IClassFix
 
         return "ROSLYN_" + version.Replace('.', '_') + "_OR_GREATER";
     }
+
+    /// <summary>The first Roslyn versions that declare each value of <c>LanguageVersion</c>.</summary>
+    private static readonly (string Constant, string LanguageVersion, string FirstRoslynVersion)[] CSharpVersions =
+    [
+        ("CSHARP9_OR_GREATER", "CSharp9", "3.7.0"),
+        ("CSHARP10_OR_GREATER", "CSharp10", "4.0.0"),
+        ("CSHARP11_OR_GREATER", "CSharp11", "4.4.0"),
+        ("CSHARP12_OR_GREATER", "CSharp12", "4.8.0"),
+        ("CSHARP13_OR_GREATER", "CSharp13", "4.12.0"),
+        ("CSHARP14_OR_GREATER", "CSharp14", "5.0.0"),
+        ("CSHARP15_OR_GREATER", "CSharp15", "5.12.0"),
+    ];
 
     private static readonly string[] StableRoslynVersions =
     [
@@ -372,6 +463,9 @@ public sealed class RoslynPackageTests(RoslynPackageFixture fixture) : IClassFix
         "5.0.0",
         "5.3.0",
         "5.6.0",
+        "5.9.0",
+        "5.12.0",
+        "5.13.0",
     ];
 
     private const string SourceEntryPrefix = "contentFiles/cs/any/Meziantou.Framework.Roslyn/";
@@ -419,6 +513,7 @@ public sealed class RoslynPackageTests(RoslynPackageFixture fixture) : IClassFix
         "LocationExtensions.cs",
         "MethodSymbolExtensions.cs",
         "NamespaceSymbolExtensions.cs",
+        "NullableAttributes.cs",
         "OperationExtensions.cs",
         "SuppressorHelpers.cs",
         "SymbolAttributeExtensions.cs",

@@ -117,10 +117,14 @@ Only the attributes of the symbol itself are inspected, never those of its base 
 | `IsVisibleOutsideOfAssembly()` | The symbol and its containing types are accessible from another assembly. |
 | `IsOverrideOrInterfaceImplementation()` | The member overrides a base member or implements an interface member. |
 | `IsInterfaceImplementation()`, `GetImplementedInterfaceMember()` | The member implements an interface member, and which one. |
-| `IsOrOverrides(baseMethod)`, `Overrides(baseSymbol)` | The method is or overrides another one. |
+| `IsOrOverrides(baseMethod)`, `Overrides(baseSymbol)` | The method is or overrides another one, directly or not. |
 | `IsPrimaryConstructor()` | The method is the primary constructor of a class or a struct, and optionally of a record. |
-| `GetSymbolType()` | The type of a field, property, local, parameter, or the return type of a method. |
+| `GetSymbolType()` | The type of a field, property, local or parameter, or the return type of a method. |
 | `GetFirstSourceLocation()` | The first location of the symbol in source code. |
 | `MatchesNamespace(parts)` | The namespace is `parts[0].parts[1]...`. |
 | `Compilation.IsNet9OrGreater()` | The core library of the compilation is .NET 9 or later. |
 | `GetCSharpLanguageVersion()` | The C# version of a compilation, a syntax tree, a node or an operation. |
+
+- `IsInterfaceImplementation()` and `GetImplementedInterfaceMember()` return the same result for the two parts of a partial member. An accessor implements the accessor of the interface member.
+- `IsOrOverrides` and `Overrides` accept a method of a generic type definition, such as the ones of the type that `GetTypeByMetadataName("Base`1")` returns: it matches the methods of all the constructed types, such as `Base<int>`. A method of a constructed type only matches this type.
+- `IsBlittableType()` is `true` for the integer types except `char`, `float`, `double`, `nint`, `nuint`, the enums, the pointers, the function pointers, and the structs that contain only blittable fields and fixed-size buffers of blittable types. A struct that contains itself, which is a compilation error, is not blittable.

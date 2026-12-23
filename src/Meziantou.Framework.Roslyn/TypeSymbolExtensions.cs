@@ -639,10 +639,18 @@ internal static partial class TypeSymbolExtensions
     /// <summary>
     /// Determines whether the type is a blittable type.
     /// Blittable types: byte, sbyte, short, ushort, int, uint, long, ulong,
-    /// float, double, IntPtr, UIntPtr, pointers, enums, and structs
-    /// containing only blittable fields.
+    /// float, double, IntPtr, UIntPtr, pointers, function pointers, enums, and structs
+    /// containing only blittable fields and fixed-size buffers of blittable types.
     /// </summary>
     public static bool IsBlittableType([NotNullWhen(true)] this ITypeSymbol? symbol)
+    {
+        return IsBlittableType(symbol, structs: null, depth: 0);
+    }
+
+    /// <param name="symbol">The type to test.</param>
+    /// <param name="structs">The structs already seen: <see langword="false"/> while their fields are being tested, <see langword="true"/> once they are known to be blittable.</param>
+    /// <param name="depth">The number of structs that contain the type.</param>
+    private static bool IsBlittableType([NotNullWhen(true)] ITypeSymbol? symbol, Dictionary<ITypeSymbol, bool>? structs, int depth)
     {
         if (symbol is null)
             return false;
@@ -670,7 +678,7 @@ internal static partial class TypeSymbolExtensions
                 return false;
         }
 
-        if (symbol.TypeKind is TypeKind.Pointer)
+        if (symbol.TypeKind is TypeKind.Pointer or TypeKind.FunctionPointer)
             return true;
 
         if (symbol is INamedTypeSymbol namedType)
@@ -680,21 +688,39 @@ internal static partial class TypeSymbolExtensions
 
             if (namedType.IsValueType)
             {
+                // This covers the nested structs too. It is the only way to see a field-like event, whose field is not in GetMembers.
+                if (depth is 0 && !namedType.IsUnmanagedType)
+                    return false;
+
+                // The code can be invalid: a struct can contain itself, or grow at each step (struct S<T> { S<S<T>> f; })
+                if (depth >= MaxBlittableStructDepth)
+                    return false;
+
+                structs ??= new Dictionary<ITypeSymbol, bool>(SymbolEqualityComparer.Default);
+                if (structs.TryGetValue(namedType, out var isBlittable))
+                    return isBlittable;
+
+                structs.Add(namedType, false);
                 foreach (var member in namedType.GetMembers())
                 {
                     if (member is not IFieldSymbol field || field.IsConst || field.IsStatic)
                         continue;
 
-                    if (!field.Type.IsBlittableType())
+                    // The type of a fixed-size buffer is a pointer to its elements
+                    var fieldType = field.IsFixedSizeBuffer && field.Type is IPointerTypeSymbol bufferType ? bufferType.PointedAtType : field.Type;
+                    if (!IsBlittableType(fieldType, structs, depth + 1))
                         return false;
                 }
 
+                structs[namedType] = true;
                 return true;
             }
         }
 
         return false;
     }
+
+    private const int MaxBlittableStructDepth = 64;
 
     [return: NotNullIfNotNull(nameof(typeSymbol))]
     public static ITypeSymbol? GetUnderlyingNullableTypeOrSelf(this ITypeSymbol? typeSymbol)

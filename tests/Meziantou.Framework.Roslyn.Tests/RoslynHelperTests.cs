@@ -4,6 +4,7 @@ using System.Collections.Immutable;
 using System.Globalization;
 using System.IO;
 using System.Reflection;
+using System.Text;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -338,13 +339,22 @@ public sealed class RoslynHelperTests
     }
 
     [Fact]
-    public void IsCSharp15OrGreater_ReturnsValueBasedOnAvailableRoslynConstants()
+    public void IsCSharp15OrGreater_ReturnsTrueOnlyForCSharp15AndLater()
     {
-#if ROSLYN_5_6_OR_GREATER
-        Assert.True(LanguageVersion.Preview.IsCSharp15OrGreater());
-#else
-        Assert.False(LanguageVersion.Preview.IsCSharp15OrGreater());
-#endif
+        Assert.False(((LanguageVersion)1400).IsCSharp15OrGreater());
+        Assert.True(((LanguageVersion)1500).IsCSharp15OrGreater());
+        Assert.True(((LanguageVersion)1600).IsCSharp15OrGreater());
+    }
+
+    [Fact]
+    public void IsCSharpOrGreater_ReturnsTrueForPreview()
+    {
+        var methods = typeof(LanguageVersionExtensions).GetMethods(BindingFlags.Public | BindingFlags.Static)
+            .Where(method => method.Name.StartsWith("IsCSharp", StringComparison.Ordinal) && method.Name.EndsWith("OrGreater", StringComparison.Ordinal))
+            .ToArray();
+
+        Assert.NotEmpty(methods);
+        Assert.All(methods, method => Assert.Equal(true, method.Invoke(obj: null, [LanguageVersion.Preview])));
     }
 
     [Fact]
@@ -699,6 +709,24 @@ public sealed class RoslynHelperTests
         // Roslyn throws when getting the operation of the assignment in the attribute
         var compilation = CreateCompilation("""
             object value = 41;
+            [A($$ = (value = 42))] object other;
+            object boxed = value;
+            """, compilationOptions: DefaultCompilationOptions.WithOutputKind(OutputKind.ConsoleApplication), allowInvalidCode: true);
+        var semanticModel = GetSemanticModel(compilation);
+        var assignment = semanticModel.SyntaxTree.GetRoot().DescendantNodes().OfType<AssignmentExpressionSyntax>().Last();
+        var boxed = GetInitializerOperation(semanticModel, "boxed");
+
+        Assert.Throws<InvalidOperationException>(() => semanticModel.GetOperation(assignment));
+        Assert.False(boxed.TryGetConstantValue(out var value, default));
+        Assert.Null(value);
+        Assert.Equal(SpecialType.System_Object, boxed.GetActualType(default)?.SpecialType);
+    }
+
+    [Fact]
+    public void TryGetConstantValue_IgnoresTheUnrelatedCodeForWhichRoslynThrows()
+    {
+        var compilation = CreateCompilation("""
+            object value = 41;
             value = 42;
             [A($$ = 0)] object other;
             using (value) { }
@@ -707,9 +735,9 @@ public sealed class RoslynHelperTests
         var semanticModel = GetSemanticModel(compilation);
         var boxed = GetInitializerOperation(semanticModel, "boxed");
 
-        Assert.False(boxed.TryGetConstantValue(out var value, default));
-        Assert.Null(value);
-        Assert.Equal(SpecialType.System_Object, boxed.GetActualType(default)?.SpecialType);
+        Assert.True(boxed.TryGetConstantValue(out var value, default));
+        Assert.Equal(42, value);
+        Assert.Equal(SpecialType.System_Int32, boxed.GetActualType(default)?.SpecialType);
     }
 
     [Fact]
@@ -1092,6 +1120,322 @@ public sealed class RoslynHelperTests
         Assert.Null(unwrappedValue);
     }
 
+    // The writes in loops
+    [Theory]
+    [InlineData("int i = 0; while (P(i) < 3) { i++; }", null)]
+    [InlineData("int i = 0; do { i++; } while (P(i) < 3);", null)]
+    [InlineData("for (int i = 0; P(i) < 3; i++) { }", null)]
+    [InlineData("for (int i = 0; i + P(i) < 3; i++) { }", null)]
+    [InlineData("int i; for (i = 0; i < 3; i++) { } P(i);", null)]
+    [InlineData("int x = 1; foreach (var a in new[] { x = 2 }) { x++; } P(x);", null)]
+    [InlineData("int x = 1; foreach (var a in new[] { 1, 2 }) { P(x); x = 2; }", null)]
+    [InlineData("int x = 0; while (x < 9) { x = 5; P(x); x = 9; }", 5)]
+    [InlineData("int i = 0; while (P(i) > 0) { }", 0)]
+    [InlineData("for (int i = 0; P(i) > 0; ) { }", 0)]
+    [InlineData("int x = 1; for (int j = P(x); j < 3; j++) { x++; }", 1)]
+    [InlineData("int x = 1; foreach (var a in new int[P(x)]) { x++; }", 1)]
+    // The writes that do not always run
+    [InlineData("int x; if ((x = 2) > 0) x++; P(x);", null)]
+    [InlineData("int x = 1; bool b = Bool(false) && (x = 2) > 0; P(x);", null)]
+    [InlineData("int x = 1; bool b = Bool(true) || (x = 2) > 0; P(x);", null)]
+    [InlineData("int x = 1; int b = Bool(false) ? (x = 2) : 0; P(x);", null)]
+    [InlineData("int x = 1; int b = Bool(false) switch { true => x = 2, _ => 0 }; P(x);", null)]
+    [InlineData("int x = 1; string s = \"a\"; s ??= (x = 2).ToString(); P(x);", null)]
+    [InlineData("int x = 1; string s = \"a\"; s = s ?? (x = 2).ToString(); P(x);", null)]
+    [InlineData("int x = 1; string s = null; s?.Substring(x = 2); P(x);", null)]
+    [InlineData("int x = 1; System.Diagnostics.Debug.Assert((x = 2) > 0); P(x);", null)]
+    [InlineData("int x = 1; Partial(x = 2); P(x);", null)]
+    [InlineData("int x = 1; if (Bool(false)) { x = 2; } P(x);", null)]
+    [InlineData("int x = 1; int y = Int(x = 2); P(x);", 2)]
+    [InlineData("int x, y; y = x = 2; P(x);", 2)]
+    [InlineData("int x = 1; bool b = (x = 2) > 0 && Bool(true); P(x);", 2)]
+    // The writes in the statement of the read
+    [InlineData("int x = 1; Ints(x++, P(x));", null)]
+    [InlineData("int x = 1; Ints(Out(out x), P(x));", null)]
+    [InlineData("int x = 0; x = (x = 2) + 1; P(x);", null)]
+    [InlineData("int x = 0; x = (x = 2) + P(x);", null)]
+    [InlineData("int x = 1, y = x++, z = P(x);", null)]
+    [InlineData("int x = 1, y = x++; P(x);", null)]
+    [InlineData("int x = 1, y = P(x);", 1)]
+    [InlineData("int x = 1; x = P(x) + 1;", 1)]
+    [InlineData("int x = 1; x += P(x);", 1)]
+    [InlineData("int x = 1; if (P(x) > 0) { x = 2; }", 1)]
+    [InlineData("int x = 0; x = (x = 2) + 1; x = 4; P(x);", 4)]
+    // The tuples
+    [InlineData("int x = 1, y = 0; (x, y) = (2, 3); P(x);", null)]
+    [InlineData("int x = 1, y = 0, z = 0; ((x, y), z) = ((2, 3), 4); P(x);", null)]
+    [InlineData("int x = 1, y = 0; (x, y) = (P(x) + 1, 3);", 1)]
+    // The references
+    [InlineData("int x = 0; ref int r = ref x; x = 1; r = 5; P(x);", null)]
+    [InlineData("int x = 0; ref int r = ref x; r = 1; x = 5; P(r);", null)]
+    [InlineData("int x = 0; var s = System.Runtime.InteropServices.MemoryMarshal.CreateSpan(ref x, 1); x = 1; s[0] = 5; P(x);", null)]
+    [InlineData("int x = 0; unsafe { int* p = &x; x = 1; *p = 5; P(x); }", null)]
+    [InlineData("int x = 1; x.Increment(); P(x);", null)]
+    [InlineData("int x = 1; System.Threading.Interlocked.Increment(ref x); P(x);", null)]
+    [InlineData("int x = 1; System.Threading.Interlocked.Increment(ref x); x = 3; P(x);", 3)]
+    [InlineData("int x = 1; x.ToString(); P(x);", 1)]
+    // The other functions
+    [InlineData("int x = 1; System.Action a = () => x = 2; a(); P(x);", null)]
+    [InlineData("int x = 1; Local(); P(x); void Local() => x = 2;", null)]
+    [InlineData("int x = 1; System.Action a = () => { int y = 1; y = 2; P(y); }; a();", 2)]
+    [InlineData("int x = 1; var q = from a in new[] { x } select a; P(x);", 1)]
+    // The conversions
+    [InlineData("long x = 3; P(x);", 3L)]
+    [InlineData("float x = 16777217; P(x);", 16777216f)]
+    [InlineData("double x = 0; x = 3; P(x);", 3d)]
+    [InlineData("object x = 42; P(x);", 42)]
+    [InlineData("long x = 3; object y = x; P(y);", 3L)]
+    [InlineData("int? x = 3; P(x);", 3)]
+    [InlineData("long? x = 3; P(x);", null)]
+    [InlineData("Wrapper x = 3; P(x);", null)]
+    [InlineData("System.FormattableString x = $\"a\"; P(x);", null)]
+    [InlineData("object o = \"a\"; while (P(o) is string) { o = 3; }", null)]
+    [InlineData("object x = \"a\"; x = 1; P(x);", 1)]
+    [InlineData("string x = (\"a\"); P(x);", "a")]
+    public void TryGetConstantValue_ReturnsTheValuesOfTheExecution(string body, object? expectedValue)
+    {
+        var compilation = CreateCompilation($$"""
+            #nullable disable
+            using System.Collections.Generic;
+            using System.Linq;
+
+            public class Wrapper
+            {
+                public static implicit operator Wrapper(int value) => new Wrapper();
+            }
+
+            public static class Extensions
+            {
+                public static void Increment(ref this int value) => value++;
+            }
+
+            public static partial class Sample
+            {
+                public static readonly List<object> Values = new List<object>();
+
+                private static T P<T>(T value)
+                {
+                    Values.Add(value);
+                    if (Values.Count > 100)
+                        throw new System.InvalidOperationException("The loop does not end");
+
+                    return value;
+                }
+
+                private static bool Bool(bool value) => value;
+                private static int Int(int value) => value;
+                private static void Ints(int a, int b) { }
+                private static int Out(out int value) => value = 7;
+                static partial void Partial(int value);
+
+                public static void M()
+                {
+                    {{body}}
+                }
+            }
+            """, compilationOptions: DefaultCompilationOptions.WithAllowUnsafe(enabled: true));
+        var values = Execute(compilation, "Sample", "M", "Values");
+        var operation = GetArgumentOperation(GetSemanticModel(compilation), "P");
+
+        Assert.NotEmpty(values);
+        Assert.Equal(expectedValue is not null, operation.TryGetConstantValue(out var constantValue, default));
+        Assert.Equal(expectedValue, constantValue);
+        if (expectedValue is not null)
+        {
+            Assert.All(values, value => Assert.Equal(expectedValue, value));
+        }
+
+        var actualType = operation.GetActualType(default).GetUnderlyingNullableTypeOrSelf();
+        Assert.All(values, value =>
+        {
+            var valueType = compilation.GetTypeByMetadataName(value!.GetType().FullName!);
+
+            // The type of the FormattableString is internal
+            Assert.True(valueType is null || valueType.IsAssignableTo(actualType), $"{valueType} is not assignable to {actualType}");
+        });
+    }
+
+    [Theory]
+    [InlineData("long x = 3;", "long", 3L)]
+    [InlineData("float x = 16777217;", "float", 16777216f)]
+    [InlineData("E x = 0;", "E", 0)]
+    [InlineData("System.Xml.Linq.XName x = \"a\";", "System.Xml.Linq.XName", null)]
+    [InlineData("Wrapper x = 3;", "Wrapper", null)]
+    [InlineData("System.FormattableString x = $\"a\";", "System.FormattableString", null)]
+    [InlineData("object x = 42;", "int", 42)]
+    [InlineData("object x = (long)42;", "long", 42L)]
+    [InlineData("int? x = 42;", "int", 42)]
+    [InlineData("long? x = 42;", "long?", null)]
+    [InlineData("IEnumerable<int> x = new List<int>();", "System.Collections.Generic.List<int>", null)]
+    [InlineData("IEnumerable<int> x = (new List<int>());", "System.Collections.Generic.List<int>", null)]
+    [InlineData("List<int> x = new();", "System.Collections.Generic.List<int>", null)]
+    [InlineData("List<int> x = [1];", "System.Collections.Generic.List<int>", null)]
+    [InlineData("object x = new List<int>();", "System.Collections.Generic.List<int>", null)]
+    [InlineData("dynamic x = 42;", "int", 42)]
+    public void GetActualType_StopsAtTheConversionsThatChangeTheValue(string declaration, string expectedType, object? expectedConstant)
+    {
+        var compilation = CreateCompilation($$"""
+            using System.Collections.Generic;
+
+            public enum E { A }
+
+            public class Wrapper
+            {
+                public static implicit operator Wrapper(int value) => new Wrapper();
+            }
+
+            public class Sample
+            {
+                private static void P(object value) { }
+
+                public void M()
+                {
+                    {{declaration}}
+                    P(x);
+                }
+            }
+            """);
+        var semanticModel = GetSemanticModel(compilation);
+        var read = GetArgumentOperation(semanticModel, "P");
+        var value = semanticModel.GetOperation(semanticModel.SyntaxTree.GetRoot().DescendantNodes().OfType<LocalDeclarationStatementSyntax>().Single())!
+            .Descendants().OfType<IVariableInitializerOperation>().Single().Value;
+
+        Assert.Equal(expectedType, read.GetActualType(default)?.ToDisplayString());
+        Assert.Equal(expectedType, value.GetActualType(useDataFlowAnalysis: false, default)?.ToDisplayString());
+        Assert.Equal(expectedConstant is not null, read.TryGetConstantValue(out var readConstant, default));
+        Assert.Equal(expectedConstant, readConstant);
+        Assert.Equal(expectedConstant is not null, value.TryGetConstantValue(useDataFlowAnalysis: false, out var valueConstant, default));
+        Assert.Equal(expectedConstant, valueConstant);
+    }
+
+    [Fact]
+    public void TryGetConstantValue_ReturnsTheConvertedValueForDecimal()
+    {
+        var compilation = CreateCompilation("""
+            public class Sample
+            {
+                private static void P(decimal value) { }
+
+                public void M()
+                {
+                    decimal x = 3;
+                    P(x);
+                }
+            }
+            """);
+        var read = GetArgumentOperation(GetSemanticModel(compilation), "P");
+
+        Assert.Equal(SpecialType.System_Decimal, read.GetActualType(default)?.SpecialType);
+        Assert.True(read.TryGetConstantValue(out var value, default));
+        Assert.Equal(3m, value);
+    }
+
+    [Theory]
+    // The tuple assignments
+    [InlineData("class C { private readonly int _f = 1; private readonly int _g; public C() { (_f, _g) = (2, 3); } void M() => P(_f); static void P(int x) { } }", null)]
+    [InlineData("class C { private readonly int _f = 1; private readonly int _g; public C() { ((_g, this._f), _) = ((2, 3), 4); } void M() => P(_f); static void P(int x) { } }", null)]
+    [InlineData("class C { private int F { get; } = 1; private int G { get; } public C() { (F, G) = (2, 3); } void M() => P(F); static void P(int x) { } }", null)]
+    [InlineData("class C { private readonly int _f = 1; private readonly int _g; public C() { (_g, _) = (2, 3); } void M() => P(_f); static void P(int x) { } }", 1)]
+    // The other writes
+    [InlineData("static class E { public static void Increment(ref this int x) => x++; } class C { private readonly int _f = 1; public C() { _f.Increment(); } void M() => P(_f); static void P(int x) { } }", null)]
+    [InlineData("class C { private readonly int _f = 1; public unsafe C() { fixed (int* p = &_f) { *p = 2; } } void M() => P(_f); static void P(int x) { } }", null)]
+    [InlineData("class C<T> { private readonly int _f = 1; public C() { _f = 2; } static void M() => P(new C<int>()._f); static void P(int x) { } }", null)]
+    [InlineData("partial class C { private readonly int _f = 1; void M() => P(_f); static void P(int x) { } } partial class C { public C() { _f = 2; } }", null)]
+    // The default value of a struct
+    [InlineData("struct C { private readonly int _f = 5; public C() { } void M() => P(_f); static void P(int x) { } }", null)]
+    [InlineData("struct C { private int F { get; } = 5; public C() { } void M() => P(F); static void P(int x) { } }", null)]
+    [InlineData("struct C { private static readonly int F = 5; void M() => P(F); static void P(int x) { } }", 5)]
+    // The conversion of the initializer
+    [InlineData("class C { private readonly long _f = 1; void M() => P(_f); static void P(long x) { } }", 1L)]
+    [InlineData("class C { private long F { get; } = 1; void M() => P(F); static void P(long x) { } }", 1L)]
+    public void TryGetConstantValue_FollowsTheInitializerOfAMemberOnlyWhenNothingElseWritesIt(string source, object? expectedValue)
+    {
+        var compilation = CreateCompilation(source, compilationOptions: DefaultCompilationOptions.WithAllowUnsafe(enabled: true));
+        var read = GetArgumentOperation(GetSemanticModel(compilation), "P");
+
+        Assert.Equal(expectedValue is not null, read.TryGetConstantValue(out var value, default));
+        Assert.Equal(expectedValue, value);
+    }
+
+#if CSHARP14_OR_GREATER
+    [Theory]
+    [InlineData("class C { private int F { get => field + 1; } = 5; void M() => P(F); static void P(int x) { } }", null)]
+    [InlineData("class C { private int F { get { return field + 1; } } = 5; void M() => P(F); static void P(int x) { } }", null)]
+    [InlineData("partial class C { private partial int F { get; } = 5; private partial int F { get => field + 1; } void M() => P(F); static void P(int x) { } }", null)]
+    public void TryGetConstantValue_DoesNotFollowTheInitializerOfAPropertyWithAGetter(string source, object? expectedValue)
+    {
+        var compilation = CreateCompilation(source, parseOptions: CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.CSharp14));
+        var read = GetArgumentOperation(GetSemanticModel(compilation), "P");
+
+        Assert.Equal(expectedValue is not null, read.TryGetConstantValue(out var value, default));
+        Assert.Equal(expectedValue, value);
+    }
+
+    [Theory]
+    [InlineData("ref int", null)]
+    [InlineData("int", 1)]
+    public void TryGetConstantValue_UsesTheReceiverOfTheExtensionBlocks(string receiver, object? expectedValue)
+    {
+        var compilation = CreateCompilation($$"""
+            static class E
+            {
+                extension({{receiver}} x)
+                {
+                    public void Increment() => x++;
+                }
+            }
+
+            class C
+            {
+                static void P(int x) { }
+
+                void M()
+                {
+                    int x = 1;
+                    x.Increment();
+                    P(x);
+                }
+            }
+            """, parseOptions: CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.CSharp14));
+        var read = GetArgumentOperation(GetSemanticModel(compilation), "P");
+
+        Assert.Equal(expectedValue is not null, read.TryGetConstantValue(out var value, default));
+        Assert.Equal(expectedValue, value);
+    }
+#endif
+
+    [Fact]
+    public void TryGetConstantValue_ReadsAllTheLocalsAndMembersOfAType()
+    {
+        // The writes are searched once for all the reads of the type
+        const int Count = 200;
+        var source = new StringBuilder();
+        source.AppendLine("class C { static void P(object x) { } int g;");
+        for (var i = 0; i < Count; i++)
+        {
+            source.AppendLine(CultureInfo.InvariantCulture, $"private readonly string f{i} = \"f{i}\"; void M{i}() {{ g = 1; P(f{i}); }}");
+        }
+
+        source.AppendLine("void M() { int shared;");
+        for (var i = 0; i < Count; i++)
+        {
+            source.AppendLine(CultureInfo.InvariantCulture, $"var v{i} = \"a\"; v{i} = \"v{i}\"; P(v{i}); shared = {i}; P(shared);");
+        }
+
+        source.AppendLine("} }");
+        var semanticModel = GetSemanticModel(CreateCompilation(source.ToString()));
+        var values = new List<object?>();
+        foreach (var argument in GetArguments(semanticModel, "P"))
+        {
+            Assert.True(semanticModel.GetOperation(argument)!.TryGetConstantValue(out var value, default), argument.ToString());
+            values.Add(value);
+        }
+
+        var expectedValues = Enumerable.Range(0, Count).Select(i => (object?)$"f{i}")
+            .Concat(Enumerable.Range(0, Count).SelectMany(i => new object?[] { $"v{i}", i }));
+        Assert.Equal(expectedValues, values);
+    }
+
     [Fact]
     public void IsPrimaryConstructor_ReturnsTrueForPrimaryClassConstructor()
     {
@@ -1217,6 +1561,157 @@ public sealed class RoslynHelperTests
         Assert.True(derivedMethod.Overrides(baseMethod));
         Assert.False(other.Overrides(baseMethod));
     }
+
+    [Fact]
+    public void IsOrOverrides_MatchesTheDefinitionOfAGenericType()
+    {
+        var compilation = CreateCompilation("""
+            public class Base<T>
+            {
+                public virtual void N() { }
+                public virtual void Other() { }
+            }
+
+            public class Derived : Base<int>
+            {
+                public override void N() { }
+            }
+
+            public class MoreDerived : Derived
+            {
+                public override void N() { }
+            }
+            """);
+        var baseType = GetRequiredType(compilation, "Base`1");
+        var definition = GetRequiredMethod(baseType, "N");
+        var derivedType = GetRequiredType(compilation, "Derived");
+        var constructed = GetRequiredMethod(derivedType.BaseType!, "N");
+        var otherConstructed = GetRequiredMethod(baseType.Construct(compilation.GetSpecialType(SpecialType.System_String)), "N");
+        foreach (var method in new[] { GetRequiredMethod(derivedType, "N"), GetRequiredMethod(GetRequiredType(compilation, "MoreDerived"), "N") })
+        {
+            Assert.True(method.IsOrOverrides(definition));
+            Assert.True(method.IsOrOverrides(constructed));
+            Assert.False(method.IsOrOverrides(otherConstructed));
+            Assert.False(method.IsOrOverrides(GetRequiredMethod(baseType, "Other")));
+            Assert.True(method.Overrides(definition));
+            Assert.True(method.Overrides(constructed));
+            Assert.False(method.Overrides(otherConstructed));
+        }
+
+        Assert.True(constructed.IsOrOverrides(definition));
+        Assert.False(constructed.Overrides(definition));
+        Assert.False(definition.IsOrOverrides(constructed));
+    }
+
+    [Fact]
+    public void IsInterfaceImplementation_ReturnsTheInterfaceMemberOfEachKindOfMember()
+    {
+        var compilation = CreateCompilation("""
+            using System;
+            using System.Runtime.CompilerServices;
+
+            public interface IRead { int P { get; } }
+            public interface IWrite { int P { set; } }
+            public interface ISample<T> : IRead, IWrite
+            {
+                void M();
+                void M(int value);
+                void G<U>(U value);
+                int this[int index] { get; }
+                event EventHandler E;
+                static abstract ISample<T> operator +(ISample<T> left, T right);
+            }
+
+            public class Sample : ISample<string>
+            {
+                public Sample() { }
+                public void M() { }
+                public void M(int value) { }
+                public void M(string value) { }
+                public void G<U>(U value) { }
+                public int P { get; set; }
+                [IndexerName("Custom")]
+                public int this[int index] { get => 0; set { } }
+                public event EventHandler E;
+                static ISample<string> ISample<string>.operator +(ISample<string> left, string right) => left;
+                public int Other { get; set; }
+            }
+            """);
+        var type = GetRequiredType(compilation, "Sample");
+        var actual = type.GetMembers()
+            .Where(member => member is IMethodSymbol or IPropertySymbol or IEventSymbol)
+            .Select(member => (Member: member, Implemented: member switch
+            {
+                IMethodSymbol method => method.GetImplementedInterfaceMember(),
+                IPropertySymbol property => property.GetImplementedInterfaceMember(),
+                _ => (ISymbol?)((IEventSymbol)member).GetImplementedInterfaceMember(),
+            }))
+            .ToArray();
+
+        Assert.All(actual, item =>
+        {
+            Assert.Equal(item.Implemented is not null, item.Member.IsOverrideOrInterfaceImplementation());
+
+            // The result is the one of the search among all the members of the interfaces
+            var expected = item.Member is IMethodSymbol { ExplicitInterfaceImplementations: [var explicitMember] }
+                ? explicitMember
+                : type.AllInterfaces.SelectMany(i => i.GetMembers()).FirstOrDefault(member => SymbolEqualityComparer.Default.Equals(type.FindImplementationForInterfaceMember(member), item.Member));
+            Assert.True(SymbolEqualityComparer.Default.Equals(expected, item.Implemented), $"{item.Member}: expected {expected}, actual {item.Implemented}");
+        });
+        Assert.Equal(12, actual.Count(item => item.Implemented is not null));
+    }
+
+#if CSHARP13_OR_GREATER
+    [Fact]
+    public void IsInterfaceImplementation_ReturnsTrueForBothPartsOfAPartialMember()
+    {
+        var compilation = CreateCompilation("""
+            public interface I { void M(); int P { get; } }
+            public partial class Impl : I { public partial void M(); public partial int P { get; } public partial void Other(); }
+            public partial class Impl { public partial void M() { } public partial int P { get => 1; } public partial void Other() { } }
+            """, parseOptions: CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.CSharp13));
+        var semanticModel = GetSemanticModel(compilation);
+        var interfaceType = GetRequiredType(compilation, "I");
+        var members = semanticModel.SyntaxTree.GetRoot().DescendantNodes().OfType<ClassDeclarationSyntax>()
+            .SelectMany(declaration => declaration.Members)
+            .Select(member => semanticModel.GetDeclaredSymbol(member)!)
+            .ToArray();
+
+        Assert.Equal(["M", "P", "Other", "M", "P", "Other"], members.Select(member => member.Name));
+        foreach (var member in members)
+        {
+            Assert.Equal(member.Name is not "Other", member.IsOverrideOrInterfaceImplementation());
+            if (member is IPropertySymbol property)
+            {
+                Assert.Equal<ISymbol?>(GetRequiredProperty(interfaceType, "P"), property.GetImplementedInterfaceMember(), SymbolEqualityComparer.Default);
+                Assert.Equal<ISymbol?>(GetRequiredProperty(interfaceType, "P").GetMethod, property.GetMethod!.GetImplementedInterfaceMember(), SymbolEqualityComparer.Default);
+            }
+            else if (member.Name is "M")
+            {
+                Assert.Equal<ISymbol?>(GetRequiredMethod(interfaceType, "M"), ((IMethodSymbol)member).GetImplementedInterfaceMember(), SymbolEqualityComparer.Default);
+            }
+        }
+    }
+#endif
+
+// Roslyn 5.0 overflows the stack when it compiles a partial event that implements an interface
+#if ROSLYN_5_3_OR_GREATER
+    [Fact]
+    public void IsInterfaceImplementation_ReturnsTrueForBothPartsOfAPartialEvent()
+    {
+        var compilation = CreateCompilation("""
+            public interface I { event System.Action E; }
+            public partial class Impl : I { public partial event System.Action E; }
+            public partial class Impl { public partial event System.Action E { add { } remove { } } }
+            """, parseOptions: CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.CSharp14));
+        var definition = Assert.Single(GetRequiredType(compilation, "Impl").GetMembers("E").OfType<IEventSymbol>());
+
+        Assert.True(definition.IsInterfaceImplementation());
+        Assert.True(definition.PartialImplementationPart!.IsInterfaceImplementation());
+        Assert.True(definition.PartialImplementationPart!.AddMethod!.IsInterfaceImplementation());
+        Assert.True(definition.PartialImplementationPart!.RemoveMethod!.IsInterfaceImplementation());
+    }
+#endif
 
     [Fact]
     public void GetReturnTypeAttribute_ReturnsMatchingReturnAttribute()
@@ -1413,6 +1908,65 @@ public sealed class RoslynHelperTests
         Assert.IsAssignableTo<IReturnOperation>(label.UnwrapLabels());
     }
 
+    [Theory]
+    [InlineData("class C { void M() { P(); } static int P() => 1; }", "C.M()")]
+    [InlineData("class C { int M() => P(); static int P() => 1; }", "C.M()")]
+    [InlineData("class C { C() { P(); } static int P() => 1; }", "C.C()")]
+    [InlineData("class C { static C() { P(); } static int P() => 1; }", "C.C()")]
+    [InlineData("class C { C(int x) { } C() : this(P()) { } static int P() => 1; }", "C.C()")]
+    [InlineData("class C { ~C() { P(); } static int P() => 1; }", "C.~C()")]
+    [InlineData("class C { int X { get { return P(); } } static int P() => 1; }", "C.X.get")]
+    [InlineData("class C { int X { get => 1; set => P(); } static int P() => 1; }", "C.X.set")]
+    [InlineData("class C { int X => P(); static int P() => 1; }", "C.X.get")]
+    [InlineData("class C { int this[int i] => P(); static int P() => 1; }", "C.this[int].get")]
+    [InlineData("class C { event System.Action E { add { P(); } remove { } } static int P() => 1; }", "C.E.add")]
+    [InlineData("class C { public static C operator +(C a, C b) { P(); return a; } static int P() => 1; }", "C.operator +(C, C)")]
+    [InlineData("class C { public static implicit operator int(C a) => P(); static int P() => 1; }", "C.implicit operator int(C)")]
+    [InlineData("class C { void M() { void L() { P(); } L(); } static int P() => 1; }", "L()")]
+    [InlineData("class C { void M() { System.Action a = () => { P(); }; } static int P() => 1; }", "lambda expression")]
+    [InlineData("class C { void M() { System.Func<int> a = () => P(); } static int P() => 1; }", "lambda expression")]
+    [InlineData("class C { System.Func<int> a = () => P(); static int P() => 1; }", "lambda expression")]
+    [InlineData("class B(int x) { } class C(int y) : B(P()) { static int P() => 1; }", "C.C(int)")]
+    [InlineData("class C { int a = P(); static int P() => 1; }", null)]
+    [InlineData("class C { int X { get; } = P(); static int P() => 1; }", null)]
+    public void GetContainingMethod_ReturnsTheClosestMethod(string source, string? expectedMethod)
+    {
+        var compilation = CreateCompilation(source);
+        var operation = GetSemanticModel(compilation).GetOperation(GetSemanticModel(compilation).SyntaxTree.GetRoot().DescendantNodes().OfType<InvocationExpressionSyntax>().First(node => node.ToString() is "P()"));
+
+        Assert.NotNull(operation);
+        Assert.Equal(expectedMethod, operation.GetContainingMethod(default)?.ToDisplayString());
+    }
+
+    [Fact]
+    public void GetContainingMethod_ReturnsTheMethodThatContainsAFunction()
+    {
+        var compilation = CreateCompilation("""
+            class C
+            {
+                void M()
+                {
+                    void L() { }
+                    System.Action a = () => { };
+                }
+            }
+            """);
+        var semanticModel = GetSemanticModel(compilation);
+
+        Assert.Equal("C.M()", GetRequiredOperation<ILocalFunctionOperation>(semanticModel).GetContainingMethod(default)?.ToDisplayString());
+        Assert.Equal("C.M()", semanticModel.GetOperation(semanticModel.SyntaxTree.GetRoot().DescendantNodes().OfType<LambdaExpressionSyntax>().Single())!.GetContainingMethod(default)?.ToDisplayString());
+        Assert.Equal("C.M()", GetRequiredOperation<IMethodBodyOperation>(semanticModel).GetContainingMethod(default)?.ToDisplayString());
+    }
+
+    [Fact]
+    public void GetContainingMethod_ReturnsTheEntryPointForTopLevelStatements()
+    {
+        var compilation = CreateCompilation("System.Console.WriteLine();", compilationOptions: DefaultCompilationOptions.WithOutputKind(OutputKind.ConsoleApplication));
+        var operation = GetRequiredOperation<IInvocationOperation>(GetSemanticModel(compilation));
+
+        Assert.Equal<ISymbol?>(compilation.GetEntryPoint(TestContext.Current.CancellationToken), operation.GetContainingMethod(default), SymbolEqualityComparer.Default);
+    }
+
     [Fact]
     public void GetContainingMethod_ReturnsNearestMethodDeclarationSymbol()
     {
@@ -1592,6 +2146,14 @@ public sealed class RoslynHelperTests
         Assert.Same(local.Type, local.GetSymbolType());
         Assert.Same(type, type.GetSymbolType());
         Assert.Same(typeParameter, typeParameter.GetSymbolType());
+    }
+
+    [Fact]
+    public void GetSymbolType_ReturnsTheTypeOfASetOnlyProperty()
+    {
+        var compilation = CreateCompilation("public class SetOnly { public int X { set { } } }");
+
+        Assert.Equal(SpecialType.System_Int32, GetRequiredProperty(GetRequiredType(compilation, "SetOnly"), "X").GetSymbolType()?.SpecialType);
     }
 
     [Fact]
@@ -2296,6 +2858,47 @@ public sealed class RoslynHelperTests
         Assert.False(notBlittable.IsBlittableType());
     }
 
+    [Theory]
+    [InlineData("public unsafe struct S { public fixed bool B[4]; }", false)]
+    [InlineData("public unsafe struct S { public fixed char B[4]; }", false)]
+    [InlineData("public unsafe struct S { public fixed int B[4]; }", true)]
+    [InlineData("public unsafe struct S { public delegate* unmanaged<int> F; }", true)]
+    [InlineData("public unsafe struct S { public bool* F; }", true)]
+    [InlineData("public struct S { public event System.Action E; }", false)]
+    [InlineData("public struct S { public static event System.Action E; public int F; }", true)]
+    [InlineData("public struct S { public event System.Action E { add { } remove { } } }", true)]
+    [InlineData("public struct T { public event System.Action E; } public struct S { public T F; }", false)]
+    [InlineData("public ref struct S { public ref int F; }", false)]
+    [InlineData("public ref struct S { public int F; }", true)]
+    // The same struct several times
+    [InlineData("public struct T { public int F; } public struct S { public T A; public T B; }", true)]
+    [InlineData("public struct P<T> where T : unmanaged { public T F; } public struct S { public P<P<int>> F; }", true)]
+    [InlineData("public struct P<T> where T : unmanaged { public T F; } public struct S { public P<P<bool>> F; }", false)]
+    // The invalid structs
+    [InlineData("public struct S { public int Value; public S Next; }", false)]
+    [InlineData("public struct T { public S F; } public struct S { public T F; }", false)]
+    [InlineData("public struct T<U> { public T<T<U>> F; } public struct S { public T<int> F; }", false)]
+    [InlineData("public struct T<U> { public T<T<U>> F; public T<U[]> G; } public struct S { public T<int> F; }", false)]
+    public void IsBlittableType_ReturnsTheExpectedValueForStructs(string source, bool expected)
+    {
+        var compilation = CreateCompilation(source, compilationOptions: DefaultCompilationOptions.WithAllowUnsafe(enabled: true), allowInvalidCode: true);
+
+        Assert.Equal(expected, GetRequiredType(compilation, "S").IsBlittableType());
+    }
+
+    [Fact]
+    public void IsBlittableType_TestsEachStructOnce()
+    {
+        // The last struct contains 2^40 fields
+        var source = new StringBuilder("public struct S0 { public int F; }");
+        for (var i = 1; i <= 40; i++)
+        {
+            source.Append(CultureInfo.InvariantCulture, $"public struct S{i} {{ public S{i - 1} A; public S{i - 1} B; }}");
+        }
+
+        Assert.True(GetRequiredType(CreateCompilation(source.ToString(), allowInvalidCode: true), "S40").IsBlittableType());
+    }
+
     [Fact]
     public void GetUnderlyingNullableTypeOrSelf_ReturnsUnderlyingTypeForNullableValueTypes()
     {
@@ -2705,6 +3308,114 @@ public sealed class RoslynHelperTests
         Assert.True(GetRequiredType(generatedCompilation, "Generated").IsGeneratedCodeSymbol(generatedCompilation));
     }
 
+    [Theory]
+    [InlineData("a.Foo(1)", DiagnosticInvocationReportOptions.ReportOnMember, "Foo")]
+    [InlineData("a?.Foo(1)", DiagnosticInvocationReportOptions.ReportOnMember, "Foo")]
+    [InlineData("a?.b.Foo(1)", DiagnosticInvocationReportOptions.ReportOnMember, "Foo")]
+    [InlineData("a.Foo<int>(1)", DiagnosticInvocationReportOptions.ReportOnMember, "Foo<int>")]
+    [InlineData("Foo(1)", DiagnosticInvocationReportOptions.ReportOnMember, "Foo(1)")]
+    [InlineData("a.Foo(1)", DiagnosticInvocationReportOptions.ReportOnMember | DiagnosticInvocationReportOptions.ReportOnArguments, "Foo(1)")]
+    [InlineData("a?.Foo(1)", DiagnosticInvocationReportOptions.ReportOnMember | DiagnosticInvocationReportOptions.ReportOnArguments, "Foo(1)")]
+    [InlineData("a?.b.Foo(1)", DiagnosticInvocationReportOptions.ReportOnMember | DiagnosticInvocationReportOptions.ReportOnArguments, "Foo(1)")]
+    [InlineData("Foo(1)", DiagnosticInvocationReportOptions.ReportOnMember | DiagnosticInvocationReportOptions.ReportOnArguments, "Foo(1)")]
+    [InlineData("Foo<int>(1)", DiagnosticInvocationReportOptions.ReportOnMember | DiagnosticInvocationReportOptions.ReportOnArguments, "Foo<int>(1)")]
+    [InlineData("a?.Foo(1)", DiagnosticInvocationReportOptions.ReportOnArguments, "(1)")]
+    [InlineData("Foo(1)", DiagnosticInvocationReportOptions.None, "Foo(1)")]
+    public void ReportDiagnostic_InvocationOperation_ReportsTheLocationAndTheArguments(string code, object reportOptions, string expectedLocation)
+    {
+        var options = (DiagnosticInvocationReportOptions)reportOptions; // The type is internal
+        var compilation = CreateCompilation($$"""
+            public class Sample
+            {
+                public Sample b;
+                public void Foo(int value) { }
+                public void Foo<T>(int value) { }
+                public void M(Sample a)
+                {
+                    {{code}};
+                }
+            }
+            """, compilationOptions: DefaultCompilationOptions.WithNullableContextOptions(NullableContextOptions.Disable));
+        var operation = GetRequiredOperation<IInvocationOperation>(GetSemanticModel(compilation));
+        var diagnostics = ReportOperationDiagnostics(compilation, operation, context =>
+        {
+            DiagnosticReporter reporter = context;
+            reporter.ReportDiagnostic(TwoArgumentsDescriptor, operation, options, "a", "b");
+            reporter.ReportDiagnostic(TwoArgumentsDescriptor, ImmutableDictionary<string, string?>.Empty, operation, options, "a", "b");
+            context.ReportDiagnostic(TwoArgumentsDescriptor, operation, options, "a", "b");
+            context.ReportDiagnostic(TwoArgumentsDescriptor, ImmutableDictionary<string, string?>.Empty, operation, options, "a", "b");
+        });
+
+        Assert.HasCount(4, diagnostics);
+        Assert.All(diagnostics, diagnostic =>
+        {
+            Assert.Equal("msg 'a' 'b'", diagnostic.GetMessage(CultureInfo.InvariantCulture));
+            Assert.Equal(expectedLocation, GetLocationText(diagnostic.Location));
+        });
+    }
+
+    [Theory]
+    [InlineData(DiagnosticMethodReportOptions.ReportOnMethodName, "Loc")]
+    [InlineData(DiagnosticMethodReportOptions.ReportOnReturnType, "int")]
+    [InlineData(DiagnosticMethodReportOptions.None, "int Loc(int z) => z;")]
+    public void ReportDiagnostic_LocalFunctionOperation_ReportsTheLocationAndTheArguments(object reportOptions, string expectedLocation)
+    {
+        var options = (DiagnosticMethodReportOptions)reportOptions; // The type is internal
+        var compilation = CreateCompilation("""
+            public class Sample
+            {
+                public void M()
+                {
+                    int Loc(int z) => z;
+                }
+            }
+            """);
+        var operation = GetRequiredOperation<ILocalFunctionOperation>(GetSemanticModel(compilation));
+        var diagnostics = ReportOperationDiagnostics(compilation, operation, context =>
+        {
+            DiagnosticReporter reporter = context;
+            reporter.ReportDiagnostic(TwoArgumentsDescriptor, operation, options, "a", "b");
+            reporter.ReportDiagnostic(TwoArgumentsDescriptor, ImmutableDictionary<string, string?>.Empty, operation, options, "a", "b");
+            context.ReportDiagnostic(TwoArgumentsDescriptor, operation, options, "a", "b");
+            context.ReportDiagnostic(TwoArgumentsDescriptor, ImmutableDictionary<string, string?>.Empty, operation, options, "a", "b");
+        });
+
+        Assert.HasCount(4, diagnostics);
+        Assert.All(diagnostics, diagnostic =>
+        {
+            Assert.Equal("msg 'a' 'b'", diagnostic.GetMessage(CultureInfo.InvariantCulture));
+            Assert.Equal(expectedLocation, GetLocationText(diagnostic.Location));
+        });
+    }
+
+    [Fact]
+    public void ReportDiagnostic_HasTheSameOverloadsForEveryContext()
+    {
+        // A missing overload is not a compilation error: the call binds to another one, with the report options as the first message argument
+        var overloads = typeof(ContextExtensions).GetMethods(BindingFlags.Public | BindingFlags.Static)
+            .Where(method => method.Name is "ReportDiagnostic")
+            .Select(method => method.GetParameters().Select(parameter => parameter.ParameterType).ToArray())
+            .GroupBy(types => types[0], types => types.Skip(1).ToArray())
+            .ToDictionary(group => group.Key, group => group.ToArray());
+        var propertiesType = typeof(ImmutableDictionary<string, string?>);
+
+        var expectedContexts = typeof(DiagnosticReporter).GetConstructors().Select(constructor => constructor.GetParameters().Single().ParameterType).Append(typeof(DiagnosticReporter));
+        Assert.Equal(expectedContexts.Select(type => type.Name).Order(StringComparer.Ordinal), overloads.Keys.Select(type => type.Name).Order(StringComparer.Ordinal));
+
+        var expectedOverloads = GetNames(overloads[typeof(DiagnosticReporter)]);
+        Assert.All(overloads.Values, contextOverloads =>
+        {
+            Assert.Equal(expectedOverloads, GetNames(contextOverloads));
+
+            var withProperties = contextOverloads.Where(types => types.Contains(propertiesType)).Select(types => types.Where(type => type != propertiesType).ToArray());
+            var withoutProperties = contextOverloads.Where(types => !types.Contains(propertiesType));
+            Assert.Equal(GetNames(withoutProperties), GetNames(withProperties));
+        });
+
+        static string[] GetNames(IEnumerable<Type[]> overloads)
+            => overloads.Select(types => string.Join(", ", types.Select(type => type.ToString()))).Order(StringComparer.Ordinal).ToArray();
+    }
+
     [Fact]
     public void ReportDiagnostic_MethodSymbol_ReportOnMethodName_ReportsOnTheIdentifier()
     {
@@ -2969,6 +3680,36 @@ public sealed class RoslynHelperTests
         return operation;
     }
 
+    private static IEnumerable<ExpressionSyntax> GetArguments(SemanticModel semanticModel, string methodName)
+    {
+        return semanticModel.SyntaxTree.GetRoot().DescendantNodes().OfType<InvocationExpressionSyntax>()
+            .Where(invocation => invocation.Expression is IdentifierNameSyntax name && name.Identifier.ValueText == methodName)
+            .Select(invocation => invocation.ArgumentList.Arguments.Single().Expression);
+    }
+
+    /// <summary>Gets the operation of the argument of the only call of a method.</summary>
+    private static IOperation GetArgumentOperation(SemanticModel semanticModel, string methodName)
+    {
+        var operation = semanticModel.GetOperation(GetArguments(semanticModel, methodName).Single());
+        Assert.NotNull(operation);
+
+        return operation;
+    }
+
+    /// <summary>Runs a static method, and returns the content of the list that it fills.</summary>
+    private static List<object?> Execute(Compilation compilation, string typeName, string methodName, string valuesFieldName)
+    {
+        using var stream = new MemoryStream();
+        var result = compilation.Emit(stream);
+        Assert.True(result.Success);
+
+        var type = Assembly.Load(stream.ToArray()).GetType(typeName);
+        Assert.NotNull(type);
+
+        type.GetMethod(methodName)!.Invoke(obj: null, parameters: null);
+        return (List<object?>)type.GetField(valuesFieldName)!.GetValue(obj: null)!;
+    }
+
     private static IOperation GetNameofArgumentOperation(SemanticModel semanticModel)
     {
         var argument = semanticModel.SyntaxTree.GetRoot()
@@ -3012,6 +3753,19 @@ public sealed class RoslynHelperTests
         Assert.NotNull(reported);
 
         return reported;
+    }
+
+    private static readonly DiagnosticDescriptor TwoArgumentsDescriptor = new("MFTEST006", "Title", "msg '{0}' '{1}'", "Category", DiagnosticSeverity.Warning, isEnabledByDefault: true);
+
+    private static List<Diagnostic> ReportOperationDiagnostics(Compilation compilation, IOperation operation, Action<OperationAnalysisContext> report)
+    {
+        var diagnostics = new List<Diagnostic>();
+        var containingSymbol = GetRequiredMethod(GetRequiredType(compilation, "Sample"), "M");
+#pragma warning disable CS0618
+        report(new OperationAnalysisContext(operation, containingSymbol, compilation, new AnalyzerOptions([]), diagnostics.Add, _ => true, cancellationToken: default));
+#pragma warning restore CS0618
+
+        return diagnostics;
     }
 
     private static string GetLocationText(Location location)

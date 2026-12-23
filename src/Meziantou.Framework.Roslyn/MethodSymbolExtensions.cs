@@ -3,7 +3,6 @@
 #endif
 #nullable enable
 using System.Diagnostics.CodeAnalysis;
-using System.Linq;
 using System.Threading;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -85,33 +84,107 @@ internal static partial class MethodSymbolExtensions
 
     private static ISymbol? GetImplementedInterfaceMember(this ISymbol symbol)
     {
-        if (symbol.ContainingType is null)
+        if (symbol.ContainingType is not { } containingType)
             return null;
 
-        return symbol.ContainingType.AllInterfaces
-            .SelectMany(@interface => @interface.GetMembers())
-            .FirstOrDefault(interfaceMember => SymbolEqualityComparer.Default.Equals(symbol, symbol.ContainingType.FindImplementationForInterfaceMember(interfaceMember)));
+        // The accessors follow their property or event: their name can differ from the one of the interface accessor ([IndexerName])
+        var accessorKind = MethodKind.Ordinary;
+        if (symbol is IMethodSymbol method)
+        {
+            switch (method.MethodKind)
+            {
+                case MethodKind.PropertyGet:
+                case MethodKind.PropertySet:
+                case MethodKind.EventAdd:
+                case MethodKind.EventRemove:
+                    if (method.AssociatedSymbol is null)
+                        return null;
+
+                    accessorKind = method.MethodKind;
+                    symbol = method.AssociatedSymbol;
+                    break;
+
+                case MethodKind.Ordinary:
+                case MethodKind.UserDefinedOperator:
+                case MethodKind.Conversion:
+                case MethodKind.DeclareMethod:
+                    break;
+
+                // The constructors, the local functions, etc. never implement an interface member
+                default:
+                    return null;
+            }
+        }
+
+        // FindImplementationForInterfaceMember returns the definition part of the partial members
+        symbol = GetPartialDefinitionPartOrSelf(symbol);
+
+        foreach (var interfaceType in containingType.AllInterfaces)
+        {
+            // An implicit implementation always has the name of the interface member
+            foreach (var interfaceMember in interfaceType.GetMembers(symbol.Name))
+            {
+                if (interfaceMember.Kind != symbol.Kind)
+                    continue;
+
+                if (!SymbolEqualityComparer.Default.Equals(symbol, containingType.FindImplementationForInterfaceMember(interfaceMember)))
+                    continue;
+
+                if (accessorKind is MethodKind.Ordinary)
+                    return interfaceMember;
+
+                // Another interface can declare the other accessor of the property
+                if (GetAccessor(interfaceMember, accessorKind) is { } accessor)
+                    return accessor;
+            }
+        }
+
+        return null;
     }
 
+    private static IMethodSymbol? GetAccessor(ISymbol symbol, MethodKind accessorKind)
+    {
+        return (symbol, accessorKind) switch
+        {
+            (IPropertySymbol property, MethodKind.PropertyGet) => property.GetMethod,
+            (IPropertySymbol property, MethodKind.PropertySet) => property.SetMethod,
+            (IEventSymbol @event, MethodKind.EventAdd) => @event.AddMethod,
+            (IEventSymbol @event, MethodKind.EventRemove) => @event.RemoveMethod,
+            _ => null,
+        };
+    }
+
+    private static ISymbol GetPartialDefinitionPartOrSelf(ISymbol symbol)
+    {
+        return symbol switch
+        {
+            IMethodSymbol method => method.PartialDefinitionPart ?? symbol,
+#if ROSLYN_4_12_OR_GREATER
+            IPropertySymbol property => property.PartialDefinitionPart ?? symbol,
+#endif
+#if ROSLYN_4_14_OR_GREATER
+            IEventSymbol @event => @event.PartialDefinitionPart ?? symbol,
+#endif
+            _ => symbol,
+        };
+    }
+
+    /// <summary>
+    /// Indicates whether <paramref name="symbol"/> is <paramref name="baseMethod"/> or overrides it, directly or not.
+    /// When <paramref name="baseMethod"/> is a definition, such as a method of <c>Base&lt;T&gt;</c>, the methods of all the constructed types match, such as the ones of <c>Base&lt;int&gt;</c>.
+    /// </summary>
     public static bool IsOrOverrides(this IMethodSymbol? symbol, IMethodSymbol? baseMethod)
     {
         if (symbol is null || baseMethod is null)
             return false;
 
-        if (SymbolEquals(symbol, baseMethod))
-            return true;
-
-        while (symbol is not null)
-        {
-            if (SymbolEquals(symbol, baseMethod))
-                return true;
-
-            symbol = symbol.OverriddenMethod;
-        }
-
-        return false;
+        return IsMethodOrDefinition(symbol, baseMethod) || symbol.Overrides(baseMethod);
     }
 
+    /// <summary>
+    /// Indicates whether <paramref name="symbol"/> overrides <paramref name="baseSymbol"/>, directly or not.
+    /// When <paramref name="baseSymbol"/> is a definition, such as a method of <c>Base&lt;T&gt;</c>, the methods of all the constructed types match, such as the ones of <c>Base&lt;int&gt;</c>.
+    /// </summary>
     public static bool Overrides(this IMethodSymbol? symbol, ISymbol? baseSymbol)
     {
         if (baseSymbol is null)
@@ -120,13 +193,19 @@ internal static partial class MethodSymbolExtensions
         var currentMethod = symbol?.OverriddenMethod;
         while (currentMethod is not null)
         {
-            if (SymbolEqualityComparer.Default.Equals(baseSymbol, currentMethod))
+            if (IsMethodOrDefinition(currentMethod, baseSymbol))
                 return true;
 
             currentMethod = currentMethod.OverriddenMethod;
         }
 
         return false;
+    }
+
+    /// <summary>A definition is not equal to a constructed method, so it only matches <c>OriginalDefinition</c>.</summary>
+    private static bool IsMethodOrDefinition(IMethodSymbol symbol, ISymbol expectedSymbol)
+    {
+        return SymbolEquals(symbol, expectedSymbol) || SymbolEquals(symbol.OriginalDefinition, expectedSymbol);
     }
 
     /// <summary>

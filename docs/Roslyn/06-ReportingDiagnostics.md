@@ -61,7 +61,13 @@ For a symbol, the diagnostic is reported on its first location in source code. S
 | `IParameterSymbol` | `DiagnosticParameterReportOptions.ReportOnType` |
 | `IInvocationOperation` | `DiagnosticInvocationReportOptions.ReportOnMember`, `ReportOnArguments` |
 
-The options are flags. With `ReportOnMember | ReportOnArguments`, the location spans from the name of the method to the end of the argument list. When the option does not apply, for instance `ReportOnMember` on a call without a member access, the whole element is used.
+The options are flags. When the option does not apply, the whole element is used. For an invocation:
+
+| Options | `a.Foo(1)`, `a?.Foo(1)` | `Foo(1)` |
+| --- | --- | --- |
+| `ReportOnMember` | `Foo` | `Foo(1)` |
+| `ReportOnArguments` | `(1)` | `(1)` |
+| `ReportOnMember \| ReportOnArguments` | `Foo(1)` | `Foo(1)` |
 
 ## Report from shared code
 

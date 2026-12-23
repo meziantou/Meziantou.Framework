@@ -14,6 +14,26 @@ Add the package to an analyzer, code fix or source generator project that alread
 </ItemGroup>
 ```
 
+The project must use C# 13 or later. A `netstandard2.0` project, the usual target of an analyzer, uses C# 7.3 by default, so set `LangVersion`. Otherwise the build fails with the error `MFROSLYN001`. This is a complete project file for an analyzer:
+
+```xml
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Meziantou.Framework.Roslyn" Version="x.y.z" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.8.0" PrivateAssets="all" />
+  </ItemGroup>
+</Project>
+```
+
+The version of `Microsoft.CodeAnalysis.CSharp` is the oldest compiler that can load the analyzer.
+
 The package contains no assembly: its source files are compiled into your project. They compile with `Microsoft.CodeAnalysis` 4.8 and later, and use the APIs of newer versions when they are available, thanks to [compilation constants](07-BuildConfiguration.md#roslyn-and-c-version-constants).
 
 ## Import the namespace

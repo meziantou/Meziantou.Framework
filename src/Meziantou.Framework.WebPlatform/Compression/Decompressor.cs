@@ -2,6 +2,7 @@ using System.Buffers;
 using System.IO.Compression;
 using System.Runtime.Versioning;
 using Meziantou.Framework.WebPlatform.Infra;
+using Meziantou.Framework.WebPlatform.Scripting;
 
 namespace Meziantou.Framework.WebPlatform.Compression;
 
@@ -30,6 +31,9 @@ internal abstract class Decompressor : IDisposable
         };
     }
 
+    private OutputHandler? _addChunk;
+    private List<byte[]> _chunks = [];
+
     /// <summary>Whether the end of the compressed input has been reached.</summary>
     public abstract bool IsEnded { get; }
 
@@ -39,11 +43,24 @@ internal abstract class Decompressor : IDisposable
     /// <summary>The maximum size of the chunks of the output.</summary>
     public const int OutputChunkSize = 65536;
 
+    /// <summary>Receives a chunk of the output, which is only valid during the call.</summary>
+    public delegate void OutputHandler(ReadOnlySpan<byte> output);
+
     /// <summary>
-    /// Decompresses a chunk and returns the output available so far (possibly empty), in chunks of
-    /// <see cref="OutputChunkSize"/> bytes at most: the size of the output is not limited by the maximum length of an array.
+    /// Decompresses a chunk and gives the output available so far to <paramref name="onOutput"/>, as it is produced, in chunks of
+    /// <see cref="OutputChunkSize"/> bytes at most: a few bytes can expand to gigabytes, so the callback must check the limits
+    /// of the script. The decompressor cannot be used after an exception (of the callback, or for an invalid input). The input
+    /// may be invalid after the output that was given.
     /// </summary>
-    public abstract List<byte[]> Decompress(ReadOnlySpan<byte> input);
+    public abstract void Decompress(ReadOnlySpan<byte> input, OutputHandler onOutput);
+
+    /// <summary>Decompresses a chunk and returns the output available so far (possibly empty), in chunks of <see cref="OutputChunkSize"/> bytes at most.</summary>
+    public List<byte[]> Decompress(ReadOnlySpan<byte> input)
+    {
+        var chunks = _chunks = [];
+        Decompress(input, _addChunk ??= output => _chunks.Add(output.ToArray()));
+        return chunks;
+    }
 
     /// <summary>Decompresses an empty input with the finish flag: throws when the end of the compressed input has not been reached.</summary>
     public List<byte[]> Finish()
@@ -63,23 +80,23 @@ internal abstract class Decompressor : IDisposable
 internal sealed class BrotliDecompressor : Decompressor
 {
     private BrotliDecoder _decoder;
+    private byte[]? _buffer;
     private bool _ended;
     private bool _disposed;
 
     public override bool IsEnded => _ended;
 
-    public override List<byte[]> Decompress(ReadOnlySpan<byte> input)
+    public override void Decompress(ReadOnlySpan<byte> input, OutputHandler onOutput)
     {
         HasTrailingInput = false;
         if (_ended)
         {
             HasTrailingInput = !input.IsEmpty;
-            return [];
+            return;
         }
 
         ObjectDisposedException.ThrowIf(_disposed, this);
-        var chunks = new List<byte[]>();
-        var buffer = new byte[OutputChunkSize];
+        var buffer = _buffer ??= new byte[OutputChunkSize];
         var length = 0;
         while (true)
         {
@@ -88,9 +105,9 @@ internal sealed class BrotliDecompressor : Decompressor
             input = input[consumed..];
             if (length == buffer.Length || (status != OperationStatus.DestinationTooSmall && length > 0))
             {
-                // The output is returned in chunks, so that its size is not limited by the maximum length of an array
-                chunks.Add(buffer.AsSpan(0, length).ToArray());
+                onOutput(buffer.AsSpan(0, length));
                 length = 0;
+                RunningScript.InterruptCheck?.Invoke();
             }
 
             switch (status)
@@ -99,10 +116,10 @@ internal sealed class BrotliDecompressor : Decompressor
                     _ended = true;
                     HasTrailingInput = !input.IsEmpty;
                     Dispose();
-                    return chunks;
+                    return;
 
                 case OperationStatus.NeedMoreData:
-                    return chunks;
+                    return;
 
                 case OperationStatus.DestinationTooSmall:
                     continue;
@@ -119,6 +136,7 @@ internal sealed class BrotliDecompressor : Decompressor
         if (!_disposed)
         {
             _disposed = true;
+            _buffer = null;
             _decoder.Dispose();
         }
     }

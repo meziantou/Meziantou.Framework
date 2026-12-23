@@ -136,35 +136,63 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         SetMember(context, "transform", adapter.CreateFunction("transform", 1, (_, args) =>
         {
             var chunk = ToBufferSource(args[0], BufferSourceKinds, allowShared: false, "BufferSource");
-            return ToUint8Arrays(Process(() => compressor is not null ? [compressor.Compress(chunk.Bytes.Span)] : decompressor!.Decompress(chunk.Bytes.Span)));
+            return CollectOutput(onOutput =>
+            {
+                if (compressor is not null)
+                {
+                    onOutput(compressor.Compress(chunk.Bytes.Span));
+                }
+                else
+                {
+                    decompressor!.Decompress(chunk.Bytes.Span, onOutput);
+                }
+            });
         }));
-        SetMember(context, "flush", adapter.CreateFunction("flush", 0, (_, _) => ToUint8Arrays(Process(() => compressor is not null ? [compressor.Finish()] : decompressor!.Finish()))));
+        SetMember(context, "flush", adapter.CreateFunction("flush", 0, (_, _) => CollectOutput(onOutput =>
+        {
+            if (compressor is not null)
+            {
+                onOutput(compressor.Finish());
+            }
+            else
+            {
+                decompressor!.Finish();
+            }
+        })));
         SetMember(context, "hasTrailingInput", adapter.CreateFunction("hasTrailingInput", 0, (_, _) => adapter.FromBoolean(decompressor is { HasTrailingInput: true })));
         return context;
 
-        List<byte[]> Process(Func<List<byte[]>> action)
+        // Creates the Uint8Array objects (of 64 KiB at most) of the output while it is produced: the engine counts their memory, and
+        // stops the script when they exceed its limit
+        TValue CollectOutput(Action<Decompressor.OutputHandler> process)
         {
+            var chunks = new List<TValue>();
+            var completed = false;
             try
             {
-                return action();
+                process(output =>
+                {
+                    while (!output.IsEmpty)
+                    {
+                        var length = Math.Min(output.Length, Decompressor.OutputChunkSize);
+                        RunningScript.InterruptCheck?.Invoke();
+                        RunningScript.EnsureCanAllocate(length);
+                        chunks.Add(FromBuffer(JsBufferKind.Uint8Array, output[..length].ToArray()));
+                        output = output[length..];
+                    }
+                });
+                completed = true;
             }
             catch (InvalidDataException ex)
             {
-                decompressor?.Dispose();
                 throw CreateTypeError(ex.Message);
             }
-        }
-
-        // The output is split into chunks of 64 KiB at most
-        TValue ToUint8Arrays(List<byte[]> outputs)
-        {
-            const int ChunkSize = Decompressor.OutputChunkSize;
-            var chunks = new List<TValue>();
-            foreach (var output in outputs)
+            finally
             {
-                for (var offset = 0; offset < output.Length; offset += ChunkSize)
+                if (!completed)
                 {
-                    chunks.Add(FromBuffer(JsBufferKind.Uint8Array, output.AsMemory(offset, Math.Min(ChunkSize, output.Length - offset))));
+                    compressor?.Dispose();
+                    decompressor?.Dispose();
                 }
             }
 

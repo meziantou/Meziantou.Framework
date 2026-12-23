@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using Meziantou.Framework.JavaScriptEngine;
+using Meziantou.Framework.WebPlatform.Compression;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.JavaScript;
 using Meziantou.Framework.WebPlatform.Scripting;
@@ -1395,6 +1396,53 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
         _clock.Advance(TimeSpan.FromMilliseconds(10));
         _contexts.EventLoop.RunUntilIdle();
         Assert.Equal("first|Error: The script exceeded its time limit|job|third|last|frame:Error: The script exceeded its time limit", document.Title);
+    }
+
+    [Theory]
+    [InlineData("brotli", JsTerminationReason.MemoryLimit)]
+    [InlineData("deflate", JsTerminationReason.MemoryLimit)]
+    [InlineData("deflate-raw", JsTerminationReason.MemoryLimit)]
+    [InlineData("gzip", JsTerminationReason.MemoryLimit)]
+    [InlineData("brotli", JsTerminationReason.Timeout)]
+    [InlineData("gzip", JsTerminationReason.Timeout)]
+    public void Limits_Decompression_IsStoppedWhileItProducesItsOutput(string format, JsTerminationReason reason)
+    {
+        const int MemoryLimit = 32 * 1024 * 1024;
+        const long OutputSize = 512L * 1024 * 1024;
+        var compressed = new List<byte>();
+        using (var compressor = new Compressor(CompressionFormats.Parse(format)!.Value))
+        {
+            var zeros = new byte[1024 * 1024];
+            for (var i = 0L; i < OutputSize; i += zeros.Length)
+            {
+                compressed.AddRange(compressor.Compress(zeros));
+            }
+
+            compressed.AddRange(compressor.Finish());
+        }
+
+        using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions
+        {
+            Timeout = null,
+            MemoryLimit = reason is JsTerminationReason.MemoryLimit ? MemoryLimit : null,
+        });
+        var document = Load("<script>document.title = 'loaded'; addEventListener('x', () => { const s = new DecompressionStream(format); s.readable.getReader().read(); s.writable.getWriter().write(data); });</script>", engine);
+        TestScriptEngines.Evaluate(engine, document.DefaultView!, $"globalThis.format = '{format}'; globalThis.data = Uint8Array.fromBase64('{Convert.ToBase64String([.. compressed])}')");
+        if (reason is JsTerminationReason.Timeout)
+        {
+            engine.Engine.Options.Timeout = TimeSpan.FromMilliseconds(20);
+        }
+
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        document.DefaultView!.DispatchEvent(new Event("x"));
+        _contexts.EventLoop.RunUntilIdle();
+        allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+
+        Assert.Equal(reason, Assert.IsType<JsTerminationException>(Assert.Single(_errors).TerminationException).Reason);
+        if (reason is JsTerminationReason.MemoryLimit)
+        {
+            Assert.InRange(allocated, 0, 2 * MemoryLimit);
+        }
     }
 
     [Fact]

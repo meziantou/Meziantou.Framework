@@ -197,6 +197,61 @@ public sealed class CompressionTests
         }
     }
 
+    [Theory]
+    [InlineData("deflate")]
+    [InlineData("deflate-raw")]
+    [InlineData("gzip")]
+    public void Decompress_MatchesTheBaseClassLibrary(string formatName)
+    {
+        // The matches of every distance and length, the codes longer than the lookup tables, and the ends of the chunks of the
+        // input and of the output at any position of a symbol
+        var format = CompressionFormats.Parse(formatName)!.Value;
+#pragma warning disable CA5394 // The inputs are reproducible (seeded), not secret
+        var random = new Random(42);
+        var literals = new byte[100_000];
+        random.NextBytes(literals);
+        var skewed = new byte[200_000];
+        for (var i = 0; i < skewed.Length; i++)
+        {
+            skewed[i] = (byte)Math.Min(255, -Math.Log(random.NextDouble()) * 12);
+        }
+
+        var matches = new byte[300_000];
+        random.NextBytes(matches.AsSpan(0, 40_000));
+        for (var i = 40_000; i < matches.Length;)
+        {
+            var distance = random.Next(4) switch { 0 => random.Next(1, 9), 1 => random.Next(32_700, 32_769), _ => random.Next(1, 32_769) };
+            for (var length = random.Next(3, 400); length > 0 && i < matches.Length; length--, i++)
+            {
+                matches[i] = matches[i - distance];
+            }
+
+            if (i < matches.Length)
+            {
+                matches[i++] = (byte)random.Next(256);
+            }
+        }
+#pragma warning restore CA5394
+
+        foreach (var data in new[] { literals, skewed, matches, new byte[200_000] })
+        {
+            var compressed = Compress(format, data);
+            foreach (var chunkSize in new[] { compressed.Length, 65536, 1000, 17, 7 })
+            {
+                using var decompressor = Decompressor.Create(format);
+                var output = new List<byte>();
+                for (var i = 0; i < compressed.Length; i += chunkSize)
+                {
+                    output.AddRange(Concat(decompressor.Decompress(compressed.AsSpan(i, Math.Min(chunkSize, compressed.Length - i)))));
+                }
+
+                Assert.True(decompressor.IsEnded);
+                Assert.False(decompressor.HasTrailingInput);
+                Assert.True(output.ToArray().AsSpan().SequenceEqual(data));
+            }
+        }
+    }
+
     [Fact]
     public void Gzip_SecondMember_IsTrailingInput()
     {

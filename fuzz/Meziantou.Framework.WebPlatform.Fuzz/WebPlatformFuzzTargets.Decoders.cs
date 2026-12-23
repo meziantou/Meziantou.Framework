@@ -83,6 +83,22 @@ public static partial class WebPlatformFuzzTargets
             FuzzAssert.True(expected.AsSpan().SequenceEqual(whole.Output), $"The {format} data decompresses to another output than with the base class library ({expected.Length} bytes, {whole.Output.Length} bytes)");
         }
 
+        // The base class library ignores the end of the truncated data
+        if (whole.Error is { } error && !error.Contains("truncated", StringComparison.Ordinal) && format is not WebCompression.CompressionFormat.Brotli)
+        {
+            var isAccepted = true;
+            try
+            {
+                DecompressWithBaseClassLibrary(format, data);
+            }
+            catch (InvalidDataException)
+            {
+                isAccepted = false;
+            }
+
+            FuzzAssert.False(isAccepted, $"The decoder rejects the {format} data that the base class library accepts: {error}");
+        }
+
         // The compressed input decompresses to the input
         byte[] compressed;
         using (var compressor = new WebCompression.Compressor(format))

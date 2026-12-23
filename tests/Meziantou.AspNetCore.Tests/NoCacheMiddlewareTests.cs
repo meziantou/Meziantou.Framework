@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Meziantou.AspNetCore.Tests;
 
@@ -154,5 +155,38 @@ public sealed class NoCacheMiddlewareTests
 
         Assert.Equal("partial-tail", await response.Content.ReadAsStringAsync(XunitCancellationToken));
         Assert.False(response.Headers.Contains("Cache-Control"));
+    }
+
+    [Fact]
+    public async Task OutputCache_IgnoresTheNoStoreDirective()
+    {
+        var builder = CreateBuilder();
+        builder.Services.AddOutputCache();
+
+        await using var app = builder.Build();
+
+        var publicCount = 0;
+        var userCount = 0;
+        #region NoCacheMiddleware_OutputCache
+        app.UseNoCache();
+        app.UseOutputCache();
+
+        // Cached on the server, although the response has "Cache-Control: no-store"
+        app.MapGet("/public", () => "public " + ++publicCount).CacheOutput();
+
+        // Never cached
+        app.MapGet("/user", () => "user " + ++userCount).CacheOutput(policy => policy.NoCache());
+        #endregion
+
+        await app.StartAsync(XunitCancellationToken);
+        using var client = app.GetTestClient();
+        foreach (var expected in new[] { "user 1", "user 2" })
+        {
+            Assert.Equal(expected, await client.GetStringAsync("/user", XunitCancellationToken));
+
+            using var response = await client.GetAsync("/public", XunitCancellationToken);
+            Assert.Equal("public 1", await response.Content.ReadAsStringAsync(XunitCancellationToken));
+            Assert.Contains("no-store", Directives(response), StringComparer.OrdinalIgnoreCase);
+        }
     }
 }

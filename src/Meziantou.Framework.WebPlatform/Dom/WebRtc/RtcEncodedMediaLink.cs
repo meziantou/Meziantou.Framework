@@ -71,6 +71,7 @@ internal sealed class RtcFrameEncoder : RtcFrameCodecs, IRtcFrameTransformClient
     private readonly RtcRtpSender _sender;
     private readonly Func<uint> _getRtpTimestamp;
     private readonly Action<RtcEncodedFramePacket> _send;
+    private readonly string? _layer;
     private readonly MediaStreamTrackReader _reader;
     private MediaVideoEncoder? _videoEncoder;
     private MediaAudioEncoder? _audioEncoder;
@@ -82,13 +83,15 @@ internal sealed class RtcFrameEncoder : RtcFrameCodecs, IRtcFrameTransformClient
     /// <param name="global">The global object whose event loop and codecs are used.</param>
     /// <param name="sender">The sender.</param>
     /// <param name="track">The track of the sender.</param>
+    /// <param name="layer">The mid of the receiver: when it is the rid of a simulcast layer, the frames are encoded at the size of this layer.</param>
     /// <param name="getRtpTimestamp">Returns the RTP timestamp of a frame that is encoded now.</param>
     /// <param name="send">Sends an encoded frame to the receiver.</param>
-    public RtcFrameEncoder(GlobalScope global, RtcRtpSender sender, MediaStreamTrack track, Func<uint> getRtpTimestamp, Action<RtcEncodedFramePacket> send)
+    public RtcFrameEncoder(GlobalScope global, RtcRtpSender sender, MediaStreamTrack track, string? layer, Func<uint> getRtpTimestamp, Action<RtcEncodedFramePacket> send)
         : base(global)
     {
         _global = global;
         _sender = sender;
+        _layer = layer;
         _getRtpTimestamp = getRtpTimestamp;
         _send = send;
         _reader = new MediaStreamTrackReader(global, track, OnVideoFrame, OnAudioData, static () => { });
@@ -154,6 +157,13 @@ internal sealed class RtcFrameEncoder : RtcFrameCodecs, IRtcFrameTransformClient
         var (width, height) = (frame.DisplayWidth, frame.DisplayHeight);
         if (width == 0 || height == 0)
             return;
+
+        // The encoder scales the frames to the size of its configuration
+        if (_layer is not null && _sender.Encodings.FirstOrDefault(encoding => encoding.Rid == _layer) is { ScaleResolutionDownBy: > 1 and var scale })
+        {
+            width = Math.Max(1, (uint)(width / scale));
+            height = Math.Max(1, (uint)(height / scale));
+        }
 
         if (_videoEncoder is null || _videoSize != (width, height))
         {
@@ -369,7 +379,7 @@ internal sealed class RtcEncodedMediaLink
     {
         _sender = sender;
         _track = track;
-        _encoder = new RtcFrameEncoder(global, sender, track, () => receiver.Source.GetRtpTimestamp(global.EventLoop.GetTimestamp()) ?? 0, _decoder.Receive);
+        _encoder = new RtcFrameEncoder(global, sender, track, receiver.Transceiver.Mid, () => receiver.Source.GetRtpTimestamp(global.EventLoop.GetTimestamp()) ?? 0, _decoder.Receive);
     }
 
     /// <summary>Creates the link of a receiver whose sender encodes the frames on another event loop (see <see cref="RtcRemoteMediaFeed"/>).</summary>

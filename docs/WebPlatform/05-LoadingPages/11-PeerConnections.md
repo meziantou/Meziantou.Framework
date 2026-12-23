@@ -9,7 +9,7 @@ The network is emulated in the process: there is no UDP socket, STUN or TURN ser
 
 - The ICE, DTLS and SCTP transports go through their states (`checking`, `connecting`, `connected`), with their events. The DTLS handshake fails (`fingerprint-failure`) when the fingerprint of the remote description is not the one of the certificate of the remote connection.
 - The data channels open, in-band or negotiated (`negotiated: true` with the same `id`), and their messages (text, `ArrayBuffer`, `Blob`) are delivered to the remote channel by tasks of the event loop. `close()` closes the remote channel too (`closing`, then `close`), as does closing the connection.
-- The tracks are not encoded, unless a script transforms their frames (see [Encoded transforms](#encoded-transforms)): the remote track plays the media of the sent track. It is muted until the remote peer sends it, as when the RTP packets arrive, and a media element that plays it has no frame until then. A track that is disabled, muted or ended is received as black frames and silence, so the content of a cross-origin media element or canvas is never sent. The layers of a simulcast sender all carry the full track.
+- The tracks are not encoded, unless a script transforms their frames (see [Encoded transforms](#encoded-transforms)): the remote track plays the media of the sent track. It is muted until the remote peer sends it, as when the RTP packets arrive, and a media element that plays it has no frame until then. A track that is disabled, muted or ended is received as black frames and silence, so the content of a cross-origin media element or canvas is never sent. The layers of a simulcast sender all carry the full track, unless a script transforms the frames.
 
 The connections can be in different pages or browsing contexts of the process, and the event loops of these browsing contexts can run on different threads: the connections, their messages and their media reach the other page through tasks of its event loop. Between two event loops, the frames and the audio samples of a track are copied, and the page that receives them gets them once its own event loop runs. A connection whose remote peer is not in the process connects only through a provider (see below); without one, it does not connect.
 
@@ -161,7 +161,7 @@ Before the negotiation, a connection has one transport for each media descriptio
 
 ## Encoded transforms
 
-`RTCRtpScriptTransform` gives the encoded frames of a sender or a receiver to a worker, which can change them before they are sent or decoded. The frames are encoded and decoded by the codecs of [MediaCodecs](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.MediaCodecs): the video in VP8 and the audio in Opus. Without a backend that supports these codecs, the transforms receive no frame. See [Audio and video codecs](10-AudioAndVideoCodecs.md).
+`RTCRtpScriptTransform` gives the encoded frames of a sender or a receiver to a worker, which can change them before they are sent or decoded. The frames are encoded and decoded by the codecs of [MediaCodecs](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.MediaCodecs): the video in VP8 and the audio in Opus. Without a backend that supports these codecs, the transforms receive no frame. Each layer of a simulcast sender is encoded at its size (`scaleResolutionDownBy`). See [Audio and video codecs](10-AudioAndVideoCodecs.md).
 
 ## Not implemented
 

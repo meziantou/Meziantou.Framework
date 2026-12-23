@@ -931,7 +931,7 @@ internal sealed class RtcRemoteTrackSource : MediaStreamTrackSource
             return;
 
         var link = isEncoded ? new RtcEncodedMediaLink(connection.Global!, receiver) : null;
-        SetRemoteMedia(sender: null, new RtcRemoteMediaFeed(connection, media, track, link), remoteMediaSource: null, clock);
+        SetRemoteMedia(sender: null, new RtcRemoteMediaFeed(connection, media, track, receiver.Transceiver.Mid, link), remoteMediaSource: null, clock);
         EncodedLink = link;
     }
 

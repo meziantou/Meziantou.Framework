@@ -56,6 +56,7 @@ internal sealed class RtcRemoteMediaFeed
     private readonly MediaStreamTrack _sentTrack;
     private readonly RemoteTrackSource _source;
     private readonly RtcEncodedMediaLink? _link;
+    private readonly string? _mid;
 
     // The state of the event loop of the sender
     private MediaStreamTrackReader? _reader;
@@ -65,7 +66,7 @@ internal sealed class RtcRemoteMediaFeed
     private bool _isSendingStopped;
 
     /// <summary>Creates a feed, on the event loop of the receiver.</summary>
-    public RtcRemoteMediaFeed(RtcPeerConnection receivingConnection, RtcSentMedia media, MediaStreamTrack sentTrack, RtcEncodedMediaLink? link)
+    public RtcRemoteMediaFeed(RtcPeerConnection receivingConnection, RtcSentMedia media, MediaStreamTrack sentTrack, string? mid, RtcEncodedMediaLink? link)
     {
         var global = receivingConnection.Global!;
         _receivingConnection = receivingConnection;
@@ -73,6 +74,7 @@ internal sealed class RtcRemoteMediaFeed
         _sender = media.Sender;
         _sentTrack = sentTrack;
         _link = link;
+        _mid = mid;
         Media = media;
         _source = new RemoteTrackSource(global, relay: null, media.Kind == "video" ? MediaTrackKinds.Video : MediaTrackKinds.Audio, "", muted: false);
         Track = new MediaStreamTrack(global, _source);
@@ -124,7 +126,7 @@ internal sealed class RtcRemoteMediaFeed
         }
         else
         {
-            _encoder = new RtcFrameEncoder(global, _sender, _sentTrack, GetRtpTimestamp, packet => _receivingConnection.QueueTask(() => _link.Receive(packet)));
+            _encoder = new RtcFrameEncoder(global, _sender, _sentTrack, _mid, GetRtpTimestamp, packet => _receivingConnection.QueueTask(() => _link.Receive(packet)));
         }
     }
 

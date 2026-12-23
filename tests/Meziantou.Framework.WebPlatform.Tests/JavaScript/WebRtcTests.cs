@@ -1434,6 +1434,68 @@ public sealed class WebRtcTests : IDisposable
         Assert.Equal(codecs.CreatedCodecs, codecs.DisposedCodecs);
     }
 
+    [Fact]
+    public async Task ScriptTransform_TheSimulcastLayersAreEncodedAtTheirSize()
+    {
+        var context = _contexts.Create(new BrowsingContextOptions
+        {
+            ScriptEngine = _engine,
+            UnhandledScriptError = (_, error) => _errors.Add(error),
+            MediaCodecs = new TestMediaCodecBackend(),
+        });
+
+        // Each layer is a media description of the receiver, whose mid is the rid of the layer
+        var document = context.Navigate("https://example.com/", _ => "<canvas width=16 height=8></canvas><script>" + """
+            (async () => {
+              const source = `onrtctransform = async e => {
+                const reader = e.transformer.readable.getReader();
+                for (;;) {
+                  const { value, done } = await reader.read();
+                  if (done) return;
+                  const { width, height } = value.getMetadata();
+                  postMessage(width + 'x' + height);
+                }
+              };`;
+              const worker = new Worker(URL.createObjectURL(new Blob([source], { type: 'text/javascript' })));
+              const sizes = new Set();
+              worker.onmessage = e => { if (sizes.add(e.data).size === 3) document.title = [...sizes].sort().join(); };
+
+              const pc1 = new RTCPeerConnection();
+              const pc2 = new RTCPeerConnection();
+              pc1.onicecandidate = e => pc2.addIceCandidate(e.candidate);
+              pc2.onicecandidate = e => pc1.addIceCandidate(e.candidate);
+              const [track] = document.querySelector('canvas').captureStream().getVideoTracks();
+              const rids = ['0', '1', '2'];
+              const { sender } = pc1.addTransceiver(track, { sendEncodings: rids.map(rid => ({ rid })) });
+              sender.transform = new RTCRtpScriptTransform(worker);
+
+              const split = sdp => { const index = sdp.indexOf('m=video'); return [sdp.slice(0, index), sdp.slice(index)]; };
+              const removeLayers = section => section.split('\r\n').filter(line => line && !/^a=(mid|rid|simulcast|msid|extmap)/.test(line)).join('\r\n') + '\r\n';
+              await pc1.setLocalDescription();
+              const [offerSession, offerSection] = split(pc1.localDescription.sdp);
+              const layers = rids.map(rid => removeLayers(offerSection) + `a=mid:${rid}\r\na=msid:${rid} ${rid}\r\n`);
+              await pc2.setRemoteDescription({ type: 'offer', sdp: offerSession.replace(/BUNDLE .*/, 'BUNDLE 0 1 2') + layers.join('') });
+              await pc2.setLocalDescription();
+              const [answerSession, answerSections] = split(pc2.localDescription.sdp);
+              const answerSection = removeLayers('m=video' + answerSections.split('m=video')[1]);
+              await pc1.setRemoteDescription({ type: 'answer', sdp: answerSession.replace(/BUNDLE .*/, 'BUNDLE 0') + answerSection + 'a=mid:0\r\na=rid:0 recv\r\na=rid:1 recv\r\na=rid:2 recv\r\na=simulcast:recv 0;1;2\r\n' });
+              track.requestFrame();
+            })().catch(e => document.title = e.stack);
+            </script>
+            """);
+
+        // The worker has its own thread
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        while (document.Title.Length == 0 && stopwatch.Elapsed < TimeSpan.FromSeconds(30))
+        {
+            _contexts.EventLoop.RunUntilIdle();
+            await Task.Delay(1);
+        }
+
+        Assert.Empty(_errors.Select(error => error.Message));
+        Assert.Equal("16x8,4x2,8x4", document.Title);
+    }
+
     [Theory]
     [InlineData("max-bundle", "1 true true")]
     [InlineData("balanced", "3 true true")]

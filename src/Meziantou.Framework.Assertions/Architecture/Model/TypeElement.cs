@@ -13,6 +13,7 @@ public sealed class TypeElement
     private readonly TypeAttributes _attributes;
     private readonly Lazy<TypeMembers> _members;
     private readonly Lazy<DependencyCollector.Result> _dependencies;
+    private readonly Lazy<GeneratedCodeOwners> _generatedCodeOwners;
     private readonly Lazy<IReadOnlyList<AttributeElement>> _customAttributes;
     private readonly Lazy<TypeReference?> _baseType;
     private readonly Lazy<IReadOnlyList<TypeReference>> _interfaces;
@@ -40,6 +41,7 @@ public sealed class TypeElement
 
         _members = new(() => new TypeMembers(this));
         _dependencies = new(() => new DependencyCollector(this).Collect());
+        _generatedCodeOwners = new(() => new GeneratedCodeOwners(this));
         _customAttributes = new(() => AttributeElement.Create(Provider, Image.Reader, Image.Reader.GetTypeDefinition(Handle).GetCustomAttributes()));
         _baseType = new(() => Image.Reader.GetTypeDefinition(Handle).BaseType is { IsNil: false } baseType ? DependencyCollector.DecodeType(Provider, Image.Reader, baseType, GenericContext) : null);
         _interfaces = new(() => [.. Image.Reader.GetTypeDefinition(Handle).GetInterfaceImplementations().Select(handle => DependencyCollector.DecodeType(Provider, Image.Reader, Image.Reader.GetInterfaceImplementation(handle).Interface, GenericContext))]);
@@ -58,6 +60,8 @@ public sealed class TypeElement
 
     // The types the compiler generated for the code of this type (closures, lambdas, state machines, extension blocks)
     internal List<TypeDefinitionHandle> GeneratedTypes { get; } = [];
+
+    internal GeneratedCodeOwners GeneratedCodeOwners => _generatedCodeOwners.Value;
 
     /// <summary>Gets the architecture that contains the type.</summary>
     public ArchitectureModel Architecture { get; }
@@ -307,40 +311,33 @@ public sealed class TypeElement
 
     internal MemberElement? GetSourceMember(MethodDefinitionHandle handle) => _members.Value.GetSourceMember(handle);
 
-    internal MemberElement? FindMemberByMethodName(string name) => _members.Value.FindByMethodName(name);
-
     internal MethodElement? GetAccessor(MethodDefinitionHandle handle) => _members.Value.GetAccessor(handle);
-
-    internal MethodElement? FindAccessorByMethodName(string name) => _members.Value.FindAccessorByMethodName(name);
 
     internal IReadOnlyList<Dependency> GetAccessorDependencies(MethodElement accessor) => _dependencies.Value.AccessorDependencies.GetValueOrDefault(accessor) ?? [];
 
     internal FieldElement? GetField(FieldDefinitionHandle handle) => _members.Value.GetField(handle);
 
-    // The name of the member a generated type belongs to: "<GetAsync>d__3" → "GetAsync". The containing generated types are searched too.
-    internal string? GetGeneratedTypeOwnerName(TypeDefinitionHandle handle)
+    // "<Value>k__BackingField" → the property "Value"
+    internal PropertyElement? FindPropertyOfBackingField(FieldDefinitionHandle handle)
     {
-        var reader = Image.Reader;
-        while (!handle.IsNil && handle != Handle)
-        {
-            var definition = reader.GetTypeDefinition(handle);
-            if (MetadataNames.GetGeneratedCodeOwnerName(reader.GetString(definition.Name)) is { } name)
-                return name;
+        var name = Image.Reader.GetString(Image.Reader.GetFieldDefinition(handle).Name);
+        if (!name.EndsWith(">k__BackingField", StringComparison.Ordinal) || MetadataNames.GetGeneratedCodeOwnerName(name) is not { } propertyName)
+            return null;
 
-            handle = definition.GetDeclaringType();
-        }
-
-        return null;
+        return Properties.FirstOrDefault(property => string.Equals(property.Name, propertyName, StringComparison.Ordinal));
     }
 
     // The source location of the code generated for a member: the state machine of an async method or an iterator has the statements of the method
-    internal SourceLocation? FindGeneratedCodeLocation(string memberName)
+    internal SourceLocation? FindGeneratedCodeLocation(MethodElement method)
     {
+        if (Image.PdbReader is null)
+            return null;
+
         var reader = Image.Reader;
         SourceLocation? result = null;
         foreach (var generatedType in GeneratedTypes)
         {
-            if (!string.Equals(GetGeneratedTypeOwnerName(generatedType), memberName, StringComparison.Ordinal))
+            if (!GeneratedCodeOwners.GetOwners(generatedType).Any(owner => owner.Member == method || owner.Accessor == method))
                 continue;
 
             foreach (var methodHandle in reader.GetTypeDefinition(generatedType).GetMethods())
@@ -455,10 +452,8 @@ public sealed class TypeElement
     private sealed class TypeMembers
     {
         private readonly Dictionary<MethodDefinitionHandle, MemberElement> _sourceMembers = [];
-        private readonly Dictionary<string, MemberElement> _membersByMethodName = new(StringComparer.Ordinal);
         private readonly Dictionary<FieldDefinitionHandle, FieldElement> _fields = [];
         private readonly Dictionary<MethodDefinitionHandle, MethodElement> _accessors = [];
-        private readonly Dictionary<string, MethodElement> _accessorsByName = new(StringComparer.Ordinal);
 
         public TypeMembers(TypeElement type)
         {
@@ -514,7 +509,6 @@ public sealed class TypeElement
 
                 (method.IsConstructor ? constructors : methods).Add(method);
                 _sourceMembers.Add(handle, method);
-                _membersByMethodName.TryAdd(method.Name, method);
             }
 
             var fields = new List<FieldElement>();
@@ -548,10 +542,7 @@ public sealed class TypeElement
                 if (GetMethod(handle) is { } accessor && _accessors.TryAdd(handle, accessor))
                 {
                     accessor.AccessorOwner = member;
-                    _accessorsByName.TryAdd(accessor.Name, accessor);
                 }
-
-                _membersByMethodName.TryAdd(reader.GetString(reader.GetMethodDefinition(handle).Name), member);
             }
         }
 
@@ -569,12 +560,8 @@ public sealed class TypeElement
 
         public MemberElement? GetSourceMember(MethodDefinitionHandle handle) => _sourceMembers.GetValueOrDefault(handle);
 
-        public MemberElement? FindByMethodName(string name) => _membersByMethodName.GetValueOrDefault(name);
-
         public FieldElement? GetField(FieldDefinitionHandle handle) => _fields.GetValueOrDefault(handle);
 
         public MethodElement? GetAccessor(MethodDefinitionHandle handle) => _accessors.GetValueOrDefault(handle);
-
-        public MethodElement? FindAccessorByMethodName(string name) => _accessorsByName.GetValueOrDefault(name);
     }
 }

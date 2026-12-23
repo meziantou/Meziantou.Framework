@@ -1,4 +1,3 @@
-using System.Collections.Immutable;
 using System.Reflection.Metadata;
 using Meziantou.Framework.Assertions.Architecture.Reading;
 
@@ -9,12 +8,12 @@ public sealed class AttributeElement
 {
     private static readonly IReadOnlyDictionary<string, object?> EmptyNamedArguments = new Dictionary<string, object?>(StringComparer.Ordinal);
 
-    private readonly Lazy<(IReadOnlyList<object?> ConstructorArguments, IReadOnlyDictionary<string, object?> NamedArguments)> _arguments;
+    private readonly Lazy<CustomAttributeDecoder.Arguments> _arguments;
 
-    private AttributeElement(TypeReference type, TypeReferenceProvider provider, CustomAttribute attribute)
+    private AttributeElement(TypeReference type, TypeReferenceProvider provider, MetadataReader reader, CustomAttribute attribute)
     {
         Type = type;
-        _arguments = new(() => DecodeArguments(provider, attribute));
+        _arguments = new(() => DecodeArguments(provider, reader, attribute));
     }
 
     /// <summary>Gets the type of the attribute.</summary>
@@ -22,7 +21,8 @@ public sealed class AttributeElement
 
     /// <summary>
     /// Gets the arguments of the constructor. A value is a primitive value, a <see cref="string"/>, a <see cref="TypeReference"/> for <c>typeof</c>,
-    /// an <see cref="IReadOnlyList{T}"/> of values for an array, or <see langword="null"/>. The list is empty when the values cannot be decoded, for instance when an enum type cannot be found.
+    /// an <see cref="IReadOnlyList{T}"/> of values for an array, or <see langword="null"/>. The value of an enum is a number. When the assembly that defines the enum is not found, the size of the number is deduced from the other arguments.
+    /// The list is empty when the values cannot be decoded.
     /// </summary>
     public IReadOnlyList<object?> ConstructorArguments => _arguments.Value.ConstructorArguments;
 
@@ -44,7 +44,7 @@ public sealed class AttributeElement
             var attribute = reader.GetCustomAttribute(handle);
             if (GetAttributeType(provider, reader, attribute) is { } type)
             {
-                result.Add(new AttributeElement(type, provider, attribute));
+                result.Add(new AttributeElement(type, provider, reader, attribute));
             }
         }
 
@@ -105,33 +105,15 @@ public sealed class AttributeElement
         }
     }
 
-    private static (IReadOnlyList<object?>, IReadOnlyDictionary<string, object?>) DecodeArguments(TypeReferenceProvider provider, CustomAttribute attribute)
+    private static CustomAttributeDecoder.Arguments DecodeArguments(TypeReferenceProvider provider, MetadataReader reader, CustomAttribute attribute)
     {
         try
         {
-            var value = attribute.DecodeValue(provider);
-            var constructorArguments = value.FixedArguments.Select(argument => ConvertValue(argument.Value)).ToList();
-            var namedArguments = new Dictionary<string, object?>(StringComparer.Ordinal);
-            foreach (var argument in value.NamedArguments)
-            {
-                if (argument.Name is not null)
-                {
-                    namedArguments[argument.Name] = ConvertValue(argument.Value);
-                }
-            }
-
-            return (constructorArguments, namedArguments);
+            return CustomAttributeDecoder.Decode(provider, reader, attribute);
         }
         catch (Exception ex) when (ex is BadImageFormatException or ArgumentException or InvalidOperationException)
         {
-            return ([], EmptyNamedArguments);
+            return new CustomAttributeDecoder.Arguments([], EmptyNamedArguments);
         }
-    }
-
-    private static object? ConvertValue(object? value)
-    {
-        return value is ImmutableArray<CustomAttributeTypedArgument<TypeReference>> array
-            ? array.Select(item => ConvertValue(item.Value)).ToList()
-            : value;
     }
 }

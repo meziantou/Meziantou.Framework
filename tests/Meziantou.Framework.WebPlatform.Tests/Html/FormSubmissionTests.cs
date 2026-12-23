@@ -63,6 +63,91 @@ public sealed class FormSubmissionTests : IDisposable
     }
 
     [Fact]
+    public void RadioButton_ManyCheckedRadioButtons_AllocateInLinearTime()
+    {
+        // A visit of the document for each radio button, with a list of its group, would allocate 700 MB
+        const int Count = 8_000;
+        var html = "<!DOCTYPE html>" + string.Concat(Enumerable.Repeat("<input type=radio name=a checked>", Count)) + "<p id=text>x</p>";
+        Document document = null!;
+        Assert.InRange(MeasureAllocations(() => document = new HtmlDocumentParser().Parse(html)), 0, 40_000_000);
+
+        var radios = document.QuerySelectorAll("input").Cast<HtmlInputElement>().ToList();
+        Assert.Equal(radios[^1], Assert.Single(radios, radio => radio.Checked));
+        var allocations = MeasureAllocations(() =>
+        {
+            foreach (var radio in radios)
+            {
+                radio.Checked = true;
+                Assert.False(radios[0].Validity.ValueMissing);
+            }
+
+            radios[^1].Checked = false;
+            radios[1].Required = true;
+            foreach (var radio in radios)
+            {
+                Assert.True(radio.Validity.ValueMissing);
+            }
+        });
+        Assert.InRange(allocations, 0, 40_000_000);
+
+        static long MeasureAllocations(Action action)
+        {
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            action();
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+    }
+
+    [Fact]
+    public void RadioButton_CheckedRadioButtonsOfAnInsertedTree_AreUncheckedByTheFirstOne()
+    {
+        // The radio buttons without form owner of a disconnected tree are not in the same group until they are connected
+        var document = Load("<div id=host><input type=radio name=g id=other checked></div><form id=form></form>");
+        var tree = document.CreateElement("div");
+        tree.InnerHtml = "<input type=radio name=g id=a checked><input type=radio name=g id=b checked><input type=radio name=h id=c checked>";
+        var other = (HtmlInputElement)document.GetElementById("other")!;
+        var radios = tree.Children.Cast<HtmlInputElement>().ToList();
+        Assert.All(radios, radio => Assert.True(radio.Checked));
+
+        document.GetElementById("host")!.AppendChild(tree);
+        Assert.Equal([true, false, true, false], [.. radios.Select(radio => radio.Checked), other.Checked]);
+
+        // The groups of the form are other groups
+        document.GetElementById("form")!.AppendChild(radios[0]);
+        other.Checked = true;
+        Assert.True(radios[0].Checked);
+        radios[1].Checked = true;
+        Assert.False(other.Checked);
+        Assert.True(radios[0].Checked);
+
+        // The name and the type change the group
+        radios[2].Name = "g";
+        Assert.False(radios[1].Checked);
+        radios[2].Type = "checkbox";
+        other.Checked = true;
+        Assert.True(radios[2].Checked);
+        radios[2].Type = "radio";
+        Assert.False(other.Checked);
+    }
+
+    [Fact]
+    public void RadioButton_RootOfADisconnectedTree_IsInTheGroup()
+    {
+        var document = Load("");
+        var root = (HtmlInputElement)document.CreateElement("input");
+        root.Type = "radio";
+        root.Name = "g";
+        root.Checked = true;
+        root.InnerHtml = "<input type=radio name=g>";
+        var child = (HtmlInputElement)root.FirstChild!;
+        Assert.False(child.Matches(":indeterminate"));
+        child.Checked = true;
+        Assert.False(root.Checked);
+        root.Checked = true;
+        Assert.False(child.Checked);
+    }
+
+    [Fact]
     public void RadioButton_FormAttributeChangedBackAndThenTheIdChanges_UnchecksItsNewGroup()
     {
         var document = Load("<form id=x><input type=radio name=g id=other></form><input type=radio name=g form=a id=moving>");

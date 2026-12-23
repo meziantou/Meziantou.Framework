@@ -204,7 +204,7 @@ internal static class HtmlElementStates
                 return input.Indeterminate;
 
             if (input.InputType == InputType.Radio)
-                return !input.Checkedness && !input.GetRadioButtonGroup().Exists(r => r.Checkedness);
+                return !input.Checkedness && input.GetOtherCheckedRadioInGroup() is null;
 
             return false;
         }

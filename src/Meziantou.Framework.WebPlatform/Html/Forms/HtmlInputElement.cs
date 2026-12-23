@@ -123,6 +123,7 @@ public partial class HtmlInputElement : IEditableTextControl
     {
         _type = ParseType(GetAttributeValue("type"));
         ResetAlgorithm();
+        UpdateCheckedRadioRegistration();
 
         // The image of an element created in the Image Button state
         if (_type == InputType.Image && _imageButtonRequest is null && _imageButtonSource is null)
@@ -229,10 +230,7 @@ public partial class HtmlInputElement : IEditableTextControl
                     NodeDocument.RegisterFormAttributeElement(this);
                 }
 
-                if (_type == InputType.Radio && _checkedness)
-                {
-                    UncheckOtherRadiosInGroup();
-                }
+                UncheckOtherRadiosInGroup();
 
                 break;
 
@@ -288,11 +286,7 @@ public partial class HtmlInputElement : IEditableTextControl
 
         _userInput = null;
         TextControlEditing.ClearHistory(this);
-        if (newType == InputType.Radio && _checkedness)
-        {
-            UncheckOtherRadiosInGroup();
-        }
-
+        UncheckOtherRadiosInGroup();
         SanitizeValue();
         if (!previouslySelectable && SelectionApplies(newType))
         {
@@ -324,9 +318,16 @@ public partial class HtmlInputElement : IEditableTextControl
 
         // The other radio buttons of the group are unchecked when the element becomes connected or when its form owner
         // changes, not when it is inserted in a disconnected tree without a form
-        if (_type == InputType.Radio && _checkedness && (IsConnected || FormOwner is not null))
+        if (_type == InputType.Radio && _checkedness)
         {
-            UncheckOtherRadiosInGroup();
+            if (IsConnected || FormOwner is not null)
+            {
+                UncheckOtherRadiosInGroup();
+            }
+            else
+            {
+                UpdateCheckedRadioRegistration();
+            }
         }
 
         if (IsConnected && HasAttributeWithLocalName("form"))
@@ -346,6 +347,16 @@ public partial class HtmlInputElement : IEditableTextControl
         {
             OnFormOwnerMayHaveChanged();
         }
+        else
+        {
+            UpdateCheckedRadioRegistration();
+        }
+    }
+
+    internal override void MovingSteps(bool isSubtreeRoot, Node oldAncestor)
+    {
+        base.MovingSteps(isSubtreeRoot, oldAncestor);
+        UpdateCheckedRadioRegistration();
     }
 
     /// <summary>
@@ -353,13 +364,7 @@ public partial class HtmlInputElement : IEditableTextControl
     /// "The element's form owner changes"): the other radio buttons of the group of a checked radio button are unchecked (the
     /// group is unchanged when the form owner did not change, and the other radio buttons of the group are already unchecked).
     /// </summary>
-    internal void OnFormOwnerMayHaveChanged()
-    {
-        if (_type == InputType.Radio && _checkedness)
-        {
-            UncheckOtherRadiosInGroup();
-        }
-    }
+    internal void OnFormOwnerMayHaveChanged() => UncheckOtherRadiosInGroup();
 
     // ----------------------------------------------------------------------------------------------------------------
     // Value
@@ -632,9 +637,13 @@ public partial class HtmlInputElement : IEditableTextControl
     {
         _checkedness = value;
         NodeDocument.IncrementElementStateVersion();
-        if (value && _type == InputType.Radio)
+        if (value)
         {
             UncheckOtherRadiosInGroup();
+        }
+        else
+        {
+            UpdateCheckedRadioRegistration();
         }
     }
 
@@ -652,35 +661,132 @@ public partial class HtmlInputElement : IEditableTextControl
     }
 
     /// <summary>
-    /// https://html.spec.whatwg.org/multipage/input.html#radio-button-group: the other elements of the radio button group of
-    /// the element, in tree order (with the element itself when <paramref name="includeSelf"/> is set); empty when the element
-    /// is not a radio button or has no name.
+    /// The radio buttons of the radio button group (https://html.spec.whatwg.org/multipage/input.html#radio-button-group) of the
+    /// element, itself included, in tree order; empty when the element is not a radio button or has no name.
     /// </summary>
-    internal List<HtmlInputElement> GetRadioButtonGroup(bool includeSelf = false)
-    {
-        var result = new List<HtmlInputElement>();
-        var name = GetAttributeValue("name");
-        if (_type != InputType.Radio || string.IsNullOrEmpty(name))
-            return result;
+    internal IReadOnlyList<HtmlInputElement> GetRadioButtonGroup() => RadioButtonGroupIndex.GetGroup(this)?.RadioButtons ?? [];
 
-        var form = FormOwner;
-        var root = GetRoot();
-        for (var node = root is Element rootElement ? rootElement : root.FirstChild; node is not null; node = node.GetNextInTreeOrder(root))
+    // The registration of the element in the checked radio buttons of its tree
+    private CheckedRadioButtons.Registration? _checkedRadioRegistration;
+
+    /// <summary>
+    /// Registers the element in the checked radio buttons of its tree, or removes its registration: called when its checkedness,
+    /// its type, its name, its tree or its form owner changes.
+    /// </summary>
+    private void UpdateCheckedRadioRegistration()
+    {
+        var current = _checkedRadioRegistration;
+        if (_type == InputType.Radio && _checkedness && ParentNode is not null && GetAttributeValue("name") is { Length: > 0 } name)
         {
-            if (node is HtmlInputElement { _type: InputType.Radio } radio && (includeSelf || !ReferenceEquals(radio, this)) && radio.GetAttributeValue("name") == name && ReferenceEquals(radio.FormOwner, form))
+            var root = GetRoot();
+            var checkedRadios = root.RareData.CheckedRadioButtons ??= new CheckedRadioButtons(root);
+            if (current is not null && checkedRadios.IsCurrent(current, name))
+                return;
+
+            current?.Owner.Unregister(current);
+            _checkedRadioRegistration = checkedRadios.Register(this, name);
+        }
+        else if (current is not null)
+        {
+            current.Owner.Unregister(current);
+            _checkedRadioRegistration = null;
+        }
+    }
+
+    /// <summary>Whether the element is another radio button of the radio button group of a radio button.</summary>
+    private bool IsInRadioButtonGroupOf(HtmlInputElement radio, string name, Node root, HtmlFormElement? formOwner) =>
+        !ReferenceEquals(radio, this) && _type == InputType.Radio && GetAttributeValue("name") == name && ReferenceEquals(GetRoot(), root) && ReferenceEquals(FormOwner, formOwner);
+
+    /// <summary>
+    /// Returns another checked radio button of the radio button group of the element, or null (also when the element is not a
+    /// radio button or has no name). Several radio buttons of a group can be checked in a disconnected tree: it is any of them,
+    /// or the first one in tree order when <paramref name="firstInTreeOrder"/> is set.
+    /// </summary>
+    internal HtmlInputElement? GetOtherCheckedRadioInGroup(bool firstInTreeOrder = false)
+    {
+        if (_type != InputType.Radio || GetAttributeValue("name") is not { Length: > 0 } name)
+            return null;
+
+        var root = GetRoot();
+        var formOwner = FormOwner;
+
+        // The root of the tree is not registered
+        if (root is HtmlInputElement { _checkedness: true } rootInput && rootInput.IsInRadioButtonGroupOf(this, name, root, formOwner))
+            return rootInput;
+
+        HtmlInputElement? result = null;
+        for (var registration = root.RareDataOrNull?.CheckedRadioButtons?.GetCandidates(name, formOwner); registration is not null; registration = registration.Next)
+        {
+            if (!registration.Radio.IsInRadioButtonGroupOf(this, name, root, formOwner))
+                continue;
+
+            if (!firstInTreeOrder)
+                return registration.Radio;
+
+            if (result is null || registration.Radio.IsPreceding(result))
             {
-                result.Add(radio);
+                result = registration.Radio;
             }
         }
 
         return result;
     }
 
+    /// <summary>Unchecks the other radio buttons of the group of the element, when it is a checked radio button.</summary>
     private void UncheckOtherRadiosInGroup()
     {
-        foreach (var radio in GetRadioButtonGroup())
+        var previousRadios = _checkedRadioRegistration?.Owner;
+        UpdateCheckedRadioRegistration();
+        if (_type != InputType.Radio || !_checkedness || GetAttributeValue("name") is not { Length: > 0 } name)
+            return;
+
+        var root = GetRoot();
+        var formOwner = FormOwner;
+        if (root is HtmlInputElement { _checkedness: true } rootInput && rootInput.IsInRadioButtonGroupOf(this, name, root, formOwner))
         {
-            radio._checkedness = false;
+            rootInput._checkedness = false;
+        }
+
+        var checkedRadios = root.RareDataOrNull?.CheckedRadioButtons;
+        UncheckRadiosOf(checkedRadios);
+
+        // The radio buttons inserted or removed at the same time, whose steps have not run yet, are still registered in their
+        // previous tree
+        if (!ReferenceEquals(previousRadios, checkedRadios))
+        {
+            UncheckRadiosOf(previousRadios);
+        }
+
+        if (InsertionRoot?.RareDataOrNull?.CheckedRadioButtons is { } insertedRadios && !ReferenceEquals(insertedRadios, checkedRadios) && !ReferenceEquals(insertedRadios, previousRadios))
+        {
+            UncheckRadiosOf(insertedRadios);
+        }
+
+        void UncheckRadiosOf(CheckedRadioButtons? radios)
+        {
+            if (radios is null)
+                return;
+
+            // A radio button without form owner in its previous tree has the form that contains this tree now
+            Uncheck(radios.GetCandidates(name, formOwner));
+            if (formOwner is not null && !ReferenceEquals(radios, checkedRadios))
+            {
+                Uncheck(radios.GetCandidates(name, formOwner: null));
+            }
+        }
+
+        void Uncheck(CheckedRadioButtons.Registration? registration)
+        {
+            while (registration is not null)
+            {
+                var radio = registration.Radio;
+                registration = registration.Next;
+                if (radio.IsInRadioButtonGroupOf(this, name, root, formOwner))
+                {
+                    radio._checkedness = false;
+                    radio.UpdateCheckedRadioRegistration();
+                }
+            }
         }
     }
 
@@ -1227,7 +1333,7 @@ public partial class HtmlInputElement : IEditableTextControl
             {
                 InputType.Checkbox => !_checkedness,
                 // As the browsers, a radio button without a name is not in a radio button group, so it is never missing
-                InputType.Radio => !_checkedness && !string.IsNullOrEmpty(GetAttributeValue("name")) && !GetRadioButtonGroup().Exists(r => r._checkedness),
+                InputType.Radio => !_checkedness && !string.IsNullOrEmpty(GetAttributeValue("name")) && GetOtherCheckedRadioInGroup() is null,
                 InputType.File => _selectedFiles.Count == 0,
                 _ => _value.Length == 0,
             };
@@ -1237,7 +1343,7 @@ public partial class HtmlInputElement : IEditableTextControl
                 flags |= ValidityFlags.ValueMissing;
             }
         }
-        else if (_type == InputType.Radio && !_checkedness && GetRadioButtonGroup().Exists(r => r.HasAttributeWithLocalName("required")) && !GetRadioButtonGroup().Exists(r => r._checkedness))
+        else if (_type == InputType.Radio && !_checkedness && GetOtherCheckedRadioInGroup() is null && RadioButtonGroupIndex.GetGroup(this) is { IsRequired: true })
         {
             // Any required radio button makes the whole group required
             flags |= ValidityFlags.ValueMissing;
@@ -1434,7 +1540,7 @@ public partial class HtmlInputElement : IEditableTextControl
         else if (_type == InputType.Radio)
         {
             _preActivationCheckedness = _checkedness;
-            _preActivationCheckedRadio = _checkedness ? this : GetRadioButtonGroup().Find(r => r._checkedness);
+            _preActivationCheckedRadio = _checkedness ? this : GetOtherCheckedRadioInGroup(firstInTreeOrder: true);
             SetCheckedness(true);
         }
     }
@@ -1451,6 +1557,7 @@ public partial class HtmlInputElement : IEditableTextControl
         if (preActivationType == InputType.Checkbox)
         {
             _checkedness = _preActivationCheckedness;
+            UpdateCheckedRadioRegistration();
             _indeterminate = _preActivationIndeterminate;
             NodeDocument.IncrementElementStateVersion();
         }
@@ -1460,7 +1567,7 @@ public partial class HtmlInputElement : IEditableTextControl
             // when this element is no longer a radio button
             var previous = _preActivationCheckedRadio;
             _preActivationCheckedRadio = null;
-            if (previous is not null && (ReferenceEquals(previous, this) || (_type == InputType.Radio ? GetRadioButtonGroup().Contains(previous) : previous._type == InputType.Radio)))
+            if (previous is not null && (ReferenceEquals(previous, this) || (_type == InputType.Radio ? GetAttributeValue("name") is { Length: > 0 } name && previous.IsInRadioButtonGroupOf(this, name, GetRoot(), FormOwner) : previous._type == InputType.Radio)))
             {
                 previous.SetCheckedness(true);
                 if (!ReferenceEquals(previous, this))
@@ -1473,6 +1580,7 @@ public partial class HtmlInputElement : IEditableTextControl
                 _checkedness = false;
             }
 
+            UpdateCheckedRadioRegistration();
             NodeDocument.IncrementElementStateVersion();
         }
     }

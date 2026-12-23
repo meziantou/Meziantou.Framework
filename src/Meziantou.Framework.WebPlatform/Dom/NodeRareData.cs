@@ -26,6 +26,12 @@ internal class NodeRareData
     /// <summary>The labels of the controls of the tree whose root is the node (see <see cref="LabelIndex.Get"/>).</summary>
     public LabelIndex? LabelIndex;
 
+    /// <summary>The checked radio buttons of the tree whose root is the node.</summary>
+    public CheckedRadioButtons? CheckedRadioButtons;
+
+    /// <summary>The radio button groups of the tree whose root is the node (see <see cref="RadioButtonGroupIndex.GetGroup"/>).</summary>
+    public RadioButtonGroupIndex? RadioButtonGroups;
+
     /// <summary>Called when the children of the node change.</summary>
     public void OnChildrenChanged()
     {

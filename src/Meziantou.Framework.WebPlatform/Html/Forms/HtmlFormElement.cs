@@ -274,7 +274,7 @@ public partial class HtmlFormElement : ISupportedPropertyNames
     /// nearest form ancestor, except in the documents where an element can be associated with another form (see
     /// <see cref="Document.HasExternalFormControls"/>): only the descendants of the form are visited in the other ones.
     /// </summary>
-    private List<HtmlElement> GetAssociatedElements()
+    internal List<HtmlElement> GetAssociatedElements()
     {
         var document = NodeDocument;
         var version = (document.TreeVersion, document.FormOwnerVersion, document.HasExternalFormControls ? document.IdOrNameAttributeVersion : 0);

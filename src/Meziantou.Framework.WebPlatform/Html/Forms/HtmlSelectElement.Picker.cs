@@ -173,18 +173,6 @@ public partial class HtmlSelectElement
         }
     }
 
-    /// <summary>The first selected option of the list of options, or null.</summary>
-    internal HtmlOptionElement? GetSelectedOption()
-    {
-        foreach (var option in GetListOfOptions())
-        {
-            if (option.Selectedness)
-                return option;
-        }
-
-        return null;
-    }
-
     /// <summary>
     /// Whether the contents of the select element are rendered with base appearance
     /// (https://html.spec.whatwg.org/multipage/rendering.html#select's-options-are-being-rendered-with-base-appearance): its

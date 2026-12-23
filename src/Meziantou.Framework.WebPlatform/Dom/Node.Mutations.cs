@@ -413,6 +413,9 @@ public abstract partial class Node
     [ThreadStatic]
     private static Node? s_insertionRoot;
 
+    /// <summary>The root of the subtree whose insertion steps are running (null while a leaf node is inserted).</summary>
+    private protected static Node? InsertionRoot => s_insertionRoot;
+
     /// <summary>
     /// Gets whether the insertion steps that are running were run because this node was inserted, rather than one of its
     /// ancestors (the root of the subtree inserted by the insert algorithm).

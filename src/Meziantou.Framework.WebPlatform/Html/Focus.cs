@@ -503,19 +503,19 @@ internal static class FocusModel
     /// </summary>
     private static bool IsRadioTabStop(HtmlInputElement radio)
     {
-        HtmlInputElement? first = null;
-        foreach (var candidate in radio.GetRadioButtonGroup(includeSelf: true))
+        var checkedRadio = radio.Checkedness ? radio : radio.GetOtherCheckedRadioInGroup();
+        if (checkedRadio is not null && CanBeReached(checkedRadio))
+            return ReferenceEquals(checkedRadio, radio);
+
+        foreach (var candidate in radio.GetRadioButtonGroup())
         {
-            if (GetTabIndexValue(candidate) is < 0 || !IsFocusableElement(candidate))
-                continue;
-
-            if (candidate.Checkedness)
+            if (CanBeReached(candidate))
                 return ReferenceEquals(candidate, radio);
-
-            first ??= candidate;
         }
 
-        return first is null || ReferenceEquals(first, radio);
+        return true;
+
+        static bool CanBeReached(HtmlInputElement candidate) => GetTabIndexValue(candidate) is not < 0 && IsFocusableElement(candidate);
     }
 
     /// <summary>
@@ -530,12 +530,13 @@ internal static class FocusModel
             return false;
 
         HtmlOptionElement? first = null;
-        foreach (var candidate in select.GetListOfOptions())
+        var hasSelectedOption = select.HasSelectedOption;
+        foreach (var candidate in select.EnumerateOptions())
         {
             if (candidate.GetAttributeValue("tabindex") is not null || !IsFocusableElement(candidate))
                 continue;
 
-            if (candidate.Selectedness)
+            if (candidate.Selectedness || !hasSelectedOption)
                 return ReferenceEquals(candidate, option);
 
             first ??= candidate;

@@ -839,6 +839,76 @@ public sealed class ArrayBuiltinsTests
     }
 
     [Fact]
+    public void Length_DecreaseVisitsOnlyTheDeletedElements()
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        realm.Execute("""
+            const accessor = Array(100000).fill(1);
+            Object.defineProperty(accessor, 5, { get() { return 1; }, configurable: true });
+            const sparse = [];
+            for (let i = 0; i < 100000; i++) sparse[1e6 + i * 1000] = i;
+            sparse.pop();
+            """);
+        var allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
+        realm.Execute("for (let i = 0; i < 5000; i++) { accessor.pop(); sparse.pop(); sparse.length -= 999; }");
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - allocatedBefore;
+
+        // Listing the keys allocated 1.6 MB for each call
+        Assert.InRange(allocated, 0, 50_000_000);
+        Assert.Equal("95000,95999000,94998", realm.Execute("[accessor.length, sparse.length, sparse.at(-1000)].join()").AsString());
+    }
+
+    [Theory]
+    [InlineData("a.length = 0")]
+    [InlineData("Object.defineProperty(a, 'length', { value: 3, writable: false })")]
+    [InlineData("while (true) a.pop()")]
+    public void Length_StopsAtANonConfigurableElement(string code)
+    {
+        using var engine = new JsEngine();
+        var result = engine.CreateRealm().Execute($$"""
+            'use strict';
+            const results = [];
+            for (const index of [10, 5000]) {
+              const a = Array.from({ length: 20 }, (_, i) => i);
+              Object.defineProperty(a, 4, { value: 'low', configurable: false });
+              Object.defineProperty(a, index, { get() { return 'high'; }, configurable: false });
+              Object.defineProperty(a, index + 2, { get() { return 'deleted'; }, configurable: true });
+              a[8000] = 'sparse';
+              let error;
+              try { {{code}}; } catch (e) { error = e.name; }
+              results.push([error, a.length, a[index], a[4], a[9], index + 1 in a, index + 2 in a, Object.getOwnPropertyDescriptor(a, 'length').writable].join());
+            }
+            results.join(' / ')
+            """);
+        var writable = code.Contains("writable: false", StringComparison.Ordinal) ? "false" : "true";
+        Assert.Equal($"TypeError,11,high,low,9,false,false,{writable} / TypeError,5001,high,low,9,false,false,{writable}", result.AsString());
+    }
+
+    [Fact]
+    public void Length_ElementsAreDenseAgainOnceTheSparseOnesAreDeleted()
+    {
+        using var engine = new JsEngine();
+        var result = engine.CreateRealm().Execute("""
+            const a = [];
+            a.name = 'kept';
+            a[1e6] = 1;
+            Object.defineProperty(a, 2, { get() { return 'g'; }, configurable: true });
+            a.length = 0;
+            for (let i = 0; i < 100; i++) a.push(i);
+            a
+            """);
+        using (engine.Enter())
+        {
+            var array = (JsArray)result.AsObject();
+            Assert.True(array.HasOnlyDenseElements);
+            Assert.InRange(array.DenseCapacity, 100, 1000);
+            Assert.Equal(99, array.Get(new PropertyKey(99)).AsNumber());
+            Assert.Equal("kept", array.Get(new PropertyKey("name")).AsString());
+        }
+    }
+
+    [Fact]
     public void Packed_ShiftUnshiftSplice_ScaleLinearly()
     {
         // Each operation used to check every element and move all of them

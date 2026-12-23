@@ -382,6 +382,46 @@ public partial class JsObject
         _denseCount = values.Length;
     }
 
+    /// <summary>
+    /// Deletes the elements of the property table whose index is at least <paramref name="start"/>, from the last one: returns
+    /// the index of the first one that is not configurable (the deletion stops), or -1. No code runs.
+    /// </summary>
+    internal long DeleteTableIndicesFrom(uint start)
+    {
+        if (HasOnlyDenseElements || _map is not PropertyTable table)
+            return -1;
+
+        var result = -1L;
+        var deleted = false;
+        long index;
+        while ((index = table.GetLastIndex()) >= start)
+        {
+            JsEngine.CountCurrentWork(1);
+            var position = table.Find(new PropertyKey((uint)index));
+            if ((table.GetFlags(position) & PropertyFlags.Configurable) == 0)
+            {
+                result = index;
+                break;
+            }
+
+            table.Remove(position);
+            deleted = true;
+        }
+
+        if (index < 0)
+        {
+            // The next elements can be dense again
+            Flags &= ~ObjectFlags.IndexedProperties;
+        }
+
+        if (deleted)
+        {
+            OnStructureChanged();
+        }
+
+        return result;
+    }
+
     /// <summary>Makes a hole of an element.</summary>
     private void RemoveDenseElement(int index)
     {

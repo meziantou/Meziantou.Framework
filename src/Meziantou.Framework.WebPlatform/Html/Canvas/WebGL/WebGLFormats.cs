@@ -178,8 +178,8 @@ internal static class WebGLFormats
         _ => 4,
     };
 
-    /// <summary>Whether a type packs all the components of a pixel in one value.</summary>
-    public static bool IsPackedType(uint type) => type is UNSIGNED_SHORT_5_6_5 or UNSIGNED_SHORT_4_4_4_4 or UNSIGNED_SHORT_5_5_5_1 or UNSIGNED_INT_2_10_10_10_REV or UNSIGNED_INT_10F_11F_11F_REV or UNSIGNED_INT_5_9_9_9_REV or UNSIGNED_INT_24_8 or FLOAT_32_UNSIGNED_INT_24_8_REV;
+    /// <summary>Whether a type packs all the components of a pixel, or of a vertex attribute, in one value.</summary>
+    public static bool IsPackedType(uint type) => type is UNSIGNED_SHORT_5_6_5 or UNSIGNED_SHORT_4_4_4_4 or UNSIGNED_SHORT_5_5_5_1 or INT_2_10_10_10_REV or UNSIGNED_INT_2_10_10_10_REV or UNSIGNED_INT_10F_11F_11F_REV or UNSIGNED_INT_5_9_9_9_REV or UNSIGNED_INT_24_8 or FLOAT_32_UNSIGNED_INT_24_8_REV;
 
     /// <summary>The number of bytes of a pixel of a format and a type.</summary>
     public static int GetPixelSize(uint format, uint type)

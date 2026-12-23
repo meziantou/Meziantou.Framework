@@ -878,6 +878,35 @@ public sealed class CanvasTests : IDisposable
     }
 
     [Fact]
+    public void WebGL2_PackedVertexAttributes_AreElementsOf4Bytes()
+    {
+        var result = RunWebGL("""
+            const gl = createContext('webgl2', 4, 4);
+            createProgram(gl, '#version 300 es\nlayout(location = 0) in vec4 p; void main() { gl_Position = vec4(p.xy * SCALE, 0.0, 1.0); }'.replace('SCALE', '4.0 - vec2(1.0)'), fragment2('void main() { o = vec4(1.0); }'));
+            const pack = (x, y, z, w) => (x & 1023) | ((y & 1023) << 10) | ((z & 1023) << 20) | (w << 30);
+            const results = [];
+            // The vertices (0, 0), (1, 0) and (0, 1), in 12 bytes
+            for (const [type, one] of [[gl.UNSIGNED_INT_2_10_10_10_REV, 1023], [gl.INT_2_10_10_10_REV, 511]]) {
+                for (const stride of [0, 4]) {
+                    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+                    gl.bufferData(gl.ARRAY_BUFFER, new Int32Array([pack(0, 0, 0, 1), pack(one, 0, 0, 1), pack(0, one, 0, 1)]), gl.STATIC_DRAW);
+                    gl.enableVertexAttribArray(0);
+                    gl.vertexAttribPointer(0, 4, type, true, stride, 0);
+                    gl.clear(gl.COLOR_BUFFER_BIT);
+                    gl.drawArrays(gl.TRIANGLES, 0, 3);
+                    results.push(gl.getError(), readPixel(gl, 0, 0), readPixel(gl, 3, 3));
+                    gl.drawArrays(gl.TRIANGLES, 0, 4);
+                    results.push(gl.getError());
+                }
+            }
+            document.title = results.join();
+            """);
+
+        var expected = string.Join(',', Enumerable.Repeat("0,255 255 255 255,255 255 255 255,1282", 4));
+        Assert.Equal(expected, result);
+    }
+
+    [Fact]
     public void WebGL2_TransformFeedback_CapturesThePointSize()
     {
         var result = RunWebGL("""

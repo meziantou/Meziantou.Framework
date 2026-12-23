@@ -328,8 +328,11 @@ internal sealed class WebGLVertexAttribute
 
     public int Divisor { get; set; }
 
+    /// <summary>The number of bytes of an element: a packed type holds all its components in one value.</summary>
+    public int ElementSize => WebGLFormats.IsPackedType(Type) ? WebGLFormats.GetTypeSize(Type) : Size * WebGLFormats.GetTypeSize(Type);
+
     /// <summary>The number of bytes between two elements.</summary>
-    public int EffectiveStride => Stride != 0 ? Stride : Size * WebGLFormats.GetTypeSize(Type);
+    public int EffectiveStride => Stride != 0 ? Stride : ElementSize;
 }
 
 /// <summary>The state of a vertex array object: the attribute arrays and the element array buffer.</summary>

@@ -285,7 +285,7 @@ public abstract partial class WebGLRenderingContextBase
                 if (last < 0)
                     continue;
 
-                var end = attribute.Offset + ((long)attribute.EffectiveStride * last) + (attribute.Size * WebGLFormats.GetTypeSize(attribute.Type));
+                var end = attribute.Offset + ((long)attribute.EffectiveStride * last) + attribute.ElementSize;
                 if (end > buffer.Data.Length)
                 {
                     SynthesizeError(INVALID_OPERATION);
@@ -469,7 +469,7 @@ public abstract partial class WebGLRenderingContextBase
 
             var element = attribute.Divisor == 0 ? index : instance / attribute.Divisor;
             var offset = attribute.Offset + ((long)attribute.EffectiveStride * element);
-            if (offset < 0 || offset + (attribute.Size * WebGLFormats.GetTypeSize(attribute.Type)) > buffer.Data.Length)
+            if (offset < 0 || offset + attribute.ElementSize > buffer.Data.Length)
             {
                 attributes[location] = new GlslAttributeValue(GlslScalarKind.Float, 0, 0, 0, 1, 0, 0, 0, 1);
                 continue;

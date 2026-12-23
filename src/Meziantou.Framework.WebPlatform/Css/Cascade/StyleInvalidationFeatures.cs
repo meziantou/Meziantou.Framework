@@ -380,13 +380,20 @@ internal sealed class StyleInvalidationFeatures
     private void AddSelector(ComplexSelector selector, InvalidationScope subjectScope, (FeatureKind Kind, string Name)? subjectFeature = null)
     {
         var last = selector.Compounds.Length - 1;
+        var lastAncestorCombinator = last;
+        do
+        {
+            lastAncestorCombinator--;
+        }
+        while (lastAncestorCombinator >= 0 && selector.Combinators[lastAncestorCombinator] is not (Combinator.Descendant or Combinator.Child));
+
         for (var i = 0; i <= last; i++)
         {
-            var position = Compose(subjectScope, GetPositionScope(selector, i));
+            var position = Compose(subjectScope, GetPositionScope(selector, i, lastAncestorCombinator));
             if (i < last && selector.Combinators[i] is Combinator.NextSibling or Combinator.SubsequentSibling)
             {
                 // A change of the siblings of the elements matched by the compound selector on its right
-                _siblings.Add(GetFeature(i + 1), Compose(subjectScope, GetPositionScope(selector, i + 1)));
+                _siblings.Add(GetFeature(i + 1), Compose(subjectScope, GetPositionScope(selector, i + 1, lastAncestorCombinator)));
             }
 
             var feature = GetFeature(i);
@@ -403,7 +410,10 @@ internal sealed class StyleInvalidationFeatures
     /// Returns the elements whose match of the subject of a complex selector may change when the match of one of its compound
     /// selectors changes for an element, relative to that element.
     /// </summary>
-    private static InvalidationScope GetPositionScope(ComplexSelector selector, int index)
+    /// <param name="selector">The selector.</param>
+    /// <param name="index">The index of the compound selector.</param>
+    /// <param name="lastAncestorCombinator">The index of the last descendant or child combinator of the selector, or a negative value.</param>
+    private static InvalidationScope GetPositionScope(ComplexSelector selector, int index, int lastAncestorCombinator)
     {
         var last = selector.Compounds.Length - 1;
         if (index == last)
@@ -412,13 +422,7 @@ internal sealed class StyleInvalidationFeatures
         if (selector.Combinators[index] is Combinator.Descendant or Combinator.Child)
             return InvalidationScope.Subtree;
 
-        for (var i = index + 1; i < last; i++)
-        {
-            if (selector.Combinators[i] is Combinator.Descendant or Combinator.Child)
-                return InvalidationScope.SiblingSubtrees;
-        }
-
-        return InvalidationScope.Siblings;
+        return lastAncestorCombinator > index ? InvalidationScope.SiblingSubtrees : InvalidationScope.Siblings;
     }
 
     private void AddSimpleSelector(SimpleSelector simple, InvalidationScope scope, (FeatureKind Kind, string Name)? feature)

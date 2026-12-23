@@ -215,6 +215,25 @@ public sealed class HardeningTests
         }
     }
 
+    [Theory]
+    [InlineData("", "p ~ ", "p { width: 7px }", 300_000)]
+    [InlineData("", "p + ", "p { width: 7px }", 300_000)]
+    [InlineData("@function --f() { result: 1px; ", "--a{0}: 1px; ", "}", 50_000)]
+    [InlineData("@property --a { inherits: false; ", "--a{0}: 1px; ", "}", 50_000)]
+    public void Css_LongRules_AreProcessedInLinearTime(string before, string repeated, string after, int count)
+    {
+        var css = before + string.Concat(Enumerable.Range(0, count).Select(i => repeated.Replace("{0}", i.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal))) + after;
+        CpuTimeBudget.Run("a long rule", TimeSpan.FromSeconds(15), () =>
+        {
+            var document = HtmlDocumentParser.ParseDocument("<!DOCTYPE html><style>" + css + "</style><p><b></b>");
+            var element = document.QuerySelector("p")!;
+            var width = document.GetStyleEngine().GetStyle(element).GetComputedValue("width");
+            element.SetAttribute("class", "a");
+            Assert.Equal("auto", document.GetStyleEngine().GetStyle(element).GetComputedValue("width"));
+            return width;
+        });
+    }
+
     // The colors are parsed, serialized and computed by recursion
     [Theory]
     [InlineData("color", "color-mix(in srgb, ", "blue", ", blue)", "color(srgb 0 0 1)")]

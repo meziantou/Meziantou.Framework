@@ -522,6 +522,7 @@ internal sealed partial class CssRuleParser
     private void ParseFunctionBlock(List<CssComponentValue> block, CssGroupingRule parent)
     {
         List<CssDeclarationEntry>? declarations = null;
+        var index = new DeclarationBlockIndex();
         foreach (var node in CssParser.ConsumeBlockContents(new CssComponentValueStream(block)))
         {
             if (node is CssDeclaration declaration)
@@ -532,15 +533,25 @@ internal sealed partial class CssRuleParser
                     parent.AddChildRule(new CssFunctionDeclarations(declarations));
                 }
 
-                CssStyleDeclaration.AppendDeclaration(declaration, _source, declarations, CssStyleDeclaration.FunctionContext);
+                CssStyleDeclaration.AppendDeclaration(declaration, _source, declarations, CssStyleDeclaration.FunctionContext, index: index);
                 continue;
             }
 
             if (ConvertRule(node, CssRuleContext.Function) is { } child)
             {
+                if (declarations is not null)
+                {
+                    index.Complete(declarations);
+                }
+
                 declarations = null;
                 parent.AddChildRule(child);
             }
+        }
+
+        if (declarations is not null)
+        {
+            index.Complete(declarations);
         }
 
         parent.ChildRules.RemoveAll(r => r is CssFunctionDeclarations { Style.Length: 0 });
@@ -629,14 +640,16 @@ internal sealed partial class CssRuleParser
     private List<CssDeclarationEntry> ParseDescriptors(CssSimpleBlock block, string atRule)
     {
         var declarations = new List<CssDeclarationEntry>();
+        var index = new DeclarationBlockIndex();
         foreach (var node in CssParser.ConsumeBlockContents(new CssComponentValueStream(block.Value)))
         {
             if (node is CssDeclaration declaration)
             {
-                CssStyleDeclaration.AppendDeclaration(declaration, _source, declarations, atRule);
+                CssStyleDeclaration.AppendDeclaration(declaration, _source, declarations, atRule, index: index);
             }
         }
 
+        index.Complete(declarations);
         return declarations;
     }
 

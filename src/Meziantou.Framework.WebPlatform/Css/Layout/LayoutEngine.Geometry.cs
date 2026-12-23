@@ -11,6 +11,9 @@ internal sealed partial class LayoutEngine
     private List<PaintItem>? _paintOrder;
     private int _paintOrderVersion = -1;
 
+    /// <summary>The collections of the last hit testing, empty (see <see cref="HitTesting"/>), or null while a hit testing uses them.</summary>
+    internal HitTesting.HitTestPoints? HitTestPoints { get; set; }
+
     /// <summary>Returns the fragments of the last layout in painting order (see <see cref="PaintOrder"/>), computed once per layout pass.</summary>
     internal List<PaintItem> GetPaintOrder()
     {

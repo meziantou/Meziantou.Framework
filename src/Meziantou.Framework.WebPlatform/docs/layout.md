@@ -5070,6 +5070,9 @@ read the fragment tree (a forced layout):
   `SvgBoundingBox.GetBoundingQuad` (the bounding box transformed to the content box of the outermost `svg`); `Range` adds the
   `TextFragment.GetRangeRect` of the selected characters (the glyph cells of the SVG text layout for a text of an SVG text). `offsetTop`/`offsetLeft` use the positions in the initial containing
   block without transforms and scroll positions (`CssomViewGeometry.GetPositionInInitialContainingBlock`).
+- **Hit testing** (`HitTesting`): a hit test keeps the points that it maps to the coordinates of each fragment, and the boxes that
+  clip it, in collections that the engine reuses (`HitTestPoints`), so a pointer that moves over a page allocates nothing for the
+  boxes of the page.
 - **Painting order** (`PaintOrder.Collect(root, items)`, cached per pass by `LayoutEngine.GetPaintOrder()`): the fragments in
   the painting order of [CSS 2 Appendix E](https://drafts.csswg.org/css2/#elaborate-stacking-contexts) from
   `BoxFragment.ZIndex`/`EstablishesStackingContext`: the negative z-index layers, the in-flow blocks, the floats, the inline

@@ -61,12 +61,24 @@ internal static class HitTesting
             return;
         }
 
-        var context = new HitTestContext(engine, engine.FromViewport(point), results, all)
+        // The painting order has all the fragments of the document: the points mapped to them are kept in the same collections by each
+        // hit testing (a nested one has its own collections)
+        var points = engine.HitTestPoints ?? new HitTestPoints();
+        engine.HitTestPoints = null;
+        try
         {
-            SkipsCapturedElements = document.IsViewTransitionAnimating && document.HasElementsCapturedInViewTransition,
-            SkipsFrozenContents = document.HasFrozenViewTransitionScopes,
-        };
-        HitTest(context, engine.GetPaintOrder());
+            var context = new HitTestContext(engine, engine.FromViewport(point), results, all, points)
+            {
+                SkipsCapturedElements = document.IsViewTransitionAnimating && document.HasElementsCapturedInViewTransition,
+                SkipsFrozenContents = document.HasFrozenViewTransitionScopes,
+            };
+            HitTest(context, engine.GetPaintOrder());
+        }
+        finally
+        {
+            points.Clear();
+            engine.HitTestPoints = points;
+        }
     }
 
     /// <summary>
@@ -244,7 +256,7 @@ internal static class HitTesting
             if (tree.GetPrincipalBox(order[i]) is not { IsCanvasDrawable: true } box || box.FirstFragment is not BoxFragment first)
                 continue;
 
-            var drawableContext = new HitTestContext(context.Engine, context.RootPoint, context.Results, context.All);
+            var drawableContext = new HitTestContext(context.Engine, context.RootPoint, context.Results, context.All, new HitTestPoints());
             var seeded = false;
             for (var part = box; part is not null; part = part.Continuation)
             {
@@ -705,7 +717,7 @@ internal static class HitTesting
     private static string GetPointerEvents(Cascade.ComputedStyle style) => Infra.InfraAscii.ToAsciiLowercase(style.GetComputedValue("pointer-events"));
 
     /// <summary>The state of a hit testing.</summary>
-    private sealed class HitTestContext(LayoutEngine engine, PhysicalOffset rootPoint, List<HitTestResult> results, bool all)
+    private sealed class HitTestContext(LayoutEngine engine, PhysicalOffset rootPoint, List<HitTestResult> results, bool all, HitTestPoints points)
     {
         public LayoutEngine Engine { get; } = engine;
 
@@ -721,13 +733,16 @@ internal static class HitTesting
         /// <summary>Whether the contents of the root elements of the scoped view transitions whose rendering is suppressed are not hit.</summary>
         public bool SkipsFrozenContents { get; init; }
 
-        public Dictionary<Fragment, PhysicalOffset?> LocalPoints { get; } = new(ReferenceEqualityComparer.Instance);
+        public Dictionary<Fragment, PhysicalOffset?> LocalPoints => points.LocalPoints;
 
         /// <summary>The point in the coordinates of the fragments, also when it is clipped out by their ancestors (see <see cref="GetInnermostClippingBox"/>).</summary>
-        public Dictionary<Fragment, PhysicalOffset?> UnclippedLocalPoints { get; } = new(ReferenceEqualityComparer.Instance);
+        public Dictionary<Fragment, PhysicalOffset?> UnclippedLocalPoints => points.UnclippedLocalPoints;
 
         /// <summary>The number of ancestors of the boxes, and the innermost box that clips out the point (see <see cref="GetInnermostClippingBox"/>).</summary>
-        public Dictionary<LayoutBox, ClippingBox> ClippingBoxes { get; } = new(ReferenceEqualityComparer.Instance);
+        public Dictionary<LayoutBox, ClippingBox> ClippingBoxes => points.ClippingBoxes;
+
+        /// <summary>The ancestors walked by <see cref="GetLocalPoint(HitTestContext, Fragment, bool)"/> (above the count of the stack when it is called).</summary>
+        public Stack<Fragment> WalkedFragments => points.WalkedFragments;
 
         /// <summary>The last box that clips both axes whose children were tested, and whether the point is outside the shape of its overflow clip edge (see <see cref="IsClippedOut"/>).</summary>
         public BoxFragment? ShapedClipper { get; set; }
@@ -738,11 +753,34 @@ internal static class HitTesting
         public int SvgElementInstanceCount { get; set; }
     }
 
+    /// <summary>
+    /// The points mapped to the fragments by a hit testing, kept empty by the layout engine for the next one (see
+    /// <see cref="LayoutEngine.HitTestPoints"/>).
+    /// </summary>
+    internal sealed class HitTestPoints
+    {
+        public Dictionary<Fragment, PhysicalOffset?> LocalPoints { get; } = new(ReferenceEqualityComparer.Instance);
+
+        public Dictionary<Fragment, PhysicalOffset?> UnclippedLocalPoints { get; } = new(ReferenceEqualityComparer.Instance);
+
+        public Dictionary<LayoutBox, ClippingBox> ClippingBoxes { get; } = new(ReferenceEqualityComparer.Instance);
+
+        public Stack<Fragment> WalkedFragments { get; } = new();
+
+        public void Clear()
+        {
+            LocalPoints.Clear();
+            UnclippedLocalPoints.Clear();
+            ClippingBoxes.Clear();
+            WalkedFragments.Clear();
+        }
+    }
+
     /// <summary>The innermost box that clips out the point among a box and its ancestors.</summary>
     /// <param name="Depth">The number of ancestors of the box.</param>
     /// <param name="ClippingDepth">The number of ancestors of the box that clips out the point, or -1 when there is none.</param>
     [StructLayout(LayoutKind.Auto)]
-    private readonly record struct ClippingBox(int Depth, int ClippingDepth);
+    internal readonly record struct ClippingBox(int Depth, int ClippingDepth);
 
     /// <summary>The state of the hit testing of an SVG document fragment: the point in the coordinates of the content box of the outermost svg element.</summary>
     private sealed class SvgHitTestContext(HitTestContext parent, BoxFragment fragment, SvgOutermostViewport viewport, PhysicalOffset point)
@@ -833,7 +871,8 @@ internal static class HitTesting
             return cached;
 
         // The ancestors whose point is not known yet, from the fragment upwards (iterative: the fragment trees can be deep)
-        var chain = new Stack<Fragment>();
+        var chain = context.WalkedFragments;
+        var chainStart = chain.Count;
         PhysicalOffset? point = null;
         var known = false;
         for (var current = fragment; current is not null; current = current.Parent)
@@ -847,8 +886,9 @@ internal static class HitTesting
             chain.Push(current);
         }
 
-        while (chain.TryPop(out var current))
+        while (chain.Count > chainStart)
         {
+            var current = chain.Pop();
             if (!known)
             {
                 // The root of the fragment tree

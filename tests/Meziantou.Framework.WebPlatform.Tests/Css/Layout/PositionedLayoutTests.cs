@@ -644,6 +644,55 @@ public sealed class PositionedLayoutTests : IDisposable
     }
 
     [Fact]
+    public void HitTest_DoesNotAllocateForEachBox()
+    {
+        var small = Measure(20);
+        Assert.InRange(Measure(400), 0, small + 4096);
+
+        long Measure(int rows)
+        {
+            var document = Parse("<style>.t { transform: translate(1px, 0) } .o { overflow: hidden; border-radius: 3px }</style>"
+                + string.Concat(Enumerable.Repeat("<div class=o><p>text <b>bold</b></p><p class=t>text</p></div>", rows)) + "<div id=last>last</div>");
+            var last = document.GetElementById("last")!;
+            var element = document.ElementFromPoint(10, 5);
+            Assert.NotNull(element);
+            var allocated = GC.GetAllocatedBytesForCurrentThread();
+            for (var i = 0; i < 10; i++)
+            {
+                Assert.Same(element, document.ElementFromPoint(10, 5));
+            }
+
+            allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+            Assert.NotSame(last, element);
+            return allocated;
+        }
+    }
+
+    [Fact]
+    public void HitTest_TransformedAndClippedBoxes_GiveTheSameResultAtEachPoint()
+    {
+        // The points are mapped to the coordinates of each box: a hit test does not see the points of the previous ones
+        var document = Parse("""
+            <div id=a style='width: 100px; height: 100px; transform: translate(50px, 0)'>
+              <div id=b style='width: 40px; height: 40px; overflow: hidden'><div id=c style='width: 200px; height: 20px; transform: scale(0.5); transform-origin: 0 0'></div></div>
+            </div>
+            <div id=d style='width: 100px; height: 100px; clip-path: inset(20px)'><div id=e style='width: 50px; height: 50px'></div></div>
+            """);
+        (double X, double Y, string? Id)[] expected =
+        [
+            (55, 5, "c"), (89, 5, "c"), (91, 5, "a"), (55, 15, "b"), (20, 5, null), (145, 95, "a"), (10, 110, null), (30, 130, "e"), (70, 170, "d"), (95, 195, null),
+        ];
+        for (var i = 0; i < 2; i++)
+        {
+            foreach (var (x, y, id) in expected)
+            {
+                var element = document.ElementFromPoint(x, y);
+                Assert.Equal(id, element is HtmlBodyElement or HtmlHtmlElement ? null : element?.Id);
+            }
+        }
+    }
+
+    [Fact]
     public void PaintOrder_AbsolutelyPositionedChildOfFlexContainerIsOrderedAsOrderZero()
     {
         // The positioned flex item follows the absolutely positioned box in tree order: it is painted above it

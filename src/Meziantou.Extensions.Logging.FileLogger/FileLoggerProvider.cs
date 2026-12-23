@@ -283,15 +283,10 @@ public sealed class FileLoggerProvider : ILoggerProvider, ISupportExternalScope,
         {
             // Not for each dropped message, as writing more lines while the queue is full would drop more messages
             var droppedCount = queue.DroppedCount;
-            if (droppedCount != reportedDroppedCount)
+            if (droppedCount != reportedDroppedCount && WriteDroppedCount(droppedCount - reportedDroppedCount))
             {
-                var count = droppedCount - reportedDroppedCount;
+                // When the count cannot be written, it is kept for the next flush
                 reportedDroppedCount = droppedCount;
-                if (!WriteDroppedCount(count))
-                {
-                    // There is no file for now, so keep the count for the next one
-                    reportedDroppedCount -= count;
-                }
             }
 
             // The stream buffers the data, so only a flush tells that the file can be written again
@@ -338,8 +333,9 @@ public sealed class FileLoggerProvider : ILoggerProvider, ISupportExternalScope,
 
         var text = writer.ToString();
 
-        // A custom formatter can skip the entry
-        return text.Length is 0 || _fileWriter!.WriteLine(text, utcNow);
+        // A custom formatter can skip the entry. The queue can contain messages of the period of the current file, so this
+        // entry must not start the next period: the writer never goes back to a previous one
+        return text.Length is 0 || _fileWriter!.WriteLine(text, DateTimeOffset.MinValue);
     }
 
     private void ReportWriteFailure(Exception exception)

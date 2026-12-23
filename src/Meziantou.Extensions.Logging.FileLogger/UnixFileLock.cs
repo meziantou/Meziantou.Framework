@@ -15,9 +15,19 @@ internal static partial class UnixFileLock
     private const int ExclusiveLock = 2;
     private const int NonBlocking = 4;
 
-    /// <summary>Takes a shared lock on a file, unless another handle, of this process or of another one, has a lock on it.</summary>
+    /// <summary>Takes a shared lock on a file, unless another handle, of this process or of another one, has a lock on it, and moves to the end of the file.</summary>
     /// <returns><see langword="false" /> when the file is in use.</returns>
-    public static bool TryLock(SafeFileHandle handle)
+    public static bool TryLockForAppend(FileStream stream)
+    {
+        if (!TryLock(stream.SafeFileHandle))
+            return false;
+
+        // FileMode.Append reads the end of the file when the file is opened, and another writer can write until the lock is taken
+        stream.Seek(0, SeekOrigin.End);
+        return true;
+    }
+
+    private static bool TryLock(SafeFileHandle handle)
     {
         // The other writers cannot take the exclusive lock while this handle keeps the shared one. The conversion is not
         // atomic, so another writer can take the exclusive lock in between: the shared lock is then refused.

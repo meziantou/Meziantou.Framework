@@ -298,16 +298,7 @@ internal sealed class LogFileWriter : IDisposable
         // Start after the last file of the period. A name before it can be free because the retention policy deleted the
         // file, but reusing the name would make the new file look older than the other ones.
         // The compressed files count, as compressing a file on roll frees its name
-        var lastIndex = -1;
-        var lastFileIsCompressed = false;
-        foreach (var file in _fileNames.EnumerateFiles())
-        {
-            if (file.Period != period || file.Index < lastIndex)
-                continue;
-
-            lastFileIsCompressed = file.IsCompressed || (file.Index == lastIndex && lastFileIsCompressed);
-            lastIndex = file.Index;
-        }
+        var lastIndex = _fileNames.FindLastIndex(period, out var lastFileIsCompressed);
 
         // Only the first file can be appended to, the next ones are created by a roll and must be new
         var append = _canAppend && lastIndex >= 0 && !lastFileIsCompressed;
@@ -342,12 +333,11 @@ internal sealed class LogFileWriter : IDisposable
         FileStream? stream = null;
         try
         {
-            if (_options.MaxFileSizeInBytes is { } maxSize && new FileInfo(path).Length >= maxSize)
-                return false;
-
             // On Windows, FileShare.Read prevents 2 providers from writing to the same file
             stream = new FileStream(path, CreateStreamOptions(FileMode.Append, FileShare.Read | FileShare.Delete));
-            if (!OperatingSystem.IsWindows() && !UnixFileLock.TryLock(stream.SafeFileHandle))
+
+            // Check the size once nobody else can write to the file
+            if ((!OperatingSystem.IsWindows() && !UnixFileLock.TryLockForAppend(stream)) || stream.Length >= _options.MaxFileSizeInBytes)
             {
                 stream.Dispose();
                 return false;
@@ -519,20 +509,31 @@ internal sealed class LogFileWriter : IDisposable
     /// <summary>Deletes a file, unless a provider is writing it.</summary>
     private static void DeleteIfUnused(string path)
     {
-        try
+        // The log files are opened with FileShare.Delete, and Unix deletes the files in use, so File.Delete would delete
+        // the current file of another provider. Opening a file fails while it is used in a way that FileShare denies:
+        // - On Windows, FileShare.Read denies the other writers.
+        // - On Unix, only FileShare.None denies them: it takes an exclusive lock, and .NET keeps a shared lock on the
+        //   files it writes. The files that a .NET application is reading are thus kept too.
+        // The file is deleted before the handle is released, so nobody can open it in between
+        var share = OperatingSystem.IsWindows() ? FileShare.Read | FileShare.Delete : FileShare.None;
+
+        // FileLoggerOptions.UnixCreateMode can make the files write-only
+        foreach (var access in (ReadOnlySpan<FileAccess>)[FileAccess.Read, FileAccess.Write])
         {
-            // The log files are opened with FileShare.Delete, and Unix deletes the files in use, so File.Delete would delete
-            // the current file of another provider. Opening a file fails while it is used in a way that FileShare denies:
-            // - On Windows, FileShare.Read denies the other writers.
-            // - On Unix, only FileShare.None denies them: it takes an exclusive lock, and .NET keeps a shared lock on the
-            //   files it writes. The files that a .NET application is reading are thus kept too.
-            // The file is deleted before the handle is released, so nobody can open it in between
-            var share = OperatingSystem.IsWindows() ? FileShare.Read | FileShare.Delete : FileShare.None;
-            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, share, bufferSize: 1, FileOptions.DeleteOnClose);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            // The file is in use, or cannot be deleted
+            try
+            {
+                using var stream = new FileStream(path, FileMode.Open, access, share, bufferSize: 1, FileOptions.DeleteOnClose);
+                return;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                // Try the other access
+            }
+            catch (IOException)
+            {
+                // The file is in use
+                return;
+            }
         }
     }
 }

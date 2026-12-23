@@ -74,7 +74,7 @@ internal sealed class LogMessageQueue(int capacity, FileLoggerQueueFullMode full
     {
         lock (_lock)
         {
-            // The messages added so far are already written, and nothing reads the requests anymore
+            // The messages added so far are already flushed, and nothing reads the requests anymore
             if (_stopped)
                 return Task.CompletedTask;
 
@@ -117,10 +117,7 @@ internal sealed class LogMessageQueue(int capacity, FileLoggerQueueFullMode full
                 }
 
                 if (_completed)
-                {
-                    _stopped = true;
                     return LogQueueItem.Completed;
-                }
 
                 if (timeout == TimeSpan.Zero)
                     return LogQueueItem.None;
@@ -147,7 +144,7 @@ internal sealed class LogMessageQueue(int capacity, FileLoggerQueueFullMode full
         }
     }
 
-    /// <summary>Completes the queue when its reader stops, and releases the flush requests that it did not take.</summary>
+    /// <summary>Completes the queue when its reader stops, and releases the flush requests that it did not take. The reader must flush the messages first.</summary>
     public void Stop()
     {
         lock (_lock)

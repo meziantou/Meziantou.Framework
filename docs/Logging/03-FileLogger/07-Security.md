@@ -15,6 +15,7 @@ options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
 
 - The value is ignored on Windows, and the umask of the process still applies.
 - The mode of the directory is not changed. Create the directory yourself, with the permissions you need, when it must be private too.
+- The provider can write to a directory that it is not allowed to list, but [MaxRetainedFiles](cref:Meziantou.Extensions.Logging.FileLoggerOptions.MaxRetainedFiles) then deletes no file.
 
 ## Untrusted data in the messages
 

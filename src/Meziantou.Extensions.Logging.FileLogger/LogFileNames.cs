@@ -50,7 +50,9 @@ internal sealed class LogFileNames
         };
     }
 
-    public string GetPath(DateTime period, int index)
+    public string GetPath(DateTime period, int index) => GetPath(period, index, _compressionExtension);
+
+    private string GetPath(DateTime period, int index, string compressionExtension)
     {
         // Timestamp first so the files sort chronologically by name
         var builder = new StringBuilder();
@@ -64,7 +66,7 @@ internal sealed class LogFileNames
         }
 
         builder.Append(_extension);
-        builder.Append(_compressionExtension);
+        builder.Append(compressionExtension);
         return Path.Combine(Directory, builder.ToString());
     }
 
@@ -77,6 +79,48 @@ internal sealed class LogFileNames
             if (TryParse(name, out var period, out var index, out var isCompressed))
                 yield return new LogFile(Path.Combine(Directory, name), period, index, isCompressed);
         }
+    }
+
+    /// <summary>Gets the highest index of the files of a period, or -1 when the period has no file.</summary>
+    /// <param name="period">The period of the files.</param>
+    /// <param name="isCompressed">Whether a file with this index is compressed.</param>
+    public int FindLastIndex(DateTime period, out bool isCompressed)
+    {
+        var lastIndex = -1;
+        isCompressed = false;
+        try
+        {
+            foreach (var file in EnumerateFiles())
+            {
+                if (file.Period != period || file.Index < lastIndex)
+                    continue;
+
+                isCompressed = file.IsCompressed || (file.Index == lastIndex && isCompressed);
+                lastIndex = file.Index;
+            }
+
+            return lastIndex;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // The permissions of the directory can allow to create files, but not to list them. Look for each name instead
+            lastIndex = -1;
+            isCompressed = false;
+            while (Exists(period, lastIndex + 1, out var nextIsCompressed))
+            {
+                lastIndex++;
+                isCompressed = nextIsCompressed;
+            }
+
+            return lastIndex;
+        }
+    }
+
+    private bool Exists(DateTime period, int index, out bool isCompressed)
+    {
+        var path = GetPath(period, index, compressionExtension: "");
+        isCompressed = Array.Exists(CompressionExtensions, extension => File.Exists(path + extension));
+        return isCompressed || File.Exists(path);
     }
 
     private bool TryParse(ReadOnlySpan<char> name, out DateTime period, out int index, out bool isCompressed)

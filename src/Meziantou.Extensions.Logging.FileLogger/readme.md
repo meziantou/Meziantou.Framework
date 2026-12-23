@@ -135,7 +135,7 @@ options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
 ```
 <!-- endref -->
 
-The value is ignored on Windows, and it is still filtered by the umask of the process. The mode of the directory is not changed, so create the directory yourself when it must be private too.
+The value is ignored on Windows, and it is still filtered by the umask of the process. The mode of the directory is not changed, so create the directory yourself when it must be private too. `MaxRetainedFiles` deletes no file in a directory that the application is not allowed to list.
 
 ## Formatters
 

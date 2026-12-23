@@ -1427,6 +1427,14 @@ public sealed class FileLoggerProviderTests
             mode |= UnixFileMode.UserWrite;
         }
 
+        SetUnixFileMode(path, mode);
+    }
+
+    private static void SetUnixFileMode(string path, UnixFileMode mode)
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+
         File.SetUnixFileMode(path, mode);
     }
 
@@ -2156,6 +2164,168 @@ public sealed class FileLoggerProviderTests
         }
 
         Assert.Equal([.. expectedMessages, "3 message(s) dropped because the queue of the file logger was full", "last"], lines);
+    }
+
+    [Theory]
+    [InlineData(false, "2024-01-02_003.log")]
+    [InlineData(true, "2024-01-02_002.log")]
+    [RunIf(TestOperatingSystems.Linux | TestOperatingSystems.MacOS)]
+    public async Task TheMessagesAreWrittenToADirectoryThatCannotBeListed(bool append, string expectedFileName)
+    {
+        using var tempDirectory = TemporaryDirectory.Create();
+        tempDirectory.CreateTextFile("2024-01-02.log", "run 1\n");
+        tempDirectory.CreateEmptyFile("2024-01-02_001.log.gz");
+        tempDirectory.CreateTextFile("2024-01-02_002.log", "run 3\n");
+        var options = CreateMessageOnlyOptions(tempDirectory);
+        options.Append = append;
+        SetUnixFileMode(tempDirectory.FullPath, UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        try
+        {
+            await using var provider = new FileLoggerProvider(options, new FakeTimeProvider(StartDate));
+            Assert.Equal(expectedFileName, Path.GetFileName(provider.LogFilePath));
+            provider.CreateLogger("Test").LogInformation("run 4");
+        }
+        finally
+        {
+            SetDirectoryWritable(tempDirectory.FullPath, writable: true);
+        }
+
+        Assert.Equal(["run 1", "run 3", "run 4"], await ReadAllLinesAsync(tempDirectory));
+    }
+
+    [Fact]
+    [RunIf(TestOperatingSystems.Linux | TestOperatingSystems.MacOS)]
+    public async Task RetentionPolicyDeletesTheFilesThatCannotBeRead()
+    {
+        using var tempDirectory = TemporaryDirectory.Create();
+        var timeProvider = new FakeTimeProvider(StartDate);
+        var options = CreateMessageOnlyOptions(tempDirectory);
+        options.MaxRetainedFiles = 2;
+        if (!OperatingSystem.IsWindows())
+        {
+            options.UnixCreateMode = UnixFileMode.UserWrite | UnixFileMode.GroupRead;
+        }
+
+        await using (var provider = new FileLoggerProvider(options, timeProvider))
+        {
+            for (var i = 0; i < 4; i++)
+            {
+                provider.CreateLogger("Test").LogInformation("Day {Index}", i);
+                timeProvider.Advance(TimeSpan.FromDays(1));
+            }
+        }
+
+        Assert.Equal(["2024-01-04.log", "2024-01-05.log"], GetFileNames(tempDirectory));
+    }
+
+    [Fact]
+    [RunIf(TestOperatingSystems.Linux | TestOperatingSystems.MacOS)]
+    public async Task AppendKeepsWhatAnotherProviderWritesBeforeTheFileIsLocked()
+    {
+        using var tempDirectory = TemporaryDirectory.Create();
+        var path = tempDirectory.CreateTextFile("2024-01-02.log", "first\n").Value;
+        await using var current = new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.Read | FileShare.Delete);
+        await using var next = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.Read | FileShare.Delete);
+        Assert.False(UnixFileLock.TryLockForAppend(next));
+
+        // The provider that uses the file stops after the next one opened it
+        current.Seek(0, SeekOrigin.End);
+        current.Write("second\n"u8);
+        await current.DisposeAsync();
+        Assert.True(UnixFileLock.TryLockForAppend(next));
+        next.Write("third\n"u8);
+        await next.DisposeAsync();
+
+        Assert.Equal(["first", "second", "third"], await ReadAllLinesAsync(tempDirectory));
+    }
+
+    [Fact]
+    public void AFlushRequestedWhileTheQueueStopsWaitsForTheLastFlush()
+    {
+        var queue = new LogMessageQueue(capacity: 10, FileLoggerQueueFullMode.Wait);
+        queue.Add(new LogMessage("message", StartDate));
+        queue.Complete();
+        Assert.Equal(LogQueueItem.Message, queue.Take(Timeout.InfiniteTimeSpan, out _, out _));
+        Assert.Equal(LogQueueItem.Completed, queue.Take(Timeout.InfiniteTimeSpan, out _, out _));
+
+        // The reader flushes the file before it stops the queue
+        var flush = queue.RequestFlush();
+        Assert.False(flush.IsCompleted);
+
+        queue.Stop();
+        Assert.True(flush.IsCompleted);
+        Assert.True(queue.RequestFlush().IsCompleted);
+    }
+
+    [Fact]
+    [RunIf(TestOperatingSystems.Linux | TestOperatingSystems.MacOS)]
+    public async Task TheNumberOfDroppedMessagesIsKeptWhenItCannotBeWritten()
+    {
+        using var tempDirectory = TemporaryDirectory.Create();
+        using var disk = new BlockingDisk();
+        var timeProvider = new FakeTimeProvider(StartDate);
+        var options = CreateMessageOnlyOptions(tempDirectory);
+        options.MaxQueueLength = 1;
+        options.QueueFullMode = FileLoggerQueueFullMode.DropWrite;
+
+        // The file has room for the messages, but not for the number of dropped messages
+        options.MaxFileSizeInBytes = 30;
+        await using (var provider = new FileLoggerProvider(options, timeProvider, disk.CreateStream))
+        {
+            var logger = provider.CreateLogger("Test");
+            logger.LogInformation("first");
+            disk.WaitForWrite(TestContext.Current.CancellationToken);
+            for (var i = 1; i <= 3; i++)
+            {
+                logger.LogInformation("m{Index}", i);
+            }
+
+            // A read-only directory makes the roll fail
+            SetDirectoryWritable(tempDirectory.FullPath, writable: false);
+            try
+            {
+                disk.Unblock();
+                await provider.FlushAsync(TestContext.Current.CancellationToken);
+            }
+            finally
+            {
+                SetDirectoryWritable(tempDirectory.FullPath, writable: true);
+            }
+
+            timeProvider.Advance(TimeSpan.FromMinutes(1));
+            logger.LogInformation("last");
+        }
+
+        Assert.Equal(["first", "m1", "last", "2 message(s) dropped because the queue of the file logger was full"], await ReadAllLinesAsync(tempDirectory));
+    }
+
+    [Fact]
+    public async Task TheNumberOfDroppedMessagesDoesNotStartTheNextPeriod()
+    {
+        using var tempDirectory = TemporaryDirectory.Create();
+        using var disk = new BlockingDisk();
+        var timeProvider = new FakeTimeProvider(StartDate);
+        var options = CreateMessageOnlyOptions(tempDirectory);
+        options.MaxQueueLength = 2;
+        options.QueueFullMode = FileLoggerQueueFullMode.DropWrite;
+        await using (var provider = new FileLoggerProvider(options, timeProvider, disk.CreateStream))
+        {
+            var logger = provider.CreateLogger("Test");
+            logger.LogInformation("first");
+            disk.WaitForWrite(TestContext.Current.CancellationToken);
+
+            // The file is flushed the next day, between two messages of the first day
+            logger.LogInformation("m1");
+            var flush = provider.FlushAsync(TestContext.Current.CancellationToken);
+            logger.LogInformation("m2");
+            logger.LogInformation("m3");
+            timeProvider.Advance(TimeSpan.FromDays(1));
+            disk.Unblock();
+            await flush;
+        }
+
+        Assert.Equal(["2024-01-02.log"], GetFileNames(tempDirectory));
+        Assert.Equal(["first", "m1", "1 message(s) dropped because the queue of the file logger was full", "m2"], await ReadAllLinesAsync(tempDirectory));
     }
 
     [Fact]

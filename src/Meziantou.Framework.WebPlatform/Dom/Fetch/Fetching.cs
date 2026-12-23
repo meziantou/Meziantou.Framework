@@ -236,12 +236,14 @@ internal static class Fetching
         };
     }
 
-    /// <summary>https://fetch.spec.whatwg.org/#concept-main-fetch</summary>
-    private static async Task<FetchResponse> MainFetchAsync(FetchRequest request, bool recursive, CancellationToken cancellationToken)
+    /// <summary>
+    /// https://fetch.spec.whatwg.org/#concept-main-fetch, steps 4 to 7: reports the violations of the report-only policies,
+    /// upgrades the current URL of a request, and returns whether the request can be fetched (see <see cref="IsBlocked"/>). A
+    /// request that uses a response already received by its document (as with the memory cache of the browsers) is checked
+    /// too: its policies may have changed since the response was fetched, and its nonce may differ.
+    /// </summary>
+    internal static bool UpgradeAndCheckRequest(FetchRequest request)
     {
-        if (cancellationToken.IsCancellationRequested)
-            return FetchResponse.NetworkError(aborted: true);
-
         // Step 4: the violations of the report-only policies, before the URL is upgraded
         if (!request.IsSpeculative)
         {
@@ -262,7 +264,16 @@ internal static class Fetching
         // determined for the upgraded URL
         HttpsUpgrading.UpgradeRequest(request);
 
-        if (IsBlocked(request))
+        return !IsBlocked(request);
+    }
+
+    /// <summary>https://fetch.spec.whatwg.org/#concept-main-fetch</summary>
+    private static async Task<FetchResponse> MainFetchAsync(FetchRequest request, bool recursive, CancellationToken cancellationToken)
+    {
+        if (cancellationToken.IsCancellationRequested)
+            return FetchResponse.NetworkError(aborted: true);
+
+        if (!UpgradeAndCheckRequest(request))
             return FetchResponse.NetworkError();
 
         // Steps 8 and 9: the referrer policy and the referrer

@@ -1,3 +1,4 @@
+using Meziantou.Framework.WebPlatform.Css.Om;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Scripting;
 using Meziantou.Framework.WebPlatform.Tests.Scripting;
@@ -436,6 +437,42 @@ public sealed class ContentSecurityPolicyTests : IDisposable
             """, headers: [new("Content-Security-Policy", "style-src 'self'; script-src 'nonce-n'")]);
 
         Assert.Equal("true;style-src-elem;error;", document.Title);
+    }
+
+    [Theory]
+    // A policy added after the style sheet was fetched
+    [InlineData("style-src 'none'", "", "error style-src-elem https://example.com/a.css")]
+    [InlineData("style-src 'self'", "", "load")]
+    // The document has the policy of its header when the first style sheet is fetched: the nonces differ
+    [InlineData("", "n", "load")]
+    [InlineData("", "other", "error style-src-elem https://example.com/a.css")]
+    public void StyleSheet_AlreadyFetchedByTheDocument_IsChecked(string addedPolicy, string nonce, string expected)
+    {
+        var document = Load($$"""
+            <link id=first rel=stylesheet href=a.css nonce=n>
+            <script nonce=n>
+            onload = () => {
+              const results = [];
+              document.addEventListener("securitypolicyviolation", e => results.push(e.effectiveDirective, e.blockedURI));
+              if ("{{addedPolicy}}") {
+                const meta = document.createElement("meta");
+                meta.httpEquiv = "Content-Security-Policy";
+                meta.content = "{{addedPolicy}}";
+                document.head.append(meta);
+              }
+
+              const link = document.createElement("link");
+              link.rel = "stylesheet";
+              link.href = "a.css";
+              link.nonce = "{{nonce}}";
+              link.onload = link.onerror = e => document.title = [e.type, ...results].join(" ");
+              document.head.append(link);
+            };
+            </script>
+            """, headers: addedPolicy.Length > 0 ? [] : [new("Content-Security-Policy", "style-src 'nonce-n'; script-src 'nonce-n'")]);
+
+        Assert.Equal(expected, document.Title);
+        Assert.Equal(expected == "load" ? 2 : 1, document.StyleSheets.Sum(sheet => sheet.RuleList.Count));
     }
 
     [Fact]
@@ -929,6 +966,7 @@ public sealed class ContentSecurityPolicyTests : IDisposable
             {
                 RequestDestination.Document => new DocumentResource(html) { Headers = [new("Content-Type", "text/html"), .. headers] },
                 _ when path.EndsWith(".png", StringComparison.Ordinal) => DocumentResource.Create(Png, "image/png"),
+                _ when path.EndsWith(".css", StringComparison.Ordinal) => DocumentResource.Create("p { color: red }", "text/css"),
                 _ when path.EndsWith(".js", StringComparison.Ordinal) => DocumentResource.Create($"document.title += ' {name[..^3]}'", "text/javascript"),
                 _ => DocumentResource.Create("data", "text/plain"),
             };

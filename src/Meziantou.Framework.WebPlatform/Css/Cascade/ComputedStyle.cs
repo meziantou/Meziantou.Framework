@@ -155,7 +155,56 @@ internal sealed partial class ComputedStyle
     internal ComputedStyle? SelectStyle => _rareData?.SelectStyle;
 
     /// <summary>The style the properties are inherited from: the parent in the flat tree, or the originating element of a pseudo-element.</summary>
-    public ComputedStyle? Parent { get; }
+    public ComputedStyle? Parent { get; private set; }
+
+    /// <summary>
+    /// Replaces the style of the parent by its new style, whose values that the style inherits are the same: the computed values are
+    /// kept (see <see cref="StyleEngine.MoveStylesOfChildren"/>).
+    /// </summary>
+    internal void ReplaceParent(ComputedStyle parent)
+    {
+        Parent = parent;
+
+        // The styles derived from this one inherit from the styles derived from the style of the parent
+        if (_rareData is { } rareData)
+        {
+            rareData.AfterChangeStyle = null;
+            rareData.VisitedStyle = null;
+        }
+    }
+
+    /// <summary>Checks that the values computed so far are the ones that a new style with the same cascade computes (see <see cref="StyleEngine.VerifyInvalidations"/>).</summary>
+    internal void VerifyComputedValues()
+    {
+        if (_effects is not null || UnvisitedStyle is not null || VisitedLink is not null || _smilAnimations is not null)
+            return;
+
+        _cascadedShared = true;
+        var style = new ComputedStyle(Engine, Element, PseudoElement, Parent, InitialCascade, cascadedShared: true) { HighlightParent = HighlightParent, IsCascadeOfRules = IsCascadeOfRules, IncludeTransitions = IncludeTransitions };
+        foreach (var entry in CssPropertyRegistry.Entries)
+        {
+            if (_computed.TryGetValue(entry, out var value) && style.GetComputedValue(entry.Name) is var expected && expected != value && !value.Contains("random", StringComparison.Ordinal))
+                throw new InvalidOperationException($"Style invalidation: the style of <{Element.LocalName} id='{Element.Id}'> was kept, but the computed value of {entry.Name} changed: {value} -> {expected}");
+        }
+    }
+
+    /// <summary>The properties animated by each effect of the element when the style was computed, or null when it has no effect: the effects change with the animations.</summary>
+    internal IReadOnlySet<string>[]? EffectProperties => _rareData?.EffectProperties;
+
+    /// <summary>Records <see cref="EffectProperties"/>.</summary>
+    internal void RecordEffectProperties()
+    {
+        if (_effects is { Count: > 0 } effects)
+        {
+            var properties = new IReadOnlySet<string>[effects.Count];
+            for (var i = 0; i < properties.Length; i++)
+            {
+                properties[i] = effects[i].AnimatedProperties;
+            }
+
+            Rare.EffectProperties = properties;
+        }
+    }
 
     /// <summary>Whether the style is the style of a highlight pseudo-element (e.g. <c>::selection</c>, <c>::highlight(name)</c>).</summary>
     public bool IsHighlight { get; }
@@ -2455,6 +2504,9 @@ internal sealed partial class ComputedStyle
         public HashSet<string>? ResolvedAnchorProperties;
         public double UsedFontScale = 1;
         public ComputedStyle? AfterChangeStyle;
+
+        /// <summary>See <see cref="ComputedStyle.EffectProperties"/>.</summary>
+        public IReadOnlySet<string>[]? EffectProperties;
         public ForcedColorsData? ForcedColors;
 
         /// <summary>The styles derived from this style by the box tree (see <see cref="GetDerivedStyle"/>).</summary>

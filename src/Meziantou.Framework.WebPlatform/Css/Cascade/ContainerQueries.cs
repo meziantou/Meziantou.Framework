@@ -665,6 +665,11 @@ internal sealed class ContainerQueryContext(ComputedStyle container)
     /// </summary>
     public bool? EvaluateStyleFeature(string name, string? value)
     {
+        if (!IsIfTest && !CssPropertyRegistry.IsCustomProperty(name))
+        {
+            Container.Engine.QueriesStandardPropertiesOfContainers = true;
+        }
+
         // (the value of an if() test may be a variable of a function; a function in a value may refer to another state than the
         // computed values, e.g. attr() and sibling-index(), and a container-relative length to the size of another container)
         if (IsIfTest || Frame is not null || (value is not null && (value.Contains('(', StringComparison.Ordinal) || value.Contains("cq", StringComparison.OrdinalIgnoreCase))))

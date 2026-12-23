@@ -229,8 +229,13 @@ styles builds it again. Which cached styles are discarded depends on the change:
   A change of the target element (`:target`), which is compared at each update, affects all the elements.
   The cascade of each affected element runs again: when its cascaded values are the same (and nothing else its style
   depends on changed: an animation, a visited link, `attr()` after an attribute change), the style is kept and only the
-  styles of its pseudo-elements are discarded; otherwise the styles of the element, of its pseudo-elements and of its
-  descendants are discarded (they inherit from it), and the styles of the removed and of the inserted nodes are discarded (a
+  styles of its pseudo-elements are discarded. When only properties that affect the element itself changed (the position,
+  the size, the margins, the paddings, the transforms, the opacity, the colors of the backgrounds and borders...: see
+  `CssPropertyDependencies`), by a declaration or by an animation, only the style of the element is computed again: the
+  styles of its descendants are kept, and inherit from the new style, unless a child explicitly inherits one of these
+  properties, a style query reads a property of a container, or a size changes while container size queries are used. The
+  boxes and the layout of the descendants are then kept too. Otherwise the styles of the element, of its pseudo-elements and
+  of its descendants are discarded (they inherit from it). The styles of the removed and of the inserted nodes are discarded (a
   node moved by `moveBefore()` or removed and inserted again keeps its styles as its before-change styles). A change of the
   style of the root or body element discards all the styles (the viewport units depend on their scrollbar gutters).
 - **All the styles**: a change of a style sheet (through the CSSOM: `Document.StyleSheetsVersion`, or a style sheet of
@@ -263,7 +268,8 @@ the computation of another one is not computed again, and the styles of the desc
 is replaced by its style with the effects of its new animations are discarded: the styles kept by the invalidations by element
 never inherit from a style of another generation. With the
 `WEBPLATFORM_VERIFY_STYLE_INVALIDATION=1` environment variable (`StyleEngine.VerifyInvalidations`), each invalidation by element
-checks that the cascade of each kept style is the same as a new cascade and that its parent is the style of its parent element
+checks that the cascade of each kept style is the same as a new cascade, that its computed values are the ones a new style
+computes, and that its parent is the style of its parent element
 (an `InvalidOperationException` reports a missing invalidation): the web-platform-tests are run with it to check the features.
 
 ### Select elements

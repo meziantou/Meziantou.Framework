@@ -1,4 +1,5 @@
 using System.Globalization;
+using Meziantou.Framework.WebPlatform.Animations;
 using Meziantou.Framework.WebPlatform.Css.Cascade;
 using Meziantou.Framework.WebPlatform.Css.Om;
 using Meziantou.Framework.WebPlatform.Dom;
@@ -394,6 +395,128 @@ public sealed class StyleInvalidationTests : IDisposable
         ((HtmlElement)Find(document, "#a")).Style.SetProperty("color", "green");
         Assert.Equal(Green, Get(document, "#b", "color"));
         Assert.Equal(["a", "b"], Restyled(document, before));
+    }
+
+    [Theory]
+    [InlineData("left: 1px", "left: 2px")]
+    [InlineData("position: relative; z-index: 1", "z-index: 2; position: relative")]
+    [InlineData("transform: rotate(1deg)", "")]
+    [InlineData("", "opacity: 0.5; width: 10px; margin: 1px; padding: 2px; background-color: red")]
+    [InlineData("margin-inline-start: 1px", "margin-inline-start: var(--x)")]
+    public void StyleAttributeChange_OfPropertiesThatAreNotInherited_KeepsTheStylesOfTheDescendants(string before, string after)
+    {
+        var document = Parse("<style>.x { display: inherit } #d { width: inherit }</style><div id=a style='" + before + "'><p id=b class=x><i id=c></i></p></div>");
+        var element = Find(document, "#a");
+        element.SetAttribute("style", before);
+        var styles = ComputeAll(document);
+        element.SetAttribute("style", after);
+        Assert.Equal(before.Contains("position", StringComparison.Ordinal) || !before.Contains("z-index", StringComparison.Ordinal) ? ["a"] : ["a", "b", "c"], Restyled(document, styles));
+        Assert.Same(Style(document, "#a"), Style(document, "#b").Parent);
+
+        // The descendants still follow the changes of the inherited properties
+        element.SetAttribute("style", after + "; color: green");
+        Assert.Equal(Green, Get(document, "#c", "color"));
+    }
+
+    [Theory]
+    [InlineData("#b { width: inherit }", "width: 1px", "width: 2px", "width", "2px")]
+    [InlineData("#b { all: inherit }", "opacity: 0.5", "opacity: 0.25", "opacity", "0.25")]
+    [InlineData("#b { margin: var(--m); --m: inherit } #a { --m: inherit } body { margin: 7px; --m: 7px }", "margin: 1px", "margin: 2px", "margin-left", "7px")]
+    [InlineData("#b { margin: var(--none, inherit) }", "margin: 1px", "margin: 2px", "margin-left", "2px")]
+    [InlineData("#b { margin-left: inherit }", "margin-inline-start: 1px", "margin-inline-start: 2px", "margin-left", "2px")]
+    [InlineData("#b { margin-inline-start: inherit }", "margin-left: 1px", "margin-left: 2px", "margin-left", "2px")]
+    [InlineData("#a { container-type: inline-size } #b { width: 50cqw }", "width: 10px", "width: 20px", "width", "10px")]
+    [InlineData("@container style(opacity: 0.25) { #b { width: 3px } }", "opacity: 0.5", "opacity: 0.25", "width", "3px")]
+    public void StyleAttributeChange_OfPropertiesThatAreNotInherited_ReachesTheDescendantsThatDependOnThem(string css, string before, string after, string property, string expected)
+    {
+        var document = Parse($"<style>{css}</style><div id=a style='{before}'><p id=b></p></div>");
+        Assert.NotEqual("", Get(document, "#b", property));
+        Find(document, "#a").SetAttribute("style", after);
+        Assert.Equal(expected, Get(document, "#b", property));
+    }
+
+    [Fact]
+    public void InheritKeyframe_FollowsTheChangesOfTheParent()
+    {
+        var document = Parse("<div id=a style='opacity: 1'><p id=b></p></div>");
+        var animation = Find(document, "#b").Animate([new Keyframe { Properties = { ["opacity"] = "inherit" } }, new Keyframe { Properties = { ["opacity"] = "0.5" } }], 10);
+        animation.Pause();
+        animation.CurrentTime = 5;
+        Assert.Equal("0.75", Get(document, "#b", "opacity"));
+        Find(document, "#a").SetAttribute("style", "opacity: 0.25");
+        Assert.Equal("0.375", Get(document, "#b", "opacity"));
+    }
+
+    [Fact]
+    public void TransitionOfAPropertyThatIsNotInherited_KeepsTheStylesOfTheDescendants()
+    {
+        var document = Parse("<style>#a { transition: opacity 1s linear } .on { opacity: 0 }</style><div id=a><p id=b><i id=c></i></p></div>");
+        var styles = ComputeAll(document);
+        Find(document, "#a").ClassList.Add("on");
+        Assert.Equal("1", Get(document, "#a", "opacity"));
+        Advance(500);
+        Assert.InRange(double.Parse(Get(document, "#a", "opacity"), CultureInfo.InvariantCulture), 0.4, 0.6);
+        Assert.Equal(["a"], Restyled(document, styles));
+        Advance(1000);
+        Assert.Equal("0", Get(document, "#a", "opacity"));
+        Assert.Equal(["a"], Restyled(document, styles));
+        Assert.Same(Style(document, "#a"), Style(document, "#b").Parent);
+    }
+
+    [Fact]
+    public void SeveralChanges_BeforeTheStylesAreRead()
+    {
+        // The styles of the descendants inherit from the previous style until the new one is computed
+        var document = Parse("<style>#a { transition: opacity 1s } .on { opacity: 0 } .green { color: green }</style><div id=a><p id=b><i id=c></i></p></div>");
+        _ = ComputeAll(document);
+        var engine = document.GetStyleEngine();
+        Find(document, "#a").ClassList.Add("on");
+        _ = engine.Environment;
+        Find(document, "#b").ClassList.Add("green");
+        _ = engine.Environment;
+        Find(document, "#a").SetAttribute("style", "width: 10px");
+        Assert.Equal(Green, Get(document, "#c", "color"));
+        Assert.Equal("10px", Get(document, "#a", "width"));
+        Assert.Same(Style(document, "#a"), Style(document, "#b").Parent);
+        Assert.Same(Style(document, "#b"), Style(document, "#c").Parent);
+    }
+
+    [Theory]
+    [InlineData("left")]
+    [InlineData("top")]
+    [InlineData("z-index")]
+    [InlineData("transform")]
+    [InlineData("opacity")]
+    public void StyleChange_OfPropertiesThatAreNotInherited_DoesNotLayOutTheDescendantsAgain(string property)
+    {
+        // (the elements are in one child)
+        var small = Measure(10);
+        var large = Measure(400);
+        Assert.InRange(large, 1, small * 1.5);
+
+        long Measure(int count)
+        {
+            var document = Parse("<div id=a style='position: relative'><div>" + string.Concat(Enumerable.Repeat("<p>Some <b>bold</b> text</p><ul><li>item</ul>", count)) + "</div></div>");
+            var element = Find(document, "#a");
+            for (var i = 0; ; i++)
+            {
+                element.SetAttribute("style", $"position: relative; {property}: {(property, i % 2) switch
+                {
+                    ("transform", 0) => "translateX(1px)",
+                    ("transform", _) => "translateX(2px)",
+                    ("opacity", 0) => "0.5",
+                    ("opacity", _) => "0.6",
+                    ("z-index", 0) => "1",
+                    ("z-index", _) => "2",
+                    (_, 0) => "1px",
+                    _ => "2px",
+                }}");
+                var before = GC.GetAllocatedBytesForCurrentThread();
+                _ = element.GetBoundingClientRect();
+                if (i == 4)
+                    return GC.GetAllocatedBytesForCurrentThread() - before;
+            }
+        }
     }
 
     [Fact]

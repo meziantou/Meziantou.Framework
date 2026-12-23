@@ -1435,10 +1435,19 @@ internal sealed partial class StyleEngine
                 var replaced = style;
                 style = new ComputedStyle(this, element, pseudoElement, parent, cascaded, shared) { HighlightParent = highlightParent, IsCascadeOfRules = true, Generation = _version };
                 _styles[(element, pseudoElement)] = style;
-                if (pseudoElement is null)
+                if (pseudoElement is null && _replacedStyles?.ContainsKey(element) is not true)
                 {
                     DiscardStylesInheritingFrom(element, replaced);
                 }
+            }
+        }
+
+        if (pseudoElement is null)
+        {
+            style.RecordEffectProperties();
+            if (_replacedStyles is not null && _replacedStyles.Remove(element, out var previous))
+            {
+                MoveStylesOfChildren(element, previous, style);
             }
         }
 
@@ -1468,7 +1477,6 @@ internal sealed partial class StyleEngine
 
         if (!found)
             return;
-
         AddBoxTreeChange(element);
         var node = (Node?)element;
         while (node is not null)
@@ -1807,6 +1815,8 @@ internal sealed partial class StyleEngine
         _pseudoElementStyleNames.Clear();
         _hasWebVttStyles = false;
         _sharedCascades.Clear();
+        _replacedStyles?.Clear();
+        QueriesStandardPropertiesOfContainers = false;
         _queriedContainerSizes?.Clear();
         _queriedAnchoredFallbacks?.Clear();
         _registeredProperties = null;

@@ -534,17 +534,37 @@ internal sealed partial class ComputedStyle
 
     /// <summary>
     /// Whether the value of a property that is not inherited may be the one of the parent: its declaration (or the one of
-    /// <c>all</c>) is <c>inherit</c>, or contains a substitution function that may result in it.
+    /// <c>all</c>) or a keyframe is <c>inherit</c>, or contains a substitution function that may result in it.
     /// </summary>
     internal bool MayExplicitlyInherit(string property)
     {
-        if (!TryGetCascadedValue(property, out var cascaded) && !_cascaded.TryGetValue("all", out cascaded))
+        if ((TryGetCascadedValue(property, out var cascaded) || _cascaded.TryGetValue("all", out cascaded)) && MayInherit(cascaded.Value))
+            return true;
+
+        if (_effects is not { Count: > 0 } effects)
             return false;
 
-        var value = cascaded.Value;
-        return MayInherit(value.Value) || MayInherit(value.ShorthandValue);
+        foreach (var effect in effects)
+        {
+            // (the keyframes of a transition are computed values)
+            if (effect.Animation is CssTransition || !Animates(effect, property))
+                continue;
 
-        static bool MayInherit(string? text) => text is not null && (text.Contains("inherit", StringComparison.OrdinalIgnoreCase) || text.Contains("--", StringComparison.Ordinal) || text.Contains("attr(", StringComparison.OrdinalIgnoreCase));
+            foreach (var keyframe in effect.Keyframes)
+            {
+                foreach (var (_, value) in keyframe.Longhands)
+                {
+                    if (MayInherit(value))
+                        return true;
+                }
+            }
+        }
+
+        return false;
+
+        static bool MayInherit(CssLonghandValue value) => ContainsInherit(value.Value) || ContainsInherit(value.ShorthandValue);
+
+        static bool ContainsInherit(string? text) => text is not null && (text.Contains("inherit", StringComparison.OrdinalIgnoreCase) || text.Contains("--", StringComparison.Ordinal) || text.Contains("attr(", StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>Whether an effect other than a CSS transition is in effect (the transitions are not part of the after-change style).</summary>

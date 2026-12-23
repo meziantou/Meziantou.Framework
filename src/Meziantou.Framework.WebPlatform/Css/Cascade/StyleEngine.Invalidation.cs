@@ -430,40 +430,9 @@ internal sealed partial class StyleEngine
             return false;
 
         var containerSizes = HasQueriedContainerSizes;
-        var changed = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var properties in previous.EffectProperties is { } previousEffects ? effects.Concat(previousEffects) : effects)
-        {
-            foreach (var property in properties)
-            {
-                if (!Add(property))
-                    return false;
-            }
-        }
-
-        var initial = previous.InitialCascade;
-        if (!ReferenceEquals(initial, cascade))
-        {
-            var ranksChanged = false;
-            foreach (var (name, value) in initial)
-            {
-                if (!cascade.TryGetValue(name, out var other) || !IsSameValue(value, other))
-                {
-                    if (!Add(name))
-                        return false;
-                }
-                else
-                {
-                    ranksChanged |= value.Rank != other.Rank || value.Position != other.Position;
-                }
-            }
-
-            foreach (var name in cascade.Keys)
-            {
-                // The ranks order the logical properties and the physical properties that they map to
-                if ((!initial.ContainsKey(name) || (ranksChanged && LogicalProperties.IsFlowRelative(name))) && !Add(name))
-                    return false;
-            }
-        }
+        var changed = GetChangedProperties(previous, cascade, effects, property => CssPropertyDependencies.OnlyAffectsElement(property, containerSizes));
+        if (changed is null)
+            return false;
 
         if (changed.Count > 0)
         {
@@ -481,12 +450,78 @@ internal sealed partial class StyleEngine
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Returns whether a new style of an element only differs from a previous one, with the same parent, by properties that place and
+    /// blend its box without changing the layout of its contents (see <see cref="CssPropertyDependencies.OnlyPlacesElement"/>).
+    /// </summary>
+    internal static bool OnlyPlacesElement(ComputedStyle previous, ComputedStyle style)
+        => GetChangedProperties(previous, style.InitialCascade, style.EffectProperties ?? [], CssPropertyDependencies.OnlyPlacesElement) is not null;
+
+    /// <summary>Computes the new styles that wait for the next read of the style of their element (see <see cref="_replacedStyles"/>): the changes for the box tree are then complete.</summary>
+    internal void ComputeReplacedStyles()
+    {
+        if (_replacedStyles is not { Count: > 0 } styles)
+            return;
+
+        foreach (var element in styles.Keys.ToArray())
+        {
+            if (element.IsConnected)
+            {
+                _ = GetStyle(element);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Returns the physical properties whose values may be different in two styles of an element: the ones whose declarations changed,
+    /// and the ones animated by the effects of its animations. Returns null when one of them is not in the properties of <paramref name="accepts"/>.
+    /// </summary>
+    private static HashSet<string>? GetChangedProperties(ComputedStyle previous, Dictionary<string, CascadedValue> cascade, IEnumerable<IReadOnlySet<string>> effects, Func<string, bool> accepts)
+    {
+        var changed = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var properties in previous.EffectProperties is { } previousEffects ? effects.Concat(previousEffects) : effects)
+        {
+            foreach (var property in properties)
+            {
+                if (!Add(property))
+                    return null;
+            }
+        }
+
+        var initial = previous.InitialCascade;
+        if (!ReferenceEquals(initial, cascade))
+        {
+            var ranksChanged = false;
+            foreach (var (name, value) in initial)
+            {
+                if (!cascade.TryGetValue(name, out var other) || !IsSameValue(value, other))
+                {
+                    if (!Add(name))
+                        return null;
+                }
+                else
+                {
+                    ranksChanged |= value.Rank != other.Rank || value.Position != other.Position;
+                }
+            }
+
+            foreach (var name in cascade.Keys)
+            {
+                // The ranks order the logical properties and the physical properties that they map to
+                if ((!initial.ContainsKey(name) || (ranksChanged && LogicalProperties.IsFlowRelative(name))) && !Add(name))
+                    return null;
+            }
+        }
+
+        return changed;
 
         bool Add(string property)
         {
             // (the children inherit the physical property)
             var physical = LogicalProperties.GetPhysicalProperty(property, previous) ?? property;
-            if (!CssPropertyDependencies.OnlyAffectsElement(physical, containerSizes))
+            if (!accepts(physical))
                 return false;
 
             changed.Add(physical);
@@ -497,7 +532,7 @@ internal sealed partial class StyleEngine
             => value.Value == other.Value && value.IsImportant == other.IsImportant && Equals(value.Source, other.Source) && ReferenceEquals(value.OriginatingElement, other.OriginatingElement) && !MayRollBack(value);
     }
 
-    /// <summary>Makes the styles of the children of an element inherit from its new style (see <see cref="_replacedStyles"/>).</summary>
+    /// <summary>Makes the styles of the children and of the pseudo-elements of an element inherit from its new style (see <see cref="_replacedStyles"/>).</summary>
     private void MoveStylesOfChildren(Element element, ComputedStyle previous, ComputedStyle style)
     {
         if (!CanReplaceStyle(element, previous, style.InitialCascade, style.EffectProperties ?? []))
@@ -514,10 +549,76 @@ internal sealed partial class StyleEngine
                 childStyle.ReplaceParent(style);
             }
         }
+
+        // (the ones kept by CanKeepPseudoElementStyles; the new style may have other effects)
+        if (!_pseudoElementStyleNames.TryGetValue(element, out var names))
+            return;
+
+        if (MayPseudoElementsExplicitlyInherit(element, names, previous, style.InitialCascade, style.EffectProperties ?? []))
+        {
+            DiscardPseudoElementStyles(element, MayHaveTransitions());
+            return;
+        }
+
+        foreach (var name in names)
+        {
+            if (_styles.TryGetValue((element, name), out var pseudoElementStyle) && ReferenceEquals(pseudoElementStyle.Parent, previous))
+            {
+                pseudoElementStyle.ReplaceParent(style);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Returns whether the styles of the pseudo-elements of an element are the ones a new cascade gives: they are the ones of the
+    /// generated content (<c>::before</c>, <c>::after</c>, <c>::marker</c>), whose cascaded values are the same.
+    /// </summary>
+    private bool CanKeepPseudoElementStyles(Element element, ComputedStyle style, bool attributesChanged, bool usesFunctions)
+    {
+        if (!_pseudoElementStyleNames.TryGetValue(element, out var names))
+            return true;
+
+        // (the keyframes of the animations may reference the attributes of the element, and may have changed)
+        if (_document.AnimationsOrNull?.GetElementAnimations(element) is not null)
+            return false;
+
+        foreach (var name in names)
+        {
+            if (name is not ("before" or "after" or "marker") || !_styles.TryGetValue((element, name), out var pseudoElementStyle)
+                || !ReferenceEquals(pseudoElementStyle.Parent, style) || !pseudoElementStyle.IsCascadeOfRules || pseudoElementStyle.VisitedLink is not null || pseudoElementStyle.HasAnimationEffects
+                || (attributesChanged && (usesFunctions || ReferencesAttributes(pseudoElementStyle)))
+                || !CascadesEqual(pseudoElementStyle.InitialCascade, Cascade(element, name, style, out _)))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>Returns whether a pseudo-element of an element may explicitly inherit a property that is different in its new style.</summary>
+    private bool MayPseudoElementsExplicitlyInherit(Element element, IEnumerable<string> names, ComputedStyle previous, Dictionary<string, CascadedValue> cascade, IEnumerable<IReadOnlySet<string>> effects)
+    {
+        var changed = GetChangedProperties(previous, cascade, effects, static _ => true)!;
+        foreach (var name in names)
+        {
+            if (!_styles.TryGetValue((element, name), out var style))
+                continue;
+
+            foreach (var property in changed)
+            {
+                if (style.MayExplicitlyInherit(property))
+                    return true;
+            }
+        }
+
+        return false;
     }
 
     private void RecomputeDescendants(Element element)
     {
+        AddBoxTreeChange(element);
+        DiscardPseudoElementStyles(element, MayHaveTransitions());
         ResourceChanges.Add(element, subtree: true);
         var mayHaveTransitions = MayHaveTransitions();
         var descendants = new List<Element>();
@@ -653,6 +754,20 @@ internal sealed partial class StyleEngine
         ClearSelectorMatchingCache();
         foreach (var ((element, pseudoElement), style) in _styles.ToArray())
         {
+            if (pseudoElement is "before" or "after" or "marker" && style.IsCascadeOfRules && element.IsConnected && ReferenceEquals(element.NodeDocument, _document)
+                && _styles.GetValueOrDefault((element, null)) is { } originatingStyle && GetInheritanceParent(element) is not null && !IsInDetailsContent(element))
+            {
+                if (!ReferenceEquals(style.Parent, originatingStyle))
+                    throw new InvalidOperationException($"Style invalidation: the style of <{element.LocalName} id='{element.Id}'>::{pseudoElement} was kept, but not the style of the element");
+
+                var cascade = Cascade(element, pseudoElement, style.Parent, out _);
+                style.VerifyComputedValues();
+                if (!CascadesEqual(style.InitialCascade, cascade, lenient: true))
+                    throw new InvalidOperationException($"Style invalidation: the style of <{element.LocalName} id='{element.Id}'>::{pseudoElement} was kept, but its cascaded values changed: {DescribeDifference(style.InitialCascade, cascade)}");
+
+                continue;
+            }
+
             if (pseudoElement is not null || !element.IsConnected || !ReferenceEquals(element.NodeDocument, _document) || element is WebVtt.WebVttElement)
                 continue;
 
@@ -867,6 +982,12 @@ internal sealed partial class StyleEngine
                     // The timelines of the animations are looked up by name in the styles of other elements
                     if (ContainsTimeline(change.OldValue) || ContainsTimeline(change.NewValue))
                         return false;
+
+                    // (a pseudo-element whose style was not computed may now generate a box, as for the attributes below)
+                    if (engine.MayHavePseudoElementRulesByAttribute(name))
+                    {
+                        engine.AddBoxTreeChange(element);
+                    }
 
                     break;
 
@@ -1455,7 +1576,7 @@ internal sealed partial class StyleEngine
 
                 engine._styles.Remove((element, null));
                 (engine._replacedStyles ??= new(ReferenceEqualityComparer.Instance))[element] = style;
-                engine.AddBoxTreeChange(element);
+                engine.AddBoxTreeStyleChange(element);
                 engine.ResourceChanges.Add(element, subtree: false);
                 if (mayHaveTransitions)
                 {
@@ -1556,7 +1677,12 @@ internal sealed partial class StyleEngine
                 return true;
             }
 
-            if (engine.DiscardPseudoElementStyles(element, mayHaveTransitions) && mayHaveTransitions)
+            if (engine.CanKeepPseudoElementStyles(element, style, _attributesChanged.Contains(element), _usesFunctions))
+            {
+                // (the pseudo-elements whose styles were not computed, e.g. ::first-letter, may now have images)
+                engine.ResourceChanges.Add(element, subtree: false);
+            }
+            else if (engine.DiscardPseudoElementStyles(element, mayHaveTransitions) && mayHaveTransitions)
             {
                 engine.AddRecalculationRoot(element, subtree: false);
             }

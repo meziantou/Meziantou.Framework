@@ -148,7 +148,9 @@ internal readonly record struct LayoutOpportunity(double LineLeft, double LineRi
 /// </remarks>
 internal sealed class ExclusionSpace
 {
+    /// <summary>The first floats of <see cref="Last"/>, or null: see <see cref="GetExclusions"/>.</summary>
     private List<Exclusion>? _exclusions;
+
     private double _lineLeftClearOffset = double.NegativeInfinity;
     private double _lineRightClearOffset = double.NegativeInfinity;
 
@@ -204,7 +206,7 @@ internal sealed class ExclusionSpace
     /// </summary>
     public void RecordRead(double blockOffset)
     {
-        if (_exclusions is not null && blockOffset < _firstReadOffset)
+        if (Last is not null && blockOffset < _firstReadOffset)
         {
             _firstReadOffset = blockOffset;
         }
@@ -233,13 +235,13 @@ internal sealed class ExclusionSpace
     public static bool IsBelowFloats(double firstReadOffset, double floatsEnd) => firstReadOffset + PositionEpsilon >= floatsEnd;
 
     /// <summary>Whether no float was placed in the block formatting context.</summary>
-    public bool IsEmpty => _exclusions is null;
+    public bool IsEmpty => Last is null;
 
     /// <summary>The last float placed, linked to the previous ones, or null: identifies the floats placed so far (see <see cref="ExclusionNode.AreEqual"/>).</summary>
     public ExclusionNode? Last { get; private set; }
 
     /// <summary>The floats placed so far, in placement order.</summary>
-    public IReadOnlyList<Exclusion> Exclusions => _exclusions is null ? [] : _exclusions;
+    public IReadOnlyList<Exclusion> Exclusions => Last is null ? [] : GetExclusions();
 
     /// <summary>
     /// Adds a placed float: <paramref name="marginBox"/> is its margin box in the coordinates of the block formatting context,
@@ -250,9 +252,14 @@ internal sealed class ExclusionSpace
     public void Add(FloatSide side, LogicalRect marginBox, FloatShape? shape = null, double visibleFrom = double.NegativeInfinity, bool isDeferred = false)
     {
         var exclusion = new Exclusion(side, marginBox, shape) { VisibleFrom = visibleFrom, IsDeferred = isDeferred };
-        (_exclusions ??= []).Add(exclusion);
+        GetExclusions().Add(exclusion);
         Last = new ExclusionNode(Last, exclusion);
         ResetIndexes();
+        UpdateFloatEnds(side, marginBox, shape, isDeferred);
+    }
+
+    private void UpdateFloatEnds(FloatSide side, LogicalRect marginBox, FloatShape? shape, bool isDeferred)
+    {
         _hasDeferredFloats |= isDeferred;
         _hasFloatAreas |= shape is not null;
         if (side == FloatSide.LineLeft)
@@ -281,18 +288,20 @@ internal sealed class ExclusionSpace
     public int AddInitialLetter(FloatSide side, LogicalRect marginBox)
     {
         var exclusion = new Exclusion(side, marginBox, Shape: null, IsInitialLetter: true);
-        (_exclusions ??= []).Add(exclusion);
+        var exclusions = GetExclusions();
+        exclusions.Add(exclusion);
         Last = new ExclusionNode(Last, exclusion);
         ResetIndexes();
         UpdateInitialLetterEnds(side, marginBox);
-        return _exclusions.Count - 1;
+        return exclusions.Count - 1;
     }
 
     /// <summary>Moves the initial letter box added by <see cref="AddInitialLetter"/> (its position depends on the baseline of its line).</summary>
     public void MoveInitialLetter(int index, LogicalRect marginBox)
     {
-        var exclusion = _exclusions![index];
-        _exclusions[index] = exclusion with { MarginBox = marginBox };
+        var exclusions = GetExclusions();
+        var exclusion = exclusions[index];
+        exclusions[index] = exclusion with { MarginBox = marginBox };
         ResetIndexes();
         UpdateInitialLetterEnds(exclusion.Side, marginBox);
     }
@@ -334,12 +343,12 @@ internal sealed class ExclusionSpace
     }
 
     /// <summary>Returns the floats placed so far, to remove the ones placed after it (see <see cref="Restore"/>).</summary>
-    public Snapshot Save() => new(_exclusions?.Count ?? 0, _lineLeftClearOffset, _lineRightClearOffset, _lowestBlockEnd, _floatCeiling, _lineLeftInitialLetterEnd, _lineRightInitialLetterEnd, Last);
+    public Snapshot Save() => new(Last?.Count ?? 0, _lineLeftClearOffset, _lineRightClearOffset, _lowestBlockEnd, _floatCeiling, _lineLeftInitialLetterEnd, _lineRightInitialLetterEnd, Last);
 
     /// <summary>Removes the floats placed after <see cref="Save"/>.</summary>
     public void Restore(in Snapshot snapshot)
     {
-        if (_exclusions is not null)
+        if (_exclusions is not null && _exclusions.Count > snapshot.Count)
         {
             if (snapshot.Count == 0)
             {
@@ -375,20 +384,37 @@ internal sealed class ExclusionSpace
     /// </summary>
     public void AddFrom(ExclusionNode? end)
     {
-        var count = _exclusions?.Count ?? 0;
+        var count = Last?.Count ?? 0;
         if (end is null || end.Count == count)
             return;
 
-        var exclusions = new Exclusion[end.Count - count];
+        // (the floats are linked, not copied: most passes that use the result of the box again read none of them)
         for (var node = end; node is not null && node.Count > count; node = node.Previous)
         {
-            exclusions[node.Count - count - 1] = node.Exclusion;
+            var exclusion = node.Exclusion;
+            UpdateFloatEnds(exclusion.Side, exclusion.MarginBox, exclusion.Shape, exclusion.IsDeferred);
         }
 
-        foreach (var exclusion in exclusions)
+        Last = end;
+        ResetIndexes();
+    }
+
+    /// <summary>Returns the list of the floats placed so far, with the ones that were added by <see cref="AddFrom"/> since it was read.</summary>
+    private List<Exclusion> GetExclusions()
+    {
+        var exclusions = _exclusions ??= [];
+        var count = exclusions.Count;
+        if (Last is { } last && last.Count > count)
         {
-            Add(exclusion.Side, exclusion.MarginBox, exclusion.Shape, exclusion.VisibleFrom, exclusion.IsDeferred);
+            CollectionsMarshal.SetCount(exclusions, last.Count);
+            var span = CollectionsMarshal.AsSpan(exclusions);
+            for (var node = last; node is not null && node.Count > count; node = node.Previous)
+            {
+                span[node.Count - 1] = node.Exclusion;
+            }
         }
+
+        return exclusions;
     }
 
     /// <summary>
@@ -405,7 +431,7 @@ internal sealed class ExclusionSpace
         var offset = double.NegativeInfinity;
         if (_hasDeferredFloats && !double.IsPositiveInfinity(position))
         {
-            foreach (var exclusion in CollectionsMarshal.AsSpan(_exclusions))
+            foreach (var exclusion in CollectionsMarshal.AsSpan(GetExclusions()))
             {
                 if (exclusion.IsInitialLetter || (exclusion.IsDeferred && exclusion.VisibleFrom > position + PushEpsilon))
                     continue;
@@ -445,15 +471,16 @@ internal sealed class ExclusionSpace
     /// </summary>
     private ExclusionIndex? GetIndex(bool useFloatAreas)
     {
-        if (_exclusions!.Count < MinIndexedCount || _searchCount < MinSearchCount)
+        var exclusions = GetExclusions();
+        if (exclusions.Count < MinIndexedCount || _searchCount < MinSearchCount)
         {
             _searchCount++;
             return null;
         }
 
         return useFloatAreas && _hasFloatAreas
-            ? _floatAreaIndex ??= new ExclusionIndex(CollectionsMarshal.AsSpan(_exclusions), useFloatAreas: true)
-            : _marginBoxIndex ??= new ExclusionIndex(CollectionsMarshal.AsSpan(_exclusions), useFloatAreas: false);
+            ? _floatAreaIndex ??= new ExclusionIndex(CollectionsMarshal.AsSpan(exclusions), useFloatAreas: true)
+            : _marginBoxIndex ??= new ExclusionIndex(CollectionsMarshal.AsSpan(exclusions), useFloatAreas: false);
     }
 
     /// <summary>
@@ -476,7 +503,7 @@ internal sealed class ExclusionSpace
         RecordRead(blockStart);
         var left = lineLeft;
         var right = lineLeft + inlineSize;
-        if (_exclusions is null || blockStart + PositionEpsilon >= _lowestBlockEnd)
+        if (Last is null || blockStart + PositionEpsilon >= _lowestBlockEnd)
             return new LayoutOpportunity(left, right, IsShortened: false, double.PositiveInfinity);
 
         var blockEnd = blockStart + Math.Max(0, blockSize);
@@ -488,7 +515,7 @@ internal sealed class ExclusionSpace
 
         // The end of the band where the space next to the float areas is constant
         var constantEnd = skipsConstantShape && blockEnd == blockStart ? double.PositiveInfinity : blockStart;
-        ReadOnlySpan<Exclusion> exclusions = CollectionsMarshal.AsSpan(_exclusions);
+        ReadOnlySpan<Exclusion> exclusions = CollectionsMarshal.AsSpan(GetExclusions());
         if (GetIndex(useFloatAreas) is { } index)
         {
             var band = index.GetBand(bandStart, bandEnd);
@@ -596,11 +623,11 @@ internal sealed class ExclusionSpace
         var left = double.NegativeInfinity;
         var right = double.PositiveInfinity;
         RecordRead(blockStart);
-        if (_exclusions is null || blockStart + PositionEpsilon >= _lowestBlockEnd)
+        if (Last is null || blockStart + PositionEpsilon >= _lowestBlockEnd)
             return (left, right);
 
         var (bandStart, bandEnd) = GetBand(blockStart, blockSize);
-        ReadOnlySpan<Exclusion> exclusions = CollectionsMarshal.AsSpan(_exclusions);
+        ReadOnlySpan<Exclusion> exclusions = CollectionsMarshal.AsSpan(GetExclusions());
         if (GetIndex(useFloatAreas: false) is { } index)
         {
             var band = index.GetBand(bandStart, bandEnd);

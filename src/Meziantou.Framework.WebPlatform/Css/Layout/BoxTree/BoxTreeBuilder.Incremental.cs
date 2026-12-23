@@ -123,7 +123,13 @@ internal sealed partial class BoxTreeBuilder
 
         // The changed elements and their ancestors: the boxes of the other elements can be kept
         var changed = new HashSet<Element>(ReferenceEqualityComparer.Instance);
-        foreach (var element in changes.Elements)
+        IEnumerable<Element> elements = changes.Elements;
+        if (changes.RestyledElements.Count > 0)
+        {
+            elements = [.. changes.Elements, .. changes.RestyledElements.Where(element => !changes.Elements.Contains(element) && !TryRestyle(tree, document, changes, element))];
+        }
+
+        foreach (var element in elements)
         {
             // (the boxes of a removed element are removed with the boxes of its parent, whose children changed)
             if (!element.IsConnected || !ReferenceEquals(element.NodeDocument, document) || IsInUnrenderedSubtree(engine, element))
@@ -212,6 +218,46 @@ internal sealed partial class BoxTreeBuilder
             CollectContentVisibilityBoxes(tree, engine.MayHaveContentVisibility());
         }
 
+        return true;
+    }
+
+    /// <summary>
+    /// Gives its new style to the box of an element whose own style only was computed again, when the new style only places the box
+    /// (see <see cref="CssPropertyDependencies.OnlyPlacesElement"/>, e.g. an animation of <c>left</c> or <c>transform</c>): the box, its
+    /// descendants and their layouts are kept. Returns false when the boxes of the element must be built again.
+    /// </summary>
+    private static bool TryRestyle(BoxTree tree, Document document, BoxTreeChanges changes, Element element)
+    {
+        if (tree.GetPrincipalBox(element) is not { Kind: ContainerBoxKind.Normal or ContainerBoxKind.TableWrapper } box || !element.IsConnected || !ReferenceEquals(element.NodeDocument, document) || HasAncestorIn(changes.Elements, element))
+            return false;
+
+        var engine = document.GetStyleEngine();
+        var previous = box.Style;
+        var style = engine.GetStyle(element);
+        if (ReferenceEquals(previous, style))
+            return true;
+
+        // (the layout replaces the style of an anchor-positioned box, see AnchorPositioning; the box of a fieldset has a style derived
+        // from the one of the element)
+        if (element.TagId == TagId.Fieldset || !CanBePatchRoot(tree, engine, element) || AnchorPositioning.IsAnchorPositioned(box) || style.Layout.Anchor.UsesAnchorFunctions
+            || !StyleEngine.OnlyPlacesElement(previous, style) || !previous.TryMoveDerivedStyles(style, AnonymousStyleKey))
+        {
+            return false;
+        }
+
+        // The text runs of the element have its style, also the ones in the anonymous boxes, and the grid box of a table
+        for (ContainerBox? container = box; container is not null; container = ContainerBox.GetNextContainerInTreeOrder(container, box, skipDescendants: !ReferenceEquals(container, box) && !ReferenceEquals(container.Style, style) && !container.IsAnonymous))
+        {
+            foreach (var child in container.Children)
+            {
+                if (child is TextRun or ContainerBox { Kind: ContainerBoxKind.TableGrid } && ReferenceEquals(child.Style, previous))
+                {
+                    child.Style = style;
+                }
+            }
+        }
+
+        LayoutResultCache.SetPlacedBoxStyle(box, style);
         return true;
     }
 

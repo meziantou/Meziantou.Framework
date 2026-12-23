@@ -29,6 +29,20 @@ internal static class CssPropertyDependencies
         "transition-property", "transition-duration", "transition-delay", "transition-timing-function", "transition-behavior");
 
     /// <summary>
+    /// The properties that place the box of the element in its containing block, or that apply to it once it is laid out: neither the
+    /// layout of its contents nor its size in a given containing block depends on them.
+    /// </summary>
+    private static readonly FrozenSet<string> PlacementProperties = FrozenSet.Create(StringComparer.Ordinal,
+        "top", "right", "bottom", "left", "z-index", "opacity", "transform", "transform-origin", "translate", "rotate", "scale");
+
+    /// <summary>
+    /// Returns whether a change of the value of a physical longhand of an element does not change the layout of its contents (see
+    /// <see cref="PlacementProperties"/>), unless its box starts or stops being the containing block of positioned descendants, or
+    /// its insets give it another size: its containing block then lays it out in another constraint space.
+    /// </summary>
+    public static bool OnlyPlacesElement(string property) => PlacementProperties.Contains(property);
+
+    /// <summary>
     /// Returns whether a change of the value of a physical longhand or of a custom property of an element does not change the computed
     /// values of its descendants, unless one of its children explicitly inherits it (see <see cref="ComputedStyle.MayExplicitlyInherit"/>).
     /// </summary>

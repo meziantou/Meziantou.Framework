@@ -378,6 +378,12 @@ with their kind, style and display (the fixups of their parent give the same box
   legends and the summaries, and the contents of the `select`, `datalist`, `option` and `optgroup` elements, are built with
   their ancestors; a change of the root element, or of the styles of the body element (propagated to the viewport), builds
   the whole tree. The changes inside a subtree that is not rendered (`display: none`) are ignored.
+- An element whose own style only was computed again (`BoxTreeChanges.RestyledElements`), by a change of the properties that
+  place a box without changing its contents (`CssPropertyDependencies.OnlyPlacesElement`: `left`, `top`, `right`, `bottom`,
+  `z-index`, `opacity` and the transform properties), keeps its box: `TryRestyle` gives the new style to the box, to its text
+  runs and to its anonymous boxes, and `LayoutResultCache.SetPlacedBoxStyle` marks its layout results. The cost of moving a
+  container (a drag, an animation) does not depend on the number of its descendants. The boxes of the inline elements, of
+  the fieldsets (their style is derived from the one of the element) and of the anchor-positioned elements are built again.
 - The layout results of the kept boxes that depend on the boxes around them are dropped: the box of the first formatted line of
   an ancestor whose `::first-line` style changed (`InlineLayoutAlgorithm.GetFirstLineStyles`, compared before and after the
   patch), and a block-level box in an inline box, whose `SplitInlineParent` is the new inline box. A rebuilt block-level box in
@@ -502,6 +508,13 @@ intrinsic block sizes (`IntrinsicSizesCache`, `IntrinsicBlockSizeCache`) are kep
   fragments used again are at their position in the flow. The style of an anchor-positioned box changes during the layout
   (its position option, its resolved anchor functions): it must be set with `LayoutResultCache.SetPositionedBoxStyle`, which
   drops the results of the box.
+- **Boxes that only move.** The results of a box whose new style only places it (`LayoutResultCache.SetPlacedBoxStyle`) are used
+  again: the state of its fragment that depends on these properties (whether it is transformed, its relative offset) is
+  computed from the new style. The size of an absolutely positioned box whose width is not limited by the available width does not
+  depend on its insets: its result is used again when `left` changes the available width. A shrink-to-fit box that the available width
+  limits is laid out again, as its width changes.
+- **Floats.** `ExclusionSpace` links the floats of a child after the ones of its container (`AddFrom`) and makes the list of the
+  exclusions when a layout reads it: a formatting context whose contents are kept does not copy its floats.
 - **Fragments used again.** The parents set the offsets of their child fragments and change some of their properties (the
   used margins of the flex and grid items and of the absolutely positioned boxes, `IsHiddenForPaint`, the alignment of the
   contents of a table cell, the sticky offsets): the state of a fragment when it was laid out is restored when it is used
@@ -541,7 +554,7 @@ intrinsic block sizes (`IntrinsicSizesCache`, `IntrinsicBlockSizeCache`) are kep
 - **Verification.** With `WEBPLATFORM_VERIFY_INCREMENTAL_LAYOUT=1`, each pass that used results of the previous passes is
   computed again without them (`LayoutContext.UsesLayoutCache` false) and an `InvalidOperationException` is thrown when the
   fragment trees differ (`LayoutResultCache.DescribeDifference`: the kinds, boxes, offsets and sizes of the fragments, the
-  edges, baselines, scrollbars and grid tracks of the box fragments, the ranges of the text fragments). When the
+  edges, baselines, scrollbars, grid tracks and used insets of the box fragments (the insets of a sticky box are set after the pass), the ranges of the text fragments). When the
   verification builds the contents of a size container again, the boxes are compared by what they are generated for, and its
   fragments replace the ones of the pass. A layout without the cache reaches the limits of the number of layouts of nested
   containers (`LayoutContext.ReachedRelayoutLimit`: the line clamps, the scrollbars, the anchor fallbacks, the allowed wraps,

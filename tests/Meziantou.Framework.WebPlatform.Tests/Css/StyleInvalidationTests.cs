@@ -824,6 +824,71 @@ public sealed class StyleInvalidationTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData("position: relative", "<div>a</div>")]
+    [InlineData("position: relative", "<span>a </span>")]
+    [InlineData("position: relative", "<p>a</p>text")]
+    [InlineData("position: relative", "<div style='float: left'>a</div>")]
+    [InlineData("position: relative; display: flex", "<div>a</div>")]
+    [InlineData("position: relative; display: grid", "<div>a</div>")]
+    [InlineData("position: absolute", "<div>a</div>")]
+    [InlineData("position: absolute", "<div style='position: absolute'>a</div>")]
+    [InlineData("position: absolute; width: 200px", "<span>a </span>")]
+    [InlineData("position: fixed; transform: scale(1)", "<div>a</div>")]
+    [InlineData("position: relative; display: list-item", "<div>a</div>")]
+    [InlineData("position: relative; display: table", "<div style='display: table-row'>a</div>")]
+    [InlineData("position: relative", "<div>a</div>", "#a::before, #a::after { content: 'x' }")]
+    public void StyleChange_OfThePlacementOfABox_DoesNotDependOnTheNumberOfItsChildren(string style, string child, string rules = "")
+    {
+        foreach (var (property, value1, value2) in new[] { ("left", "1px", "2px"), ("top", "1px", "2px"), ("z-index", "1", "2"), ("transform", "translateX(1px)", "translateX(2px)"), ("opacity", "0.5", "0.6") })
+        {
+            var small = Measure(20);
+            var large = Measure(1000);
+            Assert.True(large < small + 8000, $"{property}: {small} bytes with 20 children, {large} bytes with 1000 children");
+
+            long Measure(int count)
+            {
+                var document = Parse($"<style>{rules}</style><div id=a style='{style}'>" + string.Concat(Enumerable.Repeat(child, count)) + "</div>");
+                var element = (HtmlElement)Find(document, "#a");
+                var minimum = long.MaxValue;
+                for (var i = 0; i < 8; i++)
+                {
+                    element.Style.SetProperty(property, i % 2 == 0 ? value1 : value2);
+                    var before = GC.GetAllocatedBytesForCurrentThread();
+                    _ = element.GetBoundingClientRect();
+                    minimum = Math.Min(minimum, GC.GetAllocatedBytesForCurrentThread() - before);
+                }
+
+                return minimum;
+            }
+        }
+    }
+
+    [Fact]
+    public void StyleChange_OfPropertiesThatAreNotInherited_KeepsTheStylesOfThePseudoElements()
+    {
+        var document = Parse("<style>#a::before { content: 'x'; opacity: inherit; color: inherit } #b::before { content: attr(style) } #c.on::before { content: 'on' } #c::before { content: 'off' }</style><div id=a></div><div id=b style='top: 0'></div><div id=c></div>");
+        var engine = document.GetStyleEngine();
+        foreach (var id in new[] { "#a", "#b", "#c" })
+        {
+            var element = Find(document, id);
+            var style = engine.GetStyle(element, "before");
+            _ = style.GetComputedValue("opacity");
+            element.SetAttribute("style", "left: 1px");
+            Assert.Equal(id != "#b", ReferenceEquals(style, engine.GetStyle(element, "before")));
+            Assert.Same(engine.GetStyle(element), engine.GetStyle(element, "before").Parent);
+        }
+
+        Assert.Equal("\"left: 1px\"", engine.GetStyle(Find(document, "#b"), "before").GetComputedValue("content"));
+
+        // The pseudo-element explicitly inherits the property, or another rule matches it
+        Find(document, "#a").SetAttribute("style", "opacity: 0.5");
+        _ = engine.GetStyle(Find(document, "#a"));
+        Assert.Equal("0.5", engine.GetStyle(Find(document, "#a"), "before").GetComputedValue("opacity"));
+        Find(document, "#c").ClassList.Add("on");
+        Assert.Equal("\"on\"", engine.GetStyle(Find(document, "#c"), "before").GetComputedValue("content"));
+    }
+
     [Fact]
     public void InheritedValue_ReachesTheDescendants()
     {

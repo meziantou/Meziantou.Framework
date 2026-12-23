@@ -319,13 +319,17 @@ internal sealed class BoxFragment : Fragment
             _flags |= OverflowFlags.ScrollContainer;
         }
 
-        // https://drafts.csswg.org/css-transforms-1/#transformable-element: the non-replaced inline boxes are not transformable
-        if (!box.IsInlineBox && box.Kind is not (ContainerBoxKind.Viewport or ContainerBoxKind.TableGrid) && layout.HasTransform)
-        {
-            _flags |= OverflowFlags.Transformed;
-        }
-
+        UpdateTransformed();
         _inFlowChildCount = ChildrenSpan.Length;
+    }
+
+    /// <summary>Updates whether the fragment is transformed by the style of its box (see <see cref="LayoutResultCache.SetPlacedBoxStyle"/>).</summary>
+    internal void UpdateTransformed()
+    {
+        // https://drafts.csswg.org/css-transforms-1/#transformable-element: the non-replaced inline boxes are not transformable
+        var box = Box;
+        var isTransformed = SvgTransform is not null || (!box.IsInlineBox && box.Kind is not (ContainerBoxKind.Viewport or ContainerBoxKind.TableGrid) && box.Style.Layout.HasTransform);
+        _flags = isTransformed ? _flags | OverflowFlags.Transformed : _flags & ~OverflowFlags.Transformed;
     }
 
     /// <summary>

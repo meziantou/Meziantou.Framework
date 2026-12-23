@@ -312,6 +312,7 @@ internal sealed partial class LayoutEngine
                 // The box tree is patched with the boxes of the elements that changed since it was built, when the changes are
                 // known (see BoxTreeChanges), else it is built again. The changes are recorded from now on: the styles discarded
                 // while the tree is built are built again by the next update
+                styleEngine.ComputeReplacedStyles();
                 var changes = styleEngine.TakeBoxTreeChanges();
                 if (_printSession is null)
                 {

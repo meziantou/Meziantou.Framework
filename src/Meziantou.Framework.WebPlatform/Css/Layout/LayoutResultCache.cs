@@ -122,6 +122,15 @@ internal static class LayoutResultCache
 
         entry.Pass = context.Pass;
         entry.Fragment.PrepareForReuse(entry.FragmentState);
+        if (entry.IsRestyled)
+        {
+            // (the relative offset is a part of the layout of the box)
+            entry.Fragment.UpdateTransformed();
+            PositionedLayout.SetRelativeOffset(box, entry.Fragment, space);
+            entry.FragmentState = entry.FragmentState with { RelativeOffset = entry.Fragment.RelativeOffset };
+            entry.IsRestyled = false;
+        }
+
         if (blockFormattingContext is not null)
         {
             // (the entry does not retain the floats of the previous passes)
@@ -166,7 +175,66 @@ internal static class LayoutResultCache
 
     /// <summary>Returns whether a result is the one of the layout of a box in a constraint space (see <see cref="IsSameSpace"/> and <see cref="IsSameTextLayout"/>).</summary>
     private static bool IsSameLayout(LayoutContext context, ContainerBox box, LayoutResultCacheEntry entry, in ConstraintSpace space, bool isOtherKind)
-        => (!isOtherKind && IsSameSpace(context, box, entry.Space, space)) || IsSameTextLayout(context, box, entry, space);
+    {
+        if (!isOtherKind)
+        {
+            if (IsSameSpace(context, box, entry.Space, space))
+                return true;
+
+            if (entry.Space.AvailableInlineSize != space.AvailableInlineSize && HasSameInlineSize(box, entry, space)
+                && IsSameSpace(context, box, entry.Space with { AvailableInlineSize = space.AvailableInlineSize }, space))
+            {
+                return true;
+            }
+        }
+
+        return IsSameTextLayout(context, box, entry, space);
+    }
+
+    /// <summary>
+    /// Returns whether an absolutely positioned box has the inline size of a result in the available inline size of another
+    /// constraint space: its insets reduce the space that is available (https://drafts.csswg.org/css-position-3/#resolving-insets),
+    /// which it only uses for its automatic size, the fit-content size.
+    /// </summary>
+    private static bool HasSameInlineSize(ContainerBox box, LayoutResultCacheEntry entry, in ConstraintSpace space)
+    {
+        var layout = box.Style.Layout;
+        if (box.Kind != ContainerBoxKind.Normal || !layout.IsAbsolutelyPositioned || box.LayoutApi is not null || box.Display.Internal != DisplayInternal.None
+            || box.Display.Inside is not (DisplayInside.Flow or DisplayInside.FlowRoot or DisplayInside.Flex or DisplayInside.Grid) || layout.Box.AspectRatio.HasRatio)
+        {
+            return false;
+        }
+
+        var writingDirection = WritingDirection.FromStyle(layout);
+        if (writingDirection.IsOrthogonalTo(space.WritingDirection))
+            return false;
+
+        // (the other sizes may use the stretch-fit size, which is the available size)
+        var boxModel = layout.Box;
+        var isHorizontal = writingDirection.IsHorizontal;
+        if (!IsLimit(boxModel.GetMinSize(isHorizontal)) || !IsLimit(boxModel.GetMaxSize(isHorizontal)))
+            return false;
+
+        var size = boxModel.GetSize(isHorizontal);
+        if (!size.IsAuto)
+            return size.IsLengthPercentage;
+
+        // (the scrollbars that the box displays depend on the sizes that were tried)
+        if (space.StretchInlineSize is not null || ScrollContainers.GetUsedOverflow(box) is not (OverflowKind.Visible or OverflowKind.Clip, OverflowKind.Visible or OverflowKind.Clip))
+            return false;
+
+        // The fit-content size, limited by the minimum and maximum sizes, is a non-decreasing function of the available size that is
+        // either constant or the available size itself: when it is smaller (or larger) than the available size, it is the same in
+        // every available size that is not smaller (or larger) than it
+        const double Tolerance = 0.01;
+        var margins = space.WritingDirection.ToLogical(entry.FragmentState.Margin).InlineSum();
+        var inlineSize = writingDirection.ToLogical(entry.Fragment.Size).Inline;
+        var previousAvailable = entry.Space.AvailableInlineSize - margins;
+        var available = space.AvailableInlineSize - margins;
+        return (inlineSize < previousAvailable - Tolerance && inlineSize <= available) || (inlineSize > previousAvailable + Tolerance && inlineSize >= available);
+
+        static bool IsLimit(Size size) => size.IsAuto || size.IsNone || size.IsLengthPercentage;
+    }
 
     /// <summary>
     /// Returns whether a result is the one of the layout in a constraint space of a box that establishes a formatting context and
@@ -382,6 +450,7 @@ internal static class LayoutResultCache
             }
         }
 
+        entry.IsRestyled = false;
         entry.Fragment = fragment;
         entry.FragmentState = fragment.SaveStateForReuse();
         entry.Generation = context.KeepsLayoutsForNextPasses ? context.Engine.LayoutCacheGeneration : -1;
@@ -419,6 +488,35 @@ internal static class LayoutResultCache
 
         box.Style = style;
         Drop(box);
+    }
+
+    /// <summary>
+    /// Replaces the style of a box by a new one that only differs by the properties that place the box (see
+    /// <see cref="Cascade.CssPropertyDependencies.OnlyPlacesElement"/>). Its results are kept, unless it is not the containing block of
+    /// its positioned descendants anymore; the ones of the boxes that contain it are dropped: they place it again.
+    /// </summary>
+    public static void SetPlacedBoxStyle(ContainerBox box, Cascade.ComputedStyle style)
+    {
+        var wasContainingBlock = UsedContainment.EstablishesFixedPositionContainingBlock(box);
+        box.Style = style;
+
+        // (a result is not kept when positioned descendants are laid out by an ancestor: the box can become their containing block)
+        var losesDescendants = wasContainingBlock && !UsedContainment.EstablishesFixedPositionContainingBlock(box);
+        if (!KeepsLayout(box.LayoutResult) || !KeepsLayout(box.MeasureLayoutResult))
+        {
+            Drop(box);
+        }
+
+        Invalidate(box.Parent);
+
+        bool KeepsLayout(LayoutResultCacheEntry? entry)
+        {
+            if (entry is null)
+                return true;
+
+            entry.IsRestyled = true;
+            return !losesDescendants || entry.Fragment.ChildrenSpan.Length == entry.Fragment.InFlowChildCount;
+        }
     }
 
     private static void Drop(ContainerBox box)
@@ -494,6 +592,10 @@ internal static class LayoutResultCache
 
                 if (box.ScrollbarsDisplayed != fullBox.ScrollbarsDisplayed || box.RelativeOffset != fullBox.RelativeOffset)
                     return $"{Describe(full)}: the scrollbars or the relative offset";
+
+                // (the insets of the sticky boxes are resolved after the pass too)
+                if (box.ResolvedInsets != fullBox.ResolvedInsets && box.Box.Style.Layout.Position != PositionKind.Sticky)
+                    return $"{Describe(full)}: the insets are {box.ResolvedInsets} instead of {fullBox.ResolvedInsets}";
 
                 if (GridContainerState.GetTrackSizes(box) is { } tracks && GridContainerState.GetTrackSizes(fullBox) is { } fullTracks
                     && (tracks.Columns.Serialize(1) != fullTracks.Columns.Serialize(1) || tracks.Rows.Serialize(1) != fullTracks.Rows.Serialize(1)))
@@ -621,6 +723,9 @@ internal sealed class LayoutResultCacheEntry
     public bool IsPositionIndependent;
 
     public BoxFragment Fragment = null!;
+
+    /// <summary>Whether the style of the box was replaced since the fragment was returned last (see <see cref="LayoutResultCache.SetPlacedBoxStyle"/>).</summary>
+    public bool IsRestyled;
 
     /// <summary>The state of the fragment when it was laid out, restored when it is used again (its parents change it when they place it).</summary>
     public BoxFragment.ReuseState FragmentState;

@@ -238,7 +238,8 @@ styles builds it again. Which cached styles are discarded depends on the change:
   tree to the children of its host. The styles of the assigned nodes are discarded with the style of their slot.
   The cascade of each affected element runs again: when its cascaded values are the same (and nothing else its style
   depends on changed: an animation, a visited link, `attr()` after an attribute change), the style is kept and only the
-  styles of its pseudo-elements are discarded. When only properties that affect the element itself changed (the position,
+  styles of its pseudo-elements are discarded. The styles of `::before`, `::after` and `::marker` are kept when their cascaded
+  values are the same too. When only properties that affect the element itself changed (the position,
   the size, the margins, the paddings, the transforms, the opacity, the colors of the backgrounds and borders...: see
   `CssPropertyDependencies`), by a declaration or by an animation, only the style of the element is computed again: the
   styles of its descendants are kept, and inherit from the new style, unless a child explicitly inherits one of these

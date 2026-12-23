@@ -576,6 +576,34 @@ internal sealed partial class ComputedStyle
     }
 
     /// <summary>
+    /// Gives the styles derived from this style (see <see cref="GetDerivedStyle"/>) to a new style of the element, whose values that
+    /// they inherit are the same. Returns false, without moving them, when one of them is not of the kind <paramref name="key"/>.
+    /// </summary>
+    internal bool TryMoveDerivedStyles(ComputedStyle style, object key)
+    {
+        if (_rareData?.DerivedStyles is not { } derivedStyles)
+            return true;
+
+        if (style._rareData?.DerivedStyles is not null)
+            return false;
+
+        foreach (var (derivedKey, _) in derivedStyles)
+        {
+            if (!derivedKey.Equals(key))
+                return false;
+        }
+
+        foreach (var (_, derived) in derivedStyles)
+        {
+            derived.ReplaceParent(style);
+        }
+
+        style.Rare.DerivedStyles = derivedStyles;
+        _rareData.DerivedStyles = null;
+        return true;
+    }
+
+    /// <summary>
     /// Returns the style of the element with declarations that replace its cascaded values (see <see cref="WithOverrides"/>), kept
     /// with this style for these declarations (see <see cref="GetDerivedStyle"/>): the values of the declarations depend on the
     /// state of the element (e.g. the position of the thumb of a slider).

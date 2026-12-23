@@ -37,7 +37,22 @@ internal sealed partial class StyleEngine
         }
 
         changes.Elements.Add(element);
-        if (changes.Elements.Count > MaxBoxTreeChanges)
+        LimitBoxTreeChanges(changes);
+    }
+
+    /// <summary>Records that the style of an element may have changed, but not the styles of its descendants and of its pseudo-elements (see <see cref="BoxTreeChanges.RestyledElements"/>).</summary>
+    private void AddBoxTreeStyleChange(Element element)
+    {
+        if (_boxTreeChanges is not { IsFull: false } changes)
+            return;
+
+        changes.RestyledElements.Add(element);
+        LimitBoxTreeChanges(changes);
+    }
+
+    private static void LimitBoxTreeChanges(BoxTreeChanges changes)
+    {
+        if (changes.Elements.Count + changes.RestyledElements.Count > MaxBoxTreeChanges)
         {
             changes.SetFull();
         }
@@ -66,6 +81,12 @@ internal sealed partial class StyleEngine
                 // see InvalidationWork.Discard and DiscardPseudoElementStyles, or when a selector references the attribute, see
                 // InvalidationWork.CollectAttribute; a change that invalidates all the styles builds the whole tree again)
                 case StyleInvalidationKind.Attribute when change is { Target: Element element, Namespace: null } && IsSelectorOnlyAttribute(element, change.Name!):
+                    break;
+
+                // (the boxes are built from the styles, not from the style attribute; for a rule such as [style]::after, see
+                // InvalidationWork.CollectAttribute)
+                case StyleInvalidationKind.Attribute when change is { Target: Element { IsHtmlNamespace: true } element, Namespace: null, Name: "style" }:
+                    AddBoxTreeStyleChange(element);
                     break;
 
                 case StyleInvalidationKind.Attribute or StyleInvalidationKind.Text or StyleInvalidationKind.ChildInserted or StyleInvalidationKind.ChildRemoved when change.Target is Element element:

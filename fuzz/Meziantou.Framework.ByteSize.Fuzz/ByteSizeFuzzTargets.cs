@@ -10,7 +10,8 @@ namespace Meziantou.Framework.ByteSizeFuzz;
 /// <summary>
 /// The string, UTF-16 and UTF-8 parsers of <see cref="ByteSize"/> agree, and compute the number of bytes a reference
 /// implementation using <see cref="BigInteger"/> computes. The formatters agree, and the text they write in any unit parses
-/// back to the same size. A size created from a floating-point number is the size its text parses to.
+/// back to the same size. A size created from a floating-point number is the size its text parses to, and a size
+/// created from a <see cref="decimal"/> or a <see cref="ulong"/> is the exact product.
 /// </summary>
 public static partial class ByteSizeFuzzTargets
 {
@@ -57,6 +58,14 @@ public static partial class ByteSizeFuzzTargets
     [
         0, -0.0, 1, 1.5, 1.9, 1.001, 2.01, -2.01, 2.0099999999999993, 0.0009, 1e15, 9.007199254740993, 9.1, 9.3, 9_007_199_254_740_994, 1L << 27, 1L << 60, 1e30, double.Epsilon, double.MaxValue, double.NaN, double.PositiveInfinity,
     ];
+
+    private static readonly decimal[] FromDecimalExamples =
+    [
+        0, 1, 1.5m, 1.9m, 2.01m, -2.01m, 1.0019m, 8, -8, 9.223372036854775807m, 9.223372036854775808m, -9.223372036854775808m, 9_223_372_036_854_775_807.9m, 0.0000000000000000000000000001m,
+        1.0000000000000000000000000000m, 6.9999999999999999999999999999m, -6.9999999999999999999999999999m, 7.999999999999999999999999999m, 0.0039062500000407859510054287m, decimal.MaxValue, decimal.MinValue,
+    ];
+
+    private static readonly ulong[] FromUInt64Examples = [0, 1, 16_777_217, 9_007_199_254_740_993, long.MaxValue, (ulong)long.MaxValue + 1, ulong.MaxValue];
 
     private static readonly long[] FormatExamples = [0, 1, -1, 32, 249, 1_000, 1_024, 1_510_000, 9_007_199_254_740_991, 9_007_199_254_740_992, 9_007_199_254_740_993, 999_999_999_999_999, 1_000_000_000_000_001, 1L << 60, long.MaxValue, long.MinValue, long.MaxValue - 1];
 
@@ -293,23 +302,59 @@ public static partial class ByteSizeFuzzTargets
 
             // The factor is a power of two, so the product is exact
             var exact = new BigInteger(Math.ScaleB(value, (int)long.Log2(factor)));
-            return exact >= long.MinValue && exact <= long.MaxValue ? new ByteSize((long)exact) : null;
+            return ToByteSize(exact);
         }
+    }
 
-        static void CheckFrom(ByteSize? expected, Func<ByteSize> create)
+    /// <summary>The input is the 96 bits of the digits, the scale and the sign of a <see cref="decimal"/>. The size is the exact product, truncated. In a decimal unit, it is also the one its text parses to.</summary>
+    [FuzzTarget("bytesize-from-decimal")]
+    [FuzzSeedSource(nameof(GetFromDecimalSeeds))]
+    internal static void FromDecimal(int low, int middle, int high, byte scale, bool isNegative)
+    {
+        scale = (byte)(scale % 29);
+        var value = new decimal(low, middle, high, isNegative, scale);
+        var digits = new BigInteger(new decimal(low, middle, high, isNegative, scale: 0));
+        foreach (var (name, factor) in Units)
         {
-            ByteSize? actual;
-            try
-            {
-                actual = create();
-            }
-            catch (OverflowException)
-            {
-                actual = null;
-            }
+            // The division truncates toward zero
+            var expected = ToByteSize(digits * factor / BigInteger.Pow(10, scale));
+            CheckFrom(expected, () => ByteSize.From(value, (ByteSizeUnit)factor));
 
-            FuzzAssert.Equal(expected, actual, "The size is not the expected one");
+            // The parser can read a size in a binary unit as a double
+            if (factor > 1 && long.IsPow2(factor))
+                continue;
+
+            ByteSize? parsed = ByteSize.TryParse(value.ToString(CultureInfo.InvariantCulture) + name, CultureInfo.InvariantCulture, out var size) ? size : null;
+            FuzzAssert.Equal(expected, parsed, "The text of the number parses to another size");
         }
+    }
+
+    /// <summary>The input is a <see cref="ulong"/>. The size is the exact product.</summary>
+    [FuzzTarget("bytesize-from-uint64")]
+    [FuzzSeedSource(nameof(GetFromUInt64Seeds))]
+    internal static void FromUInt64(ulong value)
+    {
+        foreach (var (_, factor) in Units)
+        {
+            CheckFrom(ToByteSize(new BigInteger(value) * factor), () => ByteSize.From(value, (ByteSizeUnit)factor));
+        }
+    }
+
+    private static ByteSize? ToByteSize(BigInteger value) => value >= long.MinValue && value <= long.MaxValue ? new ByteSize((long)value) : null;
+
+    private static void CheckFrom(ByteSize? expected, Func<ByteSize> create)
+    {
+        ByteSize? actual;
+        try
+        {
+            actual = create();
+        }
+        catch (OverflowException)
+        {
+            actual = null;
+        }
+
+        FuzzAssert.Equal(expected, actual, "The size is not the expected one");
     }
 
     private static bool TryParseUtf8<T>(ReadOnlySpan<byte> text, IFormatProvider provider, out T? value)
@@ -343,6 +388,31 @@ public static partial class ByteSizeFuzzTargets
         {
             var data = new byte[sizeof(long)];
             BinaryPrimitives.WriteDoubleLittleEndian(data, value);
+            yield return ("value-" + value.ToString(CultureInfo.InvariantCulture), data);
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetFromDecimalSeeds()
+    {
+        foreach (var value in FromDecimalExamples)
+        {
+            var bits = decimal.GetBits(value);
+            var data = new byte[(3 * sizeof(int)) + 2];
+            BinaryPrimitives.WriteInt32LittleEndian(data, bits[0]);
+            BinaryPrimitives.WriteInt32LittleEndian(data.AsSpan(sizeof(int)), bits[1]);
+            BinaryPrimitives.WriteInt32LittleEndian(data.AsSpan(2 * sizeof(int)), bits[2]);
+            data[^2] = value.Scale;
+            data[^1] = decimal.IsNegative(value) ? (byte)1 : (byte)0;
+            yield return ("value-" + value.ToString(CultureInfo.InvariantCulture), data);
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetFromUInt64Seeds()
+    {
+        foreach (var value in FromUInt64Examples)
+        {
+            var data = new byte[sizeof(ulong)];
+            BinaryPrimitives.WriteUInt64LittleEndian(data, value);
             yield return ("value-" + value.ToString(CultureInfo.InvariantCulture), data);
         }
     }

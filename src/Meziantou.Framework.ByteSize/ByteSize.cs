@@ -655,14 +655,20 @@ public readonly partial struct ByteSize : IEquatable<ByteSize>, IComparable, ICo
     // number of bytes is not changed by the rounding of the double. A fraction of a byte is truncated.
     private static bool TryFromFloat(ReadOnlySpan<char> text, double value, ByteSizeUnit unit, NumberFormatInfo numberFormat, out ByteSize result)
     {
-        var decimalSeparator = numberFormat.NumberDecimalSeparator;
-
         // A fraction of a binary unit usually has more digits than a double can hold, so texts contain the shortest
         // representation of the double, which can be slightly less than the number of bytes it represents. Multiplying a
         // double by a power of two is exact, so below 2^53 the product is the value that was formatted.
         // Also use double for NaN and the infinities, which have no digits.
         if (!double.IsFinite(value) || (IsBinaryUnit(unit) && double.Abs(value * (long)unit) < MaxDoubleMagnitudeBinary))
             return TryFrom(value, unit, out result);
+
+        return TryFromDigits(text, double.IsNegative(value), unit, numberFormat, out result);
+    }
+
+    // The text is a valid number. The computation is exact, whatever the unit.
+    private static bool TryFromDigits(ReadOnlySpan<char> text, bool isNegative, ByteSizeUnit unit, NumberFormatInfo numberFormat, out ByteSize result)
+    {
+        var decimalSeparator = numberFormat.NumberDecimalSeparator;
 
         // Skip the sign and the leading white spaces
         var position = 0;
@@ -728,7 +734,6 @@ public readonly partial struct ByteSize : IEquatable<ByteSize>, IComparable, ICo
 
         total = (total * (ulong)unit) + fraction;
 
-        var isNegative = double.IsNegative(value);
         var limit = isNegative ? (UInt128)long.MaxValue + 1 : (UInt128)long.MaxValue;
         if (total > limit)
         {
@@ -758,7 +763,7 @@ public readonly partial struct ByteSize : IEquatable<ByteSize>, IComparable, ICo
             return (ulong)(c - '0');
         }
 
-        // double.TryParse returned a finite number, so the sign is the only thing that can precede the digits. There is no
+        // The text is a valid finite number, so the sign is the only thing that can precede the digits. There is no
         // need for the exact value once it is greater than the length of any text.
         static long ReadExponent(ReadOnlySpan<char> text, string positiveSign)
         {
@@ -908,6 +913,13 @@ public readonly partial struct ByteSize : IEquatable<ByteSize>, IComparable, ICo
     /// <param name="value">The numeric value.</param>
     /// <param name="unit">The unit of the value.</param>
     /// <returns>A <see cref="ByteSize"/> instance representing the specified value and unit.</returns>
+    /// <exception cref="OverflowException">The size does not fit in a <see langword="long"/>.</exception>
+    public static ByteSize From(ulong value, ByteSizeUnit unit) => new(checked((long)value * (long)unit));
+
+    /// <summary>Creates a <see cref="ByteSize"/> instance from a value and unit.</summary>
+    /// <param name="value">The numeric value.</param>
+    /// <param name="unit">The unit of the value.</param>
+    /// <returns>A <see cref="ByteSize"/> instance representing the specified value and unit.</returns>
     /// <exception cref="OverflowException">The size does not fit in a <see langword="long"/>, or <paramref name="value"/> is not a number.</exception>
     public static ByteSize From(float value, ByteSizeUnit unit)
     {
@@ -939,6 +951,31 @@ public readonly partial struct ByteSize : IEquatable<ByteSize>, IComparable, ICo
             return new((long)rounded);
 
         return FromShortestText(value, unit);
+    }
+
+    /// <summary>Creates a <see cref="ByteSize"/> instance from a value and unit.</summary>
+    /// <param name="value">The numeric value.</param>
+    /// <param name="unit">The unit of the value.</param>
+    /// <returns>A <see cref="ByteSize"/> instance representing the specified value and unit.</returns>
+    /// <exception cref="OverflowException">The size does not fit in a <see langword="long"/>.</exception>
+    public static ByteSize From(decimal value, ByteSizeUnit unit)
+    {
+        var scaled = value * (long)unit;
+
+        // A product that has more digits than a decimal can hold is rounded, and loses decimals. It can only change the
+        // truncated size when the result is a whole number: 6.9999999999999999999999999999 EiB is less than 7 EiB.
+        if (scaled.Scale == value.Scale || !decimal.IsInteger(scaled))
+            return new((long)scaled);
+
+        // The longest text has 31 chars: "-7.9228162514264337593543950335"
+        Span<char> buffer = stackalloc char[32];
+        var success = value.TryFormat(buffer, out var charsWritten, format: default, CultureInfo.InvariantCulture);
+        Debug.Assert(success);
+
+        if (!TryFromDigits(buffer[..charsWritten], decimal.IsNegative(value), unit, NumberFormatInfo.InvariantInfo, out var result))
+            throw new OverflowException();
+
+        return result;
     }
 
     // The product of a floating-point number and a decimal unit is rounded, so it can be just below the whole number of bytes

@@ -812,6 +812,9 @@ public sealed class StyleInvalidationTests : IDisposable
     [InlineData("#b { margin: var(--none, inherit) }", "margin: 1px", "margin: 2px", "margin-left", "2px")]
     [InlineData("#b { margin-left: inherit }", "margin-inline-start: 1px", "margin-inline-start: 2px", "margin-left", "2px")]
     [InlineData("#b { margin-inline-start: inherit }", "margin-left: 1px", "margin-left: 2px", "margin-left", "2px")]
+    [InlineData("@layer base { #b { opacity: inherit } } @layer top { #b { opacity: env(none, revert-layer) } }", "opacity: 0.5", "opacity: 0.75", "opacity", "0.75")]
+    [InlineData("@layer base { #b { opacity: inherit } } @layer top { #b { opacity: if(else: revert-layer) } }", "opacity: 0.5", "opacity: 0.75", "opacity", "0.75")]
+    [InlineData("#b { opacity: inherit } #b { opacity: env(none, revert-rule) }", "opacity: 0.5", "opacity: 0.75", "opacity", "0.75")]
     [InlineData("#a { container-type: inline-size } #b { width: 50cqw }", "width: 10px", "width: 20px", "width", "10px")]
     [InlineData("@container style(opacity: 0.25) { #b { width: 3px } }", "opacity: 0.5", "opacity: 0.25", "width", "3px")]
     public void StyleAttributeChange_OfPropertiesThatAreNotInherited_ReachesTheDescendantsThatDependOnThem(string css, string before, string after, string property, string expected)

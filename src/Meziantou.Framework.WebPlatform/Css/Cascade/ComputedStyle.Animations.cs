@@ -534,11 +534,12 @@ internal sealed partial class ComputedStyle
 
     /// <summary>
     /// Whether the value of a property that is not inherited may be the one of the parent: its declaration (or the one of
-    /// <c>all</c>) or a keyframe is <c>inherit</c>, or contains a substitution function that may result in it.
+    /// <c>all</c>) or a keyframe is <c>inherit</c>, or contains a substitution function that may result in it, or that may roll back
+    /// the cascade to another declaration, which may inherit.
     /// </summary>
     internal bool MayExplicitlyInherit(string property)
     {
-        if ((TryGetCascadedValue(property, out var cascaded) || _cascaded.TryGetValue("all", out cascaded)) && MayInherit(cascaded.Value))
+        if ((TryGetCascadedValue(property, out var cascaded) || _cascaded.TryGetValue("all", out cascaded)) && (cascaded.RollBackSubstitution is not null || MayInherit(cascaded.Value)))
             return true;
 
         if (_effects is not { Count: > 0 } effects)

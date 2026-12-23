@@ -413,8 +413,16 @@ internal sealed class StyleInvalidationFeatures
         }
         while (lastAncestorCombinator >= 0 && selector.Combinators[lastAncestorCombinator] is not (Combinator.Descendant or Combinator.Child));
 
+        // The feature required of the parent of the elements that the compound selector matches: the compound selectors separated by
+        // sibling combinators match children of the same element
+        (FeatureKind Kind, string Name)? siblingsParentFeature = null;
         for (var i = 0; i <= last; i++)
         {
+            if (i > 0 && selector.Combinators[i - 1] is not (Combinator.NextSibling or Combinator.SubsequentSibling))
+            {
+                siblingsParentFeature = selector.Combinators[i - 1] == Combinator.Child ? GetRequiredFeature(selector.Compounds[i - 1]) : null;
+            }
+
             var position = Compose(subjectScope, GetPositionScope(selector, i, lastAncestorCombinator));
             if (i < last && selector.Combinators[i] is Combinator.NextSibling or Combinator.SubsequentSibling)
             {
@@ -432,17 +440,7 @@ internal sealed class StyleInvalidationFeatures
 
         (FeatureKind Kind, string Name)? GetFeature(int index) => GetRequiredFeature(selector.Compounds[index]) ?? (index == last ? subjectFeature : null);
 
-        // The compound selector of the parent is on the left of the child combinator that precedes the sibling combinators
-        (FeatureKind Kind, string Name)? GetParentFeature(int index)
-        {
-            var parent = index - 1;
-            while (parent >= 0 && selector.Combinators[parent] is Combinator.NextSibling or Combinator.SubsequentSibling)
-            {
-                parent--;
-            }
-
-            return (parent >= 0 && selector.Combinators[parent] == Combinator.Child ? GetRequiredFeature(selector.Compounds[parent]) : null) ?? (index == last ? subjectParentFeature : null);
-        }
+        (FeatureKind Kind, string Name)? GetParentFeature(int index) => siblingsParentFeature ?? (index == last ? subjectParentFeature : null);
     }
 
     /// <summary>

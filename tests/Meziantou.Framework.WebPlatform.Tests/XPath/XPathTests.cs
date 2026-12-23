@@ -1139,6 +1139,64 @@ public sealed class XPathTests
         Assert.Equal((uint)expected, result.SnapshotLength);
     }
 
+    // Two node-sets that are lists of nodes are compared without a move
+    [Fact]
+    public void Comparison_OfTwoNodeSets_ChecksTheLimits()
+    {
+        const int Count = 2_000;
+        var document = XmlDocumentParser.ParseDocument("<root>" + string.Concat(Enumerable.Repeat("<p/><q/>", Count)) + string.Concat(Enumerable.Repeat("<r/><s/>", Count)) + "</root>");
+        var checks = 0;
+        Assert.Equal(false, Evaluate(document, "//p/following-sibling::q[1] != //r/following-sibling::s[1]", new XPathNavigationCounter(() => checks++, static _ => { })));
+        Assert.InRange(checks, Count * Count / XPathNavigationCounter.Interval, int.MaxValue);
+    }
+
+    // The text nodes of a run are visited once, and they are counted
+    [Theory(DisableParallelization = true)]
+    [InlineData("")]
+    [InlineData(" ")]
+    public void AdjacentTextNodes_AreSkippedInLinearTime(string data)
+    {
+        const int Count = 50_000;
+        var document = XmlDocumentParser.ParseDocument("<root><a/><b/></root>");
+        var root = document.DocumentElement!;
+        var last = root.LastChild!;
+        for (var i = 0; i < Count; i++)
+        {
+            root.InsertBefore(document.CreateTextNode(data), last);
+        }
+
+        var checks = 0;
+        var counter = new XPathNavigationCounter(() => checks++, static _ => { });
+        var result = CpuTimeBudget.Run("Navigating many adjacent text nodes", TimeSpan.FromSeconds(2), () => (
+            Evaluate(document, "count(/root/node())", counter, new StripAllWhitespace()),
+            Evaluate(document, "string(/root/b/preceding-sibling::node())", counter, new StripAllWhitespace()),
+            Evaluate(document, "string(/root)", counter, new StripAllWhitespace())));
+        Assert.Equal((2d, "", ""), result);
+        Assert.InRange(checks, Count / XPathNavigationCounter.Interval, 20 * Count / XPathNavigationCounter.Interval);
+    }
+
+    private sealed class StripAllWhitespace : IXPathWhitespaceStripper
+    {
+        public bool IsStripped(Text firstOfRun)
+        {
+            for (Node? node = firstOfRun; node is Text text; node = node.NextSibling)
+            {
+                if (!string.IsNullOrWhiteSpace(text.Data))
+                    return false;
+            }
+
+            return true;
+        }
+    }
+
+    private static object Evaluate(Document document, string expression, XPathNavigationCounter counter, IXPathWhitespaceStripper? stripper = null)
+    {
+        var rewritten = XPathExpressionRewriter.RewriteWithNamespaces(expression, isHtml: false);
+        var compiled = System.Xml.XPath.XPathExpression.Compile(rewritten.Expression);
+        compiled.SetContext(new DomXsltContext(resolver: null, rewritten.HtmlPrefix, rewritten.FunctionPrefix));
+        return new DomXPathNavigator(document, stripper, counter).Evaluate(compiled);
+    }
+
     [Fact(DisableParallelization = true)]
     public void Translate_LongArguments_InLinearTime()
     {

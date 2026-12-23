@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Collections.ObjectModel;
+using System.Dynamic;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.Loader;
@@ -38,13 +39,17 @@ public class Template : IDisposable
     private const int MaxLineDirectiveColumn = 65_536;
 
     // The files of the framework do not change while the application runs. Reading them is most of the cost of a small template,
-    // and the compiler only reuses what it decoded from a file when it gets the same reference.
-    private static readonly Lazy<MetadataReference[]> FrameworkReferences = new(CreateFrameworkReferences);
+    // and the compiler only reuses what it decoded from a file when it gets the same reference. This mode does not keep the
+    // exception of a file that cannot be read for now, which would make all the next builds fail.
+    private static readonly Lazy<MetadataReference[]> FrameworkReferences = new(CreateFrameworkReferences, LazyThreadSafetyMode.PublicationOnly);
 
     // A quote, or a line break of C#
     private static readonly SearchValues<char> LineDirectiveFileNameTerminators = SearchValues.Create("\"\r\n\u0085\u2028\u2029");
 
     private readonly Lock _buildLock = new();
+
+    // The files that the compiler reads during a build, by full path
+    private Dictionary<string, ReferencedFile>? _referencedFiles;
 
     private MethodInfo? _runMethodInfo;
     private AssemblyLoadContext? _assemblyLoadContext;
@@ -556,6 +561,7 @@ public class Template : IDisposable
             // after loading corrected content, and applying them twice adds duplicate usings,
             // interfaces and references, which reports errors that hide the real diagnostic.
             var directiveState = CaptureDirectiveState();
+            _referencedFiles = new(StringComparer.Ordinal);
             try
             {
                 BuildCore(cancellationToken);
@@ -564,6 +570,11 @@ public class Template : IDisposable
             {
                 RestoreDirectiveState(directiveState);
                 throw;
+            }
+            finally
+            {
+                // The load context has the ones it needs
+                _referencedFiles = null;
             }
         }
     }
@@ -1044,7 +1055,7 @@ public class Template : IDisposable
             // Require to use dynamic keyword
             typeof(DynamicAttribute).Assembly,
             typeof(Microsoft.CSharp.RuntimeBinder.CSharpArgumentInfo).Assembly,
-            typeof(System.Dynamic.DynamicObject).Assembly,
+            typeof(DynamicObject).Assembly,
             typeof(System.Linq.Expressions.ExpressionType).Assembly,
             // Types of the namespaces imported by default that are not defined in System.Private.CoreLib
             typeof(Enumerable).Assembly,
@@ -1091,7 +1102,19 @@ public class Template : IDisposable
 
         try
         {
-            return MetadataReference.CreateFromFile(reference.Path, properties);
+            if (reference.Assembly is not null || _referencedFiles is not { } files)
+                return MetadataReference.CreateFromFile(reference.Path, properties);
+
+            // The compiler and the load context must use the same content
+            var path = Path.GetFullPath(reference.Path);
+            if (!files.TryGetValue(path, out var file))
+            {
+                file = new ReferencedFile(path);
+                file.Read();
+                files.Add(path, file);
+            }
+
+            return MetadataReference.CreateFromImage(file.Image, properties, documentation: null, reference.Path);
         }
         catch (Exception ex) when (IsFileException(ex))
         {
@@ -1176,7 +1199,10 @@ public class Template : IDisposable
 
     /// <summary>Creates the load context the compiled template is loaded into.</summary>
     /// <returns>A new load context. It should be collectible, otherwise the compiled template can never be unloaded.</returns>
-    /// <remarks>The default context finds the assemblies of <see cref="AssemblyReferences"/>: the loaded assemblies that the application added, or the files of the other references.</remarks>
+    /// <remarks>
+    /// The default context finds the assemblies of <see cref="AssemblyReferences"/>: the loaded assemblies that the application added,
+    /// or the files of the other references when nothing else provides the assembly, <see cref="AppDomain.AssemblyResolve"/> included.
+    /// </remarks>
     protected virtual AssemblyLoadContext CreateAssemblyLoadContext()
     {
         // The types of the arguments must be the types of the application, even when it references their assembly by path
@@ -1186,9 +1212,14 @@ public class Template : IDisposable
             .Append(typeof(Template).Assembly)
             .Distinct();
 
-        // The current directory can change between the build and the first use of an assembly
-        var paths = AssemblyReferences.Where(reference => reference.Assembly is null).Select(reference => Path.GetFullPath(reference.Path)).Distinct(StringComparer.Ordinal);
-        return new TemplateAssemblyLoadContext(GetAssemblyLoadContextName(), [.. assemblies], [.. paths]);
+        // The compiler does not read a file when a derived class creates the references, or when the framework provides it.
+        // The current directory can change between the build and the first use of an assembly.
+        var files = AssemblyReferences
+            .Where(reference => reference.Assembly is null)
+            .Select(reference => Path.GetFullPath(reference.Path))
+            .Distinct(StringComparer.Ordinal)
+            .Select(path => _referencedFiles?.GetValueOrDefault(path) ?? new ReferencedFile(path));
+        return new TemplateAssemblyLoadContext(GetAssemblyLoadContextName(), [.. assemblies], [.. files]);
     }
 
     private string GetAssemblyLoadContextName()
@@ -1342,6 +1373,33 @@ public class Template : IDisposable
 
         Run(writer, new ReadOnlyDictionary<string, object?>(parameters));
     }
+
+    // The runtime binder ignores OverloadResolutionPriorityAttribute: without the overloads that take a Dictionary<,>, a call that
+    // has a dynamic argument is ambiguous
+
+    /// <summary>Executes the template with named parameters and returns the result.</summary>
+    /// <param name="parameters">A dictionary of parameter names and values.</param>
+    /// <returns>The generated text from the template.</returns>
+    public string Run(Dictionary<string, object?> parameters)
+        => Run((IReadOnlyDictionary<string, object?>)parameters);
+
+    /// <summary>Executes the template with named parameters and writes the result to a text writer.</summary>
+    /// <param name="writer">The text writer to write the output to.</param>
+    /// <param name="parameters">A dictionary of parameter names and values.</param>
+    public void Run(TextWriter writer, Dictionary<string, object?> parameters)
+        => Run(writer, (IReadOnlyDictionary<string, object?>)parameters);
+
+    /// <summary>Executes the template with an object as its only positional parameter and returns the result.</summary>
+    /// <param name="parameter">The value of the first argument of the template. To use its members as named parameters, convert it to <see cref="IDictionary{TKey, TValue}"/>.</param>
+    /// <returns>The generated text from the template.</returns>
+    public string Run(ExpandoObject? parameter)
+        => Run([parameter]);
+
+    /// <summary>Executes the template with an object as its only positional parameter and writes the result to a text writer.</summary>
+    /// <param name="writer">The text writer to write the output to.</param>
+    /// <param name="parameter">The value of the first argument of the template. To use its members as named parameters, convert it to <see cref="IDictionary{TKey, TValue}"/>.</param>
+    public void Run(TextWriter writer, ExpandoObject? parameter)
+        => Run(writer, [parameter]);
 
     /// <summary>Creates the method parameters for template execution with named parameters.</summary>
     /// <param name="writer">The text writer for output.</param>

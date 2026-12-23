@@ -232,13 +232,17 @@ namespace Meziantou.Framework.Templating
         public void Load(System.IO.TextReader reader) { }
         public void Load(string text) { }
         protected virtual System.Reflection.Assembly LoadAssembly(System.IO.MemoryStream peStream, System.IO.MemoryStream pdbStream) => throw null;
+        public string Run(System.Collections.Generic.Dictionary<string, object?> parameters) => throw null;
         public string Run(System.Collections.Generic.IDictionary<string, object?> parameters) => throw null;
         [System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
         public string Run(System.Collections.Generic.IReadOnlyDictionary<string, object?> parameters) => throw null;
+        public string Run(System.Dynamic.ExpandoObject? parameter) => throw null;
         public string Run(params object?[] parameters) => throw null;
+        public void Run(System.IO.TextWriter writer, System.Collections.Generic.Dictionary<string, object?> parameters) { }
         public void Run(System.IO.TextWriter writer, System.Collections.Generic.IDictionary<string, object?> parameters) { }
         [System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
         public virtual void Run(System.IO.TextWriter writer, System.Collections.Generic.IReadOnlyDictionary<string, object?> parameters) { }
+        public void Run(System.IO.TextWriter writer, System.Dynamic.ExpandoObject? parameter) { }
         public virtual void Run(System.IO.TextWriter writer, params object?[] parameters) { }
     }
 

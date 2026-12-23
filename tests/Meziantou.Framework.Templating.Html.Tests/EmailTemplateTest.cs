@@ -1,3 +1,4 @@
+using System.Dynamic;
 using System.Net;
 using System.Net.Mail;
 using System.Reflection;
@@ -432,6 +433,8 @@ public class EmailTemplateTest
     [InlineData("a\n{{#url\n Nmae }}\nx", "/t/a.txt(3,2): error CS0103")]
     [InlineData("a\n{{#href \n Nmae }}\nx", "/t/a.txt(3,2): error CS0103")]
     [InlineData("a\n{{# Nmae }}\nx", "/t/a.txt(2,5): error CS0103")]
+    [InlineData("a\n{{#href string.Concat(\"https:--a\" }}\nx", "/t/a.txt(2,35): error CS1026")]
+    [InlineData("a\n{{#href string.Concat(\"https://a\" }}\nx", "/t/a.txt(2,35): error CS1026")]
     [InlineData("a\n{{html if (Nmae &lt; 1) {} }}\nx", "/t/a.txt(2,12): error CS0103")]
     [InlineData("a\n{{html if (1 &lt; Nmae) {} }}\nx", "/t/a.txt(2,")]
     public void EmailTemplate_InvalidCode_ReportsThePositionInTheTemplate(string source, string expected)
@@ -587,6 +590,41 @@ public class EmailTemplateTest
         template.Run(writer, out _, dictionary);
         template.Run(writer, out _, readOnlyDictionary);
         Assert.Equal("Hello JohnHello JohnHello John", writer.ToString());
+    }
+
+    [Fact]
+    public void EmailTemplate_RunWithADynamicArgument_AcceptsADictionary()
+    {
+        dynamic values = new Dictionary<string, object?>(StringComparer.Ordinal) { ["name"] = "John" };
+        using var template = new HtmlEmailTemplate();
+        template.Arguments.Add(new TemplateArgument("name", type: null));
+        template.Load("Hello {{#html name}}");
+
+        HtmlEmailMetadata? metadata;
+        Assert.Equal("Hello John", (string)template.Run(values));
+        Assert.Equal("Hello John", (string)template.Run(out metadata, values));
+
+        using var writer = new StringWriter();
+        template.Run(writer, values);
+        template.Run(writer, out metadata, values);
+        Assert.Equal("Hello JohnHello John", writer.ToString());
+    }
+
+    [Fact]
+    public void EmailTemplate_RunWithAnExpandoObject_IsTheValueOfTheArgument()
+    {
+        var model = new ExpandoObject();
+        ((IDictionary<string, object?>)model)["Name"] = "John";
+        using var template = new HtmlEmailTemplate();
+        template.Arguments.Add(new TemplateArgument("Model", type: null));
+        template.Load("Hello {{#html Model.Name}}");
+
+        Assert.Equal("Hello John", template.Run(model));
+
+        using var writer = new StringWriter();
+        template.Run(writer, model);
+        template.Run(writer, out _, model);
+        Assert.Equal("Hello JohnHello John", writer.ToString());
     }
 
     [Fact]

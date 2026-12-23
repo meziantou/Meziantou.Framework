@@ -1,3 +1,5 @@
+using Microsoft.CodeAnalysis.CSharp;
+
 namespace Meziantou.Framework.Templating;
 
 /// <summary>Represents a block in a template.</summary>
@@ -58,7 +60,19 @@ public abstract class TemplateBlock
     {
         ArgumentNullException.ThrowIfNull(expression);
 
-        return expression.Contains("//", StringComparison.Ordinal) ? Environment.NewLine + ");" : ");";
+        return HidesTheEndOfTheLine(expression) ? Environment.NewLine + ");" : ");";
+    }
+
+    // The compiler reports a missing token at the end of the call: a useless line break would move the error to the next line
+    private static bool HidesTheEndOfTheLine(string expression)
+    {
+        // Most expressions have no comment, and a URL in a string is not one
+        if (!expression.Contains("//", StringComparison.Ordinal))
+            return false;
+
+        // Comments are not the only code that ends with the line: directives do too. When nothing hides the parenthesis, it is a token.
+        return !SyntaxFactory.ParseTokens("(" + expression + ")")
+            .Any(token => token.Kind() is SyntaxKind.CloseParenToken && token.SpanStart == expression.Length + 1);
     }
 
     protected static string? EscapeVerbatimString(string? s)

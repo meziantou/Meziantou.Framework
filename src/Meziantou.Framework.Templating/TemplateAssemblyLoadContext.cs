@@ -1,27 +1,33 @@
 using System.Reflection;
 using System.Runtime.Loader;
-using System.Security;
 
 namespace Meziantou.Framework.Templating;
 
 /// <summary>
 /// The load context of a compiled template. The compiler knows the references of the template, but the runtime does not:
-/// this context gives it the assemblies that the application added, then the files that no other context provides.
+/// this context gives it the assemblies that the application added, then the files that nothing else provides.
 /// </summary>
 internal sealed class TemplateAssemblyLoadContext : AssemblyLoadContext
 {
+    // The assemblies that this thread is asking the application for
+    [ThreadStatic]
+    private static HashSet<(TemplateAssemblyLoadContext Context, string AssemblyName)>? s_pendingRequests;
+
     private readonly Assembly[] _assemblies;
-    private readonly string[] _paths;
+    private readonly ReferencedFile[] _files;
 
     /// <param name="name">The name of the context.</param>
     /// <param name="assemblies">The loaded assemblies that the template must share with the application, so that both use the same types.</param>
-    /// <param name="paths">The full paths of the other assemblies that the template references.</param>
-    public TemplateAssemblyLoadContext(string name, Assembly[] assemblies, string[] paths)
+    /// <param name="files">The other assemblies that the template references.</param>
+    public TemplateAssemblyLoadContext(string name, Assembly[] assemblies, ReferencedFile[] files)
         : base(name, isCollectible: true)
     {
         _assemblies = assemblies;
-        _paths = paths;
-        Resolving += (_, assemblyName) => LoadFromReferences(assemblyName);
+        _files = files;
+        if (files.Length > 0)
+        {
+            Resolving += (_, assemblyName) => LoadFromFiles(assemblyName);
+        }
     }
 
     // Called before the default context, which could load another copy of an assembly that comes from a plugin
@@ -43,42 +49,47 @@ internal sealed class TemplateAssemblyLoadContext : AssemblyLoadContext
         return result;
     }
 
-    // Called when neither this context nor the default one knows the assembly
-    private Assembly? LoadFromReferences(AssemblyName assemblyName)
+    private Assembly? LoadFromFiles(AssemblyName assemblyName)
     {
-        string? result = null;
-        foreach (var path in _paths)
-        {
-            AssemblyName name;
-            try
-            {
-                name = AssemblyName.GetAssemblyName(path);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or BadImageFormatException or SecurityException)
-            {
-                continue;
-            }
+        if (FindFile(assemblyName) is not { } file)
+            return null;
 
-            if (!IsMatch(assemblyName, name))
+        // The runtime raises AppDomain.AssemblyResolve after the Resolving event, and does not accept an assembly of a collectible
+        // context from it. So, the handlers of the application only come first when this event asks the runtime for the assembly again.
+        var request = (this, assemblyName.FullName);
+        var pendingRequests = s_pendingRequests ??= [];
+        if (!pendingRequests.Add(request))
+            return null;
+
+        try
+        {
+            return LoadFromAssemblyName(assemblyName);
+        }
+        catch (FileNotFoundException)
+        {
+            return file.Load(this);
+        }
+        finally
+        {
+            pendingRequests.Remove(request);
+        }
+    }
+
+    private ReferencedFile? FindFile(AssemblyName assemblyName)
+    {
+        ReferencedFile? result = null;
+        foreach (var file in _files)
+        {
+            if (file.GetAssemblyName() is not { } name || !IsMatch(assemblyName, name))
                 continue;
 
             if (name.Version == assemblyName.Version)
-                return LoadFile(path);
+                return file;
 
-            result ??= path;
+            result ??= file;
         }
 
-        return result is null ? null : LoadFile(result);
-    }
-
-    // LoadFromAssemblyPath locks the file on Windows. When the file changes, it also returns the image that another context loaded
-    // from the same path, which is not the assembly that the compiler read.
-    private Assembly LoadFile(string path)
-    {
-        using var assembly = new MemoryStream(File.ReadAllBytes(path));
-        var symbolPath = Path.ChangeExtension(path, ".pdb");
-        using var symbols = File.Exists(symbolPath) ? new MemoryStream(File.ReadAllBytes(symbolPath)) : null;
-        return LoadFromStream(assembly, symbols);
+        return result;
     }
 
     private static bool IsMatch(AssemblyName requested, AssemblyName candidate)

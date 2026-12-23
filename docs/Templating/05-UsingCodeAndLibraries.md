@@ -105,8 +105,9 @@ Assert.Equal("hello", result);
 ```
 <!-- endref -->
 
-- The paths are read when the template is compiled. A relative path is resolved from the current directory of the process: prefer full paths. A file that cannot be read makes the build fail with a [TemplateException](cref:Meziantou.Framework.Templating.TemplateException).
-- When the template runs, it uses the assembly that your application provides. When the application does not have it, the template loads the file, as a copy in memory: the file is not locked, and `Assembly.Location` is empty. The assembly is unloaded with the template.
+- The paths are read when the template is compiled, and the template runs with what the compiler read: replacing or deleting a file has no effect until the next build. A relative path is resolved from the current directory of the process: prefer full paths. A file that cannot be read makes the build fail with a [TemplateException](cref:Meziantou.Framework.Templating.TemplateException).
+- When the template runs, it uses the assembly that your application provides, including through a handler of `AppDomain.AssemblyResolve`. When the application does not have it, the template loads the content of the file from memory: the file is not locked, and `Assembly.Location` is empty. The assembly is unloaded with the template.
+- The symbols (`.pdb`) next to the file give the stack traces their files and lines. The template runs without them when they cannot be read.
 - The dependencies of a referenced assembly are not found by themselves. Add a reference to each one that your application does not have.
 - For an assembly that your application loaded in its own `AssemblyLoadContext`, such as a plugin, add the `Assembly` or one of its types instead of its path. The template then uses that assembly, so its types are the same as the types of the values you pass.
 - An included file is compiled as C#, not as a template: it can declare helper classes for the template, but it writes nothing.

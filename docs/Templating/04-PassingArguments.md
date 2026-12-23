@@ -64,6 +64,8 @@ Assert.Equal("No value was provided for the argument 'Name'.", exception.Message
 - A `null` value in the dictionary is a value: it does not throw.
 - The key of an argument whose name is a keyword is the name with or without the `@`.
 - To pass such a dictionary as the value of an argument by position, put it in an array: `template.Run([dictionary])`.
+- An `ExpandoObject` is a model more often than a dictionary: `template.Run(model)` passes it by position, as the value of the first argument. To match its members to the arguments, convert it: `template.Run((IDictionary<string, object?>)model)`.
+- When a value of the call is `dynamic`, C# chooses the overload at run time, and only a `Dictionary<string, object?>` is accepted as is. Convert the other dictionaries to `IReadOnlyDictionary<string, object?>` or `IDictionary<string, object?>` in a variable of that type, and avoid `dynamic` for the call.
 
 ## Pass values of your own types
 

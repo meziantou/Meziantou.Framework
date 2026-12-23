@@ -13,7 +13,8 @@ namespace Meziantou.Framework.Templating.Fuzz;
 /// Loading a template never throws nor loops, whatever its text and its delimiters, and the blocks it returns are slices of
 /// the text. The C# compiler binds the types written in the generated code to the types of the arguments. The indented writer
 /// agrees with a model that indents the lines afterwards. A template made of texts and constants renders them, without the
-/// lines that hold only blocks that write nothing. The names cannot add code.
+/// lines that hold only blocks that write nothing. The names cannot add code. The code that writes a value is on the line where
+/// its expression ends, unless the expression hides the rest of its line.
 /// </summary>
 public static class TemplatingFuzzTargets
 {
@@ -56,6 +57,11 @@ public static class TemplatingFuzzTargets
         (PieceKind.Silent, "<%\n// a\n%>", ""),
         (PieceKind.Silent, "<%@ using System; %>", ""),
         (PieceKind.Silent, "<%+ %>", ""),
+    ];
+
+    private static readonly string[] ExpressionPieces =
+    [
+        "1", " + 1", " ", "\n", "\r\n", "\u2028", "(", ")", "/", "*", "\"", "'/'", "\"//\"", "@\"//\"", "\"\"\"//\"\"\"", "$\"{1 /* // */}//\"", "/* // */", "//", "// a", "/// a", "/** // */", "\n#pragma warning disable CS0168 // a", "#",
     ];
 
     private static readonly Regex LineEndRegex = new("^[ \\t]*(\\r\\n|\\r|\\n|\\z)", RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture, Timeout.InfiniteTimeSpan);
@@ -298,6 +304,36 @@ public static class TemplatingFuzzTargets
         }
     }
 
+    /// <summary>Each byte is a piece of an expression. The parser tells whether the end of the call can follow the expression on the same line.</summary>
+    [FuzzTarget("templating-expression-end", MaxLength = 32)]
+    [FuzzSeedSource(nameof(GetExpressionEndSeeds))]
+    internal static void ExpressionEnd(ReadOnlySpan<byte> data)
+    {
+        var expression = "";
+        foreach (var value in data)
+        {
+            expression += FuzzReader.Pick(ExpressionPieces, value);
+        }
+
+        using var template = new SourceTemplate { OutputType = typeof(Output) };
+        template.Load("<%=" + expression + "%>");
+        template.Build(CancellationToken.None);
+
+        var sameLine = expression + ");";
+        var nextLine = expression + Environment.NewLine + ");";
+        if (IsValidCall(sameLine))
+        {
+            FuzzAssert.True(template.SourceCode!.Contains(sameLine, StringComparison.Ordinal), $"The line break is useless: {template.SourceCode}");
+        }
+        else if (IsValidCall(nextLine))
+        {
+            FuzzAssert.True(template.SourceCode!.Contains(nextLine, StringComparison.Ordinal), $"The line break is missing: {template.SourceCode}");
+        }
+
+        static bool IsValidCall(string text)
+            => !CSharpSyntaxTree.ParseText("Write(" + text).GetDiagnostics().Any(diagnostic => diagnostic.Severity is DiagnosticSeverity.Error);
+    }
+
     private static Type? ReadType(ref ReadOnlySpan<byte> data, int depth)
     {
         var kind = FuzzReader.ReadByte(ref data);
@@ -479,6 +515,17 @@ public static class TemplatingFuzzTargets
             yield return (string.Create(CultureInfo.InvariantCulture, $"line-{i}"), [0, 2, i, 2, 0]);
             yield return (string.Create(CultureInfo.InvariantCulture, $"after-value-{i}"), [FirstValueIndex, i, 2, 0]);
             yield return (string.Create(CultureInfo.InvariantCulture, $"after-long-line-{i}"), [LongTextIndex, i, FirstValueIndex, 2, i]);
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetExpressionEndSeeds()
+    {
+        for (byte i = 0; i < ExpressionPieces.Length; i++)
+        {
+            yield return (string.Create(CultureInfo.InvariantCulture, $"piece-{i}"), [i]);
+            yield return (string.Create(CultureInfo.InvariantCulture, $"after-value-{i}"), [0, i]);
+            yield return (string.Create(CultureInfo.InvariantCulture, $"before-line-break-{i}"), [0, i, 3]);
+            yield return (string.Create(CultureInfo.InvariantCulture, $"before-value-{i}"), [i, 3, 0]);
         }
     }
 

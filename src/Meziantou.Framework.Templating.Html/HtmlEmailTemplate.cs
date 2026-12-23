@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Dynamic;
 using System.Runtime.CompilerServices;
 
 namespace Meziantou.Framework.Templating;
@@ -79,6 +80,16 @@ public class HtmlEmailTemplate : Template
         return writer.ToString();
     }
 
+    // The runtime binder ignores OverloadResolutionPriorityAttribute: without the overloads that take a Dictionary<,>, a call that
+    // has a dynamic argument is ambiguous
+
+    /// <summary>Runs the template with named parameters and returns the generated HTML along with extracted metadata.</summary>
+    /// <param name="metadata">Receives metadata extracted from the template, including title and content identifiers.</param>
+    /// <param name="parameters">Named parameters to pass to the template.</param>
+    /// <returns>The generated HTML content.</returns>
+    public string Run(out HtmlEmailMetadata? metadata, Dictionary<string, object?> parameters)
+        => Run(out metadata, (IDictionary<string, object?>)parameters);
+
     /// <summary>Runs the template with positional parameters and returns the generated HTML along with extracted metadata.</summary>
     /// <param name="metadata">Receives metadata extracted from the template, including title and content identifiers.</param>
     /// <param name="parameters">Positional parameters to pass to the template.</param>
@@ -125,6 +136,20 @@ public class HtmlEmailTemplate : Template
 
         Run(writer, out metadata, new ReadOnlyDictionary<string, object?>(parameters));
     }
+
+    /// <summary>Runs the template with named parameters and writes the generated HTML to the specified writer.</summary>
+    /// <param name="writer">The text writer to write the generated HTML to.</param>
+    /// <param name="metadata">Receives metadata extracted from the template, including title and content identifiers.</param>
+    /// <param name="parameters">Named parameters to pass to the template.</param>
+    public void Run(TextWriter writer, out HtmlEmailMetadata? metadata, Dictionary<string, object?> parameters)
+        => Run(writer, out metadata, (IReadOnlyDictionary<string, object?>)parameters);
+
+    /// <summary>Runs the template with an object as its only positional parameter and writes the generated HTML to the specified writer.</summary>
+    /// <param name="writer">The text writer to write the generated HTML to.</param>
+    /// <param name="metadata">Receives metadata extracted from the template, including title and content identifiers.</param>
+    /// <param name="parameter">The value of the first argument of the template. To use its members as named parameters, convert it to <see cref="IDictionary{TKey, TValue}"/>.</param>
+    public void Run(TextWriter writer, out HtmlEmailMetadata? metadata, ExpandoObject? parameter)
+        => Run(writer, out metadata, [parameter]);
 
     /// <summary>Runs the template with positional parameters and writes the generated HTML to the specified writer.</summary>
     /// <param name="writer">The text writer to write the generated HTML to.</param>

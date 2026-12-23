@@ -39,7 +39,7 @@ Assert.Equal("logo.png", Assert.Single(metadata.ContentIdentifiers));
 - `{{#html userName}}` writes the value of `userName`, HTML-encoded.
 - `{{cid logo.png}}` writes the URL of an image attached to the email, and adds `logo.png` to `metadata.ContentIdentifiers`.
 - The `title` section gives the subject of the email in `metadata.Title`. Its content stays in the HTML.
-- `Run(out metadata, ...)` returns the HTML, and the metadata through its `out` parameter. It takes the values of the arguments by name, as above (any `IDictionary` or `IReadOnlyDictionary`), by position, or none. The overloads that take a `TextWriter` write the HTML to it.
+- `Run(out metadata, ...)` returns the HTML, and the metadata through its `out` parameter. It takes the values of the arguments by name, as above (any `IDictionary` or `IReadOnlyDictionary`), by position, or none. The overloads that take a `TextWriter` write the HTML to it. An `ExpandoObject` is a dictionary for `Run(out metadata, ...)`, but the other overloads pass it by position.
 
 ## Syntax
 

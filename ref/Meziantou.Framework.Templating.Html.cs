@@ -62,13 +62,16 @@ namespace Meziantou.Framework.Templating
         protected override void InvokeRunMethod(object?[] p) { }
         public virtual string Run(out Meziantou.Framework.Templating.HtmlEmailMetadata? metadata) => throw null;
         public virtual void Run(System.IO.TextWriter writer, out Meziantou.Framework.Templating.HtmlEmailMetadata? metadata) => throw null;
+        public string Run(out Meziantou.Framework.Templating.HtmlEmailMetadata? metadata, System.Collections.Generic.Dictionary<string, object?> parameters) => throw null;
         [System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
         public virtual string Run(out Meziantou.Framework.Templating.HtmlEmailMetadata? metadata, System.Collections.Generic.IDictionary<string, object?> parameters) => throw null;
         public virtual string Run(out Meziantou.Framework.Templating.HtmlEmailMetadata? metadata, System.Collections.Generic.IReadOnlyDictionary<string, object?> parameters) => throw null;
         public virtual string Run(out Meziantou.Framework.Templating.HtmlEmailMetadata? metadata, params object?[] parameters) => throw null;
+        public void Run(System.IO.TextWriter writer, out Meziantou.Framework.Templating.HtmlEmailMetadata? metadata, System.Collections.Generic.Dictionary<string, object?> parameters) => throw null;
         public virtual void Run(System.IO.TextWriter writer, out Meziantou.Framework.Templating.HtmlEmailMetadata? metadata, System.Collections.Generic.IDictionary<string, object?> parameters) => throw null;
         [System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
         public virtual void Run(System.IO.TextWriter writer, out Meziantou.Framework.Templating.HtmlEmailMetadata? metadata, System.Collections.Generic.IReadOnlyDictionary<string, object?> parameters) => throw null;
+        public void Run(System.IO.TextWriter writer, out Meziantou.Framework.Templating.HtmlEmailMetadata? metadata, System.Dynamic.ExpandoObject? parameter) => throw null;
         public virtual void Run(System.IO.TextWriter writer, out Meziantou.Framework.Templating.HtmlEmailMetadata? metadata, params object?[] parameters) => throw null;
     }
 }

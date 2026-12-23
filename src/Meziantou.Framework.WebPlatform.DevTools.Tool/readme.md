@@ -53,6 +53,7 @@ Options:
   --port <port>                        Port to listen on (0 chooses a free port) [default: 9222]
   --allow-network                      Let the pages load the documents and the resources of any URL (without it, the pages can only use the content they are given and the intercepted requests)
   --system-fonts                       Let the pages use the fonts installed on the machine
+  --allow-file-access                  Let the clients give the pages the files of this machine, by their path (any client can then read any file; Playwright does not need it)
   --max-connections <max-connections>  Maximum number of clients connected at the same time (the others wait)
   -?, -h, --help                       Show help and usage information
   --version                            Show version information

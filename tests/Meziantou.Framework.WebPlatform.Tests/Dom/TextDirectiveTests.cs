@@ -95,6 +95,68 @@ public sealed class TextDirectiveTests : IDisposable
     }
 
     [Fact]
+    public void LongTerm_IsNotCopiedForEachCandidate()
+    {
+        var document = Load("https://example.com/", "<!DOCTYPE html><p>" + string.Concat(Enumerable.Repeat("a ", 60_000)) + "</p>");
+        var directives = TextDirectives.Parse("text=a-," + string.Concat(Enumerable.Repeat("a%20", 8000)) + "b");
+        Assert.Empty(TextDirectives.FindRanges(document, TextDirectives.Parse("text=missing")));
+
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        var ranges = TextDirectives.FindRanges(document, directives);
+        allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+
+        Assert.Empty(ranges);
+        Assert.True(allocated < 50_000_000, $"{allocated} bytes");
+    }
+
+    [Theory]
+    [InlineData("STRASSE  Été", "Strasse été")]
+    [InlineData("strasse-,\u00C9T\u00C9", "été")]
+    [InlineData("stra\u00DFe", null)]
+    [InlineData("I\u0307stanbul", null)]
+    public void Term_IsComparedWithoutCaseAndWithCollapsedWhitespace(string term, string? expected)
+    {
+        var document = Load("https://example.com/#:~:text=" + Uri.EscapeDataString(term).Replace("%2C", ",", StringComparison.Ordinal), "<!DOCTYPE html><p>Une Strasse\n   été</p>");
+
+        Assert.Equal(expected, document.TargetTextRanges?[0].ToString().Replace("\n   ", " ", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void DeeplyNestedDocument_IsSearched()
+    {
+        const int Depth = 200_000;
+        var found = false;
+        string? selection = null;
+        string? target = null;
+        var thread = new Thread(() =>
+        {
+            var document = Load("https://example.com/", "<!DOCTYPE html><body>");
+            var element = document.Body!;
+            for (var i = 0; i < Depth; i++)
+            {
+                var child = (HtmlElement)document.CreateElement("b");
+                element.AppendChild(child);
+                element = child;
+            }
+
+            element.TextContent = "hello";
+            var window = document.DefaultView!;
+#pragma warning disable WEBPLATEXP0028 // The experimental API is tested
+            found = window.Find("hello");
+#pragma warning restore WEBPLATEXP0028
+            selection = window.GetSelection()?.ToString();
+            window.Location.Hash = ":~:text=hello";
+            target = document.TargetTextRanges?[0].ToString();
+        }, maxStackSize: 1024 * 1024);
+        thread.Start();
+        thread.Join();
+
+        Assert.True(found);
+        Assert.Equal("hello", selection);
+        Assert.Equal("hello", target);
+    }
+
+    [Fact]
     public void Term_CanContainADash()
     {
         var document = Load("https://example.com/#:~:text=well-known", "<!DOCTYPE html><p>A well-known text</p>");

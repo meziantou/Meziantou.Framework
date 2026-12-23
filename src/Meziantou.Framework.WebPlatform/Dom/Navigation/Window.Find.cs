@@ -58,14 +58,15 @@ public partial class Window
             end = backwards ? searchable.Length : 0;
         }
 
+        var term = new TextDirectives.SearchTerm(text, caseSensitive);
         var found = backwards
-            ? searchable.FindInRange(text, 0, start, caseSensitive, wholeWord, backwards: true)
-            : searchable.FindInRange(text, end, searchable.Length, caseSensitive, wholeWord, backwards: false);
+            ? searchable.FindInRange(term, 0, start, wholeWord, backwards: true)
+            : searchable.FindInRange(term, end, searchable.Length, wholeWord, backwards: false);
         if (found is null && wrapAround)
         {
             found = backwards
-                ? searchable.FindInRange(text, start, searchable.Length, caseSensitive, wholeWord, backwards: true)
-                : searchable.FindInRange(text, 0, end, caseSensitive, wholeWord, backwards: false);
+                ? searchable.FindInRange(term, start, searchable.Length, wholeWord, backwards: true)
+                : searchable.FindInRange(term, 0, end, wholeWord, backwards: false);
         }
 
         if (found is not var (matchStart, matchEnd))

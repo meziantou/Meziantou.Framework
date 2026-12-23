@@ -200,6 +200,7 @@ internal sealed partial class ComputedStyle
             for (var i = 0; i < properties.Length; i++)
             {
                 properties[i] = effects[i].AnimatedProperties;
+                Engine.EffectsUseTreeCountingFunctions |= effects[i].UsesTreeCountingFunctions;
             }
 
             Rare.EffectProperties = properties;

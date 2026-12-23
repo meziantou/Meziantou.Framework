@@ -366,7 +366,7 @@ public partial class HtmlInputElement
         SanitizeValue();
         fields.SyncedValue = _value;
         var document = NodeDocument;
-        document.IncrementElementStateVersion();
+        document.OnFormControlStateChangedForStyles(this);
         if (_value == previous)
             return;
 

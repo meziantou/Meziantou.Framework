@@ -95,7 +95,7 @@ public partial class HtmlTextAreaElement : IEditableTextControl
             var oldApiValue = ApiValue;
             _rawValue = value ?? "";
             _valueEditedByUser = false;
-            NodeDocument.IncrementElementStateVersion();
+            NodeDocument.OnFormControlStateChangedForStyles(this);
             TextControlEditing.ClearHistory(this);
             if (ApiValue != oldApiValue)
             {
@@ -123,7 +123,7 @@ public partial class HtmlTextAreaElement : IEditableTextControl
         _rawValue = null;
         _valueEditedByUser = false;
         TextControlEditing.ClearHistory(this);
-        NodeDocument.IncrementElementStateVersion();
+        NodeDocument.OnFormControlStateChangedForStyles(this);
         _selectionStart = _selectionEnd = 0;
         _selectionDirection = "none";
     }
@@ -209,7 +209,7 @@ public partial class HtmlTextAreaElement : IEditableTextControl
     {
         _rawValue = value;
         _valueEditedByUser = true;
-        NodeDocument.IncrementElementStateVersion();
+        NodeDocument.OnFormControlStateChangedForStyles(this);
         var length = ApiValue.Length;
         TextControlSelection.SetUserSelection(Selection, Math.Min(selectionStart, length), Math.Min(selectionEnd, length), direction);
         return ApiValue;
@@ -288,7 +288,7 @@ public partial class HtmlTextAreaElement : IEditableTextControl
             {
                 textArea._rawValue = value;
                 textArea._valueEditedByUser = false;
-                textArea.NodeDocument.IncrementElementStateVersion();
+                textArea.NodeDocument.OnFormControlStateChangedForStyles(textArea);
                 TextControlEditing.ClearHistory(textArea);
             }
         }

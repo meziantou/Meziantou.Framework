@@ -147,7 +147,7 @@ public partial class HtmlElement
                 return;
 
             ElementRareData.UserValidity = value;
-            NodeDocument.IncrementElementStateVersion();
+            NodeDocument.OnFormControlStateChangedForStyles(this);
         }
     }
 
@@ -237,7 +237,7 @@ public partial class HtmlElement
             // The validity of the element (and of its form and fieldset ancestors) matched by :valid and :invalid changes
             if (wasEmpty != (value.Length == 0))
             {
-                NodeDocument.IncrementElementStateVersion();
+                NodeDocument.OnFormControlStateChangedForStyles(this);
             }
         }
     }

@@ -1307,6 +1307,9 @@ public partial class Element : Node
         if (IsConnected)
         {
             shadow.SetConnected(true);
+
+            // The children of the element are not in the flat tree anymore
+            NodeDocument.IncrementDomVersion();
         }
 
         return shadow;

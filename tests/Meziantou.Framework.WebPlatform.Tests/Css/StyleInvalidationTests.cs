@@ -278,7 +278,6 @@ public sealed class StyleInvalidationTests : IDisposable
     [Theory]
     [InlineData("lang")]
     [InlineData("dir")]
-    [InlineData("hidden")]
     [InlineData("alt")]
     [InlineData("src")]
     public void AttributeChange_ReadByTheStylesOfOtherElementsOrTheBoxes_InvalidatesAllTheStyles(string name)
@@ -291,6 +290,306 @@ public sealed class StyleInvalidationTests : IDisposable
         Find(document, "#a").SetAttribute(name, "x");
         _ = ComputeAll(document);
         Assert.Equal(fullCount + 1, engine.FullInvalidationCount);
+    }
+
+    private const string FormMarkup = "<form id=f><fieldset id=s><input id=text placeholder=p><input id=check type=checkbox><button id=b>b</button><p id=p>p</p></fieldset></form><a id=link href=x><i id=i>i</i></a><p id=q>q</p>";
+
+    /// <summary>Checks that the styles of all the elements (also of the shadow trees) are the ones computed after an invalidation of all the styles.</summary>
+    private static void AssertSameAsNewStyles(Document document)
+    {
+        var actual = Describe();
+        document.IncrementElementStateVersion();
+        Assert.Equal(Describe(), actual);
+
+        string Describe() => string.Join('\n', document.ShadowIncludingInclusiveDescendants().OfType<Element>().Select(element =>
+        {
+            var style = document.GetStyleEngine().GetStyle(element);
+            return element.LocalName + "#" + element.Id + " " + string.Join(' ', ((string[])["color", "display", "width", "margin-left", "font-size", "direction"]).Select(style.GetComputedValue));
+        }));
+    }
+
+    [Theory]
+    [InlineData("value", "text")]
+    [InlineData("checked", "check")]
+    [InlineData("disabled", "b")]
+    [InlineData("hidden", "p")]
+    [InlineData("href", "link", "i")]
+    [InlineData("validity", "text")]
+    public void StateChange_KeepsTheStylesOfTheUnrelatedElements(string change, params string[] expected)
+    {
+        var document = Parse(FormMarkup);
+        var engine = document.GetStyleEngine();
+        var before = ComputeAll(document);
+        var fullCount = engine.FullInvalidationCount;
+        ChangeState(document, change);
+        Assert.Empty(Restyled(document, before).Except(expected, StringComparer.Ordinal));
+        Assert.Equal(fullCount, engine.FullInvalidationCount);
+        AssertSameAsNewStyles(document);
+    }
+
+    private static void ChangeState(Document document, string change)
+    {
+        switch (change)
+        {
+            case "value":
+                ((HtmlInputElement)Find(document, "#text")).Value = "x";
+                break;
+
+            case "checked":
+                ((HtmlInputElement)Find(document, "#check")).Checked = true;
+                break;
+
+            case "disabled":
+                Find(document, "#b").SetAttribute("disabled", "");
+                break;
+
+            case "hidden":
+                Find(document, "#p").SetAttribute("hidden", "");
+                break;
+
+            case "href":
+                Find(document, "#link").RemoveAttribute("href");
+                break;
+
+            case "validity":
+                ((HtmlInputElement)Find(document, "#text")).SetCustomValidity("invalid");
+                break;
+        }
+    }
+
+    [Theory]
+    [InlineData("value", "#text:not(:placeholder-shown) ~ p", "#p")]
+    [InlineData("checked", ":checked ~ p", "#p")]
+    [InlineData("checked", "form:has(:checked) ~ p", "#q")]
+    [InlineData("checked", "form:has(:checked) + a > i", "#i", true)]
+    [InlineData("disabled", ":disabled + p", "#p")]
+    [InlineData("disabled", "form:has(:enabled:not(input)) ~ p, p", "#q")]
+    [InlineData("hidden", "form:has([hidden]) ~ p", "#q")]
+    [InlineData("href", "a:not(:any-link) + p", "#q")]
+    [InlineData("validity", "form:invalid ~ p", "#q")]
+    [InlineData("validity", "fieldset:invalid > p", "#p")]
+    [InlineData("validity", "input:invalid ~ p", "#p")]
+    public void StateChange_ReachesTheElementsWhoseRulesMatch(string change, string selector, string target, bool isFull = false)
+    {
+        var document = Parse("<style>" + selector + " { color: green }</style>" + FormMarkup);
+        _ = ComputeAll(document);
+        var fullCount = document.GetStyleEngine().FullInvalidationCount;
+        ChangeState(document, change);
+        Assert.Equal(Green, Get(document, target, "color"));
+        Assert.Equal(isFull ? fullCount + 1 : fullCount, document.GetStyleEngine().FullInvalidationCount);
+        AssertSameAsNewStyles(document);
+    }
+
+    [Fact]
+    public void FieldsetDisabled_ReachesItsControls()
+    {
+        var document = Parse("<style>:disabled { color: green } form:valid { color: green }</style><form id=f><fieldset id=s><legend><input id=l></legend><input id=a required></fieldset></form>");
+        _ = ComputeAll(document);
+        Assert.NotEqual(Green, Get(document, "#f", "color"));
+        Find(document, "#s").SetAttribute("disabled", "");
+        Assert.Equal(Green, Get(document, "#a", "color"));
+        Assert.Equal(Green, Get(document, "#f", "color"));
+        AssertSameAsNewStyles(document);
+    }
+
+    [Fact]
+    public void RadioChecked_ReachesItsGroup()
+    {
+        var document = Parse("<style>:indeterminate { color: green } :checked { width: 50px }</style><input id=a type=radio name=r><p></p><input id=b type=radio name=r>");
+        _ = ComputeAll(document);
+        Assert.Equal(Green, Get(document, "#b", "color"));
+        ((HtmlInputElement)Find(document, "#a")).Checked = true;
+        Assert.NotEqual(Green, Get(document, "#b", "color"));
+        ((HtmlInputElement)Find(document, "#b")).Checked = true;
+        Assert.NotEqual("50px", Get(document, "#a", "width"));
+        AssertSameAsNewStyles(document);
+    }
+
+    [Theory]
+    [InlineData("<div><button id=n>x</button></div>")]
+    [InlineData("<input id=n required>")]
+    public void FormControl_InsertedAndRemoved_KeepsTheStylesOfTheUnrelatedElements(string markup)
+    {
+        var document = Parse("<style>form:invalid { color: green } button:default { width: 50px }</style>" + FormMarkup);
+        var before = ComputeAll(document);
+        var fullCount = document.GetStyleEngine().FullInvalidationCount;
+        var container = document.CreateElement("div");
+        container.InnerHtml = markup;
+        var node = container.FirstChild!;
+
+        // (out of a form)
+        document.Body!.AppendChild(node);
+        Assert.Empty(Restyled(document, before));
+        node.ParentNode!.RemoveChild(node);
+        Assert.Empty(Restyled(document, before));
+
+        // (its form and its default button change)
+        Find(document, "#f").InsertBefore(node, Find(document, "#s"));
+        Assert.Equal(markup.Contains("required", StringComparison.Ordinal), Get(document, "#f", "color") == Green);
+        Assert.Equal(markup.Contains("required", StringComparison.Ordinal), Get(document, "#b", "width") == "50px");
+        Assert.Equal(fullCount, document.GetStyleEngine().FullInvalidationCount);
+        AssertSameAsNewStyles(document);
+    }
+
+    [Fact]
+    public void FormControl_ChangedOnceItsAncestorIsRemoved()
+    {
+        var document = Parse("<style>form:invalid { color: green } input:indeterminate { color: green }</style><form id=f><div id=d><p id=p><input id=a required></p></div></form><input id=r type=radio name=g><p id=q><input id=s type=radio name=g checked></p>");
+        _ = ComputeAll(document);
+        Assert.Equal(Green, Get(document, "#f", "color"));
+        Assert.NotEqual(Green, Get(document, "#r", "color"));
+
+        // The removed subtrees do not contain the controls anymore when the styles are updated
+        var (div, radio) = (Find(document, "#d"), Find(document, "#s"));
+        Find(document, "#a").Remove();
+        div.Remove();
+        Find(document, "#q").Remove();
+        radio.SetAttribute("type", "text");
+        Assert.NotEqual(Green, Get(document, "#f", "color"));
+        Assert.Equal(Green, Get(document, "#r", "color"));
+        AssertSameAsNewStyles(document);
+    }
+
+    [Fact]
+    public void SiblingRemoval_KeepsTheStylesOfTheAnimatedElements()
+    {
+        var document = Parse("<style>@keyframes k { to { opacity: 0 } } p { animation: k 10s }</style><p id=a></p><p id=b></p><p id=c></p>");
+        var before = ComputeAll(document);
+        Find(document, "#a").Remove();
+        Assert.Empty(Restyled(document, before));
+    }
+
+    [Fact]
+    public void SiblingRemoval_TreeCountingFunctionInAKeyframe()
+    {
+        var document = Parse("<p id=a></p><p id=b></p><p id=c></p>");
+        _ = Find(document, "#c").Animate([Width(), Width()], 1000);
+        _ = ComputeAll(document);
+        Assert.Equal("30px", Get(document, "#c", "width"));
+        Find(document, "#a").Remove();
+        Assert.Equal("20px", Get(document, "#c", "width"));
+
+        static Meziantou.Framework.WebPlatform.Animations.Keyframe Width() => new() { Properties = { ["width"] = "calc(sibling-index() * 10px)" } };
+    }
+
+    private Document ParseWithShadowTree(string style, string shadowTree)
+    {
+        var document = Parse("<style>" + style + "</style><section id=o><div id=host class=h><b id=l class=l><i id=li></i></b><u id=l2></u></div></section><div id=out class=x><i id=in></i></div>");
+        Find(document, "#host").AttachShadow(new ShadowRootInit { Mode = ShadowRootMode.Open }).InnerHtml = shadowTree;
+        return document;
+    }
+
+    [Fact]
+    public void ShadowTree_ClassChange_KeepsTheOtherStyles()
+    {
+        var document = ParseWithShadowTree(".on { color: green }", "<style>.s { color: red }</style><p id=s class=s><slot></slot></p>");
+        var engine = document.GetStyleEngine();
+        var styles = GetStyles();
+        var fullCount = engine.FullInvalidationCount;
+        Find(document, "#out").ClassName = "on";
+        Assert.Equal(["out", "in"], GetChanges());
+        Assert.Equal(fullCount, engine.FullInvalidationCount);
+
+        // (the elements of the shadow tree and the slotted elements inherit from the host)
+        Find(document, "#host").ClassName = "on";
+        Assert.Equal(["host", "s", "l", "li", "l2"], GetChanges().Where(static id => id.Length > 0));
+        Assert.Equal(Green, Get(document, "#host", "color"));
+        Assert.Equal(fullCount, engine.FullInvalidationCount);
+        AssertSameAsNewStyles(document);
+
+        Dictionary<Element, ComputedStyle> GetStyles()
+        {
+            var result = new Dictionary<Element, ComputedStyle>(ReferenceEqualityComparer.Instance);
+            foreach (var element in document.ShadowIncludingInclusiveDescendants().OfType<Element>())
+            {
+                result.Add(element, engine.GetStyle(element));
+            }
+
+            return result;
+        }
+
+        List<string> GetChanges()
+        {
+            var previous = styles;
+            styles = GetStyles();
+            return [.. styles.Where(entry => !ReferenceEquals(previous[entry.Key], entry.Value)).Select(static entry => entry.Key.Id)];
+        }
+    }
+
+    [Theory]
+    [InlineData("", ":host(.on) .s { color: green }", "#host", "s")]
+    [InlineData("", ":host-context(.on) .s { color: green }", "#o", "s")]
+    [InlineData("", "::slotted(.on) { color: green }", "#l", "l")]
+    [InlineData("", ":host(.on) ::slotted(b) { color: green }", "#host", "l")]
+    [InlineData("", ".on ::slotted(b) { color: green }", "s", "l")]
+    [InlineData("", "slot.on::slotted(b) { color: green }", "slot", "l")]
+    [InlineData("", ":host:has(.on) { color: green }", "s", "host")]
+    [InlineData("", ":host(:has(.on)) .s { color: green }", "#li", "s", true)]
+    [InlineData("", "slot.on { color: green }", "slot", "li")]
+    [InlineData(".on::part(p) { color: green }", "", "#host", "s")]
+    [InlineData(".on > div::part(p) { color: green }", "", "#o", "s")]
+    [InlineData("section:has(.on) > div::part(p) { color: green }", "", "#li", "s", true)]
+    public void ShadowTree_ClassChange_ReachesTheElementsOfTheOtherTrees(string style, string shadowStyle, string changed, string target, bool isFull = false)
+    {
+        var document = ParseWithShadowTree(style, "<style>" + shadowStyle + "</style><p id=s part=p class=s><slot id=slot></slot></p>");
+        var root = Find(document, "#host").ShadowRoot!;
+        AssertSameAsNewStyles(document);
+        var fullCount = document.GetStyleEngine().FullInvalidationCount;
+        var element = changed[0] == '#' ? Find(document, changed) : root.GetElementById(changed)!;
+        element.ClassName += " on";
+        Assert.Equal(Green, document.GetStyleEngine().GetStyle(root.GetElementById(target) ?? Find(document, "#" + target)).GetComputedValue("color"));
+        Assert.Equal(isFull ? fullCount + 1 : fullCount, document.GetStyleEngine().FullInvalidationCount);
+        AssertSameAsNewStyles(document);
+    }
+
+    [Fact]
+    public void ShadowTree_ChildrenAndTextChanges()
+    {
+        var document = ParseWithShadowTree("", "<style>::slotted(:first-child) { color: green } p:last-child { width: 50px } :has-slotted { width: 60px }</style><p id=s><slot dir=auto></slot></p>");
+        var root = Find(document, "#host").ShadowRoot!;
+        AssertSameAsNewStyles(document);
+        Find(document, "#l").Remove();
+        Assert.Equal(Green, Get(document, "#l2", "color"));
+        AssertSameAsNewStyles(document);
+        root.AppendChild(document.CreateElement("p"));
+        Assert.NotEqual("50px", document.GetStyleEngine().GetStyle(root.GetElementById("s")!).GetComputedValue("width"));
+        AssertSameAsNewStyles(document);
+        Find(document, "#l2").TextContent = "\u05D0";
+        Assert.Equal("rtl", document.GetStyleEngine().GetStyle(root.QuerySelector("slot")!).GetComputedValue("direction"));
+        AssertSameAsNewStyles(document);
+    }
+
+    [Fact]
+    public void ShadowTree_AttrFunctionOfAPart_ReadsTheAttributesOfTheHost()
+    {
+        var document = ParseWithShadowTree("#host::part(p) { width: attr(data-width type(<length>)) }", "<p id=s part=p></p>");
+        AssertSameAsNewStyles(document);
+        Find(document, "#host").SetAttribute("data-width", "20px");
+        Assert.Equal("20px", document.GetStyleEngine().GetStyle(Find(document, "#host").ShadowRoot!.GetElementById("s")!).GetComputedValue("width"));
+        AssertSameAsNewStyles(document);
+    }
+
+    [Fact]
+    public void ShadowTree_HasSlotted_FallbackContentOfANestedSlot()
+    {
+        var document = ParseWithShadowTree("", "<div id=nested><slot id=outer name=none></slot></div>");
+        var root = Find(document, "#host").ShadowRoot!;
+        var nested = root.GetElementById("nested")!.AttachShadow(new ShadowRootInit { Mode = ShadowRootMode.Open });
+        nested.InnerHtml = "<style>slot:has-slotted { width: 60px }</style><slot></slot>";
+        AssertSameAsNewStyles(document);
+        root.GetElementById("outer")!.AppendChild(document.CreateElement("span"));
+        Assert.Equal("60px", document.GetStyleEngine().GetStyle(nested.QuerySelector("slot")!).GetComputedValue("width"));
+        AssertSameAsNewStyles(document);
+    }
+
+    [Fact]
+    public void AttachShadow_ToAStyledElement_UpdatesTheStyles()
+    {
+        var document = Parse("<div id=a><p id=p></p></div>");
+        _ = ComputeAll(document);
+        Find(document, "#a").AttachShadow(new ShadowRootInit { Mode = ShadowRootMode.Open }).InnerHtml = "<style>:host { color: green }</style>";
+        Assert.Equal(Green, Get(document, "#a", "color"));
+        AssertSameAsNewStyles(document);
     }
 
     [Theory]
@@ -915,6 +1214,28 @@ public sealed class StyleInvalidationTests : IDisposable
         document.DesignatedElement = null;
         Assert.Equal("rgb(0, 0, 0)", Get(document, "#card", "color"));
         Assert.Equal("rgb(0, 0, 0)", Get(document, "#label", "color"));
+    }
+
+    [Fact]
+    public void Hover_DesignatedElementMovedOrRemoved()
+    {
+        var document = Parse("<style>div:hover { color: green }</style><div id=a><b id=b></b></div><div id=c></div><div id=host><i id=i></i></div>");
+        var root = Find(document, "#host").AttachShadow(new ShadowRootInit { Mode = ShadowRootMode.Open });
+        root.InnerHtml = "<style>div:hover { color: green }</style><div id=s><slot></slot></div><div id=t><u id=u></u></div>";
+        document.DesignatedElement = Find(document, "#b");
+        AssertSameAsNewStyles(document);
+        Find(document, "#c").MoveBefore(Find(document, "#b"), child: null);
+        Assert.Equal(Green, Get(document, "#c", "color"));
+        AssertSameAsNewStyles(document);
+
+        foreach (var element in (Element[])[Find(document, "#i"), root.GetElementById("u")!])
+        {
+            document.DesignatedElement = element;
+            AssertSameAsNewStyles(document);
+            element.Remove();
+            document.DesignatedElement = null;
+            AssertSameAsNewStyles(document);
+        }
     }
 
     [Fact]

@@ -412,26 +412,31 @@ public partial class KeyframeEffect : AnimationEffect
     /// <summary>Whether a keyframe has a flow-relative longhand, whose physical property depends on the writing mode of the target.</summary>
     internal bool HasFlowRelativeLonghands => GetAnimatedProperties().HasFlowRelativeLonghands;
 
-    /// <summary>The properties of the keyframes, collected once for each list of keyframes (the longhands of a processed keyframe do not change).</summary>
-    private (List<ProcessedKeyframe>? Keyframes, HashSet<string> Names, bool HasFlowRelativeLonghands) _animatedProperties = (null, [], false);
+    /// <summary>Whether a value of a keyframe uses a tree-counting function (<c>sibling-index()</c>, <c>sibling-count()</c>), which depends on the position of the target.</summary>
+    internal bool UsesTreeCountingFunctions => GetAnimatedProperties().UsesTreeCountingFunctions;
 
-    private (List<ProcessedKeyframe>? Keyframes, HashSet<string> Names, bool HasFlowRelativeLonghands) GetAnimatedProperties()
+    /// <summary>The properties of the keyframes, collected once for each list of keyframes (the longhands of a processed keyframe do not change).</summary>
+    private (List<ProcessedKeyframe>? Keyframes, HashSet<string> Names, bool HasFlowRelativeLonghands, bool UsesTreeCountingFunctions) _animatedProperties = (null, [], false, false);
+
+    private (List<ProcessedKeyframe>? Keyframes, HashSet<string> Names, bool HasFlowRelativeLonghands, bool UsesTreeCountingFunctions) GetAnimatedProperties()
     {
         if (!ReferenceEquals(_animatedProperties.Keyframes, _keyframes))
         {
             var names = new HashSet<string>(StringComparer.Ordinal);
             var hasFlowRelativeLonghands = false;
+            var usesTreeCountingFunctions = false;
             foreach (var keyframe in _keyframes)
             {
-                foreach (var (name, _) in keyframe.Longhands)
+                foreach (var (name, value) in keyframe.Longhands)
                 {
                     names.Add(name);
+                    usesTreeCountingFunctions |= Css.Cascade.StyleInvalidationFeatures.UsesTreeCountingFunction(value);
                 }
 
                 hasFlowRelativeLonghands |= keyframe.HasFlowRelativeLonghands;
             }
 
-            _animatedProperties = (_keyframes, names, hasFlowRelativeLonghands);
+            _animatedProperties = (_keyframes, names, hasFlowRelativeLonghands, usesTreeCountingFunctions);
         }
 
         return _animatedProperties;

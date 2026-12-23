@@ -21,7 +21,7 @@ internal enum StyleInvalidationKind : byte
     State,
 }
 
-/// <summary>The states of an element that the user action pseudo-classes and <c>:state()</c> match.</summary>
+/// <summary>The states of an element that the user action pseudo-classes, <c>:state()</c> and the pseudo-classes of the form controls match.</summary>
 [Flags]
 internal enum StyleInvalidationStates : byte
 {
@@ -38,6 +38,12 @@ internal enum StyleInvalidationStates : byte
 
     /// <summary><c>:state()</c>.</summary>
     CustomState = 8,
+
+    /// <summary>
+    /// The states of a form control: its value, its checkedness, its validity, its picker (<c>:checked</c>, <c>:placeholder-shown</c>,
+    /// <c>:valid</c>...). They also change the states of other elements, e.g. the validity of its form.
+    /// </summary>
+    FormControl = 16,
 }
 
 /// <summary>A change of a document recorded by <see cref="StyleInvalidationLog"/>.</summary>
@@ -146,6 +152,18 @@ internal sealed class StyleInvalidationLog
         return false;
     }
 
+    /// <summary>The elements whose <see cref="StyleInvalidationStates.FormControl"/> states changed: they are recorded once.</summary>
+    private readonly HashSet<Element> _formControls = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>Records a change of the <see cref="StyleInvalidationStates.FormControl"/> states of an element.</summary>
+    public void AddFormControl(Element element)
+    {
+        if (!IsFull && _formControls.Add(element))
+        {
+            Add(new StyleInvalidation(StyleInvalidationKind.State, element, States: StyleInvalidationStates.FormControl));
+        }
+    }
+
     public void SetFull()
     {
         Clear();
@@ -156,6 +174,7 @@ internal sealed class StyleInvalidationLog
     {
         IsFull = false;
         _entries.Clear();
+        _formControls.Clear();
         _changedElements.Clear();
         _changedElementEntryCount = 0;
     }
@@ -213,24 +232,93 @@ public partial class Document
     }
 
     /// <summary>
-    /// Records the changes of the user action pseudo-classes of the ancestors of a removed node: they stop matching
-    /// <c>:hover</c>, <c>:active</c> or <c>:focus-within</c> when it contains the designated, the actively pointed or the focused
-    /// element (the state of the document is updated after the removal).
+    /// Records the change of the value, of the checkedness, of the validity or of the picker of a form control (see
+    /// <see cref="StyleInvalidationStates.FormControl"/>) and increments <see cref="ElementStateVersion"/>.
     /// </summary>
-    private void OnElementRemovedForStyles(Node parent, Node removed)
+    internal void OnFormControlStateChangedForStyles(Element control)
+    {
+        if (control.IsConnected && ReferenceEquals(control.NodeDocument, this))
+        {
+            StyleInvalidations.AddFormControl(control);
+        }
+
+        IncrementElementStateVersionCore();
+    }
+
+    /// <summary>
+    /// Records the changes of the states of the forms and of the fieldsets that contain a parent when form controls are inserted in it
+    /// or removed from it: their validity and their default button depend on their controls. All the styles are invalidated when
+    /// other elements may depend on the elements of the subtree (see <see cref="Css.Cascade.StyleEngine.IsSensitiveNode"/>): a form
+    /// control associated with a form that does not contain it, a radio button (the state of its group), a control of a label that
+    /// matches the user action pseudo-classes. The subtree is walked when it is inserted or removed: its next changes are not
+    /// recorded once it is removed.
+    /// </summary>
+    internal void OnElementInsertedOrRemovedForStyles(Node parent, Element root)
+    {
+        var hasControls = false;
+        for (Node? node = root; node is not null; node = node.GetNextInTreeOrder(root))
+        {
+            if (node is not Element element)
+                continue;
+
+            var isControl = element is HtmlElement { IsListed: true };
+            if (Css.Cascade.StyleEngine.IsSensitiveNode(element) || (isControl && (HasExternalFormControls || element is HtmlInputElement { InputType: InputType.Radio })))
+            {
+                StyleInvalidations.SetFull();
+                return;
+            }
+
+            hasControls |= isControl;
+        }
+
+        if (!hasControls)
+            return;
+
+        if (IsInLabel(DesignatedElement) || IsInLabel(ActivelyPointedElement))
+        {
+            StyleInvalidations.SetFull();
+            return;
+        }
+
+        for (var ancestor = parent as Element; ancestor is not null; ancestor = ancestor.ParentElement)
+        {
+            if (ancestor is HtmlFormElement or HtmlFieldSetElement)
+            {
+                StyleInvalidations.AddFormControl(ancestor);
+            }
+        }
+
+        static bool IsInLabel(Element? element)
+        {
+            for (Node? node = element; node is not null; node = Dom.HtmlElement.GetFlatTreeParent(node))
+            {
+                if (node is HtmlLabelElement)
+                    return true;
+            }
+
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Records the changes of the user action pseudo-classes of the ancestors of a removed or inserted node: they stop (or, for a node
+    /// moved by <c>moveBefore()</c>, start) matching <c>:hover</c>, <c>:active</c> or <c>:focus-within</c> when it contains the
+    /// designated, the actively pointed or the focused element (the state of the document is updated after the removal).
+    /// </summary>
+    private void OnElementMovedForStyles(Node parent, Node moved)
     {
         var states = StyleInvalidationStates.None;
-        if (FocusedArea is { } focused && removed.IsShadowIncludingInclusiveAncestorOf(focused))
+        if (FocusedArea is { } focused && moved.IsShadowIncludingInclusiveAncestorOf(focused))
         {
             states |= StyleInvalidationStates.Focus;
         }
 
-        if (DesignatedElement is { } designated && removed.IsShadowIncludingInclusiveAncestorOf(designated))
+        if (DesignatedElement is { } designated && moved.IsShadowIncludingInclusiveAncestorOf(designated))
         {
             states |= StyleInvalidationStates.Hover;
         }
 
-        if (ActivelyPointedElement is { } pointed && removed.IsShadowIncludingInclusiveAncestorOf(pointed))
+        if (ActivelyPointedElement is { } pointed && moved.IsShadowIncludingInclusiveAncestorOf(pointed))
         {
             states |= StyleInvalidationStates.Active;
         }
@@ -238,8 +326,15 @@ public partial class Document
         if (states == StyleInvalidationStates.None)
             return;
 
-        // The labeled controls of the removed labels stop matching too
-        for (Node? node = removed; node is not null; node = node.GetNextInTreeOrder(removed))
+        // The slot of the node, and its ancestors, are in the shadow tree of the parent
+        if (parent is Element { AttachedShadowRoot: not null })
+        {
+            StyleInvalidations.SetFull();
+            return;
+        }
+
+        // The labeled controls of the moved labels change too
+        for (Node? node = moved; node is not null; node = node.GetNextInTreeOrder(moved))
         {
             if (node is HtmlLabelElement)
             {
@@ -248,7 +343,7 @@ public partial class Document
             }
         }
 
-        AddStateChanges(parent as Element, states);
+        AddStateChanges(parent as Element ?? (parent as ShadowRoot)?.Host, states);
     }
 
     private void AddStateChanges(Element? element, StyleInvalidationStates states)

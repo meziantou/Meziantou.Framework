@@ -1,4 +1,5 @@
 using Meziantou.Framework.WebPlatform.Css.Selectors;
+using Meziantou.Framework.WebPlatform.Css.Values;
 using Meziantou.Framework.WebPlatform.Dom;
 
 namespace Meziantou.Framework.WebPlatform.Css.Cascade;
@@ -16,7 +17,7 @@ internal enum InvalidationScope : ushort
     /// <summary>The element.</summary>
     Self = 1 << 0,
 
-    /// <summary>The element and its descendants.</summary>
+    /// <summary>The element and its descendants (also in the shadow trees).</summary>
     Subtree = 1 << 1,
 
     /// <summary>The following siblings of the element.</summary>
@@ -240,6 +241,15 @@ internal sealed class StyleInvalidationFeatures
     /// <summary>Whether a declaration uses a tree-counting function (<c>sibling-index()</c>, <c>sibling-count()</c>), whose value depends on the position of the element.</summary>
     public bool UsesTreeCountingFunctions { get; private set; }
 
+    /// <summary>
+    /// Whether a rule uses <c>::slotted()</c>: the elements that it matches are children of the shadow host, or are assigned to the
+    /// slots among them.
+    /// </summary>
+    public bool UsesSlotted { get; private set; }
+
+    /// <summary>Whether a rule uses <c>::part()</c>: the elements that it matches are in the shadow tree of the element that the compound selector matches (or in a nested one).</summary>
+    public bool UsesPart { get; private set; }
+
     /// <summary>Returns the scope of a change of a class of an element.</summary>
     public InvalidationScope GetClassScope(string className)
     {
@@ -264,6 +274,25 @@ internal sealed class StyleInvalidationFeatures
     /// <summary>Returns the scope of a change of an attribute of an element (by local name).</summary>
     public InvalidationScope GetAttributeScope(string localName) => _attributes.GetValueOrDefault(localName);
 
+    /// <summary>The pseudo-classes that match the states of the form controls, and the validity of their forms and fieldsets.</summary>
+    private static readonly PseudoClass[] FormControlPseudoClasses =
+    [
+        PseudoClass.Enabled, PseudoClass.Disabled, PseudoClass.ReadOnly, PseudoClass.ReadWrite, PseudoClass.PlaceholderShown, PseudoClass.Default, PseudoClass.Checked, PseudoClass.Indeterminate,
+        PseudoClass.Valid, PseudoClass.Invalid, PseudoClass.InRange, PseudoClass.OutOfRange, PseudoClass.Required, PseudoClass.Optional, PseudoClass.UserValid, PseudoClass.UserInvalid, PseudoClass.Open,
+    ];
+
+    /// <summary>Returns the scope of a change of the states of a form control, or of the validity of a form or of a fieldset (see <see cref="FormControlPseudoClasses"/>).</summary>
+    public InvalidationScope GetFormControlScope()
+    {
+        var scope = InvalidationScope.None;
+        foreach (var pseudoClass in FormControlPseudoClasses)
+        {
+            scope |= GetPseudoClassScope(pseudoClass);
+        }
+
+        return scope;
+    }
+
     /// <summary>Returns the scope of a change of the state of an element that a pseudo-class matches.</summary>
     public InvalidationScope GetPseudoClassScope(PseudoClass pseudoClass) => _pseudoClasses[(int)pseudoClass];
 
@@ -276,6 +305,7 @@ internal sealed class StyleInvalidationFeatures
             features.AddSelector(rule.Selector, InvalidationScope.Self);
             if (rule.SlottedSelector is { } slotted)
             {
+                features.UsesSlotted = true;
                 features.AddSelectorList(slotted, InvalidationScope.Self);
             }
 
@@ -299,6 +329,7 @@ internal sealed class StyleInvalidationFeatures
             }
         }
 
+        features.UsesPart = ruleSet.PartRules.Count > 0;
         features._nestingParents = null;
         return features;
     }
@@ -308,13 +339,16 @@ internal sealed class StyleInvalidationFeatures
     {
         foreach (var declaration in declarations)
         {
-            var value = declaration.Value;
-            if (value.Value.Contains("sibling-", StringComparison.OrdinalIgnoreCase) || (value.ShorthandValue?.Contains("sibling-", StringComparison.OrdinalIgnoreCase) ?? false))
+            if (UsesTreeCountingFunction(declaration.Value))
                 return true;
         }
 
         return false;
     }
+
+    /// <summary>Returns whether a value uses a tree-counting function.</summary>
+    internal static bool UsesTreeCountingFunction(CssLonghandValue value)
+        => value.Value.Contains("sibling-", StringComparison.OrdinalIgnoreCase) || (value.ShorthandValue?.Contains("sibling-", StringComparison.OrdinalIgnoreCase) ?? false);
 
     /// <summary>Returns whether a condition of the @container rules of a rule uses a tree-counting function (the position of the container).</summary>
     private static bool UsesTreeCountingFunction(CascadeContainerQuery? containers)
@@ -453,9 +487,8 @@ internal sealed class StyleInvalidationFeatures
                     // (the shadow host is not the element that the compound selector matches)
                     var argumentFeature = selector.Kind is PseudoClass.Is or PseudoClass.Where or PseudoClass.Not ? feature : null;
 
-                    // (the features of :host-context() are in the ancestors of the shadow host: the styles of the documents
-                    // with shadow trees are not invalidated by element, see StyleEngine.Invalidation.cs)
-                    AddSelectorList(argument, scope, argumentFeature);
+                    // The features of :host-context() are the ones of the ancestors of the shadow host
+                    AddSelectorList(argument, selector.Kind == PseudoClass.HostContext ? Compose(scope, InvalidationScope.Self | InvalidationScope.Subtree) : scope, argumentFeature);
                 }
 
                 break;

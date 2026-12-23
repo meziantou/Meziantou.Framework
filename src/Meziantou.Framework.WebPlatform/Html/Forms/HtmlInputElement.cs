@@ -395,7 +395,7 @@ public partial class HtmlInputElement : IEditableTextControl
                     _userInput = null;
                     SanitizeValue();
                     InvalidateDateTimeFields();
-                    NodeDocument.IncrementElementStateVersion();
+                    NodeDocument.OnFormControlStateChangedForStyles(this);
                     TextControlEditing.ClearHistory(this);
 
                     // The caret of the types whose selection is not exposed (e.g. email) also moves to the end of the value
@@ -429,7 +429,7 @@ public partial class HtmlInputElement : IEditableTextControl
         _value = value;
         SanitizeValue();
         InvalidateDateTimeFields();
-        NodeDocument.IncrementElementStateVersion();
+        NodeDocument.OnFormControlStateChangedForStyles(this);
     }
 
     /// <summary>
@@ -636,7 +636,7 @@ public partial class HtmlInputElement : IEditableTextControl
     private void SetCheckedness(bool value)
     {
         _checkedness = value;
-        NodeDocument.IncrementElementStateVersion();
+        NodeDocument.OnFormControlStateChangedForStyles(this);
         if (value)
         {
             UncheckOtherRadiosInGroup();
@@ -656,7 +656,7 @@ public partial class HtmlInputElement : IEditableTextControl
         set
         {
             _indeterminate = value;
-            NodeDocument.IncrementElementStateVersion();
+            NodeDocument.OnFormControlStateChangedForStyles(this);
         }
     }
 
@@ -1284,7 +1284,7 @@ public partial class HtmlInputElement : IEditableTextControl
         document.CloseInputPickers(except: this);
         IsPickerOpen = true;
         document.OpenInputPickers.Add(this);
-        document.IncrementElementStateVersion();
+        document.OnFormControlStateChangedForStyles(this);
     }
 
     /// <summary>Closes the picker of the element, if it is open.</summary>
@@ -1296,7 +1296,7 @@ public partial class HtmlInputElement : IEditableTextControl
         var document = NodeDocument;
         IsPickerOpen = false;
         document.OpenInputPickers.Remove(this);
-        document.IncrementElementStateVersion();
+        document.OnFormControlStateChangedForStyles(this);
     }
 
     // ----------------------------------------------------------------------------------------------------------------
@@ -1559,7 +1559,7 @@ public partial class HtmlInputElement : IEditableTextControl
             _checkedness = _preActivationCheckedness;
             UpdateCheckedRadioRegistration();
             _indeterminate = _preActivationIndeterminate;
-            NodeDocument.IncrementElementStateVersion();
+            NodeDocument.OnFormControlStateChangedForStyles(this);
         }
         else if (preActivationType == InputType.Radio)
         {
@@ -1581,7 +1581,7 @@ public partial class HtmlInputElement : IEditableTextControl
             }
 
             UpdateCheckedRadioRegistration();
-            NodeDocument.IncrementElementStateVersion();
+            NodeDocument.OnFormControlStateChangedForStyles(this);
         }
     }
 
@@ -1693,7 +1693,7 @@ public partial class HtmlInputElement : IEditableTextControl
         _valueEditedByUser = true;
         SanitizeValue();
         _userInput = _type is InputType.Number or InputType.Email && value != _value ? value : null;
-        NodeDocument.IncrementElementStateVersion();
+        NodeDocument.OnFormControlStateChangedForStyles(this);
         var length = VisibleText.Length;
         (selectionStart, selectionEnd) = (Math.Min(selectionStart, length), Math.Min(selectionEnd, length));
         TextControlSelection.SetUserSelection(Selection, selectionStart, selectionEnd, direction, changed: oldStart != selectionStart || oldEnd != selectionEnd);

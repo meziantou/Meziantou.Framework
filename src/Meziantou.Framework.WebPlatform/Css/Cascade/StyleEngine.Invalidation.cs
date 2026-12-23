@@ -40,6 +40,9 @@ internal sealed partial class StyleEngine
     /// <summary>Whether a style attribute uses a tree-counting function (see <see cref="StyleInvalidationFeatures.UsesTreeCountingFunctions"/>).</summary>
     private bool _inlineStylesUseTreeCountingFunctions;
 
+    /// <summary>Whether a keyframe of an effect of a style uses a tree-counting function, since the styles were all invalidated.</summary>
+    internal bool EffectsUseTreeCountingFunctions { get; set; }
+
     /// <summary>The number of updates whose styles were invalidated element by element (for the tests).</summary>
     internal int ElementInvalidationCount { get; private set; }
 
@@ -137,14 +140,14 @@ internal sealed partial class StyleEngine
 
     /// <summary>
     /// Returns whether the styles of the document can be invalidated element by element. The documents in quirks mode (some
-    /// rules of the user agent depend on other elements), with shadow trees, an active view transition, SMIL animations, WebVTT
+    /// rules of the user agent depend on other elements), with an active view transition, SMIL animations, WebVTT
     /// cues or declarations of scroll-driven timelines (the timelines are looked up by name in the styles of other elements)
     /// invalidate all their styles.
     /// </summary>
     private bool CanInvalidateElements() =>
-        _environmentOverride is null && PrintViewportSize is null && _document.Mode != DocumentMode.Quirks && !_document.HasShadowRoots
+        _environmentOverride is null && PrintViewportSize is null && _document.Mode != DocumentMode.Quirks
         && !_document.HasViewTransitionPseudoTrees && _document.SmilOrNull is null && !_hasWebVttStyles
-        && !_inlineStylesDeclareTimelines && !GetTreeStyles(_document).Rules.DeclaresTimelines;
+        && !_inlineStylesDeclareTimelines && !GetTreeStyles(_document).Rules.DeclaresTimelines && !_trees.Values.Any(static tree => tree.Rules.DeclaresTimelines);
 
     /// <summary>Whether a style attribute declares a named scroll-driven timeline or the timeline of an animation (see <see cref="CascadeRuleSet.DeclaresTimelines"/>).</summary>
     private bool _inlineStylesDeclareTimelines;
@@ -192,10 +195,16 @@ internal sealed partial class StyleEngine
             return true;
         }
 
-        // The style sheets of the document changed (e.g. a style element was inserted)
-        var previousTree = _trees.GetValueOrDefault(_document);
-        if (previousTree is null || !ReferenceEquals(GetTreeStyles(_document), previousTree))
+        // The style sheets of the document or of a shadow tree changed (e.g. a style element was inserted). No style depends on
+        // the shadow trees whose rules were not collected.
+        if (!_trees.ContainsKey(_document))
             return false;
+
+        foreach (var (root, tree) in _trees.ToArray())
+        {
+            if (!ReferenceEquals(GetTreeStyles(root), tree))
+                return false;
+        }
 
         var work = new InvalidationWork(this);
         if (!work.Collect(invalidations, targetChanged, pending))
@@ -252,13 +261,53 @@ internal sealed partial class StyleEngine
         GetUserAgentRuleSet(_document, _environment!).HasPseudoElementRulesByAttribute(name) || PresentationalHintRuleSet.Value.HasPseudoElementRulesByAttribute(name)
         || GetTreeStyles(_document).Rules.HasPseudoElementRulesByAttribute(name);
 
-    /// <summary>The features of the rules that apply to the elements of the document: the user agent, the presentational hints and the style sheets of the document.</summary>
-    private StyleInvalidationFeatures[] GetInvalidationFeatures() =>
-    [
-        GetUserAgentRuleSet(_document, _environment!).InvalidationFeatures,
-        PresentationalHintRuleSet.Value.InvalidationFeatures,
-        GetTreeStyles(_document).Rules.InvalidationFeatures,
-    ];
+    /// <summary>
+    /// The features of the rules that apply to the elements of the document: the user agent, the presentational hints and the style
+    /// sheets of the document and of its shadow trees. The rules of a tree apply to its elements, and also to its host, to the
+    /// children of its host and to the parts of the shadow trees of its elements: a change is compared with the features of all the trees.
+    /// </summary>
+    private StyleInvalidationFeatures[] GetInvalidationFeatures()
+    {
+        var features = new HashSet<StyleInvalidationFeatures>(ReferenceEqualityComparer.Instance)
+        {
+            GetUserAgentRuleSet(_document, _environment!).InvalidationFeatures,
+            PresentationalHintRuleSet.Value.InvalidationFeatures,
+        };
+        foreach (var tree in _trees.Values)
+        {
+            features.Add(tree.Rules.InvalidationFeatures);
+        }
+
+        return [.. features];
+    }
+
+    /// <summary>
+    /// Returns the elements that may inherit from an element (see <see cref="GetInheritanceParent"/>): its children, or the children
+    /// of its shadow root and the elements assigned to it when it is a slot.
+    /// </summary>
+    private IEnumerable<Element> GetInheritanceChildren(Element element)
+    {
+        if (_document.HasShadowRoots)
+        {
+            for (var child = element.AttachedShadowRoot?.FirstElementChild; child is not null; child = child.NextElementSibling)
+                yield return child;
+
+            if (element is HtmlSlotElement slot)
+            {
+                foreach (var node in slot.AssignedNodesList)
+                {
+                    if (node is Element assigned)
+                        yield return assigned;
+                }
+            }
+        }
+
+        for (var child = element.FirstElementChild; child is not null; child = child.NextElementSibling)
+        {
+            if (ReferenceEquals(GetInheritanceParent(child), element))
+                yield return child;
+        }
+    }
 
     /// <summary>The rules whose features gave the scopes of the elements removed since the last update of the styles (see <see cref="GetHasScopeOfRemovedElement"/>), or null.</summary>
     private CascadeRuleSet? _removedHasScopeRules;
@@ -398,7 +447,7 @@ internal sealed partial class StyleEngine
 
         if (changed.Count > 0)
         {
-            for (var child = element.FirstElementChild; child is not null; child = child.NextElementSibling)
+            foreach (var child in GetInheritanceChildren(element))
             {
                 if (!_styles.TryGetValue((child, null), out var style))
                     continue;
@@ -438,7 +487,7 @@ internal sealed partial class StyleEngine
             return;
         }
 
-        for (var child = element.FirstElementChild; child is not null; child = child.NextElementSibling)
+        foreach (var child in GetInheritanceChildren(element))
         {
             if (_styles.TryGetValue((child, null), out var childStyle))
             {
@@ -451,17 +500,22 @@ internal sealed partial class StyleEngine
     {
         var mayHaveTransitions = MayHaveTransitions();
         var descendants = new List<Element>();
-        for (var node = element.GetNextInTreeOrder(element); node is not null; node = node.GetNextInTreeOrder(element))
+        var stack = new Stack<Element>(GetInheritanceChildren(element).Reverse());
+        while (stack.TryPop(out var descendant))
         {
-            if (node is Element descendant && _styles.Remove((descendant, null), out var style))
-            {
-                descendants.Add(descendant);
-                if (mayHaveTransitions)
-                {
-                    _beforeChangeStyles[(descendant, null)] = style;
-                }
+            if (!_styles.Remove((descendant, null), out var style))
+                continue;
 
-                DiscardPseudoElementStyles(descendant, mayHaveTransitions);
+            descendants.Add(descendant);
+            if (mayHaveTransitions)
+            {
+                _beforeChangeStyles[(descendant, null)] = style;
+            }
+
+            DiscardPseudoElementStyles(descendant, mayHaveTransitions);
+            foreach (var child in GetInheritanceChildren(descendant).Reverse())
+            {
+                stack.Push(child);
             }
         }
 
@@ -614,6 +668,29 @@ internal sealed partial class StyleEngine
         return result.ToString();
     }
 
+    /// <summary>
+    /// Returns whether the insertion or the removal of an element (or a change of its id) may change the styles of other
+    /// elements than its siblings and ancestors, beyond the selectors: the elements of the head of the document (the style
+    /// sheets, the base URL, the color scheme), the root and body elements, the forms, the labels and the options (see
+    /// <see cref="Document.OnElementInsertedOrRemovedForStyles"/> for the form controls), the slots and the shadow hosts (the elements of the shadow trees
+    /// and the assigned nodes are not their descendants). The elements of SVG (the style elements, the elements referenced by the
+    /// use elements) are not invalidated element by element.
+    /// </summary>
+    internal static bool IsSensitiveNode(Element element)
+    {
+        if (element is HtmlSlotElement || element.AttachedShadowRoot is not null)
+            return true;
+
+        if (element.IsHtmlNamespace)
+        {
+            return element.TagId is TagId.Base or TagId.Meta or TagId.Link or TagId.Style or TagId.Html or TagId.Head or TagId.Body
+                or TagId.Form or TagId.Label or TagId.Option or TagId.Optgroup or TagId.Select or TagId.Object
+                || (element is HtmlElement { IsCustomizedFormAssociatedCustomElement: true });
+        }
+
+        return element.NamespaceUri != Namespaces.MathML;
+    }
+
     /// <summary>The elements whose styles are checked or discarded for a set of changes.</summary>
     private sealed class InvalidationWork(StyleEngine engine)
     {
@@ -626,11 +703,8 @@ internal sealed partial class StyleEngine
         /// <summary>The elements whose styles are computed again, even when their cascaded values are the same (e.g. their animations changed).</summary>
         private readonly HashSet<Element> _forced = new(ReferenceEqualityComparer.Instance);
 
-        /// <summary>The elements whose attributes changed: their styles are computed again when they reference their attributes.</summary>
+        /// <summary>The elements whose attributes (or the ones of their shadow hosts) changed: their styles are computed again when they reference their attributes.</summary>
         private readonly HashSet<Element> _attributesChanged = new(ReferenceEqualityComparer.Instance);
-
-        /// <summary>The elements whose positions among their siblings changed: their animations may use tree-counting functions.</summary>
-        private readonly HashSet<Element> _positionsChanged = new(ReferenceEqualityComparer.Instance);
 
         /// <summary>The nodes removed from the document or inserted in it: their styles are discarded.</summary>
         private readonly List<Node> _removed = [];
@@ -641,6 +715,11 @@ internal sealed partial class StyleEngine
         private StyleInvalidationFeatures[] _features = [];
         private bool _usesTreeCountingFunctions;
         private bool _usesFunctions;
+        private bool _usesSlotted;
+        private bool _usesPart;
+
+        /// <summary>The shadow roots whose slotted elements are checked (see <see cref="CheckSlottedElements"/>).</summary>
+        private readonly HashSet<ShadowRoot> _slottedChecked = new(ReferenceEqualityComparer.Instance);
 
         /// <summary>Whether the <see cref="StyleInvalidation.RemovedHasScope"/> of the changes are the ones of the rules of the document.</summary>
         private bool _areRemovedHasScopesValid;
@@ -664,8 +743,10 @@ internal sealed partial class StyleEngine
 
             var treeStyles = engine.GetTreeStyles(engine._document);
             _areRemovedHasScopesValid = invalidations.RemovedHasScopeRules is null || ReferenceEquals(invalidations.RemovedHasScopeRules, treeStyles.Rules);
-            _usesFunctions = treeStyles.FunctionRules.Count > 0;
-            _usesTreeCountingFunctions = _usesFunctions || engine._inlineStylesUseTreeCountingFunctions || _features.Any(static features => features.UsesTreeCountingFunctions);
+            _usesFunctions = engine._trees.Values.Any(static tree => tree.FunctionRules.Count > 0);
+            _usesSlotted = engine._document.HasShadowRoots && _features.Any(static features => features.UsesSlotted);
+            _usesPart = engine._document.HasShadowRoots && _features.Any(static features => features.UsesPart);
+            _usesTreeCountingFunctions = _usesFunctions || engine._inlineStylesUseTreeCountingFunctions || engine.EffectsUseTreeCountingFunctions || _features.Any(static features => features.UsesTreeCountingFunctions);
             if (invalidations.Changes is { } changes)
             {
                 foreach (var change in changes)
@@ -745,7 +826,7 @@ internal sealed partial class StyleEngine
                 case "id":
                     // The id of the form-associated elements, of the forms and of the labeled controls relate them to other
                     // elements (the target element, which is looked up by id, is compared: see _targetElement)
-                    if (IsSensitiveNode(element))
+                    if (IsSensitiveNode(element) || element is HtmlElement { IsListed: true })
                         return false;
 
                     if (change.OldValue is { Length: > 0 } oldId)
@@ -767,8 +848,26 @@ internal sealed partial class StyleEngine
 
                     break;
 
+                case "hidden" when element.IsHtmlNamespace && element.TagId is not (TagId.Link or TagId.Style or TagId.Meta or TagId.Base):
+                    break;
+
+                case "href" when element.IsHtmlNamespace && element.TagId is TagId.A or TagId.Area:
+                    // The visited style of the elements of the link depends on its URL
+                    if (engine.HasVisitedLinks)
+                        return false;
+
+                    scope |= GetScope(static features => features.GetPseudoClassScope(PseudoClass.AnyLink) | features.GetPseudoClassScope(PseudoClass.Link) | features.GetPseudoClassScope(PseudoClass.Visited));
+                    break;
+
+                case "disabled" or "readonly" or "required" or "placeholder" or "checked" or "value" when element is HtmlInputElement or HtmlTextAreaElement or HtmlButtonElement:
+                case "disabled" when element is HtmlFieldSetElement or HtmlSelectElement:
+                    if (!CollectFormControl(element, disabledChanged: true))
+                        return false;
+
+                    break;
+
                 default:
-                    // The other attributes may change the states of other elements (e.g. disabled, href, lang, dir), the
+                    // The other attributes may change the states of other elements (e.g. lang, dir), the
                     // presentational hints of other elements (e.g. the attributes of a table, of a body element) or the style
                     // sheets: only the attributes that only the selectors and attr() read (see IsSelectorOnlyAttribute) are
                     // invalidated element by element, and the presentation attributes of the SVG elements, which only declare the
@@ -795,6 +894,20 @@ internal sealed partial class StyleEngine
             // The element itself: its style attribute, attr()...
             _checks.Add(element);
             _attributesChanged.Add(element);
+
+            // The attr() of the rules with ::part() reads the attributes of the shadow host
+            if (_usesPart && element.AttachedShadowRoot is not null)
+            {
+                _subtrees.Add(element);
+                foreach (var node in element.ShadowIncludingInclusiveDescendants())
+                {
+                    if (node is Element descendant)
+                    {
+                        _attributesChanged.Add(descendant);
+                    }
+                }
+            }
+
             return Apply(scope, element);
         }
 
@@ -819,10 +932,101 @@ internal sealed partial class StyleEngine
             static HashSet<string> Split(string? value) => value is null ? [] : [.. value.Split([' ', '\t', '\n', '\f', '\r'], StringSplitOptions.RemoveEmptyEntries)];
         }
 
+        /// <summary>The scope of the pseudo-classes of the form controls (see <see cref="StyleInvalidationFeatures.GetFormControlScope"/>), once it is computed.</summary>
+        private InvalidationScope? _formControlScope;
+
+        /// <summary>The elements collected by <see cref="AddFormControlElement"/>.</summary>
+        private readonly HashSet<Element> _formControls = new(ReferenceEqualityComparer.Instance);
+
+        /// <summary>
+        /// Collects the elements affected by a change of the states of a form control (its value, its checkedness, its disabledness,
+        /// its validity...): the control, the radio buttons of its group, the controls of a fieldset, and the forms and the
+        /// fieldsets that contain them, which are valid when their controls are.
+        /// </summary>
+        /// <param name="control">The control, or a form or a fieldset whose controls changed.</param>
+        /// <param name="disabledChanged">Whether the control may have been disabled or enabled, with its descendants.</param>
+        private bool CollectFormControl(Element control, bool disabledChanged)
+        {
+            if (!AddFormControlElement(control))
+                return false;
+
+            switch (control)
+            {
+                case HtmlInputElement { InputType: InputType.Radio } radio:
+                    foreach (var member in radio.GetRadioButtonGroup())
+                    {
+                        if (!AddFormControlElement(member))
+                            return false;
+                    }
+
+                    break;
+
+                // (the options are disabled with their select element)
+                case HtmlFieldSetElement or HtmlSelectElement when disabledChanged:
+                    for (var node = control.FirstChild; node is not null; node = node.GetNextInTreeOrder(control))
+                    {
+                        if (node is Element descendant && (HtmlElementStates.IsEnabledCandidate(descendant) || descendant is HtmlFormElement) && !(AddFormControlElement(descendant) && CollectFormOwners(descendant)))
+                            return false;
+                    }
+
+                    break;
+
+                // (the default button is the first submit button of the form)
+                case HtmlFormElement form when GetScope(static features => features.GetPseudoClassScope(PseudoClass.Default)) != InvalidationScope.None:
+                    foreach (var element in form.GetAssociatedElements())
+                    {
+                        if (HtmlElementStates.IsSubmitButton(element) && !AddFormControlElement(element))
+                            return false;
+                    }
+
+                    break;
+            }
+
+            return CollectFormOwners(control);
+        }
+
+        /// <summary>Collects the form owner of a form control and the fieldsets that contain it: their validity depends on it.</summary>
+        private bool CollectFormOwners(Element control)
+        {
+            if (control is HtmlElement { FormOwner: { } form } && !AddFormControlElement(form))
+                return false;
+
+            for (var ancestor = control.ParentElement; ancestor is not null; ancestor = ancestor.ParentElement)
+            {
+                if (ancestor is HtmlFieldSetElement && !AddFormControlElement(ancestor))
+                    return false;
+            }
+
+            return true;
+        }
+
+        private bool AddFormControlElement(Element element)
+        {
+            if (!_formControls.Add(element))
+                return true;
+
+            // The boxes of a control (its text, its placeholder, its indicator) depend on its states, the ones of the containers do not
+            if (element is not (HtmlFormElement or HtmlFieldSetElement))
+            {
+                engine.AddBoxTreeChange(element);
+            }
+
+            // The directionality of a text control with auto directionality depends on its value
+            if (element is HtmlInputElement or HtmlTextAreaElement && FindAutoDirectionalityRoot(element) is not null)
+            {
+                _subtrees.Add(element);
+                if (!Apply(GetScope(static features => features.GetPseudoClassScope(PseudoClass.Dir)), element))
+                    return false;
+            }
+
+            return Apply(_formControlScope ??= GetScope(static features => features.GetFormControlScope()), element);
+        }
+
         private bool CollectChild(StyleInvalidation change)
         {
             var child = change.Child;
-            if (change.Target is not Element parent)
+            var shadowRoot = change.Target as ShadowRoot;
+            if ((change.Target as Element ?? (shadowRoot is not null && ReferenceEquals(shadowRoot.Host.AttachedShadowRoot, shadowRoot) ? shadowRoot.Host : null)) is not { } parent)
             {
                 // The children of the document: the root element changes all the styles (the comments and the doctype do not
                 // change the styles; the style sheets of the xml-stylesheet processing instructions are compared)
@@ -839,7 +1043,7 @@ internal sealed partial class StyleEngine
                 if (node is not (Element or Text))
                     continue;
 
-                if (IsSensitiveParent(parent) || (node is Element element && SubtreeIsSensitive(element)))
+                if (shadowRoot is null && IsSensitiveParent(parent))
                     return false;
 
                 // The styles of a removed node are discarded, and so are the styles of an inserted node: it may have been moved from a
@@ -861,42 +1065,43 @@ internal sealed partial class StyleEngine
 
             if (elementChanged && change.Kind == StyleInvalidationKind.ChildRemoved)
             {
-                hasScope = _areRemovedHasScopesValid ? change.RemovedHasScope : GetScope(static features => features.Has);
+                // (the scope of the removed elements is the one of the rules of the document)
+                hasScope = _areRemovedHasScopesValid && !engine._document.HasShadowRoots ? change.RemovedHasScope : GetScope(static features => features.Has);
             }
 
-            return CollectHas(parent, hasScope) && CollectChildren(parent, elementChanged);
+            return CollectHas(change.Target, hasScope) && CollectChildren(change.Target, elementChanged);
         }
 
         private bool CollectText(StyleInvalidation change)
         {
-            if (change.Target is not Element parent || !parent.IsConnected)
+            if (change.Target is not (Element or ShadowRoot) || !change.Target.IsConnected)
                 return true;
 
-            if (IsSensitiveParent(parent))
+            if (change.Target is Element element && IsSensitiveParent(element))
                 return false;
 
-            return CollectChildren(parent, elementChanged: false);
+            return CollectChildren(change.Target, elementChanged: false);
         }
 
         /// <summary>The scopes of <c>:has()</c> that were collected for the changes of the children of the elements (see <see cref="CollectHas"/>).</summary>
-        private readonly Dictionary<Element, InvalidationScope> _hasScopes = new(ReferenceEqualityComparer.Instance);
+        private readonly Dictionary<Node, InvalidationScope> _hasScopes = new(ReferenceEqualityComparer.Instance);
 
         /// <summary>Collects the elements whose match of <c>:has()</c> a change of the children of an element may change: the anchors are the ancestors of the children and their siblings.</summary>
-        private bool CollectHas(Element parent, InvalidationScope scope)
+        private bool CollectHas(Node parent, InvalidationScope scope)
         {
             ref var collected = ref CollectionsMarshal.GetValueRefOrAddDefault(_hasScopes, parent, out _);
             if ((collected | scope) == collected)
                 return true;
 
             collected |= scope;
-            return Apply(scope, parent.FirstElementChild ?? parent);
+            return Apply(scope, GetFirstElementChild(parent) ?? parent as Element ?? ((ShadowRoot)parent).Host);
         }
 
         /// <summary>The elements whose changes of children were collected (see <see cref="CollectChildren"/>), and whether an element child changed.</summary>
-        private readonly Dictionary<Element, bool> _childrenChanged = new(ReferenceEqualityComparer.Instance);
+        private readonly Dictionary<Node, bool> _childrenChanged = new(ReferenceEqualityComparer.Instance);
 
         /// <summary>Collects the elements affected by a change of the children of an element (an element or a text node inserted or removed, the data of a text changed).</summary>
-        private bool CollectChildren(Element parent, bool elementChanged)
+        private bool CollectChildren(Node parent, bool elementChanged)
         {
             // The elements affected by a change of the children of an element are the same for all its changes (in the document as
             // it is now): they are collected once (e.g. for the rows of a table body inserted one by one)
@@ -908,17 +1113,21 @@ internal sealed partial class StyleEngine
             if (elementChanged && engine._targetElement is not null && _features.Any(static features => features.UsesTargetWithin))
                 return false;
 
-            if (!Apply(GetScope(static features => features.Empty), parent))
+            var parentElement = parent as Element;
+            if (parentElement is not null && !Apply(GetScope(static features => features.Empty), parentElement))
+                return false;
+
+            // A node assigned to a slot (or that was assigned to it), or the fallback content of a slot, which may be assigned to another slot
+            if ((parentElement is HtmlSlotElement || parentElement?.AttachedShadowRoot is not null) && GetScope(static features => features.GetPseudoClassScope(PseudoClass.HasSlotted)) != InvalidationScope.None)
                 return false;
 
             // The directionality of the elements with auto directionality depends on the text of their descendants
-            var autoRoot = FindAutoDirectionalityRoot(parent);
-            if (autoRoot is not null)
-            {
-                _subtrees.Add(autoRoot);
-                if (!Apply(GetScope(static features => features.GetPseudoClassScope(PseudoClass.Dir)), autoRoot))
-                    return false;
-            }
+            var autoRoot = FindAutoDirectionalityRoot(parentElement);
+            if (autoRoot is not null && !CollectDirectionality(autoRoot))
+                return false;
+
+            if (engine._document.HasShadowRoots && !CollectSlotDirectionality(parentElement))
+                return false;
 
             // A change of a text only changes the match of the arguments of :has() with :empty (their scopes are in features.Empty) or
             // :dir(); see CollectHas for the inserted and the removed elements
@@ -927,7 +1136,7 @@ internal sealed partial class StyleEngine
 
             if (elementChanged)
             {
-                for (var sibling = parent.FirstElementChild; sibling is not null; sibling = sibling.NextElementSibling)
+                for (var sibling = GetFirstElementChild(parent); sibling is not null; sibling = sibling.NextElementSibling)
                 {
                     if (!Apply(GetSiblingsScope(sibling), sibling))
                         return false;
@@ -938,11 +1147,33 @@ internal sealed partial class StyleEngine
                         _checks.Add(sibling);
                         _forced.Add(sibling);
                     }
-                    else
-                    {
-                        _checks.Add(sibling);
-                        _positionsChanged.Add(sibling);
-                    }
+                }
+            }
+
+            return true;
+        }
+
+        private static Element? GetFirstElementChild(Node parent) => parent is ShadowRoot shadowRoot ? shadowRoot.FirstElementChild : (parent as Element)?.FirstElementChild;
+
+        /// <summary>Collects the elements affected by a change of the directionality of an element.</summary>
+        private bool CollectDirectionality(Element element)
+        {
+            _subtrees.Add(element);
+            return Apply(GetScope(static features => features.GetPseudoClassScope(PseudoClass.Dir)), element);
+        }
+
+        /// <summary>Collects the slots with auto directionality whose assigned nodes contain the changed children of an element: their directionality depends on the text of these nodes.</summary>
+        private bool CollectSlotDirectionality(Element? parent)
+        {
+            for (var host = parent; host is not null; host = host.ParentElement)
+            {
+                if (host.AttachedShadowRoot is not { } shadowRoot)
+                    continue;
+
+                for (var node = shadowRoot.FirstChild; node is not null; node = node.GetNextInTreeOrder(shadowRoot))
+                {
+                    if (node is HtmlSlotElement slot && ReferenceEquals(FindAutoDirectionalityRoot(slot, inclusiveAncestors: false), slot) && !CollectDirectionality(slot))
+                        return false;
                 }
             }
 
@@ -955,6 +1186,9 @@ internal sealed partial class StyleEngine
                 return true;
 
             var states = change.States;
+            if (states == StyleInvalidationStates.FormControl)
+                return CollectFormControl(element, disabledChanged: false);
+
             var scope = InvalidationScope.None;
             if ((states & StyleInvalidationStates.Hover) != StyleInvalidationStates.None)
             {
@@ -994,9 +1228,10 @@ internal sealed partial class StyleEngine
             if ((scope & InvalidationScope.Global) != InvalidationScope.None)
                 return false;
 
+            CheckSlottedElements(element);
             if ((scope & InvalidationScope.Self) != InvalidationScope.None)
             {
-                _checks.Add(element);
+                AddCheck(element);
             }
 
             if ((scope & InvalidationScope.Subtree) != InvalidationScope.None)
@@ -1028,14 +1263,14 @@ internal sealed partial class StyleEngine
                 // (the ancestors of the summary of the user agent shadow tree of a details element are the details element and its ancestors)
                 for (var ancestor = element; ancestor is not null; ancestor = ancestor.ParentElement ?? (ancestor.ParentNode as ShadowRoot)?.Host)
                 {
-                    _checks.Add(ancestor);
+                    AddCheck(ancestor);
                     if ((scope & InvalidationScope.AncestorSiblings) != InvalidationScope.None && ancestor.ParentNode is { } ancestorParent)
                     {
                         for (var sibling = ancestorParent.FirstChild; sibling is not null; sibling = sibling.NextSibling)
                         {
                             if (sibling is Element siblingElement)
                             {
-                                _checks.Add(siblingElement);
+                                AddCheck(siblingElement);
                             }
                         }
                     }
@@ -1052,28 +1287,40 @@ internal sealed partial class StyleEngine
                 }
                 else
                 {
-                    _checks.Add(sibling);
+                    AddCheck(sibling);
                 }
             }
         }
 
-        /// <summary>
-        /// Returns whether the insertion or the removal of an element (or a change of its id) may change the styles of other
-        /// elements than its siblings and ancestors, beyond the selectors: the elements of the head of the document (the style
-        /// sheets, the base URL, the color scheme), the root and body elements, and the listed form-associated elements and the
-        /// forms (the validity of the forms and of the fieldsets, the default buttons, the labeled controls). The elements of
-        /// SVG (the style elements, the elements referenced by the use elements) are not invalidated element by element.
-        /// </summary>
-        private static bool IsSensitiveNode(Element element)
+        /// <summary>Adds an element whose match of a compound selector may change: its style is checked, and the ones of the parts of its shadow tree (<c>::part()</c>).</summary>
+        private void AddCheck(Element element)
         {
-            if (element.IsHtmlNamespace)
+            if (_usesPart && element.AttachedShadowRoot is not null)
             {
-                return element.TagId is TagId.Base or TagId.Meta or TagId.Link or TagId.Style or TagId.Html or TagId.Head or TagId.Body
-                    or TagId.Form or TagId.Label or TagId.Option or TagId.Optgroup
-                    || (element is HtmlElement { IsListed: true });
+                _subtrees.Add(element);
             }
+            else
+            {
+                _checks.Add(element);
+            }
+        }
 
-            return element.NamespaceUri != Namespaces.MathML;
+        /// <summary>
+        /// Adds the elements that <c>::slotted()</c> may match when the match of the elements of a shadow tree changes: the children of
+        /// its host, and the elements assigned to the slots among them.
+        /// </summary>
+        private void CheckSlottedElements(Element element)
+        {
+            if (!_usesSlotted)
+                return;
+
+            for (var root = element.GetRoot() as ShadowRoot; root is not null && _slottedChecked.Add(root); root = root.Host.GetRoot() as ShadowRoot)
+            {
+                for (var child = root.Host.FirstElementChild; child is not null; child = child.NextElementSibling)
+                {
+                    AddCheck(child);
+                }
+            }
         }
 
         /// <summary>
@@ -1095,22 +1342,11 @@ internal sealed partial class StyleEngine
             return element.NamespaceUri != Namespaces.MathML;
         }
 
-        private static bool SubtreeIsSensitive(Element root)
-        {
-            for (Node? node = root; node is not null; node = node.GetNextInTreeOrder(root))
-            {
-                if (node is Element element && IsSensitiveNode(element))
-                    return true;
-            }
-
-            return false;
-        }
-
         /// <summary>Returns the outermost inclusive ancestor of the element with auto directionality (https://html.spec.whatwg.org/multipage/dom.html#auto-directionality), or null.</summary>
-        private static Element? FindAutoDirectionalityRoot(Element element)
+        private static Element? FindAutoDirectionalityRoot(Element? element, bool inclusiveAncestors = true)
         {
             Element? result = null;
-            for (var ancestor = element; ancestor is not null; ancestor = ancestor.ParentElement)
+            for (var ancestor = element; ancestor is not null; ancestor = inclusiveAncestors ? ancestor.ParentElement : null)
             {
                 if (!ancestor.IsHtmlNamespace)
                     continue;
@@ -1225,7 +1461,7 @@ internal sealed partial class StyleEngine
                 if (node is Element element && engine._styles.TryGetValue((element, null), out var style))
                 {
                     // (an element whose style is discarded is skipped with its descendants)
-                    if ((_checked.Contains(element) || (_checked.Add(element) && !Check(element, style, mayHaveTransitions))) && element.FirstChild is { } firstChild)
+                    if ((_checked.Contains(element) || (_checked.Add(element) && !Check(element, style, mayHaveTransitions))) && GetFirstChild(element) is { } firstChild)
                     {
                         node = firstChild;
                         continue;
@@ -1236,12 +1472,29 @@ internal sealed partial class StyleEngine
             }
         }
 
+        /// <summary>Returns the first child of the shadow root of an element, or its first child (the children of the element follow the ones of its shadow root, see <see cref="NextSkippingChildren"/>).</summary>
+        private static Node? GetFirstChild(Element element) => element.AttachedShadowRoot?.FirstChild ?? element.FirstChild;
+
         private static Node? NextSkippingChildren(Node node, Node root)
         {
             for (var current = node; current is not null && !ReferenceEquals(current, root); current = current.ParentNode)
             {
                 if (current.NextSibling is { } next)
                     return next;
+
+                if (current.ParentNode is ShadowRoot { Host: var host })
+                {
+                    if (host.FirstChild is { } child && ReferenceEquals(host.AttachedShadowRoot, current.ParentNode))
+                        return child;
+
+                    // (the host itself was visited)
+                    current = host;
+                    if (ReferenceEquals(host, root))
+                        return null;
+
+                    if (host.NextSibling is { } nextOfHost)
+                        return nextOfHost;
+                }
             }
 
             return null;
@@ -1304,8 +1557,8 @@ internal sealed partial class StyleEngine
             if (attributesChanged && (_usesFunctions || ReferencesAttributes(style)))
                 return StyleChange.Subtree;
 
-            // (the keyframes of the animations may reference the attributes and the position of the element)
-            var animationsChanged = _animated.Contains(element) || (style.HasAnimationEffects && (attributesChanged || _positionsChanged.Contains(element)));
+            // (the keyframes of the animations may reference the attributes of the element)
+            var animationsChanged = _animated.Contains(element) || (style.HasAnimationEffects && attributesChanged);
             var cascade = engine.Cascade(element, pseudoElement: null, style.Parent, out _);
             if (!animationsChanged && CascadesEqual(style.InitialCascade, cascade))
                 return StyleChange.None;
@@ -1345,6 +1598,8 @@ internal sealed partial class StyleEngine
 
             var animations = engine._document.AnimationsOrNull is { HasDeclarativeAnimations: true } value ? value : null;
 
+            // (the elements assigned to the slots inherit from them, out of the subtree)
+            Stack<Element>? assigned = null;
             var node = (Node?)root;
             while (node is not null)
             {
@@ -1373,7 +1628,18 @@ internal sealed partial class StyleEngine
                         Discard(implicitSummary, keepBeforeChange);
                     }
 
-                    if (element.FirstChild is { } firstChild)
+                    if (element is HtmlSlotElement { AssignedNodesList: { Count: > 0 } assignedNodes })
+                    {
+                        foreach (var assignedNode in assignedNodes)
+                        {
+                            if (assignedNode is Element assignedElement)
+                            {
+                                (assigned ??= []).Push(assignedElement);
+                            }
+                        }
+                    }
+
+                    if (GetFirstChild(element) is { } firstChild)
                     {
                         node = firstChild;
                         continue;
@@ -1382,6 +1648,10 @@ internal sealed partial class StyleEngine
 
                 // (the other descendants of an element without style have no style: the styles of the ancestors are computed first)
                 node = isInserted ? node.GetNextInTreeOrder(root) : NextSkippingChildren(node, root);
+                if (node is null && assigned is not null && assigned.TryPop(out var next))
+                {
+                    (root, node, isInserted) = (next, next, false);
+                }
             }
         }
     }

@@ -323,9 +323,14 @@ public partial class Document : Node
         {
             var hasScope = removed && !StyleInvalidations.IsFull && child is Element removedElement && _styleEngine is not null ? _styleEngine.GetHasScopeOfRemovedElement(removedElement) : Css.Cascade.InvalidationScope.None;
             StyleInvalidations.Add(new StyleInvalidation(removed ? StyleInvalidationKind.ChildRemoved : StyleInvalidationKind.ChildInserted, parent, child, RemovedHasScope: hasScope));
-            if (removed && child is Element)
+            if (child is Element element && !StyleInvalidations.IsFull && _styleEngine is not null)
             {
-                OnElementRemovedForStyles(parent, child);
+                OnElementInsertedOrRemovedForStyles(parent, element);
+            }
+
+            if (child is Element)
+            {
+                OnElementMovedForStyles(parent, child);
             }
         }
 

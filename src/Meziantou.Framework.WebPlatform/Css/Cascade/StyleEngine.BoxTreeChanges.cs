@@ -53,7 +53,12 @@ internal sealed partial class StyleEngine
         {
             switch (change.Kind)
             {
-                // (the states only change the styles: they are recorded when the styles are discarded)
+                // (the boxes of a form control depend on its value, its checkedness..., the ones of the forms and of the fieldsets do not)
+                case StyleInvalidationKind.State when change is { Target: Element control and not (HtmlFormElement or HtmlFieldSetElement) } && (change.States & StyleInvalidationStates.FormControl) != StyleInvalidationStates.None:
+                    AddBoxTreeChange(control);
+                    break;
+
+                // (the other states only change the styles: they are recorded when the styles are discarded)
                 case StyleInvalidationKind.State:
                     break;
 

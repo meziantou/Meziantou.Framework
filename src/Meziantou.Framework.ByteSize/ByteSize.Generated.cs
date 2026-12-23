@@ -34,12 +34,12 @@ partial struct ByteSize
     /// <summary>Creates a <see cref="ByteSize"/> instance from a byte value.</summary>
     /// <param name="value">The number of bytes (1 byte).</param>
     /// <returns>A <see cref="ByteSize"/> instance representing the specified number of bytes.</returns>
-    public static ByteSize FromBytes(float value) => new ByteSize(checked((long)(value * (long)ByteSizeUnit.Byte)));
+    public static ByteSize FromBytes(float value) => From(value, ByteSizeUnit.Byte);
 
     /// <summary>Creates a <see cref="ByteSize"/> instance from a byte value.</summary>
     /// <param name="value">The number of bytes (1 byte).</param>
     /// <returns>A <see cref="ByteSize"/> instance representing the specified number of bytes.</returns>
-    public static ByteSize FromBytes(double value) => new ByteSize(checked((long)(value * (long)ByteSizeUnit.Byte)));
+    public static ByteSize FromBytes(double value) => From(value, ByteSizeUnit.Byte);
 
     /// <summary>Creates a <see cref="ByteSize"/> instance from a kilobyte value.</summary>
     /// <param name="value">The number of kilobytes (1,000 bytes).</param>
@@ -64,12 +64,12 @@ partial struct ByteSize
     /// <summary>Creates a <see cref="ByteSize"/> instance from a kilobyte value.</summary>
     /// <param name="value">The number of kilobytes (1,000 bytes).</param>
     /// <returns>A <see cref="ByteSize"/> instance representing the specified number of kilobytes.</returns>
-    public static ByteSize FromKiloBytes(float value) => new ByteSize(checked((long)(value * (long)ByteSizeUnit.KiloByte)));
+    public static ByteSize FromKiloBytes(float value) => From(value, ByteSizeUnit.KiloByte);
 
     /// <summary>Creates a <see cref="ByteSize"/> instance from a kilobyte value.</summary>
     /// <param name="value">The number of kilobytes (1,000 bytes).</param>
     /// <returns>A <see cref="ByteSize"/> instance representing the specified number of kilobytes.</returns>
-    public static ByteSize FromKiloBytes(double value) => new ByteSize(checked((long)(value * (long)ByteSizeUnit.KiloByte)));
+    public static ByteSize FromKiloBytes(double value) => From(value, ByteSizeUnit.KiloByte);
 
     /// <summary>Creates a <see cref="ByteSize"/> instance from a megabyte value.</summary>
     /// <param name="value">The number of megabytes (1,000,000 bytes).</param>
@@ -94,12 +94,12 @@ partial struct ByteSize
     /// <summary>Creates a <see cref="ByteSize"/> instance from a megabyte value.</summary>
     /// <param name="value">The number of megabytes (1,000,000 bytes).</param>
     /// <returns>A <see cref="ByteSize"/> instance representing the specified number of megabytes.</returns>
-    public static ByteSize FromMegaBytes(float value) => new ByteSize(checked((long)(value * (long)ByteSizeUnit.MegaByte)));
+    public static ByteSize FromMegaBytes(float value) => From(value, ByteSizeUnit.MegaByte);
 
     /// <summary>Creates a <see cref="ByteSize"/> instance from a megabyte value.</summary>
     /// <param name="value">The number of megabytes (1,000,000 bytes).</param>
     /// <returns>A <see cref="ByteSize"/> instance representing the specified number of megabytes.</returns>
-    public static ByteSize FromMegaBytes(double value) => new ByteSize(checked((long)(value * (long)ByteSizeUnit.MegaByte)));
+    public static ByteSize FromMegaBytes(double value) => From(value, ByteSizeUnit.MegaByte);
 
     /// <summary>Creates a <see cref="ByteSize"/> instance from a gigabyte value.</summary>
     /// <param name="value">The number of gigabytes (1,000,000,000 bytes).</param>
@@ -124,12 +124,12 @@ partial struct ByteSize
     /// <summary>Creates a <see cref="ByteSize"/> instance from a gigabyte value.</summary>
     /// <param name="value">The number of gigabytes (1,000,000,000 bytes).</param>
     /// <returns>A <see cref="ByteSize"/> instance representing the specified number of gigabytes.</returns>
-    public static ByteSize FromGigaBytes(float value) => new ByteSize(checked((long)(value * (long)ByteSizeUnit.GigaByte)));
+    public static ByteSize FromGigaBytes(float value) => From(value, ByteSizeUnit.GigaByte);
 
     /// <summary>Creates a <see cref="ByteSize"/> instance from a gigabyte value.</summary>
     /// <param name="value">The number of gigabytes (1,000,000,000 bytes).</param>
     /// <returns>A <see cref="ByteSize"/> instance representing the specified number of gigabytes.</returns>
-    public static ByteSize FromGigaBytes(double value) => new ByteSize(checked((long)(value * (long)ByteSizeUnit.GigaByte)));
+    public static ByteSize FromGigaBytes(double value) => From(value, ByteSizeUnit.GigaByte);
 
     /// <summary>Creates a <see cref="ByteSize"/> instance from a terabyte value.</summary>
     /// <param name="value">The number of terabytes (1,000,000,000,000 bytes).</param>
@@ -154,12 +154,12 @@ partial struct ByteSize
     /// <summary>Creates a <see cref="ByteSize"/> instance from a terabyte value.</summary>
     /// <param name="value">The number of terabytes (1,000,000,000,000 bytes).</param>
     /// <returns>A <see cref="ByteSize"/> instance representing the specified number of terabytes.</returns>
-    public static ByteSize FromTeraBytes(float value) => new ByteSize(checked((long)(value * (long)ByteSizeUnit.TeraByte)));
+    public static ByteSize FromTeraBytes(float value) => From(value, ByteSizeUnit.TeraByte);
 
     /// <summary>Creates a <see cref="ByteSize"/> instance from a terabyte value.</summary>
     /// <param name="value">The number of terabytes (1,000,000,000,000 bytes).</param>
     /// <returns>A <see cref="ByteSize"/> instance representing the specified number of terabytes.</returns>
-    public static ByteSize FromTeraBytes(double value) => new ByteSize(checked((long)(value * (long)ByteSizeUnit.TeraByte)));
+    public static ByteSize FromTeraBytes(double value) => From(value, ByteSizeUnit.TeraByte);
 
     /// <summary>Creates a <see cref="ByteSize"/> instance from a petabyte value.</summary>
     /// <param name="value">The number of petabytes (1,000,000,000,000,000 bytes).</param>
@@ -184,12 +184,12 @@ partial struct ByteSize
     /// <summary>Creates a <see cref="ByteSize"/> instance from a petabyte value.</summary>
     /// <param name="value">The number of petabytes (1,000,000,000,000,000 bytes).</param>
     /// <returns>A <see cref="ByteSize"/> instance representing the specified number of petabytes.</returns>
-    public static ByteSize FromPetaBytes(float value) => new ByteSize(checked((long)(value * (long)ByteSizeUnit.PetaByte)));
+    public static ByteSize FromPetaBytes(float value) => From(value, ByteSizeUnit.PetaByte);
 
     /// <summary>Creates a <see cref="ByteSize"/> instance from a petabyte value.</summary>
     /// <param name="value">The number of petabytes (1,000,000,000,000,000 bytes).</param>
     /// <returns>A <see cref="ByteSize"/> instance representing the specified number of petabytes.</returns>
-    public static ByteSize FromPetaBytes(double value) => new ByteSize(checked((long)(value * (long)ByteSizeUnit.PetaByte)));
+    public static ByteSize FromPetaBytes(double value) => From(value, ByteSizeUnit.PetaByte);
 
     /// <summary>Creates a <see cref="ByteSize"/> instance from a exabyte value.</summary>
     /// <param name="value">The number of exabytes (1,000,000,000,000,000,000 bytes).</param>
@@ -214,12 +214,12 @@ partial struct ByteSize
     /// <summary>Creates a <see cref="ByteSize"/> instance from a exabyte value.</summary>
     /// <param name="value">The number of exabytes (1,000,000,000,000,000,000 bytes).</param>
     /// <returns>A <see cref="ByteSize"/> instance representing the specified number of exabytes.</returns>
-    public static ByteSize FromExaBytes(float value) => new ByteSize(checked((long)(value * (long)ByteSizeUnit.ExaByte)));
+    public static ByteSize FromExaBytes(float value) => From(value, ByteSizeUnit.ExaByte);
 
     /// <summary>Creates a <see cref="ByteSize"/> instance from a exabyte value.</summary>
     /// <param name="value">The number of exabytes (1,000,000,000,000,000,000 bytes).</param>
     /// <returns>A <see cref="ByteSize"/> instance representing the specified number of exabytes.</returns>
-    public static ByteSize FromExaBytes(double value) => new ByteSize(checked((long)(value * (long)ByteSizeUnit.ExaByte)));
+    public static ByteSize FromExaBytes(double value) => From(value, ByteSizeUnit.ExaByte);
 
     /// <summary>Creates a <see cref="ByteSize"/> instance from a kibibyte value.</summary>
     /// <param name="value">The number of kibibytes (1,024 bytes).</param>
@@ -244,12 +244,12 @@ partial struct ByteSize
     /// <summary>Creates a <see cref="ByteSize"/> instance from a kibibyte value.</summary>
     /// <param name="value">The number of kibibytes (1,024 bytes).</param>
     /// <returns>A <see cref="ByteSize"/> instance representing the specified number of kibibytes.</returns>
-    public static ByteSize FromKibiBytes(float value) => new ByteSize(checked((long)(value * (long)ByteSizeUnit.KibiByte)));
+    public static ByteSize FromKibiBytes(float value) => From(value, ByteSizeUnit.KibiByte);
 
     /// <summary>Creates a <see cref="ByteSize"/> instance from a kibibyte value.</summary>
     /// <param name="value">The number of kibibytes (1,024 bytes).</param>
     /// <returns>A <see cref="ByteSize"/> instance representing the specified number of kibibytes.</returns>
-    public static ByteSize FromKibiBytes(double value) => new ByteSize(checked((long)(value * (long)ByteSizeUnit.KibiByte)));
+    public static ByteSize FromKibiBytes(double value) => From(value, ByteSizeUnit.KibiByte);
 
     /// <summary>Creates a <see cref="ByteSize"/> instance from a mebibyte value.</summary>
     /// <param name="value">The number of mebibytes (1,048,576 bytes).</param>
@@ -274,12 +274,12 @@ partial struct ByteSize
     /// <summary>Creates a <see cref="ByteSize"/> instance from a mebibyte value.</summary>
     /// <param name="value">The number of mebibytes (1,048,576 bytes).</param>
     /// <returns>A <see cref="ByteSize"/> instance representing the specified number of mebibytes.</returns>
-    public static ByteSize FromMebiBytes(float value) => new ByteSize(checked((long)(value * (long)ByteSizeUnit.MebiByte)));
+    public static ByteSize FromMebiBytes(float value) => From(value, ByteSizeUnit.MebiByte);
 
     /// <summary>Creates a <see cref="ByteSize"/> instance from a mebibyte value.</summary>
     /// <param name="value">The number of mebibytes (1,048,576 bytes).</param>
     /// <returns>A <see cref="ByteSize"/> instance representing the specified number of mebibytes.</returns>
-    public static ByteSize FromMebiBytes(double value) => new ByteSize(checked((long)(value * (long)ByteSizeUnit.MebiByte)));
+    public static ByteSize FromMebiBytes(double value) => From(value, ByteSizeUnit.MebiByte);
 
     /// <summary>Creates a <see cref="ByteSize"/> instance from a gibibyte value.</summary>
     /// <param name="value">The number of gibibytes (1,073,741,824 bytes).</param>
@@ -304,12 +304,12 @@ partial struct ByteSize
     /// <summary>Creates a <see cref="ByteSize"/> instance from a gibibyte value.</summary>
     /// <param name="value">The number of gibibytes (1,073,741,824 bytes).</param>
     /// <returns>A <see cref="ByteSize"/> instance representing the specified number of gibibytes.</returns>
-    public static ByteSize FromGibiBytes(float value) => new ByteSize(checked((long)(value * (long)ByteSizeUnit.GibiByte)));
+    public static ByteSize FromGibiBytes(float value) => From(value, ByteSizeUnit.GibiByte);
 
     /// <summary>Creates a <see cref="ByteSize"/> instance from a gibibyte value.</summary>
     /// <param name="value">The number of gibibytes (1,073,741,824 bytes).</param>
     /// <returns>A <see cref="ByteSize"/> instance representing the specified number of gibibytes.</returns>
-    public static ByteSize FromGibiBytes(double value) => new ByteSize(checked((long)(value * (long)ByteSizeUnit.GibiByte)));
+    public static ByteSize FromGibiBytes(double value) => From(value, ByteSizeUnit.GibiByte);
 
     /// <summary>Creates a <see cref="ByteSize"/> instance from a tebibyte value.</summary>
     /// <param name="value">The number of tebibytes (1,099,511,627,776 bytes).</param>
@@ -334,12 +334,12 @@ partial struct ByteSize
     /// <summary>Creates a <see cref="ByteSize"/> instance from a tebibyte value.</summary>
     /// <param name="value">The number of tebibytes (1,099,511,627,776 bytes).</param>
     /// <returns>A <see cref="ByteSize"/> instance representing the specified number of tebibytes.</returns>
-    public static ByteSize FromTebiBytes(float value) => new ByteSize(checked((long)(value * (long)ByteSizeUnit.TebiByte)));
+    public static ByteSize FromTebiBytes(float value) => From(value, ByteSizeUnit.TebiByte);
 
     /// <summary>Creates a <see cref="ByteSize"/> instance from a tebibyte value.</summary>
     /// <param name="value">The number of tebibytes (1,099,511,627,776 bytes).</param>
     /// <returns>A <see cref="ByteSize"/> instance representing the specified number of tebibytes.</returns>
-    public static ByteSize FromTebiBytes(double value) => new ByteSize(checked((long)(value * (long)ByteSizeUnit.TebiByte)));
+    public static ByteSize FromTebiBytes(double value) => From(value, ByteSizeUnit.TebiByte);
 
     /// <summary>Creates a <see cref="ByteSize"/> instance from a pebibyte value.</summary>
     /// <param name="value">The number of pebibytes (1,125,899,906,842,624 bytes).</param>
@@ -364,12 +364,12 @@ partial struct ByteSize
     /// <summary>Creates a <see cref="ByteSize"/> instance from a pebibyte value.</summary>
     /// <param name="value">The number of pebibytes (1,125,899,906,842,624 bytes).</param>
     /// <returns>A <see cref="ByteSize"/> instance representing the specified number of pebibytes.</returns>
-    public static ByteSize FromPebiBytes(float value) => new ByteSize(checked((long)(value * (long)ByteSizeUnit.PebiByte)));
+    public static ByteSize FromPebiBytes(float value) => From(value, ByteSizeUnit.PebiByte);
 
     /// <summary>Creates a <see cref="ByteSize"/> instance from a pebibyte value.</summary>
     /// <param name="value">The number of pebibytes (1,125,899,906,842,624 bytes).</param>
     /// <returns>A <see cref="ByteSize"/> instance representing the specified number of pebibytes.</returns>
-    public static ByteSize FromPebiBytes(double value) => new ByteSize(checked((long)(value * (long)ByteSizeUnit.PebiByte)));
+    public static ByteSize FromPebiBytes(double value) => From(value, ByteSizeUnit.PebiByte);
 
     /// <summary>Creates a <see cref="ByteSize"/> instance from a exbibyte value.</summary>
     /// <param name="value">The number of exbibytes (1,152,921,504,606,846,976 bytes).</param>
@@ -394,11 +394,11 @@ partial struct ByteSize
     /// <summary>Creates a <see cref="ByteSize"/> instance from a exbibyte value.</summary>
     /// <param name="value">The number of exbibytes (1,152,921,504,606,846,976 bytes).</param>
     /// <returns>A <see cref="ByteSize"/> instance representing the specified number of exbibytes.</returns>
-    public static ByteSize FromExbiBytes(float value) => new ByteSize(checked((long)(value * (long)ByteSizeUnit.ExbiByte)));
+    public static ByteSize FromExbiBytes(float value) => From(value, ByteSizeUnit.ExbiByte);
 
     /// <summary>Creates a <see cref="ByteSize"/> instance from a exbibyte value.</summary>
     /// <param name="value">The number of exbibytes (1,152,921,504,606,846,976 bytes).</param>
     /// <returns>A <see cref="ByteSize"/> instance representing the specified number of exbibytes.</returns>
-    public static ByteSize FromExbiBytes(double value) => new ByteSize(checked((long)(value * (long)ByteSizeUnit.ExbiByte)));
+    public static ByteSize FromExbiBytes(double value) => From(value, ByteSizeUnit.ExbiByte);
 
 }

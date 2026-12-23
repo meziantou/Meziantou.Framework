@@ -34,7 +34,7 @@ Assert.Equal(2, d.GetValue(ByteSizeUnit.MebiByte));
 ```
 <!-- endref -->
 
-- [FromBytes](cref:Meziantou.Framework.ByteSize.FromBytes), [FromKiloBytes](cref:Meziantou.Framework.ByteSize.FromKiloBytes), [FromMegaBytes](cref:Meziantou.Framework.ByteSize.FromMegaBytes), … [FromExaBytes](cref:Meziantou.Framework.ByteSize.FromExaBytes) and [FromKibiBytes](cref:Meziantou.Framework.ByteSize.FromKibiBytes), [FromMebiBytes](cref:Meziantou.Framework.ByteSize.FromMebiBytes), … [FromExbiBytes](cref:Meziantou.Framework.ByteSize.FromExbiBytes) accept integers and floating-point values. A fractional value is truncated to a whole number of bytes.
+- [FromBytes](cref:Meziantou.Framework.ByteSize.FromBytes), [FromKiloBytes](cref:Meziantou.Framework.ByteSize.FromKiloBytes), [FromMegaBytes](cref:Meziantou.Framework.ByteSize.FromMegaBytes), … [FromExaBytes](cref:Meziantou.Framework.ByteSize.FromExaBytes) and [FromKibiBytes](cref:Meziantou.Framework.ByteSize.FromKibiBytes), [FromMebiBytes](cref:Meziantou.Framework.ByteSize.FromMebiBytes), … [FromExbiBytes](cref:Meziantou.Framework.ByteSize.FromExbiBytes) accept integers and floating-point values. A floating-point value in a decimal unit gives the same size as its text: `FromMegaBytes(2.01)` is 2,010,000 bytes, like `Parse("2.01MB")`. A size that is not a whole number of bytes is truncated: `FromBytes(1.9)` is 1 byte. A size that does not fit in a `long` throws an `OverflowException`.
 - `From(value, unit)` takes the unit as a [ByteSizeUnit](cref:Meziantou.Framework.ByteSizeUnit).
 - [FromFileLength](cref:Meziantou.Framework.ByteSize.FromFileLength) takes a file path or a `FileInfo` and returns the length of the file.
 - `GetValue(unit)` returns the size in a unit, as a `double`.

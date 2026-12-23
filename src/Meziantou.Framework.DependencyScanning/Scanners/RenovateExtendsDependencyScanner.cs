@@ -6,16 +6,18 @@ namespace Meziantou.Framework.DependencyScanning.Scanners;
 
 /// <summary>
 /// Scans Renovate configuration files for extends references to shared configuration presets.
-/// <c>.json5</c> files are read as JSON with comments and trailing commas; JSON5-only syntax such as unquoted property names or single-quoted strings is not supported, and such files report nothing.
+/// <c>.json5</c> and <c>.jsonc</c> files are read as JSON with comments and trailing commas; JSON5-only syntax such as unquoted property names or single-quoted strings is not supported, and such files are reported as not valid.
 /// </summary>
 public sealed class RenovateExtendsDependencyScanner : DependencyScanner
 {
     private static readonly string[] PotentialRenovateFiles =
     [
         "renovate.json",
+        "renovate.jsonc",
         "renovate.json5",
         ".renovaterc",
         ".renovaterc.json",
+        ".renovaterc.jsonc",
         ".renovaterc.json5",
         "renovaterc",
         "renovaterc.json",
@@ -62,8 +64,9 @@ public sealed class RenovateExtendsDependencyScanner : DependencyScanner
                 }
             }
         }
-        catch (JsonException)
+        catch (JsonException ex)
         {
+            context.ReportInvalidFile(ex);
         }
     }
 
@@ -80,12 +83,14 @@ public sealed class RenovateExtendsDependencyScanner : DependencyScanner
                 {
                     var itemPath = JsonNodeDocument.GetPath(item);
 
-                    // parse name#ref
-                    var hashIndex = value.IndexOf('#', StringComparison.Ordinal);
+                    // parse name#ref(parameters)
+                    var parametersIndex = value.IndexOf('(', StringComparison.Ordinal);
+                    var presetLength = parametersIndex < 0 ? value.Length : parametersIndex;
+                    var hashIndex = value.AsSpan(0, presetLength).IndexOf('#');
                     if (hashIndex >= 0)
                     {
                         var name = value[..hashIndex];
-                        var version = value[(hashIndex + 1)..];
+                        var version = value[(hashIndex + 1)..presetLength];
                         context.ReportDependency(
                             this,
                             name: name,

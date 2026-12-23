@@ -241,7 +241,7 @@ public sealed partial class ScannerTests(ITestOutputHelper testOutputHelper) : I
             "dummy3" = "9.9.9"
             range = "^1.0"
             arbitrary = "===1.0"
-            multiple = [{ version = "1.0", python = "<3.12" }]
+            multiple = [{ version = "9.9.9", python = "<3.12" }]
             dummy4.version = "9.9.9"
 
             [tool.poetry.dependencies.dummy5]
@@ -259,11 +259,12 @@ public sealed partial class ScannerTests(ITestOutputHelper testOutputHelper) : I
 
         AddFile("pyproject.toml", Original);
         var result = await GetDependencies<PythonProjectDependencyScanner>();
-        Assert.HasCount(7, result);
+        Assert.HasCount(8, result);
         AssertContainDependency(result,
             (DependencyType.PyPi, "requests", "2.31.0", 6, 25),
             (DependencyType.PyPi, "flask", "3.0.0", 7, 12),
             (DependencyType.PyPi, "quoted-name", "1.0.0", 8, 18),
+            (DependencyType.PyPi, "multiple", "1.0", 11, 26),
             (DependencyType.PyPi, "dotted", "2.0.0", 12, 19),
             (DependencyType.PyPi, "table", "3.0.0", 15, 12),
             (DependencyType.PyPi, "pytest", "8.0.0", 18, 11),
@@ -272,6 +273,70 @@ public sealed partial class ScannerTests(ITestOutputHelper testOutputHelper) : I
 
         await UpdateDependencies(result, "dummy", "9.9.9");
         AssertFileContentEqual("pyproject.toml", Expected, ignoreNewLines: false);
+    }
+
+    [Fact]
+    public async Task PythonProjectDependencies_PoetryMultipleConstraintsAndUvBuildConstraints()
+    {
+        const string Original = """
+            [tool.poetry.dependencies]
+            a = "1.0"
+            python = [{ version = "3.11" }]
+            foo = [
+                {version = "1.9", python = ">=3.6,<3.8"},
+                {version = "2.0", python = ">=3.8"},
+                {version = "^3.0", python = ">=3.12"},
+                {git = "https://example.com/foo.git", tag = "4.0"}
+            ]
+            bar = [{ version = "1.9" }, { version = "2.0" }, "==3.0"]
+
+            [[tool.poetry.group.dev.dependencies.baz]]
+            version = "5.1"
+            python = "<3.8"
+
+            [[tool.poetry.group.dev.dependencies.baz]]
+            version = "5.2"
+            python = ">=3.8"
+
+            [[tool.poetry.source]]
+            name = "private"
+
+            [tool.uv]
+            build-constraint-dependencies = ["setuptools==60.0.0"]
+            constraint-dependencies = ["grpcio==1.65"]
+
+            [[tool.uv.index]]
+            name = "1.0"
+            """;
+
+        AddFile("pyproject.toml", Original);
+        var result = await GetDependencies<PythonProjectDependencyScanner>();
+        AssertContainDependency(result,
+            (DependencyType.PyPi, "a", "1.0", 2, 6),
+            (DependencyType.PyPi, "foo", "1.9", 5, 17),
+            (DependencyType.PyPi, "foo", "2.0", 6, 17),
+            (DependencyType.PyPi, "bar", "1.9", 10, 21),
+            (DependencyType.PyPi, "bar", "2.0", 10, 42),
+            (DependencyType.PyPi, "bar", "3.0", 10, 53),
+            (DependencyType.PyPi, "baz", "5.1", 13, 12),
+            (DependencyType.PyPi, "baz", "5.2", 17, 12),
+            (DependencyType.PyPi, "setuptools", "60.0.0", 24, 47),
+            (DependencyType.PyPi, "grpcio", "1.65", 25, 37));
+        Assert.HasCount(10, result);
+
+        // The constraints of an array share the name of the package
+        Assert.All(result.Where(d => d.Name is "foo" or "bar"), d => Assert.False(d.NameLocation!.IsUpdatable));
+
+        await Assert.Single(result, d => d.Name == "foo" && d.Version == "1.9").UpdateVersionAsync("1.10.1");
+        await Assert.Single(result, d => d.Name == "bar" && d.Version == "1.9").UpdateVersionAsync("1.10.1");
+        await Assert.Single(result, d => d.Name == "bar" && d.Version == "3.0").UpdateVersionAsync("3.1");
+        await Assert.Single(result, d => d.Name == "baz" && d.Version == "5.2").UpdateVersionAsync("5.3");
+        await Assert.Single(result, d => d.Name == "setuptools").UpdateVersionAsync("61.0.0");
+        AssertFileContentEqual("pyproject.toml", Original
+            .Replace("\"1.9\"", "\"1.10.1\"", StringComparison.Ordinal)
+            .Replace("==3.0", "==3.1", StringComparison.Ordinal)
+            .Replace("5.2", "5.3", StringComparison.Ordinal)
+            .Replace("60.0.0", "61.0.0", StringComparison.Ordinal), ignoreNewLines: false);
     }
 
     [Fact]
@@ -437,6 +502,49 @@ public sealed partial class ScannerTests(ITestOutputHelper testOutputHelper) : I
             (DependencyType.PyPi, "forked", "1.2.0", 0, 0));
         Assert.All(result, d => Assert.False(d.VersionLocation!.IsUpdatable));
         Assert.Single(result, d => d.Name is "forked" && d.NameLocation is ILocationLineInfo { LineNumber: 34, LinePosition: 9 });
+    }
+
+    [Theory]
+    [InlineData("poetry.lock")]
+    [InlineData("uv.lock")]
+    public async Task PythonTomlLockDependencies_SubTablesDoNotChangeThePackage(string path)
+    {
+        AddFile(path, """
+            [[package]]
+            name = "alpha"
+            version = "1.0.0"
+
+            [package.dependencies]
+            version = ">=0.1"
+            name = "*"
+            source = { path = "../source" }
+
+            [[package]]
+            name = "beta"
+            version = "2.0.0"
+
+            [package.extras]
+            version = ["x"]
+
+            [[package]]
+            name = "local"
+            version = "3.0.0"
+
+            [package.dependencies]
+            name = "*"
+
+            [package.source]
+            type = "directory"
+            url = "../local"
+            """);
+
+        var result = await GetDependencies<PythonLockFileDependencyScanner>();
+        Assert.HasCount(2, result);
+        AssertContainDependency(result,
+            (DependencyType.PyPi, "alpha", "1.0.0", 0, 0),
+            (DependencyType.PyPi, "beta", "2.0.0", 0, 0));
+        Assert.Single(result, d => d.Name is "alpha" && d.NameLocation is ILocationLineInfo { LineNumber: 2, LinePosition: 9 });
+        Assert.Single(result, d => d.Name is "beta" && d.NameLocation is ILocationLineInfo { LineNumber: 11, LinePosition: 9 });
     }
 
     [Fact]
@@ -896,6 +1004,208 @@ public sealed partial class ScannerTests(ITestOutputHelper testOutputHelper) : I
             .Replace("'5.10.0'", "'5.11.0'", StringComparison.Ordinal)
             .Replace("\"33.0.0\"", "\"33.1.0\"", StringComparison.Ordinal)
             .Replace("'2.0.9'", "'2.0.10'", StringComparison.Ordinal), ignoreNewLines: true);
+    }
+
+    [Fact]
+    public async Task JavaGradleDependencies_OtherStringsWithColonsAreIgnored()
+    {
+        const string Original = """
+            flyway { url = 'jdbc:postgresql://localhost:5432/mydb' }
+            liquibase { url 'jdbc:h2:mem:test' }
+            jooq { jdbcUrl = "r2dbc:h2:mem1" }
+            datasource { address = "jdbc:postgresql://$host/db" }
+            tasks.named('x') { dependsOn 'app:core:build', "app:core:$task", 'app:core:jacoco2' }
+            tasks.named('y') { mustRunAfter(['app:core:test2']) }
+            publishing { scm { connection = 'scm:git:git://example.com/repo.git' } }
+            def t = "12:30:45"
+            def libs = [junit: 'junit:junit:4.13.2', guava: "com.google.guava:guava:$guavaVersion"]
+            ext.pinned = ['org.pinned:a:latest.release', 'org.pinned:b:+']
+
+            buildscript {
+                dependencies { classpath 'org.plugin:plugin:1.0' }
+            }
+
+            configurations.all {
+                resolutionStrategy {
+                    force 'org.forced:a:1.0', 'org.forced:b:Hoxton.RELEASE'
+                }
+            }
+
+            dependencyManagement {
+                imports { mavenBom 'org.cloud:bom:Greenwich.RELEASE' }
+            }
+
+            dependencies {
+                implementation 'g:a:1.0@aar'
+                implementation platform('org.bom:bom:2.0')
+                implementation project(':core'), 'org.list:a:1.0'
+                implementation(['org.list:b:1.1', 'org.list:c:1.2'])
+                implementation project('app:core:v2')
+                implementation project(path: 'app:core:v3', configuration: 'shadow')
+                implementation 'org.version:range:[1.0,2.0)'
+                implementation 'org.version:exclusive:]1.0, 2.0['
+                implementation 'org.version:minimum:[1.0,)'
+                implementation 'org.version:prefix:1.+'
+                implementation 'org.version:strict:1.0!!'
+                implementation 'org.version:strict-range:[1.7, 1.8[!!1.7.25'
+                implementation 'org.version:latest:latest.release'
+                implementation 'org.version:branch:main-SNAPSHOT'
+                implementation "org.version:interpolated-range:[${min}, $max)"
+                implementation 'org.version:classifier:1.0:jdk8@jar'
+                constraints { implementation 'org.constraint:a:RELEASE' }
+            }
+            """;
+
+        AddFile("build.gradle", Original);
+        AddFile("build.gradle.kts", """
+            val path = "libs"
+            dependencies {
+                val url = "https://example.com"
+                "implementation"("org.kotlin:a:1.0")
+                implementation(project(":core"))
+                "kapt"("org.kotlin:b:RELEASE")
+            }
+            """);
+
+        var result = await GetDependencies<JavaDependencyScanner>();
+        (string Name, string Version)[] expected =
+        [
+            ("junit:junit", "4.13.2"),
+            ("com.google.guava:guava", "$guavaVersion"),
+            ("org.pinned:a", "latest.release"),
+            ("org.pinned:b", "+"),
+            ("org.plugin:plugin", "1.0"),
+            ("org.forced:a", "1.0"),
+            ("org.forced:b", "Hoxton.RELEASE"),
+            ("org.cloud:bom", "Greenwich.RELEASE"),
+            ("g:a", "1.0"),
+            ("org.bom:bom", "2.0"),
+            ("org.list:a", "1.0"),
+            ("org.list:b", "1.1"),
+            ("org.list:c", "1.2"),
+            ("org.version:range", "[1.0,2.0)"),
+            ("org.version:exclusive", "]1.0, 2.0["),
+            ("org.version:minimum", "[1.0,)"),
+            ("org.version:prefix", "1.+"),
+            ("org.version:strict", "1.0!!"),
+            ("org.version:strict-range", "[1.7, 1.8[!!1.7.25"),
+            ("org.version:latest", "latest.release"),
+            ("org.version:branch", "main-SNAPSHOT"),
+            ("org.version:interpolated-range", "[${min}, $max)"),
+            ("org.version:classifier", "1.0"),
+            ("org.constraint:a", "RELEASE"),
+            ("org.kotlin:a", "1.0"),
+            ("org.kotlin:b", "RELEASE"),
+        ];
+        Assert.Equal(expected.Order(), result.Select(d => (d.Name!, d.Version!)).Order());
+
+        await Assert.Single(result, d => d.Name == "org.version:range").UpdateVersionAsync("[3.0,4.0)");
+        await Assert.Single(result, d => d.Name == "org.version:strict").UpdateVersionAsync("1.1!!");
+        await Assert.Single(result, d => d.Name == "org.list:a").UpdateVersionAsync("1.0.1");
+        AssertFileContentEqual("build.gradle", Original
+            .Replace("[1.0,2.0)", "[3.0,4.0)", StringComparison.Ordinal)
+            .Replace("1.0!!", "1.1!!", StringComparison.Ordinal)
+            .Replace("org.list:a:1.0", "org.list:a:1.0.1", StringComparison.Ordinal), ignoreNewLines: true);
+    }
+
+    [Fact]
+    public async Task JavaGradleDependencies_SlashyStrings()
+    {
+        const string Original = """
+            def p = ~/libs\/*.jar/
+            def quote = /"/
+            def multiline = /a
+              '${"/"}' /* " */
+            def dollar = $/ " /* $/ $$ $/$ ${ x } /$
+            def ratio = a / b // '
+            def percent = (a + b) / list[0] / 2 /* " */
+            def next = (a
+                / b) + "/"
+            if (name ==~ /.*"/ || name =~/'/ || name.matches(/\/*/)) { }
+            files.each { if (it in /a"/) return /b"/ }
+            dependencies {
+                // implementation 'org.commented:a:1.0'
+                implementation 'g:a:1.0' /* implementation 'org.commented:b:1.0' */
+                implementation 'g:b:2.0' // /
+            }
+            """;
+
+        AddFile("build.gradle", Original);
+        AddFile("build.gradle.kts", """
+            val ratio = 4 /2
+            dependencies { implementation("g:c:3.0") /* "g:d:4.0" */ }
+            """);
+
+        var result = await GetDependencies<JavaDependencyScanner>();
+        AssertContainDependency(result,
+            (DependencyType.JavaPackage, "g:a", "1.0", 14, 25),
+            (DependencyType.JavaPackage, "g:b", "2.0", 15, 25),
+            (DependencyType.JavaPackage, "g:c", "3.0", 2, 36));
+        Assert.HasCount(3, result);
+
+        await Assert.Single(result, d => d.Name == "g:a").UpdateVersionAsync("1.1");
+        AssertFileContentEqual("build.gradle", Original.Replace("'g:a:1.0'", "'g:a:1.1'", StringComparison.Ordinal), ignoreNewLines: true);
+    }
+
+    [Theory]
+    [InlineData("def p = ~/libs\\/*.jar/")]
+    [InlineData("def p = name =~/libs\\/*.jar/")]
+    [InlineData("def p = foo(/a\\/*/)")]
+    [InlineData("def p = /'''/")]
+    [InlineData("def p = /a\n'''/")]
+    [InlineData("def p = $/ /* /$")]
+    [InlineData("def p = $/ $$ $/$ ''' /$")]
+    public async Task JavaGradleDependencies_SlashyStringDoesNotHideTheNextDependencies(string statement)
+    {
+        AddFile("build.gradle", statement + "\ndependencies { implementation 'g:a:1.0' }");
+
+        var dependency = Assert.Single(await GetDependencies<JavaDependencyScanner>());
+        Assert.Equal(("g:a", "1.0"), (dependency.Name, dependency.Version));
+    }
+
+    [Fact]
+    public async Task JavaGradleDependencies_UnterminatedSlashyStringIsAnOperator()
+    {
+        AddFile("build.gradle", """
+            def p = /a
+            dependencies { implementation 'g:a:1.0' }
+            """);
+
+        var dependency = Assert.Single(await GetDependencies<JavaDependencyScanner>());
+        Assert.Equal(("g:a", "1.0"), (dependency.Name, dependency.Version));
+    }
+
+    [Theory]
+    [InlineData("v += '-SNAPSHOT'")]
+    [InlineData("v ?= '2.0'")]
+    [InlineData("v -= '.0'")]
+    [InlineData("v *= 2")]
+    [InlineData("v <<= 2")]
+    [InlineData("v =-1")]
+    [InlineData("v =~/a/")]
+    [InlineData("v = v + '-SNAPSHOT'")]
+    [InlineData("v = /2.0/")]
+    [InlineData("ext.v += '-SNAPSHOT'")]
+    [InlineData("ext['v'] += '-SNAPSHOT'")]
+    [InlineData("println(v += '-SNAPSHOT')")]
+    public async Task JavaGradleDependencies_ReassignedVariablesAreNotResolved(string statement)
+    {
+        AddFile("build.gradle", $$"""
+            def v = '1.0'
+            {{statement}}
+            dependencies { implementation "g:a:$v" }
+            """);
+
+        // v =~/a/ compares the variable with a regular expression
+        var dependency = Assert.Single(await GetDependencies<JavaDependencyScanner>());
+        if (statement is "v =~/a/")
+        {
+            Assert.Equal(("1.0", true), (dependency.Version, dependency.VersionLocation!.IsUpdatable));
+        }
+        else
+        {
+            Assert.Equal(("$v", null, false), (dependency.Version, dependency.ResolvedVersion, dependency.VersionLocation!.IsUpdatable));
+        }
     }
 
     [Fact]
@@ -1549,6 +1859,136 @@ public sealed partial class ScannerTests(ITestOutputHelper testOutputHelper) : I
     }
 
     [Fact]
+    public async Task RubyGemDependencies_LiteralsDoNotHideTheNextGems()
+    {
+        const string Original = """
+            Gem::Specification.new do |s|
+              s.add_dependency "before", "~> 1.0"
+              s.files = `git ls-files`.split("\n").reject { |f| f =~ %r{^spec/.*/fixtures} }
+              s.add_dependency "a", "1.0"
+              s.name = File.read("a.rb")[%r{"(.+)}i, 1].slice /"/
+              s.add_dependency "b", "1.0"
+              s.homepage = lines.grep(/'/i).map { |l| l.split(?') }.join(?") if RUBY_PLATFORM !~ /"/
+              s.add_dependency "c", "1.0"
+              x = ?"
+              y = [?', ?\", ?\u0022, ?a]
+              s.add_dependency "d", "1.0"
+              z = %x(echo ") + %s(") .to_s
+              s.add_dependency "e", "1.0"
+              s.summary = %w:a: / 2 unless /"/ =~ x and /'/ =~ y or not /'/
+              s.add_dependency "f", "1.0"
+              ratio = a / b; other = a /b; c = x.then /2
+              s.add_dependency "g", "1.0" # /
+              value = count ? "'":'"'; range = "a"..?"
+              s.add_dependency "h", "1.0"
+              system %(echo ")
+              size %= 2; size /= 2; size = size %-2
+              s.add_dependency "i", "1.0"
+            end
+            """;
+
+        AddFile("sample.gemspec", Original);
+        var result = await GetDependencies<RubyGemDependencyScanner>();
+        AssertContainDependency(result,
+            (DependencyType.RubyGem, "a", "1.0", 4, 26),
+            (DependencyType.RubyGem, "i", "1.0", 22, 26));
+        Assert.Equal(["before", "a", "b", "c", "d", "e", "f", "g", "h", "i"], result.Select(d => d.Name));
+
+        await Assert.Single(result, d => d.Name == "a").UpdateVersionAsync("1.1");
+        await Assert.Single(result, d => d.Name == "i").UpdateVersionAsync("1.2");
+        AssertFileContentEqual("sample.gemspec", Original
+            .Replace("\"a\", \"1.0\"", "\"a\", \"1.1\"", StringComparison.Ordinal)
+            .Replace("\"i\", \"1.0\"", "\"i\", \"1.2\"", StringComparison.Ordinal), ignoreNewLines: true);
+    }
+
+    [Fact]
+    public async Task RubyGemDependencies_RegularExpressionAfterKeyword()
+    {
+        AddFile("Gemfile", """
+            case RUBY_PLATFORM
+            when /^x86"/ then gem "x86", "1.0"
+            end
+            gem "b", "1.0"
+            """);
+
+        // The conditions are not evaluated, so all the branches are reported
+        var result = await GetDependencies<RubyGemDependencyScanner>();
+        Assert.HasCount(2, result);
+        AssertContainDependency(result,
+            (DependencyType.RubyGem, "x86", "1.0", 2, 31),
+            (DependencyType.RubyGem, "b", "1.0", 4, 11));
+    }
+
+    [Fact]
+    public async Task RubyGemDependencies_DeclarationsAfterBlockParameters()
+    {
+        AddFile("sample.gemspec", """
+            Gem::Specification.new { |s| s.add_dependency "a", "1.0"
+            s.add_dependency "b", "1.0" }
+            Gem::Specification.new do |s, (t, u), v = 1| s.add_dependency "c", "1.0" end
+            Gem::Specification.new { || gem "d", "1.0" }
+            x = y | gem("not-a-block", "1.0")
+            x = y || gem("not-a-block", "1.0")
+            each { |s| x | gem("not-a-block", "1.0") }
+            """);
+
+        var result = await GetDependencies<RubyGemDependencyScanner>();
+        Assert.Equal(["a", "b", "c", "d"], result.Select(d => d.Name));
+        AssertContainDependency(result,
+            (DependencyType.RubyGem, "a", "1.0", 1, 53),
+            (DependencyType.RubyGem, "b", "1.0", 2, 24));
+    }
+
+    [Fact]
+    public async Task RubyGemDependencies_OptionsWithStringKeysAreNotVersions()
+    {
+        const string Original = """
+            gem "nokogiri", "platforms" => :ruby
+            gem "x", "github": "org/x"
+            gem "y", "~> 1.0", "require" => false
+            gem "z", "~> 2.0", "github":"org/z"
+            gem "array", ["~> 3.0"], 'require'=>false
+            gem "several", "~> 4.0", ">= 4.0.1", "require".freeze => false
+            gem "conditional", ENV["A"] ? "1.0":"2.0"
+            """;
+
+        AddFile("Gemfile", Original);
+        var result = await GetDependencies<RubyGemDependencyScanner>();
+        AssertContainDependency(result,
+            (DependencyType.RubyGem, "nokogiri", null, 0, 0),
+            (DependencyType.RubyGem, "x", null, 0, 0),
+            (DependencyType.RubyGem, "y", "~> 1.0", 3, 11),
+            (DependencyType.RubyGem, "z", "~> 2.0", 4, 11),
+            (DependencyType.RubyGem, "array", "~> 3.0", 5, 16),
+            (DependencyType.RubyGem, "several", "~> 4.0, >= 4.0.1", 0, 0),
+            (DependencyType.RubyGem, "conditional", null, 0, 0));
+        Assert.HasCount(7, result);
+
+        await Assert.Single(result, d => d.Name == "y").UpdateVersionAsync("~> 1.1");
+        await Assert.Single(result, d => d.Name == "z").UpdateVersionAsync("~> 2.1");
+        await Assert.Single(result, d => d.Name == "array").UpdateVersionAsync("~> 3.1");
+        AssertFileContentEqual("Gemfile", Original
+            .Replace("~> 1.0", "~> 1.1", StringComparison.Ordinal)
+            .Replace("~> 2.0", "~> 2.1", StringComparison.Ordinal)
+            .Replace("~> 3.0", "~> 3.1", StringComparison.Ordinal), ignoreNewLines: true);
+    }
+
+    [Theory]
+    [InlineData("<<~'a'", 700_000)]
+    [InlineData("x /\\/", 500_000)]
+    [InlineData("gem |", 500_000)]
+    public async Task RubyGemDependencies_LongLinesAreScannedInLinearTime(string repeatedText, int count)
+    {
+        var content = "gem 'a', '1.0'\n" + string.Concat(Enumerable.Repeat(repeatedText, count));
+        var path = _directory.GetFullPath("Gemfile");
+
+        var result = await DependencyScanner.ScanFileAsync(_directory.FullPath, path, Encoding.UTF8.GetBytes(content), [new RubyGemDependencyScanner()], XunitCancellationToken);
+
+        var dependency = Assert.Single(result);
+        Assert.Equal(("a", "1.0"), (dependency.Name, dependency.Version));
+    }
+
+    [Fact]
     public async Task RubyGemDependencies_LockFilePlatforms()
     {
         AddFile("Gemfile.lock", """
@@ -2045,6 +2485,18 @@ __metadata:
   resolution: "git-dep@https://github.com/user/repo.git#commit=abc123"
   languageName: node
   linkType: hard
+
+"@acme/ui@npm:^1.0.0":
+  version: 1.2.3
+  resolution: "@acme/ui@npm:1.2.3::__archiveUrl=https%3A%2F%2Fnpm.pkg.github.com%2Fdownload%2F%40acme%2Fui%2F1.2.3%2Fabc"
+  languageName: node
+  linkType: hard
+
+"renamed@npm:@acme/icons@^2.0.0":
+  version: 2.0.1
+  resolution: "@acme/icons@npm:2.0.1::__archiveUrl=https%3A%2F%2Fnpm.pkg.github.com%2Fdownload%2F%40acme%2Ficons%2F2.0.1%2Fabc"
+  languageName: node
+  linkType: hard
 """);
 
         var result = await GetDependencies<YarnLockFileDependencyScanner>();
@@ -2052,9 +2504,12 @@ __metadata:
             (DependencyType.Npm, "@scope/c", "3.0.1", 0, 0),
             (DependencyType.Npm, "a", "1.0.0", 0, 0),
             (DependencyType.Npm, "real-b", "2.0.0", 0, 0),
-            (DependencyType.Npm, "git-dep", "6.0.0", 0, 0));
-        Assert.HasCount(4, result);
+            (DependencyType.Npm, "git-dep", "6.0.0", 0, 0),
+            (DependencyType.Npm, "@acme/ui", "1.2.3", 0, 0),
+            (DependencyType.Npm, "@acme/icons", "2.0.1", 0, 0));
+        Assert.HasCount(6, result);
         Assert.Equal("b", Assert.Single(result, d => d.Name == "real-b").Metadata["alias"]);
+        Assert.Equal("renamed", Assert.Single(result, d => d.Name == "@acme/icons").Metadata["alias"]);
         Assert.False(Assert.Single(result, d => d.Name == "a").Metadata.ContainsKey("alias"));
     }
 
@@ -2154,6 +2609,150 @@ __metadata:
         var result = await GetDependencies<NpmPackageJsonDependencyScanner>();
 
         Assert.Empty(result);
+    }
+
+    [Theory]
+    [InlineData("""{"name":"x","version":"1.0.0","scripts":{"a":"1","a":"2"},"dependencies":{"lodash":"1.0.0"}}""", """{"name":"x","version":"1.0.0","scripts":{"a":"1","a":"2"},"dependencies":{"lodash":"2.0.0"}}""")]
+    [InlineData("""{"x":1,"x":{"y":1},"dependencies":{"lodash":"1.0.0"}}""", """{"x":1,"x":{"y":1},"dependencies":{"lodash":"2.0.0"}}""")]
+    public async Task NpmPackageJsonDependencies_UnrelatedDuplicateKey(string content, string expected)
+    {
+        AddFile("package.json", content);
+
+        var result = await GetDependencies<NpmPackageJsonDependencyScanner>();
+
+        var dependency = Assert.Single(result);
+        Assert.Equal("lodash", dependency.Name);
+        Assert.Equal("1.0.0", dependency.Version);
+
+        await dependency.UpdateVersionAsync("2.0.0", XunitCancellationToken);
+        AssertFileContentEqual("package.json", expected, ignoreNewLines: false);
+    }
+
+    [Fact]
+    public async Task NpmPackageJsonDependencies_PnpmOverridesWithRanges()
+    {
+        AddFile("package.json", """
+            {
+              "pnpm": {
+                "overrides": {
+                  "axios@>=0.8.1 <0.28.0": "1.0.0",
+                  "x@>2": "1.0.0",
+                  "@scope/a@>=1 <2": "1.0.0",
+                  "y@^1 || >3": "1.0.0",
+                  "z@1||>3": "1.0.0",
+                  "foo@1>bar@^2": "1.0.0",
+                  "foo@>2>baz@>2": "1.0.0",
+                  "@scope/parent>@scope/child": "1.0.0"
+                }
+              }
+            }
+            """);
+
+        var result = await GetDependencies<NpmPackageJsonDependencyScanner>();
+
+        Assert.Equal(["@scope/a", "@scope/child", "axios", "bar", "baz", "x", "y", "z"], result.Select(dependency => dependency.Name).Order(StringComparer.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("""{ "catalog": { "react": "^18.3.1" }, "catalogs": { "testing": { "jest": "30.0.0", "alias": "npm:package@1.0.0" } } }""", """{ "catalog": { "react": "2.0.0" }, "catalogs": { "testing": { "jest": "2.0.0", "alias": "npm:package@2.0.0" } } }""")]
+    [InlineData("""{ "workspaces": { "packages": ["packages/*"], "catalog": { "react": "^18.3.1" }, "catalogs": { "testing": { "jest": "30.0.0", "alias": "npm:package@1.0.0" } } } }""", """{ "workspaces": { "packages": ["packages/*"], "catalog": { "react": "2.0.0" }, "catalogs": { "testing": { "jest": "2.0.0", "alias": "npm:package@2.0.0" } } } }""")]
+    public async Task NpmPackageJsonDependencies_Catalogs(string content, string expected)
+    {
+        AddFile("package.json", content);
+
+        var result = await GetDependencies<NpmPackageJsonDependencyScanner>();
+
+        Assert.HasCount(3, result);
+        AssertContainDependency(result,
+            (DependencyType.Npm, "react", "^18.3.1", 0, 0),
+            (DependencyType.Npm, "jest", "30.0.0", 0, 0),
+            (DependencyType.Npm, "package", "1.0.0", 0, 0));
+
+        await UpdateDependencies(result, "dummy", "2.0.0");
+        AssertFileContentEqual("package.json", expected, ignoreNewLines: false);
+    }
+
+    [Theory]
+    [InlineData("""{ "workspaces": ["packages/*"], "catalog": [], "catalogs": { "a": "1.0.0" }, "dependencies": { "react": "catalog:" } }""")]
+    [InlineData("""{ "catalog": "1.0.0", "catalogs": [], "dependencies": { "react": "catalog:" } }""")]
+    public async Task NpmPackageJsonDependencies_InvalidCatalogs(string content)
+    {
+        AddFile("package.json", content);
+
+        var result = await GetDependencies<NpmPackageJsonDependencyScanner>();
+
+        var dependency = Assert.Single(result);
+        Assert.Equal("catalog:", dependency.Version);
+        Assert.False(dependency.VersionLocation!.IsUpdatable);
+    }
+
+    [Fact]
+    public async Task PnpmWorkspaceDependencies()
+    {
+        AddFile("pnpm-workspace.yaml", """
+            packages: [packages/*]
+            catalog:
+              react: ^18.3.1
+              aliased: npm:package@1.0.0
+            catalogs:
+              testing:
+                jest: "30.0.0"
+                local: workspace:*
+            overrides:
+              "lodash@<2.1.0": "^2.1.0"
+              "axios@>=0.8.1 <0.28.0": '>=0.28.0'
+              "foo@1>bar@^2": 3.0.0
+              removed: "-"
+              react: $react
+            """);
+
+        var result = await GetDependencies<PnpmWorkspaceDependencyScanner>();
+
+        Assert.HasCount(8, result);
+        AssertContainDependency(result,
+            (DependencyType.Npm, "react", "^18.3.1", 3, 10),
+            (DependencyType.Npm, "package", "1.0.0", 4, 24),
+            (DependencyType.Npm, "jest", "30.0.0", 7, 12),
+            (DependencyType.Npm, "local", "workspace:*", 0, 0),
+            (DependencyType.Npm, "lodash", "^2.1.0", 10, 21),
+            (DependencyType.Npm, "axios", ">=0.28.0", 11, 29),
+            (DependencyType.Npm, "bar", "3.0.0", 12, 19),
+            (DependencyType.Npm, "react", "$react", 0, 0));
+        Assert.Equal("aliased", Assert.Single(result, dependency => dependency.Name == "package").Metadata["alias"]);
+        Assert.All(result.Where(dependency => dependency.Version is "workspace:*" or "$react"), dependency => Assert.False(dependency.VersionLocation!.IsUpdatable));
+
+        await UpdateDependencies(result, "dummy", "9.0.0");
+        AssertFileContentEqual("pnpm-workspace.yaml", """
+            packages: [packages/*]
+            catalog:
+              react: 9.0.0
+              aliased: npm:package@9.0.0
+            catalogs:
+              testing:
+                jest: "9.0.0"
+                local: workspace:*
+            overrides:
+              "lodash@<2.1.0": "9.0.0"
+              "axios@>=0.8.1 <0.28.0": '9.0.0'
+              "foo@1>bar@^2": 9.0.0
+              removed: "-"
+              react: $react
+            """, ignoreNewLines: true);
+    }
+
+    [Theory]
+    [InlineData("packages: [a]")]
+    [InlineData("catalog: 1.0.0")]
+    [InlineData("catalogs: [a, b]")]
+    [InlineData("catalogs: { a: 1.0.0 }")]
+    [InlineData("overrides: { a: [1.0.0] }")]
+    [InlineData("- catalog: { a: 1.0.0 }")]
+    [InlineData("")]
+    public async Task PnpmWorkspaceDependencies_NothingToReport(string content)
+    {
+        AddFile("pnpm-workspace.yaml", content);
+
+        Assert.Empty(await GetDependencies<PnpmWorkspaceDependencyScanner>());
     }
 
     [Theory]
@@ -2576,6 +3175,86 @@ __metadata:
 
         await UpdateDependencies(result, "dummy", "2.0.0");
         AssertFileContentEqual("test.csproj", Expected, ignoreNewLines: true);
+    }
+
+    [Fact]
+    public async Task MsBuildReferencesDependencies_PackageDownloadAndDotNetCliToolReference()
+    {
+        AddFile("test.csproj", """
+            <Project>
+              <ItemGroup>
+                <DotNetCliToolReference Include="dotnet-xunit" Version="2.3.1" />
+                <PackageDownload Include="A" Version="[1.0.0]" />
+                <PackageDownload Include="B" Version="[1.0.0];[2.0.0]" />
+                <PackageDownload Include="C">
+                  <Version>
+                    [3.0.0];
+                    [4.0.0]
+                  </Version>
+                </PackageDownload>
+                <PackageDownload Include="D;E" Version="[5.0.0];[6.0.0]" />
+                <PackageDownload Include="F" />
+              </ItemGroup>
+            </Project>
+            """);
+
+        var result = await GetDependencies<MsBuildReferencesDependencyScanner>();
+
+        Assert.HasCount(11, result);
+        AssertContainDependency(result,
+            (DependencyType.NuGet, "dotnet-xunit", "2.3.1", 0, 0),
+            (DependencyType.NuGet, "A", "[1.0.0]", 0, 0),
+            (DependencyType.NuGet, "B", "[1.0.0]", 0, 0),
+            (DependencyType.NuGet, "B", "[2.0.0]", 0, 0),
+            (DependencyType.NuGet, "C", "[3.0.0]", 0, 0),
+            (DependencyType.NuGet, "C", "[4.0.0]", 0, 0),
+            (DependencyType.NuGet, "D", "[5.0.0]", 0, 0),
+            (DependencyType.NuGet, "D", "[6.0.0]", 0, 0),
+            (DependencyType.NuGet, "E", "[5.0.0]", 0, 0),
+            (DependencyType.NuGet, "E", "[6.0.0]", 0, 0),
+            (DependencyType.NuGet, "F", null, 0, 0));
+        Assert.All(result.Where(dependency => dependency.Name is "D" or "E"), dependency => Assert.False(dependency.VersionLocation!.IsUpdatable));
+
+        foreach (var dependency in result.Where(dependency => dependency.VersionLocation is { IsUpdatable: true }))
+        {
+            await dependency.UpdateVersionAsync(dependency.Version!.Replace(".0.0", ".10.0", StringComparison.Ordinal).Replace("2.3.1", "2.4.0", StringComparison.Ordinal), XunitCancellationToken);
+        }
+
+        AssertFileContentEqual("test.csproj", """
+            <Project>
+              <ItemGroup>
+                <DotNetCliToolReference Include="dotnet-xunit" Version="2.4.0" />
+                <PackageDownload Include="A" Version="[1.10.0]" />
+                <PackageDownload Include="B" Version="[1.10.0];[2.10.0]" />
+                <PackageDownload Include="C">
+                  <Version>
+                    [3.10.0];
+                    [4.10.0]
+                  </Version>
+                </PackageDownload>
+                <PackageDownload Include="D;E" Version="[5.0.0];[6.0.0]" />
+                <PackageDownload Include="F" />
+              </ItemGroup>
+            </Project>
+            """, ignoreNewLines: true);
+    }
+
+    [Theory]
+    [InlineData("1.0<!-- comment -->")]
+    [InlineData("<![CDATA[1.0]]>")]
+    [InlineData("<?pi data?>1.0")]
+    public async Task MsBuildReferencesDependencies_VersionWithNonTextContent_IsNotUpdatable(string version)
+    {
+        AddFile("test.csproj", $"""<Project><PropertyGroup><P>{version}</P></PropertyGroup><ItemGroup><PackageReference Include="A"><Version>{version}</Version></PackageReference><PackageReference Include="B" Version="$(P)" /></ItemGroup></Project>""");
+
+        var result = await GetDependencies<MsBuildReferencesDependencyScanner>();
+
+        Assert.HasCount(2, result);
+        Assert.All(result, dependency =>
+        {
+            Assert.Equal("1.0", dependency.Version);
+            Assert.False(dependency.VersionLocation!.IsUpdatable);
+        });
     }
 
     [Fact]
@@ -3935,6 +4614,124 @@ __metadata:
     }
 
     [Fact]
+    public async Task PackagesConfigWithCsproj_AnalyzerItems()
+    {
+        AddFile("packages.config", """
+            <packages>
+              <package id="StyleCop.Analyzers" version="1.1.118" />
+              <package id="Other" version="1.0.0" />
+            </packages>
+            """);
+        AddFile("App.csproj", """
+            <Project>
+              <Import Project="..\packages\Other.1.0.0\build\Other.props" Condition="Exists('..\packages\Other.1.0.0\build\Other.props') and Exists('$(Dir)StyleCop.Analyzers.1.1.118\a')" />
+              <ItemGroup>
+                <Analyzer Include="..\packages\StyleCop.Analyzers.1.1.118\analyzers\dotnet\cs\StyleCop.Analyzers.dll" />
+                <analyzer Include="..\packages\StyleCop.Analyzers.1.1.118\analyzers\dotnet\cs\StyleCop.Analyzers.CodeFixes.dll" />
+              </ItemGroup>
+            </Project>
+            """);
+
+        var result = await GetDependencies<PackagesConfigDependencyScanner>();
+
+        Assert.HasCount(7, result);
+        foreach (var dependency in result)
+        {
+            await dependency.UpdateVersionAsync(dependency.Name is "Other" ? "10.0.0" : "2.0.0", XunitCancellationToken);
+        }
+
+        AssertFileContentEqual("App.csproj", """
+            <Project>
+              <Import Project="..\packages\Other.10.0.0\build\Other.props" Condition="Exists('..\packages\Other.10.0.0\build\Other.props') and Exists('$(Dir)StyleCop.Analyzers.2.0.0\a')" />
+              <ItemGroup>
+                <Analyzer Include="..\packages\StyleCop.Analyzers.2.0.0\analyzers\dotnet\cs\StyleCop.Analyzers.dll" />
+                <analyzer Include="..\packages\StyleCop.Analyzers.2.0.0\analyzers\dotnet\cs\StyleCop.Analyzers.CodeFixes.dll" />
+              </ItemGroup>
+            </Project>
+            """, ignoreNewLines: true);
+    }
+
+    [Fact]
+    public async Task PackagesConfigWithCsproj_ProjectChangedSinceScan_ThrowsInsteadOfUpdatingAnotherPackage()
+    {
+        const string Project = """<Project><ItemGroup><Reference Include="A"><HintPath>packages\A.1.0.0\lib\A.dll</HintPath></Reference></ItemGroup></Project>""";
+        AddFile("packages.config", """<packages><package id="A" version="1.0.0" /></packages>""");
+        AddFile("App.csproj", Project);
+
+        var result = await GetDependencies<PackagesConfigDependencyScanner>();
+        var dependency = Assert.Single(result, dependency => dependency.VersionLocation!.FilePath.EndsWith(".csproj", StringComparison.Ordinal));
+
+        var changedProject = Project.Replace("<ItemGroup>", """<ItemGroup><Reference Include="B"><HintPath>packages\B.1.0.0\lib\B.dll</HintPath></Reference>""", StringComparison.Ordinal);
+        AddFile("App.csproj", changedProject);
+
+        await Assert.ThrowsAsync<DependencyScannerException>(() => dependency.UpdateVersionAsync("2.0.0", XunitCancellationToken));
+        AssertFileContentEqual("App.csproj", changedProject, ignoreNewLines: false);
+    }
+
+    [Fact]
+    public async Task PackagesConfigWithCsproj_ProjectExcludedFromTheScan()
+    {
+        const string Project = """<Project><ItemGroup><Reference Include="A"><HintPath>packages\A.1.0.0\lib\A.dll</HintPath></Reference></ItemGroup></Project>""";
+        Directory.CreateDirectory(_directory.GetFullPath(".git"));
+        AddFile(".gitignore", "Generated.csproj");
+        AddFile("sub/packages.config", """<packages><package id="A" version="1.0.0" /></packages>""");
+        AddFile("sub/App.csproj", Project);
+        AddFile("sub/Generated.csproj", Project);
+
+        Assert.Equal(["App.csproj", "Generated.csproj"], await GetProjects(new ScannerOptions()));
+        Assert.Equal(["App.csproj"], await GetProjects(new ScannerOptions { ExcludeGitIgnoredFiles = true }));
+
+        var roots = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        Assert.Equal(["Generated.csproj"], await GetProjects(new ScannerOptions
+        {
+            ShouldScanFilePredicate = (ref System.IO.Enumeration.FileSystemEntry entry) =>
+            {
+                roots.Enqueue(entry.RootDirectory.ToString());
+                return !entry.FileName.SequenceEqual("App.csproj");
+            },
+        }));
+        Assert.All(roots, root => Assert.Equal(_directory.FullPath.Value, root));
+
+        async Task<string[]> GetProjects(ScannerOptions options)
+        {
+            options.Scanners = [new PackagesConfigDependencyScanner()];
+            var dependencies = await DependencyScanner.ScanDirectoryAsync(_directory.FullPath, options, XunitCancellationToken);
+            return [.. dependencies.Select(dependency => Path.GetFileName(dependency.VersionLocation!.FilePath)).Where(name => name != "packages.config").Order(StringComparer.Ordinal)];
+        }
+    }
+
+    [Fact]
+    public async Task PackagesConfigWithCsproj_SymbolicLink_IsOnlyReadWhenItsTargetIsInTheRootDirectory()
+    {
+        const string Project = """<Project><ItemGroup><Reference Include="A"><HintPath>packages\A.1.0.0\lib\A.dll</HintPath></Reference></ItemGroup></Project>""";
+        await using var outside = TemporaryDirectory.Create();
+        var outsideProject = outside.GetFullPath("Outside.csproj");
+        await File.WriteAllTextAsync(outsideProject, Project, XunitCancellationToken);
+        AddFile("src/packages.config", """<packages><package id="A" version="1.0.0" /></packages>""");
+        AddFile("shared/Inside.csproj", Project);
+        try
+        {
+            File.CreateSymbolicLink(_directory.GetFullPath("src/Outside.csproj"), outsideProject);
+            File.CreateSymbolicLink(_directory.GetFullPath("src/Inside.csproj"), _directory.GetFullPath("shared/Inside.csproj"));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or PlatformNotSupportedException)
+        {
+            global::Xunit.Assert.Skip("Symbolic links cannot be created on this machine: " + ex.Message);
+        }
+
+        var result = await GetDependencies<PackagesConfigDependencyScanner>();
+
+        Assert.Equal(["Inside.csproj", "packages.config"], result.Select(dependency => Path.GetFileName(dependency.VersionLocation!.FilePath)).Order(StringComparer.Ordinal));
+        foreach (var dependency in result)
+        {
+            await dependency.UpdateVersionAsync("2.0.0", XunitCancellationToken);
+        }
+
+        Assert.Equal(Project, await File.ReadAllTextAsync(outsideProject, XunitCancellationToken));
+        AssertFileContentEqual("shared/Inside.csproj", Project.Replace("1.0.0", "2.0.0", StringComparison.Ordinal), ignoreNewLines: false);
+    }
+
+    [Fact]
     public async Task PackagesConfigInvalidXml()
     {
         AddFile("packages.config", """<packages><package id="a" version="1.0.0">""");
@@ -4157,6 +4954,61 @@ __metadata:
     }
 
     [Fact]
+    public async Task DockerfileFromDependencies_QuotedImages()
+    {
+        AddFile("Dockerfile", """
+            ARG BASE=base:1
+            FROM "node:18" AS build
+            FROM '${BASE}'
+            FROM python:"3"
+            COPY --from="q:1" a b
+            COPY --from='r:1' a b
+            FROM "scratch"
+            """);
+
+        var result = await GetDependencies<DockerfileDependencyScanner>();
+
+        Assert.HasCount(5, result);
+        AssertContainDependency(result,
+            (DependencyType.DockerImage, "node", "18", 2, 12),
+            (DependencyType.DockerImage, "base", "1", 1, 15),
+            (DependencyType.DockerImage, "python", "3", 0, 0),
+            (DependencyType.DockerImage, "q", "1", 5, 16),
+            (DependencyType.DockerImage, "r", "1", 6, 16));
+
+        // The quotes are in the middle of the image, so its parts are not one run of text
+        var python = Assert.Single(result, dependency => dependency.Name == "python");
+        Assert.False(python.NameLocation!.IsUpdatable);
+        Assert.False(python.VersionLocation!.IsUpdatable);
+
+        await UpdateDependencies(result, "dummy", "20");
+        AssertFileContentEqual("Dockerfile", """
+            ARG BASE=dummy1:20
+            FROM "dummy2:20" AS build
+            FROM '${BASE}'
+            FROM python:"3"
+            COPY --from="dummy3:20" a b
+            COPY --from='dummy4:20' a b
+            FROM "scratch"
+            """, ignoreNewLines: true);
+    }
+
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    public async Task DockerfileFromDependencies_SyntaxDirectiveAfterShebang(string newLine)
+    {
+        AddFile("Dockerfile", string.Join(newLine, "#!/usr/bin/env docker", "# syntax=docker/dockerfile:1.7", "FROM a:1"));
+
+        var result = await GetDependencies<DockerfileDependencyScanner>();
+
+        Assert.HasCount(2, result);
+        AssertContainDependency(result,
+            (DependencyType.DockerImage, "docker/dockerfile", "1.7", 2, 28),
+            (DependencyType.DockerImage, "a", "1", 3, 8));
+    }
+
+    [Fact]
     public async Task DockerfileFromDependencies_LongLine()
     {
         AddFile("Dockerfile", "FROM " + string.Concat(Enumerable.Repeat("a:", 32 * 1024)) + " b\nFROM node:18\n");
@@ -4352,6 +5204,47 @@ __metadata:
     }
 
     [Fact]
+    public async Task DockerComposeDependencies_MergeKeys()
+    {
+        AddFile("compose.yml", """
+            x-base: &base
+              image: node:18
+              restart: always
+            x-other: &other
+              image: other:1
+            x-nested: &nested
+              <<: *base
+            x-build: &build
+              build: .
+            services:
+              web:
+                <<: *base
+              api:
+                <<: *base
+              nested:
+                <<: *nested
+              list:
+                <<: [*other, *base]
+              own:
+                <<: *other
+                image: own:1
+              built:
+                <<: [*build, *other]
+            """);
+
+        var result = await GetDependencies<DockerComposeDependencyScanner>();
+
+        Assert.HasCount(3, result);
+        AssertContainDependency(result,
+            (DependencyType.DockerImage, "node", "18", 2, 15),
+            (DependencyType.DockerImage, "other", "1", 5, 16),
+            (DependencyType.DockerImage, "own", "1", 21, 16));
+
+        await Assert.Single(result, dependency => dependency.Name == "node").UpdateVersionAsync("20", XunitCancellationToken);
+        Assert.Contains("  image: node:20\n", (await File.ReadAllTextAsync(_directory.GetFullPath("compose.yml"), XunitCancellationToken)).ReplaceLineEndings("\n"), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task KubernetesDependencies()
     {
         const string Original = """
@@ -4510,6 +5403,19 @@ __metadata:
         var result = await GetDependencies<DotNetGlobalJsonDependencyScanner>();
 
         Assert.Empty(result);
+    }
+
+    [Fact]
+    public async Task GlobalJsonDependencies_UnrelatedDuplicateKey()
+    {
+        AddFile("global.json", """{"sdk":{"version":"11.0.101"},"x":1,"x":2}""");
+
+        var result = await GetDependencies<DotNetGlobalJsonDependencyScanner>();
+
+        var dependency = Assert.Single(result);
+        Assert.Equal("11.0.101", dependency.Version);
+        await dependency.UpdateVersionAsync("11.0.200", XunitCancellationToken);
+        AssertFileContentEqual("global.json", """{"sdk":{"version":"11.0.200"},"x":1,"x":2}""", ignoreNewLines: false);
     }
 
     [Fact]
@@ -4691,6 +5597,82 @@ __metadata:
             var normalizedRight = right.Replace('\\', '/').TrimEnd('/');
             return string.Equals(normalizedLeft, normalizedRight, StringComparison.OrdinalIgnoreCase);
         }
+    }
+
+    [Theory]
+    [InlineData("none")]
+    [InlineData(null)]
+    public async Task GitSubmodulesFromDependencies_Update_OnlyChangesTheSubmodule(string? updateSetting)
+    {
+        await using var remote = TemporaryDirectory.Create();
+        await InitializeRepositoryAsync(remote.FullPath);
+        await CommitFileAsync(remote.FullPath, "f.txt", "1");
+        await RunGitAsync(remote.FullPath, "tag", "v1.0");
+        await CommitFileAsync(remote.FullPath, "f.txt", "2");
+        await RunGitAsync(remote.FullPath, "tag", "v2.0");
+
+        // The repository has a tag with the same name as the one of the submodule
+        var root = _directory.FullPath;
+        await InitializeRepositoryAsync(root);
+        await RunGitAsync(root, "-c", "protocol.file.allow=always", "submodule", "add", remote.FullPath, "lib");
+        await RunGitAsync(Path.Combine(root, "lib"), "checkout", "v2.0");
+        if (updateSetting is not null)
+        {
+            await RunGitAsync(root, "config", "-f", ".gitmodules", "submodule.lib.update", updateSetting);
+        }
+
+        await RunGitAsync(root, "commit", "-a", "-m", "submodule");
+        await RunGitAsync(root, "tag", "v1.0");
+        await CommitFileAsync(root, "new.txt", "x");
+
+        // The submodule is not checked out, but its repository is known, so git does not clone it again
+        await RunGitAsync(root, "submodule", "deinit", "--force", "lib");
+
+        var head = await RunGitAsync(root, "rev-parse", "HEAD");
+        var branch = await RunGitAsync(root, "symbolic-ref", "HEAD");
+        var expectedCommit = await RunGitAsync(remote.FullPath, "rev-parse", "v1.0");
+        var dependency = Assert.Single(await GetDependencies<GitSubmoduleDependencyScanner>());
+
+        await dependency.UpdateVersionAsync("v1.0", XunitCancellationToken);
+
+        Assert.Equal(head, await RunGitAsync(root, "rev-parse", "HEAD"));
+        Assert.Equal(branch, await RunGitAsync(root, "symbolic-ref", "HEAD"));
+        Assert.True(File.Exists(Path.Combine(root, "new.txt")));
+        Assert.Contains(expectedCommit, await RunGitAsync(root, "ls-files", "--stage", "lib"), StringComparison.Ordinal);
+        Assert.Equal("1", await File.ReadAllTextAsync(Path.Combine(root, "lib", "f.txt"), XunitCancellationToken));
+
+        async Task InitializeRepositoryAsync(string path)
+        {
+            await RunGitAsync(path, "init");
+            await File.AppendAllTextAsync(Path.Combine(path, ".git", "config"), "[user]\nname = test\nemail = test@example.com\n[commit]\ngpgsign = false\n[tag]\ngpgsign = false\n", XunitCancellationToken);
+        }
+
+        async Task CommitFileAsync(string path, string name, string content)
+        {
+            await File.WriteAllTextAsync(Path.Combine(path, name), content, XunitCancellationToken);
+            await RunGitAsync(path, "add", name);
+            await RunGitAsync(path, "commit", "-m", "commit-message");
+        }
+    }
+
+    [Fact]
+    public async Task GitSubmodulesFromDependencies_Update_DoesNotUseTheRepositoryOfTheEnvironment()
+    {
+        // The tests run in parallel, so the variables of the process cannot be changed
+        var names = (await RunGitAsync(_directory.FullPath, "rev-parse", "--local-env-vars")).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        Assert.Contains("GIT_DIR", names);
+        var environment = names.Append("PATH").ToDictionary(name => name, string? (_) => "value", StringComparer.Ordinal);
+
+        GitSubmoduleDependencyScanner.RemoveRepositoryEnvironmentVariables(environment);
+
+        // As git does for a submodule, the configuration given with "git -c" is kept
+        Assert.DoesNotContain("GIT_DIR", environment.Keys);
+        Assert.DoesNotContain("GIT_WORK_TREE", environment.Keys);
+        Assert.DoesNotContain("GIT_INDEX_FILE", environment.Keys);
+        Assert.DoesNotContain("GIT_OBJECT_DIRECTORY", environment.Keys);
+        Assert.DoesNotContain("GIT_COMMON_DIR", environment.Keys);
+        Assert.Contains("GIT_CONFIG_COUNT", environment.Keys);
+        Assert.Contains("PATH", environment.Keys);
     }
 
     [Theory]
@@ -6156,6 +7138,33 @@ jobs:
         Assert.True(elapsed < TimeSpan.FromSeconds(10), $"Scanning took {elapsed}");
     }
 
+    [Theory]
+    [InlineData("", "#", 1_000_000, "")]
+    [InlineData("", "`a`", 1_500_000, "")]
+    [InlineData(".package(url: \"", "\\u{", 1_000_000, "\")")]
+    public async Task SwiftPackageManifestDependencies_LongLinesAreScannedInLinearTime(string prefix, string repeatedText, int count, string suffix)
+    {
+        var content = prefix + string.Concat(Enumerable.Repeat(repeatedText, count)) + suffix + "\n.package(url: \"https://example.com/a.git\", from: \"1.0.0\")";
+        var path = _directory.GetFullPath("Package.swift");
+
+        var result = await DependencyScanner.ScanFileAsync(_directory.FullPath, path, Encoding.UTF8.GetBytes(content), [new SwiftPackageDependencyScanner()], XunitCancellationToken);
+
+        AssertContainDependency(result, (DependencyType.SwiftPackage, "https://example.com/a.git", "from: \"1.0.0\"", 0, 0));
+    }
+
+    [Fact]
+    public async Task SwiftPackageManifestDependencies_ManyPackagesAreScannedInLinearTime()
+    {
+        const int Count = 50_000;
+        var content = string.Concat(Enumerable.Range(1, Count).Select(i => string.Create(CultureInfo.InvariantCulture, $".package(url: \"https://example.com/p{i}.git\", from: \"1.0.0\"),\n")));
+        var path = _directory.GetFullPath("Package.swift");
+
+        var result = await DependencyScanner.ScanFileAsync(_directory.FullPath, path, Encoding.UTF8.GetBytes(content), [new SwiftPackageDependencyScanner()], XunitCancellationToken);
+
+        Assert.HasCount(Count, result);
+        Assert.Contains(result, d => d.Name == "https://example.com/p50000.git");
+    }
+
     [Fact]
     public async Task SwiftPackageManifestDependencies_VersionSpecificManifest()
     {
@@ -6757,6 +7766,335 @@ jobs:
     }
 
     [Fact]
+    public async Task AzureDevOpsTemplateExpressions_InsertedElements()
+    {
+        AddFile("azure-pipelines.yml", """
+            resources:
+              repositories:
+              - ${{ if eq(parameters.a, 'a') }}:
+                - repository: templates
+                  type: git
+                  name: project/templates
+                  ref: refs/tags/v1
+            pool:
+              ${{ if eq(parameters.a, 'a') }}:
+                vmImage: image-1
+              ${{ else }}:
+                vmImage: image-2
+            steps:
+            - task: Direct@1
+            - ${{ if eq(variables['Build.Reason'], 'PullRequest') }}:
+              - task: InIf@1
+            - ${{ else }}:
+              - task: InElse@1
+            - ${{ each project in parameters.projects }}:
+              - task: InEach@1
+              - ${{ if project.enabled }}:
+                - task: Nested@1
+              - template: each.yml@templates
+            - ${{ if parameters.x }}:
+                task: InMapping@1
+            - ${{ parameters.steps }}
+            """);
+
+        var result = await GetDependencies<AzureDevOpsScanner>();
+
+        Assert.HasCount(10, result);
+        AssertContainDependency(result,
+            (DependencyType.GitReference, "project/templates", "refs/tags/v1", 7, 12),
+            (DependencyType.AzureDevOpsVMPool, null, "image-1", 10, 14),
+            (DependencyType.AzureDevOpsVMPool, null, "image-2", 12, 14),
+            (DependencyType.AzureDevOpsTask, "Direct", "1", 14, 16),
+            (DependencyType.AzureDevOpsTask, "InIf", "1", 16, 16),
+            (DependencyType.AzureDevOpsTask, "InElse", "1", 18, 18),
+            (DependencyType.AzureDevOpsTask, "InEach", "1", 20, 18),
+            (DependencyType.AzureDevOpsTask, "Nested", "1", 22, 20),
+            (DependencyType.AzureDevOpsTemplate, "each.yml", "templates", 23, 24),
+            (DependencyType.AzureDevOpsTask, "InMapping", "1", 25, 21));
+    }
+
+    [Fact]
+    public async Task AzureDevOpsTemplateParameters()
+    {
+        AddFile("azure-pipelines.yml", """
+            parameters:
+            - name: steps
+              type: stepList
+              default:
+              - task: StepListDefault@1
+            - name: step
+              type: step
+              default:
+                task: StepDefault@1
+            - name: jobs
+              type: jobList
+              default:
+              - job: a
+                steps:
+                - task: JobListDefault@1
+            - name: stages
+              type: stageList
+              default:
+              - stage: a
+                jobs:
+                - job: a
+                  pool:
+                    vmImage: stage-image
+            - name: other
+              type: object
+              default:
+              - task: NotAStep@1
+            extends:
+              template: v1/1ES.Official.PipelineTemplate.yml@1esPipelines
+              parameters:
+                pool:
+                  vmImage: extends-image
+                stages:
+                - stage: build
+                  jobs:
+                  - ${{ if parameters.x }}:
+                    - job: build
+                      steps:
+                      - task: ExtendsStage@1
+                      - template: steps.yml
+                        parameters:
+                          steps:
+                          - task: Nested@1
+                jobs:
+                - job: a
+                  steps:
+                  - task: ExtendsJob@1
+                steps:
+                - task: ExtendsStep@1
+            """);
+
+        var result = await GetDependencies<AzureDevOpsScanner>();
+
+        Assert.Equal(
+            ["ExtendsJob", "ExtendsStage", "ExtendsStep", "JobListDefault", "Nested", "StepDefault", "StepListDefault"],
+            result.Where(dependency => dependency.Type == DependencyType.AzureDevOpsTask).Select(dependency => dependency.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(
+            ["extends-image", "stage-image"],
+            result.Where(dependency => dependency.Type == DependencyType.AzureDevOpsVMPool).Select(dependency => dependency.Version).Order(StringComparer.Ordinal));
+        Assert.Equal(
+            ["steps.yml", "v1/1ES.Official.PipelineTemplate.yml"],
+            result.Where(dependency => dependency.Type == DependencyType.AzureDevOpsTemplate).Select(dependency => dependency.Name).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task AzureDevOpsMappingParametersOfATemplate()
+    {
+        AddFile("steps.yml", """
+            parameters:
+              name: ''
+              pool:
+                vmImage: ubuntu-24.04
+              steps:
+              - task: Default@1
+            steps:
+            - ${{ each step in parameters.steps }}:
+              - ${{ step }}
+            """);
+
+        var result = await GetDependencies<AzureDevOpsScanner>();
+
+        Assert.HasCount(2, result);
+        AssertContainDependency(result,
+            (DependencyType.AzureDevOpsVMPool, null, "ubuntu-24.04", 4, 14),
+            (DependencyType.AzureDevOpsTask, "Default", "1", 6, 19));
+    }
+
+    [Fact]
+    public async Task AzureDevOpsExpressionsAreNotLiteralValues()
+    {
+        AddFile("azure-pipelines.yml", """
+            resources:
+              repositories:
+              - repository: a
+                type: git
+                name: project/a
+                ref: refs/tags/${{ parameters.tag }}
+              - repository: b
+                type: git
+                name: ${{ parameters.repository }}
+            jobs:
+            - job: a
+              pool:
+                vmImage: $(imageName)
+            - job: b
+              pool:
+                vmImage: $[ variables['imageName'] ]
+            - job: c
+              pool:
+                vmImage: ubuntu-24.04
+              steps:
+              - task: ${{ parameters.task }}
+              - task: ${{ parameters.task }}@1
+              - template: ${{ parameters.t }}
+              - template: ${{ parameters.directory }}/x@1.yml@templates
+              - template: a/${{ parameters.name }}.yml@templates
+              - task: VSBuild@${{ parameters.version }}
+              - task: VSBuild@1
+            """);
+
+        var result = await GetDependencies<AzureDevOpsScanner>();
+
+        Assert.HasCount(8, result);
+        AssertDependency(DependencyType.GitReference, "project/a", "refs/tags/${{ parameters.tag }}", isNameUpdatable: true, isResolved: false);
+        AssertDependency(DependencyType.AzureDevOpsVMPool, name: null, "$(imageName)", isNameUpdatable: false, isResolved: false);
+        AssertDependency(DependencyType.AzureDevOpsVMPool, name: null, "$[ variables['imageName'] ]", isNameUpdatable: false, isResolved: false);
+        AssertDependency(DependencyType.AzureDevOpsVMPool, name: null, "ubuntu-24.04", isNameUpdatable: false, isResolved: true);
+        AssertDependency(DependencyType.AzureDevOpsTemplate, "${{ parameters.directory }}/x", "1.yml@templates", isNameUpdatable: false, isResolved: true);
+        AssertDependency(DependencyType.AzureDevOpsTemplate, "a/${{ parameters.name }}.yml", "templates", isNameUpdatable: false, isResolved: true);
+        AssertDependency(DependencyType.AzureDevOpsTask, "VSBuild", "${{ parameters.version }}", isNameUpdatable: true, isResolved: false);
+        AssertDependency(DependencyType.AzureDevOpsTask, "VSBuild", "1", isNameUpdatable: true, isResolved: true);
+
+        void AssertDependency(DependencyType type, string? name, string version, bool isNameUpdatable, bool isResolved)
+        {
+            var dependency = Assert.Single(result, dependency => dependency.Type == type && dependency.Name == name && dependency.Version == version);
+            Assert.Equal(version, dependency.RawVersion);
+            Assert.Equal(isResolved ? version : null, dependency.ResolvedVersion);
+            Assert.Equal(isResolved, dependency.VersionLocation!.IsUpdatable);
+            Assert.Equal(isNameUpdatable, dependency.NameLocation?.IsUpdatable is true);
+        }
+    }
+
+    [Fact]
+    public async Task AzureDevOpsConditionalRepositoryReferences_ShareTheName()
+    {
+        AddFile("azure-pipelines.yml", """
+            resources:
+              repositories:
+              - repository: a
+                type: git
+                name: project/a
+                ${{ if parameters.preview }}:
+                  ref: refs/heads/preview
+                ${{ else }}:
+                  ref: refs/tags/v1
+            """);
+
+        var result = await GetDependencies<AzureDevOpsScanner>();
+
+        Assert.HasCount(2, result);
+        await result[0].UpdateNameAsync("project/renamed", XunitCancellationToken);
+        await result[1].UpdateVersionAsync("refs/tags/v2", XunitCancellationToken);
+        await result[0].UpdateVersionAsync("refs/heads/next", XunitCancellationToken);
+        AssertFileContentEqual("azure-pipelines.yml", """
+            resources:
+              repositories:
+              - repository: a
+                type: git
+                name: project/renamed
+                ${{ if parameters.preview }}:
+                  ref: refs/heads/next
+                ${{ else }}:
+                  ref: refs/tags/v2
+            """, ignoreNewLines: true);
+    }
+
+    [Fact]
+    public async Task AzureDevOpsConditionalResources_ValuesOfABranchBelongTogether()
+    {
+        AddFile("azure-pipelines.yml", """
+            resources:
+              repositories:
+              - repository: both
+                ${{ if parameters.a }}:
+                  type: git
+                  name: project/a
+                  ref: refs/tags/a1
+                ${{ elseif parameters.b }}:
+                  type: github
+                  endpoint: connection
+                  name: owner/b
+                  ref: refs/tags/b1
+                ${{ else }}:
+                  type: git
+                  name: project/default
+              - repository: split
+                type: git
+                ${{ if parameters.a }}:
+                  name: project/c
+                ${{ else }}:
+                  name: project/d
+                ${{if parameters.a}}:
+                  ref: refs/tags/c1
+                ${{else}}:
+                  ref: refs/tags/d1
+              - repository: shared
+                type: git
+                ref: refs/tags/shared
+                ${{ if parameters.a }}:
+                  name: project/e
+                ${{ else }}:
+                  name: project/f
+              packages:
+              - package: package
+                type: npm
+                ${{ if parameters.a }}:
+                  name: owner/g
+                  version: 1.0.0
+                ${{ else }}:
+                  name: owner/h
+                  version: 2.0.0
+            """);
+
+        var result = await GetDependencies<AzureDevOpsScanner>();
+
+        Assert.Equal(
+            [
+                (DependencyType.GitReference, "project/a", "refs/tags/a1", "git", null),
+                (DependencyType.GitReference, "owner/b", "refs/tags/b1", "github", "connection"),
+                (DependencyType.GitReference, "project/default", null, "git", null),
+                (DependencyType.GitReference, "project/c", "refs/tags/c1", "git", null),
+                (DependencyType.GitReference, "project/d", "refs/tags/d1", "git", null),
+                (DependencyType.GitReference, "project/e", "refs/tags/shared", "git", null),
+                (DependencyType.GitReference, "project/f", "refs/tags/shared", "git", null),
+                (DependencyType.Npm, "owner/g", "1.0.0", "npm", null),
+                (DependencyType.Npm, "owner/h", "2.0.0", "npm", null),
+            ],
+            result.OrderBy(GetLine).Select(dependency => (dependency.Type, dependency.Name, dependency.Version, (string?)dependency.Metadata["type"], dependency.Metadata.TryGetValue("endpoint", out var endpoint) ? (string?)endpoint : null)));
+
+        foreach (var dependency in result.Where(dependency => dependency.Version is not null))
+        {
+            var letter = dependency.Name![^1];
+            await dependency.UpdateVersionAsync(letter is 'e' or 'f' ? "refs/tags/updated" : letter + "-updated", XunitCancellationToken);
+        }
+
+        var lines = File.ReadAllLines(_directory.GetFullPath("azure-pipelines.yml")).Select(line => line.Trim()).ToArray();
+        AssertNextLine("name: project/a", "ref: a-updated");
+        AssertNextLine("name: owner/b", "ref: b-updated");
+        AssertNextLine("${{if parameters.a}}:", "ref: c-updated");
+        AssertNextLine("${{else}}:", "ref: d-updated");
+        AssertNextLine("name: owner/g", "version: g-updated");
+        AssertNextLine("name: owner/h", "version: h-updated");
+        Assert.Contains("ref: refs/tags/updated", lines);
+
+        void AssertNextLine(string line, string nextLine) => Assert.Equal(nextLine, lines[Array.IndexOf(lines, line) + 1]);
+        static int GetLine(Dependency dependency) => ((ILocationLineInfo)dependency.NameLocation!).LineNumber;
+    }
+
+    [Theory]
+    [InlineData("$(")]
+    [InlineData("${{")]
+    [InlineData("$[")]
+    public async Task AzureDevOpsManyUnclosedExpressions(string expression)
+    {
+        AddFile("azure-pipelines.yml", $$"""
+            pool:
+              vmImage: "]})}{{string.Concat(Enumerable.Repeat(expression, 1_000_000))}}"
+            steps:
+            - task: VSBuild@1
+            """);
+
+        var result = await GetDependencies<AzureDevOpsScanner>().WaitAsync(TimeSpan.FromMinutes(1), XunitCancellationToken);
+
+        Assert.HasCount(2, result);
+        Assert.All(result, dependency => Assert.NotNull(dependency.ResolvedVersion));
+    }
+
+    [Fact]
     public async Task HelmChartsDependencies()
     {
         AddFile("Chart.yaml", """
@@ -6929,6 +8267,48 @@ jobs:
                     "dummy8#2.0.0"
                   ]
                 }
+              ]
+            }
+            """, ignoreNewLines: true);
+    }
+
+    [Theory]
+    [InlineData("renovate.jsonc")]
+    [InlineData(".renovaterc.jsonc")]
+    [InlineData(".github/renovate.jsonc")]
+    public async Task RenovateExtendsDependencies_PresetParametersAndJsonc(string filePath)
+    {
+        AddFile(filePath, """
+            {
+              // Presets
+              "extends": [
+                "github>org/a#1.0.0(param#1)",
+                "github>org/b(param#1)",
+                "github>org/c#1.0.0"
+              ]
+            }
+            """);
+
+        var result = await GetDependencies<RenovateExtendsDependencyScanner>();
+
+        Assert.HasCount(3, result);
+        AssertContainDependency(result,
+            (DependencyType.RenovateConfiguration, "github>org/a", "1.0.0", 0, 0),
+            (DependencyType.RenovateConfiguration, "github>org/c", "1.0.0", 0, 0));
+        Assert.Null(Assert.Single(result, dependency => dependency.Name!.StartsWith("github>org/b", StringComparison.Ordinal)).Version);
+
+        foreach (var dependency in result.Where(dependency => dependency.Version is not null))
+        {
+            await dependency.UpdateVersionAsync("2.0.0", XunitCancellationToken);
+        }
+
+        AssertFileContentEqual(filePath, """
+            {
+              // Presets
+              "extends": [
+                "github>org/a#2.0.0(param#1)",
+                "github>org/b(param#1)",
+                "github>org/c#2.0.0"
               ]
             }
             """, ignoreNewLines: true);

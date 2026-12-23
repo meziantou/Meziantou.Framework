@@ -1,17 +1,19 @@
 using System.Net;
 using System.Net.Http.Headers;
-using System.Runtime.CompilerServices;
+using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace Meziantou.Framework.DependencyScanning.Tool;
 
-internal sealed class DockerPackageUpdater : PackageUpdater
+internal sealed class DockerPackageUpdater(UpdaterContext context) : PackageUpdater(context)
 {
     // Docker Hub answers with every tag at once, but GHCR, Harbor and ECR paginate; without following the
     // Link header only the first page of tags is ever considered. No explicit page size is requested, so
     // registries that already return everything keep doing so.
     private const int MaxPages = 100;
+
+    private readonly DownloadCache<(string Registry, string Repository), PackageVersionList> _versions = new();
 
     public override VersioningStrategy VersioningStrategy { get; set; } = DockerVersioningStrategy.Instance;
 
@@ -20,67 +22,60 @@ internal sealed class DockerPackageUpdater : PackageUpdater
     // Registries expose no publication date for a tag, so --minimum-age cannot apply here
     protected override bool VersionsHavePublicationDates => false;
 
-    protected override async IAsyncEnumerable<PackageVersion> GetVersionsAsync(Dependency dependency, [EnumeratorCancellation] CancellationToken cancellationToken)
+    protected override Task<PackageVersionList> GetVersionsAsync(Dependency dependency, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(dependency.Name))
+            return Task.FromResult(PackageVersionList.Empty);
+
+        var (registry, repository) = ParseImageName(NormalizePackageName(dependency.Name));
+        return _versions.GetOrAddAsync((registry, repository), cancellationToken => DownloadVersionsAsync(registry, repository, cancellationToken), cancellationToken);
+    }
+
+    private async Task<PackageVersionList> DownloadVersionsAsync(string registry, string repository, CancellationToken cancellationToken)
     {
         // Docker registry API doesn't provide simple access to published dates
         // Return versions without metadata for now
-        await foreach (var version in GetVersionsAsync(dependency.Name ?? string.Empty, cancellationToken).ConfigureAwait(false))
-        {
-            yield return new PackageVersion(version, PublishedDate: null);
-        }
-    }
-
-    private static async IAsyncEnumerable<string> GetVersionsAsync(string packageName, [EnumeratorCancellation] CancellationToken cancellationToken)
-    {
-        if (string.IsNullOrWhiteSpace(packageName))
-            yield break;
-
-        packageName = NormalizePackageName(packageName);
-        var (registry, repository) = ParseImageName(packageName);
-
+        var versions = new List<PackageVersion>();
         var nextUri = new UriBuilder(Uri.UriSchemeHttps, registry) { Path = $"v2/{repository}/tags/list" }.Uri;
         string? accessToken = null;
         for (var page = 0; page < MaxPages && nextUri is not null; page++)
         {
-            var result = await GetTagsPageAsync(nextUri, repository, accessToken, cancellationToken).ConfigureAwait(false);
-            if (result is null)
-                yield break;
-
-            foreach (var tag in result.Value.Tags)
+            var result = await GetTagsPageAsync(nextUri, accessToken, cancellationToken).ConfigureAwait(false);
+            if (result.Challenge is not null)
             {
-                yield return tag;
+                accessToken = await GetRegistryTokenAsync(result.Challenge, repository, cancellationToken).ConfigureAwait(false);
+                if (string.IsNullOrEmpty(accessToken))
+                    throw new HttpRequestException($"The registry '{registry}' does not give an anonymous access to '{repository}'", inner: null, HttpStatusCode.Unauthorized);
+
+                result = await GetTagsPageAsync(nextUri, accessToken, cancellationToken).ConfigureAwait(false);
+                if (result.Challenge is not null)
+                    throw new HttpRequestException($"The registry '{registry}' rejected the access token it delivered for '{repository}'", inner: null, HttpStatusCode.Unauthorized);
             }
 
-            accessToken = result.Value.AccessToken;
-            nextUri = result.Value.NextPage;
+            versions.AddRange(result.Tags.Select(static tag => new PackageVersion(tag, PublishedDate: null)));
+            nextUri = result.NextPage;
         }
+
+        return new PackageVersionList(versions);
     }
 
-    private static async Task<(List<string> Tags, Uri? NextPage, string? AccessToken)?> GetTagsPageAsync(Uri uri, string repository, string? accessToken, CancellationToken cancellationToken)
+    private async Task<TagsPage> GetTagsPageAsync(Uri uri, string? accessToken, CancellationToken cancellationToken)
     {
-        using var response = await SendTagsListRequestAsync(uri, accessToken, cancellationToken).ConfigureAwait(false);
-        if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.BadRequest)
-            return null;
-
-        if (response.StatusCode is HttpStatusCode.Unauthorized)
+        using var request = CreateTagsListRequest(uri, accessToken);
+        return await Context.HttpClient.SendAsync(request, async (response, cancellationToken) =>
         {
-            accessToken = await GetRegistryTokenAsync(response, repository, cancellationToken).ConfigureAwait(false);
-            if (string.IsNullOrEmpty(accessToken))
-                return null;
+            if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.BadRequest)
+                return new TagsPage([], NextPage: null, Challenge: null);
 
-            using var authenticatedResponse = await SendTagsListRequestAsync(uri, accessToken, cancellationToken).ConfigureAwait(false);
-            if (authenticatedResponse.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.BadRequest)
-                return null;
+            if (response.StatusCode is HttpStatusCode.Unauthorized)
+                return new TagsPage([], NextPage: null, [.. response.Headers.WwwAuthenticate]);
 
-            authenticatedResponse.EnsureSuccessStatusCode();
-            return (await ReadTagsAsync(authenticatedResponse, cancellationToken).ConfigureAwait(false), LinkHeader.TryGetNextPageUri(authenticatedResponse, uri), accessToken);
-        }
-
-        response.EnsureSuccessStatusCode();
-        return (await ReadTagsAsync(response, cancellationToken).ConfigureAwait(false), LinkHeader.TryGetNextPageUri(response, uri), accessToken);
+            response.EnsureSuccessStatusCode();
+            return new TagsPage(await ReadTagsAsync(response, cancellationToken).ConfigureAwait(false), LinkHeader.TryGetNextPageUri(response, uri), Challenge: null);
+        }, cancellationToken).ConfigureAwait(false);
     }
 
-    public override Task UpdateLockFileAsync(FullPath rootDirectory, IEnumerable<Dependency> updatedDependencies, CancellationToken cancellationToken) => Task.CompletedTask;
+    public override Task UpdateLockFileAsync(FullPath rootDirectory, FullPath repositoryRoot, IEnumerable<Dependency> updatedDependencies, CancellationToken cancellationToken) => Task.CompletedTask;
 
     private static string NormalizePackageName(string packageName)
     {
@@ -111,9 +106,9 @@ internal sealed class DockerPackageUpdater : PackageUpdater
         return ("registry-1.docker.io", packageName);
     }
 
-    private static async Task<HttpResponseMessage> SendTagsListRequestAsync(Uri tagsListUri, string? accessToken, CancellationToken cancellationToken)
+    private static HttpRequestMessage CreateTagsListRequest(Uri tagsListUri, string? accessToken)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Get, tagsListUri);
+        var request = new HttpRequestMessage(HttpMethod.Get, tagsListUri);
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         request.Headers.TryAddWithoutValidation("Docker-Distribution-Api-Version", "registry/2.0");
         if (!string.IsNullOrEmpty(accessToken))
@@ -121,7 +116,7 @@ internal sealed class DockerPackageUpdater : PackageUpdater
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
         }
 
-        return await SharedHttpClient.InstanceWithAutoRedirect.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+        return request;
     }
 
     private static async Task<List<string>> ReadTagsAsync(HttpResponseMessage response, CancellationToken cancellationToken)
@@ -144,9 +139,9 @@ internal sealed class DockerPackageUpdater : PackageUpdater
         return tags;
     }
 
-    private static async Task<string?> GetRegistryTokenAsync(HttpResponseMessage unauthorizedResponse, string repository, CancellationToken cancellationToken)
+    private async Task<string?> GetRegistryTokenAsync(IReadOnlyList<AuthenticationHeaderValue> challenges, string repository, CancellationToken cancellationToken)
     {
-        var challenge = unauthorizedResponse.Headers.WwwAuthenticate.FirstOrDefault(static item => item.Scheme.Equals("Bearer", StringComparison.OrdinalIgnoreCase));
+        var challenge = challenges.FirstOrDefault(static item => item.Scheme.Equals("Bearer", StringComparison.OrdinalIgnoreCase));
         if (challenge is null)
             return null;
 
@@ -161,11 +156,12 @@ internal sealed class DockerPackageUpdater : PackageUpdater
         }
 
         var tokenUri = BuildTokenUri(realm, service, scope);
-        using var tokenResponse = await SharedHttpClient.InstanceWithAutoRedirect.GetAsync(tokenUri, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
-        tokenResponse.EnsureSuccessStatusCode();
-
-        await using var tokenStream = await tokenResponse.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-        var tokenResult = await JsonSerializer.DeserializeAsync<DockerRegistryToken>(tokenStream, cancellationToken: cancellationToken).ConfigureAwait(false);
+        using var request = new HttpRequestMessage(HttpMethod.Get, tokenUri);
+        var tokenResult = await Context.HttpClient.SendAsync(request, static (response, cancellationToken) =>
+        {
+            response.EnsureSuccessStatusCode();
+            return response.Content.ReadFromJsonAsync<DockerRegistryToken>(cancellationToken);
+        }, cancellationToken).ConfigureAwait(false);
         return tokenResult?.Token ?? tokenResult?.AccessToken;
     }
 
@@ -213,6 +209,11 @@ internal sealed class DockerPackageUpdater : PackageUpdater
         var separator = realm.Contains('?', StringComparison.Ordinal) ? '&' : '?';
         return new Uri($"{realm}{separator}{string.Join('&', queryParameters)}", UriKind.Absolute);
     }
+
+    /// <param name="Tags">The tags of the page.</param>
+    /// <param name="NextPage">The URL of the next page.</param>
+    /// <param name="Challenge">The authentication that the registry asks for, when it rejected the request.</param>
+    private sealed record TagsPage(List<string> Tags, Uri? NextPage, IReadOnlyList<AuthenticationHeaderValue>? Challenge);
 
     private sealed class DockerRegistryToken
     {

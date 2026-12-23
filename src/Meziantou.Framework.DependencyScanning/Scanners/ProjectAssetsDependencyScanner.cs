@@ -44,8 +44,9 @@ public sealed class ProjectAssetsDependencyScanner : DependencyScanner
                     versionLocation: new NonUpdatableLocation(context));
             }
         }
-        catch (JsonException)
+        catch (JsonException ex)
         {
+            context.ReportInvalidFile(ex);
         }
     }
 }

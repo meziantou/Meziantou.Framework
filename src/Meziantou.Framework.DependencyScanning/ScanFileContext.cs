@@ -11,8 +11,10 @@ public readonly struct ScanFileContext : IAsyncDisposable
     private readonly DependencyFound _onDependencyFound;
     private readonly ScannerOptions _options;
 
-    internal ScanFileContext(string fullPath, DependencyFound onDependencyFound, ScannerOptions options, CancellationToken cancellationToken)
+    internal ScanFileContext(string rootDirectory, string fullPath, bool isDirectoryScan, DependencyFound onDependencyFound, ScannerOptions options, CancellationToken cancellationToken)
     {
+        RootDirectory = rootDirectory;
+        IsDirectoryScan = isDirectoryScan;
         FullPath = fullPath;
         _onDependencyFound = onDependencyFound;
         _options = options;
@@ -21,6 +23,14 @@ public readonly struct ScanFileContext : IAsyncDisposable
 
         _state = new ScanFileState(options.FileSystem, fullPath);
     }
+
+    /// <summary>Gets the root directory of the scan.</summary>
+    internal string RootDirectory { get; }
+
+    /// <summary>Gets whether the file was found by the scan of a directory, which is the only one the filters of the options apply to.</summary>
+    internal bool IsDirectoryScan { get; }
+
+    internal ScannerOptions Options => _options;
 
     /// <summary>Gets the full path of the file being scanned.</summary>
     public string FullPath { get; }
@@ -47,7 +57,7 @@ public readonly struct ScanFileContext : IAsyncDisposable
         catch
         {
             // The exception comes from the caller, not from the file or the scanner, so it must stop the scan
-            _state.DependencyFoundCallbackFailed = true;
+            _state.CallbackFailed = true;
             throw;
         }
     }
@@ -97,10 +107,18 @@ public readonly struct ScanFileContext : IAsyncDisposable
     /// Pass the same location instance for every dependency that uses the same definition, so that the value an update
     /// writes is the value the next update expects.
     /// </remarks>
+    /// <exception cref="OperationCanceledException">The scan was canceled.</exception>
     public void ReportDependency(DependencyScanner scanner, string? name, string? rawVersion, string? resolvedVersion, DependencyType type, Location? nameLocation, Location? rawVersionLocation, Location? resolvedVersionLocation, ReadOnlySpan<string> tags, ReadOnlySpan<KeyValuePair<string, object?>> metadata)
     {
+        // A scanner can report a lot of dependencies after it parsed the file, and this is the only call they all make
+        CancellationToken.ThrowIfCancellationRequested();
+
         if (!ShouldReportDependency(scanner, type))
             return;
+
+        _state.Locations.Add(nameLocation);
+        _state.Locations.Add(rawVersionLocation);
+        _state.Locations.Add(resolvedVersionLocation);
 
         var dep = new Dependency(name, rawVersion, resolvedVersion, type, nameLocation, rawVersionLocation, resolvedVersionLocation);
         if (scanner.GetType().FullName is { } fullTypeName)
@@ -114,10 +132,17 @@ public readonly struct ScanFileContext : IAsyncDisposable
 
         foreach (var (key, value) in metadata)
         {
+            _state.Locations.Add(value as Location);
             dep.Metadata[key] = value;
         }
 
         UnsafeReportDependency(dep);
+    }
+
+    /// <summary>Makes a location that is not reported follow the updates of the reported ones.</summary>
+    internal void TrackLocation(Location location)
+    {
+        _state.Locations.Add(location);
     }
 
     private bool ShouldReportDependency(DependencyScanner scanner, DependencyType type)
@@ -134,19 +159,39 @@ public readonly struct ScanFileContext : IAsyncDisposable
         return true;
     }
 
+    /// <summary>Reports that the file is not valid, without skipping the other scanners that read it.</summary>
+    /// <remarks>Several scanners can read the same file, which is reported once.</remarks>
+    internal void ReportInvalidFile(Exception exception)
+    {
+        if (_state.InvalidFileReported)
+            return;
+
+        _state.InvalidFileReported = true;
+        try
+        {
+            _options.OnFileScanFailed?.Invoke(FullPath, exception);
+        }
+        catch
+        {
+            // The exception comes from the caller, so it must stop the scan
+            _state.CallbackFailed = true;
+            throw;
+        }
+    }
+
     internal void ResetStream()
     {
         _state.ResetContent();
     }
 
     /// <summary>Determines whether an exception thrown while scanning the file only means that the file must be skipped.</summary>
-    /// <remarks>Cancellation of the scan and an exception thrown by the callback that receives the dependencies stop the whole scan instead.</remarks>
+    /// <remarks>Cancellation of the scan and an exception thrown by a callback stop the whole scan instead.</remarks>
     internal bool IsFileScanFailure(Exception exception)
     {
         if (exception is OperationCanceledException && CancellationToken.IsCancellationRequested)
             return false;
 
-        return !_state.DependencyFoundCallbackFailed;
+        return !_state.CallbackFailed;
     }
 
     public ValueTask DisposeAsync()

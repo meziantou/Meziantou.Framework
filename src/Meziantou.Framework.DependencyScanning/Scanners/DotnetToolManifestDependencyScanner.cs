@@ -65,8 +65,9 @@ public sealed class DotNetToolManifestDependencyScanner : DependencyScanner
                 }
             }
         }
-        catch (JsonException)
+        catch (JsonException ex)
         {
+            context.ReportInvalidFile(ex);
         }
     }
 }

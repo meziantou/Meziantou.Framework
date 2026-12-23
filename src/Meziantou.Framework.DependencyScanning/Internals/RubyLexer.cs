@@ -72,6 +72,14 @@ internal static class RubyLexer
             if (c is '"' or '\'' or '`')
             {
                 i = ScanString(text, i, i + 1, c, isInterpolated: c is not '\'', RubyTokenKind.String, tokens);
+
+                // A label, such as `"require":` in `gem "x", "require": false`, but not the strings of `x ? "a":"b"`
+                if (c is not '`' && i < text.Length && text[i] == ':' && (i + 1 >= text.Length || text[i + 1] != ':') && !(tokens.Count > 1 && tokens[^2].Is(text, RubyTokenKind.Other, "?")))
+                {
+                    i++;
+                    tokens[^1] = tokens[^1] with { Kind = RubyTokenKind.Other, End = i };
+                }
+
                 continue;
             }
 
@@ -89,10 +97,17 @@ internal static class RubyLexer
                 continue;
             }
 
-            if (c == '/' && IsValueExpected(text, tokens))
+            if (c == '/' && IsRegularExpressionStart(text, i, tokens))
             {
-                // Regular expression
                 i = ScanString(text, i, i + 1, '/', isInterpolated: true, RubyTokenKind.Other, tokens);
+                i = SkipRegularExpressionOptions(text, i, tokens);
+                continue;
+            }
+
+            if (c == '?' && TryReadCharacterLiteral(text, i, tokens, out var characterEnd))
+            {
+                tokens.Add(new RubyToken(RubyTokenKind.Other, i, characterEnd, i, characterEnd, IsVerbatim: true));
+                i = characterEnd;
                 continue;
             }
 
@@ -197,6 +212,8 @@ internal static class RubyLexer
 
     private static bool IsIdentifierStart(char c) => char.IsLetter(c) || c is '_';
 
+    private static bool IsIdentifierCharacter(char c) => char.IsLetterOrDigit(c) || c is '_';
+
     private static int ReadIdentifier(string text, int i)
     {
         var end = i;
@@ -214,7 +231,7 @@ internal static class RubyLexer
         return end;
     }
 
-    /// <summary>Whether a token that starts with <c>/</c> or <c>%</c> is a literal rather than a division or a modulo.</summary>
+    /// <summary>Whether a value is expected after the last token, so that <c>/</c>, <c>%</c> or <c>?</c> starts a literal rather than being an operator.</summary>
     private static bool IsValueExpected(string text, List<RubyToken> tokens)
     {
         if (tokens.Count == 0)
@@ -225,9 +242,101 @@ internal static class RubyLexer
         {
             RubyTokenKind.NewLine => true,
             RubyTokenKind.Punctuation => !previous.Is(text, RubyTokenKind.Punctuation, ")") && !previous.Is(text, RubyTokenKind.Punctuation, "]") && !previous.Is(text, RubyTokenKind.Punctuation, "}"),
-            RubyTokenKind.Other => text[previous.End - 1] is '=' or '>' or '<' or '!' or '&' or '|' or '+' or '-' or '*' or '~' or ':' or '?',
+            RubyTokenKind.Other when previous.End - previous.Start is 1 => text[previous.Start] is '=' or '>' or '<' or '!' or '&' or '|' or '+' or '-' or '*' or '/' or '%' or '^' or '~' or ':' or '?',
+
+            // A label (require: or "require":) or a range, but not a literal that ends with the same character, such as %w:a: or ?:
+            RubyTokenKind.Other => text[previous.Start] is '.' || (text[previous.End - 1] is ':' && (IsIdentifierStart(text[previous.Start]) || text[previous.Start] is '"' or '\'')),
+            RubyTokenKind.Identifier => IsKeywordBeforeValue(text.AsSpan(previous.Start, previous.End - previous.Start)) && !IsMemberName(text, tokens, tokens.Count - 1),
             _ => false,
         };
+    }
+
+    /// <summary>Whether a value follows the keyword. After the other ones, such as <c>end</c>, <c>/</c> is a division.</summary>
+    private static bool IsKeywordBeforeValue(ReadOnlySpan<char> name)
+    {
+        return name is "and" or "begin" or "break" or "case" or "do" or "else" or "elsif" or "ensure" or "if" or "in" or "next" or "not" or "or" or "rescue" or "return" or "then" or "unless" or "until" or "when" or "while";
+    }
+
+    /// <summary>Whether the token is the name of a method called on an object, which can be a keyword, such as <c>x.then</c>.</summary>
+    private static bool IsMemberName(string text, List<RubyToken> tokens, int index)
+    {
+        return index > 0 && (tokens[index - 1].Is(text, RubyTokenKind.Punctuation, ".") || tokens[index - 1].Is(text, RubyTokenKind.Punctuation, "&."));
+    }
+
+    /// <summary>
+    /// Whether the operator starts the argument of a method called without parentheses, such as <c>slice /"/</c>. As Ruby does, it is
+    /// one when a space precedes the operator and none follows it. <c>x /= 2</c> is an assignment.
+    /// </summary>
+    private static bool IsCommandArgumentStart(string text, int i, List<RubyToken> tokens)
+    {
+        return tokens.Count > 0 && tokens[^1].Kind is RubyTokenKind.Identifier
+            && char.IsWhiteSpace(text[i - 1])
+            && i + 1 < text.Length && !char.IsWhiteSpace(text[i + 1]) && text[i + 1] is not '=';
+    }
+
+    private static bool IsRegularExpressionStart(string text, int i, List<RubyToken> tokens)
+    {
+        if (IsValueExpected(text, tokens))
+            return true;
+
+        if (!IsCommandArgumentStart(text, i, tokens))
+            return false;
+
+        // The identifier can also be a local variable, as in `size /2`, which Ruby knows and the lexer does not. A regular
+        // expression that does not end on the line is read as a division, so that it cannot hide the rest of the file.
+        for (var index = i + 1; index < text.Length && text[index] is not '\r' and not '\n'; index++)
+        {
+            if (text[index] == '/')
+                return true;
+
+            if (text[index] == '\\')
+            {
+                index++;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Skips the options of the regular expression that was just added, such as <c>i</c> in <c>/a/i</c>.</summary>
+    private static int SkipRegularExpressionOptions(string text, int i, List<RubyToken> tokens)
+    {
+        while (i < text.Length && char.IsAsciiLetter(text[i]))
+        {
+            i++;
+        }
+
+        tokens[^1] = tokens[^1] with { End = i };
+        return i;
+    }
+
+    /// <summary>Reads a character literal, such as <c>?a</c>, <c>?"</c> or <c>?\n</c>. In <c>x ? a : b</c>, <c>?</c> is an operator.</summary>
+    private static bool TryReadCharacterLiteral(string text, int i, List<RubyToken> tokens, out int end)
+    {
+        end = i + 1;
+        if (end >= text.Length || char.IsWhiteSpace(text[end]) || !IsValueExpected(text, tokens))
+            return false;
+
+        if (text[end] == '\\')
+        {
+            // ?\n, ?\", ?\u0041
+            end++;
+            if (end >= text.Length || text[end] is '\r' or '\n')
+                return false;
+
+            end++;
+            while (end < text.Length && char.IsAsciiLetterOrDigit(text[end]))
+            {
+                end++;
+            }
+
+            return true;
+        }
+
+        end += char.IsHighSurrogate(text[end]) && end + 1 < text.Length ? 2 : 1;
+
+        // A literal has a single character
+        return !(IsIdentifierCharacter(text[end - 1]) && end < text.Length && IsIdentifierCharacter(text[end]));
     }
 
     private static bool TryScanPercentLiteral(string text, int i, List<RubyToken> tokens, out int end)
@@ -236,11 +345,15 @@ internal static class RubyLexer
         if (i + 1 >= text.Length)
             return false;
 
-        // %q(...) and %w[...] are literals wherever they are, %(...) only where a value is expected
+        // %q(...) and %w[...] are literals wherever they are, %(...), %r{...}, %x(...) and %s(...) only where a value is expected
         var type = text[i + 1];
-        var delimiterIndex = type is 'q' or 'Q' or 'w' or 'W' or 'i' or 'I' ? i + 2 : i + 1;
-        if (delimiterIndex == i + 1 && !IsValueExpected(text, tokens))
-            return false;
+        var delimiterIndex = type is 'q' or 'Q' or 'w' or 'W' or 'i' or 'I' or 'r' or 'x' or 's' ? i + 2 : i + 1;
+        if (type is not ('q' or 'Q' or 'w' or 'W' or 'i' or 'I') && !IsValueExpected(text, tokens))
+        {
+            // The identifier before %(...) can also be a local variable, as in `size %-2`, so only the usual delimiters are accepted
+            if (!IsCommandArgumentStart(text, i, tokens) || (delimiterIndex == i + 1 && type is not ('(' or '[' or '{' or '<')))
+                return false;
+        }
 
         if (delimiterIndex >= text.Length)
             return false;
@@ -249,8 +362,13 @@ internal static class RubyLexer
         if (char.IsLetterOrDigit(open) || char.IsWhiteSpace(open))
             return false;
 
-        var kind = type is 'w' or 'W' or 'i' or 'I' ? RubyTokenKind.Other : RubyTokenKind.String;
-        end = ScanString(text, i, delimiterIndex + 1, open, isInterpolated: type is not 'q' and not 'w' and not 'i', kind, tokens);
+        var kind = delimiterIndex == i + 1 || type is 'q' or 'Q' ? RubyTokenKind.String : RubyTokenKind.Other;
+        end = ScanString(text, i, delimiterIndex + 1, open, isInterpolated: type is not 'q' and not 'w' and not 'i' and not 's', kind, tokens);
+        if (type is 'r')
+        {
+            end = SkipRegularExpressionOptions(text, end, tokens);
+        }
+
         return true;
     }
 
@@ -375,11 +493,13 @@ internal static class RubyLexer
         if (text[index] is '\'' or '"' or '`')
         {
             var quote = text[index];
-            var closeIndex = text.IndexOf(quote, index + 1, StringComparison.Ordinal);
-            var lineEnd = text.AsSpan(index).IndexOfAny('\r', '\n');
-            if (closeIndex < 0 || (lineEnd >= 0 && closeIndex > index + lineEnd))
+
+            // The search stops at the end of the line, which can be the end of the file
+            var length = text.AsSpan(index + 1).IndexOfAny(quote, '\r', '\n');
+            if (length < 0 || text[index + 1 + length] != quote)
                 return false;
 
+            var closeIndex = index + 1 + length;
             terminator = text[(index + 1)..closeIndex];
             end = closeIndex + 1;
         }

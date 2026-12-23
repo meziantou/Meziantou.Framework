@@ -12,7 +12,7 @@ The built-in scanners recognize the files from their name, extension or folder. 
 | [DotNetTargetFramework](cref:Meziantou.Framework.DependencyScanning.DependencyType.DotNetTargetFramework) | MSBuild projects, file-based apps | [.NET](02-DotNet.md) |
 | [MSBuildProjectReference](cref:Meziantou.Framework.DependencyScanning.DependencyType.MSBuildProjectReference) | MSBuild projects, file-based apps | [.NET](02-DotNet.md) |
 | [DotNetAssemblyReference](cref:Meziantou.Framework.DependencyScanning.DependencyType.DotNetAssemblyReference) | File-based apps | [.NET](02-DotNet.md) |
-| [Npm](cref:Meziantou.Framework.DependencyScanning.DependencyType.Npm) | `package.json`, npm, pnpm, Yarn and Bun lock files, Azure Pipelines package resources, agent plugin marketplaces | [JavaScript](03-JavaScript.md) |
+| [Npm](cref:Meziantou.Framework.DependencyScanning.DependencyType.Npm) | `package.json`, `pnpm-workspace.yaml`, npm, pnpm, Yarn and Bun lock files, Azure Pipelines package resources, agent plugin marketplaces | [JavaScript](03-JavaScript.md) |
 | [DockerImage](cref:Meziantou.Framework.DependencyScanning.DependencyType.DockerImage) | Dockerfiles, Docker Compose files, Kubernetes manifests, GitHub Actions, Azure Pipelines | [Containers](04-Containers.md) |
 | [HelmChart](cref:Meziantou.Framework.DependencyScanning.DependencyType.HelmChart) | `Chart.yaml`, `requirements.yaml` and their lock files | [Containers](04-Containers.md) |
 | [GitHubActions](cref:Meziantou.Framework.DependencyScanning.DependencyType.GitHubActions) | Workflows, action metadata files, `actions.lock` | [CI pipelines](05-Pipelines.md) |
@@ -32,6 +32,8 @@ The built-in scanners recognize the files from their name, extension or folder. 
 
 - **Updatable or not.** A value is updatable when the scanner can rewrite exactly its text. A value is reported with a location that is not updatable when rewriting it would be wrong or unsafe: an entry of a lock file, whose hash or integrity data would no longer match; a value built from a variable that cannot be updated where it is defined, such as `image: node:${NODE_VERSION}`; or a value whose text differs from its value, such as an escaped string. Check [Location.IsUpdatable](cref:Meziantou.Framework.DependencyScanning.Location.IsUpdatable) before an update.
 - **YAML files.** A value is updatable only when its text in the file is exactly its value: a plain scalar, or a single-line quoted scalar without escape sequences. Block scalars (`|`, `>`), escaped and multi-line values are not updatable. A value referenced through an alias (`*name`) is reported once.
+- **JSON files.** Comments and trailing commas are accepted. When an object defines a key that a scanner reads several times, such as the same package twice in `dependencies`, the value that applies is ambiguous: the file is [reported as invalid](../07-HandlingErrors.md#invalid-files). The keys that no scanner reads can be duplicated.
+- **XML files.** The value of an element is updatable only when the element contains nothing but text: `<Version>1.0<!-- comment -->.0</Version>` is reported with a location that is not updatable.
 - **Metadata.** Some scanners add values to [Dependency.Metadata](cref:Meziantou.Framework.DependencyScanning.Dependency.Metadata), such as the digest of an image or the alias of a package. The pages of this group list their keys.
 
 ## Properties and variables

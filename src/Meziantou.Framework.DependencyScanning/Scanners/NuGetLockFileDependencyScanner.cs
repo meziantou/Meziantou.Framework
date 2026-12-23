@@ -53,8 +53,9 @@ public sealed class NuGetLockFileDependencyScanner : DependencyScanner
                 }
             }
         }
-        catch (JsonException)
+        catch (JsonException ex)
         {
+            context.ReportInvalidFile(ex);
         }
     }
 }

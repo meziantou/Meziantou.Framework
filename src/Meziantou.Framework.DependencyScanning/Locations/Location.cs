@@ -10,6 +10,7 @@ public abstract class Location
 {
     private string? _currentValue;
     private Location[] _siblings = [];
+    private Internals.LocationGroup? _group;
 
     protected IFileSystem FileSystem { get; }
 
@@ -42,7 +43,7 @@ public abstract class Location
         }
     }
 
-    /// <summary>Links this location to another location of its dependency, so that it follows the shifts an update of the other one causes.</summary>
+    /// <summary>Links this location to another location of its dependency, so that it follows the shifts an update of the other one causes, and is only updated when the other one still holds its value.</summary>
     /// <remarks>A location shared by several dependencies, such as the definition of a property, has a sibling for each of them.</remarks>
     internal void LinkSibling(Location sibling)
     {
@@ -60,19 +61,69 @@ public abstract class Location
         }
     }
 
-    /// <summary>Tells the other locations of the dependency that this location replaced <paramref name="oldLength"/> characters at <paramref name="start"/> with <paramref name="newLength"/> characters.</summary>
-    /// <remarks>The name and the version of a dependency often share a line or a value, such as <c>FROM node:18</c>, so updating the first one moves the second one.</remarks>
-    private protected void NotifyValueReplaced(int start, int oldLength, int newLength)
+    /// <summary>Records the group of the locations reported by the same scan of a file. Returns <see langword="false"/> when the location already has a group, or never moves.</summary>
+    internal bool TryJoinGroup(Internals.LocationGroup group)
     {
+        return TracksWrittenValue && Interlocked.CompareExchange(ref _group, group, comparand: null) is null;
+    }
+
+    /// <summary>Tells the other locations of the file that this location replaced <paramref name="oldValue"/> at <paramref name="start"/> with <paramref name="newValue"/>.</summary>
+    /// <remarks>Several locations often share a line or a value, such as the name and the version of <c>FROM node:18</c>, so updating the first one moves the ones after it.</remarks>
+    private protected void NotifyValueReplaced(int start, string oldValue, string newValue)
+    {
+        var group = Volatile.Read(ref _group);
+        if (group is not null)
+        {
+            foreach (var location in group.GetLocations())
+            {
+                if (!ReferenceEquals(location, this))
+                {
+                    location.OnValueReplaced(this, start, oldValue, newValue);
+                }
+            }
+        }
+
         foreach (var sibling in Volatile.Read(ref _siblings))
         {
-            sibling.OnSiblingValueReplaced(this, start, oldLength, newLength);
+            if (group is null || Volatile.Read(ref sibling._group) != group)
+            {
+                sibling.OnValueReplaced(this, start, oldValue, newValue);
+            }
         }
     }
 
-    /// <summary>Moves this location when the other location of its dependency replaced a value before it, in the same line or value.</summary>
-    private protected virtual void OnSiblingValueReplaced(Location sibling, int start, int oldLength, int newLength)
+    /// <summary>Moves this location when another location replaced a value before it, in the same line or value, or records the new value when the other location is at the same place.</summary>
+    private protected virtual void OnValueReplaced(Location other, int start, string oldValue, string newValue)
     {
+    }
+
+    /// <summary>
+    /// Records the value another location wrote at the place of this one. Several dependencies can be read from the same text, such as
+    /// the ones of the <c>Version</c> and <c>VersionOverride</c> of a package, which have the same name.
+    /// </summary>
+    /// <returns><see langword="false"/> when this location does not hold the replaced value.</returns>
+    private protected bool TryFollowValue(int start, int replacedStart, string oldValue, string newValue)
+    {
+        if (start != replacedStart || !string.Equals(CurrentValue, oldValue, StringComparison.Ordinal))
+            return false;
+
+        SetCurrentValue(newValue);
+        return true;
+    }
+
+    /// <summary>Checks that the other locations of the dependency still hold their values, before this location is updated.</summary>
+    /// <remarks>
+    /// A location is a line and a column, or a path made of indexes. When the file changed since the scan, it can be the
+    /// location of another dependency that has the same version, and only the name tells them apart.
+    /// </remarks>
+    /// <param name="holdsValue">Determines whether a location of the updated file holds a value. It returns <see langword="true"/> when it cannot tell.</param>
+    private protected void EnsureSiblingsHoldTheirValues(Func<Location, string, bool> holdsValue)
+    {
+        foreach (var sibling in Volatile.Read(ref _siblings))
+        {
+            if (sibling.CurrentValue is { } value && string.Equals(sibling.FilePath, FilePath, StringComparison.Ordinal) && !holdsValue(sibling, value))
+                throw new DependencyScannerException($"The value '{value}' of the dependency was not found at the recorded location '{sibling}'. The file was probably modified since last scan.");
+        }
     }
 
     /// <summary>Records the value written at this location, so that the next update expects it.</summary>

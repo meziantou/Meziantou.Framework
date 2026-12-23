@@ -43,6 +43,7 @@ public sealed class ScannerOptions
         new NpmPackageJsonDependencyScanner(),
         new NpmLockFileDependencyScanner(),
         new PnpmLockFileDependencyScanner(),
+        new PnpmWorkspaceDependencyScanner(),
         new YarnLockFileDependencyScanner(),
         new BunLockFileDependencyScanner(),
         new NuGetLockFileDependencyScanner(),
@@ -119,7 +120,9 @@ public sealed class ScannerOptions
     /// <summary>Gets or sets the callback invoked when a file cannot be scanned. Default is <see langword="null"/>: the file is silently skipped.</summary>
     /// <remarks>
     /// A file that cannot be opened or read, or that a scanner fails to scan, is skipped and the scan continues with
-    /// the next file. The callback receives the path of the file and the exception. It can be invoked concurrently,
+    /// the next file. A file that is not valid JSON, XML or YAML is reported too, except a YAML file whose name does not
+    /// tell what it is, such as a template: the Kubernetes and Azure Pipelines scanners read every YAML file.
+    /// The callback receives the path of the file and the exception. It can be invoked concurrently,
     /// and an exception it throws stops the scan. Cancellation is not a failure: the scan methods throw an
     /// <see cref="OperationCanceledException"/> when their cancellation token is canceled.
     /// </remarks>

@@ -15,6 +15,10 @@ internal sealed class FileSystem : IFileSystem
 
     public Stream OpenRead(string path)
     {
+        // Opening a named pipe waits until another process writes to it
+        if (ScannedFileStream.IsEmptyOrSpecialFile(path))
+            return new MemoryStream([], writable: false);
+
         return File.Open(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
     }
 

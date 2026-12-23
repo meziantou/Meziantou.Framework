@@ -45,11 +45,15 @@ Assert.False(sdk.VersionLocation?.IsUpdatable);
 
 - Only references with a tag or a digest are reported (except `# syntax=`), so that build stage names are not mistaken for images.
 - The bodies of here-documents (`RUN <<EOF`, `COPY <<-"EOF" /file`) are skipped.
+- An image can be written in quotes (`FROM "node:20"`, `COPY --from="nginx:1.27"`): the quotes are not part of the reported name and version. When the quotes enclose only a part of the image (`FROM node:"20"`), its location is not updatable.
+- The `# syntax=` directive is read after a shebang line (`#!/usr/bin/env docker`) too.
 - When the whole image or the whole tag of a `FROM` comes from an `ARG` declared with a literal default value before the first `FROM` (`ARG NODE_VERSION=20` then `FROM node:${NODE_VERSION}`), the default value is reported, with the reference as [RawVersion](cref:Meziantou.Framework.DependencyScanning.Dependency.RawVersion) and the argument name in [Dependency.Metadata](cref:Meziantou.Framework.DependencyScanning.Dependency.Metadata) under the `property` key. Its location in the `ARG` instruction is updatable, and shared by all the `FROM` instructions that use the argument: one update changes all of them. Other variable references are not resolved, and are reported with a location that is not updatable. See [Properties and variables](01-Overview.md#properties-and-variables).
 
 ## Docker Compose
 
 [DockerComposeDependencyScanner](cref:Meziantou.Framework.DependencyScanning.Scanners.DockerComposeDependencyScanner) reads `services.<name>.image` in `compose.yaml`, `compose.yml`, `docker-compose.yaml`, `docker-compose.yml`, and their `compose.*.yaml` and `docker-compose.*.yml` variants. The image of a service that has a `build` section is the name given to the image built from source, so it is not reported.
+
+The merge keys (`<<: *defaults` and `<<: [*defaults, *logging]`) are applied: an image that several services merge from the same mapping is reported once, and a service that merges an `image` and declares a `build` section does not report the image.
 
 ## Kubernetes
 

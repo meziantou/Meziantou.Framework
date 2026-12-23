@@ -7,6 +7,7 @@ using Meziantou.Framework.DependencyScanning.Internals;
 using Meziantou.Framework.DependencyScanning.Scanners;
 using Meziantou.Framework.Globbing;
 using Meziantou.Framework;
+using Meziantou.Xunit;
 
 namespace Meziantou.Framework.DependencyScanning.Tests;
 
@@ -299,6 +300,283 @@ public sealed class DependencyScannerTests
         var failure = Assert.Single(failures);
         Assert.Equal(directory.GetFullPath("dangling-link.txt"), failure.FilePath);
         Assert.IsType<FileNotFoundException>(failure.Exception);
+    }
+
+    [Theory, RunIf(TestOperatingSystems.Linux | TestOperatingSystems.MacOS)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task ScanDirectory_NamedPipe_IsNotRead(int degreeOfParallelism)
+    {
+        await using var directory = TemporaryDirectory.Create();
+        await File.WriteAllTextAsync(directory.GetFullPath("a.dockerfile"), "FROM node:18", XunitCancellationToken);
+        using (var process = System.Diagnostics.Process.Start("mkfifo", [directory.GetFullPath("Dockerfile"), directory.GetFullPath("x.yml"), directory.GetFullPath("a.csproj")]))
+        {
+            await process.WaitForExitAsync(XunitCancellationToken);
+            Assert.Equal(0, process.ExitCode);
+        }
+
+        File.CreateSymbolicLink(directory.GetFullPath("link.dockerfile"), "Dockerfile");
+
+        using var cancellationTokenSource = CancellationTokenSource.CreateLinkedTokenSource(XunitCancellationToken);
+        cancellationTokenSource.CancelAfter(TimeSpan.FromSeconds(30));
+        var items = await DependencyScanner.ScanDirectoryAsync(directory.FullPath, new ScannerOptions { DegreeOfParallelism = degreeOfParallelism }, cancellationTokenSource.Token)
+            .WaitAsync(TimeSpan.FromSeconds(60), XunitCancellationToken);
+
+        Assert.Equal("node", Assert.Single(items).Name);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task InvalidFiles_AreReportedOnce_AndTheOtherFilesAreScanned(int degreeOfParallelism)
+    {
+        await using var directory = TemporaryDirectory.Create();
+        string[] invalidFiles = ["package.json", "global.json", "a.csproj", "packages.config", "compose.yml", "azure-pipelines.yml", ".github/workflows/ci.yml", "Chart.yaml", "pnpm-lock.yaml", "pnpm-workspace.yaml", "Pipfile.lock", "Package.resolved", "pom.xml", "yarn.lock"];
+        foreach (var file in invalidFiles)
+        {
+            var path = directory.GetFullPath(file);
+            Directory.CreateDirectory(path.Parent);
+            var content = Path.GetExtension(file) switch
+            {
+                ".json" or ".resolved" => """{ "dependencies": { "a": "1.0.0", """,
+                ".csproj" or ".config" or ".xml" => "<Project><ItemGroup>",
+                ".lock" => file is "yarn.lock" ? "__metadata:\n  version: 8\na: [1, 2" : """{ "default": { """,
+                _ => "a: [1, 2",
+            };
+            await File.WriteAllTextAsync(path, content, XunitCancellationToken);
+        }
+
+        // A file that any YAML file could be, such as the template of a Helm chart, is not reported
+        await File.WriteAllTextAsync(directory.GetFullPath("template.yaml"), "apiVersion: v1\nkind: Pod\ncontainers: {{- if .Values.a }}\n{{ end }}", XunitCancellationToken);
+        await File.WriteAllTextAsync(directory.GetFullPath("manifest.yaml"), "apiVersion: v1\nkind: Pod\ncontainers: [1, 2", XunitCancellationToken);
+        await File.WriteAllTextAsync(directory.GetFullPath("Dockerfile"), "FROM node:18", XunitCancellationToken);
+
+        var failures = new ConcurrentQueue<string>();
+        var options = new ScannerOptions
+        {
+            DegreeOfParallelism = degreeOfParallelism,
+            OnFileScanFailed = (path, _) => failures.Enqueue(Path.GetRelativePath(directory.FullPath, path).Replace('\\', '/')),
+        };
+        var items = await DependencyScanner.ScanDirectoryAsync(directory.FullPath, options, XunitCancellationToken);
+
+        Assert.Equal("node", Assert.Single(items).Name);
+        Assert.Equal(invalidFiles.Order(StringComparer.Ordinal), failures.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task InvalidFile_CallbackThrows_StopsTheScan()
+    {
+        await using var directory = TemporaryDirectory.Create();
+        await File.WriteAllTextAsync(directory.GetFullPath("package.json"), "{", XunitCancellationToken);
+        var callCount = 0;
+        var options = new ScannerOptions
+        {
+            OnFileScanFailed = (path, exception) =>
+            {
+                callCount++;
+                throw new DependencyScannerException("Cannot scan " + path, exception);
+            },
+        };
+
+        await Assert.ThrowsAsync<DependencyScannerException>(() => DependencyScanner.ScanDirectoryAsync(directory.FullPath, options, XunitCancellationToken));
+        Assert.Equal(1, callCount);
+    }
+
+    [Fact]
+    public async Task XmlFileThatDeclaresUtf7_IsScanned()
+    {
+        await using var directory = TemporaryDirectory.Create();
+        await File.WriteAllTextAsync(directory.GetFullPath("a.csproj"), """<?xml version="1.0" encoding="utf-7"?><Project><ItemGroup><PackageReference Include="A" Version="1.0.0" /></ItemGroup></Project>""", XunitCancellationToken);
+
+        var failures = new ConcurrentQueue<Exception>();
+        var items = await DependencyScanner.ScanDirectoryAsync(directory.FullPath, new ScannerOptions { OnFileScanFailed = (_, exception) => failures.Enqueue(exception) }, XunitCancellationToken);
+
+        Assert.Empty(failures);
+        Assert.Equal("A", Assert.Single(items).Name);
+    }
+
+    [Theory]
+    [InlineData("app.cs", "#:package Foo Version=1.0.0 VersionOverride=2.0.0\n", "#:package Bar.Baz Version=1.0.1 VersionOverride=2.0.10\n")]
+    [InlineData("a.csproj", "<Project><ItemGroup><PackageReference Include=\"Foo\" Version=\"1.0.0\" VersionOverride=\"2.0.0\" /></ItemGroup></Project>", "<Project><ItemGroup><PackageReference Include=\"Bar.Baz\" Version=\"1.0.1\" VersionOverride=\"2.0.10\" /></ItemGroup></Project>")]
+    public async Task UpdateDependenciesReadFromTheSameName(string fileName, string content, string expected)
+    {
+        await using var directory = TemporaryDirectory.Create();
+        var path = directory.GetFullPath(fileName);
+        await File.WriteAllTextAsync(path, content, XunitCancellationToken);
+
+        var dependencies = (await DependencyScanner.ScanDirectoryAsync(directory.FullPath, options: null, XunitCancellationToken)).OrderBy(dependency => dependency.Version, StringComparer.Ordinal).ToArray();
+        Assert.Equal(["1.0.0", "2.0.0"], dependencies.Select(dependency => dependency.Version));
+
+        // The name is written once, so renaming it through one dependency renames the other one
+        await dependencies[0].UpdateNameAsync("Bar", XunitCancellationToken);
+        await dependencies[1].UpdateNameAsync("Bar.Baz", XunitCancellationToken);
+        await dependencies[0].UpdateVersionAsync("1.0.1", XunitCancellationToken);
+        await dependencies[1].UpdateVersionAsync("2.0.10", XunitCancellationToken);
+
+        Assert.Equal(expected, await File.ReadAllTextAsync(path, XunitCancellationToken));
+    }
+
+    [Fact]
+    public async Task UnreadableYamlFile_IsReported()
+    {
+        await using var directory = TemporaryDirectory.Create();
+        var path = directory.GetFullPath("compose.yml");
+        await File.WriteAllTextAsync(path, "services: { a: { image: node:18 } }", XunitCancellationToken);
+
+        var failures = new ConcurrentQueue<(string FilePath, Exception Exception)>();
+        await using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            Assert.Empty(await DependencyScanner.ScanDirectoryAsync(directory.FullPath, new ScannerOptions { OnFileScanFailed = (path, exception) => failures.Enqueue((path, exception)) }, XunitCancellationToken));
+        }
+
+        var failure = Assert.Single(failures);
+        Assert.Equal(path, failure.FilePath);
+        Assert.IsType<IOException>(failure.Exception);
+    }
+
+    [Theory]
+    [InlineData("compose.yml")]
+    [InlineData("a.csproj")]
+    [InlineData("package.json")]
+    public async Task CancellationWhileReadingAFile_StopsTheScan(string fileName)
+    {
+        using var cancellationTokenSource = new CancellationTokenSource();
+        await using var stream = new CancelOnReadMemoryStream(cancellationTokenSource);
+        var failures = new ConcurrentQueue<Exception>();
+        var options = new ScannerOptions { FileSystem = new SingleStreamFileSystem(stream), OnFileScanFailed = (_, exception) => failures.Enqueue(exception) };
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => DependencyScanner.ScanFileAsync("/root", "/root/" + fileName, options, cancellationTokenSource.Token));
+        Assert.Empty(failures);
+    }
+
+    [Fact]
+    public async Task CancellationWhileReportingDependencies_StopsTheScan()
+    {
+        await using var directory = TemporaryDirectory.Create();
+        var content = "<Project><ItemGroup>" + string.Concat(Enumerable.Repeat("""<PackageReference Include="A" Version="1.0.0" />""", 1000)) + "</ItemGroup></Project>";
+        await File.WriteAllTextAsync(directory.GetFullPath("a.csproj"), content, XunitCancellationToken);
+
+        using var cancellationTokenSource = new CancellationTokenSource();
+        var count = 0;
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => DependencyScanner.ScanDirectoryAsync(directory.FullPath, options: null, _ =>
+        {
+            count++;
+            cancellationTokenSource.Cancel();
+        }, cancellationTokenSource.Token));
+        Assert.Equal(1, count);
+    }
+
+    [Fact]
+    public async Task ManySiblingElements_AreLocated()
+    {
+        await using var directory = TemporaryDirectory.Create();
+        var path = directory.GetFullPath("a.csproj");
+        var items = Enumerable.Range(0, 200).Select(i => $"""<PackageReference Include="P{i.ToStringInvariant()}" Version="1.0.0" /><!-- comment -->""").ToArray();
+        await File.WriteAllTextAsync(path, "<Project><ItemGroup>" + string.Concat(items) + "</ItemGroup></Project>", XunitCancellationToken);
+
+        var dependencies = await DependencyScanner.ScanDirectoryAsync(directory.FullPath, options: null, XunitCancellationToken);
+        Assert.HasCount(items.Length, dependencies);
+        foreach (var index in new[] { 0, 1, 62, 63, 64, 65, 66, 199 })
+        {
+            await Assert.Single(dependencies, dependency => dependency.Name == "P" + index.ToStringInvariant()).UpdateVersionAsync("2.0.0", XunitCancellationToken);
+            items[index] = items[index].Replace("1.0.0", "2.0.0", StringComparison.Ordinal);
+        }
+
+        Assert.Equal("<Project><ItemGroup>" + string.Concat(items) + "</ItemGroup></Project>", await File.ReadAllTextAsync(path, XunitCancellationToken));
+    }
+
+    [Theory]
+    [InlineData(
+        "a.csproj",
+        "<Project><PropertyGroup><TargetFrameworks>netcoreapp3.1;net6.0;net6.0-windows</TargetFrameworks></PropertyGroup></Project>",
+        "<Project><PropertyGroup><TargetFrameworks>net8.0;net8.0;net8.0-windows</TargetFrameworks></PropertyGroup></Project>",
+        "netcoreapp3.1=net8.0", "net6.0=net8.0", "net6.0-windows=net8.0-windows")]
+    [InlineData(
+        ".github/workflows/w.yml",
+        "jobs: {a: {steps: [{uses: a/a@v10.0}, {uses: b/b@v4}, {uses: c/c@v4}]}}",
+        "jobs: {a: {steps: [{uses: a/a@v9}, {uses: b/b@v7}, {uses: c/c@v12.0}]}}",
+        "v10.0=v9", "v4=v7", "v4=v12.0")]
+    [InlineData(
+        "Dockerfile",
+        "RUN --mount=from=longname:1.10,target=/a --mount=from=b:1.2,target=/b --mount=from=c:1.2,target=/c echo",
+        "RUN --mount=from=longname:2,target=/a --mount=from=b:9.9,target=/b --mount=from=c:1.20.0,target=/c echo",
+        "1.10=2", "1.2=9.9", "1.2=1.20.0")]
+    public async Task UpdateSeveralDependenciesOfTheSameValue_InAnyOrder(string fileName, string content, string expected, params string[] updates)
+    {
+        int[][] orders = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
+        foreach (var order in orders)
+        {
+            await using var directory = TemporaryDirectory.Create();
+            var path = directory.GetFullPath(fileName);
+            Directory.CreateDirectory(path.Parent);
+            await File.WriteAllTextAsync(path, content, XunitCancellationToken);
+
+            var dependencies = (await DependencyScanner.ScanDirectoryAsync(directory.FullPath, options: null, XunitCancellationToken))
+                .OrderBy(dependency => ((ILocationLineInfo)dependency.VersionLocation!).LinePosition)
+                .ToArray();
+            Assert.Equal(updates.Select(update => update.Split('=')[0]), dependencies.Select(dependency => dependency.Version));
+
+            foreach (var index in order)
+            {
+                await dependencies[index].UpdateVersionAsync(updates[index].Split('=')[1], XunitCancellationToken);
+            }
+
+            Assert.Equal(expected, await File.ReadAllTextAsync(path, XunitCancellationToken));
+
+            // The locations still are the ones of their dependency
+            for (var i = 0; i < dependencies.Length; i++)
+            {
+                await dependencies[i].UpdateVersionAsync(updates[i].Split('=')[0], XunitCancellationToken);
+            }
+
+            Assert.Equal(content, await File.ReadAllTextAsync(path, XunitCancellationToken));
+        }
+    }
+
+    [Theory]
+    [InlineData("a.csproj", """<Project><ItemGroup><PackageReference Include="A" Version="8.0.0" /><PackageReference Include="B" Version="8.0.0" /></ItemGroup></Project>""", "<ItemGroup>", """<ItemGroup><PackageReference Include="New" Version="8.0.0" />""")]
+    [InlineData("a.csproj", """<Project><ItemGroup><PackageReference Include="A" Version="8.0.0" /><PackageReference Include="B" Version="8.0.0" /></ItemGroup></Project>""", """<PackageReference Include="A" Version="8.0.0" />""", "")]
+    [InlineData("a.csproj", """<Project><ItemGroup><PackageReference Include="A"><Version>8.0.0</Version></PackageReference></ItemGroup></Project>""", "<ItemGroup>", """<ItemGroup><PackageReference Include="New"><Version>8.0.0</Version></PackageReference>""")]
+    [InlineData(".github/workflows/w.yml", "jobs:\n  a:\n    steps:\n    - uses: a/cache@v4\n    - uses: b/cache@v4\n", "    - uses: a/cache@v4\n", "    - uses: b/action@v4\n    - uses: a/cache@v4\n")]
+    [InlineData(".github/workflows/w.yml", "jobs:\n  a:\n    steps:\n    - uses: a/cache@v4\n    - uses: b/cache@v4\n", "    - uses: a/cache@v4\n", "")]
+    public async Task UpdateDependency_FileChangedSinceScan_NeverUpdatesAnotherDependency(string fileName, string content, string oldText, string newText)
+    {
+        await using var directory = TemporaryDirectory.Create();
+        var path = directory.GetFullPath(fileName);
+        Directory.CreateDirectory(path.Parent);
+        await File.WriteAllTextAsync(path, content, XunitCancellationToken);
+        var dependency = Assert.Single(await DependencyScanner.ScanDirectoryAsync(directory.FullPath, options: null, XunitCancellationToken), dependency => dependency.Name is "A" or "a/cache");
+
+        var changedContent = content.Replace(oldText, newText, StringComparison.Ordinal);
+        await File.WriteAllTextAsync(path, changedContent, XunitCancellationToken);
+
+        await Assert.ThrowsAsync<DependencyScannerException>(() => dependency.UpdateVersionAsync("9.0.0", XunitCancellationToken));
+        Assert.Equal(changedContent, await File.ReadAllTextAsync(path, XunitCancellationToken));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task UpdateNameAndVersion_InAnyOrder(bool nameFirst)
+    {
+        await using var directory = TemporaryDirectory.Create();
+        var path = directory.GetFullPath("Dockerfile");
+        await File.WriteAllTextAsync(path, "FROM node:18", XunitCancellationToken);
+        var dependency = Assert.Single(await DependencyScanner.ScanDirectoryAsync(directory.FullPath, options: null, XunitCancellationToken));
+
+        if (nameFirst)
+        {
+            await dependency.UpdateNameAsync("library/node", XunitCancellationToken);
+            await dependency.UpdateVersionAsync("20.1", XunitCancellationToken);
+        }
+        else
+        {
+            await dependency.UpdateVersionAsync("20.1", XunitCancellationToken);
+            await dependency.UpdateNameAsync("library/node", XunitCancellationToken);
+        }
+
+        await dependency.UpdateVersionAsync("22", XunitCancellationToken);
+        Assert.Equal("FROM library/node:22", await File.ReadAllTextAsync(path, XunitCancellationToken));
     }
 
     private static void CreateSymbolicLinkOrSkip(Action createLink)
@@ -1158,8 +1436,9 @@ public sealed class DependencyScannerTests
         Assert.Equal("1.0.0", element.Value);
 
         var location = new XmlLocation(FileSystem.Instance, filePath, element, column: 0, length: 5);
-        await Assert.ThrowsAsync<DependencyScannerException>(() => location.UpdateAsync("1.0.0", "2.0.0", XunitCancellationToken));
-        await Assert.ThrowsAsync<DependencyScannerException>(() => location.UpdateAsync("2.0.0", XunitCancellationToken));
+        Assert.False(location.IsUpdatable);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => location.UpdateAsync("1.0.0", "2.0.0", XunitCancellationToken));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => location.UpdateAsync("2.0.0", XunitCancellationToken));
         Assert.Equal(original, await File.ReadAllTextAsync(filePath, XunitCancellationToken));
     }
 
@@ -1460,7 +1739,16 @@ public sealed class DependencyScannerTests
         await File.WriteAllBytesAsync(path, content, XunitCancellationToken);
 
         using var stream = ScannedFileStream.Open(path);
-        Assert.IsType<ScannedFileStream>(stream);
+        if (length > 0 || OperatingSystem.IsWindows())
+        {
+            Assert.IsType<ScannedFileStream>(stream);
+        }
+        else
+        {
+            // The special files, such as the named pipes, look like empty files, which are not opened
+            Assert.IsType<MemoryStream>(stream);
+        }
+
         Assert.Equal(length, stream.Length);
         foreach (var bufferSize in (int[])[1, 7, 1024, 4096, 5000, 30_000])
         {
@@ -1684,8 +1972,8 @@ public sealed class DependencyScannerTests
     [Theory]
     [InlineData("github>org/configuration", """{"extends":["github>org/configuration#2.0.0"]}""")]
     [InlineData("github>o/c", """{"extends":["github>o/c#2.0.0"]}""")]
-    [InlineData("github>org/configuration-1.0.0", null)]
-    public async Task JsonLocation_UpdatePart_AfterRenamingThePrecedingPart(string newName, string? expected)
+    [InlineData("github>org/configuration-1.0.0", """{"extends":["github>org/configuration-1.0.0#2.0.0"]}""")]
+    public async Task JsonLocation_UpdatePart_AfterRenamingThePrecedingPart(string newName, string expected)
     {
         await using var directory = TemporaryDirectory.Create();
         var filePath = directory.GetFullPath("renovate.json");
@@ -1694,20 +1982,29 @@ public sealed class DependencyScannerTests
 
         var nameLocation = new JsonLocation(FileSystem.Instance, filePath, "$['extends'][0]", 0, "github>org/cfg".Length);
         var versionLocation = new JsonLocation(FileSystem.Instance, filePath, "$['extends'][0]", "github>org/cfg#".Length, "1.0.0".Length);
-        await nameLocation.UpdateAsync("github>org/cfg", newName, XunitCancellationToken);
+        var dependency = new Dependency("github>org/cfg", "1.0.0", DependencyType.RenovateConfiguration, nameLocation, versionLocation);
+        await dependency.UpdateNameAsync(newName, XunitCancellationToken);
+        await dependency.UpdateVersionAsync("2.0.0", XunitCancellationToken);
 
-        if (expected is null)
-        {
-            // The old version occurs twice after the recorded start, so the one to replace is ambiguous
-            var renamedContent = await File.ReadAllTextAsync(filePath, XunitCancellationToken);
-            await Assert.ThrowsAsync<DependencyScannerException>(() => versionLocation.UpdateAsync("1.0.0", "2.0.0", XunitCancellationToken));
-            Assert.Equal(renamedContent, await File.ReadAllTextAsync(filePath, XunitCancellationToken));
-        }
-        else
-        {
-            await versionLocation.UpdateAsync("1.0.0", "2.0.0", XunitCancellationToken);
-            Assert.Equal(expected, await File.ReadAllTextAsync(filePath, XunitCancellationToken));
-        }
+        Assert.Equal(expected, await File.ReadAllTextAsync(filePath, XunitCancellationToken));
+    }
+
+    [Theory]
+    [InlineData("""{"extends":["github>org/configuration#1.0.0"]}""")]
+    [InlineData("""{"extends":["x","github>org/cfg#1.0.0"]}""")]
+    [InlineData("""{"extends":["github>org/abc#1.0.0"]}""")]
+    [InlineData("""{"extends":["github>org/cfg#1.0.0"],"extends":["github>org/cfg#1.0.0"]}""")]
+    public async Task JsonLocation_FileChangedSinceScan_ThrowsAndKeepsTheFile(string changedContent)
+    {
+        await using var directory = TemporaryDirectory.Create();
+        var filePath = directory.GetFullPath("renovate.json");
+        await File.WriteAllTextAsync(filePath, """{"extends":["github>org/cfg#1.0.0"]}""", XunitCancellationToken);
+        var dependency = Assert.Single(await DependencyScanner.ScanDirectoryAsync(directory.FullPath, options: null, XunitCancellationToken));
+
+        await File.WriteAllTextAsync(filePath, changedContent, XunitCancellationToken);
+
+        await Assert.ThrowsAsync<DependencyScannerException>(() => dependency.UpdateVersionAsync("2.0.0", XunitCancellationToken));
+        Assert.Equal(changedContent, await File.ReadAllTextAsync(filePath, XunitCancellationToken));
     }
 
     [Theory]
@@ -2123,6 +2420,20 @@ public sealed class DependencyScannerTests
     }
 
     /// <summary>A stream that is not known to read synchronously, so the scanners do not take the paths that require it.</summary>
+    private sealed class CancelOnReadMemoryStream(CancellationTokenSource cancellationTokenSource) : MemoryStream
+    {
+        public override int Read(byte[] buffer, int offset, int count) => throw Cancel();
+        public override int Read(Span<byte> buffer) => throw Cancel();
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) => throw Cancel();
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) => throw Cancel();
+
+        private OperationCanceledException Cancel()
+        {
+            cancellationTokenSource.Cancel();
+            return new OperationCanceledException(cancellationTokenSource.Token);
+        }
+    }
+
     private sealed class AsynchronousMemoryStream(byte[] content) : MemoryStream(content);
 
     private sealed class NonConcurrentFilterScanner : DependencyScanner

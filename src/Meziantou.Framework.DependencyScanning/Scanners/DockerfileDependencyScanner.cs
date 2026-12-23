@@ -39,13 +39,14 @@ public sealed class DockerfileDependencyScanner : DependencyScanner
             {
                 if (GetFromImageToken(text, tokens) is { } imageToken)
                 {
-                    if (GetArgumentReference(imageToken.GetText(text).ToString(), globalArguments) is { } reference)
+                    var unquotedToken = RemoveQuotes(text, imageToken, offset: 0);
+                    if (unquotedToken is { } token && GetArgumentReference(token.GetText(text).ToString(), globalArguments) is { } reference)
                     {
-                        ReportArgumentReference(context, text, imageToken, reference);
+                        ReportArgumentReference(context, text, token, reference);
                     }
                     else
                     {
-                        Report(context, text, imageToken, offset: 0, imageToken.Length, requireTagOrDigest: true);
+                        ReportImage(context, text, imageToken, offset: 0);
                     }
                 }
             }
@@ -61,13 +62,13 @@ public sealed class DockerfileDependencyScanner : DependencyScanner
 
                     if (tokenText.StartsWith("--from=", StringComparison.OrdinalIgnoreCase))
                     {
-                        Report(context, text, token, offset: "--from=".Length, token.Length - "--from=".Length, requireTagOrDigest: true);
+                        ReportImage(context, text, token, offset: "--from=".Length);
                         break;
                     }
 
                     if (tokenText.Equals("--from", StringComparison.OrdinalIgnoreCase) && index + 1 < tokens.Length)
                     {
-                        Report(context, text, tokens[index + 1], offset: 0, tokens[index + 1].Length, requireTagOrDigest: true);
+                        ReportImage(context, text, tokens[index + 1], offset: 0);
                         break;
                     }
                 }
@@ -299,6 +300,38 @@ public sealed class DockerfileDependencyScanner : DependencyScanner
         }
     }
 
+    /// <summary>Gets the part of a token that starts at <paramref name="offset"/>, without the quotes around it. Returns <see langword="null"/> when the quotes are only around a part of the value, such as in <c>node:"18"</c>.</summary>
+    private static Token? RemoveQuotes(string text, Token token, int offset)
+    {
+        var value = token.GetText(text)[offset..];
+        var length = value.Length;
+        if (value is [var quote, .., var endQuote] && quote is '"' or '\'' && endQuote == quote)
+        {
+            offset++;
+            length -= 2;
+            value = value[1..^1];
+        }
+
+        if (value.ContainsAny('"', '\''))
+            return null;
+
+        return new Token(token.Index + offset, length, token.Line, token.Column + offset);
+    }
+
+    /// <summary>Reports the image of an instruction. BuildKit removes its quotes, wherever they are.</summary>
+    private void ReportImage(ScanFileContext context, string text, Token token, int offset)
+    {
+        if (RemoveQuotes(text, token, offset) is { } unquotedToken)
+        {
+            Report(context, text, unquotedToken, offset: 0, unquotedToken.Length, requireTagOrDigest: true);
+            return;
+        }
+
+        // The offsets in the value do not map to offsets in the file
+        var value = token.GetText(text)[offset..].ToString().Replace("\"", "", StringComparison.Ordinal).Replace("'", "", StringComparison.Ordinal);
+        DockerImageReference.Report(this, context, value, (start, length) => new NonUpdatableLocation(context), requireTagOrDigest: true);
+    }
+
     private void ReportMountSource(ScanFileContext context, string text, Token token, int offset)
     {
         // The options are comma-separated key=value pairs. Quoted values are not supported.
@@ -385,6 +418,13 @@ public sealed class DockerfileDependencyScanner : DependencyScanner
                 {
                     index++;
                 }
+            }
+
+            // BuildKit ignores a shebang before it reads the directives
+            if (lineStart is 0 && rawLine.StartsWith("#!", StringComparison.Ordinal))
+            {
+                lineNumber++;
+                continue;
             }
 
             // Directives must be at the top of the file, and the first line that is not a directive ends them

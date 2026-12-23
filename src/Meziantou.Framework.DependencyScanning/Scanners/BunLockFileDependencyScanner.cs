@@ -29,7 +29,7 @@ public sealed class BunLockFileDependencyScanner : DependencyScanner
             if (doc.GetRootObject() is not JsonObject root || !JsonNodeDocument.TryGetObject(root, "packages", out var packages))
                 return;
 
-            foreach (var (key, value) in packages)
+            foreach (var (key, value) in JsonNodeDocument.GetProperties(packages))
             {
                 if (value is not JsonArray { Count: > 0 } entry || !JsonNodeDocument.TryGetString(entry[0], out var resolution))
                     continue;
@@ -41,8 +41,9 @@ public sealed class BunLockFileDependencyScanner : DependencyScanner
                 NpmPackageSpecifier.ReportLockedPackage(this, context, name, version, NpmPackageSpecifier.GetFolderName(key));
             }
         }
-        catch (JsonException)
+        catch (JsonException ex)
         {
+            context.ReportInvalidFile(ex);
         }
     }
 }

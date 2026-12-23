@@ -6,6 +6,7 @@ using System.Text.Json;
 using Meziantou.Framework;
 using Meziantou.Framework.Globbing;
 
+[assembly: InternalsVisibleTo("Meziantou.Framework.DependencyScanning.Tool.Fuzz")]
 [assembly: InternalsVisibleTo("Meziantou.Framework.DependencyScanning.Tool.Tests")]
 
 namespace Meziantou.Framework.DependencyScanning.Tool;
@@ -15,6 +16,13 @@ internal static class Program
     // Without MatchLeadingDot a '**/*' pattern skips every path segment starting with a dot, which hides
     // .github/workflows and .config from the scan entirely.
     private const GlobOptions DefaultGlobOptions = GlobOptions.MatchLeadingDot;
+
+    private static readonly Glob[] DefaultGlobs =
+    [
+        Glob.Parse("**/*", GlobDialect.Standard, DefaultGlobOptions),
+        Glob.Parse("!**/node_modules/**/*", GlobDialect.Standard, DefaultGlobOptions),
+        Glob.Parse("!**/.playwright/package/**/*", GlobDialect.Standard, DefaultGlobOptions),
+    ];
 
     private static readonly char[] DependencyTypeDelimiters = [',', ';', ' '];
     private static readonly JsonSerializerOptions ListJsonSerializerOptions = new()
@@ -36,17 +44,17 @@ internal static class Program
         return MainImpl(args, configure: null);
     }
 
-    internal static Task<int> MainImpl(string[] args, Action<InvocationConfiguration>? configure)
+    internal static Task<int> MainImpl(string[] args, Action<InvocationConfiguration>? configure, UpdaterServices? services = null)
     {
         var rootCommand = new RootCommand(description: "List and update dependencies detected in a folder.");
-        AddUpdateCommand(rootCommand);
-        AddListCommand(rootCommand);
+        AddUpdateCommand(rootCommand, services);
+        AddListCommand(rootCommand, services);
         var invocationConfiguration = new InvocationConfiguration();
         configure?.Invoke(invocationConfiguration);
         return rootCommand.Parse(args).InvokeAsync(invocationConfiguration);
     }
 
-    private static void AddUpdateCommand(RootCommand rootCommand)
+    private static void AddUpdateCommand(RootCommand rootCommand, UpdaterServices? services)
     {
         var rootDirectoryOption = CreateRootDirectoryOption();
         var filesOption = CreateFilesOption();
@@ -54,6 +62,7 @@ internal static class Program
         var excludeGitIgnoredFilesOption = CreateExcludeGitIgnoredFilesOption();
         var updateLockFilesOption = new Option<bool>("--update-lock-files") { Description = "Update lock files when dependencies are updated. Runs 'dotnet restore' and 'npm install', which execute MSBuild targets and npm install scripts from the scanned repository, and 'gh actions-lock' for the GitHub Actions lock file. Only use it on repositories you trust." };
         var minimumAgeOption = CreateMinimumAgeOption();
+        var allowedVariablesOption = CreateAllowedVariablesOption();
 
         var updateCommand = new Command("update")
         {
@@ -65,6 +74,7 @@ internal static class Program
         updateCommand.Options.Add(excludeGitIgnoredFilesOption);
         updateCommand.Options.Add(updateLockFilesOption);
         updateCommand.Options.Add(minimumAgeOption);
+        updateCommand.Options.Add(allowedVariablesOption);
 
         updateCommand.SetAction((parseResult, cancellationToken) =>
         {
@@ -75,15 +85,17 @@ internal static class Program
                 parseResult.GetValue(excludeGitIgnoredFilesOption),
                 parseResult.GetValue(updateLockFilesOption),
                 parseResult.GetValue(minimumAgeOption),
+                parseResult.GetValue(allowedVariablesOption),
                 parseResult.InvocationConfiguration.Output,
                 parseResult.InvocationConfiguration.Error,
+                services,
                 cancellationToken);
         });
 
         rootCommand.Subcommands.Add(updateCommand);
     }
 
-    private static void AddListCommand(RootCommand rootCommand)
+    private static void AddListCommand(RootCommand rootCommand, UpdaterServices? services)
     {
         var rootDirectoryOption = CreateRootDirectoryOption();
         var filesOption = CreateFilesOption();
@@ -91,6 +103,7 @@ internal static class Program
         var excludeGitIgnoredFilesOption = CreateExcludeGitIgnoredFilesOption();
         var upgradableOption = new Option<bool>("--upgradable") { Description = "Only list dependencies that can be upgraded" };
         var minimumAgeOption = CreateMinimumAgeOption();
+        var allowedVariablesOption = CreateAllowedVariablesOption();
         var formatOption = new Option<OutputFormat>("--format")
         {
             Description = $"Output format. Available values: {nameof(OutputFormat.Text)}, {nameof(OutputFormat.Json)}",
@@ -106,6 +119,7 @@ internal static class Program
         listCommand.Options.Add(excludeGitIgnoredFilesOption);
         listCommand.Options.Add(upgradableOption);
         listCommand.Options.Add(minimumAgeOption);
+        listCommand.Options.Add(allowedVariablesOption);
         listCommand.Options.Add(formatOption);
 
         listCommand.SetAction((parseResult, cancellationToken) =>
@@ -117,29 +131,63 @@ internal static class Program
                 parseResult.GetValue(excludeGitIgnoredFilesOption),
                 parseResult.GetValue(upgradableOption),
                 parseResult.GetValue(minimumAgeOption),
+                parseResult.GetValue(allowedVariablesOption),
                 parseResult.GetValue(formatOption),
                 parseResult.InvocationConfiguration.Output,
                 parseResult.InvocationConfiguration.Error,
+                services,
                 cancellationToken);
         });
 
         rootCommand.Subcommands.Add(listCommand);
     }
 
-    private static Option<int> CreateMinimumAgeOption() => new("--minimum-age")
+    private static Option<int> CreateMinimumAgeOption()
     {
-        Description = "Minimum age in days for package versions to consider for update (default: 7). Use 0 or negative to disable filtering. Versions whose publication date is unknown are skipped, except for Docker images as registries don't expose publication dates at all.",
-        DefaultValueFactory = _ => 7,
+        var option = new Option<int>("--minimum-age")
+        {
+            Description = "Minimum age in days for package versions to consider for update (default: 7). Use 0 or negative to disable filtering. Versions whose publication date is unknown are skipped, except for Docker images as registries don't expose publication dates at all.",
+            DefaultValueFactory = _ => 7,
+        };
+        option.Validators.Add(static result =>
+        {
+            // GetValueOrDefault throws when the value is not a number, which the parser reports itself
+            if (result.Tokens is [var token] && int.TryParse(token.Value, CultureInfo.InvariantCulture, out var minimumAge) && minimumAge > TimeSpan.MaxValue.Days)
+            {
+                result.AddError(string.Create(CultureInfo.InvariantCulture, $"The minimum age must be at most {TimeSpan.MaxValue.Days} days"));
+            }
+        });
+
+        return option;
+    }
+
+    private static Option<string[]?> CreateAllowedVariablesOption() => new(ConfigurationFilePolicy.OptionName)
+    {
+        Description = "Names of the environment variables that the nuget.config and .npmrc files of the repository can use, such as the token of a private feed. These files also choose the servers that receive the values, so only use it on repositories you trust. By default, they cannot use any variable.",
+        AllowMultipleArgumentsPerToken = true,
     };
 
-    private static Option<string?> CreateRootDirectoryOption() => new("--directory") { Description = "Root directory" };
+    private static Option<string?> CreateRootDirectoryOption()
+    {
+        var option = new Option<string?>("--directory") { Description = "Root directory" };
+        option.Validators.Add(static result =>
+        {
+            if (result.GetValueOrDefault<string?>() is { Length: > 0 } directory && !Directory.Exists(directory))
+            {
+                result.AddError($"The directory '{directory}' does not exist");
+            }
+        });
 
-    private static Option<string[]?> CreateFilesOption() => new("--files") { Description = "Glob patterns to find files to scan" };
+        return option;
+    }
+
+    private static Option<string[]?> CreateFilesOption() => new("--files") { Description = "Glob patterns to find files to scan. When all the patterns are exclusions, they apply to the default files" };
 
     private static Option<DependencyType[]?> CreateDependencyTypesOption() => new("--dependency-type")
     {
         Description = $"Dependency types to include. Available values: {string.Join(", ", Enum.GetNames<DependencyType>())}",
         CustomParser = ParseDependencyTypes,
+        AllowMultipleArgumentsPerToken = true,
     };
 
     private static Option<bool> CreateExcludeGitIgnoredFilesOption() => new("--exclude-git-ignored-files") { Description = "Exclude the files and the folders ignored by the .gitignore files and the .git/info/exclude file of the repository" };
@@ -154,7 +202,8 @@ internal static class Program
 
             foreach (var value in token.Value.Split(DependencyTypeDelimiters, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             {
-                if (!Enum.TryParse(value, ignoreCase: true, out DependencyType dependencyType))
+                // Enum.TryParse also accepts any number
+                if (!Enum.GetNames<DependencyType>().Contains(value, StringComparer.OrdinalIgnoreCase) || !Enum.TryParse(value, ignoreCase: true, out DependencyType dependencyType))
                 {
                     result.AddError($"Invalid dependency type '{value}'");
                     return null;
@@ -167,7 +216,7 @@ internal static class Program
         return [.. values.Distinct()];
     }
 
-    private static async Task<int> UpdateAsync(string? rootDirectory, string[]? filePatterns, DependencyType[]? dependencyTypes, bool excludeGitIgnoredFiles, bool updateLockFiles, int minimumAge, TextWriter output, TextWriter error, CancellationToken cancellationToken)
+    private static async Task<int> UpdateAsync(string? rootDirectory, string[]? filePatterns, DependencyType[]? dependencyTypes, bool excludeGitIgnoredFiles, bool updateLockFiles, int minimumAge, string[]? allowedVariables, TextWriter output, TextWriter error, UpdaterServices? services, CancellationToken cancellationToken)
     {
         var globs = CreateGlobs(filePatterns, error);
         if (globs is null)
@@ -176,6 +225,8 @@ internal static class Program
         }
 
         var rootPath = string.IsNullOrEmpty(rootDirectory) ? FullPath.CurrentDirectory() : FullPath.FromPath(rootDirectory);
+        var repositoryRoot = GetRepositoryRoot(rootPath);
+        var context = CreateContext(repositoryRoot, minimumAge, allowedVariables, error, services);
         var dependencyTypeSet = dependencyTypes is { Length: > 0 } ? dependencyTypes.ToHashSet() : null;
 
         if (dependencyTypeSet is not null)
@@ -184,17 +235,16 @@ internal static class Program
         }
 
         WriteSearchScope(output, globs);
-        var dependencies = await ScanDependenciesAsync(rootPath, globs, excludeGitIgnoredFiles, cancellationToken).ConfigureAwait(false);
+        var dependencies = await ScanDependenciesAsync(rootPath, globs, excludeGitIgnoredFiles, context.Diagnostics, cancellationToken).ConfigureAwait(false);
         var filteredDependencies = FilterDependencies(dependencies, dependencyTypeSet);
         WriteDependenciesAsText(output, filteredDependencies);
 
-        var updaters = CreatePackageUpdaters(minimumAge);
+        var updaters = CreatePackageUpdaters(context);
 
         var updatedDependencies = new ConcurrentQueue<Dependency>();
 
         // Dependencies that use the same property share its location: the first update sets the version of all of them
         var updatedLocations = new ConcurrentDictionary<Location, bool>(ReferenceEqualityComparer.Instance);
-        var failureCount = 0;
         var updatableDependencies = filteredDependencies.Where(static dependency => dependency.VersionLocation?.IsUpdatable is true);
         await Parallel.ForEachAsync(
             updatableDependencies,
@@ -220,8 +270,7 @@ internal static class Program
                 catch (Exception ex)
 #pragma warning restore CA1031
                 {
-                    Interlocked.Increment(ref failureCount);
-                    error.WriteLine($"Unable to update {dependency}: {ex.Message}");
+                    context.Diagnostics.ReportFailure($"Unable to update {dependency}: {ex.Message}");
                     return;
                 }
 
@@ -242,7 +291,7 @@ internal static class Program
             {
                 try
                 {
-                    await updater.UpdateLockFileAsync(rootPath, updated, cancellationToken).ConfigureAwait(false);
+                    await updater.UpdateLockFileAsync(rootPath, repositoryRoot, updated, cancellationToken).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
@@ -252,12 +301,12 @@ internal static class Program
                 catch (Exception ex)
 #pragma warning restore CA1031
                 {
-                    failureCount++;
-                    error.WriteLine($"Unable to update lock files: {ex.Message}");
+                    context.Diagnostics.ReportFailure($"Unable to update lock files: {ex.Message}");
                 }
             }
         }
 
+        var failureCount = context.Diagnostics.FailureCount;
         output.WriteLine(failureCount is 0
             ? $"{updated.Length} dependencies updated"
             : $"{updated.Length} dependencies updated, {failureCount} failed");
@@ -277,7 +326,7 @@ internal static class Program
         return null;
     }
 
-    private static async Task<int> ListAsync(string? rootDirectory, string[]? filePatterns, DependencyType[]? dependencyTypes, bool excludeGitIgnoredFiles, bool upgradable, int minimumAge, OutputFormat format, TextWriter output, TextWriter error, CancellationToken cancellationToken)
+    private static async Task<int> ListAsync(string? rootDirectory, string[]? filePatterns, DependencyType[]? dependencyTypes, bool excludeGitIgnoredFiles, bool upgradable, int minimumAge, string[]? allowedVariables, OutputFormat format, TextWriter output, TextWriter error, UpdaterServices? services, CancellationToken cancellationToken)
     {
         var globs = CreateGlobs(filePatterns, error);
         if (globs is null)
@@ -286,12 +335,14 @@ internal static class Program
         }
 
         var rootPath = string.IsNullOrEmpty(rootDirectory) ? FullPath.CurrentDirectory() : FullPath.FromPath(rootDirectory);
+        var repositoryRoot = GetRepositoryRoot(rootPath);
+        var context = CreateContext(repositoryRoot, minimumAge, allowedVariables, error, services);
         var dependencyTypeSet = dependencyTypes is { Length: > 0 } ? dependencyTypes.ToHashSet() : null;
-        var dependencies = await ScanDependenciesAsync(rootPath, globs, excludeGitIgnoredFiles, cancellationToken).ConfigureAwait(false);
+        var dependencies = await ScanDependenciesAsync(rootPath, globs, excludeGitIgnoredFiles, context.Diagnostics, cancellationToken).ConfigureAwait(false);
         var filteredDependencies = FilterDependencies(dependencies, dependencyTypeSet);
         if (upgradable)
         {
-            filteredDependencies = await FilterUpgradableDependenciesAsync(filteredDependencies, minimumAge, error, cancellationToken).ConfigureAwait(false);
+            filteredDependencies = await FilterUpgradableDependenciesAsync(filteredDependencies, context, cancellationToken).ConfigureAwait(false);
         }
 
         if (format is OutputFormat.Json)
@@ -304,25 +355,38 @@ internal static class Program
             WriteDependenciesAsText(output, filteredDependencies);
         }
 
-        return 0;
+        // The list is not complete when a file cannot be scanned or a dependency cannot be checked
+        return context.Diagnostics.FailureCount is 0 ? 0 : 1;
     }
 
-    private static PackageUpdater[] CreatePackageUpdaters(int minimumAge = 0)
+    /// <summary>Gets the root of the Git repository that contains the scanned folder, or the scanned folder when there is none.</summary>
+    internal static FullPath GetRepositoryRoot(FullPath rootPath) => rootPath.TryFindGitRepositoryRoot(out var repositoryRoot) ? repositoryRoot : rootPath;
+
+    private static UpdaterContext CreateContext(FullPath repositoryRoot, int minimumAge, string[]? allowedVariables, TextWriter error, UpdaterServices? services)
+    {
+        return new UpdaterContext(new CommandDiagnostics(error), services)
+        {
+            MinimumAge = minimumAge,
+            ConfigurationFilePolicy = new ConfigurationFilePolicy(repositoryRoot, allowedVariables ?? []),
+        };
+    }
+
+    private static PackageUpdater[] CreatePackageUpdaters(UpdaterContext context)
     {
         return
         [
-            new GitHubActionsUpdater() { MinimumAge = minimumAge },
-            new DockerPackageUpdater() { MinimumAge = minimumAge },
-            new NpmPackageUpdater() { MinimumAge = minimumAge },
-            new NuGetPackageUpdater() { MinimumAge = minimumAge },
-            new DotNetSdkUpdater() { MinimumAge = minimumAge },
+            new GitHubActionsUpdater(context),
+            new DockerPackageUpdater(context),
+            new NpmPackageUpdater(context),
+            new NuGetPackageUpdater(context),
+            new DotNetSdkUpdater(context),
         ];
     }
 
-    private static async Task<Dependency[]> FilterUpgradableDependenciesAsync(Dependency[] dependencies, int minimumAge, TextWriter error, CancellationToken cancellationToken)
+    private static async Task<Dependency[]> FilterUpgradableDependenciesAsync(Dependency[] dependencies, UpdaterContext context, CancellationToken cancellationToken)
     {
         // Must match what 'update' would do, otherwise a version too recent to be applied is still listed
-        var updaters = CreatePackageUpdaters(minimumAge);
+        var updaters = CreatePackageUpdaters(context);
         var upgradableDependencies = new ConcurrentQueue<Dependency>();
         await Parallel.ForEachAsync(
             dependencies.Where(static dependency => dependency.VersionLocation?.IsUpdatable is true),
@@ -348,7 +412,7 @@ internal static class Program
                 catch (Exception ex)
 #pragma warning restore CA1031
                 {
-                    error.WriteLine($"Unable to check {dependency}: {ex.Message}");
+                    context.Diagnostics.ReportFailure($"Unable to check {dependency}: {ex.Message}");
                 }
             }).ConfigureAwait(false);
 
@@ -366,7 +430,7 @@ internal static class Program
         return dependencies.Where(dependency => dependencyTypeSet.Contains(dependency.Type)).ToArray();
     }
 
-    private static async Task<Dependency[]> ScanDependenciesAsync(FullPath rootPath, GlobCollection globs, bool excludeGitIgnoredFiles, CancellationToken cancellationToken)
+    private static async Task<Dependency[]> ScanDependenciesAsync(FullPath rootPath, GlobCollection globs, bool excludeGitIgnoredFiles, CommandDiagnostics diagnostics, CancellationToken cancellationToken)
     {
         var options = new ScannerOptions
         {
@@ -374,6 +438,7 @@ internal static class Program
             ExcludeGitIgnoredFiles = excludeGitIgnoredFiles,
             ShouldScanFilePredicate = globs.IsMatch,
             ShouldRecursePredicate = globs.IsPartialMatch,
+            OnFileScanFailed = (filePath, exception) => diagnostics.ReportFailure($"Unable to scan '{filePath}': {exception.Message}"),
         };
 
         return (await DependencyScanner.ScanDirectoryAsync(rootPath, options, cancellationToken).ConfigureAwait(false))
@@ -418,16 +483,8 @@ internal static class Program
 
     private static GlobCollection? CreateGlobs(string[]? patterns, TextWriter error)
     {
-        if (patterns is null || patterns.Length is 0)
-        {
-            return new GlobCollection(
-                Glob.Parse("**/*", GlobDialect.Standard, DefaultGlobOptions),
-                Glob.Parse("!**/node_modules/**/*", GlobDialect.Standard, DefaultGlobOptions),
-                Glob.Parse("!**/.playwright/package/**/*", GlobDialect.Standard, DefaultGlobOptions));
-        }
-
-        var parsedPatterns = new List<IGlobEvaluatable>(patterns.Length);
-        foreach (var pattern in patterns)
+        var parsedPatterns = new List<Glob>();
+        foreach (var pattern in patterns ?? [])
         {
             if (string.IsNullOrWhiteSpace(pattern))
                 continue;
@@ -440,6 +497,10 @@ internal static class Program
 
             parsedPatterns.Add(parsedPattern);
         }
+
+        // A list of exclusions alone would not match any file
+        if (!parsedPatterns.Exists(static pattern => pattern.Mode is GlobMode.Include))
+            return new GlobCollection([.. DefaultGlobs, .. parsedPatterns]);
 
         return new GlobCollection([.. parsedPatterns]);
     }

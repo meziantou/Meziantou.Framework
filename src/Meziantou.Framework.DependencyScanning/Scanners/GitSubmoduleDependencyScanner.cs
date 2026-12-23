@@ -14,6 +14,25 @@ namespace Meziantou.Framework.DependencyScanning.Scanners;
 public sealed class GitSubmoduleDependencyScanner : DependencyScanner
 {
     private const string GitDirectoryPrefix = "gitdir:";
+
+    // The variables "git rev-parse --local-env-vars" lists. As git does for the commands it runs in a submodule, the ones
+    // that hold the configuration of the "-c" option (GIT_CONFIG_PARAMETERS and GIT_CONFIG_COUNT) are kept.
+    private static readonly string[] RepositoryEnvironmentVariables =
+    [
+        "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+        "GIT_CONFIG",
+        "GIT_OBJECT_DIRECTORY",
+        "GIT_DIR",
+        "GIT_WORK_TREE",
+        "GIT_IMPLICIT_WORK_TREE",
+        "GIT_GRAFT_FILE",
+        "GIT_INDEX_FILE",
+        "GIT_NO_REPLACE_OBJECTS",
+        "GIT_REPLACE_REF_BASE",
+        "GIT_PREFIX",
+        "GIT_SHALLOW_FILE",
+        "GIT_COMMON_DIR",
+    ];
     private static readonly char[] DirectorySeparators = [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar];
 
     protected internal override IReadOnlyCollection<DependencyType> SupportedDependencyTypes { get; } = [DependencyType.GitReference];
@@ -255,9 +274,17 @@ public sealed class GitSubmoduleDependencyScanner : DependencyScanner
             }
 
             var gitProcessName = await GetAvailableGitProcessNameAsync(cancellationToken).ConfigureAwait(false);
-            await RunGitCommandAsync(gitProcessName, _repositoryDirectory, ["submodule", "update", "--init", "--", _submodulePath], cancellationToken).ConfigureAwait(false);
 
+            // --checkout overrides the "update" setting of the submodule, which can be "none"
+            await RunGitCommandAsync(gitProcessName, _repositoryDirectory, ["submodule", "update", "--init", "--checkout", "--", _submodulePath], cancellationToken).ConfigureAwait(false);
+
+            // In a directory that is not a working tree, git works on the one of a parent directory, which is the repository that contains the submodule.
+            // The prefix is the path of the directory in its working tree, so it is empty at the root of the submodule.
             var submoduleDirectory = Path.Combine(_repositoryDirectory, _submodulePath);
+            var prefix = await RunGitCommandAsync(gitProcessName, submoduleDirectory, ["rev-parse", "--show-prefix"], cancellationToken).ConfigureAwait(false);
+            if (!string.IsNullOrWhiteSpace(prefix))
+                throw new DependencyScannerException($"The submodule '{_submodulePath}' cannot be updated because git did not create its working tree.");
+
             await RunGitCommandAsync(gitProcessName, submoduleDirectory, ["fetch", "--all", "--tags", "--prune"], cancellationToken).ConfigureAwait(false);
             await RunGitCommandAsync(gitProcessName, submoduleDirectory, ["checkout", "--detach", newValue], cancellationToken).ConfigureAwait(false);
             await RunGitCommandAsync(gitProcessName, _repositoryDirectory, ["add", "--", _submodulePath], cancellationToken).ConfigureAwait(false);
@@ -299,20 +326,22 @@ public sealed class GitSubmoduleDependencyScanner : DependencyScanner
     }
 
     [UnsupportedOSPlatform("browser")]
-    private static async Task RunGitCommandAsync(string processName, string workingDirectory, IReadOnlyList<string> arguments, CancellationToken cancellationToken)
+    private static async Task<string> RunGitCommandAsync(string processName, string workingDirectory, IReadOnlyList<string> arguments, CancellationToken cancellationToken)
     {
         using var process = StartGitProcess(processName, workingDirectory, arguments) ?? throw new DependencyScannerException($"Cannot start process '{processName}'.");
 
         var standardOutputTask = process.StandardOutput.ReadToEndAsync(cancellationToken);
         var errorOutputTask = process.StandardError.ReadToEndAsync(cancellationToken);
         await WaitForExitOrKillAsync(process, cancellationToken).ConfigureAwait(false);
-        await standardOutputTask.ConfigureAwait(false);
+        var standardOutput = await standardOutputTask.ConfigureAwait(false);
         var errorOutput = await errorOutputTask.ConfigureAwait(false);
 
         if (process.ExitCode != 0)
         {
             throw new DependencyScannerException($"Command '{processName} {string.Join(" ", arguments)}' failed with exit code {process.ExitCode}: {errorOutput}");
         }
+
+        return standardOutput;
     }
 
     [UnsupportedOSPlatform("browser")]
@@ -335,6 +364,8 @@ public sealed class GitSubmoduleDependencyScanner : DependencyScanner
         startInfo.Environment["GIT_TERMINAL_PROMPT"] = "0";
         startInfo.Environment["GCM_INTERACTIVE"] = "never";
 
+        RemoveRepositoryEnvironmentVariables(startInfo.Environment);
+
         foreach (var argument in arguments)
         {
             startInfo.ArgumentList.Add(argument);
@@ -343,6 +374,15 @@ public sealed class GitSubmoduleDependencyScanner : DependencyScanner
         var process = Process.Start(startInfo);
         process?.StandardInput.Close();
         return process;
+    }
+
+    /// <summary>Removes the variables that git sets when it starts a hook or an alias. They would make every command use the same repository, whatever its directory.</summary>
+    internal static void RemoveRepositoryEnvironmentVariables(IDictionary<string, string?> environment)
+    {
+        foreach (var name in RepositoryEnvironmentVariables)
+        {
+            environment.Remove(name);
+        }
     }
 
     [UnsupportedOSPlatform("browser")]

@@ -45,21 +45,25 @@ internal sealed class TextLocation : Location, ILocationLineInfo
             var file = await StreamUtilities.ReadForUpdateAsync(stream, isXml: false, cancellationToken).ConfigureAwait(false);
             var content = file.Text;
 
-            // Line and Column are 1-based index.
-            var lineStart = new TextLineMap(content).GetLineStart(LineNumber);
-            if (lineStart < 0)
+            var lineMap = new TextLineMap(content);
+            if (lineMap.GetLineStart(LineNumber) < 0)
                 throw new DependencyScannerException("Dependency not found. File was probably modified since last scan.");
 
-            var line = content.AsSpan(lineStart, TextLineMap.GetLineEnd(content, lineStart) - lineStart);
-            var column = FindOldValue(line, oldValue);
-            var start = lineStart + column;
+            // The locations that share the line follow the updates of each other, so the value is never searched elsewhere
+            if (!HoldsValue(content, lineMap, oldValue))
+                throw new DependencyScannerException($"Expected value not found at the location. File was probably modified since last scan.\nCurrent line: {GetLine(content, lineMap)}\nExpected value: {oldValue}");
+
+            EnsureSiblingsHoldTheirValues((sibling, value) => sibling is not TextLocation location || location.HoldsValue(content, lineMap, value));
+
+            // Line and Column are 1-based index.
+            var column = LinePosition - 1;
+            var start = lineMap.GetLineStart(LineNumber) + column;
             var updatedContent = string.Concat(content.AsSpan(0, start), newValue, content.AsSpan(start + oldValue.Length));
             await StreamUtilities.WriteForUpdateAsync(stream, file, updatedContent, cancellationToken).ConfigureAwait(false);
 
-            LinePosition = column + 1;
             Length = newValue.Length;
             SetCurrentValue(newValue);
-            NotifyValueReplaced(column, oldValue.Length, newValue.Length);
+            NotifyValueReplaced(column, oldValue, newValue);
         }
         finally
         {
@@ -67,40 +71,32 @@ internal sealed class TextLocation : Location, ILocationLineInfo
         }
     }
 
-    private protected override void OnSiblingValueReplaced(Location sibling, int start, int oldLength, int newLength)
+    private protected override void OnValueReplaced(Location other, int start, string oldValue, string newValue)
     {
-        if (sibling is TextLocation other && other.LineNumber == LineNumber && string.Equals(other.FilePath, FilePath, StringComparison.Ordinal) && LinePosition - 1 >= start + oldLength)
+        if (other is not TextLocation location || location.LineNumber != LineNumber || !string.Equals(location.FilePath, FilePath, StringComparison.Ordinal))
+            return;
+
+        if (TryFollowValue(LinePosition - 1, start, oldValue, newValue))
         {
-            LinePosition += newLength - oldLength;
+            Length = newValue.Length;
+        }
+        else if (LinePosition - 1 >= start + oldValue.Length)
+        {
+            LinePosition += newValue.Length - oldValue.Length;
         }
     }
 
-    private int FindOldValue(ReadOnlySpan<char> line, string oldValue)
+    private bool HoldsValue(string content, TextLineMap lineMap, string value)
     {
-        var recordedColumn = LinePosition - 1;
-        if (recordedColumn <= line.Length && oldValue.Length <= line.Length - recordedColumn &&
-            line.Slice(recordedColumn, oldValue.Length).Equals(oldValue, StringComparison.Ordinal))
-        {
-            return recordedColumn;
-        }
+        var line = GetLine(content, lineMap);
+        var column = LinePosition - 1;
+        return column <= line.Length && line[column..].StartsWith(value, StringComparison.Ordinal);
+    }
 
-        // Several locations can share a line, such as the name and the version of "FROM node:18". Updating one of them
-        // moves the ones after it, so the value is searched again, but only where it can have moved to: anywhere after
-        // the recorded column when the line grew, or at its end when the line shrank. Anything before that window
-        // belongs to another part of the line, and the value is only replaced when it occurs exactly once in the window.
-        if (oldValue.Length > 0 && oldValue.Length <= line.Length)
-        {
-            var searchStart = Math.Max(0, Math.Min(recordedColumn, line.Length - oldValue.Length));
-            var index = line[searchStart..].IndexOf(oldValue, StringComparison.Ordinal);
-            if (index >= 0)
-            {
-                index += searchStart;
-                if (line[(index + 1)..].IndexOf(oldValue, StringComparison.Ordinal) < 0)
-                    return index;
-            }
-        }
-
-        throw new DependencyScannerException($"Expected value not found at the location. File was probably modified since last scan.\nCurrent line: {line}\nExpected value: {oldValue}");
+    private ReadOnlySpan<char> GetLine(string content, TextLineMap lineMap)
+    {
+        var lineStart = lineMap.GetLineStart(LineNumber);
+        return lineStart < 0 ? [] : content.AsSpan(lineStart, TextLineMap.GetLineEnd(content, lineStart) - lineStart);
     }
 
     public override string ToString()

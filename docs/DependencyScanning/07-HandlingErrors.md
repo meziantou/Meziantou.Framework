@@ -7,6 +7,12 @@ description: Keep scanning when a file cannot be read or parsed, get notified of
 
 A repository often contains files that a scanner cannot read: a malformed JSON file, a template, a file locked by another process. When a file cannot be opened or read, or a scanner throws while scanning it, the remaining scanners are skipped for that file and the scan continues with the next file. The dependencies reported from the file before the failure are kept.
 
+## Invalid files
+
+A file that is not valid JSON, XML or YAML has no dependencies for the scanner that reads it, and is reported once to [OnFileScanFailed](cref:Meziantou.Framework.DependencyScanning.ScannerOptions.OnFileScanFailed) with the exception of the parser. The other scanners of the file still run.
+
+Kubernetes manifests and Azure Pipelines files can have any name, so their scanners read every `.yml` and `.yaml` file. Many of these files are not valid YAML on purpose, such as templates. An invalid file is therefore only reported when its name tells what it is, such as `azure-pipelines.yml`, `compose.yaml`, `Chart.yaml` or a workflow of `.github/workflows`.
+
 ## Get notified of the failures
 
 Set [ScannerOptions.OnFileScanFailed](cref:Meziantou.Framework.DependencyScanning.ScannerOptions.OnFileScanFailed) to receive the path of the file and the exception:
@@ -57,10 +63,10 @@ var options = new ScannerOptions
 
 | Cause | Result |
 | --- | --- |
-| A file cannot be opened, read or parsed | The file is skipped and [OnFileScanFailed](cref:Meziantou.Framework.DependencyScanning.ScannerOptions.OnFileScanFailed) is called |
+| A file cannot be opened, read or parsed, except [YAML files that no name identifies](#invalid-files) | The file is skipped and [OnFileScanFailed](cref:Meziantou.Framework.DependencyScanning.ScannerOptions.OnFileScanFailed) is called |
 | [OnFileScanFailed](cref:Meziantou.Framework.DependencyScanning.ScannerOptions.OnFileScanFailed) throws | The scan stops and the scan method throws the exception |
 | The `onDependencyFound` callback throws | The scan stops and the scan method throws the exception |
-| The cancellation token is canceled | The scan method throws an `OperationCanceledException` |
+| The cancellation token is canceled | The scan method throws an `OperationCanceledException`, even in the middle of a large file |
 | The folder passed to [ScanDirectoryAsync](cref:Meziantou.Framework.DependencyScanning.DependencyScanner.ScanDirectoryAsync) does not exist | The scan method throws |
 
 [ScanFileAsync](cref:Meziantou.Framework.DependencyScanning.DependencyScanner.ScanFileAsync), [ScanFilesAsync](cref:Meziantou.Framework.DependencyScanning.DependencyScanner.ScanFilesAsync) and [ScanDirectoryAsync](cref:Meziantou.Framework.DependencyScanning.DependencyScanner.ScanDirectoryAsync) behave the same way, and [ScanFileAsync](cref:Meziantou.Framework.DependencyScanning.DependencyScanner.ScanFileAsync) returns the dependencies found before the failure. The [ScanFileAsync](cref:Meziantou.Framework.DependencyScanning.DependencyScanner.ScanFileAsync) overloads that scan content held in memory take no options, so they skip a failure silently.

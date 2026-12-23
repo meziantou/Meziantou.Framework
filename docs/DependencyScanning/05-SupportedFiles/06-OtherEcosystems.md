@@ -11,8 +11,9 @@ Reported as [PyPi](cref:Meziantou.Framework.DependencyScanning.DependencyType.Py
 
 **Projects** ([PythonProjectDependencyScanner](cref:Meziantou.Framework.DependencyScanning.Scanners.PythonProjectDependencyScanner)): `pyproject.toml` and `Pipfile`.
 
-- The exact versions of the dependency sections are reported: `[project]` `dependencies`, `[project.optional-dependencies]`, `[dependency-groups]`, `[build-system]` `requires`, `[tool.uv]` `dev-dependencies`, `constraint-dependencies` and `override-dependencies`, the Poetry dependency tables, and the Pipfile `[packages]` and `[dev-packages]`.
-- Requirement strings follow PEP 508 (`name[extras] == version ; marker`). Poetry and Pipfile entries can be a string or an inline table with a `version` key.
+- The exact versions of the dependency sections are reported: `[project]` `dependencies`, `[project.optional-dependencies]`, `[dependency-groups]`, `[build-system]` `requires`, `[tool.uv]` `dev-dependencies`, `constraint-dependencies`, `build-constraint-dependencies` and `override-dependencies`, the Poetry dependency tables, and the Pipfile `[packages]` and `[dev-packages]`.
+- Requirement strings follow PEP 508 (`name[extras] == version ; marker`). Poetry and Pipfile entries can be a string or a table with a `version` key.
+- A Poetry package with several constraints, written as an array (`foo = [{ version = "1.9", python = "<3.8" }, { version = "2.0", python = ">=3.8" }]`) or as `[[tool.poetry.dependencies.foo]]` tables, is reported once per exact version, each with its own location. The name of an array is not updatable, as its constraints share it.
 - Only exact pins (`==`, or a bare version in Poetry and Pipfile) are reported; ranges and arbitrary equality (`===`) are not. Poetry's `python` entry is not a package and is ignored.
 - A name or a version is not updatable when its TOML string contains an escape sequence or spans several lines.
 
@@ -24,8 +25,8 @@ Reported as [RubyGem](cref:Meziantou.Framework.DependencyScanning.DependencyType
 
 **`Gemfile` and `*.gemspec`** ([RubyGemDependencyScanner](cref:Meziantou.Framework.DependencyScanning.Scanners.RubyGemDependencyScanner)):
 
-- The `gem` and `add_*dependency` calls that start a statement are reported, so a call in a comment, a string, a heredoc or an `=begin` block is not.
-- Names and requirements can be written as `"..."`, `'...'` or `%q<...>` literals, optionally followed by `.freeze`, and requirements can be passed as an array.
+- The `gem` and `add_*dependency` calls that start a statement are reported, so a call in a comment, a string, a heredoc or an `=begin` block is not. The conditions, such as `if` and `when`, are not evaluated: the gems of all the branches are reported.
+- Names and requirements can be written as `"..."`, `'...'` or `%q<...>` literals, optionally followed by `.freeze`, and requirements can be passed as an array. The options that follow the requirements, such as `require: false` or `"require" => false`, are ignored.
 - A gem with several requirements is reported with the requirements joined by `, ` and a version location that is not updatable, as is a requirement that contains an escape sequence or an interpolation.
 
 **`Gemfile.lock`** ([RubyGemLockFileDependencyScanner](cref:Meziantou.Framework.DependencyScanning.Scanners.RubyGemLockFileDependencyScanner)): the top-level specs are reported, with versions that are not updatable. A gem with native extensions has one entry per platform, such as `nokogiri (1.15.0-x86_64-linux)`: each entry is reported with the version without the platform, and the platform in [Dependency.Metadata](cref:Meziantou.Framework.DependencyScanning.Dependency.Metadata) under the `platform` key.
@@ -69,9 +70,13 @@ Reported as [JavaPackage](cref:Meziantou.Framework.DependencyScanning.Dependency
 **Gradle** (`build.gradle`, `build.gradle.kts`):
 
 - Dependencies written as `"group:artifact:version"` strings or with named arguments (`group: 'g', name: 'a', version: '1.0'` in Groovy, `group = "g", name = "a", version = "1.0"` in Kotlin) are reported.
+- The version of a string is a version (`1.0`, `1.+`, `latest.release`), a range (`[1.0,2.0)`) or a strict version (`1.0!!`). The strings are read anywhere in the script, such as in a list of the `ext` block, with these limits:
+  - The JDBC URLs (`jdbc:...`), the values of a property or a method whose name ends with `url` or `uri`, and the project and task paths passed to `project`, `dependsOn`, `mustRunAfter`, `shouldRunAfter` or `finalizedBy` are not reported.
+  - Outside a `dependencies`, `constraints`, `resolutionStrategy` or `dependencyManagement` block, a string whose version has no digit (`app:core:build`), other than `+` and `latest.*`, or whose artifact has no letter (`12:30:45`), is not reported.
 - Plugins declared with a version (`id 'x' version '1.0'`, `id("x") version "1.0"`, `kotlin("jvm") version "1.0"`) are reported under the name of their plugin marker artifact, `<id>:<id>.gradle.plugin`, with the plugin id in [Dependency.Metadata](cref:Meziantou.Framework.DependencyScanning.Dependency.Metadata) under the `pluginId` key.
 - A version that references variables, such as `"group:artifact:$junitVersion"`, `"group:artifact:${junitVersion}"` or `version: junitVersion`, is resolved when the script defines the variable once with a string literal: `def name = '1.0'`, `ext.name = '1.0'`, `ext { name = '1.0' }`, `ext['name'] = '1.0'` or `ext.set('name', '1.0')` in Groovy, and `val name = "1.0"`, `val name by extra("1.0")` or `extra["name"] = "1.0"` in Kotlin. `${ext.name}` and `${project.ext.name}` reference the same variable. The version location is the string of the definition, shared by every dependency that uses it. Variables of `gradle.properties` or of another script, and expressions such as `libs.versions.junit.get()`, are not resolved. See [Properties and variables](01-Overview.md#properties-and-variables).
-- Comments are ignored. Plugin versions are only read from string literals.
+- A variable that is also modified, such as with `+=`, is not resolved.
+- Comments and the slashy strings of Groovy (`/.../` and `$/.../$`) are ignored. Plugin versions are only read from string literals.
 
 **Version catalogs** (`libs.versions.toml`): the `[libraries]` and `[plugins]`, with a literal version, a `version.ref` or a `version = { ref = "..." }`. A referenced version is resolved from the `[versions]` table: the library has no [RawVersion](cref:Meziantou.Framework.DependencyScanning.Dependency.RawVersion), the name of the version is in [Dependency.Metadata](cref:Meziantou.Framework.DependencyScanning.Dependency.Metadata) under the `property` key, and the location of the version is shared by all the libraries and plugins that use it. A catalog version written with escape sequences is not updatable.
 

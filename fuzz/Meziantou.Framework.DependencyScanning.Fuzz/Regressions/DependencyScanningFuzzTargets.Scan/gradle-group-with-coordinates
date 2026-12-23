@@ -1,0 +1,4 @@
+dependencies {
+    implementation(group = "org.i:a:1", name = "i", version = "7.0.0")
+    implementation(group = "org.a1:a:1", name = "i", version = "7.0.0")
+}

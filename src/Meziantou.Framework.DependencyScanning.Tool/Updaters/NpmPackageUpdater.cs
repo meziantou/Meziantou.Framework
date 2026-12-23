@@ -1,53 +1,80 @@
-using System.ComponentModel;
+using System.Net;
 using System.Net.Http.Json;
-using System.Runtime.CompilerServices;
+using System.Text.Json;
 using System.Text.Json.Serialization;
-using Meziantou.Framework;
 
 namespace Meziantou.Framework.DependencyScanning.Tool;
 
-internal sealed class NpmPackageUpdater : PackageUpdater
+internal sealed class NpmPackageUpdater(UpdaterContext context) : PackageUpdater(context)
 {
+    private readonly DownloadCache<NpmPackageSource, PackageVersionList> _versions = new();
+
     public override VersioningStrategy VersioningStrategy { get; set; } = NpmVersioningStrategy.Instance;
 
     protected override bool IsSupported(Dependency dependency) => dependency.Type is DependencyType.Npm && dependency.Name is not null;
 
-    protected override async IAsyncEnumerable<PackageVersion> GetVersionsAsync(Dependency dependency, [EnumeratorCancellation] CancellationToken cancellationToken)
+    protected override Task<PackageVersionList> GetVersionsAsync(Dependency dependency, CancellationToken cancellationToken)
     {
         var dependencyLocation = dependency.VersionLocation?.FilePath ?? dependency.NameLocation?.FilePath;
         if (dependencyLocation is null || dependency.Name is null)
-            yield break;
+            return Task.FromResult(PackageVersionList.Empty);
 
+        var packageName = dependency.Name;
         var declaredRegistry = dependency.Metadata.TryGetValue("registry", out var registryValue) ? registryValue as string : null;
-        var registry = NpmPackageSourceResolver.ResolveRegistry(FullPath.FromPath(dependencyLocation), dependency.Name, declaredRegistry);
-        await foreach (var versionInfo in GetVersionsFromRegistryWithMetadataAsync(registry, dependency.Name, cancellationToken).ConfigureAwait(false))
-        {
-            yield return versionInfo;
-        }
+        var source = NpmPackageSourceResolver.Resolve(FullPath.FromPath(dependencyLocation), packageName, declaredRegistry, Context.ConfigurationFilePolicy);
+        return _versions.GetOrAddAsync(source, cancellationToken => DownloadVersionsAsync(source, packageName, cancellationToken), cancellationToken);
     }
 
-    private static async IAsyncEnumerable<PackageVersion> GetVersionsFromRegistryWithMetadataAsync(Uri registryUri, string packageName, [EnumeratorCancellation] CancellationToken cancellationToken)
+    private async Task<PackageVersionList> DownloadVersionsAsync(NpmPackageSource source, string packageName, CancellationToken cancellationToken)
     {
-        var packageUri = new Uri(registryUri, packageName);
-        using var packageResponse = await SharedHttpClient.InstanceWithAutoRedirect.GetAsync(packageUri, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
-        if (packageResponse.StatusCode is System.Net.HttpStatusCode.NotFound or System.Net.HttpStatusCode.BadRequest)
-            yield break;
+        using var request = new HttpRequestMessage(HttpMethod.Get, source.PackageUri);
 
-        packageResponse.EnsureSuccessStatusCode();
-        var package = await packageResponse.Content.ReadFromJsonAsync<NpmPackage>(cancellationToken).ConfigureAwait(false);
-        if (package is null)
-            yield break;
-
-        foreach (var version in package.Versions)
+        // HttpClient removes this header when it follows a redirection, so the credentials are only sent to the registry
+        request.Headers.Authorization = source.Authorization;
+        var package = await Context.HttpClient.SendAsync(request, async (response, cancellationToken) =>
         {
-            DateTime? publishedDate = package.Time is not null && package.Time.TryGetValue(version.Key, out var date)
-                ? date
-                : null;
-            yield return new PackageVersion(version.Key, publishedDate);
+            // A registry can answer that the packages that the user cannot read do not exist, so without the credentials
+            // the package is not checked
+            if (source.CredentialsError is not null && response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+                throw new HttpRequestException($"The registry returned {(int)response.StatusCode} for '{source.PackageUri}'. {source.CredentialsError}", inner: null, response.StatusCode);
+
+            if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.BadRequest)
+                return null;
+
+            response.EnsureSuccessStatusCode();
+            return await response.Content.ReadFromJsonAsync<NpmPackage>(cancellationToken).ConfigureAwait(false);
+        }, cancellationToken).ConfigureAwait(false);
+        if (package is null)
+            return PackageVersionList.Empty;
+
+        if (package.Versions is not { Count: > 0 })
+        {
+            // When all the versions are removed, only the dates remain
+            if (package.Time?.ContainsKey("unpublished") is true)
+                throw new InvalidOperationException($"The package '{packageName}' was unpublished from '{source.PackageUri}'");
+
+            return PackageVersionList.Empty;
         }
+
+        var versions = package.Versions.Select(version => new PackageVersion(version.Key, GetPublishedDate(package, version.Key))
+        {
+            IsDeprecated = IsDeprecated(version.Value.Deprecated),
+        });
+        return new PackageVersionList([.. versions], package.DistTags?.GetValueOrDefault("latest"));
     }
 
-    public override async Task UpdateLockFileAsync(FullPath rootDirectory, IEnumerable<Dependency> updatedDependencies, CancellationToken cancellationToken)
+    private static DateTime? GetPublishedDate(NpmPackage package, string version)
+    {
+        if (package.Time is not null && package.Time.TryGetValue(version, out var element) && element.ValueKind is JsonValueKind.String && element.TryGetDateTimeOffset(out var date))
+            return date.UtcDateTime;
+
+        return null;
+    }
+
+    // The value is the message of the author. An empty message cancels the deprecation, and some registries write a boolean.
+    private static bool IsDeprecated(JsonElement value) => value.ValueKind is JsonValueKind.True || (value.ValueKind is JsonValueKind.String && value.GetString() is not "");
+
+    public override async Task UpdateLockFileAsync(FullPath rootDirectory, FullPath repositoryRoot, IEnumerable<Dependency> updatedDependencies, CancellationToken cancellationToken)
     {
         var lockFiles = new HashSet<FullPath>();
         foreach (var dependency in updatedDependencies)
@@ -56,7 +83,7 @@ internal sealed class NpmPackageUpdater : PackageUpdater
             if (dependency.Type is not DependencyType.Npm || dependency.VersionLocation is null || !string.Equals(Path.GetFileName(dependency.VersionLocation.FilePath), "package.json", StringComparison.OrdinalIgnoreCase))
                 continue;
 
-            var lockFile = TryFindLockFile(FullPath.FromPath(dependency.VersionLocation.FilePath).Parent, "package-lock.json");
+            var lockFile = TryFindFileInParents(FullPath.FromPath(dependency.VersionLocation.FilePath).Parent, repositoryRoot, "package-lock.json");
             if (!lockFile.IsEmpty)
             {
                 lockFiles.Add(lockFile);
@@ -65,40 +92,10 @@ internal sealed class NpmPackageUpdater : PackageUpdater
 
         foreach (var lockFile in lockFiles)
         {
-            try
-            {
-                // npm has to run where the lock file lives. In an npm-workspaces repository the lock file
-                // sits at the root, and running in a sub-package would create a second one there.
-                var result = await ProcessWrapper.Create(OperatingSystem.IsWindows() ? "npm.cmd" : "npm")
-                    .WithWorkingDirectory(lockFile.Parent)
-                    .WithArguments("install", "--no-audit")
-                    .WithValidation(ProcessValidationMode.None)
-                    .ExecuteBufferedAsync(cancellationToken);
-
-                if (!result.ExitCode.IsSuccess)
-                {
-                    Console.Error.WriteLine($"Unable to update lock file '{lockFile}':\n{result.Output}");
-                }
-            }
-            catch (Win32Exception ex)
-            {
-                Console.Error.WriteLine($"Unable to run npm to update lock file '{lockFile}': {ex.Message}");
-            }
+            // npm has to run where the lock file lives. In an npm-workspaces repository the lock file
+            // sits at the root, and running in a sub-package would create a second one there.
+            await RunLockFileCommandAsync(lockFile, OperatingSystem.IsWindows() ? "npm.cmd" : "npm", ["install", "--no-audit"], lockFile.Parent, cancellationToken).ConfigureAwait(false);
         }
-    }
-
-    private static FullPath TryFindLockFile(FullPath currentDirectory, string fileName)
-    {
-        while (!currentDirectory.IsEmpty)
-        {
-            var filePath = currentDirectory / fileName;
-            if (System.IO.File.Exists(filePath))
-                return filePath;
-
-            currentDirectory = currentDirectory.Parent;
-        }
-
-        return FullPath.Empty;
     }
 
     private sealed class NpmPackage
@@ -113,7 +110,7 @@ internal sealed class NpmPackageUpdater : PackageUpdater
         public string? Description { get; set; }
 
         [JsonPropertyName("dist-tags")]
-        public IDictionary<string, string> DistTags { get; set; } = null!;
+        public IReadOnlyDictionary<string, string>? DistTags { get; set; }
 
         [JsonPropertyName("readme")]
         public string? Readme { get; set; }
@@ -122,10 +119,11 @@ internal sealed class NpmPackageUpdater : PackageUpdater
         public string? Homepage { get; set; }
 
         [JsonPropertyName("versions")]
-        public IReadOnlyDictionary<string, NpmPackageVersion> Versions { get; set; } = null!;
+        public IReadOnlyDictionary<string, NpmPackageVersion>? Versions { get; set; }
 
+        /// <summary>Gets or sets the date of each version, and other values such as the <c>unpublished</c> object.</summary>
         [JsonPropertyName("time")]
-        public IReadOnlyDictionary<string, DateTime>? Time { get; set; }
+        public IReadOnlyDictionary<string, JsonElement>? Time { get; set; }
 
         public override string ToString()
         {
@@ -146,6 +144,9 @@ internal sealed class NpmPackageUpdater : PackageUpdater
 
         [JsonPropertyName("description")]
         public string? Description { get; set; }
+
+        [JsonPropertyName("deprecated")]
+        public JsonElement Deprecated { get; set; }
 
         public override string ToString()
         {

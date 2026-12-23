@@ -29,8 +29,9 @@ public sealed class ProjectJsonDependencyScanner : DependencyScanner
                 ScanDependencies(context, [tools]);
             }
         }
-        catch (JsonException)
+        catch (JsonException ex)
         {
+            context.ReportInvalidFile(ex);
         }
     }
 
@@ -77,7 +78,7 @@ public sealed class ProjectJsonDependencyScanner : DependencyScanner
                 yield return dependencies;
             }
 
-            foreach (var property in JsonNodeDocument.GetProperties(jsonObject))
+            foreach (var property in jsonObject)
             {
                 foreach (var child in EnumerateDependencyObjects(property.Value))
                 {

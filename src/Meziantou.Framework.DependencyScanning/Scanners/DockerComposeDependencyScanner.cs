@@ -34,15 +34,27 @@ public sealed class DockerComposeDependencyScanner : DependencyScanner
         foreach (var document in yaml.Stream)
         {
             // https://docs.docker.com/reference/compose-file/services/#image
-            if (GetProperty(document.Contents, "services", StringComparison.Ordinal) is not YamlMapping services)
-                continue;
-
-            foreach (var service in services)
+            foreach (var service in GetMergedProperties(GetProperty(document.Contents, "services", StringComparison.Ordinal)))
             {
-                if (service.Value is not YamlMapping serviceNode || GetProperty(serviceNode, "build", StringComparison.Ordinal) is not null)
-                    continue;
+                // A service often merges the settings it shares with other ones: <<: *base
+                YamlNode? image = null;
+                var hasBuild = false;
+                foreach (var (name, value) in GetMergedProperties(service.Value))
+                {
+                    if (name is "image")
+                    {
+                        image = value;
+                    }
+                    else if (name is "build")
+                    {
+                        hasBuild = value is not null;
+                    }
+                }
 
-                yaml.ReportDockerImage(this, GetProperty(serviceNode, "image", StringComparison.Ordinal));
+                if (!hasBuild)
+                {
+                    yaml.ReportDockerImage(this, image);
+                }
             }
         }
 

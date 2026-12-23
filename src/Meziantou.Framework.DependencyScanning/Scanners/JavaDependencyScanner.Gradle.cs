@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using Meziantou.Framework.DependencyScanning.Internals;
 using Meziantou.Framework.DependencyScanning.Locations;
@@ -7,6 +8,9 @@ namespace Meziantou.Framework.DependencyScanning.Scanners;
 
 public sealed partial class JavaDependencyScanner
 {
+    // The operators that assign a value made from the current one, in Groovy (Kotlin has some of them)
+    private static readonly string[] GradleCompoundAssignmentOperators = ["+=", "-=", "*=", "/=", "%=", "**=", "<<=", ">>=", ">>>=", "&=", "|=", "^=", "?=", "??="];
+
     private async ValueTask ScanGradleAsync(ScanFileContext context, bool isKotlin)
     {
         using var reader = await StreamUtilities.CreateReaderAsync(context.Content, context.CancellationToken).ConfigureAwait(false);
@@ -15,15 +19,20 @@ public sealed partial class JavaDependencyScanner
         TextLineMap? lineMap = null;
         VariableDefinitions? variables = null;
 
+        var scopes = new GradleScopes(text);
         var namedArgumentsEnd = 0;
         for (var i = 0; i < tokens.Count; i++)
         {
             var token = tokens[i];
+            scopes.Read(token);
 
             // implementation "group:artifact:version[:classifier][@extension]"
             if (token is { Kind: GradleTokenKind.String, IsVerbatim: true } && GradleCoordinateRegex().Match(token.GetContent(text)) is { Success: true } coordinateMatch)
             {
                 var version = coordinateMatch.Groups["version"];
+                if (!scopes.CanBeCoordinates(coordinateMatch.Groups["name"].Value, version.Value))
+                    continue;
+
                 ReportGradleDependency(context, text, ref lineMap, coordinateMatch.Groups["name"].Value, version.Value, token.ContentStart + version.Index, pluginId: null);
                 continue;
             }
@@ -33,6 +42,9 @@ public sealed partial class JavaDependencyScanner
             {
                 var versionGroup = interpolatedMatch.Groups["version"];
                 var version = versionGroup.Value;
+                if (!scopes.CanBeCoordinates(interpolatedMatch.Groups["name"].Value, version))
+                    continue;
+
                 variables ??= GetGradleVariables(context, text, tokens, isKotlin);
                 lineMap ??= new TextLineMap(text);
                 context.ReportDependency(this, interpolatedMatch.Groups["name"].Value, version, variables.Resolve(version, GetGradleReferences(version, isKotlin)), DependencyType.JavaPackage, new NonUpdatableLocation(context),
@@ -291,9 +303,9 @@ public sealed partial class JavaDependencyScanner
             }
 
             // ext["name"] = "value", extra["name"] = "value"
-            if (i + 5 < tokens.Count && (token.Is(text, GradleTokenKind.Identifier, "ext") || token.Is(text, GradleTokenKind.Identifier, "extra")) && tokens[i + 1].Is(text, GradleTokenKind.Punctuation, "[") && tokens[i + 2] is { Kind: GradleTokenKind.String, IsVerbatim: true } key && tokens[i + 3].Is(text, GradleTokenKind.Punctuation, "]") && tokens[i + 4].Is(text, GradleTokenKind.Operator, "="))
+            if (i + 5 < tokens.Count && (token.Is(text, GradleTokenKind.Identifier, "ext") || token.Is(text, GradleTokenKind.Identifier, "extra")) && tokens[i + 1].Is(text, GradleTokenKind.Punctuation, "[") && tokens[i + 2] is { Kind: GradleTokenKind.String, IsVerbatim: true } key && tokens[i + 3].Is(text, GradleTokenKind.Punctuation, "]") && IsAssignment(tokens[i + 4], out var isKeySimpleAssignment))
             {
-                Add(key.GetContent(text), GetAssignedValue(i + 5));
+                Add(key.GetContent(text), isKeySimpleAssignment ? GetAssignedValue(i + 5) : null);
                 continue;
             }
 
@@ -305,7 +317,7 @@ public sealed partial class JavaDependencyScanner
                 continue;
             }
 
-            // name = value, def name = value, val name: String = value, ext.name = value
+            // name = value, def name = value, val name: String = value, ext.name = value, name += value
             if (token.Kind is not GradleTokenKind.Identifier || i + 1 >= tokens.Count)
                 continue;
 
@@ -315,17 +327,38 @@ public sealed partial class JavaDependencyScanner
                 valueIndex += 2;
             }
 
-            if (valueIndex >= tokens.Count || !tokens[valueIndex].Is(text, GradleTokenKind.Operator, "="))
+            if (valueIndex >= tokens.Count || !IsAssignment(tokens[valueIndex], out var isSimpleAssignment))
                 continue;
 
             // A named argument, such as version = "1.0" in implementation(group = "g", name = "a", version = "1.0"), or the property of another object
-            if (i > 0 && tokens[i - 1].GetText(text) is "(" or "," || (i > 1 && tokens[i - 1].GetText(text) is "." && !tokens[i - 2].Is(text, GradleTokenKind.Identifier, "ext")))
+            if ((isSimpleAssignment && i > 0 && tokens[i - 1].GetText(text) is "(" or ",") || (i > 1 && tokens[i - 1].GetText(text) is "." && !tokens[i - 2].Is(text, GradleTokenKind.Identifier, "ext")))
                 continue;
 
-            Add(token.GetText(text), GetAssignedValue(valueIndex + 1));
+            Add(token.GetText(text), isSimpleAssignment ? GetAssignedValue(valueIndex + 1) : null);
         }
 
         return result;
+
+        // The lexer joins the operators, so the assigned value can start with an operator: name =-1
+        bool IsAssignment(GradleToken operatorToken, out bool isSimple)
+        {
+            isSimple = false;
+            if (operatorToken.Kind is not GradleTokenKind.Operator)
+                return false;
+
+            var value = text.AsSpan(operatorToken.Start, operatorToken.End - operatorToken.Start);
+            isSimple = value is "=";
+            if (value[0] is '=')
+                return isSimple || value[1] is not '=' and not '~';
+
+            foreach (var compoundOperator in GradleCompoundAssignmentOperators)
+            {
+                if (value.StartsWith(compoundOperator, StringComparison.Ordinal))
+                    return true;
+            }
+
+            return false;
+        }
 
         GradleToken? GetAssignedValue(int index)
         {
@@ -427,13 +460,102 @@ public sealed partial class JavaDependencyScanner
         return true;
     }
 
+    /// <summary>Tracks where the strings of a script are, to tell the coordinates of dependencies from the other strings with colons.</summary>
+    private sealed class GradleScopes(string text)
+    {
+        private readonly Stack<Scope> _scopes = new([default]);
+        private GradleTokenKind _previousKind = GradleTokenKind.Other;
+
+        /// <summary>Reads the tokens of the script, one after the other.</summary>
+        public void Read(GradleToken token)
+        {
+            var previousKind = _previousKind;
+            _previousKind = token.Kind;
+            if (token.Kind is GradleTokenKind.Identifier)
+            {
+                _scopes.Push(_scopes.Pop() with { Name = token });
+                return;
+            }
+
+            if (token.Kind is not GradleTokenKind.Punctuation)
+                return;
+
+            var scope = _scopes.Peek();
+            switch (text[token.Start])
+            {
+                // The name of the configuration is a string: "implementation"("group:artifact:version")
+                case '(' when previousKind is GradleTokenKind.String:
+                    _scopes.Push(scope with { Name = null });
+                    break;
+
+                // The arguments and the elements of a list belong to the same name: project("a"), dependsOn(["a", "b"])
+                case '(' or '[':
+                    _scopes.Push(scope);
+                    break;
+
+                case '{':
+                    _scopes.Push(new Scope(Name: null, scope.IsDependencyBlock || GetName(scope) is "dependencies" or "constraints" or "resolutionStrategy" or "dependencyManagement"));
+                    break;
+
+                // The strings after a call are not its arguments: implementation project(":core"), "group:artifact:version"
+                case ')' when _scopes.Count > 1:
+                    _scopes.Pop();
+                    _scopes.Push(_scopes.Pop() with { Name = null });
+                    break;
+
+                case ']' or '}' when _scopes.Count > 1:
+                    _scopes.Pop();
+                    break;
+            }
+        }
+
+        /// <summary>Whether the last token, a string such as <c>group:artifact:version</c>, can be the coordinates of a dependency.</summary>
+        /// <remarks>
+        /// Coordinates can be declared anywhere, such as in a list of the <c>ext</c> block. Outside the blocks that declare
+        /// dependencies, a string that is more likely something else (a time, the path of a task) is not read as coordinates.
+        /// </remarks>
+        public bool CanBeCoordinates(string name, string version)
+        {
+            if (name.StartsWith("jdbc:", StringComparison.Ordinal))
+                return false;
+
+            var scope = _scopes.Peek();
+            var owner = GetName(scope);
+            if (owner is "project" or "path" or "dependsOn" or "mustRunAfter" or "shouldRunAfter" or "finalizedBy" || owner.EndsWith("url", StringComparison.OrdinalIgnoreCase) || owner.EndsWith("uri", StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            if (scope.IsDependencyBlock)
+                return true;
+
+            // 12:30:45
+            if (!name.AsSpan(name.IndexOf(':', StringComparison.Ordinal)).ContainsAnyInRange('A', 'z'))
+                return false;
+
+            // app:core:build
+            return version is "+" || version.Contains('$', StringComparison.Ordinal) || version.AsSpan().ContainsAnyInRange('0', '9') || GradleLatestVersionRegex().IsMatch(version);
+        }
+
+        private ReadOnlySpan<char> GetName(Scope scope) => scope.Name is { } name ? text.AsSpan(name.Start, name.End - name.Start) : [];
+
+        /// <param name="Name">The last identifier, which is the called method, the assigned property or the named argument that a string belongs to.</param>
+        /// <param name="IsDependencyBlock">Whether the scope is in a block that declares dependencies or their versions.</param>
+        [StructLayout(LayoutKind.Auto)]
+        private readonly record struct Scope(GradleToken? Name, bool IsDependencyBlock);
+    }
+
     // group:artifact:version[:classifier][@extension] where only the version interpolates variables, such as $fooVersion or ${fooVersion}
     // Without NonBacktracking, a string of "$" takes a quadratic time: the version is split at each of them
-    [GeneratedRegex("""^(?<name>[A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+):(?<version>[^"':@\\]*\$[^"':@\\]*)(?::[^"'$:@\\]+)?(?:@[^"'$\\]+)?$""", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking)]
+    [GeneratedRegex("""^(?<name>[A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+):(?<version>(?:[A-Za-z0-9_.+~!,()\[\]-]|, |\$(?:\{[^"':@\\}]*\})?)+)(?::[^"'$:@\\/\s]+)?(?:@[^"'$:\\/\s]+)?$""", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking)]
     private static partial Regex GradleInterpolatedCoordinateRegex();
 
-    // group:artifact:version[:classifier][@extension]. Interpolated versions, such as $fooVersion, are not matched.
+    // group:artifact:version[:classifier][@extension], where the version is 1.0, 1.+, latest.release, 1.0!!, [1.0,2.0) or [1.0,2.0)!!1.5.
+    // Interpolated versions, such as $fooVersion, are not matched.
     [SuppressMessage("Security", "MA0009:Regular expressions should not be vulnerable to Denial of Service attacks", Justification = "The regex matches in linear time")]
-    [GeneratedRegex("""^(?<name>[A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+):(?<version>[^"'$:@\\]+)(?::[^"'$:@\\]+)?(?:@[^"'$\\]+)?$""", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("""^(?<name>[A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+):(?<version>(?:[A-Za-z0-9_.+~-]+|[\[\](] *(?:[A-Za-z0-9_.+~-]+ *)?(?:, *(?:[A-Za-z0-9_.+~-]+ *)?)?[\[\])])(?:!![A-Za-z0-9_.+~-]*)?)(?::[^"'$:@\\/\s]+)?(?:@[^"'$:\\/\s]+)?$""", RegexOptions.CultureInvariant)]
     private static partial Regex GradleCoordinateRegex();
+
+    // latest.release, latest.integration
+    [SuppressMessage("Security", "MA0009:Regular expressions should not be vulnerable to Denial of Service attacks", Justification = "The regex matches in linear time")]
+    [GeneratedRegex("""^latest\.[A-Za-z]+$""", RegexOptions.CultureInvariant)]
+    private static partial Regex GradleLatestVersionRegex();
 }

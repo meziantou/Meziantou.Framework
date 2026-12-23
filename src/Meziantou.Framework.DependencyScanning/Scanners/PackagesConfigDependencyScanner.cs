@@ -1,4 +1,6 @@
+using System.Buffers;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Meziantou.Framework.DependencyScanning.Internals;
@@ -20,6 +22,8 @@ public sealed partial class PackagesConfigDependencyScanner : DependencyScanner
     private static readonly XName ConditionXName = XName.Get("Condition");
     private static readonly XName TextXName = XName.Get("Text");
 
+    private static readonly SearchValues<char> SegmentSeparators = SearchValues.Create("\\/'\";)");
+
     public bool SearchForReferencesInAssociatedCsprojFiles { get; set; } = true;
 
     protected internal override IReadOnlyCollection<DependencyType> SupportedDependencyTypes { get; } = [DependencyType.NuGet];
@@ -33,11 +37,11 @@ public sealed partial class PackagesConfigDependencyScanner : DependencyScanner
 
     public override async ValueTask ScanAsync(ScanFileContext context)
     {
-        var doc = await XmlUtilities.TryLoadDocumentWithoutClosingStream(context.Content, context.CancellationToken).ConfigureAwait(false);
+        var doc = await XmlUtilities.TryLoadDocumentAsync(context).ConfigureAwait(false);
         if (doc is null)
             return;
 
-        IReadOnlyList<AssociatedProject>? csprojs = null;
+        var packages = new List<DependencyRoot>();
         foreach (var package in doc.Descendants(PackageXName))
         {
             var packageNameAttribute = package.Attribute(IdXName);
@@ -52,15 +56,27 @@ public sealed partial class PackagesConfigDependencyScanner : DependencyScanner
                 nameLocation: new XmlLocation(context.FileSystem, context.FullPath, package, packageNameAttribute),
                 versionLocation: new XmlLocation(context.FileSystem, context.FullPath, package, versionAttribute));
 
-            if (SearchForReferencesInAssociatedCsprojFiles)
+            packages.Add(new DependencyRoot(packageName, version));
+        }
+
+        if (!SearchForReferencesInAssociatedCsprojFiles || packages.Count is 0)
+            return;
+
+        // A path is compared with all the packages at once, so the time does not depend on the number of packages times the number of paths
+        var packageFolders = new Dictionary<string, DependencyRoot>(StringComparer.OrdinalIgnoreCase);
+        foreach (var package in packages)
+        {
+            packageFolders.TryAdd(package.Name + '.' + package.Version, package);
+        }
+
+        foreach (var project in await LoadAssociatedCsprojAsync(context).ConfigureAwait(false))
+        {
+            foreach (var (value, element, attribute) in project.Paths)
             {
-                var rootDependency = new DependencyRoot(packageName, version, DependencyType.NuGet);
-                csprojs ??= await LoadAssociatedCsprojAsync(context).ConfigureAwait(false);
-                foreach (var csproj in csprojs)
+                context.CancellationToken.ThrowIfCancellationRequested();
+                foreach (var (package, index) in FindPackageFolders(value, packageFolders.GetAlternateLookup<ReadOnlySpan<char>>()))
                 {
-                    FindInReferences(context, rootDependency, csproj);
-                    FindInImports(context, rootDependency, csproj);
-                    FindInErrors(context, rootDependency, csproj);
+                    ReportPackageFolder(context, project.Path, value, element, attribute, package, index);
                 }
             }
         }
@@ -75,6 +91,8 @@ public sealed partial class PackagesConfigDependencyScanner : DependencyScanner
         var result = new List<AssociatedProject>();
         foreach (var file in GetAssociatedProjectFiles(context, directory))
         {
+            context.CancellationToken.ThrowIfCancellationRequested();
+
             Stream stream;
             try
             {
@@ -82,7 +100,7 @@ public sealed partial class PackagesConfigDependencyScanner : DependencyScanner
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                // An unreadable project file (e.g. a dangling symbolic link) must not prevent reporting the packages.config dependencies
+                // An unreadable project file (e.g. a dangling symbolic link) must not prevent reading the other ones
                 continue;
             }
 
@@ -109,7 +127,8 @@ public sealed partial class PackagesConfigDependencyScanner : DependencyScanner
     /// </summary>
     private static IEnumerable<string> GetAssociatedProjectFiles(ScanFileContext context, string directory)
     {
-        var projectFiles = context.FileSystem.GetFiles(directory, "*proj", SearchOption.TopDirectoryOnly)
+        // Updating a dependency writes to the project file, so the file must be one that the scan can read
+        var projectFiles = ScannedDirectory.GetFiles(context, directory, "*proj")
             .Where(IsMsBuildProjectFile)
             .ToArray();
         if (projectFiles.Length == 0)
@@ -146,53 +165,28 @@ public sealed partial class PackagesConfigDependencyScanner : DependencyScanner
         }
     }
 
-    private void FindInReferences(ScanFileContext context, DependencyRoot dependency, AssociatedProject project)
+    private void ReportPackageFolder(ScanFileContext context, string projectPath, string value, XElement element, XAttribute? attribute, DependencyRoot package, int index)
     {
-        foreach (var hint in project.HintPaths)
+        // The name in the path is not updatable, but it tells whether the path still is the one of the package when the version is updated
+        var nameLocation = new XmlLocation(context.FileSystem, projectPath, element, attribute, column: index, length: package.Name.Length);
+        nameLocation.InitializeCurrentValue(value.Substring(index, package.Name.Length));
+        context.TrackLocation(nameLocation);
+
+        var versionLocation = new XmlLocation(context.FileSystem, projectPath, element, attribute, column: index + package.Name.Length + 1, length: package.Version.Length);
+        versionLocation.LinkSibling(nameLocation);
+
+        // The assembly version of the reference is not the package version, so it is reported as metadata. It is not
+        // updated with the package version, as the assembly version of the new version of the package is unknown.
+        KeyValuePair<string, object?>[] metadata = [];
+        if (attribute is null && FindAssemblyVersion(context, projectPath, element.Parent?.Attribute(IncludeXName)) is var (assemblyVersionValue, assemblyVersionLocation))
         {
-            var index = IndexOfPackageFolder(hint.Value, dependency);
-            if (index < 0)
-                continue;
-
-            var versionStartColumn = index + dependency.Name.Length + 1;
-            var versionLocation = new XmlLocation(context.FileSystem, project.Path, hint, column: versionStartColumn, length: dependency.Version.Length);
-
-            // The assembly version of the reference is not the package version, so it is reported as metadata. It is not
-            // updated with the package version, as the assembly version of the new version of the package is unknown.
-            var assemblyVersion = FindAssemblyVersion(context, project.Path, hint.Parent?.Attribute(IncludeXName));
-            if (assemblyVersion is var (assemblyVersionValue, assemblyVersionLocation))
-            {
-                context.ReportDependency(this, dependency.Name, dependency.Version, dependency.Type, nameLocation: new NonUpdatableLocation(context), versionLocation,
-                    tags: [],
-                    metadata: [new(AssemblyVersionMetadataName, assemblyVersionValue), new(AssemblyVersionLocationMetadataName, assemblyVersionLocation)]);
-            }
-            else
-            {
-                context.ReportDependency(this, dependency.Name, dependency.Version, dependency.Type, nameLocation: new NonUpdatableLocation(context), versionLocation);
-            }
+            metadata = [new(AssemblyVersionMetadataName, assemblyVersionValue), new(AssemblyVersionLocationMetadataName, assemblyVersionLocation)];
         }
+
+        context.ReportDependency(this, package.Name, package.Version, DependencyType.NuGet, nameLocation: new NonUpdatableLocation(context), versionLocation, tags: [], metadata);
     }
 
-    private void FindInImports(ScanFileContext context, DependencyRoot dependency, AssociatedProject project)
-    {
-        foreach (var attribute in project.ImportAttributes)
-        {
-            FindDependencyInAttributeValue(context, dependency, project.Path, attribute);
-        }
-    }
-
-    private void FindInErrors(ScanFileContext context, DependencyRoot dependency, AssociatedProject project)
-    {
-        foreach (var attribute in project.ErrorAttributes)
-        {
-            FindDependencyInAttributeValue(context, dependency, project.Path, attribute);
-        }
-    }
-
-    /// <summary>
-    /// The elements of a project file that may reference a package, collected once so that they are not
-    /// re-queried for every package declared in the packages.config file.
-    /// </summary>
+    /// <summary>The paths of a project file that may contain the folder of a package.</summary>
     private sealed class AssociatedProject
     {
         public AssociatedProject(string path, XDocument document)
@@ -200,63 +194,73 @@ public sealed partial class PackagesConfigDependencyScanner : DependencyScanner
             Path = path;
 
             // Item types and metadata names are case-insensitive, but MSBuild keywords such as Import, Target and Error are not
-            HintPaths = [.. document.Descendants()
-                .Where(element => element.Name.LocalName.Equals("Reference", StringComparison.OrdinalIgnoreCase))
-                .Elements()
-                .Where(element => element.Name.LocalName.Equals("HintPath", StringComparison.OrdinalIgnoreCase))];
+            foreach (var element in document.Descendants())
+            {
+                var name = element.Name.LocalName;
+                if (name.Equals("HintPath", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (element.Parent?.Name.LocalName.Equals("Reference", StringComparison.OrdinalIgnoreCase) is true)
+                    {
+                        Paths.Add((element.Value, element, null));
+                    }
+                }
+                else if (name.Equals("Analyzer", StringComparison.OrdinalIgnoreCase))
+                {
+                    AddAttribute(element, IncludeXName);
+                }
+                else if (name is "Import")
+                {
+                    AddAttribute(element, ProjectXName);
+                    AddAttribute(element, ConditionXName);
+                }
+                else if (name is "Error" && element.Parent?.Name.LocalName is "Target")
+                {
+                    AddAttribute(element, TextXName);
+                    AddAttribute(element, ConditionXName);
+                }
+            }
 
-            ImportAttributes = [.. document.Descendants()
-                .Where(element => element.Name.LocalName == "Import")
-                .SelectMany(element => new[] { element.Attribute(ProjectXName), element.Attribute(ConditionXName) })
-                .OfType<XAttribute>()];
-
-            ErrorAttributes = [.. document.Descendants()
-                .Where(element => element.Name.LocalName == "Target")
-                .Elements()
-                .Where(element => element.Name.LocalName == "Error")
-                .SelectMany(element => new[] { element.Attribute(TextXName), element.Attribute(ConditionXName) })
-                .OfType<XAttribute>()];
+            void AddAttribute(XElement element, XName attributeName)
+            {
+                if (element.Attribute(attributeName) is { } attribute)
+                {
+                    Paths.Add((attribute.Value, element, attribute));
+                }
+            }
         }
 
         public string Path { get; }
-        public XElement[] HintPaths { get; }
-        public XAttribute[] ImportAttributes { get; }
-        public XAttribute[] ErrorAttributes { get; }
-    }
-
-    private void FindDependencyInAttributeValue(ScanFileContext context, DependencyRoot dependency, string file, XAttribute attribute)
-    {
-        var index = IndexOfPackageFolder(attribute.Value, dependency);
-        if (index < 0)
-            return;
-
-        var versionStartColumn = index + dependency.Name.Length + 1;
-        Debug.Assert(attribute.Parent is not null);
-        var versionLocation = new XmlLocation(context.FileSystem, file, attribute.Parent, attribute, column: versionStartColumn, length: dependency.Version.Length);
-        context.ReportDependency(this, dependency.Name, dependency.Version, dependency.Type, nameLocation: new NonUpdatableLocation(context), versionLocation);
+        public List<(string Value, XElement Element, XAttribute? Attribute)> Paths { get; } = [];
     }
 
     /// <summary>
-    /// Finds the package folder, "&lt;id&gt;.&lt;version&gt;", in a path. The folder name must be a whole path segment,
-    /// so that package "Owin" 1.0 does not match the folder of package "Microsoft.Owin" 1.0.
+    /// Finds the package folders, "&lt;id&gt;.&lt;version&gt;", in a path or in a condition. The folder name must be a whole path
+    /// segment, so that package "Owin" 1.0 does not match the folder of package "Microsoft.Owin" 1.0. The first folder of each package is returned.
     /// </summary>
-    private static int IndexOfPackageFolder(string value, DependencyRoot dependency)
+    private static List<(DependencyRoot Package, int Index)> FindPackageFolders(string value, Dictionary<string, DependencyRoot>.AlternateLookup<ReadOnlySpan<char>> packageFolders)
     {
-        var folderName = dependency.Name + '.' + dependency.Version;
-        var index = 0;
-        while ((index = value.IndexOf(folderName, index, StringComparison.OrdinalIgnoreCase)) >= 0)
+        var result = new List<(DependencyRoot Package, int Index)>();
+        HashSet<DependencyRoot>? packages = null;
+        var start = 0;
+        while (start < value.Length)
         {
-            var end = index + folderName.Length;
-            if ((index == 0 || IsSegmentStart(value[index - 1])) && (end == value.Length || IsSegmentEnd(value[end])))
-                return index;
+            var length = value.AsSpan(start).IndexOfAny(SegmentSeparators);
+            var end = length < 0 ? value.Length : start + length;
 
-            index++;
+            // A closing parenthesis ends a property reference, as in $(SolutionDir)packages, but not a segment
+            if ((end == value.Length || value[end] is not ')') && packageFolders.TryGetValue(value.AsSpan(start, end - start), out var package))
+            {
+                packages ??= [];
+                if (packages.Add(package))
+                {
+                    result.Add((package, start));
+                }
+            }
+
+            start = end + 1;
         }
 
-        return -1;
-
-        static bool IsSegmentStart(char c) => c is '\\' or '/' or '\'' or '"' or ';' or ')';
-        static bool IsSegmentEnd(char c) => c is '\\' or '/' or '\'' or '"' or ';';
+        return result;
     }
 
     private static (string Version, Location Location)? FindAssemblyVersion(ScanFileContext context, string file, XAttribute? attribute)
@@ -272,7 +276,8 @@ public sealed partial class PackagesConfigDependencyScanner : DependencyScanner
         return (match.Value, new AssemblyVersionXmlLocation(context.FileSystem, file, attribute.Parent, attribute, column: match.Index, length: match.Length));
     }
 
-    private record struct DependencyRoot(string Name, string Version, DependencyType Type);
+    [StructLayout(LayoutKind.Auto)]
+    private readonly record struct DependencyRoot(string Name, string Version);
 
     [GeneratedRegex(@"(?<=,\s*Version\s*=\s*)[0-9]+(\.[0-9]+){1,3}(?![0-9.])", RegexOptions.ExplicitCapture | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: -1)]
     private static partial Regex VersionInAssemblyNameRegex();

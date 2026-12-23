@@ -61,6 +61,9 @@ The filter makes the scan faster too: a scanner that cannot report any of the re
 - [ShouldScanFilePredicate](cref:Meziantou.Framework.DependencyScanning.ScannerOptions.ShouldScanFilePredicate) decides whether a file is scanned, and [ShouldRecursePredicate](cref:Meziantou.Framework.DependencyScanning.ScannerOptions.ShouldRecursePredicate) whether a folder is entered. Both receive a `FileSystemEntry` (from `System.IO.Enumeration`) by reference, as in the example above.
 - [RecurseSubdirectories](cref:Meziantou.Framework.DependencyScanning.ScannerOptions.RecurseSubdirectories) set to `false` only scans the files of the folder itself.
 - Symbolic links and other reparse points to folders are never followed, so a link cannot make the scan loop or leave the root folder. A symbolic link to a file is scanned only when its target is inside the root folder, because updating its dependencies would write to the target.
+- The special files of Linux and macOS, such as named pipes, are read as empty files: a scan never waits for another process to write to them.
+
+The same rules apply to the projects associated with a `packages.config` file: a directory scan only reads the projects that it scans. See [packages.config](05-SupportedFiles/02-DotNet.md#packagesconfig).
 
 The predicates run for every file and folder, before any scanner: skipping large folders such as `node_modules`, `bin` or `.git` saves the time of listing them.
 

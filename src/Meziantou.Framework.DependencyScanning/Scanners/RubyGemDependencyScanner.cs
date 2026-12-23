@@ -117,7 +117,23 @@ public sealed partial class RubyGemDependencyScanner : DependencyScanner
             || previous.Is(text, RubyTokenKind.Identifier, "do")
             || previous.Is(text, RubyTokenKind.Identifier, "then")
             || previous.Is(text, RubyTokenKind.Identifier, "else")
-            || previous.Is(text, RubyTokenKind.Identifier, "begin");
+            || previous.Is(text, RubyTokenKind.Identifier, "begin")
+            || IsEndOfBlockParameters(text, tokens, index - 1);
+    }
+
+    /// <summary>Whether the token is the <c>|</c> that closes the parameters of a block, such as <c>{ |spec|</c> or <c>do |spec|</c>, and not an operator.</summary>
+    private static bool IsEndOfBlockParameters(string text, List<RubyToken> tokens, int index)
+    {
+        if (!tokens[index].Is(text, RubyTokenKind.Punctuation, "|"))
+            return false;
+
+        for (var i = index - 1; i > 0; i--)
+        {
+            if (tokens[i].Is(text, RubyTokenKind.Punctuation, "|"))
+                return tokens[i - 1].Is(text, RubyTokenKind.Punctuation, "{") || tokens[i - 1].Is(text, RubyTokenKind.Identifier, "do");
+        }
+
+        return false;
     }
 
     /// <summary>Reads the requirement strings that follow the name, either as arguments or as an array.</summary>
@@ -131,8 +147,14 @@ public sealed partial class RubyGemDependencyScanner : DependencyScanner
 
             if (tokens[index].Kind is RubyTokenKind.String)
             {
-                requirements.Add(tokens[index]);
+                var requirement = tokens[index];
                 index = SkipFreeze(text, tokens, index + 1);
+
+                // The key of an option, such as "require" => false. The lexer reads the other form, "require": false, as a label.
+                if (index + 1 < tokens.Count && tokens[index].Is(text, RubyTokenKind.Other, "=") && tokens[index + 1].Is(text, RubyTokenKind.Other, ">"))
+                    return;
+
+                requirements.Add(requirement);
                 continue;
             }
 

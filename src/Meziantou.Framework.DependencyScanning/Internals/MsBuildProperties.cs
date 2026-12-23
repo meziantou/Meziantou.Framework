@@ -1,6 +1,4 @@
-using System.Xml;
 using System.Xml.Linq;
-using Meziantou.Framework.DependencyScanning.Locations;
 
 namespace Meziantou.Framework.DependencyScanning.Internals;
 
@@ -87,12 +85,8 @@ internal static class MsBuildProperties
         return value;
     }
 
-    private static Location CreateLocation(ScanFileContext context, XElement element)
+    private static XmlLocation CreateLocation(ScanFileContext context, XElement element)
     {
-        // The value of an element holding a comment or a CDATA section does not map onto a single run of text
-        if (element.Nodes().Any(node => node.NodeType is not XmlNodeType.Text))
-            return new NonUpdatableLocation(context);
-
         var value = element.Value;
         var start = value.Length - value.AsSpan().TrimStart().Length;
         var length = value.AsSpan().Trim().Length;

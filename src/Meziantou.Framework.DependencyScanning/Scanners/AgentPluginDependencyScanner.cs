@@ -65,8 +65,9 @@ public sealed class AgentPluginDependencyScanner : DependencyScanner
                 ScanSettings(context, root);
             }
         }
-        catch (JsonException)
+        catch (JsonException ex)
         {
+            context.ReportInvalidFile(ex);
         }
     }
 

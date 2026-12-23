@@ -24,8 +24,9 @@ public sealed class DotNetGlobalJsonDependencyScanner : DependencyScanner
             ExtractSdk(context, doc);
             ExtractMsBuildSdks(context, doc);
         }
-        catch (JsonException)
+        catch (JsonException ex)
         {
+            context.ReportInvalidFile(ex);
         }
     }
 

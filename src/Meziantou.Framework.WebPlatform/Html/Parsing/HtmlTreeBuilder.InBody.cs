@@ -1058,9 +1058,10 @@ internal sealed partial class HtmlTreeBuilder
     private void ProcessSvgScriptEndTag()
     {
         var element = CurrentNode;
-        if (element is SvgScriptElement)
+        if (element is SvgScriptElement && !TryPerformMicrotaskCheckpointBeforeScript())
         {
-            PerformMicrotaskCheckpointBeforeScript();
+            IsInterrupted = true;
+            return;
         }
 
         PopCurrentNode();
@@ -1134,16 +1135,19 @@ internal sealed partial class HtmlTreeBuilder
     /// <summary>
     /// https://html.spec.whatwg.org/multipage/parsing.html#scriptEndTag (step 1): a microtask checkpoint is performed before
     /// the script is prepared, when no script is running (only when the browsing context of the document has a script engine).
+    /// Returns false when the host canceled the call that runs the parser: the script must not run now (see <see cref="IsInterrupted"/>).
     /// </summary>
-    private void PerformMicrotaskCheckpointBeforeScript()
+    private bool TryPerformMicrotaskCheckpointBeforeScript()
     {
         // The streamed scripts run in the node document of the target (the document of the fragment parser has no browsing context)
         var document = IsStreaming && ScriptingMode == ParserScriptingMode.Fragment ? _streamingScriptDocument! : _document;
         if (document.BrowsingContext is { Options.ScriptEngine: not null } browsingContext && !browsingContext.EventLoop.IsScriptRunning)
         {
             browsingContext.EventLoop.PerformMicrotaskCheckpoint();
-            browsingContext.EventLoop.ThrowIfRunCanceled();
+            return !browsingContext.EventLoop.IsRunCanceled;
         }
+
+        return true;
     }
 
     private ProcessResult ProcessInForeignContent(ref Token token)

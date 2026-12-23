@@ -129,8 +129,11 @@ public sealed partial class DomEventLoop
         public void Dispose() => eventLoop._runCancellationToken = outerToken;
     }
 
-    /// <summary>Throws an <see cref="OperationCanceledException"/> when the host canceled the running call (see <see cref="IsStopping"/>).</summary>
-    internal void ThrowIfRunCanceled() => _runCancellationToken.ThrowIfCancellationRequested();
+    /// <summary>
+    /// Whether the host canceled the running call (see <see cref="IsStopping"/>). The parsers stop before their next script, and
+    /// queue a task that resumes them: the running call throws, as a task is queued (see <see cref="ThrowIfInterrupted"/>).
+    /// </summary>
+    internal bool IsRunCanceled => _runCancellationToken.IsCancellationRequested;
 
     private readonly TaskCompletionSource _disposed = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -1830,7 +1833,8 @@ public sealed partial class DomEventLoop
     /// <param name="cancellationToken">
     /// A token that stops the event loop between two tasks or two microtasks, before a script of a document that is parsed, while
     /// it waits for an asynchronous operation, or while a task runs WebGPU commands (their device is lost). It does not stop a
-    /// running script: use the limits of the script engine.
+    /// running script: use the limits of the script engine. The next call goes on with the remaining work, such as the rest of the
+    /// document that is parsed.
     /// </param>
     /// <exception cref="OperationCanceledException">The token was canceled before the event loop was idle.</exception>
     public async Task RunUntilIdleAsync(CancellationToken cancellationToken = default)

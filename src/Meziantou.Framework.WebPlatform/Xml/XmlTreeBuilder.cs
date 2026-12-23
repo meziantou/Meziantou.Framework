@@ -152,9 +152,19 @@ internal sealed class XmlTreeBuilder
     private XmlReader? _reader;
     private bool _pausedForScript;
 
+    // The script element whose end tag was read, and that is not prepared yet (see IsInterrupted)
+    private Element? _interruptedScript;
+
+    /// <summary>
+    /// Gets whether the last run stopped at the end tag of a script, as the host canceled the call that runs the parser (see
+    /// <see cref="DomEventLoop.IsRunCanceled"/>): the next run prepares the script before it reads the next node.
+    /// </summary>
+    public bool IsInterrupted => _interruptedScript is not null;
+
     /// <summary>
     /// Runs the tree construction of a builder created by <see cref="CreateResumable"/> until the end of the input, or until a
-    /// parser-blocking script is pending. Returns true when the input is consumed.
+    /// parser-blocking script is pending, or until it is interrupted (see <see cref="IsInterrupted"/>). Returns true when the
+    /// input is consumed.
     /// </summary>
     /// <exception cref="XmlException">The document is not well-formed.</exception>
     public bool RunUntilPause()
@@ -177,9 +187,17 @@ internal sealed class XmlTreeBuilder
         }
     }
 
-    /// <summary>Returns true when the input is consumed, false when the parser pauses for a parser-blocking script.</summary>
+    /// <summary>Returns true when the input is consumed, false when the parser pauses for a parser-blocking script or is interrupted.</summary>
     private bool Run(XmlReader reader)
     {
+        if (_interruptedScript is { } interruptedScript)
+        {
+            _interruptedScript = null;
+            ProcessScriptEndTag(interruptedScript);
+            if (IsPaused())
+                return false;
+        }
+
         var checkInterrupt = RunningScript.InterruptCheck;
         while (reader.Read())
         {
@@ -232,15 +250,19 @@ internal sealed class XmlTreeBuilder
                     break;
             }
 
-            if (_pausedForScript)
-            {
-                _pausedForScript = false;
+            if (IsPaused())
                 return false;
-            }
         }
 
         FlushText();
         return true;
+
+        bool IsPaused()
+        {
+            var isPaused = _pausedForScript || IsInterrupted;
+            _pausedForScript = false;
+            return isPaused;
+        }
     }
 
     private void OnElement(XmlReader reader)
@@ -388,26 +410,37 @@ internal sealed class XmlTreeBuilder
             select.OnPoppedOffStackOfOpenElements();
         }
 
-        // https://html.spec.whatwg.org/multipage/xhtml.html#parsing-xhtml-documents: when the end tag of a script element is
-        // parsed, a microtask checkpoint is performed and the script is prepared. It runs when the browsing context of the
-        // document has a script engine. As in the browsers, an SVG script element is prepared as an HTML one.
         if (element.LocalName == "script" && (element.IsHtmlNamespace || ReferenceEquals(element.NamespaceUri, Namespaces.Svg)))
         {
-            if (!_fragment && _document.BrowsingContext is { Options.ScriptEngine: not null } browsingContext && !browsingContext.EventLoop.IsScriptRunning)
-            {
-                browsingContext.EventLoop.PerformMicrotaskCheckpoint();
-                browsingContext.EventLoop.ThrowIfRunCanceled();
-            }
+            ProcessScriptEndTag(element);
+        }
+    }
 
-            if (Html.Parsing.HtmlTreeBuilder.GetScriptCore(element) is { } script)
+    /// <summary>
+    /// https://html.spec.whatwg.org/multipage/xhtml.html#parsing-xhtml-documents: when the end tag of a script element is
+    /// parsed, a microtask checkpoint is performed and the script is prepared. It runs when the browsing context of the
+    /// document has a script engine. As in the browsers, an SVG script element is prepared as an HTML one.
+    /// </summary>
+    private void ProcessScriptEndTag(Element element)
+    {
+        if (!_fragment && _document.BrowsingContext is { Options.ScriptEngine: not null } browsingContext && !browsingContext.EventLoop.IsScriptRunning)
+        {
+            browsingContext.EventLoop.PerformMicrotaskCheckpoint();
+            if (browsingContext.EventLoop.IsRunCanceled)
             {
-                // https://w3c.github.io/trusted-types/dist/spec/#setting-slot-values-from-parser
-                script.ScriptText = element.GetChildTextContent();
-                script.Prepare();
-
-                // The parser pauses until the pending parsing-blocking script is executed (see XmlScriptingParser)
-                _pausedForScript = _document.PendingParsingBlockingScript is not null;
+                _interruptedScript = element;
+                return;
             }
+        }
+
+        if (Html.Parsing.HtmlTreeBuilder.GetScriptCore(element) is { } script)
+        {
+            // https://w3c.github.io/trusted-types/dist/spec/#setting-slot-values-from-parser
+            script.ScriptText = element.GetChildTextContent();
+            script.Prepare();
+
+            // The parser pauses until the pending parsing-blocking script is executed (see XmlScriptingParser)
+            _pausedForScript = _document.PendingParsingBlockingScript is not null;
         }
     }
 

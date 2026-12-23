@@ -220,6 +220,13 @@ internal sealed partial class HtmlTreeBuilder
     /// <summary>Gets whether the last run stopped because the tokenizer reached its limit (the insertion point, or the end of the input of a script-created parser).</summary>
     public bool IsWaitingForInput => _tokenizer.IsWaitingForInput;
 
+    /// <summary>
+    /// Gets whether the last run stopped at the end tag of a script, as the host canceled the call that runs the parser (see
+    /// <see cref="DomEventLoop.IsRunCanceled"/>). The tokenizer consumed the end tag, but the script element is still the current
+    /// node: the next run processes the end tag before the next token.
+    /// </summary>
+    public bool IsInterrupted { get; private set; }
+
     /// <summary>Gets the tokenizer (its input stream receives the characters of <c>document.write()</c>).</summary>
     internal HtmlTokenizer Tokenizer => _tokenizer;
 
@@ -298,6 +305,21 @@ internal sealed partial class HtmlTreeBuilder
             // parser is paused (e.g. document.write() while a parsing-blocking script is pending)
             if (ParserPauseFlag && ScriptNestingLevel > 0)
                 return false;
+
+            if (IsInterrupted)
+            {
+                ProcessInterruptedScriptEndTag();
+                if (IsInterrupted)
+                    return false;
+
+                if (_pausedForScript)
+                {
+                    _pausedForScript = false;
+                    return false;
+                }
+
+                continue;
+            }
 
             var type = _tokenizer.NextToken();
             var token = default(Token);
@@ -382,6 +404,9 @@ internal sealed partial class HtmlTreeBuilder
             if (type == HtmlTokenType.EndOfFile)
                 break;
 
+            if (IsInterrupted)
+                return false;
+
             if (_pausedForScript)
             {
                 _pausedForScript = false;
@@ -395,6 +420,29 @@ internal sealed partial class HtmlTreeBuilder
 
         StopParsing();
         return true;
+    }
+
+    /// <summary>Processes the end tag of the script at which the parser stopped (see <see cref="IsInterrupted"/>).</summary>
+    private void ProcessInterruptedScriptEndTag()
+    {
+        IsInterrupted = false;
+        var outerTemplate = ActiveTemplate.Current;
+        AttributeMutationsToActiveTemplate();
+        try
+        {
+            if (CurrentNode is SvgScriptElement)
+            {
+                ProcessSvgScriptEndTag();
+            }
+            else
+            {
+                ProcessTextEndTag();
+            }
+        }
+        finally
+        {
+            ActiveTemplate.Current = outerTemplate;
+        }
     }
 
     /// <summary>https://html.spec.whatwg.org/multipage/parsing.html#tree-construction-dispatcher</summary>

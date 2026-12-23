@@ -1724,6 +1724,162 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
     }
 
     [Theory]
+    // The whole document, its first chunk, its last chunk, and a chunk that ends with the end tag of the script
+    [InlineData("text/html", "<body><script>run(1)</script><script>run(2)</script><p>run('text')</p><script>run(3)</script>")]
+    [InlineData("text/html", "<body><script>run(1)</script><script>run(2)</script><p>run('t|ext')</p><script>run(3)</script>")]
+    [InlineData("text/html", "<body><script>run(1)</script><p>|<script>run(2)</script><p>run('text')</p><script>run(3)</script>")]
+    [InlineData("text/html", "<body><script>run(1)</script><script>run(2)</script>|run('text')|<script>run(3)</script>")]
+    [InlineData("text/html", "<body><script>run(1)</script><script>run(2)</script>|run('text')</script>|<p><script>run(3)</script>")]
+    [InlineData("text/html", "<body>|<script>run(1)</script><script>run(2)</script>|run('text')</script>|<p><script>run(3)</script>")]
+    [InlineData("text/html", "<body><svg><script>run(1)</script><script>run(2)</script><text>run('text')</text></svg><script>run(3)</script>")]
+    [InlineData("text/html", "<body><script>run(1)</script><svg><script>run(2)</script>|run('text')|</svg><script>run(3)</script>")]
+    [InlineData("text/html", "<body><script>run(1)</script><svg><script href=\"data:text/javascript,run(2)\" />|run('text')|</svg><script>run(3)</script>")]
+    [InlineData("application/xhtml+xml", "<html xmlns='http://www.w3.org/1999/xhtml'><body><script>run(1)</script><script>run(2)</script>run('text')<p/><script>run(3)</script></body></html>")]
+    [InlineData("application/xhtml+xml", "<html xmlns='http://www.w3.org/1999/xhtml'><body><script>run(1)</script><svg xmlns='http://www.w3.org/2000/svg'><script>run(2)</script>run('text')</svg><script>run(3)</script></body></html>")]
+    public async Task CanceledParser_ResumesAtTheEndTagOfTheScript(string contentType, string markup)
+    {
+        static DocumentResource CreateResource(string contentType, string markup)
+        {
+            var chunks = markup.Split('|').Select(chunk => (ReadOnlyMemory<byte>)Encoding.UTF8.GetBytes(chunk)).ToArray();
+            return new DocumentResource(chunks[0].ToArray())
+            {
+                Headers = [new("Content-Type", contentType + "; charset=utf-8")],
+                RemainingContentBytes = chunks.Length > 1 ? chunks[1..].ToAsyncEnumerable() : null,
+            };
+        }
+
+        async Task<string> Load(CancellationTokenSource? source)
+        {
+            var log = new List<string>();
+            using var context = _contexts.Create(new BrowsingContextOptions
+            {
+                ScriptEngine = _engine,
+                TimeProvider = _clock,
+                UnhandledScriptError = (_, error) =>
+                {
+                    log.Add(error.Message);
+                    source?.Cancel();
+                },
+            });
+            var navigation = context.NavigateAsync("https://example.com/", _ => CreateResource(contentType, markup.Replace("run(", "throw String(", StringComparison.Ordinal)), source?.Token ?? CancellationToken.None);
+            if (source is not null)
+            {
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => navigation);
+                Assert.Single(log);
+                Assert.NotEqual(DocumentReadyState.Complete, context.Window.Document.ReadyState);
+
+                // The parser stops at each script while the token is canceled
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => context.EventLoop.RunUntilIdleAsync(source.Token));
+                Assert.Single(log);
+            }
+
+            await context.EventLoop.RunUntilIdleAsync(TestContext.Current.CancellationToken);
+            var document = context.Window.Document;
+            Assert.Equal(DocumentReadyState.Complete, document.ReadyState);
+            Assert.Equal(3, log.Count);
+            return string.Join('\n', log) + "\n" + document.DocumentElement!.OuterHtml;
+        }
+
+        using var source = new CancellationTokenSource();
+        var canceled = await Load(source);
+        Assert.Equal(await Load(source: null), canceled);
+        Assert.DoesNotContain("<script>throw String(2)throw", canceled, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("<script>throw 1</script><script>throw 2</script>", "throw 'text'<p></p><script>throw 3</script>")]
+    [InlineData("<svg><script>throw 1</script><script>throw 2</script>", "throw 'text'</svg><script>throw 3</script>")]
+    public async Task CanceledParser_StreamedHtml_ResumesAtTheEndTagOfTheScript(string first, string second)
+    {
+        using var source = new CancellationTokenSource();
+        var log = new List<string>();
+        using var context = _contexts.Create(new BrowsingContextOptions
+        {
+            ScriptEngine = _engine,
+            TimeProvider = _clock,
+            UnhandledScriptError = (_, error) =>
+            {
+                log.Add(error.Message);
+                source.Cancel();
+            },
+        });
+        var document = context.Navigate("https://example.com/", _ => "<div></div>");
+        var target = document.QuerySelector("div")!;
+        HtmlStreamWriter? writer = null;
+        context.EventLoop.QueueTask(() =>
+        {
+            writer = target.StreamAppendHtmlUnsafe(new SetHtmlUnsafeOptions { RunScripts = true });
+            writer.Write(first);
+            writer.Write(second);
+            writer.Close();
+        });
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => context.EventLoop.RunUntilIdleAsync(source.Token));
+        Assert.Single(log);
+        Assert.DoesNotContain("text", target.InnerHtml, StringComparison.Ordinal);
+
+        await context.EventLoop.RunUntilIdleAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(3, log.Count);
+        Assert.Equal(first + second, target.InnerHtml);
+    }
+
+    [Fact]
+    public async Task CanceledParser_WrittenDocument_ResumesAtTheEndTagOfTheScript()
+    {
+        using var source = new CancellationTokenSource();
+        var log = new List<string>();
+        using var context = _contexts.Create(new BrowsingContextOptions
+        {
+            ScriptEngine = _engine,
+            TimeProvider = _clock,
+            UnhandledScriptError = (_, error) =>
+            {
+                log.Add(error.Message);
+                source.Cancel();
+            },
+        });
+        var document = context.Navigate("https://example.com/", _ => "");
+        context.EventLoop.QueueTask(() =>
+        {
+            document.Open();
+            document.Write("<body><script>throw 1</script><script>throw 2</script>");
+            document.Write("throw 'text'<p></p><script>throw 3</script>");
+            document.Close();
+        });
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => context.EventLoop.RunUntilIdleAsync(source.Token));
+        Assert.Single(log);
+
+        await context.EventLoop.RunUntilIdleAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(3, log.Count);
+        Assert.Equal("<script>throw 1</script><script>throw 2</script>throw 'text'<p></p><script>throw 3</script>", document.Body!.InnerHtml);
+        Assert.Equal(DocumentReadyState.Complete, document.ReadyState);
+    }
+
+    [Fact]
+    public async Task CanceledParser_ReplacedDocument_DoesNotResume()
+    {
+        using var source = new CancellationTokenSource();
+        var log = new List<string>();
+        using var context = _contexts.Create(new BrowsingContextOptions
+        {
+            ScriptEngine = _engine,
+            TimeProvider = _clock,
+            UnhandledScriptError = (_, error) =>
+            {
+                log.Add(error.Message);
+                source.Cancel();
+            },
+        });
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => context.NavigateAsync("https://example.com/", _ => "<script>throw 1</script><script>throw 2</script><p>", source.Token));
+        var canceled = context.Window.Document;
+
+        var document = await context.NavigateAsync("https://example.com/next", _ => "<p id=next>", TestContext.Current.CancellationToken);
+        await context.EventLoop.RunUntilIdleAsync(TestContext.Current.CancellationToken);
+        Assert.NotNull(document.GetElementById("next"));
+        Assert.Null(canceled.QuerySelector("p"));
+        Assert.Single(log);
+    }
+
+    [Theory]
     // The errors and the regular expressions are found by their internal slots, not by a tag that the page defines
     [InlineData("class MyError extends Error { get [Symbol.toStringTag]() { return 'MyError'; } }; return new MyError('m')", "Error Error:m")]
     [InlineData("return Object.setPrototypeOf(new TypeError('m'), null)", "Error Error:m")]

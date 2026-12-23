@@ -218,6 +218,24 @@ public sealed partial record BrowsingContextOptions
     public Media.MediaCodecBackend? MediaCodecs { get; init; }
 
     /// <summary>
+    /// Gets or sets the maximum size, in bytes, of the audio that <c>decodeAudioData()</c> decodes: the samples of all the
+    /// channels, of 4 bytes each, before and after their resampling to the sample rate of the audio context. A small compressed
+    /// file can describe hours of audio. The promise of a larger file is rejected with an <c>EncodingError</c>, before the memory
+    /// is allocated. The default is the largest size of a channel of an <c>AudioBuffer</c>, about 2 GB.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is negative or 0.</exception>
+    public long MaxDecodedAudioSize
+    {
+        get;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value);
+            field = value;
+        }
+    }
+    = WebAudio.Decoding.AudioDecoder.DefaultMaxDecodedSize;
+
+    /// <summary>
     /// Gets or sets whether the media elements are allowed to play without a user gesture
     /// (https://html.spec.whatwg.org/multipage/media.html#allowed-to-play): <c>play()</c> and the <c>autoplay</c> attribute.
     /// The default is <see cref="Media.MediaAutoplayPolicy.Allowed"/>.

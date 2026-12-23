@@ -11,8 +11,9 @@ namespace Meziantou.Framework.WebPlatform.WebAudio.Decoding;
 /// </summary>
 internal static class CodecAudioDecoder
 {
+    /// <summary>Decodes a file in steps of a packet: the elements are null until the last one, which is the decoded audio.</summary>
     /// <exception cref="InvalidDataException">The container or the codec is not supported, or the decoder failed.</exception>
-    public static DecodedAudio Decode(ReadOnlyMemory<byte> data, MediaCodecBackend codecs, Action<double, long, int> checkLength)
+    public static IEnumerable<DecodedAudio?> DecodeInSteps(ReadOnlyMemory<byte> data, MediaCodecBackend codecs, Action<double, long, int> checkLength, (MediaCodecRegistry Registry, IMediaCodecOwner Owner)? codecOwner)
     {
         var demuxer = MediaDemuxer.Create(data, isComplete: true);
         if (demuxer is null || !demuxer.HasTracks)
@@ -25,15 +26,41 @@ internal static class CodecAudioDecoder
         if (!codecs.IsConfigSupported(config))
             throw new InvalidDataException($"The codec '{track.Codec}' of the audio is not supported");
 
-        using var decoder = codecs.CreateAudioDecoder(config)
+        var decoder = codecs.CreateAudioDecoder(config)
             ?? throw new InvalidDataException($"The codec '{track.Codec}' of the audio is not supported");
 
-        var output = new Output(checkLength);
-        var reader = demuxer.CreateTrackReader(track.Id);
+        codecOwner?.Registry.Add(codecOwner.Value.Owner, decoder);
         try
         {
-            MediaDemuxerReadStatus status;
-            while ((status = reader.TryReadPacket(out var packet)) is MediaDemuxerReadStatus.Packet)
+            var output = new Output(checkLength);
+            var reader = demuxer.CreateTrackReader(track.Id);
+            while (DecodePacket(demuxer, reader, decoder, output))
+            {
+                yield return null;
+            }
+
+            yield return output.ToDecodedAudio();
+        }
+        finally
+        {
+            if (codecOwner is { Registry: var registry })
+            {
+                registry.Release(decoder);
+            }
+            else
+            {
+                decoder.Dispose();
+            }
+        }
+    }
+
+    /// <summary>Decodes the next packet, or the end of the stream. Returns whether the stream has more packets.</summary>
+    private static bool DecodePacket(MediaDemuxer demuxer, MediaDemuxerTrackReader reader, MediaAudioDecoder decoder, Output output)
+    {
+        try
+        {
+            var status = reader.TryReadPacket(out var packet);
+            if (status is MediaDemuxerReadStatus.Packet)
             {
                 var chunk = new EncodedAudioChunk(new EncodedAudioChunkInit
                 {
@@ -43,6 +70,7 @@ internal static class CodecAudioDecoder
                     Data = packet.Data,
                 });
                 output.Add(decoder.Decode(chunk));
+                return true;
             }
 
             // An invalid resource is an error, even after valid packets
@@ -50,13 +78,12 @@ internal static class CodecAudioDecoder
                 throw new InvalidDataException(demuxer.Error ?? "The file is invalid");
 
             output.Add(decoder.Flush());
+            return false;
         }
         catch (Exception ex) when (ex is not InvalidDataException and not OutOfMemoryException)
         {
             throw new InvalidDataException("The audio cannot be decoded: " + ex.Message, ex);
         }
-
-        return output.ToDecodedAudio();
     }
 
     /// <summary>The decoded samples, appended in order; the frames before the time 0 (the priming of the encoder) are dropped.</summary>

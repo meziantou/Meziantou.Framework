@@ -1,8 +1,12 @@
 using System.ComponentModel;
+using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Scripting;
 using Meziantou.Framework.WebPlatform.WebAudio.Decoding;
 using Meziantou.Framework.WebPlatform.WebAudio.Rendering;
+using Meziantou.Framework.WebPlatform.WebCodecs;
+using AudioDecoder = Meziantou.Framework.WebPlatform.WebAudio.Decoding.AudioDecoder;
 
 namespace Meziantou.Framework.WebPlatform.WebAudio;
 
@@ -40,6 +44,10 @@ public abstract class BaseAudioContext : EventTarget
     private AudioNode[] _splitNodes = [];
     private AudioContextState _state = AudioContextState.Suspended;
     private AudioWorklet? _audioWorklet;
+
+    // The time after which a task that decodes a file lets the other tasks run
+    private static readonly TimeSpan DecodingSliceDuration = TimeSpan.FromMilliseconds(50);
+    private readonly Queue<Decoding> _decodings = new();
 
     private protected BaseAudioContext(float sampleRate, int renderQuantumSize, uint destinationChannelCount, uint maxChannelCount, bool isOffline)
     {
@@ -267,38 +275,110 @@ public abstract class BaseAudioContext : EventTarget
         return Task.FromException<AudioBuffer>(error);
     }
 
-    /// <summary>The decoding operation (https://webaudio.github.io/web-audio-api/#dom-baseaudiocontext-decodeaudiodata), run in a media element task of the event loop.</summary>
+    /// <summary>
+    /// The decoding operation (https://webaudio.github.io/web-audio-api/#dom-baseaudiocontext-decodeaudiodata), run in media
+    /// element tasks of the event loop: the other tasks run between two parts of the decoding of a long file. The files are
+    /// decoded one after the other, in the order of the calls.
+    /// </summary>
     private Task<AudioBuffer> Decode(ReadOnlyMemory<byte> data, DecodeSuccessCallback? successCallback, DecodeErrorCallback? errorCallback)
     {
-        var completion = new TaskCompletionSource<AudioBuffer>();
-        QueueMediaElementTask(() =>
+        var decoding = new Decoding(this, data, successCallback, errorCallback);
+        _decodings.Enqueue(decoding);
+        QueueMediaElementTask(RunDecoding);
+        return decoding.Completion.Task;
+    }
+
+    /// <summary>A task of the decodings: decodes the first file, for a limited time.</summary>
+    private void RunDecoding()
+    {
+        if (!_decodings.TryPeek(out var decoding))
+            return;
+
+        AudioBuffer? buffer = null;
+        DomException? error = null;
+        var isPaused = false;
+        try
         {
-            AudioBuffer buffer;
-            try
+            var startTimestamp = Stopwatch.GetTimestamp();
+            DecodedAudio? decoded;
+            while (!decoding.TryGetResult(out decoded))
             {
-                var decoded = AudioDecoder.Decode(data, SampleRate, RelevantGlobal?.Options.MediaCodecs);
-                buffer = new AudioBuffer(decoded.Channels, decoded.SampleRate);
-            }
-            catch (InvalidDataException ex)
-            {
-                var error = new DomException($"The audio data cannot be decoded: {ex.Message}", "EncodingError");
-                completion.SetException(error);
-                if (errorCallback is not null)
+                if (Window is not null && Stopwatch.GetElapsedTime(startTimestamp) >= DecodingSliceDuration)
                 {
-                    InvokeCallback(() => errorCallback(error));
+                    isPaused = true;
+                    QueueMediaElementTask(RunDecoding);
+                    return;
                 }
-
-                return;
             }
 
-            completion.SetResult(buffer);
-            if (successCallback is not null)
+            buffer = new AudioBuffer(decoded.Channels, decoded.SampleRate);
+        }
+        catch (Exception ex) when (ex is InvalidDataException or OutOfMemoryException)
+        {
+            error = new DomException($"The audio data cannot be decoded: {ex.Message}", "EncodingError");
+        }
+        finally
+        {
+            if (!isPaused)
+            {
+                _decodings.Dequeue();
+                decoding.Dispose();
+            }
+        }
+
+        if (buffer is not null)
+        {
+            decoding.Completion.SetResult(buffer);
+            if (decoding.SuccessCallback is { } successCallback)
             {
                 InvokeCallback(() => successCallback(buffer));
             }
-        });
+        }
+        else if (error is not null)
+        {
+            decoding.Completion.SetException(error);
+            if (decoding.ErrorCallback is { } errorCallback)
+            {
+                InvokeCallback(() => errorCallback(error));
+            }
+        }
+    }
 
-        return completion.Task;
+    /// <summary>A file being decoded. It owns the codec that decodes it, which is also disposed when the document is destroyed before the end.</summary>
+    private sealed class Decoding : IMediaCodecOwner, IDisposable
+    {
+        private readonly IEnumerator<DecodedAudio?> _steps;
+
+        public Decoding(BaseAudioContext context, ReadOnlyMemory<byte> data, DecodeSuccessCallback? successCallback, DecodeErrorCallback? errorCallback)
+        {
+            var global = context.RelevantGlobal;
+            _steps = AudioDecoder.DecodeInSteps(
+                data,
+                context.SampleRate,
+                global?.Options.MediaCodecs,
+                global?.Options.MaxDecodedAudioSize ?? AudioDecoder.DefaultMaxDecodedSize,
+                global is null ? null : (global.MediaCodecs, this)).GetEnumerator();
+            SuccessCallback = successCallback;
+            ErrorCallback = errorCallback;
+        }
+
+        public TaskCompletionSource<AudioBuffer> Completion { get; } = new();
+
+        public DecodeSuccessCallback? SuccessCallback { get; }
+
+        public DecodeErrorCallback? ErrorCallback { get; }
+
+        /// <summary>Runs a step of the decoding. Returns whether it was the last one.</summary>
+        /// <exception cref="InvalidDataException">The file cannot be decoded.</exception>
+        public bool TryGetResult([NotNullWhen(true)] out DecodedAudio? result)
+        {
+            result = _steps.MoveNext() ? _steps.Current : throw new InvalidDataException("The decoding was interrupted");
+            return result is not null;
+        }
+
+        public void Dispose() => _steps.Dispose();
+
+        void IMediaCodecOwner.OnGlobalDestroyed() => Dispose();
     }
 
     /// <summary>Invokes a callback of the scripts, and reports its exceptions.</summary>

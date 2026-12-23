@@ -17,8 +17,12 @@ internal static class WavDecoder
     public static bool IsWav(ReadOnlySpan<byte> data) => data.Length >= 12 && data[..4].SequenceEqual("RIFF"u8) && data[8..12].SequenceEqual("WAVE"u8);
 
     /// <summary>Decodes a WAVE file; <paramref name="checkLength"/> is called with the sample rate, the number of frames and the number of channels before the samples are decoded.</summary>
-    public static DecodedAudio Decode(ReadOnlySpan<byte> data, Action<double, long, int> checkLength)
+    public static DecodedAudio Decode(ReadOnlyMemory<byte> data, Action<double, long, int> checkLength) => AudioDecoder.GetResult(DecodeInSteps(data, checkLength));
+
+    /// <summary><see cref="Decode"/> in steps: the elements are null until the last one, which is the decoded audio.</summary>
+    public static IEnumerable<DecodedAudio?> DecodeInSteps(ReadOnlyMemory<byte> file, Action<double, long, int> checkLength)
     {
+        var data = file.Span;
         var offset = 12;
         ushort format = 0;
         var channelCount = 0;
@@ -61,7 +65,7 @@ internal static class WavDecoder
                 if (!hasFormat)
                     throw new InvalidDataException("The 'data' chunk of the WAVE file is before its 'fmt ' chunk");
 
-                return DecodeSamples(body, format, channelCount, sampleRate, blockAlign, bitsPerSample, checkLength);
+                return DecodeSamples(file.Slice(bodyOffset, bodyLength), format, channelCount, sampleRate, blockAlign, bitsPerSample, checkLength);
             }
 
             // The chunks are aligned on 2 bytes
@@ -71,8 +75,9 @@ internal static class WavDecoder
         throw new InvalidDataException("The WAVE file has no 'data' chunk");
     }
 
-    private static DecodedAudio DecodeSamples(ReadOnlySpan<byte> data, ushort format, int channelCount, uint sampleRate, int blockAlign, int bitsPerSample, Action<double, long, int> checkLength)
+    private static IEnumerable<DecodedAudio?> DecodeSamples(ReadOnlyMemory<byte> data, ushort format, int channelCount, uint sampleRate, int blockAlign, int bitsPerSample, Action<double, long, int> checkLength)
     {
+        const int FramesPerStep = 16384;
         if (channelCount is 0 or > AudioNode.MaxChannels)
             throw new InvalidDataException($"The WAVE file has {channelCount} channels: an AudioBuffer has from 1 to {AudioNode.MaxChannels} channels");
 
@@ -102,13 +107,25 @@ internal static class WavDecoder
             channels[c] = new float[frames];
         }
 
-        for (var i = 0; i < frames; i++)
+        for (var start = 0; start < frames; start += FramesPerStep)
+        {
+            var count = Math.Min(FramesPerStep, frames - start);
+            DecodeFrames(data.Span.Slice(start * blockAlign, count * blockAlign), format, blockAlign, bytesPerSample, channels, start, count);
+            yield return null;
+        }
+
+        yield return new DecodedAudio(channels, sampleRate);
+    }
+
+    private static void DecodeFrames(ReadOnlySpan<byte> data, ushort format, int blockAlign, int bytesPerSample, float[][] channels, int start, int count)
+    {
+        for (var i = 0; i < count; i++)
         {
             var frame = data.Slice(i * blockAlign, blockAlign);
-            for (var c = 0; c < channelCount; c++)
+            for (var c = 0; c < channels.Length; c++)
             {
                 var sample = frame.Slice(c * bytesPerSample, bytesPerSample);
-                channels[c][i] = format switch
+                channels[c][start + i] = format switch
                 {
                     FormatIeeeFloat when bytesPerSample == 4 => BinaryPrimitives.ReadSingleLittleEndian(sample),
                     FormatIeeeFloat => (float)BinaryPrimitives.ReadDoubleLittleEndian(sample),
@@ -118,8 +135,6 @@ internal static class WavDecoder
                 };
             }
         }
-
-        return new DecodedAudio(channels, sampleRate);
     }
 
     /// <summary>A little-endian integer sample, signed except for 8 bits (unsigned, centered on 128).</summary>

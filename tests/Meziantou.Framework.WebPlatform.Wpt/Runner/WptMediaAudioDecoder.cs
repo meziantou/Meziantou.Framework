@@ -24,10 +24,10 @@ internal static class WptMediaAudioDecoder
         {
             var data = file.Span;
             if (WavDecoder.IsWav(data))
-                return Interleave(WavDecoder.Decode(data, CheckLength));
+                return Interleave(WavDecoder.Decode(file, CheckLength));
 
             if (FlacDecoder.TryGetStreamOffset(data, out var offset))
-                return Interleave(FlacDecoder.Decode(data[offset..], CheckLength));
+                return Interleave(FlacDecoder.Decode(file[offset..], CheckLength));
 
             if (WebMDemuxer.IsWebM(data))
                 return DecodeWebM(file);

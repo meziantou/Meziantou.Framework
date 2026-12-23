@@ -1396,6 +1396,150 @@ public sealed class WebAudioTests : IDisposable
 
         Assert.Equal("0,true,callback EncodingError,EncodingError,DataCloneError", document.Title);
     }
+
+    // createFlac(sampleRate, frameCount): a mono FLAC stream of unknown length, whose frames have 65536 samples of silence in 13 bytes
+    private const string CreateFlacScript = """
+        <script>
+          function createFlac(sampleRate, frameCount) {
+            const file = new Uint8Array(42 + frameCount * 13);
+            file.set([0x66, 0x4c, 0x61, 0x43, 0x80, 0, 0, 34, 0xff, 0xff, 0xff, 0xff]);
+            new DataView(file.buffer).setUint32(18, ((sampleRate << 12) | (15 << 4)) >>> 0);
+            for (let i = 0; i < frameCount; i++)
+              file.set([0xff, 0xf8, 0x70, 0, 0, 0xff, 0xff, 0, 0, 0x10, 0, 0, 0], 42 + i * 13);
+            return file.buffer;
+          }
+        </script>
+        """;
+
+    [Fact]
+    public void Script_DecodeAudioData_TheTasksRunDuringTheDecodingOfALongFile()
+    {
+        var document = Load(CreateFlacScript + """
+            <script>
+              const context = new OfflineAudioContext(1, 128, 3000);
+              const results = [];
+              let tasks = 0;
+              const channel = new MessageChannel();
+              channel.port1.onmessage = () => { tasks++; channel.port2.postMessage(''); };
+              channel.port2.postMessage('');
+              const long = context.decodeAudioData(createFlac(768000, 256)).then(buffer => results.push('long', buffer.length, tasks > 2));
+              const short = context.decodeAudioData(createFlac(3000, 1)).then(buffer => results.push('short', buffer.length));
+              Promise.all([long, short]).then(() => { channel.port1.close(); document.title = results.join(); });
+            </script>
+            """);
+
+        Assert.Equal("long,65536,true,short,65536", document.Title);
+    }
+
+    [Fact]
+    public void Script_DecodeAudioData_AFileLargerThanTheLimitIsRejected()
+    {
+        var context = _contexts.Create(new BrowsingContextOptions
+        {
+            ScriptEngine = _engine,
+            TimeProvider = _clock,
+            MaxDecodedAudioSize = 1024 * 1024,
+            UnhandledScriptError = (_, error) => _errors.Add(error),
+        });
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var document = context.Navigate("https://example.com/", _ => CreateFlacScript + """
+            <script>
+              const results = [];
+              const decode = (frameCount, sourceRate, targetRate) => new OfflineAudioContext(1, 128, targetRate).decodeAudioData(createFlac(sourceRate, frameCount))
+                .then(buffer => results.push(buffer.length), error => results.push(error.name));
+              (async () => {
+                await decode(4, 8000, 8000);
+                await decode(5, 8000, 8000);
+                await decode(1000, 8000, 8000);
+                await decode(1, 8000, 40000);
+                document.title = results.join();
+              })();
+            </script>
+            """);
+        _contexts.EventLoop.RunUntilIdle();
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal("262144,EncodingError,EncodingError,EncodingError", document.Title);
+        Assert.True(allocated < 32_000_000, $"{allocated} bytes");
+        Assert.Throws<ArgumentOutOfRangeException>(() => new BrowsingContextOptions { MaxDecodedAudioSize = 0 });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Script_DecodeAudioData_TheCodecIsDisposedOnce(bool destroysTheDocument)
+    {
+        var codecs = new SlowAudioCodecs();
+        var context = _contexts.Create(new BrowsingContextOptions
+        {
+            ScriptEngine = _engine,
+            TimeProvider = _clock,
+            MediaCodecs = codecs,
+            BackForwardCacheSize = 0,
+            UnhandledScriptError = (_, error) => _errors.Add(error),
+        });
+
+        var file = Convert.ToBase64String(File.ReadAllBytes(MediaContainers.MediaDemuxerTests.FixturePath("opus.ogg")));
+        var document = context.Navigate("https://example.com/", _ => $$"""
+            <script>
+              new OfflineAudioContext(2, 128, 48000).decodeAudioData(Uint8Array.fromBase64('{{file}}').buffer).then(() => document.title = 'decoded');
+            </script>
+            """);
+        while (codecs.DecodedPackets == 0)
+        {
+            Assert.True(_contexts.EventLoop.RunTask());
+        }
+
+        Assert.Equal(1, codecs.DecodedPackets);
+        Assert.Equal(0, codecs.DisposeCount);
+        if (destroysTheDocument)
+        {
+            context.Navigate("https://example.com/other", _ => "");
+        }
+
+        _contexts.EventLoop.RunUntilIdle();
+        Assert.Equal(1, codecs.DisposeCount);
+        Assert.Equal(destroysTheDocument, codecs.DecodedPackets == 1);
+        Assert.Equal(destroysTheDocument ? "" : "decoded", document.Title);
+        Assert.Empty(_errors.Select(error => error.Message));
+    }
+
+    /// <summary>Codecs whose decoder takes more time for the first packet than a task of the decoding.</summary>
+    private sealed class SlowAudioCodecs : Media.MediaCodecBackend
+    {
+        public int DecodedPackets { get; private set; }
+
+        public int DisposeCount { get; private set; }
+
+        public override bool IsConfigSupported(WebCodecs.AudioDecoderConfig config) => true;
+
+        public override Media.MediaAudioDecoder CreateAudioDecoder(WebCodecs.AudioDecoderConfig config) => new Decoder(this);
+
+        private sealed class Decoder(SlowAudioCodecs codecs) : Media.MediaAudioDecoder
+        {
+            public override IReadOnlyList<WebCodecs.AudioData> Decode(WebCodecs.EncodedAudioChunk chunk)
+            {
+                if (codecs.DecodedPackets == 0)
+                {
+                    Thread.Sleep(100);
+                }
+
+                codecs.DecodedPackets++;
+                return [new WebCodecs.AudioData(new WebCodecs.AudioDataInit
+                {
+                    Format = WebCodecs.AudioSampleFormat.F32,
+                    SampleRate = 48000,
+                    NumberOfChannels = 2,
+                    NumberOfFrames = 960,
+                    Timestamp = chunk.Timestamp,
+                    Data = new byte[960 * 2 * sizeof(float)],
+                })];
+            }
+
+            protected override void Dispose(bool disposing) => codecs.DisposeCount++;
+        }
+    }
     private string Evaluate(Document document, string code) => TestScriptEngines.Evaluate(_engine, document.DefaultView!, code) ?? "";
 
     /// <summary>Advances the clock by steps of 5 ms, running the tasks that are due.</summary>

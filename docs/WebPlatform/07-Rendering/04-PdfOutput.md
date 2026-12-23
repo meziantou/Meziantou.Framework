@@ -87,6 +87,8 @@ context.PrintToPdf(stream, new PrintOptions
 
 PDF cannot draw everything that CSS can: the blurred shadows, the filters, the masks, the compositing operators other than the default one (source-over), the 3D transforms, the conic gradients and the color glyphs are drawn as images, at [RasterizationScale](cref:Meziantou.Framework.WebPlatform.PdfRendering.PdfPrintOptions.RasterizationScale) pixels per CSS pixel, in place. Their text is an invisible text at the same place, with its structure elements: it can be selected, searched, extracted and read.
 
+The other gradients are vector graphics. CSS interpolates their colors premultiplied by their alpha, which PDF cannot do: color stops are added between two colors with different alphas, so that the colors are the ones of the screenshots.
+
 ## Telemetry
 
 Each call to `PrintToPdf` creates a `webplatform.print` activity, with the number of pages, and records its duration. The layout of the pages is one of its children. See [Telemetry](../11-Telemetry.md).

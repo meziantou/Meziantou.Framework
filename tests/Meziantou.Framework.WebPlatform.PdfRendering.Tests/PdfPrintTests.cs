@@ -433,6 +433,39 @@ public sealed class PdfPrintTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData("linear-gradient(90deg, yellow, rgba(0, 0, 255, 0.2))")]
+    [InlineData("linear-gradient(90deg, rgba(255, 0, 0, 0.9), rgba(0, 0, 255, 0.1))")]
+    [InlineData("linear-gradient(90deg, rgba(255, 0, 0, 0.01), lime, transparent, blue)")]
+    [InlineData("repeating-linear-gradient(90deg, rgba(255, 0, 0, 0.9) 0, rgba(0, 0, 255, 0.1) 100px)")]
+    [InlineData("radial-gradient(circle, yellow, rgba(0, 0, 255, 0.2))")]
+    public void PrintToPdf_GradientsAreInterpolatedPremultiplied(string gradient)
+    {
+        var context = _pages.Load(PageStyle + "<div style='height: 150px; background: " + gradient + "'></div>");
+
+        AssertColorsOfTheRasterizer(context, tolerance: 3);
+    }
+
+    [Fact]
+    public void PrintToPdf_GradientsOfSvgAreNotInterpolatedPremultiplied()
+    {
+        var context = _pages.Load(PageStyle + "<svg width=200 height=150 style='display: block'><linearGradient id=g><stop offset=0 stop-color=yellow /><stop offset=1 stop-color=blue stop-opacity=0.2 /></linearGradient><rect width=200 height=150 fill='url(#g)' /></svg>");
+
+        AssertColorsOfTheRasterizer(context, tolerance: 3);
+    }
+
+    private static void AssertColorsOfTheRasterizer(BrowsingContext context, int tolerance)
+    {
+        using var expected = Assert.Single(context.RenderPages());
+        using var actual = PdfRenderer.RenderPage(Reopen(context.PrintToPdf()).Pages[0], new PdfRenderOptions { Dpi = 96, UseSystemFonts = false });
+        for (var x = 2; x < 198; x += 7)
+        {
+            var a = expected.Frames[0][x, 75];
+            var b = actual.Frames[0][x, 75];
+            Assert.True(Math.Abs(a.R - b.R) <= tolerance && Math.Abs(a.G - b.G) <= tolerance && Math.Abs(a.B - b.B) <= tolerance, $"x = {x}: expected {a}, actual {b}");
+        }
+    }
+
     [Fact]
     public void PrintToPdf_LinksToNamedAnchors()
     {

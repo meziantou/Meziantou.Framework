@@ -256,7 +256,7 @@ internal static class WebLocks
             if (document.EnvironmentBrowsingContext is not { } context || document.Origin.IsOpaque)
                 return null;
 
-            return context.LockManagers.Get(new LockManagerKey(explicitKey, document.Origin.GetSiteKey(), HasCrossSiteAncestor: false));
+            return global.FirstPartyLockManagerState ??= context.LockManagers.Get(new LockManagerKey(explicitKey, document.Origin.GetSiteKey(), HasCrossSiteAncestor: false));
         }
 
         if (global.LockManagerState is { } existing)
@@ -289,7 +289,11 @@ internal static class WebLocks
     /// "Terminate remaining locks and requests" (https://w3c.github.io/web-locks/#lock-termination): the document of the
     /// window is unloaded or destroyed, or the worker ended.
     /// </summary>
-    public static void OnEnvironmentDiscarded(GlobalScope global) => global.LockManagerState?.TerminateLocksAndRequests(global);
+    public static void OnEnvironmentDiscarded(GlobalScope global)
+    {
+        global.LockManagerState?.TerminateLocksAndRequests(global);
+        global.FirstPartyLockManagerState?.TerminateLocksAndRequests(global);
+    }
 }
 
 /// <summary>

@@ -398,6 +398,9 @@ public abstract partial class GlobalScope : EventTarget
     /// <summary>The lock manager of the storage key of the global object (https://w3c.github.io/web-locks/#obtain-a-lock-manager), once it used <c>navigator.locks</c>.</summary>
     internal LockManagerState? LockManagerState { get; set; }
 
+    /// <summary>The lock manager of the first-party storage key of the global object, once it used <see cref="StorageAccessHandle.Locks"/>.</summary>
+    internal LockManagerState? FirstPartyLockManagerState { get; set; }
+
     // The open writable file streams and access handles of the global object (https://fs.spec.whatwg.org/), which hold a lock
     // on their file
     private HashSet<object>? _fileSystemResources;

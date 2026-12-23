@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Xml;
 using Meziantou.Framework.WebPlatform.Dom;
+using Meziantou.Framework.WebPlatform.Scripting;
 using Meziantou.Framework.WebPlatform.Urls;
 
 namespace Meziantou.Framework.WebPlatform.Xslt;
@@ -48,6 +49,10 @@ internal sealed class XsltCompiler
     private readonly Dictionary<Element, XsltNamespaceScope> _namespaceScopes = [];
     private readonly HashSet<Element> _simplifiedRoots = [];
     private readonly Dictionary<string, (string? Prefix, string? NamespaceUri)> _namespaceAliases = new(StringComparer.Ordinal);
+
+    // The namespace nodes of the literal result elements by scope, and the scopes of the stylesheet elements (compared by reference)
+    private readonly Dictionary<(XsltNamespaceScope, HashSet<string>), (string Prefix, string NamespaceUri)[]> _namespaceNodes = [];
+    private readonly Dictionary<Module, Scope> _moduleScopes = [];
     private readonly Dictionary<XsltQName, int> _namedTemplatePrecedences = [];
     private int _position;
     private int _moduleCount;
@@ -299,6 +304,18 @@ internal sealed class XsltCompiler
     /// <summary>The scope of a top-level element: the exclusions and the extension namespaces of its stylesheet element.</summary>
     private Scope CreateScope(Element element, Module module)
     {
+        var root = module.Root;
+        if (!_moduleScopes.TryGetValue(module, out var scope))
+        {
+            scope = CreateModuleScope(module);
+            _moduleScopes.Add(module, scope);
+        }
+
+        return ReferenceEquals(element, root) && !_simplifiedRoots.Contains(root) ? scope : Enter(scope, element);
+    }
+
+    private Scope CreateModuleScope(Module module)
+    {
         var scope = new Scope
         {
             Namespaces = GetNamespaceScope(module.Root),
@@ -316,7 +333,7 @@ internal sealed class XsltCompiler
             AddPrefixes(scope.ExcludedNamespaces, root.GetAttributeValue("extension-element-prefixes"), scope.Namespaces);
         }
 
-        return ReferenceEquals(element, root) && !_simplifiedRoots.Contains(root) ? scope : Enter(scope, element);
+        return scope;
     }
 
     /// <summary>The scope of an element from the scope of its parent.</summary>
@@ -793,8 +810,31 @@ internal sealed class XsltCompiler
             attributes.Add(new XsltLiteralAttribute(attributeNs, attributePrefix, localName, CompileAvt(element.GetAttributeValue(i), scope)));
         }
 
-        // The namespace nodes, except the XSLT namespace, the excluded namespaces and the namespaces of the aliases
-        // (https://www.w3.org/TR/xslt-10/#literal-result-element)
+        return new XsltLiteralResultElement
+        {
+            NamespaceUri = ns,
+            Prefix = prefix,
+            LocalName = element.LocalName,
+            Namespaces = GetNamespaceNodes(scope),
+            UseAttributeSets = useAttributeSets,
+            Attributes = [.. attributes],
+            Body = CompileSequence(element, scope),
+        };
+    }
+
+    /// <summary>
+    /// The namespace nodes that a literal result element copies to the result: the ones in scope, except the XSLT namespace, the
+    /// excluded namespaces and the namespaces of the aliases (https://www.w3.org/TR/xslt-10/#literal-result-element). The
+    /// elements that declare and exclude no namespace share the list of their parent.
+    /// </summary>
+    private (string Prefix, string NamespaceUri)[] GetNamespaceNodes(Scope scope)
+    {
+        var key = (scope.Namespaces, scope.ExcludedNamespaces);
+        if (_namespaceNodes.TryGetValue(key, out var result))
+            return result;
+
+        // The declarations in scope are copied for each element that adds one
+        RunningScript.InterruptCheck?.Invoke();
         var namespaces = new List<(string, string)>();
         foreach (var (namespacePrefix, namespaceUri) in scope.Namespaces.Namespaces)
         {
@@ -814,16 +854,9 @@ internal sealed class XsltCompiler
             namespaces.Add((namespacePrefix, namespaceUri));
         }
 
-        return new XsltLiteralResultElement
-        {
-            NamespaceUri = ns,
-            Prefix = prefix,
-            LocalName = element.LocalName,
-            Namespaces = [.. namespaces],
-            UseAttributeSets = useAttributeSets,
-            Attributes = [.. attributes],
-            Body = CompileSequence(element, scope),
-        };
+        result = [.. namespaces];
+        _namespaceNodes.Add(key, result);
+        return result;
     }
 
     private (string? NamespaceUri, string? Prefix) ApplyAlias(string? ns, string? prefix)

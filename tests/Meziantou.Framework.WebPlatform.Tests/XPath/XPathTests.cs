@@ -1693,6 +1693,46 @@ public sealed class XPathTests
     }
 
     [Fact]
+    public void Xslt_LiteralResultElements_NamespaceNodesOfEachScope()
+    {
+        const string Stylesheet = """
+            <xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:a="urn:a" xmlns:b="urn:b" xmlns:c="urn:c" xmlns:out="urn:out" exclude-result-prefixes="a">
+              <xsl:namespace-alias stylesheet-prefix="out" result-prefix="b"/>
+              <xsl:template match="/">
+                <r><x/><y xmlns:d="urn:d"><z/><x xsl:exclude-result-prefixes="d"/></y><xsl:call-template name="t"/><out:w/></r>
+              </xsl:template>
+              <xsl:template name="t"><t xsl:exclude-result-prefixes="b" xmlns:e="urn:e"><u/></t></xsl:template>
+            </xsl:stylesheet>
+            """;
+        Assert.Equal("""<r xmlns:b="urn:b" xmlns:c="urn:c"><x/><y xmlns:d="urn:d"><z/><x/></y><t xmlns:e="urn:e"><u/></t><b:w/></r>""", TransformToXml(Stylesheet, "<a/>"));
+    }
+
+    // The literal result elements that declare no namespace share the namespace nodes of their parent
+    [Theory]
+    [InlineData("<b/>")]
+    [InlineData("<b>\n</b>")]
+    public void Xslt_LiteralResultElements_UnderManyNamespaceDeclarations_ShareTheNamespaceNodes(string element)
+    {
+        const int Count = 5_000;
+        var stylesheet = new StringBuilder("""<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform" """);
+        for (var i = 0; i < Count; i++)
+        {
+            stylesheet.Append(CultureInfo.InvariantCulture, $" xmlns:p{i}='urn:{i}'");
+        }
+
+        stylesheet.Append("""><xsl:template match="/"><r>""").Insert(stylesheet.Length, element, Count).Append("</r></xsl:template></xsl:stylesheet>");
+        var document = XmlDocumentParser.ParseDocument(stylesheet.ToString());
+        var processor = new XsltProcessor { Limits = new XsltLimits { Timeout = null } };
+        processor.ImportStylesheet(document);
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        var result = processor.TransformToDocument(XmlDocumentParser.ParseDocument("<a/>"));
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocated, 0, 100_000_000);
+        Assert.Equal((uint)Count, result.DocumentElement!.ChildElementCount);
+        Assert.Equal((uint)Count, result.DocumentElement.Attributes.Length);
+        Assert.Equal(0u, result.DocumentElement.LastElementChild!.Attributes.Length);
+    }
+
+    [Fact]
     public void Xslt_CopyingElements_UnderManyNamespaceDeclarations()
     {
         const string CopyOf = """<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform"><xsl:template match="/"><xsl:copy-of select="/"/></xsl:template></xsl:stylesheet>""";

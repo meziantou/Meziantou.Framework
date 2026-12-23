@@ -60,6 +60,27 @@ Assert.Equal("""
 ```
 <!-- endref -->
 
+The XML formatter indents the elements without changing the text of the document. It removes only the whitespace between elements, and keeps the whitespace of an element that has no child element, of an element that contains both text and elements, and of an element with `xml:space="preserve"`:
+
+<!-- ref:../../tests/Meziantou.Framework.HumanReadableSerializer.Tests/HumanReadableSerializerOptionsTests.cs;region=HumanReadableSerializer_XmlWhitespace;format=md-fenced-code-block;dedent=true -->
+```csharp
+var options = new HumanReadableSerializerOptions().AddXmlFormatter();
+
+// The whitespace between elements is replaced by the indentation
+var list = XElement.Parse("<list><item>a</item>   <item> </item></list>", LoadOptions.PreserveWhitespace);
+Assert.Equal("""
+    <list>
+      <item>a</item>
+      <item> </item>
+    </list>
+    """, HumanReadableSerializer.Serialize(list, options));
+
+// An element that contains both text and elements is written as is
+var paragraph = XElement.Parse("<p>Hello <b>Ada</b> <i>Lovelace</i></p>", LoadOptions.PreserveWhitespace);
+Assert.Equal("<p>Hello <b>Ada</b> <i>Lovelace</i></p>", HumanReadableSerializer.Serialize(paragraph, options));
+```
+<!-- endref -->
+
 ## HTML
 
 The `Meziantou.Framework.HumanReadableSerializer.Html` package adds a formatter for `text/html` values:
@@ -114,7 +135,22 @@ Assert.Equal("""
 ```
 <!-- endref -->
 
-Any other value is parsed as the content of a `body` element, and written without the elements the parser adds around it. A value that cannot be formatted is written as it is.
+Any other value is parsed as a fragment, and written without the elements the parser adds around it. A fragment that starts with a part of a table, such as the rows that a partial view returns, keeps its tags without a `table` element around it:
+
+<!-- ref:../../tests/Meziantou.Framework.HumanReadableSerializer.Html.Tests/HttpHtmlSerializerTests.cs;region=HtmlFormatter_TableFragment;format=md-fenced-code-block;dedent=true -->
+```csharp
+using var content = new StringContent("<tr id=r1 class=late><td>1</td><td>2</td></tr>", encoding: null, "text/html");
+
+var options = new HumanReadableSerializerOptions().AddHtmlFormatter();
+Assert.Equal("""
+    Headers:
+      Content-Type: text/html; charset=utf-8
+    Value: <tr id="r1" class="late"><td>1</td><td>2</td></tr>
+    """, HumanReadableSerializer.Serialize(content, options));
+```
+<!-- endref -->
+
+A fragment that starts with another element is parsed as the content of a `body` element, where the HTML specification ignores the tags of the table parts that are not in a `table` element: `<p>a</p><tr><td>1</td></tr>` gives `<p>a</p>1`. A value that cannot be formatted is written as it is.
 
 ## Other media types
 

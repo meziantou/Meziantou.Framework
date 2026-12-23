@@ -73,8 +73,22 @@ internal sealed partial class HtmlFormatter : ValueFormatter
         if (DocumentTagRegex().IsMatch(value))
             return WebHtmlDocumentParser.ParseDocument(value);
 
-        var context = WebHtmlDocumentParser.ParseDocument("").Body!;
-        return new WebHtmlDocumentParser().ParseFragment(value, context);
+        // The parser ignores the tags of the parts of a table in the body element, and only keeps their text. In a template element, the first tag of the
+        // fragment decides which tags are allowed, so the rows or the cells of a partial view are kept.
+        var document = WebHtmlDocumentParser.ParseDocument("");
+        if (TablePartTagRegex().IsMatch(value))
+        {
+            // The other fragments, such as the ones that contain a whole table, must be parsed as they are in a page:
+            // a template element differs in other ways (e.g. nested forms, or an end tag before the first start tag)
+            var fragment = new WebHtmlDocumentParser().ParseFragment(value, document.CreateElement("template"));
+            for (var child = fragment.FirstChild; child is not null; child = child.NextSibling)
+            {
+                if (child is WebElement { LocalName: "caption" or "col" or "colgroup" or "tbody" or "td" or "tfoot" or "th" or "thead" or "tr" })
+                    return fragment;
+            }
+        }
+
+        return new WebHtmlDocumentParser().ParseFragment(value, document.Body!);
     }
 
     private static IEnumerable<WebElement> EnumerateElements(WebNode root)
@@ -121,6 +135,9 @@ internal sealed partial class HtmlFormatter : ValueFormatter
 
     [GeneratedRegex("<(?:!doctype|html|head|body)[\t\n\f\r />]", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
     private static partial Regex DocumentTagRegex();
+
+    [GeneratedRegex("<(?:caption|col|colgroup|tbody|td|tfoot|th|thead|tr)[\t\n\f\r />]", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
+    private static partial Regex TablePartTagRegex();
 
     private sealed class SimpleQuoteHtmlFormatter : WebHtmlFormatter
     {

@@ -51,7 +51,7 @@ internal sealed class ReadOnlyMemoryConverterFactory : HumanReadableConverterFac
     {
         protected override void WriteValue(HumanReadableTextWriter writer, ReadOnlyMemory<char> value, HumanReadableSerializerOptions options)
         {
-            writer.WriteValue(value.Span);
+            writer.WriteTextValue(value.Span);
         }
     }
 }

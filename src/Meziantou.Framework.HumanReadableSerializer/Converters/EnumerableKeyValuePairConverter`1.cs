@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Meziantou.Framework.HumanReadable.Utils;
 
 namespace Meziantou.Framework.HumanReadable.Converters;
 
@@ -13,9 +14,16 @@ internal sealed class EnumerableKeyValuePairConverter<T> : HumanReadableConverte
     internal static void WriteValueCore(HumanReadableTextWriter writer, IEnumerable<KeyValuePair<string, T>>? value, HumanReadableSerializerOptions options)
     {
         Debug.Assert(value is not null);
-        if (options.DictionaryKeyOrder is not null)
+        if (CollectionUtils.IsDefault(value))
         {
-            value = value.OrderBy(value => value.Key, options.DictionaryKeyOrder);
+            writer.WriteNullValue();
+            return;
+        }
+
+        var keyOrder = options.DictionaryKeyOrder ?? (CollectionUtils.IsOrderedByHashCode(value) ? StringComparer.Ordinal : null);
+        if (keyOrder is not null)
+        {
+            value = value.OrderBy(value => value.Key, keyOrder);
         }
 
         var hasItem = false;

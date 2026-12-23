@@ -860,4 +860,126 @@ public sealed class HumanReadableSerializerOptionsTests
         Assert.False(copy.IsReadOnly);
         #endregion
     }
+
+    [Fact]
+    public void Documentation_QuoteAmbiguousStrings()
+    {
+        #region HumanReadableSerializer_QuoteAmbiguousStrings
+        var value = new
+        {
+            Missing = (string?)null,
+            Text = "<null>",
+            Number = 1,
+            Digits = "1",
+            Name = "Ada",
+        };
+
+        // By default, the strings are written without quotes
+        Assert.Equal("""
+            Missing: <null>
+            Text: <null>
+            Number: 1
+            Digits: 1
+            Name: Ada
+            """, HumanReadableSerializer.Serialize(value));
+
+        // Only the strings that could be read as another value are quoted
+        var options = new HumanReadableSerializerOptions { QuoteAmbiguousStrings = true };
+        Assert.Equal("""
+            Missing: <null>
+            Text: "<null>"
+            Number: 1
+            Digits: "1"
+            Name: Ada
+            """, HumanReadableSerializer.Serialize(value, options));
+        #endregion
+    }
+
+    [Theory]
+    [InlineData("<null>", "A: \"<null>\"")]
+    [InlineData("<undefined>", "A: \"<undefined>\"")]
+    [InlineData("<cycle: $>", "A: \"<cycle: $>\"")]
+    [InlineData("<1; 2.5>", "A: \"<1; 2.5>\"")]
+    [InlineData("[]", "A: \"[]\"")]
+    [InlineData("{}", "A: \"{}\"")]
+    [InlineData("1", "A: \"1\"")]
+    [InlineData("-1.5E+20", "A: \"-1.5E+20\"")]
+    [InlineData("NaN", "A: \"NaN\"")]
+    [InlineData("123456789012345678901234567890", "A: \"123456789012345678901234567890\"")]
+    [InlineData("true", "A: \"true\"")]
+    [InlineData("false", "A: \"false\"")]
+    [InlineData("B: 1\nC: 2", "A:\n  \"B: 1\n  C: 2\"")]
+    [InlineData("B:", "A: \"B:\"")]
+    [InlineData("- a\n- b", "A:\n  \"- a\n  - b\"")]
+    [InlineData("-", "A: \"-\"")]
+    [InlineData("\"1\"", "A: \"\\\"1\\\"\"")]
+    [InlineData("C:\\a: \"b\"", "A: \"C:\\\\a: \\\"b\\\"\"")]
+    // Not ambiguous
+    [InlineData("", "A:")]
+    [InlineData("Ada", "A: Ada")]
+    [InlineData("say \"hi\"", "A: say \"hi\"")]
+    [InlineData("a\nb", "A:\n  a\n  b")]
+    [InlineData("<b>1</b>", "A: <b>1</b>")]
+    [InlineData("https://example.com/", "A: https://example.com/")]
+    [InlineData("1.2.3", "A: 1.2.3")]
+    [InlineData("-a", "A: -a")]
+    public void QuoteAmbiguousStrings(string value, string expected)
+    {
+        var options = new HumanReadableSerializerOptions { QuoteAmbiguousStrings = true };
+        Assert.Equal(expected, HumanReadableSerializer.Serialize(new { A = value }, options));
+        Assert.Equal(expected, HumanReadableSerializer.Serialize(new { A = new StringBuilder(value) }, options));
+        Assert.Equal(expected, HumanReadableSerializer.Serialize(new { A = value.AsMemory() }, options));
+        Assert.Equal(expected, HumanReadableSerializer.Serialize(new { A = value }, options with { MaxDepth = 10 }));
+    }
+
+    [Fact]
+    public void QuoteAmbiguousStrings_OtherValues()
+    {
+        var options = new HumanReadableSerializerOptions { QuoteAmbiguousStrings = true };
+        var value = new
+        {
+            Null = (object?)null,
+            Array = Array.Empty<int>(),
+            Object = new object(),
+            Number = 1,
+            Boolean = true,
+            Char = '1',
+            CharKeys = new Dictionary<char, char> { ['1'] = 'a' },
+            StringKeys = new Dictionary<string, string>(StringComparer.Ordinal) { ["1"] = "2" },
+        };
+
+        Assert.Equal("""
+            Null: <null>
+            Array: []
+            Object: {}
+            Number: 1
+            Boolean: true
+            Char: "1"
+            CharKeys:
+              1: a
+            StringKeys:
+              1: "2"
+            """, HumanReadableSerializer.Serialize(value, options));
+    }
+
+    [Fact]
+    public void Documentation_XmlWhitespace()
+    {
+        #region HumanReadableSerializer_XmlWhitespace
+        var options = new HumanReadableSerializerOptions().AddXmlFormatter();
+
+        // The whitespace between elements is replaced by the indentation
+        var list = XElement.Parse("<list><item>a</item>   <item> </item></list>", LoadOptions.PreserveWhitespace);
+        Assert.Equal("""
+            <list>
+              <item>a</item>
+              <item> </item>
+            </list>
+            """, HumanReadableSerializer.Serialize(list, options));
+
+        // An element that contains both text and elements is written as is
+        var paragraph = XElement.Parse("<p>Hello <b>Ada</b> <i>Lovelace</i></p>", LoadOptions.PreserveWhitespace);
+        Assert.Equal("<p>Hello <b>Ada</b> <i>Lovelace</i></p>", HumanReadableSerializer.Serialize(paragraph, options));
+        #endregion
+    }
 }

@@ -31,7 +31,12 @@ public sealed class XmlFormatter : ValueFormatter
 
         try
         {
-            var document = XDocument.Parse(value, _options.WriteIndented ? LoadOptions.None : LoadOptions.PreserveWhitespace);
+            var document = XDocument.Parse(value, LoadOptions.PreserveWhitespace);
+            if (_options.WriteIndented)
+            {
+                RemoveFormattingWhitespace(document);
+            }
+
             if (_options.OrderAttributes)
             {
                 foreach (var element in document.Descendants())
@@ -54,7 +59,10 @@ public sealed class XmlFormatter : ValueFormatter
                 NamespaceHandling = NamespaceHandling.OmitDuplicates,
                 Async = false,
                 CheckCharacters = false,
-                NewLineHandling = NewLineHandling.None,
+
+                // The line breaks written as character references (e.g. &#13; or &#10; in an attribute) are part of the value,
+                // and would be normalized to a space or a line feed by a parser if they were written as is
+                NewLineHandling = NewLineHandling.Entitize,
                 NewLineOnAttributes = false,
                 OmitXmlDeclaration = true,
             };
@@ -73,5 +81,59 @@ public sealed class XmlFormatter : ValueFormatter
             // MaxDepth) and must not be turned into a silent formatting fallback.
             writer.WriteValue(value);
         }
+    }
+
+    // Removes the whitespace that only indents the elements, which the writer replaces with its own indentation: the whitespace between the
+    // child elements of an element that has no other text. The whitespace of an element without child elements, of an element
+    // that contains both text and elements (including its descendants) and of an element with xml:space="preserve" is part of the document.
+    private static void RemoveFormattingWhitespace(XDocument document)
+    {
+        RemoveWhitespace(document);
+
+        var elements = new Stack<(XElement Element, bool PreserveWhitespace)>();
+        if (document.Root is not null)
+        {
+            elements.Push((document.Root, false));
+        }
+
+        while (elements.TryPop(out var item))
+        {
+            var (element, preserveWhitespace) = item;
+
+            // The XML reader and the XML writer ignore the whitespace around the value of this attribute
+            preserveWhitespace = element.Attribute(XNamespace.Xml + "space")?.Value.Trim(' ', '\t', '\r', '\n') switch
+            {
+                "preserve" => true,
+                "default" => false,
+                _ => preserveWhitespace,
+            };
+
+            preserveWhitespace |= !element.HasElements || element.Nodes().Any(node => node is XText text && !IsFormattingWhitespace(text));
+            foreach (var child in element.Elements())
+            {
+                elements.Push((child, preserveWhitespace));
+            }
+
+            if (!preserveWhitespace)
+            {
+                RemoveWhitespace(element);
+            }
+            else if (element.FirstNode is not null)
+            {
+                // The writer indents the child nodes until it writes a text, even an empty one
+                element.AddFirst(new XText(""));
+            }
+        }
+
+        static void RemoveWhitespace(XContainer container)
+        {
+            foreach (var text in container.Nodes().OfType<XText>().Where(IsFormattingWhitespace).ToArray())
+            {
+                text.Remove();
+            }
+        }
+
+        // A CDATA section is never used to indent elements. XML has fewer whitespace characters than Unicode (e.g. a no-break space is a text).
+        static bool IsFormattingWhitespace(XText text) => text is not XCData && text.Value.AsSpan().IndexOfAnyExcept(" \t\r\n") < 0;
     }
 }

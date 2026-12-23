@@ -494,6 +494,115 @@ public sealed class CanvasTests : IDisposable
         Assert.Equal([0, 0, 0, 0], GetPixel(target, 25, 40));
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(0.25)]
+    public void Clip_SuccessiveClipsAreRecordedOnce(double offset)
+    {
+        const int Count = 2000;
+        var (_, _, context) = Create();
+        for (var i = 0; i < Count; i++)
+        {
+            context.BeginPath();
+            context.Rect(offset, 0, 90, 40);
+            context.Clip();
+            context.FillRect(0, 0, 5, 5);
+        }
+
+        // The operations of a drawing do not repeat the paths of the previous clips
+        Assert.InRange(context.Bitmap.Builder.Count, Count, 10 * Count);
+        if (offset == 0)
+        {
+            // The clip of the next frames does not grow with the number of clips
+            Assert.Equal([0, 0, 0, 255], GetPixel(context, 2, 2));
+            context.FillRect(0, 0, 100, 50);
+            Assert.InRange(context.Bitmap.Builder.Count, 1, 10);
+            Assert.Equal([0, 0, 0, 255], GetPixel(context, 89, 39));
+            Assert.Equal([0, 0, 0, 0], GetPixel(context, 90, 39));
+        }
+    }
+
+    [Fact]
+    public void Clip_SharedClipsDrawTheSamePixels()
+    {
+        // The expected clips are not rectangles for the canvas (a rectangle with a vertex in the middle of a side), and each drawing
+        // is rasterized on its own
+        var random = new Random(42);
+        for (var iteration = 0; iteration < 200; iteration++)
+        {
+            var (_, _, context) = Create(24, 20);
+            var (_, _, expected) = Create(24, 20);
+            for (var i = 0; i < 12; i++)
+            {
+                var action = random.Next(9);
+                var (x, y, right, bottom) = (GetCoordinate(8), GetCoordinate(6), 24 - GetCoordinate(8), 20 - GetCoordinate(6));
+                var color = $"rgba({random.Next(256)}, {random.Next(256)}, {random.Next(256)}, 0.6)";
+                var operation = random.Next(4) == 0 ? "copy" : "source-over";
+                foreach (var target in new[] { context, expected })
+                {
+                    switch (action)
+                    {
+                        case 0:
+                            target.Save();
+                            break;
+
+                        case 1:
+                            target.Restore();
+                            break;
+
+                        case 2 or 3 or 4:
+                            target.BeginPath();
+                            target.MoveTo(x, y);
+                            if (target == expected)
+                            {
+                                target.LineTo((x + right) / 2, y);
+                            }
+
+                            target.LineTo(right, y);
+                            target.LineTo(right, bottom);
+                            target.LineTo(x, bottom);
+                            target.ClosePath();
+                            target.Clip();
+                            break;
+
+                        case 5:
+                            target.BeginPath();
+                            target.Arc(12, 10, 6 + (x / 2), 0, 7);
+                            target.Clip();
+                            break;
+
+                        case 6:
+                            target.ClearRect(x, y, 10, 10);
+                            break;
+
+                        case 7:
+                            target.BeginPath();
+                            target.Rect(x, y, right - x, bottom - y);
+                            if (target == expected)
+                            {
+                                target.LineTo(right, y);
+                            }
+
+                            target.Clip();
+                            break;
+
+                        default:
+                            target.GlobalCompositeOperation = operation;
+                            target.FillStyle = color;
+                            target.FillRect(0, 0, 24, 20);
+                            break;
+                    }
+                }
+
+                _ = GetPixel(expected, 0, 0);
+            }
+
+            Assert.Equal(expected.GetImageData(0, 0, 24, 20).Data.ToArray(), context.GetImageData(0, 0, 24, 20).Data.ToArray());
+        }
+
+        double GetCoordinate(int max) => random.Next(3) == 0 ? random.NextDouble() * max : random.Next(max);
+    }
+
     [Fact]
     public void Compositing_CopyClearsTheClipRegion()
     {

@@ -61,6 +61,9 @@ internal sealed class CanvasBitmap
     /// <summary>Whether the bitmap has pixels: false for a bitmap of zero width or height, or too large for the backend.</summary>
     public bool HasPixels => _surface is not null || (_isRecording && Width > 0 && Height > 0);
 
+    /// <summary>Whether the bitmap only records its drawing operations (see <see cref="CreateRecording"/>).</summary>
+    public bool IsRecording => _isRecording;
+
     /// <summary>
     /// The origin-clean flag of the bitmap (https://html.spec.whatwg.org/multipage/canvas.html#concept-canvas-origin-clean):
     /// false once an image of another origin was drawn; the pixels can then no longer be read by the scripts.

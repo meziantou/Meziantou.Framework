@@ -636,11 +636,12 @@ public abstract partial class CanvasRenderingContext2DBase
             return;
 
         var builder = Builder;
+        builder.SaveClip(_state.Clip);
         builder.Save();
-        AddClip(builder);
         builder.Transform(_state.Transform);
         builder.Add(new DrawRectItem(NormalizeRect(x, y, w, h), new DisplayPaint(DisplayColor.Transparent) { BlendMode = BlendMode.Clear }));
         builder.Restore();
+        builder.RestoreClip(_state.Clip);
         OnDrawn();
     }
 
@@ -960,7 +961,9 @@ public abstract partial class CanvasRenderingContext2DBase
     {
         // The clip region is stored in the coordinates of the canvas (a Path2D is transformed by the current transformation matrix)
         var devicePath = isDefaultPath ? path.ToDisplayPath(ToFillRule(fillRule)) : path.ToDisplayPath(ToFillRule(fillRule), _state.Transform);
-        _state.Clip = _state.Clip is { } clip ? [.. clip, devicePath] : [devicePath];
+
+        // A recording bitmap is drawn at any resolution: its coordinates are not the pixels
+        _state.Clip = ClipRegion.Intersect(_state.Clip, devicePath, mergeRectangles: !Bitmap.IsRecording);
     }
 
     private bool IsPointInPath(CanvasPath path, bool isDefaultPath, double x, double y, CanvasFillRule fillRule)
@@ -1053,11 +1056,12 @@ public abstract partial class CanvasRenderingContext2DBase
             return;
 
         var builder = Builder;
+        builder.SaveClip(_state.Clip);
         builder.Save();
-        AddClip(builder);
         builder.Transform(_state.Transform);
         builder.Add(new DrawPathItem(userPath, DisplayPaint.ForStroke(new DisplayColor(0x10 / 255f, 0x10 / 255f, 0x10 / 255f, 1), new Rendering.StrokeStyle(2, Rendering.LineCap.Butt, Rendering.LineJoin.Round))));
         builder.Restore();
+        builder.RestoreClip(_state.Clip);
         OnDrawn();
     }
 
@@ -1123,7 +1127,7 @@ public abstract partial class CanvasRenderingContext2DBase
     /// the shape (rendered with the fill or stroke style and the global alpha) are filtered (<c>filter</c>), their shadow is
     /// composited within the clip region with the compositing operator, then the shape itself.
     /// </summary>
-    /// <param name="addItems">Adds the items of the shape, in the coordinates of the canvas (they add their own transform).</param>
+    /// <param name="addItems">Adds the items of the shape, in the coordinates of the canvas (they add their own transform, and restore the state they change).</param>
     /// <param name="addShadowItems">Adds the items of the shape for its shadow, or null to use <paramref name="addItems"/>.</param>
     /// <param name="shadowItemsAreFiltered">Whether the items of <paramref name="addShadowItems"/> are already filtered by the filters of the drawing state.</param>
     /// <param name="mergeShadow">
@@ -1146,8 +1150,7 @@ public abstract partial class CanvasRenderingContext2DBase
         }
 
         var builder = Builder;
-        builder.Save();
-        AddClip(builder);
+        builder.SaveClip(_state.Clip);
         var mode = _state.BlendMode;
 
         // The shadow is drawn in the coordinates of the canvas: its offset and its blur are not affected by the current
@@ -1163,7 +1166,7 @@ public abstract partial class CanvasRenderingContext2DBase
             builder.SaveLayer(new SaveLayerItem(1, mode, [merged]));
             addItems(builder);
             builder.Restore();
-            builder.Restore();
+            builder.RestoreClip(_state.Clip);
             OnDrawn();
             return;
         }
@@ -1202,7 +1205,7 @@ public abstract partial class CanvasRenderingContext2DBase
             builder.Restore();
         }
 
-        builder.Restore();
+        builder.RestoreClip(_state.Clip);
         OnDrawn();
     }
 
@@ -1213,18 +1216,6 @@ public abstract partial class CanvasRenderingContext2DBase
     /// </summary>
     private bool IsImageWithDropShadow(DisplayFilter[]? filters)
         => filters is [.., DropShadowFilter or FilterGraph { Primitives: [.., DropShadowPrimitive] }] && _state.BlendMode == BlendMode.Normal && _state.GlobalAlpha == 1;
-
-    /// <summary>Intersects the clip of the display list with the clip region of the drawing state.</summary>
-    private void AddClip(DisplayListBuilder builder)
-    {
-        if (_state.Clip is not { } clip)
-            return;
-
-        foreach (var path in clip)
-        {
-            builder.Add(new ClipPathItem(path));
-        }
-    }
 
     /// <summary>Records that the bitmap changed.</summary>
     private protected void OnDrawn()
@@ -1248,8 +1239,8 @@ public abstract partial class CanvasRenderingContext2DBase
     {
         public DisplayMatrix Transform = DisplayMatrix.Identity;
 
-        /// <summary>The paths the clip region is the intersection of (in the coordinates of the canvas), or null for no clip.</summary>
-        public DisplayPath[]? Clip;
+        /// <summary>The clip region (in the coordinates of the canvas), or null for no clip.</summary>
+        public ClipRegion? Clip;
 
         public CanvasStyle StrokeStyle = CanvasStyle.Black;
         public CanvasStyle FillStyle = CanvasStyle.Black;

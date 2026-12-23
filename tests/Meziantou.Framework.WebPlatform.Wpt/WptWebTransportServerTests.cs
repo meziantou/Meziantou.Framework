@@ -124,6 +124,23 @@ public sealed class WptWebTransportServerTests : IDisposable
     }
 
     [Fact]
+    public async Task SendDatagram_FailsWhenTheServerClosesTheConnectionBeforeItReceivesIt()
+    {
+        await using var connection = await ConnectAsync("server-connection-close.py");
+        var stream = await connection.AcceptStreamAsync(CancellationToken).AsTask().WaitAsync(Timeout, CancellationToken);
+        using var serverCanRun = new ManualResetEventSlim();
+        _server.Post(() => serverCanRun.Wait(Timeout));
+
+        // The server closes the connection when it receives the data of the stream, and the datagram is still queued
+        var write = stream.WriteAsync(new byte[] { 65 }, endOfStream: false, CancellationToken).AsTask();
+        var send = connection.SendDatagramAsync(new byte[] { 1, 2, 3 }, CancellationToken).AsTask();
+        serverCanRun.Set();
+        await write.WaitAsync(Timeout, CancellationToken);
+        await Assert.ThrowsAsync<IOException>(() => send.WaitAsync(Timeout, CancellationToken));
+        await AssertNoHandlerErrorAsync();
+    }
+
+    [Fact]
     public async Task EchoDatagramLength()
     {
         await using var connection = await ConnectAsync("echo_datagram_length.py");

@@ -432,11 +432,15 @@ internal sealed class WptWebTransportSession
         var completion = new TaskCompletionSource();
         _server.Post(() =>
         {
-            _server.QueueClientTask(() => completion.TrySetResult());
-            if (!IsConnectionClosed())
+            // The server closed the connection before it receives the datagram, which is lost
+            if (IsConnectionClosed())
             {
-                Invoke("datagram_received", () => _handler.DatagramReceived?.Invoke(this, data));
+                _server.QueueClientTask(() => completion.TrySetException(CreateTerminatedException()));
+                return;
             }
+
+            _server.QueueClientTask(() => completion.TrySetResult());
+            Invoke("datagram_received", () => _handler.DatagramReceived?.Invoke(this, data));
         });
 
         return new ValueTask(WaitAsync(completion, cancellationToken));

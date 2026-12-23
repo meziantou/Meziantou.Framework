@@ -656,15 +656,22 @@ public sealed class PositionedLayoutTests : IDisposable
             var last = document.GetElementById("last")!;
             var element = document.ElementFromPoint(10, 5);
             Assert.NotNull(element);
-            var allocated = GC.GetAllocatedBytesForCurrentThread();
-            for (var i = 0; i < 10; i++)
+            Assert.NotSame(last, element);
+
+            // The lowest value of the rounds only has the allocations of each hit test, not the ones that are made once
+            var lowest = long.MaxValue;
+            for (var round = 0; round < 5; round++)
             {
-                Assert.Same(element, document.ElementFromPoint(10, 5));
+                var allocated = GC.GetAllocatedBytesForCurrentThread();
+                for (var i = 0; i < 10; i++)
+                {
+                    Assert.Same(element, document.ElementFromPoint(10, 5));
+                }
+
+                lowest = Math.Min(lowest, GC.GetAllocatedBytesForCurrentThread() - allocated);
             }
 
-            allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
-            Assert.NotSame(last, element);
-            return allocated;
+            return lowest;
         }
     }
 

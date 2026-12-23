@@ -189,6 +189,90 @@ public abstract class IndexedDBBackendTests : IDisposable
         read.Commit();
     }
 
+    // The ranges of any size, the replacements and the aborts give the content of a simple model
+    [Fact]
+    public void DeleteRecords_RandomRangesAndAborts()
+    {
+        using (var transaction = CreateDatabase())
+        {
+            transaction.Commit();
+        }
+
+        var random = new Random(42);
+        var committed = new SortedDictionary<int, int[]>();
+        for (var i = 0; i < 60; i++)
+        {
+            using var transaction = Backend.BeginTransaction(Origin, "db", IdbTransactionMode.ReadWrite, [1]);
+            var usage = Backend.GetUsage(Origin);
+            var model = new SortedDictionary<int, int[]>(committed);
+            for (var operation = random.Next(1, 8); operation > 0; operation--)
+            {
+                switch (random.Next(4))
+                {
+                    case 0:
+                        transaction.ClearObjectStore(1);
+                        model.Clear();
+                        break;
+
+                    case 1:
+                        var (lower, upper, lowerOpen, upperOpen) = (random.Next(-5, 100), random.Next(-5, 100), random.Next(2) == 0, random.Next(2) == 0);
+                        if (lower > upper)
+                        {
+                            (lower, upper) = (upper, lower);
+                        }
+
+                        var range = new IndexedDBKeyRange(random.Next(5) == 0 ? null : Key(lower), random.Next(5) == 0 ? null : Key(upper), lowerOpen, upperOpen);
+                        int[] deleted = [.. model.Keys.Where(key => range.Contains(Key(key)))];
+                        Assert.Equal(deleted.Length, transaction.CountRecords(1, range));
+                        Assert.Equal(model.Values.Sum(indexKeys => indexKeys.Count(key => range.Contains(Key(key)))), transaction.CountIndexRecords(2, range));
+                        transaction.DeleteRecords(1, range);
+                        foreach (var key in deleted)
+                        {
+                            model.Remove(key);
+                        }
+
+                        break;
+
+                    default:
+                        for (var count = random.Next(1, 60); count > 0; count--)
+                        {
+                            var key = random.Next(100);
+                            int[] indexKeys = [.. Enumerable.Range(0, random.Next(4)).Select(_ => random.Next(100)).Distinct()];
+                            transaction.PutRecord(1, Key(key), [(byte)key], [.. indexKeys.Select(indexKey => new IndexedDBIndexKey(2, Key(indexKey)))]);
+                            model[key] = indexKeys;
+                        }
+
+                        break;
+                }
+
+                AssertContent(transaction, model);
+            }
+
+            if (random.Next(2) == 0)
+            {
+                transaction.Commit();
+                committed = model;
+            }
+            else
+            {
+                transaction.Abort();
+                Assert.Equal(usage, Backend.GetUsage(Origin));
+            }
+
+            using var read = Backend.BeginTransaction(Origin, "db", IdbTransactionMode.ReadOnly, [1]);
+            AssertContent(read, committed);
+            read.Commit();
+        }
+
+        static void AssertContent(IndexedDBBackendTransaction transaction, SortedDictionary<int, int[]> expected)
+        {
+            Assert.Equal(expected.Keys.Select(key => Show(Key(key))), transaction.GetRecords(1, IndexedDBKeyRange.All, reverse: false, int.MaxValue).Select(record => Show(record.Key)));
+            Assert.Equal(
+                expected.SelectMany(record => record.Value.Select(indexKey => (IndexKey: indexKey, record.Key))).Order().Select(record => Show(Key(record.IndexKey)) + ":" + Show(Key(record.Key))),
+                transaction.GetIndexRecords(2, IndexedDBKeyRange.All, reverse: false, start: null, int.MaxValue).Select(record => Show(record.Key) + ":" + Show(record.PrimaryKey)));
+        }
+    }
+
     [Fact]
     public void Abort_OfTheTransactionThatCreatedTheDatabase_DeletesIt()
     {
@@ -252,6 +336,76 @@ public sealed class InMemoryIndexedDBBackendTests : IndexedDBBackendTests
 
     // The databases are kept by the instance
     protected override IndexedDBBackend Reopen() => Backend;
+
+    // A removal that moves the next records takes a quadratic time: minutes for this number of records
+    [Theory(DisableParallelization = true)]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void DeleteRecords_ManyRecords_InLinearTime(int firstKey)
+    {
+        const string Origin = "https://example.com";
+        const int Count = 400_000;
+        using (var transaction = _backend.BeginTransaction(Origin, "db", IdbTransactionMode.VersionChange, []))
+        {
+            transaction.CreateObjectStore(new IndexedDBObjectStoreSchema { Id = 1, Name = "store" });
+            transaction.CreateIndex(1, new IndexedDBIndexSchema { Id = 2, Name = "index", KeyPath = IndexedDBKeyPath.FromString("a"), Unique = false });
+            for (var i = 0; i < Count; i++)
+            {
+                var key = IdbKey.FromNumber(i).Encode();
+                transaction.PutRecord(1, key, [], [new IndexedDBIndexKey(2, key)]);
+            }
+
+            transaction.Commit();
+        }
+
+        var usage = _backend.GetUsage(Origin);
+        CpuTimeBudget.Run("Deleting many records and aborting", TimeSpan.FromSeconds(15), () =>
+        {
+            using var transaction = _backend.BeginTransaction(Origin, "db", IdbTransactionMode.ReadWrite, [1]);
+            transaction.DeleteRecords(1, new IndexedDBKeyRange(IdbKey.FromNumber(firstKey).Encode(), Upper: null, LowerOpen: false, UpperOpen: false));
+            Assert.Equal(firstKey, transaction.CountRecords(1, IndexedDBKeyRange.All));
+            Assert.Equal(firstKey, transaction.CountIndexRecords(2, IndexedDBKeyRange.All));
+            transaction.Abort();
+            return true;
+        });
+
+        Assert.Equal(usage, _backend.GetUsage(Origin));
+        using var read = _backend.BeginTransaction(Origin, "db", IdbTransactionMode.ReadOnly, [1]);
+        Assert.Equal(Count, read.CountRecords(1, IndexedDBKeyRange.All));
+        Assert.Equal(Count, read.CountIndexRecords(2, IndexedDBKeyRange.All));
+        read.Commit();
+    }
+
+    [Fact(DisableParallelization = true)]
+    public void DeletedRecords_AreNotKeptInMemory()
+    {
+        const string Origin = "https://example.com";
+        using (var transaction = _backend.BeginTransaction(Origin, "db", IdbTransactionMode.VersionChange, []))
+        {
+            transaction.CreateObjectStore(new IndexedDBObjectStoreSchema { Id = 1, Name = "store" });
+            transaction.CreateIndex(1, new IndexedDBIndexSchema { Id = 2, Name = "index", KeyPath = IndexedDBKeyPath.FromString("a"), Unique = false });
+            transaction.Commit();
+        }
+
+        AddAndDelete(0, 1_000);
+        var usage = _backend.GetUsage(Origin);
+        var memory = GC.GetTotalMemory(forceFullCollection: true);
+        AddAndDelete(1_000, 200_000);
+        Assert.Equal(usage, _backend.GetUsage(Origin));
+        Assert.InRange(GC.GetTotalMemory(forceFullCollection: true) - memory, long.MinValue, 10_000_000);
+
+        void AddAndDelete(int start, int count)
+        {
+            for (var i = start; i < start + count; i++)
+            {
+                var key = IdbKey.FromNumber(i).Encode();
+                using var transaction = _backend.BeginTransaction(Origin, "db", IdbTransactionMode.ReadWrite, [1]);
+                transaction.PutRecord(1, key, [], [new IndexedDBIndexKey(2, key)]);
+                transaction.DeleteRecords(1, IndexedDBKeyRange.Only(key));
+                transaction.Commit();
+            }
+        }
+    }
 }
 
 public sealed class SqliteIndexedDBBackendTests : IndexedDBBackendTests

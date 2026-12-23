@@ -137,6 +137,12 @@ internal static class VideoPixelFormats
         if (IsRgb(format))
         {
             var source = planes[0];
+            if (format == VideoPixelFormat.RGBA)
+            {
+                source.AsSpan(0, output.Length).CopyTo(output);
+                return output;
+            }
+
             for (var i = 0; i < output.Length; i += 4)
             {
                 var (r, g, b) = IsBgr(format) ? (source[i + 2], source[i + 1], source[i]) : (source[i], source[i + 1], source[i + 2]);
@@ -150,29 +156,26 @@ internal static class VideoPixelFormats
         }
 
         var bitDepth = GetBitDepth(format);
-        var scale = 1 << (bitDepth - 8);
         var maxValue = (1 << bitDepth) - 1;
-        var fullRange = colorSpace.FullRange == true;
-        var (kr, kb) = colorSpace.Matrix switch
-        {
-            VideoMatrixCoefficients.Bt470bg or VideoMatrixCoefficients.Smpte170m => (0.299, 0.114),
-            VideoMatrixCoefficients.Bt2020Ncl => (0.2627, 0.0593),
-            _ => (0.2126, 0.0722),
-        };
-        var kg = 1 - kr - kb;
-        var isRgbMatrix = colorSpace.Matrix == VideoMatrixCoefficients.Rgb;
-        var lumaRowBytes = planeInfos[0].GetRowBytes(width);
+        var conversion = new YuvConversion(colorSpace, bitDepth);
         var isNv12 = format == VideoPixelFormat.NV12;
         var chroma = planeInfos[1];
-        var chromaRowBytes = chroma.GetRowBytes(width);
         var hasAlpha = planeInfos.Length == 4 && HasAlpha(format);
+        if (conversion.SupportsRows)
+        {
+            ConvertRows();
+            return output;
+        }
+
+        var lumaRowBytes = planeInfos[0].GetRowBytes(width);
+        var chromaRowBytes = chroma.GetRowBytes(width);
         for (var y = 0; y < height; y++)
         {
             for (var x = 0; x < width; x++)
             {
-                double luma = ReadSample(planes[0], (y * lumaRowBytes) + (x * planeInfos[0].SampleBytes), planeInfos[0].SampleBytes);
-                double cb;
-                double cr;
+                var luma = ReadSample(planes[0], (y * lumaRowBytes) + (x * planeInfos[0].SampleBytes), planeInfos[0].SampleBytes);
+                int cb;
+                int cr;
                 var chromaOffset = ((y / chroma.SampleHeight) * chromaRowBytes) + ((x / chroma.SampleWidth) * chroma.SampleBytes);
                 if (isNv12)
                 {
@@ -185,50 +188,45 @@ internal static class VideoPixelFormats
                     cr = ReadSample(planes[2], chromaOffset, chroma.SampleBytes);
                 }
 
-                double r;
-                double g;
-                double b;
-                if (isRgbMatrix)
-                {
-                    // The planes are G, B and R
-                    (g, b, r) = (luma / maxValue, cb / maxValue, cr / maxValue);
-                }
-                else
-                {
-                    double yNorm;
-                    double cbNorm;
-                    double crNorm;
-                    if (fullRange)
-                    {
-                        yNorm = luma / maxValue;
-                        cbNorm = (cb - (128 * scale)) / maxValue;
-                        crNorm = (cr - (128 * scale)) / maxValue;
-                    }
-                    else
-                    {
-                        yNorm = (luma - (16 * scale)) / (219d * scale);
-                        cbNorm = (cb - (128 * scale)) / (224d * scale);
-                        crNorm = (cr - (128 * scale)) / (224d * scale);
-                    }
-
-                    r = yNorm + (2 * (1 - kr) * crNorm);
-                    b = yNorm + (2 * (1 - kb) * cbNorm);
-                    g = (yNorm - (kr * r) - (kb * b)) / kg;
-                }
-
                 var index = ((long)y * width + x) * 4;
-                output[index] = ToByte(r);
-                output[index + 1] = ToByte(g);
-                output[index + 2] = ToByte(b);
-                output[index + 3] = hasAlpha ? ToByte(ReadSample(planes[3], (y * lumaRowBytes) + (x * planeInfos[3].SampleBytes), planeInfos[3].SampleBytes) / (double)maxValue) : (byte)255;
+                (output[index], output[index + 1], output[index + 2]) = conversion.Convert(luma, cb, cr);
+                output[index + 3] = hasAlpha ? YuvConversion.ToByte(ReadSample(planes[3], (y * lumaRowBytes) + (x * planeInfos[3].SampleBytes), planeInfos[3].SampleBytes) / (double)maxValue) : (byte)255;
             }
         }
 
         return output;
 
-        static int ReadSample(byte[] plane, long offset, int sampleBytes) => sampleBytes == 2 ? plane[offset] | (plane[offset + 1] << 8) : plane[offset];
+        // The samples have 8 bits: the rows are converted together, and the rows that share their chroma samples share their terms
+        void ConvertRows()
+        {
+            var chromaBytes = (int)chroma.GetRowBytes(width);
+            var step = isNv12 ? 2 : 1;
+            var terms = new YuvConversion.ChromaTerms((int)VideoPlaneInfo.DivideRoundUp(width, chroma.SampleWidth));
+            ReadOnlySpan<byte> cb = [];
+            ReadOnlySpan<byte> cr = [];
+            for (var y = 0; y < height; y++)
+            {
+                if (y % chroma.SampleHeight == 0)
+                {
+                    var chromaOffset = y / chroma.SampleHeight * chromaBytes;
+                    cb = planes[1].AsSpan(chromaOffset, chromaBytes);
+                    cr = isNv12 ? cb[1..] : planes[2].AsSpan(chromaOffset, chromaBytes);
+                    conversion.ComputeChromaTerms(cb, cr, step, terms);
+                }
 
-        static byte ToByte(double value) => (byte)Math.Clamp(Math.Round(value * 255, MidpointRounding.AwayFromZero), 0, 255);
+                conversion.ConvertRow(
+                    planes[0].AsSpan(y * width, width),
+                    hasAlpha ? planes[3].AsSpan(y * width, width) : [],
+                    cb,
+                    cr,
+                    step,
+                    terms,
+                    chroma.SampleWidth == 2 ? 1 : 0,
+                    output.AsSpan(y * width * 4, width * 4));
+            }
+        }
+
+        static int ReadSample(byte[] plane, long offset, int sampleBytes) => sampleBytes == 2 ? plane[offset] | (plane[offset + 1] << 8) : plane[offset];
     }
 
     /// <summary>The RGB color space of the pixels of a frame converted to RGB: Display P3 for the SMPTE 432 primaries, sRGB otherwise.</summary>

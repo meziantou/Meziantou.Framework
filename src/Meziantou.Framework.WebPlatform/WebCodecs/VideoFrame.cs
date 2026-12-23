@@ -830,14 +830,8 @@ public sealed class VideoFrame : IStructuredSerializable, IStructuredTransferabl
         }
         else
         {
-            var rgba = resource.GetRgba(format, ColorSpace);
-            var cropped = new byte[(long)_visibleWidth * _visibleHeight * 4];
-            for (var row = 0; row < _visibleHeight; row++)
-            {
-                rgba.AsSpan((int)(((_visibleTop + row) * (long)resource.CodedWidth + _visibleLeft) * 4), (int)_visibleWidth * 4).CopyTo(cropped.AsSpan((int)(row * (long)_visibleWidth * 4)));
-            }
-
-            visible = new BitmapPixels((int)_visibleWidth, (int)_visibleHeight, cropped, colorSpace: VideoPixelFormats.ToRenderingColorSpace(VideoPixelFormats.GetRgbColorSpace(ColorSpace)));
+            var rgba = GetVisiblePixels(resource, resource.GetRgba(format, ColorSpace));
+            visible = new BitmapPixels((int)_visibleWidth, (int)_visibleHeight, rgba, colorSpace: VideoPixelFormats.ToRenderingColorSpace(VideoPixelFormats.GetRgbColorSpace(ColorSpace)));
         }
 
         // The display size before the rotation; a display size larger than the bitmaps is not applied
@@ -866,9 +860,14 @@ public sealed class VideoFrame : IStructuredSerializable, IStructuredTransferabl
         if (_resource is not { } resource || _format is not { } format)
             return null;
 
-        var rgba = GetRgba(resource, format, PredefinedColorSpace.Srgb);
+        return ((int)_visibleWidth, (int)_visibleHeight, GetVisiblePixels(resource, GetRgba(resource, format, PredefinedColorSpace.Srgb)));
+    }
+
+    /// <summary>Returns the pixels of the visible rectangle from the RGBA pixels of the coded rectangle, which are not copied when the whole frame is visible.</summary>
+    private byte[] GetVisiblePixels(VideoFrameResource resource, byte[] rgba)
+    {
         if (_visibleLeft == 0 && _visibleTop == 0 && _visibleWidth == resource.CodedWidth && _visibleHeight == resource.CodedHeight)
-            return ((int)_visibleWidth, (int)_visibleHeight, rgba);
+            return rgba;
 
         var cropped = new byte[(long)_visibleWidth * _visibleHeight * 4];
         for (var row = 0; row < _visibleHeight; row++)
@@ -876,7 +875,7 @@ public sealed class VideoFrame : IStructuredSerializable, IStructuredTransferabl
             rgba.AsSpan((int)(((_visibleTop + row) * (long)resource.CodedWidth + _visibleLeft) * 4), (int)_visibleWidth * 4).CopyTo(cropped.AsSpan((int)(row * (long)_visibleWidth * 4)));
         }
 
-        return ((int)_visibleWidth, (int)_visibleHeight, cropped);
+        return cropped;
     }
 
     /// <summary>Returns the pixels of the coded rectangle in RGBA, converted to a color space.</summary>

@@ -10,7 +10,8 @@ namespace Meziantou.Framework.TextDiffFuzz;
 /// equal entries hold chunks that compare equal, and it reports differences exactly when the chunks of the texts differ.
 /// A work limit never makes a Myers diff smaller than the minimal one, and an edit cost limit at or above the minimal
 /// number of edits gives the minimal diff. Move detection only tags entries, and pairs equal blocks. A unified diff
-/// applies to the old text and gives the new one, and a parsed unified diff writes back to a text that parses the same.
+/// applies to the old text and gives the new one, whatever the file names, and a parsed unified diff writes back to a text
+/// that parses the same. A patch never joins two lines.
 /// A merge rebuilds the three texts, and takes the only changed side.
 /// </summary>
 public static partial class TextDiffFuzzTargets
@@ -25,12 +26,12 @@ public static partial class TextDiffFuzzTargets
 
     private static readonly string[] Tokens =
     [
-        "\n", "\r\n", "\r", "\u0085", "\u2028", "\u2029", " ", "  ", "\t", "\u00A0", "a", "A", "b", "line", "LINE", "\uD83D\uDE00", "\uD800", "e\u0301", "\u00E9",
+        "\n", "\r\n", "\r", "\u0085", "\u2028", "\u2029", "\f", " ", "  ", "\t", "\u00A0", "a", "A", "b", "line", "LINE", "\uD83D\uDE00", "\uD800", "e\u0301", "\u00E9",
     ];
 
     private static readonly string[] PatchTokens =
     [
-        "--- ", "+++ ", "@@ -", " +", " @@", ",", "0", "1", "2", "10", "\\ No newline at end of file\n", "\n", "\r\n", "\t", " ", "-", "+", "a\n", "diff --git ",
+        "--- ", "+++ ", "@@ -", " +", " @@", ",", "0", "1", "2", "10", "\\ No newline at end of file\n", "\n", "\r\n", "\t", " ", "-", "+", "a\n", "diff --git ", "\"", "\\n", "\\t", "\\\\", "\\\"", "\\303\\251", "\\351",
     ];
 
     /// <summary>Diffs two texts without a limit, with an edit cost limit and with an expired timeout, and checks every result.</summary>
@@ -95,8 +96,8 @@ public static partial class TextDiffFuzzTargets
         options.MaxEditCost = maxEditCost;
         var oldText = FuzzText.Decode(FuzzReader.ReadUntil(ref data, TextSeparator));
         var newText = FuzzText.Decode(data);
-        var expectedOld = options.IgnoreEndOfLine ? oldText.ReplaceLineEndings("\n") : oldText;
-        var expectedNew = options.IgnoreEndOfLine ? newText.ReplaceLineEndings("\n") : newText;
+        var expectedOld = Normalize(oldText, options);
+        var expectedNew = Normalize(newText, options);
 
         TextChunker[] chunkers = [TextChunker.Lines, TextChunker.Words, TextChunker.Characters];
         foreach (var timeout in (TimeSpan?[])[null, TimeSpan.Zero])
@@ -109,17 +110,26 @@ public static partial class TextDiffFuzzTargets
         }
     }
 
-    /// <summary>Writes the unified diff of two texts, reads it back and applies it to the old text.</summary>
+    /// <summary>Writes the unified diff of two texts with arbitrary file names, reads it back and applies it to the old text.</summary>
     [FuzzTarget("textdiff-unified-roundtrip")]
-    [FuzzSeedSource(nameof(GetSeeds))]
+    [FuzzSeedSource(nameof(GetUnifiedSeeds))]
     [FuzzDictionary(nameof(Tokens))]
+    [FuzzDictionary(nameof(PatchTokens))]
     internal static void UnifiedRoundTrip(byte flags, ReadOnlySpan<byte> data)
     {
         var contextLines = FuzzReader.ReadByte(ref data) % 8;
+        var oldFileName = FuzzText.Decode(FuzzReader.ReadUntil(ref data, TextSeparator));
+        var newFileName = FuzzText.Decode(FuzzReader.ReadUntil(ref data, TextSeparator));
         var oldText = FuzzText.Decode(FuzzReader.ReadUntil(ref data, TextSeparator));
         var newText = FuzzText.Decode(data);
 
-        var diff = UnifiedDiff.Create(oldText, newText, new UnifiedDiffOptions { Algorithm = Algorithms[flags & 3], ContextLines = contextLines });
+        var diff = UnifiedDiff.Create(oldText, newText, new UnifiedDiffOptions
+        {
+            Algorithm = Algorithms[flags & 3],
+            ContextLines = contextLines,
+            OldFileName = oldFileName,
+            NewFileName = newFileName,
+        });
         FuzzAssert.Equal(newText, diff.Apply(oldText), "The unified diff does not give the new text");
         FuzzAssert.Equal(string.Equals(oldText, newText, StringComparison.Ordinal), diff.Hunks.Count is 0, "A diff of equal texts has hunks, or a diff of different texts has none");
 
@@ -132,6 +142,8 @@ public static partial class TextDiffFuzzTargets
         }
 
         FuzzAssert.Equal(1, files.Count, "The unified diff does not parse to one file");
+        FuzzAssert.Equal(oldFileName, files[0].OldFileName, "The old file name is not the one of the options");
+        FuzzAssert.Equal(newFileName, files[0].NewFileName, "The new file name is not the one of the options");
         CheckSameFile(diff, files[0]);
         FuzzAssert.Equal(newText, UnifiedDiff.Apply(oldText, patch), "The parsed unified diff does not give the new text");
     }
@@ -173,7 +185,16 @@ public static partial class TextDiffFuzzTargets
             try
             {
                 var patched = file.Apply(text);
-                FuzzAssert.True(patched is not null, "Apply returns null");
+                var lines = SplitLines(text).Concat(file.Hunks.SelectMany(hunk => hunk.Lines.Select(line => line.Text))).ToHashSet(StringComparer.Ordinal);
+                foreach (var line in SplitLines(patched))
+                {
+                    FuzzAssert.True(lines.Contains(line), $"The line '{line}' of the patched text is neither a line of the text nor of the patch");
+                }
+
+                if (file.Hunks is [{ OldStart: 0, OldLineCount: 0 } firstHunk, ..])
+                {
+                    FuzzAssert.True(patched.StartsWith(string.Concat(firstHunk.Lines.Select(line => line.Text)), StringComparison.Ordinal), "The lines added at the start of the text are not at the start of the patched text");
+                }
             }
             catch (UnifiedDiffApplyException exception)
             {
@@ -212,6 +233,21 @@ public static partial class TextDiffFuzzTargets
         FuzzAssert.Equal(Normalize(oursText, options), TextMerge.Merge(baseText, oursText, baseText, mergeOptions).Text, "A merge with unchanged theirs does not give ours");
         FuzzAssert.Equal(Normalize(theirsText, options), TextMerge.Merge(baseText, baseText, theirsText, mergeOptions).Text, "A merge with unchanged ours does not give theirs");
         FuzzAssert.Equal(Normalize(oursText, options), TextMerge.Merge(baseText, oursText, oursText, mergeOptions).Text, "A merge of the same change does not give it");
+    }
+
+    // The lines keep their line feed, so a line that misses it is not the same line
+    private static List<string> SplitLines(string text)
+    {
+        var lines = new List<string>();
+        for (var start = 0; start < text.Length;)
+        {
+            var length = text.AsSpan(start).IndexOf('\n') + 1;
+            var end = length is 0 ? text.Length : start + length;
+            lines.Add(text[start..end]);
+            start = end;
+        }
+
+        return lines;
     }
 
     private static void CheckSameFile(UnifiedDiffFile expected, UnifiedDiffFile actual)
@@ -259,7 +295,7 @@ public static partial class TextDiffFuzzTargets
 
     private static bool IsOrdinal(TextDiffOptions options) => !options.IgnoreWhitespace && options.CompareOptions is CompareOptions.None && options.Culture is null;
 
-    private static string Normalize(string text, TextDiffOptions options) => options.IgnoreEndOfLine ? text.ReplaceLineEndings("\n") : text;
+    private static string Normalize(string text, TextDiffOptions options) => options.IgnoreEndOfLine ? LineTerminatorRegex().Replace(text, "\n") : text;
 
     private static TextDiffOptions ReadOptions(ref ReadOnlySpan<byte> data, out int? maxEditCost)
     {
@@ -279,8 +315,8 @@ public static partial class TextDiffFuzzTargets
 
     private static void Check(string oldText, string newText, TextDiffOptions options, TextDiffResult result, string variant)
     {
-        var expectedOld = options.IgnoreEndOfLine ? oldText.ReplaceLineEndings("\n") : oldText;
-        var expectedNew = options.IgnoreEndOfLine ? newText.ReplaceLineEndings("\n") : newText;
+        var expectedOld = Normalize(oldText, options);
+        var expectedNew = Normalize(newText, options);
 
         var rebuiltOld = new StringBuilder();
         var rebuiltNew = new StringBuilder();
@@ -382,6 +418,16 @@ public static partial class TextDiffFuzzTargets
         byte[] nestedRegions = [.. FuzzText.Encode(CreateNestedAnchorText(16, "old")), TextSeparator, .. FuzzText.Encode(CreateNestedAnchorText(16, "new"))];
         yield return ("nested-anchors-patience", [0x01, NoEditCostLimit, .. nestedRegions]);
         yield return ("nested-anchors-histogram", [0x02, NoEditCostLimit, .. nestedRegions]);
+    }
+
+    // Each of the seeds of the diffs, with the old text also as the name of the old file
+    private static IEnumerable<(string Name, byte[] Data)> GetUnifiedSeeds()
+    {
+        foreach (var (name, data) in GetSeeds())
+        {
+            var oldTextEnd = Array.IndexOf(data, TextSeparator, startIndex: 2);
+            yield return (name, [data[0], (byte)(data[1] % 8), .. data[2..oldTextEnd], TextSeparator, (byte)'b', TextSeparator, .. data[2..]]);
+        }
     }
 
     // Regions that nest: each one holds a single anchor for Patience and Histogram, and the region before that anchor
@@ -494,6 +540,10 @@ public static partial class TextDiffFuzzTargets
 
         return result.ToString();
     }
+
+    // The terminators of TextChunker.Lines
+    [GeneratedRegex(@"\r\n|[\r\n\u0085\u2028\u2029]", RegexOptions.None, matchTimeoutMilliseconds: 10_000)]
+    private static partial Regex LineTerminatorRegex();
 
     [GeneratedRegex(@"(?<![@$])""(?<value>(?:[^""\\\r\n]|\\.)*)""", RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 10_000)]
     private static partial Regex StringLiteralRegex();

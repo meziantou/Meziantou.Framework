@@ -909,6 +909,77 @@ public sealed class ComputedStyleTests : IDisposable
         Assert.Equal("end", last);
     }
 
+    // A chain of custom functions, local variables, parameters...: the value is computed by recursion, and it is invalid when the
+    // chain is too long. Each level can also nest many functions, which the parser and the substitution process by recursion.
+    [Theory]
+    [InlineData("@function --f0() { result: 7px }", "@function --f{0}() { result: --f{1}() }", "p { width: --f{0}() }")]
+    [InlineData("@function --f0() { result: 7px }", "@function --f{0}(--x: --f{1}()) { result: var(--x) }", "p { width: --f{0}() }")]
+    [InlineData("@function --f0() { result: 7px }", "@function --f{0}() { --x: --f{1}(); result: var(--x) }", "p { width: --f{0}() }")]
+    [InlineData("@function --f0() { result: 7px }", "@function --f{0}() { result: if(media(width > 0px): --f{1}(); else: 1px) }", "p { width: --f{0}() }")]
+    [InlineData("@function --f0() { result: 7px }", "@function --f{0}() { result: var(--unknown, --f{1}()) }", "p { width: --f{0}() }")]
+    [InlineData("@function --f0() returns <length> { result: 7px }", "@function --f{0}() returns <length> { result: calc(--f{1}() * 1) }", "p { width: --f{0}() }")]
+    [InlineData("@function --f0(--x) { result: var(--x) }", "@function --f{0}(--x) { result: --f{1}(var(--x)) }", "p { width: --f{0}(7px) }")]
+    [InlineData("@function --f() { --x0: 7px;", "--x{0}: var(--x{1});", "result: var(--x{0}) } p { width: --f() }")]
+    [InlineData("@function --f() { result: var(--last); --x0: 7px;", "--x{0}: var(--x{1});", "--last: var(--x{0}) } p { width: --f() }")]
+    [InlineData("@function --f(--x0: 7px", ", --x{0}: var(--x{1})", ") { result: var(--x{0}) } p { width: --f() }")]
+    [InlineData("@mixin --m(--x0: 7px", ", --x{0}: var(--x{1})", ") { width: var(--x{0}) } p { @apply --m() }")]
+    [InlineData("p { --x0: 7px;", "--x{0}: var(--unknown,((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((var(--x{1})))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))));", "width: var(--x{0}) }")]
+    [InlineData("p { --x0: 7px;", "--x{0}: var(--x{1});", "width: var(--x{0}) }")]
+    public void LongChainOfSubstitutions(string start, string level, string end)
+    {
+        foreach (var count in new[] { 1, 20, 100, 6_000, 10_000 })
+        {
+            var css = new StringBuilder(start);
+            for (var i = 1; i <= count; i++)
+            {
+                css.Append(Format(level, i));
+            }
+
+            css.Append(Format(end, count));
+            var width = Compute(css.ToString(), 1024 * 1024);
+            if (count <= 100 && !level.Contains("((((", StringComparison.Ordinal))
+            {
+                Assert.Equal("7px", width);
+                continue;
+            }
+
+            // Whether the longest chains have a value depends on the size of the stack
+            Assert.True(width is "7px" or "auto", width);
+            Assert.True(Compute(css.ToString(), 256 * 1024) is "7px" or "auto");
+        }
+
+        // The numbers are not formatted with string.Format, because of the braces
+        static string Format(string text, int index) => text.Replace("{0}", index.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal).Replace("{1}", (index - 1).ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
+
+        string? Compute(string css, int stackSize)
+        {
+            string? width = null;
+            Exception? exception = null;
+            var thread = new Thread(() => exception = Record.Exception(() =>
+            {
+                var document = Parse("<style>" + css + "</style><p>");
+                width = document.GetStyleEngine().GetStyle(document.QuerySelector("p")!).GetComputedValue("width");
+            }), stackSize);
+            thread.Start();
+            thread.Join();
+            Assert.Null(exception);
+            return width;
+        }
+    }
+
+    [Theory]
+    [InlineData(Meziantou.Framework.WebPlatform.Css.Cascade.CssFunctionFrame.MaxDepth, "7px")]
+    [InlineData(Meziantou.Framework.WebPlatform.Css.Cascade.CssFunctionFrame.MaxDepth + 1, "784px")]
+    public void CustomFunctions_TheDepthOfTheCallsIsLimited(int count, string expected)
+    {
+        var css = string.Concat(Enumerable.Range(2, count - 1).Select(i => string.Create(CultureInfo.InvariantCulture, $"@function --f{i}() {{ result: --f{i - 1}() }}")));
+        string? width = null;
+        var thread = new Thread(() => width = Get("<style>@function --f1() { result: 7px }" + css + string.Create(CultureInfo.InvariantCulture, $"#target {{ width: --f{count}() }}") + "</style><div id=target>", "width"), 16 * 1024 * 1024);
+        thread.Start();
+        thread.Join();
+        Assert.Equal(expected, width);
+    }
+
     // A chain of attributes whose values reference the next attribute: at most 32 attr() functions are substituted in each other
     [Theory]
     [InlineData(31, "end")]

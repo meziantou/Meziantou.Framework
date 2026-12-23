@@ -174,6 +174,11 @@ internal static class CssSubstitution
 
     private static bool Append(SubstitutionBuilder builder, List<CssComponentValue> values, string source, SubstitutionContext context)
     {
+        // The substitutions are recursive (nested functions, custom functions that call each other, chains of local variables
+        // or of parameters...): the value is invalid at computed-value time when the stack is nearly exhausted
+        if (!StackGuard.HasSufficientStack)
+            return false;
+
         for (var i = 0; i < values.Count; i++)
         {
             var value = values[i];

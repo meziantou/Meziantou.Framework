@@ -1089,6 +1089,31 @@ public sealed class JsEngineEmbeddingTests
     }
 
     [Fact]
+    public void EnsureCanAllocate_StopsTheScriptBeforeTheAllocation()
+    {
+        using var engine = new JsEngine(new JsEngineOptions { MemoryLimit = 32 * 1024 * 1024 });
+        var realm = engine.CreateRealm();
+        var allocations = 0;
+        using (engine.Enter())
+        {
+            realm.GlobalObject.SetProperty("allocate", realm.CreateFunction("allocate", 1, (_, arguments) =>
+            {
+                engine.EnsureCanAllocate((long)engine.ToNumber(arguments[0]));
+                allocations++;
+                return JsValue.Undefined;
+            }));
+        }
+
+        realm.Execute("allocate(1024)");
+        Assert.Equal(JsTerminationReason.MemoryLimit, Assert.Throws<JsTerminationException>(() => realm.Execute("try { allocate(2 ** 40); } catch { }")).Reason);
+        Assert.Equal(1, allocations);
+
+        // The limits apply to the scripts only
+        engine.EnsureCanAllocate(1L << 40);
+        Assert.Throws<ArgumentOutOfRangeException>(() => engine.EnsureCanAllocate(-1));
+    }
+
+    [Fact]
     public void Marshalling_ToDotNet_ConvertsASharedReferenceOnce()
     {
         using var engine = new JsEngine(new JsEngineOptions { MemoryLimit = 64 * 1024 * 1024 });

@@ -213,6 +213,7 @@ namespace Meziantou.Framework.JavaScriptEngine
         public Meziantou.Framework.JavaScriptEngine.JsRealm CreateRealm() => throw null;
         public void Dispose() { }
         public void EnqueueJob(System.Action job, Meziantou.Framework.JavaScriptEngine.JsRealm? realm = null) { }
+        public void EnsureCanAllocate(long byteCount) { }
         public Meziantou.Framework.JavaScriptEngine.JsEngineScope Enter() => throw null;
         public Meziantou.Framework.JavaScriptEngine.JsScriptContextScope EnterActiveScriptOrModule(Meziantou.Framework.JavaScriptEngine.JsScriptOrModule? scriptOrModule) => throw null;
         public Meziantou.Framework.JavaScriptEngine.JsExecutionScope EnterExecutionScope(Meziantou.Framework.JavaScriptEngine.JsExecutionLimits? limits = null) => throw null;

@@ -579,11 +579,16 @@ public sealed partial class JsEngine
 
     /// <summary>
     /// Throws a <see cref="JsTerminationException"/> when allocating <paramref name="byteCount"/> more bytes would exceed
-    /// <see cref="JsEngineOptions.MemoryLimit"/>. The limit is otherwise checked after the allocations, so a single large
-    /// allocation (a string whose length the script chooses) must be checked before it is made.
+    /// <see cref="JsEngineOptions.MemoryLimit"/>, or the memory limit of an execution scope (<see cref="EnterExecutionScope"/>).
+    /// The limits are otherwise checked after the allocations: the host calls it before a large allocation whose size the
+    /// script chooses (e.g. a buffer). It does nothing when no script is running.
     /// </summary>
-    internal void EnsureCanAllocate(long byteCount)
+    /// <param name="byteCount">The size of the allocation, in bytes.</param>
+    /// <exception cref="JsTerminationException">The allocation would exceed the memory limit: the script must stop.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="byteCount"/> is negative.</exception>
+    public void EnsureCanAllocate(long byteCount)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(byteCount);
         if (!IsExecuting)
             return;
 

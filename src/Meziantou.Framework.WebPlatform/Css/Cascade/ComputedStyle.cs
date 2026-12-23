@@ -200,10 +200,22 @@ internal sealed partial class ComputedStyle
             for (var i = 0; i < properties.Length; i++)
             {
                 properties[i] = effects[i].AnimatedProperties;
-                Engine.EffectsUseTreeCountingFunctions |= effects[i].UsesTreeCountingFunctions;
             }
 
             Rare.EffectProperties = properties;
+            RecordEffectsUsingTreeCountingFunctions();
+        }
+    }
+
+    /// <summary>Records in the engine whether an effect of the style depends on the position of the element among its siblings (see <see cref="StyleEngine.EffectsUseTreeCountingFunctions"/>).</summary>
+    internal void RecordEffectsUsingTreeCountingFunctions()
+    {
+        if (_effects is null)
+            return;
+
+        foreach (var effect in _effects)
+        {
+            Engine.EffectsUseTreeCountingFunctions |= effect.UsesTreeCountingFunctions;
         }
     }
 

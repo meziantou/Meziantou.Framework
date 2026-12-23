@@ -556,6 +556,18 @@ public sealed class StyleInvalidationTests : IDisposable
     }
 
     [Fact]
+    public void SiblingInsertion_TreeCountingFunctionInAKeyframeOfAPseudoElement()
+    {
+        var document = Parse("<style>@keyframes k { from, to { opacity: calc(sibling-index() / 10) } } #t::after { content: 'x'; animation: k 1s paused }</style><div><p id=t></p></div>");
+        var target = Find(document, "#t");
+        Assert.Equal("0.1", GetOpacity());
+        target.ParentNode!.InsertBefore(document.CreateElement("p"), target);
+        Assert.Equal("0.2", GetOpacity());
+
+        string GetOpacity() => document.DefaultView!.GetComputedStyle(target, "::after").GetPropertyValue("opacity");
+    }
+
+    [Fact]
     public void ShadowTree_ClassChange_KeepsTheOtherStyles()
     {
         var document = ParseWithShadowTree(".on { color: green }", "<style>.s { color: red }</style><p id=s class=s><slot></slot></p>");

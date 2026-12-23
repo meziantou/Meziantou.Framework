@@ -1450,6 +1450,10 @@ internal sealed partial class StyleEngine
                 MoveStylesOfChildren(element, previous, style);
             }
         }
+        else
+        {
+            style.RecordEffectsUsingTreeCountingFunctions();
+        }
 
         return style;
     }

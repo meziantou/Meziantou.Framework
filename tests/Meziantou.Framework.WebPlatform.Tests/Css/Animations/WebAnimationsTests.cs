@@ -1,3 +1,4 @@
+using System.Globalization;
 using Meziantou.Framework.WebPlatform.Animations;
 using Meziantou.Framework.WebPlatform.Dom;
 using Microsoft.Extensions.Time.Testing;
@@ -63,6 +64,127 @@ public sealed class WebAnimationsTests : IDisposable
         Assert.Equal(firstFrame, (double)animation.StartTime!.Value.Value);
         Assert.Equal((double)document.Timeline.CurrentTime!.Value.Value - firstFrame, (double)animation.CurrentTime!.Value.Value);
         Assert.Same(document.Timeline, animation.Timeline);
+    }
+
+    /// <summary>Returns the bytes allocated by the computation of a property of an element, once the code is warmed up.</summary>
+    private static long MeasureComputation(Document document, Element element, string property)
+    {
+        var style = document.DefaultView!.GetComputedStyle(element);
+        var allocated = 0L;
+        for (var i = 0; i < 4; i++)
+        {
+            element.SetAttribute("style", "left: " + i.ToString(CultureInfo.InvariantCulture) + "px");
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            _ = style.GetPropertyValue(property);
+            allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+
+        return allocated;
+    }
+
+    [Theory]
+    [InlineData("opacity")]
+    [InlineData("transform")]
+    public void Animate_ManyKeyframes_OnlyTheValuesOfTheIntervalAreComputed(string property)
+    {
+        var small = Measure(10);
+        var large = Measure(1000);
+        Assert.True(large < small * 1.5, $"{small} bytes with 10 keyframes, {large} bytes with 1,000 keyframes");
+
+        long Measure(int count)
+        {
+            var document = Load("<!DOCTYPE html><div id=target></div>");
+            var target = document.GetElementById("target")!;
+            var animation = target.Animate(Enumerable.Range(0, count).Select(i => new Keyframe
+            {
+                Properties = { [property] = property == "opacity" ? (i / (double)count).ToString(CultureInfo.InvariantCulture) : string.Create(CultureInfo.InvariantCulture, $"translateX({i}px) scale(2)") },
+            }), 1000);
+            animation.Pause();
+            animation.CurrentTime = 500;
+            return MeasureComputation(document, target, property);
+        }
+    }
+
+    [Theory]
+    [InlineData("linear", 0d, "3px")] // (the last keyframe at 0)
+    [InlineData("linear", 125d, "4px")]
+    [InlineData("linear", 250d, "5px")]
+    [InlineData("linear", 500d, "7px")] // (between the last keyframe at 25% and the first one at 75%)
+    [InlineData("linear", 750d, "9px")]
+    [InlineData("linear", 1000d, "21px")] // (the last keyframe at 100%)
+    [InlineData("cubic-bezier(0.5, -1, 0.5, 2)", 100d, "1px")] // (a negative progress: the first keyframe)
+    [InlineData("cubic-bezier(0.5, -1, 0.5, 2)", 900d, "21px")] // (a progress greater than 1: the last keyframe)
+    public void Animate_KeyframesAtTheSameOffset(string easing, double time, string expected)
+    {
+        var document = Load("<!DOCTYPE html><div id=target></div>");
+        var target = document.GetElementById("target")!;
+        var animation = target.Animate(
+        [
+            new Keyframe { Offset = 0, Properties = { ["left"] = "1px" } },
+            new Keyframe { Offset = 0, Properties = { ["left"] = "2px" } },
+            new Keyframe { Offset = 0, Properties = { ["left"] = "3px" } },
+            new Keyframe { Offset = 0.25, Properties = { ["left"] = "5px" } },
+            new Keyframe { Offset = 0.5, Properties = { ["top"] = "100px" } },
+            new Keyframe { Offset = 0.75, Properties = { ["left"] = "9px" } },
+            new Keyframe { Offset = 1, Properties = { ["left"] = "11px" } },
+            new Keyframe { Offset = 1, Properties = { ["left"] = "21px" } },
+        ], new KeyframeAnimationOptions { Duration = 1000, Easing = easing, Fill = FillMode.Both });
+        animation.Pause();
+        animation.CurrentTime = time;
+        Assert.Equal(expected, document.GetStyleEngine().GetStyle(target).GetComputedValue("left"));
+    }
+
+    [Fact]
+    public void Animate_AdditiveTransforms_AreAppendedToTheTransformsBelow()
+    {
+        var document = Load("<!DOCTYPE html><div id=target style='transform: scale(2)'></div>");
+        var target = document.GetElementById("target")!;
+        Add(CompositeOperation.Add, "translateX(0px)", "translateX(10px)");
+        Assert.Equal("scale(2) translateX(5px)", Compute());
+
+        // The functions without common primitive are interpolated as a matrix, after the functions of the underlying value
+        Add(CompositeOperation.Add, "translateX(4px)", "translateX(4px) scale(1)");
+        Assert.Equal("scale(2) translateX(5px) translateX(4px) scale(1)", Compute());
+        Add(CompositeOperation.Add, "matrix(1, 0, 0, 1, 2, 0)", "translateX(8px)");
+        Assert.Equal("scale(2) translateX(5px) translateX(4px) scale(1) matrix(1, 0, 0, 1, 5, 0)", Compute());
+
+        // A neutral keyframe is the underlying value
+        target.Animate([new Keyframe { Offset = 1, Properties = { ["transform"] = "rotate(10deg)" }, Composite = CompositeOperationOrAuto.Add }], Options(CompositeOperation.Replace)).CurrentTime = 500;
+        Assert.Equal("scale(2) translateX(5px) translateX(4px) scale(1) matrix(1, 0, 0, 1, 5, 0) rotate(5deg)", Compute());
+
+        // The accumulation combines the functions, and a singular matrix cannot be interpolated: neither can a list that starts with it
+        Add(CompositeOperation.Accumulate, "scale(2)", "scale(2)");
+        Assert.StartsWith("scale(3) translateX(5px)", Compute(), StringComparison.Ordinal);
+        Add(CompositeOperation.Replace, "matrix(0, 0, 0, 0, 0, 0)", "matrix(0, 0, 0, 0, 0, 0)");
+        Add(CompositeOperation.Add, "translateX(4px)", "translateX(8px)");
+        Assert.Equal("matrix(0, 0, 0, 0, 0, 0) translateX(8px)", Compute());
+
+        void Add(CompositeOperation composite, string from, string to) =>
+            target.Animate([new Keyframe { Properties = { ["transform"] = from } }, new Keyframe { Properties = { ["transform"] = to } }], Options(composite)).CurrentTime = 500;
+
+        static KeyframeAnimationOptions Options(CompositeOperation composite) => new() { Duration = 1000, Composite = composite };
+
+        string Compute() => document.GetStyleEngine().GetStyle(target).GetComputedValue("transform");
+    }
+
+    [Fact]
+    public void Animate_ManyAdditiveTransforms_InLinearMemory()
+    {
+        var small = Measure(20);
+        var large = Measure(400);
+        Assert.True(large < small * 40, $"{small} bytes with 20 animations, {large} bytes with 400 animations");
+
+        long Measure(int count)
+        {
+            var document = Load("<!DOCTYPE html><div id=target></div>");
+            var target = document.GetElementById("target")!;
+            for (var i = 0; i < count; i++)
+            {
+                target.Animate([new Keyframe { Properties = { ["transform"] = "rotate(1deg)" } }, new Keyframe { Properties = { ["transform"] = "translateX(2px)" } }], new KeyframeAnimationOptions { Duration = 1000, Composite = CompositeOperation.Add });
+            }
+
+            return MeasureComputation(document, target, "transform");
+        }
     }
 
     [Theory]

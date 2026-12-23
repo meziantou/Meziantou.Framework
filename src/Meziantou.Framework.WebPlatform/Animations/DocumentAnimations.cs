@@ -611,10 +611,10 @@ internal sealed class DocumentAnimations
         }
     }
 
-    private static HashSet<string> GetPhysicalProperties(Element element, KeyframeEffect effect)
+    private static IReadOnlySet<string> GetPhysicalProperties(Element element, KeyframeEffect effect)
     {
-        var properties = effect.GetTargetPropertiesForReplacement();
-        if (!properties.Any(Css.Cascade.LogicalProperties.IsFlowRelative))
+        var properties = effect.AnimatedProperties;
+        if (!effect.HasFlowRelativeLonghands)
             return properties;
 
         var style = element.NodeDocument.GetStyleEngine().GetStyle(element, effect.PseudoElementName);

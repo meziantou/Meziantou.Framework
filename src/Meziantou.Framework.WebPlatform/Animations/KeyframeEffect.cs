@@ -407,22 +407,35 @@ public partial class KeyframeEffect : AnimationEffect
     internal bool IsRelevant => IsCurrent || IsInEffect;
 
     /// <summary>The properties animated by the effect (longhands and custom properties).</summary>
-    internal IEnumerable<string> AnimatedProperties
+    internal IReadOnlySet<string> AnimatedProperties => GetAnimatedProperties().Names;
+
+    /// <summary>Whether a keyframe has a flow-relative longhand, whose physical property depends on the writing mode of the target.</summary>
+    internal bool HasFlowRelativeLonghands => GetAnimatedProperties().HasFlowRelativeLonghands;
+
+    /// <summary>The properties of the keyframes, collected once for each list of keyframes (the longhands of a processed keyframe do not change).</summary>
+    private (List<ProcessedKeyframe>? Keyframes, HashSet<string> Names, bool HasFlowRelativeLonghands) _animatedProperties = (null, [], false);
+
+    private (List<ProcessedKeyframe>? Keyframes, HashSet<string> Names, bool HasFlowRelativeLonghands) GetAnimatedProperties()
     {
-        get
+        if (!ReferenceEquals(_animatedProperties.Keyframes, _keyframes))
         {
-            var properties = new HashSet<string>(StringComparer.Ordinal);
+            var names = new HashSet<string>(StringComparer.Ordinal);
+            var hasFlowRelativeLonghands = false;
             foreach (var keyframe in _keyframes)
             {
-                properties.UnionWith(keyframe.Longhands.Keys);
+                foreach (var (name, _) in keyframe.Longhands)
+                {
+                    names.Add(name);
+                }
+
+                hasFlowRelativeLonghands |= keyframe.HasFlowRelativeLonghands;
             }
 
-            return properties;
+            _animatedProperties = (_keyframes, names, hasFlowRelativeLonghands);
         }
-    }
 
-    /// <summary>The properties of the effect, used to determine whether it is replaced by other effects (https://drafts.csswg.org/web-animations-1/#removing-replaced-animations).</summary>
-    internal HashSet<string> GetTargetPropertiesForReplacement() => [.. AnimatedProperties];
+        return _animatedProperties;
+    }
 
     private protected override Window? GetRealmWindow() => base.GetRealmWindow() ?? _target?.NodeDocument.RelevantWindow;
 

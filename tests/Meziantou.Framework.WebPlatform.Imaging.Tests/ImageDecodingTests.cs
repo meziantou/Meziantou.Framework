@@ -278,6 +278,40 @@ public sealed class ImageDecodingTests : IDisposable
     }
 
     [Fact]
+    public async Task ImageDecoder_DecodesARequestPerTask()
+    {
+        using var context = new BrowsingContext(new BrowsingContextOptions { RenderingBackend = new ImagingRenderingBackend() });
+        context.Navigate("https://example.com/", _ => "<p>Image</p>");
+        context.EventLoop.RunUntilIdle();
+
+        // The host cancels the event loop when the first frame is decoded: the other requests are not
+        var decoder = new WebCodecs.ImageDecoder(context.Window, new WebCodecs.ImageDecoderInit { Type = "image/gif", Data = ResetGifOfWpt.AsMemory() });
+        using var cancellation = new CancellationTokenSource();
+        var first = decoder.Decode();
+        var decodes = Enumerable.Range(0, 100).Select(_ => decoder.Decode()).ToArray();
+        var canceled = first.ContinueWith(_ => cancellation.Cancel(), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        await Assert.ThrowsAsync<OperationCanceledException>(() => context.EventLoop.RunUntilIdleAsync(cancellation.Token));
+        await canceled;
+        Assert.DoesNotContain(decodes, decode => decode.IsCompleted);
+
+        context.EventLoop.RunUntilIdle();
+        var frames = (await Task.WhenAll(decodes)).Select(result => result.Image).ToArray();
+
+        // The frames of the same image share its pixels, and closing one does not change the others
+        var frame = (await first).Image;
+        var pixels = frame.GetRenderedPixels();
+        Assert.NotNull(pixels);
+        Assert.All(frames, other => Assert.Same(pixels, other.GetRenderedPixels()));
+        frame.Close();
+        Assert.Equal(pixels.PixelBytes.Length, (int)frames[0].AllocationSize());
+
+        // The other frames of the animation have their own pixels
+        var next = decoder.Decode(new WebCodecs.ImageDecodeOptions { FrameIndex = 1 });
+        context.EventLoop.RunUntilIdle();
+        Assert.NotSame(pixels, (await next).Image.GetRenderedPixels());
+    }
+
+    [Fact]
     public async Task ImageDecoder_RejectsTheFramesTheImageDoesNotHave()
     {
         using var context = new BrowsingContext(new BrowsingContextOptions { RenderingBackend = new ImagingRenderingBackend() });

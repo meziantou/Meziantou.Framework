@@ -51,15 +51,25 @@ public partial class CSharpCodeGenerator
         [typeof(void).FullName!] = "void",
     };
 
-    private static readonly string[] Keywords =
-    [
+    // The reserved keywords, and the contextual keywords that change the meaning of a simple name: "field" in a property accessor
+    // and "await" in an async method. The verbatim form of a name (@name) is always valid.
+    private static readonly HashSet<string> Keywords = new(StringComparer.Ordinal)
+    {
         "bool", "byte", "sbyte", "short", "ushort", "int", "uint", "long", "ulong", "double", "float", "decimal",
         "string", "char", "void", "object", "typeof", "sizeof", "null", "true", "false", "if", "else", "while", "for", "foreach", "do", "switch",
         "case", "default", "lock", "try", "throw", "catch", "finally", "goto", "break", "continue", "return", "public", "private", "internal",
         "protected", "static", "readonly", "sealed", "const", "fixed", "stackalloc", "volatile", "new", "override", "abstract", "virtual",
         "event", "extern", "ref", "out", "in", "is", "as", "params", "__arglist", "__makeref", "__reftype", "__refvalue", "this", "base",
         "namespace", "using", "class", "struct", "interface", "enum", "delegate", "checked", "unchecked", "unsafe", "operator", "implicit", "explicit",
-    ];
+        "field", "await",
+    };
+
+    // The contextual keywords that cannot be the name of a type, or that are read as a modifier or another kind of declaration
+    // where a type is expected
+    private static readonly HashSet<string> TypeKeywords = new(StringComparer.Ordinal)
+    {
+        "closed", "extension", "file", "partial", "record", "required", "safe", "scoped", "union",
+    };
 
     public string Write(CodeObject codeObject)
     {
@@ -76,12 +86,19 @@ public partial class CSharpCodeGenerator
 
         ArgumentNullException.ThrowIfNull(codeObject);
 
-        using var indentedTextWriter = new IndentedTextWriter(writer, IndentedTextWriter.DefaultTabString, closeWriter: false)
-        {
-            NewLine = "\n",
-        };
+        using var indentedTextWriter = new IndentedTextWriter(writer, IndentedTextWriter.DefaultTabString, closeWriter: false);
 
-        Write(indentedTextWriter, codeObject);
+        // IndentedTextWriter uses the new line of the inner writer
+        var newLine = writer.NewLine;
+        try
+        {
+            indentedTextWriter.NewLine = "\n";
+            Write(indentedTextWriter, codeObject);
+        }
+        finally
+        {
+            writer.NewLine = newLine;
+        }
     }
 
     public void Write(IndentedTextWriter writer, CodeObject codeObject)
@@ -90,6 +107,27 @@ public partial class CSharpCodeGenerator
 
         ArgumentNullException.ThrowIfNull(codeObject);
 
+        // A compilation unit does not go back to the previous context, and an exception can skip a part of the code. The writer
+        // can be used again, for instance to write another file, so the next object must write its own directive.
+        var nullableContext = writer.NullableContext;
+        var outerNullableContextCount = writer.OuterNullableContexts.Count;
+        try
+        {
+            WriteCodeObject(writer, codeObject);
+        }
+        finally
+        {
+            while (writer.OuterNullableContexts.Count > outerNullableContextCount)
+            {
+                writer.OuterNullableContexts.Pop();
+            }
+
+            writer.NullableContext = nullableContext;
+        }
+    }
+
+    private void WriteCodeObject(IndentedTextWriter writer, CodeObject codeObject)
+    {
         switch (codeObject)
         {
             case CompilationUnit o:
@@ -156,6 +194,35 @@ public partial class CSharpCodeGenerator
                 WriteXmlComment(writer, o);
                 break;
 
+            case PropertyAccessorDeclaration o:
+                WritePropertyAccessor(writer, o, o.Parent is PropertyDeclaration property && property.Setter == o ? "set" : "get");
+                break;
+
+            case TypeParameter o:
+                WriteTypeIdentifier(writer, o.Name);
+                break;
+
+            case TypeParameterConstraintCollection o:
+                WriteTypeParameterConstraints(writer, o);
+                break;
+
+            case MethodArgumentCollection o:
+                WriteMethodArguments(writer, o);
+                break;
+
+            case StatementCollection o:
+                WriteStatementList(writer, o);
+                break;
+
+            case CodeObjectCollection<Expression> o:
+                Write(writer, o, ", ");
+                break;
+
+            // The other collections
+            case IEnumerable<CodeObject> o:
+                Write(writer, o, writer.NewLine);
+                break;
+
             default:
                 throw new NotSupportedException();
         }
@@ -185,7 +252,7 @@ public partial class CSharpCodeGenerator
     {
         WriteBeforeComments(writer, ns);
         writer.Write("namespace ");
-        WriteIdentifier(writer, ns.Name);
+        WriteQualifiedName(writer, ns.Name);
         writer.WriteLine();
         writer.WriteLine("{");
         writer.Indent++;
@@ -204,7 +271,7 @@ public partial class CSharpCodeGenerator
         WriteXmlComments(writer, type);
         WriteBeforeComments(writer, type);
         WriteCustomAttributes(writer, type.CustomAttributes);
-        WriteModifiers(writer, type.Modifiers);
+        WriteTypeModifiers(writer, type.Modifiers);
         switch (type)
         {
             case ClassDeclaration o:
@@ -246,7 +313,7 @@ public partial class CSharpCodeGenerator
     protected virtual void WriteEnumerationDeclaration(IndentedTextWriter writer, EnumerationDeclaration enumeration)
     {
         writer.Write("enum ");
-        WriteIdentifier(writer, enumeration.Name);
+        WriteTypeIdentifier(writer, enumeration.Name);
 
         if (enumeration.BaseType is not null)
         {
@@ -295,7 +362,7 @@ public partial class CSharpCodeGenerator
             writer.Write(" ");
         }
 
-        WriteIdentifier(writer, d.Name);
+        WriteTypeIdentifier(writer, d.Name);
         WriteGenericParameters(writer, d);
         writer.Write("(");
         WriteMethodArguments(writer, d.Arguments);
@@ -382,7 +449,7 @@ public partial class CSharpCodeGenerator
                 var declaringType = member.SelfOrAnscestorOfType<TypeDeclaration>();
                 if (declaringType is not null)
                 {
-                    WriteIdentifier(writer, declaringType.Name);
+                    WriteTypeIdentifier(writer, declaringType.Name);
                 }
             }
         }
@@ -397,7 +464,8 @@ public partial class CSharpCodeGenerator
             writer.Write("operator ");
         }
 
-        WriteIdentifier(writer, member.Name);
+        // The name is an operator, not an identifier: "true" and "false" must not be escaped
+        writer.Write(member.Name);
         writer.Write("(");
         WriteMethodArguments(writer, member.Arguments);
         writer.Write(")");
@@ -535,7 +603,7 @@ public partial class CSharpCodeGenerator
         var name = member.ParentType?.Name ?? member.Name;
         if (name is not null)
         {
-            WriteIdentifier(writer, name);
+            WriteTypeIdentifier(writer, name);
         }
 
         writer.Write("(");
@@ -574,42 +642,38 @@ public partial class CSharpCodeGenerator
 
         if (member.Getter is not null)
         {
-            WriteCustomAttributes(writer, member.Getter.CustomAttributes);
-            WriteModifiers(writer, member.Getter.Modifiers);
-            if (member.Getter.Statements is not null)
-            {
-                writer.WriteLine("get");
-                WriteStatements(writer, member.Getter.Statements);
-            }
-            else
-            {
-                writer.WriteLine("get;");
-            }
+            WritePropertyAccessor(writer, member.Getter, "get");
         }
 
         if (member.Setter is not null)
         {
-            WriteCustomAttributes(writer, member.Setter.CustomAttributes);
-            WriteModifiers(writer, member.Setter.Modifiers);
-            if (member.Setter.Statements is not null)
-            {
-                writer.WriteLine("set");
-                WriteStatements(writer, member.Setter.Statements);
-            }
-            else
-            {
-                writer.WriteLine("set;");
-            }
+            WritePropertyAccessor(writer, member.Setter, "set");
         }
 
         writer.Indent--;
         writer.WriteLine("}");
     }
 
+    private void WritePropertyAccessor(IndentedTextWriter writer, PropertyAccessorDeclaration accessor, string keyword)
+    {
+        WriteCustomAttributes(writer, accessor.CustomAttributes);
+        WriteModifiers(writer, accessor.Modifiers);
+        writer.Write(keyword);
+        if (accessor.Statements is not null)
+        {
+            writer.WriteLine();
+            WriteStatements(writer, accessor.Statements);
+        }
+        else
+        {
+            writer.WriteLine(";");
+        }
+    }
+
     protected virtual void WriteClassDeclaration(IndentedTextWriter writer, ClassDeclaration type)
     {
         writer.Write("class ");
-        WriteIdentifier(writer, type.Name);
+        WriteTypeIdentifier(writer, type.Name);
         WriteGenericParameters(writer, type);
 
         var baseTypes = GetBaseTypes(type);
@@ -632,7 +696,7 @@ public partial class CSharpCodeGenerator
     protected virtual void WriteRecordDeclaration(IndentedTextWriter writer, RecordDeclaration type)
     {
         writer.Write("record ");
-        WriteIdentifier(writer, type.Name);
+        WriteTypeIdentifier(writer, type.Name);
         WriteGenericParameters(writer, type);
 
         var baseTypes = GetBaseTypes(type);
@@ -655,11 +719,8 @@ public partial class CSharpCodeGenerator
     protected virtual void WriteRecordStructDeclaration(IndentedTextWriter writer, RecordStructDeclaration type)
     {
         writer.Write("record struct ");
-        WriteIdentifier(writer, type.Name);
+        WriteTypeIdentifier(writer, type.Name);
         WriteGenericParameters(writer, type);
-
-        writer.WriteLine();
-        WriteGenericParameterConstraints(writer, type);
 
         var baseTypes = type.Implements;
         if (baseTypes.Count != 0)
@@ -667,6 +728,9 @@ public partial class CSharpCodeGenerator
             writer.Write(" : ");
             WriteTypeReferences(writer, baseTypes, ", ");
         }
+
+        writer.WriteLine();
+        WriteGenericParameterConstraints(writer, type);
 
         writer.WriteLine("{");
         writer.Indent++;
@@ -678,7 +742,7 @@ public partial class CSharpCodeGenerator
     protected virtual void WriteStructDeclaration(IndentedTextWriter writer, StructDeclaration type)
     {
         writer.Write("struct ");
-        WriteIdentifier(writer, type.Name);
+        WriteTypeIdentifier(writer, type.Name);
         WriteGenericParameters(writer, type);
 
         var baseTypes = type.Implements;
@@ -701,7 +765,7 @@ public partial class CSharpCodeGenerator
     protected virtual void WriteInterfaceDeclaration(IndentedTextWriter writer, InterfaceDeclaration type)
     {
         writer.Write("interface ");
-        WriteIdentifier(writer, type.Name);
+        WriteTypeIdentifier(writer, type.Name);
         WriteGenericParameters(writer, type);
 
         var baseTypes = GetBaseTypes(type);
@@ -720,6 +784,24 @@ public partial class CSharpCodeGenerator
         Write(writer, type.Types, writer.NewLine);
         writer.Indent--;
         writer.WriteLine("}");
+    }
+
+    private void WriteTypeModifiers(IndentedTextWriter writer, Modifiers modifiers)
+    {
+        if ((modifiers & Modifiers.Ref) != Modifiers.Ref)
+        {
+            WriteModifiers(writer, modifiers);
+            return;
+        }
+
+        // "ref" is a modifier of the struct, which goes after "readonly" and before "partial". On a member, it belongs to the
+        // type, so it goes after "partial" and before "readonly".
+        WriteModifiers(writer, modifiers & ~(Modifiers.Ref | Modifiers.Partial));
+        writer.Write("ref ");
+        if ((modifiers & Modifiers.Partial) == Modifiers.Partial)
+        {
+            writer.Write("partial ");
+        }
     }
 
     protected virtual void WriteModifiers(IndentedTextWriter writer, Modifiers modifiers)
@@ -779,21 +861,6 @@ public partial class CSharpCodeGenerator
             writer.Write("new ");
         }
 
-        if ((modifiers & Modifiers.Ref) == Modifiers.Ref)
-        {
-            writer.Write("ref ");
-        }
-
-        if ((modifiers & Modifiers.ReadOnly) == Modifiers.ReadOnly)
-        {
-            writer.Write("readonly ");
-        }
-
-        if ((modifiers & Modifiers.Partial) == Modifiers.Partial)
-        {
-            writer.Write("partial ");
-        }
-
         if ((modifiers & Modifiers.Unsafe) == Modifiers.Unsafe)
         {
             writer.Write("unsafe ");
@@ -807,6 +874,25 @@ public partial class CSharpCodeGenerator
         if ((modifiers & Modifiers.Volatile) == Modifiers.Volatile)
         {
             writer.Write("volatile ");
+        }
+
+        // "partial" must be just before the keyword of a type or the type of a member, and "ref" and "ref readonly" are a part of
+        // the type of a member
+        var isRef = (modifiers & Modifiers.Ref) == Modifiers.Ref;
+        var isReadOnly = (modifiers & Modifiers.ReadOnly) == Modifiers.ReadOnly;
+        if (isReadOnly && !isRef)
+        {
+            writer.Write("readonly ");
+        }
+
+        if ((modifiers & Modifiers.Partial) == Modifiers.Partial)
+        {
+            writer.Write("partial ");
+        }
+
+        if (isRef)
+        {
+            writer.Write(isReadOnly ? "ref readonly " : "ref ");
         }
 
         if ((modifiers & Modifiers.Implicit) == Modifiers.Implicit)
@@ -935,7 +1021,7 @@ public partial class CSharpCodeGenerator
     protected virtual void WriteUsingDirective(IndentedTextWriter writer, UsingDirective usingDirective)
     {
         writer.Write("using ");
-        writer.Write(usingDirective.Namespace);
+        WriteQualifiedName(writer, usingDirective.Namespace);
         writer.Write(";");
     }
 
@@ -950,7 +1036,7 @@ public partial class CSharpCodeGenerator
             if (!string.IsNullOrEmpty(catchClause.ExceptionVariableName))
             {
                 writer.Write(" ");
-                writer.Write(catchClause.ExceptionVariableName);
+                WriteIdentifier(writer, catchClause.ExceptionVariableName);
             }
 
             writer.Write(")");
@@ -1155,12 +1241,45 @@ public partial class CSharpCodeGenerator
         if (name is null)
             return;
 
-        if (Keywords.Contains(name, StringComparer.Ordinal))
+        if (Keywords.Contains(name))
         {
             writer.Write("@");
         }
 
         writer.Write(name);
+    }
+
+    /// <summary>Writes the name of a type declaration or a type parameter.</summary>
+    private void WriteTypeIdentifier(IndentedTextWriter writer, string? name)
+    {
+        if (name is not null && TypeKeywords.Contains(name))
+        {
+            writer.Write("@");
+        }
+
+        WriteIdentifier(writer, name);
+    }
+
+    /// <summary>
+    /// Writes a dotted name, and escapes each part that is a keyword. The rest of the text is not changed, so the name can be any
+    /// text, such as the <c>static System.Math</c> of a <c>using</c> directive.
+    /// </summary>
+    private void WriteQualifiedName(IndentedTextWriter writer, string? name)
+    {
+        if (name is null)
+            return;
+
+        var first = true;
+        foreach (var part in name.Split('.'))
+        {
+            if (!first)
+            {
+                writer.Write(".");
+            }
+
+            WriteIdentifier(writer, part);
+            first = false;
+        }
     }
 
     protected virtual void WriteStatements(IndentedTextWriter writer, StatementCollection? statements)
@@ -1170,22 +1289,26 @@ public partial class CSharpCodeGenerator
 
         if (statements is not null)
         {
-            var mustAddNewLine = false;
-            foreach (var statement in statements)
-            {
-                if (mustAddNewLine)
-                {
-                    writer.WriteLine();
-                    mustAddNewLine = false;
-                }
-
-                WriteStatement(writer, statement);
-                mustAddNewLine = IsBlockStatement(statement);
-            }
+            WriteStatementList(writer, statements);
         }
 
         writer.Indent--;
         writer.WriteLine("}");
+    }
+
+    private void WriteStatementList(IndentedTextWriter writer, StatementCollection statements)
+    {
+        var mustAddNewLine = false;
+        foreach (var statement in statements)
+        {
+            if (mustAddNewLine)
+            {
+                writer.WriteLine();
+            }
+
+            WriteStatement(writer, statement);
+            mustAddNewLine = IsBlockStatement(statement);
+        }
 
         static bool IsBlockStatement(Statement statement)
         {
@@ -1199,17 +1322,22 @@ public partial class CSharpCodeGenerator
 
     protected virtual void WriteConstraints(IndentedTextWriter writer, TypeParameter parameter)
     {
+        writer.Write("where ");
+        WriteTypeIdentifier(writer, parameter.Name);
+        writer.Write(" : ");
+        WriteTypeParameterConstraints(writer, parameter.Constraints);
+    }
+
+    private void WriteTypeParameterConstraints(IndentedTextWriter writer, TypeParameterConstraintCollection constraints)
+    {
         // 1. class, struct, unmanaged
         // 2. base
         // 3. new()
-        var orderedConstraints = new List<TypeParameterConstraint>(parameter.Constraints.Count);
-        orderedConstraints.AddRange(parameter.Constraints.Where(p => p is ValueTypeTypeParameterConstraint or ClassTypeParameterConstraint or UnmanagedTypeParameterConstraint));
-        orderedConstraints.AddRange(parameter.Constraints.Where(p => p is BaseTypeParameterConstraint));
-        orderedConstraints.AddRange(parameter.Constraints.Where(p => p is ConstructorParameterConstraint));
+        var orderedConstraints = new List<TypeParameterConstraint>(constraints.Count);
+        orderedConstraints.AddRange(constraints.Where(p => p is ValueTypeTypeParameterConstraint or ClassTypeParameterConstraint or UnmanagedTypeParameterConstraint));
+        orderedConstraints.AddRange(constraints.Where(p => p is BaseTypeParameterConstraint));
+        orderedConstraints.AddRange(constraints.Where(p => p is ConstructorParameterConstraint));
 
-        writer.Write("where ");
-        writer.Write(parameter.Name);
-        writer.Write(" : ");
         Write(writer, orderedConstraints, ", ");
     }
 
@@ -1333,9 +1461,9 @@ public partial class CSharpCodeGenerator
         }
     }
 
-    private void WriteGenericParameters(IndentedTextWriter writer, IList<TypeReference> types)
+    private void WriteGenericParameters(IndentedTextWriter writer, IEnumerable<TypeReference> types)
     {
-        if (types.Count != 0)
+        if (types.Any())
         {
             writer.Write("<");
             WriteTypeReferences(writer, types, ", ");
@@ -1343,12 +1471,12 @@ public partial class CSharpCodeGenerator
         }
     }
 
-    private static void WriteGenericParameters(IndentedTextWriter writer, IParametrableType type)
+    private void WriteGenericParameters(IndentedTextWriter writer, IParametrableType type)
     {
         if (type.Parameters.Count != 0)
         {
             writer.Write("<");
-            WriteValues(writer, type.Parameters.Select(p => p.Name), ", ");
+            Write(writer, type.Parameters, ", ");
             writer.Write(">");
         }
     }
@@ -1382,21 +1510,6 @@ public partial class CSharpCodeGenerator
         }
 
         return list;
-    }
-
-    private static void WriteValues<T>(IndentedTextWriter writer, IEnumerable<T> objects, string separator)
-    {
-        var first = true;
-        foreach (var o in objects)
-        {
-            if (!first)
-            {
-                writer.Write(separator);
-            }
-
-            writer.Write(o);
-            first = false;
-        }
     }
 
     private void Write<T>(IndentedTextWriter writer, IEnumerable<T> objects, string separator) where T : CodeObject
@@ -1446,39 +1559,93 @@ public partial class CSharpCodeGenerator
         if (type is null)
             return;
 
-        if (type.IsTypeParameter)
+        if (type.IsArray)
         {
-            writer.Write(type.TypeName);
+            // The ranks go from the outermost array to the innermost one
+            var ranks = new List<int> { type.ArrayRank };
+            WriteTypeReference(writer, type.GetElementType().RemoveArrays(ranks));
+            WriteArrayRanks(writer, ranks);
+        }
+        else if (type.IsPointer)
+        {
+            WriteTypeReference(writer, type.GetElementType());
+            writer.Write('*');
+            return;
+        }
+        else if (type.IsTypeParameter)
+        {
+            WriteTypeIdentifier(writer, type.TypeName);
         }
         else if (PredefinedTypes.TryGetValue(type.ClrFullTypeNameWithoutArray, out var keyword))
         {
             writer.Write(keyword);
         }
+        else if (IsNullableValueType(type, out var underlyingType))
+        {
+            WriteTypeReference(writer, underlyingType);
+            writer.Write('?');
+        }
         else
         {
-            writer.Write("global::");
-            if (type.TypeName is not null)
-            {
-                writer.Write(type.TypeName.Replace('+', '.'));
-            }
-
-            WriteGenericParameters(writer, type.Parameters);
+            WriteTypeFullName(writer, type);
         }
 
         if (type.Nullable == NullableAnnotation.Nullable)
         {
             writer.Write('?');
         }
+    }
 
-        if (type.IsArray)
+    private static void WriteArrayRanks(IndentedTextWriter writer, List<int> ranks)
+    {
+        foreach (var rank in ranks)
         {
             writer.Write('[');
-            for (var i = 1; i < type.ArrayRank; i++)
+            writer.Write(new string(',', rank - 1));
+            writer.Write(']');
+        }
+    }
+
+    /// <summary>Gets whether the type is <c>Nullable&lt;T&gt;</c>, which is written <c>T?</c> where a type is expected. This form is not valid in an expression, such as the target of a member.</summary>
+    private static bool IsNullableValueType(TypeReference type, [NotNullWhen(true)] out TypeReference? underlyingType)
+    {
+        if (type is { IsArray: false, IsPointer: false, TypeName: "System.Nullable" } &&
+            type.Nullable != NullableAnnotation.Nullable &&
+            type.GetTypeArguments() is [{ Nullable: not NullableAnnotation.Nullable } typeArgument])
+        {
+            underlyingType = typeArgument;
+            return true;
+        }
+
+        underlyingType = null;
+        return false;
+    }
+
+    private void WriteTypeFullName(IndentedTextWriter writer, TypeReference type)
+    {
+        writer.Write("global::");
+        var first = true;
+        foreach (var part in type.GetNameParts())
+        {
+            if (!first)
             {
-                writer.Write(',');
+                writer.Write(".");
             }
 
-            writer.Write(']');
+            WriteQualifiedName(writer, part.Name);
+            if (part.TypeArguments.Count > 0)
+            {
+                WriteGenericParameters(writer, part.TypeArguments);
+            }
+            else if (part.Arity > 0)
+            {
+                // Open generic type
+                writer.Write("<");
+                writer.Write(new string(',', part.Arity - 1));
+                writer.Write(">");
+            }
+
+            first = false;
         }
     }
 
@@ -1502,34 +1669,37 @@ public partial class CSharpCodeGenerator
 
     protected virtual void WriteNullableContextBefore(IndentedTextWriter writer, INullableContext nullableContext)
     {
-        switch (nullableContext.NullableContext)
-        {
-            case NullableContext.Enable:
-                writer.EnsureNewLine();
-                writer.WriteLineNoTabs("#nullable enable");
-                break;
+        if (nullableContext.NullableContext is NullableContext.Default)
+            return;
 
-            case NullableContext.Disable:
-                writer.EnsureNewLine();
-                writer.WriteLineNoTabs("#nullable disable");
-                break;
-        }
+        writer.OuterNullableContexts.Push(writer.NullableContext);
+        SetNullableContext(writer, nullableContext.NullableContext);
     }
 
     protected virtual void WriteNullableContextAfter(IndentedTextWriter writer, INullableContext nullableContext)
     {
-        switch (nullableContext.NullableContext)
-        {
-            case NullableContext.Enable:
-                writer.EnsureNewLine();
-                writer.WriteLineNoTabs("#nullable disable");
-                break;
+        if (nullableContext.NullableContext is NullableContext.Default)
+            return;
 
-            case NullableContext.Disable:
-                writer.EnsureNewLine();
-                writer.WriteLineNoTabs("#nullable enable");
-                break;
+        if (writer.OuterNullableContexts.TryPop(out var outerNullableContext))
+        {
+            SetNullableContext(writer, outerNullableContext);
         }
+    }
+
+    private static void SetNullableContext(IndentedTextWriter writer, NullableContext nullableContext)
+    {
+        if (writer.NullableContext == nullableContext)
+            return;
+
+        writer.EnsureNewLine();
+        writer.WriteLineNoTabs(nullableContext switch
+        {
+            NullableContext.Enable => "#nullable enable",
+            NullableContext.Disable => "#nullable disable",
+            _ => "#nullable restore", // The context of the project
+        });
+        writer.NullableContext = nullableContext;
     }
 
     private static IEnumerable<CodeObject> Concat(IEnumerable<CodeObject> items1, IEnumerable<CodeObject> items2)

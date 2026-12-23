@@ -318,6 +318,40 @@ public class Pdf417Tests
         InlineSnapshot.Validate(GetCodewords("012345678901"u8), "840,32,94,156,218,270,59");
     }
 
+    // An ECI designator changes the character set, not the compaction mode: other encoders do not latch again after it
+    [Theory]
+    [InlineData("924,927,26,<abcdef>", "abcdef")]
+    [InlineData("901,927,26,<abcdef>,103,104", "abcdefgh")]
+    [InlineData("924,<abcdef>,927,26,<ghijkl>", "abcdefghijkl")]
+    [InlineData("901,<abcdef>,927,26,<ghijkl>,109", "abcdefghijklm")]
+    [InlineData("901,103,927,26,104", "gh")]
+    [InlineData("924,926,1,2,<abcdef>", "abcdef")]
+    [InlineData("902,1,624,434,632,282,200,927,26,1,624,434,632,282,200", "000213298174000000213298174000")]
+    [InlineData("902,927,26,1,624,434,632,282,200", "000213298174000")]
+    [InlineData("214,927,26,341,449", "HELLO")]
+    public void Decode_EciKeepsTheCompactionMode(string codewords, string expected)
+    {
+        var values = new List<int> { 0 };
+        foreach (var item in codewords.Split(','))
+        {
+            if (item[0] is '<')
+            {
+                // 6 bytes are 5 codewords in base 900
+                var bytes = Encoding.ASCII.GetBytes(item[1..^1]);
+                var value = bytes.Aggregate(0L, (sum, current) => (sum << 8) | current);
+                values.AddRange(Enumerable.Range(0, 5).Select(i => (int)(value / (long)Math.Pow(900, 4 - i) % 900)));
+            }
+            else
+            {
+                values.Add(int.Parse(item, CultureInfo.InvariantCulture));
+            }
+        }
+
+        var modules = Pdf417Encoder.EncodeCodewords(values, new Pdf417Options { SecurityLevel = 2, Columns = 3 });
+
+        Assert.Equal(expected, Barcode2DDecoder.Decode(modules, Barcode2DType.Pdf417).Text);
+    }
+
     private static string GetCodewords(ReadOnlySpan<byte> data, int? eci = null)
     {
         var codewords = new List<int>();

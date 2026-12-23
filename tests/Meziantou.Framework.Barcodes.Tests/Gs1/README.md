@@ -2,7 +2,7 @@
 
 `gs1-linter-tests.json` holds the unit tests of the reference linters of the
 [GS1 Barcode Syntax Dictionary](https://github.com/gs1/gs1-syntax-dictionary) (Apache License 2.0, see
-`src/Meziantou.Framework.Barcodes/THIRD-PARTY-NOTICES.md`), at commit c63d8a12210dd0cfaceac4aae45ccf57b48eb15b.
+`src/Meziantou.Framework.Barcodes/THIRD-PARTY-NOTICES.md`), at commit d8d212a56f1c11d50fdd1a43ed6bb5176f64554e.
 
 Each `UNIT_TEST_PASS` and `UNIT_TEST_FAIL` call of the `#ifdef UNIT_TESTS` sections of `src/lint_*.c` is one entry:
 the linter, its input, and the error the reference reports, with the position and the length of the faulty data (from

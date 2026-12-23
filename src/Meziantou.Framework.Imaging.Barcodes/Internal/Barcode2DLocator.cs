@@ -397,10 +397,8 @@ internal static class Barcode2DLocator
             if (results.Count >= maximumResults)
                 return;
 
-            // A row through the center crosses the rings of a turned symbol 1 / cos(angle) modules wide
             var angle = EstimateBullseyeAngle(image, center, bullseyeModuleSize);
-            var tilt = Math.IEEERemainder(angle, Math.PI / 2);
-            var moduleSize = bullseyeModuleSize * Math.Cos(tilt);
+            var moduleSize = EstimateBullseyeModuleSize(image, center, bullseyeModuleSize, angle);
             var u = new PointD(Math.Cos(angle), Math.Sin(angle));
             var v = new PointD(-u.Y, u.X);
 
@@ -486,6 +484,58 @@ internal static class Barcode2DLocator
         if (PatternCorners.Find(image, center, moduleSize, transitions: ring + 1) is not { } corners)
             return null;
 
+        // The corners of a single edge are a fraction of a pixel off, which the largest symbols multiply: the edges of the
+        // rings inside it average these errors, and the spread of the ink, which moves every other edge the other way
+        return TryDecodeAztecInPerspective(image, corners, ring, moduleSize, compact) ??
+            (FitRingCorners(image, center, moduleSize, corners, ring) is { } fitted ? TryDecodeAztecInPerspective(image, fitted, ring, moduleSize, compact) : null);
+    }
+
+    // The corners of the outer edge of a light ring, on the transform that fits the corners of this edge and of the edges inside it
+    private static PointD[]? FitRingCorners(BinaryImage image, PointD center, double moduleSize, PointD[] corners, int ring)
+    {
+        var source = new List<PointD>();
+        var destination = new List<PointD>();
+        AddSquare(ring + 0.5, corners);
+        for (var transitions = ring; transitions >= 3; transitions--)
+        {
+            if (PatternCorners.Find(image, center, moduleSize, transitions) is not { } inner)
+                continue;
+
+            // Both are clockwise, but the first corner can be another one
+            var first = 0;
+            var bestDistance = double.MaxValue;
+            for (var i = 0; i < 4; i++)
+            {
+                var distance = 0d;
+                for (var k = 0; k < 4; k++)
+                {
+                    distance += inner[(i + k) % 4].DistanceTo(corners[k]);
+                }
+
+                if (distance < bestDistance)
+                {
+                    (first, bestDistance) = (i, distance);
+                }
+            }
+
+            AddSquare(transitions - 0.5, [.. inner[first..], .. inner[..first]]);
+        }
+
+        if (source.Count is 4 || Homography.Fit([.. source], [.. destination]) is not { } transform)
+            return null;
+
+        var edge = ring + 0.5;
+        return [transform.Transform(-edge, -edge), transform.Transform(edge, -edge), transform.Transform(edge, edge), transform.Transform(-edge, edge)];
+
+        void AddSquare(double distance, PointD[] points)
+        {
+            source.AddRange([new(-distance, -distance), new(distance, -distance), new(distance, distance), new(-distance, distance)]);
+            destination.AddRange(points);
+        }
+    }
+
+    private static Barcode2DImageResult? TryDecodeAztecInPerspective(BinaryImage image, PointD[] corners, int ring, double moduleSize, bool compact)
+    {
         // The bullseye is at the center of every size: it is checked once on a transform from the center, before the
         // transform of each size checks it again
         var edge = ring + 0.5;
@@ -626,6 +676,7 @@ internal static class Barcode2DLocator
     // The bullseye: a row and a column through its center cross 9 (compact) or 13 (full-range) runs of one module, alternately dark and light
     private static List<(PointD Center, double ModuleSize, bool IsFullRange)> FindBullseyes(BinaryImage image, CancellationToken cancellationToken)
     {
+        // The count is the number of rows averaged for the center, or 0 when the center is the one of the center module
         var found = new List<(PointD Center, double ModuleSize, bool IsFullRange, int Count)>();
         var grid = new CenterGrid();
         var rowBuffer = new int[image.RunBufferLength];
@@ -658,10 +709,28 @@ internal static class Barcode2DLocator
 
                 var center = new PointD(centerX, centerY);
                 var index = grid.FindFirst(centerX, centerY, i => found[i].Center.DistanceTo(center) < found[i].ModuleSize * 2);
+                if (index >= 0 && found[index].Count is 0)
+                {
+                    found[index] = found[index] with { IsFullRange = found[index].IsFullRange || isFullRange };
+                    continue;
+                }
+
+                // The rows and columns of a turned symbol that cross the center module beside its center are not centered on
+                // it, and those that cross a corner of a ring look like a bullseye too. The middle of the pixels of the center
+                // module is its center at any angle: it replaces the average of these rows.
+                var averageModule = (moduleSize + verticalModule) / 2;
+                var moduleCenter = FindCenterOfModule(image, (int)centerX, y, averageModule);
                 if (index < 0)
                 {
-                    grid.Add(found.Count, centerX, centerY, (moduleSize + verticalModule) / 2 * 2);
-                    found.Add((center, (moduleSize + verticalModule) / 2, isFullRange, 1));
+                    var foundCenter = moduleCenter ?? center;
+                    grid.Add(found.Count, foundCenter.X, foundCenter.Y, averageModule * 2);
+                    found.Add((foundCenter, averageModule, isFullRange, moduleCenter is null ? 1 : 0));
+                }
+                else if (moduleCenter is { } replacement)
+                {
+                    var item = found[index];
+                    grid.Move(index, (item.Center.X, item.Center.Y, item.ModuleSize * 2), (replacement.X, replacement.Y, averageModule * 2));
+                    found[index] = (replacement, averageModule, item.IsFullRange || isFullRange, 0);
                 }
                 else
                 {
@@ -674,6 +743,81 @@ internal static class Barcode2DLocator
         }
 
         return [.. found.Select(item => (item.Center, item.ModuleSize, item.IsFullRange))];
+    }
+
+    /// <summary>
+    /// Finds the center of a dark module surrounded by light ones: the middle of the connected dark pixels around a pixel.
+    /// </summary>
+    /// <returns>The center, or <see langword="null"/> when the dark pixels are not a single module: the blur can join the center of a bullseye and the ring around it.</returns>
+    private static PointD? FindCenterOfModule(BinaryImage image, int x, int y, double moduleSize)
+    {
+        // The rows of the module are contiguous runs, each one below or above a run of the row next to it. A turned module is
+        // 1.41 modules high at most.
+        var maximumRun = (int)Math.Ceiling(moduleSize * 2) + 1;
+        if (GetDarkRun(x, y) is not var (start, end))
+            return null;
+
+        var (firstStart, firstEnd) = (start, end);
+        double sumX = 0;
+        double sumY = 0;
+        long count = 0;
+        AddRun(y, start, end);
+        foreach (var direction in (ReadOnlySpan<int>)[-1, 1])
+        {
+            (start, end) = (firstStart, firstEnd);
+            for (var row = y + direction; ; row += direction)
+            {
+                // The dark run of the next row that touches the run of this one
+                var next = start;
+                while (next < end && !image.IsDark(next, row))
+                {
+                    next++;
+                }
+
+                if (next == end)
+                    break;
+
+                if (Math.Abs(row - y) > maximumRun || GetDarkRun(next, row) is not var (nextStart, nextEnd))
+                    return null;
+
+                // A second run below or above this one: a corner of a ring
+                for (var column = nextEnd; column < end; column++)
+                {
+                    if (image.IsDark(column, row))
+                        return null;
+                }
+
+                (start, end) = (nextStart, nextEnd);
+                AddRun(row, start, end);
+            }
+        }
+
+        return new PointD(sumX / count, sumY / count);
+
+        void AddRun(int row, int runStart, int runEnd)
+        {
+            var length = runEnd - runStart;
+            sumX += length * (runStart + runEnd) / 2.0;
+            sumY += length * (row + 0.5);
+            count += length;
+        }
+
+        (int Start, int End)? GetDarkRun(int column, int row)
+        {
+            var runStart = column;
+            while (image.IsDark(runStart - 1, row) && column - runStart <= maximumRun)
+            {
+                runStart--;
+            }
+
+            var runEnd = column + 1;
+            while (image.IsDark(runEnd, row) && runEnd - column <= maximumRun)
+            {
+                runEnd++;
+            }
+
+            return runEnd - runStart > maximumRun ? null : (runStart, runEnd);
+        }
     }
 
     /// <summary>
@@ -799,24 +943,60 @@ internal static class Barcode2DLocator
     private static double EstimateBullseyeAngle(BinaryImage image, PointD center, double moduleSize)
     {
         var directions = BullseyeRayDirections;
-        var bestAngle = 0d;
+        Span<double> scores = stackalloc double[180];
         var bestScore = double.MinValue;
         for (var tenths = 0; tenths < 900; tenths += 5)
         {
             var score = 0d;
             for (var k = 0; k < 4; k++)
             {
-                score += GetInnerRingRadius(image, center, moduleSize, directions[((tenths / 5) * 4) + k]);
+                score += GetRingRadius(image, center, moduleSize, directions[((tenths / 5) * 4) + k], transitions: 3);
             }
 
-            if (score > bestScore)
+            scores[tenths / 5] = score;
+            bestScore = Math.Max(bestScore, score);
+        }
+
+        // Several angles around the corners have about the same score when the modules are a few pixels wide: their middle is
+        // the angle of the corners. The angles are modulo 90°, so they are averaged as directions 4 times as large.
+        var (sumX, sumY) = (0d, 0d);
+        for (var i = 0; i < scores.Length; i++)
+        {
+            var weight = scores[i] - bestScore + moduleSize;
+            if (weight > 0)
             {
-                bestScore = score;
-                bestAngle = GetBullseyeAngle(tenths);
+                var angle = 4 * GetBullseyeAngle(i * 5);
+                sumX += weight * Math.Cos(angle);
+                sumY += weight * Math.Sin(angle);
             }
         }
 
-        return bestAngle;
+        return Math.Atan2(sumY, sumX) / 4;
+    }
+
+    /// <summary>
+    /// Estimates the size of the modules of a bullseye from the distances of its rings along the axes of the symbol: the rows
+    /// and columns that found it are at an angle of the axes, and can cross it beside its center.
+    /// </summary>
+    private static double EstimateBullseyeModuleSize(BinaryImage image, PointD center, double moduleSize, double angle)
+    {
+        // The edges of the light ring 3 modules from the center are 2.5 and 3.5 modules from it. When the ink spreads, they
+        // move in opposite directions: their middle does not.
+        var sum = 0d;
+        for (var k = 0; k < 4; k++)
+        {
+            var direction = (Math.Cos(angle + (k * Math.PI / 2)), Math.Sin(angle + (k * Math.PI / 2)));
+            var inner = GetRingRadius(image, center, moduleSize, direction, transitions: 3);
+            var outer = GetRingRadius(image, center, moduleSize, direction, transitions: 4);
+
+            // The ring is damaged: a row through the center crosses the rings of a turned symbol 1 / cos(angle) modules wide
+            if (inner is 0 || outer is 0)
+                return moduleSize * Math.Cos(Math.IEEERemainder(angle, Math.PI / 2));
+
+            sum += (inner + outer) / 2;
+        }
+
+        return sum / 4 / 3;
     }
 
     private static double GetBullseyeAngle(int tenths) => tenths / 10.0 * Math.PI / 180;
@@ -837,12 +1017,13 @@ internal static class Barcode2DLocator
         return directions;
     }
 
-    private static double GetInnerRingRadius(BinaryImage image, PointD center, double moduleSize, (double Cos, double Sin) direction)
+    // The distance from the center to an edge of the rings along a direction, or 0. The edge is between two samples of the ray.
+    private static double GetRingRadius(BinaryImage image, PointD center, double moduleSize, (double Cos, double Sin) direction, int transitions)
     {
         var step = Math.Max(0.2, moduleSize / 10);
         var dx = direction.Cos * step;
         var dy = direction.Sin * step;
-        var transitions = 0;
+        var count = 0;
         var dark = true;
         for (var i = 1; i * step < moduleSize * 5; i++)
         {
@@ -851,9 +1032,9 @@ internal static class Barcode2DLocator
                 continue;
 
             dark = isDark;
-            transitions++;
-            if (transitions == 3)
-                return i * step;
+            count++;
+            if (count == transitions)
+                return (i - 0.5) * step;
         }
 
         return 0;

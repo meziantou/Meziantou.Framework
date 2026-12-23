@@ -20,6 +20,7 @@ public static class BarcodeDecoder
     /// <param name="barcode">The barcode.</param>
     /// <returns>The barcode that was read.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="barcode"/> is <see langword="null"/>.</exception>
+    /// <exception cref="FormatException">The decoder cannot read the barcode.</exception>
     /// <example>
     /// <code xmlns:ref="urn:meziantou:file-referencer" ref:source="../../tests/Meziantou.Framework.Barcodes.Tests/BarCode128Tests.cs" ref:region="BarcodeDecoder_Decode" ref:dedent="true">
     /// var barcode = Barcode.CreateCode128("SKU-123456");

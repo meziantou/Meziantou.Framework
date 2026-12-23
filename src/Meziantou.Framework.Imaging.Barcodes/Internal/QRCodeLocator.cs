@@ -243,7 +243,7 @@ internal static class QRCodeLocator
         var leg1 = topLeft.Point.DistanceTo(topRight.Point);
         var leg2 = topLeft.Point.DistanceTo(bottomLeft.Point);
         var hypotenuse = topRight.Point.DistanceTo(bottomLeft.Point);
-        var moduleSize = (a.ModuleSize + b.ModuleSize + c.ModuleSize) / 3;
+        var moduleSize = GetTurnedModuleSize(topLeft, topRight, bottomLeft);
         if (leg1 / moduleSize < 10 || leg2 / moduleSize < 10 || leg1 / moduleSize > 200 || leg2 / moduleSize > 200)
             return null;
 
@@ -253,6 +253,23 @@ internal static class QRCodeLocator
             return null;
 
         return legRatio + hypotenuseRatio;
+    }
+
+    // The module size of a finder pattern is measured along a row and a column, which cross the pattern of a turned symbol
+    // 1 / cos(angle) modules wide, up to 1.41 times at 45°. The legs of the triangle give the angle.
+    private static double GetTurnedModuleSize(PatternCenter topLeft, PatternCenter topRight, PatternCenter bottomLeft)
+    {
+        var moduleSize = (topLeft.ModuleSize + topRight.ModuleSize + bottomLeft.ModuleSize) / 3;
+        return moduleSize * (GetTiltCosine(topLeft, topRight) + GetTiltCosine(topLeft, bottomLeft)) / 2;
+
+        // The cosine of the angle between a leg and the nearest axis of the image
+        static double GetTiltCosine(PatternCenter from, PatternCenter to)
+        {
+            var dx = Math.Abs(to.X - from.X);
+            var dy = Math.Abs(to.Y - from.Y);
+            var length = Math.Sqrt((dx * dx) + (dy * dy));
+            return length is 0 ? 1 : Math.Max(dx, dy) / length;
+        }
     }
 
     // The top-left finder pattern is at the right angle, opposite the longest side; the top-right one follows it clockwise
@@ -271,7 +288,7 @@ internal static class QRCodeLocator
     private static QRCodeImageResult? TryDecodeStandard(BinaryImage image, PatternCenter topLeft, PatternCenter topRight, PatternCenter bottomLeft, Func<PatternCenter, PointD[]?> getRawCorners, ref long sampledModules)
     {
         // The finder patterns are 3.5 modules from the edges: their distance gives the number of modules, then the version
-        var moduleSize = (topLeft.ModuleSize + topRight.ModuleSize + bottomLeft.ModuleSize) / 3;
+        var moduleSize = GetTurnedModuleSize(topLeft, topRight, bottomLeft);
         var estimate = ((topLeft.Point.DistanceTo(topRight.Point) + topLeft.Point.DistanceTo(bottomLeft.Point)) / 2 / moduleSize) + 7;
         var version = (int)Math.Round((estimate - 17) / 4, MidpointRounding.AwayFromZero);
         PointD[]?[]? finderCorners = null;
@@ -463,18 +480,29 @@ internal static class QRCodeLocator
             if (results.Exists(result => Geometry.IsInsideConvexPolygon(result.Corners, finder.Point)))
                 continue;
 
-            var (angle, moduleSize) = EstimateOrientation(image, finder);
+            if (TryDecodeSingleFinder(image, finder, rmqr) is { } symbol && Add(results, symbol))
+            {
+                used[i] = true;
+            }
+        }
+    }
+
+    private static QRCodeImageResult? TryDecodeSingleFinder(BinaryImage image, PatternCenter finder, bool rmqr)
+    {
+        // The middle of the outer ring first: the spread of the ink does not move it. The outer edge is farther from the center:
+        // in a photograph where the modules are a few pixels wide, it can be more accurate.
+        var (angle, moduleSize, outerModuleSize) = EstimateOrientation(image, finder);
+        foreach (var size in (ReadOnlySpan<double>)[moduleSize, outerModuleSize])
+        {
             for (var quarter = 0; quarter < 4; quarter++)
             {
                 var u = new PointD(Math.Cos(angle + (quarter * Math.PI / 2)), Math.Sin(angle + (quarter * Math.PI / 2)));
-                var result = rmqr ? TryDecodeRMQR(image, finder.Point, u, moduleSize) : TryDecodeMicroQR(image, finder.Point, u, moduleSize);
-                if (result is not null && Add(results, result))
-                {
-                    used[i] = true;
-                    break;
-                }
+                if ((rmqr ? TryDecodeRMQR(image, finder.Point, u, size) : TryDecodeMicroQR(image, finder.Point, u, size)) is { } result)
+                    return result;
             }
         }
+
+        return null;
     }
 
     private static QRCodeImageResult? TryDecodeMicroQR(BinaryImage image, PointD finder, PointD u, double moduleSize)
@@ -598,44 +626,66 @@ internal static class QRCodeLocator
 
     /// <summary>
     /// Estimates the orientation of a finder pattern: its outer ring is the farthest from the center at its corners, at 45°
-    /// from the sides. Returns the angle of a side and the size of the modules.
+    /// from the sides. Returns the angle of a side, the size of the modules from the middle of the outer ring, and their size
+    /// from its outer edge.
     /// </summary>
-    private static (double Angle, double ModuleSize) EstimateOrientation(BinaryImage image, PatternCenter finder)
+    private static (double Angle, double ModuleSize, double OuterModuleSize) EstimateOrientation(BinaryImage image, PatternCenter finder)
     {
-        var bestAngle = 0d;
+        Span<double> scores = stackalloc double[90];
         var bestScore = double.MinValue;
-        for (var degrees = 0; degrees < 90; degrees++)
+        for (var degrees = 0; degrees < scores.Length; degrees++)
         {
             var angle = degrees * Math.PI / 180;
             var score = 0d;
             for (var k = 0; k < 4; k++)
             {
-                score += GetRingRadius(image, finder, angle + (Math.PI / 4) + (k * Math.PI / 2));
+                score += GetRingRadius(image, finder, angle + (Math.PI / 4) + (k * Math.PI / 2)).Outer;
             }
 
-            if (score > bestScore)
+            scores[degrees] = score;
+            bestScore = Math.Max(bestScore, score);
+        }
+
+        // Several angles around the corners have about the same score when the modules are a few pixels wide: their middle is
+        // the angle of the corners. The angles are modulo 90°, so they are averaged as directions 4 times as large.
+        var (sumX, sumY) = (0d, 0d);
+        for (var degrees = 0; degrees < scores.Length; degrees++)
+        {
+            if (scores[degrees] >= bestScore - finder.ModuleSize)
             {
-                bestScore = score;
-                bestAngle = angle;
+                var angle = degrees * Math.PI / 45;
+                var weight = scores[degrees] - bestScore + finder.ModuleSize;
+                sumX += weight * Math.Cos(angle);
+                sumY += weight * Math.Sin(angle);
             }
         }
 
+        var bestAngle = Math.Atan2(sumY, sumX) / 4;
+
+        // The outer ring is 2.5 to 3.5 modules from the center: when the ink spreads, its outer edge moves away from the center
+        // and its inner edge towards it, so the middle of the ring gives the size of the modules. The outer edge alone would
+        // extrapolate the spread over the symbol.
         var sides = 0d;
+        var outerSides = 0d;
         for (var k = 0; k < 4; k++)
         {
-            sides += GetRingRadius(image, finder, bestAngle + (k * Math.PI / 2));
+            var (inner, outer) = GetRingRadius(image, finder, bestAngle + (k * Math.PI / 2));
+            sides += (inner + outer) / 2;
+            outerSides += outer;
         }
 
-        return (bestAngle, sides / 4 / 3.5);
+        return (bestAngle, sides / 4 / 3, outerSides / 4 / 3.5);
     }
 
-    // The distance from the center to the outside of the outer dark ring along a direction
-    private static double GetRingRadius(BinaryImage image, PatternCenter finder, double angle)
+    // The distances from the center to the inside and to the outside of the outer dark ring along a direction. An edge is
+    // between two samples of the ray.
+    private static (double Inner, double Outer) GetRingRadius(BinaryImage image, PatternCenter finder, double angle)
     {
         var step = Math.Max(0.25, finder.ModuleSize / 8);
         var dx = Math.Cos(angle) * step;
         var dy = Math.Sin(angle) * step;
         var transitions = 0;
+        var inner = 0d;
         var dark = true;
         for (var i = 1; i * step < finder.ModuleSize * 7; i++)
         {
@@ -645,11 +695,17 @@ internal static class QRCodeLocator
 
             dark = isDark;
             transitions++;
-            if (transitions == 3)
-                return i * step;
+            if (transitions == 2)
+            {
+                inner = (i - 0.5) * step;
+            }
+            else if (transitions == 3)
+            {
+                return (inner, (i - 0.5) * step);
+            }
         }
 
-        return 0;
+        return (0, 0);
     }
 
     /// <summary>

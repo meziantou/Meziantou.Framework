@@ -67,13 +67,14 @@ internal static class LinearSymbolDecoders
         if (values.Count < 2)
             return null;
 
-        var checksum = values[0];
+        // Reduced at each step: the weighted sum of a long symbol overflows an int
+        var checksum = values[0] % 103;
         for (var i = 1; i < values.Count - 1; i++)
         {
-            checksum += i * values[i];
+            checksum = (checksum + (values[i] * (i % 103))) % 103;
         }
 
-        if (checksum % 103 != values[^1])
+        if (checksum != values[^1])
             return null;
 
         var (text, isGs1) = DecodeCode128Text(values);
@@ -84,12 +85,9 @@ internal static class LinearSymbolDecoders
         var moduleWidth = line.GetWidth(start, end - start) / ((11 * values.Count) + 13);
         if (isGs1)
         {
-            // GS1-128: the human-readable interpretation of the element strings
-            var humanReadable = Gs1ElementStrings.FormatHumanReadable(text);
-            if (humanReadable is null)
-                return null;
-
-            return new LinearMatch(BarcodeType.Gs1128, humanReadable, start, end, moduleWidth);
+            // GS1-128: the human-readable interpretation of the element strings, or the element strings as they are when an
+            // application identifier is not in the dictionary
+            return new LinearMatch(BarcodeType.Gs1128, Gs1ElementStrings.FormatHumanReadable(text) ?? text, start, end, moduleWidth);
         }
 
         return new LinearMatch(BarcodeType.Code128, text, start, end, moduleWidth);

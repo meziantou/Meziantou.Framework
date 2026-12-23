@@ -236,14 +236,24 @@ public sealed class ZintMatrixTests
     [InlineData(7, "Кириллица")]
     [InlineData(20, "漢字のテスト")]
     [InlineData(28, "繁體字")]
+    [InlineData(29, "中文é")]
+    [InlineData(31, "中文é")]
+    [InlineData(32, "中文é")]
+    [InlineData(33, "中文é")]
+    [InlineData(34, "中文é")]
+    [InlineData(35, "中文é")]
     public async Task ZintQRCodeWithEci_IsDecoded(int eci, string data)
     {
         var tools = await BarcodeTools.GetAsync();
 
-        var result = QRCodeDecoder.Decode(await GetZintQRCodeAsync(tools, ["-b", "58", "--eci=" + eci.ToString(CultureInfo.InvariantCulture)], data));
+        // QR Code and rMQR
+        foreach (var symbology in new[] { "58", "145" })
+        {
+            var result = QRCodeDecoder.Decode(await GetZintQRCodeAsync(tools, ["-b", symbology, "--eci=" + eci.ToString(CultureInfo.InvariantCulture)], data));
 
-        Assert.Equal(data, result.Text);
-        Assert.Contains(eci, result.Segments.Select(segment => segment.EciAssignmentNumber ?? -1).ToArray());
+            Assert.Equal(data, result.Text);
+            Assert.Contains(eci, result.Segments.Select(segment => segment.EciAssignmentNumber ?? -1).ToArray());
+        }
     }
 
     public static TheoryData<Barcode2DType, string, string, string> ZintBarcodes2D() => new()
@@ -258,13 +268,22 @@ public sealed class ZintMatrixTests
         { Barcode2DType.DataMatrix, "--eci=26", "Ελληνικά 漢字", "Ελληνικά 漢字" },
         { Barcode2DType.DataMatrix, "--square", string.Concat(Enumerable.Repeat("Large Data Matrix symbol 0123456789 ", 30)), string.Concat(Enumerable.Repeat("Large Data Matrix symbol 0123456789 ", 30)) },
         { Barcode2DType.DataMatrix, "--gs1 --gs1nocheck", "[01]09521234543213[17]250101[10]ABC123[21]XYZ", "(01)09521234543213(17)250101(10)ABC123(21)XYZ" },
+        { Barcode2DType.DataMatrix, "--vers=24", "HELLO", "HELLO" },
+        { Barcode2DType.DataMatrix, "--vers=24 --dmiso144", "HELLO", "HELLO" },
+        { Barcode2DType.DataMatrix, "--vers=24", string.Concat(Enumerable.Repeat("Large Data Matrix symbol 0123456789 ", 50)), string.Concat(Enumerable.Repeat("Large Data Matrix symbol 0123456789 ", 50)) },
         { Barcode2DType.Pdf417, "", "Hello, World!", "Hello, World!" },
         { Barcode2DType.Pdf417, "", "Invoice 1234567890123456789 total 99.95", "Invoice 1234567890123456789 total 99.95" },
         { Barcode2DType.Pdf417, "", "Mixed Text 123 & more ; < > @ [] {}", "Mixed Text 123 & more ; < > @ [] {}" },
         { Barcode2DType.Pdf417, "", "héllo wörld", "héllo wörld" },
         { Barcode2DType.Pdf417, "--eci=26", "Ελληνικά 漢字", "Ελληνικά 漢字" },
         { Barcode2DType.Pdf417, "--cols=12 --secure=6", string.Concat(Enumerable.Repeat("PDF417 0123456789 ", 20)), string.Concat(Enumerable.Repeat("PDF417 0123456789 ", 20)) },
+        { Barcode2DType.Pdf417, "--eci=26", "0123456789012345678901234567890123456789", "0123456789012345678901234567890123456789" },
+        { Barcode2DType.Pdf417, "--eci=26 --binary", "abcdefghijkl", "abcdefghijkl" },
+        { Barcode2DType.Pdf417, "--eci=31", "中文é", "中文é" },
+        { Barcode2DType.Pdf417, "--eci=32", "中文é", "中文é" },
         { Barcode2DType.Aztec, "", "Hello, World!", "Hello, World!" },
+        { Barcode2DType.Aztec, "--gs1 --gs1nocheck", "[01]09521234543213[17]250101[10]ABC123[21]XYZ", "(01)09521234543213(17)250101(10)ABC123(21)XYZ" },
+        { Barcode2DType.Aztec, "--gs1 --gs1nocheck", "[01]09521234543213", "(01)09521234543213" },
         { Barcode2DType.Aztec, "", "0123456789, 3.14", "0123456789, 3.14" },
         { Barcode2DType.Aztec, "", "Aztec ABC abc 123 !? @^_", "Aztec ABC abc 123 !? @^_" },
         { Barcode2DType.Aztec, "", "héllo wörld", "héllo wörld" },

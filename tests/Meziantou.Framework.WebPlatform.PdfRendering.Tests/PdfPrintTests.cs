@@ -434,6 +434,61 @@ public sealed class PdfPrintTests : IDisposable
     }
 
     [Fact]
+    public void PrintToPdf_DeeplyNestedElements_DoNotOverflowTheStack()
+    {
+        // The layout of an SVG image has no box for its groups: the recursion of the structure tree is the deepest one
+        const int Depth = 20_000;
+        var context = _pages.Load($"<svg width=50 height=50>{string.Concat(Enumerable.Repeat("<g>", Depth))}<rect width=10 height=10 />{string.Concat(Enumerable.Repeat("</g>", Depth))}</svg>");
+
+        Assert.Single(Reopen(context.PrintToPdf()).Pages);
+    }
+
+    [Fact]
+    public void PrintToPdf_LinksToEmptyAnchors()
+    {
+        // The anchors paint nothing: the links go to the content after them, on the second page, or to no place after the last content
+        var context = _pages.Load("""
+            <style>@page { size: 200px 300px; margin: 0 } p { margin: 0 }</style>
+            <p><a href='#before'>1</a> <a href='#inside'>2</a> <a href='#named'>3</a> <a href='#hidden'>4</a> <a href='#last'>5</a></p>
+            <a id=before></a>
+            <p style='break-before: page'><span id=inside></span>Text</p>
+            <a name=named></a><div id=hidden style='display: none'>Hidden</div>
+            <p>End</p><a id=last></a>
+            """);
+
+        var pdf = Reopen(context.PrintToPdf());
+        var links = pdf.Pages[0].Annotations.OfType<PdfLinkAnnotation>().ToList();
+
+        Assert.Equal(["1", "2", "3", "4"], links.Select(link => link.Contents));
+        Assert.All(links, link => Assert.Equal(1, pdf.Pages.IndexOf(link.Destination!.Page)));
+        Assert.Equal(links[0].Destination!.Top, links[1].Destination!.Top);
+        Assert.Equal(links[2].Destination!.Top, links[3].Destination!.Top);
+        Assert.True(links[0].Destination!.Top > links[2].Destination!.Top);
+    }
+
+    [Fact]
+    public void PrintToPdf_AnchorCallback()
+    {
+        var context = _pages.Load("""
+            <style>@page { size: 200px 300px; margin: 0 } p { margin: 0 }</style>
+            <p id=first>First</p><a name=named></a><a name=first></a>
+            <p id='été 1' style='break-before: page'>Second</p><p id=first>Duplicate</p>
+            <a id=last></a>
+            """);
+
+        var anchors = new List<(string Name, int Page, double? Top)>();
+        PdfDocument? document = null;
+        var destinations = new List<(string Name, PdfDestination Destination)>();
+        document = context.PrintToPdf(options: new PdfPrintOptions { AnchorCallback = (name, destination) => destinations.Add((name, destination)) });
+        foreach (var (name, destination) in destinations)
+        {
+            anchors.Add((name, document.Pages.IndexOf(destination.Page), destination.Top));
+        }
+
+        Assert.Equal([("first", 0, 225), ("été 1", 1, 225), ("named", 1, 225)], anchors);
+    }
+
+    [Fact]
     public void PrintToPdf_PrintOptionsOfPlaywright()
     {
         // Three pages: the second and the third ones are printed, in landscape, scaled; the link to the heading of the third page is

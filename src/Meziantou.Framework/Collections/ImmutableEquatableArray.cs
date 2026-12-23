@@ -139,5 +139,5 @@ public static class ImmutableEquatableArray
         => values.IsEmpty ? ImmutableEquatableArray<T>.Empty : new ImmutableEquatableArray<T>(values.ToArray());
 
     public static ImmutableEquatableArray<T> Create<T>(ImmutableArray<T> values) where T : IEquatable<T>
-        => values.IsEmpty ? ImmutableEquatableArray<T>.Empty : new ImmutableEquatableArray<T>(ImmutableCollectionsMarshal.AsArray(values) ?? []);
+        => values.IsDefaultOrEmpty ? ImmutableEquatableArray<T>.Empty : new ImmutableEquatableArray<T>(ImmutableCollectionsMarshal.AsArray(values)!);
 }

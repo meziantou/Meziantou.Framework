@@ -1,7 +1,7 @@
 using System.Collections;
-using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 
 namespace Meziantou.Framework;
 
@@ -9,7 +9,9 @@ namespace Meziantou.Framework;
 public static class DataBinder
 {
     private static readonly char[] IndexExprStartChars = ['[', '('];
-    private static readonly ConcurrentDictionary<Type, PropertyDescriptorCollection> PropertyCache = new();
+
+    // A weak table does not keep the types alive, so collectible AssemblyLoadContexts can be unloaded
+    private static readonly ConditionalWeakTable<Type, PropertyDescriptorCollection> PropertyCache = new();
 
     [RequiresUnreferencedCode("TypeDescriptor use reflection")]
     public static object? Eval(object? container, string expression)
@@ -138,14 +140,7 @@ public static class DataBinder
         // We don't cache if the object implements ICustomTypeDescriptor.
         if (container is not ICustomTypeDescriptor)
         {
-            var containerType = container.GetType();
-            if (!PropertyCache.TryGetValue(containerType, out var properties))
-            {
-                properties = TypeDescriptor.GetProperties(containerType);
-                PropertyCache.TryAdd(containerType, properties);
-            }
-
-            return properties;
+            return PropertyCache.GetValue(container.GetType(), TypeDescriptor.GetProperties);
         }
 
         return TypeDescriptor.GetProperties(container);
@@ -158,6 +153,11 @@ public static class DataBinder
 
         if (string.IsNullOrEmpty(propertyName))
             throw new ArgumentNullException(nameof(propertyName));
+
+#if !NET11_0_OR_GREATER
+        if (CanSkipTypeDescriptor(container) && FindProperty(container.GetType(), propertyName) is { } property)
+            return property.GetValue(container);
+#endif
 
         var pd = GetPropertiesFromCache(container).Find(propertyName, ignoreCase: true);
         if (pd is not null)
@@ -199,88 +199,83 @@ public static class DataBinder
         if (string.IsNullOrEmpty(expression))
             throw new ArgumentNullException(nameof(expression));
 
-        var intIndex = false;
-
         var indexExprStart = expression.IndexOfAny(IndexExprStartChars);
-        var indexExprEnd = indexExprStart < 0 ? -1 : FindIndexEnd(expression, indexExprStart + 1);
+        if (indexExprStart < 0)
+            throw CreateInvalidIndexedExpressionException(expression);
 
-        if ((indexExprStart < 0) || (indexExprEnd < 0) || (indexExprEnd == indexExprStart + 1))
-            throw new ArgumentException($"Databinding: '{expression}' is not a valid indexed expression.", nameof(expression));
-
-        string? propName = null;
-        object? indexValue = null;
-        var index = expression.Substring(indexExprStart + 1, indexExprEnd - indexExprStart - 1).Trim();
-
-        if (indexExprStart != 0)
+        // Read all the indexes before evaluating the expression, so an invalid expression is always reported
+        var indexes = new List<object>();
+        var position = indexExprStart;
+        while (position < expression.Length)
         {
-            propName = expression[..indexExprStart];
+            var c = expression[position];
+            if (char.IsWhiteSpace(c))
+            {
+                position++;
+                continue;
+            }
+
+            var indexEnd = c is '[' or '(' ? FindIndexEnd(expression, position + 1) : -1;
+            if (indexEnd < 0)
+                throw CreateInvalidIndexedExpressionException(expression);
+
+            var index = ParseIndex(expression.AsSpan(position + 1, indexEnd - position - 1).Trim());
+            if (index is null)
+                throw CreateInvalidIndexedExpressionException(expression);
+
+            indexes.Add(index);
+            position = indexEnd + 1;
         }
 
-        if (index.Length != 0)
+        var value = indexExprStart is 0 ? container : GetPropertyValue(container, expression[..indexExprStart]);
+        foreach (var index in indexes)
         {
-            if (index.Length >= 2 &&
-                (((index[0] == '"') && (index[^1] == '"')) ||
-                 ((index[0] == '\'') && (index[^1] == '\''))))
-            {
-                indexValue = index[1..^1];
-            }
-            else
-            {
-                if (char.IsDigit(index[0]))
-                {
-                    // treat it as a number
-                    intIndex = int.TryParse(index, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedIndex);
-                    if (intIndex)
-                    {
-                        indexValue = parsedIndex;
-                    }
-                    else
-                    {
-                        indexValue = index;
-                    }
-                }
-                else
-                {
-                    // treat as a string
-                    indexValue = index;
-                }
-            }
+            if (value is null)
+                return null;
+
+            value = GetIndexedValue(value, index, expression);
         }
 
-        if (indexValue is null)
-            throw new ArgumentException($"Databinding: '{expression}' is not a valid indexed expression.", nameof(expression));
+        return value;
+    }
 
-        object? collectionProp;
-        if ((propName is not null) && (propName.Length != 0))
+    private static ArgumentException CreateInvalidIndexedExpressionException(string expression)
+    {
+        return new ArgumentException($"Databinding: '{expression}' is not a valid indexed expression.", nameof(expression));
+    }
+
+    // Returns a string for a quoted index and for an index that is not an integer, or null when the index is empty
+    private static object? ParseIndex(ReadOnlySpan<char> index)
+    {
+        if (index.IsEmpty)
+            return null;
+
+        if (index.Length >= 2 && index[0] is '"' or '\'' && index[^1] == index[0])
+            return index[1..^1].ToString();
+
+        if (char.IsDigit(index[0]) && int.TryParse(index, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedIndex))
+            return parsedIndex;
+
+        return index.ToString();
+    }
+
+    [RequiresUnreferencedCode("TypeDescriptor use reflection")]
+    private static object? GetIndexedValue(object collection, object index, string expression)
+    {
+        if (index is int intIndex)
         {
-            collectionProp = GetPropertyValue(container, propName);
-        }
-        else
-        {
-            collectionProp = container;
-        }
+            if (collection is Array array)
+                return array.GetValue(intIndex);
 
-        if (collectionProp is not null)
-        {
-            if (collectionProp is Array arrayProp && intIndex)
-            {
-                return arrayProp.GetValue((int)indexValue);
-            }
-            else if ((collectionProp is IList list) && intIndex)
-            {
-                return list[(int)indexValue];
-            }
-            else
-            {
-                var propInfo = collectionProp.GetType().GetProperty("Item", BindingFlags.Public | BindingFlags.Instance, binder: null, returnType: null, [indexValue.GetType()], modifiers: null);
-                if (propInfo != null)
-                    return propInfo.GetValue(collectionProp, [indexValue]);
-
-                throw new ArgumentException($"Databinding: '{collectionProp.GetType().FullName}' does not allow indexed access.", nameof(expression));
-            }
+            if (collection is IList list)
+                return list[intIndex];
         }
 
-        return null;
+        var propInfo = collection.GetType().GetProperty("Item", BindingFlags.Public | BindingFlags.Instance, binder: null, returnType: null, [index.GetType()], modifiers: null);
+        if (propInfo is not null)
+            return propInfo.GetValue(collection, [index]);
+
+        throw new ArgumentException($"Databinding: '{collection.GetType().FullName}' does not allow the indexed access of '{expression}'.", nameof(expression));
     }
 
     [RequiresUnreferencedCode("TypeDescriptor use reflection")]
@@ -303,4 +298,29 @@ public static class DataBinder
             }
         }
     }
+
+#if !NET11_0_OR_GREATER
+    // Before .NET 11, TypeDescriptor keeps the types it describes alive, so a collectible AssemblyLoadContext could not be unloaded
+    private static bool CanSkipTypeDescriptor(object container)
+    {
+        var type = container.GetType();
+        return type.IsCollectible && container is not ICustomTypeDescriptor && !type.IsDefined(typeof(TypeDescriptionProviderAttribute), inherit: true);
+    }
+
+    [RequiresUnreferencedCode("Use reflection")]
+    private static PropertyInfo? FindProperty(Type type, string propertyName)
+    {
+        // A property can hide the property of a base class
+        for (var currentType = type; currentType is not null; currentType = currentType.BaseType)
+        {
+            foreach (var property in currentType.GetProperties(BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly))
+            {
+                if (string.Equals(property.Name, propertyName, StringComparison.OrdinalIgnoreCase) && property.CanRead && property.GetIndexParameters().Length is 0)
+                    return property;
+            }
+        }
+
+        return null;
+    }
+#endif
 }

@@ -130,7 +130,9 @@ A transaction can be opened while another one is open. When the inner transactio
 
 - A commit or a rollback that fails leaves the transaction open, so you can roll it back, or retry once the cause is fixed.
 - Reverting the actions that already ran can fail too. Then an `AggregateException` holds both the original failure and the failure of the revert, and the actions that could not be reverted stay applied.
+- An event handler that throws, or a [merge](05-MergingActions.md) with the previous step that throws, does not prevent the commit: the exception reaches the caller of [CommitAsync](cref:Meziantou.Framework.UndoRedo.UndoRedoTransaction.CommitAsync), but the transaction is committed, and disposing it does not roll it back. See [Errors in event handlers](06-UndoHistoryInTheUI.md#errors-in-event-handlers).
 - [IsCompleted](cref:Meziantou.Framework.UndoRedo.UndoRedoTransaction.IsCompleted) tells whether the transaction was committed or rolled back. Completing it a second time throws an `InvalidOperationException`.
+- A committed transaction is recorded already: passing it to [RecordActionAsync](cref:Meziantou.Framework.UndoRedo.UndoRedoManager.RecordActionAsync) throws an `InvalidOperationException` as long as it is not undone. The same goes for a transaction that contains a nested transaction recorded on its own.
 
 ## Cancellation
 

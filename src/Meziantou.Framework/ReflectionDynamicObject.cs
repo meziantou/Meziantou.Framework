@@ -141,6 +141,11 @@ public sealed class ReflectionDynamicObject : DynamicObject
             {
                 type = type.BaseType;
             }
+            catch (TargetInvocationException ex) when (ex.InnerException is not null)
+            {
+                // Not DoNotWrapExceptions: a MissingMethodException thrown by the method must not be handled as a missing member
+                ExceptionDispatchInfo.Throw(ex.InnerException);
+            }
         }
 
         result = null;
@@ -203,33 +208,20 @@ public sealed class ReflectionDynamicObject : DynamicObject
 
     private bool TryGetMemberValue(string name, out object? result)
     {
-        if (_originalObject is null)
-        {
-            if (_typeCache.StaticProperties.TryGetValue(name, out var property))
-            {
-                result = property.GetValue(null);
-                return true;
-            }
+        var (properties, fields) = _originalObject is null
+            ? (_typeCache.StaticProperties, _typeCache.StaticFields)
+            : (_typeCache.InstanceProperties, _typeCache.InstanceFields);
 
-            if (_typeCache.StaticFields.TryGetValue(name, out var field))
-            {
-                result = field.GetValue(null);
-                return true;
-            }
+        if (properties.TryGetValue(name, out var property))
+        {
+            result = property.Getter.GetValue(_originalObject, BindingFlags.DoNotWrapExceptions, binder: null, index: null, culture: null);
+            return true;
         }
-        else
-        {
-            if (_typeCache.InstanceProperties.TryGetValue(name, out var property))
-            {
-                result = property.GetValue(_originalObject);
-                return true;
-            }
 
-            if (_typeCache.InstanceFields.TryGetValue(name, out var field))
-            {
-                result = field.GetValue(_originalObject);
-                return true;
-            }
+        if (fields.TryGetValue(name, out var field))
+        {
+            result = field.GetValue(_originalObject);
+            return true;
         }
 
         result = null;
@@ -238,33 +230,20 @@ public sealed class ReflectionDynamicObject : DynamicObject
 
     private bool TrySetMemberValue(string name, object? value)
     {
-        if (_originalObject is null)
-        {
-            if (_typeCache.StaticProperties.TryGetValue(name, out var property))
-            {
-                property.SetValue(null, value);
-                return true;
-            }
+        var (properties, fields) = _originalObject is null
+            ? (_typeCache.StaticProperties, _typeCache.StaticFields)
+            : (_typeCache.InstanceProperties, _typeCache.InstanceFields);
 
-            if (_typeCache.StaticFields.TryGetValue(name, out var field))
-            {
-                field.SetValue(null, value);
-                return true;
-            }
+        if (properties.TryGetValue(name, out var property))
+        {
+            property.Setter.SetValue(_originalObject, value, BindingFlags.DoNotWrapExceptions, binder: null, index: null, culture: null);
+            return true;
         }
-        else
-        {
-            if (_typeCache.InstanceProperties.TryGetValue(name, out var property))
-            {
-                property.SetValue(_originalObject, value);
-                return true;
-            }
 
-            if (_typeCache.InstanceFields.TryGetValue(name, out var field))
-            {
-                field.SetValue(_originalObject, value);
-                return true;
-            }
+        if (fields.TryGetValue(name, out var field))
+        {
+            field.SetValue(_originalObject, value);
+            return true;
         }
 
         return false;
@@ -332,11 +311,11 @@ public sealed class ReflectionDynamicObject : DynamicObject
 
         public List<(ConstructorInfo Constructor, int ParameterCount)> Constructors { get; } = [];
 
-        public Dictionary<string, PropertyInfo> InstanceProperties { get; } = new Dictionary<string, PropertyInfo>(StringComparer.Ordinal);
+        public Dictionary<string, PropertyAccessors> InstanceProperties { get; } = new Dictionary<string, PropertyAccessors>(StringComparer.Ordinal);
         public Dictionary<string, FieldInfo> InstanceFields { get; } = new Dictionary<string, FieldInfo>(StringComparer.Ordinal);
         public List<IndexerInfo> InstanceIndexers { get; } = [];
 
-        public Dictionary<string, PropertyInfo> StaticProperties { get; } = new Dictionary<string, PropertyInfo>(StringComparer.Ordinal);
+        public Dictionary<string, PropertyAccessors> StaticProperties { get; } = new Dictionary<string, PropertyAccessors>(StringComparer.Ordinal);
         public Dictionary<string, FieldInfo> StaticFields { get; } = new Dictionary<string, FieldInfo>(StringComparer.Ordinal);
         public List<IndexerInfo> StaticIndexers { get; } = [];
 
@@ -361,7 +340,7 @@ public sealed class ReflectionDynamicObject : DynamicObject
                     }
                     else
                     {
-                        typeCache.InstanceProperties.TryAdd(propertyInfo.Name, propertyInfo);
+                        AddProperty(typeCache.InstanceProperties, propertyInfo);
                     }
                 }
 
@@ -380,7 +359,7 @@ public sealed class ReflectionDynamicObject : DynamicObject
                     }
                     else
                     {
-                        typeCache.StaticProperties.TryAdd(propertyInfo.Name, propertyInfo);
+                        AddProperty(typeCache.StaticProperties, propertyInfo);
                     }
                 }
 
@@ -393,6 +372,54 @@ public sealed class ReflectionDynamicObject : DynamicObject
             }
 
             return typeCache;
+        }
+
+        // The properties are added from the most derived type
+        private static void AddProperty(Dictionary<string, PropertyAccessors> properties, PropertyInfo property)
+        {
+            if (properties.TryGetValue(property.Name, out var accessors))
+            {
+                accessors.AddBaseProperty(property);
+            }
+            else
+            {
+                properties.Add(property.Name, new PropertyAccessors(property));
+            }
+        }
+    }
+
+    /// <summary>The properties to use to read and to write a property. They differ when a type overrides only one of the accessors.</summary>
+    private sealed class PropertyAccessors(PropertyInfo property)
+    {
+        private bool _isOverride = IsOverride(property);
+
+        public PropertyInfo Getter { get; private set; } = property;
+
+        public PropertyInfo Setter { get; private set; } = property;
+
+        public void AddBaseProperty(PropertyInfo property)
+        {
+            // The property hides the ones of the base types, whose accessors must not be used
+            if (!_isOverride)
+                return;
+
+            if (!Getter.CanRead && property.CanRead)
+            {
+                Getter = property;
+            }
+
+            if (!Setter.CanWrite && property.CanWrite)
+            {
+                Setter = property;
+            }
+
+            _isOverride = IsOverride(property);
+        }
+
+        private static bool IsOverride(PropertyInfo property)
+        {
+            var accessor = property.GetMethod ?? property.SetMethod;
+            return accessor is { IsVirtual: true } && !accessor.Attributes.HasFlag(MethodAttributes.NewSlot);
         }
     }
 

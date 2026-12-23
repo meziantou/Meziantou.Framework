@@ -85,7 +85,7 @@ the tool writes:
 
 ## Read the standard input
 
-Without `--input`, the tool reads the document from the standard input. Pipe the description of a Jira issue to it:
+Without `--input`, the tool reads the document from the standard input. The input is read as UTF-8, with or without a byte order mark, whatever the encoding of the console; what you type in the console is read in its encoding. Pipe the description of a Jira issue to it:
 
 ```bash
 curl -s -u "$JIRA_USER:$JIRA_TOKEN" "https://example.atlassian.net/rest/api/3/issue/ABC-1" | jq .fields.description | Meziantou.Framework.AtlassianDataFormat.Tool
@@ -135,12 +135,13 @@ Version 2.1 on Windows 11
 | `--task-list-style <Checkbox\|PlainText>` | [TaskListStyle](cref:Meziantou.Framework.AtlassianDataFormat.AdfToMarkdownOptions.TaskListStyle) |
 | `--decision-list-style <BulletList\|PlainText>` | [DecisionListStyle](cref:Meziantou.Framework.AtlassianDataFormat.AdfToMarkdownOptions.DecisionListStyle) |
 | `--unknown-node-handling <KeepContent\|Skip\|Throw>` | [UnknownNodeHandling](cref:Meziantou.Framework.AtlassianDataFormat.AdfToMarkdownOptions.UnknownNodeHandling) |
+| `--allowed-url-schemes <scheme>…` | [AllowedUrlSchemes](cref:Meziantou.Framework.AtlassianDataFormat.AdfToMarkdownOptions.AllowedUrlSchemes) |
 | `--mention-format <format>` | [MentionFormat](cref:Meziantou.Framework.AtlassianDataFormat.AdfToMarkdownOptions.MentionFormat) |
 | `--status-format <format>` | [StatusFormat](cref:Meziantou.Framework.AtlassianDataFormat.AdfToMarkdownOptions.StatusFormat) |
 | `--date-format <format>` | [DateFormat](cref:Meziantou.Framework.AtlassianDataFormat.AdfToMarkdownOptions.DateFormat) |
 
-`--help` lists the options with their defaults. The media and mention resolvers have no command-line option: media stored by Atlassian is written as its alternative text, and a mention without a display name as its identifier.
+`--help` lists the options with their defaults. `--allowed-url-schemes` takes one or more schemes, such as `--allowed-url-schemes https mailto`. The media and mention resolvers and the callback of the skipped nodes have no command-line option: media stored by Atlassian is written as its alternative text, and a mention without a display name as its identifier.
 
 ## Errors
 
-The tool exits with code 1, and writes the reason to the standard error, when the input file does not exist or the input is not an ADF document. With `--unknown-node-handling Throw`, an unknown node is such an error.
+The tool exits with code 1, and writes the reason to the standard error, when the input file does not exist or cannot be read, when the input is not an ADF document, or when the output file cannot be written, for instance because it is a folder or a read-only file. With `--unknown-node-handling Throw`, an unknown node is such an error.

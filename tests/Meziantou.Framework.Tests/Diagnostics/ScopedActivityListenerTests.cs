@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Reflection;
 using System.Globalization;
 using Meziantou.Framework.Diagnostics;
 
@@ -556,5 +557,90 @@ public sealed class ScopedActivityListenerTests
         }
 
         Assert.Empty(listener.Activities);
+    }
+
+    [Fact]
+    public void ActivityStoppedByAnEventHandler_IsCaptured()
+    {
+        using var source = CreateSource();
+        using var listener = CreateListener(source);
+        listener.ActivityStarted += (sender, e) => e.Activity.Stop();
+
+        source.StartActivity("op");
+
+        Assert.Equal(["op"], OperationNames(listener.Activities));
+    }
+
+    [Fact]
+    public void ActivityStartedByAnEventHandler_IsCapturedByAllListeners()
+    {
+        using var source = CreateSource();
+        using var outer = CreateListener(source);
+        using var inner = CreateListener(source);
+        var innerEvents = 0;
+        var outerEvents = new List<string>();
+        outer.ActivityStarted += (sender, e) => outerEvents.Add(e.Activity.OperationName);
+        inner.ActivityStarted += (sender, e) =>
+        {
+            innerEvents++;
+            using (source.StartActivity("from-handler"))
+            {
+            }
+        };
+
+        using (source.StartActivity("op"))
+        {
+        }
+
+        // The handler is not called for the activity it starts
+        Assert.Equal(1, innerEvents);
+        Assert.Equal(["from-handler", "op"], OperationNames(inner.Activities));
+        Assert.Equal(["from-handler", "op"], OperationNames(outer.Activities));
+        Assert.Equal(["from-handler", "op"], outerEvents.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task MaxActivityCount_ChildrenOfARunningActivityAreCaptured()
+    {
+        using var source = CreateSource();
+        using var listener = CreateListener(source, options => options.MaxActivityCount = 2);
+
+        var parent = source.StartActivity("parent");
+        Assert.NotNull(parent);
+        for (var i = 0; i < 10; i++)
+        {
+            using (source.StartActivity("other"))
+            {
+            }
+        }
+
+        Task task;
+        using (ExecutionContext.SuppressFlow())
+        {
+            task = Task.Run(() => source.StartActivity("child", ActivityKind.Internal, parent.Context)?.Stop(), TestContext.Current.CancellationToken);
+        }
+
+        await task;
+        parent.Stop();
+
+        Assert.Equal(["child", "parent"], OperationNames(listener.Activities));
+    }
+
+    [Fact]
+    public void MaxActivityCount_ForgetsTheIdentifiersOfTheOldActivities()
+    {
+        using var source = CreateSource();
+        using var listener = CreateListener(source, options => options.MaxActivityCount = 10);
+
+        for (var i = 0; i < 1_000; i++)
+        {
+            source.StartActivity("op")?.Stop();
+        }
+
+        Assert.HasCount(10, listener.Activities);
+
+        // Each identifier takes memory as long as the listener
+        var identifiers = (System.Collections.ICollection)typeof(ScopedActivityListener).GetField("_capturedSpanIds", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(listener)!;
+        Assert.HasCountLessThanOrEqual(11, identifiers);
     }
 }

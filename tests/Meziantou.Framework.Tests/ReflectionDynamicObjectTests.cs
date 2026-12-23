@@ -322,4 +322,63 @@ public class ReflectionDynamicObjectTests
     {
         public long this[long value] => value + 1;
     }
+
+    [Fact]
+    public void ReflectionDynamicObject_MethodAndPropertyExceptionsAreRethrown()
+    {
+        dynamic instance = new ReflectionDynamicObject(new ThrowingMembers());
+        dynamic type = new ReflectionDynamicObject(typeof(ThrowingMembers));
+
+        Assert.Equal("method", Assert.Throws<InvalidOperationException>((Action)(() => _ = instance.Method())).Message);
+        Assert.Equal("get", Assert.Throws<InvalidOperationException>((Action)(() => _ = instance.Property)).Message);
+        Assert.Equal("set", Assert.Throws<InvalidOperationException>((Action)(() => instance.Property = 1)).Message);
+        Assert.Equal("static", Assert.Throws<InvalidOperationException>((Action)(() => _ = type.StaticMethod())).Message);
+
+        // An exception wrapped by the method itself is not unwrapped
+        Assert.Throws<System.Reflection.TargetInvocationException>((Action)(() => _ = instance.Wrapped()));
+    }
+
+    [Fact]
+    public void ReflectionDynamicObject_PartialOverride()
+    {
+        var getter = new OverridesGetter();
+        dynamic dynamicGetter = new ReflectionDynamicObject(getter);
+        dynamicGetter.Value = 5;
+        Assert.Equal(50, (int)dynamicGetter.Value);
+
+        var setter = new OverridesSetter();
+        dynamic dynamicSetter = new ReflectionDynamicObject(setter);
+        dynamicSetter.Value = 5;
+        Assert.Equal(6, (int)dynamicSetter.Value);
+    }
+
+    private sealed class ThrowingMembers
+    {
+        private readonly string _method = "method";
+
+        public int Property
+        {
+            get => throw new InvalidOperationException("get");
+            set => throw new InvalidOperationException("set");
+        }
+
+        public void Method() => throw new InvalidOperationException(_method);
+        public void Wrapped() => throw new System.Reflection.TargetInvocationException(_method, inner: null);
+        public static void StaticMethod() => throw new InvalidOperationException("static");
+    }
+
+    private class VirtualProperty
+    {
+        public virtual int Value { get; set; }
+    }
+
+    private sealed class OverridesGetter : VirtualProperty
+    {
+        public override int Value => base.Value * 10;
+    }
+
+    private sealed class OverridesSetter : VirtualProperty
+    {
+        public override int Value { set => base.Value = value + 1; }
+    }
 }

@@ -107,11 +107,12 @@ static partial class IOUtilities
         }
     }
 
-    // Removing a link only needs write permission on its parent directory on Unix, and setting the
-    // attributes of a link there changes the mode of its target, which can be outside the deleted tree.
+    // Removing an entry only needs write permission on its parent directory on Unix, which is already set. Setting the
+    // attributes of an entry there changes a mode that can be used outside the deleted tree: the target of a symbolic
+    // link, or a file that has other hard links.
     private static void RemoveReadOnlyAttributeOfEntry(FileSystemInfo fileSystemInfo)
     {
-        if (!OperatingSystem.IsWindows() && fileSystemInfo.Attributes.HasFlag(FileAttributes.ReparsePoint))
+        if (!OperatingSystem.IsWindows())
             return;
 
         RemoveReadOnlyAttribute(fileSystemInfo);

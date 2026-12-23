@@ -67,7 +67,7 @@ Assert.False(range.IsInRangeInclusive(Range.Create(5, 15)));
 | [IsInRangeUpperInclusive](cref:Meziantou.Framework.Range{T}.IsInRangeUpperInclusive) | Excluded | Included |
 
 - Each method has an overload that takes a [Range\<T\>](cref:Meziantou.Framework.Range{T}): it returns `true` when both bounds of that range pass the check.
-- For a reference type, such as `string`, a `null` bound is not checked: the range is open on that side.
+- For a reference type, such as `string`, a `null` bound is not checked: the range is open on that side. A range that is open on one side is only contained in a range that is open on the same side.
 - The constructor throws an `ArgumentException` when [From](cref:Meziantou.Framework.Range{T}.From) is greater than [To](cref:Meziantou.Framework.Range{T}.To).
 
 [Overlaps](cref:Meziantou.Framework.Range{T}.Overlaps) checks whether two ranges have a value in common, and [Intersect](cref:Meziantou.Framework.Range{T}.Intersect) returns the values they have in common, or `null` when they have none. Both include the bounds:
@@ -129,7 +129,7 @@ Assert.Equal(2026, date.Year);
 | [NextSingle](cref:Meziantou.Framework.RandomExtensions.NextSingle), [NextDouble](cref:Meziantou.Framework.RandomExtensions.NextDouble), [NextDecimal](cref:Meziantou.Framework.RandomExtensions.NextDecimal) | A number from `min` (included) to `max` (excluded) |
 | `NextDateTime(min, max)` | A date from `min` (included) to `max` (excluded) |
 | `NextFromList(list)` | A random element of an array, a list, a collection, a span or a memory |
-| `NextString(length, chars)` | A string of `length` characters taken from `chars` |
+| `NextString(length, chars)` | A string of `length` characters taken from `chars`, which cannot be empty. The method picks UTF-16 code units, so do not use characters that take two of them, such as emojis |
 | `NextString(minLength, maxLength, chars)` | The same, with a length from `minLength` to `maxLength`, both included |
 
 - To get any value of the type, call the overload without parameters: the maximum of a range is excluded, so `NextByte(0, 255)` never returns 255.

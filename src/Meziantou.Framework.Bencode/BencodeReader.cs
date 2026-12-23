@@ -11,6 +11,7 @@ namespace Meziantou.Framework.Bencode;
 /// The reader checks the encoding as it reads (one encoding per integer and string, keys that are strings, at most 64
 /// nested containers, a single root value), and throws a <see cref="FormatException"/> at the first invalid token. It does
 /// not detect duplicate dictionary keys, which would require keeping every key: <see cref="ReadValueAsync"/> does.
+/// The reader cannot be used after a <see cref="FormatException"/>. It can after a canceled read: see <see cref="ReadAsync"/>.
 /// </remarks>
 public sealed class BencodeReader : IAsyncDisposable
 {
@@ -33,7 +34,13 @@ public sealed class BencodeReader : IAsyncDisposable
     private bool _isFinished;
     private bool _isDisposed;
     private bool _hasFailed;
+    private bool _isReadIncomplete;
     private ReadOnlyMemory<byte> _stringValue;
+
+    // The string whose length is consumed but whose bytes did not all arrive. The reader keeps it when a read is canceled:
+    // the next bytes are the rest of the string, which must not be read as tokens
+    private ArrayBufferWriter<byte>? _partialString;
+    private int _partialStringLength;
     private BencodeInteger? _integerValue;
     private ArrayBufferWriter<byte>? _capture;
 
@@ -65,11 +72,24 @@ public sealed class BencodeReader : IAsyncDisposable
     /// <summary>Reads the next token.</summary>
     /// <returns><see langword="true"/> when a token was read; <see langword="false"/> when the root value is complete and the data ends.</returns>
     /// <exception cref="FormatException">The data is not valid bencode, or it has data after the root value.</exception>
+    /// <exception cref="InvalidOperationException">A previous read threw a <see cref="FormatException"/>.</exception>
+    /// <remarks>
+    /// When the read is canceled, the reader has no current token (<see cref="TokenType"/> is <see cref="BencodeTokenType.None"/>).
+    /// Call this method again to read the token whose read was canceled.
+    /// </remarks>
     public async ValueTask<bool> ReadAsync(CancellationToken cancellationToken = default)
     {
+        ObjectDisposedException.ThrowIf(_isDisposed, this);
+        ThrowIfFailed();
+
+        // There is no current token until the read completes, so a canceled read does not leave the previous one without its value
+        _isReadIncomplete = true;
+        TokenType = BencodeTokenType.None;
         try
         {
-            return await ReadCoreAsync(cancellationToken).ConfigureAwait(false);
+            var result = await ReadCoreAsync(cancellationToken).ConfigureAwait(false);
+            _isReadIncomplete = false;
+            return result;
         }
         catch (FormatException)
         {
@@ -80,7 +100,6 @@ public sealed class BencodeReader : IAsyncDisposable
 
     private async ValueTask<bool> ReadCoreAsync(CancellationToken cancellationToken)
     {
-        ObjectDisposedException.ThrowIf(_isDisposed, this);
         if (_isFinished)
             return false;
 
@@ -94,9 +113,14 @@ public sealed class BencodeReader : IAsyncDisposable
                 throw new FormatException("Unexpected trailing data after bencode value.");
 
             _isFinished = true;
-            TokenType = BencodeTokenType.None;
             AdvanceReader();
             return false;
+        }
+
+        if (_partialString is not null)
+        {
+            await ReadStringTokenAsync(cancellationToken).ConfigureAwait(false);
+            return true;
         }
 
         var token = await PeekByteAsync(cancellationToken).ConfigureAwait(false);
@@ -124,9 +148,7 @@ public sealed class BencodeReader : IAsyncDisposable
                 if (current is < (byte)'0' or > (byte)'9')
                     throw new FormatException($"Bencode dictionary keys must be strings (position {BytesConsumed}).");
 
-                _stringValue = await ReadStringAsync(cancellationToken).ConfigureAwait(false);
-                _containers[^1] = container with { ExpectsKey = false };
-                TokenType = BencodeTokenType.Key;
+                await ReadStringTokenAsync(cancellationToken).ConfigureAwait(false);
                 return true;
             }
         }
@@ -140,9 +162,7 @@ public sealed class BencodeReader : IAsyncDisposable
                 break;
 
             case >= (byte)'0' and <= (byte)'9':
-                _stringValue = await ReadStringAsync(cancellationToken).ConfigureAwait(false);
-                TokenType = BencodeTokenType.String;
-                OnValueCompleted();
+                await ReadStringTokenAsync(cancellationToken).ConfigureAwait(false);
                 break;
 
             case (byte)'l' or (byte)'d':
@@ -197,12 +217,17 @@ public sealed class BencodeReader : IAsyncDisposable
     public BigInteger GetBigInteger() => GetInteger().BigIntegerValue;
 
     /// <summary>Returns the value that starts at the current token, reading the rest of the list or dictionary it starts.</summary>
-    /// <remarks>After the call, the reader is positioned on the last token of the value. A key returns a <see cref="BencodeString"/>.</remarks>
-    /// <exception cref="InvalidOperationException">The current token does not start a value.</exception>
+    /// <remarks>
+    /// After the call, the reader is positioned on the last token of the value. A key returns a <see cref="BencodeString"/>.
+    /// When the operation is canceled, the part of the value already read is lost, and <see cref="ReadAsync"/> reads the next token inside it.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">The current token does not start a value, the previous read was canceled, or a previous read threw a <see cref="FormatException"/>.</exception>
     /// <exception cref="FormatException">The data is not valid bencode, or a dictionary has a duplicate key.</exception>
     public async ValueTask<BencodeValue> ReadValueAsync(CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_isDisposed, this);
+        ThrowIfFailed();
+        ThrowIfReadIncomplete();
 
         // Iterative, so the depth of the data does not grow the async state machine chain
         var containers = new Stack<(BencodeValue Container, BencodeString? PendingKey)>();
@@ -277,9 +302,14 @@ public sealed class BencodeReader : IAsyncDisposable
     }
 
     /// <summary>Skips the children of the current <see cref="BencodeTokenType.StartList"/> or <see cref="BencodeTokenType.StartDictionary"/> token, and positions the reader on its end. Other tokens are left as they are.</summary>
+    /// <remarks>When the operation is canceled, <see cref="ReadAsync"/> reads the next token inside the list or the dictionary.</remarks>
+    /// <exception cref="FormatException">The data is not valid bencode.</exception>
+    /// <exception cref="InvalidOperationException">The previous read was canceled, or a previous read threw a <see cref="FormatException"/>.</exception>
     public async ValueTask SkipAsync(CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_isDisposed, this);
+        ThrowIfFailed();
+        ThrowIfReadIncomplete();
         if (TokenType is not (BencodeTokenType.StartList or BencodeTokenType.StartDictionary))
             return;
 
@@ -322,6 +352,18 @@ public sealed class BencodeReader : IAsyncDisposable
         return result;
     }
 
+    private void ThrowIfFailed()
+    {
+        if (_hasFailed)
+            throw new InvalidOperationException("Cannot read more data because the bencode data is not valid.");
+    }
+
+    private void ThrowIfReadIncomplete()
+    {
+        if (_isReadIncomplete)
+            throw new InvalidOperationException($"The previous read did not complete. Call {nameof(ReadAsync)} to read the next token.");
+    }
+
     private BencodeInteger GetInteger()
     {
         if (TokenType is not BencodeTokenType.Integer || _integerValue is null)
@@ -360,40 +402,62 @@ public sealed class BencodeReader : IAsyncDisposable
         }
     }
 
+    /// <summary>Reads the string at the current position, or the rest of the string a canceled read started, which is a key where the dictionary expects one.</summary>
+    private async ValueTask ReadStringTokenAsync(CancellationToken cancellationToken)
+    {
+        _stringValue = await ReadStringAsync(cancellationToken).ConfigureAwait(false);
+        if (_containers.Count > 0 && _containers[^1] is { IsDictionary: true, ExpectsKey: true } dictionary)
+        {
+            _containers[^1] = dictionary with { ExpectsKey = false };
+            TokenType = BencodeTokenType.Key;
+            return;
+        }
+
+        TokenType = BencodeTokenType.String;
+        OnValueCompleted();
+    }
+
     private async ValueTask<ReadOnlyMemory<byte>> ReadStringAsync(CancellationToken cancellationToken)
     {
-        int length;
-        int headerLength;
-        while (!TryReadStringLength(_buffer, out length, out headerLength))
+        if (_partialString is null)
         {
-            if (!await ReadMoreAsync(cancellationToken).ConfigureAwait(false))
-                throw new FormatException("Invalid bencode string length format.");
+            int length;
+            int headerLength;
+            while (!TryReadStringLength(_buffer, out length, out headerLength))
+            {
+                if (!await ReadMoreAsync(cancellationToken).ConfigureAwait(false))
+                    throw new FormatException("Invalid bencode string length format.");
+            }
+
+            Consume(headerLength);
+            if (length is 0)
+                return ReadOnlyMemory<byte>.Empty;
+
+            if (_buffer.Length >= length)
+            {
+                var bytes = _buffer.Slice(0, length).ToArray();
+                Consume(length);
+                return bytes;
+            }
+
+            _partialString = new ArrayBufferWriter<byte>(Math.Min(length, InitialStringBufferSize));
+            _partialStringLength = length;
         }
 
-        Consume(headerLength);
-        if (length is 0)
-            return ReadOnlyMemory<byte>.Empty;
-
-        if (_buffer.Length >= length)
-        {
-            var bytes = _buffer.Slice(0, length).ToArray();
-            Consume(length);
-            return bytes;
-        }
-
-        var destination = new ArrayBufferWriter<byte>(Math.Min(length, InitialStringBufferSize));
-        while (destination.WrittenCount < length)
+        while (_partialString.WrittenCount < _partialStringLength)
         {
             if (_buffer.IsEmpty && !await ReadMoreAsync(cancellationToken).ConfigureAwait(false))
                 throw new FormatException("Unexpected end of bencode string data.");
 
-            var bytesToCopy = (int)Math.Min(_buffer.Length, length - destination.WrittenCount);
-            _buffer.Slice(0, bytesToCopy).CopyTo(destination.GetSpan(bytesToCopy));
-            destination.Advance(bytesToCopy);
+            var bytesToCopy = (int)Math.Min(_buffer.Length, _partialStringLength - _partialString.WrittenCount);
+            _buffer.Slice(0, bytesToCopy).CopyTo(_partialString.GetSpan(bytesToCopy));
+            _partialString.Advance(bytesToCopy);
             Consume(bytesToCopy);
         }
 
-        return destination.WrittenMemory;
+        var result = _partialString.WrittenMemory;
+        _partialString = null;
+        return result;
     }
 
     private async ValueTask<byte?> PeekByteAsync(CancellationToken cancellationToken)
@@ -477,6 +541,10 @@ public sealed class BencodeReader : IAsyncDisposable
         while (!_isReaderCompleted)
         {
             AdvanceReader();
+
+            // The buffer is not valid once the reader advanced, and a canceled read does not replace it. The bytes that are
+            // not consumed are returned again by the next read
+            _buffer = default;
 
             var readResult = await _reader.ReadAsync(cancellationToken).ConfigureAwait(false);
             _buffer = readResult.Buffer;

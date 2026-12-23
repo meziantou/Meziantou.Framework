@@ -10,14 +10,20 @@ namespace Meziantou.Framework.FileConversionTool.Epub;
 internal sealed class EpubPackage
 {
     private const string ContainerPath = "META-INF/container.xml";
+    private const string EncryptionPath = "META-INF/encryption.xml";
+
+    // The elements of an XML document nested deeper than this are not read: the recursive code that reads the document would
+    // overflow the stack
+    private const int MaxXmlDepth = 1000;
 
     // The size of the XML documents read to analyze the book
     private const int MaxXmlLength = 16 * 1024 * 1024;
 
     private readonly Dictionary<string, EpubManifestItem> _manifestByPath;
 
-    private EpubPackage(string packagePath, string? title, string? author, bool isPrePaginated, IReadOnlyList<EpubManifestItem> manifest, IReadOnlyList<EpubManifestItem> spine)
+    private EpubPackage(string packagePath, string? title, string? author, bool isPrePaginated, IReadOnlyList<EpubManifestItem> manifest, IReadOnlyList<EpubManifestItem> spine, IReadOnlyList<string> missingSpineItems)
     {
+        MissingSpineItems = missingSpineItems;
         PackagePath = packagePath;
         Title = title;
         Author = author;
@@ -47,8 +53,11 @@ internal sealed class EpubPackage
     /// <summary>Gets the documents of the reading order, in order.</summary>
     public IReadOnlyList<EpubManifestItem> Spine { get; }
 
+    /// <summary>Gets the identifiers of the documents of the reading order that the manifest does not have.</summary>
+    public IReadOnlyList<string> MissingSpineItems { get; }
+
     /// <summary>Reads the package of a book.</summary>
-    /// <exception cref="InvalidDataException">The archive is not an EPUB book: no container, no package document, or invalid XML.</exception>
+    /// <exception cref="InvalidDataException">The archive is not an EPUB book: no container, no package document, or invalid XML; or the documents of the book are encrypted.</exception>
     public static EpubPackage Read(ZipArchive archive)
     {
         if (archive.Entries.Count > ZipFiles.MaxEntryCount)
@@ -57,7 +66,48 @@ internal sealed class EpubPackage
         var containerEntry = archive.GetEntry(ContainerPath) ?? throw new InvalidDataException($"The book has no '{ContainerPath}' file");
         var packagePath = ReadPackagePath(ReadXml(containerEntry)) ?? throw new InvalidDataException("The container of the book does not name a package document");
         var packageEntry = archive.GetEntry(packagePath) ?? throw new InvalidDataException($"The package document '{packagePath}' of the book does not exist");
-        return ReadPackage(packagePath, ReadXml(packageEntry));
+        var package = ReadPackage(packagePath, ReadXml(packageEntry));
+        var encryptedPaths = ReadEncryptedPaths(archive);
+        if (package.Spine.Any(item => encryptedPaths.Contains(item.Path)))
+            throw new InvalidDataException("The book is protected by DRM");
+
+        return package;
+    }
+
+    /// <summary>Gets the paths of the encrypted files of a book, without the obfuscated fonts, which are not protected by DRM.</summary>
+    private static HashSet<string> ReadEncryptedPaths(ZipArchive archive)
+    {
+        var result = new HashSet<string>(StringComparer.Ordinal);
+        if (archive.GetEntry(EncryptionPath) is not { } entry)
+            return result;
+
+        XmlDocument document;
+        try
+        {
+            document = ReadXml(entry);
+        }
+        catch (InvalidDataException)
+        {
+            // The book can be read when its documents are not encrypted
+            return result;
+        }
+
+        foreach (var data in Descendants(document.DocumentElement, "EncryptedData"))
+        {
+            var algorithm = Children(data, "EncryptionMethod").FirstOrDefault()?.GetAttribute("Algorithm");
+            if (algorithm is "http://www.idpf.org/2008/embedding" or "http://ns.adobe.com/pdf/enc#RC")
+                continue;
+
+            foreach (var reference in Children(data, "CipherData").SelectMany(cipherData => Children(cipherData, "CipherReference")))
+            {
+                if (ResolvePath(basePath: "", reference.GetAttribute("URI")) is { } path)
+                {
+                    result.Add(path);
+                }
+            }
+        }
+
+        return result;
     }
 
     /// <summary>Gets the manifest item of a path of the archive, or null when the manifest does not list it.</summary>
@@ -129,7 +179,7 @@ internal sealed class EpubPackage
     }
 
     /// <summary>Parses an XML document. DTDs are ignored and no external resource is loaded.</summary>
-    /// <exception cref="InvalidDataException">The data is not well-formed XML.</exception>
+    /// <exception cref="InvalidDataException">The data is not well-formed XML, or its elements are nested too deeply.</exception>
     public static XmlDocument ParseXml(byte[] data, string name)
     {
         var settings = new XmlReaderSettings
@@ -142,6 +192,16 @@ internal sealed class EpubPackage
 
         try
         {
+            using (var depthStream = new MemoryStream(data, writable: false))
+            using (var depthReader = XmlReader.Create(depthStream, settings))
+            {
+                while (depthReader.Read())
+                {
+                    if (depthReader.Depth > MaxXmlDepth)
+                        throw new InvalidDataException($"The elements of the file '{name}' of the book are nested too deeply");
+                }
+            }
+
             using var stream = new MemoryStream(data, writable: false);
             using var reader = XmlReader.Create(stream, settings);
             var document = new XmlDocument { XmlResolver = null };
@@ -180,12 +240,12 @@ internal sealed class EpubPackage
         var root = package.DocumentElement ?? throw new InvalidDataException("The package document of the book is empty");
 
         string? title = null;
-        string? author = null;
+        var authors = new List<string>();
         var isPrePaginated = false;
         foreach (var metadata in Children(root, "metadata"))
         {
             title ??= NullIfEmpty(Children(metadata, "title").FirstOrDefault()?.InnerText);
-            author ??= NullIfEmpty(Children(metadata, "creator").FirstOrDefault()?.InnerText);
+            authors.AddRange(Children(metadata, "creator").Select(creator => NullIfEmpty(creator.InnerText)).OfType<string>());
             foreach (var meta in Children(metadata, "meta"))
             {
                 if (meta.GetAttribute("property") is "rendition:layout" && meta.InnerText.Trim() is "pre-paginated")
@@ -216,6 +276,7 @@ internal sealed class EpubPackage
         }
 
         var spine = new List<EpubManifestItem>();
+        var missingSpineItems = new List<string>();
         foreach (var spineElement in Children(root, "spine"))
         {
             foreach (var itemRef in Children(spineElement, "itemref"))
@@ -224,13 +285,18 @@ internal sealed class EpubPackage
                 {
                     spine.Add(item);
                 }
+                else
+                {
+                    missingSpineItems.Add(itemRef.GetAttribute("idref"));
+                }
             }
         }
 
         if (spine.Count is 0)
             throw new InvalidDataException("The reading order (spine) of the book is empty");
 
-        return new EpubPackage(packagePath, title, author, isPrePaginated, manifest, spine);
+        var author = authors.Count > 0 ? string.Join(", ", authors.Distinct(StringComparer.Ordinal)) : null;
+        return new EpubPackage(packagePath, title, author, isPrePaginated, manifest, spine, missingSpineItems);
 
         static string? NullIfEmpty(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
     }

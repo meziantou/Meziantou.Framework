@@ -62,7 +62,7 @@ Assert.Equal(["A", "b", "C"], names);
 ```
 <!-- endref -->
 
-- [AddRange](cref:Meziantou.Framework.EnumerableExtensions.AddRange) adds items to any `ICollection<T>`, and [RemoveAll](cref:Meziantou.Framework.EnumerableExtensions.RemoveAll) removes the items that match a predicate.
+- [AddRange](cref:Meziantou.Framework.EnumerableExtensions.AddRange) adds items to any `ICollection<T>`, and [RemoveAll](cref:Meziantou.Framework.EnumerableExtensions.RemoveAll) removes the items that match a predicate. The predicate is called once per item, in the order of the collection.
 - [Replace](cref:Meziantou.Framework.EnumerableExtensions.Replace) replaces an item of an `IList<T>`, and throws an `ArgumentOutOfRangeException` when it is not in the list. [AddOrReplace](cref:Meziantou.Framework.EnumerableExtensions.AddOrReplace) adds the new item when the old one is not in the list.
 - `EnqueueRange` adds several items to a `Queue<T>` or a `ConcurrentQueue<T>`.
 

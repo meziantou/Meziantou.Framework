@@ -1,6 +1,8 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Net;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Meziantou.Framework.Markdown;
 
 namespace Meziantou.Framework.AtlassianDataFormat.Tests;
@@ -406,10 +408,12 @@ public sealed class AdfToMarkdownTests
     [InlineData("x><img src=x onerror=alert(1)>", "x%3E%3Cimg%20src=x%20onerror=alert(1)%3E")]
     public void LinkHrefIsNotReadAsHtmlWhenTheLinkIsNotRead(string href, string expected)
     {
-        // A blank line ends the paragraph in the middle of the link text: the destination is read as text
-        var document = new AdfDocument { Content = [new AdfParagraph { Content = [new AdfText { Text = "a\n\nb", Marks = [new AdfLinkMark { Href = href }] }] }] };
+        // There are no links in links: the destination of the outer one is read as text
+        var link = new AdfLinkMark { Href = href };
+        var card = new AdfInlineCard { Url = "https://example.com/", Data = JsonDocument.Parse("""{"name":"card"}""").RootElement, Marks = [link] };
+        var document = new AdfDocument { Content = [new AdfParagraph { Content = [new AdfText { Text = "a ", Marks = [link] }, card] }] };
         var markdown = document.ToMarkdown();
-        Assert.Equal("[a\n\nb](" + expected + ")", markdown);
+        Assert.Equal("[a [card](https://example.com/)](" + expected + ")", markdown);
         AssertNoRawHtml(markdown);
     }
 
@@ -537,6 +541,11 @@ public sealed class AdfToMarkdownTests
     [InlineData("-", @"\-")]
     [InlineData("=", @"\=")]
     [InlineData("== ", @"\==")]
+    [InlineData(@"a\n-:\nb", "a\n\\-:\nb")]
+    [InlineData(@"a\n:-: \nb", "a\n\\:-: \nb")]
+    [InlineData(@"a\n:\nb", "a\n:\nb")]
+    [InlineData(@"a\n-\u000B\nb", "a\n\\-\u000B\nb")]
+    [InlineData(@"a\u0000b", "a\uFFFDb")]
     [InlineData("> not a quote", @"\> not a quote")]
     [InlineData("    not code", "not code")]
     [InlineData(@"\tnot code", "not code")]
@@ -681,7 +690,10 @@ public sealed class AdfToMarkdownTests
         };
 
         var code = text.Replace("\r\n", " ", StringComparison.Ordinal).Replace('\r', ' ').Replace('\n', ' ');
-        var expected = string.Join('\n', text, "x", text, "1" + text, text, "x", text, text, "x", text, code);
+
+        // The heading is one line
+        var heading = code;
+        var expected = string.Join('\n', text, "x", text, "1" + text, heading, "x", text, text, "x", text, code);
         foreach (var options in new[] { new AdfToMarkdownOptions(), new AdfToMarkdownOptions { HeadingStyle = AdfHeadingStyle.Setext, LineBreakStyle = AdfLineBreakStyle.Backslash } })
         {
             var markdown = document.ToMarkdown(options);
@@ -1412,7 +1424,7 @@ public sealed class AdfToMarkdownTests
         {
             Content =
             [
-                // A blank line ends the paragraph, and the link: its destination is text
+                // A blank line ends the paragraph, and the link: there is one on each side
                 new AdfParagraph { Content = [new AdfText { Text = "a\n\nb", Marks = [link] }, Code()] },
 
                 // There are no links in links: the brackets around the card are text
@@ -1425,7 +1437,7 @@ public sealed class AdfToMarkdownTests
 
         var markdown = document.ToMarkdown(new AdfToMarkdownOptions { MentionFormat = "[{text}]({id})" });
         Assert.Equal(
-            "[a\n\nb](https\\://example.com/)`a <img src=x onerror=alert(1)>`\n\n" +
+            "[a](https://example.com/)\n\n[b](https://example.com/)`a <img src=x onerror=alert(1)>`\n\n" +
             "[a [card](https://example.com/) https\\://example.com/x](https\\://example.com/)`a <img src=x onerror=alert(1)>`\n\n" +
             "[a](https\\://example.com/x y)`a <img src=x onerror=alert(1)>`",
             markdown);
@@ -1904,7 +1916,7 @@ public sealed class AdfToMarkdownTests
                 var c = text[i];
                 switch (c)
                 {
-                    case '\\' or '*' or '`' or '[' or ']' or '<' or '>' or '|':
+                    case '\\' or '*' or '`' or '[' or ']' or '<' or '>' or '|' or '~':
                         sb.Append('\\').Append(c);
                         break;
 
@@ -1940,7 +1952,7 @@ public sealed class AdfToMarkdownTests
                         sb.Append(c);
                         break;
 
-                    case '~' or '-':
+                    case '-':
                         if ((i + 1 < text.Length && text[i + 1] == c) || (i > 0 && text[i - 1] == c))
                         {
                             sb.Append('\\');
@@ -1992,5 +2004,570 @@ public sealed class AdfToMarkdownTests
         AssertMarkdown(Doc(Paragraph($"""{Text("a ")},{Text("b", strong)},{Text(" c", strong)},{Text(" d \\t ")}""")), "a **b c** d");
         var emoji = $$"""{"type":"emoji","attrs":{"shortName":":x:","text":"x"},"marks":[{{strong}}]}""";
         AssertMarkdown(Doc(Paragraph($"{Text("a", strong)},{emoji},{Text("b ", strong)}")), "**axb**");
+    }
+
+    // --- Marks read back ---
+
+    /// <summary>
+    /// Returns the text and the marks of the HTML of an inline content: <c>{strong}a{}b</c> is a strong "a" and a "b"
+    /// without marks. The marks are sorted, and the consecutive characters with the same marks are one run.
+    /// </summary>
+    private static string ReadMarks(string html)
+    {
+        var result = new StringBuilder();
+        var open = new List<string>();
+        var current = "";
+        foreach (Match match in Regex.Matches(html, "<(?<close>/?)(?<name>[a-z0-9]+)(?: href=\"(?<href>[^\"]*)\")?[^>]*>|(?<text>[^<]+)", RegexOptions.ExplicitCapture, TimeSpan.FromSeconds(10)))
+        {
+            if (match.Groups["text"].Success)
+            {
+                var marks = string.Join(',', open.Order(StringComparer.Ordinal));
+                if (marks != current)
+                {
+                    result.Append('{').Append(marks).Append('}');
+                    current = marks;
+                }
+
+                result.Append(WebUtility.HtmlDecode(match.Groups["text"].Value));
+            }
+            else if (match.Groups["close"].Length > 0)
+            {
+                open.RemoveAt(open.Count - 1);
+            }
+            else if (match.Groups["name"].Value is "br" or "img")
+            {
+                result.Append('<').Append(match.Groups["name"].Value).Append('>');
+            }
+            else
+            {
+                open.Add(match.Groups["href"].Success ? "link=" + match.Groups["href"].Value : match.Groups["name"].Value);
+            }
+        }
+
+        return result.ToString();
+    }
+
+    private static string ToHtml(string markdown, MarkdownParseOptions? parseOptions = null)
+        => MarkdownHtmlRenderer.ToHtml(MarkdownSyntaxTree.ParseText(markdown, parseOptions ?? MarkdownParseOptions.GitHubFlavored)).TrimEnd('\n');
+
+    private static AdfText MarkedText(string text, string marks) => new()
+    {
+        Text = text,
+        Marks =
+        [
+            .. marks.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(AdfMark (mark) => mark switch
+            {
+                "strong" => new AdfStrongMark(),
+                "em" => new AdfEmphasisMark(),
+                "del" => new AdfStrikeMark(),
+                "code" => new AdfCodeMark(),
+                "sub" => new AdfSubSupMark { Type = AdfSubSupType.Subscript },
+                "sup" => new AdfSubSupMark { Type = AdfSubSupType.Superscript },
+                _ => new AdfLinkMark { Href = mark["link=".Length..] },
+            }),
+        ],
+    };
+
+    /// <summary>Asserts that the texts and their marks, in turn, read back from a paragraph and from a cell of a pipe table.</summary>
+    private static void AssertMarksAreReadBack(params string[] runs)
+    {
+        AdfNode[] nodes = [.. runs.Chunk(2).Select(run => MarkedText(run[0], run[1]))];
+        var expected = new StringBuilder();
+        var previousMarks = "";
+        foreach (var run in runs.Chunk(2))
+        {
+            var marks = string.Join(',', run[1].Split(',', StringSplitOptions.RemoveEmptyEntries).Order(StringComparer.Ordinal));
+            if (marks != previousMarks)
+            {
+                expected.Append('{').Append(marks).Append('}');
+                previousMarks = marks;
+            }
+
+            expected.Append(run[0]);
+        }
+
+        var hasStrike = runs.Any(run => run.Contains("del", StringComparison.Ordinal));
+        foreach (var marker in Enum.GetValues<AdfEmphasisMarker>())
+        {
+            var options = new AdfToMarkdownOptions { EmphasisMarker = marker };
+            var paragraph = new AdfDocument { Content = [new AdfParagraph { Content = nodes }] }.ToMarkdown(options);
+            foreach (var parseOptions in new[] { MarkdownParseOptions.Default, MarkdownParseOptions.GitHubFlavored })
+            {
+                // The strikethrough is an extension of GitHub Flavored Markdown
+                if (hasStrike && parseOptions == MarkdownParseOptions.Default)
+                    continue;
+
+                Assert.Equal($"{expected}", ReadMarks(ToHtml(paragraph, parseOptions)["<p>".Length..^"</p>".Length]));
+            }
+
+            var table = new AdfDocument { Content = [new AdfTable { Content = [new AdfTableRow { Content = [new AdfTableHeader { Content = [new AdfParagraph { Content = nodes }] }] }] }] }.ToMarkdown(options);
+            var tableHtml = ToHtml(table);
+            var cell = tableHtml[(tableHtml.IndexOf("<th>", StringComparison.Ordinal) + "<th>".Length)..tableHtml.IndexOf("</th>", StringComparison.Ordinal)];
+            Assert.Equal($"{expected}", ReadMarks(cell));
+        }
+    }
+
+    [Theory]
+    [InlineData("Name:", "strong", "value", "")]
+    [InlineData("Status", "", ":", "strong", " ok", "")]
+    [InlineData("a", "", "(b)", "strong", "c", "")]
+    [InlineData("a", "", "(b)", "del", "c", "")]
+    [InlineData("\"quoted\"", "em", "s", "")]
+    [InlineData("x", "", "2", "strong,sup")]
+    [InlineData("a", "strong", "b", "strong,code")]
+    [InlineData("a", "strong", "b", "strong,del")]
+    [InlineData("a", "", "b", "em", "c", "")]
+    [InlineData("a", "", "b", "strong", "c", "")]
+    [InlineData("a", "strong", "b", "em")]
+    [InlineData("a", "em", "b", "em,strong", "c", "em")]
+    [InlineData("a", "em", "b", "em,strong", "c", "strong")]
+    [InlineData("a", "strong", "b", "em,strong", "c", "")]
+    [InlineData("a", "del", "b", "strong", "c", "del")]
+    [InlineData("a", "strong", "b", "strong,link=https://example.com/", "c", "strong")]
+    [InlineData("a", "link=https://example.com/", "b", "link=https://example.com/,strong", "c", "")]
+    [InlineData("a", "link=https://example.com/a", "b", "link=https://example.com/b")]
+    [InlineData("*", "strong", "a", "em")]
+    [InlineData("~", "del", "a", "")]
+    [InlineData("€5", "strong", "x", "")]
+    [InlineData("日本（語）", "strong", "です", "")]
+    [InlineData("a", "", "`", "code,em", "b", "")]
+    [InlineData("a", "sub", "b", "sup", "c", "sub,em")]
+    public void MarksAreReadBack(params string[] runs)
+    {
+        AssertMarksAreReadBack(runs);
+    }
+
+    [Theory]
+    [InlineData("a ", "strong", "b", "", "**a** b")]
+    [InlineData("a", "strong", "b", "strong,code", "**a`b`**")]
+    [InlineData("a", "", "b", "em", "a*b*")]
+    [InlineData("Name:", "strong", "value", "", "<strong>Name:</strong>value")]
+    public void MarksAreWrittenWithHtmlOnlyWhenTheDelimitersAreNotRead(string text1, string marks1, string text2, string marks2, string expected)
+    {
+        var document = new AdfDocument { Content = [new AdfParagraph { Content = [MarkedText(text1, marks1), MarkedText(text2, marks2)] }] };
+        Assert.Equal(expected, document.ToMarkdown());
+    }
+
+    [Fact]
+    public void UnderscoreInAWordIsWrittenAsAnAsterisk()
+    {
+        var document = new AdfDocument { Content = [new AdfParagraph { Content = [MarkedText("a", ""), MarkedText("b", "em"), MarkedText("c ", ""), MarkedText("d", "em")] }] };
+        Assert.Equal("a*b*c _d_", document.ToMarkdown(new AdfToMarkdownOptions { EmphasisMarker = AdfEmphasisMarker.Underscore }));
+    }
+
+    [Theory]
+    [InlineData(AdfLineBreakStyle.TrailingSpaces)]
+    [InlineData(AdfLineBreakStyle.Backslash)]
+    public void HardBreaksInAMarkAreReadBack(AdfLineBreakStyle style)
+    {
+        var strong = new AdfStrongMark();
+        var document = new AdfDocument
+        {
+            Content =
+            [
+                new AdfParagraph { Content = [new AdfText { Text = "a", Marks = [strong] }, new AdfHardBreak(), new AdfText { Text = "b", Marks = [strong] }] },
+                new AdfParagraph { Content = [new AdfText { Text = "a", Marks = [strong] }, new AdfHardBreak(), new AdfHardBreak(), new AdfText { Text = "b", Marks = [strong] }, new AdfHardBreak()] },
+            ],
+        };
+
+        var html = ToHtml(document.ToMarkdown(new AdfToMarkdownOptions { LineBreakStyle = style }));
+        Assert.StartsWith("<p><strong>a", html);
+        Assert.DoesNotContain("*", html);
+        Assert.DoesNotContain("\\", html);
+    }
+
+    [Theory]
+    [InlineData("a", "\nb")]
+    [InlineData("a", "\n\nb")]
+    [InlineData("a", " \n \n b")]
+    [InlineData("a\n", "\nb")]
+    [InlineData("a\n", "b")]
+    public void BackslashHardBreakBeforeABlankLineIsNotReadAsText(string before, string after)
+    {
+        foreach (var breaks in new[] { 1, 2 })
+        {
+            var document = new AdfDocument { Content = [new AdfParagraph { Content = [new AdfText { Text = before }, .. Enumerable.Range(0, breaks).Select(_ => new AdfHardBreak()), new AdfText { Text = after }] }] };
+            var html = ToHtml(document.ToMarkdown(new AdfToMarkdownOptions { LineBreakStyle = AdfLineBreakStyle.Backslash }));
+            Assert.DoesNotContain("\\", html);
+        }
+    }
+
+    // --- Escaping in GitHub Flavored Markdown ---
+
+    [Fact]
+    public void ExclamationMarkBeforeALinkIsEscaped()
+    {
+        var link = """{"type":"link","attrs":{"href":"https://e.com/"}}""";
+        AssertMarkdown(Doc(Paragraph($"{Text("Look!")},{Text("here", link)}")), @"Look\![here](https://e.com/)");
+        AssertMarkdown(Doc(Paragraph($"{Text(@"Look\\!")},{Text("here", link)}")), @"Look\\\![here](https://e.com/)");
+        AssertMarkdown(Doc(Paragraph($$"""{{Text("Look!")}},{"type":"inlineCard","attrs":{"data":{"name":"n","url":"https://e.com/"} } }""")), @"Look\![n](https://e.com/)");
+        AssertMarkdown(Doc(Paragraph(Text("Look!"))), "Look!");
+        AssertMarksAreReadBack("Look!", "", "here", "link=https://e.com/");
+        AssertMarksAreReadBack("Look!", "strong", "here", "strong,link=https://e.com/");
+    }
+
+    [Fact]
+    public void SingleTildesAreEscaped()
+    {
+        AssertMarkdown(Doc(Paragraph(Text("use ~a~ here"))), @"use \~a\~ here");
+        AssertMarksAreReadBack("use ~a~ here", "");
+    }
+
+    [Theory]
+    [InlineData(AdfLineBreakStyle.TrailingSpaces)]
+    [InlineData(AdfLineBreakStyle.Backslash)]
+    public void HardBreakInATableCellIsReadBack(AdfLineBreakStyle style)
+    {
+        var cell = $$"""{"type":"tableHeader","content":[{{Paragraph($$"""{{Text("a")}},{"type":"hardBreak"},{{Text("b")}}""")}}]}""";
+        var markdown = AdfToMarkdown.Convert(Doc($$"""{"type":"table","content":[{{Row(cell)}}]}"""), new AdfToMarkdownOptions { LineBreakStyle = style });
+        Assert.Equal("| a<br>b |\n| --- |", markdown);
+        Assert.Contains("<th>a<br>b</th>", ToHtml(markdown));
+    }
+
+    [Theory]
+    [InlineData(@"a\|b", @"`a\\|b`")]
+    [InlineData(@"a\\|b", @"`a\\\|b`")]
+    [InlineData("a|b", @"`a\|b`")]
+    public void BackslashBeforeAPipeInTheCodeOfATableCellIsReadBack(string code, string expected)
+    {
+        var document = new AdfDocument { Content = [new AdfTable { Content = [new AdfTableRow { Content = [new AdfTableHeader { Content = [new AdfParagraph { Content = [MarkedText(code, "code")] }] }] }] }] };
+        Assert.Equal($"| {expected} |\n| --- |", document.ToMarkdown());
+        AssertMarksAreReadBack(code, "code");
+    }
+
+    [Theory]
+    [InlineData("https://example.com/?a&copy;=b")]
+    [InlineData("https://example.com/a|b")]
+    [InlineData(@"https://example.com/a\|b")]
+    [InlineData("java&#115;cript:alert(1)")]
+    [InlineData("javascript&colon;alert(1)")]
+    public void LinkHrefIsReadBack(string href)
+    {
+        AdfNode[] inlines = [new AdfText { Text = "a", Marks = [new AdfLinkMark { Href = href }] }, new AdfText { Text = " " }, new AdfInlineCard { Url = href }];
+        var document = new AdfDocument
+        {
+            Content =
+            [
+                new AdfParagraph { Content = inlines },
+                new AdfTable { Content = [new AdfTableRow { Content = [new AdfTableHeader { Content = [new AdfParagraph { Content = inlines }] }] }] },
+            ],
+        };
+
+        var destinations = MarkdownSyntaxTree.ParseText(document.ToMarkdown(), MarkdownParseOptions.GitHubFlavored).GetRoot().DescendantNodes()
+            .Select(node => node switch
+            {
+                MarkdownLinkSyntax link => link.Destination,
+                MarkdownAutolinkSyntax autolink => autolink.Destination,
+                _ => null,
+            })
+            .OfType<string>()
+            .Select(destination => destination.Replace("%5C", "\\", StringComparison.Ordinal));
+        Assert.Equal([href, href, href, href], destinations);
+    }
+
+    // --- Blocks read back ---
+
+    private static AdfParagraph TextParagraph(string text) => new() { Content = [new AdfText { Text = text }] };
+
+    private static AdfListItem Item(string text) => new() { Content = [TextParagraph(text)] };
+
+    private static AdfCodeBlock Code(string code) => new() { Content = [new AdfText { Text = code }] };
+
+    private static void AssertHtml(string expected, AdfNode[] content, AdfToMarkdownOptions? options = null)
+    {
+        var markdown = new AdfDocument { Content = content }.ToMarkdown(options ?? new AdfToMarkdownOptions());
+        Assert.Equal(expected, ToHtml(markdown));
+    }
+
+    [Theory]
+    [InlineData(AdfHeadingStyle.Atx)]
+    [InlineData(AdfHeadingStyle.Setext)]
+    public void HardBreakInAHeadingIsReadBack(AdfHeadingStyle style)
+    {
+        AssertHtml(
+            "<h2>a<br>b</h2>",
+            [new AdfHeading { Level = 2, Content = [new AdfText { Text = "a" }, new AdfHardBreak(), new AdfText { Text = "b" }] }],
+            new AdfToMarkdownOptions { HeadingStyle = style });
+    }
+
+    [Fact]
+    public void ConsecutiveListsAreReadBackAsSeveralLists()
+    {
+        AssertHtml(
+            "<ol>\n<li>a</li>\n<li>b</li>\n</ol>\n<ol start=\"5\">\n<li>c</li>\n</ol>\n<ol>\n<li>d</li>\n</ol>",
+            [
+                new AdfOrderedList { Content = [Item("a"), Item("b")] },
+                new AdfOrderedList { Order = 5, Content = [Item("c")] },
+                new AdfOrderedList { Content = [Item("d")] },
+            ]);
+
+        foreach (var marker in new[] { '-', '*', '+' })
+        {
+            AssertHtml(
+                "<ul>\n<li>a</li>\n</ul>\n<ul>\n<li>b</li>\n</ul>\n<ul>\n<li>c</li>\n</ul>",
+                [
+                    new AdfBulletList { Content = [Item("a")] },
+                    new AdfBulletList { Content = [Item("b")] },
+                    new AdfBulletList { Content = [Item("c")] },
+                ],
+                new AdfToMarkdownOptions { UnorderedListMarker = marker });
+        }
+    }
+
+    [Fact]
+    public void ConsecutiveListsOfDifferentKindsAreReadBackAsSeveralLists()
+    {
+        AssertHtml(
+            "<ul>\n<li>a</li>\n</ul>\n<ul>\n<li><input checked=\"\" disabled=\"\" type=\"checkbox\"> b</li>\n</ul>\n<ul>\n<li>c</li>\n</ul>",
+            [
+                new AdfBulletList { Content = [Item("a")] },
+                new AdfTaskList { Content = [new AdfTaskItem { State = AdfTaskState.Done, Content = [new AdfText { Text = "b" }] }] },
+                new AdfDecisionList { Content = [new AdfDecisionItem { Content = [new AdfText { Text = "c" }] }] },
+            ]);
+    }
+
+    [Fact]
+    public void ConsecutiveListsInALayoutAreReadBackAsSeveralLists()
+    {
+        static AdfLayoutColumn Column(string text) => new() { Content = [new AdfParagraph(), new AdfBulletList { Content = [Item(text)] }] };
+        AssertHtml(
+            "<ul>\n<li>a</li>\n</ul>\n<ul>\n<li>b</li>\n</ul>",
+            [new AdfLayoutSection { Content = [Column("a"), Column("b")] }]);
+    }
+
+    [Fact]
+    public void PanelWithAnEmptyFirstParagraphKeepsItsList()
+    {
+        AssertHtml(
+            "<blockquote>\n<p>ℹ️</p>\n<ul>\n<li>a</li>\n<li>b</li>\n</ul>\n</blockquote>",
+            [new AdfPanel { PanelType = AdfPanelType.Info, Content = [new AdfParagraph(), new AdfBulletList { Content = [Item("a"), Item("b")] }] }]);
+    }
+
+    [Fact]
+    public void IndentedCodeBlockAfterAListOrAnotherCodeBlockIsReadBack()
+    {
+        AssertHtml(
+            "<pre><code>1\n</code></pre>\n<pre><code>2\n</code></pre>\n<pre><code>3\n</code></pre>\n<ul>\n<li>a</li>\n</ul>\n<pre><code>4\n</code></pre>",
+            [Code("1"), Code("2"), Code("3"), new AdfBulletList { Content = [Item("a")] }, Code("4")],
+            new AdfToMarkdownOptions { CodeBlockStyle = AdfCodeBlockStyle.Indented });
+    }
+
+    [Fact]
+    public void HardBreaksAtTheStartOfABlockAreDropped()
+    {
+        AdfNode[] content = [new AdfHardBreak(), new AdfHardBreak(), new AdfText { Text = "a" }];
+        AssertHtml(
+            "<ul>\n<li>a</li>\n</ul>\n<p>a</p>",
+            [new AdfBulletList { Content = [new AdfListItem { Content = [new AdfParagraph { Content = content }] }] }, new AdfParagraph { Content = content }]);
+    }
+
+    [Theory]
+    [InlineData(1234567890, "999999999")]
+    [InlineData(int.MaxValue, "999999999")]
+    [InlineData(999999998, "999999998")]
+    [InlineData(-1, "0")]
+    public void ListNumbersHaveAtMostNineDigits(int order, string expected)
+    {
+        AssertHtml(
+            $"<ol start=\"{expected}\">\n<li>a</li>\n<li>b</li>\n<li>c</li>\n</ol>",
+            [new AdfOrderedList { Order = order, Content = [Item("a"), Item("b"), Item("c")] }]);
+    }
+
+    // --- Schema types ---
+
+    [Fact]
+    public void BlockTaskItemIsACheckBox()
+    {
+        var item = (string state, string content) => $$"""{"type":"blockTaskItem","attrs":{"localId":"2","state":"{{state}}"},"content":[{{content}}]}""";
+        AssertMarkdown(
+            Doc($$"""{"type":"taskList","attrs":{"localId":"1"},"content":[{{item("TODO", Paragraph(Text("do it")))}},{{item("DONE", $"{Paragraph(Text("a"))},{Paragraph(Text("b"))}")}}]}"""),
+            "- [ ] do it\n- [x] a\n\n  b");
+    }
+
+    [Fact]
+    public void BlockTaskItemWithSeveralBlocksIsReadBack()
+    {
+        AssertHtml(
+            "<ul>\n<li>\n<p><input disabled=\"\" type=\"checkbox\"> a</p>\n<p>b</p>\n<pre><code>c\n</code></pre>\n</li>\n</ul>",
+            [new AdfTaskList { Content = [new AdfBlockTaskItem { State = AdfTaskState.ToDo, Content = [TextParagraph("a"), TextParagraph("b"), Code("c")] }] }]);
+    }
+
+    [Fact]
+    public void SyncBlocksAreConverted()
+    {
+        AssertMarkdown(
+            Doc($$"""{"type":"bodiedSyncBlock","attrs":{"resourceId":"r"},"content":[{{Paragraph(Text("a"))}}]},{"type":"syncBlock","attrs":{"resourceId":"r"} },{{Paragraph(Text("b"))}}"""),
+            "a\n\nb");
+    }
+
+    [Fact]
+    public void Documentation_SkippedNodes()
+    {
+        #region AdfToMarkdown_SkippedNodes
+        var json = """
+            {
+              "version": 1,
+              "type": "doc",
+              "content": [
+                { "type": "paragraph", "content": [ { "type": "text", "text": "Before" } ] },
+                { "type": "somethingNew", "content": [ { "type": "paragraph", "content": [ { "type": "text", "text": "Inside" } ] } ] }
+              ]
+            }
+            """;
+
+        var skippedNodes = new List<AdfNode>();
+        var markdown = AdfToMarkdown.Convert(json, new AdfToMarkdownOptions { SkippedNodeCallback = skippedNodes.Add });
+
+        Assert.Equal("Before", markdown);
+        Assert.Equal("somethingNew", ((AdfUnknownNode)skippedNodes[0]).TypeName);
+        #endregion
+
+        Assert.Single(skippedNodes);
+    }
+
+    [Fact]
+    public void SkippedNodeCallbackIsCalledForEachDroppedNode()
+    {
+        var json = Doc($$"""{"type":"syncBlock"},{{Paragraph($$"""{{Text("a")}},{"type":"newInline"}""")}},{"type":"newBlock"}""");
+
+        var skipped = new List<AdfNode>();
+        AssertMarkdown(json, "a", new AdfToMarkdownOptions { SkippedNodeCallback = skipped.Add });
+        Assert.Equal(["SyncBlock", "newInline", "newBlock"], skipped.Select(node => node is AdfUnknownNode unknown ? unknown.TypeName : node.Kind.ToString()));
+
+        // The content is kept: only the reference to the synchronized block is lost
+        skipped.Clear();
+        AssertMarkdown(json, "a", new AdfToMarkdownOptions { UnknownNodeHandling = AdfUnknownNodeHandling.KeepContent, SkippedNodeCallback = skipped.Add });
+        Assert.IsType<AdfSyncBlock>(Assert.Single(skipped));
+    }
+
+    // --- URL schemes ---
+
+    [Fact]
+    public void Documentation_AllowedUrlSchemes()
+    {
+        #region AdfToMarkdown_AllowedUrlSchemes
+        var json = """
+            {
+              "version": 1,
+              "type": "doc",
+              "content": [
+                {
+                  "type": "paragraph",
+                  "content": [
+                    { "type": "text", "text": "safe", "marks": [ { "type": "link", "attrs": { "href": "https://example.com" } } ] },
+                    { "type": "text", "text": " and " },
+                    { "type": "text", "text": "unsafe", "marks": [ { "type": "link", "attrs": { "href": "javascript:alert(1)" } } ] }
+                  ]
+                }
+              ]
+            }
+            """;
+
+        var markdown = AdfToMarkdown.Convert(json, new AdfToMarkdownOptions { AllowedUrlSchemes = ["https", "http", "mailto"] });
+        Assert.Equal("[safe](https://example.com) and unsafe", markdown);
+        #endregion
+    }
+
+    [Theory]
+    [InlineData("javascript:alert(1)", false)]
+    [InlineData("JavaScript:alert(1)", false)]
+    [InlineData(" javascript:alert(1)", false)]
+    [InlineData("java\nscript:alert(1)", false)]
+    [InlineData("data:text/html,a", false)]
+    [InlineData("http://example.com/", false)]
+    [InlineData("https://example.com/", true)]
+    [InlineData("HTTPS://example.com/", true)]
+    [InlineData("/browse/ABC-1:2", true)]
+    [InlineData("?a:b", true)]
+    [InlineData("#a:b", true)]
+    [InlineData("page", true)]
+    public void OnlyTheAllowedSchemesAreLinks(string url, bool isAllowed)
+    {
+        AdfLinkMark link = new() { Href = url };
+        var document = new AdfDocument
+        {
+            Content =
+            [
+                new AdfParagraph { Content = [new AdfText { Text = "a", Marks = [link] }, new AdfText { Text = " " }, new AdfInlineCard { Url = url }] },
+                new AdfBlockCard { Url = url },
+                new AdfEmbedCard { Url = url },
+                new AdfMediaSingle { Content = [new AdfMedia { Type = AdfMediaType.External, Url = url, Alt = "b" }] },
+                new AdfMediaSingle { Marks = [link], Content = [new AdfMedia { Type = AdfMediaType.File, Id = "1", Alt = "c" }] },
+            ],
+        };
+
+        static int CountLinks(string markdown) => MarkdownSyntaxTree.ParseText(markdown, MarkdownParseOptions.GitHubFlavored).GetRoot().DescendantNodes().Count(node => node is MarkdownLinkSyntax or MarkdownAutolinkSyntax);
+        var markdown = document.ToMarkdown(new AdfToMarkdownOptions { AllowedUrlSchemes = ["https"] });
+        Assert.Equal(isAllowed ? 6 : 0, CountLinks(markdown));
+        Assert.Equal(6, CountLinks(document.ToMarkdown()));
+
+        var text = MarkdownPlainTextRenderer.ToPlainText(MarkdownSyntaxTree.ParseText(markdown));
+        Assert.Contains("a", text);
+        if (!isAllowed)
+        {
+            Assert.Contains("\nb\nc", text);
+        }
+    }
+
+    // --- Media and dates ---
+
+    [Fact]
+    public void LinkOfAMediaSingleIsKeptWhenItsMediaHasAnotherMark()
+    {
+        const string Json = """{"type":"mediaSingle","content":[{"type":"media","attrs":{"type":"external","url":"https://example.com/a.png","alt":"A"},"marks":[{"type":"border","attrs":{"size":1,"color":"#000"}}]}],"marks":[{"type":"link","attrs":{"href":"https://example.com"}}]}""";
+        AssertMarkdown(Doc(Json), "[![A](https://example.com/a.png)](https://example.com)");
+    }
+
+    [Theory]
+    [InlineData("-9223372036854775808", "-9223372036854775808")]
+    [InlineData("45792000000", "1971-06-15")]
+    public void DateAtTheLimits(string timestamp, string expected)
+    {
+        AssertMarkdown(Doc(Paragraph($$"""{"type":"date","attrs":{"timestamp":"{{timestamp}}"} }""")), expected);
+    }
+
+    // --- Size of the tables ---
+
+    [Fact]
+    public void ShortRowsAreNotPadded()
+    {
+        AssertMarkdown(
+            Doc($$"""{"type":"table","content":[{{Row(Cell("tableHeader", "a"), Cell("tableHeader", "b"))}},{{Row(Cell("tableCell", "c"))}},{{Row()}}]}"""),
+            "| a | b |\n| --- | --- |\n| c |\n|  |");
+        AssertHtml(
+            "<table>\n<thead>\n<tr>\n<th>a</th>\n<th>b</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td>c</td>\n<td></td>\n</tr>\n<tr>\n<td></td>\n<td></td>\n</tr>\n</tbody>\n</table>",
+            [
+                new AdfTable
+                {
+                    Content =
+                    [
+                        new AdfTableRow { Content = [new AdfTableHeader { Content = [TextParagraph("a")] }, new AdfTableHeader { Content = [TextParagraph("b")] }] },
+                        new AdfTableRow { Content = [new AdfTableCell { Content = [TextParagraph("c")] }] },
+                        new AdfTableRow(),
+                    ],
+                },
+            ]);
+    }
+
+    [Fact]
+    public void SizeOfATableIsProportionalToTheSizeOfItsJson()
+    {
+        const int Count = 4000;
+        var document = new AdfDocument
+        {
+            Content =
+            [
+                new AdfTable
+                {
+                    Content =
+                    [
+                        new AdfTableRow { Content = [.. Enumerable.Range(0, Count).Select(_ => new AdfTableCell())] },
+                        .. Enumerable.Range(0, Count).Select(_ => new AdfTableRow()),
+                    ],
+                },
+            ],
+        };
+
+        Assert.InRange(document.ToMarkdown().Length, 1, document.ToJsonString().Length);
     }
 }

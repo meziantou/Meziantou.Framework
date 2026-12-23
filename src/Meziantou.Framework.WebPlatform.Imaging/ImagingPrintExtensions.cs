@@ -54,6 +54,57 @@ public static class ImagingPrintExtensions
         return result;
     }
 
+    /// <summary>
+    /// Prints the active document of a browsing context and renders its pages one at a time, as they are enumerated: only the
+    /// image of the current page is in memory, and the pages after the last one that is enumerated are not rendered.
+    /// </summary>
+    /// <inheritdoc cref="EnumeratePages(Document, PrintOptions?, ScreenshotOptions?)" path="/remarks"/>
+    /// <param name="browsingContext">The browsing context.</param>
+    /// <param name="printOptions">The page size and the default margins, or null for <see cref="PrintOptions.Default"/>.</param>
+    /// <param name="options">The options of the images (the device pixel ratio, the omission of the white paper), or null for the default options.</param>
+    /// <returns>One image per page, of the size of its page box in device pixels. The caller owns them.</returns>
+    /// <exception cref="InvalidOperationException">The document is not rendered.</exception>
+    public static IEnumerable<Image<Rgba32>> EnumeratePages(this BrowsingContext browsingContext, PrintOptions? printOptions = null, ScreenshotOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(browsingContext);
+        return EnumeratePages(browsingContext.Document, printOptions, options);
+    }
+
+    /// <summary>
+    /// Prints a document and renders its pages one at a time, as they are enumerated: only the image of the current page is in
+    /// memory, and the pages after the last one that is enumerated are not rendered.
+    /// </summary>
+    /// <remarks>
+    /// The document is laid out when the enumeration starts (the <c>beforeprint</c> event is fired then), and it is being
+    /// printed until the enumerator is disposed (the <c>afterprint</c> event is fired then): until then, do not change the
+    /// document, run its event loop or dispose its browsing context.
+    /// </remarks>
+    /// <param name="document">The document, which must be the active document of a browsing context.</param>
+    /// <param name="printOptions">The page size and the default margins, or null for <see cref="PrintOptions.Default"/>.</param>
+    /// <param name="options">The options of the images (the device pixel ratio, the omission of the white paper), or null for the default options.</param>
+    /// <returns>One image per page, of the size of its page box in device pixels. The caller owns them.</returns>
+    /// <exception cref="InvalidOperationException">The document is not rendered (it has no browsing context), or it is already being printed.</exception>
+    public static IEnumerable<Image<Rgba32>> EnumeratePages(this Document document, PrintOptions? printOptions = null, ScreenshotOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        if (document.BrowsingContext is null)
+            throw new InvalidOperationException("The document is not rendered: it is not the active document of a browsing context.");
+
+        return EnumeratePagesIterator(document, printOptions, options);
+    }
+
+    private static IEnumerable<Image<Rgba32>> EnumeratePagesIterator(Document document, PrintOptions? printOptions, ScreenshotOptions? options)
+    {
+        using var steps = document.StartPrintingSteps();
+        using var session = document.BeginPrint(printOptions ?? PrintOptions.Default);
+        session.FetchResources();
+        foreach (var page in session.Paint(paper: options?.OmitBackground != true))
+        {
+            var (pixels, width, height) = Render(document, page, options, pool: null);
+            yield return ImagingScreenshotExtensions.ToImage(pixels, width, height);
+        }
+    }
+
     /// <summary>Prints the active document of a browsing context and renders each page, encoded as PNG.</summary>
     /// <inheritdoc cref="RenderPages(BrowsingContext, PrintOptions?, ScreenshotOptions?)" path="/param"/>
     /// <inheritdoc cref="RenderPages(BrowsingContext, PrintOptions?, ScreenshotOptions?)" path="/exception"/>
@@ -103,9 +154,12 @@ public static class ImagingPrintExtensions
         var result = new List<(byte[] Pixels, int Width, int Height)>(pages.Count);
         foreach (var page in pages)
         {
-            result.Add(ImagingScreenshotExtensions.Render(document, page.DisplayList, new PhysicalRect(0, 0, page.Size.Width, page.Size.Height), options, pool));
+            result.Add(Render(document, page, options, pool));
         }
 
         return result;
     }
+
+    private static (byte[] Pixels, int Width, int Height) Render(Document document, PrintedPage page, ScreenshotOptions? options, System.Buffers.ArrayPool<byte>? pool)
+        => ImagingScreenshotExtensions.Render(document, page.DisplayList, new PhysicalRect(0, 0, page.Size.Width, page.Size.Height), options, pool);
 }

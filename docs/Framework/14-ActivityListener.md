@@ -39,7 +39,7 @@ Pass a [ScopedActivityListenerOptions](cref:Meziantou.Framework.Diagnostics.Scop
 | [ShouldListenTo](cref:Meziantou.Framework.Diagnostics.ScopedActivityListenerOptions.ShouldListenTo) | All sources | A predicate that chooses the sources. It replaces [SourceNames](cref:Meziantou.Framework.Diagnostics.ScopedActivityListenerOptions.SourceNames) when both are set |
 | [SamplingResult](cref:Meziantou.Framework.Diagnostics.ScopedActivityListenerOptions.SamplingResult) | `AllData` | The sampling decision returned for the activities of the scope |
 | [CaptureChildActivities](cref:Meziantou.Framework.Diagnostics.ScopedActivityListenerOptions.CaptureChildActivities) | `true` | Also captures the activities whose parent is captured, even when they run outside the asynchronous flow |
-| [MaxActivityCount](cref:Meziantou.Framework.Diagnostics.ScopedActivityListenerOptions.MaxActivityCount) | `int.MaxValue` | The number of stopped activities kept in [Activities](cref:Meziantou.Framework.Diagnostics.ScopedActivityListener.Activities). When the limit is reached, the oldest are dropped |
+| [MaxActivityCount](cref:Meziantou.Framework.Diagnostics.ScopedActivityListenerOptions.MaxActivityCount) | `int.MaxValue` | The number of stopped activities kept in [Activities](cref:Meziantou.Framework.Diagnostics.ScopedActivityListener.Activities). When the limit is reached, the oldest are dropped. The memory used by the listener does not depend on the number of activities. The children of a running activity are always captured, but an activity started after its parent stopped, outside the asynchronous flow, is ignored when the parent was dropped |
 
 - [ShouldListenTo](cref:Meziantou.Framework.Diagnostics.ScopedActivityListenerOptions.ShouldListenTo) is evaluated once per source and its result is cached by the runtime: it must only depend on the source, not on the current code.
 - `AllDataAndRecorded` sets the `Recorded` flag of the activities, which is sent to other services in the `traceparent` header and changes their own sampling decisions.
@@ -73,6 +73,7 @@ Assert.Equal(["Child", "Parent"], listener.Activities.Select(activity => activit
 
 - [ActivityStarted](cref:Meziantou.Framework.Diagnostics.ScopedActivityListener.ActivityStarted) and [ActivityStopped](cref:Meziantou.Framework.Diagnostics.ScopedActivityListener.ActivityStopped) are raised synchronously, on the thread that starts or stops the activity. [ActivityEventArgs.Activity](cref:Meziantou.Framework.Diagnostics.ActivityEventArgs.Activity) is the activity. In [ActivityStarted](cref:Meziantou.Framework.Diagnostics.ScopedActivityListener.ActivityStarted), its tags, status and duration are not set yet.
 - An exception thrown by a handler is ignored, so a failing handler cannot break the code being observed.
+- The activities that a handler starts or stops are captured, by this listener and by the other ones. This listener does not raise its events for them, so a handler that starts an activity does not call itself.
 
 ## Stream the activities
 

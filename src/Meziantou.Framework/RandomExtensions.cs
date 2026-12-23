@@ -175,6 +175,9 @@ public static class RandomExtensions
         var ratio = random.NextDouble();
         var result = (min * (1D - ratio)) + (max * ratio);
 
+        // The sum of the 2 rounded products can be lower than min
+        result = Math.Max(min, result);
+
         // Rounding can reach max, which is excluded
         return result < max ? result : Math.BitDecrement(max);
     }
@@ -305,20 +308,29 @@ public static class RandomExtensions
         // Interpolate instead of scaling (max - min): the default range is twice decimal.MaxValue,
         // so computing the difference overflows. Both terms below stay within the decimal range.
         var ratio = (decimal)random.NextDouble();
-        return (min * (1m - ratio)) + (max * ratio);
+        var result = (min * (1m - ratio)) + (max * ratio);
+
+        // When the range is small compared to the precision of a decimal, rounding can reach max, which is excluded, or go below min
+        return result >= min && result < max ? result : min;
     }
 
     /// <summary>Returns a random string of the specified length using characters from the provided character set.</summary>
+    /// <remarks>
+    /// The characters are UTF-16 code units, chosen independently. Do not use characters outside of the Basic Multilingual Plane, such as emojis, in
+    /// <paramref name="chars"/>: they are made of 2 code units, so the result could contain only one of them.
+    /// </remarks>
+    /// <exception cref="ArgumentException"><paramref name="chars"/> is empty.</exception>
     public static string NextString(this Random random, int length, string chars)
     {
         return NextString(random, length, length, chars);
     }
 
     /// <summary>Returns a random string with length between the specified range using characters from the provided character set.</summary>
+    /// <inheritdoc cref="NextString(Random, int, string)" path="/remarks|/exception"/>
     public static string NextString(this Random random, int minLength, int maxLength, string chars)
     {
         ArgumentNullException.ThrowIfNull(random);
-        ArgumentNullException.ThrowIfNull(chars);
+        ArgumentException.ThrowIfNullOrEmpty(chars);
 
         var length = minLength + random.Next(0, maxLength - minLength + 1); // length of the string
 

@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+
 namespace Meziantou.Framework.UndoRedo.Tests;
 
 public sealed class UndoRedoManagerTests
@@ -1126,6 +1128,526 @@ public sealed class UndoRedoManagerTests
         Assert.True(manager.CanRedo);
     }
 
+    [Theory]
+    [InlineData(TransactionExecutionMode.Deferred)]
+    [InlineData(TransactionExecutionMode.Immediate)]
+    public async Task HistoryChanged_HandlerThatThrows_LeavesTheTransactionCommitted(TransactionExecutionMode mode)
+    {
+        var manager = new UndoRedoManager();
+        var list = new List<string>();
+        manager.HistoryChanged += (_, _) => throw new InvalidOperationException("a binding blew up");
+
+        var transaction = manager.CreateTransaction(mode);
+        await using (transaction)
+        {
+            await manager.RecordActionAsync(() => list.Add("a"), () => list.Remove("a"), CancellationToken);
+            await manager.RecordActionAsync(() => list.Add("b"), () => list.Remove("b"), CancellationToken);
+            var exception = await Assert.ThrowsAsync<UndoRedoNotificationException>(async () => await transaction.CommitAsync(CancellationToken));
+            Assert.IsType<InvalidOperationException>(exception.InnerException);
+            Assert.True(transaction.IsCompleted);
+        }
+
+        // Disposing the transaction must not roll back what is in the history.
+        Assert.Equal(["a", "b"], list);
+        Assert.Equal([transaction], manager.UndoableActions);
+
+        await Assert.ThrowsAsync<UndoRedoNotificationException>(async () => await manager.UndoAsync(CancellationToken));
+        Assert.Empty(list);
+        Assert.False(manager.CanUndo);
+    }
+
+    [Theory]
+    [InlineData(TransactionExecutionMode.Deferred)]
+    [InlineData(TransactionExecutionMode.Immediate)]
+    public async Task Transaction_Commit_MergeThatThrows_LeavesTheTransactionCommitted(TransactionExecutionMode mode)
+    {
+        var manager = new UndoRedoManager();
+        var list = new List<string>();
+        await manager.RecordActionAsync(new ThrowingMergeAction(list, "previous"), CancellationToken);
+
+        var transaction = manager.CreateTransaction(mode);
+        transaction.AllowToMergeWithPrevious = true;
+        await using (transaction)
+        {
+            await manager.RecordActionAsync(() => list.Add("a"), () => list.Remove("a"), CancellationToken);
+            await Assert.ThrowsAsync<InvalidCastException>(async () => await transaction.CommitAsync(CancellationToken));
+            Assert.True(transaction.IsCompleted);
+        }
+
+        Assert.Equal(["previous", "a"], list);
+        Assert.Equal(2, manager.UndoableActions.Count);
+        Assert.Equal(0, manager.TransactionDepth);
+
+        await manager.UndoAsync(CancellationToken);
+        Assert.Equal(["previous"], list);
+    }
+
+    [Theory]
+    [InlineData(TransactionExecutionMode.Deferred)]
+    [InlineData(TransactionExecutionMode.Immediate)]
+    public async Task HistoryChanged_OnCommit_IsRaisedOnceTheTransactionIsCompleted(TransactionExecutionMode mode)
+    {
+        var manager = new UndoRedoManager();
+        var states = new List<(bool CanUndo, int TransactionDepth, bool ActionIsExecuting, int UndoSteps)>();
+        manager.HistoryChanged += (_, _) => states.Add((manager.CanUndo, manager.TransactionDepth, manager.ActionIsExecuting, manager.UndoableActions.Count));
+
+        await using (var transaction = manager.CreateTransaction(mode))
+        {
+            await manager.RecordActionAsync(() => { }, () => { }, CancellationToken);
+            await transaction.CommitAsync(CancellationToken);
+        }
+
+        Assert.Equal([(true, 0, false, 1)], states);
+    }
+
+    [Fact]
+    public async Task PropertyChanged_RaisedWhenAnActionStartsAndCompletes()
+    {
+        var manager = new UndoRedoManager();
+        await manager.RecordActionAsync(() => { }, () => { }, CancellationToken);
+
+        var changes = new List<(string? Name, bool ActionIsExecuting, bool CanUndo, int UndoSteps)>();
+        manager.PropertyChanged += (_, e) => changes.Add((e.PropertyName, manager.ActionIsExecuting, manager.CanUndo, manager.UndoableActions.Count));
+
+        var completion = new TaskCompletionSource();
+        var task = manager.RecordActionAsync(_ => new ValueTask(completion.Task), () => { }, CancellationToken);
+
+        Assert.False(manager.CanUndo);
+        Assert.Equal(
+            [
+                (nameof(UndoRedoManager.ActionIsExecuting), true, false, 1),
+                (nameof(UndoRedoManager.CanUndo), true, false, 1),
+                (nameof(UndoRedoManager.CanRedo), true, false, 1),
+            ],
+            changes);
+
+        changes.Clear();
+        completion.SetResult();
+        await task;
+
+        // The history is up to date in the first notification that shows that the action is completed.
+        Assert.All(changes, change => Assert.Equal((false, true, 2), (change.ActionIsExecuting, change.CanUndo, change.UndoSteps)));
+        Assert.Contains(nameof(UndoRedoManager.ActionIsExecuting), changes.Select(change => change.Name));
+        Assert.Contains(nameof(UndoRedoManager.CanUndo), changes.Select(change => change.Name));
+        Assert.Contains(nameof(UndoRedoManager.CanRedo), changes.Select(change => change.Name));
+    }
+
+    [Theory]
+    [InlineData("record")]
+    [InlineData("record in a transaction")]
+    [InlineData("commit")]
+    [InlineData("rollback")]
+    [InlineData("undo")]
+    [InlineData("redo")]
+    public async Task PropertyChanged_RaisedWhenAnActionFails(string operation)
+    {
+        var manager = new UndoRedoManager();
+        var fail = false;
+        void MayFail()
+        {
+            if (fail)
+                throw new InvalidCastException("boom");
+        }
+
+        await manager.RecordActionAsync(MayFail, MayFail, CancellationToken);
+        await manager.RecordActionAsync(MayFail, MayFail, CancellationToken);
+        await manager.UndoAsync(CancellationToken);
+
+        UndoRedoTransaction? transaction = null;
+        if (operation is "record in a transaction" or "commit" or "rollback")
+        {
+            transaction = manager.CreateTransaction(operation is "commit" ? TransactionExecutionMode.Deferred : TransactionExecutionMode.Immediate);
+            await manager.RecordActionAsync(MayFail, MayFail, CancellationToken);
+        }
+
+        var expected = (manager.CanUndo, manager.CanRedo, ActionIsExecuting: false);
+        (bool CanUndo, bool CanRedo, bool ActionIsExecuting) displayed = expected;
+        var executionStates = new List<bool>();
+        manager.PropertyChanged += (_, e) =>
+        {
+            switch (e.PropertyName)
+            {
+                case nameof(UndoRedoManager.CanUndo):
+                    displayed.CanUndo = manager.CanUndo;
+                    break;
+                case nameof(UndoRedoManager.CanRedo):
+                    displayed.CanRedo = manager.CanRedo;
+                    break;
+                case nameof(UndoRedoManager.ActionIsExecuting):
+                    displayed.ActionIsExecuting = manager.ActionIsExecuting;
+                    executionStates.Add(manager.ActionIsExecuting);
+                    break;
+            }
+        };
+
+        fail = true;
+        await Assert.ThrowsAsync<InvalidCastException>(async () => await (operation switch
+        {
+            "commit" => transaction!.CommitAsync(CancellationToken),
+            "rollback" => transaction!.RollbackAsync(CancellationToken),
+            "undo" => manager.UndoAsync(CancellationToken),
+            "redo" => manager.RedoAsync(CancellationToken),
+            _ => manager.RecordActionAsync(MayFail, MayFail, CancellationToken),
+        }));
+
+        Assert.Equal([true, false], executionStates);
+        Assert.Equal(expected, displayed);
+        Assert.Equal((manager.CanUndo, manager.CanRedo, manager.ActionIsExecuting), displayed);
+    }
+
+    [Fact]
+    public async Task PropertyChanged_NotRaisedForAnActionThatDoesNotRunYet()
+    {
+        var manager = new UndoRedoManager();
+        await using var transaction = manager.CreateTransaction();
+        var notifications = 0;
+        manager.PropertyChanged += (_, _) => notifications++;
+
+        await manager.RecordActionAsync(() => { }, () => { }, CancellationToken);
+
+        Assert.Equal(0, notifications);
+    }
+
+    [Fact]
+    public async Task PropertyChanged_HandlerThatThrows_DoesNotPreventTheOperation()
+    {
+        var manager = new UndoRedoManager();
+        var list = new List<string>();
+        var historyChanges = 0;
+        manager.PropertyChanged += (_, e) => throw new InvalidCastException(e.PropertyName);
+        manager.HistoryChanged += (_, _) => historyChanges++;
+
+        async Task AssertNotificationFailure(Func<ValueTask> operation)
+        {
+            var exception = await Assert.ThrowsAsync<UndoRedoNotificationException>(async () => await operation());
+            Assert.IsType<InvalidCastException>(exception.InnerException);
+            Assert.False(manager.ActionIsExecuting);
+        }
+
+        await AssertNotificationFailure(() => manager.RecordActionAsync(() => list.Add("a"), () => list.Remove("a"), CancellationToken));
+        Assert.Equal(["a"], list);
+        Assert.True(manager.CanUndo);
+        Assert.Equal(1, historyChanges);
+
+        await AssertNotificationFailure(() => manager.UndoAsync(CancellationToken));
+        Assert.Empty(list);
+        Assert.Equal(2, historyChanges);
+
+        await AssertNotificationFailure(() => manager.RedoAsync(CancellationToken));
+        Assert.Equal(["a"], list);
+        Assert.Equal(3, historyChanges);
+
+        Assert.Throws<UndoRedoNotificationException>(manager.Clear);
+        Assert.False(manager.CanUndo);
+        Assert.Equal(4, historyChanges);
+    }
+
+    [Theory]
+    [InlineData(TransactionExecutionMode.Deferred)]
+    [InlineData(TransactionExecutionMode.Immediate)]
+    public async Task PropertyChanged_HandlerThatThrows_CompletesTheTransaction(TransactionExecutionMode mode)
+    {
+        var manager = new UndoRedoManager();
+        var list = new List<string>();
+        var fail = false;
+        manager.PropertyChanged += (_, _) =>
+        {
+            if (fail)
+                throw new InvalidCastException("binding");
+        };
+
+        var outer = manager.CreateTransaction(mode);
+        var inner = manager.CreateTransaction(mode);
+        await manager.RecordActionAsync(() => list.Add("a"), () => list.Remove("a"), CancellationToken);
+
+        fail = true;
+        await Assert.ThrowsAsync<UndoRedoNotificationException>(async () => await inner.CommitAsync(CancellationToken));
+        Assert.True(inner.IsCompleted);
+        Assert.Equal(1, manager.TransactionDepth);
+
+        await Assert.ThrowsAsync<UndoRedoNotificationException>(async () => await outer.CommitAsync(CancellationToken));
+        Assert.True(outer.IsCompleted);
+        Assert.Equal(0, manager.TransactionDepth);
+        Assert.Equal(["a"], list);
+        Assert.Equal([outer], manager.UndoableActions);
+
+        fail = false;
+        var discarded = manager.CreateTransaction(mode);
+        await manager.RecordActionAsync(() => list.Add("b"), () => list.Remove("b"), CancellationToken);
+
+        fail = true;
+        await Assert.ThrowsAsync<UndoRedoNotificationException>(async () => await discarded.RollbackAsync(CancellationToken));
+        Assert.True(discarded.IsCompleted);
+        Assert.Equal(0, manager.TransactionDepth);
+        Assert.Equal(["a"], list);
+    }
+
+    [Fact]
+    public async Task PropertyChanged_HandlerThatThrows_KeepsTheExceptionOfTheFailedAction()
+    {
+        var manager = new UndoRedoManager();
+        manager.PropertyChanged += (_, _) => throw new InvalidOperationException("binding");
+
+        await Assert.ThrowsAsync<InvalidCastException>(async () => await manager.RecordActionAsync(() => throw new InvalidCastException("boom"), () => { }, CancellationToken));
+
+        Assert.False(manager.ActionIsExecuting);
+        Assert.False(manager.CanUndo);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PropertyChanged_HandlerThatThrows_KeepsTheExceptionOfTheFailedMerge(bool inTransaction)
+    {
+        var manager = new UndoRedoManager();
+        var list = new List<string>();
+        var transaction = inTransaction ? manager.CreateTransaction(TransactionExecutionMode.Immediate) : null;
+        await manager.RecordActionAsync(new ThrowingMergeAction(list, "previous"), CancellationToken);
+
+        var fail = true;
+        manager.PropertyChanged += (_, _) =>
+        {
+            if (fail)
+                throw new InvalidOperationException("binding");
+        };
+
+        var following = new UndoRedoDelegateAction(() => list.Add("a"), () => list.Remove("a")) { AllowToMergeWithPrevious = true };
+        await Assert.ThrowsAsync<InvalidCastException>(async () => await manager.RecordActionAsync(following, CancellationToken));
+        Assert.False(manager.ActionIsExecuting);
+        Assert.Equal(["previous", "a"], list);
+
+        fail = false;
+        if (transaction is not null)
+        {
+            await transaction.RollbackAsync(CancellationToken);
+            Assert.Empty(list);
+        }
+        else
+        {
+            await manager.UndoAsync(CancellationToken);
+            Assert.Equal(["previous"], list);
+        }
+    }
+
+    [Fact]
+    public async Task PropertyChanged_HandlerThatThrows_CreateTransactionLeavesNoOpenTransaction()
+    {
+        var manager = new UndoRedoManager();
+        var fail = true;
+        var displayedDepth = 0;
+        manager.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(UndoRedoManager.TransactionDepth))
+            {
+                displayedDepth = manager.TransactionDepth;
+            }
+
+            if (fail)
+                throw new InvalidCastException("binding");
+        };
+
+        var exception = Assert.Throws<UndoRedoNotificationException>(() => manager.CreateTransaction());
+        Assert.IsType<InvalidCastException>(exception.InnerException);
+        Assert.Equal(0, manager.TransactionDepth);
+        Assert.Equal(0, displayedDepth);
+
+        fail = false;
+        await manager.RecordActionAsync(() => { }, () => { }, CancellationToken);
+        await manager.UndoAsync(CancellationToken);
+        Assert.True(manager.CanRedo);
+    }
+
+    [Theory]
+    [InlineData(TransactionExecutionMode.Deferred)]
+    [InlineData(TransactionExecutionMode.Immediate)]
+    public async Task Transaction_ThatIsApplied_CannotBeRecordedAgain(TransactionExecutionMode mode)
+    {
+        var manager = new UndoRedoManager();
+        var count = 0;
+
+        var transaction = manager.CreateTransaction(mode);
+        await manager.RecordActionAsync(() => count++, () => count--, CancellationToken);
+        await transaction.CommitAsync(CancellationToken);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(async () => await manager.RecordActionAsync(transaction, CancellationToken));
+        Assert.Single(manager.UndoableActions);
+        Assert.Equal(1, count);
+
+        // Once reverted, it can be recorded again, like the other actions.
+        await manager.UndoAsync(CancellationToken);
+        await manager.RecordActionAsync(transaction, CancellationToken);
+        Assert.Single(manager.UndoableActions);
+        Assert.Empty(manager.RedoableActions);
+        Assert.Equal(1, count);
+    }
+
+    [Theory]
+    [InlineData(TransactionExecutionMode.Deferred)]
+    [InlineData(TransactionExecutionMode.Immediate)]
+    public async Task Transaction_WithANestedTransactionRecordedOnItsOwn_CannotBeRecordedAgain(TransactionExecutionMode mode)
+    {
+        var manager = new UndoRedoManager();
+        var list = new List<string>();
+
+        var outer = manager.CreateTransaction(mode);
+        await manager.RecordActionAsync(() => list.Add("a"), () => list.Remove("a"), CancellationToken);
+        var middle = manager.CreateTransaction(mode);
+        var inner = manager.CreateTransaction(mode);
+        await manager.RecordActionAsync(() => list.Add("b"), () => list.Remove("b"), CancellationToken);
+        await inner.CommitAsync(CancellationToken);
+        await middle.CommitAsync(CancellationToken);
+        await outer.CommitAsync(CancellationToken);
+        await manager.UndoAsync(CancellationToken);
+
+        // In an open transaction, where the inner transaction may not be applied yet
+        await using (manager.CreateTransaction(mode))
+        {
+            await manager.RecordActionAsync(inner, CancellationToken);
+            await Assert.ThrowsAsync<InvalidOperationException>(async () => await manager.RecordActionAsync(outer, CancellationToken));
+            await Assert.ThrowsAsync<InvalidOperationException>(async () => await manager.RecordActionAsync(middle, CancellationToken));
+        }
+
+        Assert.Empty(list);
+
+        // In the history
+        await manager.RecordActionAsync(inner, CancellationToken);
+        await Assert.ThrowsAsync<InvalidOperationException>(async () => await manager.RecordActionAsync(outer, CancellationToken));
+        Assert.Equal(["b"], list);
+        Assert.Equal([inner], manager.UndoableActions);
+
+        await manager.UndoAsync(CancellationToken);
+        await manager.RecordActionAsync(outer, CancellationToken);
+        Assert.Equal(["a", "b"], list);
+
+        await manager.UndoAsync(CancellationToken);
+        Assert.Empty(list);
+    }
+
+    [Fact]
+    public async Task Transaction_ThatIsPartOfAnOpenTransaction_CannotBeRecordedAgain()
+    {
+        var manager = new UndoRedoManager();
+        var list = new List<string>();
+
+        await using (var outer = manager.CreateTransaction())
+        {
+            var middle = manager.CreateTransaction();
+            var inner = manager.CreateTransaction();
+            await manager.RecordActionAsync(() => list.Add("a"), () => list.Remove("a"), CancellationToken);
+            await inner.CommitAsync(CancellationToken);
+            await middle.CommitAsync(CancellationToken);
+
+            // They are not applied yet, but they are when the outer transaction is committed.
+            await Assert.ThrowsAsync<InvalidOperationException>(async () => await manager.RecordActionAsync(middle, CancellationToken));
+            await Assert.ThrowsAsync<InvalidOperationException>(async () => await manager.RecordActionAsync(inner, CancellationToken));
+            await outer.CommitAsync(CancellationToken);
+        }
+
+        Assert.Equal(["a"], list);
+        await manager.UndoAsync(CancellationToken);
+        Assert.Empty(list);
+    }
+
+    [Theory]
+    [InlineData(TransactionExecutionMode.Deferred)]
+    [InlineData(TransactionExecutionMode.Immediate)]
+    public void SynchronizationContext_ActionsAndEventsRunOnTheContextOfTheCaller(TransactionExecutionMode mode)
+    {
+        var log = new List<string>();
+        SingleThreadSynchronizationContext.Run(async () =>
+        {
+            var threadId = Environment.CurrentManagedThreadId;
+            void Log(string value) => log.Add(Environment.CurrentManagedThreadId == threadId ? value : value + ":other thread");
+            UndoRedoDelegateAction CreateAction(string name) => new(
+                execute: async ct => { Log("do" + name); await Task.Delay(1, ct).ConfigureAwait(false); },
+                unexecute: async ct => { Log("undo" + name); await Task.Delay(1, ct).ConfigureAwait(false); });
+
+            var manager = new UndoRedoManager();
+            manager.HistoryChanged += (_, _) => Log("HistoryChanged");
+            manager.PropertyChanged += (_, _) =>
+            {
+                if (Environment.CurrentManagedThreadId != threadId)
+                {
+                    Log("PropertyChanged");
+                }
+            };
+
+            await using (var transaction = manager.CreateTransaction(mode))
+            {
+                await manager.RecordActionAsync(CreateAction("1"), CancellationToken);
+                await manager.RecordActionAsync(CreateAction("2"), CancellationToken);
+                await transaction.CommitAsync(CancellationToken);
+            }
+
+            await manager.UndoAsync(CancellationToken);
+            await manager.RedoAsync(CancellationToken);
+
+            await using (manager.CreateTransaction(TransactionExecutionMode.Immediate))
+            {
+                await manager.RecordActionAsync(CreateAction("3"), CancellationToken);
+                await manager.RecordActionAsync(CreateAction("4"), CancellationToken);
+            }
+        });
+
+        Assert.Equal(["do1", "do2", "HistoryChanged", "undo2", "undo1", "HistoryChanged", "do1", "do2", "HistoryChanged", "do3", "do4", "undo4", "undo3"], log);
+    }
+
+    [Fact]
+    public void SynchronizationContext_CompensationRunsOnTheContextOfTheCaller()
+    {
+        var log = new List<string>();
+        SingleThreadSynchronizationContext.Run(async () =>
+        {
+            var threadId = Environment.CurrentManagedThreadId;
+            var failingAction = "";
+            async ValueTask Run(string value, CancellationToken cancellationToken)
+            {
+                log.Add(Environment.CurrentManagedThreadId == threadId ? value : value + ":other thread");
+                await Task.Delay(1, cancellationToken).ConfigureAwait(false);
+                if (failingAction == value)
+                    throw new InvalidCastException("boom");
+            }
+
+            UndoRedoDelegateAction CreateAction(string name) => new(ct => Run("do" + name, ct), ct => Run("undo" + name, ct));
+
+            var manager = new UndoRedoManager();
+            var transaction = manager.CreateTransaction();
+            await manager.RecordActionAsync(CreateAction("1"), CancellationToken);
+            await manager.RecordActionAsync(CreateAction("2"), CancellationToken);
+            await manager.RecordActionAsync(CreateAction("3"), CancellationToken);
+
+            failingAction = "do3";
+            await Assert.ThrowsAsync<InvalidCastException>(async () => await transaction.CommitAsync(CancellationToken));
+            log.Add("|");
+
+            failingAction = "undo1";
+            await transaction.CommitAsync(CancellationToken);
+            log.Add("|");
+            await Assert.ThrowsAsync<InvalidCastException>(async () => await manager.UndoAsync(CancellationToken));
+        });
+
+        Assert.Equal(["do1", "do2", "do3", "undo2", "undo1", "|", "do1", "do2", "do3", "|", "undo3", "undo2", "undo1", "do2", "do3"], log);
+    }
+
+    [Fact]
+    public void SynchronizationContext_MergeRunsOnTheContextOfTheCaller()
+    {
+        SingleThreadSynchronizationContext.Run(async () =>
+        {
+            var threadId = Environment.CurrentManagedThreadId;
+            var manager = new UndoRedoManager();
+            var previous = new ThreadRecordingMergeAction();
+            await manager.RecordActionAsync(previous, CancellationToken);
+            await manager.RecordActionAsync(
+                new UndoRedoDelegateAction(async ct => await Task.Delay(1, ct).ConfigureAwait(false), () => { }) { AllowToMergeWithPrevious = true },
+                CancellationToken);
+
+            Assert.Equal(threadId, previous.MergeThreadId);
+            Assert.Equal(threadId, Environment.CurrentManagedThreadId);
+            Assert.Single(manager.UndoableActions);
+        });
+    }
+
     [Fact]
     public async Task PropertyChanged_RaisedForTheBindableMembers()
     {
@@ -1422,6 +1944,53 @@ public sealed class UndoRedoManagerTests
 
         public override ValueTask<bool> TryToMergeAsync(IUndoRedoAction followingAction, CancellationToken cancellationToken = default)
             => throw new InvalidCastException("the merge implementation did not expect this action type");
+    }
+
+    private sealed class ThreadRecordingMergeAction : UndoRedoActionBase
+    {
+        public int MergeThreadId { get; private set; }
+
+        protected override ValueTask ExecuteCoreAsync(CancellationToken cancellationToken) => ValueTask.CompletedTask;
+
+        protected override ValueTask UnExecuteCoreAsync(CancellationToken cancellationToken) => ValueTask.CompletedTask;
+
+        public override ValueTask<bool> TryToMergeAsync(IUndoRedoAction followingAction, CancellationToken cancellationToken = default)
+        {
+            MergeThreadId = Environment.CurrentManagedThreadId;
+            return new(true);
+        }
+    }
+
+    /// <summary>Runs the callbacks one after the other on the thread that calls <see cref="Run"/>, as the message loop of a UI framework does.</summary>
+    private sealed class SingleThreadSynchronizationContext : SynchronizationContext, IDisposable
+    {
+        private readonly BlockingCollection<(SendOrPostCallback Callback, object? State)> _queue = [];
+
+        public static void Run(Func<Task> func)
+        {
+            var previousContext = Current;
+            using var context = new SingleThreadSynchronizationContext();
+            SetSynchronizationContext(context);
+            try
+            {
+                var task = func();
+                _ = task.ContinueWith(_ => context._queue.CompleteAdding(), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+                foreach (var (callback, state) in context._queue.GetConsumingEnumerable())
+                {
+                    callback(state);
+                }
+
+                task.GetAwaiter().GetResult();
+            }
+            finally
+            {
+                SetSynchronizationContext(previousContext);
+            }
+        }
+
+        public override void Post(SendOrPostCallback d, object? state) => _queue.Add((d, state));
+
+        public void Dispose() => _queue.Dispose();
     }
 
     private sealed class ReentrantMergeAction(List<string> document, string tag, UndoRedoManager manager) : UndoRedoActionBase

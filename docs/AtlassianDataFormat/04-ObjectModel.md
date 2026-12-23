@@ -108,7 +108,7 @@ Assert.Equal("""{"version":1,"type":"doc","content":[{"type":"heading","attrs":{
 
 ## Invalid documents
 
-[Parse](cref:Meziantou.Framework.AtlassianDataFormat.AdfDocument.Parse) throws an [AdfException](cref:Meziantou.Framework.AtlassianDataFormat.AdfException) when the value is not JSON, or when its root is not an object whose `type` is `doc`. [TryParse](cref:Meziantou.Framework.AtlassianDataFormat.AdfDocument.TryParse) returns `false` instead:
+[Parse](cref:Meziantou.Framework.AtlassianDataFormat.AdfDocument.Parse) throws an [AdfException](cref:Meziantou.Framework.AtlassianDataFormat.AdfException) when the value is not JSON, when its root is not an object whose `type` is `doc`, or when it is nested more than 64 levels deep, the default limit of `System.Text.Json`. [TryParse](cref:Meziantou.Framework.AtlassianDataFormat.AdfDocument.TryParse) returns `false` instead:
 
 <!-- ref:../../tests/Meziantou.Framework.AtlassianDataFormat.Tests/AdfDocumentTests.cs;region=AdfDocument_TryParse;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -147,8 +147,8 @@ The nodes of a known type are written from their properties: an attribute their 
 
 ## Supported types
 
-Nodes: `blockCard`, `blockquote`, `bodiedExtension`, `bulletList`, `caption`, `codeBlock`, `date`, `decisionItem`, `decisionList`, `embedCard`, `emoji`, `expand`, `extension`, `hardBreak`, `heading`, `inlineCard`, `inlineExtension`, `layoutColumn`, `layoutSection`, `listItem`, `media`, `mediaGroup`, `mediaInline`, `mediaSingle`, `mention`, `nestedExpand`, `orderedList`, `panel`, `paragraph`, `placeholder`, `rule`, `status`, `table`, `tableCell`, `tableHeader`, `tableRow`, `taskItem`, `taskList`, `text`.
+Nodes: `blockCard`, `blockquote`, `blockTaskItem`, `bodiedExtension`, `bodiedSyncBlock`, `bulletList`, `caption`, `codeBlock`, `date`, `decisionItem`, `decisionList`, `embedCard`, `emoji`, `expand`, `extension`, `hardBreak`, `heading`, `inlineCard`, `inlineExtension`, `layoutColumn`, `layoutSection`, `listItem`, `media`, `mediaGroup`, `mediaInline`, `mediaSingle`, `mention`, `nestedExpand`, `orderedList`, `panel`, `paragraph`, `placeholder`, `rule`, `status`, `syncBlock`, `table`, `tableCell`, `tableHeader`, `tableRow`, `taskItem`, `taskList`, `text`.
 
-Marks: `alignment`, `annotation`, `backgroundColor`, `border`, `breakout`, `code`, `em`, `indentation`, `link`, `strike`, `strong`, `subsup`, `textColor`, `underline`.
+Marks: `alignment`, `annotation`, `backgroundColor`, `border`, `breakout`, `code`, `dataConsumer`, `em`, `fontSize`, `fragment`, `indentation`, `link`, `strike`, `strong`, `subsup`, `textColor`, `underline`.
 
 The class of each type is its name in PascalCase with the `Adf` prefix, such as [AdfBulletList](cref:Meziantou.Framework.AtlassianDataFormat.AdfBulletList), and `Mark` at the end for a mark, such as [AdfStrongMark](cref:Meziantou.Framework.AtlassianDataFormat.AdfStrongMark). Two marks are named after what they do: `em` is [AdfEmphasisMark](cref:Meziantou.Framework.AtlassianDataFormat.AdfEmphasisMark) and `subsup` is [AdfSubSupMark](cref:Meziantou.Framework.AtlassianDataFormat.AdfSubSupMark).

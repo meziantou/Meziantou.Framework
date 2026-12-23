@@ -370,4 +370,10 @@ public sealed class ImmutableEquatableArrayTests
     #region ImmutableEquatableArray_Record
     private sealed record Model(string Name, ImmutableEquatableArray<string> Items);
     #endregion
+
+    [Fact]
+    public void Create_DefaultImmutableArray_ShouldReturnEmpty()
+    {
+        Assert.Same(ImmutableEquatableArray<int>.Empty, ImmutableEquatableArray.Create(default(ImmutableArray<int>)));
+    }
 }

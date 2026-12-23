@@ -1148,17 +1148,23 @@ public sealed class BencodeDocumentTests
     }
 
     [Fact]
-    public void BencodeWriter_WriteUtf8_LoneSurrogatesAreReplaced()
+    public void BencodeWriter_WriteUtf8_LoneSurrogate_ThrowsAndWritesNothing()
     {
-        var buffer = new ExactBufferWriter();
+        var buffer = new ArrayBufferWriter<byte>();
         var writer = new BencodeWriter(buffer);
         writer.WriteStartDictionary();
-        writer.WriteUtf8Key("a\uD800");
-        writer.WriteUtf8String("\uDC00b");
+        Assert.Throws<EncoderFallbackException>(() => writer.WriteUtf8Key("a\uD800"));
+        Assert.Equal("d"u8.ToArray(), buffer.WrittenSpan.ToArray());
+
+        writer.WriteUtf8Key("a");
+        Assert.Throws<EncoderFallbackException>(() => writer.WriteUtf8String("\uDC00b"));
+        Assert.Equal("d1:a"u8.ToArray(), buffer.WrittenSpan.ToArray());
+
+        // The writer still expects the value
+        writer.WriteUtf8String("b");
         writer.WriteEndDictionary();
         writer.Complete();
-
-        Assert.Equal([.. "d4:a"u8, 0xEF, 0xBF, 0xBD, .. "4:"u8, 0xEF, 0xBF, 0xBD, .. "be"u8], buffer.ToArray());
+        Assert.Equal("d1:a1:be"u8.ToArray(), buffer.WrittenSpan.ToArray());
     }
 
     [Fact]
@@ -1269,6 +1275,130 @@ public sealed class BencodeDocumentTests
             await reader.ReadAsync();
             await Assert.ThrowsAsync<FormatException>(async () => await reader.ReadValueAsync());
         }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BencodeReader_CanceledRead_TheNextReadReturnsTheWholeToken(bool cancelPendingRead)
+    {
+        // The strings hold bencode, which must not be read as tokens
+        var data = "d8:i1e2:abe20:i2ei3ei4ei5e123456784:listli-12e5:i6ei7l0:eee"u8.ToArray();
+        string[] expected = ["StartDictionary", "Key i1e2:abe", "String i2ei3ei4ei5e12345678", "Key list", "StartList", "Integer -12", "String i6ei7", "StartList", "String ", "EndList", "EndList", "EndDictionary"];
+
+        // Cancel the read that waits after each byte
+        for (var position = 0; position <= data.Length; position++)
+        {
+            var pipe = new Pipe();
+            await pipe.Writer.WriteAsync(data.AsMemory(0, position));
+            await using var reader = new BencodeReader(pipe.Reader);
+            var tokens = new List<string>();
+            while (true)
+            {
+                using var cancellationTokenSource = new CancellationTokenSource();
+                var task = reader.ReadAsync(cancellationTokenSource.Token).AsTask();
+                if (!task.IsCompleted)
+                {
+                    if (cancelPendingRead)
+                    {
+                        pipe.Reader.CancelPendingRead();
+                    }
+                    else
+                    {
+                        await cancellationTokenSource.CancelAsync();
+                    }
+
+                    await Assert.ThrowsAnyAsync<OperationCanceledException>(() => task.WaitAsync(TimeSpan.FromSeconds(30)));
+                    break;
+                }
+
+                Assert.True(await task);
+                tokens.Add(Describe(reader));
+            }
+
+            Assert.Equal(BencodeTokenType.None, reader.TokenType);
+            Assert.Throws<InvalidOperationException>(() => reader.GetBytes());
+
+            await pipe.Writer.WriteAsync(data.AsMemory(position));
+            await pipe.Writer.CompleteAsync();
+            while (await reader.ReadAsync())
+            {
+                tokens.Add(Describe(reader));
+            }
+
+            Assert.Equal(expected, tokens);
+            Assert.Equal(data.Length, reader.BytesConsumed);
+        }
+
+        static string Describe(BencodeReader reader) => reader.TokenType switch
+        {
+            BencodeTokenType.Key or BencodeTokenType.String => $"{reader.TokenType} {reader.GetUtf8String()}",
+            BencodeTokenType.Integer => $"Integer {reader.GetInt64().ToString(CultureInfo.InvariantCulture)}",
+            _ => reader.TokenType.ToString(),
+        };
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BencodeReader_CanceledSkipOrReadValue_CannotBeResumed(bool skip)
+    {
+        var pipe = new Pipe();
+        await pipe.Writer.WriteAsync("ll1:a5:he"u8.ToArray());
+        await using var reader = new BencodeReader(pipe.Reader);
+        await reader.ReadAsync();
+        await reader.ReadAsync();
+
+        using var cancellationTokenSource = new CancellationTokenSource();
+        var task = ReadInnerListAsync(cancellationTokenSource.Token);
+        await cancellationTokenSource.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => task.WaitAsync(TimeSpan.FromSeconds(30)));
+
+        // The start of the list is already read, so continuing would return a part of the value, or skip nothing
+        await Assert.ThrowsAsync<InvalidOperationException>(() => ReadInnerListAsync(CancellationToken.None));
+
+        await pipe.Writer.WriteAsync("lloee"u8.ToArray());
+        await pipe.Writer.CompleteAsync();
+        Assert.True(await reader.ReadAsync());
+        Assert.Equal("hello", reader.GetUtf8String());
+        Assert.Equal(2, reader.CurrentDepth);
+        Assert.True(await reader.ReadAsync());
+        Assert.Equal(BencodeTokenType.EndList, reader.TokenType);
+        Assert.True(await reader.ReadAsync());
+        Assert.False(await reader.ReadAsync());
+
+        async Task ReadInnerListAsync(CancellationToken cancellationToken)
+        {
+            if (skip)
+            {
+                await reader.SkipAsync(cancellationToken);
+            }
+            else
+            {
+                await reader.ReadValueAsync(cancellationToken);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("lxi1ee")]
+    [InlineData("l01:i1ee")]
+    [InlineData("li01ei1ee")]
+    [InlineData("d1:ai1e1:ai2ei3ee")]
+    [InlineData("lei1e")]
+    public async Task BencodeReader_ReadAfterInvalidData_Throws(string text)
+    {
+        await using var reader = new BencodeReader(new MemoryStream(Encoding.ASCII.GetBytes(text)));
+        await reader.ReadAsync();
+        await Assert.ThrowsAsync<FormatException>(async () =>
+        {
+            await reader.ReadValueAsync();
+            await reader.ReadAsync();
+        });
+
+        await Assert.ThrowsAsync<InvalidOperationException>(async () => await reader.ReadAsync());
+        await Assert.ThrowsAsync<InvalidOperationException>(async () => await reader.ReadValueAsync());
+        await Assert.ThrowsAsync<InvalidOperationException>(async () => await reader.SkipAsync());
     }
 
     [Fact]

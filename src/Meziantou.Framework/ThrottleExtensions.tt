@@ -25,13 +25,18 @@ public static class ThrottleExtensions
     /// <summary>
     /// Wraps the specified <paramref name="action"/> so that it is invoked at most once per <paramref name="interval"/>.
     /// The first call schedules an invocation after the interval using the most recent arguments; calls made while
-    /// an invocation is pending are ignored except for updating the arguments.
+    /// an invocation is pending are ignored except for updating the arguments. A call made while <paramref name="action"/> is
+    /// running schedules another invocation once it ends, so <paramref name="action"/> always runs after the last call.
     /// </summary>
-    /// <remarks>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</remarks>
+    /// <remarks>
+    /// <para>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</para>
+    /// <para><paramref name="action"/> runs in the <see cref="ExecutionContext"/> of the last call, so it sees its <see cref="AsyncLocal{T}"/> values.</para>
+    /// </remarks>
 <#= GetTypeParamDocs(i) #>    /// <param name="action">The action to throttle.</param>
     /// <param name="interval">The minimum amount of time between invocations of <paramref name="action"/>.</param>
     /// <returns>A throttled delegate that wraps <paramref name="action"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="action"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="interval"/> is negative and is not <see cref="Timeout.InfiniteTimeSpan"/>, or is greater than 4294967294 milliseconds (about 49 days), the maximum of a timer.</exception>
     public static Action<#= GetTemplateString(i) #> Throttle<#= GetTemplateString(i) #>(this Action<#= GetTemplateString(i) #> action, TimeSpan interval)
     {
         return Throttle(action, interval, TimeProvider.System, onError: null);
@@ -40,14 +45,19 @@ public static class ThrottleExtensions
     /// <summary>
     /// Wraps the specified <paramref name="action"/> so that it is invoked at most once per <paramref name="interval"/>.
     /// The first call schedules an invocation after the interval using the most recent arguments; calls made while
-    /// an invocation is pending are ignored except for updating the arguments.
+    /// an invocation is pending are ignored except for updating the arguments. A call made while <paramref name="action"/> is
+    /// running schedules another invocation once it ends, so <paramref name="action"/> always runs after the last call.
     /// </summary>
-    /// <remarks>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</remarks>
+    /// <remarks>
+    /// <para>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</para>
+    /// <para><paramref name="action"/> runs in the <see cref="ExecutionContext"/> of the last call, so it sees its <see cref="AsyncLocal{T}"/> values.</para>
+    /// </remarks>
 <#= GetTypeParamDocs(i) #>    /// <param name="action">The action to throttle.</param>
     /// <param name="interval">The minimum amount of time between invocations of <paramref name="action"/>.</param>
     /// <param name="timeProvider">The <see cref="TimeProvider"/> used to measure the <paramref name="interval"/>.</param>
     /// <returns>A throttled delegate that wraps <paramref name="action"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="action"/> or <paramref name="timeProvider"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="interval"/> is negative and is not <see cref="Timeout.InfiniteTimeSpan"/>, or is greater than 4294967294 milliseconds (about 49 days), the maximum of a timer.</exception>
     public static Action<#= GetTemplateString(i) #> Throttle<#= GetTemplateString(i) #>(this Action<#= GetTemplateString(i) #> action, TimeSpan interval, TimeProvider timeProvider)
     {
         return Throttle(action, interval, timeProvider, onError: null);
@@ -56,8 +66,10 @@ public static class ThrottleExtensions
     /// <summary>
     /// Wraps the specified <paramref name="action"/> so that it is invoked at most once per <paramref name="interval"/>.
     /// The first call schedules an invocation after the interval using the most recent arguments; calls made while
-    /// an invocation is pending are ignored except for updating the arguments.
+    /// an invocation is pending are ignored except for updating the arguments. A call made while <paramref name="action"/> is
+    /// running schedules another invocation once it ends, so <paramref name="action"/> always runs after the last call.
     /// </summary>
+    /// <remarks><paramref name="action"/> and <paramref name="onError"/> run in the <see cref="ExecutionContext"/> of the last call, so they see its <see cref="AsyncLocal{T}"/> values.</remarks>
 <#= GetTypeParamDocs(i) #>    /// <param name="action">The action to throttle.</param>
     /// <param name="interval">The minimum amount of time between invocations of <paramref name="action"/>.</param>
     /// <param name="timeProvider">The <see cref="TimeProvider"/> used to measure the <paramref name="interval"/>.</param>
@@ -67,74 +79,14 @@ public static class ThrottleExtensions
     /// </param>
     /// <returns>A throttled delegate that wraps <paramref name="action"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="action"/> or <paramref name="timeProvider"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="interval"/> is negative and is not <see cref="Timeout.InfiniteTimeSpan"/>, or is greater than 4294967294 milliseconds (about 49 days), the maximum of a timer.</exception>
     public static Action<#= GetTemplateString(i) #> Throttle<#= GetTemplateString(i) #>(this Action<#= GetTemplateString(i) #> action, TimeSpan interval, TimeProvider timeProvider, Action<Exception>? onError)
     {
         ArgumentNullException.ThrowIfNull(action);
         ArgumentNullException.ThrowIfNull(timeProvider);
 
-        var l = new object();
-        ITimer? timer = null;
-        var pending = false;
-<# if (i > 0) { #>
-        <#= GetTupleTypeString(i) #> args = <#= GetTupleDefaultValue(i) #>;
-<# } #>
-        return (<#= GetTypedArgsString(i, "arg") #>) =>
-        {
-            lock (l)
-            {
-<# if (i > 0) { #>
-                // Published under the lock: writing a multi-field tuple is not atomic, so an
-                // unsynchronized write let the scheduled invocation observe a torn combination of
-                // arguments coming from different calls.
-                args = <#= GetTupleCreationExpression(i) #>;
-
-<# } #>
-                // pending is only ever read and written under the lock, so the scheduling decision
-                // cannot be made against a stale value.
-                if (pending)
-                    return;
-
-                pending = true;
-
-                // A single timer is reused for every interval, instead of allocating a delay and a continuation each time
-                timer ??= timeProvider.CreateTimer(_ =>
-                {
-<# if (i > 0) { #>
-                    <#= GetTupleTypeString(i) #> pendingArgs;
-                    lock (l)
-                    {
-                        pendingArgs = args;
-                    }
-
-<# } #>
-                    try
-                    {
-                        action(<#= GetTupleItemsString(i, "pendingArgs") #>);
-                    }
-                    catch (Exception ex) when (onError is not null)
-                    {
-                        onError(ex);
-                    }
-                    finally
-                    {
-                        // Reset in a finally so an action that throws does not stall the throttle forever
-                        lock (l)
-                        {
-                            pending = false;
-<# if (i > 0) { #>
-
-                            // The delegate lives as long as its owner: keeping the arguments of the last call
-                            // would keep them alive long after the action used them. This also clears the
-                            // arguments of the calls made while the action was running.
-                            args = <#= GetTupleDefaultValue(i) #>;
-<# } #>
-                        }
-                    }
-                }, state: null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
-
-                timer.Change(interval, Timeout.InfiniteTimeSpan);
-            }
-        };
+        var throttledAction = new ThrottledAction<<#= GetTupleTypeString(i) #>>(<#= GetActionExpression(i) #>, interval, timeProvider, onError);
+        return (<#= GetTypedArgsString(i, "arg") #>) => throttledAction.Invoke(<#= GetTupleCreationExpression(i) #>);
     }
 
 <# } #>
@@ -208,6 +160,7 @@ public static class ThrottleExtensions
     {
         return count switch
         {
+            0 => "ValueTuple",
             1 => "T0",
             _ => "(" + GetTemplateString(count).Substring(1, GetTemplateString(count).Length - 2) + ")",
         };
@@ -215,18 +168,22 @@ public static class ThrottleExtensions
 
     static string GetTupleCreationExpression(int count)
     {
+        if (count == 0)
+            return "default";
+
         if (count == 1)
             return "arg0";
 
         return "(" + GetArgsString(count, "arg") + ")";
     }
 
-    static string GetTupleDefaultValue(int count)
+    static string GetActionExpression(int count)
     {
         return count switch
         {
-            1 => "default!",
-            _ => "default",
+            0 => "_ => action()",
+            1 => "action",
+            _ => "args => action(" + GetTupleItemsString(count, "args") + ")",
         };
     }
 

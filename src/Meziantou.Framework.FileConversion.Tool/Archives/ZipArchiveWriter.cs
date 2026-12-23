@@ -48,7 +48,7 @@ internal sealed class ZipArchiveWriter : ArchiveWriter
         _archive.CreateEntry(name + "/", new ZipEntryOptions { LastWriteTime = lastWriteTime, UnixFileMode = unixFileMode });
     }
 
-    public override void AddFile(string name, Stream content, DateTimeOffset? lastWriteTime, UnixFileMode? unixFileMode)
+    protected override void AddFile(string name, Stream content, DateTimeOffset? lastWriteTime, UnixFileMode? unixFileMode)
     {
         var entry = _archive.CreateEntry(name, new ZipEntryOptions { LastWriteTime = lastWriteTime, UnixFileMode = unixFileMode });
         using var stream = entry.Open();

@@ -398,4 +398,24 @@ public class StringExtensionsTests
         Assert.Equal(["a\u2028b"], standardLines);
         #endregion
     }
+
+    [Fact]
+    public void RemoveDiacritics_MarkOutsideOfTheBasicMultilingualPlane()
+    {
+        // ADLAM ALIF LENGTHENER
+        Assert.Equal("ab", "a\U0001E944b".RemoveDiacritics());
+    }
+
+    [Theory]
+    [InlineData("é\uD83D", "e\uD83D")]
+    [InlineData("\uD83Dé", "\uD83De")]
+    [InlineData("é\uDE00é", "e\uDE00e")]
+    [InlineData("é\uFFFEé", "e\uFFFEe")]
+    [InlineData("é😀é", "e😀e")]
+    [InlineData("\uD83D\uD83D\uDE00é", "\uD83D\uD83D\uDE00e")]
+    [InlineData("a\uD83D", "a\uD83D")]
+    public void RemoveDiacritics_TextThatIsNotValidUtf16(string value, string expected)
+    {
+        Assert.Equal(expected, value.RemoveDiacritics());
+    }
 }

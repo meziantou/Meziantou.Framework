@@ -30,7 +30,7 @@ public readonly struct CodeOwner : IEquatable<CodeOwner>
     public CodeOwnerType Type { get; }
 
     /// <summary>Gets the owner identifier: a username without its leading <c>@</c>, an email address, or a role name without its leading <c>@@</c>.</summary>
-    /// <remarks>The value is the one written in the file, so a role keeps the singular or plural form it was written with.</remarks>
+    /// <remarks>The value is the one written in the file, so a role keeps the singular or plural form it was written with. With <see cref="CodeOwnersDialect.GitLab"/>, it is the part of the word that GitLab reads as an owner, so it does not include the <c>,</c> of <c>user@example.com,</c>.</remarks>
     public string Name { get; }
 
     internal static CodeOwner Username(string name) => new(CodeOwnerType.Username, name);

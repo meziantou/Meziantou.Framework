@@ -6,10 +6,10 @@ namespace Meziantou.Framework.Bencode.Fuzz;
 
 /// <summary>
 /// A <see cref="PipeReader"/> that receives the input a chunk at a time (sizes from a <see cref="ChunkSizer"/>) and returns
-/// the unconsumed data as a sequence of one segment per chunk. It completes every read synchronously and checks that the
-/// caller follows the <see cref="PipeReader"/> contract, as <see cref="Pipe"/> does.
+/// the unconsumed data as a sequence of one segment per chunk. It cancels the reads a <see cref="ReadCanceler"/> chooses, by
+/// throwing or by returning a canceled result. It completes every read synchronously and checks that the caller follows the <see cref="PipeReader"/> contract, as <see cref="Pipe"/> does.
 /// </summary>
-internal sealed class ChunkedPipeReader(byte[] data, ChunkSizer sizer) : PipeReader
+internal sealed class ChunkedPipeReader(byte[] data, ChunkSizer sizer, ReadCanceler? canceler = null) : PipeReader
 {
     private readonly List<int> _chunkEnds = [];
     private int _consumed;
@@ -41,6 +41,17 @@ internal sealed class ChunkedPipeReader(byte[] data, ChunkSizer sizer) : PipeRea
     public override ValueTask<ReadResult> ReadAsync(CancellationToken cancellationToken = default)
     {
         BeginRead();
+        switch (canceler?.Next())
+        {
+            // The token of the read
+            case ReadCancellation.Exception:
+                _isReading = false;
+                throw new OperationCanceledException();
+
+            // CancelPendingRead
+            case ReadCancellation.Result:
+                return ValueTask.FromResult(CreateResult(isCanceled: true));
+        }
 
         // Pipe returns the same data while the caller has not examined all of it
         if (_examined >= _available && _available < data.Length)
@@ -84,7 +95,7 @@ internal sealed class ChunkedPipeReader(byte[] data, ChunkSizer sizer) : PipeRea
         _isReading = true;
     }
 
-    private ReadResult CreateResult()
+    private ReadResult CreateResult(bool isCanceled = false)
     {
         Segment? first = null;
         Segment? last = null;
@@ -109,7 +120,7 @@ internal sealed class ChunkedPipeReader(byte[] data, ChunkSizer sizer) : PipeRea
         }
 
         var buffer = new ReadOnlySequence<byte>(first, 0, last, last.Memory.Length);
-        return new ReadResult(buffer, isCanceled: false, isCompleted: _available == data.Length);
+        return new ReadResult(buffer, isCanceled, isCompleted: _available == data.Length);
     }
 
     private static int GetOffset(SequencePosition position)

@@ -1,6 +1,6 @@
 ---
 title: Converting to Markdown
-description: Choose how panels, collapsible sections, tables, media, mentions and unknown nodes are written, and resolve media URLs and display names.
+description: Choose how panels, collapsible sections, tables, media, mentions and unknown nodes are written, resolve media URLs and display names, and convert untrusted documents.
 ---
 
 [AdfToMarkdown.Convert](cref:Meziantou.Framework.AtlassianDataFormat.AdfToMarkdown.Convert) accepts the JSON as a `string`, a `JsonElement` or a `JsonNode`, or an [AdfDocument](cref:Meziantou.Framework.AtlassianDataFormat.AdfDocument), and an optional [AdfToMarkdownOptions](cref:Meziantou.Framework.AtlassianDataFormat.AdfToMarkdownOptions). [AdfDocument.ToMarkdown](cref:Meziantou.Framework.AtlassianDataFormat.AdfDocument.ToMarkdown) does the same for a parsed document.
@@ -49,6 +49,8 @@ var markdown = AdfToMarkdown.Convert(json, new AdfToMarkdownOptions
 | [TaskListStyle](cref:Meziantou.Framework.AtlassianDataFormat.AdfToMarkdownOptions.TaskListStyle) | [Checkbox](cref:Meziantou.Framework.AtlassianDataFormat.AdfTaskListStyle.Checkbox): `- [ ]` and `- [x]`. | `PlainText`: a bullet list. |
 | [DecisionListStyle](cref:Meziantou.Framework.AtlassianDataFormat.AdfToMarkdownOptions.DecisionListStyle) | [BulletList](cref:Meziantou.Framework.AtlassianDataFormat.AdfDecisionListStyle.BulletList) | `PlainText`: a paragraph per decision. |
 | [UnknownNodeHandling](cref:Meziantou.Framework.AtlassianDataFormat.AdfToMarkdownOptions.UnknownNodeHandling) | [Skip](cref:Meziantou.Framework.AtlassianDataFormat.AdfMediaRendering.Skip) | [KeepContent](cref:Meziantou.Framework.AtlassianDataFormat.AdfUnknownNodeHandling.KeepContent), [Throw](cref:Meziantou.Framework.AtlassianDataFormat.AdfUnknownNodeHandling.Throw). |
+| [SkippedNodeCallback](cref:Meziantou.Framework.AtlassianDataFormat.AdfToMarkdownOptions.SkippedNodeCallback) | None. | See [Unknown nodes](#unknown-nodes). |
+| [AllowedUrlSchemes](cref:Meziantou.Framework.AtlassianDataFormat.AdfToMarkdownOptions.AllowedUrlSchemes) | `null`: every scheme is allowed. | See [Untrusted documents](#untrusted-documents). |
 | [MentionFormat](cref:Meziantou.Framework.AtlassianDataFormat.AdfToMarkdownOptions.MentionFormat) | `@{text}` | See [Mentions, statuses and dates](#mentions-statuses-and-dates). |
 | [StatusFormat](cref:Meziantou.Framework.AtlassianDataFormat.AdfToMarkdownOptions.StatusFormat) | `` `{text}` `` | |
 | [DateFormat](cref:Meziantou.Framework.AtlassianDataFormat.AdfToMarkdownOptions.DateFormat) | `yyyy-MM-dd` | |
@@ -130,7 +132,7 @@ Assert.Equal("| Name | Role |\n| --- | --- |\n| Alex | Developer |", AdfToMarkdo
 - A pipe table needs a header row: when the first row of the table is not one, an empty header row is written so no row is lost.
 - A pipe table cell holds one line. A cell with several paragraphs, a list or other blocks is flattened, its blocks separated by `<br>`. A code block there becomes a code span per line, separated by `<br>`: its fence and its indentation would be lost, and its code read as Markdown. Its empty lines and its language are dropped.
 - A pipe ends a cell, even in a code span or a link destination: the pipes of a cell are escaped, and the table removes the backslash before it reads the cell.
-- A pipe table has no spans: a cell that spans several rows or columns takes one cell, and short rows are padded with empty cells.
+- A pipe table has no spans: a cell that spans several rows or columns takes one cell. A row that is shorter than the widest one is written with the cells it has: the parsers of GitHub Flavored Markdown complete it with empty cells.
 - `Html` writes an HTML table, which keeps the spans and the blocks of the cells. [Auto](cref:Meziantou.Framework.AtlassianDataFormat.AdfTableStyle.Auto) writes a pipe table when every cell holds only inline content and no cell spans, and an HTML table otherwise.
 - A node of a row that is not a cell, such as a paragraph, is written as the content of its own cell.
 
@@ -173,7 +175,7 @@ Assert.Equal("[Alex](https://example.atlassian.net/people/557058:1) moved it to 
 
 - In [MentionFormat](cref:Meziantou.Framework.AtlassianDataFormat.AdfToMarkdownOptions.MentionFormat), `{text}` is the display name of the user, without its leading `@`, and `{id}` the account identifier.
 - In [StatusFormat](cref:Meziantou.Framework.AtlassianDataFormat.AdfToMarkdownOptions.StatusFormat), `{text}` is the text of the lozenge and `{color}` its color. The default format, `` `{text}` ``, writes the text in a code span, delimited by more backticks than the text holds in a row, so a backtick of the text cannot end it. An empty status is written as nothing, and a space separates two code spans that follow each other, such as two statuses: their backticks would join into one run, which ends neither. A code span whose text ends with a backslash is padded with a space on each side, which the parser removes, so that its closing fence is not taken for an escaped backtick. In any other format, both values are escaped like the text of the document: put them outside a code span, where the backslashes would show. In both cases, their line endings become spaces.
-- [DateFormat](cref:Meziantou.Framework.AtlassianDataFormat.AdfToMarkdownOptions.DateFormat) is a `DateTimeOffset` format string, applied with the invariant culture to the date in UTC. When the timestamp is not a number, or is outside the range of `DateTimeOffset`, the timestamp is written as it is.
+- [DateFormat](cref:Meziantou.Framework.AtlassianDataFormat.AdfToMarkdownOptions.DateFormat) is a `DateTimeOffset` format string, applied with the invariant culture to the date in UTC. When the timestamp is not a number, or is outside the range of `DateTimeOffset`, the timestamp is written as it is. A timestamp is a number of milliseconds since January 1, 1970; to accept the documents that give it in seconds, a value between -10,000,000,000 and 10,000,000,000 is read as seconds.
 
 ## Media and mentions
 
@@ -210,6 +212,8 @@ Assert.Equal("@Alex\n\n![diagram.png](https://media.example.com/files/abc)", mar
 
 A resolver returns `null` when it does not know the answer: the converter then uses the URL or the text stored in the document, and for a mention without a text, its identifier.
 
+The link of a media item, or of the `mediaSingle` that holds it, is written around its image.
+
 ## Unknown nodes
 
 A node whose type the library does not know, such as `unsupportedBlock` or a type added after this version, is dropped by default. [KeepContent](cref:Meziantou.Framework.AtlassianDataFormat.AdfUnknownNodeHandling.KeepContent) drops the node but converts its content, and [Throw](cref:Meziantou.Framework.AtlassianDataFormat.AdfUnknownNodeHandling.Throw) throws an [AdfException](cref:Meziantou.Framework.AtlassianDataFormat.AdfException):
@@ -237,16 +241,80 @@ Assert.Throws<AdfException>(() => AdfToMarkdown.Convert(json, new AdfToMarkdownO
 ```
 <!-- endref -->
 
+Set [SkippedNodeCallback](cref:Meziantou.Framework.AtlassianDataFormat.AdfToMarkdownOptions.SkippedNodeCallback) to know what the conversion drops, for instance to log it or to tell the reader that the Markdown is incomplete. It is called with each unknown node that is dropped, and with each `syncBlock`: such a node refers to a block of another document, and does not hold its content.
+
+<!-- ref:../../tests/Meziantou.Framework.AtlassianDataFormat.Tests/AdfToMarkdownTests.cs;region=AdfToMarkdown_SkippedNodes;format=md-fenced-code-block;dedent=true -->
+```csharp
+var json = """
+    {
+      "version": 1,
+      "type": "doc",
+      "content": [
+        { "type": "paragraph", "content": [ { "type": "text", "text": "Before" } ] },
+        { "type": "somethingNew", "content": [ { "type": "paragraph", "content": [ { "type": "text", "text": "Inside" } ] } ] }
+      ]
+    }
+    """;
+
+var skippedNodes = new List<AdfNode>();
+var markdown = AdfToMarkdown.Convert(json, new AdfToMarkdownOptions { SkippedNodeCallback = skippedNodes.Add });
+
+Assert.Equal("Before", markdown);
+Assert.Equal("somethingNew", ((AdfUnknownNode)skippedNodes[0]).TypeName);
+```
+<!-- endref -->
+
 Use [Throw](cref:Meziantou.Framework.AtlassianDataFormat.AdfUnknownNodeHandling.Throw) in a test to learn which node types your documents contain.
+
+## Untrusted documents
+
+The text of a document cannot add Markdown syntax or HTML to the result: it is escaped (see [Other nodes and marks](#other-nodes-and-marks)). The URLs are different: the links, the cards and the media keep the URL of the document, whatever its scheme. A link to `javascript:alert(1)` is written as a link to `javascript:alert(1)`, and a Markdown renderer that does not filter the URLs makes it a link that runs a script.
+
+Set [AllowedUrlSchemes](cref:Meziantou.Framework.AtlassianDataFormat.AdfToMarkdownOptions.AllowedUrlSchemes) to choose the schemes that a link or an image can have:
+
+<!-- ref:../../tests/Meziantou.Framework.AtlassianDataFormat.Tests/AdfToMarkdownTests.cs;region=AdfToMarkdown_AllowedUrlSchemes;format=md-fenced-code-block;dedent=true -->
+```csharp
+var json = """
+    {
+      "version": 1,
+      "type": "doc",
+      "content": [
+        {
+          "type": "paragraph",
+          "content": [
+            { "type": "text", "text": "safe", "marks": [ { "type": "link", "attrs": { "href": "https://example.com" } } ] },
+            { "type": "text", "text": " and " },
+            { "type": "text", "text": "unsafe", "marks": [ { "type": "link", "attrs": { "href": "javascript:alert(1)" } } ] }
+          ]
+        }
+      ]
+    }
+    """;
+
+var markdown = AdfToMarkdown.Convert(json, new AdfToMarkdownOptions { AllowedUrlSchemes = ["https", "http", "mailto"] });
+Assert.Equal("[safe](https://example.com) and unsafe", markdown);
+```
+<!-- endref -->
+
+- A link with another scheme is replaced with its text, a card with its name or its URL as text, and a media item with its alternative text. The URLs that [MediaUrlResolver](cref:Meziantou.Framework.AtlassianDataFormat.AdfToMarkdownOptions.MediaUrlResolver) returns are checked too.
+- The case of the schemes is ignored. A URL without a scheme, such as `/browse/ABC-1`, is allowed.
+- The Markdown that you write in [MentionFormat](cref:Meziantou.Framework.AtlassianDataFormat.AdfToMarkdownOptions.MentionFormat) and [StatusFormat](cref:Meziantou.Framework.AtlassianDataFormat.AdfToMarkdownOptions.StatusFormat) is not checked.
+
+When you render the Markdown of an untrusted document as HTML, sanitize the HTML before you show it, with or without this option: the result also depends on the Markdown renderer and on its extensions. The images of the document are loaded from the servers it chooses, which then know who reads it: use [Link](cref:Meziantou.Framework.AtlassianDataFormat.AdfMediaRendering.Link) or [AltText](cref:Meziantou.Framework.AtlassianDataFormat.AdfMediaRendering.AltText) to avoid it.
 
 ## Other nodes and marks
 
-- **Text** is escaped, so characters such as `*`, `<` or the `&` of `&amp;` read as text. What starts a block only at the start of a line, such as `#`, `+ `, `1.` or `===`, is escaped where a line starts: at the start of a paragraph or a list item, and after a hard break. The spaces and the tabs that start a line are removed: Markdown ignores them, and four of them would start a code block. The text of a code mark is written as it is, inside a code span, where a line ending becomes a space.
+- **Text** is escaped, so characters such as `*`, `~`, `<` or the `&` of `&amp;` read as text, and so does an exclamation mark before a link, which would make it an image. What starts a block only at the start of a line, such as `#`, `+ `, `1.` or `===`, is escaped where a line starts: at the start of a paragraph or a list item, and after a hard break. The spaces and the tabs that start a line are removed: Markdown ignores them, and four of them would start a code block. The text of a code mark is written as it is, inside a code span, where a line ending becomes a space.
+- **Bold, italic and strikethrough** text is written between delimiters, such as `**`. Markdown does not read them everywhere: in `**Name:**value`, the second `**` does not end the bold text, because it is between a punctuation character and a letter. Where a delimiter would not be read, the HTML element is written instead: `<strong>Name:</strong>value`. With [Underscore](cref:Meziantou.Framework.AtlassianDataFormat.AdfEmphasisMarker.Underscore), the emphasis of a part of a word is written with `*`. The spaces at the edges of the formatted text are moved out of it.
+- **Headings** are written on one line: a hard break becomes `<br>`, and a line ending of the text a space.
+- **Hard breaks** at the start and at the end of a block are dropped: they have nothing to break.
+- **Lists** that follow each other stay separate lists: the second one is written with another marker, `*` instead of `-` or `1)` instead of `1.`, because Markdown would read the same marker as the rest of the first list. The number of an item is at most 999999999, the limit of Markdown.
+- **Task lists** become check boxes. The content of a `blockTaskItem`, which holds blocks, is aligned with the text of its item.
 - **URLs in the text**, such as `https://example.com`, `www.example.com` or `mailto:`, stay text: the colon or the dot that starts them is escaped (`https\://example.com`, `www\.example.com`). GitHub Flavored Markdown and Markdig link such a URL up to the next whitespace or `<`, through the backtick that starts a code span after it, and the code would be read as Markdown or raw HTML. The text of a link is not escaped: these URLs do not become links there.
 - **Cards** (`inlineCard`, `blockCard`, `embedCard`) become a link, named after the card when the document gives its name, or an autolink (`<https://example.com>`) otherwise. A URL that is not an absolute URI, such as `example.com`, becomes a link whose text is the URL: between angle brackets, it would be read as raw HTML.
-- **Links** keep their destination and title. The whitespace, the control characters, `<`, `>` and the backticks of the destination are percent-encoded, as browsers encode them, and the line endings, `<`, `>` and the backticks of the title are written as character references. The parentheses of the destination are escaped when they are unbalanced or nested more than 32 times, where CommonMark parsers such as cmark stop reading it.
-- **Code blocks** keep their language when it holds only letters, digits and `-`, `+`, `_`, `.` or `#`, such as `csharp` or `objective-c`. Any other language is dropped: it is written after the opening fence, where a line ending or a backtick would end the code block. A carriage return in the code is written as a line feed, because Markdown reads it as a line ending: the next line gets the indentation of the block and the prefixes of the quotes and lists around it. A code block among inline nodes, such as in a paragraph, is written as code spans, as in a pipe table cell.
+- **Links** keep their destination and title. The whitespace, the control characters, `<`, `>` and the backticks of the destination are percent-encoded, as browsers encode them, and the line endings, `<`, `>` and the backticks of the title are written as character references. The parentheses of the destination are escaped when they are unbalanced or nested more than 32 times, where CommonMark parsers such as cmark stop reading it. An `&` that starts a character reference, such as the one of `&copy;`, is escaped.
+- **Code blocks** are fenced when they follow a list or another indented code block, even with [Indented](cref:Meziantou.Framework.AtlassianDataFormat.AdfCodeBlockStyle.Indented): Markdown would read their lines as the rest of the block before. They keep their language when it holds only letters, digits and `-`, `+`, `_`, `.` or `#`, such as `csharp` or `objective-c`. Any other language is dropped: it is written after the opening fence, where a line ending or a backtick would end the code block. A carriage return in the code is written as a line feed, because Markdown reads it as a line ending: the next line gets the indentation of the block and the prefixes of the quotes and lists around it. A code block among inline nodes, such as in a paragraph, is written as code spans, as in a pipe table cell.
 - **Emoji** are escaped like text, whether written as their characters or as their short name.
-- **Extensions** become their text; a `bodiedExtension` becomes its content.
+- **Extensions** become their text; a `bodiedExtension` and a `bodiedSyncBlock` become their content.
 - **Layouts** are flattened: the columns are written one after the other.
-- **Marks without a Markdown equivalent** (`underline`, `textColor`, `backgroundColor`, `annotation`, `border`, `alignment`, `indentation`, `breakout`) are dropped, and their text is kept, joined to the text around it. `subsup` becomes `<sub>` or `<sup>`.
+- **Marks without a Markdown equivalent** (`underline`, `textColor`, `backgroundColor`, `annotation`, `border`, `alignment`, `indentation`, `breakout`, `fontSize`, `dataConsumer`, `fragment`) are dropped, and their text is kept, joined to the text around it. `subsup` becomes `<sub>` or `<sup>`.

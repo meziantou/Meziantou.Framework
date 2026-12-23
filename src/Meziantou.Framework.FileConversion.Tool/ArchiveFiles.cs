@@ -43,8 +43,11 @@ internal static class ArchiveFiles
     /// The file replaces the output path: an existing link at this path is replaced, not followed, so the file it points
     /// to is not changed. On Unix, the replaced file keeps its permissions.
     /// </summary>
-    public static void WriteAtomically(FullPath path, Action<Stream> write)
+    /// <exception cref="OperationCanceledException">The conversion is canceled: the output path is not changed.</exception>
+    public static void WriteAtomically(FullPath path, Action<Stream> write, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+
         // The permissions of the file that is replaced: the content is written to a file only its owner can read, then the
         // file gets these permissions, so that a private output does not become readable by other users
         UnixFileMode? existingMode = null;
@@ -62,13 +65,14 @@ internal static class ArchiveFiles
             temporaryPath = path.Parent / ("." + Guid.NewGuid().ToString("N")[..16] + ".tmp");
             try
             {
-                var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.ReadWrite, Share = FileShare.None };
+                // (Delete: the file can be deleted while it is written, when the process is forced to end)
+                var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.ReadWrite, Share = FileShare.Delete };
                 if (existingMode is not null && !OperatingSystem.IsWindows())
                 {
                     options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
                 }
 
-                stream = new FileStream(temporaryPath, options);
+                stream = TemporaryFiles.Create(temporaryPath, () => new FileStream(temporaryPath, options));
                 break;
             }
             catch (IOException) when (File.Exists(temporaryPath))
@@ -81,8 +85,11 @@ internal static class ArchiveFiles
         {
             using (stream)
             {
-                write(stream);
+                using var cancellationStream = new CancellationStream(stream, cancellationToken);
+                write(cancellationStream);
             }
+
+            cancellationToken.ThrowIfCancellationRequested();
 
             if (existingMode is { } mode && !OperatingSystem.IsWindows())
             {
@@ -99,6 +106,8 @@ internal static class ArchiveFiles
             {
                 File.Delete(temporaryPath);
             }
+
+            TemporaryFiles.Remove(temporaryPath);
         }
     }
 }

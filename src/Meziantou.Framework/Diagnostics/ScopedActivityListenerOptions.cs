@@ -40,5 +40,9 @@ public sealed class ScopedActivityListenerOptions
     /// Gets or sets the maximum number of completed activities kept in <see cref="ScopedActivityListener.Activities"/>. When the limit is
     /// reached, the oldest activities are dropped. The default value is <see cref="int.MaxValue"/>.
     /// </summary>
+    /// <remarks>
+    /// The limit also applies to the stopped activities whose children are captured because of <see cref="CaptureChildActivities"/>: a child that
+    /// starts outside of the asynchronous scope is not captured when this number of other activities stopped after its parent.
+    /// </remarks>
     public int MaxActivityCount { get; set; } = int.MaxValue;
 }

@@ -205,4 +205,139 @@ public sealed class TrieTests
 
         Assert.Equal(2, count);
     }
+
+    [Fact]
+    public void AgreesWithADictionary()
+    {
+        // An alphabet of 3 characters has long chains and few children, and one of 40 characters has many children
+        foreach (var alphabet in new[] { "abc", "abcdefghijklmnopqrstuvwxyz0123456789éàüç" })
+        {
+            var trie = new Trie<int>();
+            var expected = new Dictionary<string, int>(StringComparer.Ordinal);
+            var state = 42u;
+            for (var i = 0; i < 4_000; i++)
+            {
+                var length = (int)(Next() % 6);
+                var key = string.Create(length, 0, (span, _) =>
+                {
+                    foreach (ref var c in span)
+                    {
+                        c = alphabet[(int)(Next() % (uint)alphabet.Length)];
+                    }
+                });
+
+                if (i % 3 is 2)
+                {
+                    Assert.Equal(expected.Remove(key), trie.Remove(key));
+                }
+                else if (expected.TryAdd(key, i))
+                {
+                    trie.Add(key, i);
+                }
+                else
+                {
+                    Assert.Throws<ArgumentException>(() => trie.Add(key, i));
+                }
+
+                Assert.Equal(expected.TryGetValue(key, out var expectedValue), trie.TryGetValue(key, out var value));
+                Assert.Equal(expectedValue, value);
+                Assert.Equal(expected.Count, trie.Count);
+            }
+
+            AssertPrefix("");
+            AssertPrefix("a");
+            AssertPrefix("cb");
+
+            foreach (var key in expected.Keys.ToArray())
+            {
+                Assert.True(trie.Remove(key));
+            }
+
+            Assert.Empty(trie);
+
+            uint Next()
+            {
+                state = (state * 1_664_525u) + 1_013_904_223u;
+                return state >> 8;
+            }
+
+            void AssertPrefix(string prefix)
+            {
+                var items = trie.StartsWith(prefix).ToList();
+                Assert.Equal(expected.Where(item => item.Key.StartsWith(prefix, StringComparison.Ordinal)).OrderBy(item => item.Key, StringComparer.Ordinal), items.OrderBy(item => item.Key, StringComparer.Ordinal));
+
+                // A key is before the keys that extend it
+                var keys = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var item in items)
+                {
+                    Assert.DoesNotContain(keys, key => key.StartsWith(item.Key, StringComparison.Ordinal));
+                    if (item.Key.Length < 3)
+                    {
+                        keys.Add(item.Key);
+                    }
+                }
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(10)]
+    [InlineData(16)]
+    [InlineData(17)]
+    [InlineData(40)]
+    public void Enumeration_ItemsCanBeRemovedButNotAdded(int count)
+    {
+        var trie = CreateTrie();
+        var keys = trie.Select(item => item.Key).ToList();
+        Assert.Equal(Enumerable.Range(0, count).Select(GetKey), keys);
+
+        // Removes the current item
+        var removed = new List<string>();
+        foreach (var item in trie)
+        {
+            Assert.True(trie.Remove(item.Key));
+            removed.Add(item.Key);
+        }
+
+        Assert.Equal(keys, removed);
+        Assert.Empty(trie);
+
+        // Removes the next items
+        trie = CreateTrie();
+        var seen = new List<string>();
+        foreach (var item in trie)
+        {
+            seen.Add(item.Key);
+            foreach (var key in keys.Skip(1))
+            {
+                trie.Remove(key);
+            }
+        }
+
+        Assert.Equal([keys[0]], seen);
+
+        trie = CreateTrie();
+        Assert.Throws<InvalidOperationException>(() =>
+        {
+            foreach (var item in trie)
+            {
+                trie.Add("new", 0);
+            }
+        });
+
+        Trie<int> CreateTrie()
+        {
+            var result = new Trie<int>();
+            for (var i = 0; i < count; i++)
+            {
+                result.Add(GetKey(i), i);
+            }
+
+            return result;
+        }
+
+        static string GetKey(int index) => ((char)('A' + index)).ToString();
+    }
 }

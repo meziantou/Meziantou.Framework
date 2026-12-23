@@ -20,6 +20,7 @@ namespace Meziantou.Framework.WebPlatform.PdfRendering
 
     public sealed class PdfPrintOptions : System.IEquatable<Meziantou.Framework.WebPlatform.PdfRendering.PdfPrintOptions>
     {
+        public System.Action<string, Meziantou.Framework.Pdf.PdfDestination>? AnchorCallback { get => throw null; init { } }
         public static Meziantou.Framework.WebPlatform.PdfRendering.PdfPrintOptions Default { get => throw null; }
         public bool IgnoreFontEmbeddingRestrictions { get => throw null; init { } }
         public bool IncludeLinks { get => throw null; init { } }

@@ -224,4 +224,53 @@ public sealed class DoubleEndedQueueTests
         Assert.Equal("c", queue.RemoveLast());
         #endregion
     }
+
+    [Fact]
+    public void AgreesWithALinkedList()
+    {
+        var queue = new DoubleEndedQueue<string?>(capacity: 1);
+        var expected = new LinkedList<string?>();
+        var state = 42u;
+        for (var i = 0; i < 5_000; i++)
+        {
+            state = (state * 1_664_525u) + 1_013_904_223u;
+            var operation = (state >> 8) % 8;
+            var value = ((state >> 16) % 10) switch { 0 => null, var number => number.ToString(CultureInfo.InvariantCulture) };
+            switch (operation)
+            {
+                case 0 or 1 or 2:
+                    queue.AddFirst(value);
+                    expected.AddFirst(value);
+                    break;
+                case 3 or 4:
+                    queue.AddLast(value);
+                    expected.AddLast(value);
+                    break;
+                case 5 when expected.Count > 0:
+                    Assert.Equal(expected.First!.Value, queue.RemoveFirst());
+                    expected.RemoveFirst();
+                    break;
+                case 6 when expected.Count > 0:
+                    Assert.Equal(expected.Last!.Value, queue.RemoveLast());
+                    expected.RemoveLast();
+                    break;
+                case 7 when i % 500 < 10:
+                    queue.Clear();
+                    expected.Clear();
+                    break;
+            }
+
+            var items = expected.ToList();
+            Assert.HasCount(items.Count, queue);
+            Assert.Equal(items.IndexOf(value), queue.IndexOf(value));
+            if (i % 50 is 0)
+            {
+                Assert.Equal(items, queue);
+                var copy = new string?[items.Count + 1];
+                queue.CopyTo(copy, 1);
+                Assert.Equal(items, copy.Skip(1));
+                Assert.Equal(items, Enumerable.Range(0, items.Count).Select(index => queue[index]));
+            }
+        }
+    }
 }

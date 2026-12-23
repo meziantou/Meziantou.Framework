@@ -50,9 +50,9 @@ internal static class SvgRenderer
     }
 
     /// <summary>Renders an SVG document as a vector PDF page of its size (a CSS pixel is 0.75 point).</summary>
-    /// <param name="printedDocuments">The PDF documents the pages belong to, which must stay alive until the pages are imported.</param>
+    /// <param name="links">The links between the documents, to replace in the output.</param>
     /// <exception cref="ConversionException">The document is not an SVG document, or its size is empty.</exception>
-    public static ConversionPage RenderToPdf(DocumentLoader loader, string url, string name, int pageNumber, ConversionSettings settings, List<PdfDocument> printedDocuments, CancellationToken cancellationToken)
+    public static ConversionPage RenderToPdf(DocumentLoader loader, string url, string name, int pageNumber, ConversionSettings settings, DocumentLinks links, CancellationToken cancellationToken)
     {
         var (width, height) = Measure(loader, url, name, cancellationToken);
 
@@ -62,7 +62,7 @@ internal static class SvgRenderer
             throw new ConversionException(string.Create(CultureInfo.InvariantCulture, $"The SVG document '{name}' is too large for a PDF page: {width}x{height} CSS pixels"));
 
         using var context = Load(loader, url, name, width, height, cancellationToken);
-        var document = context.PrintToPdf(new PrintOptions
+        var (document, source) = LayoutRenderer.PrintToPdf(context, links, new PrintOptions
         {
             PageWidth = width,
             PageHeight = height,
@@ -72,12 +72,11 @@ internal static class SvgRenderer
             MarginLeft = 0,
             PreferCssPageSize = false,
         });
-        printedDocuments.Add(document);
         if (document.Pages.Count is 0)
             throw new ConversionException($"The SVG document '{name}' has no page to convert");
 
         // The document fills the first page: a rounding error of the layout must not add a blank page
-        return new LayoutRenderer.PrintedPdfPage(pageNumber, document.Pages[0], settings);
+        return new LayoutRenderer.PrintedPdfPage(pageNumber, document.Pages[0], source, settings) { DocumentKey = links.GetDocumentKey(url) };
     }
 
     /// <summary>Gets the size of an image of the SVG document, in pixels, for a scale (the number of pixels per CSS pixel).</summary>
@@ -178,7 +177,7 @@ internal static class SvgRenderer
             var root = Navigate(context, url, name, cancellationToken);
             root.SetAttribute("width", string.Create(CultureInfo.InvariantCulture, $"{width:R}px"));
             root.SetAttribute("height", string.Create(CultureInfo.InvariantCulture, $"{height:R}px"));
-            context.EventLoop.RunUntilIdle();
+            LayoutRenderer.RunUntilIdle(context, cancellationToken);
             return context;
         }
         catch
@@ -193,6 +192,9 @@ internal static class SvgRenderer
         DocumentLoader = loader,
         RenderingBackend = new ImagingRenderingBackend(),
         Viewport = viewport,
+
+        // A document that refreshes itself, or goes to another page, is the document to convert
+        DeclarativeRefreshEnabled = false,
     });
 
     /// <summary>Navigates to the document, and gets its root <c>svg</c> element.</summary>
@@ -200,8 +202,7 @@ internal static class SvgRenderer
     private static Element Navigate(BrowsingContext context, string url, string name, CancellationToken cancellationToken)
     {
         context.Navigate(url);
-        context.EventLoop.RunUntilIdle();
-        cancellationToken.ThrowIfCancellationRequested();
+        LayoutRenderer.RunUntilIdle(context, cancellationToken);
 
         // A document that is not well-formed is a document of the error of the XML parser
         return context.Document.DocumentElement is { LocalName: "svg", NamespaceUri: "http://www.w3.org/2000/svg" } element

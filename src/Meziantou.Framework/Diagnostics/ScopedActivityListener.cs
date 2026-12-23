@@ -25,6 +25,10 @@ namespace Meziantou.Framework.Diagnostics;
 /// The captured activities are live references, not snapshots: their tags, status and duration are only final once they are stopped.
 /// </para>
 /// <para>
+/// The activities that a handler of <see cref="ActivityStarted"/> or <see cref="ActivityStopped"/> starts or stops are captured, but they do
+/// not raise the events of this listener, so a handler that starts an activity is not called for it.
+/// </para>
+/// <para>
 /// While the listener is registered, <see cref="ActivitySource.HasListeners"/> returns <see langword="true"/> for every matching source in
 /// the whole process. The libraries that check it, such as <c>HttpClient</c> or ASP.NET Core, switch to their instrumented code path, so
 /// <c>HttpClient</c> starts sending the <c>traceparent</c> header for the requests made inside the scope. Use
@@ -49,9 +53,9 @@ namespace Meziantou.Framework.Diagnostics;
 /// </example>
 public sealed class ScopedActivityListener : IDisposable
 {
-    // Set while a listener callback is running on the current thread, so an event handler that starts an activity does not recurse
+    // The listeners whose event handlers are running on the current thread, so an event handler that starts an activity is not called for it
     [ThreadStatic]
-    private static bool s_inCallback;
+    private static List<ScopedActivityListener>? s_raisingListeners;
 
     private readonly AsyncLocal<Guid> _currentScopeId = new();
     private readonly Guid _scopeId = Guid.NewGuid();
@@ -63,6 +67,11 @@ public sealed class ScopedActivityListener : IDisposable
     // Activity does not override Equals nor GetHashCode, so the default comparer compares the references
     private readonly ConcurrentDictionary<Activity, byte> _startedActivities = new();
     private readonly ConcurrentDictionary<ActivitySpanId, byte> _capturedSpanIds = new();
+
+    // The span IDs of the stopped activities, from the oldest, which are needed as a child can start after its parent stopped.
+    // They are limited like the activities. Null when there is no limit. The access is protected by _subscribersLock.
+    private readonly Queue<ActivitySpanId>? _stoppedSpanIds;
+    private readonly int _maxStoppedSpanIdCount;
 
     private readonly Lock _subscribersLock = new();
     private readonly List<Channel<Activity>> _subscribers = [];
@@ -85,6 +94,11 @@ public sealed class ScopedActivityListener : IDisposable
         _samplingResult = options.SamplingResult;
         _captureChildActivities = options.CaptureChildActivities;
         _activities = new CapturedActivityCollection(options.MaxActivityCount);
+        if (options.MaxActivityCount != int.MaxValue)
+        {
+            _stoppedSpanIds = new Queue<ActivitySpanId>();
+            _maxStoppedSpanIdCount = options.MaxActivityCount;
+        }
 
         _currentScopeId.Value = _scopeId;
 
@@ -210,7 +224,7 @@ public sealed class ScopedActivityListener : IDisposable
     private void OnActivityStarted(Activity activity)
     {
         // The runtime enumerates the listeners without a lock, so a callback can run after Dispose returned
-        if (_disposed || s_inCallback || !ShouldCapture(activity))
+        if (_disposed || !ShouldCapture(activity))
             return;
 
         _startedActivities.TryAdd(activity, 0);
@@ -227,11 +241,12 @@ public sealed class ScopedActivityListener : IDisposable
     private void OnActivityStopped(Activity activity)
     {
         // The membership is decided when the activity starts: an activity is often stopped on another thread, where the scope is not available
-        if (s_inCallback || !_startedActivities.TryRemove(activity, out _))
+        if (!_startedActivities.TryRemove(activity, out _))
             return;
 
         lock (_subscribersLock)
         {
+            ForgetOldestStoppedSpanId(activity.SpanId);
             _activities.Add(activity);
             foreach (var subscriber in _subscribers)
             {
@@ -240,6 +255,19 @@ public sealed class ScopedActivityListener : IDisposable
         }
 
         Raise(ActivityStopped, activity);
+    }
+
+    private void ForgetOldestStoppedSpanId(ActivitySpanId stoppedSpanId)
+    {
+        if (_stoppedSpanIds is null || stoppedSpanId == default)
+            return;
+
+        if (_stoppedSpanIds.Count == _maxStoppedSpanIdCount)
+        {
+            _capturedSpanIds.TryRemove(_stoppedSpanIds.Dequeue(), out _);
+        }
+
+        _stoppedSpanIds.Enqueue(stoppedSpanId);
     }
 
     private bool ShouldCapture(Activity activity)
@@ -262,7 +290,11 @@ public sealed class ScopedActivityListener : IDisposable
         if (handler is null)
             return;
 
-        s_inCallback = true;
+        var raisingListeners = s_raisingListeners ??= [];
+        if (raisingListeners.Contains(this))
+            return;
+
+        raisingListeners.Add(this);
         try
         {
             handler(this, new ActivityEventArgs(activity));
@@ -273,7 +305,7 @@ public sealed class ScopedActivityListener : IDisposable
         }
         finally
         {
-            s_inCallback = false;
+            raisingListeners.RemoveAt(raisingListeners.Count - 1);
         }
     }
 

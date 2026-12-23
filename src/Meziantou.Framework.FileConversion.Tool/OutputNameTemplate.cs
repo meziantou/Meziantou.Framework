@@ -20,6 +20,9 @@ internal sealed class OutputNameTemplate
     /// <summary>Gets a value indicating whether the template contains <c>{page}</c> or <c>{index}</c>, which give a distinct name to each page.</summary>
     public bool HasPageNumber => _segments.Any(segment => segment.Placeholder is Placeholder.Page or Placeholder.Index);
 
+    /// <summary>Gets a value indicating whether the template contains <c>{count}</c>, which needs the number of pages of the input.</summary>
+    public bool HasCount => _segments.Any(segment => segment.Placeholder is Placeholder.Count);
+
     public bool HasName => _segments.Any(segment => segment.Placeholder is Placeholder.Name);
 
     /// <summary>Parses a template.</summary>

@@ -1,6 +1,7 @@
 using System.Net;
 using Meziantou.Framework.Markdown;
-using Meziantou.Framework.WebPlatform;
+using Meziantou.Framework.WebPlatform.Dom;
+using Meziantou.Framework.Yaml;
 
 namespace Meziantou.Framework.FileConversionTool;
 
@@ -116,11 +117,11 @@ internal static class TextDocumentConverter
         return (sb.ToString(), title);
     }
 
-    /// <summary>Converts an HTML document to Markdown: the content of its body, or the whole text when it has no body.</summary>
-    public static string HtmlToMarkdown(string html, ConversionSettings settings)
+    /// <summary>Converts an HTML document to Markdown: the content of its body.</summary>
+    public static string HtmlToMarkdown(Document document, ConversionSettings settings)
     {
-        // The converter handles HTML fragments: the head of a complete document is not content
-        var body = HtmlDocumentParser.ParseDocument(html).Body?.InnerHtml ?? html;
+        // The converter handles HTML fragments: the head of a complete document is not content. A document without body has a frameset
+        var body = document.Body?.InnerHtml ?? "";
         var markdown = Framework.HtmlToMarkdown.Convert(body, settings.MarkdownOutput);
         return markdown.Length > 0 ? markdown + "\n" : markdown;
     }
@@ -131,20 +132,9 @@ internal static class TextDocumentConverter
         var root = tree.GetRoot();
         if (root.DescendantNodes().OfType<MarkdownFrontMatterSyntax>().FirstOrDefault() is { } frontMatter)
         {
-            foreach (var text in frontMatter.Yaml.Split('\n'))
-            {
-                if (!text.StartsWith("title:", StringComparison.Ordinal))
-                    continue;
-
-                var value = text["title:".Length..].Trim();
-                if (value.Length >= 2 && value[0] is '"' or '\'' && value[^1] == value[0])
-                {
-                    value = value[1..^1];
-                }
-
-                if (value.Length > 0)
-                    return value;
-            }
+            var title = GetFrontMatterTitle(frontMatter.Yaml)?.Trim();
+            if (!string.IsNullOrEmpty(title))
+                return title.ReplaceLineEndings(" ");
         }
 
         if (root.DescendantNodes().OfType<MarkdownHeadingSyntax>().FirstOrDefault() is { } heading)
@@ -155,5 +145,28 @@ internal static class TextDocumentConverter
         }
 
         return null;
+    }
+
+    private static string? GetFrontMatterTitle(string yaml)
+    {
+        try
+        {
+            using var document = YamlDocument.Parse(yaml);
+            if (document.DocumentCount > 0 && document.Root is { Kind: YamlElementKind.Mapping } root && root.TryGetProperty("title", out var title) && title is { Kind: YamlElementKind.Scalar, IsNull: false })
+                return title.GetString();
+
+            return null;
+        }
+        catch (YamlException)
+        {
+            // A front matter that is not valid YAML, such as a title with a colon ("title: Part 1: the start"): the text of its line
+            foreach (var line in yaml.Split('\n'))
+            {
+                if (line.StartsWith("title:", StringComparison.Ordinal))
+                    return line["title:".Length..];
+            }
+
+            return null;
+        }
     }
 }

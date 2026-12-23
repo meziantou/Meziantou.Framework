@@ -95,4 +95,33 @@ public class CultureInfoUtilitiesTests
         Assert.Equal("2e", NumberExtensions.ToFrenchOrdinal(2, CultureInfo.InvariantCulture));
         #endregion
     }
+
+    [Fact]
+    public void GetNeutralCulture_AllCultures()
+    {
+        Assert.All(CultureInfo.GetCultures(CultureTypes.AllCultures), culture =>
+        {
+            var neutral = culture.GetNeutralCulture();
+            if (culture.Equals(CultureInfo.InvariantCulture))
+            {
+                Assert.Equal(CultureInfo.InvariantCulture, neutral);
+                return;
+            }
+
+            Assert.True(neutral.IsNeutralCulture, $"{culture.Name}: {neutral.Name}");
+
+            // A neutral culture is its own neutral culture, and the language does not change
+            Assert.Equal(neutral, neutral.GetNeutralCulture());
+            Assert.Equal(culture.TwoLetterISOLanguageName, neutral.TwoLetterISOLanguageName);
+            Assert.True(culture.NeutralEquals(neutral), culture.Name);
+        });
+    }
+
+    [Fact, RunIf(globalizationMode: TestGlobalizationMode.NotInvariant)]
+    public void NeutralEquals_Variants()
+    {
+        Assert.True(CultureInfo.GetCultureInfo("ca-ES-valencia").NeutralEquals(CultureInfo.GetCultureInfo("ca-ES")));
+        Assert.True(CultureInfo.GetCultureInfo("en-US-POSIX").NeutralEquals(CultureInfo.GetCultureInfo("en-GB")));
+        Assert.False(CultureInfo.GetCultureInfo("ca-ES-valencia").NeutralEquals(CultureInfo.GetCultureInfo("es-ES")));
+    }
 }

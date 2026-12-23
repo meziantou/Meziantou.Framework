@@ -60,11 +60,11 @@ Assert.Equal(17, error.LinePosition);
 | --- | --- |
 | [UnterminatedSectionHeader](cref:Meziantou.Framework.CodeOwners.CodeOwnersParseErrorKind.UnterminatedSectionHeader) | A section header has no closing `]` on its line (GitLab only) |
 | [UnterminatedRequiredReviewerCount](cref:Meziantou.Framework.CodeOwners.CodeOwnersParseErrorKind.UnterminatedRequiredReviewerCount) | A required reviewer count, as in `[Name][2]`, has no closing `]` (GitLab only) |
-| [InvalidRequiredReviewerCount](cref:Meziantou.Framework.CodeOwners.CodeOwnersParseErrorKind.InvalidRequiredReviewerCount) | A required reviewer count is not a positive integer (GitLab only) |
+| [InvalidRequiredReviewerCount](cref:Meziantou.Framework.CodeOwners.CodeOwnersParseErrorKind.InvalidRequiredReviewerCount) | A required reviewer count is not a number (GitLab only) |
 | [EmptyOwner](cref:Meziantou.Framework.CodeOwners.CodeOwnersParseErrorKind.EmptyOwner) | An owner is a lone `@` |
-| [InvalidOwner](cref:Meziantou.Framework.CodeOwners.CodeOwnersParseErrorKind.InvalidOwner) | An owner is neither `@name` nor an email address, a username contains `@`, or a role is unknown |
+| [InvalidOwner](cref:Meziantou.Framework.CodeOwners.CodeOwnersParseErrorKind.InvalidOwner) | An owner is neither `@name` nor an email address, a name is one that no user or team can have, such as `@-user`, or a role is unknown. With GitHub, a name followed by punctuation, such as `@user,`, is an error too: see [Owners with punctuation](03-EntriesAndOwners.md#owners-with-punctuation) |
 
-The section errors only exist in the GitLab dialect: with [CodeOwnersDialect.GitHub](cref:Meziantou.Framework.CodeOwners.CodeOwnersDialect.GitHub), a line that starts with `[` is a pattern. The lines end with `\n`, `\r\n` or `\r`, and the location counts all of them.
+The section errors only exist in the GitLab dialect: with [CodeOwnersDialect.GitHub](cref:Meziantou.Framework.CodeOwners.CodeOwnersDialect.GitHub), a line that starts with `[` is a pattern. The lines end with `\n` or `\r\n`, and the location counts both. With GitHub, a `\r` alone ends a line too. With GitLab, it is a space.
 
 ## Parse a span
 

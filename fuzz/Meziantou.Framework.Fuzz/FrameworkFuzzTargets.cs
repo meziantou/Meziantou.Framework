@@ -77,27 +77,7 @@ public static class FrameworkFuzzTargets
         var values = FuzzReader.Pick(Values, (byte)(options & 3));
         var replace = (options & UseReplacements) != 0 ? Replacements : null;
 
-        string expected;
-        try
-        {
-            expected = ReferenceSoundex(text, values, replace);
-        }
-        catch (ArgumentException)
-        {
-            // The normalization rejects invalid UTF-16 (unpaired surrogates)
-            try
-            {
-                _ = StringSearchUtilities.Soundex(text, values, replace);
-            }
-            catch (ArgumentException)
-            {
-                return;
-            }
-
-            FuzzAssert.Fail($"Soundex accepts a text that the reference implementation rejects: {FuzzAssert.Format(text)}");
-            return;
-        }
-
+        var expected = ReferenceSoundex(text, values, replace);
         var actual = StringSearchUtilities.Soundex(text, values, replace);
         FuzzAssert.True(expected == actual, $"Soundex({FuzzAssert.Format(text)}, options {options}) returns {FuzzAssert.Format(actual)}, expected {FuzzAssert.Format(expected)}");
 

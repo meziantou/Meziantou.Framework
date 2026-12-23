@@ -157,4 +157,17 @@ public class UnsafeListDictionaryTests
         Assert.Equal("a", values.Current);
         Assert.False(values.MoveNext());
     }
+
+    [Fact]
+    public void ContainsAndRemovePair_UseTheComparerOfTheDictionary()
+    {
+        var dictionary = new UnsafeListDictionary<string, string>(StringComparer.OrdinalIgnoreCase) { { "a", "1" }, { "A", "2" }, { "b", "3" } };
+
+        KeyValuePair<string, string>[] pairs = [new("A", "1"), new("a", "2"), new("a", "3"), new("c", "1")];
+        Assert.Equal([true, true, false, false], pairs.Select(dictionary.Contains));
+
+        Assert.False(dictionary.Remove(KeyValuePair.Create("a", "3")));
+        Assert.True(dictionary.Remove(KeyValuePair.Create("a", "2")));
+        Assert.Equal([new("a", "1"), new("b", "3")], dictionary);
+    }
 }

@@ -565,7 +565,8 @@ public sealed class TorrentInfo
         }
     }
 
-    /// <summary>Rejects the segments BEP 3 forbids, because clients build a file path out of these values.</summary>
+    /// <summary>Rejects the segments that are never a file name, or that replace the folder they are combined with, because clients build a file path out of these values.</summary>
+    /// <remarks>The rules are the same on every platform, so a torrent does not parse on one and fail on another. They do not make the segment a valid file name: that depends on the file system.</remarks>
     private static void ValidatePathSegment(string segment, string fieldName)
     {
         if (string.IsNullOrEmpty(segment))
@@ -576,6 +577,13 @@ public sealed class TorrentInfo
 
         if (segment.AsSpan().ContainsAny('/', '\\'))
             throw new FormatException($"The '{fieldName}' field cannot contain a directory separator.");
+
+        if (segment.Contains('\0', StringComparison.Ordinal))
+            throw new FormatException($"The '{fieldName}' field cannot contain a NUL character.");
+
+        // On Windows, Path.Combine drops the folder before a segment such as "C:file". A colon elsewhere is valid on other systems
+        if (segment.Length >= 2 && char.IsAsciiLetter(segment[0]) && segment[1] is ':')
+            throw new FormatException($"The '{fieldName}' field cannot contain a segment that starts with a drive letter.");
     }
 
     private static long GetRequiredInteger(BencodeDictionary dictionary, BencodeString key, string fieldName)

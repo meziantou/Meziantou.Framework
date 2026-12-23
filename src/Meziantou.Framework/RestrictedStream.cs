@@ -43,6 +43,23 @@ public sealed class RestrictedStream(Stream stream, RestrictedStreamOptions opti
     }
 
     /// <inheritdoc />
+    public override bool CanTimeout => stream.CanTimeout;
+
+    /// <inheritdoc />
+    public override int ReadTimeout
+    {
+        get => stream.ReadTimeout;
+        set => stream.ReadTimeout = value;
+    }
+
+    /// <inheritdoc />
+    public override int WriteTimeout
+    {
+        get => stream.WriteTimeout;
+        set => stream.WriteTimeout = value;
+    }
+
+    /// <inheritdoc />
     public override void Flush()
     {
         ThrowIfSynchronousCallNotAllowed();

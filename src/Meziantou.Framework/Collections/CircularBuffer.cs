@@ -75,7 +75,7 @@ sealed class CircularBuffer<T> : ICollection<T>, IReadOnlyList<T>
             if (!AllowOverwrite)
                 throw new InvalidOperationException("The buffer is full");
 
-            var index = (_startIndex - 1 + Capacity) % Capacity;
+            var index = GetPreviousIndex();
             _items[index] = value;
             _startIndex = index;
         }
@@ -88,7 +88,7 @@ sealed class CircularBuffer<T> : ICollection<T>, IReadOnlyList<T>
             }
             else
             {
-                var index = (_startIndex - 1 + Capacity) % Capacity;
+                var index = GetPreviousIndex();
                 _items[index] = value;
                 _startIndex = index;
             }
@@ -106,9 +106,9 @@ sealed class CircularBuffer<T> : ICollection<T>, IReadOnlyList<T>
             if (!AllowOverwrite)
                 throw new InvalidOperationException("The buffer is full");
 
-            var index = (_startIndex + Count) % Capacity;
+            var index = GetIndex(Count);
             _items[index] = value;
-            _startIndex = (_startIndex + 1) % Capacity;
+            _startIndex = GetIndex(1);
         }
         else
         {
@@ -119,7 +119,7 @@ sealed class CircularBuffer<T> : ICollection<T>, IReadOnlyList<T>
             }
             else
             {
-                var index = (_startIndex + Count) % Capacity;
+                var index = GetIndex(Count);
                 _items[index] = value;
             }
 
@@ -142,7 +142,7 @@ sealed class CircularBuffer<T> : ICollection<T>, IReadOnlyList<T>
         }
 
         Count--;
-        _startIndex = (_startIndex + 1) % Capacity;
+        _startIndex = GetIndex(1);
         _version++;
         return result;
     }
@@ -152,7 +152,7 @@ sealed class CircularBuffer<T> : ICollection<T>, IReadOnlyList<T>
         if (Count is 0)
             throw new InvalidOperationException("The buffer is empty");
 
-        var index = (_startIndex + Count - 1) % Capacity;
+        var index = GetIndex(Count - 1);
         ref var item = ref _items[index];
         var result = item;
         if (RuntimeHelpers.IsReferenceOrContainsReferences<T>())
@@ -172,7 +172,7 @@ sealed class CircularBuffer<T> : ICollection<T>, IReadOnlyList<T>
             ArgumentOutOfRangeException.ThrowIfNegative(index);
             ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, Count);
 
-            return _items[(_startIndex + index) % Capacity];
+            return _items[GetIndex(index)];
         }
     }
 
@@ -182,7 +182,7 @@ sealed class CircularBuffer<T> : ICollection<T>, IReadOnlyList<T>
         ArgumentOutOfRangeException.ThrowIfNegative(index);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, Count);
 
-        _items[(_startIndex + index) % Capacity] = value;
+        _items[GetIndex(index)] = value;
         _version++;
     }
 
@@ -197,10 +197,10 @@ sealed class CircularBuffer<T> : ICollection<T>, IReadOnlyList<T>
         if (index < Count - index)
         {
             // Shift the items before the insertion point one slot to the left
-            _startIndex = (_startIndex - 1 + Capacity) % Capacity;
+            _startIndex = GetPreviousIndex();
             for (var i = 0; i < index; i++)
             {
-                _items[(_startIndex + i) % Capacity] = _items[(_startIndex + i + 1) % Capacity];
+                _items[GetIndex(i)] = _items[GetIndex(i + 1)];
             }
         }
         else
@@ -208,11 +208,11 @@ sealed class CircularBuffer<T> : ICollection<T>, IReadOnlyList<T>
             // Shift the items after the insertion point one slot to the right
             for (var i = Count; i > index; i--)
             {
-                _items[(_startIndex + i) % Capacity] = _items[(_startIndex + i - 1) % Capacity];
+                _items[GetIndex(i)] = _items[GetIndex(i - 1)];
             }
         }
 
-        _items[(_startIndex + index) % Capacity] = value;
+        _items[GetIndex(index)] = value;
         Count++;
         _version++;
     }
@@ -229,21 +229,21 @@ sealed class CircularBuffer<T> : ICollection<T>, IReadOnlyList<T>
             // Shift the items before the removed item one slot to the right
             for (var i = index; i > 0; i--)
             {
-                _items[(_startIndex + i) % Capacity] = _items[(_startIndex + i - 1) % Capacity];
+                _items[GetIndex(i)] = _items[GetIndex(i - 1)];
             }
 
             emptiedSlot = _startIndex;
-            _startIndex = (_startIndex + 1) % Capacity;
+            _startIndex = GetIndex(1);
         }
         else
         {
             // Shift the items after the removed item one slot to the left
             for (var i = index; i < Count - 1; i++)
             {
-                _items[(_startIndex + i) % Capacity] = _items[(_startIndex + i + 1) % Capacity];
+                _items[GetIndex(i)] = _items[GetIndex(i + 1)];
             }
 
-            emptiedSlot = (_startIndex + Count - 1) % Capacity;
+            emptiedSlot = GetIndex(Count - 1);
         }
 
         if (RuntimeHelpers.IsReferenceOrContainsReferences<T>())
@@ -260,11 +260,9 @@ sealed class CircularBuffer<T> : ICollection<T>, IReadOnlyList<T>
         // Clear the elements so that the gc can reclaim the references.
         if (RuntimeHelpers.IsReferenceOrContainsReferences<T>() && Count > 0)
         {
-            Array.Clear(_items, _startIndex, Math.Min(Count, Capacity - _startIndex));
-            if (_startIndex + Count > Capacity)
-            {
-                Array.Clear(_items, 0, (_startIndex + Count) % Capacity);
-            }
+            var length = Math.Min(Count, Capacity - _startIndex);
+            Array.Clear(_items, _startIndex, length);
+            Array.Clear(_items, 0, Count - length);
         }
 
         Count = 0;
@@ -290,10 +288,7 @@ sealed class CircularBuffer<T> : ICollection<T>, IReadOnlyList<T>
 
         var length = Math.Min(Count, _items.Length - _startIndex);
         Array.Copy(_items, _startIndex, array, arrayIndex, length);
-        if (_startIndex + Count > _items.Length)
-        {
-            Array.Copy(_items, 0, array, arrayIndex + length, (_startIndex + Count) % _items.Length);
-        }
+        Array.Copy(_items, 0, array, arrayIndex + length, Count - length);
     }
 
     public int IndexOf(T item)
@@ -301,16 +296,24 @@ sealed class CircularBuffer<T> : ICollection<T>, IReadOnlyList<T>
         if (Count is 0)
             return -1;
 
-        var comparer = EqualityComparer<T>.Default;
-        for (var i = 0; i < Count; i++)
-        {
-            var index = (_startIndex + i) % _items.Length;
-            if (comparer.Equals(item, _items[index]))
-                return i;
-        }
+        var length = Math.Min(Count, _items.Length - _startIndex);
+        var index = Array.IndexOf(_items, item, _startIndex, length);
+        if (index >= 0)
+            return index - _startIndex;
 
-        return -1;
+        // The end of the buffer is at the beginning of the array
+        index = Array.IndexOf(_items, item, 0, Count - length);
+        return index >= 0 ? length + index : -1;
     }
+
+    // The position of an item in the array. The sum of the indexes can be greater than int.MaxValue.
+    private int GetIndex(int offset)
+    {
+        var index = (uint)_startIndex + (uint)offset;
+        return (int)(index >= (uint)_items.Length ? index - (uint)_items.Length : index);
+    }
+
+    private int GetPreviousIndex() => _startIndex is 0 ? _items.Length - 1 : _startIndex - 1;
 
     void ICollection<T>.Add(T item)
     {
@@ -349,8 +352,7 @@ sealed class CircularBuffer<T> : ICollection<T>, IReadOnlyList<T>
             var localList = _list;
             if (_version == localList._version && ((uint)_index < (uint)localList.Count))
             {
-                var actualIndex = (_list._startIndex + _index) % _list.Capacity;
-                Current = localList._items[actualIndex];
+                Current = localList._items[localList.GetIndex(_index)];
                 _index++;
                 return true;
             }

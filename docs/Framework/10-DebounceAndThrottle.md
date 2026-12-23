@@ -52,12 +52,14 @@ Assert.Equal(3, await saved.Task);
 ```
 <!-- endref -->
 
-The first call schedules the action after the interval. The calls made before it runs only update the arguments. Once it has run, the next call schedules it again. Use it to refresh a progress display or to report changes regularly.
+The first call schedules the action after the interval. The calls made before it runs only update the arguments. Once it has run, the next call schedules it again. A call made while the action is running schedules it too, one interval after it ends, so the action always sees the last value and never overlaps with itself. Use it to refresh a progress display or to report changes regularly.
 
 ## Common behavior
 
 - [Debounce](cref:Meziantou.Framework.DebounceExtensions.Debounce) and [Throttle](cref:Meziantou.Framework.ThrottleExtensions.Throttle) are extension methods on `Action` and `Action<T0, ...>` with up to 9 parameters for [Debounce](cref:Meziantou.Framework.DebounceExtensions.Debounce) and 10 for [Throttle](cref:Meziantou.Framework.ThrottleExtensions.Throttle). The action receives the arguments of the last call.
 - Once the action has run, the delegate no longer references the arguments, so they can be garbage collected while the delegate is still in use.
+- The action runs in the execution context of the last call: it sees the `AsyncLocal<T>` values of this call, such as the current culture or `Activity.Current`. The delegate no longer references this context once the action has run.
+- The interval must be one that a timer accepts: from zero to 4,294,967,294 milliseconds (about 49 days), or `Timeout.InfiniteTimeSpan` to never run the action. Otherwise, [Debounce](cref:Meziantou.Framework.DebounceExtensions.Debounce) and [Throttle](cref:Meziantou.Framework.ThrottleExtensions.Throttle) throw an `ArgumentOutOfRangeException`.
 - With `TimeProvider.System`, the action runs on a thread-pool thread, not on the thread that called the delegate. In a UI application, dispatch to the UI thread inside the action.
 - The overloads that take a `TimeProvider` let tests control time, with `FakeTimeProvider` from the `Microsoft.Extensions.TimeProvider.Testing` package, as in the examples. The others use `TimeProvider.System`.
 - An exception thrown by the action is unhandled, as in any timer callback: it terminates the process. To handle it, use the overload that takes an `onError` callback, which receives the exception. A throttled action keeps running after it throws.

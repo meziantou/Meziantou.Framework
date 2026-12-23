@@ -8,6 +8,7 @@ namespace Meziantou.Framework.FileConversionTool.Inputs;
 internal sealed class PdfInputDocument : InputDocument
 {
     private readonly PdfDocument _document;
+    private readonly PdfPageSource _source;
     private readonly ConversionSettings _settings;
     private PdfRenderSession? _renderSession;
 
@@ -16,7 +17,10 @@ internal sealed class PdfInputDocument : InputDocument
     {
         _document = document;
         _settings = settings;
+        _source = new PdfPageSource(document);
     }
+
+    public PdfDocument Document => _document;
 
     public override int? PageCount => _document.Pages.Count;
 
@@ -28,7 +32,7 @@ internal sealed class PdfInputDocument : InputDocument
     {
         var document = PdfDocument.Open(File.ReadAllBytes(path), new PdfReadOptions { Password = settings.PdfPassword });
 
-        // A PDF output imports the pages without their form fields: flattening draws the fields in the content of the pages first
+        // The pages that are copied to another document lose their form fields: flattening draws the fields in the content of the pages first
         if (settings.PdfFlattenForms && outputFormat.Kind is FileFormatKind.Pdf)
         {
             document.Form.Flatten();
@@ -64,6 +68,8 @@ internal sealed class PdfInputDocument : InputDocument
     private sealed class PdfConversionPage(PdfInputDocument document, int pageNumber, PdfPage page) : ConversionPage(pageNumber)
     {
         public override PdfPage? GetPdfPage() => page;
+
+        public override PdfPageSource? GetPdfSource() => document._source;
 
         public override Image RenderImage(CancellationToken cancellationToken) => document.Render(page, cancellationToken);
     }

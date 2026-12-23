@@ -122,7 +122,7 @@ internal static class CssImageFetching
             changes.Images.Used = [];
         }
 
-        // The styles of the cues do not depend on the styles of the elements
+        // (the cues that are displayed change without a change of the style of their video element)
         var hasCues = document.CueStyleSheetsMayReferenceImages || document.HasRenderedCues;
         if (changes.IsFull || hasCues || (!ReferenceEquals(baseUrl, changes.BaseUrl) && baseUrl.Serialize() != changes.BaseUrl?.Serialize()))
         {

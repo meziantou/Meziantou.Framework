@@ -9,7 +9,8 @@ namespace Meziantou.Framework.WebPlatform.Fuzz;
 /// The target of the accessibility properties (role, accessible name and description, states) and of the accessibility tree
 /// of a parsed document. The relocations of aria-owns are not computed for a document that never had an aria-owns
 /// attribute: the properties are the same once a detached element of the document has one, which makes them computed from
-/// a walk of the tree.
+/// a walk of the tree. The tree keeps the texts of the elements that it uses in the names of several ancestors: the names of
+/// its nodes are the ones computed separately.
 /// </summary>
 public static partial class WebPlatformFuzzTargets
 {
@@ -31,7 +32,21 @@ public static partial class WebPlatformFuzzTargets
         var document = HtmlDocumentParser.ParseDocument(input);
         var elements = document.QuerySelectorAll("*").Cast<Element>().ToList();
         var properties = elements.ConvertAll(FormatAccessibilityProperties);
-        var tree = document.DocumentElement?.CaptureAccessibilityTree()?.ToAriaSnapshot();
+        var root = document.DocumentElement?.CaptureAccessibilityTree();
+        var tree = root?.ToAriaSnapshot();
+        var nodes = new Stack<AccessibilityNode>(root is null ? [] : [root]);
+        while (nodes.TryPop(out var node))
+        {
+            if (node.Node is Element element && node.Properties.Role != "text")
+            {
+                FuzzAssert.Equal(element.ComputedName, node.Properties.Name, "the name of a node of the accessibility tree");
+            }
+
+            foreach (var child in node.Children)
+            {
+                nodes.Push(child);
+            }
+        }
 
         // A detached element does not change the tree: it only makes the relocations of aria-owns computed from the tree
         document.CreateElement("div").SetAttribute("aria-owns", "fuzz");
@@ -66,6 +81,9 @@ public static partial class WebPlatformFuzzTargets
             "<ul><li>One<li>Two</ul><table><tr><th>Name<td><button aria-label='Delete'>X</button></table>",
             "<div><template shadowrootmode=open><button><slot></slot></button><span id=s aria-owns=t></span></template><span id=t>Slotted</span></div>",
             "<fieldset><legend>Options</legend><input type=radio aria-checked=mixed></fieldset><h2 aria-level=4>Title</h2>",
+            "<div role=button><span role=link id=a>x</span><span role=link aria-labelledby=a>y</span></div>",
+            "<div role=treeitem>a<label>b<input type=checkbox>c</label><div role=treeitem>d<b role=link>e</b></div></div>",
+            "<div role=button aria-actions=x><b role=link>1<i id=x>2</i></b><table><caption>c<a href=#>l</a></caption><tr><td><button>x</button></table></div>",
         ];
 
         for (var i = 0; i < documents.Length; i++)

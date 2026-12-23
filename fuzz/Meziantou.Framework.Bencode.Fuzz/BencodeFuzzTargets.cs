@@ -18,7 +18,7 @@ namespace Meziantou.Framework.Bencode.Fuzz;
 /// decoder agree whatever the chunks the data arrives in. A decoded value written back in insertion order gives the input,
 /// and its canonical encoding is a fixed point. <see cref="BencodeWriter"/> rejects an out-of-order call with an
 /// <see cref="InvalidOperationException"/> that leaves its output unchanged. <see cref="BencodeReader"/> returns the tokens of
-/// the decoded value. A torrent that parses has a consistent model, its info-hash is the hash of the bytes of its 'info'
+/// the decoded value, whichever reads are canceled. A torrent that parses has a consistent model, its info-hash is the hash of the bytes of its 'info'
 /// dictionary, and it round-trips through its writer. The stream writers write the bytes the in-memory encoders return, in
 /// bounded writes. A torrent is written exactly when its text can be encoded and it has one hash per piece.
 /// </summary>
@@ -39,6 +39,7 @@ public static partial class BencodeFuzzTargets
         "4:info", "4:name", "6:length", "12:piece length", "6:pieces", "5:files", "4:path", "7:private", "6:source", "6:md5sum", "8:announce", "13:announce-list", "7:comment", "10:created by", "13:creation date",
         "8:url-list", "9:httpseeds", "5:nodes", "8:encoding", "9:publisher", "13:publisher-url", "2:..", "1:.", "1:/", "1:\\", "i65535e", "i65536e", "i16384e", "i253402300799e", "i253402300800e", "i-62135596801e",
         "i99999999999999999999e", "i-99999999999999999999e", "12:meta version", "9:file tree", "11:pieces root", "12:piece layers", "4:attr", "1:p", "i2e", "i32768e",
+        "2:C:", "10:C:evil.exe", "3:a\0b", "l0:e", "ll0:ee",
         "3:GBK", "12:windows-1251", "9:shift_jis", "10:iso-8859-1", "5:UTF-8", "6:utf-16", "32:", "64:", "96:",
     ];
 
@@ -145,19 +146,21 @@ public static partial class BencodeFuzzTargets
     }
 
     /// <summary>
-    /// <c>mode, chunks, document</c>: <see cref="BencodeReader"/> reads the document in chunks whose sizes come from
+    /// <c>mode, chunks, cancellations, document</c>: <see cref="BencodeReader"/> reads the document in chunks whose sizes come from
     /// <c>chunks</c>, through a <see cref="ChunkedPipeReader"/> (even <c>mode</c>) or a stream (odd <c>mode</c>). It reads
     /// exactly the documents the reference validator accepts, ignoring duplicate keys that only <see cref="BencodeReader.ReadValueAsync"/>
     /// detects, and returns the tokens of the value the span decoder returns, with their depth and position. The bits of
     /// <c>mode</c> choose the containers it reads with <see cref="BencodeReader.ReadValueAsync"/> or skips with
-    /// <see cref="BencodeReader.SkipAsync"/>, which give the value or the end of the container.
+    /// <see cref="BencodeReader.SkipAsync"/>, which give the value or the end of the container. Some reads are canceled, as
+    /// <c>cancellations</c> says: reading again gives the same tokens. The reader refuses to read after invalid data.
     /// </summary>
     [FuzzTarget("bencode-reader", MaxLength = 8 * 1024)]
-    [FuzzSeedSource(nameof(GetPipeReaderSeeds))]
+    [FuzzSeedSource(nameof(GetReaderSeeds))]
     [FuzzDictionary(nameof(Tokens))]
-    internal static void Reader(byte mode, byte sizerByte, ReadOnlySpan<byte> data)
+    internal static void Reader(byte mode, byte sizerByte, byte cancellationByte, ReadOnlySpan<byte> data)
     {
         var sizer = new ChunkSizer(sizerByte);
+        var canceler = new ReadCanceler(cancellationByte);
         var bytes = data.ToArray();
         var isValid = IsValidDocument(bytes, allowDuplicateKeys: true);
 
@@ -179,15 +182,15 @@ public static partial class BencodeFuzzTargets
             AddTokens(expectedValue, depth: 0, expected);
         }
 
-        ChunkedPipeReader? pipeReader = (mode & 1) is 0 ? new ChunkedPipeReader(bytes, sizer) : null;
-        var reader = pipeReader is not null ? new BencodeReader(pipeReader) : new BencodeReader(new ShortReadStream(bytes, sizer));
+        ChunkedPipeReader? pipeReader = (mode & 1) is 0 ? new ChunkedPipeReader(bytes, sizer, canceler) : null;
+        var reader = pipeReader is not null ? new BencodeReader(pipeReader) : new BencodeReader(new ShortReadStream(bytes, sizer, canceler));
         var choices = mode >> 1;
         var tokenIndex = 0;
         var succeeded = false;
         try
         {
             long previousPosition = 0;
-            while (reader.ReadAsync().AsTask().GetAwaiter().GetResult())
+            while (Read(reader))
             {
                 FuzzAssert.True(reader.BytesConsumed > previousPosition && reader.BytesConsumed <= bytes.Length, "BytesConsumed does not grow within the document");
                 previousPosition = reader.BytesConsumed;
@@ -201,14 +204,22 @@ public static partial class BencodeFuzzTargets
                 tokenIndex++;
                 if (reader.TokenType is BencodeTokenType.StartList or BencodeTokenType.StartDictionary)
                 {
+                    var depth = reader.CurrentDepth;
                     var choice = choices & 3;
                     choices = ((choices >> 2) | (choices << 5)) & 0x7F;
                     if (choice is 1)
                     {
-                        var value = reader.ReadValueAsync().AsTask().GetAwaiter().GetResult();
-                        if (token is not null)
+                        try
                         {
-                            FuzzAssert.True(AreEqual(token.Value!, value, ordered: true), "ReadValueAsync returned a different value");
+                            var value = reader.ReadValueAsync().AsTask().GetAwaiter().GetResult();
+                            if (token is not null)
+                            {
+                                FuzzAssert.True(AreEqual(token.Value!, value, ordered: true), "ReadValueAsync returned a different value");
+                            }
+                        }
+                        catch (OperationCanceledException)
+                        {
+                            ReadToEnd(reader, depth);
                         }
 
                         tokenIndex = token?.EndIndex + 1 ?? tokenIndex;
@@ -216,7 +227,15 @@ public static partial class BencodeFuzzTargets
                     }
                     else if (choice is 2)
                     {
-                        reader.SkipAsync().AsTask().GetAwaiter().GetResult();
+                        try
+                        {
+                            reader.SkipAsync().AsTask().GetAwaiter().GetResult();
+                        }
+                        catch (OperationCanceledException)
+                        {
+                            ReadToEnd(reader, depth);
+                        }
+
                         tokenIndex = token?.EndIndex + 1 ?? tokenIndex;
                         FuzzAssert.True(reader.TokenType is BencodeTokenType.EndList or BencodeTokenType.EndDictionary, "SkipAsync did not stop at the end of the container");
                     }
@@ -234,6 +253,9 @@ public static partial class BencodeFuzzTargets
         {
             // ReadValueAsync detects duplicate keys
             FuzzAssert.True(!isValid || expectedValue is null, "The reader rejected a valid document: " + ex.Message);
+            CheckRefused(() => reader.ReadAsync().AsTask(), "The reader read after invalid data");
+            CheckRefused(() => reader.ReadValueAsync().AsTask(), "The reader read a value after invalid data");
+            CheckRefused(() => reader.SkipAsync().AsTask(), "The reader skipped a value after invalid data");
         }
         finally
         {
@@ -252,6 +274,55 @@ public static partial class BencodeFuzzTargets
         if (pipeReader is not null)
         {
             FuzzAssert.False(pipeReader.IsReading, "The reader was disposed without advancing the pipe past its last read");
+        }
+
+        // Reads the next token, again when the read is canceled
+        static bool Read(BencodeReader reader)
+        {
+            while (true)
+            {
+                try
+                {
+                    return reader.ReadAsync().AsTask().GetAwaiter().GetResult();
+                }
+                catch (OperationCanceledException)
+                {
+                    CheckCanceled(reader);
+                }
+            }
+        }
+
+        // A canceled ReadValueAsync or SkipAsync leaves the reader inside the container
+        static void ReadToEnd(BencodeReader reader, int depth)
+        {
+            CheckCanceled(reader);
+            do
+            {
+                FuzzAssert.True(Read(reader), "The document ended inside a container");
+                FuzzAssert.True(reader.CurrentDepth >= depth, "The reader left the container without returning its end");
+            }
+            while (reader.CurrentDepth != depth);
+        }
+
+        static void CheckCanceled(BencodeReader reader)
+        {
+            FuzzAssert.Equal(BencodeTokenType.None, reader.TokenType, "The reader has a token after a canceled read");
+            CheckRefused(() => reader.ReadValueAsync().AsTask(), "The reader read a value after a canceled read");
+            CheckRefused(() => reader.SkipAsync().AsTask(), "The reader skipped a value after a canceled read");
+        }
+
+        static void CheckRefused(Func<Task> action, string message)
+        {
+            try
+            {
+                action().GetAwaiter().GetResult();
+            }
+            catch (InvalidOperationException)
+            {
+                return;
+            }
+
+            FuzzAssert.Fail(message);
         }
 
         static void CheckToken(BencodeReader reader, ExpectedToken token)
@@ -325,7 +396,8 @@ public static partial class BencodeFuzzTargets
     /// <summary>
     /// The input is a sequence of <see cref="BencodeWriter"/> calls (an opcode byte, then its operand). A model of the
     /// encoding says which calls are valid and what they write: a valid call succeeds, an invalid one throws
-    /// <see cref="InvalidOperationException"/> and writes nothing, and the output is always the model's. A complete output
+    /// <see cref="InvalidOperationException"/> and writes nothing, a text with an unpaired surrogate throws an
+    /// <see cref="EncoderFallbackException"/> and writes nothing, and the output is always the model's. A complete output
     /// decodes, unless it holds a duplicate key or too many nested containers, and writes back to the same bytes.
     /// </summary>
     [FuzzTarget("bencode-writer")]
@@ -340,6 +412,7 @@ public static partial class BencodeFuzzTargets
             var opcode = FuzzReader.ReadByte(ref data) % 12;
             byte[] expectedBytes;
             bool isValid;
+            var isEncodable = true;
             Action call;
             switch (opcode)
             {
@@ -367,6 +440,7 @@ public static partial class BencodeFuzzTargets
                 case 3:
                     var text = FuzzText.Decode(ReadBytes(ref data));
                     isValid = model.CanWriteValue;
+                    isEncodable = !HasUnpairedSurrogate(text);
                     expectedBytes = EncodeString(Encoding.UTF8.GetBytes(text));
                     call = () => writer.WriteUtf8String(text);
                     break;
@@ -399,6 +473,7 @@ public static partial class BencodeFuzzTargets
                 case 8:
                     var key = FuzzText.Decode(ReadBytes(ref data));
                     isValid = model.CanWriteKey;
+                    isEncodable = !HasUnpairedSurrogate(key);
                     expectedBytes = EncodeString(Encoding.UTF8.GetBytes(key));
                     call = () => writer.WriteUtf8Key(key);
                     break;
@@ -433,7 +508,14 @@ public static partial class BencodeFuzzTargets
                 FuzzAssert.True(output.WrittenSpan.SequenceEqual(model.Output.WrittenSpan), "A rejected call changed the output");
                 continue;
             }
+            catch (EncoderFallbackException)
+            {
+                FuzzAssert.False(isEncodable, $"The writer rejected a text without an unpaired surrogate (opcode {opcode})");
+                FuzzAssert.True(output.WrittenSpan.SequenceEqual(model.Output.WrittenSpan), "A rejected text changed the output");
+                continue;
+            }
 
+            FuzzAssert.True(isEncodable, $"The writer accepted an unpaired surrogate (opcode {opcode})");
             FuzzAssert.True(isValid, $"The writer accepted an invalid call (opcode {opcode})");
             model.Apply(opcode, expectedBytes);
             FuzzAssert.True(output.WrittenSpan.SequenceEqual(model.Output.WrittenSpan), $"The writer wrote unexpected bytes (opcode {opcode})");
@@ -462,7 +544,7 @@ public static partial class BencodeFuzzTargets
     /// <c>chunks, document</c>: <see cref="TorrentFile.Parse"/>, <see cref="TorrentFile.TryParse"/>, and
     /// <see cref="TorrentFile.ParseAsync(Stream, CancellationToken)"/> or <see cref="TorrentFile.ParseAsync(System.IO.Pipelines.PipeReader, CancellationToken)"/>
     /// (reading in chunks, the high bit of <c>chunks</c> choosing the pipe) agree. A parsed torrent satisfies the rules of its model, its
-    /// info-hashes are the hashes of the exact bytes of its 'info' dictionary, and writing it gives a torrent with the same
+    /// info-hashes are the hashes of the exact bytes of its 'info' dictionary, and writing it, which always succeeds, gives a torrent with the same
     /// model whose encoding is a fixed point, whose 'info' dictionary is the one it was read from, and whose info-hash is the
     /// one of the model. After an edit made in place, the info-hash is the hash of the written 'info' dictionary.
     /// </summary>
@@ -529,19 +611,8 @@ public static partial class BencodeFuzzTargets
         FuzzAssert.True(SHA256.HashData(infoBytes).AsSpan().SequenceEqual(torrent.GetInfoHashSha256()), "The SHA-256 info-hash is not the hash of the 'info' dictionary");
         FuzzAssert.True(asyncResult.GetInfoHashSha1().AsSpan().SequenceEqual(torrent.GetInfoHashSha1()), "Parse and ParseAsync compute different info-hashes");
 
-        byte[] written;
-        try
-        {
-            written = torrent.ToUtf8ByteArray();
-        }
-        catch (FormatException ex)
-        {
-            // The parser accepts an empty URL or host that the writer rejects, and text that decodes to characters a code
-            // page cannot encode back, or to paths of the file tree that are no longer distinct
-            FuzzAssert.True(HasEmptyListEntry(torrent) || ResolveEncoding(torrent.Encoding) is not null, "A parsed torrent cannot be written: " + ex.Message);
-            return;
-        }
-
+        // Every parsed torrent can be written
+        var written = torrent.ToUtf8ByteArray();
         CheckWriteToAsync(torrent);
         var reparsed = TorrentFile.Parse(written);
         CheckSameTorrent(torrent, reparsed, "The written torrent");
@@ -551,6 +622,14 @@ public static partial class BencodeFuzzTargets
         // The 'info' dictionary of an unmodified torrent is written as it was read, so writing it keeps the info-hash
         FuzzAssert.True(GetInfoBytes(written).AsSpan().SequenceEqual(infoBytes), "The 'info' dictionary of an unmodified torrent is not written as it was read");
         FuzzAssert.True(GetInfoBytes(torrent.ToUtf8ByteArray(canonical: false)).AsSpan().SequenceEqual(infoBytes), "The 'info' dictionary of an unmodified torrent is not written as it was read in insertion order");
+
+        // Changing a field leaves the others as they are
+        var comment = torrent.Comment;
+        torrent.Comment = "c";
+        var commented = TorrentFile.Parse(torrent.ToUtf8ByteArray());
+        CheckSameTorrent(torrent, commented, "The torrent with another comment");
+        FuzzAssert.True(commented.GetInfoHashSha1().AsSpan().SequenceEqual(torrent.GetInfoHashSha1()), "Changing the comment changes the info-hash");
+        torrent.Comment = comment;
 
         torrent.Info = torrent.Info;
         FuzzAssert.True(torrent.GetInfoHashSha1().AsSpan().SequenceEqual(reparsed.GetInfoHashSha1()), "The info-hash of the model is not the one of the written torrent");
@@ -564,7 +643,8 @@ public static partial class BencodeFuzzTargets
         }
         catch (FormatException)
         {
-            // The model may not be writable: see above
+            // The 'info' dictionary is now encoded from the model. In a code page, paths of the file tree whose bytes are
+            // different can have the same text
             return;
         }
 
@@ -757,19 +837,19 @@ public static partial class BencodeFuzzTargets
         FuzzAssert.True(canEncode, "A text that cannot be encoded was written");
         FuzzAssert.True(stream.ToArray().AsSpan().SequenceEqual(written), "WriteToAsync and ToUtf8ByteArray write different torrents");
         CheckSameTorrent(torrent, TorrentFile.Parse(written), "The written torrent");
+    }
 
-        static bool HasUnpairedSurrogate(ReadOnlySpan<char> text)
+    private static bool HasUnpairedSurrogate(ReadOnlySpan<char> text)
+    {
+        while (!text.IsEmpty)
         {
-            while (!text.IsEmpty)
-            {
-                if (Rune.DecodeFromUtf16(text, out _, out var consumed) is not OperationStatus.Done)
-                    return true;
+            if (Rune.DecodeFromUtf16(text, out _, out var consumed) is not OperationStatus.Done)
+                return true;
 
-                text = text[consumed..];
-            }
-
-            return false;
+            text = text[consumed..];
         }
+
+        return false;
     }
 
     /// <summary>
@@ -1132,7 +1212,7 @@ public static partial class BencodeFuzzTargets
 
         static void CheckPathSegment(string segment)
         {
-            FuzzAssert.True(segment is { Length: > 0 } and not "." and not ".." && !segment.AsSpan().ContainsAny('/', '\\'), "An unsafe path segment was accepted: " + FuzzAssert.Format(segment));
+            FuzzAssert.True(segment is { Length: > 0 } and not "." and not ".." && !segment.AsSpan().ContainsAny('/', '\\', '\0') && !(segment.Length > 1 && char.IsAsciiLetter(segment[0]) && segment[1] is ':'), "An unsafe path segment was accepted: " + FuzzAssert.Format(segment));
         }
     }
 
@@ -1151,14 +1231,6 @@ public static partial class BencodeFuzzTargets
         {
             return null;
         }
-    }
-
-    private static bool HasEmptyListEntry(TorrentFile torrent)
-    {
-        return (torrent.AnnounceList?.Any(tier => tier.Any(string.IsNullOrEmpty)) ?? false)
-            || (torrent.UrlList?.Any(string.IsNullOrEmpty) ?? false)
-            || (torrent.HttpSeeds?.Any(string.IsNullOrEmpty) ?? false)
-            || (torrent.Nodes?.Any(node => string.IsNullOrEmpty(node.Host)) ?? false);
     }
 
     private static void CheckSameTorrent(TorrentFile expected, TorrentFile actual, string source)
@@ -1345,6 +1417,22 @@ public static partial class BencodeFuzzTargets
         }
     }
 
+    private static IEnumerable<(string Name, byte[] Data)> GetReaderSeeds()
+    {
+        // The seeds of the pipe reader, without and with cancellations
+        var index = 0;
+        foreach (var (name, data) in GetPipeReaderSeeds())
+        {
+            yield return (name, [data[0], data[1], (byte)((index++ / 6) % 4 * 0x35), .. data[2..]]);
+        }
+
+        // Strings that hold bencode, read a few bytes at a time as a key, a value, and an item
+        for (byte cancellations = 1; cancellations < 9; cancellations++)
+        {
+            yield return (string.Create(CultureInfo.InvariantCulture, $"canceled-strings-{cancellations}"), [(byte)(cancellations & 1), (byte)(cancellations * 0x12), cancellations, .. "d8:i1e2:abe20:i2ei3ei4ei5e123456784:listli-12e5:i6ei7eee"u8]);
+        }
+    }
+
     private static IEnumerable<(string Name, byte[] Data)> GetTorrentSeeds()
     {
         var index = 0;
@@ -1442,6 +1530,8 @@ public static partial class BencodeFuzzTargets
         yield return ("no-content-torrent", "d4:infod6:lengthi0e4:name1:a12:piece lengthi16384e6:pieces0:ee"u8.ToArray());
         yield return ("symbolic-link-torrent", "d4:infod5:filesld6:lengthi1e4:pathl1:aeed4:attr1:l6:lengthi99999e4:pathl1:be12:symlink pathl1:aeee4:name1:x12:piece lengthi16384e6:pieces20:01234567890123456789ee"u8.ToArray());
         yield return ("empty-url-list", "d4:infod6:lengthi5e4:name1:a12:piece lengthi5e6:pieces20:01234567890123456789e8:url-list0:e"u8.ToArray());
+        yield return ("empty-entries", "d13:announce-listll0:el0:14:https://t.testee9:httpseedsl0:e4:infod6:lengthi5e4:name1:a12:piece lengthi5e6:pieces20:01234567890123456789e5:nodesll0:i1eee8:url-listl0:ee"u8.ToArray());
+        yield return ("drive-letter", "d4:infod5:filesld6:lengthi1e4:pathl10:C:evil.exeeee4:name4:test12:piece lengthi16384e6:pieces20:01234567890123456789ee"u8.ToArray());
         yield return ("ubuntu-torrent", GetSmallUbuntuTorrent());
         yield return ("hybrid-torrent", ReadResource("hybrid.torrent"));
         yield return ("v2-torrent", ReadResource("v2.torrent"));

@@ -26,6 +26,8 @@ public sealed class TorrentFile
 
     public string? Announce { get; set; }
 
+    /// <summary>The tiers of tracker URLs from the 'announce-list' key (BEP 12).</summary>
+    /// <remarks>Some torrents contain empty URLs. They are kept, so they are written back.</remarks>
     public IReadOnlyList<IReadOnlyList<string>>? AnnounceList { get; set; }
 
     public string? Comment { get; set; }
@@ -35,10 +37,11 @@ public sealed class TorrentFile
     public DateTimeOffset? CreationDate { get; set; }
 
     /// <summary>Web seed URLs from the 'url-list' key (BEP 19).</summary>
-    /// <remarks>BEP 19 allows a bare string as well as a list; both are read into this list, and it is always written back as a list.</remarks>
+    /// <remarks>BEP 19 allows a bare string as well as a list; both are read into this list, and it is always written back as a list. An empty bare string is read as an empty list. The empty URLs of a list are kept.</remarks>
     public IReadOnlyList<string>? UrlList { get; set; }
 
     /// <summary>Web seed URLs from the 'httpseeds' key (BEP 17).</summary>
+    /// <remarks>Some torrents contain empty URLs. They are kept, so they are written back.</remarks>
     public IReadOnlyList<string>? HttpSeeds { get; set; }
 
     /// <summary>DHT bootstrap nodes from the 'nodes' key (BEP 5).</summary>
@@ -343,9 +346,10 @@ public sealed class TorrentFile
 
         if (dictionary.TryGetValue(UrlListKey, out var urlListValue))
         {
-            // BEP 19 allows either a single URL or a list of them.
+            // BEP 19 allows either a single URL or a list of them. Some torrents have an empty string when they have no URL.
             result.UrlList = urlListValue switch
             {
+                BencodeString { Value.IsEmpty: true } => [],
                 BencodeString single => [TorrentField.ToText(single, "url-list", encoding)],
                 BencodeList list => ReadStringList(list, "url-list", encoding),
                 _ => throw new FormatException("The 'url-list' field must be a string or a list of strings."),
@@ -446,8 +450,8 @@ public sealed class TorrentFile
                 var tierValues = new BencodeList();
                 foreach (var url in tier)
                 {
-                    if (string.IsNullOrEmpty(url))
-                        throw new FormatException("Announce-list URLs cannot be null or empty.");
+                    if (url is null)
+                        throw new FormatException("Announce-list URLs cannot be null.");
 
                     tierValues.Add(TorrentField.FromText(url, "announce-list", encoding));
                 }
@@ -491,8 +495,8 @@ public sealed class TorrentFile
                 if (node is null)
                     throw new FormatException("Nodes cannot be null.");
 
-                if (string.IsNullOrEmpty(node.Host))
-                    throw new FormatException("A node host cannot be null or empty.");
+                if (node.Host is null)
+                    throw new FormatException("A node host cannot be null.");
 
                 if (node.Port is < 0 or > 65535)
                     throw new FormatException("A node port is out of range.");
@@ -562,8 +566,8 @@ public sealed class TorrentFile
         var result = new BencodeList();
         foreach (var value in values)
         {
-            if (string.IsNullOrEmpty(value))
-                throw new FormatException($"A '{fieldName}' entry cannot be null or empty.");
+            if (value is null)
+                throw new FormatException($"A '{fieldName}' entry cannot be null.");
 
             result.Add(TorrentField.FromText(value, fieldName, encoding));
         }

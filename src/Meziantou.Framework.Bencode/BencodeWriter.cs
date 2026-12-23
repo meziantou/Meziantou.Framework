@@ -12,6 +12,9 @@ public sealed class BencodeWriter
     /// <summary>The length of <see cref="int.MaxValue"/> (10 characters) followed by the ':' delimiter.</summary>
     private const int MaxStringHeaderLength = 11;
 
+    // Throws on an unpaired surrogate, which has no UTF-8 encoding, instead of writing U+FFFD
+    private static readonly Encoding Utf8Encoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+
     private readonly IBufferWriter<byte> _writer;
     private readonly List<ContainerState> _containers = [];
     private bool _hasWrittenRootValue;
@@ -96,11 +99,13 @@ public sealed class BencodeWriter
         }
     }
 
+    /// <summary>Writes a string encoded as UTF-8.</summary>
+    /// <exception cref="EncoderFallbackException"><paramref name="value"/> has an unpaired surrogate. Nothing is written.</exception>
     public void WriteUtf8String(string value)
     {
         ArgumentNullException.ThrowIfNull(value);
 
-        var length = Encoding.UTF8.GetByteCount(value);
+        var length = Utf8Encoding.GetByteCount(value);
         WriteStringHeader(length);
         WriteUtf8Bytes(value, length);
     }
@@ -124,11 +129,13 @@ public sealed class BencodeWriter
         _containers.Add(new ContainerState(ContainerKind.Dictionary, ExpectingDictionaryKey: true));
     }
 
+    /// <summary>Writes a dictionary key encoded as UTF-8.</summary>
+    /// <exception cref="EncoderFallbackException"><paramref name="key"/> has an unpaired surrogate. Nothing is written.</exception>
     public void WriteUtf8Key(string key)
     {
         ArgumentNullException.ThrowIfNull(key);
 
-        var length = Encoding.UTF8.GetByteCount(key);
+        var length = Utf8Encoding.GetByteCount(key);
         WriteKeyHeader(length);
         WriteUtf8Bytes(key, length);
     }
@@ -244,7 +251,7 @@ public sealed class BencodeWriter
     private void WriteUtf8Bytes(string value, int length)
     {
         var span = _writer.GetSpan(length);
-        var written = Encoding.UTF8.GetBytes(value, span);
+        var written = Utf8Encoding.GetBytes(value, span);
         _writer.Advance(written);
     }
 

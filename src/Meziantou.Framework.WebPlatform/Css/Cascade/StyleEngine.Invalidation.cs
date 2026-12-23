@@ -874,7 +874,14 @@ internal sealed partial class StyleEngine
 
         private StyleInvalidationFeatures[] _features = [];
         private bool _usesTreeCountingFunctions;
+
+        /// <summary>
+        /// Whether there are custom functions or mixins: the values of the declarations that use them may depend on the attributes or
+        /// on the position of the element (<c>attr()</c>, <c>sibling-index()</c>), which their text does not show (e.g. the body of
+        /// a function, the arguments or the default values of the parameters of a mixin).
+        /// </summary>
         private bool _usesFunctions;
+
         private bool _usesSlotted;
         private bool _usesPart;
 
@@ -903,7 +910,7 @@ internal sealed partial class StyleEngine
 
             var treeStyles = engine.GetTreeStyles(engine._document);
             _areRemovedHasScopesValid = invalidations.RemovedHasScopeRules is null || ReferenceEquals(invalidations.RemovedHasScopeRules, treeStyles.Rules);
-            _usesFunctions = engine._trees.Values.Any(static tree => tree.FunctionRules.Count > 0);
+            _usesFunctions = engine._trees.Values.Any(static tree => tree.FunctionRules.Count > 0 || tree.MixinRules.Count > 0);
             _usesSlotted = engine._document.HasShadowRoots && _features.Any(static features => features.UsesSlotted);
             _usesPart = engine._document.HasShadowRoots && _features.Any(static features => features.UsesPart);
             _usesTreeCountingFunctions = _usesFunctions || engine._inlineStylesUseTreeCountingFunctions || engine.EffectsUseTreeCountingFunctions || _features.Any(static features => features.UsesTreeCountingFunctions);
@@ -1737,7 +1744,7 @@ internal sealed partial class StyleEngine
             if (_forced.Contains(element))
                 return StyleChange.Subtree;
 
-            // The visited style of a link, attr() and the custom functions (their bodies may reference the attributes) are not compared
+            // The visited style of a link, attr(), the custom functions and the mixins (they may reference the attributes) are not compared
             if (style.VisitedLink is not null || !style.IsCascadeOfRules)
                 return StyleChange.Subtree;
 

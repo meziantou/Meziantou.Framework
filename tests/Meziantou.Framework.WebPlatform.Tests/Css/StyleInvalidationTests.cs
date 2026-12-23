@@ -1635,6 +1635,21 @@ public sealed class StyleInvalidationTests : IDisposable
         AssertSameAsNewStyles(document);
     }
 
+    [Theory]
+    [InlineData("@mixin --m(--w <length>: attr(data-w type(<length>))) { width: var(--w) } #t { @apply --m() }", "width")]
+    [InlineData("@mixin --m(--w) { width: var(--w) } #t { @apply --m(attr(data-w type(<length>))) }", "width")]
+    [InlineData("@mixin --m(--w <length>: calc(10px * sibling-index())) { left: var(--w) } #t { @apply --m() }", "left")]
+    [InlineData("@mixin --m(--w) { left: var(--w) } #t { @apply --m(calc(10px * sibling-count())) }", "left")]
+    public void ValuesOfTheElementInTheArgumentsOfAMixin(string css, string property)
+    {
+        var document = Parse("<style>" + css + "</style><div><b id=t data-w=10px></b></div>");
+        Assert.Equal("10px", Get(document, "#t", property));
+        Find(document, "#t").SetAttribute("data-w", "20px");
+        Find(document, "div").InsertBefore(document.CreateElement("i"), Find(document, "#t"));
+        Assert.Equal("20px", Get(document, "#t", property));
+        AssertSameAsNewStyles(document);
+    }
+
     [Fact]
     public void ContainerQuery_ChangeOfTheContainers()
     {

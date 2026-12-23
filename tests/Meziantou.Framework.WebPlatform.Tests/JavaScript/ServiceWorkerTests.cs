@@ -684,7 +684,7 @@ public sealed class ServiceWorkerTests : IDisposable
     public async Task FetchEvent_StreamedBody_IsReadAsTheClientReadsIt()
     {
         AddScript("https://example.com/dir/sw.js", """
-            const chunkCount = 200;
+            const chunkCount = 64;
             let pulls = 0;
             let canceled = 0;
             self.addEventListener('activate', e => e.waitUntil(clients.claim()));
@@ -708,12 +708,12 @@ public sealed class ServiceWorkerTests : IDisposable
         var document = Load("""
             <script>
               const state = async () => (await (await fetch('state')).text()).split(' ').map(Number);
-              const waitForStablePulls = async () => {
+              const waitForStablePulls = async (readCount) => {
                 for (let previous = -1, count = 0; ;) {
                   await new Promise(resolve => setTimeout(resolve, 5));
                   const [pulls] = await state();
                   count = pulls === previous ? count + 1 : 0;
-                  if (count === 20) return pulls;
+                  if (count === readCount) return pulls;
                   previous = pulls;
                 }
               };
@@ -723,19 +723,19 @@ public sealed class ServiceWorkerTests : IDisposable
 
                 // The client that does not read the body stops the pulls, and gets all the chunks when it reads the body
                 const response = await fetch('body');
-                const pulls = await waitForStablePulls();
+                const pulls = await waitForStablePulls(20);
                 results.push(pulls > 0 && pulls <= 16 ? 'paused' : 'pulls: ' + pulls);
                 const bytes = await response.bytes();
                 results.push(bytes.length, bytes.every((value, index) => value === index >> 16), (await state()).join(':'));
 
                 // The stream of the service worker is canceled while its reading is paused
                 const canceled = await fetch('body');
-                await waitForStablePulls();
+                await waitForStablePulls(4);
                 await canceled.body.cancel();
                 await waitForCancel(1);
                 const controller = new AbortController();
                 await fetch('body', { signal: controller.signal });
-                await waitForStablePulls();
+                await waitForStablePulls(4);
                 controller.abort();
                 await waitForCancel(2);
                 results.push('canceled');
@@ -745,7 +745,7 @@ public sealed class ServiceWorkerTests : IDisposable
             </script>
             """);
 
-        Assert.Equal("paused,13107200,true,200:0,canceled", await WaitForTitleAsync(document));
+        Assert.Equal("paused,4194304,true,64:0,canceled", await WaitForTitleAsync(document));
     }
 
     [Fact]

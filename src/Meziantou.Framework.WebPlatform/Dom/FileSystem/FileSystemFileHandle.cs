@@ -63,11 +63,11 @@ public sealed class FileSystemFileHandle : FileSystemHandle
                     throw DomException.NotFound("The file does not exist");
 
                 // "If the file on disk changes or is removed after this method is called, the returned File object will likely
-                // be no longer readable": the file is a copy, which a writable stream refuses once its entry is removed
+                // be no longer readable": the file is a snapshot, which a writable stream refuses once its entry is removed
                 var backend = Backend;
                 var origin = Origin;
                 var path = Path;
-                var file = File.Create(ReadContent(info.Size), type: "", Name, info.ModificationTime);
+                var file = File.Create(Backend.GetFileSnapshot(Origin, Path) ?? ReadContent(info.Size), type: "", Name, info.ModificationTime);
                 file.IsSnapshotReadable = () => backend.GetEntryKind(origin, path) == FileSystemHandleKind.File;
                 return file;
             }
@@ -78,6 +78,7 @@ public sealed class FileSystemFileHandle : FileSystemHandle
         if (size > Array.MaxLength)
             throw DomException.InvalidState("The file is too large");
 
+        RunningScript.EnsureCanAllocate(size);
         var bytes = new byte[size];
         var read = Run(() => Backend.ReadFile(Origin, Path, 0, bytes));
         return read == bytes.Length ? bytes : bytes[..read];

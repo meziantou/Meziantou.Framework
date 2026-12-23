@@ -90,6 +90,12 @@ public abstract class FileSystemBackend
     public abstract int ReadFile(string origin, IReadOnlyList<string> path, long position, Span<byte> buffer);
 
     /// <summary>
+    /// Returns the content of a file, which the later writes do not change, without a copy, or null when the backend cannot share
+    /// it (or when the file does not exist).
+    /// </summary>
+    internal virtual ReadOnlyMemory<byte>? GetFileSnapshot(string origin, IReadOnlyList<string> path) => null;
+
+    /// <summary>
     /// Writes bytes into a file at a position (the access handles write in place): the file grows when the bytes end after
     /// its end, and the bytes between its end and a greater position are zeros.
     /// </summary>

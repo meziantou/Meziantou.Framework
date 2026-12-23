@@ -1,3 +1,5 @@
+using Meziantou.Framework.WebPlatform.Scripting;
+
 namespace Meziantou.Framework.WebPlatform.Dom;
 
 /// <summary>
@@ -185,6 +187,19 @@ public sealed class InMemoryFileSystemBackend : FileSystemBackend
     }
 
     /// <inheritdoc/>
+    internal override ReadOnlyMemory<byte>? GetFileSnapshot(string origin, IReadOnlyList<string> path)
+    {
+        lock (_lock)
+        {
+            if (Find(origin, path) is not FileNode file)
+                return null;
+
+            file.IsContentShared = true;
+            return file.Content.AsMemory(0, (int)file.Length);
+        }
+    }
+
+    /// <inheritdoc/>
     public override void WriteFile(string origin, IReadOnlyList<string> path, long position, ReadOnlySpan<byte> data, long modificationTime)
     {
         ArgumentNullException.ThrowIfNull(origin);
@@ -200,6 +215,8 @@ public sealed class InMemoryFileSystemBackend : FileSystemBackend
             {
                 Resize(origin, file, end);
             }
+
+            EnsureContentNotShared(file);
 
             data.CopyTo(file.Content.AsSpan((int)position));
             file.ModificationTime = modificationTime;
@@ -234,6 +251,7 @@ public sealed class InMemoryFileSystemBackend : FileSystemBackend
 
             AddUsage(origin, content.Length - file.Length);
             file.Content = content.ToArray();
+            file.IsContentShared = false;
             file.Length = content.Length;
             file.ModificationTime = modificationTime;
             return true;
@@ -261,8 +279,14 @@ public sealed class InMemoryFileSystemBackend : FileSystemBackend
             var content = new byte[(int)Math.Min(Array.MaxLength, Math.Max(size, file.Content.Length * 2L))];
             file.Content.AsSpan(0, (int)file.Length).CopyTo(content);
             file.Content = content;
+            file.IsContentShared = false;
         }
-        else if (size < file.Length)
+        else if (size != file.Length)
+        {
+            EnsureContentNotShared(file);
+        }
+
+        if (size < file.Length)
         {
             // The bytes after the end of the file are zeros
             file.Content.AsSpan((int)size, (int)(file.Length - size)).Clear();
@@ -270,6 +294,17 @@ public sealed class InMemoryFileSystemBackend : FileSystemBackend
 
         AddUsage(origin, size - file.Length);
         file.Length = size;
+    }
+
+    // The snapshots of a file share its content until the file is written
+    private static void EnsureContentNotShared(FileNode file)
+    {
+        if (!file.IsContentShared)
+            return;
+
+        RunningScript.EnsureCanAllocate(file.Content.Length);
+        file.Content = file.Content.AsSpan().ToArray();
+        file.IsContentShared = false;
     }
 
     private void AddUsage(string origin, long delta) => _usages[origin] = Math.Max(0, _usages.GetValueOrDefault(origin) + delta);
@@ -352,6 +387,9 @@ public sealed class InMemoryFileSystemBackend : FileSystemBackend
     private sealed class FileNode : Node
     {
         public byte[] Content { get; set; } = [];
+
+        /// <summary>Whether a snapshot uses <see cref="Content"/>: it is copied before the next write.</summary>
+        public bool IsContentShared { get; set; }
 
         public long Length { get; set; }
 

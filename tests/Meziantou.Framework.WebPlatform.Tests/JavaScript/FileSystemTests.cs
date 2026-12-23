@@ -45,6 +45,73 @@ public sealed class FileSystemTests : IDisposable
         Assert.Equal("file.txt | 0", await WaitForTitleAsync(document));
     }
 
+    // The files returned by getFile() share the content of the file until it is written
+    [Fact]
+    public async Task GetFile_ManyCalls_ShareTheContent()
+    {
+        const int Size = 50 * 1024 * 1024;
+        var backend = new InMemoryFileSystemBackend();
+        backend.CreateEntry("https://example.com", ["a"], FileSystemHandleKind.File, modificationTime: 1);
+        backend.SetFileSize("https://example.com", ["a"], Size, modificationTime: 2);
+        var document = Load("""
+            <script>
+            (async () => {
+              const handle = await (await navigator.storage.getDirectory()).getFileHandle('a');
+              const files = [];
+              for (let i = 0; i < 100; i++) files.push(await handle.getFile());
+              const stream = await handle.createWritable();
+              await stream.write('abc');
+              await stream.close();
+              const file = await handle.getFile();
+              document.title = files.reduce((size, file) => size + file.size, 0) + ' ' + await files[99].slice(0, 2).text() + ' ' + await file.text();
+            })().catch(e => { document.title = 'error: ' + e; });
+            </script>
+            """, fileSystem: backend);
+        Assert.Equal((100L * Size) + " \0\0 abc", await WaitForTitleAsync(document));
+        Assert.Empty(_errors);
+    }
+
+    // The access handles write the file in place: the files returned before keep the old content
+    [Fact]
+    public async Task GetFile_KeepsTheContentWhenTheFileIsWritten()
+    {
+        const string Origin = "https://example.com";
+        var backend = new InMemoryFileSystemBackend();
+        string[] path = ["a"];
+        backend.CreateEntry(Origin, path, FileSystemHandleKind.File, modificationTime: 1);
+        backend.WriteFile(Origin, path, 0, "abcdef"u8, modificationTime: 2);
+        var document = Load("", scripting: false, fileSystem: backend);
+        var root = await Wait(document.DefaultView!.Navigator.Storage.GetDirectory());
+        var handle = await Wait(root.GetFileHandle("a"));
+
+        await CheckAsync(() => backend.WriteFile(Origin, path, 1, "X"u8, modificationTime: 3), "aXcdef");
+        await CheckAsync(() => backend.WriteFile(Origin, path, 5, "YZ"u8, modificationTime: 3), "aXcdeYZ");
+        await CheckAsync(() => backend.SetFileSize(Origin, path, 3, modificationTime: 3), "aXc");
+        await CheckAsync(() => backend.SetFileSize(Origin, path, 5, modificationTime: 3), "aXc\0\0");
+        await CheckAsync(() => backend.SetFileSize(Origin, path, 100, modificationTime: 3), "aXc" + new string('\0', 97));
+        await CheckAsync(() => backend.ReplaceFileContent(Origin, path, "new"u8.ToArray(), modificationTime: 3), "new");
+        await CheckAsync(() => backend.RemoveEntry(Origin, path), expected: null);
+
+        async Task CheckAsync(Action write, string? expected)
+        {
+            var before = await Wait(handle.GetFile());
+            var content = await before.Text();
+            write();
+            Assert.Equal(content, await before.Text());
+            if (expected is not null)
+            {
+                Assert.Equal(expected, await (await Wait(handle.GetFile())).Text());
+                Assert.Equal(content, await before.Text());
+            }
+        }
+
+        Task<T> Wait<T>(Task<T> task)
+        {
+            _contexts.EventLoop.RunUntilIdle();
+            return task;
+        }
+    }
+
     private Document Load(string html, string url = "https://example.com/dir/page.html", bool scripting = true, FileSystemBackend? fileSystem = null, StorageOptions? storage = null, WebPlatformFeatures? features = null)
     {
         var context = _contexts.Create(new BrowsingContextOptions

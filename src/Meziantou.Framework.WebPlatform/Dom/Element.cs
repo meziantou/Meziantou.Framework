@@ -129,8 +129,9 @@ public partial class Element : Node
         set => ElementRareData.ShadowRoot = value;
     }
 
-    // The custom element state (3 bits) and how the custom element registry is stored (2 bits), packed in a single byte
-    // so that the elements do not get bigger
+    // The custom element state (3 bits), how the custom element registry is stored (2 bits), whether the element is on the
+    // stack of open elements of a parser (1 bit), and whether the parser knows the names of its attributes (1 bit), packed in
+    // a single byte so that the elements do not get bigger
     private byte _customElementData;
 
     /// <summary>https://dom.spec.whatwg.org/#concept-element-custom-element-state</summary>
@@ -143,8 +144,25 @@ public partial class Element : Node
     /// <summary>How the custom element registry of the element is stored (see <see cref="CustomElementRegistry"/>).</summary>
     private ElementRegistryKind RegistryKind
     {
-        get => (ElementRegistryKind)(_customElementData >> 3);
-        set => _customElementData = (byte)((_customElementData & 0b111) | ((int)value << 3));
+        get => (ElementRegistryKind)((_customElementData >> 3) & 0b11);
+        set => _customElementData = (byte)((_customElementData & ~0b11000) | ((int)value << 3));
+    }
+
+    /// <summary>Whether the element is on the stack of open elements of the HTML parser that created it (see <see cref="Html.Parsing.OpenElementStack"/>).</summary>
+    internal bool IsOnParserStack
+    {
+        get => (_customElementData & 0b100000) != 0;
+        set => _customElementData = (byte)(value ? _customElementData | 0b100000 : _customElementData & ~0b100000);
+    }
+
+    /// <summary>
+    /// Whether the HTML parser knows the names of the attributes of the element: it is reset when an attribute is removed (the
+    /// parser compares the number of attributes to find the ones added by scripts).
+    /// </summary>
+    internal bool HasParserAttributeNames
+    {
+        get => (_customElementData & 0b1000000) != 0;
+        set => _customElementData = (byte)(value ? _customElementData | 0b1000000 : _customElementData & ~0b1000000);
     }
 
     /// <summary>
@@ -633,6 +651,7 @@ public partial class Element : Node
         Array.Copy(_attributes, index + 1, _attributes, index, _attributeCount - index - 1);
         _attributeCount--;
         _attributes[_attributeCount] = default;
+        HasParserAttributeNames = false;
 
         var node = slot.Node;
         if (node is null && createNode)

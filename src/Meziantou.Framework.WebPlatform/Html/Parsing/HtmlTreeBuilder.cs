@@ -85,14 +85,7 @@ internal sealed partial class HtmlTreeBuilder
 
     private InsertionMode _mode = InsertionMode.Initial;
     private InsertionMode _originalMode;
-    private readonly List<Element> _openElements = new(32);
-
-    // Enum.GetValues allocates an array at each call
-    private static readonly int TagIdCount = Enum.GetValues<TagId>().Length;
-
-    // The number of HTML elements of each tag in the stack of open elements, so "has an element in scope" returns early
-    // when there is no such element instead of walking the whole stack (quadratic on deeply nested documents).
-    private readonly int[] _openHtmlElementCounts = new int[TagIdCount];
+    private readonly OpenElementStack _openElements = new();
 
     private readonly List<InsertionMode> _templateModes = [];
 
@@ -615,41 +608,30 @@ internal sealed partial class HtmlTreeBuilder
 
     private void PushOpenElement(Element element)
     {
-        _openElements.Add(element);
+        _openElements.Push(element);
         OnElementPushed(element);
     }
 
     private void PopCurrentNode()
     {
-        var element = _openElements[^1];
-        _openElements.RemoveAt(_openElements.Count - 1);
-        OnElementPopped(element);
+        OnElementPopped(_openElements.Pop());
     }
 
     /// <summary>Removes an element from the stack of open elements (not necessarily the current node).</summary>
     private void RemoveFromOpenElements(Element element)
     {
-        if (_openElements.Remove(element))
+        var index = _openElements.IndexOf(element);
+        if (index >= 0)
         {
-            OnElementPopped(element);
+            RemoveFromOpenElementsAt(index);
         }
     }
 
-    private void RemoveFromOpenElementsAt(int index)
-    {
-        var element = _openElements[index];
-        _openElements.RemoveAt(index);
-        OnElementPopped(element);
-    }
+    private void RemoveFromOpenElementsAt(int index) => OnElementPopped(_openElements.RemoveAt(index));
 
     /// <summary>Called when an element is pushed onto (or inserted into) the stack of open elements.</summary>
     private void OnElementPushed(Element element)
     {
-        if (element.IsHtmlNamespace)
-        {
-            _openHtmlElementCounts[(int)element.TagId]++;
-        }
-
         if (element is HtmlObjectElement obj)
         {
             obj.IsOnStackOfOpenElements = true;
@@ -663,11 +645,6 @@ internal sealed partial class HtmlTreeBuilder
     /// <summary>Called when an element is popped off the stack of open elements.</summary>
     private void OnElementPopped(Element element)
     {
-        if (element.IsHtmlNamespace)
-        {
-            _openHtmlElementCounts[(int)element.TagId]--;
-        }
-
         // https://html.spec.whatwg.org/multipage/form-elements.html#the-option-element: when an option element is popped off
         // the stack of open elements, update descendant selectedcontent elements for the option.
         if (element is HtmlOptionElement option)
@@ -747,30 +724,10 @@ internal sealed partial class HtmlTreeBuilder
         }
     }
 
-    private bool IsInOpenElements(Element element)
-    {
-        for (var i = _openElements.Count - 1; i >= 0; i--)
-        {
-            if (ReferenceEquals(_openElements[i], element))
-                return true;
-        }
-
-        return false;
-    }
-
     /// <summary>https://html.spec.whatwg.org/multipage/parsing.html#parsing-template-contents</summary>
     private bool IsParsingTemplateContents => HasTemplateInOpenElements() || (ContextElement is not null && ContextElement.IsHtml(TagId.Template));
 
-    private bool HasTemplateInOpenElements()
-    {
-        foreach (var element in _openElements)
-        {
-            if (element.IsHtml(TagId.Template))
-                return true;
-        }
-
-        return false;
-    }
+    private bool HasTemplateInOpenElements() => _openElements.GetLast(TagId.Template) >= 0;
 
     private enum Scope : byte
     {
@@ -781,105 +738,27 @@ internal sealed partial class HtmlTreeBuilder
     }
 
     /// <summary>https://html.spec.whatwg.org/multipage/parsing.html#has-an-element-in-the-specific-scope</summary>
-    private bool HasInScope(TagId tagId, Scope scope = Scope.Default)
+    private bool HasInScope(TagId tagId, Scope scope = Scope.Default) => IsInScope(_openElements.GetLast(tagId), scope);
+
+    private bool HasInScope(Element target, Scope scope = Scope.Default) => target.IsOnParserStack && IsInScope(_openElements.IndexOf(target), scope);
+
+    private bool HasAnyInScope(ReadOnlySpan<TagId> tagIds, Scope scope) => IsInScope(_openElements.GetLast(tagIds), scope);
+
+    /// <summary>Whether the element at the index of the stack of open elements is in the scope: no element above it ends the search.</summary>
+    private bool IsInScope(int index, Scope scope)
     {
-        if (_openHtmlElementCounts[(int)tagId] == 0)
+        if (index < 0)
             return false;
 
-        for (var i = _openElements.Count - 1; i >= 0; i--)
+        var boundary = scope switch
         {
-            var node = _openElements[i];
-            if (node.IsHtml(tagId))
-                return true;
+            Scope.Table => _openElements.GetLast(TagId.Html, TagId.Table, TagId.Template),
+            Scope.ListItem => Math.Max(_openElements.GetLastScopeBoundary(), _openElements.GetLast(TagId.Ol, TagId.Ul)),
+            Scope.Button => Math.Max(_openElements.GetLastScopeBoundary(), _openElements.GetLast(TagId.Button)),
+            _ => _openElements.GetLastScopeBoundary(),
+        };
 
-            if (IsScopeBoundary(node, scope))
-                return false;
-        }
-
-        return false;
-    }
-
-    private bool HasInScope(Element target, Scope scope = Scope.Default)
-    {
-        for (var i = _openElements.Count - 1; i >= 0; i--)
-        {
-            var node = _openElements[i];
-            if (ReferenceEquals(node, target))
-                return true;
-
-            if (IsScopeBoundary(node, scope))
-                return false;
-        }
-
-        return false;
-    }
-
-    private bool HasAnyInScope(ReadOnlySpan<TagId> tagIds, Scope scope)
-    {
-        for (var i = _openElements.Count - 1; i >= 0; i--)
-        {
-            var node = _openElements[i];
-            if (node.IsHtmlNamespace && tagIds.Contains(node.TagId))
-                return true;
-
-            if (IsScopeBoundary(node, scope))
-                return false;
-        }
-
-        return false;
-    }
-
-    private static bool IsScopeBoundary(Element node, Scope scope)
-    {
-        if (scope == Scope.Table)
-            return node.IsHtmlNamespace && node.TagId is TagId.Html or TagId.Table or TagId.Template;
-
-        if (node.IsHtmlNamespace)
-        {
-            switch (node.TagId)
-            {
-                case TagId.Applet or TagId.Caption or TagId.Html or TagId.Table or TagId.Td or TagId.Th or TagId.Marquee or TagId.Object or TagId.Select or TagId.Template:
-                    return true;
-                case TagId.Ol or TagId.Ul when scope == Scope.ListItem:
-                    return true;
-                case TagId.Button when scope == Scope.Button:
-                    return true;
-            }
-
-            return false;
-        }
-
-        if (ReferenceEquals(node.NamespaceUri, Namespaces.MathML))
-            return node.TagId is TagId.Mi or TagId.Mo or TagId.Mn or TagId.Ms or TagId.Mtext or TagId.AnnotationXml;
-
-        if (ReferenceEquals(node.NamespaceUri, Namespaces.Svg))
-            return node.LocalName is "foreignObject" or "desc" or "title";
-
-        return false;
-    }
-
-    /// <summary>https://html.spec.whatwg.org/multipage/parsing.html#special</summary>
-    private static bool IsSpecial(Element node)
-    {
-        if (node.IsHtmlNamespace)
-        {
-            return node.TagId switch
-            {
-                TagId.Address or TagId.Applet or TagId.Area or TagId.Article or TagId.Aside or TagId.Base or TagId.Basefont or TagId.Bgsound or
-                TagId.Blockquote or TagId.Body or TagId.Br or TagId.Button or TagId.Caption or TagId.Center or TagId.Col or TagId.Colgroup or
-                TagId.Dd or TagId.Details or TagId.Dir or TagId.Div or TagId.Dl or TagId.Dt or TagId.Embed or TagId.Fieldset or TagId.Figcaption or
-                TagId.Figure or TagId.Footer or TagId.Form or TagId.Frame or TagId.Frameset or TagId.H1 or TagId.H2 or TagId.H3 or TagId.H4 or
-                TagId.H5 or TagId.H6 or TagId.Head or TagId.Header or TagId.Hgroup or TagId.Hr or TagId.Html or TagId.Iframe or TagId.Img or
-                TagId.Input or TagId.Keygen or TagId.Li or TagId.Link or TagId.Listing or TagId.Main or TagId.Marquee or TagId.Menu or TagId.Meta or
-                TagId.Nav or TagId.Noembed or TagId.Noframes or TagId.Noscript or TagId.Object or TagId.Ol or TagId.P or TagId.Param or
-                TagId.Plaintext or TagId.Pre or TagId.Script or TagId.Search or TagId.Section or TagId.Select or TagId.Source or TagId.Style or
-                TagId.Summary or TagId.Table or TagId.Tbody or TagId.Td or TagId.Template or TagId.Textarea or TagId.Tfoot or TagId.Th or
-                TagId.Thead or TagId.Title or TagId.Tr or TagId.Track or TagId.Ul or TagId.Wbr or TagId.Xmp => true,
-                _ => false,
-            };
-        }
-
-        return IsScopeBoundary(node, Scope.Default);
+        return index >= boundary;
     }
 
     private static bool IsMathML(Element node, TagId tagId) => node.TagId == tagId && ReferenceEquals(node.NamespaceUri, Namespaces.MathML);
@@ -961,16 +840,7 @@ internal sealed partial class HtmlTreeBuilder
         Node? referenceChild = null;
         if (_fosterParenting && targetParent is Element fosterTarget && fosterTarget.IsHtmlNamespace && fosterTarget.TagId is TagId.Table or TagId.Tbody or TagId.Tfoot or TagId.Thead or TagId.Tr)
         {
-            var lastTemplateOrTableIndex = -1;
-            for (var i = _openElements.Count - 1; i >= 0; i--)
-            {
-                if (_openElements[i].IsHtml(TagId.Template) || _openElements[i].IsHtml(TagId.Table))
-                {
-                    lastTemplateOrTableIndex = i;
-                    break;
-                }
-            }
-
+            var lastTemplateOrTableIndex = _openElements.GetLast(TagId.Template, TagId.Table);
             if (lastTemplateOrTableIndex < 0)
                 return (_openElements[0], null);
 
@@ -1337,7 +1207,7 @@ internal sealed partial class HtmlTreeBuilder
     /// (https://html.spec.whatwg.org/multipage/links.html#process-internal-resource-link), so the start tag of the element
     /// must not unblock the rendering (the insertion steps of the specification run before the element is pushed).
     /// </summary>
-    internal bool IsOnStackOfOpenElements(Element element) => ReferenceEquals(_elementBeingInserted, element) || IsInOpenElements(element);
+    internal bool IsOnStackOfOpenElements(Element element) => ReferenceEquals(_elementBeingInserted, element) || (element.IsOnParserStack && _openElements.IndexOf(element) >= 0);
 
     /// <summary>https://html.spec.whatwg.org/multipage/parsing.html#insert-an-html-element</summary>
     private Element InsertHtmlElement(HtmlTagToken token) => InsertForeignElement(token, Namespaces.Html, onlyAddToElementStack: false);
@@ -1570,7 +1440,7 @@ internal sealed partial class HtmlTreeBuilder
             return;
 
         var last = _activeFormatting[^1];
-        if (last.IsMarker || IsInOpenElements(last.Element!))
+        if (last.IsMarker || last.Element!.IsOnParserStack)
             return;
 
         var entryIndex = _activeFormatting.Count - 1;
@@ -1579,7 +1449,7 @@ internal sealed partial class HtmlTreeBuilder
         while (entryIndex > 0)
         {
             var previous = _activeFormatting[entryIndex - 1];
-            if (previous.IsMarker || IsInOpenElements(previous.Element!))
+            if (previous.IsMarker || previous.Element!.IsOnParserStack)
                 break;
 
             entryIndex--;
@@ -1624,8 +1494,9 @@ internal sealed partial class HtmlTreeBuilder
     /// <summary>https://html.spec.whatwg.org/multipage/parsing.html#reset-the-insertion-mode-appropriately</summary>
     private void ResetInsertionModeAppropriately()
     {
+        // The other elements do not change the insertion mode, except the first one, which can be the context element
         var last = false;
-        for (var i = _openElements.Count - 1; i >= 0; i--)
+        for (var i = Math.Max(_openElements.GetLastInsertionMode(), 0); i >= 0; i--)
         {
             var node = _openElements[i];
             if (i == 0)

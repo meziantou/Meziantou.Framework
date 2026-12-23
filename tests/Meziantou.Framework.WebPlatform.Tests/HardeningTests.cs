@@ -394,6 +394,77 @@ public sealed class HardeningTests
         Assert.Equal("2", body.GetAttribute("d99999"));
     }
 
+    [Fact(DisableParallelization = true)]
+    public void Html_ManyHtmlAndBodyTagsWithNewAttributes_AreParsedInLinearTime()
+    {
+        const int Count = 100_000;
+        var html = string.Concat(Enumerable.Range(0, Count).Select(i => $"<html a{i}=1><body b{i}=1>")) + "<html a0=2 a99999=2><body b0=2 b99999=2>";
+
+        var document = CpuTimeBudget.Run("Parsing many html and body tags", TimeSpan.FromSeconds(3), () => HtmlDocumentParser.ParseDocument(html));
+
+        var root = document.DocumentElement!;
+        Assert.Equal(Count, root.AttributeCount);
+        Assert.Equal("1", root.GetAttribute("a0"));
+        Assert.Equal("1", root.GetAttribute("a99999"));
+        Assert.Equal(Count, document.Body!.AttributeCount);
+        Assert.Equal("1", document.Body.GetAttribute("b0"));
+        Assert.Equal("1", document.Body.GetAttribute("b99999"));
+    }
+
+    [Theory(DisableParallelization = true)]
+    [InlineData("<svg>", "<g>", "</x>")]
+    [InlineData("<math>", "<mrow>", "</x>")]
+    [InlineData("", "<span>", "</x>")]
+    [InlineData("<x-a><div>", "<span>", "</x-a>")]
+    [InlineData("", "<div>", "<li>")]
+    [InlineData("", "<div>", "<dd>")]
+    [InlineData("<li><address>", "<span>", "<li>")]
+    [InlineData("<p><object>", "<span>", "<hr>")]
+    [InlineData("<h1><object>", "<span>", "</h2>")]
+    [InlineData("<b>", "<div>", "a<br>")]
+    [InlineData("", "<span>", "<table></table>")]
+    [InlineData("", "<span>", "</body>")]
+    [InlineData("<table>", "<span>", "a<tr>")]
+    [InlineData("", "<template>", "<html>")]
+    public void Html_ManyTokensInDeepElements_AreParsedInLinearTime(string prefix, string open, string token)
+    {
+        // Each token searches an element in the stack of open elements, whose depth is not limited
+        const int Count = 100_000;
+        var html = prefix + string.Concat(Enumerable.Repeat(open, Count)) + string.Concat(Enumerable.Repeat(token, Count));
+        var document = CpuTimeBudget.Run($"Parsing many {token} in deep {open}", TimeSpan.FromSeconds(4), () => HtmlDocumentParser.ParseDocument(html));
+        Assert.NotNull(document.Body);
+    }
+
+    [Fact(DisableParallelization = true)]
+    public void Html_SetHtmlWithManyDeepElements_IsParsedInLinearTime()
+    {
+        const int Count = 50_000;
+        var element = HtmlDocumentParser.ParseDocument("<div>").QuerySelector("div")!;
+        CpuTimeBudget.Run("Setting nested details elements", TimeSpan.FromSeconds(4), () =>
+        {
+            element.SetHtml(string.Concat(Enumerable.Repeat("<details name=a open><summary>a", Count)));
+            return true;
+        });
+        Assert.Null(element.FirstElementChild);
+
+        CpuTimeBudget.Run("Setting nested elements replaced by their children", TimeSpan.FromSeconds(10), () =>
+        {
+            element.SetHtml(string.Concat(Enumerable.Repeat("<a><div>", Count)), new SetHtmlOptions { Sanitizer = new SanitizerConfig { ReplaceWithChildrenElements = ["a"] } });
+            return true;
+        });
+        Assert.Null(element.QuerySelector("a"));
+        Assert.Equal("div", element.FirstElementChild!.LocalName);
+    }
+
+    [Fact(DisableParallelization = true)]
+    public void Html_MinifyManyListItemsInDeepElements_InLinearTime()
+    {
+        const int Count = 50_000;
+        var document = HtmlDocumentParser.ParseDocument("<!DOCTYPE html>" + string.Concat(Enumerable.Repeat("<div>", Count)) + string.Concat(Enumerable.Repeat("<li>a", Count)));
+        var html = CpuTimeBudget.Run("Minifying many list items in deep elements", TimeSpan.FromSeconds(6), () => document.ToHtml(new HtmlMinifyFormatter()));
+        Assert.Contains("<li>a<li>a", html, StringComparison.Ordinal);
+    }
+
     [Fact(Timeout = 60_000)]
     public async Task Html_FormattingElementsWithManyAttributes_AreComparedInLinearTime()
     {

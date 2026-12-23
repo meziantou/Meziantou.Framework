@@ -79,8 +79,12 @@ internal sealed partial class HtmlTreeBuilder
         token.Characters = characters[end..];
     }
 
+    /// <summary>Whether the end of the body or of the document is a parse error. The errors are only searched when they are reported.</summary>
     private bool HasUnexpectedOpenElement()
     {
+        if (_errorHandler is null)
+            return false;
+
         foreach (var node in _openElements)
         {
             if (!(node.IsHtmlNamespace && node.TagId is TagId.Dd or TagId.Dt or TagId.Li or TagId.Optgroup or TagId.Option or TagId.P or TagId.Rb or TagId.Rp or
@@ -187,25 +191,7 @@ internal sealed partial class HtmlTreeBuilder
             case TagId.Li:
             {
                 _framesetOk = false;
-                for (var i = _openElements.Count - 1; i >= 0; i--)
-                {
-                    var node = _openElements[i];
-                    if (node.IsHtml(TagId.Li))
-                    {
-                        GenerateImpliedEndTags(except: TagId.Li);
-                        if (!CurrentNode.IsHtml(TagId.Li))
-                        {
-                            ParseError("unexpected-start-tag");
-                        }
-
-                        PopUntil(TagId.Li);
-                        break;
-                    }
-
-                    if (IsSpecial(node) && !(node.IsHtmlNamespace && node.TagId is TagId.Address or TagId.Div or TagId.P))
-                        break;
-                }
-
+                CloseListItem(TagId.Li, TagId.Li);
                 CloseParagraphIfInButtonScope();
                 InsertHtmlElement(tag);
                 return ProcessResult.Done;
@@ -214,26 +200,7 @@ internal sealed partial class HtmlTreeBuilder
             case TagId.Dd or TagId.Dt:
             {
                 _framesetOk = false;
-                for (var i = _openElements.Count - 1; i >= 0; i--)
-                {
-                    var node = _openElements[i];
-                    if (node.IsHtml(TagId.Dd) || node.IsHtml(TagId.Dt))
-                    {
-                        var nodeTag = node.TagId;
-                        GenerateImpliedEndTags(except: nodeTag);
-                        if (!CurrentNode.IsHtml(nodeTag))
-                        {
-                            ParseError("unexpected-start-tag");
-                        }
-
-                        PopUntil(nodeTag);
-                        break;
-                    }
-
-                    if (IsSpecial(node) && !(node.IsHtmlNamespace && node.TagId is TagId.Address or TagId.Div or TagId.P))
-                        break;
-                }
-
+                CloseListItem(TagId.Dd, TagId.Dt);
                 CloseParagraphIfInButtonScope();
                 InsertHtmlElement(tag);
                 return ProcessResult.Done;
@@ -541,6 +508,26 @@ internal sealed partial class HtmlTreeBuilder
     // kept in a set: searching the attributes of the element for each attribute of the token is quadratic otherwise.
     private const int AddMissingAttributesNameSetThreshold = 16;
 
+    // The names of the attributes of the html and body elements that have many attributes, kept for their next tags
+    private Dictionary<Element, HashSet<(string? Namespace, string LocalName)>>? _attributeNames;
+
+    private HashSet<(string? Namespace, string LocalName)> GetAttributeNames(Element element)
+    {
+        _attributeNames ??= new(ReferenceEqualityComparer.Instance);
+        if (element.HasParserAttributeNames && _attributeNames.TryGetValue(element, out var names) && names.Count == element.AttributeCount)
+            return names;
+
+        names = new HashSet<(string? Namespace, string LocalName)>(element.AttributeCount);
+        for (var i = 0; i < element.AttributeCount; i++)
+        {
+            names.Add((element.GetAttributeNamespace(i), element.GetAttributeLocalName(i)));
+        }
+
+        _attributeNames[element] = names;
+        element.HasParserAttributeNames = true;
+        return names;
+    }
+
     private void AddMissingAttributes(Element element, HtmlTagToken tag)
     {
         // Once the streaming parser is being aborted, the DOM is not mutated
@@ -549,16 +536,7 @@ internal sealed partial class HtmlTreeBuilder
 
         tag = GetSanitizedToken(tag, element.NamespaceUri!);
         var attributes = tag.Attributes;
-        HashSet<(string? Namespace, string LocalName)>? existingNames = null;
-        if (element.AttributeCount + attributes.Length >= AddMissingAttributesNameSetThreshold)
-        {
-            existingNames = new HashSet<(string? Namespace, string LocalName)>(element.AttributeCount + attributes.Length);
-            for (var i = 0; i < element.AttributeCount; i++)
-            {
-                existingNames.Add((element.GetAttributeNamespace(i), element.GetAttributeLocalName(i)));
-            }
-        }
-
+        var existingNames = element.AttributeCount + attributes.Length >= AddMissingAttributesNameSetThreshold ? GetAttributeNames(element) : null;
         foreach (ref var attribute in attributes)
         {
             var isMissing = existingNames is null
@@ -573,6 +551,26 @@ internal sealed partial class HtmlTreeBuilder
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// The loop of the li, dd and dt start tags of the "in body" insertion mode: closes the nearest element with one of the
+    /// tags, unless a special element that is not an address, div or p element is above it.
+    /// </summary>
+    private void CloseListItem(TagId tagId, TagId otherTagId)
+    {
+        var index = _openElements.GetLastListItemBoundary();
+        if (index < 0 || !(_openElements[index].IsHtml(tagId) || _openElements[index].IsHtml(otherTagId)))
+            return;
+
+        var nodeTag = _openElements[index].TagId;
+        GenerateImpliedEndTags(except: nodeTag);
+        if (!CurrentNode.IsHtml(nodeTag))
+        {
+            ParseError("unexpected-start-tag");
+        }
+
+        PopUntil(nodeTag);
     }
 
     private void CloseParagraphIfInButtonScope()
@@ -796,27 +794,31 @@ internal sealed partial class HtmlTreeBuilder
     /// <summary>The "any other end tag" steps of the "in body" insertion mode.</summary>
     private void AnyOtherEndTagInBody(HtmlTagToken tag)
     {
-        for (var i = _openElements.Count - 1; i >= 0; i--)
+        // The nearest element with the name is closed, unless a special element is above it
+        var node = CurrentNode;
+        if (!node.IsHtmlNamespace || node.LocalName != tag.Name)
         {
-            var node = _openElements[i];
-            if (node.IsHtmlNamespace && node.LocalName == tag.Name)
-            {
-                GenerateImpliedEndTagsExceptName(tag.Name);
-                if (!ReferenceEquals(node, CurrentNode))
-                {
-                    ParseError("end-tag-too-early");
-                }
-
-                PopUntil(node);
-                return;
-            }
-
-            if (IsSpecial(node))
+            var index = _openElements.GetLast(tag);
+            var specialIndex = _openElements.GetLastSpecial();
+            if (index < specialIndex)
             {
                 ParseError("unexpected-end-tag");
                 return;
             }
+
+            if (index < 0)
+                return;
+
+            node = _openElements[index];
         }
+
+        GenerateImpliedEndTagsExceptName(tag.Name);
+        if (!ReferenceEquals(node, CurrentNode))
+        {
+            ParseError("end-tag-too-early");
+        }
+
+        PopUntil(node);
     }
 
     /// <summary>Generates implied end tags, except for HTML elements with the given name.</summary>
@@ -870,7 +872,7 @@ internal sealed partial class HtmlTreeBuilder
 
             var formattingEntry = _activeFormatting[formattingElementIndex];
             var formattingElement = formattingEntry.Element!;
-            var formattingElementStackIndex = _openElements.LastIndexOf(formattingElement);
+            var formattingElementStackIndex = _openElements.IndexOf(formattingElement);
             if (formattingElementStackIndex < 0)
             {
                 ParseError("adoption-agency-1.2");
@@ -894,7 +896,7 @@ internal sealed partial class HtmlTreeBuilder
             var furthestBlockIndex = -1;
             for (var i = formattingElementStackIndex + 1; i < _openElements.Count; i++)
             {
-                if (IsSpecial(_openElements[i]))
+                if (OpenElementStack.IsSpecial(_openElements[i]))
                 {
                     furthestBlock = _openElements[i];
                     furthestBlockIndex = i;
@@ -961,8 +963,7 @@ internal sealed partial class HtmlTreeBuilder
                 var nodeToken = _activeFormatting[nodeFormattingIndex].Token!;
                 var newElement = CreateElementForToken(nodeToken, Namespaces.Html, commonAncestor);
                 _activeFormatting[nodeFormattingIndex] = new FormattingEntry(newElement, nodeToken);
-                // The new element has the same tag as the replaced one, so the open element counts do not change
-                _openElements[nodeIndex] = newElement;
+                _openElements.Replace(nodeIndex, newElement);
                 node = newElement;
 
                 if (ReferenceEquals(lastNode, furthestBlock))
@@ -1252,29 +1253,29 @@ internal sealed partial class HtmlTreeBuilder
                     return ProcessResult.Done;
                 }
 
-                var index = _openElements.Count - 1;
-                var node = _openElements[index];
-                if (InfraAscii.ToAsciiLowercase(node.LocalName) != tag.Name)
+                var isCurrentNode = Ascii.EqualsIgnoreCase(CurrentNode.LocalName, tag.Name);
+                if (!isCurrentNode)
                 {
                     ParseError("unexpected-end-tag");
                 }
 
-                while (true)
+                // Only the root of a fragment, whose context element is a foreign element
+                if (_openElements.Count == 1)
+                    return ProcessResult.Done;
+
+                if (isCurrentNode)
                 {
-                    if (index == 0)
-                        return ProcessResult.Done;
-
-                    if (InfraAscii.ToAsciiLowercase(node.LocalName) == tag.Name)
-                    {
-                        PopUntil(node);
-                        return ProcessResult.Done;
-                    }
-
-                    index--;
-                    node = _openElements[index];
-                    if (node.IsHtmlNamespace)
-                        return ProcessUsingRulesFor(_mode, ref token);
+                    PopCurrentNode();
+                    return ProcessResult.Done;
                 }
+
+                // The nearest element with the name is closed, unless an HTML element is above it
+                var index = _openElements.GetLastForeign(tag.Name);
+                if (index < _openElements.GetLastHtml())
+                    return ProcessUsingRulesFor(_mode, ref token);
+
+                PopUntil(_openElements[index]);
+                return ProcessResult.Done;
             }
         }
 

@@ -688,18 +688,10 @@ internal sealed partial class HtmlTreeBuilder
             ParseError("end-tag-too-early");
         }
 
-        HtmlTemplateElement? template = null;
-        for (var i = _openElements.Count - 1; i >= 0; i--)
-        {
-            if (_openElements[i] is HtmlTemplateElement candidate)
-            {
-                template = candidate;
-                break;
-            }
-        }
+        var template = (HtmlTemplateElement)_openElements[_openElements.GetLast(TagId.Template)];
 
         // The tentative patch ends once the template is closed: the scripts of its buffered content run when it is inserted
-        var patch = template!.Patch;
+        var patch = template.Patch;
         template.Patch = null;
         RemovePatchMarkers(template, closed: true);
         PopUntil(TagId.Template);

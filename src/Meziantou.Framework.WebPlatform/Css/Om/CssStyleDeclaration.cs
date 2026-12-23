@@ -456,7 +456,7 @@ public partial class CssStyleDeclaration : IReadOnlyList<string>
         // with a value that the end of a declaration would not end (an unclosed function, block, string or url, or an escaped
         // EOF): its parsed value is shared with the declarations
         List<CssLonghandValue>? longhands;
-        if (first == 0 && last == values.Count - 1 && originalText.Length <= ParsedValueCache.MaxTextLength && IsClosedAtEndOfFile(values[last], originalText, preprocessed))
+        if (first == 0 && last == values.Count - 1 && ParsedValueCache.CanCache(property, originalText) && IsClosedAtEndOfFile(values[last], originalText, preprocessed))
         {
             var cache = ParsedValueCache.Declarations;
             if (!cache.TryGetValue(atRule, property, originalText, out longhands))
@@ -1324,7 +1324,7 @@ public partial class CssStyleDeclaration : IReadOnlyList<string>
         var values = declaration.ValueSpan;
         var text = values.IsEmpty ? default : source.AsSpan(values[0].Start..Math.Min(values[^1].End, source.Length)).Trim(" \t\n");
         string? originalText = null;
-        var cacheable = text.Length <= ParsedValueCache.MaxTextLength;
+        var cacheable = ParsedValueCache.CanCache(name, text);
 
         // A value that ends at the end of the input (e.g. the last declaration of a style attribute, usually not followed by
         // ";") has the same component values as the same text followed by ";", and shares its parsed value, when its last

@@ -1651,7 +1651,7 @@ internal sealed partial class ComputedStyle
     private static List<CssLonghandValue>? ParseSubstitutedValue(string property, string substituted)
     {
         // The elements that use the same variables have the same substituted values: they are parsed once
-        var cache = substituted.Length <= ParsedValueCache.MaxTextLength ? ParsedValueCache.SubstitutedValues : null;
+        var cache = ParsedValueCache.CanCache(property, substituted) ? ParsedValueCache.SubstitutedValues : null;
         if (cache is not null && cache.TryGetValue(atRule: null, property, substituted, out var cached))
             return cached;
 

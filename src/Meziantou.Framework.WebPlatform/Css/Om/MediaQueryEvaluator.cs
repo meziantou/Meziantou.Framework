@@ -132,6 +132,9 @@ internal static class MediaQueryEvaluator
 {
     private const int MaxCacheSize = 4096;
 
+    /// <summary>The longer media query lists are not cached: the cache is shared by the documents of the process, and they are rarely repeated.</summary>
+    internal const int MaxCachedLength = 1024;
+
     /// <summary>The tolerance used to compare numbers (unit conversions are not exact).</summary>
     private const double Epsilon = 1e-9;
 
@@ -238,6 +241,9 @@ internal static class MediaQueryEvaluator
             return queries;
 
         queries = ParseList(CssParser.ParseListOfComponentValues(text));
+        if (text.Length > MaxCachedLength)
+            return queries;
+
         if (Cache.Count >= MaxCacheSize)
         {
             Cache.Clear();
@@ -246,6 +252,8 @@ internal static class MediaQueryEvaluator
         Cache.TryAdd(text, queries);
         return queries;
     }
+
+    internal static bool IsCached(string text) => Cache.ContainsKey(text);
 
     /// <summary>https://drafts.csswg.org/mediaqueries-5/#typedef-media-query-list: the invalid media queries are null.</summary>
     private static MediaQuery?[] ParseList(List<CssComponentValue> values)

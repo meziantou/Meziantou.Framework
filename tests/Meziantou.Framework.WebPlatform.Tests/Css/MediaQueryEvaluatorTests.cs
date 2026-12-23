@@ -599,6 +599,79 @@ public sealed class MediaQueryEvaluatorTests
         Assert.True(MediaQueryEvaluator.Matches(Query, MediaEnvironment.Default with { FontSize = 20, Width = 1000 }));
     }
 
+    [Theory]
+    // The initial font size is 16px and the viewport is 800px wide
+    [InlineData("calc(2em + 1px)", 33)]
+    [InlineData("min(2em, 100px)", 32)]
+    [InlineData("max(2em, 1px)", 32)]
+    [InlineData("clamp(1px, 2em, 20px)", 20)]
+    [InlineData("round(2em, 3px)", 33)]
+    [InlineData("round(up, 2em, 5px)", 35)]
+    [InlineData("round(down, 50vw, 7px)", 399)]
+    [InlineData("round(to-zero, 2em, 5px)", 30)]
+    [InlineData("mod(50vw, 60px)", 40)]
+    [InlineData("rem(50vw, 60px)", 40)]
+    [InlineData("hypot(3em, 64px)", 80)]
+    [InlineData("abs(-2em)", 32)]
+    [InlineData("calc(1px * sign(2em - 1px) + 1px)", 2)]
+    [InlineData("calc(1px * sqrt(4em / 1px))", 8)]
+    [InlineData("calc(1px * pow(1em / 1px, 2))", 256)]
+    [InlineData("calc(1px * log(1em / 1px, 2))", 4)]
+    [InlineData("calc(1px * exp(1em / 1px - 16))", 1)]
+    [InlineData("calc(1px * sin(1deg * (1em / 1px + 74)))", 1)]
+    [InlineData("calc(1px * cos(1em / 1px - 16))", 1)]
+    [InlineData("calc(4px * tan(1deg * (1em / 1px + 29)))", 4)]
+    [InlineData("calc(1px * (asin(1em / 16px) / 1deg))", 90)]
+    [InlineData("calc(1px * (acos(1em / 1px - 16) / 1deg))", 90)]
+    [InlineData("calc(1px * (atan(1em / 16px) / 1deg))", 45)]
+    [InlineData("calc(1px * (atan2(1em, 16px) / 1deg))", 45)]
+    [InlineData("calc(100px * progress(2em, 0px, 40px))", 80)]
+    [InlineData("calc-mix(0px 75%, 4em 25%)", 16)]
+    [InlineData("round(env(unknown, 2em), env(unknown, 3px))", 33)]
+    [InlineData("calc(1em * (1em - 6px) / 1px)", 160)]
+    public void Matches_MathFunctionsOfRelativeUnits(string value, double expected)
+    {
+        var environment = MediaEnvironment.Default with { Height = 10 };
+        Assert.Equal(expected, MediaQueryEvaluator.EvaluateLength(Assert.Single(CssParser.ParseListOfComponentValues(value)), environment)!.Value, tolerance: 1e-6);
+
+        // The query and its environment-dependent value
+        string Query(double offset) => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"(width >= calc({value} + {800 - expected + offset}px))");
+        Assert.True(MediaQueryEvaluator.Matches(Query(-0.01), environment));
+        Assert.False(MediaQueryEvaluator.Matches(Query(0.01), environment));
+    }
+
+    [Theory]
+    [InlineData("round(2em)")]
+    [InlineData("round(2em, 3)")]
+    [InlineData("hypot(2em, 1deg)")]
+    [InlineData("calc(1px * sqrt(2em))")]
+    [InlineData("calc(2em + 1%)")]
+    [InlineData("calc(2em * sign(50%))")]
+    [InlineData("calc(1px * sign(50%))")]
+    [InlineData("calc(2em + var(--a))")]
+    [InlineData("calc(1px * random(1, 2))")]
+    [InlineData("calc(1px * sibling-index())")]
+    [InlineData("calc-size(auto, size)")]
+    [InlineData("foo(2em)")]
+    public void Matches_InvalidMathFunction_IsUnknown(string value)
+    {
+        Assert.Null(MediaQueryEvaluator.EvaluateLength(Assert.Single(CssParser.ParseListOfComponentValues(value)), MediaEnvironment.Default));
+        Assert.False(MediaQueryEvaluator.Matches("(min-width: " + value + ")", MediaEnvironment.Default));
+        Assert.False(MediaQueryEvaluator.Matches("not (min-width: " + value + ")", MediaEnvironment.Default));
+    }
+
+    [Fact]
+    public void Matches_LongQueriesAreNotCached()
+    {
+        // The cache is shared by the documents of the process: it does not keep the texts of any length that a page chooses
+        const string ShortQuery = "(matches-long-queries-are-not-cached: a)";
+        var longQuery = "(matches-long-queries-are-not-cached: " + new string('a', MediaQueryEvaluator.MaxCachedLength) + ")";
+        Assert.False(MediaQueryEvaluator.Matches(ShortQuery, MediaEnvironment.Default));
+        Assert.False(MediaQueryEvaluator.Matches(longQuery, MediaEnvironment.Default));
+        Assert.True(MediaQueryEvaluator.IsCached(ShortQuery));
+        Assert.False(MediaQueryEvaluator.IsCached(longQuery));
+    }
+
     [Fact]
     public void Matches_IsThreadSafe()
     {

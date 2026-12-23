@@ -8,8 +8,8 @@ namespace Meziantou.Framework.WebPlatform.Css.Values;
 /// </summary>
 internal sealed class ParsedValueCache
 {
-    /// <summary>The longer values are rarely repeated (e.g. the data URLs).</summary>
-    public const int MaxTextLength = 256;
+    /// <summary>The longer names (of the custom properties) and values (e.g. the data URLs) are rarely repeated.</summary>
+    private const int MaxTextLength = 256;
 
     private const int MaxCount = 4096;
 
@@ -41,6 +41,12 @@ internal sealed class ParsedValueCache
 
     /// <summary>The values of the shorthands serialized from their longhands, parsed back to check that they round-trip, by text.</summary>
     public static ParsedValueCache SerializedShorthands => s_serializedShorthands ??= new ParsedValueCache();
+
+    /// <summary>
+    /// Returns whether the values of a property can be cached: the caches live as long as their thread, so the length of
+    /// the texts that they keep is bounded.
+    /// </summary>
+    public static bool CanCache(string name, ReadOnlySpan<char> text) => name.Length <= MaxTextLength && text.Length <= MaxTextLength;
 
     public bool TryGetValue(string? atRule, string name, ReadOnlySpan<char> text, out List<CssLonghandValue>? longhands)
     {

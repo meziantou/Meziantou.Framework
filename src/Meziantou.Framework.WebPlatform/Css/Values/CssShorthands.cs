@@ -795,7 +795,7 @@ internal static class CssShorthands
     private static bool RoundTrips(CssPropertyDefinition shorthand, string text, Dictionary<string, string> lookup)
     {
         // The same candidates are serialized for many declaration blocks (e.g. margin: 0)
-        var cache = text.Length <= ParsedValueCache.MaxTextLength ? ParsedValueCache.SerializedShorthands : null;
+        var cache = ParsedValueCache.CanCache(shorthand.Name, text) ? ParsedValueCache.SerializedShorthands : null;
         if (cache is null || !cache.TryGetValue(atRule: null, shorthand.Name, text, out var reparsed))
         {
             reparsed = ParseValue(shorthand.Name, CssParser.ParseListOfComponentValues(text), originalText: null);

@@ -647,6 +647,22 @@ public sealed class CssomTests
     }
 
     [Fact]
+    public void ParsedValueCache_LongNamesAndValuesAreNotCached()
+    {
+        // The cache lives as long as its thread: it does not keep the texts of any length that a page chooses
+        var longText = new string('a', 1000);
+        var style = CreateElement("--" + longText + ": b; --parsed-value-cache: " + longText + "; --parsed-value-cache-2: b").Style;
+        style.SetProperty("--b" + longText, "b");
+        Assert.Equal(4u, style.Length);
+
+        var cache = Meziantou.Framework.WebPlatform.Css.Values.ParsedValueCache.Declarations;
+        Assert.False(cache.TryGetValue(atRule: null, "--" + longText, "b", out _));
+        Assert.False(cache.TryGetValue(atRule: null, "--b" + longText, "b", out _));
+        Assert.False(cache.TryGetValue(atRule: null, "--parsed-value-cache", longText, out _));
+        Assert.True(cache.TryGetValue(atRule: null, "--parsed-value-cache-2", "b", out _));
+    }
+
+    [Fact]
     public void InsertAndDeleteRules()
     {
         var sheet = new CssStyleSheet();

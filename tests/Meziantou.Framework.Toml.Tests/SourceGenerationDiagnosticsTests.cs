@@ -4,6 +4,8 @@ using System.Collections.Immutable;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using Meziantou.Framework.Toml.Serialization;
 using Meziantou.Framework.Toml.SourceGeneration;
 using Microsoft.CodeAnalysis;
@@ -810,9 +812,10 @@ public sealed class SourceGenerationDiagnosticsTests
             #nullable enable
             using Meziantou.Framework.Toml.Serialization;
 
-            // A generic type cannot use accessors, so its init-only members are set in an object initializer from locals
-            public sealed class InitOptions<T>
+            // The members are read into locals, as the constructor has parameters
+            public sealed class InitOptions<T>(T id)
             {
+                public T Id { get; } = id;
                 public string? NullableMock { get; init; }
                 public string NonNullableMock { get; init; } = string.Empty;
             }
@@ -839,8 +842,8 @@ public sealed class SourceGenerationDiagnosticsTests
         var generatedSource = string.Join(Environment.NewLine, result.GeneratedSources);
 
         Assert.False(result.Diagnostics.Any(d => d.Id is "CS8600" or "CS8601"));
-        Assert.Contains("string? __memberValue0 = default;", generatedSource);
-        Assert.Contains("string __memberValue1 = default!;", generatedSource);
+        Assert.Contains("string? __memberValue1 = default;", generatedSource);
+        Assert.Contains("string __memberValue2 = default!;", generatedSource);
         Assert.Contains("string? __arg0 = default;", generatedSource);
         Assert.Contains("string __arg1 = default!;", generatedSource);
     }
@@ -1051,6 +1054,25 @@ public sealed class SourceGenerationDiagnosticsTests
     [InlineData("MFTOML018", "[TomlSerializable(typeof(Root))] internal partial class Ctx : TomlSerializerContext { } public sealed class Root { [TomlStringStyle(Meziantou.Framework.Toml.TomlStringStyle.Basic, AllowHexEscapes = (TomlBooleanPreference)3)] public string X { get; set; } = \"\"; }")]
     [InlineData("MFTOML018", "[TomlSerializable(typeof(Root))] internal partial class Ctx : TomlSerializerContext { } [TomlUnmappedMemberHandling((Meziantou.Framework.Toml.TomlUnmappedMemberHandling)2)] public sealed class Root { public int X { get; set; } }")]
     [InlineData("MFTOML018", "[TomlSerializable(typeof(Root))] internal partial class Ctx : TomlSerializerContext { } [TomlPolymorphic(UnknownDerivedTypeHandling = (Meziantou.Framework.Toml.TomlUnknownDerivedTypeHandling)(-2))] [TomlDerivedType(typeof(Derived), \"d\")] public class Root { public int X { get; set; } } public sealed class Derived : Root { }")]
+    [InlineData("MFTOML019", "[TomlSerializable(typeof(Root))] internal partial class Ctx(int x) : TomlSerializerContext { public int X => x; } public sealed class Root { public int X { get; set; } }")]
+    [InlineData("MFTOML019", "[TomlSerializable(typeof(Root))] internal partial class Ctx() : TomlSerializerContext { } public sealed class Root { public int X { get; set; } }")]
+    [InlineData("MFTOML019", "[TomlSerializable(typeof(Root))] internal abstract partial class Ctx : TomlSerializerContext { } public sealed class Root { public int X { get; set; } }")]
+    [InlineData("MFTOML019", "[TomlSerializable(typeof(Root))] internal partial class Ctx : TomlSerializerContext { public static int Default => 1; } public sealed class Root { public int X { get; set; } }")]
+    [InlineData("MFTOML019", "[TomlSerializable(typeof(Root))] internal partial class Ctx : TomlSerializerContext { public static void Default() { } } public sealed class Root { public int X { get; set; } }")]
+    [InlineData("MFTOML019", "[TomlSerializable(typeof(Root))] internal partial class Ctx : TomlSerializerContext { private sealed class Default { } } public sealed class Root { public int X { get; set; } }")]
+    [InlineData("MFTOML019", "[TomlSerializable(typeof(Root))] internal partial class Default : TomlSerializerContext { } public sealed class Root { public int X { get; set; } }")]
+    [InlineData("MFTOML019", "[TomlSerializable(typeof(Root))] internal partial class Ctx : TomlSerializerContext { private static void CreateDefaultOptions() { } } public sealed class Root { public int X { get; set; } }")]
+    [InlineData("MFTOML019", "[TomlSerializable(typeof(Root))] internal partial class Ctx : TomlSerializerContext { public override Meziantou.Framework.Toml.TomlTypeInfo? GetTypeInfo(System.Type type, Meziantou.Framework.Toml.TomlSerializerOptions options) => null; } public sealed class Root { public int X { get; set; } }")]
+    [InlineData("MFTOML019", "[TomlSerializable(typeof(Root))] [TomlSourceGenerationOptions(Converters = [typeof(RootConverter)])] internal partial class Ctx : TomlSerializerContext { private static readonly int s_sourceGenerationConverterTypes = 1; } public sealed class Root { public int X { get; set; } } public sealed class RootConverter : TomlConverter<Root> { public override Root? Read(TomlReader reader) => null; public override void Write(TomlWriter writer, Root value) { } }")]
+    [InlineData("MFTOML020", "[TomlSerializable(typeof(Node<int>))] internal partial class Ctx : TomlSerializerContext { } public class Node<T> { public T? Value { get; set; } public Node<System.Collections.Generic.List<T>>? Next { get; set; } }")]
+    [InlineData("MFTOML020", "[TomlSerializable(typeof(Node<int>))] internal partial class Ctx : TomlSerializerContext { } public class Node<T> { public Node<T[]>? Next { get; set; } }")]
+    [InlineData("MFTOML020", "[TomlSerializable(typeof(Node<int>))] internal partial class Ctx : TomlSerializerContext { } public class Node<T> { public Node<T[]>? A { get; set; } public Node<System.Collections.Generic.List<T>>? B { get; set; } public Node<T?[]>? C { get; set; } public Node<System.Collections.Generic.HashSet<T>>? D { get; set; } }")]
+    [InlineData("MFTOML020", "[TomlSerializable(typeof(Node<int>))] internal partial class Ctx : TomlSerializerContext { } public class Pair<T1, T2> { public int X { get; set; } } public class Node<T> { public Node<Pair<T, T>>? Next { get; set; } }")]
+    [InlineData("MFTOML020", "[TomlSerializable(typeof(A<int>))] internal partial class Ctx : TomlSerializerContext { } public class A<T> { public B<T[]>? Value { get; set; } } public class B<T> { public A<T>? Value { get; set; } }")]
+    [InlineData("MFTOML020", "[TomlSerializable(typeof(Outer<int>.Node))] internal partial class Ctx : TomlSerializerContext { } public class Outer<T> { public class Node { public Outer<T[]>.Node? Next { get; set; } } }")]
+    [InlineData("MFTOML020", "[TomlSerializable(typeof(Node<int>))] internal partial class Ctx : TomlSerializerContext { } public class Node<T>(Node<T[]>? next) { [TomlIgnore] public int X => next is null ? 0 : 1; }")]
+    [InlineData("MFTOML020", "[TomlSerializable(typeof(Tree<int>))] internal partial class Ctx : TomlSerializerContext { } public class Tree<T> : System.Collections.Generic.List<Tree<T[]>> { }")]
+    [InlineData("MFTOML020", "[TomlSerializable(typeof(Root))] internal partial class Ctx : TomlSerializerContext { } public class Root { public Tree<int>? Tree { get; set; } } public class Tree<T> : System.Collections.Generic.Dictionary<string, Tree<T[]>> { }")]
     public void Generator_UnsupportedContextOrType_ReportsOnlyADiagnostic(string id, string declarations)
     {
         var source = "#nullable enable\nusing Meziantou.Framework.Toml.Serialization;\n" + declarations;
@@ -1061,6 +1083,229 @@ public sealed class SourceGenerationDiagnosticsTests
         Assert.Single(diagnostics, d => d.Id == id);
         Assert.All(diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error && d.Id != id), d => Assert.Equal("CS0534", d.Id));
     }
+
+    [Theory]
+    [InlineData("public static int Default => 1;", "Default")]
+    [InlineData("", "Ctx")]
+    public void Generator_UnsupportedContextDeclaration_IsReportedOnTheDeclaration(string member, string expected)
+    {
+        var modifier = member.Length == 0 ? "abstract " : "";
+        var source = "using Meziantou.Framework.Toml.Serialization;\n[TomlSerializable(typeof(int))] internal " + modifier + "partial class Ctx : TomlSerializerContext { " + member + " }";
+
+        var diagnostic = Assert.Single(RunGenerator(source), d => d.Id == "MFTOML019");
+
+        Assert.Equal(expected, source.Substring(diagnostic.Location.SourceSpan.Start, diagnostic.Location.SourceSpan.Length));
+    }
+
+    // A method can overload a generated method
+    [Fact]
+    public void Generator_ContextWithOverloadsOfTheGeneratedMethods_Compiles()
+    {
+        var source = """
+            using Meziantou.Framework.Toml;
+            using Meziantou.Framework.Toml.Serialization;
+
+            [TomlSerializable(typeof(int))]
+            internal partial class Ctx : TomlSerializerContext
+            {
+                public Ctx() { }
+                private static void CreateDefaultOptions(int value) { }
+                public TomlTypeInfo<T> GetTypeInfo<T>() => (TomlTypeInfo<T>)GetTypeInfo(typeof(T), Options);
+            }
+            """;
+
+        Assert.DoesNotContain(RunGenerator(source), d => d.Severity == DiagnosticSeverity.Error);
+    }
+
+    // A base class can declare another virtual method named GetTypeInfo, and the field for the converters is only generated when
+    // the options have converters
+    [Fact]
+    public void Generator_ContextWithNamesThatAreNotGenerated_Compiles()
+    {
+        var source = """
+            #nullable enable
+            using Meziantou.Framework.Toml;
+            using Meziantou.Framework.Toml.Serialization;
+
+            public abstract class ContextBase : TomlSerializerContext
+            {
+                protected ContextBase() { }
+                protected ContextBase(TomlSerializerOptions options) : base(options) { }
+                public virtual string? GetTypeInfo(string name) => null;
+            }
+
+            [TomlSerializable(typeof(int))]
+            internal partial class Ctx : ContextBase
+            {
+                public static readonly System.Type[] s_sourceGenerationConverterTypes = [];
+                public override string? GetTypeInfo(string name) => name;
+            }
+            """;
+
+        Assert.DoesNotContain(RunGenerator(source), d => d.Severity == DiagnosticSeverity.Error);
+    }
+
+    // The accessor of a member of a generic type repeats the constraints, and 'allows ref struct' requires C# 13
+    [Theory]
+    [InlineData(LanguageVersion.CSharp12)]
+    [InlineData(LanguageVersion.Latest)]
+    public void Generator_RefStructConstraintOfAnotherAssembly_Compiles(LanguageVersion languageVersion)
+    {
+        var library = CreateCompilation("public class Model<T> where T : allows ref struct { public int X { get; init; } public required int Y { get; init; } }");
+        using var image = new MemoryStream();
+        var emitResult = library.WithAssemblyName("Meziantou.Framework.Toml.SourceGeneration.Tests.Library").Emit(image);
+        Assert.True(emitResult.Success, string.Join(Environment.NewLine, emitResult.Diagnostics));
+
+        var source = "using Meziantou.Framework.Toml.Serialization; [TomlSerializable(typeof(Model<int>))] internal partial class Ctx : TomlSerializerContext { }";
+
+        var diagnostics = RunGeneratorTest(source, MetadataReference.CreateFromImage(image.ToArray()), languageVersion).Diagnostics;
+
+        Assert.DoesNotContain(diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+    }
+
+    [Theory]
+    [InlineData("public class Node<T> { public int A { get; set; } public Node<System.Collections.Generic.List<T>>? Next { get; set; } }", "Next")]
+    [InlineData("public class Node<T> : System.Collections.Generic.List<Node<T[]>> { }", "Node")]
+    public void Generator_InfiniteTypeExpansion_IsReportedOnTheMember(string declaration, string expected)
+    {
+        var source = "#nullable enable\nusing Meziantou.Framework.Toml.Serialization;\n[TomlSerializable(typeof(Node<int>))] internal partial class Ctx : TomlSerializerContext { }\n" + declaration;
+
+        var diagnostic = Assert.Single(RunGenerator(source), d => d.Id == "MFTOML020");
+
+        Assert.Equal(expected, source.Substring(diagnostic.Location.SourceSpan.Start, diagnostic.Location.SourceSpan.Length));
+        Assert.Contains("'Node<T>'", diagnostic.GetMessage(CultureInfo.InvariantCulture), StringComparison.Ordinal);
+    }
+
+    // [TomlSerializable] reports the same types as MFTOML017, so the message must not advise it
+    [Theory]
+    [InlineData("System.Collections.Generic.Queue<int>")]
+    [InlineData("System.Collections.Frozen.FrozenDictionary<string, int>")]
+    [InlineData("System.Collections.ObjectModel.ReadOnlyCollection<int>")]
+    [InlineData("(int, int)")]
+    public void Generator_UnsupportedMemberType_AdvisesAConverter(string type)
+    {
+        var source = "#nullable enable\nusing Meziantou.Framework.Toml.Serialization;\n[TomlSerializable(typeof(Root))] internal partial class Ctx : TomlSerializerContext { }\npublic class Root { public " + type + " Value { get; set; } = default!; }";
+
+        var message = Assert.Single(RunGenerator(source), d => d.Id == "MFTOML003").GetMessage(CultureInfo.InvariantCulture);
+
+        Assert.Contains("Write a converter", message, StringComparison.Ordinal);
+        Assert.DoesNotContain("TomlSerializable", message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("public partial class Ctx : TomlSerializerContext;", "public partial class ctx : TomlSerializerContext;")]
+    [InlineData("public partial class @class : TomlSerializerContext;", "public partial class _class : TomlSerializerContext;")]
+    [InlineData("public partial class Ctx : TomlSerializerContext;", "public partial class cTX : TomlSerializerContext;")]
+    public void Generator_ContextsWithSimilarNames_Compile(string firstContext, string secondContext)
+    {
+        var source = $$"""
+            #pragma warning disable CS8981 // The type name only contains lower-cased ascii characters
+            using Meziantou.Framework.Toml.Serialization;
+
+            namespace Sample
+            {
+                public class P { public int A { get; set; } }
+
+                [TomlSerializable(typeof(P))]
+                {{firstContext}}
+
+                [TomlSerializable(typeof(P))]
+                {{secondContext}}
+            }
+
+            namespace sample
+            {
+                [TomlSerializable(typeof(Sample.P))]
+                {{firstContext}}
+            }
+            """;
+
+        var result = RunGeneratorTest(source);
+
+        Assert.DoesNotContain(result.Diagnostics, d => d.Severity >= DiagnosticSeverity.Warning);
+        Assert.HasCount(3, result.GeneratedSources);
+    }
+
+    // The name of the file must not change between two builds
+    [Fact]
+    public void Generator_HintName_IsStable()
+    {
+        GeneratorDriver driver = CreateDriver();
+        driver = driver.RunGenerators(CreateCompilation("using Meziantou.Framework.Toml.Serialization; namespace N { [TomlSerializable(typeof(int))] internal partial class Ctx : TomlSerializerContext; }"));
+
+        var generatedSource = Assert.Single(Assert.Single(driver.GetRunResult().Results).GeneratedSources);
+        Assert.Equal("N.Ctx.f9bb11f5b1503146.TomlSerializerContext.g.cs", generatedSource.HintName);
+    }
+
+    [Fact]
+    public void Generator_ContextWithSeveralAttributedDeclarations_IsGeneratedOnce()
+    {
+        string[] sources =
+        [
+            "using Meziantou.Framework.Toml.Serialization; internal partial class Ctx : TomlSerializerContext;",
+            "using Meziantou.Framework.Toml.Serialization; [TomlSerializable(typeof(A))] internal partial class Ctx; public class A { public int X { get; set; } }",
+            "using Meziantou.Framework.Toml.Serialization; [TomlSerializable(typeof(B))] internal partial class Ctx; [TomlSerializable(typeof(C))] internal partial class Ctx; public class B { public int X { get; set; } }",
+            "using Meziantou.Framework.Toml.Serialization; [TomlSourceGenerationOptions(WriteIndented = true)] [TomlSerializable(typeof(D))] internal partial class Ctx; public class C { public int X { get; set; } } public class D { public int X { get; set; } }",
+        ];
+        var compilation = CreateCompilation(sources);
+
+        var driver = CreateDriver().RunGeneratorsAndUpdateCompilation(compilation, out var outputCompilation, out _);
+        AssertGeneratedOnce(driver);
+        Assert.DoesNotContain(outputCompilation.GetDiagnostics(), d => d.Severity == DiagnosticSeverity.Error);
+
+        driver = driver.RunGenerators(compilation.AddSyntaxTrees(CSharpSyntaxTree.ParseText("public sealed class Other { }", new CSharpParseOptions(LanguageVersion.Latest))));
+        AssertGeneratedOnce(driver);
+
+        static void AssertGeneratedOnce(GeneratorDriver driver)
+        {
+            var result = Assert.Single(driver.GetRunResult().Results);
+            var outputs = result.TrackedSteps["TomlContextTransform"].SelectMany(static step => step.Outputs).Where(static output => output.Reason is not IncrementalStepRunReason.Removed && output.Value is not null).ToArray();
+            Assert.Single(outputs);
+
+            var source = Assert.Single(result.GeneratedSources).SourceText.ToString();
+            foreach (var name in new[] { "A", "B", "C", "D" })
+            {
+                Assert.Contains("TomlTypeInfo<global::" + name + "> " + name + "\r\n", source.ReplaceLineEndings("\r\n"), StringComparison.Ordinal);
+            }
+        }
+    }
+
+    // The swap and the rotation of ten type arguments give 10! types: without cancellation, the generator runs for minutes
+    [Fact]
+    public async Task Generator_LargeContext_CanBeCanceled()
+    {
+        var compilation = CreateCompilation("""
+            #nullable enable
+            using Meziantou.Framework.Toml.Serialization;
+
+            [TomlSerializable(typeof(P<int, long, short, byte, uint, ulong, ushort, sbyte, string, bool>))]
+            internal partial class Ctx : TomlSerializerContext;
+
+            public class P<A, B, C, D, E, F, G, H, I, J>
+            {
+                public P<B, A, C, D, E, F, G, H, I, J>? Swap { get; set; }
+                public P<B, C, D, E, F, G, H, I, J, A>? Rotate { get; set; }
+            }
+            """);
+        using var cancellationTokenSource = new CancellationTokenSource();
+        var generation = Task.Run(() => CreateDriver().RunGenerators(compilation, cancellationTokenSource.Token), CancellationToken.None);
+        cancellationTokenSource.CancelAfter(TimeSpan.FromSeconds(1));
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => generation.WaitAsync(TimeSpan.FromSeconds(30), CancellationToken.None));
+    }
+
+    private static CSharpCompilation CreateCompilation(params string[] sources)
+        => CSharpCompilation.Create(
+            assemblyName: "Meziantou.Framework.Toml.SourceGeneration.Tests.Input",
+            syntaxTrees: sources.Select(static source => CSharpSyntaxTree.ParseText(source, new CSharpParseOptions(LanguageVersion.Latest))),
+            references: CreateReferences(),
+            options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+
+    private static CSharpGeneratorDriver CreateDriver()
+        => CSharpGeneratorDriver.Create(
+            [new TomlSerializerContextGenerator().AsSourceGenerator()],
+            parseOptions: new CSharpParseOptions(LanguageVersion.Latest),
+            driverOptions: new GeneratorDriverOptions(IncrementalGeneratorOutputKind.None, trackIncrementalGeneratorSteps: true));
 
     // Options other than the context's own share the metadata between threads, and the metadata of some types is only
     // resolved when a value is read
@@ -1096,6 +1341,38 @@ public sealed class SourceGenerationDiagnosticsTests
     [InlineData("public class M { public required int F { private get; set; } public int A { get; set; } }")]
     [InlineData("public class M { [TomlIgnore] public required int F { get; set; } public int A { get; init; } }")]
     [InlineData("public class M { public M(System.Collections.Generic.List<int> l, int n) { L = l; N = n; } [TomlSingleOrArray] public System.Collections.Generic.List<int> L { get; } public int N { get; } }")]
+    [InlineData("public class M { public G<int> A { get; set; } = new() ; public G<string>? B { get; init; } public G<System.Collections.Generic.List<string?>>? C { get; init; } } public class P { public int X { get; set; } } public class G<T>() { public T? Id { get; init; } [TomlSingleOrArray] public System.Collections.Generic.List<string> V { get; } = []; }")]
+    [InlineData("public class M { public G<int> A { get; set; } = new() ; public G<string>? B { get; init; } public G<System.Collections.Generic.List<string?>>? C { get; init; } } public class P { public int X { get; set; } } public struct G<T>() { public T? Id { get; init; } [TomlSingleOrArray] public System.Collections.Generic.List<string> V { get; } = []; }")]
+    [InlineData("public class M : G<int> { public M() : base(1) { } } public class H { public G<string>? A { get; set; } public G<System.Collections.Generic.List<string?>>? B { get; init; } } public class P { public int X { get; set; } } public class G<T>(T? c) { public T? C { get; } = c; public T? Id { get; init; } [TomlSingleOrArray] public System.Collections.Generic.List<string> V { get; } = []; }")]
+    [InlineData("public class M { public G<int> A { get; set; } = new() ; public G<string>? B { get; init; } public G<System.Collections.Generic.List<string?>>? C { get; init; } } public class P { public int X { get; set; } } public class G<T>() { public T? Id { get; init; } public System.Collections.Generic.List<T> V { get; } = []; }")]
+    [InlineData("public class M { public G<int> A { get; set; } = new() ; public G<string>? B { get; init; } public G<System.Collections.Generic.List<string?>>? C { get; init; } } public class P { public int X { get; set; } } public struct G<T>() { public T? Id { get; init; } public System.Collections.Generic.List<T> V { get; } = []; }")]
+    [InlineData("public class M : G<int> { public M() : base(1) { } } public class H { public G<string>? A { get; set; } public G<System.Collections.Generic.List<string?>>? B { get; init; } } public class P { public int X { get; set; } } public class G<T>(T? c) { public T? C { get; } = c; public T? Id { get; init; } public System.Collections.Generic.List<T> V { get; } = []; }")]
+    [InlineData("public class M { public G<int> A { get; set; } = new() ; public G<string>? B { get; init; } public G<System.Collections.Generic.List<string?>>? C { get; init; } } public class P { public int X { get; set; } } public class G<T>() { public T? Id { get; init; } public P V { get; } = new(); }")]
+    [InlineData("public class M { public G<int> A { get; set; } = new() ; public G<string>? B { get; init; } public G<System.Collections.Generic.List<string?>>? C { get; init; } } public class P { public int X { get; set; } } public struct G<T>() { public T? Id { get; init; } public P V { get; } = new(); }")]
+    [InlineData("public class M : G<int> { public M() : base(1) { } } public class H { public G<string>? A { get; set; } public G<System.Collections.Generic.List<string?>>? B { get; init; } } public class P { public int X { get; set; } } public class G<T>(T? c) { public T? C { get; } = c; public T? Id { get; init; } public P V { get; } = new(); }")]
+    [InlineData("public class M { public G<int> A { get; set; } = new() { R = 1 }; public G<string>? B { get; init; } public G<System.Collections.Generic.List<string?>>? C { get; init; } } public class P { public int X { get; set; } } public class G<T>() { public T? Id { get; init; } public P V { get; } = new(); public required T R { get; set; } }")]
+    [InlineData("public class M { public G<int> A { get; set; } = new() { R = 1 }; public G<string>? B { get; init; } public G<System.Collections.Generic.List<string?>>? C { get; init; } } public class P { public int X { get; set; } } public struct G<T>() { public T? Id { get; init; } public P V { get; } = new(); public required T R { get; set; } }")]
+    [InlineData("public class M : G<int> { public M() : base(1) { } } public class H { public G<string>? A { get; set; } public G<System.Collections.Generic.List<string?>>? B { get; init; } } public class P { public int X { get; set; } } public class G<T>(T? c) { public T? C { get; } = c; public T? Id { get; init; } public P V { get; } = new(); public T R { get; set; } }")]
+    [InlineData("public class M { public G<int> A { get; set; } = new() ; public G<string>? B { get; init; } public G<System.Collections.Generic.List<string?>>? C { get; init; } } public class P { public int X { get; set; } } public class G<T>() { public T? Id { get; init; } [TomlExtensionData] public System.Collections.Generic.Dictionary<string, object?> V { get; } = []; }")]
+    [InlineData("public class M { public G<int> A { get; set; } = new() ; public G<string>? B { get; init; } public G<System.Collections.Generic.List<string?>>? C { get; init; } } public class P { public int X { get; set; } } public struct G<T>() { public T? Id { get; init; } [TomlExtensionData] public System.Collections.Generic.Dictionary<string, object?> V { get; } = []; }")]
+    [InlineData("public class M : G<int> { public M() : base(1) { } } public class H { public G<string>? A { get; set; } public G<System.Collections.Generic.List<string?>>? B { get; init; } } public class P { public int X { get; set; } } public class G<T>(T? c) { public T? C { get; } = c; public T? Id { get; init; } [TomlExtensionData] public System.Collections.Generic.Dictionary<string, object?> V { get; } = []; }")]
+    [InlineData("public class M { public G<int> A { get; set; } = new() ; public G<string>? B { get; init; } public G<System.Collections.Generic.List<string?>>? C { get; init; } } public class P { public int X { get; set; } } public class G<T>() { public T? Id { get; init; } [TomlExtensionData] public System.Collections.Generic.Dictionary<string, object?>? V { get; init; } }")]
+    [InlineData("public class M { public G<int> A { get; set; } = new() ; public G<string>? B { get; init; } public G<System.Collections.Generic.List<string?>>? C { get; init; } } public class P { public int X { get; set; } } public struct G<T>() { public T? Id { get; init; } [TomlExtensionData] public System.Collections.Generic.Dictionary<string, object?>? V { get; init; } }")]
+    [InlineData("public class M : G<int> { public M() : base(1) { } } public class H { public G<string>? A { get; set; } public G<System.Collections.Generic.List<string?>>? B { get; init; } } public class P { public int X { get; set; } } public class G<T>(T? c) { public T? C { get; } = c; public T? Id { get; init; } [TomlExtensionData] public System.Collections.Generic.Dictionary<string, object?>? V { get; init; } }")]
+    [InlineData("public class M { public G<System.Collections.Generic.List<string?>>? A { get; set; } public System.Collections.Generic.List<string?>? L { get; set; } } public class G<T> { public T? Id { get; set; } public System.Collections.Generic.List<T> V { get; set; } = []; }")]
+    [InlineData("public class M { public Node<int>? A { get; set; } } public class Node<T> { public T? Value { get; set; } public Node<T>? Next { get; set; } }")]
+    [InlineData("public class M { public A<int>? X { get; set; } } public class A<T> { public B<T>? Value { get; set; } } public class B<T> { public A<T>? Value { get; set; } }")]
+    [InlineData("public class M { public System.Collections.Generic.List<System.Collections.Generic.List<System.Collections.Generic.List<System.Collections.Generic.List<System.Collections.Generic.List<System.Collections.Generic.List<int>>>>>>? X { get; set; } }")]
+    [InlineData("public class M : System.Collections.Generic.List<M> { }")]
+    [InlineData("public class M : System.Collections.Generic.Dictionary<string, M> { }")]
+    [InlineData("public class M { public A? X { get; set; } } public class A : System.Collections.Generic.List<B> { } public class B : System.Collections.Generic.List<A> { }")]
+    [InlineData("public class M { public Tree<int>? X { get; set; } public Node Y { get; set; } = new(); } public class Tree<T> : System.Collections.Generic.List<Tree<T>> { } public class Node : System.Collections.Generic.Dictionary<string, Node[]> { }")]
+    [InlineData("public enum E { A } public class M { public G<string, int, E, M, P> X { get; init; } = new() { Id = 1 }; public int Z { get; set; } } public class P { } public class G<T1, T2, T3, T4, T5> where T1 : class?, System.IComparable<T1>, System.Collections.Generic.IEnumerable<char> where T2 : unmanaged where T3 : struct, System.Enum where T4 : notnull where T5 : class, new() { public required int Id { get; init; } public T1? A { get; init; } public T2? B { get; init; } public T3 C { get; init; } }")]
+    [InlineData("public class M { public G<P, string> X { get; init; } = new() { Id = 1 }; } public class B { } public class P : B { } public class G<@class, T2> where @class : B, new() where T2 : allows ref struct { public required int Id { get; init; } public @class? A { get; init; } }")]
+    [InlineData("public class M { public O<int>.I<string>.J? X { get; init; } } public class O<T> { public class I<U> { public class J { public required T R { get; init; } public U? A { get; init; } public System.Collections.Generic.Dictionary<string, T>? B { get; init; } } } }")]
+    [InlineData("public class M { public G<int>? X { get; init; } } public class G<[System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicMethods)] T> { public required T R { get; init; } public T? A { get; init; } }")]
+    [InlineData("public class M { public G<int>? X { get; init; } } public class G<Invoke> { public required Invoke R { get; init; } public int A { get; init; } }")]
+    [InlineData("#pragma warning disable EXP1\n[System.Obsolete] public class M { public G1<F>? A { get; set; } public G2<F>? B { get; set; } public G3<F>? C { get; set; } } [System.Obsolete(\"x\", true)] public class Ob { public class Nested { } } [System.Diagnostics.CodeAnalysis.Experimental(\"EXP1\")] public class Ex { } public interface I<T> { } [System.Obsolete] public class F : I<Ob[]>, I<Ob.Nested>, I<Ex> { } [System.Obsolete] public class G1<T> where T : I<Ob[]> { public int X { get; init; } } [System.Obsolete] public class G2<T> where T : I<Ob.Nested> { public int X { get; init; } } [System.Obsolete] public class G3<T> where T : I<Ex> { public int X { get; init; } }")]
     public void Generator_ValidModel_Compiles(string declarations)
     {
         var source = "#nullable enable\nusing Meziantou.Framework.Toml.Serialization;\n[TomlSerializable(typeof(M))] internal partial class Ctx : TomlSerializerContext { }\n" + declarations;
@@ -1809,9 +2086,9 @@ public sealed class SourceGenerationDiagnosticsTests
     private static ImmutableArray<Diagnostic> RunGenerator(string source)
         => RunGeneratorTest(source).Diagnostics;
 
-    private static GeneratorTestResult RunGeneratorTest(string source, MetadataReference? additionalReference = null)
+    private static GeneratorTestResult RunGeneratorTest(string source, MetadataReference? additionalReference = null, LanguageVersion languageVersion = LanguageVersion.Latest)
     {
-        var parseOptions = new CSharpParseOptions(LanguageVersion.Latest);
+        var parseOptions = new CSharpParseOptions(languageVersion);
         var syntaxTree = CSharpSyntaxTree.ParseText(source, parseOptions);
         var references = CreateReferences();
         if (additionalReference is not null)
@@ -1826,7 +2103,7 @@ public sealed class SourceGenerationDiagnosticsTests
             options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
 
         IIncrementalGenerator generator = new TomlSerializerContextGenerator();
-        GeneratorDriver driver = CSharpGeneratorDriver.Create(generator);
+        var driver = CSharpGeneratorDriver.Create(generator).WithUpdatedParseOptions(parseOptions);
         driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out var outputCompilation, out var generatorDiagnostics);
 
         var inputSyntaxTrees = compilation.SyntaxTrees.ToHashSet();

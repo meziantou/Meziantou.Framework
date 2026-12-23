@@ -1,4 +1,6 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using Meziantou.Framework.Fonts;
 using Meziantou.Framework.Pdf;
 using Meziantou.Framework.WebPlatform.Css.Fonts;
@@ -15,7 +17,7 @@ namespace Meziantou.Framework.WebPlatform.PdfRendering;
 internal sealed class PdfDocumentWriter
 {
     private readonly Dictionary<(FontFile File, int FaceIndex, string Instance), PdfFont?> _fonts = [];
-    private readonly Dictionary<(string Url, ExifOrientation Orientation, int Frame), PdfImage?> _images = [];
+    private readonly Dictionary<ImageKey, PdfImage?> _images = [];
     private readonly Dictionary<(double Alpha, PdfBlendMode BlendMode), PdfExtGState> _graphicsStates = [];
     private RenderingBackend? _rasterizationBackend;
 
@@ -192,8 +194,7 @@ internal sealed class PdfDocumentWriter
     /// </summary>
     public PdfImage? GetImage(PaintImage image)
     {
-        // The elements that show an image have their own instances of it
-        var key = (image.Url, image.Orientation, image.Frame);
+        var key = new ImageKey(image);
         if (_images.TryGetValue(key, out var result))
             return result;
 
@@ -236,5 +237,34 @@ internal sealed class PdfDocumentWriter
         }
 
         return state;
+    }
+
+    /// <summary>
+    /// The identity of an image in the PDF document. The elements that show the same resource have their own instances of its
+    /// image: they are the same image when they have the same URL and the same encoded bytes. A bitmap (the snapshot of a
+    /// canvas, the frame of a video) has no encoded bytes, and its URL does not identify its pixels: it is only itself.
+    /// </summary>
+    private readonly struct ImageKey(PaintImage image) : IEquatable<ImageKey>
+    {
+        private readonly PaintImage _image = image;
+
+        public bool Equals(ImageKey other)
+        {
+            if (ReferenceEquals(_image, other._image))
+                return true;
+
+            var data = _image.Data;
+            var otherData = other._image.Data;
+            return !data.IsEmpty
+                && _image.Orientation == other._image.Orientation
+                && _image.Frame == other._image.Frame
+                && _image.Url == other._image.Url
+                && (data.Equals(otherData) || data.Span.SequenceEqual(otherData.Span));
+        }
+
+        public override bool Equals([NotNullWhen(true)] object? obj) => obj is ImageKey other && Equals(other);
+
+        public override int GetHashCode()
+            => _image.Data.IsEmpty ? RuntimeHelpers.GetHashCode(_image) : HashCode.Combine(_image.Url, _image.Orientation, _image.Frame, _image.Data.Length);
     }
 }

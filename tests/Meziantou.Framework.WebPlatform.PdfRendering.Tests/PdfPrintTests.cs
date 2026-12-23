@@ -407,6 +407,33 @@ public sealed class PdfPrintTests : IDisposable
     }
 
     [Fact]
+    public void PrintToPdf_CanvasesHaveTheirOwnImages()
+    {
+        _pages.Resources["/a.png"] = (TestPages.CreatePng(2, 1, new Rgba32(255, 255, 0, 255), new Rgba32(0, 128, 0, 255)), "image/png");
+        var context = _pages.Load(PageStyle + "<canvas id=a width=60 height=40></canvas><canvas id=b width=60 height=40></canvas><img src='/a.png' width=20 height=20><img src='/a.png' width=40 height=20>", scriptingEnabled: true);
+        Fill("a", "red");
+        Fill("b", "blue");
+
+        var pdf = Reopen(context.PrintToPdf());
+
+        // The two elements that show the same resource share an image
+        var xobjects = pdf.Pages[0].Resources!.Get<PdfDictionary>(PdfName.Create("XObject"))!;
+        Assert.Equal(3, xobjects.Keys.Count());
+        AssertRendersAsTheRasterizer(context, pdf);
+        using var page = PdfRenderer.RenderPage(pdf.Pages[0], new PdfRenderOptions { Dpi = 96, UseSystemFonts = false });
+        Assert.Equal(new Rgba32(255, 0, 0, 255), page.Frames[0][30, 20]);
+        Assert.Equal(new Rgba32(0, 0, 255, 255), page.Frames[0][90, 20]);
+
+        void Fill(string id, string color)
+        {
+            var canvas = Assert.IsType<HtmlCanvasElement>(context.Document.GetElementById(id));
+            var drawing = Assert.IsType<CanvasRenderingContext2D>(canvas.GetContext("2d"));
+            drawing.FillStyle = color;
+            drawing.FillRect(0, 0, 60, 40);
+        }
+    }
+
+    [Fact]
     public void PrintToPdf_LinksAreAnnotations()
     {
         var context = _pages.Load("""

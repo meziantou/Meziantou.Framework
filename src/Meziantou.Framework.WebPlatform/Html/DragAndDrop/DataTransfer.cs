@@ -20,8 +20,15 @@ internal enum DragDataStoreMode
 }
 
 /// <summary>An item of the drag data store item list: its kind, its type string and its data (a string or a <see cref="File"/>).</summary>
-internal sealed class DragDataItem(DragDataItemKind kind, string type, object data)
+/// <param name="kind">The kind of the item.</param>
+/// <param name="type">The type string of the item.</param>
+/// <param name="data">The data of the item.</param>
+/// <param name="window">The window whose script added the item during a drag, or null when the user agent added it.</param>
+internal sealed class DragDataItem(DragDataItemKind kind, string type, object data, Window? window = null)
 {
+    private Window? _copyWindow;
+    private DragDataFile? _copy;
+
     public DragDataItemKind Kind { get; } = kind;
 
     public string Type { get; } = type;
@@ -30,6 +37,31 @@ internal sealed class DragDataItem(DragDataItemKind kind, string type, object da
 
     /// <summary>The file or the directory of the item: a dropped file or directory, or the file of a File item (created on first use).</summary>
     public DragDataEntry? Entry { get; set; }
+
+    /// <summary>
+    /// The File object of a File item for the scripts of a window. An object that a script of another window added is not
+    /// exposed: its prototype chain leads to the global object of its realm, which may be the one of another origin. The
+    /// window gets its own File object with the same content.
+    /// </summary>
+    public File GetFile(Window? target) => GetForeignCopy(target)?.SourceFile ?? (File)Data;
+
+    /// <summary>The file or the directory of a File item for the scripts of a window (see <see cref="GetFile"/>).</summary>
+    public DragDataEntry GetEntry(Window? target) => GetForeignCopy(target) ?? (Entry ??= new DragDataFile((File)Data));
+
+    private DragDataFile? GetForeignCopy(Window? target)
+    {
+        if (window is null || ReferenceEquals(window, target))
+            return null;
+
+        if (_copy is null || !ReferenceEquals(_copyWindow, target))
+        {
+            var file = (File)Data;
+            _copyWindow = target;
+            _copy = new DragDataFile(File.Create(file.Data.ToArray(), file.Type, file.Name, file.LastModified));
+        }
+
+        return _copy;
+    }
 }
 
 /// <summary>The data that underlies a drag-and-drop operation (https://html.spec.whatwg.org/multipage/dnd.html#drag-data-store).</summary>
@@ -54,7 +86,20 @@ internal sealed class DragDataStore
     public long DropTime { get; init; }
 
     /// <summary>The window of the target of the last drag-and-drop event: the window of the entries and of the handles of the dropped files.</summary>
-    public Window? Window { get; set; }
+    public Window? Window
+    {
+        get;
+        set
+        {
+            // The entries belong to the window that reads them
+            if (!ReferenceEquals(field, value))
+            {
+                _entriesFileSystem = null;
+            }
+
+            field = value;
+        }
+    }
 
     private FileApi.FileSystem? _entriesFileSystem;
     private InMemoryFileSystemBackend? _handlesBackend;
@@ -74,7 +119,7 @@ internal sealed class DragDataStore
     }
 
     /// <summary>The file or the directory of a File item (https://wicg.github.io/entries-api/#dom-datatransferitem-webkitgetasentry).</summary>
-    public DragDataEntry GetEntry(DragDataItem item) => item.Entry ??= new DragDataFile((FileApi.File)item.Data);
+    public DragDataEntry GetEntry(DragDataItem item) => item.GetEntry(Window);
 
     private List<DragDataEntry> GetRootEntries()
     {
@@ -379,7 +424,7 @@ public sealed class DataTransfer
             {
                 if (item.Kind == DragDataItemKind.File)
                 {
-                    _files.Add((File)item.Data);
+                    _files.Add(item.GetFile(store.Window));
                 }
             }
         }
@@ -487,7 +532,7 @@ public sealed class DataTransferItemList : IReadOnlyList<DataTransferItem>
         if (_dataTransfer.Store is not { Mode: DragDataStoreMode.ReadWrite } store)
             return null;
 
-        return Add(store, new DragDataItem(DragDataItemKind.File, InfraAscii.ToAsciiLowercase(data.Type), data));
+        return Add(store, new DragDataItem(DragDataItemKind.File, InfraAscii.ToAsciiLowercase(data.Type), data, store.Window));
     }
 
     private DataTransferItem? Add(DragDataStore store, DragDataItem item)
@@ -596,7 +641,7 @@ public sealed class DataTransferItem
         if (Mode is not (DragDataStoreMode.ReadWrite or DragDataStoreMode.ReadOnly) || _item.Kind != DragDataItemKind.File)
             return null;
 
-        return (File)_item.Data;
+        return _item.GetFile(_dataTransfer.Store!.Window);
     }
 
     /// <summary>

@@ -331,6 +331,164 @@ public sealed class DragAndDropTests : IDisposable
         Assert.Equal("second,first", Evaluate(document, "[...document.querySelectorAll('div')].map(div => div.id).join()"));
     }
 
+    // A page with a draggable #source at (0, 0), an element #a at (0, 100), and a cross-origin frame at (200, 300) with its
+    // own draggable #inner at (0, 0) and #second at (0, 100). The two documents log the drag events with their position and
+    // their related target.
+    private (Document Page, Document Frame) LoadWithCrossOriginFrame(string pageScript = "", string frameScript = "")
+    {
+        const string Logger = """
+            <script>
+            const log = [], nodes = [];
+            for (const type of ['dragstart', 'drag', 'dragenter', 'dragleave', 'dragover', 'drop', 'dragend', 'pointercancel', 'pointerout', 'mouseover', 'mouseout']) {
+                document.addEventListener(type, e => {
+                    const related = e.relatedTarget;
+                    log.push(`${type}@${e.target.id} ${e.clientX},${e.clientY} ${e.screenX},${e.screenY}` + (related ? ' ' + related.id : ''));
+                    nodes.push(e.target, e.relatedTarget);
+                }, true);
+            }
+            document.addEventListener('dragover', e => e.preventDefault());
+            document.addEventListener('drop', e => e.preventDefault());
+            function takeLog(...types) { return log.splice(0).filter(entry => types.includes(entry.split('@')[0])).join('|'); }
+            function hasForeignNode() { return nodes.some(node => node && (node.ownerDocument ?? node) !== document); }
+            </script>
+            """;
+
+        _engine = TestScriptEngines.Create();
+        var loader = new RecordingLoader();
+        loader.Resources["https://other.example/f"] = new DocumentResource(Style + "<div id=inner draggable=true>private</div><div id=second></div>" + Logger + $"<script>{frameScript}</script>");
+        var document = _contexts.Create(new BrowsingContextOptions { ScriptEngine = _engine, DocumentLoader = loader }).Navigate("https://example.com/",
+            _ => Style + "<div id=source draggable=true>drag</div><div id=a></div><iframe id=frame src='https://other.example/f' style='position: absolute; left: 200px; top: 300px; width: 200px; height: 200px; border: 0'></iframe>" + Logger + $"<script>{pageScript}</script>");
+        _contexts.EventLoop.RunUntilIdle();
+        var frame = Assert.Single(document.BrowsingContext!.Children).Document;
+        Assert.Equal("https://other.example", Evaluate(frame, "origin"));
+        Assert.Equal("null", Evaluate(document, "String(document.getElementById('frame').contentDocument)"));
+        return (document, frame);
+    }
+
+    [Fact]
+    public void Mouse_DragFromThePageOverACrossOriginFrame()
+    {
+        var (page, frame) = LoadWithCrossOriginFrame();
+        var mouse = page.BrowsingContext!.Input.Mouse;
+        mouse.Move(50, 50);
+        mouse.Down();
+        mouse.Move(50, 60);
+        mouse.Move(50, 150);
+        Assert.Equal("dragenter@source 50,60 50,60|dragenter@a 50,150 50,150 source|dragleave@source 50,150 50,150 a", Evaluate(page, "takeLog('dragenter', 'dragleave')"));
+
+        // The pointer enters the frame, moves in it, and goes back to the page
+        mouse.Move(210, 320);
+        mouse.Move(220, 420);
+        Assert.Equal("drag@source 210,320 210,320|dragleave@a 210,320 210,320 frame|drag@source 220,420 220,420", Evaluate(page, "takeLog('drag', 'dragenter', 'dragleave', 'dragover')"));
+        Assert.Equal("dragenter@inner 10,20 210,320|dragover@inner 10,20 210,320|dragenter@second 20,120 220,420 inner|dragleave@inner 20,120 220,420 second|dragover@second 20,120 220,420", Evaluate(frame, "takeLog('dragenter', 'dragleave', 'dragover')"));
+
+        mouse.Move(50, 150);
+        Assert.Equal("dragenter@a 50,150 50,150 frame", Evaluate(page, "takeLog('dragenter', 'dragleave')"));
+        Assert.Equal("dragleave@second -150,-150 50,150", Evaluate(frame, "takeLog('dragenter', 'dragleave')"));
+
+        mouse.Move(210, 320);
+        mouse.Up();
+        Assert.Equal("dragleave@a 210,320 210,320 frame|dragend@source 210,320 210,320", Evaluate(page, "takeLog('dragleave', 'drop', 'dragend')"));
+        Assert.Equal("dragenter@inner 10,20 210,320|drop@inner 10,20 210,320", Evaluate(frame, "takeLog('dragenter', 'dragleave', 'drop', 'dragend')"));
+
+        Assert.Equal("false", Evaluate(page, "hasForeignNode()"));
+        Assert.Equal("false", Evaluate(frame, "hasForeignNode()"));
+    }
+
+    [Fact]
+    public void Mouse_DragFromACrossOriginFrameToThePage()
+    {
+        var (page, frame) = LoadWithCrossOriginFrame();
+        var mouse = page.BrowsingContext!.Input.Mouse;
+        mouse.Move(210, 320);
+        mouse.Down();
+        mouse.Move(211, 321);
+        mouse.Move(50, 150);
+        mouse.Up();
+
+        // The events of the source are relative to the frame, the ones of the page to the page
+        Assert.Equal("dragstart@inner 11,21 211,321|pointercancel@inner 11,21 211,321|pointerout@inner 11,21 211,321|drag@inner 11,21 211,321|dragenter@inner 11,21 211,321|drag@inner -150,-150 50,150|dragleave@inner -150,-150 50,150|drag@inner -150,-150 50,150|dragend@inner -150,-150 50,150",
+            Evaluate(frame, "takeLog('dragstart', 'pointercancel', 'pointerout', 'drag', 'dragenter', 'dragleave', 'dragend')"));
+        Assert.Equal("dragenter@a 50,150 50,150 frame|dragover@a 50,150 50,150|drop@a 50,150 50,150", Evaluate(page, "takeLog('drag', 'dragenter', 'dragleave', 'dragover', 'drop', 'dragend')"));
+        Assert.Equal("false", Evaluate(page, "hasForeignNode()"));
+        Assert.Equal("false", Evaluate(frame, "hasForeignNode()"));
+    }
+
+    [Fact]
+    public void Drop_ExternalDataOnACrossOriginFrame()
+    {
+        var (page, frame) = LoadWithCrossOriginFrame(frameScript: "document.addEventListener('drop', e => { window.text = e.dataTransfer.getData('text/plain'); window.realm = e.dataTransfer.files[0] instanceof File; });");
+        var mouse = page.BrowsingContext!.Input.Mouse;
+        var data = new DragData();
+        data.SetString("text/plain", "external");
+        data.AddFile("a.txt", "a"u8.ToArray());
+        mouse.Move(50, 150);
+        mouse.BeginDrag(data);
+        mouse.Move(210, 320);
+        mouse.Up();
+
+        Assert.Equal("dragenter@a 50,150 50,150|dragleave@a 210,320 210,320 frame", Evaluate(page, "takeLog('dragenter', 'dragleave', 'drop')"));
+        Assert.Equal("dragenter@inner 10,20 210,320|dragover@inner 10,20 210,320|drop@inner 10,20 210,320", Evaluate(frame, "takeLog('dragenter', 'dragleave', 'dragover', 'drop')"));
+        Assert.Equal("external true", Evaluate(frame, "text + ' ' + realm"));
+        Assert.Equal("false", Evaluate(page, "hasForeignNode()"));
+        Assert.Equal("false", Evaluate(frame, "hasForeignNode()"));
+    }
+
+    [Fact]
+    public void Mouse_TheFilesOfADragDoNotExposeTheRealmOfTheSource()
+    {
+        // The prototype chain of an object leads to the Function constructor, so to the global object, of its realm
+        var (page, frame) = LoadWithCrossOriginFrame(
+            pageScript: """
+                document.addEventListener('dragstart', e => {
+                    const file = new File(['content'], 'a.txt', { type: 'text/plain', lastModified: 5 });
+                    e.dataTransfer.items.add(file);
+                    e.dataTransfer.items[0].webkitGetAsEntry();
+                    window.same = e.dataTransfer.files[0] === file && e.dataTransfer.items[0].getAsFile() === file;
+                });
+                """,
+            frameScript: """
+                const getOrigin = value => value.constructor.constructor('return origin')();
+                document.addEventListener('drop', e => {
+                    const item = e.dataTransfer.items[0], file = item.getAsFile(), entry = item.webkitGetAsEntry();
+                    window.origins = [file, e.dataTransfer.files[0], entry, entry.filesystem].map(getOrigin).join();
+                    window.same = file === e.dataTransfer.files[0] && file === item.getAsFile();
+                    window.properties = [file.name, file.type, file.lastModified, file.size].join();
+                    file.text().then(text => window.text = text);
+                    entry.file(file => window.entryOrigin = getOrigin(file) + file.name);
+                });
+                """);
+        var mouse = page.BrowsingContext!.Input.Mouse;
+        mouse.Move(50, 50);
+        mouse.Down();
+        mouse.Move(50, 60);
+        mouse.Move(210, 320);
+        mouse.Up();
+
+        Assert.Equal("true", Evaluate(page, "same"));
+        Assert.Equal("https://other.example,https://other.example,https://other.example,https://other.example", Evaluate(frame, "origins"));
+        Assert.Equal("true", Evaluate(frame, "same"));
+        Assert.Equal("a.txt,text/plain,5,7", Evaluate(frame, "properties"));
+        Assert.Equal("content", Evaluate(frame, "text"));
+        Assert.Equal("https://other.examplea.txt", Evaluate(frame, "entryOrigin"));
+    }
+
+    [Fact]
+    public void Mouse_AFileDroppedOnAFileInputOfAnotherOriginDoesNotExposeTheRealmOfTheSource()
+    {
+        var (page, frame) = LoadWithCrossOriginFrame(
+            pageScript: "document.addEventListener('dragstart', e => e.dataTransfer.items.add(new File(['content'], 'a.txt')));",
+            frameScript: "document.getElementById('inner').replaceWith(Object.assign(document.createElement('input'), { type: 'file', id: 'input', style: 'display: block; width: 100px; height: 100px' })); window.addEventListener('dragover', e => e.stopImmediatePropagation(), true); window.addEventListener('drop', e => e.stopImmediatePropagation(), true);");
+        var mouse = page.BrowsingContext!.Input.Mouse;
+        mouse.Move(50, 50);
+        mouse.Down();
+        mouse.Move(50, 60);
+        mouse.Move(210, 320);
+        mouse.Up();
+
+        Assert.Equal("a.txt https://other.example", Evaluate(frame, "(() => { const file = document.getElementById('input').files[0]; return file.name + ' ' + file.constructor.constructor('return origin')(); })()"));
+    }
+
     [Fact]
     public void Drop_FilesFromOutside()
     {

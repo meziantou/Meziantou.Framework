@@ -239,7 +239,7 @@ public sealed partial class UserInput
                 pointer.DragOperation = null;
                 pointer.PressedDocument = null;
                 pointer.DownTargets?.Remove(button);
-                drag.End(GetDragState(pointer, drag.SourceNode ?? HitTest(pointer.X, pointer.Y)));
+                drag.End(GetDragState(pointer));
                 return;
             }
         }
@@ -1148,18 +1148,10 @@ public sealed partial class UserInput
     // Drag and drop
     // ----------------------------------------------------------------------------------------------------------------
 
-    /// <summary>The state of the pointer for the events of a drag: the position in the viewport of the document of <paramref name="node"/> (the top-level document when null).</summary>
-    private DragPointerState GetDragState(PointerInput pointer, Node? node)
-    {
-        var (x, y) = MapToDocument(node?.NodeDocument ?? _browsingContext.Document, pointer.X, pointer.Y);
-        return new DragPointerState(x, y, (ushort)pointer.Buttons);
-    }
+    /// <summary>The state of the pointer for the events of a drag.</summary>
+    private static DragPointerState GetDragState(PointerInput pointer) => new(pointer.X, pointer.Y, (ushort)pointer.Buttons);
 
-    private void UpdateDrag(PointerInput pointer, DragAndDropOperation drag)
-    {
-        var target = HitTest(pointer.X, pointer.Y);
-        drag.Update(target, GetDragState(pointer, drag.SourceNode ?? target));
-    }
+    private void UpdateDrag(PointerInput pointer, DragAndDropOperation drag) => drag.Update(HitTest(pointer.X, pointer.Y), GetDragState(pointer));
 
     /// <summary>
     /// Starts a drag from outside the user agent at the position of the pointer, as when the user drags files from the file
@@ -1222,7 +1214,7 @@ public sealed partial class UserInput
         pointer.PressedDocument = null;
         pointer.DownTargets?.Clear();
         pointer.DragNode = null;
-        drag.End(GetDragState(pointer, drag.SourceNode ?? HitTest(pointer.X, pointer.Y)), canceled: true);
+        drag.End(GetDragState(pointer), canceled: true);
         return true;
     }
 
@@ -1239,7 +1231,7 @@ public sealed partial class UserInput
         var dragElement = pointer.DragElement;
         pointer.DragNode = null;
         pointer.DragElement = null;
-        if (DragAndDropOperation.TryStartCore(dragNode, dragElement, GetDragState(pointer, dragNode), pointer.DragsSelection) is not { } operation)
+        if (DragAndDropOperation.TryStartCore(dragNode, dragElement, GetDragState(pointer), pointer.DragsSelection) is not { } operation)
             return;
 
         // The pointer capture is released, and the boundary events of the end of the stream were fired at the source node

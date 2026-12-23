@@ -3698,6 +3698,12 @@ operation?.End(new DragPointerState(10, 10, Buttons: 0));           // drag, dro
   `relatedTarget`), the drop is accepted when `dragover` is canceled (or when text is dragged over a text control or
   editable content), and a `drop` event that is not canceled keeps the drag operation. The text dropped in a text control
   or in editable content is inserted at its end.
+- The pointer can move between the page and its frames during a drag. The positions of `DragPointerState` are relative to the
+  viewport of the top-level browsing context; the `clientX` and `clientY` of an event are relative to the viewport of the
+  document of its target, as for the other mouse events. The two sides, which may have different origins, only share the
+  data: the `relatedTarget` of `dragenter` and `dragleave` is an element of the document of the event (the frame that
+  contains the other element, or null when there is none), and a file added by a script of another window is given
+  as a copy.
 - A drag from outside the user agent (files and folders from the file manager) starts with
   `DragAndDropOperation.StartFromOutside(DragData, Document)`, or `Input.Mouse.BeginDrag(DragData)` and
   `Input.Drop(x, y, DragData)`: it has no source node, so no `dragstart`, `drag` or `dragend`. The drag data store holds
@@ -3710,7 +3716,8 @@ operation?.End(new DragPointerState(10, 10, Buttons: 0));           // drag, dro
   without `multiple`; the files of the folders with `webkitdirectory`, with their `webkitRelativePath`; `webkitEntries`
   has the entries) and fires the trusted `input` and `change` events. Escape cancels a drag.
 - There is no drag feedback (`setDragImage()` only records the image), no navigation to a file dropped outside of a drop
-  target, and no drag between documents.
+  target. Chromium cancels a drag from a page to a cross-site frame of the same page: it is allowed here, as in the
+  specification.
 
 ## Clipboard
 

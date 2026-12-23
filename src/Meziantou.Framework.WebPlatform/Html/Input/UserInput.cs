@@ -299,7 +299,10 @@ public sealed partial class UserInput
     /// <param name="document">A document of the top-level browsing context or of a nested browsing context.</param>
     /// <param name="x">The horizontal position, in CSS pixels, relative to the viewport of the top-level browsing context.</param>
     /// <param name="y">The vertical position, in CSS pixels, relative to the viewport of the top-level browsing context.</param>
-    public (double X, double Y) MapToDocument(Document document, double x, double y)
+    public (double X, double Y) MapToDocument(Document document, double x, double y) => MapToDocumentCore(document, x, y);
+
+    /// <summary>See <see cref="MapToDocument"/>.</summary>
+    internal static (double X, double Y) MapToDocumentCore(Document document, double x, double y)
     {
         List<Element>? containers = null;
         for (var current = document; current.BrowsingContext is { Parent: not null, Container: { } container }; current = container.NodeDocument)

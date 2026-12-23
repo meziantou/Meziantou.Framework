@@ -756,6 +756,39 @@ public sealed class DrawingStrokeTests
     }
 
     [Fact]
+    public void TheDashesDoNotDependOnThePartOfThePathTheCanvasShows()
+    {
+        // The sides of the polygon are hardly longer than the part of a side that is cut next to a vertex near the canvas: that
+        // part, the one next to the other vertex and the one the canvas shows overlap
+        const int Size = 40;
+        const int SideCount = 80;
+        var builder = new VectorPathBuilder();
+        for (var i = 0; i < SideCount; i++)
+        {
+            var (sin, cos) = Math.SinCos(2 * Math.PI * i / SideCount);
+            var point = new PointD(20 + (17.3 * sin), 20 - (17.3 * cos));
+            _ = i == 0 ? builder.MoveTo(point) : builder.LineTo(point);
+        }
+
+        var path = builder.Close().Build();
+        var pen = new Pen(White, 3) { DashPattern = [5, 3] };
+        var expected = Draw(Size);
+        for (var height = 5; height < Size; height++)
+        {
+            Assert.Equal(expected[..(height * Size)], Draw(height));
+        }
+
+        Gray8[] Draw(int height)
+        {
+            using var image = NewBlack(Size, height);
+            image.Frames[0].Draw(canvas => canvas.Stroke(pen, path), Ct);
+            var pixels = new Gray8[Size * height];
+            image.Frames[0].CopyPixelDataTo(pixels);
+            return pixels;
+        }
+    }
+
+    [Fact]
     public void AWidePenIsNotCutIntoTheDashesTheCanvasDoesNotShow()
     {
         // The time a stroke takes if it is cut into every dash of its path: more than the test allows

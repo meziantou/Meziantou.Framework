@@ -17,7 +17,7 @@ public sealed class ServiceDefaultsSourceGenerator : IIncrementalGenerator
 
         var syntax = context.SyntaxProvider
             .CreateSyntaxProvider(
-                predicate: (syntaxNode, cancellationToken) => syntaxNode.IsKind(SyntaxKind.InvocationExpression),
+                predicate: static (syntaxNode, cancellationToken) => IsBuildInvocation(syntaxNode),
                 transform: Transform)
             .Where(node => node is not null)
             .Collect();
@@ -117,5 +117,16 @@ public sealed class ServiceDefaultsSourceGenerator : IIncrementalGenerator
                 return node.SyntaxTree.FilePath + ":" + lineSpan.StartLinePosition.Line + ":" + lineSpan.StartLinePosition.Character;
             }
         }
+    }
+
+    // The transform binds the invocation, and runs again for each candidate when the compilation changes. Compare the name
+    // without the semantic model, so that an edit does not bind all the method bodies of the project.
+    internal static bool IsBuildInvocation(SyntaxNode node)
+    {
+        return node is InvocationExpressionSyntax
+        {
+            ArgumentList.Arguments.Count: 0,
+            Expression: MemberAccessExpressionSyntax { Name.Identifier.ValueText: "Build" } or MemberBindingExpressionSyntax { Name.Identifier.ValueText: "Build" },
+        };
     }
 }

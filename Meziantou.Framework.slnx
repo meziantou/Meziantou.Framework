@@ -940,6 +940,7 @@
     <Project Path="fuzz/Meziantou.Framework.TextDiff.Fuzz/Meziantou.Framework.TextDiff.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Toml.Fuzz/Meziantou.Framework.Toml.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.TypeConverter.Fuzz/Meziantou.Framework.TypeConverter.Fuzz.csproj" />
+    <Project Path="fuzz/Meziantou.Framework.UndoRedo.Fuzz/Meziantou.Framework.UndoRedo.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Unicode.Dictionaries.Fuzz/Meziantou.Framework.Unicode.Dictionaries.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Unicode.Fuzz/Meziantou.Framework.Unicode.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Unicode.Hyphenation.Fuzz/Meziantou.Framework.Unicode.Hyphenation.Fuzz.csproj" />

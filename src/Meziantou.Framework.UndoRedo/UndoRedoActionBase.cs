@@ -23,7 +23,7 @@ public abstract class UndoRedoActionBase : IUndoRedoAction
         if (IsApplied)
             throw new InvalidOperationException("The action is already applied. An action instance can only be recorded once at a time.");
 
-        await ExecuteCoreAsync(cancellationToken).ConfigureAwait(false);
+        await ExecuteCoreAsync(cancellationToken).ConfigureAwait(true);
         IsApplied = true;
     }
 
@@ -37,7 +37,7 @@ public abstract class UndoRedoActionBase : IUndoRedoAction
         if (!IsApplied)
             throw new InvalidOperationException("The action is not applied, so it cannot be reverted.");
 
-        await UnExecuteCoreAsync(cancellationToken).ConfigureAwait(false);
+        await UnExecuteCoreAsync(cancellationToken).ConfigureAwait(true);
         IsApplied = false;
     }
 

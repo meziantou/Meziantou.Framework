@@ -60,7 +60,7 @@ internal sealed partial class DisplayListPdfWriter
     /// <summary>
     /// Rasterizes items (a balanced sequence of the display list) in the CSS px of the page, at the rasterization scale of
     /// the document, and draws the image at their place: in the area of their bounds (in the coordinates of the items), or of
-    /// the clip when the bounds are not known.
+    /// the clip when the bounds are not known. The image is cropped to the pixels that are not transparent.
     /// </summary>
     /// <param name="items">The items.</param>
     /// <param name="localBounds">The bounds of the items, or null when they are not known.</param>
@@ -68,13 +68,15 @@ internal sealed partial class DisplayListPdfWriter
     /// <returns>Whether an image is drawn: the items can be transparent.</returns>
     private bool Rasterize(IReadOnlyList<DisplayItem> items, PhysicalRect? localBounds, Action? mark = null)
     {
-        var area = localBounds is { } bounds ? PdfGeometry.Intersect(_state.Clip, PdfGeometry.Transform(_state.ToPage, bounds)) : _state.Clip;
+        // (with the pixels around the bounds that the antialiasing and the rounding of the filters can cover)
+        const double PixelMargin = 2;
+        var scale = _owner.Options.RasterizationScale;
+        var area = localBounds is { } bounds ? PdfGeometry.Intersect(_state.Clip, PdfGeometry.Inflate(PdfGeometry.Transform(_state.ToPage, bounds), PixelMargin / scale)) : _state.Clip;
         if (area.IsEmpty || PdfGeometry.Invert(_state.ToPage) is not { } toItems)
             return false;
 
         // The pixels cover the area rounded outwards to the pixels of the scale (as the screenshots)
         const double Epsilon = 1e-6;
-        var scale = _owner.Options.RasterizationScale;
         var left = Math.Floor((area.Left * scale) + Epsilon);
         var top = Math.Floor((area.Top * scale) + Epsilon);
         var pixelWidth = (int)Math.Max(1, Math.Ceiling((area.Right * scale) - Epsilon) - left);
@@ -97,31 +99,63 @@ internal sealed partial class DisplayListPdfWriter
         surface.Draw(new DisplayList(list, new PhysicalSize(pixelWidth, pixelHeight)));
         var pixels = new byte[checked(pixelWidth * pixelHeight * 4)];
         surface.ReadPixels(0, 0, pixelWidth, pixelHeight, pixels);
-        if (IsTransparent(pixels))
+        if (GetPaintedPixels(pixels, pixelWidth, pixelHeight) is not { } painted)
             return false;
 
-        using var bitmap = ImagingImage.ImportPixelBytes<Rgba32>(pixels, pixelWidth, pixelHeight, pixelWidth * 4);
+        using var bitmap = ImagingImage.ImportPixelBytes<Rgba32>(pixels.AsSpan(((painted.Top * pixelWidth) + painted.Left) * 4), painted.Width, painted.Height, pixelWidth * 4);
         var image = PdfImage.FromImage(bitmap);
-        var width = pixelWidth / scale;
-        var height = pixelHeight / scale;
-        left /= scale;
-        top /= scale;
+        var width = painted.Width / scale;
+        var height = painted.Height / scale;
+        left = (left + painted.Left) / scale;
+        top = (top + painted.Top) / scale;
         mark?.Invoke();
         _builder.SaveGraphicsState();
         _builder.Transform(PdfGeometry.ToPdf(toItems));
         _builder.DrawImage(image, left, top + height, width, -height);
         _builder.RestoreGraphicsState();
         return true;
+    }
 
-        static bool IsTransparent(byte[] pixels)
+    /// <summary>
+    /// Returns the smallest rectangle of a bitmap (with 8-bit RGBA components) that contains its pixels that are not transparent,
+    /// with the pixels around it: the viewers that interpolate an image read them at the edges of what it shows. Returns null
+    /// when every pixel is transparent.
+    /// </summary>
+    private static (int Left, int Top, int Width, int Height)? GetPaintedPixels(ReadOnlySpan<byte> pixels, int width, int height)
+    {
+        var (left, top, right, bottom) = (width, -1, 0, 0);
+        for (var y = 0; y < height; y++)
         {
-            for (var i = 3; i < pixels.Length; i += 4)
+            var row = pixels.Slice(y * width * 4, width * 4);
+            var first = 0;
+            while (first < width && row[(first * 4) + 3] == 0)
             {
-                if (pixels[i] != 0)
-                    return false;
+                first++;
             }
 
-            return true;
+            if (first == width)
+                continue;
+
+            var last = width - 1;
+            while (row[(last * 4) + 3] == 0)
+            {
+                last--;
+            }
+
+            left = Math.Min(left, first);
+            right = Math.Max(right, last + 1);
+            bottom = y + 1;
+            if (top < 0)
+            {
+                top = y;
+            }
         }
+
+        if (top < 0)
+            return null;
+
+        left = Math.Max(left - 1, 0);
+        top = Math.Max(top - 1, 0);
+        return (left, top, Math.Min(right + 1, width) - left, Math.Min(bottom + 1, height) - top);
     }
 }

@@ -466,6 +466,38 @@ public sealed class PdfPrintTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData("filter: drop-shadow(1px 1px 1px gray)", 28, 18)]
+    [InlineData("filter: blur(2px)", 36, 26)]
+    [InlineData("filter: grayscale(1)", 26, 16)]
+    [InlineData("mask-image: linear-gradient(black, transparent)", 26, 16)]
+    [InlineData("transform: perspective(200px) rotateY(20deg)", 26, 18)]
+    public void PrintToPdf_RasterizedContentHasTheSizeOfItsPaintedArea(string style, int maxWidth, int maxHeight)
+    {
+        var context = _pages.Load(PageStyle + "<div style='position: absolute; left: 80px; top: 60px; width: 20px; height: 10px; background: #3366cc; " + style + "'></div>");
+
+        var pdf = Reopen(context.PrintToPdf(options: new PdfPrintOptions { RasterizationScale = 1 }));
+
+        var xobjects = pdf.Pages[0].Resources!.Get<PdfDictionary>(PdfName.Create("XObject"))!;
+        var image = Assert.IsType<PdfStream>(xobjects.GetResolved(Assert.Single(xobjects.Keys)));
+        Assert.InRange(image.Dictionary.GetInteger(PdfName.Create("Width")), 10, maxWidth);
+        Assert.InRange(image.Dictionary.GetInteger(PdfName.Create("Height")), 5, maxHeight);
+        AssertRendersAsTheRasterizer(context, Reopen(context.PrintToPdf()));
+    }
+
+    [Theory]
+    [InlineData("<span style='filter: drop-shadow(3px 3px 0 red)'>one two three four five six seven eight nine ten eleven</span>")]
+    [InlineData("<div style='filter: grayscale(1); width: 20px; height: 20px'><div style='position: absolute; left: 150px; top: 100px; width: 40px; height: 40px; background: red'></div></div>")]
+    [InlineData("<div style='filter: opacity(0.5)'><div style='position: relative; left: 60px; width: 30px; height: 30px; background: blue; filter: blur(4px) drop-shadow(50px 40px 0 lime)'></div></div>")]
+    [InlineData("<div style='filter: opacity(0.5); transform: scale(2); transform-origin: 0 0; width: 20px; height: 20px'><div style='transform: translate(40px, 30px) rotate(30deg); width: 30px; height: 10px; background: blue; box-shadow: 0 0 4px 4px red'></div></div>")]
+    [InlineData("<svg width=0 height=0 style='position: absolute'><filter id=f x=0 y=0 width=3 height=3><feFlood flood-color=lime /></filter></svg><div style='width: 40px; height: 30px; filter: url(#f)'></div>")]
+    public void PrintToPdf_RasterizedContentIsNotCut(string html)
+    {
+        var context = _pages.Load(PageStyle + html);
+
+        AssertRendersAsTheRasterizer(context, Reopen(context.PrintToPdf()));
+    }
+
     [Fact]
     public void PrintToPdf_LinksToNamedAnchors()
     {

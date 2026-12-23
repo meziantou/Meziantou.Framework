@@ -375,6 +375,112 @@ internal sealed partial class DisplayListPdfWriter
     }
 
     /// <summary>
+    /// Returns a bound of what the items of a scope (a balanced sequence of the display list) paint, in the coordinates of the
+    /// scope, or null when it is not known (an item paints the whole clip, a 3D transform puts a part of an item behind the
+    /// viewer).
+    /// </summary>
+    private static PhysicalRect? GetPaintedBounds(IReadOnlyList<DisplayItem> items)
+    {
+        // The bounds of a scope are in the coordinates of its start: the filters of a layer apply in them
+        var saved = new Stack<(DisplayMatrix Matrix, PhysicalRect? Clip, PhysicalRect? Bounds, SaveLayerItem? Layer)>();
+        var (matrix, clip, bounds, layer) = (DisplayMatrix.Identity, (PhysicalRect?)null, (PhysicalRect?)null, (SaveLayerItem?)null);
+        foreach (var item in items)
+        {
+            switch (item)
+            {
+                case SaveItem or SaveLayerItem:
+                    saved.Push((matrix, clip, bounds, layer));
+                    (matrix, clip, bounds, layer) = (DisplayMatrix.Identity, null, null, item as SaveLayerItem);
+
+                    // The backdrop can be a content of the scope, which the filters of the backdrop move in its area
+                    if (layer?.BackdropFilters is { Length: > 0 } && !TryAdd(layer.BackdropClip?.Rect))
+                        return null;
+
+                    break;
+
+                case RestoreItem:
+                    if (saved.Count == 0)
+                        break;
+
+                    var scope = bounds;
+                    var filters = layer?.Filters;
+                    (matrix, clip, bounds, layer) = saved.Pop();
+
+                    // An SVG filter can paint its whole region without any drawing (a flood)
+                    if (filters is { Length: > 0 })
+                    {
+                        scope = DisplayFilter.GetReach(filters, scope ?? PhysicalRect.Empty);
+                        if (scope is null)
+                            return null;
+                    }
+
+                    if (scope is not null && !TryAdd(scope))
+                        return null;
+
+                    break;
+
+                case TransformItem transform:
+                    matrix = matrix.PreConcat(transform.Matrix);
+                    break;
+
+                case ClipRectItem clipRect:
+                    Clip(clipRect.Rect);
+                    break;
+
+                case ClipRoundedRectItem clipRect:
+                    Clip(clipRect.Rect.Rect);
+                    break;
+
+                case ClipPathItem clipPath:
+                    Clip(clipPath.Path.GetBounds());
+                    break;
+
+                default:
+                    var itemBounds = PdfGeometry.GetBounds(item);
+                    if (item is DrawGlyphsItem glyphs && itemBounds is { } glyphBounds)
+                    {
+                        // The bounds of the glyphs are estimated: their ink can overhang their advances
+                        itemBounds = PdfGeometry.Inflate(glyphBounds, glyphs.Run.Font.Size);
+                    }
+
+                    if (!TryAdd(itemBounds))
+                        return null;
+
+                    break;
+            }
+        }
+
+        return bounds ?? PhysicalRect.Empty;
+
+        bool TryAdd(PhysicalRect? rect)
+        {
+            if (rect is not { } area || PdfGeometry.TryTransform(matrix, area) is not { } transformed)
+                return false;
+
+            if (clip is { } current)
+            {
+                transformed = PdfGeometry.Intersect(transformed, current);
+            }
+
+            if (transformed != PhysicalRect.Empty)
+            {
+                bounds = bounds is { } other ? other.Union(transformed) : transformed;
+            }
+
+            return true;
+        }
+
+        void Clip(PhysicalRect rect)
+        {
+            // The bounds of an area that a 3D transform puts partly behind the viewer are unknown: it does not clip
+            if (PdfGeometry.TryTransform(matrix, rect) is { } area)
+            {
+                clip = clip is { } current ? PdfGeometry.Intersect(current, area) : area;
+            }
+        }
+    }
+
+    /// <summary>
     /// Whether a layer is rasterized: it has filters or backdrop filters, it is composited with a Porter-Duff operator, or
     /// its drawings are (e.g. a mask drawn with destination-in).
     /// </summary>
@@ -463,7 +569,7 @@ internal sealed partial class DisplayListPdfWriter
     private void RasterizeScope(IReadOnlyList<DisplayItem> items)
     {
         var contents = GetContents(items);
-        if (!Rasterize(items, localBounds: null, MarkImage))
+        if (!Rasterize(items, GetPaintedBounds(items), MarkImage))
             return;
 
         FirstDrawItem ??= items[0];

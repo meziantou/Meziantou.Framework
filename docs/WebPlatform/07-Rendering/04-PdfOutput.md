@@ -85,7 +85,7 @@ context.PrintToPdf(stream, new PrintOptions
 
 ## What is drawn as an image
 
-PDF cannot draw everything that CSS can: the blurred shadows, the filters, the masks, the compositing operators other than the default one (source-over), the 3D transforms, the conic gradients and the color glyphs are drawn as images, at [RasterizationScale](cref:Meziantou.Framework.WebPlatform.PdfRendering.PdfPrintOptions.RasterizationScale) pixels per CSS pixel, in place. Their text is an invisible text at the same place, with its structure elements: it can be selected, searched, extracted and read.
+PDF cannot draw everything that CSS can: the blurred shadows, the filters, the masks, the compositing operators other than the default one (source-over), the 3D transforms, the conic gradients and the color glyphs are drawn as images, at [RasterizationScale](cref:Meziantou.Framework.WebPlatform.PdfRendering.PdfPrintOptions.RasterizationScale) pixels per CSS pixel, in place. Such an image has the size of what is painted, not the size of the page. Their text is an invisible text at the same place, with its structure elements: it can be selected, searched, extracted and read.
 
 The other gradients are vector graphics. CSS interpolates their colors premultiplied by their alpha, which PDF cannot do: color stops are added between two colors with different alphas, so that the colors are the ones of the screenshots.
 

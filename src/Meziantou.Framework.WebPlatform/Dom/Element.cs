@@ -855,14 +855,8 @@ public partial class Element : Node
                 if (Slots.ShouldUpdateName(oldValue, value))
                 {
                     // https://dom.spec.whatwg.org/#slotable-name
-                    var data = GetOrCreateSlottable();
-                    data.Name = value ?? "";
-                    if (data.AssignedSlot is { } assignedSlot)
-                    {
-                        Slots.AssignSlottables(assignedSlot);
-                    }
-
-                    Slots.AssignASlot(this);
+                    GetOrCreateSlottable().Name = value ?? "";
+                    Slots.OnSlottableNameChanged(this);
                 }
 
                 break;

@@ -97,6 +97,12 @@ public sealed partial class ShadowRoot : DocumentFragment
         Mode = mode;
     }
 
+    /// <summary>The slots of the shadow tree, by name.</summary>
+    internal SlotMap SlotMap => SlotMapOrNull ??= new();
+
+    /// <summary>The slots of the shadow tree, or null when it never had a slot.</summary>
+    internal SlotMap? SlotMapOrNull { get; private set; }
+
     /// <summary>Gets the encapsulation mode of the shadow root.</summary>
     /// <seealso href="https://dom.spec.whatwg.org/#dom-shadowroot-mode"/>
     [IdlMember("mode", "https://dom.spec.whatwg.org/#dom-shadowroot-mode")]

@@ -61,49 +61,55 @@ public partial class HtmlSlotElement
     public void Assign(params IReadOnlyList<Node> nodes)
     {
         ArgumentNullException.ThrowIfNull(nodes);
+        foreach (var node in nodes)
+        {
+            if (!Slots.IsSlottable(node))
+                throw new TypeErrorException("Only elements and text nodes can be assigned to a slot");
+        }
+
         foreach (var node in ManuallyAssignedNodes)
         {
             node.GetOrCreateSlottable().ManualSlotAssignment = null;
         }
 
+        // The slots that lose a node, by tree
         var root = GetRoot();
-        List<Node>? previousRoots = null;
+        var changedSlots = new Dictionary<Node, HashSet<HtmlSlotElement>>(ReferenceEqualityComparer.Instance);
+        var changedRoots = new List<Node>();
+        AddChangedSlot(root, this);
+
         var gainsNodeOfOtherTree = false;
         var previouslyAssignedNodes = AssignedNodesList;
-        var nodesSet = new List<Node>();
+        var assignedNodes = new List<Node>(nodes.Count);
+        HtmlSlotElement? lastPreviousSlot = null;
         foreach (var node in nodes)
         {
-            if (!Slots.IsSlottable(node))
-                throw new TypeErrorException("Only elements and text nodes can be assigned to a slot");
-
             var data = node.GetOrCreateSlottable();
-            if (data.ManualSlotAssignment is { } previousSlot)
-            {
-                previousSlot.ManuallyAssignedNodes.Remove(node);
-                var previousRoot = previousSlot.GetRoot();
-                if (!ReferenceEquals(previousRoot, root) && (previousRoots is null || !previousRoots.Contains(previousRoot)))
-                {
-                    (previousRoots ??= []).Add(previousRoot);
-                }
+            if (ReferenceEquals(data.ManualSlotAssignment, this))
+                continue;
 
+            if (data.ManualSlotAssignment is { } previousSlot && !ReferenceEquals(previousSlot, lastPreviousSlot))
+            {
+                lastPreviousSlot = previousSlot;
+                var previousRoot = previousSlot.GetRoot();
                 gainsNodeOfOtherTree |= !ReferenceEquals(previousRoot, root);
+                AddChangedSlot(previousRoot, previousSlot);
             }
 
             data.ManualSlotAssignment = this;
-            if (!nodesSet.Contains(node))
-            {
-                nodesSet.Add(node);
-            }
+            assignedNodes.Add(node);
         }
 
-        ManuallyAssignedNodes = nodesSet;
-        Slots.AssignSlottablesForTree(root);
-        if (previousRoots is not null)
+        ManuallyAssignedNodes = assignedNodes;
+        foreach (var changedRoot in changedRoots)
         {
-            foreach (var previousRoot in previousRoots)
+            var slots = changedSlots[changedRoot];
+            foreach (var slot in slots)
             {
-                Slots.AssignSlottablesForTree(previousRoot);
+                slot.ManuallyAssignedNodes.RemoveAll(node => !ReferenceEquals(node.Slottable?.ManualSlotAssignment, slot));
             }
+
+            Slots.AssignSlottables(slots);
         }
 
         // As in the browsers, a slot that takes a node from a slot of another tree is signaled a slot change, also when the node
@@ -115,6 +121,18 @@ public partial class HtmlSlotElement
 
         // The flat tree changed without a mutation of the tree (::slotted(), :has-slotted, inheritance)
         NodeDocument.IncrementElementStateVersion();
+
+        void AddChangedSlot(Node slotRoot, HtmlSlotElement slot)
+        {
+            if (!changedSlots.TryGetValue(slotRoot, out var slots))
+            {
+                slots = new(ReferenceEqualityComparer.Instance);
+                changedSlots.Add(slotRoot, slots);
+                changedRoots.Add(slotRoot);
+            }
+
+            slots.Add(slot);
+        }
     }
 
     internal override void AttributeChangeSteps(string localName, string? oldValue, string? value, string? @namespace)
@@ -122,8 +140,9 @@ public partial class HtmlSlotElement
         base.AttributeChangeSteps(localName, oldValue, value, @namespace);
         if (localName == "name" && @namespace is null && Slots.ShouldUpdateName(oldValue, value))
         {
+            var oldName = SlotName;
             SlotName = value ?? "";
-            Slots.AssignSlottablesForTree(GetRoot());
+            Slots.OnSlotNameChanged(this, oldName);
         }
     }
 

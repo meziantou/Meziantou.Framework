@@ -55,7 +55,30 @@ public sealed partial class DomEventLoop
 
     internal List<MutationObserver> PendingMutationObservers { get; } = [];
 
-    internal List<HtmlSlotElement> SignalSlots { get; } = [];
+    // The signal slots of the agent (https://dom.spec.whatwg.org/#signal-slot-list), in the order in which they were signaled
+    private readonly List<HtmlSlotElement> _signalSlots = [];
+    private readonly HashSet<HtmlSlotElement> _signalSlotSet = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>Adds a slot to the signal slots, unless it is already one of them.</summary>
+    internal void SignalSlot(HtmlSlotElement slot)
+    {
+        if (_signalSlotSet.Add(slot))
+        {
+            _signalSlots.Add(slot);
+        }
+    }
+
+    /// <summary>Returns the signal slots, and empties them.</summary>
+    internal HtmlSlotElement[] TakeSignalSlots()
+    {
+        if (_signalSlots.Count == 0)
+            return [];
+
+        var slots = _signalSlots.ToArray();
+        _signalSlots.Clear();
+        _signalSlotSet.Clear();
+        return slots;
+    }
 
     // The backup element queue of the agent (https://html.spec.whatwg.org/multipage/custom-elements.html#backup-element-queue)
     private readonly Queue<Element> _backupElementQueue = new();
@@ -1758,7 +1781,7 @@ public sealed partial class DomEventLoop
         _globalsWithRejectedPromises = null;
         _scriptEngines.Clear();
         PendingMutationObservers.Clear();
-        SignalSlots.Clear();
+        _ = TakeSignalSlots();
         _backupElementQueue.Clear();
         _processingBackupElementQueue = false;
         MutationObserverMicrotaskQueued = false;

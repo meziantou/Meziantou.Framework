@@ -1,3 +1,6 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+
 namespace Meziantou.Framework.WebPlatform.Dom;
 
 /// <summary>State of a slottable (https://dom.spec.whatwg.org/#light-tree-slotables).</summary>
@@ -13,7 +16,81 @@ internal sealed class SlottableData
     public HtmlSlotElement? ManualSlotAssignment { get; set; }
 }
 
+/// <summary>
+/// The slots of a shadow tree, by name: the first slot of each name, in tree order, is the one that gets the slottables of the
+/// host that have this name (https://dom.spec.whatwg.org/#find-a-slot). It is updated when a subtree that contains slots is
+/// inserted into the shadow tree or removed from it, and when the name of a slot changes, so the shadow tree is not visited
+/// to find the slot of a node.
+/// </summary>
+internal sealed class SlotMap
+{
+    private readonly Dictionary<string, (HtmlSlotElement First, int Count)> _slots = new(StringComparer.Ordinal);
+
+    public HtmlSlotElement? GetFirst(string name) => _slots.TryGetValue(name, out var entry) ? entry.First : null;
+
+    /// <summary>Adds a slot, which is in the shadow tree. The slots whose assigned nodes may change are added to <paramref name="affectedSlots"/>.</summary>
+    public void Add(HtmlSlotElement slot, HashSet<HtmlSlotElement> affectedSlots)
+    {
+        ref var entry = ref CollectionsMarshal.GetValueRefOrAddDefault(_slots, slot.SlotName, out var exists);
+        if (!exists)
+        {
+            entry.First = slot;
+            affectedSlots.Add(slot);
+        }
+        else if (slot.IsPreceding(entry.First))
+        {
+            affectedSlots.Add(slot);
+            affectedSlots.Add(entry.First);
+            entry.First = slot;
+        }
+
+        entry.Count++;
+    }
+
+    /// <summary>
+    /// Removes slots, which are no longer in the shadow tree or changed their name. The slots that become the first ones of their
+    /// name are added to <paramref name="affectedSlots"/>.
+    /// </summary>
+    /// <param name="slots">The removed slots, with the name they had.</param>
+    /// <param name="next">The node that follows the removed slots in the shadow tree.</param>
+    /// <param name="root">The shadow root.</param>
+    /// <param name="affectedSlots">The slots whose assigned nodes may change.</param>
+    public void Remove(IEnumerable<(HtmlSlotElement Slot, string Name)> slots, Node? next, ShadowRoot root, HashSet<HtmlSlotElement> affectedSlots)
+    {
+        // The names whose first slot is removed, when there are other slots with the same name: they follow the removed one
+        HashSet<string>? names = null;
+        foreach (var (slot, name) in slots)
+        {
+            ref var entry = ref CollectionsMarshal.GetValueRefOrNullRef(_slots, name);
+            entry.Count--;
+            if (entry.Count == 0)
+            {
+                names?.Remove(name);
+                _slots.Remove(name);
+            }
+            else if (ReferenceEquals(entry.First, slot))
+            {
+                (names ??= new(StringComparer.Ordinal)).Add(name);
+            }
+        }
+
+        for (var node = next; names is { Count: > 0 } && node is not null; node = node.GetNextInTreeOrder(root))
+        {
+            if (node is HtmlSlotElement slot && names.Remove(slot.SlotName))
+            {
+                CollectionsMarshal.GetValueRefOrNullRef(_slots, slot.SlotName).First = slot;
+                affectedSlots.Add(slot);
+            }
+        }
+    }
+}
+
 /// <summary>Slot algorithms (https://dom.spec.whatwg.org/#shadow-tree-slots).</summary>
+/// <remarks>
+/// The specification assigns the slottables of all the slots of a tree when it changes. Only the slots of a shadow tree have
+/// assigned nodes, and an insertion or a removal changes the ones of few slots: the slot of the node when it is a child
+/// of a shadow host, and the slots that have the names of the slots of its subtree. Only these slots are updated, in tree order.
+/// </remarks>
 internal static class Slots
 {
     public static bool IsSlottable(Node node) => node is Element or Text;
@@ -28,24 +105,9 @@ internal static class Slots
             return null;
 
         if (shadow.SlotAssignment == SlotAssignmentMode.Manual)
-        {
-            for (var node = shadow.FirstChild; node is not null; node = node.GetNextInTreeOrder(shadow))
-            {
-                if (node is HtmlSlotElement slot && slot.ManuallyAssignedNodes.Contains(slottable))
-                    return slot;
-            }
+            return slottable.Slottable?.ManualSlotAssignment is { } slot && ReferenceEquals(slot.GetRoot(), shadow) ? slot : null;
 
-            return null;
-        }
-
-        var name = slottable.Slottable?.Name ?? "";
-        for (var node = shadow.FirstChild; node is not null; node = node.GetNextInTreeOrder(shadow))
-        {
-            if (node is HtmlSlotElement slot && slot.SlotName == name)
-                return slot;
-        }
-
-        return null;
+        return shadow.SlotMapOrNull?.GetFirst(slottable.Slottable?.Name ?? "");
     }
 
     /// <summary>https://dom.spec.whatwg.org/#find-slotables</summary>
@@ -69,9 +131,12 @@ internal static class Slots
             return result;
         }
 
+        if (!ReferenceEquals(root.SlotMapOrNull?.GetFirst(slot.SlotName), slot))
+            return result;
+
         for (var child = host.FirstChild; child is not null; child = child.NextSibling)
         {
-            if (IsSlottable(child) && ReferenceEquals(FindASlot(child), slot))
+            if (IsSlottable(child) && (child.Slottable?.Name ?? "") == slot.SlotName)
             {
                 result.Add(child);
             }
@@ -142,10 +207,10 @@ internal static class Slots
             SignalSlotChange(slot);
         }
 
+        // Nodes that are no longer assigned to the slot
         foreach (var previous in slot.AssignedNodesList)
         {
-            // Nodes that are no longer assigned to the slot
-            if (previous.Slottable is { } data && ReferenceEquals(data.AssignedSlot, slot) && !slottables.Contains(previous))
+            if (previous.Slottable is { } data && ReferenceEquals(data.AssignedSlot, slot))
             {
                 data.AssignedSlot = null;
             }
@@ -158,35 +223,113 @@ internal static class Slots
         }
     }
 
-    /// <summary>https://dom.spec.whatwg.org/#assign-slotables-for-a-tree</summary>
-    public static void AssignSlottablesForTree(Node root)
+    /// <summary>Assigns the slottables of slots of the same tree, in tree order (https://dom.spec.whatwg.org/#assign-slotables-for-a-tree).</summary>
+    public static void AssignSlottables(IReadOnlyCollection<HtmlSlotElement> slots)
     {
-        if (!root.NodeDocument.HasSlots)
+        if (slots.Count == 0)
             return;
 
-        var slots = new List<HtmlSlotElement>();
-        for (Node? node = root; node is not null; node = node.GetNextInTreeOrder(root))
+        var sortedSlots = slots.ToArray();
+        if (sortedSlots.Length > 1)
         {
-            if (node is HtmlSlotElement slot)
-            {
-                slots.Add(slot);
-            }
+            Array.Sort(sortedSlots, static (a, b) => ReferenceEquals(a, b) ? 0 : a.IsPreceding(b) ? -1 : 1);
         }
 
-        foreach (var slot in slots)
+        foreach (var slot in sortedSlots)
         {
             AssignSlottables(slot);
         }
     }
 
-    /// <summary>https://dom.spec.whatwg.org/#assign-a-slot</summary>
-    public static void AssignASlot(Node slottable)
+    /// <summary>
+    /// Assigns a slot to a node (https://dom.spec.whatwg.org/#assign-a-slot) that was inserted into its host, or whose name
+    /// changed: the node is added to the assigned nodes of its slot.
+    /// </summary>
+    private static void AssignASlot(Node slottable)
     {
-        var slot = FindASlot(slottable);
-        if (slot is not null)
+        if (FindASlot(slottable) is not { } slot)
+            return;
+
+        var data = slottable.GetOrCreateSlottable();
+        if (ReferenceEquals(data.AssignedSlot, slot))
+            return;
+
+        var assignedNodes = slot.AssignedNodesList;
+        int index;
+        if (((ShadowRoot)slot.GetRoot()).SlotAssignment == SlotAssignmentMode.Manual)
         {
-            AssignSlottables(slot);
+            // The assigned nodes are in the order of the manually assigned nodes: the node follows them when they are the
+            // first ones of this list, i.e. when the last one has the same position in the two lists
+            var manuallyAssignedNodes = slot.ManuallyAssignedNodes;
+            index = assignedNodes.Count;
+            if (index >= manuallyAssignedNodes.Count
+                || !ReferenceEquals(manuallyAssignedNodes[index], slottable)
+                || (index > 0 && !ReferenceEquals(manuallyAssignedNodes[index - 1], assignedNodes[index - 1])))
+            {
+                AssignSlottables(slot);
+                return;
+            }
         }
+        else
+        {
+            index = FindIndexInAssignedNodes(slottable, slot);
+        }
+
+        SignalSlotChange(slot);
+        assignedNodes.Insert(index, slottable);
+        data.AssignedSlot = slot;
+    }
+
+    /// <summary>Returns the position of a new node in the assigned nodes of its slot, which are in tree order.</summary>
+    private static int FindIndexInAssignedNodes(Node slottable, HtmlSlotElement slot)
+    {
+        var assignedNodes = slot.AssignedNodesList;
+        var previous = slottable.PreviousSibling;
+        var next = slottable.NextSibling;
+        while (true)
+        {
+            if (next is null)
+                return assignedNodes.Count;
+
+            if (previous is null)
+                return 0;
+
+            if (ReferenceEquals(next.Slottable?.AssignedSlot, slot))
+                return IndexOf(assignedNodes, next);
+
+            if (ReferenceEquals(previous.Slottable?.AssignedSlot, slot))
+                return IndexOf(assignedNodes, previous) + 1;
+
+            next = next.NextSibling;
+            previous = previous.PreviousSibling;
+        }
+    }
+
+    /// <summary>Removes a node, which is no longer a child of the host or whose name changed, from the assigned nodes of its slot.</summary>
+    private static void UnassignSlot(Node slottable)
+    {
+        if (slottable.Slottable is not { AssignedSlot: { } slot } data)
+            return;
+
+        SignalSlotChange(slot);
+        slot.AssignedNodesList.RemoveAt(IndexOf(slot.AssignedNodesList, slottable));
+        data.AssignedSlot = null;
+    }
+
+    /// <summary>Returns the index of a node of the list: the nodes at the ends of the list are found first.</summary>
+    private static int IndexOf(List<Node> nodes, Node node)
+    {
+        var last = nodes.Count - 1;
+        for (var i = 0; i <= last - i; i++)
+        {
+            if (ReferenceEquals(nodes[i], node))
+                return i;
+
+            if (ReferenceEquals(nodes[last - i], node))
+                return last - i;
+        }
+
+        throw new UnreachableException();
     }
 
     /// <summary>https://dom.spec.whatwg.org/#signal-a-slot-change</summary>
@@ -196,11 +339,7 @@ internal static class Slots
         if (slot.NodeDocument.EventLoop is not { } eventLoop)
             return;
 
-        if (!eventLoop.SignalSlots.Contains(slot))
-        {
-            eventLoop.SignalSlots.Add(slot);
-        }
-
+        eventLoop.SignalSlot(slot);
         MutationObserver.QueueMutationObserverMicrotask(eventLoop);
     }
 
@@ -216,46 +355,96 @@ internal static class Slots
             AssignASlot(node);
         }
 
-        if (parent.GetRoot() is ShadowRoot && parent is HtmlSlotElement slot && slot.AssignedNodesList.Count == 0)
+        if (parent is HtmlSlotElement { AssignedNodesList.Count: 0 } slot && slot.GetRoot() is ShadowRoot)
         {
             SignalSlotChange(slot);
         }
 
-        AssignSlottablesForTree(node.GetRoot());
+        if (!MayContainSlots(node) || parent.GetRoot() is not ShadowRoot root || GetSlots(node) is not { } slots)
+            return;
+
+        // The assigned nodes of the slots depend on their names, unless they are assigned manually: the other slots do not change
+        var affectedSlots = new HashSet<HtmlSlotElement>(ReferenceEqualityComparer.Instance);
+        foreach (var insertedSlot in slots)
+        {
+            root.SlotMap.Add(insertedSlot, affectedSlots);
+        }
+
+        IReadOnlyCollection<HtmlSlotElement> changedSlots = root.SlotAssignment == SlotAssignmentMode.Manual ? slots : affectedSlots;
+        AssignSlottables(changedSlots);
     }
 
     /// <summary>The slot-related steps of the remove algorithm.</summary>
-    public static void OnRemoved(Node parent, Node node)
+    /// <param name="parent">The old parent of the node.</param>
+    /// <param name="node">The removed node.</param>
+    /// <param name="nextSibling">The old next sibling of the node.</param>
+    public static void OnRemoved(Node parent, Node node, Node? nextSibling)
     {
-        if (node.Slottable?.AssignedSlot is { } assignedSlot)
-        {
-            AssignSlottables(assignedSlot);
-        }
-
-        if (parent.GetRoot() is ShadowRoot && parent is HtmlSlotElement slot && slot.AssignedNodesList.Count == 0)
+        UnassignSlot(node);
+        if (parent is HtmlSlotElement { AssignedNodesList.Count: 0 } slot && slot.GetRoot() is ShadowRoot)
         {
             SignalSlotChange(slot);
         }
 
-        if (HasInclusiveDescendantSlot(node))
+        if (!MayContainSlots(node) || parent.GetRoot() is not ShadowRoot root || GetSlots(node) is not { } slots)
+            return;
+
+        var affectedSlots = new HashSet<HtmlSlotElement>(ReferenceEqualityComparer.Instance);
+        root.SlotMap.Remove(slots.Select(slot => (slot, slot.SlotName)), nextSibling ?? parent.GetNextInTreeOrderSkippingChildren(root), root, affectedSlots);
+        if (root.SlotAssignment != SlotAssignmentMode.Manual)
         {
-            AssignSlottablesForTree(parent.GetRoot());
-            AssignSlottablesForTree(node);
+            AssignSlottables(affectedSlots);
+        }
+
+        // The removed slots have no assigned nodes anymore
+        foreach (var removedSlot in slots)
+        {
+            AssignSlottables(removedSlot);
         }
     }
 
-    /// <summary>The slot-related steps of the move algorithm when the node is removed from its old parent.</summary>
-    public static void OnMovedOut(Node oldParent, Node node) => OnRemoved(oldParent, node);
-
-    private static bool HasInclusiveDescendantSlot(Node node)
+    /// <summary>Called when the name of a slot changed.</summary>
+    public static void OnSlotNameChanged(HtmlSlotElement slot, string oldName)
     {
-        for (Node? current = node; current is not null; current = current.GetNextInTreeOrder(node))
+        if (slot.GetRoot() is not ShadowRoot root)
+            return;
+
+        var affectedSlots = new HashSet<HtmlSlotElement>(ReferenceEqualityComparer.Instance) { slot };
+        root.SlotMap.Remove([(slot, oldName)], slot.GetNextInTreeOrder(root), root, affectedSlots);
+        root.SlotMap.Add(slot, affectedSlots);
+        if (root.SlotAssignment != SlotAssignmentMode.Manual)
         {
-            if (current is HtmlSlotElement)
-                return true;
+            AssignSlottables(affectedSlots);
+        }
+    }
+
+    /// <summary>Called when the name of a slottable changed (https://dom.spec.whatwg.org/#slotable-name).</summary>
+    public static void OnSlottableNameChanged(Node slottable)
+    {
+        if (slottable.Slottable?.AssignedSlot is { } assignedSlot && !ReferenceEquals(FindASlot(slottable), assignedSlot))
+        {
+            UnassignSlot(slottable);
         }
 
-        return false;
+        AssignASlot(slottable);
+    }
+
+    /// <summary>Whether a subtree may contain slots. Most inserted nodes have no children: their root is not computed.</summary>
+    private static bool MayContainSlots(Node node) => node.HasChildNodes() || node is HtmlSlotElement;
+
+    /// <summary>Returns the slots of a subtree in tree order, or null.</summary>
+    private static List<HtmlSlotElement>? GetSlots(Node node)
+    {
+        List<HtmlSlotElement>? slots = null;
+        for (Node? current = node; current is not null; current = current.GetNextInTreeOrder(node))
+        {
+            if (current is HtmlSlotElement slot)
+            {
+                (slots ??= []).Add(slot);
+            }
+        }
+
+        return slots;
     }
 
     /// <summary>The attribute change steps updating the name of a slot or a slottable (https://dom.spec.whatwg.org/#slot-name).</summary>

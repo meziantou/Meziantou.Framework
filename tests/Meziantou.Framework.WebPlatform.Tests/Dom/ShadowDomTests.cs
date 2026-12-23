@@ -151,6 +151,205 @@ public sealed class ShadowDomTests : IDisposable
         Assert.Equal("open", container.QuerySelector("template")!.GetAttribute("shadowrootmode"));
     }
 
+    [Theory]
+    [InlineData(SlotAssignmentMode.Named)]
+    [InlineData(SlotAssignmentMode.Manual)]
+    public void AssignedNodes_FollowTheMutations(SlotAssignmentMode mode)
+    {
+#pragma warning disable CA5394 // The inputs are reproducible (seeded), not secret
+        for (var seed = 0; seed < 30; seed++)
+        {
+            var random = new Random(seed);
+            var document = Load("<div id=host></div><div id=other></div>");
+            var host = document.GetElementById("host")!;
+            var other = document.GetElementById("other")!;
+            var shadowRoot = host.AttachShadow(new ShadowRootInit { Mode = ShadowRootMode.Open, SlotAssignment = mode });
+            string[] names = ["", "a", "b"];
+            var children = Enumerable.Range(0, 12).Select(i => i % 5 == 4 ? (Node)document.CreateTextNode("t") : document.CreateElement("i")).ToArray();
+            var slots = Enumerable.Range(0, 8).Select(_ => (HtmlSlotElement)document.CreateElement("slot")).ToArray();
+            var shadowNodes = slots.Concat(Enumerable.Range(0, 4).Select(_ => document.CreateElement("section"))).ToArray();
+            var signaled = new HashSet<HtmlSlotElement>();
+            foreach (var slot in slots)
+            {
+                slot.AddEventListener("slotchange", e =>
+                {
+                    if (ReferenceEquals(e.Target, slot))
+                    {
+                        signaled.Add(slot);
+                    }
+                });
+            }
+
+            for (var step = 0; step < 150; step++)
+            {
+                var previous = slots.Select(slot => slot.AssignedNodes()).ToArray();
+                signaled.Clear();
+                switch (random.Next(8))
+                {
+                    case 0 or 1:
+                        InsertAtRandom(random.Next(6) == 0 ? other : host, children[random.Next(children.Length)]);
+                        break;
+
+                    case 2:
+                        var removed = children[random.Next(children.Length)];
+                        removed.ParentNode?.RemoveChild(removed);
+                        break;
+
+                    case 3 or 4:
+                        var node = shadowNodes[random.Next(shadowNodes.Length)];
+                        var parent = random.Next(3) == 0 ? shadowNodes[random.Next(shadowNodes.Length)] : random.Next(8) == 0 ? other : (Node)shadowRoot;
+                        if (!node.Contains(parent))
+                        {
+                            InsertAtRandom(parent, node);
+                        }
+
+                        break;
+
+                    case 5:
+                        shadowNodes[random.Next(shadowNodes.Length)].Remove();
+                        break;
+
+                    case 6 when mode is SlotAssignmentMode.Manual:
+                        slots[random.Next(slots.Length)].Assign(children.Where(_ => random.Next(3) == 0).OrderBy(_ => random.Next()).ToArray());
+                        break;
+
+                    case 6:
+                        slots[random.Next(slots.Length)].SetAttribute("name", names[random.Next(names.Length)]);
+                        break;
+
+                    default:
+                        (children[random.Next(children.Length)] as Element)?.SetAttribute("slot", names[random.Next(names.Length)]);
+                        break;
+                }
+
+                var treeSlots = shadowRoot.Descendants().OfType<HtmlSlotElement>().ToArray();
+                for (var i = 0; i < slots.Length; i++)
+                {
+                    var slot = slots[i];
+                    var expected = !treeSlots.Contains(slot)
+                        ? []
+                        : mode is SlotAssignmentMode.Manual
+                        ? slot.ManuallyAssignedNodes.Where(child => ReferenceEquals(child.ParentNode, host)).ToArray()
+                        : host.ChildNodes.Where(child => ReferenceEquals(treeSlots.FirstOrDefault(s => s.Name == ((child as Element)?.GetAttribute("slot") ?? "")), slot)).ToArray();
+                    Assert.Equal(expected, slot.AssignedNodes());
+                    foreach (var child in expected)
+                    {
+                        Assert.Same(slot, child is Element element ? element.AssignedSlot : ((Text)child).AssignedSlot);
+                        Assert.Same(slot, child.Slottable?.AssignedSlot);
+                    }
+                }
+
+                Assert.All(children, child => Assert.Equal(child.Slottable?.AssignedSlot is { } slot && slot.AssignedNodes().Contains(child), child.Slottable?.AssignedSlot is not null));
+                _contexts.EventLoop.RunUntilIdle();
+                for (var i = 0; i < slots.Length; i++)
+                {
+                    if (!previous[i].SequenceEqual(slots[i].AssignedNodes()))
+                    {
+                        Assert.Contains(slots[i], signaled);
+                    }
+                }
+
+                void InsertAtRandom(Node target, Node inserted)
+                {
+                    var reference = target.ChildNodes.Where(child => !ReferenceEquals(child, inserted)).ElementAtOrDefault(random.Next(target.ChildCount + 1));
+                    if (random.Next(4) == 0 && ReferenceEquals(inserted.GetRootNode(), target.GetRootNode()))
+                    {
+                        ((IParentNode)target).MoveBefore(inserted, reference);
+                    }
+                    else
+                    {
+                        target.InsertBefore(inserted, reference);
+                    }
+                }
+            }
+        }
+#pragma warning restore CA5394
+    }
+
+    [Fact]
+    public void SlotChange_OrderOfTheSignaledSlots()
+    {
+        var document = Load("<div id=host><i slot=a></i><i slot=b></i></div>");
+        var host = document.GetElementById("host")!;
+        var shadowRoot = host.AttachShadow(new ShadowRootInit { Mode = ShadowRootMode.Open });
+        var events = new List<string>();
+        shadowRoot.AddEventListener("slotchange", e => events.Add(((Element)e.Target!).Id));
+
+        // The slots of an inserted subtree are signaled in tree order, whatever the order of their slottables
+        shadowRoot.InnerHtml = "<p><slot id=b1 name=b></slot><slot id=a1 name=a></slot></p>";
+        RunAndCheck("b1", "a1");
+
+        // The first slot of a name takes the nodes of the next one
+        shadowRoot.FirstChild!.InsertBefore(CreateSlot("a0", "a"), shadowRoot.FirstChild.FirstChild);
+        RunAndCheck("a0", "a1");
+        shadowRoot.QuerySelector("#a0")!.Remove();
+        Assert.Equal(["a1"], TakeEvents());
+
+        // A renamed slot, between the slot that it replaces and the one that replaces it
+        shadowRoot.FirstChild!.AppendChild(CreateSlot("b2", "b"));
+        Assert.Empty(TakeEvents());
+        shadowRoot.QuerySelector("#b1")!.SetAttribute("name", "a");
+        RunAndCheck("b1", "a1", "b2");
+
+        List<string> TakeEvents()
+        {
+            _contexts.EventLoop.RunUntilIdle();
+            var result = events.ToList();
+            events.Clear();
+            return result;
+        }
+
+        void RunAndCheck(params string[] expected) => Assert.Equal(expected, TakeEvents());
+
+        Element CreateSlot(string id, string name)
+        {
+            var slot = document.CreateElement("slot");
+            slot.Id = id;
+            slot.SetAttribute("name", name);
+            return slot;
+        }
+    }
+
+    [Theory]
+    [InlineData(SlotAssignmentMode.Named)]
+    [InlineData(SlotAssignmentMode.Manual)]
+    public void Slots_HostWithManyChildren(SlotAssignmentMode mode)
+    {
+        // Each insertion and removal only updates the slot of the node: assigning all the nodes again would take hours
+        const int Count = 50_000;
+        var document = Load("<div id=host></div>");
+        var host = document.GetElementById("host")!;
+        var shadowRoot = host.AttachShadow(new ShadowRootInit { Mode = ShadowRootMode.Open, SlotAssignment = mode });
+        var slot = (HtmlSlotElement)shadowRoot.AppendChild(document.CreateElement("slot"));
+        var html = string.Concat(Enumerable.Repeat("<p></p>", Count));
+        host.InnerHtml = html;
+        if (mode is SlotAssignmentMode.Manual)
+        {
+            slot.Assign([.. host.ChildNodes]);
+        }
+
+        Assert.Equal(host.ChildNodes, slot.AssignedNodes());
+        host.Prepend(document.CreateElement("b"));
+        host.TextContent = "";
+        Assert.Empty(slot.AssignedNodes());
+    }
+
+    [Fact]
+    public void Slots_InsertionsOutsideOfTheShadowTrees()
+    {
+        // The tree is not visited to look for the slots
+        const int Count = 200_000;
+        var document = Load("<slot></slot><div id=host></div><main></main>");
+        document.GetElementById("host")!.AttachShadow(new ShadowRootInit { Mode = ShadowRootMode.Open }).AppendChild(document.CreateElement("slot"));
+        var main = document.QuerySelector("main")!;
+        for (var i = 0; i < Count; i++)
+        {
+            main.AppendChild(document.CreateElement("p"));
+        }
+
+        Assert.Equal(Count, main.ChildNodes.Count);
+    }
+
     [Fact]
     public void ComposedPath_EventDispatchedByAListener()
     {

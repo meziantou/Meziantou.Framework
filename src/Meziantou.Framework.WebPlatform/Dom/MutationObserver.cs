@@ -278,8 +278,7 @@ public sealed class MutationObserver
         eventLoop.MutationObserverMicrotaskQueued = false;
         var notifySet = eventLoop.PendingMutationObservers.OrderBy(observer => observer._creationIndex).ToArray();
         eventLoop.PendingMutationObservers.Clear();
-        var signalSet = eventLoop.SignalSlots.ToArray();
-        eventLoop.SignalSlots.Clear();
+        var signalSet = eventLoop.TakeSignalSlots();
         foreach (var mo in notifySet)
         {
             var records = mo._recordQueue.ToArray();

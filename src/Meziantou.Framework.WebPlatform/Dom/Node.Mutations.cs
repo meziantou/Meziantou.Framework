@@ -847,7 +847,7 @@ public abstract partial class Node
         UnlinkChild(node);
         if (document.HasSlots)
         {
-            Slots.OnRemoved(this, node);
+            Slots.OnRemoved(this, node, oldNextSibling);
         }
 
         if (node._isConnected)
@@ -1011,7 +1011,7 @@ public abstract partial class Node
         oldParent.UnlinkChild(node);
         if (document.HasSlots)
         {
-            Slots.OnMovedOut(oldParent, node);
+            Slots.OnRemoved(oldParent, node, oldNextSibling);
         }
 
         if (document.HasMutationObservers)

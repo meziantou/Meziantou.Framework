@@ -125,6 +125,12 @@ internal sealed class XsltExpressionContext : XsltContext
 
     public XsltNamespaceScope NamespaceScope { get; }
 
+    /// <summary>
+    /// The prefix of the functions that replace the ones of the expression being compiled (see <see cref="XPathExpressionRewriter"/>).
+    /// The text of the expression does not contain it, so the prefixes that the stylesheet uses have their own meaning.
+    /// </summary>
+    public string RewrittenFunctionPrefix { get; set; } = XPathExpressionRewriter.FunctionPrefix;
+
     /// <summary>The base URI of the element of the stylesheet, which resolves the relative URIs of document().</summary>
     public string StaticBaseUri { get; }
 
@@ -136,7 +142,7 @@ internal sealed class XsltExpressionContext : XsltContext
         if (prefix.Length == 0)
             return "";
 
-        if (prefix == XPathExpressionRewriter.FunctionPrefix && NamespaceScope.Lookup(prefix) is null)
+        if (prefix == RewrittenFunctionPrefix)
             return "";
 
         return NamespaceScope.Lookup(prefix) ?? throw new XsltException($"The namespace prefix '{prefix}' is not declared");
@@ -200,7 +206,7 @@ internal sealed class XsltExpressionContext : XsltContext
             return new XsltFunction(this, kind, name);
         }
 
-        if (prefix == XPathExpressionRewriter.FunctionPrefix && (XPathStringFunction.Get(name) ?? (IXsltContextFunction?)XPathSiblingFunction.Get(name)) is { } function)
+        if (prefix == RewrittenFunctionPrefix && (XPathStringFunction.Get(name) ?? (IXsltContextFunction?)XPathSiblingFunction.Get(name)) is { } function)
             return function;
 
         var ns = NamespaceScope.Lookup(prefix);
@@ -343,15 +349,14 @@ internal sealed class XsltExpression
             var expression = ClrXPathExpression.Compile(text);
 
             // The syntax is checked before the expression is rewritten. The location steps of a pattern are not changed
-            if (!text.Contains(XPathExpressionRewriter.FunctionPrefix, StringComparison.Ordinal))
+            var rewritten = XPathExpressionRewriter.RewriteWithNamespaces(text, isHtml: false, replaceSiblingSteps: context.Kind is XsltExpressionKind.Expression or XsltExpressionKind.KeyUse);
+            if (rewritten.Expression != text)
             {
-                var rewritten = XPathExpressionRewriter.Rewrite(text, isHtml: false, replaceSiblingSteps: context.Kind is XsltExpressionKind.Expression or XsltExpressionKind.KeyUse);
-                if (rewritten != text)
-                {
-                    expression = ClrXPathExpression.Compile(rewritten);
-                }
+                expression = ClrXPathExpression.Compile(rewritten.Expression);
             }
 
+            // The functions are resolved here: the next expression compiled with this context can have another prefix
+            context.RewrittenFunctionPrefix = rewritten.FunctionPrefix;
             expression.SetContext(context);
             return new XsltExpression(text, expression, context);
         }

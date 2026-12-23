@@ -1601,24 +1601,48 @@ public sealed class XPathTests
 
     // The strings built inside an expression are not values of the transformation, but their length is limited too
     [Theory]
-    [InlineData(500, 100_000_000)]
-    [InlineData(1500, 100_000_000)]
-    [InlineData(1500, long.MaxValue)]
-    public void Xslt_Limits_StopTheStringsBuiltInsideAnExpression(int count, long maxCharacters)
+    [InlineData(500, 100_000_000, "")]
+    [InlineData(1500, 100_000_000, "")]
+    [InlineData(1500, long.MaxValue, "")]
+    [InlineData(1500, 100_000_000, "_html-xpath-fn")]
+    [InlineData(1500, 100_000_000, "_html-xpath-fn-1 _html-xpath-fn")]
+    public void Xslt_Limits_StopTheStringsBuiltInsideAnExpression(int count, long maxCharacters, string literal)
     {
         var stylesheet = Stylesheet($"""
             <xsl:param name="a"/>
-            <xsl:template match="/"><xsl:value-of select="string-length(concat({string.Join(", ", Enumerable.Repeat("$a", count))}))"/></xsl:template>
+            <xsl:template match="/"><xsl:value-of select="string-length(concat({string.Join(", ", Enumerable.Repeat("$a", count))}, '{literal}'))"/></xsl:template>
             """);
         var processor = new XsltProcessor { Limits = new XsltLimits { MaxCharacters = maxCharacters } };
         processor.ImportStylesheet(XmlDocumentParser.ParseDocument(stylesheet));
         var source = XmlDocumentParser.ParseDocument("<root/>");
         var page = HtmlDocumentParser.ParseDocument("<!DOCTYPE html>");
         processor.SetParameter("", "a", "ab");
-        Assert.Equal((2 * count).ToString(CultureInfo.InvariantCulture), processor.TransformToFragment(source, page).TextContent);
+        Assert.Equal((2 * count + literal.Length).ToString(CultureInfo.InvariantCulture), processor.TransformToFragment(source, page).TextContent);
 
         processor.SetParameter("", "a", new string('a', 1_000_000));
         Assert.Equal("OperationError", Assert.Throws<DomException>(() => processor.TransformToFragment(source, page)).Name);
+    }
+
+    // The prefix of the functions that replace the ones of an expression is not reserved: a stylesheet can use it
+    [Fact]
+    public void Xslt_PrefixOfTheRewrittenFunctions()
+    {
+        const string Templates = """
+            <xsl:output method="xml"/>
+            <xsl:template match="/"><r a="{concat('_html-xpath-fn', 'a')}{concat('b', 'c')}{contains('_html-xpath-fn-1 _html-xpath-fn', 'fn-1')}"><xsl:apply-templates select="//i"/></r></xsl:template>
+            <xsl:template match="i[contains(@c, '_html-xpath-fn')]|i[contains(@c, 'x')]|_html-xpath-fn:contains">!</xsl:template>
+            """;
+        var processor = CreateProcessor(Stylesheet(Templates, " xmlns:_html-xpath-fn='urn:a' exclude-result-prefixes='_html-xpath-fn'"));
+        var result = processor.TransformToDocument(XmlDocumentParser.ParseDocument("<root><i c='_html-xpath-fn'/><i c='x'/><i c='y'>?</i></root>")).DocumentElement!;
+        Assert.Equal("_html-xpath-fnabctrue", result.GetAttribute("a"));
+        Assert.Equal("!!?", result.TextContent);
+
+        // A function that the stylesheet calls with this prefix is unknown
+        foreach (var attributes in new[] { "", " xmlns:_html-xpath-fn='urn:a'" })
+        {
+            var unknown = CreateProcessor(Stylesheet("""<xsl:template match="/"><xsl:value-of select="_html-xpath-fn:contains('a', 'a')"/></xsl:template>""", attributes));
+            Assert.Equal("OperationError", Assert.Throws<DomException>(() => unknown.TransformToDocument(XmlDocumentParser.ParseDocument("<root/>"))).Name);
+        }
     }
 
     [Fact]

@@ -310,6 +310,7 @@ public sealed class StyleInvalidationTests : IDisposable
 
     [Theory]
     [InlineData("value", "text")]
+    [InlineData("setRangeText", "text")]
     [InlineData("checked", "check")]
     [InlineData("disabled", "b")]
     [InlineData("hidden", "p")]
@@ -333,6 +334,10 @@ public sealed class StyleInvalidationTests : IDisposable
         {
             case "value":
                 ((HtmlInputElement)Find(document, "#text")).Value = "x";
+                break;
+
+            case "setRangeText":
+                ((HtmlInputElement)Find(document, "#text")).SetRangeText("x");
                 break;
 
             case "checked":
@@ -359,6 +364,7 @@ public sealed class StyleInvalidationTests : IDisposable
 
     [Theory]
     [InlineData("value", "#text:not(:placeholder-shown) ~ p", "#p")]
+    [InlineData("setRangeText", "#text:not(:placeholder-shown) ~ p", "#p")]
     [InlineData("checked", ":checked ~ p", "#p")]
     [InlineData("checked", "form:has(:checked) ~ p", "#q")]
     [InlineData("checked", "form:has(:checked) + a > i", "#i", true)]

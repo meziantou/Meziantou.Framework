@@ -1858,6 +1858,7 @@ public partial class HtmlInputElement : IEditableTextControl
                 input._valueEditedByUser = false;
                 input._userInput = null;
                 input.SanitizeValue();
+                input.NodeDocument.OnFormControlStateChangedForStyles(input);
                 TextControlEditing.ClearHistory(input);
             }
         }

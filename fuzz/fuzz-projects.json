@@ -87,7 +87,7 @@
   { "project": "Meziantou.Framework.TextDiff.Fuzz",            "component": "text-diff",             "day": 0 },
   { "project": "Meziantou.Framework.Toml.Fuzz",                "component": "toml",                  "day": 4 },
   { "project": "Meziantou.Framework.TypeConverter.Fuzz",       "component": "type-converter",        "day": 3 },
-  { "project": "Meziantou.Framework.UndoRedo.Fuzz",            "component": "undo-redo",             "day": 3 },
+  { "project": "Meziantou.Framework.UndoRedo.Fuzz",            "component": "undo-redo",             "day": 1 },
   { "project": "Meziantou.Framework.Unicode.Dictionaries.Fuzz", "component": "unicode",              "day": 5 },
   { "project": "Meziantou.Framework.Unicode.Fuzz",             "component": "unicode",               "day": 6 },
   { "project": "Meziantou.Framework.Unicode.Hyphenation.Fuzz", "component": "unicode",              "day": 0 },

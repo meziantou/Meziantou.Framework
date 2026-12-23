@@ -22,6 +22,7 @@ namespace Meziantou.Extensions.Logging.Xunit.v3;
 public class XUnitLogger : ILogger
 {
     private readonly ITestOutputHelper? _testOutputHelper;
+    private readonly Func<ITestOutputHelper?>? _testOutputHelperAccessor;
     private readonly string? _categoryName;
     private readonly XUnitLoggerOptions _options;
     private readonly IExternalScopeProvider _scopeProvider;
@@ -102,6 +103,12 @@ public class XUnitLogger : ILogger
         _options = options ?? new();
     }
 
+    internal XUnitLogger(ITestOutputHelper? testOutputHelper, Func<ITestOutputHelper?>? testOutputHelperAccessor, IExternalScopeProvider scopeProvider, string? categoryName, XUnitLoggerOptions? options)
+        : this(testOutputHelper, scopeProvider, categoryName, options)
+    {
+        _testOutputHelperAccessor = testOutputHelperAccessor;
+    }
+
     /// <inheritdoc/>
     public bool IsEnabled(LogLevel logLevel) => logLevel is not LogLevel.None;
 
@@ -110,10 +117,12 @@ public class XUnitLogger : ILogger
 
     /// <inheritdoc/>
     [SuppressMessage("ApiDesign", "RS0030:Do not use banned APIs")]
-    [SuppressMessage("Usage", "MA0011:IFormatProvider is missing")]
     public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
     {
-        var testOutputHelper = _testOutputHelper ?? TestContext.Current.TestOutputHelper;
+        if (!IsEnabled(logLevel))
+            return;
+
+        var testOutputHelper = _testOutputHelper ?? _testOutputHelperAccessor?.Invoke() ?? TestContext.Current.TestOutputHelper;
         if (testOutputHelper is null)
             return;
 
@@ -122,7 +131,7 @@ public class XUnitLogger : ILogger
         if (_options.TimestampFormat is not null)
         {
             var now = _options.UseUtcTimestamp ? DateTimeOffset.UtcNow : DateTimeOffset.Now;
-            var timestamp = now.ToString(_options.TimestampFormat);
+            var timestamp = now.ToString(_options.TimestampFormat, CultureInfo.InvariantCulture);
             sb.Append(timestamp).Append(' ');
         }
 
@@ -174,7 +183,7 @@ public class XUnitLogger : ILogger
             LogLevel.Warning => "warn",
             LogLevel.Error => "fail",
             LogLevel.Critical => "crit",
-            _ => throw new ArgumentOutOfRangeException(nameof(logLevel)),
+            _ => logLevel.ToString(),
         };
     }
 }

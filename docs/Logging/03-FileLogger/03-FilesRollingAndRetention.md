@@ -44,9 +44,9 @@ A log file is named `{FileNamePrefix}{timestamp}-{processId}{FileNameExtension}`
 
 The timestamp is the time at which the file is created, in UTC, with the precision of [RollInterval](cref:Meziantou.Extensions.Logging.RollInterval): `yyyy-MM-dd-HH` for [Hourly](cref:Meziantou.Extensions.Logging.RollInterval.Hourly), `yyyy-MM-dd` for [Daily](cref:Meziantou.Extensions.Logging.RollInterval.Daily), `yyyy-MM` for [Monthly](cref:Meziantou.Extensions.Logging.RollInterval.Monthly), and `yyyy-MM-dd-HH-mm-ss` for [None](cref:Meziantou.Extensions.Logging.RollInterval.None). As the timestamp comes first, ordering the files by name orders them chronologically.
 
-When the name is already used, for instance by another process or because the file was rolled on its size, a suffix is added before the extension: `_001`, `_002`, and so on. Without [Append](cref:Meziantou.Extensions.Logging.FileLoggerOptions.Append), every file is new, so two providers never write to the same file. A compressed file also gets the extension of its algorithm: see [Compression](04-Compression.md). When the files are compressed once they are rolled ([OnRoll](cref:Meziantou.Extensions.Logging.LogFileCompressionMode.OnRoll)), a name is also used when its compressed file exists (`2024-01-02-1234.log` is not reused while `2024-01-02-1234.log.gz` exists), so a new file never replaces a compressed one, whether it was created by the same run or by a previous one.
+When the name is already used, for instance by another process or because the file was rolled on its size, a suffix is added before the extension: `_001`, `_002`, and so on. A new file always gets the number that follows the highest one of its period, compressed files included, even when a lower number is free because its file was deleted. Without [Append](cref:Meziantou.Extensions.Logging.FileLoggerOptions.Append), every file is new, so two providers never write to the same file. A compressed file also gets the extension of its algorithm: see [Compression](04-Compression.md).
 
-A period has at most 1,000 names: the one without a suffix, then `_001` to `_999`. The compressed files keep their names, so they count. When all the names of the period are used, the next file cannot be created, and the messages are dropped until the next period starts or files are deleted (see [Errors](06-QueueAndFlushing.md#errors)). Choose [MaxFileSizeInBytes](cref:Meziantou.Extensions.Logging.FileLoggerOptions.MaxFileSizeInBytes) and [RollInterval](cref:Meziantou.Extensions.Logging.RollInterval) so that a period needs fewer files.
+After `_999`, the numbers have more digits (`_1000`). The retention policy still orders these files correctly, but a tool that orders them by name does not. Choose [MaxFileSizeInBytes](cref:Meziantou.Extensions.Logging.FileLoggerOptions.MaxFileSizeInBytes) and [RollInterval](cref:Meziantou.Extensions.Logging.RollInterval) so that a period needs fewer than 1,000 files.
 
 ## Start a new file
 
@@ -56,16 +56,29 @@ A period has at most 1,000 names: the one without a suffix, then `_001` to `_999
 | [MaxFileSizeInBytes](cref:Meziantou.Extensions.Logging.FileLoggerOptions.MaxFileSizeInBytes) | `null` (no limit) | When the next message would make the file bigger than the limit |
 
 - The periods are in UTC. A message goes to the file of the period in which it was logged, even when the background thread writes it after the period ended.
+- The files never go back to a previous period. A message that a thread queues just after the first message of the next period goes to the file of the new period, and when the clock of the machine goes back, the messages stay in the current file until the clock catches up.
 - The size limit is checked before each message, so the files stay under the limit. A single message bigger than the limit is still written, alone in its file.
 - Both options can be combined: a new file every day, and another one when the file of the day is full.
 
 ## Keep the last files
 
-[MaxRetainedFiles](cref:Meziantou.Extensions.Logging.FileLoggerOptions.MaxRetainedFiles) deletes the oldest files each time a new file is created, so that at most that many files remain. The default is `null`: no file is deleted.
+[MaxRetainedFiles](cref:Meziantou.Extensions.Logging.FileLoggerOptions.MaxRetainedFiles) deletes the oldest files when the provider starts and each time a new file is created, so that at most that many files remain. The default is `null`: no file is deleted.
 
-The retention policy only considers the files whose name matches the options of the provider: its prefix and extension, with or without compression. When [IncludeProcessIdInFileName](cref:Meziantou.Extensions.Logging.FileLoggerOptions.IncludeProcessIdInFileName) is `true` (the default), it also only considers the files that have the identifier of the current process in their name. That keeps it from deleting the files that another process writes in the same directory, but also means **the files of the previous runs of the application are never deleted**. Set [IncludeProcessIdInFileName](cref:Meziantou.Extensions.Logging.FileLoggerOptions.IncludeProcessIdInFileName) to `false`, as in the example above, to limit the number of files across restarts.
+The retention policy only considers the files whose name is one that the provider creates with its options: the prefix, a timestamp with the precision of the roll interval, the identifier of the process, the number and the extension, with or without the extension of a compression algorithm. The other files of the directory are neither counted nor deleted, such as `app-worker-2024-01-02.log` when the prefix is `app-`, or the files created with another roll interval. When [IncludeProcessIdInFileName](cref:Meziantou.Extensions.Logging.FileLoggerOptions.IncludeProcessIdInFileName) is `true` (the default), it also only considers the files that have the identifier of the current process in their name. That keeps it from deleting the files that another process writes in the same directory, but also means **the files of the previous runs of the application are never deleted**. Set [IncludeProcessIdInFileName](cref:Meziantou.Extensions.Logging.FileLoggerOptions.IncludeProcessIdInFileName) to `false`, as in the example above, to limit the number of files across restarts.
 
-The file being written is never deleted, and a file that cannot be deleted, for instance because another process uses it, is left in place.
+A file that a provider is writing is never deleted, whether the provider is in the same process or in another one, and a file that cannot be deleted is left in place. More files than the limit can then remain until the next file is created. On Linux and macOS, a file that a .NET application is reading is kept too.
+
+These checks rely on the file locks of the operating system. Some network file systems do not support them: give each process its own directory or its own [FileNamePrefix](cref:Meziantou.Extensions.Logging.FileLoggerOptions.FileNamePrefix) there.
+
+## Use other tools on the files
+
+The provider keeps the current file open. When another tool deletes, moves or truncates it, such as `logrotate` or a cleanup script, the provider does not notice:
+
+- After a move, the messages continue to go to the moved file until the next roll.
+- After a deletion, the messages are lost until the next roll, without a warning. With the default options, there is no next roll.
+- After a truncation (`copytruncate` in `logrotate`), the next messages are written at the previous position, after a block of null characters.
+
+Prefer [RollInterval](cref:Meziantou.Extensions.Logging.RollInterval), [MaxFileSizeInBytes](cref:Meziantou.Extensions.Logging.FileLoggerOptions.MaxFileSizeInBytes), [MaxRetainedFiles](cref:Meziantou.Extensions.Logging.FileLoggerOptions.MaxRetainedFiles) and [compression](04-Compression.md) to these tools. When you need one, for instance to archive the files, set a roll interval and exclude the most recent file.
 
 ## Append to an existing file
 
@@ -79,9 +92,11 @@ options.IncludeProcessIdInFileName = false; // Required to reuse the file after 
 ```
 <!-- endref -->
 
-A file is reused only when its name is the one the provider computes when it starts, so the name must be stable:
+The provider continues the last file of the current period. Its name must be one that the provider computes when it starts, so the name must be stable:
 
 - [RollInterval](cref:Meziantou.Extensions.Logging.RollInterval) must be set: with [RollInterval.None](cref:Meziantou.Extensions.Logging.RollInterval.None), the name contains the seconds, so it changes on every start.
 - [IncludeProcessIdInFileName](cref:Meziantou.Extensions.Logging.FileLoggerOptions.IncludeProcessIdInFileName) must be `false`, as the identifier of the process changes on every start.
 
-With the default values of these two options, a new file is created on every start even when [Append](cref:Meziantou.Extensions.Logging.FileLoggerOptions.Append) is `true`. A file that another process is writing, or that already reached [MaxFileSizeInBytes](cref:Meziantou.Extensions.Logging.FileLoggerOptions.MaxFileSizeInBytes), is not reused either: the next name is used. [Append](cref:Meziantou.Extensions.Logging.FileLoggerOptions.Append) is ignored when the files are compressed as they are written.
+With the default values of these two options, a new file is created on every start even when [Append](cref:Meziantou.Extensions.Logging.FileLoggerOptions.Append) is `true`. A file that another provider is writing, that is read-only, that is compressed, or that already reached [MaxFileSizeInBytes](cref:Meziantou.Extensions.Logging.FileLoggerOptions.MaxFileSizeInBytes), is not reused either: a new file is created with the next number. On Linux and macOS, a file that a .NET application is reading is not reused.
+
+When the last line of the file has no line break, for instance after a crash, a line break is added before the first message. [Append](cref:Meziantou.Extensions.Logging.FileLoggerOptions.Append) is ignored when the files are compressed as they are written.

@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 using Microsoft.Extensions.Logging;
 using Xunit;
 
@@ -26,6 +27,7 @@ namespace Meziantou.Extensions.Logging.Xunit.v3;
 public sealed class XUnitLoggerProvider : ILoggerProvider, ISupportExternalScope
 {
     private readonly ITestOutputHelper? _testOutputHelper;
+    private readonly Func<ITestOutputHelper?>? _testOutputHelperAccessor;
     private readonly XUnitLoggerOptions _options;
     private readonly ConcurrentDictionary<string, XUnitLogger> _loggers = new(StringComparer.Ordinal);
 
@@ -68,10 +70,22 @@ public sealed class XUnitLoggerProvider : ILoggerProvider, ISupportExternalScope
         _options = options ?? new XUnitLoggerOptions();
     }
 
+    /// <summary>Initializes a new instance of the <see cref="XUnitLoggerProvider"/> class with a function that returns the test output helper.</summary>
+    /// <param name="testOutputHelperAccessor">Returns the xUnit.net test output helper to write to. It is called for each entry, from the thread that logs it. When it returns <see langword="null"/>, the entry is written to the test that is running.</param>
+    /// <param name="options">The logger options.</param>
+    // The lower priority keeps the calls that pass a null literal compiling: they use the overload that takes an ITestOutputHelper
+    [OverloadResolutionPriority(-1)]
+    public XUnitLoggerProvider(Func<ITestOutputHelper?> testOutputHelperAccessor, XUnitLoggerOptions? options = null)
+        : this(testOutputHelper: null, options)
+    {
+        ArgumentNullException.ThrowIfNull(testOutputHelperAccessor);
+        _testOutputHelperAccessor = testOutputHelperAccessor;
+    }
+
     /// <inheritdoc/>
     public ILogger CreateLogger(string categoryName)
     {
-        return _loggers.GetOrAdd(categoryName, static (name, state) => new XUnitLogger(state._testOutputHelper, state._scopeProvider, name, state._options), this);
+        return _loggers.GetOrAdd(categoryName, static (name, state) => new XUnitLogger(state._testOutputHelper, state._testOutputHelperAccessor, state._scopeProvider, name, state._options), this);
     }
 
     /// <summary>Sets the external scope provider supplied by the logger factory.</summary>

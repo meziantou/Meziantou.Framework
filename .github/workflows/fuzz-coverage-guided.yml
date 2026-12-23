@@ -18,6 +18,7 @@ on:
           - all
           - aspnetcore
           - aspnetcore-components
+          - logging
           - file-referencer
           - ansi-formatting
           - assertions

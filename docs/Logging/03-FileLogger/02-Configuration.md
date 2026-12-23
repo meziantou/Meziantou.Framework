@@ -25,11 +25,11 @@ builder.Logging.AddFile(options =>
 | Overload | Options |
 | --- | --- |
 | [AddFile()](cref:Meziantou.Extensions.Logging.FileLoggerBuilderExtensions.AddFile) | Read from the configuration only |
-| `AddFile(logsDirectory)` | The directory, then the configuration |
+| `AddFile(logsDirectory)` | The configuration, then the directory: the argument wins |
 | `AddFile(configure)` | The configuration, then the delegate |
 | `AddFile(logsDirectory, configure)` | The configuration, then the directory and the delegate |
 
-Calling [AddFile](cref:Meziantou.Extensions.Logging.FileLoggerBuilderExtensions.AddFile) several times registers a single provider; the delegates of every call apply to its options. [Directory](cref:Meziantou.Extensions.Logging.FileLoggerOptions.Directory) is required: the provider throws an `InvalidOperationException` when it is created without it.
+Calling [AddFile](cref:Meziantou.Extensions.Logging.FileLoggerBuilderExtensions.AddFile) several times registers a single provider; the delegates of every call apply to its options. [Directory](cref:Meziantou.Extensions.Logging.FileLoggerOptions.Directory) is required: the provider throws an `InvalidOperationException` when it is created without it, or with an invalid [TimestampFormat](cref:Meziantou.Extensions.Logging.FileLoggerOptions.TimestampFormat) or [FormatterName](cref:Meziantou.Extensions.Logging.FileLoggerOptions.FormatterName).
 
 When a `TimeProvider` is registered in the services, the provider uses it for the timestamps and to roll the files, so a test can control the time.
 
@@ -68,6 +68,8 @@ When the configuration changes, the provider uses the new options for the next m
 
 - **Read once**, when the provider is created: everything about the files and the queue. That is [Directory](cref:Meziantou.Extensions.Logging.FileLoggerOptions.Directory), [FileNamePrefix](cref:Meziantou.Extensions.Logging.FileLoggerOptions.FileNamePrefix), [FileNameExtension](cref:Meziantou.Extensions.Logging.FileLoggerOptions.FileNameExtension), [IncludeProcessIdInFileName](cref:Meziantou.Extensions.Logging.FileLoggerOptions.IncludeProcessIdInFileName), [Append](cref:Meziantou.Extensions.Logging.FileLoggerOptions.Append), [RollInterval](cref:Meziantou.Extensions.Logging.RollInterval), [MaxFileSizeInBytes](cref:Meziantou.Extensions.Logging.FileLoggerOptions.MaxFileSizeInBytes), [MaxRetainedFiles](cref:Meziantou.Extensions.Logging.FileLoggerOptions.MaxRetainedFiles), [UnixCreateMode](cref:Meziantou.Extensions.Logging.FileLoggerOptions.UnixCreateMode), the compression options, [MaxQueueLength](cref:Meziantou.Extensions.Logging.FileLoggerOptions.MaxQueueLength) and [QueueFullMode](cref:Meziantou.Extensions.Logging.FileLoggerOptions.QueueFullMode). Restart the application to change them.
 - **Updated**: [MinLevel](cref:Meziantou.Extensions.Logging.FileLoggerOptions.MinLevel), [FlushInterval](cref:Meziantou.Extensions.Logging.FileLoggerOptions.FlushInterval), the formatter, and the options that set the content of the messages (see [Message format](05-MessageFormat.md)).
+
+When the new [TimestampFormat](cref:Meziantou.Extensions.Logging.FileLoggerOptions.TimestampFormat) or [FormatterName](cref:Meziantou.Extensions.Logging.FileLoggerOptions.FormatterName) is invalid, the provider writes a warning to the standard error stream and keeps the previous options. It only follows the default options: a named instance, such as `services.Configure<FileLoggerOptions>("audit", section)`, does not change them.
 
 ## Create the provider without a host
 

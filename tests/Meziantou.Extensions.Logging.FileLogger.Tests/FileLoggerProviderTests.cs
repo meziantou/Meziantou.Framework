@@ -8,6 +8,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using Meziantou.Xunit;
 using Microsoft.Extensions.Time.Testing;
 
@@ -1441,6 +1442,1190 @@ public sealed class FileLoggerProviderTests
         await provider.FlushAsync(TestContext.Current.CancellationToken);
 
         Assert.Null(provider.LogFilePath);
+    }
+
+    [Theory]
+    [InlineData(LogFileCompression.None, LogFileCompressionMode.Continuous)]
+    [InlineData(LogFileCompression.GZip, LogFileCompressionMode.Continuous)]
+    [InlineData(LogFileCompression.GZip, LogFileCompressionMode.OnRoll)]
+    public async Task RetentionPolicyWithASizeLimitKeepsTheNewestFiles(LogFileCompression compression, LogFileCompressionMode compressionMode)
+    {
+        using var tempDirectory = TemporaryDirectory.Create();
+        var options = CreateMessageOnlyOptions(tempDirectory);
+        options.MaxFileSizeInBytes = 10;
+        options.MaxRetainedFiles = 3;
+        options.Compression = compression;
+        options.CompressionMode = compressionMode;
+
+        // Two runs, as the names must also follow the ones of the previous run
+        for (var run = 0; run < 2; run++)
+        {
+            await using var provider = new FileLoggerProvider(options, new FakeTimeProvider(StartDate));
+            var logger = provider.CreateLogger("Test");
+            for (var i = 1; i <= 9; i++)
+            {
+                // One message per file
+                logger.LogInformation("message{Run}{Index}", run, i);
+            }
+        }
+
+        Assert.Equal(["message17", "message18", "message19"], await ReadAllLinesAsync(tempDirectory));
+        Assert.All(GetFileNames(tempDirectory), (fileName, index) => Assert.StartsWith($"2024-01-02_0{15 + index}.log", fileName));
+    }
+
+    [Fact]
+    public async Task ANewFileFollowsTheLastFileOfThePeriod()
+    {
+        using var tempDirectory = TemporaryDirectory.Create();
+        tempDirectory.CreateEmptyFile("2024-01-01_900.log");
+        tempDirectory.CreateEmptyFile("2024-01-02_998.log.zst");
+        tempDirectory.CreateEmptyFile("2024-01-02_1.log"); // Not a name of the provider
+        var options = CreateMessageOnlyOptions(tempDirectory);
+        options.MaxFileSizeInBytes = 1;
+        options.MaxRetainedFiles = 2;
+
+        await using (var provider = new FileLoggerProvider(options, new FakeTimeProvider(StartDate)))
+        {
+            var logger = provider.CreateLogger("Test");
+            for (var i = 0; i < 3; i++)
+            {
+                logger.LogInformation("message");
+            }
+        }
+
+        // The retention policy compares the numbers, so it knows that 1001 follows 999
+        Assert.Equal(["2024-01-02_1.log", "2024-01-02_1000.log", "2024-01-02_1001.log"], GetFileNames(tempDirectory));
+    }
+
+    [Fact]
+    public async Task TwoProvidersWithAppendUseDifferentFiles()
+    {
+        using var tempDirectory = TemporaryDirectory.Create();
+        var options = CreateMessageOnlyOptions(tempDirectory);
+        options.Append = true;
+
+        // The file exists before the providers start, so both try to append to it
+        await using (var provider = new FileLoggerProvider(options, new FakeTimeProvider(StartDate)))
+        {
+            provider.CreateLogger("Test").LogInformation("previous run");
+        }
+
+        await using (var provider1 = new FileLoggerProvider(options, new FakeTimeProvider(StartDate)))
+        await using (var provider2 = new FileLoggerProvider(options, new FakeTimeProvider(StartDate)))
+        {
+            for (var i = 0; i < 3; i++)
+            {
+                provider1.CreateLogger("Test").LogInformation("first provider {Index}", i);
+                await provider1.FlushAsync(TestContext.Current.CancellationToken);
+                provider2.CreateLogger("Test").LogInformation("SECOND {Index}", i);
+                await provider2.FlushAsync(TestContext.Current.CancellationToken);
+            }
+
+            // The other processes can still read the file
+            Assert.Contains("first provider 2", await ReadLogFileAsync(provider1.LogFilePath));
+        }
+
+        Assert.Equal(["2024-01-02.log", "2024-01-02_001.log"], GetFileNames(tempDirectory));
+        Assert.Equal(["previous run", "first provider 0", "first provider 1", "first provider 2", "SECOND 0", "SECOND 1", "SECOND 2"], await ReadAllLinesAsync(tempDirectory));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RetentionPolicyKeepsTheFileThatAnotherProviderIsWriting(bool append)
+    {
+        using var tempDirectory = TemporaryDirectory.Create();
+        var timeProvider = new FakeTimeProvider(StartDate);
+        var options = CreateMessageOnlyOptions(tempDirectory);
+        options.MaxRetainedFiles = 1;
+        options.Append = append;
+        if (append)
+        {
+            await using var provider = new FileLoggerProvider(options, timeProvider);
+            provider.CreateLogger("Test").LogInformation("previous run");
+        }
+
+        await using (var provider1 = new FileLoggerProvider(options, timeProvider))
+        await using (var provider2 = new FileLoggerProvider(options, timeProvider))
+        {
+            Assert.EndsWith("2024-01-02.log", provider1.LogFilePath);
+            Assert.EndsWith("2024-01-02_001.log", provider2.LogFilePath);
+
+            timeProvider.Advance(TimeSpan.FromDays(1));
+            provider2.CreateLogger("Test").LogInformation("The next day");
+            await provider2.FlushAsync(TestContext.Current.CancellationToken);
+
+            // Only the file that nobody writes is deleted
+            Assert.Equal(["2024-01-02.log", "2024-01-03.log"], GetFileNames(tempDirectory));
+        }
+
+        // The file is not in use anymore, so the next run deletes it
+        await using (new FileLoggerProvider(options, timeProvider))
+        {
+        }
+
+        Assert.HasCount(1, GetFileNames(tempDirectory));
+    }
+
+    [Theory]
+    [InlineData("app-", ".log", 3, new[] { "app-worker-2024-01-01.log", "app-worker-2024-01-02.log.gz", "app-2024-01-01-12.log", "app-2024-13-01.log", "app-2024-01-01.log.csv" })]
+    [InlineData("", ".log", 2, new[] { "0-nginx.log", "0-orders.log.csv", "2024-01-01_01.log", "2024-01-01_000.log", "2024-01-01_0001.log", "2024-01-01 .log" })]
+    [InlineData("", "", 2, new[] { "0-nginx.log", "2024-01-01.log", "data.gz" })]
+    public async Task RetentionPolicyIgnoresTheFilesOfTheOtherApplications(string prefix, string extension, int maxRetainedFiles, string[] otherFiles)
+    {
+        using var tempDirectory = TemporaryDirectory.Create();
+        foreach (var fileName in otherFiles)
+        {
+            tempDirectory.CreateEmptyFile(fileName);
+        }
+
+        var timeProvider = new FakeTimeProvider(StartDate);
+        var options = CreateMessageOnlyOptions(tempDirectory);
+        options.FileNamePrefix = prefix;
+        options.FileNameExtension = extension;
+        options.MaxRetainedFiles = maxRetainedFiles;
+        await using (var provider = new FileLoggerProvider(options, timeProvider))
+        {
+            for (var i = 0; i < 5; i++)
+            {
+                provider.CreateLogger("Test").LogInformation("Day {Index}", i);
+                timeProvider.Advance(TimeSpan.FromDays(1));
+            }
+        }
+
+        var expectedFiles = Enumerable.Range(5 - maxRetainedFiles, maxRetainedFiles).Select(day => $"{prefix}{StartDate.AddDays(day):yyyy-MM-dd}{extension}");
+        Assert.Equal(otherFiles.Concat(expectedFiles).Order(StringComparer.Ordinal), GetFileNames(tempDirectory));
+    }
+
+    [Theory]
+    [InlineData(RollInterval.None)]
+    [InlineData(RollInterval.Daily)]
+    public async Task RetentionPolicyIsAppliedWhenTheProviderStarts(RollInterval rollInterval)
+    {
+        using var tempDirectory = TemporaryDirectory.Create();
+        var timeProvider = new FakeTimeProvider(StartDate);
+        var options = CreateMessageOnlyOptions(tempDirectory);
+        options.RollInterval = rollInterval;
+        options.MaxRetainedFiles = 2;
+        for (var i = 0; i < 6; i++)
+        {
+            await using var provider = new FileLoggerProvider(options, timeProvider);
+            provider.CreateLogger("Test").LogInformation("Run {Index}", i);
+            timeProvider.Advance(TimeSpan.FromDays(1));
+        }
+
+        Assert.Equal(["Run 4", "Run 5"], await ReadAllLinesAsync(tempDirectory));
+        Assert.HasCount(2, GetFileNames(tempDirectory));
+    }
+
+    [Fact]
+    public async Task TheFileNamePrefixCanContainADirectory()
+    {
+        using var tempDirectory = TemporaryDirectory.Create();
+        var options = CreateMessageOnlyOptions(tempDirectory);
+        options.FileNamePrefix = "sub/app-";
+        options.MaxFileSizeInBytes = 1;
+        options.MaxRetainedFiles = 2;
+        await using (var provider = new FileLoggerProvider(options, new FakeTimeProvider(StartDate)))
+        {
+            for (var i = 0; i < 4; i++)
+            {
+                provider.CreateLogger("Test").LogInformation("message");
+            }
+        }
+
+        Assert.Equal(["app-2024-01-02_002.log", "app-2024-01-02_003.log"], new DirectoryInfo(Path.Combine(tempDirectory.FullPath, "sub")).GetFiles().Select(file => file.Name).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task AMessageOfThePreviousPeriodIsWrittenToTheCurrentFile()
+    {
+        using var tempDirectory = TemporaryDirectory.Create();
+        var timeProvider = new FakeTimeProvider(StartDate);
+        var options = CreateMessageOnlyOptions(tempDirectory);
+        options.MaxRetainedFiles = 2;
+        await using (var provider = new FileLoggerProvider(options, timeProvider))
+        {
+            var logger = provider.CreateLogger("Test");
+            logger.LogInformation("day 1");
+
+            // The time of the message is read before it is formatted, and the message is queued after
+            logger.Log(LogLevel.Information, default, 0, exception: null, (_, _) =>
+            {
+                timeProvider.Advance(TimeSpan.FromDays(1));
+                logger.LogInformation("day 2");
+                return "day 1, late";
+            });
+            logger.LogInformation("day 2 again");
+        }
+
+        Assert.Equal(["2024-01-02.log", "2024-01-03.log"], GetFileNames(tempDirectory));
+        Assert.Equal(["day 1", "day 2", "day 1, late", "day 2 again"], await ReadAllLinesAsync(tempDirectory));
+    }
+
+    [Theory]
+    [InlineData(RollInterval.None)]
+    [InlineData(RollInterval.Daily)]
+    public async Task TheFilesStayInTheLastPeriodWhenTheClockGoesBack(RollInterval rollInterval)
+    {
+        using var tempDirectory = TemporaryDirectory.Create();
+        var timeProvider = new AdjustableTimeProvider { UtcNow = StartDate };
+        var options = CreateMessageOnlyOptions(tempDirectory);
+        options.RollInterval = rollInterval;
+        options.MaxFileSizeInBytes = 20;
+        await using (var provider = new FileLoggerProvider(options, timeProvider))
+        {
+            var logger = provider.CreateLogger("Test");
+            logger.LogInformation("message 1");
+            timeProvider.UtcNow = StartDate.AddDays(-2);
+            for (var i = 2; i <= 5; i++)
+            {
+                logger.LogInformation("message {Index}", i);
+            }
+
+            timeProvider.UtcNow = StartDate.AddDays(1);
+            logger.LogInformation("message 6");
+        }
+
+        // Ordering the files by name still orders the messages
+        Assert.Equal(["message 1", "message 2", "message 3", "message 4", "message 5", "message 6"], await ReadAllLinesAsync(tempDirectory));
+        Assert.All(GetFileNames(tempDirectory), fileName => Assert.DoesNotStartWith("2023", fileName));
+    }
+
+    [Fact]
+    public async Task OneFilePerPeriodIsCreatedWhenSeveralThreadsLog()
+    {
+        using var tempDirectory = TemporaryDirectory.Create();
+        var timeProvider = new FakeTimeProvider(StartDate);
+        await using (var provider = new FileLoggerProvider(CreateMessageOnlyOptions(tempDirectory), timeProvider))
+        {
+            var logger = provider.CreateLogger("Test");
+            using var stop = new CancellationTokenSource();
+            var threads = Enumerable.Range(0, 8).Select(_ => Task.Factory.StartNew(
+                () =>
+                {
+                    while (!stop.IsCancellationRequested)
+                    {
+                        logger.LogInformation("Message");
+                    }
+                }, TestContext.Current.CancellationToken, TaskCreationOptions.LongRunning, TaskScheduler.Default)).ToArray();
+
+            for (var i = 0; i < 20; i++)
+            {
+                await provider.FlushAsync(TestContext.Current.CancellationToken);
+                timeProvider.Advance(TimeSpan.FromDays(1));
+            }
+
+            await stop.CancelAsync();
+            await Task.WhenAll(threads);
+        }
+
+        Assert.All(GetFileNames(tempDirectory), fileName => Assert.DoesNotContain("_", fileName));
+    }
+
+    [Theory]
+    [InlineData(1000)]
+    [InlineData(25)]
+    public async Task AppendWritesToTheLastFileOfThePeriod(int lastMessageLength)
+    {
+        using var tempDirectory = TemporaryDirectory.Create();
+        var options = CreateMessageOnlyOptions(tempDirectory);
+        options.Append = true;
+
+        // The line breaks have 1 or 2 bytes, depending on the platform
+        options.MaxFileSizeInBytes = 30;
+        await using (var provider = new FileLoggerProvider(options, new FakeTimeProvider(StartDate)))
+        {
+            var logger = provider.CreateLogger("Test");
+            logger.LogInformation("first 0123456789");
+            logger.LogInformation("second 0123456789");
+            logger.LogInformation("3");
+        }
+
+        Assert.Equal(["2024-01-02.log", "2024-01-02_001.log"], GetFileNames(tempDirectory));
+
+        // The last file has room for these messages, so the restarts do not create a file
+        for (var i = 4; i <= 5; i++)
+        {
+            await using var provider = new FileLoggerProvider(options, new FakeTimeProvider(StartDate));
+            provider.CreateLogger("Test").LogInformation("{Index}", i);
+        }
+
+        Assert.Equal(["2024-01-02.log", "2024-01-02_001.log"], GetFileNames(tempDirectory));
+
+        // It is full now
+        var lastMessage = new string('x', lastMessageLength);
+        await using (var provider = new FileLoggerProvider(options, new FakeTimeProvider(StartDate)))
+        {
+            provider.CreateLogger("Test").LogInformation("{Message}", lastMessage);
+        }
+
+        Assert.Equal(["2024-01-02.log", "2024-01-02_001.log", "2024-01-02_002.log"], GetFileNames(tempDirectory));
+        Assert.Equal(["first 0123456789", "second 0123456789", "3", "4", "5", lastMessage], await ReadAllLinesAsync(tempDirectory));
+    }
+
+    [Fact]
+    public async Task AppendUsesTheNextNameWhenTheFileIsReadOnly()
+    {
+        using var tempDirectory = TemporaryDirectory.Create();
+        var filePath = tempDirectory.CreateTextFile("2024-01-02.log", "read-only\n").Value;
+        var options = CreateMessageOnlyOptions(tempDirectory);
+        options.Append = true;
+        File.SetAttributes(filePath, FileAttributes.ReadOnly);
+        try
+        {
+            await using var provider = new FileLoggerProvider(options, new FakeTimeProvider(StartDate));
+            provider.CreateLogger("Test").LogInformation("message");
+        }
+        finally
+        {
+            File.SetAttributes(filePath, FileAttributes.Normal);
+        }
+
+        Assert.Equal(["2024-01-02.log", "2024-01-02_001.log"], GetFileNames(tempDirectory));
+        Assert.Equal(["read-only", "message"], await ReadAllLinesAsync(tempDirectory));
+    }
+
+    [Theory]
+    [InlineData("complete\n", new[] { "complete", "message" })]
+    [InlineData("complete\ncut", new[] { "complete", "cut", "message" })]
+    [InlineData("", new[] { "message" })]
+    public async Task AppendDoesNotContinueALineThatWasCut(string existingContent, string[] expectedLines)
+    {
+        using var tempDirectory = TemporaryDirectory.Create();
+        tempDirectory.CreateTextFile("2024-01-02.log", existingContent);
+        var options = CreateMessageOnlyOptions(tempDirectory);
+        options.Append = true;
+        await using (var provider = new FileLoggerProvider(options, new FakeTimeProvider(StartDate)))
+        {
+            provider.CreateLogger("Test").LogInformation("message");
+        }
+
+        Assert.Equal(["2024-01-02.log"], GetFileNames(tempDirectory));
+        Assert.Equal(expectedLines, await File.ReadAllLinesAsync(Path.Combine(tempDirectory.FullPath, "2024-01-02.log"), TestContext.Current.CancellationToken));
+    }
+
+    [Theory]
+    [InlineData(LogFileCompression.GZip)]
+    [InlineData(LogFileCompression.Brotli)]
+#if NET11_0_OR_GREATER
+    [InlineData(LogFileCompression.Zstandard)]
+#endif
+    public async Task TheMessagesOfACompressedFileCanBeReadAfterAFullDisk(LogFileCompression compression)
+    {
+        using var tempDirectory = TemporaryDirectory.Create();
+        var errors = ConsoleErrorRecorder.Instance;
+        var disk = new FakeDisk(isBuffered: false);
+        var timeProvider = new FakeTimeProvider(StartDate);
+        var options = CreateMessageOnlyOptions(tempDirectory);
+        options.Compression = compression;
+        options.MaxRetainedFiles = 2;
+        await using (var provider = new FileLoggerProvider(options, timeProvider, disk.CreateStream))
+        {
+            var logger = provider.CreateLogger("Test");
+            await LogAsync("before", count: 100);
+
+            // The disk stays full longer than the interval between two attempts to create a file
+            disk.IsFull = true;
+            for (var i = 0; i < 5; i++)
+            {
+                await LogAsync("lost", count: 20);
+                timeProvider.Advance(TimeSpan.FromMinutes(1));
+            }
+
+            Assert.HasCount(1, GetFileNames(tempDirectory));
+
+            disk.IsFull = false;
+            await LogAsync("after", count: 100);
+
+            async Task LogAsync(string text, int count)
+            {
+                for (var i = 0; i < count; i++)
+                {
+                    logger.LogInformation("{Text} {Index}", text, i);
+                    await provider.FlushAsync(TestContext.Current.CancellationToken);
+                }
+            }
+        }
+
+        var fileNames = GetFileNames(tempDirectory);
+        Assert.HasCount(2, fileNames);
+        Assert.Equal(Enumerable.Range(0, 100).Select(i => $"before {i}"), await ReadCompleteLinesAsync(fileNames[0]));
+        Assert.Equal(Enumerable.Range(0, 100).Select(i => $"after {i}"), await ReadCompleteLinesAsync(fileNames[1]));
+        Assert.HasCount(1, errors.GetLines(tempDirectory.FullPath));
+
+        // The first file has no end, so the decompression can report an error once everything is read
+        async Task<List<string>> ReadCompleteLinesAsync(string fileName)
+        {
+            await using var stream = OpenLogFile(Path.Combine(tempDirectory.FullPath, fileName));
+            using var reader = new StreamReader(stream);
+            var lines = new List<string>();
+            try
+            {
+                while (await reader.ReadLineAsync(TestContext.Current.CancellationToken) is { } line)
+                {
+                    lines.Add(line);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or InvalidOperationException)
+            {
+            }
+
+            return lines;
+        }
+    }
+
+    [Theory]
+    [InlineData(LogFileCompression.None)]
+    [InlineData(LogFileCompression.GZip)]
+    public async Task WritingContinuesWhenClosingTheRolledFileFails(LogFileCompression compression)
+    {
+        using var tempDirectory = TemporaryDirectory.Create();
+        var errors = ConsoleErrorRecorder.Instance;
+        var timeProvider = new FakeTimeProvider(StartDate);
+        var options = CreateMessageOnlyOptions(tempDirectory);
+        options.Compression = compression;
+
+        // Only the first file fails
+        var streamCount = 0;
+        var disk = new FakeDisk(isBuffered: compression is LogFileCompression.None);
+        await using (var provider = new FileLoggerProvider(options, timeProvider, stream => streamCount++ is 0 ? disk.CreateStream(stream) : stream))
+        {
+            var logger = provider.CreateLogger("Test");
+            logger.LogInformation("day 1");
+            await provider.FlushAsync(TestContext.Current.CancellationToken);
+
+            disk.FailsToClose = true;
+            timeProvider.Advance(TimeSpan.FromDays(1));
+            logger.LogInformation("day 2");
+            await provider.FlushAsync(TestContext.Current.CancellationToken);
+            Assert.HasCount(1, errors.GetLines(tempDirectory.FullPath));
+
+            timeProvider.Advance(TimeSpan.FromDays(1));
+            logger.LogInformation("day 3");
+        }
+
+        Assert.Equal(["2024-01-02", "2024-01-03", "2024-01-04"], GetFileNames(tempDirectory).Select(name => name[..10]));
+        foreach (var (fileName, day) in GetFileNames(tempDirectory).Skip(1).Zip(["day 2", "day 3"]))
+        {
+            await using var stream = OpenLogFile(Path.Combine(tempDirectory.FullPath, fileName));
+            using var reader = new StreamReader(stream);
+            Assert.Equal(day + Environment.NewLine, await reader.ReadToEndAsync(TestContext.Current.CancellationToken));
+        }
+    }
+
+    [Theory]
+    [InlineData(LogFileCompression.None, false)]
+    [InlineData(LogFileCompression.None, true)]
+    [InlineData(LogFileCompression.GZip, false)]
+    [InlineData(LogFileCompression.GZip, true)]
+    public async Task DisposeDoesNotThrowWhenTheDiskIsFull(LogFileCompression compression, bool disposeAsync)
+    {
+        using var tempDirectory = TemporaryDirectory.Create();
+        var errors = ConsoleErrorRecorder.Instance;
+        var disk = new FakeDisk(isBuffered: compression is LogFileCompression.None);
+        var options = CreateMessageOnlyOptions(tempDirectory);
+        options.Compression = compression;
+        var provider = new FileLoggerProvider(options, new FakeTimeProvider(StartDate), disk.CreateStream);
+        var logger = provider.CreateLogger("Test");
+        logger.LogInformation("message");
+        await provider.FlushAsync(TestContext.Current.CancellationToken);
+
+        disk.IsFull = true;
+        logger.LogInformation("lost");
+        if (disposeAsync)
+        {
+            await provider.DisposeAsync();
+        }
+        else
+        {
+            provider.Dispose();
+        }
+
+        Assert.HasCount(1, errors.GetLines(tempDirectory.FullPath));
+
+        // The handle is released, otherwise the file could not be opened exclusively
+        await using var stream = new FileStream(provider.LogFilePath!, FileMode.Open, FileAccess.Read, FileShare.None);
+        Assert.NotEqual(0, stream.Length);
+    }
+
+    [Fact]
+    public async Task AFullDiskIsReportedOnce()
+    {
+        using var tempDirectory = TemporaryDirectory.Create();
+        var errors = ConsoleErrorRecorder.Instance;
+        var disk = new FakeDisk(isBuffered: true);
+        await using var provider = new FileLoggerProvider(CreateMessageOnlyOptions(tempDirectory), new FakeTimeProvider(StartDate), disk.CreateStream);
+        for (var i = 1; i <= 2; i++)
+        {
+            disk.IsFull = true;
+            await LogAsync(count: 100);
+            Assert.HasCount(i, errors.GetLines(tempDirectory.FullPath));
+
+            disk.IsFull = false;
+            await LogAsync(count: 1);
+            Assert.HasCount(i, errors.GetLines(tempDirectory.FullPath));
+        }
+
+        async Task LogAsync(int count)
+        {
+            for (var i = 0; i < count; i++)
+            {
+                provider.CreateLogger("Test").LogInformation("message");
+                await provider.FlushAsync(TestContext.Current.CancellationToken);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task AFailedCompressionOnRollKeepsOnlyTheTextFile()
+    {
+        using var tempDirectory = TemporaryDirectory.Create();
+        var errors = ConsoleErrorRecorder.Instance;
+        var timeProvider = new FakeTimeProvider(StartDate);
+        var options = CreateMessageOnlyOptions(tempDirectory);
+        options.Compression = LogFileCompression.GZip;
+        options.CompressionMode = LogFileCompressionMode.OnRoll;
+
+        // The disk has room for the start of the compressed file
+        var disk = new FakeDisk(isBuffered: false) { FailsToClose = true };
+        await using (var provider = new FileLoggerProvider(options, timeProvider, stream => ((FileStream)stream).Name.EndsWith(".gz", StringComparison.Ordinal) ? disk.CreateStream(stream) : stream))
+        {
+            var logger = provider.CreateLogger("Test");
+            logger.LogInformation("day 1");
+            timeProvider.Advance(TimeSpan.FromDays(1));
+            logger.LogInformation("day 2");
+        }
+
+        Assert.Equal(["2024-01-02.log", "2024-01-03.log"], GetFileNames(tempDirectory));
+        Assert.Equal(["day 1", "day 2"], await ReadAllLinesAsync(tempDirectory));
+        Assert.Contains("Could not compress", Assert.Single(errors.GetLines(tempDirectory.FullPath)));
+    }
+
+    [Fact]
+    [RunIf(TestOperatingSystems.Linux | TestOperatingSystems.MacOS)]
+    public async Task TheRolledFileIsCompressedOnceTheNextFileCanBeCreated()
+    {
+        using var tempDirectory = TemporaryDirectory.Create();
+        var timeProvider = new FakeTimeProvider(StartDate);
+        var options = CreateMessageOnlyOptions(tempDirectory);
+        options.Compression = LogFileCompression.GZip;
+        options.CompressionMode = LogFileCompressionMode.OnRoll;
+        options.MaxRetainedFiles = 2;
+        await using var provider = new FileLoggerProvider(options, timeProvider);
+        var logger = provider.CreateLogger("Test");
+        for (var i = 0; i < 2; i++)
+        {
+            logger.LogInformation("day {Index}", i);
+            await provider.FlushAsync(TestContext.Current.CancellationToken);
+            timeProvider.Advance(TimeSpan.FromDays(1));
+        }
+
+        // A read-only directory makes the roll fail
+        SetDirectoryWritable(tempDirectory.FullPath, writable: false);
+        try
+        {
+            logger.LogInformation("lost");
+            await provider.FlushAsync(TestContext.Current.CancellationToken);
+        }
+        finally
+        {
+            SetDirectoryWritable(tempDirectory.FullPath, writable: true);
+        }
+
+        Assert.Equal(["2024-01-02.log.gz", "2024-01-03.log"], GetFileNames(tempDirectory));
+
+        timeProvider.Advance(TimeSpan.FromMinutes(1));
+        logger.LogInformation("day 2");
+        await provider.FlushAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(["2024-01-03.log.gz", "2024-01-04.log"], GetFileNames(tempDirectory));
+    }
+
+    [Theory]
+    [InlineData(LogFileCompression.GZip)]
+    [InlineData(LogFileCompression.Brotli)]
+#if NET11_0_OR_GREATER
+    [InlineData(LogFileCompression.Zstandard)]
+#endif
+    public async Task TheFilesCompressedUnderLoadReachTheSizeLimit(LogFileCompression compression)
+    {
+        using var tempDirectory = TemporaryDirectory.Create();
+        var options = CreateMessageOnlyOptions(tempDirectory);
+        options.Compression = compression;
+        options.MaxFileSizeInBytes = 20_000;
+        options.FlushInterval = TimeSpan.FromHours(1);
+        await using (var provider = new FileLoggerProvider(options, new FakeTimeProvider(StartDate)))
+        {
+            var logger = provider.CreateLogger("Test");
+            for (var i = 0; i < 10_000; i++)
+            {
+                logger.LogInformation("Order {Id} processed for customer {Customer} in {Elapsed} ms", i, i * 7919 % 10_007, i * 31 % 997);
+            }
+        }
+
+        var files = new DirectoryInfo(tempDirectory.FullPath).GetFiles().OrderBy(file => file.Name, StringComparer.Ordinal).ToArray();
+        Assert.HasCountGreaterThan(2, files);
+        Assert.HasCount(10_000, await ReadAllLinesAsync(tempDirectory));
+
+        // The end of the compressed stream is not known when the last message is written
+        Assert.All(files, file => Assert.True(file.Length <= 20_000 + 32, $"{file.Name} has {file.Length} bytes"));
+        Assert.All(files[..^1], file => Assert.True(file.Length >= 19_000, $"{file.Name} only has {file.Length} bytes"));
+    }
+
+    [Fact]
+    public async Task TheMessagesCompressedContinuouslyAreFlushedTogether()
+    {
+        using var tempDirectory = TemporaryDirectory.Create();
+        var disk = new FakeDisk(isBuffered: false);
+        var options = CreateMessageOnlyOptions(tempDirectory);
+        options.Compression = LogFileCompression.GZip;
+        options.FlushInterval = TimeSpan.FromHours(1);
+        await using (var provider = new FileLoggerProvider(options, new FakeTimeProvider(StartDate), disk.CreateStream))
+        {
+            var logger = provider.CreateLogger("Test");
+            for (var i = 0; i < 50; i++)
+            {
+                // Let the queue become empty
+                logger.LogInformation("message {Index}", i);
+                await Task.Delay(TimeSpan.FromMilliseconds(1), TestContext.Current.CancellationToken);
+            }
+
+            Assert.Equal(0, disk.FlushCount);
+
+            // An explicit flush does not wait for the interval
+            await provider.FlushAsync(TestContext.Current.CancellationToken);
+            Assert.Equal(1, disk.FlushCount);
+        }
+
+        Assert.HasCount(50, await ReadAllLinesAsync(tempDirectory));
+    }
+
+    [Fact]
+    public async Task TheMessagesCompressedContinuouslyAreFlushedAfterTheInterval()
+    {
+        using var tempDirectory = TemporaryDirectory.Create();
+        var disk = new FakeDisk(isBuffered: false);
+        var options = CreateMessageOnlyOptions(tempDirectory);
+        options.Compression = LogFileCompression.GZip;
+        options.FlushInterval = TimeSpan.FromMilliseconds(50);
+        await using var provider = new FileLoggerProvider(options, new FakeTimeProvider(StartDate), disk.CreateStream);
+
+        // No other message wakes up the writer
+        provider.CreateLogger("Test").LogInformation("message");
+        while (disk.FlushCount is 0)
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(10), TestContext.Current.CancellationToken);
+        }
+    }
+
+    [Theory]
+    [InlineData(FileLoggerQueueFullMode.DropWrite, "simple", new[] { "first", "m1", "m2" })]
+    [InlineData(FileLoggerQueueFullMode.DropOldest, "simple", new[] { "first", "m4", "m5" })]
+    [InlineData(FileLoggerQueueFullMode.DropWrite, "json", new[] { "first", "m1", "m2" })]
+    public async Task TheNumberOfDroppedMessagesIsWritten(FileLoggerQueueFullMode queueFullMode, string formatterName, string[] expectedMessages)
+    {
+        using var tempDirectory = TemporaryDirectory.Create();
+        using var disk = new BlockingDisk();
+        var options = CreateMessageOnlyOptions(tempDirectory);
+        options.FormatterName = formatterName;
+        options.MaxQueueLength = 2;
+        options.QueueFullMode = queueFullMode;
+        await using (var provider = new FileLoggerProvider(options, new FakeTimeProvider(StartDate), disk.CreateStream))
+        {
+            var logger = provider.CreateLogger("Test");
+            logger.LogInformation("first");
+            disk.WaitForWrite(TestContext.Current.CancellationToken);
+            for (var i = 1; i <= 5; i++)
+            {
+                logger.LogInformation("m{Index}", i);
+            }
+
+            disk.Unblock();
+            await provider.FlushAsync(TestContext.Current.CancellationToken);
+
+            // The messages are counted once
+            logger.LogInformation("last");
+        }
+
+        var lines = await ReadAllLinesAsync(tempDirectory);
+        if (formatterName is FileFormatterNames.Json)
+        {
+            var entries = lines.Select(line => JsonElement.Parse(line)).ToArray();
+            Assert.Equal(3, Assert.Single(entries, entry => entry.GetProperty("State").TryGetProperty("DroppedMessageCount", out _)).GetProperty("State").GetProperty("DroppedMessageCount").GetInt32());
+            lines = [.. entries.Select(entry => entry.GetProperty("Message").GetString()!)];
+        }
+
+        Assert.Equal([.. expectedMessages, "3 message(s) dropped because the queue of the file logger was full", "last"], lines);
+    }
+
+    [Fact]
+    public async Task AFormatterThatFailsOnTheDroppedMessagesDoesNotPreventTheFlush()
+    {
+        using var tempDirectory = TemporaryDirectory.Create();
+        using var disk = new BlockingDisk();
+        var options = CreateMessageOnlyOptions(tempDirectory);
+        options.Formatter = new IntegerStateFormatter();
+        options.MaxQueueLength = 1;
+        options.QueueFullMode = FileLoggerQueueFullMode.DropWrite;
+        await using var provider = new FileLoggerProvider(options, new FakeTimeProvider(StartDate), disk.CreateStream);
+        var logger = provider.CreateLogger("Test");
+        logger.Log(LogLevel.Information, default, 0, exception: null, (_, _) => "");
+        disk.WaitForWrite(TestContext.Current.CancellationToken);
+        for (var i = 1; i <= 3; i++)
+        {
+            logger.Log(LogLevel.Information, default, i, exception: null, (_, _) => "");
+        }
+
+        disk.Unblock();
+        await provider.FlushAsync(TestContext.Current.CancellationToken);
+        Assert.Equal("0" + Environment.NewLine + "1" + Environment.NewLine, await ReadLogFileAsync(provider.LogFilePath));
+    }
+
+    [Fact]
+    public async Task FlushAsyncDoesNotDropAMessage()
+    {
+        using var tempDirectory = TemporaryDirectory.Create();
+        using var disk = new BlockingDisk();
+        var options = CreateMessageOnlyOptions(tempDirectory);
+        options.MaxQueueLength = 3;
+        options.QueueFullMode = FileLoggerQueueFullMode.DropOldest;
+        await using (var provider = new FileLoggerProvider(options, new FakeTimeProvider(StartDate), disk.CreateStream))
+        {
+            var logger = provider.CreateLogger("Test");
+            logger.LogInformation("first");
+            disk.WaitForWrite(TestContext.Current.CancellationToken);
+            for (var i = 1; i <= 3; i++)
+            {
+                logger.LogInformation("m{Index}", i);
+            }
+
+            var flush = provider.FlushAsync(TestContext.Current.CancellationToken);
+            Assert.False(flush.IsCompleted);
+            disk.Unblock();
+            await flush;
+            Assert.Equal(["first", "m1", "m2", "m3"], (await ReadLogFileAsync(provider.LogFilePath)).Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries));
+        }
+    }
+
+    [Fact]
+    public async Task TheMessagesAreNotFormattedWhenTheyCannotBeWritten()
+    {
+        using var tempDirectory = TemporaryDirectory.Create();
+        var filePath = tempDirectory.CreateEmptyFile("file.txt");
+
+        // The directory cannot be created because a file with the same name already exists
+        await using var providerWithoutFile = new FileLoggerProvider(filePath.Value);
+        AssertIsDisabled(providerWithoutFile);
+
+        await using var provider = new FileLoggerProvider(tempDirectory.FullPath);
+        Assert.True(provider.CreateLogger("Test").IsEnabled(LogLevel.Critical));
+        await provider.DisposeAsync();
+        AssertIsDisabled(provider);
+        await provider.FlushAsync(TestContext.Current.CancellationToken);
+
+        static void AssertIsDisabled(FileLoggerProvider provider)
+        {
+            var logger = provider.CreateLogger("Test");
+            Assert.False(logger.IsEnabled(LogLevel.Critical));
+            logger.Log(LogLevel.Critical, default, 0, exception: null, (_, _) => throw new InvalidOperationException("The message is formatted"));
+        }
+    }
+
+    [Theory]
+    [InlineData("x", "simple", "TimestampFormat")]
+    [InlineData("yyyy", "jsno", "FormatterName")]
+    public async Task InvalidFormatOptions(string timestampFormat, string formatterName, string expectedOption)
+    {
+        using var tempDirectory = TemporaryDirectory.Create();
+        var errors = ConsoleErrorRecorder.Instance;
+        FileLoggerOptions CreateOptions(string timestampFormat, string formatterName) => new() { Directory = tempDirectory.FullPath, TimestampFormat = timestampFormat, FormatterName = formatterName };
+
+        var exception = Assert.Throws<InvalidOperationException>(() => new FileLoggerProvider(CreateOptions(timestampFormat, formatterName)));
+        Assert.Contains(expectedOption, exception.Message);
+
+        // The provider keeps the previous options when the configuration becomes invalid
+        var monitor = new TestOptionsMonitor(CreateOptions("'valid'", FileFormatterNames.Simple));
+        await using var provider = new FileLoggerProvider(monitor);
+        monitor.Change(CreateOptions(timestampFormat, formatterName), name: null);
+        provider.CreateLogger("Test").LogInformation("message");
+        await provider.FlushAsync(TestContext.Current.CancellationToken);
+        Assert.Equal("[valid] [INFO] [Test] message", (await ReadLogFileAsync(provider.LogFilePath)).Trim());
+        Assert.NotEmpty(errors.GetLines("The new options of the file logger are ignored: " + exception.Message));
+    }
+
+    [Fact]
+    public async Task ACustomFormatterCanUseAnyTimestampFormat()
+    {
+        using var tempDirectory = TemporaryDirectory.Create();
+        await using var provider = new FileLoggerProvider(new FileLoggerOptions { Directory = tempDirectory.FullPath, TimestampFormat = "x", FormatterName = "csv", Formatter = new CsvFileFormatter() });
+        Assert.NotNull(provider.LogFilePath);
+    }
+
+    [Fact]
+    public async Task TheChangesOfTheOtherNamedOptionsAreIgnored()
+    {
+        using var tempDirectory = TemporaryDirectory.Create();
+        var monitor = new TestOptionsMonitor(new FileLoggerOptions { Directory = tempDirectory.FullPath, TimestampFormat = null });
+        await using var provider = new FileLoggerProvider(monitor);
+        var logger = provider.CreateLogger("Test");
+
+        monitor.Change(new FileLoggerOptions { MinLevel = LogLevel.Critical }, "audit");
+        Assert.True(logger.IsEnabled(LogLevel.Information));
+
+        monitor.Change(new FileLoggerOptions { MinLevel = LogLevel.Critical }, Microsoft.Extensions.Options.Options.DefaultName);
+        Assert.False(logger.IsEnabled(LogLevel.Information));
+    }
+
+    [Theory]
+    [InlineData(double.NaN, "NaN")]
+    [InlineData(double.PositiveInfinity, "Infinity")]
+    [InlineData(double.NegativeInfinity, "-Infinity")]
+    public async Task JsonFormatterWritesTheNumbersThatAreNotFinite(double value, string expected)
+    {
+        using var tempDirectory = TemporaryDirectory.Create();
+        await using var provider = new FileLoggerProvider(new FileLoggerOptions
+        {
+            Directory = tempDirectory.FullPath,
+            FormatterName = FileFormatterNames.Json,
+            IncludeScopes = true,
+        });
+
+        var logger = provider.CreateLogger("Test");
+        using (logger.BeginScope("Scope {Double} {Float}", value, (float)value))
+        {
+            logger.LogInformation("Ratio {Double} {Float} {Finite}", value, (float)value, 1.5);
+        }
+
+        await provider.FlushAsync(TestContext.Current.CancellationToken);
+        var root = JsonElement.Parse(await ReadLogFileAsync(provider.LogFilePath));
+        foreach (var element in new[] { root.GetProperty("State"), root.GetProperty("Scopes")[0] })
+        {
+            Assert.Equal(expected, element.GetProperty("Double").GetString());
+            Assert.Equal(expected, element.GetProperty("Float").GetString());
+        }
+
+        Assert.Equal(1.5, root.GetProperty("State").GetProperty("Finite").GetDouble());
+    }
+
+    [Theory]
+    [InlineData("category")]
+    [InlineData("event")]
+    [InlineData("scope")]
+    [InlineData("message")]
+    [InlineData("exception")]
+    public async Task EscapeControlCharactersEscapesEverySegment(string segment)
+    {
+        const string Text = "a\\b\r\n\t\0\u001F\u007F\u0085\u009Fé";
+        const string EscapedText = @"a\\b\r\n\t\u0000\u001f\u007f\u0085\u009fé";
+        using var tempDirectory = TemporaryDirectory.Create();
+        await using var provider = new FileLoggerProvider(new FileLoggerOptions
+        {
+            Directory = tempDirectory.FullPath,
+            EscapeControlCharacters = true,
+            IncludeEventId = true,
+            IncludeScopes = true,
+        });
+
+        string GetText(string name) => name == segment ? Text : name;
+        var logger = provider.CreateLogger(GetText("category"));
+        using (logger.BeginScope(GetText("scope")))
+        {
+            logger.Log(LogLevel.Information, new EventId(1, GetText("event")), 0, segment is "exception" ? new InvalidOperationException(Text) : null, (_, _) => GetText("message"));
+        }
+
+        await provider.FlushAsync(TestContext.Current.CancellationToken);
+        var content = await ReadLogFileAsync(provider.LogFilePath);
+        Assert.Contains(EscapedText, content);
+        Assert.EndsWith(Environment.NewLine, content);
+        Assert.DoesNotContain(content[..^Environment.NewLine.Length], char.IsControl);
+    }
+
+    [Fact]
+    public async Task ReadmeExample_ReadTheCurrentFile()
+    {
+        using var tempDirectory = TemporaryDirectory.Create();
+        await using var provider = new FileLoggerProvider(tempDirectory.FullPath);
+        var logger = provider.CreateLogger("Sample");
+
+        #region FileLogger_ReadCurrentFile
+        logger.LogInformation("Order created");
+        await provider.FlushAsync();
+
+        // The provider still writes to the file, so allow it to write, to roll and to delete the file.
+        // On Windows, File.ReadAllText throws because it does not allow the other writers.
+        await using var stream = new FileStream(provider.LogFilePath!, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var reader = new StreamReader(stream);
+        var content = await reader.ReadToEndAsync();
+        Assert.Contains("Order created", content);
+        #endregion
+    }
+
+    private static FileLoggerOptions CreateMessageOnlyOptions(TemporaryDirectory directory)
+    {
+        return new FileLoggerOptions
+        {
+            Directory = directory.FullPath,
+            RollInterval = RollInterval.Daily,
+            IncludeProcessIdInFileName = false,
+            TimestampFormat = null,
+            IncludeCategory = false,
+            IncludeLogLevel = false,
+        };
+    }
+
+    /// <summary>Reads the lines of the log files, ordered by name.</summary>
+    private static async Task<string[]> ReadAllLinesAsync(TemporaryDirectory directory)
+    {
+        var lines = new List<string>();
+        foreach (var fileName in GetFileNames(directory))
+        {
+            await using var stream = OpenLogFile(Path.Combine(directory.FullPath, fileName));
+            using var reader = new StreamReader(stream);
+            while (await reader.ReadLineAsync(TestContext.Current.CancellationToken) is { } line)
+            {
+                lines.Add(line);
+            }
+        }
+
+        return [.. lines];
+    }
+
+    private static Stream OpenLogFile(string path)
+    {
+        var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        return Path.GetExtension(path) switch
+        {
+            ".gz" => new GZipStream(stream, CompressionMode.Decompress),
+            ".br" => new BrotliStream(stream, CompressionMode.Decompress),
+#if NET11_0_OR_GREATER
+            ".zst" => new ZstandardStream(stream, CompressionMode.Decompress),
+#endif
+            _ => stream,
+        };
+    }
+
+    /// <summary>Records the standard error stream, where the provider writes its warnings. The tests run in parallel, so they share the writer.</summary>
+    private sealed class ConsoleErrorRecorder : TextWriter
+    {
+        private static readonly Lazy<ConsoleErrorRecorder> LazyInstance = new(() =>
+        {
+            var recorder = new ConsoleErrorRecorder(Console.Error);
+            Console.SetError(recorder);
+            return recorder;
+        });
+
+        private readonly ConcurrentQueue<string> _lines = new();
+
+#pragma warning disable CA2213 // The recorder does not own the standard error stream
+        private readonly TextWriter _writer;
+#pragma warning restore CA2213
+
+        private ConsoleErrorRecorder(TextWriter writer)
+            : base(CultureInfo.InvariantCulture)
+        {
+            _writer = writer;
+        }
+
+        public static ConsoleErrorRecorder Instance => LazyInstance.Value;
+
+        public override Encoding Encoding => _writer.Encoding;
+
+        public string[] GetLines(string text) => [.. _lines.Where(line => line.Contains(text, StringComparison.Ordinal))];
+
+        public override void Write(char value) => _writer.Write(value);
+
+        public override void Write(char[] buffer, int index, int count) => _writer.Write(buffer, index, count);
+
+        public override void WriteLine(string? value)
+        {
+            _lines.Enqueue(value ?? "");
+            _writer.WriteLine(value);
+        }
+    }
+
+    /// <summary>A disk that can be full. A buffered stream keeps the data it cannot write, as a <see cref="FileStream"/> does.</summary>
+    private sealed class FakeDisk(bool isBuffered)
+    {
+        private volatile bool _isFull;
+        private volatile bool _failsToClose;
+        private int _flushCount;
+
+        public bool IsFull
+        {
+            get => _isFull;
+            set => _isFull = value;
+        }
+
+        /// <summary>Gets or sets a value indicating whether the data written after the last flush, such as the end of a compressed stream, cannot be written.</summary>
+        public bool FailsToClose
+        {
+            get => _failsToClose;
+            set => _failsToClose = value;
+        }
+
+        public int FlushCount => Volatile.Read(ref _flushCount);
+
+        public Stream CreateStream(Stream stream) => new FakeDiskStream(this, stream);
+
+        private sealed class FakeDiskStream(FakeDisk disk, Stream stream) : WriteOnlyStream
+        {
+            private readonly bool _isBuffered = disk.IsBuffered;
+            private readonly MemoryStream _buffer = new();
+
+            public override void Write(ReadOnlySpan<byte> buffer)
+            {
+                if (_isBuffered)
+                {
+                    _buffer.Write(buffer);
+                    return;
+                }
+
+                WriteToDisk(buffer);
+            }
+
+            public override void Flush()
+            {
+                Interlocked.Increment(ref disk._flushCount);
+                if (_buffer.Length > 0)
+                {
+                    WriteToDisk(_buffer.GetBuffer().AsSpan(0, (int)_buffer.Length));
+                    _buffer.SetLength(0);
+                }
+
+                stream.Flush();
+            }
+
+            protected override void Dispose(bool disposing)
+            {
+                if (disposing)
+                {
+                    try
+                    {
+                        if (_buffer.Length > 0)
+                        {
+                            WriteToDisk(_buffer.GetBuffer().AsSpan(0, (int)_buffer.Length));
+                        }
+
+                        if (_isBuffered && disk.FailsToClose)
+                            throw new IOException("Cannot close the file");
+                    }
+                    finally
+                    {
+                        stream.Dispose();
+                    }
+                }
+
+                base.Dispose(disposing);
+            }
+
+            private void WriteToDisk(ReadOnlySpan<byte> buffer)
+            {
+                if (disk.IsFull)
+                    throw new IOException("No space left on device");
+
+                if (disk.FailsToClose && !_isBuffered)
+                {
+                    // The start of the data is written
+                    stream.Write(buffer[..(buffer.Length / 2)]);
+                    throw new IOException("No space left on device");
+                }
+
+                stream.Write(buffer);
+            }
+        }
+
+        private bool IsBuffered => isBuffered;
+    }
+
+    /// <summary>A disk whose first write waits for <see cref="Unblock"/>, so a test can fill the queue.</summary>
+    private sealed class BlockingDisk : IDisposable
+    {
+        private readonly ManualResetEventSlim _writing = new();
+        private readonly ManualResetEventSlim _unblocked = new();
+
+        public Stream CreateStream(Stream stream) => new BlockingStream(this, stream);
+
+        public void WaitForWrite(CancellationToken cancellationToken) => _writing.Wait(cancellationToken);
+
+        public void Unblock() => _unblocked.Set();
+
+        public void Dispose()
+        {
+            _writing.Dispose();
+            _unblocked.Dispose();
+        }
+
+        private sealed class BlockingStream(BlockingDisk disk, Stream stream) : WriteOnlyStream
+        {
+            public override void Write(ReadOnlySpan<byte> buffer)
+            {
+                disk._writing.Set();
+                disk._unblocked.Wait();
+                stream.Write(buffer);
+            }
+
+            public override void Flush() => stream.Flush();
+        }
+    }
+
+    private abstract class WriteOnlyStream : Stream
+    {
+        public override bool CanRead => false;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => true;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public abstract override void Write(ReadOnlySpan<byte> buffer);
+
+        public override void Write(byte[] buffer, int offset, int count) => Write(buffer.AsSpan(offset, count));
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+    }
+
+    private sealed class IntegerStateFormatter() : FileFormatter("integer")
+    {
+        public override void Write<TState>(in LogEntry<TState> logEntry, DateTimeOffset timestamp, FileLoggerOptions options, IExternalScopeProvider? scopeProvider, TextWriter textWriter)
+        {
+            textWriter.Write((int)(object)logEntry.State!);
+        }
+    }
+
+    private sealed class TestOptionsMonitor(FileLoggerOptions currentValue) : IOptionsMonitor<FileLoggerOptions>
+    {
+        private Action<FileLoggerOptions, string?>? _listener;
+
+        public FileLoggerOptions CurrentValue => currentValue;
+
+        public FileLoggerOptions Get(string? name) => currentValue;
+
+        public IDisposable? OnChange(Action<FileLoggerOptions, string?> listener)
+        {
+            _listener += listener;
+            return null;
+        }
+
+        public void Change(FileLoggerOptions options, string? name) => _listener?.Invoke(options, name);
+    }
+
+    /// <summary>A time provider whose clock can go back.</summary>
+    private sealed class AdjustableTimeProvider : TimeProvider
+    {
+        public DateTimeOffset UtcNow { get; set; }
+
+        public override DateTimeOffset GetUtcNow() => UtcNow;
     }
 
     /// <summary>A time provider that reports a later time to every thread but the one that created it.</summary>

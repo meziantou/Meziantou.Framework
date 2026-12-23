@@ -44,10 +44,11 @@ public sealed class FileLoggerOptions
 
     /// <summary>
     /// Gets or sets a value indicating whether an existing log file is reused instead of creating a new one. Defaults to <see langword="false" />.
-    /// When a matching file is already in use by another process, a new file is created.
+    /// When the matching file is already in use, or cannot be written, a new file is created.
     /// </summary>
     /// <remarks>
-    /// A file is reused only when its name matches the name the provider computes when it starts, so this option has no effect unless the name is stable:
+    /// The provider continues the last file of the current period, unless this file is compressed or has reached <see cref="MaxFileSizeInBytes" />.
+    /// The period and the prefix, the extension and the process identifier of the name must match the ones the provider computes when it starts, so this option has no effect unless the name is stable:
     /// <list type="bullet">
     /// <item><description><see cref="RollInterval" /> must be set. <see cref="RollInterval.None" /> includes the seconds in the name, so the name changes on every start.</description></item>
     /// <item><description><see cref="IncludeProcessIdInFileName" /> must be <see langword="false" /> to reuse a file across restarts, as the identifier of the process changes.</description></item>
@@ -74,7 +75,8 @@ public sealed class FileLoggerOptions
         }
     }
 
-    /// <summary>Gets or sets the maximum number of log files to keep in the directory. Older files are deleted when a new file is created. Defaults to <see langword="null" /> (no limit).</summary>
+    /// <summary>Gets or sets the maximum number of log files to keep in the directory. Older files are deleted when the provider starts and when a new file is created. Defaults to <see langword="null" /> (no limit).</summary>
+    /// <remarks>Only the files whose name is one that the provider creates with these options are counted and deleted. The files that a provider is writing are never deleted.</remarks>
     public int? MaxRetainedFiles
     {
         get => _maxRetainedFiles;
@@ -127,7 +129,7 @@ public sealed class FileLoggerOptions
     /// <summary>Gets or sets a value indicating whether the trace id and the span id of the current <see cref="System.Diagnostics.Activity" /> are included in the log messages. Defaults to <see langword="false" />.</summary>
     public bool IncludeActivityTracking { get; set; }
 
-    /// <summary>Gets or sets a value indicating whether the control characters of the messages, the exceptions and the scopes are escaped, so a log entry always spans a single line. Defaults to <see langword="false" />.</summary>
+    /// <summary>Gets or sets a value indicating whether the control characters of the categories, the event names, the messages, the exceptions and the scopes are escaped, so a log entry always spans a single line. Defaults to <see langword="false" />.</summary>
     /// <remarks>
     /// A message containing a line break is written as-is by default, so a value coming from an untrusted source can forge additional log entries.
     /// Set this option to <see langword="true" /> when the messages can contain untrusted data. The stack traces are then written on a single line, which is harder to read.
@@ -139,6 +141,7 @@ public sealed class FileLoggerOptions
     public bool UseShortCategoryName { get; set; }
 
     /// <summary>Gets or sets the format string used to format the timestamp of the log messages. Set it to <see langword="null" /> to omit the timestamp.</summary>
+    /// <remarks>The provider cannot be created with an invalid format. When the format becomes invalid while the application runs, the new options are ignored.</remarks>
     [StringSyntax(StringSyntaxAttribute.DateTimeFormat)]
     public string? TimestampFormat { get; set; } = "yyyy-MM-dd HH:mm:ss.fff";
 
@@ -159,8 +162,11 @@ public sealed class FileLoggerOptions
     /// <summary>Gets or sets the behavior when the message queue is full. Defaults to <see cref="FileLoggerQueueFullMode.Wait" />.</summary>
     public FileLoggerQueueFullMode QueueFullMode { get; set; }
 
-    /// <summary>Gets or sets the maximum duration between two flushes when messages are logged continuously. Defaults to 1 second.</summary>
-    /// <remarks>The pending messages are always flushed as soon as the queue is empty, so this value only matters when the logger cannot keep up with the messages.</remarks>
+    /// <summary>Gets or sets the maximum duration during which a message stays in memory before it is flushed to the file. Defaults to 1 second.</summary>
+    /// <remarks>
+    /// The pending messages are flushed as soon as the queue is empty, so this value only matters when the logger cannot keep up with the messages.
+    /// When the messages are compressed as they are written (<see cref="LogFileCompressionMode.Continuous" />), an empty queue does not flush them, as small compressed blocks make the file bigger: they are flushed after this duration.
+    /// </remarks>
     public TimeSpan FlushInterval
     {
         get => _flushInterval;
@@ -172,6 +178,7 @@ public sealed class FileLoggerOptions
     }
 
     /// <summary>Gets or sets the name of the formatter to use. Supported values are <see cref="FileFormatterNames.Simple" /> and <see cref="FileFormatterNames.Json" />. This value is ignored when <see cref="Formatter" /> is set.</summary>
+    /// <remarks>The provider cannot be created with another value. When the value becomes invalid while the application runs, the new options are ignored.</remarks>
     public string FormatterName
     {
         get => _formatterName;
@@ -193,5 +200,31 @@ public sealed class FileLoggerOptions
         return FormatterName.Equals(FileFormatterNames.Json, StringComparison.OrdinalIgnoreCase)
             ? JsonFileFormatter.Instance
             : SimpleFileFormatter.Instance;
+    }
+
+    /// <summary>Gets a description of the first option that prevents the messages from being formatted, or <see langword="null" /> when they are all valid.</summary>
+    internal string? GetFormatError()
+    {
+        if (Formatter is null &&
+            !FormatterName.Equals(FileFormatterNames.Json, StringComparison.OrdinalIgnoreCase) &&
+            !FormatterName.Equals(FileFormatterNames.Simple, StringComparison.OrdinalIgnoreCase))
+        {
+            return $"The value '{FormatterName}' of the '{nameof(FileLoggerOptions)}.{nameof(FormatterName)}' option is not supported. The supported values are '{FileFormatterNames.Simple}' and '{FileFormatterNames.Json}'";
+        }
+
+        // A custom formatter can use another syntax
+        if (TimestampFormat is not null && Formatter is null or SimpleFileFormatter or JsonFileFormatter)
+        {
+            try
+            {
+                _ = DateTimeOffset.UnixEpoch.ToString(TimestampFormat, CultureInfo.InvariantCulture);
+            }
+            catch (FormatException)
+            {
+                return $"The value '{TimestampFormat}' of the '{nameof(FileLoggerOptions)}.{nameof(TimestampFormat)}' option is not a valid date and time format";
+            }
+        }
+
+        return null;
     }
 }

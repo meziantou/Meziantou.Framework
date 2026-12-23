@@ -315,7 +315,7 @@ public sealed class XunitLoggerTests
         var logger = XUnitLogger.CreateLogger(output, new XUnitLoggerOptions { TimestampFormat = "yyyy" });
         logger.LogInformation("message");
 
-        Assert.Equal([DateTimeOffset.UtcNow.ToLocalTime().ToString("yyyy", CultureInfo.CurrentCulture) + " message" + Environment.NewLine], output.Logs, StringComparer.Ordinal);
+        Assert.Equal([DateTimeOffset.UtcNow.ToLocalTime().ToString("yyyy", CultureInfo.InvariantCulture) + " message" + Environment.NewLine], output.Logs, StringComparer.Ordinal);
     }
 
     [Fact]
@@ -327,8 +327,8 @@ public sealed class XunitLoggerTests
         var local = new InMemoryTestOutputHelper();
         XUnitLogger.CreateLogger(local, new XUnitLoggerOptions { TimestampFormat = "zzz", UseUtcTimestamp = false }).LogInformation("message");
 
-        Assert.Equal([DateTimeOffset.UtcNow.ToString("zzz", CultureInfo.CurrentCulture) + " message" + Environment.NewLine], utc.Logs, StringComparer.Ordinal);
-        Assert.Equal([DateTimeOffset.UtcNow.ToLocalTime().ToString("zzz", CultureInfo.CurrentCulture) + " message" + Environment.NewLine], local.Logs, StringComparer.Ordinal);
+        Assert.Equal([DateTimeOffset.UtcNow.ToString("zzz", CultureInfo.InvariantCulture) + " message" + Environment.NewLine], utc.Logs, StringComparer.Ordinal);
+        Assert.Equal([DateTimeOffset.UtcNow.ToLocalTime().ToString("zzz", CultureInfo.InvariantCulture) + " message" + Environment.NewLine], local.Logs, StringComparer.Ordinal);
     }
 
     [Fact]
@@ -348,7 +348,7 @@ public sealed class XunitLoggerTests
             logger.LogWarning("message");
         }
 
-        var expected = DateTimeOffset.UtcNow.ToLocalTime().ToString("yyyy", CultureInfo.CurrentCulture) + " warn [TheCategory] message" + Environment.NewLine + " => TheScope" + Environment.NewLine;
+        var expected = DateTimeOffset.UtcNow.ToLocalTime().ToString("yyyy", CultureInfo.InvariantCulture) + " warn [TheCategory] message" + Environment.NewLine + " => TheScope" + Environment.NewLine;
         Assert.Equal([expected], output.Logs, StringComparer.Ordinal);
     }
 
@@ -436,6 +436,79 @@ public sealed class XunitLoggerTests
 
         var exception = Assert.Throws<NotSupportedException>(() => logger.LogInformation("message"));
         Assert.Equal("broken helper", exception.Message, StringComparer.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheLevelNoneIsNotWritten(bool includeLogLevel)
+    {
+        var output = new InMemoryTestOutputHelper();
+        var logger = XUnitLogger.CreateLogger(output, new XUnitLoggerOptions { IncludeLogLevel = includeLogLevel });
+        logger.Log(LogLevel.None, "message");
+
+        Assert.Empty(output.Logs);
+    }
+
+    [Fact]
+    public void AnUnknownLevelIsWrittenAsANumber()
+    {
+        var output = new InMemoryTestOutputHelper();
+        var logger = XUnitLogger.CreateLogger(output, new XUnitLoggerOptions { IncludeLogLevel = true });
+        logger.Log((LogLevel)42, "message");
+
+        Assert.Equal(["42 message" + Environment.NewLine], output.Logs, StringComparer.Ordinal);
+    }
+
+    [Fact]
+    public void TheTimestampDoesNotDependOnTheCurrentCulture()
+    {
+        var previousCulture = CultureInfo.CurrentCulture;
+        var culture = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+        culture.DateTimeFormat.DateSeparator = "~";
+        culture.DateTimeFormat.TimeSeparator = "~";
+        CultureInfo.CurrentCulture = culture;
+        try
+        {
+            var output = new InMemoryTestOutputHelper();
+            var logger = XUnitLogger.CreateLogger(output, new XUnitLoggerOptions { TimestampFormat = "yyyy/MM/dd HH:mm" });
+            logger.LogInformation("message");
+
+            Assert.Matches("^[0-9]{4}/[0-9]{2}/[0-9]{2} [0-9]{2}:[0-9]{2} message", Assert.Single(output.Logs));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previousCulture;
+        }
+    }
+
+    [Fact]
+    public void TheAccessorIsCalledForEveryMessage()
+    {
+        ITestOutputHelper? current = null;
+        using var loggerFactory = LoggerFactory.Create(builder => builder.AddXunit(() => current, new XUnitLoggerOptions { IncludeCategory = true }));
+        var logger = loggerFactory.CreateLogger("category");
+        logger.LogInformation("Not written by the accessor");
+
+        var first = new InMemoryTestOutputHelper();
+        current = first;
+        logger.LogInformation("1");
+
+        var second = new InMemoryTestOutputHelper();
+        current = second;
+        logger.LogInformation("2");
+
+        Assert.Equal(["[category] 1" + Environment.NewLine], first.Logs, StringComparer.Ordinal);
+        Assert.Equal(["[category] 2" + Environment.NewLine], second.Logs, StringComparer.Ordinal);
+    }
+
+    [Fact]
+    public void ANullOutputHelperIsNotAmbiguous()
+    {
+        using var loggerFactory = LoggerFactory.Create(builder => builder.AddXunit(null, new XUnitLoggerOptions { IncludeLogLevel = true }));
+        loggerFactory.CreateLogger("category").LogInformation("For the current test");
+
+        Assert.Contains("info For the current test", TestContext.Current.TestOutputHelper?.Output, StringComparison.Ordinal);
     }
 
     private sealed class MyType;

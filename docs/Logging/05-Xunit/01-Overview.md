@@ -18,6 +18,8 @@ ILogger<MyType> typedLogger = XUnitLogger.CreateLogger<MyType>();
 
 The logger reads `TestContext.Current.TestOutputHelper` every time it writes. This is the recommended way to log from code whose lifetime is not tied to a single test, such as a host or a fixture shared by several tests: each entry goes to the test that is running. An entry logged while no test runs is dropped.
 
+xUnit.net stores the current test in the execution context, so only the code that the test calls knows it, including the tasks and the threads that this code starts. The code that something else starts, such as a background service of a shared host, does not know the test, and its entries are dropped. The requests to an ASP.NET Core application under test need a setting: see [Share the application between the tests](03-DependencyInjection.md#share-the-application-between-the-tests).
+
 The category of [CreateLogger\<T\>()](cref:Meziantou.Extensions.Logging.Xunit.v3.XUnitLogger.CreateLogger) is the full name of `T`.
 
 ## Write to a given test

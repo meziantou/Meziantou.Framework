@@ -132,7 +132,7 @@ A small stylesheet can run for hours (two recursive calls with a counter of 40 m
 | --- | --- | --- |
 | [MaxSteps](cref:Meziantou.Framework.WebPlatform.Dom.XsltOptions.MaxSteps) | 100,000,000 | The instructions instantiated, the expressions evaluated, the patterns matched and the nodes copied |
 | [MaxOutputNodes](cref:Meziantou.Framework.WebPlatform.Dom.XsltOptions.MaxOutputNodes) | 2,000,000 | The nodes created, in the result and in the result tree fragments of the variables |
-| [MaxCharacters](cref:Meziantou.Framework.WebPlatform.Dom.XsltOptions.MaxCharacters) | 100,000,000 | The characters of the strings the expressions return, and of the text, attribute values, comments and processing instructions created (a string that doubles at each call of a template reaches gigabytes in about 30 calls) |
+| [MaxCharacters](cref:Meziantou.Framework.WebPlatform.Dom.XsltOptions.MaxCharacters) | 100,000,000 | The characters of the strings the expressions return, and of the text, attribute values, comments and processing instructions created (a string that doubles at each call of a template reaches gigabytes in about 30 calls). It is also the maximum length of a string created inside an expression, by `concat()` or `translate()` |
 | [Timeout](cref:Meziantou.Framework.WebPlatform.Dom.XsltOptions.Timeout) | 10 seconds | The duration of the transformation, also checked while an expression navigates the trees, and the time allowed to the loads of `xsl:include`, `xsl:import` and `document()`; null for no limit |
 
 <!-- ref:../../../tests/Meziantou.Framework.WebPlatform.Tests/Dom/BrowsingContextTests.cs;region=WebPlatform_XsltLimits;format=md-fenced-code-block;dedent=true -->

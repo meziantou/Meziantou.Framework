@@ -1,0 +1,1 @@
+translate(substring-before(string(.), 'y'), '1x', 'a')

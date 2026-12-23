@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Collections.Concurrent;
+using System.Runtime.ExceptionServices;
 using System.Xml;
 using System.Xml.XPath;
 using Meziantou.Framework.WebPlatform.Scripting;
@@ -193,13 +194,18 @@ public sealed class XPathResult
 [IdlInterface("XPathExpression", "https://dom.spec.whatwg.org/#xpathexpression")]
 public sealed class XPathExpression
 {
-    private sealed record CompiledXPathExpression(ClrXPathExpression Expression, string? HtmlPrefix, string? AttributeFunctionPrefix);
+    private sealed record CompiledXPathExpression(ClrXPathExpression Expression, string HtmlPrefix, string FunctionPrefix);
+
+    private const int MaxCachedExpressionLength = 1000;
+    private const int MaxCachedExpressionCount = 1024;
 
     private static readonly ConcurrentDictionary<(string Expression, bool Html), CompiledXPathExpression> Cache = new();
     private static readonly System.Buffers.SearchValues<char> NumberChars = System.Buffers.SearchValues.Create("0123456789.");
 
     private readonly string _expression;
     private readonly IXPathNSResolver? _resolver;
+    private CompiledXPathExpression? _compiled;
+    private CompiledXPathExpression? _compiledForHtml;
 
     internal XPathExpression(string expression, IXPathNSResolver? resolver)
     {
@@ -210,32 +216,43 @@ public sealed class XPathExpression
         _ = GetCompiled(isHtml: false);
     }
 
-    private static CompiledXPathExpression GetCompiled(bool isHtml, string expression) => Cache.GetOrAdd((expression, isHtml), static key =>
-    {
-        try
-        {
-            var rewritten = key.Html ? XPathExpressionRewriter.RewriteWithNamespaces(key.Expression) : null;
-            var expressionToCompile = rewritten?.Expression ?? key.Expression;
-            return new CompiledXPathExpression(
-                ClrXPathExpression.Compile(expressionToCompile),
-                rewritten?.HtmlPrefix,
-                rewritten?.AttributeFunctionPrefix);
-        }
-        catch (XPathException ex)
-        {
-            throw DomException.Syntax($"'{key.Expression}' is not a valid XPath expression: {ex.Message}");
-        }
-    });
-
     private CompiledXPathExpression GetCompiled(bool isHtml)
     {
-        var compiled = GetCompiled(isHtml, _expression);
-        if (Cache.Count > 1024)
+        ref var compiled = ref isHtml ? ref _compiledForHtml : ref _compiled;
+        if (compiled is not null)
+            return compiled;
+
+        // The cache is shared by all the documents and lives as long as the process: the long expressions are not kept
+        if (_expression.Length > MaxCachedExpressionLength)
+            return compiled = CreateCompiled((_expression, isHtml));
+
+        compiled = Cache.GetOrAdd((_expression, isHtml), CreateCompiled);
+        if (Cache.Count > MaxCachedExpressionCount)
         {
             Cache.Clear();
         }
 
         return compiled;
+    }
+
+    private static CompiledXPathExpression CreateCompiled((string Expression, bool Html) key)
+    {
+        try
+        {
+            // The constructor compiles the expression for the XML documents first: its syntax is checked before it is rewritten
+            var rewritten = XPathExpressionRewriter.RewriteWithNamespaces(key.Expression, key.Html);
+            var expression = key.Html ? null : ClrXPathExpression.Compile(key.Expression);
+            if (expression is null || rewritten.Expression != key.Expression)
+            {
+                expression = ClrXPathExpression.Compile(rewritten.Expression);
+            }
+
+            return new CompiledXPathExpression(expression, rewritten.HtmlPrefix, rewritten.FunctionPrefix);
+        }
+        catch (XPathException ex)
+        {
+            throw DomException.Syntax($"'{key.Expression}' is not a valid XPath expression: {ex.Message}");
+        }
     }
 
     /// <summary>Compiles the expression (rewritten for HTML documents) and binds the namespace resolver.</summary>
@@ -245,7 +262,7 @@ public sealed class XPathExpression
         var clone = compiled.Expression.Clone();
         try
         {
-            clone.SetContext(new DomXsltContext(_resolver, compiled.HtmlPrefix, compiled.AttributeFunctionPrefix));
+            clone.SetContext(new DomXsltContext(_resolver, compiled.HtmlPrefix, compiled.FunctionPrefix));
         }
         catch (Exception ex)
         {
@@ -298,13 +315,24 @@ public sealed class XPathExpression
             // The node-sets are evaluated lazily: the errors of the steps (e.g. "0/p", a path from a number) are reported
             // while the nodes of the result are collected. An evaluation run by a script stops when the script engine
             // interrupts the script (e.g. its timeout): the cost of an expression can be exponential in its length.
-            var counter = RunningScript.InterruptCheck is { } checkInterrupt ? new XPathNavigationCounter(checkInterrupt) : null;
+            var counter = RunningScript.InterruptCheck is { } checkInterrupt ? new XPathNavigationCounter(checkInterrupt, static length => RunningScript.EnsureCanAllocate(length * sizeof(char))) : null;
             var value = new DomXPathNavigator(contextNode, stripper: null, counter).Evaluate(expression);
             return CreateResult(value, type, contextNode);
         }
         catch (Exception ex)
         {
             RethrowResolverOrDomException(ex);
+
+            // System.Xml.XPath wraps the exceptions of the functions, e.g. the interruption of the script
+            var innerException = ex;
+            while (innerException is XPathException)
+            {
+                innerException = innerException.InnerException;
+            }
+
+            if (ex is XPathException && innerException is not null)
+                ExceptionDispatchInfo.Throw(innerException);
+
             if (ex is XPathException)
                 throw new TypeErrorException(ex.Message, ex);
 

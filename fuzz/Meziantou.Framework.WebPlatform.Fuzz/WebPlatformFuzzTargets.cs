@@ -53,6 +53,9 @@ public static partial class WebPlatformFuzzTargets
     // The documents of the queries are shared: the queries do not mutate them
     private static readonly Lazy<Document> QueryDocument = new(() => HtmlDocumentParser.ParseDocument(QueryDocumentMarkup));
     private static readonly Lazy<Document> XPathDocument = new(() => HtmlDocumentParser.ParseDocument(XPathDocumentMarkup));
+    private static readonly Lazy<Document> XPathXmlDocument = new(() => XmlDocumentParser.ParseDocument("""
+        <r a="1"><b id="b1">x</b><p>1</p>y<b/><!--c--><p><b/><p>2</p> <b>3</b></p><![CDATA[z]]>t<?pi d?><b id="b2"/><p/></r>
+        """));
 
     // The cost of an expression grows with its nesting (see XPathDocumentMarkup): the longer inputs are truncated
     private const int XPathMaxLength = 256;
@@ -931,6 +934,7 @@ public static partial class WebPlatformFuzzTargets
         if (GetXPathPredicateDepth(input) > XPathMaxPredicateDepth)
             return;
 
+        CheckRewrittenXPath(input);
         var document = XPathDocument.Value;
         try
         {
@@ -975,6 +979,72 @@ public static partial class WebPlatformFuzzTargets
         catch (TypeErrorException)
         {
             // The result cannot be converted to the requested type
+        }
+    }
+
+    /// <summary>
+    /// Checks that the expression that is rewritten before its evaluation (the string functions, the steps that select a sibling
+    /// by its position) has the result of the original one, evaluated by System.Xml.XPath.
+    /// </summary>
+    private static void CheckRewrittenXPath(string input)
+    {
+        // The name tests of an XML document are not changed. The namespace prefixes have no resolver
+        var document = XPathXmlDocument.Value;
+        object expected;
+        try
+        {
+            var expression = System.Xml.XPath.XPathExpression.Compile(input);
+            expression.SetContext(new DomXsltContext(resolver: null, htmlPrefix: null, functionPrefix: null));
+            expected = new DomXPathNavigator(document.DocumentElement!).Evaluate(expression);
+            if (expected is System.Xml.XPath.XPathNodeIterator iterator)
+            {
+                var nodes = new List<object?>();
+                while (iterator.MoveNext())
+                {
+                    nodes.Add(iterator.Current!.UnderlyingObject);
+                }
+
+                expected = nodes.Where(node => node is not null).ToList();
+            }
+        }
+        catch (Exception ex) when (ex is System.Xml.XPath.XPathException or XPathDomException)
+        {
+            // Some errors depend on the nodes that System.Xml.XPath visits
+            return;
+        }
+
+        object actual;
+        try
+        {
+            actual = Read(document.Evaluate(input, document.DocumentElement!));
+        }
+        catch (TypeErrorException ex) when (ex.Message.Contains("node-set", StringComparison.Ordinal))
+        {
+            // A path from the result of a string function (concat('a', 'b')//c) is an error that is reported when it is evaluated
+            return;
+        }
+
+        FuzzAssert.True(expected is List<object?> expectedNodes ? actual is List<object?> actualNodes && expectedNodes.SequenceEqual(actualNodes) : expected.Equals(actual), "The rewritten expression has the result of the original one");
+
+        static object Read(XPathResult result)
+        {
+            switch (result.ResultType)
+            {
+                case XPathResult.NumberType:
+                    return result.NumberValue;
+                case XPathResult.StringType:
+                    return result.StringValue;
+                case XPathResult.BooleanType:
+                    return result.BooleanValue;
+                default:
+                    var nodes = new List<object?>();
+                    while (result.IterateNext() is { } node)
+                    {
+                        nodes.Add(node);
+                    }
+
+                    return nodes;
+            }
         }
     }
 

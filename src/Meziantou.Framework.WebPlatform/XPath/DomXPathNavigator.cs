@@ -71,6 +71,9 @@ internal sealed class DomXPathNavigator : XPathNavigator
         _counter = other._counter;
     }
 
+    /// <summary>The counter of the moves of this navigator and of its clones, if any: the functions of the expressions check the limits with it.</summary>
+    public XPathNavigationCounter? Counter => _counter;
+
     /// <summary>The DOM node of the current position (the Attr node for attributes, the first Text node of a text run), or null for namespace nodes.</summary>
     public Node? CurrentNode
     {
@@ -633,11 +636,17 @@ internal sealed class DomXPathNavigator : XPathNavigator
 
 /// <summary>
 /// Counts the moves of the <see cref="DomXPathNavigator"/> instances that share it, and calls a check every
-/// <see cref="Interval"/> moves: the check throws to stop an evaluation that takes too long.
+/// <see cref="Interval"/> moves: the check throws to stop an evaluation that takes too long. The functions that process long
+/// strings count their characters, and check the length of the strings that they create.
 /// </summary>
-internal sealed class XPathNavigationCounter(Action check)
+/// <param name="check">Called periodically: throws to stop the evaluation.</param>
+/// <param name="checkStringLength">Called before a function creates a string, with its length: throws when it is too long.</param>
+internal sealed class XPathNavigationCounter(Action check, Action<long> checkStringLength)
 {
     public const int Interval = 1024;
+
+    // Processing a character of a string takes less time than a move
+    private const int CharactersPerMove = 32;
 
     private int _remaining = Interval;
 
@@ -648,6 +657,19 @@ internal sealed class XPathNavigationCounter(Action check)
             _remaining = Interval;
             check();
         }
+    }
+
+    /// <summary>Counts the characters processed by a function.</summary>
+    public void Count(int characterCount)
+    {
+        _remaining -= characterCount / CharactersPerMove;
+        Count();
+    }
+
+    public void CheckStringLength(long length)
+    {
+        checkStringLength(length);
+        Count((int)Math.Min(length, int.MaxValue));
     }
 }
 

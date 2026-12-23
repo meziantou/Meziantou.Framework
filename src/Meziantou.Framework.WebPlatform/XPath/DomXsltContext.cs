@@ -16,7 +16,7 @@ internal sealed class XPathDomException(DomException exception) : Exception(exce
 
 /// <summary>
 /// The context of the evaluation: namespace prefixes are resolved by the XPathNSResolver
-/// (https://dom.spec.whatwg.org/#callbackdef-xpathnsresolver), and the functions used by the HTML rewriting are provided.
+/// (https://dom.spec.whatwg.org/#callbackdef-xpathnsresolver), and the functions used by the rewritten expressions are provided.
 /// </summary>
 internal sealed class DomXsltContext : XsltContext
 {
@@ -24,14 +24,14 @@ internal sealed class DomXsltContext : XsltContext
 
     private readonly IXPathNSResolver? _resolver;
     private readonly string? _htmlPrefix;
-    private readonly string? _attributeFunctionPrefix;
+    private readonly string? _functionPrefix;
 
-    public DomXsltContext(IXPathNSResolver? resolver, string? htmlPrefix, string? attributeFunctionPrefix)
+    public DomXsltContext(IXPathNSResolver? resolver, string? htmlPrefix, string? functionPrefix)
         : base(new NameTable())
     {
         _resolver = resolver;
         _htmlPrefix = htmlPrefix;
-        _attributeFunctionPrefix = attributeFunctionPrefix;
+        _functionPrefix = functionPrefix;
     }
 
     public override bool Whitespace => true;
@@ -44,7 +44,7 @@ internal sealed class DomXsltContext : XsltContext
         if (prefix == _htmlPrefix)
             return Namespaces.Html;
 
-        if (prefix == _attributeFunctionPrefix)
+        if (prefix == _functionPrefix)
             return FunctionNamespace;
 
         if (prefix == "xml")
@@ -75,8 +75,14 @@ internal sealed class DomXsltContext : XsltContext
 
     public override IXsltContextFunction ResolveFunction(string prefix, string name, XPathResultType[] argTypes)
     {
-        if (prefix == _attributeFunctionPrefix && name == XPathExpressionRewriter.AttributeFunctionName)
-            return AttributeNameMatchesFunction.Instance;
+        if (prefix == _functionPrefix)
+        {
+            if (name == XPathExpressionRewriter.AttributeFunctionName)
+                return AttributeNameMatchesFunction.Instance;
+
+            if ((XPathStringFunction.Get(name) ?? (IXsltContextFunction?)XPathSiblingFunction.Get(name)) is { } function)
+                return function;
+        }
 
         throw new XPathDomException(DomException.Syntax($"The function '{(prefix.Length > 0 ? prefix + ":" : "")}{name}' is not supported"));
     }

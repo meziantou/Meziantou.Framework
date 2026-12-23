@@ -1,0 +1,1 @@
+//b/following-sibling::p[1]/preceding-sibling::*[2][self::b]

@@ -2,6 +2,7 @@ using System.Xml;
 using System.Xml.XPath;
 using System.Xml.Xsl;
 using Meziantou.Framework.WebPlatform.Dom;
+using Meziantou.Framework.WebPlatform.XPath;
 using ClrXPathExpression = System.Xml.XPath.XPathExpression;
 
 namespace Meziantou.Framework.WebPlatform.Xslt;
@@ -120,6 +121,8 @@ internal sealed class XsltExpressionContext : XsltContext
         _kind = kind;
     }
 
+    public XsltExpressionKind Kind => _kind;
+
     public XsltNamespaceScope NamespaceScope { get; }
 
     /// <summary>The base URI of the element of the stylesheet, which resolves the relative URIs of document().</summary>
@@ -131,6 +134,9 @@ internal sealed class XsltExpressionContext : XsltContext
     {
         // The default namespace is not used for the names of an expression (https://www.w3.org/TR/xslt-10/#qname)
         if (prefix.Length == 0)
+            return "";
+
+        if (prefix == XPathExpressionRewriter.FunctionPrefix && NamespaceScope.Lookup(prefix) is null)
             return "";
 
         return NamespaceScope.Lookup(prefix) ?? throw new XsltException($"The namespace prefix '{prefix}' is not declared");
@@ -193,6 +199,9 @@ internal sealed class XsltExpressionContext : XsltContext
 
             return new XsltFunction(this, kind, name);
         }
+
+        if (prefix == XPathExpressionRewriter.FunctionPrefix && (XPathStringFunction.Get(name) ?? (IXsltContextFunction?)XPathSiblingFunction.Get(name)) is { } function)
+            return function;
 
         var ns = NamespaceScope.Lookup(prefix);
         if (ns == ExsltCommonNamespace)
@@ -332,6 +341,17 @@ internal sealed class XsltExpression
         try
         {
             var expression = ClrXPathExpression.Compile(text);
+
+            // The syntax is checked before the expression is rewritten. The location steps of a pattern are not changed
+            if (!text.Contains(XPathExpressionRewriter.FunctionPrefix, StringComparison.Ordinal))
+            {
+                var rewritten = XPathExpressionRewriter.Rewrite(text, isHtml: false, replaceSiblingSteps: context.Kind is XsltExpressionKind.Expression or XsltExpressionKind.KeyUse);
+                if (rewritten != text)
+                {
+                    expression = ClrXPathExpression.Compile(rewritten);
+                }
+            }
+
             expression.SetContext(context);
             return new XsltExpression(text, expression, context);
         }
@@ -362,6 +382,7 @@ internal sealed class XsltExpression
         catch (XPathException ex)
         {
             // System.Xml.XPath wraps the errors of the functions
+            execution.RethrowInterruption();
             for (Exception? inner = ex.InnerException; inner is not null; inner = inner.InnerException)
             {
                 if (inner is XsltException xsltException)

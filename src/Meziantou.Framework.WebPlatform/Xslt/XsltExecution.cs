@@ -1,7 +1,9 @@
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
+using System.Runtime.ExceptionServices;
 using System.Xml.XPath;
 using Meziantou.Framework.WebPlatform.Dom;
+using Meziantou.Framework.WebPlatform.Scripting;
 using Meziantou.Framework.WebPlatform.Urls;
 using Meziantou.Framework.WebPlatform.XPath;
 
@@ -75,6 +77,7 @@ internal sealed class XsltExecution
     private XsltTemplate? _currentTemplate;
     private XsltQName _currentMode = XsltStylesheet.DefaultMode;
     private readonly Action? _interrupt;
+    private Exception? _interruption;
     private readonly long _startTimestamp = Stopwatch.GetTimestamp();
     private int _depth;
     private long _steps;
@@ -89,7 +92,7 @@ internal sealed class XsltExecution
         _limits = limits;
         _interrupt = interrupt;
         _stripper = stylesheet.HasStripSpace ? new XsltWhitespaceStripper(stylesheet) : null;
-        _navigationCounter = new XPathNavigationCounter(CheckInterrupt);
+        _navigationCounter = new XPathNavigationCounter(CheckInterrupt, CheckStringLength);
         ScratchDocument = new Document(isHtmlDocument: false, "application/xml");
         Output = new XsltResultBuilder(this, ScratchDocument.CreateDocumentFragment());
     }
@@ -178,7 +181,22 @@ internal sealed class XsltExecution
         if (_limits.Timeout is { } timeout && Stopwatch.GetElapsedTime(_startTimestamp) > timeout)
             throw new XsltException("The transformation exceeds its time limit");
 
-        _interrupt?.Invoke();
+        try
+        {
+            _interrupt?.Invoke();
+        }
+        catch (Exception ex)
+        {
+            _interruption = ex;
+            throw;
+        }
+    }
+
+    /// <summary>Rethrows the exception that interrupts the script that runs the transformation, when System.Xml.XPath wrapped it.</summary>
+    public void RethrowInterruption()
+    {
+        if (_interruption is not null)
+            ExceptionDispatchInfo.Throw(_interruption);
     }
 
     /// <summary>Counts a node of a result tree, and stops the transformation when there are too many.</summary>
@@ -186,6 +204,23 @@ internal sealed class XsltExecution
     {
         if (++OutputNodeCount > _limits.MaxOutputNodes)
             throw new XsltException("The transformation creates too many nodes");
+    }
+
+    /// <summary>Checks the length of a string that a function of an expression creates: the expression may not return it.</summary>
+    private void CheckStringLength(long length)
+    {
+        if (length > _limits.MaxCharacters)
+            throw new XsltException("The transformation creates too much text");
+
+        try
+        {
+            RunningScript.EnsureCanAllocate(length * sizeof(char));
+        }
+        catch (Exception ex)
+        {
+            _interruption = ex;
+            throw;
+        }
     }
 
     /// <summary>

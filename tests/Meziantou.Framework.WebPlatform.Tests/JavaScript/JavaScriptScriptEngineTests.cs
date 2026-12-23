@@ -186,6 +186,29 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
         Assert.NotEmpty(_errors);
     }
 
+    // The string functions check the limits of the script: a search whose time is the product of the lengths of its arguments,
+    // and a string that is longer than the memory limit
+    [Theory(DisableParallelization = true)]
+    [InlineData("contains(\"' + 'a'.repeat(n) + '\",\"' + 'a'.repeat(n / 4) + 'b' + 'a'.repeat(n / 4) + '\")", JsTerminationReason.Timeout)]
+    [InlineData("substring-after(\"' + 'a'.repeat(n) + '\",\"' + 'a'.repeat(n / 4) + 'b' + 'a'.repeat(n / 4) + '\")", JsTerminationReason.Timeout)]
+    [InlineData("string-length(concat(' + new Array(1000).fill('/html/@a').join() + '))", JsTerminationReason.MemoryLimit)]
+    public void XPathEvaluate_StringFunctions_StopAtTheLimitsOfTheScript(string expression, JsTerminationReason reason)
+    {
+        var script = $$"""
+            <html><script>
+              const n = 4000000;
+              document.documentElement.setAttribute('a', 'a'.repeat(100000));
+              try { document.evaluate('{{expression}}', document, null, XPathResult.ANY_TYPE, null); document.title = 'done'; } catch (e) { document.title = e.name; }
+            </script>
+            <script>document.title += '|next'</script>
+            """;
+
+        using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { Timeout = reason is JsTerminationReason.Timeout ? TimeSpan.FromMilliseconds(500) : null, MemoryLimit = reason is JsTerminationReason.MemoryLimit ? 128 * 1024 * 1024 : null });
+        var document = CpuTimeBudget.Run("Evaluating an XPath expression that exceeds the limits of the script", TimeSpan.FromSeconds(10), () => Load(script, engine));
+        Assert.Equal("|next", document.Title);
+        Assert.Equal(reason, Assert.IsType<JsTerminationException>(Assert.Single(_errors).TerminationException).Reason);
+    }
+
     [Fact]
     public void Documentation_Random()
     {

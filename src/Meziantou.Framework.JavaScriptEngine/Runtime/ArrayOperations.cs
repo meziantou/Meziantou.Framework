@@ -230,28 +230,17 @@ internal static class ArrayOperations
 
         // The indices greater than 2^32-2 are not array indices: they are not tracked
         var next = Math.Min(length, uint.MaxValue);
+        if (k >= next)
+            return k;
+
+        // The table first: the search of the dense elements stops at the result, so that it reads each hole once in a loop
+        if (obj.NextTableIndex(k) is >= 0 and var nextTable && nextTable < next)
+        {
+            next = nextTable;
+        }
+
         var nextDense = obj.NextDenseElement(k, next);
-        if (nextDense >= 0)
-        {
-            next = nextDense;
-        }
-
-        if (!obj.HasOnlyDenseElements && k < next)
-        {
-            var indices = obj.GetIndexedTableKeys();
-            var position = indices.BinarySearch((uint)k);
-            if (position < 0)
-            {
-                position = ~position;
-            }
-
-            if (position < indices.Length && indices[position] < next)
-            {
-                next = indices[position];
-            }
-        }
-
-        return Math.Max(next, k);
+        return nextDense >= 0 ? nextDense : next;
     }
 
     /// <summary>The last index in [0, k] of an element that may exist (see <see cref="SkipHoles"/>), -1 when there is none; k when the holes are observable.</summary>
@@ -263,38 +252,84 @@ internal static class ArrayOperations
         if (k >= uint.MaxValue || (obj is not JsArray && obj.IsExotic) || !PrototypesHaveNoElements(obj))
             return k;
 
-        var previous = obj.PreviousDenseElement(k);
-
-        if (!obj.HasOnlyDenseElements)
-        {
-            // The last index of the table that is less than or equal to k
-            var indices = obj.GetIndexedTableKeys();
-            var position = indices.BinarySearch((uint)k);
-            if (position < 0)
-            {
-                position = ~position - 1;
-            }
-
-            if (position >= 0 && indices[position] > previous)
-            {
-                previous = indices[position];
-            }
-        }
-
-        return previous;
+        var previousTable = obj.PreviousTableIndex(k);
+        var previousDense = obj.PreviousDenseElement(k, previousTable + 1);
+        return previousDense >= 0 ? previousDense : previousTable;
     }
 
     /// <summary>
-    /// Gets whether the elements [0, length) of an array are all in its dense storage, so that reading, writing and moving
-    /// them is not observable. The array must be extensible and its prototypes must not have elements.
+    /// The number of steps, at most <paramref name="count"/>, that a loop which walks two ranges of the elements can skip
+    /// because both elements are holes: the elements <paramref name="first"/> and <paramref name="second"/>, then the next
+    /// ones in the direction of each range (a step of 1 or -1). It is 0 when the holes are observable (see <see cref="SkipHoles"/>).
+    /// The cost is proportional to the result: searching the next element of each range on its own would read the holes of
+    /// a range again for each element of the other one.
     /// </summary>
-    public static bool IsPackedArray(JsObject obj, long length, out JsArray array)
+    public static long CountHolePairs(JsObject obj, long first, int firstStep, long second, int secondStep, long count)
+    {
+        if (count <= 0 || TryGetDenseElement(obj, first, out _) || TryGetDenseElement(obj, second, out _))
+            return 0;
+
+        if ((obj is not JsArray && obj.IsExotic) || !PrototypesHaveNoElements(obj))
+            return 0;
+
+        count = LimitHoles(obj, first, firstStep, LimitHoles(obj, second, secondStep, count));
+        if (!obj.HasAnyDenseElement())
+            return Math.Max(count, 0);
+
+        long skipped = 0;
+        long chunkLength = 8;
+        while (skipped < count)
+        {
+            var length = Math.Min(chunkLength, count - skipped);
+            var holes = CountDenseHoles(obj, first + (skipped * firstStep), firstStep, length);
+            holes = CountDenseHoles(obj, second + (skipped * secondStep), secondStep, holes);
+            skipped += holes;
+            if (holes < length)
+                break;
+
+            chunkLength *= 2;
+        }
+
+        return Math.Max(skipped, 0);
+
+        // The number of steps before the first element of the property table, or before an index that is not an array index
+        static long LimitHoles(JsObject obj, long start, int step, long count)
+        {
+            if (start >= uint.MaxValue)
+                return 0;
+
+            if (step > 0)
+            {
+                var next = obj.NextTableIndex(start);
+                return Math.Min(count, (next >= 0 ? next : uint.MaxValue) - start);
+            }
+
+            return Math.Min(count, start - obj.PreviousTableIndex(start));
+        }
+
+        // The number of holes, at most count, from an index
+        static long CountDenseHoles(JsObject obj, long start, int step, long count)
+        {
+            if (step > 0)
+            {
+                var next = obj.NextDenseElement(start, start + count);
+                return next >= 0 ? next - start : count;
+            }
+
+            var previous = obj.PreviousDenseElement(start, start - count + 1);
+            return previous >= 0 ? start - previous : count;
+        }
+    }
+
+    /// <summary>
+    /// Gets whether the elements of an array are all in its dense storage and are writable and configurable, so that
+    /// reading, writing and moving them (and the holes) is not observable. The array must be extensible and its prototypes
+    /// must not have elements.
+    /// </summary>
+    public static bool IsDenseArray(JsObject obj, long length, out JsArray array)
     {
         array = null!;
         if (obj is not JsArray candidate || !candidate.HasOnlyDenseElements || !candidate.IsLengthWritable || !candidate.IsExtensibleSlot || candidate.Length != length)
-            return false;
-
-        if (length > 0 && !candidate.IsDensePacked(length))
             return false;
 
         if (!PrototypesHaveNoElements(candidate))

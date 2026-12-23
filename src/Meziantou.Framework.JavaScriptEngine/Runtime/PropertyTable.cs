@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 
 namespace Meziantou.Framework.JavaScriptEngine;
 
@@ -28,8 +29,7 @@ internal sealed class PropertyTable : PropertyMap
     private int _deletedCount;
 
     // The keys that are array indices, sorted: built when they are first read in order, then kept up to date (null: not built)
-    private uint[]? _sortedIndices;
-    private int _sortedIndexCount;
+    private SortedIndexSet? _sortedIndices;
 
     public PropertyTable(int capacity = 4)
     {
@@ -261,9 +261,9 @@ internal sealed class PropertyTable : PropertyMap
         entry.Value = value;
         entry.Flags = flags;
         entry.IsDeleted = false;
-        if (key.IsArrayIndex && _sortedIndices is not null)
+        if (key.IsArrayIndex)
         {
-            InsertSortedIndex(key.ArrayIndex);
+            _sortedIndices?.Add(key.ArrayIndex);
         }
 
         if (_index is not null)
@@ -302,9 +302,9 @@ internal sealed class PropertyTable : PropertyMap
             RemoveFromIndex(_index, _hashes![position], position);
         }
 
-        if (key.IsArrayIndex && _sortedIndices is not null)
+        if (key.IsArrayIndex)
         {
-            RemoveSortedIndex(key.ArrayIndex);
+            _sortedIndices?.Remove(key.ArrayIndex);
         }
 
         entry.IsDeleted = true;
@@ -332,66 +332,41 @@ internal sealed class PropertyTable : PropertyMap
     }
 
     /// <summary>Gets the keys that are array indices, in ascending order.</summary>
-    public ReadOnlySpan<uint> GetSortedIndices()
+    public uint[] GetSortedIndices() => GetIndexSet().ToArray();
+
+    /// <summary>Gets the greatest key that is an array index, or -1.</summary>
+    public long GetLastIndex() => GetIndexSet().GetLast();
+
+    /// <summary>Gets the first key that is an array index greater than or equal to <paramref name="index"/>, or -1.</summary>
+    public long GetNextIndex(uint index) => GetIndexSet().GetNext(index);
+
+    /// <summary>Gets the last key that is an array index less than or equal to <paramref name="index"/>, or -1.</summary>
+    public long GetPreviousIndex(uint index) => GetIndexSet().GetPrevious(index);
+
+    private SortedIndexSet GetIndexSet()
     {
         if (_lazyIntrinsics is not null)
         {
             CreateLazyProperties();
         }
 
-        if (_sortedIndices is null)
-        {
-            var count = 0;
-            for (var i = 0; i < _count; i++)
-            {
-                ref var entry = ref _entries[i];
-                if (!entry.IsDeleted && entry.KeyIndex != uint.MaxValue)
-                {
-                    count++;
-                }
-            }
-
-            var indices = new uint[Math.Max(count, 4)];
-            count = 0;
-            for (var i = 0; i < _count; i++)
-            {
-                ref var entry = ref _entries[i];
-                if (!entry.IsDeleted && entry.KeyIndex != uint.MaxValue)
-                {
-                    indices[count++] = entry.KeyIndex;
-                }
-            }
-
-            Array.Sort(indices, 0, count);
-            _sortedIndices = indices;
-            _sortedIndexCount = count;
-        }
-
-        return _sortedIndices.AsSpan(0, _sortedIndexCount);
+        return _sortedIndices ??= CreateIndexSet();
     }
 
-    private void InsertSortedIndex(uint index)
+    private SortedIndexSet CreateIndexSet()
     {
-        var indices = _sortedIndices!;
-        var count = _sortedIndexCount;
-        var position = count == 0 || indices[count - 1] < index ? count : ~indices.AsSpan(0, count).BinarySearch(index);
-        if (count == indices.Length)
+        var indices = new List<uint>();
+        for (var i = 0; i < _count; i++)
         {
-            Array.Resize(ref _sortedIndices, count * 2);
-            indices = _sortedIndices;
+            ref var entry = ref _entries[i];
+            if (!entry.IsDeleted && entry.KeyIndex != uint.MaxValue)
+            {
+                indices.Add(entry.KeyIndex);
+            }
         }
 
-        Array.Copy(indices, position, indices, position + 1, count - position);
-        indices[position] = index;
-        _sortedIndexCount = count + 1;
-    }
-
-    private void RemoveSortedIndex(uint index)
-    {
-        var indices = _sortedIndices!;
-        var position = indices.AsSpan(0, _sortedIndexCount).BinarySearch(index);
-        _sortedIndexCount--;
-        Array.Copy(indices, position + 1, indices, position, _sortedIndexCount - position);
+        indices.Sort();
+        return new SortedIndexSet(CollectionsMarshal.AsSpan(indices));
     }
 
     private void Compact()

@@ -478,14 +478,7 @@ public partial class JsObject
         var end = (int)Math.Min(previousLength, (uint)DenseCapacity);
         if (length < (uint)end)
         {
-            for (var i = (int)length; i < end; i++)
-            {
-                if (!IsDenseHole(i))
-                {
-                    _denseCount--;
-                }
-            }
-
+            _denseCount -= CountDenseElements((int)length, end);
             FillDenseHoles((int)length, end - (int)length);
         }
     }
@@ -493,35 +486,151 @@ public partial class JsObject
     /// <summary>Gets whether at least one dense element is not a hole.</summary>
     internal bool HasAnyDenseElement() => _denseCount > 0;
 
-    /// <summary>The first index in [start, end) of a dense element that is not a hole, -1 when there is none.</summary>
+    /// <summary>
+    /// The first index in [start, end) of a dense element that is not a hole, -1 when there is none. The scanned holes are
+    /// counted as work, by chunks of <see cref="DenseSearchChunkLength"/> slots.
+    /// </summary>
     internal long NextDenseElement(long start, long end)
     {
         if (_denseCount == 0)
             return -1;
 
         end = Math.Min(end, DenseCapacity);
-        for (var i = start; i < end; i++)
+        if (start >= end)
+            return -1;
+
+        if (!IsDenseHole((int)start))
+            return start;
+
+        while (start < end)
         {
-            if (!IsDenseHole((int)i))
-                return i;
+            var count = (int)Math.Min(DenseSearchChunkLength, end - start);
+            var index = IndexOfDenseNotHole(_elementStart + (int)start, count);
+            JsEngine.CountCurrentWork(index >= 0 ? index : count);
+            if (index >= 0)
+                return start + index;
+
+            start += count;
         }
 
         return -1;
     }
 
-    /// <summary>The last index in [0, start] of a dense element that is not a hole, -1 when there is none.</summary>
-    internal long PreviousDenseElement(long start)
+    /// <summary>
+    /// The last index in [end, start] of a dense element that is not a hole, -1 when there is none. The work is counted as in
+    /// <see cref="NextDenseElement"/>.
+    /// </summary>
+    internal long PreviousDenseElement(long start, long end = 0)
     {
         if (_denseCount == 0)
             return -1;
 
-        for (var i = Math.Min(start, DenseCapacity - 1); i >= 0; i--)
+        // The slots [end, start) are scanned
+        start = Math.Min(start + 1, DenseCapacity);
+        while (start > end)
         {
-            if (!IsDenseHole((int)i))
-                return i;
+            var count = (int)Math.Min(DenseSearchChunkLength, start - end);
+            var index = LastIndexOfDenseNotHole(_elementStart + (int)(start - count), count);
+            JsEngine.CountCurrentWork(index >= 0 ? count - index : count);
+            if (index >= 0)
+                return start - count + index;
+
+            start -= count;
         }
 
         return -1;
+    }
+
+    // The index in the slots [position, position + count) of the storage of the first element that is not a hole, -1 when there is none
+    private int IndexOfDenseNotHole(int position, int count)
+    {
+        switch (_elementKind)
+        {
+            case ElementKind.Number:
+                return unsafe(MemoryMarshal.Cast<double, long>(((double[])_elements!).AsSpan(position, count))).IndexOfAnyExcept(NumberHoleBits);
+
+            case ElementKind.Reference:
+                {
+                    var cells = ((CellSlot[])_elements!).AsSpan(position, count);
+                    var hole = HoleCell.Instance;
+                    for (var i = 0; i < cells.Length; i++)
+                    {
+                        if (!ReferenceEquals(cells[i].Cell, hole))
+                            return i;
+                    }
+
+                    return -1;
+                }
+
+            case ElementKind.Mixed:
+                {
+                    var values = ((JsValue[])_elements!).AsSpan(position, count);
+                    for (var i = 0; i < values.Length; i++)
+                    {
+                        if (!values[i].IsHole)
+                            return i;
+                    }
+
+                    return -1;
+                }
+        }
+
+        return -1;
+    }
+
+    // The index in the slots [position, position + count) of the storage of the last element that is not a hole, -1 when there is none
+    private int LastIndexOfDenseNotHole(int position, int count)
+    {
+        switch (_elementKind)
+        {
+            case ElementKind.Number:
+                return unsafe(MemoryMarshal.Cast<double, long>(((double[])_elements!).AsSpan(position, count))).LastIndexOfAnyExcept(NumberHoleBits);
+
+            case ElementKind.Reference:
+                {
+                    var cells = ((CellSlot[])_elements!).AsSpan(position, count);
+                    var hole = HoleCell.Instance;
+                    for (var i = cells.Length - 1; i >= 0; i--)
+                    {
+                        if (!ReferenceEquals(cells[i].Cell, hole))
+                            return i;
+                    }
+
+                    return -1;
+                }
+
+            case ElementKind.Mixed:
+                {
+                    var values = ((JsValue[])_elements!).AsSpan(position, count);
+                    for (var i = values.Length - 1; i >= 0; i--)
+                    {
+                        if (!values[i].IsHole)
+                            return i;
+                    }
+
+                    return -1;
+                }
+        }
+
+        return -1;
+    }
+
+    /// <summary>Gets the number of dense elements in [start, end) that are not holes.</summary>
+    private int CountDenseElements(int start, int end)
+    {
+        if (_denseCount == 0)
+            return 0;
+
+        var count = 0;
+        for (var i = start; i < end; i++)
+        {
+            if (!IsDenseHole(i))
+            {
+                count++;
+            }
+        }
+
+        return count;
     }
 
     /// <summary>
@@ -852,9 +961,10 @@ public partial class JsObject
         _denseCount = count;
     }
 
-    /// <summary>Reverses the first elements of the dense storage.</summary>
+    /// <summary>Reverses the first elements of the dense storage (the holes move as the elements do).</summary>
     internal void ReverseDenseElements(int length)
     {
+        JsEngine.CountCurrentWork(length);
         switch (_elementKind)
         {
             case ElementKind.Number:
@@ -870,19 +980,34 @@ public partial class JsObject
     }
 
     /// <summary>
-    /// Moves the elements of a packed array (its elements [0, length) are all in the dense storage) for splice: the
-    /// <paramref name="deleteCount"/> elements at <paramref name="start"/> are replaced with <paramref name="itemCount"/>
-    /// slots that the caller overwrites (they are not holes), and the elements after them are moved accordingly. The
-    /// elements before or after the deleted ones move, whichever are fewer: removing or inserting the first elements
-    /// moves the start of the storage.
+    /// Moves the elements of an array whose elements are all in the dense storage for splice: the
+    /// <paramref name="arrayDeleteCount"/> elements at <paramref name="arrayStart"/> are replaced with <paramref name="itemCount"/>
+    /// slots that the caller overwrites (they are not holes), and the elements after them are moved accordingly (a hole
+    /// moves as an element does). The elements before or after the deleted ones move, whichever are fewer: removing or
+    /// inserting the first elements moves the start of the storage.
     /// </summary>
-    internal void SpliceDenseElements(int length, int start, int deleteCount, int itemCount)
+    internal void SpliceDenseElements(long arrayLength, long arrayStart, long arrayDeleteCount, int itemCount)
     {
+        // The elements after the storage are holes: only the ones of the storage move
+        var length = (int)Math.Min(arrayLength, DenseCapacity);
+        if (arrayStart >= length)
+            return;
+
+        var start = (int)arrayStart;
+        var deleteCount = (int)Math.Min(arrayDeleteCount, length - start);
+        var deletedElements = _denseCount == length ? deleteCount : CountDenseElements(start, start + deleteCount);
         var tail = length - start - deleteCount;
         if (tail == 0)
         {
-            // Nothing to move: the caller writes the items and truncates the elements after them
+            // Nothing to move: the caller writes the items. The holes after the storage take the place of the other elements.
+            _denseCount -= deletedElements;
+            FillDenseHoles(start, deleteCount);
             return;
+        }
+
+        if (start > 0)
+        {
+            JsEngine.CountCurrentWork(Math.Min(start, tail));
         }
 
         var newLength = length - deleteCount + itemCount;
@@ -920,7 +1045,6 @@ public partial class JsObject
 
                 _elementStart -= added;
                 MoveDenseElements(added, 0, start);
-                FillDensePlaceholder(start, added);
             }
             else
             {
@@ -930,11 +1054,16 @@ public partial class JsObject
                 }
 
                 MoveDenseElements(start + deleteCount, start + itemCount, tail);
-                FillDensePlaceholder(start + deleteCount, added);
             }
         }
 
-        _denseCount = newLength;
+        // The slots of the items have values that the caller overwrites
+        if (itemCount > 0)
+        {
+            FillDensePlaceholder(start, itemCount);
+        }
+
+        _denseCount += itemCount - deletedElements;
     }
 
     /// <summary>Makes room for <paramref name="capacity"/> elements (more than the current capacity).</summary>

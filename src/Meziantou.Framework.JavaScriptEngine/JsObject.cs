@@ -1191,12 +1191,9 @@ public partial class JsObject : JsCell
     /// <summary>Gets whether the array indices of the object are all in the dense elements.</summary>
     internal bool HasOnlyDenseElements => (Flags & ObjectFlags.IndexedProperties) == 0;
 
-    /// <summary>Gets the own property keys that are array indices and are in the property table, in ascending order.</summary>
-    internal ReadOnlySpan<uint> GetIndexedTableKeys()
-    {
-        if (_map is not PropertyTable properties || (Flags & ObjectFlags.IndexedProperties) == 0)
-            return [];
+    /// <summary>Gets the first array index of the property table that is greater than or equal to <paramref name="index"/> (an array index), or -1.</summary>
+    internal long NextTableIndex(long index) => !HasOnlyDenseElements && _map is PropertyTable properties ? properties.GetNextIndex((uint)index) : -1;
 
-        return properties.GetSortedIndices();
-    }
+    /// <summary>Gets the last array index of the property table that is less than or equal to <paramref name="index"/> (an array index), or -1.</summary>
+    internal long PreviousTableIndex(long index) => !HasOnlyDenseElements && _map is PropertyTable properties ? properties.GetPreviousIndex((uint)index) : -1;
 }

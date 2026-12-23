@@ -129,6 +129,7 @@ public partial class Document
         var scrollingArea = scrollState.ScrollingArea.Translate(new PhysicalOffset(-scrollState.Offset.X, -scrollState.Offset.Y));
         var scrollport = engine.EnsureLayout() is { } root ? new PhysicalRect(root.Offset, root.Size) : new PhysicalRect(PhysicalOffset.Zero, displayList.Size);
         var scan = ContentfulPaintScanner.Scan(displayList, this, scrollingArea, scrollport);
+        engine.OnPaintTimingMarked();
 
         // The images: the pending image records of the elements that painted their image, and the CSS images painted for the first
         // time by an element

@@ -18,6 +18,41 @@ internal sealed partial class LayoutEngine
     private DisplayColor _displayListBaseColor;
     private int _paintVersion;
 
+    /// <summary>Whether the content outside of the viewport is not in <see cref="_displayList"/>.</summary>
+    private bool _isDisplayListCulled;
+
+    /// <summary>The changes of <see cref="_paintVersion"/> that are not a scroll, and the ones that are not a scroll of the viewport.</summary>
+    private int _contentPaintVersion;
+    private int _documentPaintVersion;
+
+    /// <summary>The version of the document whose paints were found by the last <see cref="OnPaintTimingMarked"/>.</summary>
+    private (int Layout, int Paint, int Dom)? _paintTimingVersion;
+
+    private ViewportPaintOrder? _viewportPaintOrder;
+    private (int Paint, int Dom) _viewportPaintOrderVersion;
+
+    /// <summary>
+    /// The painting order of the last painting of the viewport, which the next one uses when only scroll positions changed since, or
+    /// null. It is not kept when a layout replaces the fragments.
+    /// </summary>
+    internal ViewportPaintOrder? ViewportPaintOrder
+    {
+        get
+        {
+            if (_viewportPaintOrder is not { } order)
+                return null;
+
+            var version = order.DependsOnViewportScrollPosition ? _paintVersion : order.DependsOnScrollPositions ? _documentPaintVersion : _contentPaintVersion;
+            return _viewportPaintOrderVersion == (version, _document.DomVersion) ? order : null;
+        }
+
+        set
+        {
+            _viewportPaintOrder = value;
+            _viewportPaintOrderVersion = (value is null ? 0 : value.DependsOnViewportScrollPosition ? _paintVersion : value.DependsOnScrollPositions ? _documentPaintVersion : _contentPaintVersion, _document.DomVersion);
+        }
+    }
+
     /// <summary>The number of times the document was painted (for the tests and the diagnostics).</summary>
     public int PaintCount { get; private set; }
 
@@ -45,7 +80,11 @@ internal sealed partial class LayoutEngine
     /// when it is out of date, and the document is painted again only when the layout or the scroll positions changed since the
     /// last painting. Returns null when the document is not rendered.
     /// </summary>
-    public DisplayList? GetDisplayList()
+    /// <param name="wholeDocument">
+    /// Whether the content outside of the viewport is painted too. By default, the display list may not have it: its size and the
+    /// time to paint it do not depend on the size of the document.
+    /// </param>
+    public DisplayList? GetDisplayList(bool wholeDocument = false)
     {
         // https://drafts.csswg.org/css-view-transitions-1/#document-rendering-suppression-for-view-transitions: the document is not
         // rendered while the update callback of a view transition runs: the frame painted when the old state was captured is displayed
@@ -77,11 +116,13 @@ internal sealed partial class LayoutEngine
         var clock = _document.EventLoop?.TimeProvider;
         var animationChanged = _displayListNextFrame is { } nextFrame && clock is not null && clock.GetTimestamp() >= nextFrame;
         var baseColor = GetCanvasBaseColor();
-        if (_displayList is null || animationChanged || _displayListLayoutVersion != _fragmentIndexVersion || _displayListPaintVersion != _paintVersion || _displayListDomVersion != _document.DomVersion
+        wholeDocument |= NeedsWholeDocumentForPaintTiming;
+        if (_displayList is null || (wholeDocument && _isDisplayListCulled) || animationChanged || _displayListLayoutVersion != _fragmentIndexVersion || _displayListPaintVersion != _paintVersion || _displayListDomVersion != _document.DomVersion
             || _displayListBaseColor != baseColor)
         {
             _displayListBaseColor = baseColor;
-            _displayList = Painter.Paint(this, _document, root, ViewportScrollState.Offset, baseColor, _isCaretBlinkedOff, out var nextFrameDelay, out var hasAnimatedCaret);
+            _displayList = Painter.Paint(this, _document, root, ViewportScrollState.Offset, baseColor, _isCaretBlinkedOff, out var nextFrameDelay, out var hasAnimatedCaret, wholeDocument ? null : GetViewportRect());
+            _isDisplayListCulled = !wholeDocument;
             _displayListNextFrame = nextFrameDelay is { } delay && clock is not null ? clock.GetTimestamp() + (long)Math.Ceiling(delay / 1000 * clock.TimestampFrequency) : null;
             _displayListHasAnimatedCaret = hasAnimatedCaret;
             _displayListLayoutVersion = _fragmentIndexVersion;
@@ -191,16 +232,16 @@ internal sealed partial class LayoutEngine
     /// painted), and the whole scrolling area of the viewport from the origin of the document instead of the viewport
     /// (<paramref name="fullPage"/>: the layout does not change, so the fixed positioned elements are painted where they are in
     /// the document at the current scroll position, and the scrollbars of the viewport are not painted). Without option, returns
-    /// <see cref="GetDisplayList"/>, or the frame of the last rendering update when its paint events changed the document. Returns null when the document is not rendered.
+    /// <see cref="GetDisplayList"/> (with the content outside of the viewport when <paramref name="wholeDocument"/> is set), or the frame of the last rendering update when its paint events changed the document. Returns null when the document is not rendered.
     /// </summary>
-    public DisplayList? PaintScreenshot(bool transparentCanvas, bool fullPage)
+    public DisplayList? PaintScreenshot(bool transparentCanvas, bool fullPage, bool wholeDocument = false)
     {
         if (!transparentCanvas && !fullPage)
         {
             if (_isFrameDisplayed && _frame is { } frame && _frameVersion == GetFrameVersion() && DisplayColor.PaintedGamut == RenderingColorSpace.Srgb && _document.RenderingBackend is { } backend)
                 return LiveCanvasImage.Draw(frame.Content, frame.Canvases, canvas => (canvas.GetDisplayedImage(backend, out var opaque), opaque));
 
-            return GetDisplayList();
+            return GetDisplayList(wholeDocument);
         }
 
         if (EnsureLayout() is null)
@@ -213,7 +254,7 @@ internal sealed partial class LayoutEngine
 
         var baseColor = transparentCanvas ? DisplayColor.Transparent : GetCanvasBaseColor();
         if (!fullPage)
-            return Painter.Paint(this, _document, root, ViewportScrollState.Offset, baseColor, _isCaretBlinkedOff, out _, out _);
+            return Painter.Paint(this, _document, root, ViewportScrollState.Offset, baseColor, _isCaretBlinkedOff, out _, out _, wholeDocument ? null : GetViewportRect());
 
         return Painter.PaintFullPage(this, _document, root, GetFullPageSize(), baseColor, _isCaretBlinkedOff);
     }
@@ -356,5 +397,38 @@ internal sealed partial class LayoutEngine
     }
 
     /// <summary>Marks the painting as out of date after a change that does not change the layout (e.g. a scroll position).</summary>
-    public void InvalidatePaint() => _paintVersion++;
+    public void InvalidatePaint()
+    {
+        _paintVersion++;
+        _contentPaintVersion++;
+        _documentPaintVersion++;
+    }
+
+    /// <summary>Marks the painting as out of date after a change of a scroll position: the painting order and the extent of the boxes are the same.</summary>
+    private void InvalidatePaintAfterScroll(ScrollState state)
+    {
+        _paintVersion++;
+        if (!state.IsViewport)
+        {
+            _documentPaintVersion++;
+        }
+    }
+
+    /// <summary>Returns the viewport of the document in its coordinates, with the gutters of its scrollbars: the area of its display list.</summary>
+    private PhysicalRect GetViewportRect()
+    {
+        var environment = _document.GetStyleEngine().Environment;
+        var size = _root!.Size;
+        return new PhysicalRect(0, 0, Math.Max(size.Width, environment.Width), Math.Max(size.Height, environment.Height));
+    }
+
+    /// <summary>
+    /// Whether the paint timing needs the content outside of the viewport: the first paints of the texts are the ones in the
+    /// scrolling area of the document (see <see cref="ContentfulPaintScanner"/>). A scroll of the viewport paints none of them for the
+    /// first time.
+    /// </summary>
+    private bool NeedsWholeDocumentForPaintTiming => _document.IsTrackingPaintTiming && _paintTimingVersion != (_fragmentIndexVersion, _documentPaintVersion, _document.DomVersion);
+
+    /// <summary>Called when the paint timing found the paints of the display list of the document.</summary>
+    internal void OnPaintTimingMarked() => _paintTimingVersion = (_fragmentIndexVersion, _documentPaintVersion, _document.DomVersion);
 }

@@ -52,7 +52,7 @@ public static partial class WebPlatformFuzzTargets
         {
             root.ScrollLeft = left;
             root.ScrollTop = top;
-            if (document.PaintScreenshot(transparentCanvas: false, fullPage: false) is not { } displayList)
+            if (document.PaintScreenshot(transparentCanvas: false, fullPage: false, wholeDocument: true) is not { } displayList)
                 return;
 
             displayList = displayList.WithTransform(DisplayMatrix.Scale(devicePixelRatio, devicePixelRatio));

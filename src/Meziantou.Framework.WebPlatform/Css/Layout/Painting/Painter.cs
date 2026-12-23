@@ -369,6 +369,9 @@ internal sealed partial class Painter
         /// </summary>
         public ClipChain? DeferredClips { get; init; }
 
+        /// <summary>Whether what is painted in the group can be skipped when it is outside of the viewport: its positions in the document are its positions in the layout, and no filter moves its pixels.</summary>
+        public bool CanCull { get; init; }
+
         /// <summary>The group with the same root that contains this one (see <see cref="EndsParentGroup"/>), or null.</summary>
         public Group? OuterGroupOfFragment { get; set; }
 
@@ -410,9 +413,11 @@ internal sealed partial class Painter
     /// in a phase of the blinking of its caret (see <see cref="PaintedCaret"/>).
     /// </summary>
     /// <param name="hidesAnimatedCaret">Whether a caret that blinks is in its hidden phase: it is not painted.</param>
+    /// <param name="nextFrameDelay">The time in milliseconds after which the painting changes, or null.</param>
     /// <param name="hasAnimatedCaret">Whether the document displays a caret that blinks (painted or hidden).</param>
-    public static DisplayList Paint(LayoutEngine engine, Document document, BoxFragment root, PhysicalOffset viewportScrollOffset, DisplayColor baseColor, bool hidesAnimatedCaret, out double? nextFrameDelay, out bool hasAnimatedCaret)
-        => Paint(engine, document, root, viewportScrollOffset, baseColor, capture: false, hidesAnimatedCaret, out nextFrameDelay, out hasAnimatedCaret, out _);
+    /// <param name="window">The part of the viewport that is displayed, in its coordinates: the content outside of it is not painted. The whole document is painted when it is null.</param>
+    public static DisplayList Paint(LayoutEngine engine, Document document, BoxFragment root, PhysicalOffset viewportScrollOffset, DisplayColor baseColor, bool hidesAnimatedCaret, out double? nextFrameDelay, out bool hasAnimatedCaret, PhysicalRect? window = null)
+        => Paint(engine, document, root, viewportScrollOffset, baseColor, capture: false, hidesAnimatedCaret, out nextFrameDelay, out hasAnimatedCaret, out _, window: window);
 
     /// <summary>
     /// Paints the frame of a rendering update before its paint events are fired (https://github.com/WICG/html-in-canvas): the
@@ -598,14 +603,14 @@ internal sealed partial class Painter
         return builder.ToDisplayList(size ?? fragment.Size);
     }
 
-    private static DisplayList Paint(LayoutEngine engine, Document document, BoxFragment root, PhysicalOffset viewportScrollOffset, DisplayColor baseColor, bool capture, bool hidesAnimatedCaret, out double? nextFrameDelay, out bool hasAnimatedCaret, out bool paintsCrossOriginContent, PhysicalOffset rootOrigin = default, PhysicalSize? fullPageSize = null, List<LiveCanvasImage>? canvases = null, bool omitsCrossOriginContent = false)
+    private static DisplayList Paint(LayoutEngine engine, Document document, BoxFragment root, PhysicalOffset viewportScrollOffset, DisplayColor baseColor, bool capture, bool hidesAnimatedCaret, out double? nextFrameDelay, out bool hasAnimatedCaret, out bool paintsCrossOriginContent, PhysicalOffset rootOrigin = default, PhysicalSize? fullPageSize = null, List<LiveCanvasImage>? canvases = null, bool omitsCrossOriginContent = false, PhysicalRect? window = null)
     {
         var kind = capture ? WebPlatformTelemetry.PaintKindCapture : fullPageSize is null ? WebPlatformTelemetry.PaintKindViewport : WebPlatformTelemetry.PaintKindFullPage;
         var measure = WebPlatformTelemetry.StartPaint(kind);
         DisplayList? displayList = null;
         try
         {
-            displayList = PaintCore(engine, document, root, viewportScrollOffset, baseColor, capture, hidesAnimatedCaret, out nextFrameDelay, out hasAnimatedCaret, out paintsCrossOriginContent, rootOrigin, fullPageSize, canvases, omitsCrossOriginContent);
+            displayList = PaintCore(engine, document, root, viewportScrollOffset, baseColor, capture, hidesAnimatedCaret, out nextFrameDelay, out hasAnimatedCaret, out paintsCrossOriginContent, rootOrigin, fullPageSize, canvases, omitsCrossOriginContent, window);
             return displayList;
         }
         finally
@@ -614,7 +619,7 @@ internal sealed partial class Painter
         }
     }
 
-    private static DisplayList PaintCore(LayoutEngine engine, Document document, BoxFragment root, PhysicalOffset viewportScrollOffset, DisplayColor baseColor, bool capture, bool hidesAnimatedCaret, out double? nextFrameDelay, out bool hasAnimatedCaret, out bool paintsCrossOriginContent, PhysicalOffset rootOrigin, PhysicalSize? fullPageSize, List<LiveCanvasImage>? canvases, bool omitsCrossOriginContent)
+    private static DisplayList PaintCore(LayoutEngine engine, Document document, BoxFragment root, PhysicalOffset viewportScrollOffset, DisplayColor baseColor, bool capture, bool hidesAnimatedCaret, out double? nextFrameDelay, out bool hasAnimatedCaret, out bool paintsCrossOriginContent, PhysicalOffset rootOrigin, PhysicalSize? fullPageSize, List<LiveCanvasImage>? canvases, bool omitsCrossOriginContent, PhysicalRect? window)
     {
         // The display list of a document is the one of its viewport, with the gutters of its classic scrollbars: the scrollport
         // (the root fragment) is at its place in the viewport, the canvas extends under the gutters, and the scrollbars are
@@ -652,9 +657,25 @@ internal sealed partial class Painter
         builder.Transform(DisplayMatrix.Translation(-painter.SnapToDevicePixels(viewportScrollOffset.X), -painter.SnapToDevicePixels(viewportScrollOffset.Y)));
         painter._group = new Group(fragment: null, origin, parent: null, baseSaveCount: builder.SaveCount, saveCount: builder.SaveCount);
         painter._viewportRect = new PhysicalRect(root.GetOffsetInRoot().X + viewportScrollOffset.X, root.GetOffsetInRoot().Y + viewportScrollOffset.Y, root.Size.Width, root.Size.Height);
-        var items = new List<PaintItem>(engine.LastPaintOrderCount);
-        painter._walkedAncestorCount += PaintOrder.Collect(root, items, markers: true, engine.BoxTreeIndex);
-        engine.LastPaintOrderCount = items.Count;
+        List<PaintItem> items;
+        if (window is { } windowRect && !document.HasViewTransition)
+        {
+            var order = painter.GetViewportPaintOrder(root);
+            (painter._isolatedGroups, painter._backdropFilterAncestors, painter._hasCssClips) = (order.IsolatedGroups, order.BackdropFilterAncestors, order.HasCssClips);
+            painter._escapedStackingContexts.Add(order.Items, order.EscapedStackingContexts);
+            painter._window = PaintBounds.FromRect(windowRect.Translate(viewportScrollOffset)).Spread(CullingMargin * Math.Max(1, 1 / painter._devicePixelRatio));
+            painter._viewportPaintOrder = order;
+            painter._group = new Group(fragment: null, origin, parent: null, baseSaveCount: builder.SaveCount, saveCount: builder.SaveCount) { CanCull = true };
+            order.SetWindow(painter._window);
+            items = order.Items;
+        }
+        else
+        {
+            items = new List<PaintItem>(engine.LastPaintOrderCount);
+            painter._walkedAncestorCount += PaintOrder.Collect(root, items, markers: true, engine.BoxTreeIndex);
+            engine.LastPaintOrderCount = items.Count;
+        }
+
         painter._paintOrder = items;
         painter.PrepareCaret(items, hidesAnimatedCaret);
 
@@ -665,7 +686,10 @@ internal sealed partial class Painter
             items = GetViewTransitionLayer(items);
         }
 
-        painter.CollectIsolatedGroups(items);
+        if (painter._viewportPaintOrder is null)
+        {
+            painter.CollectIsolatedGroups(items);
+        }
 
         // https://drafts.fxtf.org/filter-effects/#FilterProperty, https://drafts.fxtf.org/css-masking/: the effects of the root
         // element (its filters, clip path, masks, opacity) apply to the background of the canvas, which is then painted in its
@@ -871,6 +895,10 @@ internal sealed partial class Painter
 
     private void PaintItems(List<PaintItem> items, int start, int end)
     {
+        // The parts of the document that are painted apart (e.g. a plane of a 3D rendering context) are painted whole
+        var order = _viewportPaintOrder is { } viewportOrder && ReferenceEquals(viewportOrder.Items, items) ? viewportOrder : null;
+        var culled = _culls;
+        _culls = order is not null;
         for (var i = start; i < end; i++)
         {
             var item = items[i];
@@ -878,6 +906,12 @@ internal sealed partial class Painter
             {
                 case PaintItemMarker.BeginStackingContext:
                 {
+                    if (order is not null && order.IsOutsideOfWindow(i) && order.GetEndOfStackingContext(i) is var last && !HasPendingPaint(items, i, last))
+                    {
+                        i = last;
+                        break;
+                    }
+
                     var fragment = (BoxFragment)item.Fragment;
 
                     // https://drafts.csswg.org/css-view-transitions-2/#scoped-vt-layout: the ::view-transition pseudo-element of a
@@ -961,7 +995,7 @@ internal sealed partial class Painter
                     var lineStyle = ((LineBoxFragment)item.Fragment).Style!;
                     var baseSaveCount = _builder.SaveCount;
                     _builder.SaveLayer(new SaveLayerItem(GetOpacity(lineStyle), BlendMode.Normal, Filters: null) { Source = lineStyle.Element });
-                    _group = new Group(_group.Fragment, _group.Origin, _group, baseSaveCount, _builder.SaveCount) { IsTransformed = _group.IsTransformed, Has3DTransform = _group.Has3DTransform };
+                    _group = new Group(_group.Fragment, _group.Origin, _group, baseSaveCount, _builder.SaveCount) { IsTransformed = _group.IsTransformed, Has3DTransform = _group.Has3DTransform, CanCull = _group.CanCull };
                     break;
                 }
 
@@ -985,6 +1019,12 @@ internal sealed partial class Painter
                     if (item.IsSplitInlineBand)
                         break;
 
+                    if (order is not null && order.IsOutsideOfWindow(i) && !ReferenceEquals(item.Fragment, _caretAnchor))
+                    {
+                        PaintPendingCollapsedBorders(item.Fragment);
+                        break;
+                    }
+
                     if (item.Part == PaintItemPart.Backplate)
                     {
                         PaintBackplates((BoxFragment)item.Fragment);
@@ -1001,6 +1041,8 @@ internal sealed partial class Painter
                     break;
             }
         }
+
+        _culls = culled;
 
         // The stacking contexts that participate in a 3D rendering context are painted by Paint3DRenderingContext: another one with
         // transform-style: preserve-3d establishes a 3D rendering context
@@ -1263,7 +1305,7 @@ internal sealed partial class Painter
             }
         }
 
-        var group = new Group(fragment, origin, _group, baseSaveCount, _builder.SaveCount) { IsTransformed = isTransformed, Has3DTransform = has3D, DeferredClips = deferredClips, Translation = translationOffset };
+        var group = new Group(fragment, origin, _group, baseSaveCount, _builder.SaveCount) { IsTransformed = isTransformed, Has3DTransform = has3D, DeferredClips = deferredClips, Translation = translationOffset, CanCull = _group.CanCull && !isTransformed && !HasFilters(box) };
         group.OuterGroupOfFragment = _openGroups.GetValueOrDefault(fragment);
         _openGroups[fragment] = group;
         _group = group;
@@ -1297,6 +1339,10 @@ internal sealed partial class Painter
             PaintCanvasBackground(canvasRoot);
         }
     }
+
+    /// <summary>Whether a box has a filter or a backdrop filter.</summary>
+    private static bool HasFilters(ContainerBox box)
+        => box is { IsAnonymous: false } && box.Kind != ContainerBoxKind.Viewport && (FilterEffects.HasFilter(box.Style) || FilterEffects.HasFilter(box.Style, "backdrop-filter"));
 
     /// <summary>
     /// Whether a transform (a 4x4 matrix in column-major order) maps the points of the plane z = 0 to themselves translated in the

@@ -248,6 +248,23 @@ public sealed class PaintTimingTests : IDisposable
     }
 
     [Fact]
+    public void ElementTiming_TextOutsideOfTheViewport()
+    {
+        var document = Parse("<div style='height: 3000px'></div><p id=text elementtiming=a></p>");
+        var entries = Observe<PerformanceElementTiming>(document, "element");
+        RunFrames(2);
+        Assert.Empty(entries);
+
+        // The painting that follows a scroll only has the content of the viewport, the one that follows a change has the text
+        _ = document.DefaultView!.ScrollTo(0, 100);
+        RunFrames(2);
+        Get(document, "text").TextContent = "Text";
+        _ = document.GetDisplayList();
+        RunFrames(2);
+        Assert.Equal("a", Assert.Single(entries).Identifier);
+    }
+
+    [Fact]
     public void ElementTiming_Attribute_IsReflected()
     {
         var document = Parse("<div id=a></div>");

@@ -598,7 +598,7 @@ internal static class IntersectionGeometry
     /// </summary>
     private static bool IsOccluded(LayoutEngine engine, Element element, IReadOnlyList<Fragment> fragments, PhysicalRect rect)
     {
-        if (engine.GetDisplayList() is { } list && OcclusionScanner.IsOccluded(list, engine.Document, element, rect) is { } occluded)
+        if (engine.GetDisplayList(wholeDocument: true) is { } list && OcclusionScanner.IsOccluded(list, engine.Document, element, rect) is { } occluded)
             return occluded;
 
         var subject = new HashSet<Fragment>(fragments, ReferenceEqualityComparer.Instance);

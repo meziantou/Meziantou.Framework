@@ -865,6 +865,7 @@ internal sealed partial class LayoutEngine
         scrollbarsChangedIntrinsicSizes = false;
         _assumedScrollbarStates?.Clear();
         var version = ++_fragmentIndexVersion;
+        _viewportPaintOrder = null;
         _scrollStateContainers?.Clear();
         _initialScrollTargetBoxes?.Clear();
         var previousRoot = _indexedRoot;

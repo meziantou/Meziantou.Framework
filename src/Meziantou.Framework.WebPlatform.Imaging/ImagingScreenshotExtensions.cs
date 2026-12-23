@@ -191,7 +191,10 @@ public static class ImagingScreenshotExtensions
     internal static (byte[] Pixels, int Width, int Height) RenderViewport(Document document, ScreenshotOptions? options, System.Buffers.ArrayPool<byte>? pool = null)
     {
         ArgumentNullException.ThrowIfNull(document);
-        var displayList = GetDisplayList(document, options?.OmitBackground ?? false, options?.FullPage ?? false);
+
+        // The content near the viewport is in its display list: at a small device pixel ratio, the pixels of its edges cover more
+        var isScaledDown = options?.DevicePixelRatio is < 0.25;
+        var displayList = GetDisplayList(document, options?.OmitBackground ?? false, options?.FullPage ?? false, wholeDocument: isScaledDown);
         var area = new PhysicalRect(0, 0, displayList.Size.Width, displayList.Size.Height);
 
         // On a mobile device, the viewport of a top-level document is its visual viewport: the viewport of the device scaled by
@@ -239,7 +242,9 @@ public static class ImagingScreenshotExtensions
     {
         ArgumentNullException.ThrowIfNull(element);
         var document = element.OwnerDocument ?? throw new InvalidOperationException("The element has no document.");
-        var displayList = GetDisplayList(document, options?.OmitBackground ?? false, fullPage: false);
+
+        // (the element may be outside of the viewport)
+        var displayList = GetDisplayList(document, options?.OmitBackground ?? false, fullPage: false, wholeDocument: true);
         var rect = element.GetBoundingClientRect();
         var area = new PhysicalRect(Math.Min(rect.Left, rect.Right), Math.Min(rect.Top, rect.Bottom), Math.Abs(rect.Width), Math.Abs(rect.Height));
         if (area.IsEmpty)
@@ -248,12 +253,12 @@ public static class ImagingScreenshotExtensions
         return Render(document, displayList, area, options, pool, pageScale: document.GetPageScale());
     }
 
-    private static DisplayList GetDisplayList(Document document, bool transparentCanvas, bool fullPage)
+    private static DisplayList GetDisplayList(Document document, bool transparentCanvas, bool fullPage, bool wholeDocument)
     {
         if (document.BrowsingContext is null)
             throw new InvalidOperationException("The document is not rendered: it is not the active document of a browsing context.");
 
-        return document.PaintScreenshot(transparentCanvas, fullPage) ?? throw new InvalidOperationException("The document is not rendered.");
+        return document.PaintScreenshot(transparentCanvas, fullPage, wholeDocument) ?? throw new InvalidOperationException("The document is not rendered.");
     }
 
     /// <summary>

@@ -111,7 +111,7 @@ internal sealed partial class Painter
 
                 lastCell = cellFragment;
                 lastCellIsLayer = IsTablePartLayer(cellFragment) || IsTablePartLayer(row) || (section is not null && IsTablePartLayer(section));
-                if (cellFragment.Box.Style.Layout.Visibility != Visibility.Visible || (state.CollapsedBorders is null && IsHiddenEmptyCell(cellFragment)))
+                if (cellFragment.Box.Style.Layout.Visibility != Visibility.Visible || (state.CollapsedBorders is null && IsHiddenEmptyCell(cellFragment)) || IsCellOutsideOfWindow(cellFragment))
                     continue;
 
                 // (the columns that no table-column or table-column-group box makes have no background)
@@ -196,9 +196,16 @@ internal sealed partial class Painter
         if (box.IsAnonymous || (collapsedBorders && !inset) || box.Style.Layout.Visibility != Visibility.Visible || box.Style.GetComputedValue("box-shadow") is "none" or "")
             return;
 
+        var reach = GetShadowReach(box.Style.Layout.Paint.BoxShadows);
+        if (IsOutsideOfWindow(part.BorderBoxRect.Translate(GetOffsetInRoot(part)).Expand(new Sides<double>(reach, reach, reach, reach))))
+            return;
+
         SyncClips(GetClipChain(part, includeSelf: false));
         PaintBoxShadows(part, GetSnappedBorderBox(part, GetOffsetInRoot(part) - _group.Origin), inset);
     }
+
+    /// <summary>Whether a cell is outside of the viewport: the backgrounds of the parts of the table in it are not painted.</summary>
+    private bool IsCellOutsideOfWindow(BoxFragment cell) => _culls && IsOutsideOfWindow(cell.BorderBoxRect.Translate(GetOffsetInRoot(cell)));
 
     /// <summary>
     /// Whether a row or a row group is painted as a layer of the painting order (https://drafts.csswg.org/css2/#elaborate-stacking-contexts):
@@ -260,7 +267,7 @@ internal sealed partial class Painter
             foreach (var child in row.ChildrenSpan)
             {
                 if (child is not BoxFragment { Box.Display.Internal: DisplayInternal.TableCell } cellFragment
-                    || cellFragment.Box.Style.Layout.Visibility != Visibility.Visible || (hidesEmptyCells && IsHiddenEmptyCell(cellFragment)))
+                    || cellFragment.Box.Style.Layout.Visibility != Visibility.Visible || (hidesEmptyCells && IsHiddenEmptyCell(cellFragment)) || IsCellOutsideOfWindow(cellFragment))
                 {
                     continue;
                 }
@@ -327,7 +334,29 @@ internal sealed partial class Painter
 
         // Only the rows that have a grid line with a position in this fragment are visited: the other ones have no segment in it
         var cellFragments = isFragmented ? GetCellFragments(state, grid) : null;
-        var ranges = cellFragments is null ? new TableRowRanges(rows) : GetPaintedRows(state, borders, cellFragments.Keys);
+        TableRowRanges ranges;
+        if (cellFragments is not null)
+        {
+            ranges = GetPaintedRows(state, borders, cellFragments.Keys, includesPreviousRows: false);
+        }
+        else if (_culls && _group.CanCull)
+        {
+            // Only the rows that are in the viewport are visited. The column lines are at the edges of the first cell that has one,
+            // which may be outside of it
+            ranges = GetPaintedRows(state, borders, GetCellsInWindow(), includesPreviousRows: true);
+            foreach (var cell in model.Cells)
+            {
+                if (GetFirstCellFragment(cell.Box) is { } fragment && !IsInCollapsedTracks(cell))
+                {
+                    AddColumnLines(cell, fragment.BorderBoxRect.Translate(GetOffsetInRoot(fragment) - _group.Origin));
+                }
+            }
+        }
+        else
+        {
+            ranges = new TableRowRanges(rows);
+        }
+
         var paintedRows = ranges.RowCount;
         var rowLines = new double?[ranges.LineCount];
         var sliceStarts = isFragmented ? new double?[paintedRows] : null;
@@ -370,6 +399,36 @@ internal sealed partial class Painter
             }
         }
 
+        // The cells whose rows are in the viewport (with the borders along their edges), wherever they are along the rows: the first
+        // cell with an edge on a row line gives the position of the line
+        List<TableCell> GetCellsInWindow()
+        {
+            var width = borders.GetMaxWidth();
+            var result = new List<TableCell>();
+            foreach (var cell in model.Cells)
+            {
+                if (GetFirstCellFragment(cell.Box) is not { } fragment)
+                    continue;
+
+                var rect = fragment.BorderBoxRect.Translate(GetOffsetInRoot(fragment)).Expand(new Sides<double>(width, width, width, width));
+                rect = horizontal
+                    ? new PhysicalRect(_window.Left, rect.Y, _window.Right - _window.Left, rect.Height)
+                    : new PhysicalRect(rect.X, _window.Top, rect.Width, _window.Bottom - _window.Top);
+                if (!IsOutsideOfWindow(rect))
+                {
+                    result.Add(cell);
+                }
+            }
+
+            return result;
+        }
+
+        void AddColumnLines(TableCell cell, PhysicalRect rect)
+        {
+            columnLines[cell.Column] ??= GetEdge(rect, writingDirection.InlineStart);
+            columnLines[Math.Min(columns, cell.EndColumn + 1)] ??= GetEdge(rect, writingDirection.InlineEnd);
+        }
+
         // The cells that originate in the rows of a range
         ReadOnlySpan<TableCell> GetCells(TableRowRange range)
         {
@@ -390,10 +449,8 @@ internal sealed partial class Painter
 
             // The border box of a cell ends at the middle of the grid lines (its borders are half of the collapsed borders)
             var rect = fragment.BorderBoxRect.Translate(GetOffsetInRoot(fragment) - _group.Origin);
-            var endColumn = Math.Min(columns, cell.EndColumn + 1);
             var endRow = Math.Min(rows, cell.EndRow + 1);
-            columnLines[cell.Column] ??= GetEdge(rect, writingDirection.InlineStart);
-            columnLines[endColumn] ??= GetEdge(rect, writingDirection.InlineEnd);
+            AddColumnLines(cell, rect);
             if (fragment.IsFirstFragment || sliceStarts is null)
             {
                 rowLines[range.GetLineIndex(cell.Row)] ??= GetEdge(rect, writingDirection.BlockStart);
@@ -577,8 +634,11 @@ internal sealed partial class Painter
 
         // The borders with the lowest precedence first. Between the borders that only differ in color, the one that starts
         // further to the block-start, then to the inline-start, side of the table covers the corner (as in Blink and WebKit, WPT
-        // css/CSS2/tables/border-conflict-element-001d.xht: the corner has the color of the border of the cell before it)
-        segments.Sort((a, b) => TableCollapsedBorders.Compare(a.Edge, b.Edge) is not 0 and var result ? result : b.Position.CompareTo(a.Position));
+        // css/CSS2/tables/border-conflict-element-001d.xht: the corner has the color of the border of the cell before it), and the
+        // column line is below the row line that starts at the same corner
+        segments.Sort((a, b) => TableCollapsedBorders.Compare(a.Edge, b.Edge) is not 0 and var result ? result
+            : b.Position.CompareTo(a.Position) is not 0 and var positions ? positions
+            : (a.Vertical != horizontal).CompareTo(b.Vertical != horizontal));
 
         // A border on a grid line that is at a break is half in each fragment of the table: the borders are clipped by the
         // fragment in the block axis
@@ -607,7 +667,7 @@ internal sealed partial class Painter
                 PhysicalSide.Bottom => "border-bottom-color",
                 _ => "border-left-color",
             });
-            if (color.IsTransparent || rect.IsEmpty)
+            if (color.IsTransparent || rect.IsEmpty || IsOutsideOfWindow(rect.Translate(_group.Origin)))
                 continue;
 
             BorderPainter.PaintRule(_builder, rect, vertical, edge.Style, color, edge.Owner!.Element, _devicePixelRatio);
@@ -708,7 +768,8 @@ internal sealed partial class Painter
     /// the one of the lines inside of the cells that start there), and the rows of the lines merged with their lines across
     /// collapsed rows.
     /// </summary>
-    private static TableRowRanges GetPaintedRows(TableState state, TableCollapsedBorders borders, IEnumerable<TableCell> cells)
+    /// <param name="includesPreviousRows">Whether the visible rows before the ones of the cells are returned too: the cells that end at the first line of a row give its position before the ones that start there.</param>
+    private static TableRowRanges GetPaintedRows(TableState state, TableCollapsedBorders borders, IEnumerable<TableCell> cells, bool includesPreviousRows)
     {
         var ranges = new List<(int Start, int End)>();
         foreach (var cell in cells)
@@ -724,9 +785,12 @@ internal sealed partial class Painter
                 continue;
 
             ranges.Add((start, end));
-            if (borders.GetMergedRowLine(start) is var mergedLine && mergedLine < start)
+            var firstLine = AddMergedRows(start);
+            if (includesPreviousRows && firstLine > 0)
             {
-                ranges.Add(state.GetRowBlock(mergedLine));
+                var previous = state.GetRowBlock(firstLine - 1);
+                ranges.Add(previous);
+                AddMergedRows(previous.Start);
             }
         }
 
@@ -745,6 +809,19 @@ internal sealed partial class Painter
         }
 
         return new TableRowRanges(merged);
+
+        // Adds the rows of the line that a line is merged with, and returns the first line of the rows
+        int AddMergedRows(int line)
+        {
+            while (borders.GetMergedRowLine(line) is var mergedLine && mergedLine < line)
+            {
+                var block = state.GetRowBlock(mergedLine);
+                ranges.Add(block);
+                line = block.Start;
+            }
+
+            return line;
+        }
     }
 
     /// <summary>Consecutive rows of a table: the index of its first row in the rows of a <see cref="TableRowRanges"/>, and the one of its first grid line in their grid lines.</summary>

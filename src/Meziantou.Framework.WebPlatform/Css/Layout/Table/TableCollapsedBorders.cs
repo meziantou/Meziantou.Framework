@@ -245,6 +245,23 @@ internal sealed class TableCollapsedBorders
     /// <summary>Returns the row line whose segments a row line uses: the first of the lines that only collapsed rows separate from it.</summary>
     internal int GetMergedRowLine(int line) => _rowLines[line];
 
+    /// <summary>Returns the width of the widest border of the table.</summary>
+    internal double GetMaxWidth()
+    {
+        var width = 0d;
+        foreach (ref readonly var line in _inlineLines.AsSpan())
+        {
+            width = Math.Max(width, line.GetMaxWidth(0, int.MaxValue));
+        }
+
+        foreach (ref readonly var line in _blockLines.AsSpan())
+        {
+            width = Math.Max(width, line.GetMaxWidth(0, int.MaxValue));
+        }
+
+        return width;
+    }
+
     /// <summary>Returns whether a resolved border takes precedence over another one (the conflict resolution, for the corners of the painting).</summary>
     internal static int Compare(Edge a, Edge b) => Wins(a, b) ? 1 : Wins(b, a) ? -1 : 0;
 

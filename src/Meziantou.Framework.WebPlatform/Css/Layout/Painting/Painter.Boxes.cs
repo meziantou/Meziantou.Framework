@@ -284,6 +284,9 @@ internal sealed partial class Painter
 
         foreach (var decoration in decorations)
         {
+            if (IsOutsideOfWindow(decoration.Rect.Translate(offset + _group.Origin)))
+                continue;
+
             BorderPainter.PaintRule(_builder, SnapToDevicePixels(decoration.Rect.Translate(offset)), decoration.IsVertical, decoration.Style, decoration.Color, fragment.Box.Element, _devicePixelRatio);
         }
 

@@ -105,7 +105,7 @@ public static partial class WebPlatformFuzzTargets
             FuzzAssert.True(rect is not { } value || (double.IsFinite(value.X) && double.IsFinite(value.Y) && double.IsFinite(value.Width) && double.IsFinite(value.Height)), "the box of an element is finite");
         }
 
-        foreach (var item in document.GetDisplayList()!.Items)
+        foreach (var item in document.GetLayoutEngine().GetDisplayList(wholeDocument: true)!.Items)
         {
             var isFinite = item switch
             {

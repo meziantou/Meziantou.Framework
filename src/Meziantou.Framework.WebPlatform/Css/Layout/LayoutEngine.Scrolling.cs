@@ -341,7 +341,7 @@ internal sealed partial class LayoutEngine
             scrollTiming.LastChangeTimestamp = _document.EventLoop?.TimeProvider.GetTimestamp() ?? 0;
         }
 
-        InvalidatePaint();
+        InvalidatePaintAfterScroll(state);
         _document.AnimationsOrNull?.OnScrollOrLayoutChanged();
 
         // https://drafts.csswg.org/css-position-3/#stickypos-insets: the sticky offsets depend on the scroll positions

@@ -41,9 +41,12 @@ public partial class Document
     /// drawn over the document (https://wicg.github.io/ink-enhancement/, see <see cref="DelegatedInkTrailPresenter"/>). Returns
     /// null when the document is not rendered.
     /// </summary>
-    internal DisplayList? PaintScreenshot(bool transparentCanvas, bool fullPage)
+    /// <param name="transparentCanvas">Whether the canvas is transparent.</param>
+    /// <param name="fullPage">Whether the whole document is painted from its origin.</param>
+    /// <param name="wholeDocument">Whether the content outside of the viewport is painted too, for a screenshot of an area that is not in the viewport.</param>
+    internal DisplayList? PaintScreenshot(bool transparentCanvas, bool fullPage, bool wholeDocument = false)
     {
-        var displayList = GetLayoutEngine().PaintScreenshot(transparentCanvas, fullPage);
+        var displayList = GetLayoutEngine().PaintScreenshot(transparentCanvas, fullPage, wholeDocument);
         if (displayList is null || RelevantWindow?.NavigatorOrNull?.InkOrNull is not { } ink)
             return displayList;
 

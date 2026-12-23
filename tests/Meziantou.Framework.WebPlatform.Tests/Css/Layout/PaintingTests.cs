@@ -106,13 +106,13 @@ public sealed class PaintingTests : IDisposable
         }
     }
 
-    private static string Dump(Document document) => document.GetDisplayList()!.Dump();
+    private static string Dump(Document document, bool wholeDocument = false) => document.GetLayoutEngine().GetDisplayList(wholeDocument)!.Dump();
 
     /// <summary>Returns the ids of the elements painted by the drawing operations, in painting order (consecutive duplicates removed).</summary>
-    private static List<string> GetPaintedIds(Document document)
+    private static List<string> GetPaintedIds(Document document, bool wholeDocument = false)
     {
         var result = new List<string>();
-        foreach (var item in document.GetDisplayList()!.Items)
+        foreach (var item in document.GetLayoutEngine().GetDisplayList(wholeDocument)!.Items)
         {
             if (item.Kind is DisplayItemKind.Save or DisplayItemKind.SaveLayer or DisplayItemKind.Restore or DisplayItemKind.Transform or DisplayItemKind.ClipRect or DisplayItemKind.ClipRoundedRect or DisplayItemKind.ClipPath)
                 continue;
@@ -135,7 +135,7 @@ public sealed class PaintingTests : IDisposable
         var html = new System.Text.StringBuilder("<span style='color: rgb(0, 128, 0)'>");
         html.Insert(html.Length, "a<div></div>", Count);
         html.Append("a<div id=last style='background: rgb(255, 0, 0); height: 10px'></div></span>");
-        var ids = CpuTimeBudget.Run("Painting the blocks split out of an inline box", TimeSpan.FromSeconds(40), () => GetPaintedIds(Parse(html.ToString())));
+        var ids = CpuTimeBudget.Run("Painting the blocks split out of an inline box", TimeSpan.FromSeconds(40), () => GetPaintedIds(Parse(html.ToString()), wholeDocument: true));
         Assert.Contains("last", ids);
     }
 
@@ -170,7 +170,7 @@ public sealed class PaintingTests : IDisposable
         var html = new System.Text.StringBuilder();
         html.Insert(0, "<span style='position: relative'>a<div></div>b</span>", Count);
         html.Append("<span style='position: relative; left: 5px'>a<div id=last style='background: rgb(255, 0, 0); height: 10px'></div>b</span>");
-        var dump = CpuTimeBudget.Run("Painting the blocks split out of positioned inline boxes", TimeSpan.FromSeconds(40), () => Dump(Parse(html.ToString())));
+        var dump = CpuTimeBudget.Run("Painting the blocks split out of positioned inline boxes", TimeSpan.FromSeconds(40), () => Dump(Parse(html.ToString()), wholeDocument: true));
         Assert.Contains("fill #ff0000  [div#last]", dump, StringComparison.Ordinal);
     }
 
@@ -393,6 +393,101 @@ public sealed class PaintingTests : IDisposable
         var dump = Dump(document);
         Assert.Contains("transform translate(0, -100)", dump, StringComparison.Ordinal);
         Assert.Contains("draw-rect (0, 100, 10x10) fill #ff0000  [div#fixed]", dump, StringComparison.Ordinal);
+    }
+
+    public static TheoryData<string, string, string> LongDocuments => new()
+    {
+        { "<style>.card { border: 1px solid; border-radius: 8px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2); margin: 12px; padding: 12px } h3 { margin: 0 }</style><div style='display: grid; grid-template-columns: repeat(4, 1fr)'>", "<div class=card><h3>Card</h3><p>Some <b>text</b> with a <a href=x>link</a>.</p><button>OK</button></div>", "</div>" },
+        { "<table>", "<tr style='background: #eee'><td>a<td>b<td>c", "</table>" },
+        { "<style>table { border-collapse: collapse } td { border: 1px solid }</style><table><thead><tr><th style='position: sticky; top: 0'>x<th>y<th>z<tbody style='background: #eee'>", "<tr><td>a<td>b<td>c", "</table>" },
+        { "<div style='position: fixed; top: 0'>header</div><div style='position: sticky; top: 0'>title</div><div style='position: relative; z-index: 0'>", "<div style='position: relative; opacity: 0.9'><p>a</p></div><p style='transform: rotate(1deg)'>b</p>", "</div>" },
+    };
+
+    // Not in parallel with the other tests: a change of a style sheet through the CSSOM by another test (the process-wide
+    // CssStyleVersion) lays the document out again
+    [Theory(DisableParallelization = true)]
+    [MemberData(nameof(LongDocuments))]
+    public void ViewportScroll_TheCostOfThePaintingDoesNotGrowWithTheContentOutsideOfTheViewport(string start, string item, string end)
+    {
+        var (items, allocated) = Measure(200);
+        var (longItems, longAllocated) = Measure(2000);
+        Assert.Equal(items, longItems);
+        Assert.True(longAllocated < allocated * 1.2, $"{allocated} bytes allocated by the painting of 200 items, {longAllocated} for 2,000 items");
+
+        (int Items, long Allocated) Measure(int count)
+        {
+            var document = Parse(start + string.Concat(Enumerable.Repeat(item, count)) + end);
+            for (var i = 0; i < 5; i++)
+            {
+                _ = document.DefaultView!.ScrollTo(0, 500 + (10 * i));
+                _ = document.GetDisplayList();
+            }
+
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            _ = document.DefaultView!.ScrollTo(0, 600);
+            var displayList = document.GetDisplayList()!;
+            return (displayList.Items.Length, GC.GetAllocatedBytesForCurrentThread() - before);
+        }
+    }
+
+    [Fact]
+    public void GetDisplayList_ContentOutsideOfTheViewportIsOnlyInTheOneOfTheWholeDocument()
+    {
+        var document = Parse("""
+            <div id=near style='height: 100px; background: rgb(0, 128, 0)'></div>
+            <div style='height: 5000px'></div>
+            <div id=far style='height: 100px; background: rgb(255, 0, 0)'></div>
+            """);
+        var engine = document.GetLayoutEngine();
+        var visible = engine.GetDisplayList()!;
+        Assert.Contains("[div#near]", visible.Dump(), StringComparison.Ordinal);
+        Assert.DoesNotContain("[div#far]", visible.Dump(), StringComparison.Ordinal);
+
+        var whole = engine.GetDisplayList(wholeDocument: true)!;
+        Assert.Contains("[div#near]", whole.Dump(), StringComparison.Ordinal);
+        Assert.Contains("[div#far]", whole.Dump(), StringComparison.Ordinal);
+        Assert.Contains("[div#far]", document.PaintScreenshot(transparentCanvas: false, fullPage: true)!.Dump(), StringComparison.Ordinal);
+
+        _ = document.DefaultView!.ScrollTo(0, 5000);
+        visible = engine.GetDisplayList()!;
+        Assert.DoesNotContain("[div#near]", visible.Dump(), StringComparison.Ordinal);
+        Assert.Contains("[div#far]", visible.Dump(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void GetDisplayList_ContentMovedIntoTheViewportAfterAScroll()
+    {
+        // The painting order is used again after a scroll: the boxes that are moved by another scroll container, by their sticky
+        // position or by their anchor are painted where they are
+        var document = Parse("""
+            <style>.box { width: 20px; height: 20px; background: rgb(0, 128, 0) }</style>
+            <div style='height: 3000px'>
+              <div id=scroller style='overflow: scroll; width: 200px; height: 200px'>
+                <div style='height: 1000px'></div>
+                <div id=scrolled class=box style='anchor-name: --a'></div>
+                <div style='height: 1000px'></div>
+              </div>
+              <div id=anchored class=box style='position: absolute; position-anchor: --a; left: 300px; top: anchor(top)'></div>
+              <div id=sticky class=box style='position: sticky; top: 0'></div>
+              <div id=fixed class=box style='position: fixed; top: 700px'></div>
+            </div>
+            """);
+        Assert.Equal(["sticky"], GetPaintedBoxes());
+
+        document.GetElementById("scroller")!.ScrollTop = 900;
+        Assert.Equal(["anchored", "scrolled", "sticky"], GetPaintedBoxes());
+
+        _ = document.DefaultView!.ScrollTo(0, 1500);
+        Assert.Equal(["sticky"], GetPaintedBoxes());
+
+        ((HtmlElement)document.GetElementById("fixed")!).Style.SetProperty("top", "10px");
+        Assert.Equal(["fixed", "sticky"], GetPaintedBoxes());
+
+        _ = document.DefaultView!.ScrollTo(0, 2000);
+        Assert.Equal(["fixed", "sticky"], GetPaintedBoxes());
+
+        string[] GetPaintedBoxes()
+            => [.. document.GetDisplayList()!.Items.ToArray().OfType<DrawRectItem>().Select(item => item.Source).OfType<Element>().Where(element => element.ClassName == "box").Select(element => element.Id).Order(StringComparer.Ordinal)];
     }
 
     [Fact]

@@ -218,6 +218,16 @@ public sealed class ScreenshotTests : IDisposable
     }
 
     [Fact]
+    public void Element_OutsideOfTheViewport()
+    {
+        var context = _pages.Load("<style>html { scrollbar-width: none }</style><div style='height: 5000px'></div><div id=target style='width: 40px; height: 20px; background: blue'></div>");
+        using var viewport = context.TakeScreenshot();
+        using var screenshot = context.Document.GetElementById("target")!.TakeScreenshot();
+        Assert.Equal((40, 20), (screenshot.Width, screenshot.Height));
+        Assert.Equal(Colors.Blue, screenshot.GetPixel(20, 10));
+    }
+
+    [Fact]
     public void Element_AfterALargerScreenshot()
     {
         // The pixels of each screenshot are only those of its area, whatever the size of the previous screenshots
@@ -1212,7 +1222,7 @@ public sealed class ScreenshotTests : IDisposable
         {
             document.DocumentElement!.ScrollLeft = scrollLeft;
             document.DocumentElement.ScrollTop = scrollTop;
-            var displayList = document.PaintScreenshot(transparentCanvas: false, fullPage: false)!.WithTransform(DisplayMatrix.Scale(devicePixelRatio, devicePixelRatio));
+            var displayList = document.PaintScreenshot(transparentCanvas: false, fullPage: false, wholeDocument: true)!.WithTransform(DisplayMatrix.Scale(devicePixelRatio, devicePixelRatio));
 
             using var expected = new Image<Rgba64>(width, height);
             using var actual = new Image<Rgba64>(width, height);
@@ -1229,6 +1239,51 @@ public sealed class ScreenshotTests : IDisposable
 
         // The culling did skip drawings
         Assert.True(culled > 1000, $"{culled} drawings culled");
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(1.5)]
+    public void Viewport_ContentOutsideOfTheViewportIsNotPaintedWithoutChangingThePixels(double devicePixelRatio)
+    {
+        // The overflowing drawings, then what moves when something is scrolled and the tables, whose rows are painted together
+        var html = CreateDocumentOfOverflowingDrawings() + """
+            <div style="position: fixed; left: 20px; top: 250px; box-shadow: 0 -200px 5px red">Fixed</div>
+            <div style="position: sticky; left: 0; top: 10px; width: 200px; background: yellow">Sticky</div>
+            <div id=scroller style="overflow: scroll; width: 300px; height: 200px">
+              <div style="position: sticky; top: 0; background: silver">Title</div>
+              <div style="height: 500px; background: linear-gradient(red, blue)"></div>
+              <div style="transform: translate(20px, -100px) rotate(20deg); width: 100px; height: 60px; background: green">Moved</div>
+              <div style="height: 500px"></div>
+            </div>
+            <table style="border-collapse: collapse; width: 1300px">
+              <thead style="background: silver"><tr><th style="position: sticky; top: 0">x<th>y<th>z
+              <tbody>
+            """ + string.Concat(Enumerable.Range(0, 60).Select(i => $"<tr style='background: hsl({i * 20} 80% 80%); {(i % 7 == 0 ? "position: relative; top: 9px" : "")}'><td style='border: {i % 4}px solid red'>{i}<td {(i % 5 == 0 ? "rowspan=3" : "")} style='border: 2px dashed blue'>b<td style='border: 1px solid'>c")) + "</table><div style='height: 500px'></div>";
+        var context = _pages.Load(html, width: 400, height: 300, devicePixelRatio: devicePixelRatio);
+        var document = context.Document;
+        var scroller = document.GetElementById("scroller")!;
+        var (items, wholeItems) = (0, 0);
+        for (var i = 0; i < 24; i++)
+        {
+            document.DocumentElement!.ScrollTop = i * 230;
+            document.DocumentElement.ScrollLeft = i % 5 * 170;
+            scroller.ScrollTop = i % 4 * 160;
+
+            // (the display list of the whole document replaces the one of the viewport)
+            var displayList = document.PaintScreenshot(transparentCanvas: false, fullPage: false)!;
+            var actual = Render(displayList);
+            var wholeDisplayList = document.PaintScreenshot(transparentCanvas: false, fullPage: false, wholeDocument: true)!;
+            var index = Render(wholeDisplayList).AsSpan().CommonPrefixLength(actual) / 4;
+            Assert.True(index == actual.Length / 4, $"Scrolled to {document.DocumentElement.ScrollTop}: the pixel {index} differs");
+            items += displayList.Items.Length;
+            wholeItems += wholeDisplayList.Items.Length;
+        }
+
+        Assert.True(items * 5 < wholeItems, $"{items} items instead of {wholeItems}");
+
+        byte[] Render(Meziantou.Framework.WebPlatform.Rendering.DisplayList displayList)
+            => ImagingScreenshotExtensions.Render(document, displayList, new Meziantou.Framework.WebPlatform.Css.Layout.PhysicalRect(0, 0, 400, 300), options: null).Pixels;
     }
 
     [Theory]

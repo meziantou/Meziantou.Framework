@@ -1092,6 +1092,8 @@ public abstract partial class CanvasRenderingContext2DBase
                 if (pattern.CreateShader(ImageSampling) is not { } shader)
                     return null;
 
+                Bitmap.RetainImage(pattern.Image);
+
                 paint = new DisplayPaint(new DisplayColor(0, 0, 0, (float)_state.GlobalAlpha)) { Shader = shader };
                 break;
             }
@@ -1221,6 +1223,13 @@ public abstract partial class CanvasRenderingContext2DBase
     private protected void OnDrawn()
     {
         Bitmap.OnChanged();
+
+        // The operations of an open layer are not in the display list of the bitmap yet
+        if (!HasOpenLayers)
+        {
+            Bitmap.FlushRetainedImages();
+        }
+
         OnBitmapChanged();
     }
 

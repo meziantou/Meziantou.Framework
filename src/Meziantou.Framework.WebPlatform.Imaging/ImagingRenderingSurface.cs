@@ -380,6 +380,31 @@ internal sealed class ImagingRenderingSurface : RenderingSurface
         return new ImagingRenderingImage(Image.ImportPixelBytes<Rgba32>(bytes, Width, Height, Width * 4), _colorSpace, isPremultipliedBitmap: true);
     }
 
+    /// <inheritdoc/>
+    public override RenderingImage? CreateRoundedSnapshot(int x, int y, int width, int height)
+    {
+        // The other surfaces are not read by the canvases
+        if (_wideImage is not null && !_isWideCanvas)
+            return null;
+
+        var pixelFormat = _halfImage is not null ? ImageDataPixelFormat.RgbaFloat16 : ImageDataPixelFormat.RgbaUnorm8;
+        var stride = checked(width * (_halfImage is not null ? 8 : 4));
+        var length = checked(stride * height);
+        var buffer = ArrayPool<byte>.Shared.Rent(length);
+        try
+        {
+            var pixels = buffer.AsSpan(0, length);
+            ReadPixels(x, y, width, height, pixels, pixelFormat);
+            return _halfImage is not null
+                ? new ImagingRenderingImage(Image.ImportPixelBytes<RgbaHalf>(pixels, width, height, stride), _colorSpace)
+                : new ImagingRenderingImage(Image.ImportPixelBytes<Rgba32>(pixels, width, height, stride), _colorSpace, isPremultipliedBitmap: true);
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
+    }
+
     /// <summary>The intersection of a rectangle with the surface.</summary>
     private (int X, int Y, int Width, int Height) Intersect(int x, int y, int width, int height)
     {

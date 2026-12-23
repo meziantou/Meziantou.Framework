@@ -1140,6 +1140,100 @@ public sealed class CanvasTests : IDisposable
         Assert.Equal([235, 212, 19, 255], GetPixel(atop, 20, 20));
     }
 
+    [Theory]
+    [InlineData(20)]
+    [InlineData(1000)]
+    public void DrawImage_DoesNotKeepTheCopiesOfACanvasThatChanges(int sourceSize)
+    {
+        var (_, canvas, context) = Create(900, 20);
+        var source = (HtmlCanvasElement)canvas.OwnerDocument!.CreateElement("canvas");
+        source.Width = 1000;
+        source.Height = 1000;
+        var sourceContext = (CanvasRenderingContext2D)source.GetContext("2d")!;
+        sourceContext.FillStyle = "#f00";
+        var before = GC.GetTotalMemory(forceFullCollection: true);
+        var allocated = GC.GetTotalAllocatedBytes();
+        for (var i = 0; i < 60; i++)
+        {
+            sourceContext.ClearRect(0, 0, 20, 20);
+            sourceContext.FillRect(i % 10, 0, 10, 10);
+            context.DrawImage(source, 0, 0, sourceSize, sourceSize, i * 15, 0, sourceSize, sourceSize);
+        }
+
+        // A copy of the canvas is 4 MB
+        Assert.InRange(GC.GetTotalMemory(forceFullCollection: true) - before, long.MinValue, 100_000_000);
+        if (sourceSize == 20)
+        {
+            Assert.InRange(GC.GetTotalAllocatedBytes() - allocated, 0, 60_000_000);
+        }
+
+        for (var i = 0; i < 59; i++)
+        {
+            Assert.Equal([255, 0, 0, 255], GetPixel(context, (i * 15) + (i % 10) + 2, 5));
+        }
+    }
+
+    [Theory]
+    [InlineData(CanvasColorType.Unorm8, true)]
+    [InlineData(CanvasColorType.Float16, true)]
+    [InlineData(CanvasColorType.Unorm8, false)]
+    public void DrawImage_PartOfACanvasIsDrawnAsFromTheWholeCanvas(CanvasColorType colorType, bool alpha)
+    {
+        var random = new Random(42);
+        var (_, canvas, context) = Create(40, 40);
+        var expectedCanvas = (HtmlCanvasElement)canvas.CloneNode();
+        var expected = (CanvasRenderingContext2D)expectedCanvas.GetContext("2d")!;
+        var source = (HtmlCanvasElement)canvas.OwnerDocument!.CreateElement("canvas");
+        source.Width = 32;
+        source.Height = 32;
+        var sourceContext = (CanvasRenderingContext2D)source.GetContext("2d", new CanvasRenderingContext2DSettings { ColorType = colorType, Alpha = alpha })!;
+        for (var i = 0; i < 300; i++)
+        {
+            sourceContext.FillStyle = $"rgba({random.Next(256)}, {random.Next(256)}, {random.Next(256)}, {random.Next(1, 10) / 10d})";
+            sourceContext.FillRect(random.Next(-4, 32), random.Next(-4, 32), random.Next(1, 12), random.Next(1, 12));
+            var (sx, sy) = (GetCoordinate(-4, 34), GetCoordinate(-4, 34));
+            var (sw, sh) = (GetCoordinate(-12, 12), GetCoordinate(-12, 12));
+            var (dx, dy) = (GetCoordinate(-4, 34), GetCoordinate(-4, 34));
+            var (dw, dh) = (GetCoordinate(-20, 20), GetCoordinate(-20, 20));
+            var smoothing = random.Next(3);
+            var operation = random.Next(3) == 0 ? "copy" : "source-over";
+            Draw(context);
+
+            // The copy of the whole canvas is reused until the canvas changes
+            Assert.NotNull(sourceContext.Bitmap.GetRoundedSnapshot());
+            Draw(expected);
+            Assert.Equal(expected.GetImageData(0, 0, 40, 40).Data.ToArray(), context.GetImageData(0, 0, 40, 40).Data.ToArray());
+
+            void Draw(CanvasRenderingContext2D target)
+            {
+                target.ImageSmoothingEnabled = smoothing != 0;
+                target.ImageSmoothingQuality = smoothing == 1 ? ImageSmoothingQuality.Low : ImageSmoothingQuality.High;
+                target.GlobalCompositeOperation = operation;
+                target.DrawImage(source, sx, sy, sw, sh, dx, dy, dw, dh);
+            }
+        }
+
+        double GetCoordinate(int min, int max) => random.Next(2) == 0 ? random.Next(min, max) : min + (random.NextDouble() * (max - min));
+    }
+
+    [Fact]
+    public void DrawImage_PartsOfACanvasThatDoesNotChangeShareACopy()
+    {
+        var (_, canvas, context) = Create();
+        var source = (HtmlCanvasElement)canvas.OwnerDocument!.CreateElement("canvas");
+        source.Width = 100;
+        source.Height = 100;
+        var sourceContext = (CanvasRenderingContext2D)source.GetContext("2d")!;
+        sourceContext.FillRect(0, 0, 100, 100);
+        for (var i = 0; i < 100; i++)
+        {
+            context.DrawImage(source, 10, 10, 20, 20, 0, 0, 20, 20);
+        }
+
+        var images = context.Bitmap.Builder.ToDisplayList(new Css.Layout.PhysicalSize(100, 50)).Items.ToArray().OfType<Rendering.DrawImageItem>().Select(item => item.Image).Distinct().ToList();
+        Assert.InRange(images.Sum(image => image.Width * image.Height), 100 * 100, 2 * 100 * 100);
+    }
+
 #pragma warning disable WEBPLATEXP0017 // The canvas layers are a proposal
     [Fact]
     public void Layers_FilteredLayerOnAnOpaqueCanvasMatchesTheShadowOfDrawImage()

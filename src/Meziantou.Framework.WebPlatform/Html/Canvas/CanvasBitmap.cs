@@ -12,13 +12,25 @@ namespace Meziantou.Framework.WebPlatform.Dom;
 /// </summary>
 internal sealed class CanvasBitmap
 {
+    /// <summary>The most bytes of images that the operations that are not rasterized yet keep in memory (see <see cref="RetainImage"/>).</summary>
+    private const long MaxRetainedImageBytes = 64L * 1024 * 1024;
+
+    private static int s_lastId;
+
     private readonly RenderingBackend _backend;
+    private readonly int _id = Interlocked.Increment(ref s_lastId);
     private RenderingSurface? _surface;
     private DisplayListBuilder? _pending;
     private bool _pagePrecision;
     private PaintImage? _snapshot;
     private PaintImage? _roundedSnapshot;
     private bool _isRecording;
+
+    // The pixels copied by GetRoundedRegion since the last change
+    private long _copiedPixels;
+
+    // The bytes of the images that the operations of _pending draw
+    private long _retainedImageBytes;
 
     public CanvasBitmap(RenderingBackend backend, int width, int height, RenderingSurfaceOptions options)
     {
@@ -81,6 +93,7 @@ internal sealed class CanvasBitmap
     {
         _snapshot = null;
         _roundedSnapshot = null;
+        _copiedPixels = 0;
         Version++;
     }
 
@@ -92,6 +105,7 @@ internal sealed class CanvasBitmap
     {
         _surface?.Dispose();
         _pending = null;
+        _retainedImageBytes = 0;
         _pagePrecision = false;
         Width = width;
         Height = height;
@@ -104,6 +118,7 @@ internal sealed class CanvasBitmap
     public void Clear()
     {
         _pending = null;
+        _retainedImageBytes = 0;
         _surface?.Clear(Options.HasAlpha ? DisplayColor.Transparent : DisplayColor.Black);
         OnChanged();
     }
@@ -145,6 +160,7 @@ internal sealed class CanvasBitmap
             return;
 
         _pending = null;
+        _retainedImageBytes = 0;
         if (_surface is null)
             return;
 
@@ -156,6 +172,31 @@ internal sealed class CanvasBitmap
         else
         {
             _surface.Draw(displayList);
+        }
+    }
+
+    /// <summary>
+    /// Counts the pixels of an image that a drawing operation keeps in memory until it is rasterized (see <see cref="FlushRetainedImages"/>).
+    /// An image is counted the first time the bitmap draws it: the image of a source that does not change is kept by its source.
+    /// </summary>
+    public void RetainImage(PaintImage image)
+    {
+        if (image.CountedBy == _id || image.IsSvg || image.GetDecodedImage(_backend) is not { } decoded)
+            return;
+
+        image.CountedBy = _id;
+        _retainedImageBytes += (long)decoded.Width * decoded.Height * (decoded.PixelFormat == ImageDataPixelFormat.RgbaFloat16 ? 8 : 4);
+    }
+
+    /// <summary>
+    /// Rasterizes the recorded operations when the images they draw use too much memory: each drawing of a canvas that changes
+    /// between the drawings has its own copy of the pixels.
+    /// </summary>
+    public void FlushRetainedImages()
+    {
+        if (_retainedImageBytes > MaxRetainedImageBytes)
+        {
+            Flush();
         }
     }
 
@@ -219,6 +260,36 @@ internal sealed class CanvasBitmap
 
         _roundedSnapshot = new PaintImage("", _backend, _surface.CreateRoundedSnapshot());
         return _roundedSnapshot;
+    }
+
+    /// <summary>
+    /// Returns an immutable image that has the pixels of an area of the bitmap, as <see cref="GetRoundedSnapshot"/>, and the position of its
+    /// first pixel in the bitmap. Only the area is copied, unless the areas copied since the last change are as large as the
+    /// bitmap: the image is then the cached one of the whole bitmap.
+    /// </summary>
+    public (PaintImage Image, int X, int Y)? GetRoundedRegion(PhysicalRect area)
+    {
+        var cached = _pagePrecision || Options.KeepsPagePrecision ? _roundedSnapshot : _snapshot;
+        if (cached is null && _surface is not null)
+        {
+            // A pixel around the area, which the sampling of its edges can read
+            var left = (int)Math.Clamp(Math.Floor(area.Left) - 1, 0, Width - 1);
+            var top = (int)Math.Clamp(Math.Floor(area.Top) - 1, 0, Height - 1);
+            var right = (int)Math.Clamp(Math.Ceiling(area.Right) + 1, left + 1, Width);
+            var bottom = (int)Math.Clamp(Math.Ceiling(area.Bottom) + 1, top + 1, Height);
+            var pixels = (long)(right - left) * (bottom - top);
+            if (_copiedPixels + pixels < (long)Width * Height)
+            {
+                Flush();
+                if (_surface.CreateRoundedSnapshot(left, top, right - left, bottom - top) is { } image)
+                {
+                    _copiedPixels += pixels;
+                    return (new PaintImage("", _backend, image), left, top);
+                }
+            }
+        }
+
+        return GetRoundedSnapshot() is { } snapshot ? (snapshot, 0, 0) : null;
     }
 
     /// <summary>

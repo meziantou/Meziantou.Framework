@@ -10,9 +10,10 @@ public abstract partial class CanvasRenderingContext2DBase
 {
     /// <summary>
     /// An image source that can be drawn: its image, its size in image pixels, whether it is origin-clean, and the document of an
-    /// SVG image (drawn as vectors at its concrete object size), or null.
+    /// SVG image (drawn as vectors at its concrete object size), or null. <c>ImageX</c> and <c>ImageY</c> are the position of
+    /// the image in the source when it only has the pixels of the rectangle that is drawn.
     /// </summary>
-    private readonly record struct UsableImage(PaintImage Image, double Width, double Height, bool IsOriginClean, SvgImage? Svg = null);
+    private readonly record struct UsableImage(PaintImage Image, double Width, double Height, bool IsOriginClean, SvgImage? Svg = null, int ImageX = 0, int ImageY = 0);
 
     // ----------------------------------------------------------------------------------------------------------------
     // CanvasDrawImage (https://html.spec.whatwg.org/multipage/canvas.html#drawing-images)
@@ -70,7 +71,7 @@ public abstract partial class CanvasRenderingContext2DBase
         ArgumentNullException.ThrowIfNull(image);
         if (!double.IsFinite(sx) || !double.IsFinite(sy) || !double.IsFinite(sw) || !double.IsFinite(sh)
             || !double.IsFinite(dx) || !double.IsFinite(dy) || !double.IsFinite(dw) || !double.IsFinite(dh)
-            || GetUsableImage(image) is not { } source)
+            || GetUsableImage(image, NormalizeRect(sx, sy, sw, sh)) is not { } source)
         {
             return;
         }
@@ -121,6 +122,8 @@ public abstract partial class CanvasRenderingContext2DBase
 
         // The image is painted with the global alpha, sampled per the image smoothing settings
         var paint = new DisplayPaint(new DisplayColor(0, 0, 0, (float)_state.GlobalAlpha));
+        sourceRect = sourceRect.Translate(new PhysicalOffset(-source.ImageX, -source.ImageY));
+        Bitmap.RetainImage(source.Image);
         DrawInUserSpace(new DrawImageItem(source.Image, sourceRect, destinationRect, ImageSampling, paint), mergeShadow: true);
     }
 
@@ -191,8 +194,10 @@ public abstract partial class CanvasRenderingContext2DBase
     /// Checks the usability of an image argument (https://html.spec.whatwg.org/multipage/canvas.html#check-the-usability-of-the-image-argument):
     /// returns the image to draw, or null when nothing can be drawn (an image that is not fully decodable, a video without frame).
     /// </summary>
+    /// <param name="image">The image argument.</param>
+    /// <param name="sourceRect">The rectangle of the image that is drawn, or null for the whole image: the image of a canvas can be a copy of this rectangle only.</param>
     /// <exception cref="DomException">An <c>InvalidStateError</c> when the image is broken, or a canvas or a bitmap without pixels.</exception>
-    private UsableImage? GetUsableImage(object image)
+    private UsableImage? GetUsableImage(object image, PhysicalRect? sourceRect = null)
     {
         var backend = Bitmap.Backend;
         switch (image)
@@ -222,7 +227,7 @@ public abstract partial class CanvasRenderingContext2DBase
                 if (canvas.PlaceholderFrame is { Image: { } frame } placeholder)
                     return new UsableImage(frame, placeholder.Pixels.Width, placeholder.Pixels.Height, placeholder.Pixels.IsOriginClean);
 
-                return GetCanvasImage(canvas.RenderingContext, canvasWidth, canvasHeight, backend);
+                return GetCanvasImage(canvas.RenderingContext, canvasWidth, canvasHeight, backend, sourceRect);
             }
 
             case OffscreenCanvas offscreen:
@@ -233,7 +238,7 @@ public abstract partial class CanvasRenderingContext2DBase
                 if (offscreen.Width == 0 || offscreen.Height == 0)
                     throw new DomException("The OffscreenCanvas has no pixels", "InvalidStateError");
 
-                return GetCanvasImage(offscreen.RenderingContext, (int)Math.Min(offscreen.Width, int.MaxValue), (int)Math.Min(offscreen.Height, int.MaxValue), backend);
+                return GetCanvasImage(offscreen.RenderingContext, (int)Math.Min(offscreen.Width, int.MaxValue), (int)Math.Min(offscreen.Height, int.MaxValue), backend, sourceRect);
             }
 
             case ImageBitmap bitmap:
@@ -312,12 +317,15 @@ public abstract partial class CanvasRenderingContext2DBase
     }
 
     /// <summary>Returns the image of the bitmap of a canvas: the snapshot of its 2D context, the output bitmap of its bitmap renderer, or a transparent image.</summary>
-    private static UsableImage? GetCanvasImage(object? context, int width, int height, RenderingBackend backend)
+    private static UsableImage? GetCanvasImage(object? context, int width, int height, RenderingBackend backend, PhysicalRect? sourceRect)
     {
         switch (context)
         {
             case CanvasRenderingContext2DBase context2D:
                 context2D.ThrowIfLayersAreOpen();
+                if (sourceRect is { } area)
+                    return context2D.Bitmap.GetRoundedRegion(area) is var (region, x, y) ? new UsableImage(region, width, height, context2D.Bitmap.IsOriginClean, ImageX: x, ImageY: y) : null;
+
                 return context2D.Bitmap.GetRoundedSnapshot() is { } snapshot ? new UsableImage(snapshot, width, height, context2D.Bitmap.IsOriginClean) : null;
 
             case ImageBitmapRenderingContext bitmapRenderer:

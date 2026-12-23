@@ -235,6 +235,7 @@ public abstract partial class CanvasRenderingContext2DBase
         surface.Draw(drawings.ToDisplayList(new PhysicalSize(width, height)));
 
         var image = new PaintImage("", Bitmap.Backend, surface.CreateSnapshot());
+        Bitmap.RetainImage(image);
         var builder = new DisplayListBuilder();
         builder.Add(new DrawImageItem(image, new PhysicalRect(0, 0, width, height), new PhysicalRect(x, y, width, height), ImageSampling.Pixelated));
         return builder.ToDisplayList(new PhysicalSize(Bitmap.Width, Bitmap.Height));

@@ -135,7 +135,7 @@ internal sealed class WgslOverrideValues
     public string? ValidateFunctions(WgslFunctionDeclaration entryPoint)
     {
         // The initializers of the module-scope variables (var<private>) that the entry point uses
-        foreach (var global in entryPoint.TransitiveGlobals)
+        foreach (var global in entryPoint.TransitiveUses.Globals)
         {
             if (global is WgslVariableDeclaration { Initializer: { } initializer })
             {

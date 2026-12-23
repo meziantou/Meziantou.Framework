@@ -275,7 +275,7 @@ internal sealed partial class WgslChecker
                         break;
                     case WgslValueKind.Override:
                         identifier.IsOverride = true;
-                        _function?.TransitiveGlobals.Add(value);
+                        _function?.Uses.Globals.Add(value);
                         break;
                 }
 
@@ -294,7 +294,7 @@ internal sealed partial class WgslChecker
                         _diagnostics.Fail(identifier.Offset, identifier.Length, $"the variable '{identifier.Name}' cannot be used at module scope");
                     }
 
-                    _function.TransitiveGlobals.Add(variable);
+                    _function.Uses.Globals.Add(variable);
                 }
 
                 return new WgslReferenceType(variable.AddressSpace, variable.StoreType, variable.AccessMode);
@@ -1091,7 +1091,7 @@ internal sealed partial class WgslChecker
         }
 
         // The stage restrictions are checked on the entry points that call the function (directly or not)
-        _function?.TransitiveBuiltins.Add(call.Callee.Name);
+        _function?.Uses.Builtins.Add(call.Callee.Name);
         AddTextureSamplerPair(call, argumentTypes);
 
         if (target.Function.Extension is { } extension)
@@ -1149,14 +1149,14 @@ internal sealed partial class WgslChecker
 
         if (Unparenthesize(call.Arguments[textureIndex]) is not WgslIdentifierExpression { Resolved: WgslVariableDeclaration texture })
         {
-            _function.SamplesTextureParameter = true;
+            _function.Uses.SamplesTextureParameter = true;
             return;
         }
 
-        _function.SampledTextures.Add(texture);
+        _function.Uses.SampledTextures.Add(texture);
         if (Unparenthesize(call.Arguments[samplerIndex]) is WgslIdentifierExpression { Resolved: WgslVariableDeclaration sampler })
         {
-            _function.TextureSamplerPairs.Add((texture, sampler));
+            _function.Uses.TextureSamplerPairs.Add((texture, sampler));
         }
 
         static WgslExpression Unparenthesize(WgslExpression expression)

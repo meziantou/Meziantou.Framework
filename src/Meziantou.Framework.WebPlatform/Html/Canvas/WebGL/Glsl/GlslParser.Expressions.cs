@@ -563,7 +563,8 @@ internal sealed partial class GlslParser
         }
 
         // The functions of a GLSL ES 1.00 shader can overload the built-in functions
-        var function = _functions.TryGetValue(name.Text, out var overloads) ? overloads.Find(f => f.Parameters.Count == arguments.Count && f.Parameters.Select(p => p.Type).SequenceEqual(arguments.Select(a => a.Type))) : null;
+        var types = arguments.ConvertAll(a => a.Type);
+        var function = _functions.TryGetValue(name.Text, out var overloads) ? overloads.GetValueOrDefault(new GlslParameterTypes(types)) : null;
         if (function is not null)
         {
             for (var i = 0; i < arguments.Count; i++)
@@ -577,7 +578,7 @@ internal sealed partial class GlslParser
             return new GlslCallExpression { Function = function, Arguments = args, Type = function.ReturnType, Line = name.Line, Depth = ComputeDepth(name, args), HasCall = true };
         }
 
-        var match = FindBuiltin(name.Text, arguments.ConvertAll(a => a.Type), out var isNameAvailable);
+        var match = FindBuiltin(name.Text, types, out var isNameAvailable);
         if (match is null)
         {
             Fail(name, overloads is null && !isNameAvailable && GlslBuiltins.GetOverloads(name.Text) is not null

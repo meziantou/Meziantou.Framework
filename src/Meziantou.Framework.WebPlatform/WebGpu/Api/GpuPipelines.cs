@@ -137,7 +137,7 @@ public abstract class GpuPipelineBase : GpuObjectBase
             // A filtering sampler cannot sample a texture whose sample type is not "float" (https://gpuweb.github.io/gpuweb/#abstract-opdef-validating-gpuprogrammablestage)
             foreach (var (entryPoint, _) in entryPoints)
             {
-                foreach (var (texture, sampler) in entryPoint.TextureSamplerPairs)
+                foreach (var (texture, sampler) in entryPoint.TransitiveUses.TextureSamplerPairs)
                 {
                     if (FindEntry(pipelineLayout, sampler) is { Kind: GpuBindingKind.Sampler, SamplerType: GpuSamplerBindingType.Filtering }
                         && FindEntry(pipelineLayout, texture) is { Kind: GpuBindingKind.SampledTexture, SampleType: not GpuTextureSampleType.Float })
@@ -170,7 +170,7 @@ public abstract class GpuPipelineBase : GpuObjectBase
                     groups.Add([]);
                 }
 
-                var entry = resource.ToDefaultEntry(stage, entryPoint.SamplesTextureParameter || entryPoint.SampledTextures.Contains(resource.Variable));
+                var entry = resource.ToDefaultEntry(stage, entryPoint.TransitiveUses.SamplesTextureParameter || entryPoint.TransitiveUses.SampledTextures.Contains(resource.Variable));
                 if (groups[(int)resource.Group].TryGetValue(resource.Binding, out var existing))
                 {
                     // A texture is "float" when a stage samples it, and "unfilterable-float" in the other stages
@@ -227,7 +227,7 @@ public abstract class GpuPipelineBase : GpuObjectBase
     internal static long ResolveWorkgroupMemory(WgslFunctionDeclaration entryPoint, WgslOverrideValues overrides, bool f16)
     {
         long total = 0;
-        foreach (var declaration in entryPoint.TransitiveGlobals)
+        foreach (var declaration in entryPoint.TransitiveUses.Globals)
         {
             if (declaration is not WgslVariableDeclaration { AddressSpace: WgslAddressSpace.Workgroup } variable)
                 continue;

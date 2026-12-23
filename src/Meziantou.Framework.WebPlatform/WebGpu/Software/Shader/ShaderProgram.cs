@@ -230,7 +230,7 @@ internal sealed partial class ShaderCompiler
         // The module-scope variables: the resources get a root, the private and workgroup variables an offset
         var initializers = new List<ShaderStatement>();
         var bindingRoot = ShaderProgram.FirstBindingRoot;
-        foreach (var global in entryPoint.TransitiveGlobals.OfType<WgslVariableDeclaration>().OrderBy(static variable => variable.Offset))
+        foreach (var global in entryPoint.TransitiveUses.Globals.OfType<WgslVariableDeclaration>().OrderBy(static variable => variable.Offset))
         {
             var type = global.StoreType!;
             switch (global.AddressSpace)

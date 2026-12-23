@@ -26,7 +26,10 @@ internal sealed class WgslAliasAnalysis
         Write = 2,
     }
 
-    /// <summary>The accesses of a function, through its pointer parameters and to the module-scope variables (including its callees).</summary>
+    /// <summary>
+    /// The accesses of a function: through its pointer parameters, and to the module-scope variables, without the accesses of its
+    /// callees (a copy per function would be quadratic in the length of a chain of calls: see <see cref="AccessesGlobal"/>).
+    /// </summary>
     private sealed record FunctionAccesses(Access[] Parameters, Dictionary<WgslDeclaration, Access> Globals);
 
     /// <summary>Checks the calls of the functions, sorted so that the callees come first.</summary>
@@ -316,7 +319,7 @@ internal sealed class WgslAliasAnalysis
             if (root is null || access == Access.None)
                 continue;
 
-            if (root.IsModuleScope && callee.Globals.TryGetValue(root, out var globalAccess) && Conflicts(access, globalAccess))
+            if (root.IsModuleScope && AccessesGlobal(function, root, access))
             {
                 ReportAliasing(call.Arguments[i], root);
             }
@@ -331,11 +334,18 @@ internal sealed class WgslAliasAnalysis
 
             MarkRoot(root, access);
         }
+    }
 
-        foreach (var (global, access) in callee.Globals)
+    /// <summary>Whether a function or its callees have an access to a module-scope variable that conflicts with the access of a pointer argument.</summary>
+    private bool AccessesGlobal(WgslFunctionDeclaration function, WgslDeclaration global, Access access)
+    {
+        foreach (var reachable in function.GetReachableFunctions())
         {
-            MarkRoot(global, access);
+            if (Conflicts(access, _functions[reachable].Globals.GetValueOrDefault(global)))
+                return true;
         }
+
+        return false;
     }
 
     private void ReportAliasing(WgslExpression argument, WgslDeclaration root)

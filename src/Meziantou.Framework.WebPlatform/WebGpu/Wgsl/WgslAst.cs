@@ -165,17 +165,14 @@ internal sealed class WgslFunctionDeclaration : WgslDeclaration
     /// <summary>The <c>@subgroup_size</c> expression of a compute entry point (https://gpuweb.github.io/gpuweb/wgsl/#subgroup-size-attr).</summary>
     public WgslExpression? SubgroupSize { get; set; }
 
-    /// <summary>The module-scope variables and overrides used by the function and the functions it calls.</summary>
-    public HashSet<WgslDeclaration> TransitiveGlobals { get; } = [];
+    /// <summary>What the function uses itself, without the functions it calls.</summary>
+    public WgslFunctionUses Uses { get; } = new();
 
-    /// <summary>The module-scope textures and samplers used together by the texture built-in functions of the function and the functions it calls.</summary>
-    public HashSet<(WgslVariableDeclaration Texture, WgslVariableDeclaration Sampler)> TextureSamplerPairs { get; } = [];
-
-    /// <summary>The module-scope textures used with a sampler by the texture built-in functions of the function and the functions it calls.</summary>
-    public HashSet<WgslVariableDeclaration> SampledTextures { get; } = [];
-
-    /// <summary>Whether the function, or a function it calls, uses a texture that is not a module-scope variable (a parameter) with a sampler.</summary>
-    public bool SamplesTextureParameter { get; set; }
+    /// <summary>
+    /// What the function and the functions it calls use. It is computed from the call graph by its first use: only the entry
+    /// points of the pipelines need it, and the functions of a long chain of calls do not keep a copy each.
+    /// </summary>
+    public WgslFunctionUses TransitiveUses => _transitiveUses ??= ComputeTransitiveUses();
 
     /// <summary>The functions called by the function (directly).</summary>
     public HashSet<WgslFunctionDeclaration> Callees { get; } = [];
@@ -184,19 +181,13 @@ internal sealed class WgslFunctionDeclaration : WgslDeclaration
     public List<WgslCallExpression> BufferCalls { get; } = [];
 
     /// <summary>
-    /// The largest minimum size of the types that bufferView and bufferArrayView view in the runtime-sized buffer variables, in the
-    /// function and its callees (https://gpuweb.github.io/gpuweb/#minimum-buffer-binding-size).
+    /// The runtime-sized buffer pointer parameters passed to bufferView and bufferArrayView (the callee parameter is -1), or to a
+    /// parameter of another function: see <see cref="GetBufferViews"/>.
     /// </summary>
-    public Dictionary<WgslVariableDeclaration, long> BufferViewSizes { get; } = [];
+    public List<(int Parameter, WgslCallExpression Call, int CalleeParameter)> BufferParameterUses { get; } = [];
 
-    /// <summary>
-    /// The calls of bufferView and bufferArrayView (in the function or its callees) on a runtime-sized buffer pointer parameter:
-    /// their sizes are checked with the buffers the callers pass (https://gpuweb.github.io/gpuweb/wgsl/#buffer-view-builtin-functions).
-    /// </summary>
-    public List<(int Parameter, WgslCallExpression Call)> BufferViewRequirements { get; } = [];
-
-    /// <summary>The built-in functions called by the function and the functions it calls (e.g. the derivatives).</summary>
-    public HashSet<string> TransitiveBuiltins { get; } = new(StringComparer.Ordinal);
+    /// <summary>The largest minimum size of the types that the function and its callees view in each runtime-sized buffer pointer parameter.</summary>
+    public Dictionary<int, long> BufferParameterViewSizes { get; } = [];
 
     /// <summary>The uniformity tags of the function (https://gpuweb.github.io/gpuweb/wgsl/#function-tags).</summary>
     public WgslFunctionUniformity? Uniformity { get; set; }
@@ -209,6 +200,116 @@ internal sealed class WgslFunctionDeclaration : WgslDeclaration
 
     /// <summary>The outputs of an entry point (the return value, or the members of the returned structure).</summary>
     public List<WgslIoVariable> Outputs { get; } = [];
+
+    private WgslFunctionUses? _transitiveUses;
+
+    /// <summary>Computes <see cref="TransitiveUses"/>, without keeping it.</summary>
+    public WgslFunctionUses ComputeTransitiveUses()
+    {
+        var result = new WgslFunctionUses();
+        foreach (var function in GetReachableFunctions())
+        {
+            result.Add(function.Uses);
+        }
+
+        return result;
+    }
+
+    /// <summary>The function and the functions it calls (directly or not), each before its callees.</summary>
+    public IEnumerable<WgslFunctionDeclaration> GetReachableFunctions()
+    {
+        var visited = new HashSet<WgslFunctionDeclaration> { this };
+        var stack = new Stack<HashSet<WgslFunctionDeclaration>.Enumerator>();
+        yield return this;
+        stack.Push(Callees.GetEnumerator());
+        while (stack.TryPop(out var callees))
+        {
+            if (!callees.MoveNext())
+                continue;
+
+            var callee = callees.Current;
+            stack.Push(callees);
+            if (visited.Add(callee))
+            {
+                yield return callee;
+                stack.Push(callee.Callees.GetEnumerator());
+            }
+        }
+    }
+
+    /// <summary>
+    /// The calls of bufferView and bufferArrayView (in the function or its callees) on a runtime-sized buffer pointer parameter:
+    /// their sizes are checked with the buffers the callers pass (https://gpuweb.github.io/gpuweb/wgsl/#buffer-view-builtin-functions).
+    /// </summary>
+    public IEnumerable<WgslCallExpression> GetBufferViews(int parameter)
+    {
+        if (!BufferParameterViewSizes.ContainsKey(parameter))
+            yield break;
+
+        var visited = new HashSet<(WgslFunctionDeclaration, int)> { (this, parameter) };
+        var stack = new Stack<(WgslFunctionDeclaration Function, int Parameter, int Index)>();
+        stack.Push((this, parameter, 0));
+        while (stack.TryPop(out var entry))
+        {
+            var uses = entry.Function.BufferParameterUses;
+            if (entry.Index == uses.Count)
+                continue;
+
+            stack.Push(entry with { Index = entry.Index + 1 });
+            var use = uses[entry.Index];
+            if (use.Parameter != entry.Parameter)
+                continue;
+
+            if (use.CalleeParameter < 0)
+            {
+                yield return use.Call;
+            }
+            else if (((WgslFunctionCallTarget)use.Call.Target!).Function is var callee && visited.Add((callee, use.CalleeParameter)))
+            {
+                stack.Push((callee, use.CalleeParameter, 0));
+            }
+        }
+    }
+}
+
+/// <summary>The module-scope declarations and the built-in functions that a function uses.</summary>
+internal sealed class WgslFunctionUses
+{
+    /// <summary>The module-scope variables and overrides.</summary>
+    public HashSet<WgslDeclaration> Globals { get; } = [];
+
+    /// <summary>The module-scope textures and samplers used together by the texture built-in functions.</summary>
+    public HashSet<(WgslVariableDeclaration Texture, WgslVariableDeclaration Sampler)> TextureSamplerPairs { get; } = [];
+
+    /// <summary>The module-scope textures used with a sampler by the texture built-in functions.</summary>
+    public HashSet<WgslVariableDeclaration> SampledTextures { get; } = [];
+
+    /// <summary>Whether a texture that is not a module-scope variable (a parameter) is used with a sampler.</summary>
+    public bool SamplesTextureParameter { get; set; }
+
+    /// <summary>The built-in functions called (e.g. the derivatives), and the discard statement.</summary>
+    public HashSet<string> Builtins { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The largest minimum size of the types that bufferView and bufferArrayView view in the runtime-sized buffer variables
+    /// (https://gpuweb.github.io/gpuweb/#minimum-buffer-binding-size).
+    /// </summary>
+    public Dictionary<WgslVariableDeclaration, long> BufferViewSizes { get; } = [];
+
+    public void AddBufferViewSize(WgslVariableDeclaration variable, long size) => BufferViewSizes[variable] = Math.Max(BufferViewSizes.GetValueOrDefault(variable), size);
+
+    public void Add(WgslFunctionUses other)
+    {
+        Globals.UnionWith(other.Globals);
+        TextureSamplerPairs.UnionWith(other.TextureSamplerPairs);
+        SampledTextures.UnionWith(other.SampledTextures);
+        SamplesTextureParameter |= other.SamplesTextureParameter;
+        Builtins.UnionWith(other.Builtins);
+        foreach (var (variable, size) in other.BufferViewSizes)
+        {
+            AddBufferViewSize(variable, size);
+        }
+    }
 }
 
 /// <summary>

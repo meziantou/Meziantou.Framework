@@ -192,7 +192,7 @@ internal sealed partial class WgslChecker
             }
 
             case WgslDiscardStatement discard:
-                _function!.TransitiveBuiltins.Add("discard");
+                _function!.Uses.Builtins.Add("discard");
                 _ = discard;
                 return Behavior.Next;
 

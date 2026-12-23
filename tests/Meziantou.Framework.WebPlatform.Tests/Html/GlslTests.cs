@@ -566,6 +566,26 @@ public sealed class GlslTests
     }
 
     [Fact]
+    public void Compile_TheMemoryOfTheOverloadsIsProportionalToTheirNumber()
+    {
+        string[] types = ["float", "int", "uint", "bool", "vec2", "vec3", "vec4", "ivec2", "ivec3", "ivec4", "uvec2", "uvec3", "uvec4", "mat2", "mat3", "mat4"];
+        _ = GetAllocatedBytes(20);
+        var small = GetAllocatedBytes(500);
+        var large = GetAllocatedBytes(2000);
+        Assert.InRange(large, 0, small * 8);
+
+        long GetAllocatedBytes(int count)
+        {
+            var source = "#version 300 es\nprecision highp float;\n"
+                + string.Concat(Enumerable.Range(0, count).Select(i => $"float f({types[i % 16]} a, {types[i / 16 % 16]} b, {types[i / 256]} c) {{ return {i}.0; }}\n"))
+                + "out vec4 o; void main() { o = vec4(f(1.0, 1.0, 1.0), f(1, 1.0, 1.0), f(1.0, 1, 1.0), f(vec4(1), 1.0, 1.0)); }";
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            CompileOk(source, GlslShaderStage.Fragment, WebGL2);
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+    }
+
+    [Fact]
     public void Run_Discard()
     {
         var program = LinkOk(SimpleVertex, "precision mediump float; void f() { discard; } void main() { gl_FragColor = vec4(1); if (gl_FragCoord.x > 0.25) f(); }");

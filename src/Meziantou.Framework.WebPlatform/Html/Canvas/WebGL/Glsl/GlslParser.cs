@@ -37,7 +37,7 @@ internal sealed partial class GlslParser
     private readonly int _version;
     private readonly GlslTranslationUnit _unit;
     private readonly List<Scope> _scopes = [];
-    private readonly Dictionary<string, List<GlslFunction>> _functions = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Dictionary<GlslParameterTypes, GlslFunction>> _functions = new(StringComparer.Ordinal);
     private readonly HashSet<GlslVariable> _protectedLoopIndices = [];
     private readonly HashSet<string> _blockNames = new(StringComparer.Ordinal);
     private int _position;
@@ -1045,7 +1045,8 @@ internal sealed partial class GlslParser
 
         Expect(")");
 
-        if (FindBuiltin(nameToken.Text, parameters.ConvertAll(p => p.Type), out _) is not null)
+        var parameterTypes = parameters.ConvertAll(p => p.Type);
+        if (FindBuiltin(nameToken.Text, parameterTypes, out _) is not null)
             Fail(nameToken, "redefinition of a built-in function");
 
         if (!_functions.TryGetValue(nameToken.Text, out var overloads))
@@ -1054,8 +1055,8 @@ internal sealed partial class GlslParser
             _functions.Add(nameToken.Text, overloads);
         }
 
-        var function = overloads.Find(f => f.Parameters.Count == parameters.Count && f.Parameters.Select(p => p.Type).SequenceEqual(parameters.Select(p => p.Type)));
-        if (function is not null)
+        var signature = new GlslParameterTypes(parameterTypes);
+        if (overloads.TryGetValue(signature, out var function))
         {
             if (!function.ReturnType.Equals(returnType))
                 Fail(nameToken, "function return types do not match: overloaded functions must have different parameter types");
@@ -1078,7 +1079,7 @@ internal sealed partial class GlslParser
             if (function is null)
             {
                 function = new GlslFunction(nameToken.Text, returnType, parameters) { Line = nameToken.Line };
-                overloads.Add(function);
+                overloads.Add(signature, function);
                 _unit.Functions.Add(function);
             }
 
@@ -1088,7 +1089,7 @@ internal sealed partial class GlslParser
         if (function is null)
         {
             function = new GlslFunction(nameToken.Text, returnType, parameters) { Line = nameToken.Line };
-            overloads.Add(function);
+            overloads.Add(signature, function);
             _unit.Functions.Add(function);
         }
         else if (function.Body is not null)

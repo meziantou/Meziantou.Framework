@@ -147,11 +147,11 @@ internal static class GpuShaderReflection
     public static List<GpuShaderResource> GetResources(WgslFunctionDeclaration entryPoint)
     {
         var result = new List<GpuShaderResource>();
-        foreach (var declaration in entryPoint.TransitiveGlobals)
+        foreach (var declaration in entryPoint.TransitiveUses.Globals)
         {
             if (declaration is WgslVariableDeclaration { Group: >= 0, Binding: >= 0 } variable)
             {
-                result.Add(new GpuShaderResource((uint)variable.Group, (uint)variable.Binding, variable, entryPoint.BufferViewSizes.GetValueOrDefault(variable)));
+                result.Add(new GpuShaderResource((uint)variable.Group, (uint)variable.Binding, variable, entryPoint.TransitiveUses.BufferViewSizes.GetValueOrDefault(variable)));
             }
         }
 
@@ -166,7 +166,7 @@ internal static class GpuShaderReflection
     /// </summary>
     public static (uint Size, bool[] Slots) GetImmediates(WgslFunctionDeclaration entryPoint, ulong maxSize)
     {
-        foreach (var declaration in entryPoint.TransitiveGlobals)
+        foreach (var declaration in entryPoint.TransitiveUses.Globals)
         {
             if (declaration is WgslVariableDeclaration { AddressSpace: WgslAddressSpace.Immediate, StoreType: { } type })
             {
@@ -225,7 +225,7 @@ internal static class GpuShaderReflection
                 : $"{module.Describe()} has no {stage.ToString().ToLowerInvariant()} entry point named '{entryPointName}'.");
         }
 
-        var used = new HashSet<WgslDeclaration>(entryPoint.TransitiveGlobals);
+        var used = new HashSet<WgslDeclaration>(entryPoint.TransitiveUses.Globals);
         var (overrides, error) = WgslOverrideValues.Resolve(module.Module.Unit!, constants, used);
         if (error is not null)
             return (null, null, error);

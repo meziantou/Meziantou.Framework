@@ -70,7 +70,8 @@ internal sealed partial class WgslChecker
         CheckBlendSources(function);
 
         // The built-in functions and the module-scope variables used by the entry point
-        foreach (var name in function.TransitiveBuiltins)
+        var uses = function.ComputeTransitiveUses();
+        foreach (var name in uses.Builtins)
         {
             // The discard statement is recorded with the built-in functions: only the fragment shaders can use it
             if (name == "discard" && stage != WgslShaderStage.Fragment)
@@ -86,7 +87,7 @@ internal sealed partial class WgslChecker
         long privateBytes = 0;
         var bindings = new Dictionary<(int Group, int Binding), WgslVariableDeclaration>();
         WgslVariableDeclaration? immediate = null;
-        foreach (var global in function.TransitiveGlobals)
+        foreach (var global in uses.Globals)
         {
             if (global is not WgslVariableDeclaration variable)
                 continue;

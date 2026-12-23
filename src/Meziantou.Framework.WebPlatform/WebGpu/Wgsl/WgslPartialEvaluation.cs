@@ -55,10 +55,16 @@ internal static class WgslPartialEvaluation
 
             case WgslCallExpression { Target: WgslFunctionCallTarget target } functionCall:
                 // The views of the runtime-sized buffer parameters, with the fixed-size buffers of the arguments
-                foreach (var (parameter, viewCall) in target.Function.BufferViewRequirements)
+                for (var parameter = 0; parameter < functionCall.Arguments.Count; parameter++)
                 {
-                    if (functionCall.Arguments[parameter].Type is WgslPointerType { StoreType: WgslBufferType { IsRuntimeSized: false } argumentBuffer } && CheckBufferView(viewCall, argumentBuffer, valueOf) is { } error)
-                        return error;
+                    if (functionCall.Arguments[parameter].Type is not WgslPointerType { StoreType: WgslBufferType { IsRuntimeSized: false } argumentBuffer })
+                        continue;
+
+                    foreach (var viewCall in target.Function.GetBufferViews(parameter))
+                    {
+                        if (CheckBufferView(viewCall, argumentBuffer, valueOf) is { } error)
+                            return error;
+                    }
                 }
 
                 break;

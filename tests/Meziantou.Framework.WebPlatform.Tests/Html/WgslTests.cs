@@ -214,6 +214,7 @@ public sealed class WgslTests
     [InlineData("@fragment fn main() -> @builtin(frag_depth, nearest) f32 { return 0; }", "'less' or 'greater'")]
     [InlineData("@group(0) @binding(0) var<storage, read_write> v: buffer; fn f() { _ = bufferView<vec4u>(&v, 4); }", "multiple of 16")]
     [InlineData("@group(0) @binding(0) var<uniform> v: buffer<8>; fn f() { _ = bufferView<vec4u>(&v, 0); }", "too small")]
+    [InlineData("requires unrestricted_pointer_parameters; @group(0) @binding(0) var<uniform> v: buffer<8>; fn h(p: ptr<uniform, buffer>, q: ptr<uniform, buffer>) { _ = bufferView<u32>(p, 0); g(q); } fn g(p: ptr<uniform, buffer>) { _ = bufferView<vec4u>(p, 0); } fn f() { h(&v, &v); }", "too small")]
     [InlineData("@group(0) @binding(0) var<storage> v: buffer<32>; fn f() { _ = bufferView<vec4u>(&v, 32); }", "exceeds the buffer")]
     [InlineData("@group(0) @binding(0) var<storage, read_write> v: buffer; fn f() { _ = bufferView<atomic<u32>>(&v, 0); }", "cannot be the view of a buffer")]
     [InlineData("struct S { a: u32, b: atomic<u32> } @group(0) @binding(0) var<storage, read_write> v: buffer; fn f() { _ = bufferView<S>(&v, 0); }", "cannot be the view of a buffer")]
@@ -873,6 +874,64 @@ public sealed class WgslTests
             }
             """, 16);
         Assert.Equal([4f, 22.5f, 2f], Enumerable.Range(1, 3).Select(i => BitConverter.ToSingle(data, i * 4)));
+    }
+
+    [Theory]
+    [InlineData("var<private> g{0}: u32; fn f{0}() {{ {1} g{0} = 1; }}", "f{0}();", "@compute @workgroup_size(1) fn main{0}() {{ f999(); }}", 4)]
+    [InlineData("fn f{0}(p: ptr<storage, buffer, read_write>) {{ {1} _ = bufferView<vec4u>(p, 0); }}", "f{0}(p);", "", 0)]
+    public void ALongChainOfCalls_UsesAMemoryProportionalToItsLength(string function, string call, string entryPoint, int entryPoints)
+    {
+        // The alias analysis runs without the unrestricted_aliasing language feature
+        var options = new WgslCompileOptions { LanguageFeatures = [.. WgslCompileOptions.SupportedLanguageFeatures.Where(static feature => feature != "unrestricted_aliasing")] };
+        _ = GetAllocatedBytes(10);
+        var small = GetAllocatedBytes(1000);
+        var large = GetAllocatedBytes(4000);
+        Assert.InRange(large, 0, small * 8);
+
+        long GetAllocatedBytes(int length)
+        {
+            var culture = System.Globalization.CultureInfo.InvariantCulture;
+            var source = string.Concat(Enumerable.Range(0, length).Select(i => string.Format(culture, function, i, i == 0 ? "" : string.Format(culture, call, i - 1)) + "\n"))
+                + (length > 999 ? string.Concat(Enumerable.Range(0, entryPoints).Select(i => string.Format(culture, entryPoint, i))) : "");
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            CompileOk(source, options);
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+    }
+
+    [Fact]
+    public void EntryPoints_UseTheDeclarationsOfTheFunctionsTheyCall()
+    {
+        var unit = CompileOk("""
+            requires unrestricted_pointer_parameters;
+            var<private> a: u32;
+            var<private> b: u32;
+            var<private> c: u32;
+            override o = 2u;
+            @group(0) @binding(0) var<storage, read_write> data: buffer;
+            @group(0) @binding(1) var s: sampler;
+            @group(0) @binding(2) var t: texture_2d<f32>;
+            fn view(p: ptr<storage, buffer, read_write>) { _ = bufferView<vec4u>(p, 0); _ = bufferView<array<u32, 16>>(p, 0); }
+            fn first() { a = o; third(); }
+            fn second() { b = 1; view(&data); }
+            fn third() { b = 2; second(); _ = textureSampleLevel(t, s, vec2f(), 0); }
+            fn unused() { c = 1; }
+
+            @compute @workgroup_size(1)
+            fn main() { second(); first(); }
+
+            @compute @workgroup_size(1)
+            fn other() { c = 1; }
+            """).Unit!;
+        var functions = unit.Declarations.OfType<WgslFunctionDeclaration>().ToDictionary(static function => function.Name, StringComparer.Ordinal);
+        var uses = functions["main"].TransitiveUses;
+        Assert.Equal("b data a o t s", string.Join(' ', uses.Globals.Select(static global => global.Name)));
+        Assert.Equal(64L, Assert.Single(uses.BufferViewSizes).Value);
+        Assert.Equal("t s", string.Join(' ', uses.TextureSamplerPairs.Select(static pair => pair.Texture.Name + " " + pair.Sampler.Name)));
+        Assert.Equal("t", Assert.Single(uses.SampledTextures).Name);
+        Assert.False(uses.SamplesTextureParameter);
+        Assert.Equal("c", Assert.Single(functions["other"].TransitiveUses.Globals).Name);
+        Assert.Equal(2, functions["view"].GetBufferViews(0).Count());
     }
 
     [Fact]

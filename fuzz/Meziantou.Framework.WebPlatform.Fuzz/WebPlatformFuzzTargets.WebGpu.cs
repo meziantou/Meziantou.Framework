@@ -71,7 +71,7 @@ public static partial class WebPlatformFuzzTargets
 
         foreach (var entryPoint in unit.Declarations.OfType<WgslFunctionDeclaration>().Where(function => function.Stage is not null))
         {
-            var used = new HashSet<WgslDeclaration>(entryPoint.TransitiveGlobals);
+            var used = new HashSet<WgslDeclaration>(entryPoint.TransitiveUses.Globals);
             var (overrides, error) = WgslOverrideValues.Resolve(unit, [], used);
             if (overrides is null)
             {

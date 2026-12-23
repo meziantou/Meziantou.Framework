@@ -86,7 +86,6 @@ internal sealed partial class WgslChecker
         var functions = SortFunctions();
         foreach (var function in functions)
         {
-            ComputeTransitiveUses(function);
             CheckBufferCalls(function);
         }
 
@@ -114,29 +113,20 @@ internal sealed partial class WgslChecker
     /// </summary>
     private void CheckBufferCalls(WgslFunctionDeclaration function)
     {
-        foreach (var callee in function.Callees)
-        {
-            foreach (var (variable, size) in callee.BufferViewSizes)
-            {
-                AddBufferViewSize(function, variable, size);
-            }
-        }
-
         foreach (var call in function.BufferCalls)
         {
             switch (call.Target)
             {
                 case WgslBuiltinCallTarget { TemplateType: { } viewType } when call.Arguments[0].Type is WgslPointerType { StoreType: WgslBufferType { IsRuntimeSized: true } }:
-                    AddBufferRequirement(function, call.Arguments[0], call, viewType);
+                    AddBufferRequirement(function, call, argumentIndex: 0, calleeParameter: -1, WgslLayout.MinTypeSizeOf(viewType));
                     break;
 
                 case WgslFunctionCallTarget { Function: var callee }:
-                    foreach (var (parameter, viewCall) in callee.BufferViewRequirements)
+                    foreach (var (parameter, size) in callee.BufferParameterViewSizes)
                     {
-                        var argument = call.Arguments[parameter];
-                        if (argument.Type is WgslPointerType { StoreType: WgslBufferType buffer } && buffer.IsRuntimeSized)
+                        if (call.Arguments[parameter].Type is WgslPointerType { StoreType: WgslBufferType { IsRuntimeSized: true } })
                         {
-                            AddBufferRequirement(function, argument, viewCall, ((WgslBuiltinCallTarget)viewCall.Target!).TemplateType!);
+                            AddBufferRequirement(function, call, parameter, parameter, size);
                         }
                     }
 
@@ -150,23 +140,19 @@ internal sealed partial class WgslChecker
         }
     }
 
-    private static void AddBufferRequirement(WgslFunctionDeclaration function, WgslExpression pointer, WgslCallExpression viewCall, WgslType viewType)
+    private static void AddBufferRequirement(WgslFunctionDeclaration function, WgslCallExpression call, int argumentIndex, int calleeParameter, long size)
     {
-        switch (GetBufferRoot(pointer))
+        switch (GetBufferRoot(call.Arguments[argumentIndex]))
         {
             case WgslValueDeclaration { Kind: WgslValueKind.Parameter } parameter when function.Parameters.IndexOf(parameter) is var index and >= 0:
-                function.BufferViewRequirements.Add((index, viewCall));
+                function.BufferParameterUses.Add((index, call, calleeParameter));
+                function.BufferParameterViewSizes[index] = Math.Max(function.BufferParameterViewSizes.GetValueOrDefault(index), size);
                 break;
 
             case WgslVariableDeclaration variable:
-                AddBufferViewSize(function, variable, WgslLayout.MinTypeSizeOf(viewType));
+                function.Uses.AddBufferViewSize(variable, size);
                 break;
         }
-    }
-
-    private static void AddBufferViewSize(WgslFunctionDeclaration function, WgslVariableDeclaration variable, long size)
-    {
-        function.BufferViewSizes[variable] = Math.Max(function.BufferViewSizes.GetValueOrDefault(variable), size);
     }
 
     /// <summary>The variable or the pointer parameter a buffer pointer comes from.</summary>
@@ -1824,17 +1810,5 @@ internal sealed partial class WgslChecker
         }
 
         return sorted;
-    }
-
-    private static void ComputeTransitiveUses(WgslFunctionDeclaration function)
-    {
-        foreach (var callee in function.Callees)
-        {
-            function.TransitiveGlobals.UnionWith(callee.TransitiveGlobals);
-            function.TransitiveBuiltins.UnionWith(callee.TransitiveBuiltins);
-            function.TextureSamplerPairs.UnionWith(callee.TextureSamplerPairs);
-            function.SampledTextures.UnionWith(callee.SampledTextures);
-            function.SamplesTextureParameter |= callee.SamplesTextureParameter;
-        }
     }
 }

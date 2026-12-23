@@ -24,40 +24,33 @@ public sealed partial class ProcessingInstruction
     /// <summary>https://drafts.csswg.org/cssom/#prolog: the node is a child of the document that does not follow the document element.</summary>
     private bool IsInProlog()
     {
-        if (ParentNode is not Document)
-            return false;
-
-        for (var sibling = PreviousSibling; sibling is not null; sibling = sibling.PreviousSibling)
-        {
-            if (sibling is Element)
-                return false;
-        }
-
-        return true;
+        return ParentNode is Document document && (document.DocumentElement is not { } documentElement || document.IsChildPreceding(this, documentElement));
     }
 
     internal override void InsertionSteps()
     {
         base.InsertionSteps();
-        UpdateXmlStyleSheetIfPrologChanged();
+        UpdateXmlStyleSheetIfPrologChanged(IsInProlog());
+        Html.Parsing.ContentPatchingMarkers.OnChanged(this);
     }
 
     internal override void RemovingSteps(bool isSubtreeRoot, Node oldAncestor)
     {
         base.RemovingSteps(isSubtreeRoot, oldAncestor);
-        UpdateXmlStyleSheetIfPrologChanged();
+        UpdateXmlStyleSheetIfPrologChanged(IsInProlog());
     }
 
     internal override void MovingSteps(bool isSubtreeRoot, Node oldAncestor)
     {
         base.MovingSteps(isSubtreeRoot, oldAncestor);
-        UpdateXmlStyleSheetIfPrologChanged();
+        UpdateXmlStyleSheetIfPrologChanged(IsInProlog());
+        Html.Parsing.ContentPatchingMarkers.OnChanged(this);
     }
 
     /// <summary>Runs the steps when the node becomes part of the prolog, or is no longer part of the prolog.</summary>
-    internal void UpdateXmlStyleSheetIfPrologChanged()
+    internal void UpdateXmlStyleSheetIfPrologChanged(bool isInProlog)
     {
-        if (IsInProlog() != _isInProlog)
+        if (isInProlog != _isInProlog)
         {
             UpdateXmlStyleSheet();
         }
@@ -175,6 +168,9 @@ public partial class Document
     /// <summary>Called once when the document no longer has a style sheet that is blocking scripts (the parser waiting for it resumes).</summary>
     internal Action? NoStyleSheetBlockingScriptsCallback { get; set; }
 
+    // Whether an element was inserted in or removed from the children of the document since the last children changed steps
+    private bool _documentElementChanged;
+
     internal void SetStyleSheetBlockingScripts(bool value)
     {
         _styleSheetsBlockingScripts += value ? 1 : -1;
@@ -197,13 +193,22 @@ public partial class Document
     internal override void ChildrenChangedSteps(bool childrenInserted)
     {
         base.ChildrenChangedSteps(childrenInserted);
+        if (!_documentElementChanged)
+            return;
 
-        // The processing instructions that precede or follow the document element are part of the prolog or not
+        // The processing instructions that precede or follow the document element are part of the prolog or not. The other
+        // children do not change it.
+        _documentElementChanged = false;
+        var isInProlog = true;
         for (var child = FirstChild; child is not null; child = child.NextSibling)
         {
-            if (child is ProcessingInstruction processingInstruction)
+            if (child.IsElement)
             {
-                processingInstruction.UpdateXmlStyleSheetIfPrologChanged();
+                isInProlog = false;
+            }
+            else if (child is ProcessingInstruction processingInstruction)
+            {
+                processingInstruction.UpdateXmlStyleSheetIfPrologChanged(isInProlog);
             }
         }
     }

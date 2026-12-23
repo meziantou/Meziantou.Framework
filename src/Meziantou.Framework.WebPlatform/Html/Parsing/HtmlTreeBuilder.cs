@@ -549,6 +549,9 @@ internal sealed partial class HtmlTreeBuilder
         {
             PopCurrentNode();
         }
+
+        _contentPatchingMarkers?.Close();
+        _contentPatchingMarkers = null;
     }
 
     private void ParseError(string code)

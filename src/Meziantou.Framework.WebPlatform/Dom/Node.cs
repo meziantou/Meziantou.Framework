@@ -1082,7 +1082,7 @@ public abstract partial class Node : EventTarget, Scripting.IScriptWrapperHolder
     }
 
     /// <summary>Returns whether a child of this node precedes another one.</summary>
-    private bool IsChildPreceding(Node child, Node other)
+    internal bool IsChildPreceding(Node child, Node other)
     {
         if (SiblingIndexOrNull is { } siblingIndex)
             return siblingIndex.GetPosition(child) < siblingIndex.GetPosition(other);

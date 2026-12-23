@@ -167,6 +167,7 @@ public sealed partial class ProcessingInstruction : CharacterData
         // Setting the data updates the attributes (https://dom.spec.whatwg.org/#concept-cd-replace)
         UpdateAttributesFromData();
         UpdateXmlStyleSheet();
+        Html.Parsing.ContentPatchingMarkers.OnChanged(this);
     }
 
     /// <summary>https://dom.spec.whatwg.org/#concept-pi-update-attributes-from-data</summary>

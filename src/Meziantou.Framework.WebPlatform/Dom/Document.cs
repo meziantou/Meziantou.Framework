@@ -319,10 +319,20 @@ public partial class Document : Node
     /// </summary>
     internal bool HasExternalFormControls { get; set; }
 
+    /// <summary>The markers searched by the parsers that patch the content of the document (see <see cref="Html.Parsing.ContentPatchingMarkers"/>), or null.</summary>
+    internal List<WeakReference<Html.Parsing.ContentPatchingMarkers>>? ContentPatchingMarkers { get; set; }
+
     /// <summary>Increments <see cref="TreeVersion"/> and <see cref="DomVersion"/>, when a node is inserted in or removed from a parent.</summary>
     internal void IncrementTreeVersion(Node parent, Node child, bool removed)
     {
         TreeVersion++;
+        if (child.IsElement && ReferenceEquals(parent, this))
+        {
+            _elementChildCount += removed ? -1 : 1;
+            _documentElement = null;
+            _documentElementChanged = true;
+        }
+
         if (parent.IsConnected)
         {
             var hasScope = removed && !StyleInvalidations.IsFull && child is Element removedElement && _styleEngine is not null ? _styleEngine.GetHasScopeOfRemovedElement(removedElement) : Css.Cascade.InvalidationScope.None;
@@ -637,15 +647,29 @@ public partial class Document : Node
     {
         get
         {
+            if (_elementChildCount == 0)
+                return null;
+
+            // A document has one element child: the instructions and the comments that precede it are not visited each time
+            if (_documentElement is not null && _elementChildCount == 1)
+                return _documentElement;
+
             for (var child = FirstChild; child is not null; child = child.NextSibling)
             {
                 if (child is Element element)
+                {
+                    _documentElement = element;
                     return element;
+                }
             }
 
             return null;
         }
     }
+
+    // The number of element children, and the first one once it is searched
+    private int _elementChildCount;
+    private Element? _documentElement;
 
     /// <summary>https://dom.spec.whatwg.org/#dom-document-createelement</summary>
     /// <seealso href="https://dom.spec.whatwg.org/#dom-document-createelement"/>

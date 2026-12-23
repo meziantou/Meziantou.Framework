@@ -76,6 +76,60 @@ public sealed class TemplatePatchingTests : IDisposable
     }
 
     [Fact]
+    public void Markers_ChangedWhileTheDocumentIsParsed_TheFirstOneInTreeOrderIsPatched()
+    {
+        var document = Load("""
+            <section id=a><?marker name="a"><?marker name="b"></section><section id=b></section>
+            <template for=unknown></template>
+            <script>
+                function marker(name) { return document.createProcessingInstruction('marker', `name="${name}"`); }
+                const a = document.getElementById('a');
+                const b = document.getElementById('b');
+                a.before(marker('a'));
+                b.append(marker('c'), marker('d'));
+                b.lastChild.setAttribute('name', 'e');
+                b.prepend(a.lastChild);
+            </script>
+            <template for=a>1</template><template for=a>2</template><template for=a>3</template>
+            <template for=b>4</template><template for=c>5</template><template for=d>6</template><template for=e>7</template>
+            <script>
+                a.append(marker('f'));
+                b.append(marker('f'));
+                document.body.moveBefore(b, a);
+            </script>
+            <template for=f>8</template>
+            <div><template for=f>9</template></div>
+            <script>b.remove(); const c = document.createElement('div'); c.id = 'c'; document.body.append(c); c.append(marker('f'));</script>
+            <template for=f>10</template><template for=f>11</template>
+            """);
+
+        Assert.Equal("1", document.GetElementById("target")!.NextSibling!.TextContent);
+        Assert.Equal("210", document.GetElementById("a")!.InnerHtml);
+        Assert.Equal("11", document.GetElementById("c")!.InnerHtml);
+        Assert.Equal(["unknown", "a", "d", "f"], document.QuerySelectorAll("template").Select(template => ((Element)template).GetAttribute("for")));
+    }
+
+    [Fact(DisableParallelization = true)]
+    public void Markers_ManyMarkersAndTemplates_AreParsedInLinearTime()
+    {
+        const int Count = 60_000;
+        var html = string.Concat(Enumerable.Range(0, Count).Select(i => $"<section><?start name=\"m{i}\"><i>wait</i><?end></section>")) +
+            string.Concat(Enumerable.Range(0, Count).Select(i => $"<template for=m{Count - 1 - i}><b>done</b></template><template for=u{i}></template>"));
+
+        var document = CpuTimeBudget.Run("Patching many markers", TimeSpan.FromSeconds(6), () => HtmlDocumentParser.ParseDocument(html));
+        Assert.Equal(Count, document.QuerySelectorAll("section > b").Count);
+        Assert.Equal(Count, document.QuerySelectorAll("template").Count);
+
+        var body = HtmlDocumentParser.ParseDocument("").Body!;
+        CpuTimeBudget.Run("Patching many markers of a fragment", TimeSpan.FromSeconds(6), () =>
+        {
+            body.SetHtmlUnsafe(html);
+            return true;
+        });
+        Assert.Equal(Count, body.QuerySelectorAll("section > b").Count);
+    }
+
+    [Fact]
     public void Src_StreamedBySafeMethod_SanitizesTheContentWithTheSanitizerOfTheStream()
     {
         var document = Load("");

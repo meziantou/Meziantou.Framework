@@ -459,7 +459,7 @@ internal sealed partial class HtmlTreeBuilder
                     return;
             }
 
-            if (!ContentPatching.Prepare(scope, template, removeContent: false))
+            if (!ContentPatching.Prepare(scope, template, _contentPatchingMarkers ??= new(), removeContent: false))
             {
                 PopCurrentNode();
                 ActiveTemplate.Current = (new ActiveTemplate(template), "abort");
@@ -517,6 +517,8 @@ internal sealed partial class HtmlTreeBuilder
 
         InsertHtmlElement(templateStartTag);
     }
+
+    private ContentPatchingMarkers? _contentPatchingMarkers;
 
     // The templates that patch content on the stack of open elements: the mutations of the parser are attributed to the innermost one
     private List<ActiveTemplate>? _activeTemplates;

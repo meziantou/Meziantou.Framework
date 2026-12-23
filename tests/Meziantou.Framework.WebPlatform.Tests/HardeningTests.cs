@@ -435,6 +435,18 @@ public sealed class HardeningTests
         Assert.NotNull(document.Body);
     }
 
+    [Theory(DisableParallelization = true)]
+    [InlineData("", "<?a>")]
+    [InlineData("", "<?marker name=\"a\">")]
+    [InlineData("<!DOCTYPE html><body></body></html>", "<?a>")]
+    public void Html_ManyProcessingInstructionsInTheDocument_AreParsedInLinearTime(string prefix, string instruction)
+    {
+        const int Count = 100_000;
+        var html = prefix + string.Concat(Enumerable.Repeat(instruction, Count));
+        var document = CpuTimeBudget.Run("Parsing many processing instructions", TimeSpan.FromSeconds(2), () => HtmlDocumentParser.ParseDocument(html));
+        Assert.Equal(Count, document.ChildNodes.OfType<ProcessingInstruction>().Count());
+    }
+
     [Fact(DisableParallelization = true)]
     public void Html_SetHtmlWithManyDeepElements_IsParsedInLinearTime()
     {

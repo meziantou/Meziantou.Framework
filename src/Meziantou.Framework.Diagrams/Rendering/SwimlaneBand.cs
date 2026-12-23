@@ -58,14 +58,18 @@ internal sealed class SwimlaneBand
 
     private double TitleThickness => _horizontal && Cluster?.Parent is not null ? Cluster.TitleSpace : 0;
 
-    /// <summary>Creates the band of a lane, or of the nodes that are in no lane.</summary>
-    public static SwimlaneBand Create(GraphModel model, GraphCluster? lane, Func<GraphNode, double> getRank, Func<GraphNode, double> getCross)
+    /// <summary>Creates the band of each lane, then the one of the nodes that are in no lane, if any.</summary>
+    public static List<SwimlaneBand> CreateAll(GraphModel model, List<GraphCluster> lanes, Func<GraphNode, double> getRank, Func<GraphNode, double> getCross)
     {
         var nodesOf = model.Nodes.ToLookup(node => node.Cluster);
         var childrenOf = model.Clusters.ToLookup(cluster => cluster.Parent);
-        return lane is null
-            ? new SwimlaneBand(model, cluster: null, [.. nodesOf[null]], [], getRank, getCross)
-            : Build(lane);
+        var result = lanes.ConvertAll(Build);
+        if (nodesOf.Contains(null))
+        {
+            result.Add(new SwimlaneBand(model, cluster: null, [.. nodesOf[null]], [], getRank, getCross));
+        }
+
+        return result;
 
         SwimlaneBand Build(GraphCluster cluster) => new(model, cluster, [.. nodesOf[cluster]], childrenOf[cluster].Select(Build), getRank, getCross);
     }

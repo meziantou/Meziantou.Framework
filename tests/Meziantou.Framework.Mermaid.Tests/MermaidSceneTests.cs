@@ -26,7 +26,10 @@ public sealed class MermaidSceneTests
     {
         { "flowchart TB\n subgraph s1[\"A quite long title of the subgraph here\"]\n  a[x]\n end", "A quite long title of the subgraph here", "cluster" },
         { "flowchart LR\n subgraph s1[\"A quite long title of the subgraph here\"]\n  a[x]\n end", "A quite long title of the subgraph here", "cluster" },
+        { "flowchart BT\n subgraph s1[\"A quite long title of the subgraph here\"]\n  a[x]\n end", "A quite long title of the subgraph here", "cluster" },
+        { "flowchart RL\n subgraph s1[\"A quite long title of the subgraph here\"]\n  a[x]\n end", "A quite long title of the subgraph here", "cluster" },
         { "swimlane-beta TB\n subgraph s1[\"A quite long title of the lane here\"]\n  a[x]\n end", "A quite long title of the lane here", "lane" },
+        { "stateDiagram-v2\n direction BT\n state \"A quite long title of the state here\" as s {\n  a\n }", "A quite long title of the state here", "composite-state" },
         { "classDiagram\n namespace AVeryLongNameOfTheNamespaceHere {\n  class X\n }", "AVeryLongNameOfTheNamespaceHere", "namespace" },
         { "stateDiagram-v2\n state \"A quite long title of the state here\" as s {\n  a\n }", "A quite long title of the state here", "composite-state" },
         { "erDiagram\n subgraph s1[\"A quite long title of the subgraph here\"]\n  X\n end", "A quite long title of the subgraph here", "cluster" },
@@ -55,6 +58,7 @@ public sealed class MermaidSceneTests
     [InlineData("stateDiagram-v2\n state \"A quite long title of the first state\" as s1 {\n  a\n }\n state \"A quite long title of the second state\" as s2 {\n  b\n }", "composite-state")]
     [InlineData("swimlane-beta TB\n subgraph s1[\"A quite long title of the first group\"]\n  a[x]\n end\n subgraph s2[\"A quite long title of the second group\"]\n  b[y]\n end", "lane")]
     [InlineData("architecture-beta\n group g(cloud)[A quite long title of the first group]\n service a(server)[x] in g\n group h(cloud)[A quite long title of the second group]\n service b(server)[y] in h\n a:R -- L:b", "group")]
+    [InlineData("flowchart BT\n subgraph s1[\"A quite long title of the first group\"]\n  a[x]\n end\n subgraph s2[\"A quite long title of the second group\"]\n  b[y]\n end", "cluster")]
     public void NeighborGroupsWithLongTitlesDoNotOverlap(string text, string cssClass)
     {
         var scene = DrawInside(text);
@@ -173,6 +177,9 @@ public sealed class MermaidSceneTests
     [InlineData("stateDiagram-v2\n direction LR\n a --> b\n b --> c\n note left of b: a note\n note right of b: another", 2)]
     [InlineData("stateDiagram-v2\n a --> b\n b --> c\n b --> d\n e --> b\n note right of b\n  one\n  two\n  three\n  four\n  five\n end note", 1)]
     [InlineData("stateDiagram-v2\n direction BT\n a --> b\n b --> c\n b --> d\n e --> b\n note left of b\n  one\n  two\n  three\n  four\n  five\n end note", 1)]
+    [InlineData("stateDiagram-v2\n state Group {\n  b --> c\n }\n note right of b: a note of the state that is inside\n Group --> b", 1)]
+    [InlineData("stateDiagram-v2\n state Group {\n  a --> b\n }\n note right of b: a note of the state that is inside\n b --> Group", 1)]
+    [InlineData("stateDiagram-v2\n direction LR\n state Group {\n  b --> c\n }\n note right of b: a note\n note left of c: another note\n Group --> c\n c --> Group", 2)]
     public void TransitionsDoNotCrossTheNotesOfAState(string text, int count)
     {
         var scene = DrawInside(text);

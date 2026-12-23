@@ -32,7 +32,7 @@ internal static class PacketDiagramRenderer
         var labelFontSize = context.FontSize * 0.75;
         var bitFont = new SceneFont(context.FontSize * 0.625);
         var bounds = new BoundsBuilder();
-        var rows = diagram.Fields.Count is 0 ? 0 : (diagram.Fields.Max(field => field.End) / bitsPerRow) + 1;
+        var rows = diagram.Fields.Count is 0 ? 0 : (diagram.Fields.Max(field => field.End) / bitsPerRow) + 1L;
         if (rows > MaxRows)
             throw new InvalidOperationException($"The packet diagram cannot be drawn: it has {rows} rows, more than {MaxRows}.");
 

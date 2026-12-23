@@ -409,6 +409,7 @@ public sealed class DiagramLimitsTests
         Assert.Throws<ArgumentOutOfRangeException>("value", () => DiagramTheme.Default with { StrokeWidth = size });
         Assert.Throws<ArgumentOutOfRangeException>("value", () => new DiagramStyle { StrokeWidth = size });
         Assert.Throws<ArgumentOutOfRangeException>("value", () => new DiagramStyle { FontSize = size });
+        Assert.Throws<ArgumentOutOfRangeException>("value", () => new VennStyle { StrokeWidth = size });
         Assert.Throws<ArgumentOutOfRangeException>("value", () => new FlowchartDiagram { Padding = size });
     }
 

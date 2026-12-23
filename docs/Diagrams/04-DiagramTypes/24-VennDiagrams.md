@@ -77,7 +77,7 @@ The keyword `venn-beta` starts the diagram, and the keywords are read in any cas
 
 - `set id` declares a set, and `union a,b` an overlap of sets declared before it. An identifier is a word or a quoted string. Both take an optional label, `["label"]` or `[label]`, and an optional size, `:20`.
 - `text id ["label"]` on an indented line after a `set` or a `union` places a text in that area; `text a,b id` names the sets of the area, at the start of a line.
-- `style a,b fill:#ff6b6b, color:red` styles an area, or a text by its identifier, with `fill`, `fill-opacity`, `stroke`, `stroke-width` and `color`; the parser warns about the other properties.
+- `style a,b fill:#ff6b6b, color:red` styles an area, or a text by its identifier, with `fill`, `fill-opacity`, `stroke`, `stroke-width` and `color`; the parser warns about the other properties, and about a `stroke-width` of more than 1,000 pixels, and ignores them.
 - `title text` sets the title, which cannot contain `#` nor `;`, as the front matter `title`.
 
 The statements need no line break between them. `%%` starts a comment, and the entity codes (`#quot;`) are decoded in the strings, the labels and the title. The parser reads `width` and `height` in the `venn` section of the configuration, and the theme variables `venn1` to `venn8` and `vennSetTextColor`.

@@ -18,6 +18,12 @@ internal static class SwimlaneRenderer
     {
         var horizontal = model.Direction is LayoutDirection.LeftToRight or LayoutDirection.RightToLeft;
         var lanes = model.Clusters.Where(cluster => cluster.Parent is null).ToList();
+        var laneIndices = new Dictionary<GraphCluster, int>();
+        foreach (var lane in lanes)
+        {
+            laneIndices.Add(lane, laneIndices.Count);
+        }
+
         var laneOf = new Dictionary<GraphNode, int>();
         foreach (var node in model.Nodes)
         {
@@ -27,7 +33,7 @@ internal static class SwimlaneRenderer
                 cluster = cluster.Parent;
             }
 
-            laneOf[node] = cluster is null ? lanes.Count : lanes.IndexOf(cluster);
+            laneOf[node] = cluster is null ? lanes.Count : laneIndices[cluster];
         }
 
         // The position of the nodes along the flow, from the layered layout without the clusters
@@ -67,12 +73,8 @@ internal static class SwimlaneRenderer
         double RankSize(GraphNode node) => horizontal ? node.Width : node.Height;
 
         // Each lane is a band across the flow; the nodes that are in no lane are in a last one
-        var laneCount = lanes.Count + (model.Nodes.Exists(node => node.Cluster is null) ? 1 : 0);
-        var bands = new SwimlaneBand[laneCount];
-        for (var lane = 0; lane < laneCount; lane++)
-        {
-            bands[lane] = SwimlaneBand.Create(model, lane < lanes.Count ? lanes[lane] : null, Rank, Cross);
-        }
+        var bands = SwimlaneBand.CreateAll(model, lanes, Rank, Cross);
+        var laneCount = bands.Count;
 
         // The header of the lanes takes the start of the flow
         var header = lanes.Count is 0 ? 0 : lanes.Max(lane => horizontal ? lane.TitleWidth : lane.TitleSpace) + LanePadding;
@@ -95,6 +97,7 @@ internal static class SwimlaneRenderer
 
         var laneBounds = new SceneBounds[laneCount];
         var trackSpace = new double[laneCount];
+        var trackCounts = new int[laneCount];
         PlaceLanes();
 
         // The edges that need a track along the border of a lane make it larger, then all the edges are routed again
@@ -107,7 +110,8 @@ internal static class SwimlaneRenderer
 
             var lane = laneOf[edge.Source!];
             var size = router.GetTrackSize(edge);
-            tracks.Add((edge, lane, tracks.Count(track => track.Lane == lane), trackSpace[lane] + (size / 2)));
+            tracks.Add((edge, lane, trackCounts[lane], trackSpace[lane] + (size / 2)));
+            trackCounts[lane]++;
             trackSpace[lane] += size;
         }
 

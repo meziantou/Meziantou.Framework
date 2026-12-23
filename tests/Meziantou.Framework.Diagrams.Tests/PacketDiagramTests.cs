@@ -57,6 +57,18 @@ public sealed class PacketDiagramTests
         Assert.Throws<InvalidOperationException>(() => diagram.ToSvg());
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(1024)]
+    public void FieldAtTheLastPossibleBitIsNotDrawn(int bitsPerRow)
+    {
+        var diagram = new PacketDiagram { BitsPerRow = bitsPerRow };
+        diagram.Fields.Add(new PacketField(int.MaxValue, int.MaxValue, "a"));
+        var exception = Assert.Throws<InvalidOperationException>(() => diagram.CreateScene());
+        Assert.Contains($"{(int.MaxValue / bitsPerRow) + 1L} rows", exception.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void LabelsWiderThanTheirFieldAreInTheScene()
     {

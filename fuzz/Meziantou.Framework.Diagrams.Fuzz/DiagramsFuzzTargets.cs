@@ -315,6 +315,7 @@ public static partial class DiagramsFuzzTargets
 
                     var cluster = graph.AddCluster();
                     cluster.TitleSpace = a % 40;
+                    cluster.TitleWidth = (kind >> 4) * 16;
                     if (clusters.Count > 0 && kind % 8 >= 4)
                     {
                         LayoutGraph.SetParent(cluster, clusters[b % clusters.Count]);
@@ -372,6 +373,12 @@ public static partial class DiagramsFuzzTargets
                 && node.Y - (node.Height / 2) >= parent.Y - (parent.Height / 2) - 1e-6
                 && node.Y + (node.Height / 2) <= parent.Y + (parent.Height / 2) + 1e-6;
             FuzzAssert.True(inside, $"The node {node} is outside of its cluster {parent}");
+        }
+
+        foreach (var cluster in clusters)
+        {
+            // An empty cluster has no size
+            FuzzAssert.True(cluster.Width is 0 || cluster.Width >= cluster.TitleWidth - 1e-3, $"The cluster {cluster} is narrower than its title of {cluster.TitleWidth}");
         }
 
         foreach (var edge in graph.Edges)
@@ -467,6 +474,9 @@ public static partial class DiagramsFuzzTargets
         // The drawings that were cut, hidden or too large
         yield return FuzzSeed.FromText("long-parallel-edges", "flowchart TB\n" + string.Concat(Enumerable.Range(1, 30).Select(i => $"n{i - 1} {new string('-', 101)}> n{i}\n")) + string.Concat(Enumerable.Repeat("n0 --> n30\n", 30)));
         yield return FuzzSeed.FromText("wide-title-of-a-subgraph", "flowchart TB\n subgraph s1[\"A quite long title of the subgraph here\"]\n  a[x]\n end\n");
+        yield return FuzzSeed.FromText("wide-title-of-a-subgraph-from-bottom-to-top", "flowchart BT\n subgraph s1[\"A quite long title of the subgraph here\"]\n  a[x]\n end\n");
+        yield return FuzzSeed.FromText("thick-circle", "venn-beta\n set A\n set B\n style A stroke-width: 99999999999999999999\n");
+        yield return FuzzSeed.FromText("note-beside-a-transition-of-its-group", "stateDiagram-v2\n state Group {\n  b --> c\n }\n note right of b: a note\n Group --> b\n");
         yield return FuzzSeed.FromText("thick-border", "flowchart TB\n a[Thick] --> b\n style a stroke-width:40px\n");
         yield return FuzzSeed.FromText("edge-to-the-group-of-its-source", "flowchart TB\n subgraph s1[Group]\n  a --> s1\n  s1 --> b\n end\n");
         yield return FuzzSeed.FromText("stacked-shapes", "flowchart LR\n a --> b@{ shape: processes, label: \"Stacked\" }\n b --> c@{ shape: docs, label: \"Docs\" }\n");
@@ -503,6 +513,9 @@ public static partial class DiagramsFuzzTargets
             [0, 0, 40, 20, 0, 60, 20, 3, 0, 1],
             [2, 2, 10, 0, 6, 30, 0, 4, 20, 0, 0, 30, 30, 3, 0, 1, 19, 1, 2, 3, 1, 1],
             [1, 0, 1, 1, 0, 1, 1, 3, 0, 0, 3, 0, 1, 3, 1, 0],
+
+            // Titles wider than the nodes of their clusters, in each direction
+            .. Enumerable.Range(0, 4).Select(direction => (byte[])[(byte)direction, 0xF2, 20, 0, 0xF2, 20, 0, 4, 30, 20, 4, 30, 21, 3, 0, 1]),
 
             // A chain of long edges, and edges from its first node to its last one
             [0, 0, 40, 20, 0, 60, 20, 0, 30, 20, .. Enumerable.Repeat((byte[])[0xE3, 0, 1, 0xE3, 1, 2, 3, 0, 2], 30).SelectMany(bytes => bytes)],

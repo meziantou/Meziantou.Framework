@@ -14,6 +14,7 @@ internal sealed class SwimlaneRouter
     private readonly GraphModel _model;
     private readonly bool _horizontal;
     private readonly List<RankBand> _ranks = [];
+    private readonly Dictionary<GraphNode, int> _rankIndices = [];
 
     public SwimlaneRouter(GraphModel model)
     {
@@ -21,7 +22,15 @@ internal sealed class SwimlaneRouter
         _horizontal = model.Direction is LayoutDirection.LeftToRight or LayoutDirection.RightToLeft;
         foreach (var rank in model.Nodes.GroupBy(node => Math.Round(Rank(node.Center), 3, MidpointRounding.AwayFromZero)).OrderBy(rank => rank.Key))
         {
-            _ranks.Add(new RankBand(rank.Key, rank.Min(node => Rank(node.Center) - (RankSize(node) / 2)), rank.Max(node => Rank(node.Center) + (RankSize(node) / 2))));
+            foreach (var node in rank)
+            {
+                _rankIndices[node] = _ranks.Count;
+            }
+
+            _ranks.Add(new RankBand(
+                rank.Min(node => Rank(node.Center) - (RankSize(node) / 2)),
+                rank.Max(node => Rank(node.Center) + (RankSize(node) / 2)),
+                [.. rank.OrderBy(node => Cross(node.Center))]));
         }
     }
 
@@ -36,8 +45,8 @@ internal sealed class SwimlaneRouter
         if (edge.Source is not { } source || edge.Target is not { } target || source == target || edge.Invisible || edge.Points.Count < 2 || IsClear(edge))
             return true;
 
-        var sourceIndex = RankIndex(source);
-        var targetIndex = RankIndex(target);
+        var sourceIndex = _rankIndices[source];
+        var targetIndex = _rankIndices[target];
         if (Math.Abs(sourceIndex - targetIndex) <= 1)
         {
             // Nothing is between the ranks: the edge goes across the lanes there
@@ -65,8 +74,8 @@ internal sealed class SwimlaneRouter
     {
         var source = edge.Source!;
         var target = edge.Target!;
-        var sourceIndex = RankIndex(source);
-        var targetIndex = RankIndex(target);
+        var sourceIndex = _rankIndices[source];
+        var targetIndex = _rankIndices[target];
         var forward = targetIndex > sourceIndex;
 
         // The edges of the outer tracks turn closer to their ends, so they do not cross the ones of the inner tracks
@@ -131,28 +140,76 @@ internal sealed class SwimlaneRouter
     /// <summary>Returns whether the line of an edge and its label are not behind a node that is not one of its ends.</summary>
     private bool IsClear(GraphEdge edge)
     {
-        var lines = Geometry.Flatten(EdgeLine.Create(edge.Points, edge.Curve, 0, 0).Path);
-        SceneBounds? label = edge.Label is { IsEmpty: false } text ? new SceneBounds(edge.LabelPosition.X - (text.Width / 2), edge.LabelPosition.Y - (text.Height / 2), text.Width, text.Height) : null;
-        foreach (var node in _model.Nodes)
+        if (edge.Label is { IsEmpty: false } text)
         {
-            if (node == edge.Source || node == edge.Target)
-                continue;
-
-            var bounds = node.Bounds;
-            if (label is { } rectangle && rectangle.X < bounds.Right && rectangle.Right > bounds.X && rectangle.Y < bounds.Bottom && rectangle.Bottom > bounds.Y)
-                return false;
-
-            foreach (var line in lines)
+            var label = new SceneBounds(edge.LabelPosition.X - (text.Width / 2), edge.LabelPosition.Y - (text.Height / 2), text.Width, text.Height);
+            foreach (var node in GetNodesNear(new(label.X, label.Y), new(label.Right, label.Bottom)))
             {
-                for (var i = 1; i < line.Count; i++)
+                var bounds = node.Bounds;
+                if (!IsEnd(node) && label.X < bounds.Right && label.Right > bounds.X && label.Y < bounds.Bottom && label.Bottom > bounds.Y)
+                    return false;
+            }
+        }
+
+        foreach (var line in Geometry.Flatten(EdgeLine.Create(edge.Points, edge.Curve, 0, 0).Path))
+        {
+            for (var i = 1; i < line.Count; i++)
+            {
+                foreach (var node in GetNodesNear(line[i - 1], line[i]))
                 {
-                    if (Crosses(line[i - 1], line[i], bounds))
+                    if (!IsEnd(node) && Crosses(line[i - 1], line[i], node.Bounds))
                         return false;
                 }
             }
         }
 
         return true;
+
+        bool IsEnd(GraphNode node) => node == edge.Source || node == edge.Target;
+    }
+
+    /// <summary>
+    /// Returns the nodes that can touch the rectangle between two points, without going over the others: the ranks do not
+    /// overlap along the flow, nor the nodes of a rank across it.
+    /// </summary>
+    private IEnumerable<GraphNode> GetNodesNear(LayoutPoint first, LayoutPoint second)
+    {
+        // The positions are not exact
+        const double Tolerance = 1e-6;
+        var rankStart = Math.Min(Rank(first), Rank(second)) - Tolerance;
+        var rankEnd = Math.Max(Rank(first), Rank(second)) + Tolerance;
+        var crossStart = Math.Min(Cross(first), Cross(second)) - Tolerance;
+        var crossEnd = Math.Max(Cross(first), Cross(second)) + Tolerance;
+        for (var i = FindFirst(_ranks, rank => rank.End >= rankStart); i < _ranks.Count && _ranks[i].Start <= rankEnd; i++)
+        {
+            // The nodes move across the flow when a lane becomes larger, and keep their order
+            var nodes = _ranks[i].Nodes;
+            for (var j = FindFirst(nodes, node => Cross(node.Center) + (CrossSize(node) / 2) >= crossStart); j < nodes.Count && Cross(nodes[j].Center) - (CrossSize(nodes[j]) / 2) <= crossEnd; j++)
+            {
+                yield return nodes[j];
+            }
+        }
+    }
+
+    /// <summary>Returns the index of the first item that matches a condition, which all the items after it match too, by a binary search.</summary>
+    private static int FindFirst<T>(List<T> items, Predicate<T> matches)
+    {
+        var start = 0;
+        var end = items.Count;
+        while (start < end)
+        {
+            var middle = start + ((end - start) / 2);
+            if (matches(items[middle]))
+            {
+                end = middle;
+            }
+            else
+            {
+                start = middle + 1;
+            }
+        }
+
+        return start;
     }
 
     /// <summary>Returns whether a segment has a point in a rectangle, by cutting it at each side.</summary>
@@ -173,12 +230,6 @@ internal sealed class SwimlaneRouter
             end = Math.Min(end, Math.Max(first, second));
             return start <= end;
         }
-    }
-
-    private int RankIndex(GraphNode node)
-    {
-        var rank = Math.Round(Rank(node.Center), 3, MidpointRounding.AwayFromZero);
-        return _ranks.FindIndex(item => item.Position == rank);
     }
 
     // An edge leaves toward the rank of its target, and arrives from the one of its source. The fraction is from the node.
@@ -247,7 +298,7 @@ internal sealed class SwimlaneRouter
 
     private double CrossSize(GraphNode node) => _horizontal ? node.Height : node.Width;
 
-    /// <summary>The space that the nodes of a rank take along the flow.</summary>
+    /// <summary>The nodes of a rank, in their order across the flow, and the space they take along it.</summary>
     [StructLayout(LayoutKind.Auto)]
-    private readonly record struct RankBand(double Position, double Start, double End);
+    private readonly record struct RankBand(double Start, double End, List<GraphNode> Nodes);
 }

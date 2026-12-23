@@ -297,7 +297,12 @@ internal static class GraphRenderer
             if (!TryCutAtCluster(ref points, sourceCluster.Bounds, fromStart: true))
             {
                 // The target is inside the cluster: the edge starts at the border of the node that stands for the cluster
-                points[0] = IntersectNode(layoutSource, first);
+                if (layoutSource.Tag is GraphNode { Approach: { } approach } node)
+                {
+                    points.InsertRange(1, approach(node.Center, points[1]).Reverse());
+                }
+
+                points[0] = IntersectNode(layoutSource, points[1]);
             }
         }
         else
@@ -311,7 +316,12 @@ internal static class GraphRenderer
         {
             if (!TryCutAtCluster(ref points, targetCluster.Bounds, fromStart: false))
             {
-                points[^1] = IntersectNode(layoutTarget, points.Count > 1 ? points[^2] : last);
+                if (layoutTarget.Tag is GraphNode { Approach: { } approach } node)
+                {
+                    points.InsertRange(points.Count - 1, approach(node.Center, points[^2]));
+                }
+
+                points[^1] = IntersectNode(layoutTarget, points[^2]);
             }
         }
         else

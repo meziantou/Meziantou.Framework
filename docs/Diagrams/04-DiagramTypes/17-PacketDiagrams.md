@@ -28,6 +28,8 @@ A label wider than its field wraps, and makes the rows higher when it has more l
 
 A field is drawn on each of its rows, with its label. A diagram of more than 10,000 rows, or whose fields have more than 20,000 rows in total, is not drawn: [CreateScene](cref:Meziantou.Framework.Diagrams.Diagram.CreateScene) throws an `InvalidOperationException`.
 
+The Mermaid parser is stricter: the fields can have 2,000 rows in total, such as the ones of a field of 64,000 bits when a row has 32 bits. To read a larger one, set [MaxNodes](cref:Meziantou.Framework.Mermaid.MermaidParseOptions.MaxNodes).
+
 ## Mermaid syntax
 
 <!-- ref:../../../tests/Meziantou.Framework.Mermaid.Tests/PacketDiagramParserTests.cs;region=Mermaid_PacketDiagram;format=md-fenced-code-block;dedent=true -->

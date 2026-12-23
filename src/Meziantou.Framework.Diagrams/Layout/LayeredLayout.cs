@@ -786,8 +786,8 @@ internal static partial class LayeredLayout
     }
 
     /// <summary>
-    /// Widens the clusters narrower than their title, when their title is across the ranks: the border node on the side of the
-    /// title takes its width, and the nodes are placed again, so the neighbors of the cluster move away.
+    /// Widens the clusters narrower than their title, when their title is across the ranks: the border node of their first rank
+    /// takes its width, and the nodes are placed again, so the neighbors of the cluster move away.
     /// </summary>
     private static void FitTitles(LayoutGraph graph, List<List<LayoutNode>> layering)
     {
@@ -809,8 +809,9 @@ internal static partial class LayeredLayout
                 if (missing <= 1e-6)
                     continue;
 
-                // The separations between this node and the left and right borders are a part of the width
-                var border = graph.Direction is LayoutDirection.BottomToTop ? cluster.BorderBottom! : cluster.BorderTop!;
+                // The separations between this node and the left and right borders are a part of the width. The ordering of the
+                // last rank of the graph can leave the bottom border node outside of them, but not the top one.
+                var border = cluster.BorderTop!;
                 border.Width = border.Width > 0 ? border.Width + missing : Math.Max(1, cluster.TitleWidth - (2 * graph.EdgeSeparation));
                 changed = true;
             }

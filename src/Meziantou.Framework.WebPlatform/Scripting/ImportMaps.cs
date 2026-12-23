@@ -1,3 +1,5 @@
+using System.Collections;
+using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Urls;
@@ -11,11 +13,11 @@ namespace Meziantou.Framework.WebPlatform.Scripting;
 /// </summary>
 internal sealed class ImportMap
 {
-    /// <summary>The top-level imports, sorted by key in descending code unit order.</summary>
-    public List<KeyValuePair<string, string?>> Imports { get; } = [];
+    /// <summary>The top-level imports.</summary>
+    public ImportMapEntries<string?> Imports { get; init; } = new();
 
-    /// <summary>The scopes (serialized URL prefix → specifier map), sorted by prefix in descending code unit order.</summary>
-    public List<KeyValuePair<string, List<KeyValuePair<string, string?>>>> Scopes { get; } = [];
+    /// <summary>The scopes: the specifier map of each serialized URL prefix.</summary>
+    public ImportMapEntries<ImportMapEntries<string?>> Scopes { get; } = new();
 
     /// <summary>The integrity metadata of the modules, by serialized URL (https://html.spec.whatwg.org/multipage/webappapis.html#concept-import-map-integrity).</summary>
     public Dictionary<string, string> Integrity { get; } = new(StringComparer.Ordinal);
@@ -24,14 +26,138 @@ internal sealed class ImportMap
     /// The resolved module set of the global object (https://html.spec.whatwg.org/multipage/webappapis.html#resolved-module-set):
     /// the specifiers that were resolved, which the import maps registered afterwards cannot change.
     /// </summary>
-    public HashSet<SpecifierResolutionRecord> ResolvedModuleSet { get; } = [];
+    public ResolvedModuleSet ResolvedModuleSet { get; } = new();
 }
 
-/// <summary>https://html.spec.whatwg.org/multipage/webappapis.html#specifier-resolution-record</summary>
-/// <param name="SerializedBaseUrl">The serialized base URL of the script that resolved the specifier.</param>
-/// <param name="Specifier">The normalized specifier.</param>
-/// <param name="IsUrlLikeAndNotSpecial">Whether the specifier is a URL whose scheme is not special (the prefixes of the import maps do not apply to it).</param>
-internal readonly record struct SpecifierResolutionRecord(string SerializedBaseUrl, string Specifier, bool IsUrlLikeAndNotSpecial);
+/// <summary>
+/// The entries of an ordered map of an import map: an entry is found by its key, and the entries are enumerated in descending
+/// code unit order of their keys. They are sorted when they are enumerated, so that a page can register many import maps
+/// without sorting the entries for each of them.
+/// </summary>
+internal sealed class ImportMapEntries<T> : IEnumerable<KeyValuePair<string, T>>
+{
+    private readonly Dictionary<string, T> _entries = new(StringComparer.Ordinal);
+    private List<KeyValuePair<string, T>>? _sorted;
+
+    public int Count => _entries.Count;
+
+    /// <summary>Sets the value of an entry (the last value of a duplicate key wins).</summary>
+    public void Set(string key, T value)
+    {
+        _entries[key] = value;
+        _sorted = null;
+    }
+
+    /// <summary>Adds an entry, unless the key exists.</summary>
+    public void TryAdd(string key, T value)
+    {
+        if (_entries.TryAdd(key, value))
+        {
+            _sorted = null;
+        }
+    }
+
+    public bool TryGetValue(string key, [MaybeNullWhen(false)] out T value) => _entries.TryGetValue(key, out value);
+
+    public List<KeyValuePair<string, T>>.Enumerator GetEnumerator()
+    {
+        if (_sorted is null)
+        {
+            var sorted = _entries.ToList();
+            sorted.Sort((a, b) => string.CompareOrdinal(b.Key, a.Key));
+            _sorted = sorted;
+        }
+
+        return _sorted.GetEnumerator();
+    }
+
+    IEnumerator<KeyValuePair<string, T>> IEnumerable<KeyValuePair<string, T>>.GetEnumerator() => GetEnumerator();
+
+    IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+}
+
+/// <summary>
+/// The specifiers that a global object resolved (the specifier resolution records,
+/// https://html.spec.whatwg.org/multipage/webappapis.html#specifier-resolution-record), by the serialized base URL of the script
+/// that resolved them. They are sorted: the mappings of an import map look for the specifiers that start with their key.
+/// </summary>
+internal sealed class ResolvedModuleSet
+{
+    private readonly SpecifierSet _specifiers = new();
+    private readonly Dictionary<string, SpecifierSet> _specifiersByBaseUrl = new(StringComparer.Ordinal);
+    private readonly SortedSet<string> _baseUrls = new(StringComparer.Ordinal);
+
+    /// <summary>Adds a record.</summary>
+    /// <param name="serializedBaseUrl">The serialized base URL of the script that resolved the specifier.</param>
+    /// <param name="specifier">The normalized specifier.</param>
+    /// <param name="isUrlLikeAndNotSpecial">Whether the specifier is a URL whose scheme is not special (the prefixes of the import maps do not apply to it).</param>
+    public void Add(string serializedBaseUrl, string specifier, bool isUrlLikeAndNotSpecial)
+    {
+        if (!_specifiersByBaseUrl.TryGetValue(serializedBaseUrl, out var specifiers))
+        {
+            specifiers = new SpecifierSet();
+            _specifiersByBaseUrl.Add(serializedBaseUrl, specifiers);
+            _baseUrls.Add(serializedBaseUrl);
+        }
+
+        if (specifiers.Add(specifier, isUrlLikeAndNotSpecial))
+        {
+            _specifiers.Add(specifier, isUrlLikeAndNotSpecial);
+        }
+    }
+
+    /// <summary>Whether a mapping applies to a specifier that was resolved by any script.</summary>
+    public bool IsResolved(string specifierKey) => _specifiers.IsMatched(specifierKey);
+
+    /// <summary>The sets of the specifiers resolved by the scripts of a scope.</summary>
+    public List<SpecifierSet> GetSpecifiersOfScope(string scopePrefix)
+    {
+        if (!scopePrefix.EndsWith('/', StringComparison.Ordinal))
+            return _specifiersByBaseUrl.TryGetValue(scopePrefix, out var specifiers) ? [specifiers] : [];
+
+        return StringsStartingWith(_baseUrls, scopePrefix).Where(baseUrl => baseUrl.StartsWith(scopePrefix, StringComparison.Ordinal)).Select(baseUrl => _specifiersByBaseUrl[baseUrl]).ToList();
+    }
+
+    /// <summary>
+    /// The strings of a set (in ordinal order) that start with a prefix that ends with a slash, followed by the prefix whose slash
+    /// is replaced with the next character when the set contains it (e.g. "a0" for "a/"): the bounds of the view are inclusive.
+    /// </summary>
+    private static SortedSet<string> StringsStartingWith(SortedSet<string> strings, string prefix) => strings.GetViewBetween(prefix, prefix[..^1] + (char)('/' + 1));
+
+    /// <summary>A set of resolved specifiers.</summary>
+    internal sealed class SpecifierSet
+    {
+        private readonly HashSet<string> _specifiers = new(StringComparer.Ordinal);
+
+        // The specifiers that a mapping whose key is a prefix (it ends with a slash) applies to
+        private readonly SortedSet<string> _prefixableSpecifiers = new(StringComparer.Ordinal);
+
+        /// <summary>Adds a specifier; returns false when the set contains it (a specifier is always special or not).</summary>
+        public bool Add(string specifier, bool isUrlLikeAndNotSpecial)
+        {
+            if (!_specifiers.Add(specifier))
+                return false;
+
+            if (!isUrlLikeAndNotSpecial)
+            {
+                _prefixableSpecifiers.Add(specifier);
+            }
+
+            return true;
+        }
+
+        /// <summary>Whether the key of a mapping is a specifier of the set, or the prefix of one.</summary>
+        public bool IsMatched(string specifierKey)
+        {
+            if (_specifiers.Contains(specifierKey))
+                return true;
+
+            return specifierKey.EndsWith('/', StringComparison.Ordinal)
+                && StringsStartingWith(_prefixableSpecifiers, specifierKey).Min is { } first
+                && first.StartsWith(specifierKey, StringComparison.Ordinal);
+        }
+    }
+}
 
 /// <summary>The resolution of the module specifiers (https://html.spec.whatwg.org/multipage/webappapis.html#resolve-a-module-specifier).</summary>
 internal static class ModuleSpecifierResolution
@@ -68,7 +194,7 @@ internal static class ModuleSpecifierResolution
         // specifier cannot be changed by the import maps registered afterwards (only the windows have import maps)
         if (window is Window)
         {
-            importMap.ResolvedModuleSet.Add(new SpecifierResolutionRecord(serializedBaseUrl, normalizedSpecifier, asUrl is { IsSpecial: false }));
+            importMap.ResolvedModuleSet.Add(serializedBaseUrl, normalizedSpecifier, isUrlLikeAndNotSpecial: asUrl is { IsSpecial: false });
         }
 
         return result;
@@ -90,7 +216,7 @@ internal static class ModuleSpecifierResolution
     }
 
     /// <summary>https://html.spec.whatwg.org/multipage/webappapis.html#resolving-an-imports-match</summary>
-    private static string? ResolveImportsMatch(string normalizedSpecifier, UrlRecord? asUrl, List<KeyValuePair<string, string?>> specifierMap)
+    private static string? ResolveImportsMatch(string normalizedSpecifier, UrlRecord? asUrl, ImportMapEntries<string?> specifierMap)
     {
         foreach (var (specifierKey, resolutionResult) in specifierMap)
         {
@@ -130,14 +256,10 @@ internal static class ModuleSpecifierResolution
         if (root.ValueKind != JsonValueKind.Object)
             throw new TypeErrorException("The import map must be a JSON object");
 
-        var importMap = new ImportMap();
-        if (root.TryGetProperty("imports", out var imports))
-        {
-            if (imports.ValueKind != JsonValueKind.Object)
-                throw new TypeErrorException("The imports of the import map must be a JSON object");
+        if (root.TryGetProperty("imports", out var imports) && imports.ValueKind != JsonValueKind.Object)
+            throw new TypeErrorException("The imports of the import map must be a JSON object");
 
-            importMap.Imports.AddRange(NormalizeSpecifierMap(imports, baseUrl));
-        }
+        var importMap = new ImportMap { Imports = imports.ValueKind == JsonValueKind.Object ? NormalizeSpecifierMap(imports, baseUrl) : new() };
 
         if (root.TryGetProperty("scopes", out var scopes))
         {
@@ -152,12 +274,8 @@ internal static class ModuleSpecifierResolution
                 if (UrlParser.Parse(scope.Name, baseUrl) is not { } scopePrefixUrl)
                     continue;
 
-                var prefix = scopePrefixUrl.Serialize();
-                importMap.Scopes.RemoveAll(entry => entry.Key == prefix);
-                importMap.Scopes.Add(new(prefix, NormalizeSpecifierMap(scope.Value, baseUrl)));
+                importMap.Scopes.Set(scopePrefixUrl.Serialize(), NormalizeSpecifierMap(scope.Value, baseUrl));
             }
-
-            importMap.Scopes.Sort((a, b) => string.CompareOrdinal(b.Key, a.Key));
         }
 
         // https://html.spec.whatwg.org/multipage/webappapis.html#normalizing-a-module-integrity-map: the keys are resolved as
@@ -180,9 +298,9 @@ internal static class ModuleSpecifierResolution
     }
 
     /// <summary>https://html.spec.whatwg.org/multipage/webappapis.html#sorting-and-normalizing-a-module-specifier-map</summary>
-    private static List<KeyValuePair<string, string?>> NormalizeSpecifierMap(JsonElement map, UrlRecord baseUrl)
+    private static ImportMapEntries<string?> NormalizeSpecifierMap(JsonElement map, UrlRecord baseUrl)
     {
-        var normalized = new Dictionary<string, string?>(StringComparer.Ordinal);
+        var normalized = new ImportMapEntries<string?>();
         foreach (var entry in map.EnumerateObject())
         {
             // The specifier key: the empty string is ignored, a URL-like specifier is normalized
@@ -192,23 +310,21 @@ internal static class ModuleSpecifierResolution
             var normalizedKey = ResolveUrlLikeSpecifier(entry.Name, baseUrl)?.Serialize() ?? entry.Name;
             if (entry.Value.ValueKind != JsonValueKind.String)
             {
-                normalized[normalizedKey] = null;
+                normalized.Set(normalizedKey, null);
                 continue;
             }
 
             var addressUrl = ResolveUrlLikeSpecifier(entry.Value.GetString()!, baseUrl);
             if (addressUrl is null || (entry.Name.EndsWith('/', StringComparison.Ordinal) && !addressUrl.Serialize().EndsWith('/', StringComparison.Ordinal)))
             {
-                normalized[normalizedKey] = null;
+                normalized.Set(normalizedKey, null);
                 continue;
             }
 
-            normalized[normalizedKey] = addressUrl.Serialize();
+            normalized.Set(normalizedKey, addressUrl.Serialize());
         }
 
-        var result = normalized.ToList();
-        result.Sort((a, b) => string.CompareOrdinal(b.Key, a.Key));
-        return result;
+        return normalized;
     }
 
     /// <summary>
@@ -220,37 +336,22 @@ internal static class ModuleSpecifierResolution
     {
         foreach (var (scopePrefix, newScopeImports) in newImportMap.Scopes)
         {
-            // The rules of the scope that apply to a specifier already resolved by a script of the scope are removed
-            var scopeImports = new List<KeyValuePair<string, string?>>(newScopeImports);
-            foreach (var record in existing.ResolvedModuleSet)
+            if (!existing.Scopes.TryGetValue(scopePrefix, out var existingScope))
             {
-                if (scopePrefix == record.SerializedBaseUrl || (scopePrefix.EndsWith('/', StringComparison.Ordinal) && record.SerializedBaseUrl.StartsWith(scopePrefix, StringComparison.Ordinal)))
+                existingScope = new ImportMapEntries<string?>();
+                existing.Scopes.Set(scopePrefix, existingScope);
+            }
+
+            // The rules of the scope that apply to a specifier already resolved by a script of the scope are ignored
+            var resolvedSpecifiers = existing.ResolvedModuleSet.GetSpecifiersOfScope(scopePrefix);
+            foreach (var (specifierKey, address) in newScopeImports)
+            {
+                if (!resolvedSpecifiers.Exists(specifiers => specifiers.IsMatched(specifierKey)))
                 {
-                    scopeImports.RemoveAll(mapping => mapping.Key == record.Specifier
-                        || (mapping.Key.EndsWith('/', StringComparison.Ordinal) && record.Specifier.StartsWith(mapping.Key, StringComparison.Ordinal) && !record.IsUrlLikeAndNotSpecial));
+                    existingScope.TryAdd(specifierKey, address);
                 }
             }
-
-            var index = existing.Scopes.FindIndex(entry => entry.Key == scopePrefix);
-            if (index < 0)
-            {
-                existing.Scopes.Add(new(scopePrefix, scopeImports));
-                continue;
-            }
-
-            var existingScope = existing.Scopes[index].Value;
-            foreach (var mapping in scopeImports)
-            {
-                if (!existingScope.Exists(entry => entry.Key == mapping.Key))
-                {
-                    existingScope.Add(mapping);
-                }
-            }
-
-            existingScope.Sort((a, b) => string.CompareOrdinal(b.Key, a.Key));
         }
-
-        existing.Scopes.Sort((a, b) => string.CompareOrdinal(b.Key, a.Key));
 
         foreach (var (url, integrity) in newImportMap.Integrity)
         {
@@ -260,24 +361,12 @@ internal static class ModuleSpecifierResolution
         // The top-level rules that apply to a specifier that was already resolved are ignored. The specification removes the
         // rules whose specifier starts with the resolved specifier, but the browsers remove the rules that match it (the
         // specifier itself, or a prefix of it), as for the scopes: a prefix rule cannot change a resolved specifier either
-        foreach (var mapping in newImportMap.Imports)
+        foreach (var (specifierKey, address) in newImportMap.Imports)
         {
-            var isResolved = false;
-            foreach (var record in existing.ResolvedModuleSet)
+            if (!existing.ResolvedModuleSet.IsResolved(specifierKey))
             {
-                if (mapping.Key == record.Specifier || (mapping.Key.EndsWith('/', StringComparison.Ordinal) && record.Specifier.StartsWith(mapping.Key, StringComparison.Ordinal) && !record.IsUrlLikeAndNotSpecial))
-                {
-                    isResolved = true;
-                    break;
-                }
-            }
-
-            if (!isResolved && !existing.Imports.Exists(entry => entry.Key == mapping.Key))
-            {
-                existing.Imports.Add(mapping);
+                existing.Imports.TryAdd(specifierKey, address);
             }
         }
-
-        existing.Imports.Sort((a, b) => string.CompareOrdinal(b.Key, a.Key));
     }
 }

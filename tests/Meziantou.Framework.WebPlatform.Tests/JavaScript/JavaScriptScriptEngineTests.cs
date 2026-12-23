@@ -604,6 +604,32 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
         Assert.NotEmpty(_errors);
     }
 
+    [Fact]
+    public void Bindings_RecordsAreConvertedInLinearTime()
+    {
+        // The search of each key in the previous ones took more than 30 s for this record
+        using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { Timeout = null });
+        var document = CpuTimeBudget.Run("Converting a record", TimeSpan.FromSeconds(15), () => Load("""
+            <script>
+              const init = {};
+              for (let i = 0; i < 160000; i++) init['k' + i] = i;
+              const params = new URLSearchParams(init);
+              document.title = params.size + ':' + params.get('k159999');
+            </script>
+            """, engine));
+        Assert.Empty(_errors);
+        Assert.Equal("160000:159999", document.Title);
+    }
+
+    [Fact]
+    public void Bindings_RecordsKeepTheLastValueOfADuplicateKeyAtItsFirstPosition()
+    {
+        // The two lone surrogates are the same USVString
+        var document = Load(@"<script>document.title = [...new URLSearchParams({ a: 1, '\uD800': 2, b: 3, '\uDC00': 4, c: 5 })].join('|')</script>");
+        Assert.Empty(_errors);
+        Assert.Equal("a,1|\uFFFD,4|b,3|c,5", document.Title);
+    }
+
     [Fact(DisableParallelization = true)]
     public void Bindings_PropertyIndexedKeyframesAreMergedInLinearTime()
     {

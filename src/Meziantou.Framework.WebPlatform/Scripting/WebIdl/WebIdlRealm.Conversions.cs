@@ -424,7 +424,10 @@ public sealed partial class WebIdlRealm<TAdapter, TValue> : IJsBufferOwner
         if (!Adapter.IsObject(value))
             throw CreateTypeError("The value is not an object");
 
+        // The index of each key: a key is unique, unless its conversion gives the same string for two of them (e.g. two lone
+        // surrogates of a USVString); the last value then replaces the first one, at its position
         var result = new List<KeyValuePair<string, T>>();
+        var indices = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var key in Adapter.OwnKeys(value))
         {
             if (!Adapter.GetOwnProperty(value, key, out var descriptor) || !descriptor.Enumerable)
@@ -432,9 +435,9 @@ public sealed partial class WebIdlRealm<TAdapter, TValue> : IJsBufferOwner
 
             var typedKey = convertKey(this, key);
             var typedValue = convertValue(this, Adapter.Get(value, key));
-            var index = result.FindIndex(p => p.Key == typedKey);
-            if (index >= 0)
+            if (!indices.TryAdd(typedKey, result.Count))
             {
+                var index = indices[typedKey];
                 result[index] = new(typedKey, typedValue);
             }
             else

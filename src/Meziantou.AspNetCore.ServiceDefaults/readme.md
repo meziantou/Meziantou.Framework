@@ -41,3 +41,5 @@ builder.TryUseMeziantouConventions(); // Will not register again
 ## Validation
 
 The library validates that `MapMeziantouDefaultEndpoints()` is called. If you forget to call it, an `InvalidOperationException` will be thrown at startup.
+
+`UseMeziantouConventions()` also throws an `InvalidOperationException` when it is called twice.

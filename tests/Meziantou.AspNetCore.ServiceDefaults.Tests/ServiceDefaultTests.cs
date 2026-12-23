@@ -1,16 +1,28 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Net;
+using System.Net.Http.Headers;
+using System.Security.Claims;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using OpenTelemetry;
 using OpenTelemetry.Metrics;
+using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
 
 namespace Meziantou.AspNetCore.ServiceDefaults.Tests;
@@ -402,6 +414,616 @@ public sealed class ServiceDefaultTests
         Assert.Contains("aspnetcore.routing.match_attempts", exporter.Names);
         Assert.Contains("http.client.request.duration", exporter.Names);
         Assert.Contains("dotnet.gc.collections", exporter.Names);
+    }
+
+    [Fact]
+    public async Task MapMeziantouDefaultEndpoints_NotCalled_ThrowsWhenTheApplicationStarts()
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.UseMeziantouConventions();
+        builder.Services.AddSingleton<IStartupFilter>(new NoopStartupFilter());
+        builder.WebHost.UseKestrel(conf => conf.Listen(IPAddress.Loopback, port: 0));
+
+        await using var app = builder.Build();
+        app.MapGet("/", () => "test");
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => app.StartAsync(XunitCancellationToken));
+        Assert.Contains(nameof(MeziantouServiceDefaults.MapMeziantouDefaultEndpoints), exception.Message);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Authentication_RedirectsToHttpsBeforeTheChallenge(bool explicitCalls)
+    {
+        var builder = CreateAuthenticatedApplicationBuilder();
+        builder.Services.AddHttpsRedirection(options => options.HttpsPort = 443);
+
+        await using var app = builder.Build();
+        app.MapMeziantouDefaultEndpoints();
+        if (explicitCalls)
+        {
+            app.UseAuthentication();
+            app.UseAuthorization();
+        }
+
+        app.MapGet("/", () => "secret").RequireAuthorization();
+        using var httpClient = await StartAsync(app);
+
+        using var response = await httpClient.GetAsync("/", XunitCancellationToken);
+        Assert.Equal(HttpStatusCode.TemporaryRedirect, response.StatusCode);
+        Assert.Equal("https", response.Headers.Location?.Scheme);
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/");
+        request.Headers.Add("X-Forwarded-Proto", "https");
+        using var challengeResponse = await httpClient.SendAsync(request, XunitCancellationToken);
+        Assert.Equal(HttpStatusCode.Unauthorized, challengeResponse.StatusCode);
+        Assert.True(challengeResponse.Headers.CacheControl?.NoStore);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Authentication_SeesTheForwardedValues(bool explicitCalls)
+    {
+        var builder = CreateAuthenticatedApplicationBuilder();
+
+        await using var app = builder.Build();
+        app.MapMeziantouDefaultEndpoints();
+        if (explicitCalls)
+        {
+            app.UseAuthentication();
+            app.UseAuthorization();
+        }
+
+        app.MapGet("/", (HttpContext context) => context.User.FindFirstValue("origin")).RequireAuthorization();
+        using var httpClient = await StartAsync(app);
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Test", "alice");
+        request.Headers.Add("X-Forwarded-Proto", "https");
+        request.Headers.Add("X-Forwarded-Host", "public.example.com");
+        request.Headers.Add("X-Forwarded-For", "203.0.113.42");
+        using var response = await httpClient.SendAsync(request, XunitCancellationToken);
+        Assert.Equal("https://public.example.com 203.0.113.42", await response.Content.ReadAsStringAsync(XunitCancellationToken));
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task Antiforgery_AcceptsTheTokenOfAnAuthenticatedUser(bool explicitRouting, bool explicitAuthentication)
+    {
+        var builder = CreateAuthenticatedApplicationBuilder();
+
+        await using var app = builder.Build();
+        app.MapMeziantouDefaultEndpoints();
+        if (explicitRouting)
+        {
+            app.UseRouting();
+        }
+
+        if (explicitAuthentication)
+        {
+            app.UseAuthentication();
+            app.UseAuthorization();
+        }
+
+        app.MapGet("/token", (HttpContext context, IAntiforgery antiforgery) => antiforgery.GetAndStoreTokens(context).RequestToken).RequireAuthorization();
+        app.MapPost("/form", ([FromForm] string name) => "ok " + name).RequireAuthorization();
+        using var httpClient = await StartAsync(app);
+
+        using var aliceToken = await SendAsync("alice", HttpMethod.Get, "/token", form: null);
+        var form = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["name"] = "value",
+            ["__RequestVerificationToken"] = await aliceToken.Content.ReadAsStringAsync(XunitCancellationToken),
+        };
+
+        using var response = await SendAsync("alice", HttpMethod.Post, "/form", form);
+        Assert.Equal("ok value", await response.Content.ReadAsStringAsync(XunitCancellationToken));
+
+        using var otherUserResponse = await SendAsync("bob", HttpMethod.Post, "/form", form);
+        Assert.Equal(HttpStatusCode.BadRequest, otherUserResponse.StatusCode);
+
+        form.Remove("__RequestVerificationToken");
+        using var missingTokenResponse = await SendAsync("alice", HttpMethod.Post, "/form", form);
+        Assert.Equal(HttpStatusCode.BadRequest, missingTokenResponse.StatusCode);
+
+        async Task<HttpResponseMessage> SendAsync(string user, HttpMethod method, string url, Dictionary<string, string>? form)
+        {
+            using var request = new HttpRequestMessage(method, url);
+            request.Headers.Authorization = new AuthenticationHeaderValue("Test", user);
+            request.Content = form is null ? null : new FormUrlEncodedContent(form);
+            return await httpClient.SendAsync(request, XunitCancellationToken);
+        }
+    }
+
+    [Fact]
+    public async Task Authentication_ExplicitCallsKeepTheirPosition()
+    {
+        var builder = CreateAuthenticatedApplicationBuilder();
+        builder.Services.AddCors();
+
+        await using var app = builder.Build();
+        app.MapMeziantouDefaultEndpoints();
+        app.UseCors(policy => policy.WithOrigins("https://example.com").WithMethods("PUT"));
+        app.UseAuthentication();
+        app.UseAuthorization();
+        app.MapPut("/", () => "secret").RequireAuthorization();
+        using var httpClient = await StartAsync(app);
+
+        // An authorization that runs before UseCors rejects the preflight requests, which have no credentials
+        using var request = new HttpRequestMessage(HttpMethod.Options, "/");
+        request.Headers.Add("Origin", "https://example.com");
+        request.Headers.Add("Access-Control-Request-Method", "PUT");
+        using var response = await httpClient.SendAsync(request, XunitCancellationToken);
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Equal("https://example.com", Assert.Single(response.Headers.GetValues("Access-Control-Allow-Origin")));
+    }
+
+    [Theory]
+    [InlineData("MyApp", "MyApp")]
+    [InlineData("My.App_1", "My.App_1")]
+    [InlineData("-My-App-", "-My-App-")]
+    [InlineData("My App", "My-App")]
+    [InlineData("Société", "Soci-t")]
+    [InlineData("App (test)", "App-test")]
+    [InlineData("アプリ", null)]
+    public async Task HttpClient_UserAgent(string applicationName, string? expectedName)
+    {
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { ApplicationName = applicationName });
+        builder.UseMeziantouConventions();
+
+        await using var app = builder.Build();
+        using var httpClient = app.Services.GetRequiredService<IHttpClientFactory>().CreateClient();
+
+        // The entry assembly is the test project, whose version is not the one of the library
+        var version = System.Reflection.Assembly.GetEntryAssembly()!.GetName().Version;
+        Assert.Equal(expectedName is null ? "" : $"{expectedName}/{version}", httpClient.DefaultRequestHeaders.UserAgent.ToString());
+    }
+
+    [Fact]
+    public void UserAgent_ReplacesTheCharactersThatAreNotValidInAToken()
+    {
+        for (var c = 0; c <= char.MaxValue; c++)
+        {
+            var name = "a" + (char)c + "b";
+            var product = UserAgent.Create(name, version: null);
+            Assert.NotNull(product?.Product);
+            Assert.Equal(ProductHeaderValue.TryParse(name, out var parsed) && parsed.Version is null ? name : "a-b", product.Product.Name);
+        }
+    }
+
+    [Theory]
+    [InlineData(true, false, 1)]
+    [InlineData(true, true, 1)]
+    [InlineData(false, false, 3)]
+    public async Task OpenApi_CachesTheDocument(bool cacheEnabled, bool applicationUsesOutputCache, int expectedCount)
+    {
+        var count = 0;
+        var builder = WebApplication.CreateBuilder();
+        builder.UseMeziantouConventions(options =>
+        {
+            options.OpenApi.CacheEnabled = cacheEnabled;
+            options.OpenApi.ConfigureOpenApi = openApi => openApi.AddDocumentTransformer((_, _, _) =>
+            {
+                Interlocked.Increment(ref count);
+                return Task.CompletedTask;
+            });
+        });
+        if (applicationUsesOutputCache)
+        {
+            builder.Services.AddOutputCache();
+        }
+
+        builder.WebHost.UseKestrel(conf => conf.Listen(IPAddress.Loopback, port: 0));
+
+        await using var app = builder.Build();
+        app.MapMeziantouDefaultEndpoints();
+        if (applicationUsesOutputCache)
+        {
+            app.UseOutputCache();
+        }
+
+        var endpointCount = 0;
+        app.MapGet("/other", () => ++endpointCount).CacheOutput();
+        using var httpClient = await StartAsync(app);
+
+        foreach (var url in new[] { "/openapi/v1.json", "/openapi/v1.json", "/openapi/v1.json?a=b" })
+        {
+            Assert.Contains("\"/other\"", await httpClient.GetStringAsync(url, XunitCancellationToken));
+        }
+
+        Assert.Equal(expectedCount, count);
+
+        // The conventions do not turn on the cache of the endpoints of the application
+        await httpClient.GetStringAsync("/other", XunitCancellationToken);
+        await httpClient.GetStringAsync("/other", XunitCancellationToken);
+        Assert.Equal(applicationUsesOutputCache ? 1 : 2, endpointCount);
+    }
+
+    [Fact]
+    public async Task OpenApi_CachesADocumentForEachHost()
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.UseMeziantouConventions();
+        builder.WebHost.UseKestrel(conf => conf.Listen(IPAddress.Loopback, port: 0));
+
+        await using var app = builder.Build();
+        app.MapMeziantouDefaultEndpoints();
+        app.MapGet("/", () => "test");
+        using var httpClient = await StartAsync(app);
+
+        foreach (var host in new[] { "a.example.com", "b.example.com" })
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, "/openapi/v1.json");
+            request.Headers.Add("X-Forwarded-Host", host);
+            using var response = await httpClient.SendAsync(request, XunitCancellationToken);
+            Assert.Contains($"http://{host}", await response.Content.ReadAsStringAsync(XunitCancellationToken));
+        }
+    }
+
+    [Fact]
+    public void UseMeziantouConventions_CalledTwice_Throws()
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.UseMeziantouConventions();
+
+        var exception = Assert.Throws<InvalidOperationException>(() => builder.UseMeziantouConventions());
+        Assert.Contains(nameof(MeziantouServiceDefaults.TryUseMeziantouConventions), exception.Message);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task HealthChecks_ApplicationCanAddItsOwnSelfCheck(bool registerBeforeTheConventions)
+    {
+        var builder = WebApplication.CreateBuilder();
+        if (registerBeforeTheConventions)
+        {
+            builder.Services.AddHealthChecks().AddCheck("self", () => HealthCheckResult.Degraded(), ["live"]);
+        }
+
+        builder.UseMeziantouConventions();
+        if (!registerBeforeTheConventions)
+        {
+            builder.Services.AddHealthChecks().AddCheck("self", () => HealthCheckResult.Degraded(), ["live"]);
+        }
+
+        builder.WebHost.UseKestrel(conf => conf.Listen(IPAddress.Loopback, port: 0));
+
+        await using var app = builder.Build();
+        app.MapMeziantouDefaultEndpoints();
+        using var httpClient = await StartAsync(app);
+        Assert.Equal("Degraded", await httpClient.GetStringAsync("/health", XunitCancellationToken));
+        Assert.Equal("Degraded", await httpClient.GetStringAsync("/alive", XunitCancellationToken));
+    }
+
+    [Fact]
+    public async Task HealthChecks_HealthRunsTheLiveChecks()
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.UseMeziantouConventions();
+        builder.Services.AddHealthChecks().AddCheck("custom", () => HealthCheckResult.Degraded(), ["live"]);
+        builder.WebHost.UseKestrel(conf => conf.Listen(IPAddress.Loopback, port: 0));
+
+        await using var app = builder.Build();
+        app.MapMeziantouDefaultEndpoints();
+        using var httpClient = await StartAsync(app);
+        Assert.Equal("Degraded", await httpClient.GetStringAsync("/health", XunitCancellationToken));
+        Assert.Equal("Degraded", await httpClient.GetStringAsync("/alive", XunitCancellationToken));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DefaultEndpoints_EndpointsOfTheApplicationWin(bool mapBeforeTheDefaultEndpoints)
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.UseMeziantouConventions();
+        builder.Services.AddOpenApi();
+        builder.WebHost.UseKestrel(conf => conf.Listen(IPAddress.Loopback, port: 0));
+
+        await using var app = builder.Build();
+        if (mapBeforeTheDefaultEndpoints)
+        {
+            MapEndpoints();
+        }
+
+        app.MapMeziantouDefaultEndpoints();
+        if (!mapBeforeTheDefaultEndpoints)
+        {
+            MapEndpoints();
+        }
+
+        using var httpClient = await StartAsync(app);
+        Assert.Equal("custom health", await httpClient.GetStringAsync("/health", XunitCancellationToken));
+        Assert.Equal("custom alive", await httpClient.GetStringAsync("/alive", XunitCancellationToken));
+        Assert.Contains("\"openapi\"", await httpClient.GetStringAsync("/openapi/v1.json", XunitCancellationToken));
+
+        void MapEndpoints()
+        {
+            // Without HTTP methods, as MapHealthChecks
+            app.Map("/health", () => "custom health");
+            app.MapGet("/alive", () => "custom alive");
+            app.MapOpenApi();
+        }
+    }
+
+    [Fact]
+    public async Task DefaultEndpoints_LessSpecificRoutesOfTheApplicationDoNotHideThem()
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.UseMeziantouConventions();
+        builder.WebHost.UseKestrel(conf => conf.Listen(IPAddress.Loopback, port: 0));
+
+        await using var app = builder.Build();
+        app.MapMeziantouDefaultEndpoints();
+        app.MapGet("/{slug}", (string slug) => "page " + slug);
+        app.MapPost("/health", () => "post");
+        app.MapFallback(() => "fallback");
+        using var httpClient = await StartAsync(app);
+
+        Assert.Equal("page test", await httpClient.GetStringAsync("/test", XunitCancellationToken));
+        Assert.Equal("Healthy", await httpClient.GetStringAsync("/health", XunitCancellationToken));
+        Assert.Equal("Healthy", await httpClient.GetStringAsync("/alive", XunitCancellationToken));
+        Assert.Contains("\"openapi\"", await httpClient.GetStringAsync("/openapi/v1.json", XunitCancellationToken));
+    }
+
+    [Fact]
+    public async Task OtlpExporter_ApplicationCallsUseOtlpExporterBefore()
+    {
+        var builder = CreateOtlpApplicationBuilder();
+        builder.Services.AddOpenTelemetry().UseOtlpExporter();
+        builder.UseMeziantouConventions();
+
+        await using var app = builder.Build();
+        Assert.NotNull(app.Services.GetRequiredService<TracerProvider>());
+        Assert.NotNull(app.Services.GetRequiredService<MeterProvider>());
+    }
+
+    [Fact]
+    public async Task OtlpExporter_ApplicationCallsUseOtlpExporterAfter()
+    {
+        var builder = CreateOtlpApplicationBuilder();
+        builder.UseMeziantouConventions(options => options.OpenTelemetry.UseOtlpExporter = false);
+        builder.Services.AddOpenTelemetry().UseOtlpExporter();
+
+        await using var app = builder.Build();
+        Assert.NotNull(app.Services.GetRequiredService<TracerProvider>());
+        Assert.NotNull(app.Services.GetRequiredService<MeterProvider>());
+    }
+
+    [Fact]
+    public async Task OtlpExporter_ApplicationCallsUseOtlpExporterAfterWithoutTheOption_ThrowsAnExplicitException()
+    {
+        var builder = CreateOtlpApplicationBuilder();
+        builder.UseMeziantouConventions();
+        builder.Services.AddOpenTelemetry().UseOtlpExporter();
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+        {
+            await using var app = builder.Build();
+            app.MapMeziantouDefaultEndpoints();
+            await app.StartAsync(XunitCancellationToken);
+        });
+        Assert.Contains("OpenTelemetry.UseOtlpExporter", exception.Message);
+    }
+
+    [Fact]
+    public async Task OtlpExporter_IsAddedByTheConventions()
+    {
+        var builder = CreateOtlpApplicationBuilder();
+        builder.UseMeziantouConventions();
+        Assert.Single(builder.Services, service => service.ServiceType.Name is "UseOtlpExporterRegistration");
+
+        await using var app = builder.Build();
+        Assert.NotNull(app.Services.GetRequiredService<TracerProvider>());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task JsonOptions_OptionsOfTheApplicationWin(bool configureBeforeTheConventions)
+    {
+        var builder = WebApplication.CreateBuilder();
+        if (configureBeforeTheConventions)
+        {
+            Configure();
+        }
+
+        builder.UseMeziantouConventions();
+        if (!configureBeforeTheConventions)
+        {
+            Configure();
+        }
+
+        builder.WebHost.UseKestrel(conf => conf.Listen(IPAddress.Loopback, port: 0));
+
+        await using var app = builder.Build();
+        app.MapMeziantouDefaultEndpoints();
+        app.MapControllers();
+        app.MapGet("/", () => CreatePayload());
+        using var httpClient = await StartAsync(app);
+
+        const string Expected = """{"SampleEnum":"Value1","SampleText":"test-value","Values":{"myKey":"my-value"},"NullableValue":null}""";
+        Assert.Equal(Expected, await httpClient.GetStringAsync("/", XunitCancellationToken));
+        Assert.Equal(Expected, await httpClient.GetStringAsync("/json-tests/payload", XunitCancellationToken));
+
+        void Configure()
+        {
+            builder.Services.ConfigureHttpJsonOptions(options => ConfigureSerializer(options.SerializerOptions));
+            builder.Services.AddControllers().AddJsonOptions(options => ConfigureSerializer(options.JsonSerializerOptions));
+        }
+
+        static void ConfigureSerializer(JsonSerializerOptions options)
+        {
+            options.PropertyNamingPolicy = null;
+            options.DefaultIgnoreCondition = JsonIgnoreCondition.Never;
+            options.Converters.Add(new JsonStringEnumConverter());
+        }
+    }
+
+    [Fact]
+    public async Task JsonOptions_ConfigureJsonOptionsCanRemoveTheConverter()
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.UseMeziantouConventions(options => options.ConfigureJsonOptions = json => json.Converters.Clear());
+
+        await using var app = builder.Build();
+        var options = app.Services.GetRequiredService<IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions>>().Value.SerializerOptions;
+        Assert.Equal("1", JsonSerializer.Serialize(Sample.Value2, options));
+    }
+
+    [Theory]
+    [InlineData(null, "service.name=from-env,service.version=9.9.9,service.instance.id=pod-1", "from-env", "9.9.9", "pod-1")]
+    [InlineData("from-name", "service.name=from-env", "from-name", null, null)]
+    [InlineData(" ", null, "MyApp", null, null)]
+    [InlineData(null, null, "MyApp", null, null)]
+    public async Task OpenTelemetry_UsesTheStandardResourceVariables(string? serviceName, string? resourceAttributes, string expectedName, string? expectedVersion, string? expectedInstanceId)
+    {
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { ApplicationName = "MyApp" });
+
+        // OpenTelemetry reads the variables from the configuration, which contains the environment variables
+        builder.Configuration["OTEL_SERVICE_NAME"] = serviceName;
+        builder.Configuration["OTEL_RESOURCE_ATTRIBUTES"] = resourceAttributes;
+        builder.UseMeziantouConventions();
+
+        await using var app = builder.Build();
+        var attributes = app.Services.GetRequiredService<TracerProvider>().GetResource().Attributes.ToDictionary(attribute => attribute.Key, attribute => attribute.Value, StringComparer.Ordinal);
+        Assert.Equal(expectedName, attributes["service.name"]);
+        Assert.Equal(expectedVersion ?? System.Reflection.Assembly.GetEntryAssembly()!.GetName().Version!.ToString(), attributes["service.version"]);
+        if (expectedInstanceId is not null)
+        {
+            Assert.Equal(expectedInstanceId, attributes["service.instance.id"]);
+        }
+        else
+        {
+            Assert.True(Guid.TryParse((string)attributes["service.instance.id"], out _));
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ExceptionHandler_WithoutErrorPage_ReturnsProblemDetails(bool requireAuthenticatedUsers)
+    {
+        var builder = CreateAuthenticatedApplicationBuilder();
+        if (requireAuthenticatedUsers)
+        {
+            builder.Services.AddAuthorizationBuilder().SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
+        }
+
+        await using var app = builder.Build();
+        app.MapMeziantouDefaultEndpoints();
+        app.MapGet("/fail", string () => throw new InvalidOperationException("the message")).AllowAnonymous();
+        app.MapGet("/bad", string () => throw new BadHttpRequestException("the message", StatusCodes.Status413PayloadTooLarge)).AllowAnonymous();
+        using var httpClient = await StartAsync(app);
+
+#if NET11_0_OR_GREATER
+        const int BadRequestStatusCode = 413;
+#else
+        const int BadRequestStatusCode = 500; // The exception handler ignores the status code of BadHttpRequestException
+#endif
+        foreach (var (path, statusCode) in new[] { ("/fail", 500), ("/bad", BadRequestStatusCode) })
+        {
+            using var response = await httpClient.GetAsync(path, XunitCancellationToken);
+            Assert.Equal(statusCode, (int)response.StatusCode);
+            Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+
+            var body = await response.Content.ReadAsStringAsync(XunitCancellationToken);
+            Assert.Equal(statusCode, JsonDocument.Parse(body).RootElement.GetProperty("status").GetInt32());
+            Assert.DoesNotContain("the message", body);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+#if NET11_0_OR_GREATER
+    // On .NET 10, AddValidation makes the route handlers return an empty response when the status code is already an error
+    [InlineData(true)]
+#endif
+    public async Task ExceptionHandler_WithErrorPage_RendersThePage(bool useEndpoint)
+    {
+        var builder = CreateAuthenticatedApplicationBuilder();
+
+        await using var app = builder.Build();
+        app.MapMeziantouDefaultEndpoints();
+        app.MapGet("/fail", string () => throw new InvalidOperationException("the message"));
+                if (useEndpoint)
+        {
+            app.MapGet("/Error", WriteErrorPage);
+        }
+        else
+        {
+            app.Map("/Error", branch => branch.Run(WriteErrorPage));
+        }
+
+        using var httpClient = await StartAsync(app);
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/fail");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Test", "alice");
+        using var response = await httpClient.SendAsync(request, XunitCancellationToken);
+        Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+        Assert.Equal("error page alice", await response.Content.ReadAsStringAsync(XunitCancellationToken));
+
+        using var notFoundResponse = await httpClient.GetAsync("/not-found", XunitCancellationToken);
+        Assert.Equal(HttpStatusCode.NotFound, notFoundResponse.StatusCode);
+        Assert.Empty(await notFoundResponse.Content.ReadAsStringAsync(XunitCancellationToken));
+
+        static Task WriteErrorPage(HttpContext context) => context.Response.WriteAsync("error page " + context.User.Identity?.Name);
+    }
+
+    private static WebApplicationBuilder CreateAuthenticatedApplicationBuilder()
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.UseMeziantouConventions();
+        builder.WebHost.UseKestrel(conf => conf.Listen(IPAddress.Loopback, port: 0));
+        builder.Services.AddAuthentication("Test").AddScheme<AuthenticationSchemeOptions, TestAuthenticationHandler>("Test", configureOptions: null);
+        builder.Services.AddAuthorization();
+        return builder;
+    }
+
+    private static WebApplicationBuilder CreateOtlpApplicationBuilder()
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseKestrel(conf => conf.Listen(IPAddress.Loopback, port: 0));
+        builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"] = "http://127.0.0.1:1";
+        builder.Configuration["OTEL_EXPORTER_OTLP_TIMEOUT"] = "1";
+        return builder;
+    }
+
+    private static async Task<HttpClient> StartAsync(WebApplication app)
+    {
+        await app.StartAsync(XunitCancellationToken);
+#pragma warning disable CA2000 // The client disposes the handler
+        return new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false }, disposeHandler: true) { BaseAddress = new Uri(GetServerAddress(app)) };
+#pragma warning restore CA2000
+    }
+
+    // Authenticates the user named in the Authorization header, and keeps what the handler sees of the request
+    private sealed class TestAuthenticationHandler(IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder)
+        : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
+    {
+        protected override Task<AuthenticateResult> HandleAuthenticateAsync()
+        {
+            if (!AuthenticationHeaderValue.TryParse(Request.Headers.Authorization, out var header) || header.Parameter is null)
+                return Task.FromResult(AuthenticateResult.NoResult());
+
+            var identity = new ClaimsIdentity(
+                [
+                    new Claim(ClaimTypes.Name, header.Parameter),
+                    new Claim(ClaimTypes.NameIdentifier, header.Parameter),
+                    new Claim("origin", $"{Request.Scheme}://{Request.Host} {Context.Connection.RemoteIpAddress}"),
+                ], Scheme.Name);
+            return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), Scheme.Name)));
+        }
+    }
+
+    private sealed class NoopStartupFilter : IStartupFilter
+    {
+        public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => next;
     }
 
     private static WebApplication CreateTracedApplication(CollectingProcessor processor, Action<IServiceCollection>? configureServices = null)

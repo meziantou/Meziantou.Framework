@@ -30,20 +30,20 @@ The extension methods are in the [Meziantou.AspNetCore.ServiceDefaults](cref:Mez
 [UseMeziantouConventions](cref:Meziantou.AspNetCore.ServiceDefaults.MeziantouServiceDefaults.UseMeziantouConventions) configures:
 
 - **Dependency injection validation**: the service provider is built with `ValidateOnBuild` and `ValidateScopes`, so a missing registration or a scoped service injected into a singleton makes `builder.Build()` throw instead of failing on the first request.
-- **OpenTelemetry**: logs (with the formatted message and the scopes), metrics (ASP.NET Core, `HttpClient`, the .NET runtime and the `Meziantou.*` meters) and traces (ASP.NET Core with SignalR and Blazor, `HttpClient`, the `Meziantou.*` sources and a source named after the application). The `/health` and `/alive` requests are not traced. The service name is `OTEL_SERVICE_NAME` when it is set, the application name otherwise, and the service version is the version of the entry assembly. The OTLP exporter is enabled when `OTEL_EXPORTER_OTLP_ENDPOINT` is set. The telemetry is the one .NET emits; see [Built-in telemetry](02-Options.md#built-in-telemetry).
-- **Health checks**: a `self` check tagged `live`.
+- **OpenTelemetry**: logs (with the formatted message and the scopes), metrics (ASP.NET Core, `HttpClient`, the .NET runtime and the `Meziantou.*` meters) and traces (ASP.NET Core with SignalR and Blazor, `HttpClient`, the `Meziantou.*` sources and a source named after the application). The `/health` and `/alive` requests are not traced. The service name is the application name, and the service version is the version of the entry assembly; the standard `OTEL_SERVICE_NAME` and `OTEL_RESOURCE_ATTRIBUTES` variables replace them. The OTLP exporter is enabled when `OTEL_EXPORTER_OTLP_ENDPOINT` is set; see [OTLP exporter](02-Options.md#otlp-exporter). The telemetry is the one .NET emits; see [Built-in telemetry](02-Options.md#built-in-telemetry).
+- **Health checks**: a `self` check tagged `live`, unless the application has a check with this name.
 - **OpenAPI**: `AddOpenApi`, for the document served by [MapMeziantouDefaultEndpoints](cref:Meziantou.AspNetCore.ServiceDefaults.MeziantouServiceDefaults.MapMeziantouDefaultEndpoints).
-- **HTTP clients**: service discovery, the standard resilience handler (retries, timeouts, circuit breaker) and a `User-Agent` header named after the application, on every client created by `IHttpClientFactory`.
+- **HTTP clients**: service discovery, the standard resilience handler (retries, timeouts, circuit breaker) and a `User-Agent` header with the name and the version of the application (the characters that the header does not accept are replaced with `-`), on every client created by `IHttpClientFactory`.
 - **JSON**: camelCase names, string enums and the other conventions described in [JSON conventions](04-JsonConventions.md), for minimal APIs and for controllers.
 - **Problem details and validation**: `AddProblemDetails` and `AddValidation`.
 - **Antiforgery**: `AddAntiforgery`.
 - **Kestrel**: the `Server` response header is no longer sent.
 
-Each feature that can be turned off has an option; see [Options](02-Options.md).
+Each feature that can be turned off has an option; see [Options](02-Options.md). The options that the application configures itself, such as `ConfigureHttpJsonOptions`, win over the conventions, before or after the call.
 
 ## What the application gets
 
-[MapMeziantouDefaultEndpoints](cref:Meziantou.AspNetCore.ServiceDefaults.MeziantouServiceDefaults.MapMeziantouDefaultEndpoints) adds forwarded headers, the no-cache default, HTTPS redirection, an exception handler and HSTS outside Development, and antiforgery, then maps `/health`, `/alive`, the static assets and the OpenAPI document. The order and the details are in [Default endpoints and middleware](03-DefaultEndpoints.md).
+[MapMeziantouDefaultEndpoints](cref:Meziantou.AspNetCore.ServiceDefaults.MeziantouServiceDefaults.MapMeziantouDefaultEndpoints) adds forwarded headers, the no-cache default, HTTPS redirection, an exception handler and HSTS outside Development, the authentication and the authorization when the application uses them, and antiforgery, then maps `/health`, `/alive`, the static assets and the OpenAPI document. The order and the details are in [Default endpoints and middleware](03-DefaultEndpoints.md).
 
 ## Forgetting a call
 
@@ -51,7 +51,7 @@ The two calls go together. When [MapMeziantouDefaultEndpoints](cref:Meziantou.As
 
 ## Calling it more than once
 
-[UseMeziantouConventions](cref:Meziantou.AspNetCore.ServiceDefaults.MeziantouServiceDefaults.UseMeziantouConventions) registers everything again each time it is called. Code that cannot know whether the conventions are already registered, such as a shared extension method, calls [TryUseMeziantouConventions](cref:Meziantou.AspNetCore.ServiceDefaults.MeziantouServiceDefaults.TryUseMeziantouConventions), which does nothing when they are:
+[UseMeziantouConventions](cref:Meziantou.AspNetCore.ServiceDefaults.MeziantouServiceDefaults.UseMeziantouConventions) throws an `InvalidOperationException` when the conventions are already registered. Code that cannot know whether the conventions are already registered, such as a shared extension method, calls [TryUseMeziantouConventions](cref:Meziantou.AspNetCore.ServiceDefaults.MeziantouServiceDefaults.TryUseMeziantouConventions), which does nothing when they are:
 
 <!-- ref:../../../tests/Meziantou.AspNetCore.ServiceDefaults.Tests/ServiceDefaultTests.cs;region=ServiceDefaults_TryPattern;format=md-fenced-code-block;dedent=true -->
 ```csharp

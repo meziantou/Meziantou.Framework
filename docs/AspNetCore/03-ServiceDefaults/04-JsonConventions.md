@@ -40,7 +40,7 @@ The last two settings make the serializer enforce the nullable annotations and c
 
 ## Changing the conventions
 
-[ConfigureJsonOptions](cref:Meziantou.AspNetCore.ServiceDefaults.MeziantouServiceDefaultsOptions.ConfigureJsonOptions) runs after the conventions, so it can add converters or override any setting:
+[ConfigureJsonOptions](cref:Meziantou.AspNetCore.ServiceDefaults.MeziantouServiceDefaultsOptions.ConfigureJsonOptions) runs after the conventions, so it can add converters or override any setting. The options that the application configures with `ConfigureHttpJsonOptions` or `AddJsonOptions` also win over the conventions, whether they are configured before or after them, and the converters of the application are used before the enum converter of the conventions.
 
 <!-- ref:../../../tests/Meziantou.AspNetCore.ServiceDefaults.Tests/ServiceDefaultTests.cs;region=ServiceDefaults_ConfigureOptions;format=md-fenced-code-block;dedent=true -->
 ```csharp

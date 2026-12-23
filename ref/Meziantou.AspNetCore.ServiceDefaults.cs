@@ -39,6 +39,7 @@ namespace Meziantou.AspNetCore.ServiceDefaults
 
     public sealed class MeziantouOpenApiConfiguration
     {
+        public bool CacheEnabled { get => throw null; set { } }
         public System.Action<Microsoft.AspNetCore.OpenApi.OpenApiOptions>? ConfigureOpenApi { get => throw null; set { } }
         public bool Enabled { get => throw null; set { } }
         [System.Diagnostics.CodeAnalysis.StringSyntax("Route")]
@@ -50,6 +51,7 @@ namespace Meziantou.AspNetCore.ServiceDefaults
         public System.Action<OpenTelemetry.Logs.OpenTelemetryLoggerOptions>? ConfigureLogging { get => throw null; set { } }
         public System.Action<OpenTelemetry.Metrics.MeterProviderBuilder>? ConfigureMetrics { get => throw null; set { } }
         public System.Action<OpenTelemetry.Trace.TracerProviderBuilder>? ConfigureTracing { get => throw null; set { } }
+        public bool UseOtlpExporter { get => throw null; set { } }
     }
 
     public static class MeziantouServiceDefaults

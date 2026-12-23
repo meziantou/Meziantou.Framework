@@ -169,7 +169,7 @@ public sealed class XsltProcessor
             // As in Chromium, document() is disabled in the transformations of XSLTProcessor. A transformation run by a script
             // stops when the script engine interrupts the script (e.g. its timeout)
             var limits = Limits ?? XsltLimits.FromOptions(_relevantDocument.BrowsingContext?.Options.Xslt ?? XsltOptions.Default);
-            var interrupt = GlobalScope.Current?.ScriptEngine is { IsScriptRunning: true } engine ? engine.CheckInterrupt : (Action?)null;
+            var interrupt = RunningScript.InterruptCheck;
             return (_compiled, XsltExecution.Transform(_compiled, source, parameters, loader, documentFunctionEnabled: false, limits, interrupt));
         }
         catch (XsltException ex)

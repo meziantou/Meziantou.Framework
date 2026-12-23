@@ -24,6 +24,9 @@ namespace Meziantou.Framework.WebPlatform.Scripting;
 /// </remarks>
 public abstract class ScriptEngine
 {
+    [ThreadStatic]
+    private static ScriptEngine? s_runningEngine;
+
     /// <summary>Initializes a new instance of the <see cref="ScriptEngine"/> class.</summary>
     /// <remarks>
     /// The scripts do not run when the library runs in a browser (WebAssembly): the web APIs that they use need threads
@@ -206,6 +209,16 @@ public abstract class ScriptEngine
     /// (https://html.spec.whatwg.org/multipage/webappapis.html#clean-up-after-running-script).
     /// </summary>
     protected internal abstract bool IsScriptRunning { get; }
+
+    /// <summary>
+    /// Gets or sets the engine that runs a script on the current thread (the innermost one), when it is known: a promise job
+    /// has no current document (<see cref="GlobalScope.Current"/>).
+    /// </summary>
+    internal static ScriptEngine? RunningEngine
+    {
+        get => s_runningEngine;
+        set => s_runningEngine = value;
+    }
 
     /// <summary>
     /// Called periodically, while a script is running (<see cref="IsScriptRunning"/>), by the long work of the platform that

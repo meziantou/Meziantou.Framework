@@ -17,5 +17,5 @@ internal static class RunningScript
     /// <summary>Throws when allocating <paramref name="byteCount"/> bytes would exceed the memory limit of the running script.</summary>
     public static void EnsureCanAllocate(long byteCount) => Engine?.EnsureCanAllocate(byteCount);
 
-    private static ScriptEngine? Engine => GlobalScope.Current?.ScriptEngine is { IsScriptRunning: true } engine ? engine : null;
+    private static ScriptEngine? Engine => (ScriptEngine.RunningEngine ?? GlobalScope.Current?.ScriptEngine) is { IsScriptRunning: true } engine ? engine : null;
 }

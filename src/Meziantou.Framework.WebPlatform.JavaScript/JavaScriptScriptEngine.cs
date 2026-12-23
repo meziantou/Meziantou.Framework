@@ -44,6 +44,9 @@ public partial class JavaScriptScriptEngine : ScriptEngine, IDisposable
     // leaves zero and cleared when the depth returns to zero, so a thread that ran JavaScript before never matches it
     private int _executionThreadId;
 
+    // The engine that ran a script on the thread when this one started to run its script
+    private ScriptEngine? _outerRunningEngine;
+
     // The depth of the calls of the host (Evaluate, Call): the strings they compile are not checked by the content security policies
     private int _hostCodeDepth;
 
@@ -832,6 +835,8 @@ public partial class JavaScriptScriptEngine : ScriptEngine, IDisposable
         if (_executionDepth == 0)
         {
             Volatile.Write(ref _executionThreadId, Environment.CurrentManagedThreadId);
+            _outerRunningEngine = RunningEngine;
+            RunningEngine = this;
         }
 
         _executionDepth++;
@@ -842,6 +847,8 @@ public partial class JavaScriptScriptEngine : ScriptEngine, IDisposable
         if (--_executionDepth == 0)
         {
             Volatile.Write(ref _executionThreadId, 0);
+            RunningEngine = _outerRunningEngine;
+            _outerRunningEngine = null;
         }
     }
 

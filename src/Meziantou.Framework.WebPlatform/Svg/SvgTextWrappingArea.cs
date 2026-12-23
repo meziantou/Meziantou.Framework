@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Meziantou.Framework.WebPlatform.Css.Cascade;
 using Meziantou.Framework.WebPlatform.Css.Layout;
 using Meziantou.Framework.WebPlatform.Css.Syntax;
@@ -101,13 +102,14 @@ internal sealed class SvgTextWrappingArea
     /// <summary>
     /// Returns the intervals of the inline axis where a line box that covers [<paramref name="blockStart"/>,
     /// <paramref name="blockEnd"/>] of the block axis fits in the area, in increasing order: the segments of a line, which a
-    /// shape or a subtracted shape can break (https://svgwg.org/svg2-draft/text.html#TextLayoutAutoNotes, "broken lines").
+    /// shape or a subtracted shape can break (https://svgwg.org/svg2-draft/text.html#TextLayoutAutoNotes, "broken lines"). Returns no
+    /// interval when all of them are smaller than <paramref name="minimumSize"/>.
     /// </summary>
-    public List<(double Start, double End)> GetSegments(double blockStart, double blockEnd)
+    public List<(double Start, double End)> GetSegments(double blockStart, double blockEnd, double minimumSize)
     {
         // The rows of the line box, extended by the padding: a point of the line box is at least the padding away from the
         // edges, so the row at a distance d from the line box is narrowed by sqrt(padding² - d²)
-        var allowed = Intersect(_content, blockStart, blockEnd, _padding);
+        var allowed = Intersect(_content, blockStart, blockEnd, _padding, minimumSize);
         if (allowed.Count == 0)
             return allowed;
 
@@ -122,8 +124,11 @@ internal sealed class SvgTextWrappingArea
         return allowed;
     }
 
-    /// <summary>Returns the intervals that are inside a shape on every row of a band, at least a distance away from its edges.</summary>
-    private static List<(double Start, double End)> Intersect(Shape shape, double blockStart, double blockEnd, double distance)
+    /// <summary>
+    /// Returns the intervals that are inside a shape on every row of a band, at least a distance away from its edges, or no interval
+    /// when all of them are smaller than a size. The rows only narrow the intervals: the next ones are not read once this is known.
+    /// </summary>
+    private static List<(double Start, double End)> Intersect(Shape shape, double blockStart, double blockEnd, double distance, double minimumSize)
     {
         List<(double Start, double End)>? result = null;
         foreach (var (row, inset) in GetRows(blockStart, blockEnd, distance))
@@ -139,8 +144,8 @@ internal sealed class SvgTextWrappingArea
             }
 
             result = result is null ? narrowed : Intersect(result, narrowed);
-            if (result.Count == 0)
-                break;
+            if (!result.Exists(segment => segment.End - segment.Start >= minimumSize))
+                return [];
         }
 
         return result ?? [];
@@ -281,18 +286,18 @@ internal sealed class SvgTextWrappingArea
         return Shape.Create(path, element, mode);
     }
 
-    /// <summary>A shape in logical coordinates: closed polygons (X is the inline axis, Y the block axis) and a fill rule.</summary>
-    private sealed record Shape(List<PhysicalOffset[]> Contours, FillRule FillRule, Element? Element, double BlockMin, double BlockMax)
+    /// <summary>A shape in logical coordinates (X is the inline axis, Y the block axis): the edges of closed polygons, and a fill rule.</summary>
+    private sealed record Shape(EdgeIndex Edges, FillRule FillRule, Element? Element, double BlockMin, double BlockMax)
     {
         /// <summary>The distance the shape is expanded by when it is subtracted (its <c>shape-margin</c>).</summary>
         public double Margin { get; init; }
 
         public static Shape? Create(DisplayPath path, Element? element, WritingMode mode)
         {
-            var contours = BasicShapePaths.Flatten(path);
+            var edges = new List<Edge>();
             var min = double.PositiveInfinity;
             var max = double.NegativeInfinity;
-            foreach (var contour in contours)
+            foreach (var contour in BasicShapePaths.Flatten(path))
             {
                 for (var i = 0; i < contour.Length; i++)
                 {
@@ -310,41 +315,48 @@ internal sealed class SvgTextWrappingArea
                     min = Math.Min(min, contour[i].Y);
                     max = Math.Max(max, contour[i].Y);
                 }
+
+                for (var i = 0; i < contour.Length; i++)
+                {
+                    var a = contour[i];
+                    var b = contour[(i + 1) % contour.Length];
+                    if (a.Y < b.Y)
+                    {
+                        edges.Add(new Edge(a, b, 1));
+                    }
+                    else if (a.Y > b.Y)
+                    {
+                        edges.Add(new Edge(b, a, -1));
+                    }
+                }
             }
 
-            return double.IsFinite(min) && double.IsFinite(max) && max > min ? new Shape(contours, path.FillRule, element, min, max) : null;
+            return double.IsFinite(min) && double.IsFinite(max) && max > min ? new Shape(new EdgeIndex(edges), path.FillRule, element, min, max) : null;
         }
 
         /// <summary>Returns the intervals of the inline axis that are inside the shape on a row of the block axis, in increasing order.</summary>
         public List<(double Start, double End)> GetIntervals(double row)
         {
             var crossings = new List<(double Inline, int Winding)>();
-            foreach (var contour in Contours)
-            {
-                for (var i = 0; i < contour.Length; i++)
-                {
-                    var a = contour[i];
-                    var b = contour[(i + 1) % contour.Length];
-                    if (a.Y == b.Y)
-                        continue;
-
-                    // Half-open on the rows: a vertex on the row is counted once
-                    var (low, high, winding) = a.Y < b.Y ? (a, b, 1) : (b, a, -1);
-                    if (row < low.Y || row >= high.Y)
-                        continue;
-
-                    crossings.Add((low.X + ((row - low.Y) * (high.X - low.X) / (high.Y - low.Y)), winding));
-                }
-            }
-
-            crossings.Sort((x, y) => x.Inline.CompareTo(y.Inline));
+            Edges.AddCrossings(row, crossings);
+            crossings.Sort(static (x, y) => x.Inline.CompareTo(y.Inline));
             var result = new List<(double Start, double End)>();
             var total = 0;
             var start = 0d;
-            foreach (var (inline, winding) in crossings)
+            for (var i = 0; i < crossings.Count; i++)
             {
+                var (inline, winding) = crossings[i];
                 var wasInside = IsInside(total);
                 total += winding;
+
+                // The edges that cross the row at the same position do not separate two intervals (e.g. the shared edge of two
+                // adjacent contours), whatever their order
+                while (i + 1 < crossings.Count && crossings[i + 1].Inline == inline)
+                {
+                    i++;
+                    total += crossings[i].Winding;
+                }
+
                 var isInside = IsInside(total);
                 if (!wasInside && isInside)
                 {
@@ -359,6 +371,65 @@ internal sealed class SvgTextWrappingArea
             return result;
 
             bool IsInside(int value) => FillRule == FillRule.EvenOdd ? (value & 1) != 0 : value != 0;
+        }
+    }
+
+    /// <summary>An edge of a polygon that is not parallel to the inline axis, from its lowest to its highest end along the block axis, and its direction.</summary>
+    [StructLayout(LayoutKind.Auto)]
+    private readonly record struct Edge(PhysicalOffset Low, PhysicalOffset High, int Winding);
+
+    /// <summary>
+    /// The edges of a shape, indexed by the rows that they cross: finding the edges that cross a row does not read all the edges.
+    /// They are sorted by their lowest end, and the array is an implicit balanced binary tree (the root of a range is its middle)
+    /// that knows the highest end of each subtree.
+    /// </summary>
+    private sealed class EdgeIndex
+    {
+        private readonly Edge[] _edges;
+        private readonly double[] _highestEnds;
+
+        public EdgeIndex(List<Edge> edges)
+        {
+            _edges = [.. edges];
+            Array.Sort(_edges, static (x, y) => x.Low.Y.CompareTo(y.Low.Y));
+            _highestEnds = new double[_edges.Length];
+            ComputeHighestEnds(0, _edges.Length);
+        }
+
+        private double ComputeHighestEnds(int start, int end)
+        {
+            if (start >= end)
+                return double.NegativeInfinity;
+
+            var middle = start + ((end - start) / 2);
+            return _highestEnds[middle] = Math.Max(_edges[middle].High.Y, Math.Max(ComputeHighestEnds(start, middle), ComputeHighestEnds(middle + 1, end)));
+        }
+
+        /// <summary>Adds the positions along the inline axis where the edges cross a row (a vertex on the row is counted once: the rows of an edge are half-open), and the directions of the edges.</summary>
+        public void AddCrossings(double row, List<(double Inline, int Winding)> crossings) => AddCrossings(row, crossings, 0, _edges.Length);
+
+        private void AddCrossings(double row, List<(double Inline, int Winding)> crossings, int start, int end)
+        {
+            while (start < end)
+            {
+                var middle = start + ((end - start) / 2);
+                if (row >= _highestEnds[middle])
+                    return;
+
+                AddCrossings(row, crossings, start, middle);
+
+                // The edges of the second half start at or after the one of the middle
+                var (low, high, winding) = _edges[middle];
+                if (row < low.Y)
+                    return;
+
+                if (row < high.Y)
+                {
+                    crossings.Add((low.X + ((row - low.Y) * (high.X - low.X) / (high.Y - low.Y)), winding));
+                }
+
+                start = middle + 1;
+            }
         }
     }
 }

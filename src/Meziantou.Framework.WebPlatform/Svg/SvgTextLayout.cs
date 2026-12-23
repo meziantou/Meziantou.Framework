@@ -279,6 +279,12 @@ internal sealed class SvgTextLayout
         private int[]? _bidiIndexes;
         private byte[]? _levels;
 
+        /// <summary>The excess over the inline size of a line that still fits in it: the sum of the advances is not exact.</summary>
+        private const double WidthTolerance = 0.001;
+
+        /// <summary>The paths of the text path elements, built once for all the chunks of characters placed on them.</summary>
+        private readonly Dictionary<Element, TextPathPlacement?> _textPaths = [];
+
         /// <summary>Whether the text is auto-wrapped (it has an <c>inline-size</c> or a <c>shape-inside</c>): the text paths are ignored.</summary>
         private bool _isWrapped;
 
@@ -930,7 +936,7 @@ internal sealed class SvgTextLayout
         private int BreakLine(SvgTextCharacter[] characters, LineBreakOpportunity[] opportunities, int start, double available, bool overflow)
         {
             // (a little more than the inline size: the sum of the advances is not exact)
-            var limit = available + 0.001;
+            var limit = available + WidthTolerance;
             var width = 0d;
             var lastBreak = -1;
             var lastEmergencyBreak = -1;
@@ -1221,7 +1227,8 @@ internal sealed class SvgTextLayout
                 var result = new List<Segment>();
                 var next = index;
                 var baseline = block + (blockSign > 0 ? extent.Above : extent.Below);
-                var available = area.GetSegments(block, block + extent.Above + extent.Below);
+                UpdateMinimumWidth(next);
+                var available = area.GetSegments(block, block + extent.Above + extent.Below, minimumWidth - WidthTolerance);
                 if (isRightToLeft)
                 {
                     available.Reverse();
@@ -1232,15 +1239,8 @@ internal sealed class SvgTextLayout
                     if (next >= _items.Count)
                         break;
 
-                    // The smallest inline size where a character fits is computed once per position in the text, so that the
-                    // positions where nothing fits do not scan the text again
-                    if (minimumWidthStart != next)
-                    {
-                        minimumWidthStart = next;
-                        minimumWidth = GetMinimumLineWidth(characters, opportunities, next);
-                    }
-
-                    if (minimumWidth > (end - start) + 0.001)
+                    UpdateMinimumWidth(next);
+                    if (end - start < minimumWidth - WidthTolerance)
                         continue;
 
                     var lineEnd = BreakLine(characters, opportunities, next, end - start, overflow: false);
@@ -1256,6 +1256,17 @@ internal sealed class SvgTextLayout
                 }
 
                 return (result, next);
+            }
+
+            // The smallest inline size where a character fits is computed once per position in the text, so that the positions of
+            // the block axis where nothing fits do not scan the text again
+            void UpdateMinimumWidth(int start)
+            {
+                if (minimumWidthStart != start)
+                {
+                    minimumWidthStart = start;
+                    minimumWidth = GetMinimumLineWidth(characters, opportunities, start);
+                }
             }
         }
 
@@ -1764,7 +1775,7 @@ internal sealed class SvgTextLayout
         /// </summary>
         private void PlaceOnPath(SvgTextCharacter[] characters, int start, int end, Element textPath, bool isVertical)
         {
-            if (GetTextPathGeometry(textPath, out var pathLengthScale) is not { IsEmpty: false } path)
+            if (GetTextPathPlacement(textPath) is not var (path, startOffset, isReversed, isClosed))
             {
                 for (var i = start; i < end; i++)
                 {
@@ -1775,27 +1786,6 @@ internal sealed class SvgTextLayout
             }
 
             var totalLength = path.TotalLength;
-            var startOffset = 0d;
-            if (textPath.GetAnimatedAttributeValue("startOffset") is { } startOffsetValue)
-            {
-                var trimmed = startOffsetValue.Trim();
-                if (trimmed.EndsWith('%', StringComparison.Ordinal) && double.TryParse(trimmed.AsSpan(0, trimmed.Length - 1), NumberStyles.Float, CultureInfo.InvariantCulture, out var percentage))
-                {
-                    // https://svgwg.org/svg2-draft/paths.html#PathLengthAttribute: pathLength has no effect on the percentages
-                    startOffset = percentage / 100 * totalLength;
-                }
-                else if (SvgUserSpace.ResolveLength(textPath, trimmed, totalLength) is { } length)
-                {
-                    // "A value of zero is valid and must be treated as a scaling factor of infinity. A value of zero scaled
-                    // infinitely must remain zero"
-                    startOffset = length == 0 ? 0 : length * pathLengthScale;
-                }
-            }
-
-            // https://svgwg.org/svg2-draft/text.html#TextPathElementSideAttribute: "right" places the text on the path reversed (its
-            // subpaths in the reverse order, each one in the opposite direction); startOffset is measured along the reversed path
-            var isReversed = textPath.GetAnimatedAttributeValue("side")?.Trim() == "right";
-            var isClosed = path.IsClosed;
             for (var i = start; i < end; i++)
             {
                 ref var character = ref characters[i];
@@ -1832,6 +1822,53 @@ internal sealed class SvgTextLayout
                 character.Across = normal;
                 _pathRotations![i] = (Math.Atan2(tangent.Y, tangent.X) * 180 / Math.PI) - (isVertical ? 90 : 0);
             }
+        }
+
+        /// <param name="Path">The geometry of the path.</param>
+        /// <param name="StartOffset">The distance along the path of the origin of the text (<c>startOffset</c>).</param>
+        /// <param name="IsReversed">Whether the text is placed on the path reversed (<c>side</c>).</param>
+        /// <param name="IsClosed">Whether the text wraps around the path (see <see cref="SvgPathGeometry.IsClosed"/>).</param>
+        private sealed record TextPathPlacement(SvgPathGeometry Path, double StartOffset, bool IsReversed, bool IsClosed);
+
+        /// <summary>Returns how the characters of a textPath element are placed along its path, or null when it has no path.</summary>
+        private TextPathPlacement? GetTextPathPlacement(Element textPath)
+        {
+            if (!_textPaths.TryGetValue(textPath, out var placement))
+            {
+                placement = CreateTextPathPlacement(textPath);
+                _textPaths.Add(textPath, placement);
+            }
+
+            return placement;
+        }
+
+        private static TextPathPlacement? CreateTextPathPlacement(Element textPath)
+        {
+            if (GetTextPathGeometry(textPath, out var pathLengthScale) is not { IsEmpty: false } path)
+                return null;
+
+            var totalLength = path.TotalLength;
+            var startOffset = 0d;
+            if (textPath.GetAnimatedAttributeValue("startOffset") is { } startOffsetValue)
+            {
+                var trimmed = startOffsetValue.Trim();
+                if (trimmed.EndsWith('%', StringComparison.Ordinal) && double.TryParse(trimmed.AsSpan(0, trimmed.Length - 1), NumberStyles.Float, CultureInfo.InvariantCulture, out var percentage))
+                {
+                    // https://svgwg.org/svg2-draft/paths.html#PathLengthAttribute: pathLength has no effect on the percentages
+                    startOffset = percentage / 100 * totalLength;
+                }
+                else if (SvgUserSpace.ResolveLength(textPath, trimmed, totalLength) is { } length)
+                {
+                    // "A value of zero is valid and must be treated as a scaling factor of infinity. A value of zero scaled
+                    // infinitely must remain zero"
+                    startOffset = length == 0 ? 0 : length * pathLengthScale;
+                }
+            }
+
+            // https://svgwg.org/svg2-draft/text.html#TextPathElementSideAttribute: "right" places the text on the path reversed (its
+            // subpaths in the reverse order, each one in the opposite direction); startOffset is measured along the reversed path
+            var isReversed = textPath.GetAnimatedAttributeValue("side")?.Trim() == "right";
+            return new TextPathPlacement(path, startOffset, isReversed, path.IsClosed);
         }
 
         /// <summary>

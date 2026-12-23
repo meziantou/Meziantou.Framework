@@ -146,6 +146,37 @@ public sealed class SvgLayoutTests : IDisposable
         });
     }
 
+    [Fact(DisableParallelization = true)]
+    public void Text_ShapeInsideWordThatDoesNotFit_DoesNotReadTheEdgesAtEachPosition()
+    {
+        // A column of 10,000 positions with 40,000 edges, in 64 shapes: no position holds the word
+        const int Edges = 20_000;
+        var data = "M5 0" + string.Concat(Enumerable.Range(1, Edges).Select(i => string.Create(CultureInfo.InvariantCulture, $"L{5 + (i % 2 * 0.1)} {i * 10_000d / Edges:0.#}")))
+            + "L0 10000" + string.Concat(Enumerable.Range(1, Edges).Select(i => string.Create(CultureInfo.InvariantCulture, $"L{i % 2 * 0.1:0.#} {(Edges - i) * 10_000d / Edges:0.#}")));
+        var document = Parse("<svg><path id=r d='" + data + "' /><text id=t style='font: 100px Ahem; shape-inside: " + string.Concat(Enumerable.Repeat("url(#r) ", 64)) + "'>MMM</text></svg>");
+        var text = Get<SvgTextContentElement>(document, "t");
+        var box = CpuTimeBudget.Run("Laying out a word that does not fit in shapes of many edges", TimeSpan.FromSeconds(10), () => text.GetBBox());
+        Assert.Equal(0, box.Width);
+    }
+
+    [Theory]
+    [InlineData("M0 0H100V200H0Z", 0, 0)]
+
+    // The word fits below the notch
+    [InlineData("M0 0H40V50H60V0H100V200H0Z M40 0H60V50H40Z", 0, 0)]
+    [InlineData("M0 0H40V50H60V0H100V200H0Z", 0, 50)]
+
+    // Two adjacent contours: their shared edge does not break the line
+    [InlineData("M0 0H50V200H0Z M50 0H100V200H50Z", 0, 0)]
+    [InlineData("M50 0H100V200H50Z M0 0H50V200H0Z", 0, 0)]
+    [InlineData("M0 0H50V200H0Z M50 0V200H100V0Z", 0, 0)]
+    public void Text_ShapeInsideContours(string data, double x, double y)
+    {
+        var document = Parse("<svg><path id=r d='" + data + "' /><text id=t style='font: 20px Ahem; shape-inside: url(#r)'>MMMM</text></svg>");
+        var box = Get<SvgTextContentElement>(document, "t").GetBBox();
+        Assert.Equal((x, y, 80d, 20d), (box.X, box.Y, box.Width, box.Height));
+    }
+
     [Fact]
     public void Text_DeeplyNestedTextContentElements()
     {
@@ -962,6 +993,26 @@ public sealed class SvgLayoutTests : IDisposable
         var text = Get<SvgTextContentElement>(document, "t");
         Assert.Equal(10, text.GetStartPositionOfChar(0).X);
         Assert.Equal(50, text.GetStartPositionOfChar(2).X);
+    }
+
+    [Fact(DisableParallelization = true)]
+    public void TextPath_ManyPositionedCharacters_BuildsThePathOnce()
+    {
+        // Each character is a chunk, which is placed on the path
+        const int Count = 10_000;
+        var document = Parse("<svg><path id=p d='M0 0" + string.Concat(Enumerable.Repeat("c1 1 2 1 3 0", 2 * Count)) + "' /><text id=t style='font: 1px Ahem' x='" + string.Join(' ', Enumerable.Range(0, Count))
+            + "'><textPath href='#p'>" + new string('a', Count) + "</textPath></text></svg>");
+        var text = Get<SvgTextContentElement>(document, "t");
+        var position = CpuTimeBudget.Run("Laying out the positioned characters of a text path", TimeSpan.FromSeconds(3), () => text.GetStartPositionOfChar(Count - 1));
+        Assert.True(position.X is > 8000 and < Count);
+    }
+
+    [Fact]
+    public void TextPath_ChunksOfSeveralTextPaths()
+    {
+        var document = Parse("<svg><path id=p d='M0 50H200' /><path id=q d='M0 100H200' pathLength=100 /><text id=t style='font: 10px Ahem'><textPath href='#p' startOffset=10><tspan x='0 40'>ab</tspan></textPath><textPath href='#q' startOffset=10><tspan x='0 40'>cd</tspan></textPath></text></svg>");
+        var text = Get<SvgTextContentElement>(document, "t");
+        Assert.Equal([(10d, 50d), (50d, 50d), (20d, 100d), (60d, 100d)], Enumerable.Range(0, 4).Select(i => text.GetStartPositionOfChar((uint)i)).Select(p => (Math.Round(p.X, 3), Math.Round(p.Y, 3))));
     }
 
     [Theory]

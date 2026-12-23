@@ -114,6 +114,31 @@ public sealed class SvgPaintingTests : IDisposable
         Assert.Contains("fill #008000", Dump(document), StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("M0 0H10V10", new double[] { 0, 45, 90 })]
+
+    // A segment of zero length takes the direction of the next segments at its start, and the one of the previous segments at its end
+    [InlineData("M0 0h0H10h0V10v0", new double[] { 0, 0, 45, 45, 90, 90 })]
+    [InlineData("M0 0h0h0", new double[] { 0, 0, 0 })]
+    [InlineData("M0 0h0H10V10Z", new double[] { -67.5, 0, 45, 157.5, -67.5 })]
+    [InlineData("M0 0h0ZM0 0V10h0", new double[] { 0, 0, 0, 90, 90, 90 })]
+    public void Marker_Directions(string data, double[] expected)
+    {
+        // (a rotation of the content, so that the display list has a matrix for the markers that are not rotated)
+        var document = Parse("<svg width=100 height=100 style='display: block'><marker id=m orient=auto overflow=visible markerUnits=userSpaceOnUse><rect width=1 height=1 fill=red transform=rotate(10) /></marker><path fill=none d='" + data + "' style='marker: url(#m)' /></svg>");
+        var angles = Items(document).OfType<TransformItem>().Select(item => item.Matrix).Where(matrix => matrix.Matrix3d is null).Select(matrix => GetAngle(matrix.Apply(new PhysicalOffset(0, 0)), matrix.Apply(new PhysicalOffset(1, 0))));
+        Assert.Equal(expected, angles);
+
+        static double GetAngle(PhysicalOffset origin, PhysicalOffset unit) => Math.Round(Math.Atan2(unit.Y - origin.Y, unit.X - origin.X) * 180 / Math.PI, 6) - 10;
+    }
+
+    [Fact(DisableParallelization = true)]
+    public void Marker_ManySegmentsOfZeroLength()
+    {
+        var document = Parse("<svg><marker id=m></marker><path marker-mid='url(#m)' d='M0 0" + string.Concat(Enumerable.Repeat("h0", 300_000)) + "' /></svg>");
+        _ = CpuTimeBudget.Run("Painting the markers of segments without direction", TimeSpan.FromSeconds(20), () => document.GetDisplayList());
+    }
+
     [Fact]
     public void Pattern_TileIsADisplayList()
     {

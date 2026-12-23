@@ -558,4 +558,26 @@ public sealed class MediaFileWriteTests
         Assert.Equal("Title", read.Value.Title);
         Assert.Equal(picture, Assert.Single(read.Value.Pictures).Data);
     }
+
+    [Fact]
+    public void WriteTags_FileNameOfTheMaximumLength()
+    {
+        // The usual limit of a name is 255 characters or bytes, and the temporary file must not need more
+        var directory = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            var file = Path.Combine(directory, new string('a', 251) + ".mp3");
+            File.Copy(GetTestFilePath("basic.mp3"), file);
+
+            var result = MediaFile.WriteTags(file, new MediaTagInfo { Title = "New title" });
+
+            Assert.True(result.IsSuccess, result.ErrorMessage);
+            Assert.Equal("New title", MediaFile.ReadTags(file).Value.Title);
+            Assert.Equal([file], Directory.GetFiles(directory));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
 }

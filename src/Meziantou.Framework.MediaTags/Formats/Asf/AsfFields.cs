@@ -42,6 +42,8 @@ internal static class AsfFields
     public const string MusicBrainzAlbumId = "MusicBrainz/Album Id";
     public const string MusicBrainzReleaseGroupId = "MusicBrainz/Release Group Id";
 
+    private static readonly string[] ContentDescriptionNames = [Title, Author, Copyright, Description, Rating];
+
     private static bool IsNumericType(AsfDataType type) => type is AsfDataType.String or AsfDataType.DWord or AsfDataType.QWord or AsfDataType.Word;
 
     /// <summary>Gets whether the reader reads an attribute into a property or a custom field, rather than into a native field.</summary>
@@ -63,6 +65,11 @@ internal static class AsfFields
     public static void Apply(IEnumerable<AsfAttribute> attributes, MediaTagInfo tags, List<MediaNativeField> nativeFields)
     {
         int? zeroBasedTrack = null;
+
+        // The attributes that follow the first one of the same name
+        var propertyNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var otherProperties = new Dictionary<string, List<AsfAttribute>>(StringComparer.OrdinalIgnoreCase);
+        var otherCustomFields = new Dictionary<string, List<AsfAttribute>>(StringComparer.OrdinalIgnoreCase);
         foreach (var attribute in attributes)
         {
             // An attribute the writer refuses (a name too long, an unknown data type, a value of the wrong size) is
@@ -94,19 +101,88 @@ internal static class AsfFields
 
             if (attribute.Type != AsfDataType.String)
             {
-                if (AsfAttributes.TryReadNumber(attribute, out var number))
-                    ApplyNumber(attribute.Name, number, tags);
+                if (AsfAttributes.TryReadNumber(attribute, out var number) && ApplyNumber(attribute.Name, number, tags) && !propertyNames.Add(attribute.Name))
+                    AddOther(otherProperties, attribute);
 
                 continue;
             }
 
             // The writer does not write a custom field without a name, so the reader does not read one.
             var value = AsfAttributes.ReadString(attribute.Value.Span);
-            if (value.Length > 0 && !TryApplyText(attribute.Name, value, tags) && attribute.Name.Length > 0)
-                tags.CustomFields.TryAdd(attribute.Name, value);
+            if (value.Length == 0)
+                continue;
+
+            if (TryApplyText(attribute.Name, value, tags))
+            {
+                if (!propertyNames.Add(attribute.Name))
+                    AddOther(otherProperties, attribute);
+            }
+            else if (attribute.Name.Length > 0 && !tags.CustomFields.TryAdd(attribute.Name, value))
+            {
+                AddOther(otherCustomFields, attribute);
+            }
         }
 
         tags.TrackNumber ??= zeroBasedTrack;
+        RetainRepeatedAttributes(tags, otherProperties, otherCustomFields);
+    }
+
+    private static void AddOther(Dictionary<string, List<AsfAttribute>> others, AsfAttribute attribute)
+    {
+        if (!others.TryGetValue(attribute.Name, out var list))
+        {
+            list = [];
+            others.Add(attribute.Name, list);
+        }
+
+        list.Add(attribute);
+    }
+
+    /// <summary>Keeps the attributes that a property or a custom field, which hold one value, do not represent.</summary>
+    private static void RetainRepeatedAttributes(MediaTagInfo tags, Dictionary<string, List<AsfAttribute>> otherProperties, Dictionary<string, List<AsfAttribute>> otherCustomFields)
+    {
+        var writtenNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        _ = TryBuildAttributes(tags, [], out var contentDescription, out var writtenAttributes, out _, out _, writtenNames);
+
+        // A custom field named like an attribute a property is written to, such as an unparsable WM/TrackNumber next to
+        // a valid one, is not written: the property wins. It is not read either, so the tags read are the ones a write keeps.
+        foreach (var key in tags.CustomFields.Keys.Where(writtenNames.Contains).ToList())
+        {
+            AddOther(otherProperties, AsfAttributes.CreateString(key, tags.CustomFields[key]));
+            tags.CustomFields.Remove(key);
+        }
+
+        foreach (var (name, attributes) in otherCustomFields)
+        {
+            foreach (var attribute in attributes)
+            {
+                AddOther(otherProperties, attribute);
+            }
+        }
+
+        if (otherProperties.Count == 0)
+            return;
+
+        foreach (var written in EnumerateWritten(contentDescription, writtenAttributes))
+        {
+            if (otherProperties.Remove(written.Name, out var others))
+                (tags.AsfRepeatedAttributes ??= []).Add(new AsfRepeatedAttribute(written, others));
+        }
+    }
+
+    /// <summary>Enumerates the values of the content description object, as attributes, and the attributes.</summary>
+    private static IEnumerable<AsfAttribute> EnumerateWritten(string?[]? contentDescription, List<AsfAttribute> attributes)
+    {
+        for (var i = 0; i < ContentDescriptionNames.Length; i++)
+        {
+            if (contentDescription?[i] is { } value)
+                yield return AsfAttributes.CreateString(ContentDescriptionNames[i], value);
+        }
+
+        foreach (var attribute in attributes)
+        {
+            yield return attribute;
+        }
     }
 
     private static bool HasValidValue(AsfDataType type, int length)
@@ -118,22 +194,25 @@ internal static class AsfFields
         return expectedLength < 0 || length == expectedLength;
     }
 
-    private static void ApplyNumber(string name, ulong number, MediaTagInfo tags)
+    /// <returns><see langword="false"/> when the number is out of the range of the property.</returns>
+    private static bool ApplyNumber(string name, ulong number, MediaTagInfo tags)
     {
         if (Matches(name, IsCompilation))
         {
             tags.IsCompilation ??= number != 0;
-            return;
+            return true;
         }
 
         if (number > int.MaxValue)
-            return;
+            return false;
 
         var value = (int)number;
         if (Matches(name, Year))
         {
-            if (value <= 9999)
-                tags.Year ??= value;
+            if (value > 9999)
+                return false;
+
+            tags.Year ??= value;
         }
         else if (Matches(name, TrackNumber))
         {
@@ -147,6 +226,8 @@ internal static class AsfFields
         {
             tags.Bpm ??= value;
         }
+
+        return true;
     }
 
     /// <returns><see langword="false"/> when the attribute is not one of the properties, or its value cannot be parsed, and it is a custom field.</returns>
@@ -205,8 +286,7 @@ internal static class AsfFields
             if (!int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var number))
                 return false;
 
-            ApplyNumber(name, (ulong)number, tags);
-            return true;
+            return ApplyNumber(name, (ulong)number, tags);
         }
 
         if (Matches(name, IsCompilation))
@@ -270,14 +350,17 @@ internal static class AsfFields
     /// <param name="nativeFields">The native fields to write.</param>
     /// <param name="contentDescription">The title, author, copyright, description and rating, or <see langword="null"/> when they are all empty.</param>
     /// <param name="attributes">The attributes, in the order they are written.</param>
-    /// <param name="nativeAttributes">The attributes of the native fields, in the order they are written.</param>
+    /// <param name="libraryAttributes">
+    /// The attributes that go in the metadata library object: the other values of the repeated attributes, then the native fields, in
+    /// the order they are written.
+    /// </param>
     /// <param name="error">Why the tags cannot be written.</param>
     /// <param name="propertyNames">Receives the names of the attributes the properties are written to, or <see langword="null"/>.</param>
-    public static bool TryBuildAttributes(MediaTagInfo tags, IReadOnlyList<MediaNativeField> nativeFields, out string?[]? contentDescription, out List<AsfAttribute> attributes, out List<AsfAttribute> nativeAttributes, out string? error, HashSet<string>? propertyNames = null)
+    public static bool TryBuildAttributes(MediaTagInfo tags, IReadOnlyList<MediaNativeField> nativeFields, out string?[]? contentDescription, out List<AsfAttribute> attributes, out List<AsfAttribute> libraryAttributes, out string? error, HashSet<string>? propertyNames = null)
     {
         var result = new List<AsfAttribute>();
         attributes = result;
-        nativeAttributes = [];
+        libraryAttributes = [];
         error = null;
         contentDescription = null;
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -355,6 +438,15 @@ internal static class AsfFields
                 AddString(key, value);
         }
 
+        if (tags.AsfRepeatedAttributes is { } repeatedAttributes)
+        {
+            foreach (var written in EnumerateWritten(contentDescription, result))
+            {
+                if (repeatedAttributes.Find(repeated => repeated.IsUnchanged(written)) is { } repeated)
+                    libraryAttributes.AddRange(repeated.Others);
+            }
+        }
+
         foreach (var field in nativeFields)
         {
             if (field.Id.Length > AsfAttributes.MaxNameLength)
@@ -377,7 +469,7 @@ internal static class AsfFields
                 return false;
             }
 
-            nativeAttributes.Add(new AsfAttribute(field.Id, type, field.Data, 0, 0, default));
+            libraryAttributes.Add(new AsfAttribute(field.Id, type, field.Data, 0, 0, default));
         }
 
         return true;

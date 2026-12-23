@@ -103,13 +103,30 @@ internal static class ApeAudioHeaders
         if (sampleRate <= 0 || totalSamples <= 0)
             return null;
 
-        return DurationHelpers.FromSeconds(totalSamples / (double)sampleRate);
+        // The samples of a DSD file are bytes of 8 bits of 1-bit audio, and its sample rate has to be multiplied
+        const uint DsdFlag = 0x8000_0000;
+        var multiplier = (flags & DsdFlag) != 0 ? GetWavPackDsdMultiplier(header) : 1L;
+        return DurationHelpers.FromSeconds(totalSamples / ((double)sampleRate * multiplier));
     }
 
     /// <summary>Reads the sample rate of the metadata sub-block that stores a rate the header has no index for.</summary>
     private static int GetWavPackCustomSampleRate(ReadOnlySpan<byte> header)
     {
         const int SampleRateId = 0x27;
+        return GetWavPackSubBlock(header, SampleRateId) is [var low, var middle, var high, ..] ? low | (middle << 8) | (high << 16) : 0;
+    }
+
+    /// <summary>Gets the multiplier of the sample rate of a DSD file, whose base 2 logarithm is the first byte of the audio.</summary>
+    private static long GetWavPackDsdMultiplier(ReadOnlySpan<byte> header)
+    {
+        const int DsdAudioId = 0x0E;
+        const int Dsd64Multiplier = 4;
+        return GetWavPackSubBlock(header, DsdAudioId) is [<= 31 and var shift, ..] ? 1L << shift : Dsd64Multiplier;
+    }
+
+    /// <summary>Gets the content of the first metadata sub-block of the given type, cut at the end of <paramref name="header"/>, or an empty span when there is none.</summary>
+    private static ReadOnlySpan<byte> GetWavPackSubBlock(ReadOnlySpan<byte> header, int subBlockId)
+    {
         const int LargeFlag = 0x80;
         const int OddSizeFlag = 0x40;
 
@@ -123,7 +140,7 @@ internal static class ApeAudioHeaders
             if ((id & LargeFlag) != 0)
             {
                 if (offset + 4 > block.Length)
-                    return 0;
+                    return [];
 
                 size = (block[offset + 1] | (block[offset + 2] << 8) | (block[offset + 3] << 16)) * 2;
                 offset += 4;
@@ -135,13 +152,13 @@ internal static class ApeAudioHeaders
             }
 
             var dataLength = size - ((id & OddSizeFlag) != 0 ? 1 : 0);
-            if ((id & 0x3F) == SampleRateId && dataLength >= 3 && offset + 3 <= block.Length)
-                return block[offset] | (block[offset + 1] << 8) | (block[offset + 2] << 16);
+            if ((id & 0x3F) == subBlockId && dataLength > 0 && offset < block.Length)
+                return block.Slice(offset, Math.Min(dataLength, block.Length - offset));
 
             offset += size;
         }
 
-        return 0;
+        return [];
     }
 
     private static TimeSpan? GetMusepack7Duration(ReadOnlySpan<byte> header)

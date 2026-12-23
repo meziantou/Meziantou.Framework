@@ -1025,6 +1025,8 @@ public sealed class Mp4Tests
     [InlineData("tvsh")]
     [InlineData("moov")]
     [InlineData("stco")]
+    [InlineData("saio")]
+    [InlineData("iloc")]
     [InlineData("abc")]
     [InlineData("\u0100abc")]
     public void WriteTags_InvalidNativeField_Fails(string type)
@@ -1226,5 +1228,284 @@ public sealed class Mp4Tests
         var written = WriteMp4(file, tags);
         Assert.Equal(expected is null, IndexOf(written, record) >= 0);
         Assert.Equal(expected, ReadMp4(written).Title);
+    }
+
+    private static byte[] TextItem(string type, string value) => CreateAtom(type, DataAtom(1, 0, Encoding.UTF8.GetBytes(value)));
+
+    private static byte[] MovieHeader(int seconds) => CreateAtom("mvhd", [.. new byte[12], 0, 0, 0, 1, 0, 0, 0, (byte)seconds]);
+
+    private static MediaTagError? TryWriteMp4(byte[] file, MediaTagInfo tags)
+        => MediaFile.WriteTags(new MemoryStream(file, writable: false), new MemoryStream(), tags, MediaFormat.Mp4).Error;
+
+    [Fact]
+    public void ReadAndWriteTags_UserDataEndedByAZero()
+    {
+        // QuickTime allows a 32-bit 0 after the last atom of udta
+        byte[] title = CreateAtom("\u00A9nam", [0, 5, 0x55, 0xC4, .. "Title"u8]);
+        var file = CreateAtom("moov", [.. CreateAtom("udta", [.. title, 0, 0, 0, 0]), .. MovieHeader(3)]);
+        var tags = ReadMp4(file);
+        Assert.Equal("Title", tags.Title);
+        Assert.Equal(TimeSpan.FromSeconds(3), tags.Duration);
+
+        tags.Artist = "Artist";
+        var written = WriteMp4(file, tags);
+        tags = ReadMp4(written);
+        Assert.Equal("Title", tags.Title);
+        Assert.Equal("Artist", tags.Artist);
+        Assert.Equal(TimeSpan.FromSeconds(3), tags.Duration);
+
+        tags.Artist = "Other artist";
+        Assert.Equal("Other artist", ReadMp4(WriteMp4(written, tags)).Artist);
+    }
+
+    [Theory]
+    [InlineData(new byte[] { 0, 0, 0, 1 })]
+    [InlineData(new byte[] { 0, 0, 0 })]
+    public void WriteTags_UserDataEndedByOtherBytes_IsRefused(byte[] end)
+    {
+        byte[] title = CreateAtom("\u00A9nam", [0, 5, 0x55, 0xC4, .. "Title"u8]);
+        var file = CreateAtom("moov", CreateAtom("udta", [.. title, .. end]));
+
+        Assert.Equal("Title", ReadMp4(file).Title);
+        Assert.Equal(MediaTagError.CorruptFile, TryWriteMp4(file, new MediaTagInfo { Title = "New title" }));
+    }
+
+    [Fact]
+    public void ReadTags_MalformedAtom_DoesNotHideTheOtherOnes()
+    {
+        // The track holds an atom larger than itself
+        var track = CreateAtom("trak", [0, 0, 1, 0, .. "mdia"u8]);
+        var tags = CreateMp4WithIlstItems(TextItem("\u00A9nam", "Title")).AsSpan(8).ToArray();
+        var file = CreateAtom("moov", [.. track, .. MovieHeader(3), .. tags]);
+
+        var readBack = ReadMp4(file);
+        Assert.Equal("Title", readBack.Title);
+        Assert.Equal(TimeSpan.FromSeconds(3), readBack.Duration);
+
+        // A rewrite could lose what follows the malformed atom
+        Assert.Equal(MediaTagError.CorruptFile, TryWriteMp4(file, readBack));
+    }
+
+    [Fact]
+    public void ReadTags_FileWithThousandsOfAtoms()
+    {
+        var free = CreateAtom("free", []);
+        var many = Enumerable.Range(0, 70_000).SelectMany(_ => free).ToArray();
+        var movie = CreateMp4WithIlstItems(TextItem("\u00A9nam", "Title"));
+
+        Assert.Equal("Title", ReadMp4([.. movie, .. many]).Title);
+        Assert.Equal("Title", ReadMp4([.. many, .. movie]).Title);
+    }
+
+    [Fact]
+    public void WriteTags_DateThatDoesNotParse_IsKeptUnlessTheYearIsSet()
+    {
+        var item = TextItem("\u00A9day", "Spring");
+        var file = CreateMp4WithIlstItems(item);
+        var tags = ReadMp4(file);
+        Assert.Null(tags.Year);
+        Assert.Equal("\u00A9day", Assert.Single(tags.NativeFields!).Id);
+
+        tags.Title = "Title";
+        Assert.True(IndexOf(WriteMp4(file, tags), item) >= 0);
+        Assert.True(IndexOf(WriteMp4(file, new MediaTagInfo { Title = "Title" }), item) >= 0);
+
+        tags.Year = 2025;
+        foreach (var written in (byte[][])[WriteMp4(file, tags), WriteMp4(file, new MediaTagInfo { Year = 2025 })])
+        {
+            Assert.True(IndexOf(written, "Spring"u8) < 0);
+            Assert.Equal(2025, ReadMp4(written).Year);
+            Assert.Empty(ReadMp4(written).NativeFields!);
+        }
+
+        tags = ReadMp4(file);
+        tags.NativeFields!.Clear();
+        Assert.True(IndexOf(WriteMp4(file, tags), "Spring"u8) < 0);
+    }
+
+    [Fact]
+    public void WriteTags_NativeDateWithAtomsNestedTooDeeply_IsRefused()
+    {
+        var data = Enumerable.Repeat<byte[]>([0, 0, 0, 0, .. "udta"u8], 100).SelectMany(atom => atom).ToArray();
+        var tags = new MediaTagInfo { NativeFields = [new MediaNativeField { TagType = MediaTagType.Mp4, Id = "\u00A9day", Data = data }] };
+        using var input = File.OpenRead(GetTestFilePath("basic.m4a"));
+        using var output = new MemoryStream();
+        Assert.Equal(MediaTagError.InvalidTagData, MediaFile.WriteTags(input, output, tags, MediaFormat.Mp4).Error);
+    }
+
+    [Fact]
+    public void WriteTags_DateThatDoesNotParseNextToAValidOne_IsKeptUnlessTheYearChanges()
+    {
+        var file = CreateMp4WithIlstItems(TextItem("\u00A9day", "Spring"), TextItem("\u00A9day", "2024"));
+        var tags = ReadMp4(file);
+        Assert.Equal(2024, tags.Year);
+        Assert.Empty(tags.NativeFields!);
+
+        tags.Title = "Title";
+        var written = WriteMp4(file, tags);
+        Assert.True(IndexOf(written, "Spring"u8) >= 0);
+        Assert.Equal(2024, ReadMp4(written).Year);
+
+        tags.Year = 2025;
+        Assert.True(IndexOf(WriteMp4(file, tags), "Spring"u8) < 0);
+    }
+
+    [Fact]
+    public void WriteTags_NativeDateThatParses_IsRefused()
+    {
+        var tags = new MediaTagInfo { NativeFields = [new MediaNativeField { TagType = MediaTagType.Mp4, Id = "\u00A9day", Data = DataAtom(1, 0, "2024"u8.ToArray()) }] };
+
+        Assert.Equal(MediaTagError.InvalidTagData, TryWriteMp4(CreateMp4WithIlstItems(), tags));
+    }
+
+    /// <summary>Creates the metadata ffmpeg writes with <c>-movflags use_metadata_tags</c>: the type of an item is the index of its key.</summary>
+    private static byte[] CreateKeyedMp4(params (string Key, byte[] Data)[] items)
+    {
+        byte[] keys = [0, 0, 0, 0, 0, 0, 0, (byte)items.Length, .. items.SelectMany(item => CreateAtom("mdta", Encoding.UTF8.GetBytes(item.Key)))];
+        var list = items.SelectMany((item, index) => CreateAtom("\0\0\0" + (char)(index + 1), item.Data)).ToArray();
+        byte[] handler = [0, 0, 0, 0, 0, 0, 0, 0, .. "mdta"u8, .. new byte[13]];
+        return CreateAtom("moov", CreateAtom("udta", CreateAtom("meta", [0, 0, 0, 0, .. CreateAtom("hdlr", handler), .. CreateAtom("keys", keys), .. CreateAtom("ilst", list)])));
+    }
+
+    [Fact]
+    public void ReadAndWriteTags_KeyedMetadata()
+    {
+        var file = CreateKeyedMp4(
+            ("title", DataAtom(1, 0, "Title"u8.ToArray())),
+            ("com.apple.quicktime.artist", DataAtom(1, 0, "Artist"u8.ToArray())),
+            ("track", DataAtom(1, 0, "3/12"u8.ToArray())),
+            ("date", DataAtom(1, 0, "2024-05-06"u8.ToArray())),
+            ("my key", DataAtom(1, 0, "My value"u8.ToArray())),
+            ("com.android.capture.fps", DataAtom(23, 0, [0x41, 0xF0, 0, 0])),
+            ("blob", DataAtom(0, 0, [0xFF, 0, 1])));
+
+        var tags = ReadMp4(file);
+        Check(tags);
+
+        tags.Album = "Album";
+        var written = WriteMp4(file, tags);
+        Check(ReadMp4(written));
+        Assert.Equal("Album", ReadMp4(written).Album);
+        Assert.True(IndexOf(written, "keys"u8) < 0);
+        Assert.True(IndexOf(written, "2024-05-06"u8) >= 0);
+
+        // What a new MediaTagInfo keeps does not depend on the keys either
+        written = WriteMp4(file, new MediaTagInfo { Title = "New title" });
+        var native = Assert.Single(ReadMp4(written).NativeFields!);
+        Assert.True(IndexOf(native.Data, "blob"u8) >= 0);
+
+        static void Check(MediaTagInfo tags)
+        {
+            Assert.Equal("Title", tags.Title);
+            Assert.Equal("Artist", tags.Artist);
+            Assert.Equal(3, tags.TrackNumber);
+            Assert.Equal(12, tags.TrackTotal);
+            Assert.Equal(2024, tags.Year);
+            Assert.Equal("My value", tags.CustomFields["my key"]);
+            Assert.Equal("30", tags.CustomFields["com.android.capture.fps"]);
+            Assert.Equal("----", Assert.Single(tags.NativeFields!).Id);
+        }
+    }
+
+    [Fact]
+    public void ReadTags_KeyedMetadataWithAnIndexOutOfRange_IsIgnored()
+    {
+        var file = CreateKeyedMp4(("title", DataAtom(1, 0, "Title"u8.ToArray())), ("artist", DataAtom(1, 0, "Artist"u8.ToArray())));
+        var item = IndexOf(file, [0, 0, 0, 2, 0, 0, 0, 22]);
+        file[item + 3] = 9;
+
+        var tags = ReadMp4(file);
+        Assert.Equal("Title", tags.Title);
+        Assert.Null(tags.Artist);
+        Assert.Empty(tags.NativeFields!);
+    }
+
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(0, true)]
+    [InlineData(1, false)]
+    [InlineData(1, true)]
+    public void WriteTags_AuxiliaryInformationOffsets_AreCorrected(byte version, bool hasType)
+    {
+        byte[] Build(int position)
+        {
+            byte[] offsets = version == 0 ? [.. Int32(4), .. Int32(position)] : [.. new byte[7], 4, 0, 0, 0, 0, .. Int32(position)];
+            byte[] type = hasType ? [.. "cenc"u8, 0, 0, 0, 0] : [];
+            var saio = CreateAtom("saio", [version, 0, 0, (byte)(hasType ? 1 : 0), .. type, 0, 0, 0, 2, .. offsets]);
+            return CreateAtom("moov", CreateAtom("trak", CreateAtom("mdia", CreateAtom("minf", CreateAtom("stbl", saio)))));
+        }
+
+        var position = Build(0).Length + 8;
+        byte[] file = [.. Build(position), .. CreateAtom("mdat", "SAMPLES"u8.ToArray())];
+        var written = WriteMp4(file, new MediaTagInfo { Title = "Title" });
+
+        var entries = IndexOf(written, "saio"u8) + 4 + 4 + (hasType ? 8 : 0) + 4;
+        var size = version == 0 ? 4 : 8;
+        Assert.Equal(4, ReadOffset(written.AsSpan(entries, size)));
+        Assert.Equal(IndexOf(written, "SAMPLES"u8), ReadOffset(written.AsSpan(entries + size, size)));
+        Assert.NotEqual(position, IndexOf(written, "SAMPLES"u8));
+    }
+
+    private static byte[] Int32(int value) => [(byte)(value >> 24), (byte)(value >> 16), (byte)(value >> 8), (byte)value];
+
+    private static long ReadOffset(ReadOnlySpan<byte> data) => data.Length == 4 ? BinaryPrimitives.ReadUInt32BigEndian(data) : BinaryPrimitives.ReadInt64BigEndian(data);
+
+    /// <summary>Builds a file whose images are located by an <c>iloc</c> atom before <c>moov</c>, as an animated AVIF file is.</summary>
+    private static byte[] CreateImageSequence(byte version, bool useBaseOffset, byte constructionMethod)
+    {
+        var movie = CreateAtom("moov", MovieHeader(3));
+        var file = Build(0);
+        return Build(IndexOf(file, "IMAGE"u8));
+
+        byte[] Build(int position)
+        {
+            byte[] id = version == 2 ? [0, 0, 0, 1] : [0, 1];
+            byte[] method = version == 0 ? [] : [0, constructionMethod];
+            byte[] offsets = useBaseOffset ? [0, 0, 0, 0, .. Int32(position), 0, 1, 0, 0, 0, 0] : [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, .. Int32(position)];
+            byte[] iloc = [version, 0, 0, 0, 0x44, 0x80, .. id, .. id, .. method, 0, 0, .. offsets, 0, 0, 0, 5];
+            var meta = CreateAtom("meta", [0, 0, 0, 0, .. CreateAtom("iloc", iloc)]);
+            return [.. CreateAtom("ftyp", [.. "avis"u8, 0, 0, 0, 0]), .. meta, .. movie, .. CreateAtom("mdat", "IMAGE"u8.ToArray())];
+        }
+    }
+
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(0, true)]
+    [InlineData(1, false)]
+    [InlineData(1, true)]
+    [InlineData(2, false)]
+    [InlineData(2, true)]
+    public void WriteTags_ItemLocations_AreCorrected(byte version, bool useBaseOffset)
+    {
+        var file = CreateImageSequence(version, useBaseOffset, constructionMethod: 0);
+        var written = WriteMp4(file, new MediaTagInfo { Title = "Title" });
+
+        // The last 12 bytes: the end of the base offset or the number of extents, the offset and the length of the extent
+        var end = IndexOf(written, "moov"u8) - 4;
+        var extent = (int)ReadOffset(written.AsSpan(end - 8, 4));
+        var baseOffset = (int)ReadOffset(written.AsSpan(end - 18, 8));
+        Assert.Equal(useBaseOffset ? 0 : baseOffset + extent, extent);
+        Assert.Equal(IndexOf(written, "IMAGE"u8), baseOffset + extent);
+        Assert.NotEqual(IndexOf(file, "IMAGE"u8), IndexOf(written, "IMAGE"u8));
+    }
+
+    [Fact]
+    public void WriteTags_ItemLocationsInTheMetadata_AreKept()
+    {
+        var file = CreateImageSequence(version: 1, useBaseOffset: false, constructionMethod: 1);
+        var written = WriteMp4(file, new MediaTagInfo { Title = "Title" });
+
+        var movie = IndexOf(file, "moov"u8);
+        Assert.Equal(file.AsSpan(0, movie - 4).ToArray(), written.AsSpan(0, movie - 4).ToArray());
+    }
+
+    [Fact]
+    public void WriteTags_TruncatedItemLocations_AreRefused()
+    {
+        var file = CreateImageSequence(version: 0, useBaseOffset: false, constructionMethod: 0);
+
+        // Two extents instead of one
+        file[IndexOf(file, "moov"u8) - 13] = 2;
+        Assert.Equal(MediaTagError.CorruptFile, TryWriteMp4(file, new MediaTagInfo { Title = "Title" }));
     }
 }

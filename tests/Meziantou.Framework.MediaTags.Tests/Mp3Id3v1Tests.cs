@@ -87,4 +87,60 @@ public sealed class Mp3Id3v1Tests
         var tags = new MediaTagInfo();
         Assert.False(Id3v1Reader.TryParseTag(new byte[10], tags));
     }
+
+    [Fact]
+    public void ReadTags_Text_EndsAtTheFirstNullCharacter()
+    {
+        var tag = new byte[128];
+        "TAG"u8.CopyTo(tag);
+        "Title  \0junkjunk"u8.CopyTo(tag.AsSpan(3));
+        "\0junk"u8.CopyTo(tag.AsSpan(33));
+        "Comment\0junk"u8.CopyTo(tag.AsSpan(97));
+        tag[126] = 7;
+
+        var tags = MediaFile.ReadTags(new MemoryStream([0xFF, 0xFB, 0x90, 0x00, .. new byte[413], .. tag]), MediaFormat.Mp3).Value;
+        Assert.Equal("Title", tags.Title);
+        Assert.Null(tags.Artist);
+        Assert.Equal("Comment", tags.Comment);
+        Assert.Equal(7, tags.TrackNumber);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ReadAndWriteTags_ApeTagBeforeALyrics3Tag(bool isVersion2)
+    {
+        byte[] audio = [0xFF, 0xFB, 0x90, 0x00, .. new byte[413]];
+        var version2 = Encoding.ASCII.GetBytes("LYRICSBEGINLYR00011[00:01]LineETT00005TitleEAL00005Album");
+        byte[] lyrics3 = isVersion2
+            ? [.. version2, .. Encoding.ASCII.GetBytes(version2.Length.ToString("D6", CultureInfo.InvariantCulture)), .. "LYRICS200"u8]
+            : [.. "LYRICSBEGIN[00:01]LineLYRICSEND"u8];
+        var id3v1 = new byte[128];
+        "TAGId3v1 title"u8.CopyTo(id3v1);
+        id3v1[127] = 0xFF;
+
+        byte[] item = [1, 0, 0, 0, 0, 0, 0, 0, .. "Title\0X"u8];
+        byte[] ape = [.. item, .. "APETAGEX"u8, 0xD0, 7, 0, 0, (byte)(item.Length + 32), 0, 0, 0, 1, 0, 0, 0, .. new byte[12]];
+
+        byte[] file = [.. audio, .. ape, .. lyrics3, .. id3v1];
+        var tags = MediaFile.ReadTags(new MemoryStream(file), MediaFormat.Mp3).Value;
+        Assert.Equal("X", tags.Title);
+        Assert.Equal("[00:01]Line", tags.Lyrics);
+        Assert.Equal(isVersion2 ? "Album" : null, tags.Album);
+
+        using var output = new MemoryStream();
+        tags.Artist = "Artist";
+        Assert.True(MediaFile.WriteTags(new MemoryStream(file), output, tags, MediaFormat.Mp3).IsSuccess);
+        Assert.True(output.ToArray().AsSpan().IndexOf("LYRICSBEGIN"u8) < 0);
+        output.Position = 0;
+        Assert.Equal("[00:01]Line", MediaFile.ReadTags(output, MediaFormat.Mp3).Value.Lyrics);
+
+        using var removed = new MemoryStream();
+        Assert.True(MediaFile.RemoveTags(new MemoryStream(file), removed, MediaFormat.Mp3).IsSuccess);
+        Assert.Equal(audio, removed.ToArray());
+
+        // Without the ID3v1 title and the APE tag, the title is the one of the Lyrics3 tag
+        var lyrics3Tags = MediaFile.ReadTags(new MemoryStream([.. audio, .. lyrics3, .. id3v1]), MediaFormat.Mp3).Value;
+        Assert.Equal(isVersion2 ? "Title" : "Id3v1 title", lyrics3Tags.Title);
+    }
 }

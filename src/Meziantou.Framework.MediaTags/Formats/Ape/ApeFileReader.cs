@@ -17,7 +17,7 @@ internal sealed class ApeFileReader(MediaFormat format) : IMediaTagReader
                 return MediaTagResult<MediaTagInfo>.Failure(MediaTagError.CorruptFile, $"The file is not a {format} file.");
 
             // The duration only comes from the audio, which the writer copies unchanged: bytes of a tag must not change it.
-            var audioEnd = ApeTag.FindAudioEnd(stream, ApeAudioHeaders.SignatureLength, stream.Length, out _, out _);
+            var audioEnd = ApeTag.FindEndTags(stream, ApeAudioHeaders.SignatureLength, stream.Length).AudioEnd;
             var tags = new MediaTagInfo
             {
                 Duration = ApeAudioHeaders.GetDuration(header.AsSpan(0, (int)Math.Min(header.Length, audioEnd)), format),
@@ -36,22 +36,22 @@ internal sealed class ApeFileReader(MediaFormat format) : IMediaTagReader
     }
 
     /// <summary>
-    /// Reads the last APE tag and the last ID3v1 tag at the end of a file into <paramref name="tags"/>, filling the fields that
-    /// are not set yet. The APE tag takes precedence over the ID3v1 tag, which stores less.
+    /// Reads the last APE, Lyrics3 and ID3v1 tags at the end of a file into <paramref name="tags"/>, filling the fields that
+    /// are not set yet. The APE tag takes precedence over the Lyrics3 tag, and the ID3v1 tag, which stores less, comes last.
     /// </summary>
     /// <param name="stream">The stream.</param>
     /// <param name="audioStart">The first byte the tags cannot cover.</param>
     /// <param name="tags">The tags to fill.</param>
     /// <param name="readNativeFields">Whether the items that no property represents are added to the native fields of <paramref name="tags"/>.</param>
     /// <param name="error">Why the tag cannot be read.</param>
-    /// <returns><see langword="false"/> when the APE tag is too large to read. The ID3v1 tag is read anyway.</returns>
+    /// <returns><see langword="false"/> when the APE tag is too large to read. The other tags are read anyway.</returns>
     public static bool TryReadEndTags(Stream stream, long audioStart, MediaTagInfo tags, bool readNativeFields, out string? error)
     {
         error = null;
-        ApeTag.FindAudioEnd(stream, audioStart, stream.Length, out var apeTag, out var id3v1Tag);
-        if (apeTag is not null)
+        var endTags = ApeTag.FindEndTags(stream, audioStart, stream.Length);
+        if (endTags.ApeTag is { } apeTag)
         {
-            if (!ApeTag.TryReadItems(stream, apeTag.Value, out var items))
+            if (!ApeTag.TryReadItems(stream, apeTag, out var items))
             {
                 error = "The APE tag is too large to read.";
                 items = [];
@@ -63,7 +63,10 @@ internal sealed class ApeFileReader(MediaFormat format) : IMediaTagReader
                 tags.NativeFields = [.. tags.NativeFields ?? [], .. nativeFields];
         }
 
-        if (id3v1Tag is { } id3v1Offset)
+        if (endTags.Lyrics3Tag is { } lyrics3Tag)
+            Id3v1.Lyrics3Tag.Read(stream, lyrics3Tag, tags);
+
+        if (endTags.Id3v1TagOffset is { } id3v1Offset)
         {
             var buffer = new byte[ApeTag.Id3v1TagSize];
             stream.Position = id3v1Offset;

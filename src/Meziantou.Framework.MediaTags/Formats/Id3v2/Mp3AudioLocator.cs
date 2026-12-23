@@ -1,7 +1,7 @@
 namespace Meziantou.Framework.MediaTags.Formats.Id3v2;
 
 /// <summary>
-/// Locates the audio of an MP3 file, between the ID3v2 tags at its start and the APE and ID3v1 tags at its end.
+/// Locates the audio of an MP3 file, between the ID3v2 tags at its start and the APE, Lyrics3 and ID3v1 tags at its end.
 /// </summary>
 /// <remarks>
 /// The reader computes the duration from that audio, and the writer copies exactly that audio between the tags it
@@ -69,11 +69,11 @@ internal static class Mp3AudioLocator
             return false;
         }
 
-        // Some taggers append a new ID3v1 tag without removing the old one, and some add an APE tag before it. Only the
+        // Some taggers append a new ID3v1 tag without removing the old one, and some add an APE or a Lyrics3 tag before it. Only the
         // last ones are read, but the audio ends before all of them. Otherwise a write that does not write an ID3v1 tag
         // leaves the stale one at the end of the file, where it reads as the ID3v1 tag of the file, and the APE tag,
         // whose values the reader merged into the ID3v2 tag that replaces it, would bring removed values back.
-        audioEnd = Ape.ApeTag.FindAudioEnd(stream, GetMinimumTailTagStart(stream, audioStart), stream.Length, out _, out _);
+        audioEnd = Ape.ApeTag.FindEndTags(stream, GetMinimumTailTagStart(stream, audioStart), stream.Length).AudioEnd;
         return true;
     }
 

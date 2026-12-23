@@ -55,10 +55,10 @@ internal static class ApeTagFields
 
             if (item.ItemType == ApeTag.TextItemType)
             {
-                var value = Encoding.UTF8.GetString(item.Value.Span).TrimEnd('\0');
-                if (value.Length > 0 && !TryApplyTextField(item.Key, value, tags))
+                var text = Encoding.UTF8.GetString(item.Value.Span).TrimEnd('\0');
+                if (text.Length > 0 && !TryApplyTextField(item.Key, text, tags) && !tags.CustomFields.ContainsKey(item.Key))
                 {
-                    tags.CustomFields.TryAdd(item.Key, value);
+                    tags.CustomFields.Add(item.Key, NullSeparatedValues.Read(tags, NullSeparatedValues.GetCustomFieldName(item.Key), current: null, text));
                 }
             }
             else if (item.ItemType == ApeTag.BinaryItemType && TryGetPictureType(item.Key, out var pictureType))
@@ -105,21 +105,22 @@ internal static class ApeTagFields
         return null;
     }
 
-    private static bool TryApplyTextField(string key, string value, MediaTagInfo tags)
+    private static bool TryApplyTextField(string key, string text, MediaTagInfo tags)
     {
+        var value = NullSeparatedValues.GetFirst(text);
         switch (GetTextField(key))
         {
-            case Title: tags.Title ??= value; return true;
-            case Artist: tags.Artist ??= value; return true;
-            case Album: tags.Album ??= value; return true;
-            case AlbumArtist: tags.AlbumArtist ??= value; return true;
-            case Genre: tags.Genre ??= value; return true;
-            case Comment: tags.Comment ??= value; return true;
-            case Lyrics: tags.Lyrics ??= value; return true;
-            case Composer: tags.Composer ??= value; return true;
-            case Conductor: tags.Conductor ??= value; return true;
-            case Copyright: tags.Copyright ??= value; return true;
-            case Isrc: tags.Isrc ??= value; return true;
+            case Title: tags.Title = NullSeparatedValues.Read(tags, nameof(MediaTagInfo.Title), tags.Title, text); return true;
+            case Artist: tags.Artist = NullSeparatedValues.Read(tags, nameof(MediaTagInfo.Artist), tags.Artist, text); return true;
+            case Album: tags.Album = NullSeparatedValues.Read(tags, nameof(MediaTagInfo.Album), tags.Album, text); return true;
+            case AlbumArtist: tags.AlbumArtist = NullSeparatedValues.Read(tags, nameof(MediaTagInfo.AlbumArtist), tags.AlbumArtist, text); return true;
+            case Genre: tags.Genre = NullSeparatedValues.Read(tags, nameof(MediaTagInfo.Genre), tags.Genre, text); return true;
+            case Comment: tags.Comment = NullSeparatedValues.Read(tags, nameof(MediaTagInfo.Comment), tags.Comment, text); return true;
+            case Lyrics: tags.Lyrics = NullSeparatedValues.Read(tags, nameof(MediaTagInfo.Lyrics), tags.Lyrics, text); return true;
+            case Composer: tags.Composer = NullSeparatedValues.Read(tags, nameof(MediaTagInfo.Composer), tags.Composer, text); return true;
+            case Conductor: tags.Conductor = NullSeparatedValues.Read(tags, nameof(MediaTagInfo.Conductor), tags.Conductor, text); return true;
+            case Copyright: tags.Copyright = NullSeparatedValues.Read(tags, nameof(MediaTagInfo.Copyright), tags.Copyright, text); return true;
+            case Isrc: tags.Isrc = NullSeparatedValues.Read(tags, nameof(MediaTagInfo.Isrc), tags.Isrc, text); return true;
 
             // A value that cannot be parsed is kept as a custom field, so writing the tags back does not lose it.
             case Year:
@@ -159,24 +160,24 @@ internal static class ApeTagFields
                 return true;
 
             default:
-                return TryApplySharedField(key, value, tags);
+                return TryApplySharedField(key, text, tags);
         }
     }
 
-    private static bool TryApplySharedField(string key, string value, MediaTagInfo tags)
+    private static bool TryApplySharedField(string key, string text, MediaTagInfo tags)
     {
         // A tag read after another one only fills what is missing, and the shared fields overwrite.
         if (key.StartsWith("REPLAYGAIN_", StringComparison.OrdinalIgnoreCase) && tags.ReplayGain is not null)
         {
             var copy = new MediaTagInfo { ReplayGain = null };
-            if (!TagFieldMapping.TryApplySharedField(key, value, copy))
+            if (!TagFieldMapping.TryApplySharedText(key, text, copy))
                 return false;
 
             tags.ReplayGain = MergeReplayGain(tags.ReplayGain.Value, copy.ReplayGain);
             return true;
         }
 
-        return TagFieldMapping.TryApplySharedField(key, value, tags);
+        return TagFieldMapping.TryApplySharedText(key, text, tags);
 
         static ReplayGainInfo MergeReplayGain(ReplayGainInfo existing, ReplayGainInfo? added) => added is not { } value ? existing : new ReplayGainInfo
         {
@@ -238,20 +239,20 @@ internal static class ApeTagFields
         error = null;
         var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        AddText(Title, tags.Title);
-        AddText(Artist, tags.Artist);
-        AddText(Album, tags.Album);
-        AddText(AlbumArtist, tags.AlbumArtist);
+        AddText(Title, NullSeparatedValues.Format(tags, nameof(MediaTagInfo.Title), tags.Title));
+        AddText(Artist, NullSeparatedValues.Format(tags, nameof(MediaTagInfo.Artist), tags.Artist));
+        AddText(Album, NullSeparatedValues.Format(tags, nameof(MediaTagInfo.Album), tags.Album));
+        AddText(AlbumArtist, NullSeparatedValues.Format(tags, nameof(MediaTagInfo.AlbumArtist), tags.AlbumArtist));
         AddText(Year, RecordingDate.Format(tags, RecordingDateSource.Ape));
         AddText(Track, TagFieldMapping.FormatNumberPair(tags.TrackNumber, tags.TrackTotal));
         AddText(Disc, TagFieldMapping.FormatNumberPair(tags.DiscNumber, tags.DiscTotal));
-        AddText(Genre, tags.Genre);
-        AddText(Comment, tags.Comment);
-        AddText(Lyrics, tags.Lyrics);
-        AddText(Composer, tags.Composer);
-        AddText(Conductor, tags.Conductor);
-        AddText(Copyright, tags.Copyright);
-        AddText(Isrc, tags.Isrc);
+        AddText(Genre, tags.Id3v2Genres is { } genres && genres[0] == tags.Genre ? string.Join('\0', genres) : NullSeparatedValues.Format(tags, nameof(MediaTagInfo.Genre), tags.Genre));
+        AddText(Comment, NullSeparatedValues.Format(tags, nameof(MediaTagInfo.Comment), tags.Comment));
+        AddText(Lyrics, NullSeparatedValues.Format(tags, nameof(MediaTagInfo.Lyrics), tags.Lyrics));
+        AddText(Composer, NullSeparatedValues.Format(tags, nameof(MediaTagInfo.Composer), tags.Composer));
+        AddText(Conductor, NullSeparatedValues.Format(tags, nameof(MediaTagInfo.Conductor), tags.Conductor));
+        AddText(Copyright, NullSeparatedValues.Format(tags, nameof(MediaTagInfo.Copyright), tags.Copyright));
+        AddText(Isrc, NullSeparatedValues.Format(tags, nameof(MediaTagInfo.Isrc), tags.Isrc));
         AddText(Bpm, tags.Bpm?.ToString(CultureInfo.InvariantCulture));
         AddText(Compilation, tags.IsCompilation switch { null => null, true => "1", false => "0" });
 
@@ -260,7 +261,7 @@ internal static class ApeTagFields
             AddText(key, value);
         }
 
-        foreach (var (key, value) in TagFieldMapping.EnumerateMusicBrainzFields(tags, useVorbisNames: true))
+        foreach (var (key, value) in TagFieldMapping.EnumerateMusicBrainzTexts(tags, useVorbisNames: true))
         {
             AddText(key, value);
         }
@@ -301,7 +302,7 @@ internal static class ApeTagFields
             }
 
             if (!keys.Contains(key))
-                AddText(key, value);
+                AddText(key, NullSeparatedValues.Format(tags, NullSeparatedValues.GetCustomFieldName(key), value));
         }
 
         foreach (var field in nativeFields)

@@ -13,7 +13,10 @@ internal sealed class AiffChunk
     public const int MaxCount = 8192;
 
     /// <summary>The chunks a tag can be read from, and therefore the only ones whose content is buffered.</summary>
-    public static readonly string[] TagChunkIds = ["ID3 ", "id3 ", "NAME", "AUTH", "ANNO", "(c) ", "ISRC"];
+    public static readonly string[] TagChunkIds = ["ID3 ", "id3 ", "NAME", "AUTH", AnnotationChunkId, "(c) ", "ISRC"];
+
+    /// <summary>A text about the file. It is the only text chunk that a file can repeat.</summary>
+    public const string AnnotationChunkId = "ANNO";
 
     /// <summary>The chunk that describes the audio.</summary>
     public const string CommonChunkId = "COMM";

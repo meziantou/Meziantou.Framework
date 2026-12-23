@@ -7,7 +7,7 @@ namespace Meziantou.Framework.MediaTags.Fuzz;
 
 /// <summary>
 /// Checks the values <see cref="MediaTagInfo"/> does not expose but a read-modify-write of another field keeps: the repeated
-/// Vorbis comments, the full dates and the additional ID3v2 genres.
+/// Vorbis comments, the full dates, the dates that cannot be parsed and the additional ID3v2 genres.
 /// </summary>
 public static partial class MediaTagsFuzzTargets
 {
@@ -122,9 +122,9 @@ public static partial class MediaTagsFuzzTargets
 
         var written = Rewrite(file, read);
         var writtenFrames = ReadId3v2Frames(written);
-        if (read.Year is not null)
+        if (read.Year is not null || date.ContainsAnyExcept((byte)0))
         {
-            FuzzAssert.Equal(Encoding.UTF8.GetString(date).TrimEnd('\0'), writtenFrames.GetValueOrDefault("TDRC"), "Changing the title changes the date");
+            FuzzAssert.Equal(Encoding.UTF8.GetString(date).TrimEnd('\0'), writtenFrames.GetValueOrDefault("TDRC")?.TrimEnd('\0'), "Changing the title changes the date");
         }
 
         var readBack = MediaFile.ReadTags(new MemoryStream(written, writable: false), MediaFormat.Mp3).Value;
@@ -200,8 +200,9 @@ public static partial class MediaTagsFuzzTargets
             var written = output.ToArray();
             var writtenFrames = written.AsSpan().StartsWith("ID3"u8) ? ReadId3v2FrameList(written) : [];
             var ids = GetIds(writtenFrames, "UFID").Concat(GetIds(writtenFrames, "TXXX"));
-            FuzzAssert.Equal(FuzzAssert.Format(id?.TrimEnd('\0')), string.Join(", ", ids.Select(FuzzAssert.Format).DefaultIfEmpty(FuzzAssert.Format(null))), "The recording IDs of the written file are not the one of the property");
-            FuzzAssert.Equal(id?.TrimEnd('\0'), Read(written).MusicBrainzTrackId, "The recording ID does not read back");
+            var firstId = id is null ? null : GetFirstValue(id);
+            FuzzAssert.Equal(FuzzAssert.Format(firstId), string.Join(", ", ids.Select(FuzzAssert.Format).DefaultIfEmpty(FuzzAssert.Format(null))), "The recording IDs of the written file are not the one of the property");
+            FuzzAssert.Equal(firstId, Read(written).MusicBrainzTrackId, "The recording ID does not read back");
             FuzzAssert.Equal(DescribeOtherIdentifiers(frames, keepUnreadable), DescribeOtherIdentifiers(writtenFrames, keepUnreadable: true), "The other UFID frames change");
         }
 
@@ -219,6 +220,9 @@ public static partial class MediaTagsFuzzTargets
 
                 var owner = Encoding.UTF8.GetString(content, start, end - start);
                 var value = Encoding.UTF8.GetString(content, end + 1, content.Length - end - 1).TrimEnd('\0');
+                if (frameId is "TXXX")
+                    value = GetFirstValue(value);
+
                 if (frameId is "UFID" ? owner is "http://musicbrainz.org" && IsReadableIdentifier(value) : owner.ToUpperInvariant() is "MUSICBRAINZ TRACK ID" or "MUSICBRAINZ_TRACKID")
                     yield return value;
             }

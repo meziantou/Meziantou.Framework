@@ -15,19 +15,19 @@ internal sealed class Mp4Reader : IMediaTagReader
 
             // Reading is best effort: whatever atoms were parsed before a malformed one still carry usable
             // tags, and unlike the writer nothing is destroyed by using them.
-            var atoms = Mp4Atom.ReadAtoms(stream, stream.Length, out _);
+            var atoms = Mp4Atom.ReadMovie(stream, stream.Length);
             tags.Duration = TryReadDuration(atoms);
             ReadVideoSize(atoms, tags);
 
             // Navigate to moov.udta.meta.ilst
-            var ilst = Mp4Atom.FindPath(atoms, "moov", "udta", "meta", "ilst");
+            var (ilst, itemStream) = Mp4KeyedMetadata.GetItemList(stream, Mp4Atom.FindPath(atoms, "moov", "udta", "meta"));
             foreach (var item in ilst?.Children ?? [])
             {
                 if (ItunesAtomNames.IsRegenerated(item.Type))
                 {
-                    ReadRegeneratedItem(stream, item, tags);
+                    ReadRegeneratedItem(itemStream, item, tags);
                 }
-                else if (Mp4Writer.IsValidNativeItemType(item.Type) && TryReadNativeField(stream, item) is { } nativeField)
+                else if (Mp4Writer.IsValidNativeItemType(item.Type) && TryReadNativeField(itemStream, item) is { } nativeField)
                 {
                     tags.NativeFields.Add(nativeField);
                 }
@@ -50,6 +50,8 @@ internal sealed class Mp4Reader : IMediaTagReader
             // QuickTime files store some of the fields as text records of udta. The metadata list takes precedence.
             if (Mp4Atom.FindPath(atoms, "moov", "udta") is { } userData)
                 QuickTimeUserData.Apply(userData, tags);
+
+            RetainUnparsedDates(tags);
 
             return MediaTagResult<MediaTagInfo>.Success(tags);
         }
@@ -96,6 +98,13 @@ internal sealed class Mp4Reader : IMediaTagReader
             return;
         }
 
+        // A date that does not start with a year is kept as a native field.
+        if (item.Type == ItunesAtomNames.Year && TryReadNativeField(stream, item) is { } dateField && IsUnparsedDate(dateField.Data))
+        {
+            tags.NativeFields!.Add(dateField);
+            return;
+        }
+
         // A total read from another item is not in this one.
         var isCompletedByAnotherItem = (item.Type == ItunesAtomNames.TrackNumber && tags.TrackTotal is not null) || (item.Type == ItunesAtomNames.DiscNumber && tags.DiscTotal is not null);
 
@@ -106,6 +115,41 @@ internal sealed class Mp4Reader : IMediaTagReader
 
         if (!string.IsNullOrEmpty(slot.GetValue(tags)) && !isCompletedByAnotherItem && !IsRegeneratedExactly(item) && BuildItem(item) is { } exactItem)
             GetRetainedItem(slot, tags).Item = exactItem;
+    }
+
+    /// <summary>Gets whether the content of a date item is a text that <see cref="MediaTagInfo.Year"/> does not represent.</summary>
+    internal static bool IsUnparsedDate(byte[] itemContent)
+    {
+        using var stream = new MemoryStream(Mp4Writer.BuildAtom("ilst", Mp4Writer.BuildAtom(ItunesAtomNames.Year, itemContent)), writable: false);
+        List<Mp4Atom> atoms;
+        bool complete;
+        try
+        {
+            atoms = Mp4Atom.ReadAtoms(stream, stream.Length, out complete);
+        }
+        catch (InvalidDataException)
+        {
+            // The content of a native field is not limited by the caller: its atoms can be nested too deeply.
+            return false;
+        }
+
+        var item = Mp4Atom.FindPath(atoms, "ilst", ItunesAtomNames.Year);
+        return complete && item?.FindChild("data")?.Data is { } data && ReadTextValue(data) is { } text && !RecordingDate.TryParseYear(text, out _);
+    }
+
+    /// <summary>Keeps the dates that cannot be parsed next to the one <see cref="MediaTagInfo.Year"/> is read from. They are only native fields when it is not set.</summary>
+    private static void RetainUnparsedDates(MediaTagInfo tags)
+    {
+        if (tags.Year is null)
+            return;
+
+        foreach (var field in tags.NativeFields!.Where(field => field.Id == ItunesAtomNames.Year).ToList())
+        {
+            var retainedItem = GetRetainedItem(new Mp4Slot(ItunesAtomNames.Year, IsCustom: false), tags);
+            retainedItem.OtherItems.Add(Mp4Writer.BuildAtom(field.Id, field.Data));
+            retainedItem.Value = retainedItem.Slot.GetValue(tags);
+            tags.NativeFields!.Remove(field);
+        }
     }
 
     private static Mp4RetainedItem GetRetainedItem(Mp4Slot slot, MediaTagInfo tags)

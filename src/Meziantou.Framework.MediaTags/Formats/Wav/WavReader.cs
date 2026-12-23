@@ -32,7 +32,7 @@ internal sealed class WavReader : IMediaTagReader
             // Look for LIST-INFO chunk
             foreach (var chunk in chunks)
             {
-                if (chunk.Id == "LIST-INFO")
+                if (chunk.Id is RiffChunk.InfoListId)
                 {
                     // Texts in an unknown encoding are not read: a write refuses the file rather than replacing them with wrong ones.
                     if (infoEncoding is not null)
@@ -50,6 +50,7 @@ internal sealed class WavReader : IMediaTagReader
             }
 
             Id3v2.Id3v2Genre.Normalize(tags);
+            Id3v2.Id3v2Writer.RemoveConflicts(tags);
 
             if (tags.Duration is null)
             {
@@ -125,7 +126,12 @@ internal sealed class WavReader : IMediaTagReader
             if (chunk.Data is null || !IsValidInfoId(chunk.Id))
                 continue;
 
-            var value = encoding.GetString(chunk.Data).TrimEnd('\0');
+            // The texts end with a null character. Old applications leave garbage after it.
+            var value = encoding.GetString(chunk.Data);
+            var end = value.IndexOf('\0', StringComparison.Ordinal);
+            if (end >= 0)
+                value = value[..end];
+
             if (string.IsNullOrEmpty(value))
                 continue;
 

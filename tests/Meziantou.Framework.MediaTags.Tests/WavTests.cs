@@ -426,4 +426,84 @@ public sealed class WavTests
         Assert.Null(tags.Title);
         Assert.Equal(MediaTagError.UnsupportedFormat, MediaFile.WriteTags(new MemoryStream(file), new MemoryStream(), tags, MediaFormat.Wav).Error);
     }
+
+    private static byte[] BuildUnpaddedChunk(string id, string value)
+        => BuildChunk(id, Encoding.Latin1.GetBytes(value))[..(8 + value.Length)];
+
+    [Fact]
+    public void ReadAndWriteTags_InfoTextsWithoutPadding()
+    {
+        byte[] info = [.. "INFO"u8, .. BuildUnpaddedChunk("INAM", "Title"), .. BuildUnpaddedChunk("IART", "Bob"), .. BuildUnpaddedChunk("IPRD", "Album")];
+        CheckDamagedList(info, "INFO", "Title", "Bob", "Album");
+    }
+
+    [Fact]
+    public void ReadAndWriteTags_InfoTextsWithANonZeroPadding()
+    {
+        byte[] info = [.. "INFO"u8, .. BuildUnpaddedChunk("INAM", "Title"), (byte)' ', .. BuildUnpaddedChunk("IART", "Bob"), (byte)'A', .. BuildUnpaddedChunk("IPRD", "Album"), 0];
+        CheckDamagedList(info, "INFO", "Title", "Bob", "Album");
+    }
+
+    [Fact]
+    public void ReadAndWriteTags_OtherBytesAtTheEndOfTheInfoTexts()
+    {
+        byte[] info = [.. InfoList(("INAM", "Title"), ("IART", "Bob")), 1, 2, 3, 4, 5, 6, 7, 8, 9];
+        CheckDamagedList(info, "INFO", "Title", "Bob", album: null);
+    }
+
+    [Fact]
+    public void ReadAndWriteTags_CueLabelsWithoutPadding()
+    {
+        byte[] labels = [.. "adtl"u8, .. BuildUnpaddedChunk("labl", "\u0001\0\0\0Intro"), .. BuildUnpaddedChunk("labl", "\u0002\0\0\0Verse")];
+        CheckDamagedList(labels, "adtl", "Title", artist: null, album: null, ("LIST", InfoList(("INAM", "Title"))));
+    }
+
+    private static void CheckDamagedList(byte[] list, string listType, string title, string? artist, string? album, params (string Id, byte[] Data)[] chunks)
+    {
+        var file = BuildWav(88200, [("LIST", list), .. chunks]);
+        // The list is before the audio, which must still be found
+        var listStart = file.Length - BuildChunk("LIST", list).Length - chunks.Sum(chunk => BuildChunk(chunk.Id, chunk.Data).Length);
+        var dataStart = 12 + 24;
+        file = [.. file[..dataStart], .. file[listStart..], .. file[dataStart..listStart]];
+
+        var tags = ReadWav(file);
+        Check(tags);
+        tags.Comment = "Comment";
+
+        using var output = new MemoryStream();
+        var result = MediaFile.WriteTags(new MemoryStream(file), output, tags, MediaFormat.Wav);
+        Assert.True(result.IsSuccess, result.ErrorMessage);
+        var written = output.ToArray();
+        Check(ReadWav(written));
+        Assert.Equal("Comment", ReadWav(written).Comment);
+        Assert.Equal(listType is not "INFO", written.AsSpan().IndexOf(BuildChunk("LIST", list)) >= 0);
+
+        void Check(MediaTagInfo tags)
+        {
+            Assert.Equal(title, tags.Title);
+            Assert.Equal(artist, tags.Artist);
+            Assert.Equal(album, tags.Album);
+            Assert.Equal(1d, tags.Duration!.Value.TotalSeconds, 0.001);
+        }
+    }
+
+    [Fact]
+    public void WriteTags_InfoTextThatCannotBeRead_IsRefused()
+    {
+        byte[] info = [.. InfoList(("INAM", "Title")), .. "ICMT"u8, 0xFF, 0, 0, 0, .. "Comment"u8];
+        var file = BuildWav(8, ("LIST", info));
+        var tags = ReadWav(file);
+        Assert.Equal("Title", tags.Title);
+
+        Assert.Equal(MediaTagError.CorruptFile, MediaFile.WriteTags(new MemoryStream(file), new MemoryStream(), tags, MediaFormat.Wav).Error);
+        Assert.True(MediaFile.RemoveTags(new MemoryStream(file), new MemoryStream(), MediaFormat.Wav).IsSuccess);
+    }
+
+    [Fact]
+    public void ReadTags_InfoText_EndsAtTheFirstNullCharacter()
+    {
+        var tags = ReadWav(BuildWav(8, ("LIST", InfoList(("INAM", "Title\0junk"), ("IART", "\0junk")))));
+        Assert.Equal("Title", tags.Title);
+        Assert.Null(tags.Artist);
+    }
 }

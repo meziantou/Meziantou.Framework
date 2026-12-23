@@ -103,6 +103,20 @@ internal sealed class ShaderProgram
         return RegisterSizes.Count - 1;
     }
 
+    /// <summary>Whether the shader has a <c>discard</c> statement.</summary>
+    public bool UsesDiscard { get; set; }
+
+    /// <summary>Whether the shader calls a subgroup function: its results depend on the invocations that run with a lane.</summary>
+    public bool UsesSubgroups { get; set; }
+
+    /// <summary>Whether the shader uses a storage buffer or a storage texture that it can write.</summary>
+    public bool HasWritableBindings => Bindings.Exists(static binding => binding.Variable switch
+    {
+        { AddressSpace: WgslAddressSpace.Storage } variable => variable.AccessMode != WgslAccessMode.Read,
+        { StoreType: WgslTextureType { Kind: WgslTextureKind.Storage } texture } => texture.Access != WgslAccessMode.Read,
+        _ => false,
+    });
+
     /// <summary>The number of masks that the statements use.</summary>
     public int MaskCount { get; private set; }
 
@@ -511,7 +525,7 @@ internal sealed partial class ShaderCompiler
         },
 
         // The invocation becomes a helper invocation (https://gpuweb.github.io/gpuweb/wgsl/#discard-statement)
-        WgslDiscardStatement => static (execution, mask) => ShaderMask.OrInPlace(execution.Helpers, mask),
+        WgslDiscardStatement => CompileDiscard(),
         WgslCallStatement call => CompileValue(call.Call).Evaluate ?? (static (_, _) => { }),
         WgslDeclarationStatement declaration => CompileDeclaration(declaration.Declaration),
         WgslAssignmentStatement assignment => CompileAssignment(assignment),
@@ -519,6 +533,12 @@ internal sealed partial class ShaderCompiler
         WgslConstAssertStatement => static (_, _) => { },
         _ => throw new InvalidOperationException($"Unknown statement {statement.GetType().Name}"),
     };
+
+    private ShaderStatement CompileDiscard()
+    {
+        _program.UsesDiscard = true;
+        return static (execution, mask) => ShaderMask.OrInPlace(execution.Helpers, mask);
+    }
 
     private ShaderStatement CompileCompound(List<WgslStatement> statements)
     {

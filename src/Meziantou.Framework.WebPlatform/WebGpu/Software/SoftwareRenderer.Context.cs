@@ -62,6 +62,7 @@ internal sealed partial class SoftwareRenderer
         private readonly int[] _varyingSources;
         private readonly ShaderInterfaceVariable? _fragDepth;
         private readonly ShaderInterfaceVariable? _sampleMaskOutput;
+        private readonly bool _testsBeforeShading;
         private readonly double _minDepth;
         private readonly double _maxDepth;
 
@@ -122,6 +123,7 @@ internal sealed partial class SoftwareRenderer
             _varyingSources = program.Varyings.ConvertAll(varying => program.Vertex.Outputs.Find(output => output.Variable.Location == varying.Location)!.ComponentOffset).ToArray();
             _targets = CreateColorTargets(renderer._pass, Descriptor, program.Fragment);
             _depth = CreateDepthTarget(renderer._pass, Descriptor);
+            _testsBeforeShading = program.CanTestBeforeShading && !Descriptor.Multisample.AlphaToCoverageEnabled;
             _minDepth = Math.Min(renderer._viewport.MinDepth, renderer._viewport.MaxDepth);
             _maxDepth = Math.Max(renderer._viewport.MinDepth, renderer._viewport.MaxDepth);
         }
@@ -398,7 +400,7 @@ internal sealed partial class SoftwareRenderer
             }
 
             // The lanes to run: the quads that have a fragment to shade
-            var fragments = GetCoveredLanes(laneCount);
+            var fragments = _testsBeforeShading ? TestFragments(primitive, laneCount) : GetCoveredLanes(laneCount);
             var quads = (fragments | (fragments >> 1) | (fragments >> 2) | (fragments >> 3)) & 0x1111_1111_1111_1111;
             if (quads == 0)
                 return;
@@ -416,7 +418,7 @@ internal sealed partial class SoftwareRenderer
             for (; fragments != 0; fragments &= fragments - 1)
             {
                 var lane = BitOperations.TrailingZeroCount(fragments);
-                var passed = TestShadedFragment(primitive, lane, outputs);
+                var passed = _testsBeforeShading ? _passedSamples[lane] : TestShadedFragment(primitive, lane, outputs);
                 if (outputs is null)
                     continue;
 

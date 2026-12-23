@@ -1736,6 +1736,110 @@ public sealed class WebGpuTests : IDisposable
         Assert.Empty(_errors);
     }
 
+    // Draws 'layers' full-target triangles on 32x32 pixels, front to back unless 'layers' is negative, and reads the counter of
+    // the storage buffer, the color of the pixels (0, 0) and (31, 0), and the result of an occlusion query
+    private const string DrawLayers = """
+        async function drawLayers(layers, { declarations = '', output = '@location(0) vec4f', body = 'return color;', depthStencil = {}, sampleCount = 1 } = {}) {
+            const size = [32, 32];
+            const module = device.createShaderModule({ code: `
+                struct Varyings { @builtin(position) position: vec4f, @location(0) @interpolate(flat) layer: u32 }
+                @group(0) @binding(0) var<storage, read_write> counter: atomic<u32>;
+                ${declarations}
+
+                @vertex fn vs(@builtin(vertex_index) i: u32, @builtin(instance_index) layer: u32) -> Varyings {
+                    let depth = f32(${layers < 0 ? `${-layers}u - layer` : 'layer + 1u'}) / 64;
+                    return Varyings(vec4f(f32(i & 1) * 4 - 1, f32(i >> 1) * 4 - 1, depth, 1), layer);
+                }
+
+                @fragment fn fs(in: Varyings) -> ${output} {
+                    var x = f32(in.layer);
+                    for (var i = 0; i < 100; i++) { x = x + sin(x); }
+                    let color = vec4f(f32(in.layer + 1) * 10 / 255, select(0., 1., x > 1e9), 0, 1);
+                    ${body}
+                }` });
+            const bindGroupLayout = device.createBindGroupLayout({ entries: [{ binding: 0, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'storage' } }] });
+            const pipeline = device.createRenderPipeline({
+                layout: device.createPipelineLayout({ bindGroupLayouts: [bindGroupLayout] }),
+                vertex: { module },
+                fragment: { module, targets: [{ format: 'rgba8unorm' }] },
+                multisample: { count: sampleCount },
+                depthStencil: { format: 'depth24plus-stencil8', depthCompare: 'less', depthWriteEnabled: true, ...depthStencil },
+            });
+            const usage = GPUTextureUsage.RENDER_ATTACHMENT;
+            const color = device.createTexture({ size, format: 'rgba8unorm', usage: usage | GPUTextureUsage.COPY_SRC });
+            const multisampled = sampleCount > 1 ? device.createTexture({ size, sampleCount, format: 'rgba8unorm', usage }) : null;
+            const depth = device.createTexture({ size, sampleCount, format: 'depth24plus-stencil8', usage });
+            const buffer = device.createBuffer({ size: 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
+            const querySet = device.createQuerySet({ type: 'occlusion', count: 1 });
+            const encoder = device.createCommandEncoder();
+            const pass = encoder.beginRenderPass({
+                occlusionQuerySet: querySet,
+                colorAttachments: [{ view: (multisampled ?? color).createView(), resolveTarget: multisampled ? color.createView() : undefined, loadOp: 'clear', storeOp: 'store' }],
+                depthStencilAttachment: { view: depth.createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store', stencilLoadOp: 'clear', stencilStoreOp: 'store' },
+            });
+            pass.setPipeline(pipeline);
+            pass.setBindGroup(0, device.createBindGroup({ layout: bindGroupLayout, entries: [{ binding: 0, resource: { buffer } }] }));
+            pass.beginOcclusionQuery(0);
+            pass.draw(3, Math.abs(layers));
+            pass.endOcclusionQuery();
+            pass.end();
+
+            const readback = device.createBuffer({ size: 256 * 34, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+            const queries = device.createBuffer({ size: 256, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC });
+            encoder.resolveQuerySet(querySet, 0, 1, queries, 0);
+            encoder.copyTextureToBuffer({ texture: color }, { buffer: readback, bytesPerRow: 256 }, size);
+            encoder.copyBufferToBuffer(buffer, 0, readback, 256 * 32, 4);
+            encoder.copyBufferToBuffer(queries, 0, readback, 256 * 33, 4);
+            device.queue.submit([encoder.finish()]);
+            await readback.mapAsync(GPUMapMode.READ);
+            const bytes = new Uint8Array(readback.getMappedRange());
+            const words = new Uint32Array(bytes.buffer);
+            return [words[64 * 32], bytes[0] / 10, bytes[31 * 4] / 10, words[64 * 33]].join('/');
+        }
+
+        """;
+
+    [Theory]
+    [InlineData("{}", "0/1/1/1024")]
+    [InlineData("{ sampleCount: 4 }", "0/1/1/4096")]
+    [InlineData("{ depthStencil: { depthCompare: 'never' } }", "0/0/0/0")]
+    [InlineData("{ depthStencil: { depthCompare: 'always', stencilFront: { compare: 'not-equal' }, stencilBack: { compare: 'not-equal' } } }", "0/0/0/0")]
+    public void Render_TheFragmentsHiddenByTheDepthAndStencilTestsAreNotShaded(string options, string expected)
+    {
+        // A layer runs about 300,000 statements, and 16 layers are drawn front to back
+        var result = Run(CreateDevice + DrawLayers + $"document.title = await drawLayers(16, {options});", options => options with { WebGpuBackend = new WebGpu.SoftwareWebGpuBackend { ShaderStepBudget = 600_000 } });
+
+        Assert.Equal(expected, result);
+    }
+
+    [Theory]
+
+    // The invocations of the hidden fragments write the storage buffer
+    [InlineData("{ body: 'atomicAdd(&counter, 1); return color;' }", "4096/1/1/1024")]
+
+    // The first layer discards the fragments on the right: it does not hide the second one there
+    [InlineData("{ body: 'if (in.layer == 0 && in.position.x > 16) { discard; } return color;' }", "0/1/2/1024")]
+
+    // The depth written by the shader hides the layers in the reverse order
+    [InlineData("{ declarations: 'struct Output { @location(0) color: vec4f, @builtin(frag_depth) depth: f32 }', output: 'Output', body: 'return Output(color, 0.9 - f32(in.layer) / 10);' }", "0/4/4/4096")]
+
+    // The first layer writes no sample on the right
+    [InlineData("{ declarations: 'struct Output { @location(0) color: vec4f, @builtin(sample_mask) mask: u32 }', output: 'Output', body: 'return Output(color, select(1u, 0u, in.layer == 0 && in.position.x > 16));' }", "0/1/2/1024")]
+    public void Render_TheEffectsOfTheFragmentShaderPrecedeTheDepthTest(string options, string expected)
+    {
+        var result = Run(CreateDevice + DrawLayers + $"document.title = await drawLayers(4, {options});");
+
+        Assert.Equal(expected, result);
+    }
+
+    [Fact]
+    public void Render_TheLayersDrawnBackToFrontAreShaded()
+    {
+        var result = Run(CreateDevice + DrawLayers + "document.title = await drawLayers(-4);");
+
+        Assert.Equal("0/4/4/4096", result);
+    }
+
     [Fact]
     public void Render_TheWorkOfAPrimitiveDependsOnItsPixels()
     {

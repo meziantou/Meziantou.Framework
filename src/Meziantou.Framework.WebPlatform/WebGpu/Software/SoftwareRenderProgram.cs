@@ -56,6 +56,13 @@ internal sealed class SoftwareRenderProgram
     /// <summary>A varying is interpolated with perspective at the center of the pixels.</summary>
     public bool HasPerspectiveVaryings { get; private set; }
 
+    /// <summary>
+    /// The shading of a fragment has no other effect than its colors: the depth and stencil tests can run before, and the
+    /// fragments that they reject are not shaded. The subgroup functions see the fragments of the other quads, so their results
+    /// would depend on the rejected ones.
+    /// </summary>
+    public bool CanTestBeforeShading { get; private set; }
+
     /// <summary>The number of components of the varyings of a vertex.</summary>
     public int VaryingSize { get; private set; }
 
@@ -122,6 +129,7 @@ internal sealed class SoftwareRenderProgram
         if (Fragment is null)
             return;
 
+        CanTestBeforeShading = !Fragment.UsesDiscard && !Fragment.UsesSubgroups && !Fragment.HasWritableBindings && !Fragment.Outputs.Exists(static output => output.Variable.Builtin is "frag_depth" or "sample_mask");
         foreach (var input in Fragment.Inputs)
         {
             SoftwareFragmentInputKind? kind = input.Variable.Builtin switch

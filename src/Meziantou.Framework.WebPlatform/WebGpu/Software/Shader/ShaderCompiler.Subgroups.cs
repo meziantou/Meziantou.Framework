@@ -12,6 +12,12 @@ internal sealed partial class ShaderCompiler
 {
     private ShaderValue CompileSubgroup(string name, WgslCallExpression call, WgslType resultType)
     {
+        // The quad functions read the lanes of a quad, which always run together
+        if (name.StartsWith("subgroup", StringComparison.Ordinal))
+        {
+            _program.UsesSubgroups = true;
+        }
+
         switch (name)
         {
             case "subgroupElect":

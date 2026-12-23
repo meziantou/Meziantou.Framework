@@ -63,6 +63,7 @@ public abstract class AudioScheduledSourceNode : AudioNode
         IsStarted = true;
         StartTime = when;
         OnStarted();
+        Context.AddToRendering(this);
         Context.OnGraphChanged();
         Context.OnSourceStarted();
     }
@@ -91,6 +92,8 @@ public abstract class AudioScheduledSourceNode : AudioNode
     }
 
     internal override bool RequiresProcessing => IsStarted && !HasEnded;
+
+    private protected override bool CanBeSuspended => true;
 
     /// <summary>The first frame of the playback (the frame at or after the start time).</summary>
     private protected long StartFrame => FrameAtOrAfter(StartTime);

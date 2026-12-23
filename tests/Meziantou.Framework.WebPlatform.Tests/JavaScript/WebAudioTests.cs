@@ -1820,4 +1820,204 @@ public sealed class WebAudioTests : IDisposable
             Assert.Equal(expected, rendered.GetChannelData(c).ToArray());
         }
     }
+
+    [Fact]
+    public void Script_TheSourcesThatEndedAreNoLongerRendered()
+    {
+        var document = Load("""
+            <script>
+              const context = new OfflineAudioContext(1, 128 * 100, 8000);
+              const master = context.createGain();
+              master.connect(context.destination);
+              let ended = 0;
+              for (let i = 0; i < 500; i++) {
+                const source = context.createConstantSource();
+                const gain = context.createGain();
+                source.connect(gain).connect(master);
+                source.onended = () => ended++;
+                source.start(i % 50 * 128 / 8000);
+                source.stop((i % 50 + 1) * 128 / 8000);
+              }
+              context.startRendering().then(buffer => setTimeout(() => {
+                const data = buffer.getChannelData(0);
+                document.title = [ended, data[0], data[50 * 128 - 1], data[50 * 128]].join();
+              }));
+              window.context = context;
+            </script>
+            """);
+
+        Assert.Equal("500,10,10,0", document.Title);
+    }
+
+    [Fact]
+    public void Sources_AreReleasedOnceTheyEnded()
+    {
+        var context = new OfflineAudioContext(1, 128, 8000);
+        var master = new GainNode(context);
+        master.Connect(context.Destination);
+        var sources = PlaySources(context, master, count: 1000);
+        Assert.Equal(2002, context.RenderedNodeCount);
+        for (var i = 0; i < 200; i++)
+        {
+            context.RenderQuantum();
+        }
+
+        Assert.Equal(1, context.RenderedNodeCount);
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        Assert.True(sources.Count(source => source.IsAlive) < 100);
+
+        // The nodes are rendered again when a source is connected to them
+        var newSource = new ConstantSourceNode(context);
+        newSource.Connect(master);
+        newSource.Start();
+        Assert.Equal(1f, context.RenderQuantum().GetChannelSpan(0)[^1]);
+        Assert.Equal(3, context.RenderedNodeCount);
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static List<WeakReference> PlaySources(BaseAudioContext context, AudioNode destination, int count)
+    {
+        var result = new List<WeakReference>();
+        for (var i = 0; i < count; i++)
+        {
+            var source = new ConstantSourceNode(context);
+            var gain = new GainNode(context);
+            source.Connect(gain);
+            gain.Connect(destination);
+            source.Start();
+            source.Stop(0.01);
+            result.Add(new WeakReference(source));
+        }
+
+        return result;
+    }
+
+    [Fact]
+    public void Sources_TheConnectionsCanChangeAfterTheEnd()
+    {
+        var context = new OfflineAudioContext(1, 128, 8000);
+        var source = new ConstantSourceNode(context);
+        var gain = new GainNode(context);
+        source.Connect(gain);
+        source.Connect(gain.Gain);
+        gain.Connect(context.Destination);
+        source.Start();
+        source.Stop(0.01);
+        for (var i = 0; i < 200; i++)
+        {
+            context.RenderQuantum();
+        }
+
+        Assert.True(source.IsSuspended);
+        Assert.True(gain.IsSuspended);
+
+        // The value of a parameter of a node that is not rendered is updated
+        gain.Gain.SetValueAtTime(3, context.CurrentTime);
+        context.RenderQuantum();
+        Assert.Equal(3f, gain.Gain.Value);
+
+        for (var i = 0; i < 200; i++)
+        {
+            context.RenderQuantum();
+        }
+
+        Assert.True(gain.IsSuspended);
+        source.Disconnect(gain.Gain);
+        source.Disconnect(gain);
+        Assert.Throws<DomException>(() => source.Disconnect(gain));
+        var newSource = new ConstantSourceNode(context);
+        newSource.Connect(gain);
+        newSource.Start();
+        Assert.Equal(3f, context.RenderQuantum().GetChannelSpan(0)[^1]);
+    }
+
+    [Fact]
+    public void AudioParam_ThePastEventsAreRemoved()
+    {
+        // The parameter whose events are all scheduled before the rendering keeps them all: it is the reference
+        const int Quanta = 2000;
+        const float SampleRate = 8000;
+        var context = new OfflineAudioContext(1, 128, SampleRate);
+        var actual = CreateSource(context);
+        var expectedContext = new OfflineAudioContext(1, 128, SampleRate);
+        var expected = CreateSource(expectedContext);
+        for (var i = 0; i < Quanta; i++)
+        {
+            Schedule(expected.Offset, i);
+        }
+
+        var maxCount = 0;
+        for (var i = 0; i < Quanta; i++)
+        {
+            Schedule(actual.Offset, i);
+            maxCount = Math.Max(maxCount, actual.Offset.EventCount);
+            Assert.Equal(expectedContext.RenderQuantum().GetChannelSpan(0).ToArray(), context.RenderQuantum().GetChannelSpan(0).ToArray());
+            Assert.Equal(expected.Offset.Value, actual.Offset.Value);
+        }
+
+        Assert.True(expected.Offset.EventCount > Quanta);
+        Assert.True(maxCount < 30);
+
+        static ConstantSourceNode CreateSource(BaseAudioContext context)
+        {
+            var source = new ConstantSourceNode(context);
+            source.Connect(context.Destination);
+            source.Start();
+            return source;
+        }
+
+        // The events of a render quantum are after its end, so that both parameters have the same events when it is rendered
+        static void Schedule(AudioParam parameter, int index)
+        {
+            var start = (index + 1) * 128 / (double)SampleRate;
+            var value = 1 + (index % 7);
+            switch (index % 11)
+            {
+                case 0 or 4 or 7:
+                    parameter.SetValueAtTime(value, start);
+                    break;
+                case 1:
+                    parameter.LinearRampToValueAtTime(value, start + 0.0011);
+                    break;
+                case 2 or 8:
+                    parameter.SetTargetAtTime(value, start + 0.0003, 0.01f);
+                    break;
+                case 5:
+                    parameter.ExponentialRampToValueAtTime(value, start + 0.0101);
+                    break;
+                case 9:
+                    parameter.SetValueCurveAtTime([value, 3, 1, 2], start, 0.0151);
+                    break;
+            }
+
+            if (index % 3 == 0)
+            {
+                parameter.SetValueAtTime(value, start + 0.0159);
+            }
+        }
+    }
+
+    [Fact]
+    public void AudioParam_SettingTheValueManyTimesKeepsTheLastOne()
+    {
+        var context = new OfflineAudioContext(1, 128, 8000);
+        var source = new ConstantSourceNode(context);
+        source.Connect(context.Destination);
+        source.Start();
+        for (var i = 0; i < 1000; i++)
+        {
+            source.Offset.Value = i;
+        }
+
+        Assert.Equal(1, source.Offset.EventCount);
+
+        // The ramp starts from the last value
+        source.Offset.LinearRampToValueAtTime(0, 64 / 8000d);
+        var data = context.RenderQuantum().GetChannelSpan(0);
+        Assert.Equal(999f, data[0]);
+        Assert.Equal(499.5f, data[32]);
+        Assert.Equal(0f, data[64]);
+    }
 }

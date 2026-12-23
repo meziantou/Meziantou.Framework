@@ -152,6 +152,8 @@ public sealed class ConvolverNode : AudioNode
 
     internal override int MaxIntrinsicOutputChannels => 2;
 
+    private protected override bool CanBeSuspended => true;
+
     private protected override void Process(long startFrame, int length)
     {
         var input = GetInputBus(0);

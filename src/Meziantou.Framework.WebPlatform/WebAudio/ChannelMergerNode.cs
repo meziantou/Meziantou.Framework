@@ -55,6 +55,8 @@ public sealed class ChannelMergerNode : AudioNode
 
     internal override long EstimateRenderingSamples(int channels) => (NumberOfInputs - 1) * (long)Context.RenderQuantumSizeInternal;
 
+    private protected override bool CanBeSuspended => true;
+
     private protected override void Process(long startFrame, int length)
     {
         var output = GetOutputBus(0);

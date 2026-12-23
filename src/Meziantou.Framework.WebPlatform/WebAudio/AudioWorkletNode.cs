@@ -219,6 +219,12 @@ public sealed class AudioWorkletNode : AudioNode
     // The active source flag keeps the node processing without connected inputs
     internal override bool RequiresProcessing => _processorObject is not null && _callableProcess && _activeSource;
 
+    private void OnProcessingRequirementChanged()
+    {
+        Context.AddToRendering(this);
+        Context.OnGraphChanged();
+    }
+
     private protected override bool IsSourceActive(long startFrame, int length) => _processorObject is not null && _callableProcess && _activeSource;
 
     /// <summary>Constructs the processor in the global scope of the worklet (https://webaudio.github.io/web-audio-api/#instantiation-of-AudioWorkletProcessor).</summary>
@@ -252,7 +258,7 @@ public sealed class AudioWorkletNode : AudioNode
             // node (e.g. a constructor that returns a singleton)
             _processorObject = instance;
             _processCall = constructor.CreateProcessCall(instance);
-            Context.OnGraphChanged();
+            OnProcessingRequirementChanged();
         }
 #pragma warning disable CA1031 // An exception of the constructor of the processor is reported to the node
         catch (Exception ex)
@@ -410,7 +416,7 @@ public sealed class AudioWorkletNode : AudioNode
             _callableProcess = false;
             ReportProcessorError(globalScope, ex);
             SilenceOutputs();
-            Context.OnGraphChanged();
+            OnProcessingRequirementChanged();
             return;
         }
         finally
@@ -421,7 +427,7 @@ public sealed class AudioWorkletNode : AudioNode
         if (_activeSource != active)
         {
             _activeSource = active;
-            Context.OnGraphChanged();
+            OnProcessingRequirementChanged();
         }
 
         for (var i = 0; i < outputCount; i++)

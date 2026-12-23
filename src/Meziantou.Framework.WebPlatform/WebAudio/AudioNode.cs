@@ -66,8 +66,11 @@ public abstract class AudioNode : EventTarget
             _outputs[i] = new NodeOutput(length);
         }
 
-        context.RegisterNode(this);
+        CreationIndex = context.GetNextNodeIndex();
     }
+
+    /// <summary>The position of the node in the order of the creations of the context.</summary>
+    internal long CreationIndex { get; }
 
     /// <summary>Gets the context of the node.</summary>
     /// <seealso href="https://webaudio.github.io/web-audio-api/#dom-audionode-context"/>
@@ -189,10 +192,13 @@ public abstract class AudioNode : EventTarget
             throw new DomException($"The input {input} does not exist", "IndexSizeError");
 
         var connections = _outputs[output].Nodes;
-        if (!connections.Contains((destinationNode, (int)input)))
+        if (!connections.Exists(connection => connection.Node == destinationNode && connection.Input == input))
         {
-            connections.Add((destinationNode, (int)input));
-            destinationNode._inputs[input].Connections.Add((this, (int)output));
+            Context.AddToRendering(this);
+            Context.AddToRendering(destinationNode);
+            var order = Context.GetNextConnectionIndex();
+            connections.Add((destinationNode, (int)input, order));
+            destinationNode._inputs[input].Connections.Add(new AudioConnection(this, (int)output, order));
             Context.OnGraphChanged();
             destinationNode.OnInputConnected((int)input);
         }
@@ -214,10 +220,17 @@ public abstract class AudioNode : EventTarget
 
         destinationParam.ThrowIfNotModifiable();
         var connections = _outputs[output].Params;
-        if (!connections.Contains(destinationParam))
+        if (!connections.Exists(connection => connection.Param == destinationParam))
         {
-            connections.Add(destinationParam);
-            destinationParam.Inputs.Add((this, (int)output));
+            Context.AddToRendering(this);
+            if (destinationParam.Owner is { } owner)
+            {
+                Context.AddToRendering(owner);
+            }
+
+            var order = Context.GetNextConnectionIndex();
+            connections.Add((destinationParam, order));
+            destinationParam.Inputs.Add(new AudioConnection(this, (int)output, order));
             Context.OnGraphChanged();
         }
     }
@@ -322,17 +335,18 @@ public abstract class AudioNode : EventTarget
     /// </summary>
     private bool DisconnectOutput(int output, AudioNode? node, int input, AudioParam? param, bool includeParams)
     {
+        Resume();
         var disconnected = false;
         var nodes = _outputs[output].Nodes;
         if (param is null)
         {
             for (var i = nodes.Count - 1; i >= 0; i--)
             {
-                var (destination, destinationInput) = nodes[i];
+                var (destination, destinationInput, order) = nodes[i];
                 if ((node is null || destination == node) && (input < 0 || destinationInput == input))
                 {
                     nodes.RemoveAt(i);
-                    destination._inputs[destinationInput].Connections.Remove((this, output));
+                    destination._inputs[destinationInput].Connections.Remove(new AudioConnection(this, output, order));
                     destination.OnInputDisconnected(destinationInput);
                     disconnected = true;
                 }
@@ -344,11 +358,11 @@ public abstract class AudioNode : EventTarget
             var parameters = _outputs[output].Params;
             for (var i = parameters.Count - 1; i >= 0; i--)
             {
-                var destination = parameters[i];
+                var (destination, order) = parameters[i];
                 if (param is null || destination == param)
                 {
                     parameters.RemoveAt(i);
-                    destination.Inputs.Remove((this, output));
+                    destination.Inputs.Remove(new AudioConnection(this, output, order));
                     disconnected = true;
                 }
             }
@@ -409,52 +423,122 @@ public abstract class AudioNode : EventTarget
         }
     }
 
-    /// <summary>The nodes whose outputs this node reads (its inputs and the inputs of its parameters).</summary>
+    /// <summary>The nodes whose outputs this node reads (its inputs and the inputs of its parameters), except the suspended ones.</summary>
     internal IEnumerable<AudioNode> GetUpstreamNodes()
     {
         foreach (var input in _inputs)
         {
-            foreach (var (node, _) in input.Connections)
+            foreach (var connection in input.Connections.Active)
             {
-                yield return node;
+                yield return connection.Node;
             }
         }
 
-        foreach (var parameter in NodeParameters)
+        foreach (var node in GetParameterInputNodes())
         {
-            foreach (var (node, _) in parameter.Inputs)
-            {
-                yield return node;
-            }
+            yield return node;
         }
     }
 
-    /// <summary>The nodes that read the outputs of this node.</summary>
-    internal IEnumerable<AudioNode> GetDownstreamNodes()
-    {
-        foreach (var output in _outputs)
-        {
-            foreach (var (node, _) in output.Nodes)
-            {
-                yield return node;
-            }
-
-            foreach (var parameter in output.Params)
-            {
-                if (parameter.Owner is { } owner)
-                    yield return owner;
-            }
-        }
-    }
-
-    /// <summary>The nodes connected to the parameters of this node.</summary>
+    /// <summary>The nodes connected to the parameters of this node, except the suspended ones.</summary>
     internal IEnumerable<AudioNode> GetParameterInputNodes()
     {
         foreach (var parameter in NodeParameters)
         {
-            foreach (var (node, _) in parameter.Inputs)
+            foreach (var connection in parameter.Inputs.Active)
             {
-                yield return node;
+                yield return connection.Node;
+            }
+        }
+    }
+
+    // ----------------------------------------------------------------------------------------------------------------
+    // Suspension: a context can create thousands of sources, each one with a few nodes, which only play a short sound
+    // ----------------------------------------------------------------------------------------------------------------
+
+    /// <summary>Whether the node is in the list of the nodes to render of the context.</summary>
+    internal bool IsInRendering { get; set; }
+
+    /// <summary>
+    /// Whether the node is no longer rendered, nor referenced by the context, because it would output silence until a script
+    /// changes it (e.g. a source that ended, and the nodes that only read such sources). It keeps its connections: the outputs
+    /// of a suspended node reference the inputs, but not the reverse (<see cref="AudioConnectionList"/>).
+    /// </summary>
+    internal bool IsSuspended { get; private set; }
+
+    /// <summary>Whether the node can be suspended: it has no effect when its inputs are silent, once its tail is over (e.g. an analyser records the silence).</summary>
+    private protected virtual bool CanBeSuspended => false;
+
+    /// <summary>Whether the rendering of the node has no effect from a frame, when the nodes it reads have none.</summary>
+    internal bool IsIdle(long startFrame, int length)
+    {
+        if (!CanBeSuspended || IsActivelyProcessing || BreaksCycle || IsMuted || RequiresProcessing || IsSourceActive(startFrame, length) || startFrame < _activeUntilFrame)
+            return false;
+
+        // The values of the parameters are visible by the scripts
+        foreach (var parameter in NodeParameters)
+        {
+            if (parameter.Owner == this && !parameter.HasFinalValue)
+                return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>Suspends the node. The lists that hold its connections are added to <paramref name="changedLists"/>: their suspended connections must be removed.</summary>
+    internal void Suspend(List<AudioConnectionList> changedLists)
+    {
+        IsSuspended = true;
+        foreach (var output in _outputs)
+        {
+            foreach (var (node, input, _) in output.Nodes)
+            {
+                AddList(node._inputs[input].Connections);
+            }
+
+            foreach (var (parameter, _) in output.Params)
+            {
+                AddList(parameter.Inputs);
+            }
+        }
+
+        void AddList(AudioConnectionList list)
+        {
+            if (list.MarkSuspended())
+            {
+                changedLists.Add(list);
+            }
+        }
+    }
+
+    /// <summary>Renders the node again, if it is suspended.</summary>
+    internal void Resume()
+    {
+        if (IsSuspended)
+        {
+            Context.AddToRendering(this);
+        }
+    }
+
+    /// <summary>Restores the connections of a suspended node, and adds the nodes that read its outputs to <paramref name="downstreamNodes"/>.</summary>
+    internal void RestoreConnections(Stack<AudioNode> downstreamNodes)
+    {
+        IsSuspended = false;
+        for (var i = 0; i < _outputs.Length; i++)
+        {
+            foreach (var (node, input, order) in _outputs[i].Nodes)
+            {
+                node._inputs[input].Connections.Resume(new AudioConnection(this, i, order));
+                downstreamNodes.Push(node);
+            }
+
+            foreach (var (parameter, order) in _outputs[i].Params)
+            {
+                parameter.Inputs.Resume(new AudioConnection(this, i, order));
+                if (parameter.Owner is { } owner)
+                {
+                    downstreamNodes.Push(owner);
+                }
             }
         }
     }
@@ -594,10 +678,10 @@ public abstract class AudioNode : EventTarget
     /// </summary>
     private bool MixInput(NodeInput input)
     {
-        var connections = input.Connections;
+        var connections = input.Connections.Active;
         var active = false;
         var maxChannels = 0;
-        foreach (var (node, output) in connections)
+        foreach (var (node, output, _) in connections)
         {
             if (node.IsActivelyProcessing)
             {
@@ -615,7 +699,7 @@ public abstract class AudioNode : EventTarget
         var computedNumberOfChannels = ComputeNumberOfChannels(maxChannels == 0 ? 1 : maxChannels);
         var bus = input.Bus;
         bus.Zero(computedNumberOfChannels);
-        foreach (var (node, output) in connections)
+        foreach (var (node, output, _) in connections)
         {
             bus.SumFrom(node._outputs[output].Bus, _channelInterpretation);
         }
@@ -642,7 +726,7 @@ public abstract class AudioNode : EventTarget
 
     private sealed class NodeInput(int length)
     {
-        public List<(AudioNode Node, int Output)> Connections { get; } = [];
+        public AudioConnectionList Connections { get; } = new();
 
         public AudioBus Bus { get; } = new(1, length);
 
@@ -651,9 +735,9 @@ public abstract class AudioNode : EventTarget
 
     private sealed class NodeOutput(int length)
     {
-        public List<(AudioNode Node, int Input)> Nodes { get; } = [];
+        public List<(AudioNode Node, int Input, long Order)> Nodes { get; } = [];
 
-        public List<AudioParam> Params { get; } = [];
+        public List<(AudioParam Param, long Order)> Params { get; } = [];
 
         public AudioBus Bus { get; } = new(1, length);
     }

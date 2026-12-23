@@ -94,6 +94,8 @@ public sealed class DelayNode : AudioNode
 
     internal override long EstimateRenderingSamples(int channels) => base.EstimateRenderingSamples(channels) + (channels * (long)_bufferLength);
 
+    private protected override bool CanBeSuspended => true;
+
     private protected override void Process(long startFrame, int length)
     {
         var input = GetInputBus(0);

@@ -38,7 +38,20 @@ public abstract class BaseAudioContext : EventTarget
     /// <summary>The default render quantum size (https://webaudio.github.io/web-audio-api/#render-quantum-size).</summary>
     internal const int DefaultRenderQuantumSize = 128;
 
+    // The number of render quanta between two searches of the nodes that no longer need to be rendered
+    private const int IdleNodesCheckInterval = 64;
+
+    // The nodes that can have an effect on the rendering, in the order of their creation: the ones that have connections or that
+    // must be processed, without the suspended ones
     private readonly List<AudioNode> _nodes = [];
+    private long _nextNodeIndex;
+    private long _nextConnectionIndex;
+    private int _quantaUntilIdleNodesCheck = IdleNodesCheckInterval;
+
+    // The panners compute the values of the parameters of the listener. The context does it for the suspended ones, and for the
+    // ones that have no connection when a node is connected to the listener.
+    private int _suspendedPannerCount;
+    private bool _hasPanner;
     private bool _graphChanged = true;
     private AudioNode[] _order = [];
     private AudioNode[] _splitNodes = [];
@@ -56,6 +69,7 @@ public abstract class BaseAudioContext : EventTarget
         RenderQuantumSizeInternal = renderQuantumSize;
         Destination = new AudioDestinationNode(this, destinationChannelCount, maxChannelCount, isOffline);
         Listener = new AudioListener(this);
+        AddToRendering(Destination);
     }
 
     /// <summary>The window of the context (the relevant global object), or null for a context created by .NET code.</summary>
@@ -436,9 +450,47 @@ public abstract class BaseAudioContext : EventTarget
     // Rendering
     // ----------------------------------------------------------------------------------------------------------------
 
-    internal void RegisterNode(AudioNode node)
+    internal long GetNextNodeIndex() => _nextNodeIndex++;
+
+    internal long GetNextConnectionIndex() => _nextConnectionIndex++;
+
+    /// <summary>Called when a panner is created: the parameters of the listener have an effect.</summary>
+    internal void OnPannerCreated() => _hasPanner = true;
+
+    /// <summary>Whether a node is connected to a parameter of the listener. All the panners read this node.</summary>
+    internal bool IsListenerConnected => Listener.Parameters.Any(parameter => parameter.Inputs.Count > 0);
+
+    /// <summary>The number of nodes that the context references to render them.</summary>
+    internal int RenderedNodeCount => _nodes.Count;
+
+    /// <summary>Adds a node to the nodes to render, before it is connected or started. The nodes that read a suspended node are added too.</summary>
+    internal void AddToRendering(AudioNode node)
     {
-        _nodes.Add(node);
+        if (node.IsInRendering)
+            return;
+
+        var nodes = new Stack<AudioNode>();
+        nodes.Push(node);
+        while (nodes.TryPop(out var current))
+        {
+            if (current.IsInRendering)
+                continue;
+
+            current.IsInRendering = true;
+            var index = _nodes.Count;
+            while (index > 0 && _nodes[index - 1].CreationIndex > current.CreationIndex)
+            {
+                index--;
+            }
+
+            _nodes.Insert(index, current);
+            if (current.IsSuspended)
+            {
+                _suspendedPannerCount -= current is PannerNode ? 1 : 0;
+                current.RestoreConnections(nodes);
+            }
+        }
+
         _graphChanged = true;
     }
 
@@ -494,6 +546,10 @@ public abstract class BaseAudioContext : EventTarget
         {
             UpdateOrder();
         }
+        else if (--_quantaUntilIdleNodesCheck <= 0)
+        {
+            SuspendIdleNodes();
+        }
 
         var startFrame = CurrentFrame;
         var length = RenderQuantumSizeInternal;
@@ -517,6 +573,14 @@ public abstract class BaseAudioContext : EventTarget
         finally
         {
             processorClass?.ExitRenderQuantum(worklet!);
+        }
+
+        if (_suspendedPannerCount > 0 || (_hasPanner && IsListenerConnected))
+        {
+            foreach (var parameter in Listener.Parameters)
+            {
+                parameter.Compute(startFrame);
+            }
         }
 
         CurrentFrame = startFrame + length;
@@ -553,15 +617,50 @@ public abstract class BaseAudioContext : EventTarget
         _graphChanged = false;
 
         // The nodes without connections are skipped (they output silence), except those that must run (e.g. a started source)
-        var nodes = new List<AudioNode>(_nodes.Count);
-        foreach (var node in _nodes)
+        _nodes.RemoveAll(node =>
         {
-            if (node == Destination || node.HasConnections || node.RequiresProcessing)
+            node.IsInRendering = node == Destination || node.HasConnections || node.RequiresProcessing;
+            return !node.IsInRendering;
+        });
+        (_order, _splitNodes) = AudioGraph.ComputeOrder(_nodes);
+        SuspendIdleNodes();
+    }
+
+    /// <summary>
+    /// Suspends the nodes that output silence, and whose parameters do not change, until a script changes them: the cost of the
+    /// rendering and the memory of a context do not depend on the number of sounds that it played.
+    /// </summary>
+    private void SuspendIdleNodes()
+    {
+        _quantaUntilIdleNodesCheck = IdleNodesCheckInterval;
+
+        // The nodes are after the ones they read. The nodes of a cycle are not idle.
+        HashSet<AudioNode>? idleNodes = null;
+        foreach (var node in _order)
+        {
+            if (node.IsIdle(CurrentFrame, RenderQuantumSizeInternal) && node.GetUpstreamNodes().All(upstream => idleNodes?.Contains(upstream) == true))
             {
-                nodes.Add(node);
+                (idleNodes ??= []).Add(node);
             }
         }
 
-        (_order, _splitNodes) = AudioGraph.ComputeOrder(nodes);
+        if (idleNodes is null)
+            return;
+
+        var changedLists = new List<AudioConnectionList>();
+        foreach (var node in idleNodes)
+        {
+            node.Suspend(changedLists);
+            node.IsInRendering = false;
+            _suspendedPannerCount += node is PannerNode ? 1 : 0;
+        }
+
+        foreach (var list in changedLists)
+        {
+            list.RemoveSuspended();
+        }
+
+        _nodes.RemoveAll(node => !node.IsInRendering);
+        _order = Array.FindAll(_order, node => node.IsInRendering);
     }
 }

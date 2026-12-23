@@ -58,6 +58,8 @@ public sealed class ChannelSplitterNode : AudioNode
 
     internal override long EstimateRenderingSamples(int channels) => (ChannelCount - 1) * (long)Context.RenderQuantumSizeInternal;
 
+    private protected override bool CanBeSuspended => true;
+
     private protected override void Process(long startFrame, int length)
     {
         var input = GetInputBus(0);

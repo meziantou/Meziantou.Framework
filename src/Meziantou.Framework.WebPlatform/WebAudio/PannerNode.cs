@@ -137,6 +137,7 @@ public sealed class PannerNode : AudioNode
     public PannerNode(BaseAudioContext context, PannerOptions? options = null)
         : base(context, numberOfInputs: 1, numberOfOutputs: 1, channelCount: 2, ChannelCountMode.ClampedMax, ChannelInterpretation.Speakers)
     {
+        context.OnPannerCreated();
         PositionX = CreateParameter(context, "positionX", 0);
         PositionY = CreateParameter(context, "positionY", 0);
         PositionZ = CreateParameter(context, "positionZ", 0);
@@ -323,6 +324,9 @@ public sealed class PannerNode : AudioNode
     private protected override void OnBecameInactive() => _hrtf?.Reset();
 
     internal override int MaxIntrinsicOutputChannels => 2;
+
+    // A node connected to the listener can be in a cycle with any panner: such a cycle is muted even when the panner is silent
+    private protected override bool CanBeSuspended => !Context.IsListenerConnected;
 
     private protected override void Process(long startFrame, int length)
     {

@@ -89,8 +89,6 @@ internal sealed class DnssecValidator
         }
 
         var question = response.Questions[0];
-        var denialKind = question.Type is DnsQueryType.DS ? DenialKind.Delegation : DenialKind.NameOrData;
-
         var isNameError = response.Header.ResponseCode is DnsResponseCode.NameError;
         if (!isNameError && response.Header.ResponseCode is not DnsResponseCode.NoError)
         {
@@ -100,7 +98,7 @@ internal sealed class DnssecValidator
         var answerRrsets = GroupRrsets(response.Answers).ToArray();
         if (answerRrsets.Length is 0)
         {
-            var denial = await ValidateDenialAsync(response, question.Name, question.Type, knownKeys: null, denialKind, cancellationToken).ConfigureAwait(false);
+            var denial = await ValidateDenialAsync(response, question.Name, question.Type, knownKeys: null, DenialKind.NameOrData, cancellationToken).ConfigureAwait(false);
             return ToResult(denial.Outcome);
         }
 
@@ -160,7 +158,7 @@ internal sealed class DnssecValidator
         // the last name of the chain, not for the question name
         if (!chain.IsAnswered)
         {
-            var denial = await ValidateDenialAsync(response, chain.Target, question.Type, knownKeys: null, denialKind, cancellationToken).ConfigureAwait(false);
+            var denial = await ValidateDenialAsync(response, chain.Target, question.Type, knownKeys: null, DenialKind.NameOrData, cancellationToken).ConfigureAwait(false);
             outcomes.Add(denial.Outcome);
         }
 
@@ -681,11 +679,16 @@ internal sealed class DnssecValidator
     /// <summary>
     /// Determines whether the NSEC or NSEC3 record of a name proves that the name has no record of the type and no CNAME.
     /// The record of a delegation proves it only for DS (RFC 6840 section 4.1): the other records of the name are in the
-    /// child zone.
+    /// child zone. The record of a zone apex (SOA) never proves it for DS, which is in the parent zone (RFC 4035 section 2.4):
+    /// otherwise, the NSEC record of a signed zone would hide its own DS record. The root has no parent zone.
     /// </summary>
-    private static bool ProvesTypeAbsent(IReadOnlyList<DnsQueryType> types, DnsQueryType type)
+    private static bool ProvesTypeAbsent(string name, IReadOnlyList<DnsQueryType> types, DnsQueryType type)
     {
-        return (type is DnsQueryType.DS || !IsDelegation(types))
+        var isInThisZone = type is DnsQueryType.DS
+            ? !types.Contains(DnsQueryType.SOA) || DnssecCanonicalizer.NormalizeName(name).Length is 0
+            : !IsDelegation(types);
+
+        return isInThisZone
             && !types.Contains(type)
             && !types.Contains(DnsQueryType.CNAME);
     }
@@ -899,7 +902,7 @@ internal sealed class DnssecValidator
         foreach (var nsec in nsecRecords)
         {
             if (DnssecCanonicalizer.CompareCanonicalNames(nsec.Name, questionName) is 0)
-                return ProvesTypeAbsent(nsec.TypeBitMaps, questionType);
+                return ProvesTypeAbsent(questionName, nsec.TypeBitMaps, questionType);
         }
 
         // RFC 4592 section 2.2.2: an empty non-terminal exists, but has no record, so no NSEC record has its name. The record
@@ -910,17 +913,22 @@ internal sealed class DnssecValidator
         foreach (var nsec3 in nsec3Records)
         {
             if (Nsec3Matches(nsec3, questionName))
-                return ProvesTypeAbsent(nsec3.TypeBitMaps, questionType);
+                return ProvesTypeAbsent(questionName, nsec3.TypeBitMaps, questionType);
         }
 
         if (ProvesWildcardNoData(questionName, questionType, nsecRecords, nsec3Records, denialKind))
             return true;
 
-        // RFC 5155 section 8.6: a NODATA proof for a name covered by an opt-out span is only valid for DS queries.
-        if (denialKind is DenialKind.Delegation && questionType is DnsQueryType.DS)
-            return CoversName(questionName, nsecRecords, nsec3Records, denialKind);
+        if (questionType is not DnsQueryType.DS)
+            return false;
 
-        return false;
+        // RFC 5155 section 8.6: a NODATA proof for a name covered by an opt-out span is only valid for DS queries.
+        return denialKind switch
+        {
+            DenialKind.Delegation => CoversName(questionName, nsecRecords, nsec3Records, denialKind),
+            DenialKind.NameOrDataWithOptOut => CoversName(questionName, nsecRecords, [], denialKind) || IsInOptOutSpan(questionName, nsec3Records),
+            _ => CoversName(questionName, nsecRecords, [], denialKind),
+        };
     }
 
     /// <summary>
@@ -941,7 +949,7 @@ internal sealed class DnssecValidator
             foreach (var nsec in nsecRecords)
             {
                 if (DnssecCanonicalizer.CompareCanonicalNames(nsec.Name, wildcard) is 0)
-                    return ProvesTypeAbsent(nsec.TypeBitMaps, questionType);
+                    return ProvesTypeAbsent(wildcard, nsec.TypeBitMaps, questionType);
             }
         }
 
@@ -953,7 +961,7 @@ internal sealed class DnssecValidator
             foreach (var nsec3 in nsec3Records)
             {
                 if (Nsec3Matches(nsec3, wildcard))
-                    return ProvesTypeAbsent(nsec3.TypeBitMaps, questionType);
+                    return ProvesTypeAbsent(wildcard, nsec3.TypeBitMaps, questionType);
             }
         }
 
@@ -1118,17 +1126,26 @@ internal sealed class DnssecValidator
                 return IsUnsignedDelegation(nsec3.TypeBitMaps);
         }
 
+        return IsInOptOutSpan(name, nsec3Records);
+
+        static bool IsUnsignedDelegation(IReadOnlyList<DnsQueryType> types)
+        {
+            return IsDelegation(types) && !types.Contains(DnsQueryType.DS);
+        }
+    }
+
+    /// <summary>
+    /// Determines whether a closest encloser proof shows that the name can be an unsigned delegation: the NSEC3 record that
+    /// covers the next closer name has the Opt-Out flag (RFC 5155 sections 8.6 and 8.9).
+    /// </summary>
+    private bool IsInOptOutSpan(string name, IReadOnlyList<DnsNsec3Record> nsec3Records)
+    {
         var closestEncloser = GetNsec3ClosestEncloser(name, nsec3Records);
         if (closestEncloser is null)
             return false;
 
         var nextCloser = GetNextCloserName(name, closestEncloser);
         return nsec3Records.Any(nsec3 => IsOptOut(nsec3) && Nsec3Covers(nsec3, nextCloser));
-
-        static bool IsUnsignedDelegation(IReadOnlyList<DnsQueryType> types)
-        {
-            return IsDelegation(types) && !types.Contains(DnsQueryType.DS);
-        }
     }
 
     private static string? Deeper(string? left, string right)

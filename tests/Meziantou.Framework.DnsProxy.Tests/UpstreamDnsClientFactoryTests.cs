@@ -138,7 +138,7 @@ public sealed class UpstreamDnsClientFactoryTests
         using var chainPolicyRoot = X509CertificateLoader.LoadCertificate(certificate.RawData);
         var chainPolicy = new X509ChainPolicy { TrustMode = X509ChainTrustMode.CustomRootTrust, RevocationMode = X509RevocationMode.NoCheck };
         chainPolicy.CustomTrustStore.Add(chainPolicyRoot);
-        using var handler = UpstreamDnsClientFactory.CreateHttpHandler(useHttp3: true, resolver, new SslClientAuthenticationOptions { CertificateChainPolicy = chainPolicy });
+        using var handler = UpstreamDnsClientFactory.CreateHttpHandler(useHttp3: true, resolver, TimeProvider.System, NullLogger.Instance, new SslClientAuthenticationOptions { CertificateChainPolicy = chainPolicy });
         using var client = new HttpClient(handler)
         {
             DefaultRequestVersion = HttpVersion.Version30,
@@ -148,6 +148,156 @@ public sealed class UpstreamDnsClientFactoryTests
         // The certificate is checked against the name of the URL, not the address the request is sent to
         Assert.Equal($"HTTP/3 dns.example:{port}", await client.GetStringAsync($"https://dns.example:{port}/", XunitCancellationToken));
         await Assert.ThrowsAsync<HttpRequestException>(() => client.GetStringAsync($"https://other.example:{port}/", XunitCancellationToken));
+    }
+
+    [Fact]
+    public async Task Http3Upstream_NetworkThatBlocksUdp_UsesHttp2()
+    {
+        global::Xunit.Assert.SkipUnless(QuicConnection.IsSupported, "QUIC is not supported");
+
+        using var certificate = CreateCertificate("dns.example");
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.ConfigureKestrel(options => options.Listen(IPAddress.Loopback, 0, listenOptions =>
+        {
+            listenOptions.Protocols = HttpProtocols.Http2;
+            listenOptions.UseHttps(certificate);
+        }));
+        await using var app = builder.Build();
+        app.MapPost("/", async (HttpContext context) =>
+        {
+            using var reader = new StreamReader(context.Request.Body);
+            return $"{context.Request.Protocol} {context.Request.Host} {await reader.ReadToEndAsync(context.RequestAborted)}";
+        });
+        await app.StartAsync(XunitCancellationToken);
+        var port = new Uri(app.Urls.Single()).Port;
+
+        // Nothing answers the packets sent to this port, as when a firewall drops them
+        using var silentServer = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+        silentServer.Bind(new IPEndPoint(IPAddress.Loopback, port));
+
+        await using var bootstrapServer = new FakeBootstrapDnsServer(FakeBootstrapDnsServer.A, FakeBootstrapDnsServer.Aaaa) { AnsweredIPv4Address = IPAddress.Loopback };
+        var resolver = new BootstrapDnsResolver([bootstrapServer.EndPoint], TimeProvider.System);
+        using var root = X509CertificateLoader.LoadCertificate(certificate.RawData);
+        var chainPolicy = new X509ChainPolicy { TrustMode = X509ChainTrustMode.CustomRootTrust, RevocationMode = X509RevocationMode.NoCheck };
+        chainPolicy.CustomTrustStore.Add(root);
+        var logger = new ListLogger<UpstreamDnsClientFactory>();
+        using var handler = UpstreamDnsClientFactory.CreateHttpHandler(useHttp3: true, resolver, TimeProvider.System, logger, new SslClientAuthenticationOptions { CertificateChainPolicy = chainPolicy });
+        using var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(30) };
+
+        for (var i = 0; i < 3; i++)
+        {
+            using var content = new StringContent("query");
+            using var response = await client.PostAsync($"https://dns.example:{port}/", content, XunitCancellationToken);
+            Assert.Equal($"HTTP/2 dns.example:{port} query", await response.Content.ReadAsStringAsync(XunitCancellationToken));
+        }
+
+        Assert.Contains("does not answer over HTTP/3", Assert.Single(logger.Messages));
+    }
+
+    [Fact]
+    public async Task Http3FallbackHandler_UsesHttp2UntilHttp3Answers()
+    {
+        var timeProvider = new ManualTimeProvider();
+        var logger = new ListLogger<UpstreamDnsClientFactory>();
+        var isHttp3Blocked = true;
+        await using var bootstrapServer = new FakeBootstrapDnsServer(FakeBootstrapDnsServer.A, FakeBootstrapDnsServer.Aaaa);
+        var resolver = new BootstrapDnsResolver([bootstrapServer.EndPoint], TimeProvider.System);
+        using var innerHandler = new RecordingHandler(async (request, cancellationToken) =>
+        {
+            if (request.Version == HttpVersion.Version30 && isHttp3Blocked)
+            {
+                await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        });
+        using var handler = new Http3FallbackHandler(innerHandler, resolver, timeProvider, logger) { Http3Timeout = TimeSpan.FromMilliseconds(50) };
+        using var client = new HttpClient(handler);
+        var http3Request = $"https://{FakeBootstrapDnsServer.IPv4Address}/ Host=dns.example 3.0 RequestVersionExact";
+        var http2Request = "https://dns.example/ Host= 2.0 RequestVersionOrLower";
+
+        // Only the first request waits for HTTP/3
+        await SendAsync(count: 3);
+        Assert.Equal([http3Request, http2Request, http2Request, http2Request], innerHandler.TakeRequests());
+
+        timeProvider.UtcNow += Http3FallbackHandler.Http2Duration - TimeSpan.FromSeconds(1);
+        await SendAsync(count: 1);
+        Assert.Equal([http2Request], innerHandler.TakeRequests());
+
+        // One request tries HTTP/3 again after the period, and starts another period when it fails
+        timeProvider.UtcNow += TimeSpan.FromSeconds(1);
+        await SendAsync(count: 2);
+        Assert.Equal([http3Request, http2Request, http2Request], innerHandler.TakeRequests());
+
+        isHttp3Blocked = false;
+        timeProvider.UtcNow += Http3FallbackHandler.Http2Duration;
+        await SendAsync(count: 2);
+        Assert.Equal([http3Request, http3Request], innerHandler.TakeRequests());
+        Assert.Single(logger.Messages);
+
+        async Task SendAsync(int count)
+        {
+            for (var i = 0; i < count; i++)
+            {
+                using var response = await client.GetAsync("https://dns.example/", XunitCancellationToken);
+                Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task Http3FallbackHandler_ServerThatDoesNotAnswerOverHttp2Either_TriesHttp3Again()
+    {
+        using var innerHandler = new RecordingHandler((request, _) => throw new HttpRequestException($"HTTP/{request.Version.Major}"));
+        using var handler = new Http3FallbackHandler(innerHandler, bootstrapResolver: null, TimeProvider.System, NullLogger.Instance);
+        using var client = new HttpClient(handler);
+
+        for (var i = 0; i < 2; i++)
+        {
+            var exception = await Assert.ThrowsAsync<HttpRequestException>(() => client.GetAsync("https://dns.example/", XunitCancellationToken));
+            Assert.Equal("HTTP/2", exception.Message);
+        }
+
+        var http3Request = "https://dns.example/ Host= 3.0 RequestVersionExact";
+        var http2Request = "https://dns.example/ Host= 2.0 RequestVersionOrLower";
+        Assert.Equal([http3Request, http2Request, http3Request, http2Request], innerHandler.TakeRequests());
+    }
+
+    [Fact]
+    public async Task Http3FallbackHandler_SlowBootstrapServer_DoesNotDisableHttp3()
+    {
+        // The server does not answer the AAAA query, so the resolution takes much longer than the time limit of HTTP/3
+        await using var bootstrapServer = new FakeBootstrapDnsServer(FakeBootstrapDnsServer.A);
+        var resolver = new BootstrapDnsResolver([bootstrapServer.EndPoint], TimeProvider.System);
+        using var innerHandler = new RecordingHandler((_, cancellationToken) =>
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK));
+        });
+        using var handler = new Http3FallbackHandler(innerHandler, resolver, TimeProvider.System, NullLogger.Instance) { Http3Timeout = TimeSpan.FromSeconds(1) };
+        using var client = new HttpClient(handler);
+
+        using var response = await client.GetAsync("https://dns.example/", XunitCancellationToken);
+
+        Assert.Equal([$"https://{FakeBootstrapDnsServer.IPv4Address}/ Host=dns.example 3.0 RequestVersionExact"], innerHandler.TakeRequests());
+    }
+
+    [Fact]
+    public async Task Http3FallbackHandler_CanceledRequest_DoesNotUseHttp2()
+    {
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(XunitCancellationToken);
+        using var innerHandler = new RecordingHandler(async (_, cancellationToken) =>
+        {
+            await cts.CancelAsync();
+            cancellationToken.ThrowIfCancellationRequested();
+            throw new InvalidOperationException("Unreachable");
+        });
+        using var handler = new Http3FallbackHandler(innerHandler, bootstrapResolver: null, TimeProvider.System, NullLogger.Instance);
+        using var client = new HttpClient(handler);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.GetAsync("https://dns.example/", cts.Token));
+
+        Assert.Equal(["https://dns.example/ Host= 3.0 RequestVersionExact"], innerHandler.TakeRequests());
     }
 
     private static X509Certificate2 CreateCertificate(string dnsName)
@@ -413,5 +563,31 @@ public sealed class UpstreamDnsClientFactoryTests
             address.CopyTo(answer[12..]);
             return response;
         }
+    }
+
+    private sealed class RecordingHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> sendAsync) : HttpMessageHandler
+    {
+        private readonly List<string> _requests = [];
+
+        /// <summary>Returns the URL, the Host header, the version and the version policy of the requests received since the last call.</summary>
+        public string[] TakeRequests()
+        {
+            string[] result = [.. _requests];
+            _requests.Clear();
+            return result;
+        }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            _requests.Add($"{request.RequestUri} Host={request.Headers.Host} {request.Version} {request.VersionPolicy}");
+            return sendAsync(request, cancellationToken);
+        }
+    }
+
+    private sealed class ManualTimeProvider : TimeProvider
+    {
+        public DateTimeOffset UtcNow { get; set; } = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
+        public override DateTimeOffset GetUtcNow() => UtcNow;
     }
 }

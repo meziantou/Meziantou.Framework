@@ -892,6 +892,63 @@ public sealed class DnssecValidatorTests
         }
     }
 
+    // RFC 5155 sections 8.6 and 9.2: the zone does not tell whether an unsigned delegation is in an Opt-Out span
+    [Theory]
+    [InlineData(DnsResponseCode.NameError, 1, DnssecValidationStatus.Insecure)]
+    [InlineData(DnsResponseCode.NameError, 0, DnssecValidationStatus.Secure)]
+    [InlineData(DnsResponseCode.NoError, 1, DnssecValidationStatus.Insecure)]
+    [InlineData(DnsResponseCode.NoError, 0, DnssecValidationStatus.Bogus)]
+    public async Task ValidateAsync_DsQuestionWithNsec3OptOut(DnsResponseCode responseCode, byte flags, DnssecValidationStatus expectedStatus)
+    {
+        using var zones = new SignedZones(".", "example");
+        var records = CreateNsec3NameError("example", nextCloser: "unsigned.example", iterations: 0, salt: []);
+        foreach (var record in records)
+        {
+            record.Flags = flags;
+        }
+
+        var result = await zones.CreateValidator().ValidateAsync(CreateMessage("unsigned.example", DnsQueryType.DS, [], zones.SignEach("example", records), responseCode), XunitCancellationToken);
+
+        Assert.Equal(expectedStatus, result.Status);
+        Assert.Equal(expectedStatus is DnssecValidationStatus.Insecure, result.Issues.Any(issue => issue.Code is DnssecValidationIssueCode.Nsec3OptOut));
+
+        // Without the record of the closest encloser, the record that covers the name proves nothing
+        result = await zones.CreateValidator().ValidateAsync(CreateMessage("unsigned.example", DnsQueryType.DS, [], zones.SignEach("example", records[1..]), responseCode), XunitCancellationToken);
+        Assert.Equal(DnssecValidationStatus.Bogus, result.Status);
+    }
+
+    // The DS record of a zone is in its parent zone, so the records of the zone itself do not prove its absence
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ValidateAsync_TheApexOfAZoneDoesNotProveTheAbsenceOfItsDsRecord(bool useNsec3)
+    {
+        using var zones = new SignedZones(".", "example");
+        DnsRecord apex = useNsec3
+            ? CreateNsec3NameError("example", nextCloser: "www.example", iterations: 0, salt: [])[0]
+            : CreateNsec("example", "www.example", [DnsQueryType.NS, DnsQueryType.SOA, DnsQueryType.RRSIG, DnsQueryType.NSEC, DnsQueryType.DNSKEY]);
+
+        // The same record proves the absence of the other types
+        var result = await zones.CreateValidator().ValidateAsync(CreateMessage("example", DnsQueryType.TXT, [], zones.SignEach("example", apex)), XunitCancellationToken);
+        Assert.Equal(DnssecValidationStatus.Secure, result.Status);
+
+        result = await zones.CreateValidator().ValidateAsync(CreateMessage("example", DnsQueryType.DS, [], zones.SignEach("example", apex)), XunitCancellationToken);
+        Assert.Equal(DnssecValidationStatus.Bogus, result.Status);
+        Assert.Equal(DnssecValidationIssueCode.InvalidDenialProof, Assert.Single(result.Issues).Code);
+    }
+
+    [Theory]
+    [InlineData("unsigned", DnsQueryType.NS)]
+    [InlineData(".", DnsQueryType.SOA)] // The root has no parent zone
+    public async Task ValidateAsync_TheParentZoneProvesTheAbsenceOfADsRecord(string name, DnsQueryType type)
+    {
+        using var zones = new SignedZones(".");
+
+        var result = await zones.CreateValidator().ValidateAsync(CreateMessage(name, DnsQueryType.DS, [], zones.SignEach(".", CreateNsec(name, "z", [DnsQueryType.NS, type]))), XunitCancellationToken);
+
+        Assert.Equal(DnssecValidationStatus.Secure, result.Status);
+    }
+
     [Fact]
     public async Task ValidateAsync_Nsec3OptOutDoesNotHideASignedDelegation()
     {

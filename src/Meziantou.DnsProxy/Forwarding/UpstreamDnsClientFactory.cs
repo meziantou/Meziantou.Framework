@@ -41,7 +41,7 @@ internal sealed class UpstreamDnsClientFactory : IUpstreamDnsClientProvider, IDi
                 logger.LogWarning("HTTP/3 is not supported on this platform for {Upstream}. Falling back to HTTP/2.", upstream.Url);
             }
 
-            var httpHandler = protocol == DnsClientProtocol.Https ? CreateHttpHandler(useHttp3, bootstrapResolver) : null;
+            var httpHandler = protocol == DnsClientProtocol.Https ? CreateHttpHandler(useHttp3, bootstrapResolver, timeProvider, logger) : null;
             DnsClient dnsClient;
             try
             {
@@ -49,7 +49,7 @@ internal sealed class UpstreamDnsClientFactory : IUpstreamDnsClientProvider, IDi
             }
             catch (PlatformNotSupportedException ex) when (protocol == DnsClientProtocol.Quic)
             {
-                httpHandler = CreateHttpHandler(useHttp3: false, bootstrapResolver);
+                httpHandler = CreateHttpHandler(useHttp3: false, bootstrapResolver, timeProvider, logger);
                 endpoint = GetHttpsFallbackEndpoint(upstream.Url);
                 dnsClient = new DnsClient(endpoint, DnsClientProtocol.Https, CreateDnsClientOptions(dnsProxyOptions, httpHandler, useHttp3: false, serverAddressResolver));
                 logger.LogWarning(ex, "DNS over QUIC is not supported on this platform for {Upstream}. Falling back to DNS over HTTPS.", upstream.Url);
@@ -126,14 +126,20 @@ internal sealed class UpstreamDnsClientFactory : IUpstreamDnsClientProvider, IDi
         return builder.Uri;
     }
 
-    /// <param name="useHttp3">Whether the requests use HTTP/3, whose connections do not go through <see cref="SocketsHttpHandler.ConnectCallback"/>.</param>
+    /// <param name="useHttp3">Whether the requests use HTTP/3, or HTTP/2 when the server does not answer over HTTP/3.</param>
     /// <param name="bootstrapResolver">Resolves the host name of the upstream, or <see langword="null"/> to use the resolver of the system.</param>
+    /// <param name="timeProvider">Measures how long HTTP/2 is used instead of HTTP/3.</param>
+    /// <param name="logger">Reports that HTTP/2 is used instead of HTTP/3.</param>
     /// <param name="sslOptions">The TLS options of the connections.</param>
-    internal static HttpMessageHandler CreateHttpHandler(bool useHttp3, BootstrapDnsResolver? bootstrapResolver, SslClientAuthenticationOptions? sslOptions = null)
+    internal static HttpMessageHandler CreateHttpHandler(bool useHttp3, BootstrapDnsResolver? bootstrapResolver, TimeProvider timeProvider, ILogger logger, SslClientAuthenticationOptions? sslOptions = null)
     {
-#pragma warning disable CA2000 // The caller owns the handler, and nothing can fail after it is created
+        var handler = CreateSocketsHttpHandler(bootstrapResolver, sslOptions);
+        return useHttp3 ? new Http3FallbackHandler(handler, bootstrapResolver, timeProvider, logger) : handler;
+    }
+
+    private static SocketsHttpHandler CreateSocketsHttpHandler(BootstrapDnsResolver? bootstrapResolver, SslClientAuthenticationOptions? sslOptions)
+    {
         var handler = new SocketsHttpHandler
-#pragma warning restore CA2000
         {
             // RFC 8484, 8.2: a cookie would let the server follow the proxy across its queries
             UseCookies = false,
@@ -146,9 +152,6 @@ internal sealed class UpstreamDnsClientFactory : IUpstreamDnsClientProvider, IDi
 
         if (bootstrapResolver is null)
             return handler;
-
-        if (useHttp3)
-            return new BootstrapHttp3Handler(bootstrapResolver, handler);
 
         handler.ConnectCallback = async (context, cancellationToken) =>
         {
@@ -184,7 +187,7 @@ internal sealed class UpstreamDnsClientFactory : IUpstreamDnsClientProvider, IDi
 
         if (useHttp3)
         {
-            // With RequestVersionOrLower, HttpClient only uses HTTP/3 once the server advertised it over HTTP/2
+            // Http3FallbackHandler changes them when the server does not answer over HTTP/3
             result.HttpVersion = HttpVersion.Version30;
             result.HttpVersionPolicy = HttpVersionPolicy.RequestVersionExact;
         }

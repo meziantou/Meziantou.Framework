@@ -18,7 +18,7 @@ The scheme of the URL selects the transport:
 | URL | Transport |
 | --- | --- |
 | `https://host/path` | DNS over HTTPS, to that URL, with HTTP/2 or HTTP/1.1 |
-| `h3://host/path` | DNS over HTTPS, to `https://host/path`, with HTTP/3 only |
+| `h3://host/path` | DNS over HTTPS, to `https://host/path`, with HTTP/3, or HTTP/2 when HTTP/3 does not work |
 | `quic://host`, `quic://host:port` | DNS over QUIC, port 853 by default |
 | `tls://host`, `tls://host:port` | DNS over TLS, port 853 by default |
 | `tcp://host`, `udp://host` | Plain TCP or UDP, port 53 by default |
@@ -28,7 +28,8 @@ The scheme of the URL selects the transport:
 - The names of the answer are forwarded with the same bytes, spaces and backslashes included. A name with a label that holds a dot or a byte above 0x7F cannot be forwarded: the client gets `ServerFailure`, which is not cached, and the log has a warning.
 - There is no health tracking: an upstream that is down is tried again for each query, before the next one.
 - Where QUIC is not supported, a `quic://host` upstream is replaced by DNS over HTTPS to `https://host/dns-query`, with a warning in the log. An `h3://` upstream then uses HTTP/2, with a warning too.
-- An `h3://` upstream does not fall back to HTTP/2 when a network blocks QUIC: the query fails, and the proxy tries the next upstream. Add an `https://` upstream after it.
+- When an `h3://` upstream does not answer over HTTP/3 within 2 seconds, for instance because the network blocks UDP, the proxy sends the query to the same server over HTTP/2. If the server answers, the proxy logs a warning and uses HTTP/2 for the next 5 minutes, then one query tries HTTP/3 again.
+- A `quic://` upstream has no such fallback: on a network that blocks UDP, each query waits for its timeout. Remove these upstreams there, or give them a higher `Priority` value than the `https://` ones.
 - A URL with another scheme, or without a scheme, stops the proxy at startup.
 
 By default, the proxy uses six public resolvers, over DNS over HTTPS and DNS over QUIC. The `appsettings.json` of the project lists them, in `Upstreams`:

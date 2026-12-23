@@ -6,6 +6,7 @@ using Meziantou.Framework.WebPlatform.Css.Layout;
 using Meziantou.Framework.WebPlatform.Css.Selectors;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Html;
+using Meziantou.Framework.WebPlatform.Infra;
 using Meziantou.Framework.WebPlatform.Rendering;
 
 namespace Meziantou.Framework.WebPlatform.PdfRendering;
@@ -507,6 +508,16 @@ internal sealed class PdfDocumentStructure
     /// <param name="contentElement">The structure element of the content that has no structure element of its own, when it is not the one of the nearest element that has one.</param>
     private void Build(Element element, PdfStructureElement parent, HashSet<Element> needed, string? inheritedLanguage, PdfStructureElement? contentElement)
     {
+        if (!StackGuard.HasSufficientStack)
+        {
+            StackGuard.RunOnNewStack(() =>
+            {
+                Build(element, parent, needed, inheritedLanguage, contentElement);
+                return true;
+            });
+            return;
+        }
+
         var role = GetRole(element);
         var childParent = parent;
         var position = _nextPosition++;
@@ -580,6 +591,16 @@ internal sealed class PdfDocumentStructure
     /// </summary>
     private void BuildHiddenLinks(Element element, PdfStructureElement parent, HashSet<Element> needed, string? language)
     {
+        if (!StackGuard.HasSufficientStack)
+        {
+            StackGuard.RunOnNewStack(() =>
+            {
+                BuildHiddenLinks(element, parent, needed, language);
+                return true;
+            });
+            return;
+        }
+
         if (!needed.Contains(element))
             return;
 
@@ -712,6 +733,9 @@ internal sealed class PdfDocumentStructure
     /// <summary>Whether a node, or one of its descendants, is the source of something painted.</summary>
     private bool IsPainted(Node node, HashSet<Element> needed)
     {
+        if (!StackGuard.HasSufficientStack)
+            return StackGuard.RunOnNewStack(() => IsPainted(node, needed));
+
         if (node is not Element element)
             return _nodes.ContainsKey(node) && !string.IsNullOrWhiteSpace(node.TextContent);
 
@@ -741,6 +765,9 @@ internal sealed class PdfDocumentStructure
 
     private bool HasDisplayedChild(Element element, string role, string otherRole)
     {
+        if (!StackGuard.HasSufficientStack)
+            return StackGuard.RunOnNewStack(() => HasDisplayedChild(element, role, otherRole));
+
         foreach (var child in GetChildren(element))
         {
             if (child is not Element childElement)
@@ -1024,10 +1051,21 @@ internal sealed class PdfDocumentStructure
     /// </summary>
     private string? GetRole(Element element)
     {
-        if (!_roles.TryGetValue(element, out var role))
+        if (_roles.TryGetValue(element, out var role))
+            return role;
+
+        // The role of an element depends on the ones of its ancestors: they are computed first, from the outermost one (their
+        // depth comes from the document)
+        var elements = new Stack<Element>();
+        for (Element? current = element; current is not null && !_roles.ContainsKey(current); current = GetParent(current))
         {
-            role = ComputeRole(element);
-            _roles.Add(element, role);
+            elements.Push(current);
+        }
+
+        while (elements.TryPop(out var current))
+        {
+            role = ComputeRole(current);
+            _roles.Add(current, role);
         }
 
         return role;

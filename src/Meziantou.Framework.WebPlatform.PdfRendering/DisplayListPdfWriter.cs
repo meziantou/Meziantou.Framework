@@ -1,6 +1,7 @@
 using Meziantou.Framework.Pdf;
 using Meziantou.Framework.WebPlatform.Css.Layout;
 using Meziantou.Framework.WebPlatform.Dom;
+using Meziantou.Framework.WebPlatform.Infra;
 using Meziantou.Framework.WebPlatform.Rendering;
 
 namespace Meziantou.Framework.WebPlatform.PdfRendering;
@@ -26,6 +27,7 @@ internal sealed partial class DisplayListPdfWriter
     private readonly PdfPage? _taggedPage;
     private readonly Stack<WriterState> _savedStates = new();
     private DisplayList _list = DisplayList.Empty;
+    private DisplayListScopes _scopes = DisplayListScopes.Empty;
     private int _index;
 
     /// <summary>The number of saves (and layers) that are not restored: a restore at the depth 0 is ignored.</summary>
@@ -58,6 +60,7 @@ internal sealed partial class DisplayListPdfWriter
     public void Write(DisplayList displayList)
     {
         _list = displayList;
+        _scopes = new DisplayListScopes(displayList);
         _index = 0;
         _depth = 0;
         RunScope();
@@ -65,10 +68,14 @@ internal sealed partial class DisplayListPdfWriter
     }
 
     /// <summary>Writes the items of a scope of a display list, from an index to the restore that ends the scope (consumed).</summary>
+    /// <param name="displayList">The display list.</param>
+    /// <param name="scopes">The scopes of the display list.</param>
+    /// <param name="index">The index of the first item of the scope.</param>
     /// <returns>The index after the restore.</returns>
-    public int WriteScope(DisplayList displayList, int index)
+    private int WriteScope(DisplayList displayList, DisplayListScopes scopes, int index)
     {
         _list = displayList;
+        _scopes = scopes;
         _index = index;
         _depth = 1;
         RunScope();
@@ -85,6 +92,18 @@ internal sealed partial class DisplayListPdfWriter
 
     private void RunScope()
     {
+        // Each save and each layer nests a scope: the depth comes from the document. The writers are only used by the thread
+        // that writes, and the current thread waits
+        if (!StackGuard.HasSufficientStack)
+        {
+            StackGuard.RunOnNewStack(() =>
+            {
+                RunScope();
+                return true;
+            });
+            return;
+        }
+
         var items = _list.Items;
         while (_index < items.Length)
         {
@@ -202,31 +221,6 @@ internal sealed partial class DisplayListPdfWriter
         return items.Length;
     }
 
-    /// <summary>Returns the index after the restore that ends the scope started by the save or the layer at an index.</summary>
-    private int FindRestore(int saveIndex)
-    {
-        var items = _list.Items;
-        var depth = 0;
-        for (var i = saveIndex; i < items.Length; i++)
-        {
-            switch (items[i])
-            {
-                case SaveItem or SaveLayerItem:
-                    depth++;
-                    break;
-
-                case RestoreItem:
-                    depth--;
-                    if (depth == 0)
-                        return i + 1;
-
-                    break;
-            }
-        }
-
-        return items.Length;
-    }
-
     private void ApplyTransform(TransformItem item)
     {
         var matrix = item.Matrix;
@@ -314,8 +308,8 @@ internal sealed partial class DisplayListPdfWriter
     /// </summary>
     private void WriteLayer(SaveLayerItem layer, int start)
     {
-        var end = FindRestore(start);
-        if (NeedsRasterization(layer, start, end))
+        var end = _scopes.GetEnd(start);
+        if (NeedsRasterization(layer, start))
         {
             _index = end;
             var items = _list.Items[start..end].ToArray();
@@ -330,7 +324,7 @@ internal sealed partial class DisplayListPdfWriter
             return;
         }
 
-        if (opacity >= 1 && layer.BlendMode == BlendMode.Normal && !HasBlendedDrawings(start, end))
+        if (opacity >= 1 && layer.BlendMode == BlendMode.Normal && !_scopes.HasBlendedDrawings(start))
         {
             SaveState();
             RunScope();
@@ -363,7 +357,7 @@ internal sealed partial class DisplayListPdfWriter
         CloseMarkedContent();
         var formBuilder = _taggedPage is null ? form.CreateContentBuilder() : form.CreateContentBuilder(_taggedPage);
         var writer = new DisplayListPdfWriter(_owner, formBuilder, _state with { ToStream = DisplayMatrix.Identity }, _taggedPage);
-        _index = writer.WriteScope(_list, start + 1);
+        _index = writer.WriteScope(_list, _scopes, start + 1);
         if (writer.FirstDrawItem is not { } first)
             return;
 
@@ -372,6 +366,42 @@ internal sealed partial class DisplayListPdfWriter
         _builder.SetGraphicsState(_owner.GetGraphicsState(opacity, ToPdf(layer.BlendMode)));
         _builder.DrawForm(form);
         _builder.RestoreGraphicsState();
+    }
+
+    /// <summary>
+    /// Whether a layer is rasterized: it has filters or backdrop filters, it is composited with a Porter-Duff operator, or
+    /// its drawings are (e.g. a mask drawn with destination-in).
+    /// </summary>
+    private bool NeedsRasterization(SaveLayerItem layer, int start)
+        => layer.Filters is { Length: > 0 } || layer.BackdropFilters is { Length: > 0 } || DisplayListScopes.IsPorterDuff(layer.BlendMode) || _scopes.HasPorterDuffDrawings(start);
+
+    /// <summary>
+    /// Draws the items of a scope (a balanced sequence of the display list) as an image. The image is the content of the
+    /// first figure of the scope, else an artifact; the texts of the scope are invisible texts over it, with their own
+    /// structure elements.
+    /// </summary>
+    private void RasterizeScope(IReadOnlyList<DisplayItem> items)
+    {
+        var contents = GetContents(items);
+        if (!Rasterize(items, GetPaintedBounds(items), MarkImage))
+            return;
+
+        FirstDrawItem ??= items[0];
+        DrawInvisibleTexts(contents);
+
+        void MarkImage()
+        {
+            foreach (var (item, _, _, imageSource) in contents)
+            {
+                if (item is not DrawGlyphsItem && _taggedPage is not null && _owner.Structure.GetContentElement(item, imageSource, out _) is not null)
+                {
+                    Mark(item, imageSource);
+                    return;
+                }
+            }
+
+            MarkArtifact(PdfArtifactType.Background);
+        }
     }
 
     /// <summary>
@@ -477,116 +507,6 @@ internal sealed partial class DisplayListPdfWriter
             {
                 clip = clip is { } current ? PdfGeometry.Intersect(current, area) : area;
             }
-        }
-    }
-
-    /// <summary>
-    /// Whether a layer is rasterized: it has filters or backdrop filters, it is composited with a Porter-Duff operator, or
-    /// its drawings are (e.g. a mask drawn with destination-in).
-    /// </summary>
-    private bool NeedsRasterization(SaveLayerItem layer, int start, int end)
-    {
-        if (layer.Filters is { Length: > 0 } || layer.BackdropFilters is { Length: > 0 } || IsPorterDuff(layer.BlendMode))
-            return true;
-
-        foreach (var mode in GetDirectBlendModes(start, end))
-        {
-            if (IsPorterDuff(mode))
-                return true;
-        }
-
-        return false;
-    }
-
-    /// <summary>Whether drawings of a layer (not of its nested layers) have a blend mode: the layer is an isolated group.</summary>
-    private bool HasBlendedDrawings(int start, int end)
-    {
-        foreach (var mode in GetDirectBlendModes(start, end))
-        {
-            if (mode != BlendMode.Normal)
-                return true;
-        }
-
-        return false;
-    }
-
-    /// <summary>The blend modes of the drawings and of the nested layers of a layer, without the content of the nested layers.</summary>
-    private List<BlendMode> GetDirectBlendModes(int start, int end)
-    {
-        var result = new List<BlendMode>();
-        var items = _list.Items;
-        var layerDepth = 0;
-        for (var i = start + 1; i < end - 1; i++)
-        {
-            switch (items[i])
-            {
-                case SaveLayerItem nested:
-                    if (layerDepth == 0)
-                    {
-                        result.Add(nested.BlendMode);
-                    }
-
-                    layerDepth++;
-                    break;
-
-                case SaveItem:
-                    if (layerDepth > 0)
-                    {
-                        layerDepth++;
-                    }
-
-                    break;
-
-                case RestoreItem:
-                    if (layerDepth > 0)
-                    {
-                        layerDepth--;
-                    }
-
-                    break;
-
-                default:
-                    if (layerDepth == 0 && PdfGeometry.GetPaint(items[i]) is { } paint)
-                    {
-                        result.Add(paint.BlendMode);
-                    }
-
-                    break;
-            }
-        }
-
-        return result;
-    }
-
-    /// <summary>Whether a blend mode is a Porter-Duff operator other than source-over, which PDF does not have.</summary>
-    private static bool IsPorterDuff(BlendMode mode) => mode is not BlendMode.Normal && mode < BlendMode.Multiply;
-
-    /// <summary>
-    /// Draws the items of a scope (a balanced sequence of the display list) as an image. The image is the content of the
-    /// first figure of the scope, else an artifact; the texts of the scope are invisible texts over it, with their own
-    /// structure elements.
-    /// </summary>
-    private void RasterizeScope(IReadOnlyList<DisplayItem> items)
-    {
-        var contents = GetContents(items);
-        if (!Rasterize(items, GetPaintedBounds(items), MarkImage))
-            return;
-
-        FirstDrawItem ??= items[0];
-        DrawInvisibleTexts(contents);
-
-        void MarkImage()
-        {
-            foreach (var (item, _, _, imageSource) in contents)
-            {
-                if (item is not DrawGlyphsItem && _taggedPage is not null && _owner.Structure.GetContentElement(item, imageSource, out _) is not null)
-                {
-                    Mark(item, imageSource);
-                    return;
-                }
-            }
-
-            MarkArtifact(PdfArtifactType.Background);
         }
     }
 

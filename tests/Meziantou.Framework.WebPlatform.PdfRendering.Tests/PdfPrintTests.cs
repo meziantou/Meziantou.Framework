@@ -498,6 +498,25 @@ public sealed class PdfPrintTests : IDisposable
         AssertRendersAsTheRasterizer(context, Reopen(context.PrintToPdf()));
     }
 
+    [Theory]
+    [InlineData("<div style='opacity: 0.9999'>", 3000)]
+    [InlineData("<div style='opacity: 0.9999'>", 10_000)]
+    [InlineData("<div style='overflow: hidden; transform: translate(0, 0) scale(1.0000001)'>", 10_000)]
+    public void PrintToPdf_DeeplyNestedElements(string element, int depth)
+    {
+        var context = _pages.Load(PageStyle + string.Concat(Enumerable.Repeat(element, depth)) + "deep");
+
+        // The size of the stack of a thread of the thread pool on macOS
+        PdfDocument? pdf = null;
+        Exception? exception = null;
+        var thread = new Thread(() => exception = Record.Exception(() => pdf = Reopen(context.PrintToPdf())), maxStackSize: 1536 * 1024);
+        thread.Start();
+        thread.Join();
+
+        Assert.Null(exception);
+        Assert.Single(pdf!.Pages);
+    }
+
     [Fact]
     public void PrintToPdf_LinksToNamedAnchors()
     {

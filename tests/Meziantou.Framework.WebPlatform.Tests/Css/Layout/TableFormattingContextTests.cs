@@ -272,6 +272,48 @@ public sealed class TableFormattingContextTests : IDisposable
         Assert.Equal(0, state.CollapsedBorders.TableBorder.InlineStart);
     }
 
+    // Each cell is laid out to measure it, then in the height of its row when it differs: with twice the layouts at each level, 12
+    // more levels would multiply the allocations by 4096. The printed documents and the ones with scroll markers do not keep the layouts
+    // of a pass for the next ones
+    [Theory]
+    [InlineData("screen", "")]
+    [InlineData("print", "")]
+    [InlineData("scroll-markers", "")]
+    [InlineData("quirks", "")]
+    [InlineData("quirks", "height: 1000px } div { height: 50%")]
+    [InlineData("screen", "height: 100%")]
+    [InlineData("print", "height: 100%")]
+    [InlineData("print", "border-collapse: collapse")]
+    public void NestedTables_StretchedCells_AreLaidOutInPolynomialTime(string mode, string style)
+    {
+        Measure(4);
+        var allocated = Measure(12);
+        var allocatedDeeper = Measure(24);
+        Assert.True(allocatedDeeper < allocated * 8, $"Allocated {allocated} bytes for 12 levels and {allocatedDeeper} bytes for 24 levels");
+
+        // (work that allocates nothing must not be exponential either: this layout would not end)
+        Measure(40);
+
+        long Measure(int depth)
+        {
+            var html = $"<style>table {{ {style} }}</style>" + string.Concat(Enumerable.Range(0, depth).Select(i => $"<table><tr><td style='height: {(depth - i) * 20}px'></td><td><div>")) + "x";
+            var document = Parse((mode == "scroll-markers" ? "<style>#s { overflow: auto; height: 10px; scroll-marker-group: after } #s div::scroll-marker { content: '' }</style><div id=s><div>x</div></div>" : "") + html, doctype: mode == "quirks" ? "" : "<!DOCTYPE html>");
+            document.GetStyleEngine();
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            if (mode == "print")
+            {
+                using var session = document.BeginPrint(new PrintOptions());
+                Assert.Single(session.GetPages());
+            }
+            else
+            {
+                document.GetLayoutEngine().EnsureLayout();
+            }
+
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+    }
+
     [Fact]
     public void HeaderAndFooterGroupsAreReordered()
     {

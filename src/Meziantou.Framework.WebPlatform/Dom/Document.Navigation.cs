@@ -584,6 +584,7 @@ public partial class Document
         else if (readiness == DocumentReadyState.Complete)
         {
             MarkDomComplete();
+            ReleaseSharedStyleSheetFetches();
         }
 
         // https://html.spec.whatwg.org/multipage/links.html#process-internal-resource-link: the link rel=expect elements only

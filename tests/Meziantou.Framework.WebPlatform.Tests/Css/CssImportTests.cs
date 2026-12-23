@@ -185,6 +185,107 @@ public sealed class CssImportTests : IDisposable
     }
 
     [Fact]
+    public void Import_SeveralRulesOfTheSameUrl_FetchTheStyleSheetOnceWhileTheDocumentLoads()
+    {
+        var loader = new FileLoader
+        {
+            ["https://example.com/dir/a.css"] = "@import 'common.css';",
+            ["https://example.com/dir/b.css"] = "@import 'common.css';",
+            ["https://example.com/dir/common.css"] = "#target { color: green }",
+        };
+        var document = Parse("<style>@import 'a.css'; @import 'b.css'; @import 'common.css'; @import 'missing.css'; @import 'missing.css';</style><style>@import 'common.css';</style><div id=target></div>", loader);
+
+        // The referrer of the rules differs: the style sheet is requested by the document, by a.css and by b.css
+        Assert.Equal(["a.css", "b.css", "common.css", "common.css", "common.css", "missing.css"], loader.Requests.Select(r => r.Url["https://example.com/dir/".Length..]).Order(StringComparer.Ordinal));
+        Assert.Equal("rgb(0, 128, 0)", GetStyle(document, "color"));
+
+        // Each rule has its own style sheet
+        var first = GetImportRule(document, 2).StyleSheet!;
+        var second = ((CssImportRule)document.StyleSheets[1].CssRules[0]!).StyleSheet!;
+        Assert.NotSame(first, second);
+        first.DeleteRule(0);
+        Assert.Equal(1u, second.CssRules.Length);
+
+        // Once the document is loaded, the style sheet is fetched again
+        var count = loader.Requests.Count;
+        document.StyleSheets[1].InsertRule("@import 'common.css';");
+        _contexts.EventLoop.RunUntilIdle();
+        Assert.Equal(count + 1, loader.Requests.Count);
+    }
+
+    [Fact]
+    public async Task Import_SharedFetch_IsCanceledWhenAllItsStyleSheetsAreRemoved()
+    {
+        var completion = new TaskCompletionSource<DocumentResource?>();
+        var loader = new FileLoader { Pending = completion.Task };
+        var document = Parse("<style>@import 'a.css';</style><style>@import 'a.css';</style><div id=target></div>", loader);
+        var token = Assert.Single(loader.Requests).CancellationToken;
+
+        document.QuerySelector("style")!.Remove();
+        Assert.False(token.IsCancellationRequested);
+        document.QuerySelector("style")!.Remove();
+        Assert.True(token.IsCancellationRequested);
+
+        // The canceled fetch is not shared with the next rule
+        var style = document.CreateElement("style");
+        style.TextContent = "@import 'a.css';";
+        document.Head!.AppendChild(style);
+        Assert.Equal(2, loader.Requests.Count);
+
+        completion.SetResult(new DocumentResource("#target { color: green }") { Headers = [new("Content-Type", "text/css")] });
+        while (_contexts.EventLoop.HasPendingOperations)
+        {
+            await Task.Delay(1, TestContext.Current.CancellationToken);
+            _contexts.EventLoop.RunUntilIdle();
+        }
+
+        _contexts.EventLoop.RunUntilIdle();
+        Assert.Equal("rgb(0, 128, 0)", GetStyle(document, "color"));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void Import_ExponentialNumberOfStyleSheets_IsLimited(int importsPerLevel)
+    {
+        // Each style sheet imports the next one several times: 2^63 style sheets at the last level with 2 rules
+        var loader = new FileLoader();
+        for (var i = 0; i < 64; i++)
+        {
+            loader["https://example.com/dir/" + i.ToString(CultureInfo.InvariantCulture) + ".css"] = string.Concat(Enumerable.Repeat("@import '" + (i + 1).ToString(CultureInfo.InvariantCulture) + ".css';", importsPerLevel));
+        }
+
+        var document = Parse("<style>@import '0.css';</style><style>@import '0.css';</style><style>#target { color: green }</style><div id=target></div>", loader);
+
+        // The limit applies to each root style sheet, and each style sheet is requested once
+        for (var i = 0; i < 2; i++)
+        {
+            Assert.Equal(importsPerLevel == 1 ? 64 : CssImportFetching.MaxImportedStyleSheets, CountImportedStyleSheets(document.StyleSheets[(uint)i]!));
+        }
+
+        Assert.InRange(loader.Requests.Count, 64, 66);
+        Assert.Equal("rgb(0, 128, 0)", GetStyle(document, "color"));
+
+        // Removing the rules allows to import other style sheets
+        if (importsPerLevel == 2)
+        {
+            var sheet = document.StyleSheets[0];
+            loader["https://example.com/dir/next.css"] = "#target { width: 1px }";
+            sheet.InsertRule("@import 'next.css';", 1);
+            Assert.Null(GetImportRule(document, 1).StyleSheet);
+            sheet.DeleteRule(1);
+            sheet.DeleteRule(0);
+            sheet.InsertRule("@import 'next.css';", 0);
+            Assert.NotNull(GetImportRule(document).StyleSheet);
+        }
+
+        static int CountImportedStyleSheets(CssStyleSheet sheet)
+        {
+            return sheet.CssRules.Sum(rule => rule is CssImportRule { StyleSheet: { } imported } ? 1 + CountImportedStyleSheets(imported) : 0);
+        }
+    }
+
+    [Fact]
     public void Import_WithoutLoader_IsNotFetched()
     {
         var document = Parse("<style>@import 'a.css';</style>", loader: null);

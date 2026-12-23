@@ -22,6 +22,12 @@ internal sealed class CssImportLoadState(Document document)
     /// <summary>Whether a fetch failed (a network error, or a response that is not a style sheet).</summary>
     public bool Failed { get; set; }
 
+    /// <summary>The number of style sheets imported by the root style sheet, directly or not (see <see cref="CssImportFetching.MaxImportedStyleSheets"/>).</summary>
+    public int ImportedStyleSheets { get; set; }
+
+    /// <summary>Whether an @import rule was removed since <see cref="ImportedStyleSheets"/> was computed.</summary>
+    public bool HasRemovedImports { get; set; }
+
     /// <summary>Canceled when the style sheet is removed: the results of the fetches are ignored.</summary>
     public CancellationTokenSource Cancellation { get; } = new();
 
@@ -32,11 +38,48 @@ internal sealed class CssImportLoadState(Document document)
 /// <summary>The fetch of a style sheet: its request, the response of the fetch algorithm, and the timing of the request.</summary>
 internal sealed record StyleSheetFetch(FetchRequest Request, Task<FetchResponse> Response, ResourceTiming? Timing);
 
+/// <summary>
+/// A fetch shared by the @import rules of a document that request the same style sheet. It is canceled when the root style
+/// sheets of all these rules are removed.
+/// </summary>
+internal sealed class SharedStyleSheetFetch(StyleSheetFetch fetch, CancellationTokenSource cancellation, int policyCount)
+{
+    private int _userCount;
+
+    public StyleSheetFetch Fetch { get; } = fetch;
+
+    /// <summary>The number of content security policies of the document when the fetch started.</summary>
+    public int PolicyCount { get; } = policyCount;
+
+    public bool IsCanceled => cancellation.IsCancellationRequested;
+
+    /// <summary>Adds a user of the fetch, until its token is canceled. The registration is disposed when the fetch completes.</summary>
+    public CancellationTokenRegistration AddUser(CancellationToken token)
+    {
+        _userCount++;
+        return token.Register(() =>
+        {
+            _userCount--;
+            if (_userCount == 0)
+            {
+                cancellation.Cancel();
+            }
+        });
+    }
+}
+
 /// <summary>Fetches the style sheets of the @import rules with the fetch algorithm (<see cref="Fetching"/>).</summary>
 internal static class CssImportFetching
 {
     /// <summary>The number of levels of nested @import rules whose style sheets are fetched (as the font faces of the imported style sheets, see <see cref="FontFaceSet"/>).</summary>
     internal const int MaxImportDepth = 64;
+
+    /// <summary>
+    /// The number of style sheets that a root style sheet imports, directly or not. The depth is not enough to bound the
+    /// work: a style sheet imported by several rules is an object for each of them, so a few files that import each other
+    /// twice at each level give a number of style sheets that is exponential in the number of levels.
+    /// </summary>
+    internal const int MaxImportedStyleSheets = 2000;
 
     /// <summary>Fetches the style sheets of the @import rules of a style sheet.</summary>
     public static void FetchImports(CssStyleSheet sheet)
@@ -94,6 +137,17 @@ internal static class CssImportFetching
             return;
 
         var loadState = root.ImportLoadState ??= new CssImportLoadState(document);
+        if (loadState.ImportedStyleSheets >= MaxImportedStyleSheets)
+        {
+            if (!loadState.HasRemovedImports)
+                return;
+
+            loadState.HasRemovedImports = false;
+            loadState.ImportedStyleSheets = loadState.Pending + CountImportedStyleSheets(root);
+            if (loadState.ImportedStyleSheets >= MaxImportedStyleSheets)
+                return;
+        }
+
         var modifiers = rule.RequestModifiers;
         // https://drafts.csswg.org/css-values-4/#fetch-a-style-resource: the initiator type is "css" when the style sheet is
         // origin-clean; the resources of the other style sheets are not reported to the performance timeline
@@ -103,13 +157,18 @@ internal static class CssImportFetching
         // currently render-blocking" (pending https://github.com/whatwg/html/issues/968), as in Chrome, whose imports take
         // the render-blocking behavior of their root style sheet
         var renderBlocking = ownerNode is Element ownerElement && document.IsRenderBlocking(ownerElement);
-        if (!TryStartFetch(environmentDocument, browsingContext, parsedUrl, ownerNode as Element, parent.OriginClean ? "css" : null, loadState.Cancellation.Token, out var fetch, modifiers, parent.ResourceReferrer, renderBlocking))
+        if (CreateRequest(environmentDocument, browsingContext, parsedUrl, ownerNode as Element, modifiers, parent.ResourceReferrer, renderBlocking) is not { } request)
             return;
 
+        var sharedFetches = document.SharedStyleSheetFetches;
+        var fetch = StartSharedFetch(sharedFetches, environmentDocument, request, parent.OriginClean ? "css" : null, loadState.Cancellation.Token, out var registration);
+        loadState.ImportedStyleSheets++;
         loadState.Pending++;
         document.StyleSheetImportsDelayingTheLoadEvent++;
         WhenCompleted(fetch, resource =>
         {
+            registration.Dispose();
+
             // The result is ignored when the style sheet was removed (e.g. the content of the style element changed)
             if (!loadState.Cancellation.IsCancellationRequested)
             {
@@ -131,6 +190,7 @@ internal static class CssImportFetching
 
             loadState.Pending--;
             document.StyleSheetImportsDelayingTheLoadEvent--;
+            document.ReleaseSharedStyleSheetFetches();
             document.OnFontEnvironmentChanged();
             document.RequestCssResourcesUpdate();
             if (loadState.Pending == 0 && loadState.Completed is { } callback)
@@ -143,24 +203,79 @@ internal static class CssImportFetching
         });
     }
 
+    /// <summary>The number of style sheets imported by a style sheet, directly or not. The recursion is bounded by <see cref="MaxImportDepth"/>.</summary>
+    private static int CountImportedStyleSheets(CssStyleSheet sheet)
+    {
+        var count = 0;
+        foreach (var rule in sheet.RuleList)
+        {
+            if (rule is CssImportRule { StyleSheet: { } importedSheet })
+            {
+                count += 1 + CountImportedStyleSheets(importedSheet);
+            }
+            else if (rule is not (CssImportRule or CssLayerStatementRule))
+            {
+                break;
+            }
+        }
+
+        return count;
+    }
+
+    /// <summary>
+    /// Starts the fetch of an @import rule, or returns the fetch of the same request (its URL, mode, credentials mode,
+    /// integrity metadata and referrer) that another @import rule of the document already started. As in the browsers, a style
+    /// sheet is fetched once while the document loads, even when its response cannot be stored; once the document is
+    /// loaded, only the requests in progress at the same time are shared (see <see cref="Document.ReleaseSharedStyleSheetFetches"/>).
+    /// The timing of a shared request is reported once. The request is checked for each rule, e.g. against the content security
+    /// policies of the document.
+    /// </summary>
+    private static StyleSheetFetch StartSharedFetch(Dictionary<string, SharedStyleSheetFetch> sharedFetches, Document document, FetchRequest request, string? initiatorType, CancellationToken cancellationToken, out CancellationTokenRegistration registration)
+    {
+        var policyCount = document.ContentSecurityPoliciesOrNull?.Count ?? 0;
+        var key = string.Join(' ', Document.GetPreloadKey(request), request.ReferrerPolicy, request.Referrer, initiatorType, request.Integrity);
+        if (sharedFetches.TryGetValue(key, out var sharedFetch) && !sharedFetch.IsCanceled && sharedFetch.PolicyCount == policyCount)
+        {
+            if (!Fetching.UpgradeAndCheckRequest(request))
+            {
+                registration = default;
+                return new StyleSheetFetch(request, Task.FromResult(FetchResponse.NetworkError()), Timing: null);
+            }
+
+            registration = sharedFetch.AddUser(cancellationToken);
+            return new StyleSheetFetch(request, sharedFetch.Fetch.Response, Timing: null);
+        }
+
+        var cancellation = new CancellationTokenSource();
+        var fetch = StartFetch(document, request, initiatorType, cancellation.Token);
+        sharedFetch = new SharedStyleSheetFetch(fetch, cancellation, policyCount);
+        sharedFetches[key] = sharedFetch;
+        registration = sharedFetch.AddUser(cancellationToken);
+        return fetch;
+    }
+
     /// <summary>
     /// Starts the fetch of a style sheet (destination "style") with the fetch algorithm. Returns false when it cannot be
-    /// fetched (the URL needs a loader and the browsing context has none). The request URL modifiers of an @import
-    /// (https://drafts.csswg.org/css-values-5/#request-url-modifiers) set the mode, the credentials mode, the integrity
-    /// metadata and the referrer policy of the request. The request has no cryptographic nonce metadata, and the timing of
-    /// a request sent to the loader is reported to the performance timeline of the document by <see cref="WhenCompleted"/>,
-    /// unless <paramref name="initiatorType"/> is null. <paramref name="referrer"/> is the referrer of an @import rule of a
-    /// fetched style sheet. <paramref name="renderBlocking"/> is the render-blocking flag of the request
-    /// (https://fetch.spec.whatwg.org/#request-render-blocking).
+    /// fetched (see <see cref="CreateRequest"/>). The timing of a request sent to the loader is reported to the performance
+    /// timeline of the document by <see cref="WhenCompleted"/>, unless <paramref name="initiatorType"/> is null.
     /// </summary>
-    internal static bool TryStartFetch(Document document, BrowsingContext browsingContext, UrlRecord url, Element? initiator, string? initiatorType, CancellationToken cancellationToken, [NotNullWhen(true)] out StyleSheetFetch? fetch, CssRequestModifiers? modifiers = null, CssResourceReferrer? referrer = null, bool renderBlocking = false)
+    internal static bool TryStartFetch(Document document, BrowsingContext browsingContext, UrlRecord url, Element? initiator, string? initiatorType, CancellationToken cancellationToken, [NotNullWhen(true)] out StyleSheetFetch? fetch)
     {
-        modifiers ??= CssRequestModifiers.None;
+        fetch = CreateRequest(document, browsingContext, url, initiator, CssRequestModifiers.None, referrer: null, renderBlocking: false) is { } request ? StartFetch(document, request, initiatorType, cancellationToken) : null;
+        return fetch is not null;
+    }
+
+    /// <summary>
+    /// Creates the request of a style sheet, or returns null when it cannot be fetched (the URL needs a loader and the
+    /// browsing context has none). The request URL modifiers of an @import (https://drafts.csswg.org/css-values-5/#request-url-modifiers)
+    /// set the mode, the credentials mode, the integrity metadata and the referrer policy of the request. The request has no
+    /// cryptographic nonce metadata. <paramref name="referrer"/> is the referrer of an @import rule of a fetched style sheet.
+    /// <paramref name="renderBlocking"/> is the render-blocking flag of the request (https://fetch.spec.whatwg.org/#request-render-blocking).
+    /// </summary>
+    private static FetchRequest? CreateRequest(Document document, BrowsingContext browsingContext, UrlRecord url, Element? initiator, CssRequestModifiers modifiers, CssResourceReferrer? referrer, bool renderBlocking)
+    {
         if (browsingContext.Options.DocumentLoader is null && url.Scheme is not ("data" or "blob"))
-        {
-            fetch = null;
-            return false;
-        }
+            return null;
 
         // https://drafts.csswg.org/css-values-4/#fetch-a-style-resource: a no-cors request includes the credentials, a CORS
         // request (cross-origin()) only includes them for the same origin, unless its credentials mode is "include"
@@ -168,9 +283,13 @@ internal static class CssImportFetching
         request.Nonce = "";
         request.RenderBlocking = renderBlocking;
         referrer?.Apply(request, modifiers.ReferrerPolicy);
+        return request;
+    }
+
+    private static StyleSheetFetch StartFetch(Document document, FetchRequest request, string? initiatorType, CancellationToken cancellationToken)
+    {
         var timing = initiatorType is null ? null : ResourceTiming.Start(document, request, initiatorType);
-        fetch = new StyleSheetFetch(request, Fetching.StartFetch(request, cancellationToken), timing);
-        return true;
+        return new StyleSheetFetch(request, Fetching.StartFetch(request, cancellationToken), timing);
     }
 
     /// <summary>

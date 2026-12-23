@@ -368,9 +368,14 @@ internal sealed partial class CssRuleParser
         rule.SetParentStyleSheet(null);
 
         // The style sheet of a removed @import rule is no longer imported by the style sheet, as in browsers
-        if (rule is CssImportRule { StyleSheet: { } importedSheet })
+        if (rule is CssImportRule importRule)
         {
-            importedSheet.ParentStyleSheet = null;
+            if (sheet?.RootStyleSheet.ImportLoadState is { } importLoadState)
+            {
+                importLoadState.HasRemovedImports = true;
+            }
+
+            importRule.StyleSheet?.ParentStyleSheet = null;
         }
 
         CssStyleVersion.Increment(sheet);

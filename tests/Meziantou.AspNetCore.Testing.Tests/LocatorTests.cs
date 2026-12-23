@@ -587,6 +587,252 @@ public sealed class LocatorTests
     }
 
     [Fact]
+    public async Task Locator_TheContentOfAButtonTargetsTheButton()
+    {
+        await using var host = new ComponentTestHost(new ComponentTestHostOptions { DefaultTimeout = TimeSpan.FromMilliseconds(300) });
+        var page = await RenderMarkupAsync(host, """
+            <button disabled><span>Save</span></button>
+            <label>Name <input disabled><button><b>Info</b></button><a href="#help">Help</a><b>Text</b></label>
+            <div role="checkbox" aria-checked="false" tabindex="0"><span>Accept</span></div>
+            """);
+
+        await Expect(page.GetByText("Save")).ToBeDisabledAsync();
+        await Expect(page.GetByText("Save")).Not.ToBeEnabledAsync();
+        var exception = await Assert.ThrowsAsync<ElementNotInteractableException>(() => page.GetByText("Save").ClickAsync());
+        Assert.Contains("it is disabled", exception.Message, StringComparison.Ordinal);
+
+        // A button and a link in a label are not the control of the label
+        var clicks = new List<string>();
+        host.Document.AddEventListener("click", domEvent => clicks.Add(((Element)domEvent.Target!).TextContent!));
+        await page.GetByText("Info").ClickAsync();
+        await page.GetByText("Help").ClickAsync();
+        Assert.Equal(["Info", "Help"], clicks);
+        await Assert.ThrowsAsync<ElementNotInteractableException>(() => page.GetByText("Text").ClickAsync());
+
+        var checkbox = page.Find("[role=checkbox]");
+        checkbox.AddEventListener("click", _ => checkbox.SetAttribute("aria-checked", "true"));
+        await page.GetByText("Accept").CheckAsync();
+        await Expect(page.GetByText("Accept")).ToBeCheckedAsync();
+    }
+
+    [Fact]
+    public async Task Locator_SuccessiveClicksAreNotADoubleClick()
+    {
+        var clock = new Microsoft.Extensions.Time.Testing.FakeTimeProvider();
+        await using var host = new ComponentTestHost(new ComponentTestHostOptions { TimeProvider = clock });
+        var page = await RenderMarkupAsync(host, "<button>Go</button>");
+        var events = new List<string>();
+        var button = page.Find("button");
+        button.AddEventListener("click", domEvent => events.Add("click" + ((MouseEvent)domEvent).Detail.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        button.AddEventListener("dblclick", _ => events.Add("dblclick"));
+
+        await page.GetByRole("button").ClickAsync();
+        await button.ClickAsync();
+        await host.Input.ClickAsync(button);
+        Assert.Equal(["click1", "click1", "click1"], events);
+
+        events.Clear();
+        await page.GetByRole("button").DoubleClickAsync();
+        Assert.Equal(["click1", "click2", "dblclick"], events);
+
+        events.Clear();
+        await page.GetByRole("button").ClickAsync(new ClickOptions { ClickCount = 2 });
+        Assert.Equal(["click1", "click2", "dblclick"], events);
+    }
+
+    [Fact]
+    public async Task Locator_OrAndAndUseTheScopeOfTheOtherLocator()
+    {
+        await using var host = new ComponentTestHost();
+        var first = await RenderMarkupAsync(host, "<section><p>first</p></section>");
+        var second = await RenderMarkupAsync(host, "<section><p>second</p></section>");
+
+        Assert.Equal(["second"], GetTexts(first.Locator("#missing").Or(second.Locator("p"))));
+        Assert.Equal(["first", "second"], GetTexts(first.Locator("p").Or(second.Locator("p"))));
+        Assert.Empty(GetTexts(first.Locator("p").And(second.Locator("p"))));
+        Assert.Equal(["second"], GetTexts(host.Locator("p").And(second.Locator("p"))));
+
+        // In a filter, the other locator searches the filtered element too
+        Assert.Equal(["first"], GetTexts(host.Locator("section").Filter(new LocatorFilterOptions { Has = host.GetByText("missing").Or(host.GetByText("first")) })));
+
+        static string?[] GetTexts(Locator locator) => [.. locator.GetElements().Select(element => element.TextContent)];
+    }
+
+    [Fact]
+    public async Task GetByRole_AMissingPressedStateIsFalse()
+    {
+        await using var host = new ComponentTestHost();
+        var page = await RenderMarkupAsync(host, """
+            <button id="on" aria-pressed="true">On</button>
+            <button id="none">None</button>
+            <button id="off" aria-pressed="false">Off</button>
+            <button id="mixed" aria-pressed="mixed">Mixed</button>
+            """);
+
+        Assert.Equal(["none", "off"], page.GetByRole("button", options: new GetByRoleOptions { Pressed = false }).GetElements().Select(element => element.Id));
+        Assert.Equal(["on"], page.GetByRole("button", options: new GetByRoleOptions { Pressed = true }).GetElements().Select(element => element.Id));
+    }
+
+    [Fact]
+    public async Task Expect_TheTextIsTheTextOfTheLocators()
+    {
+        await using var host = new ComponentTestHost();
+        var page = await RenderMarkupAsync(host, """
+            <div id="script">hello<script>var x = 1;</script><style>p { color: red }</style></div>
+            <input type="submit" value="Go">
+            <div id="shadow"><template shadowrootmode="open"></template></div>
+            """);
+        page.Find("#shadow").AttachShadow(new ShadowRootInit { Mode = ShadowRootMode.Open }).InnerHtml = "<p>shadow text</p>";
+
+        await Expect(page.Locator("#script")).ToHaveTextAsync("hello");
+        await Expect(page.Locator("#script")).Not.ToContainTextAsync("var");
+        await Expect(page.Locator("input")).ToHaveTextAsync("Go");
+        await Expect(page.Locator("#shadow")).ToContainTextAsync("shadow text");
+    }
+
+    [Fact]
+    public async Task Locator_FillDoesNotSubmitTheForm()
+    {
+        await using var host = new ComponentTestHost();
+        var page = await RenderMarkupAsync(host, """
+            <form><input aria-label="Name"><textarea aria-label="Comment"></textarea><button>Send</button></form>
+            """);
+        var submissions = 0;
+        page.Find("form").AddEventListener("submit", domEvent =>
+        {
+            submissions++;
+            domEvent.PreventDefault();
+        });
+
+        await page.GetByLabel("Name").FillAsync("a\r\nb\nc");
+        Assert.Equal("a b c", page.GetByLabel("Name").InputValue);
+        await page.GetByLabel("Comment").FillAsync("a\nb");
+        Assert.Equal("a\nb", page.GetByLabel("Comment").InputValue);
+        Assert.Equal(0, submissions);
+    }
+
+    [Fact]
+    public async Task Locator_FillRejectsAnInvalidNumber()
+    {
+        await using var host = new ComponentTestHost();
+        var page = await RenderMarkupAsync(host, "<input type=\"number\" step=\"any\" value=\"5\">");
+        var input = page.Locator("input");
+
+        foreach (var value in new[] { "abc", "1,5", "12px" })
+        {
+            var exception = await Assert.ThrowsAsync<ElementNotInteractableException>(() => input.FillAsync(value));
+            Assert.Equal($"The value \"{value}\" is not a valid value for the input <input> of type \"number\"", exception.Message);
+        }
+
+        Assert.Equal("5", input.InputValue);
+        await input.FillAsync(" -1.5e1 ");
+        Assert.Equal("-1.5e1", input.InputValue);
+        await input.FillAsync("");
+        Assert.Equal("", input.InputValue);
+    }
+
+    [Fact]
+    public async Task Locator_SelectOptionWaitsForAnEnabledOption()
+    {
+        await using var host = new ComponentTestHost(new ComponentTestHostOptions { DefaultTimeout = TimeSpan.FromMilliseconds(300) });
+        var page = await RenderMarkupAsync(host, """
+            <select aria-label="Single">
+              <option value="1">One</option>
+              <option value="2" disabled>Two</option>
+              <optgroup label="Group" disabled><option value="3">Three</option></optgroup>
+              <option value="a">Same</option>
+              <option value="b">Same</option>
+            </select>
+            <select aria-label="Multiple" multiple>
+              <option value="a">Same</option>
+              <option value="b">Same</option>
+              <option value="c">Other</option>
+            </select>
+            """);
+        var single = page.GetByLabel("Single");
+        foreach (var value in new[] { "2", "Three" })
+        {
+            var exception = await Assert.ThrowsAsync<ElementNotInteractableException>(() => single.SelectOptionAsync(value));
+            Assert.Contains("is disabled", exception.Message, StringComparison.Ordinal);
+            Assert.Equal("1", single.InputValue);
+        }
+
+        await single.SelectOptionAsync("Same");
+        Assert.Equal("a", single.InputValue);
+
+        var selection = single.SelectOptionAsync("Two");
+        page.Find<HtmlOptionElement>("option[value='2']").Disabled = false;
+        await selection;
+        Assert.Equal("2", single.InputValue);
+
+        await page.GetByLabel("Multiple").SelectOptionAsync("Same", "c");
+        Assert.Equal(["a", "c"], page.FindAll("[multiple] option").Cast<HtmlOptionElement>().Where(option => option.Selected).Select(option => option.Value));
+    }
+
+    [Fact]
+    public async Task Waits_AnInfiniteTimeoutNeverExpires()
+    {
+        await using var host = new ComponentTestHost(new ComponentTestHostOptions { DefaultTimeout = Timeout.InfiniteTimeSpan, EnableJavaScript = true });
+        var page = await RenderMarkupAsync(host, "<p>Waiting</p>");
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        await host.WaitForAsync(() => stopwatch.ElapsedMilliseconds > 100);
+        await host.WaitForAsync(() => stopwatch.ElapsedMilliseconds > 200, Timeout.InfiniteTimeSpan);
+        await Expect(page.Locator("p")).ToHaveTextAsync("Waiting", Timeout.InfiniteTimeSpan);
+
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
+        await Assert.ThrowsAsync<OperationCanceledException>(() => host.WaitForAsync(() => false, cancellationToken: cancellation.Token));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Waits_ExpireWhenTheEventLoopAlwaysHasATask(bool enableJavaScript)
+    {
+        await using var host = new ComponentTestHost(new ComponentTestHostOptions { DefaultTimeout = TimeSpan.FromMilliseconds(300), EnableJavaScript = enableJavaScript });
+        var page = await RenderMarkupAsync(host, "<p>Text</p>");
+        var count = 0;
+        QueueTask();
+
+        // A condition is evaluated while the event loop has tasks
+        await host.WaitForAsync(() => count > 10);
+        await Expect(page.Locator("p")).ToHaveTextAsync("Text");
+        await Assert.ThrowsAsync<TimeoutException>(() => host.WaitForIdleAsync());
+        await Assert.ThrowsAsync<TimeoutException>(() => host.WaitForAsync(() => false));
+
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(50));
+        await Assert.ThrowsAsync<OperationCanceledException>(() => host.WaitForAsync(() => false, Timeout.InfiniteTimeSpan, cancellation.Token));
+
+        void QueueTask()
+        {
+            count++;
+            host.BrowsingContext.EventLoop.QueueTask(QueueTask);
+        }
+    }
+
+    [Fact]
+    public async Task Waits_CanOverlap()
+    {
+        await using var host = new ComponentTestHost(new ComponentTestHostOptions { EnableJavaScript = true });
+        var counters = new List<RenderedComponent<Counter>>();
+        for (var i = 0; i < 4; i++)
+        {
+            counters.Add(await host.RenderAsync<Counter>());
+        }
+
+        await Task.WhenAll(counters.Select(counter => Task.Run(async () =>
+        {
+            for (var i = 1; i <= 20; i++)
+            {
+                await counter.GetByRole("button").ClickAsync();
+                await Expect(counter.GetByRole("status")).ToHaveTextAsync(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"Current count: {i}"));
+            }
+        })));
+
+        await Task.WhenAll(Enumerable.Range(0, 20).Select(_ => host.WaitForIdleAsync()));
+        Assert.Equal(["Current count: 20", "Current count: 20", "Current count: 20", "Current count: 20"], counters.Select(counter => counter.GetByRole("status").TextContent));
+    }
+
+    [Fact]
     public async Task Expect_AssertsTheStatesOfTheElements()
     {
         await using var host = new ComponentTestHost(new ComponentTestHostOptions { DefaultTimeout = TimeSpan.FromMilliseconds(200) });

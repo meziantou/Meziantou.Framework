@@ -1,9 +1,12 @@
+using System.Diagnostics;
+using System.Runtime.ExceptionServices;
 using Meziantou.AspNetCore.Testing.Components.Internals;
 using Meziantou.AspNetCore.Testing.Components.JSInterop;
 using Meziantou.AspNetCore.Testing.Components.Navigation;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.JavaScript;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Infrastructure;
 using Microsoft.AspNetCore.Components.Routing;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
@@ -38,8 +41,9 @@ public sealed class ComponentTestHost : TestPage
 {
     private readonly ComponentTestHostOptions _options;
     private readonly EventLoopDispatcher _dispatcher;
-    private readonly PageJSRuntime? _pageJSRuntime;
+    private readonly PageJSRuntime _pageJSRuntime;
     private readonly TestJSRuntime _jsRuntime;
+    private readonly PendingWork _pendingWork = new();
     private ServiceProvider? _serviceProvider;
     private WebPlatformRenderer? _renderer;
     private bool _bodyHostsRootComponent;
@@ -67,18 +71,14 @@ public sealed class ComponentTestHost : TestPage
     {
         _options = options;
         _dispatcher = new EventLoopDispatcher(BrowsingContext.EventLoop);
-        if (scriptEngine is not null)
-        {
-            _pageJSRuntime = new PageJSRuntime(scriptEngine, () => BrowsingContext, _dispatcher);
-        }
-
         JSInterop = new ComponentJSInterop();
-        _jsRuntime = new TestJSRuntime(JSInterop, () => Document, () => _pageJSRuntime);
-        NavigationManager = new TestNavigationManager();
+        _pageJSRuntime = new PageJSRuntime(scriptEngine, () => BrowsingContext, _dispatcher, _pendingWork, JSInterop);
+        _jsRuntime = new TestJSRuntime(JSInterop, _pageJSRuntime, new BlazorScriptFunctions(() => Document, _pageJSRuntime, node => _renderer?.Applier.IsRendered(node) is true), _dispatcher);
+        NavigationManager = new TestNavigationManager(_pendingWork, _dispatcher);
 
         // Load the host page and its resources (style sheets, scripts...)
         var baseUri = new Uri(_options.BaseUrl, UriKind.Absolute);
-        using (_dispatcher.Enter())
+        using (EnterPage())
         {
             var html = _options.HostPage;
             if (_options.StyleSheets.Count > 0)
@@ -89,10 +89,10 @@ public sealed class ComponentTestHost : TestPage
             }
 
             BrowsingContext.Navigate(baseUri.AbsoluteUri, _ => html);
-            BrowsingContext.EventLoop.RunUntilIdle();
+            RunEventLoop();
         }
 
-        NavigationManager.Initialize(baseUri.AbsoluteUri, baseUri.AbsoluteUri, () => BrowsingContext);
+        NavigationManager.Initialize(baseUri.AbsoluteUri, baseUri.AbsoluteUri, BrowsingContext.Window);
         Services = new ServiceCollection();
         Services.TryAddSingleton<ILoggerFactory>(NullLoggerFactory.Instance);
         Services.TryAdd(ServiceDescriptor.Singleton(typeof(ILogger<>), typeof(NullLogger<>)));
@@ -102,6 +102,13 @@ public sealed class ComponentTestHost : TestPage
         var interception = new NavigationInterception(NavigationManager, () => BrowsingContext, () => _dispatcher);
         Services.AddSingleton<INavigationInterception>(interception);
         Services.AddSingleton<IScrollToLocationHash>(interception);
+
+        // The other services that the applications find in the hosts of Blazor
+        Services.TryAddSingleton<IErrorBoundaryLogger, ErrorBoundaryLogger>();
+        Services.TryAddSingleton<ComponentStatePersistenceManager>();
+        Services.TryAddSingleton(provider => provider.GetRequiredService<ComponentStatePersistenceManager>().State);
+        Services.AddSupplyValueFromPersistentComponentStateProvider();
+        Services.AddSupplyValueFromQueryProvider();
     }
 
     /// <summary>Gets the services of the components. Add services before the first component is rendered.</summary>
@@ -125,7 +132,8 @@ public sealed class ComponentTestHost : TestPage
             if (_renderer is null)
             {
                 var loggerFactory = ServiceProvider.GetRequiredService<ILoggerFactory>();
-                _renderer = new WebPlatformRenderer(ServiceProvider, loggerFactory, _dispatcher, Document, _options.CustomEventArgs.AsReadOnly());
+                RestoreComponentState(ServiceProvider);
+                _renderer = new WebPlatformRenderer(ServiceProvider, loggerFactory, _dispatcher, _pendingWork, Document, _options);
                 _renderer.SetElementReferenceContext(new WebElementReferenceContext(_jsRuntime));
             }
 
@@ -166,14 +174,14 @@ public sealed class ComponentTestHost : TestPage
         parameters?.Invoke(builder);
 
         RenderedComponent<TComponent> result;
-        using (_dispatcher.Enter())
+        using (EnterPage())
         {
             var renderer = Renderer;
             var container = GetContainer(options);
             var component = (TComponent)renderer.CreateComponent(typeof(TComponent));
             var componentId = renderer.AssignRootComponentId(component);
             renderer.Applier.AttachRootComponent(componentId, container);
-            _ = renderer.RenderRootAsync(componentId, builder.Build());
+            renderer.RenderRoot(componentId, builder.Build());
             result = new RenderedComponent<TComponent>(this, componentId, component);
             RunEventLoop();
         }
@@ -221,7 +229,7 @@ public sealed class ComponentTestHost : TestPage
     {
         ArgumentNullException.ThrowIfNull(action);
         Task task;
-        using (_dispatcher.Enter())
+        using (EnterPage())
         {
             task = action();
         }
@@ -235,15 +243,24 @@ public sealed class ComponentTestHost : TestPage
     protected internal override IDisposable? EnterEventLoop() => _dispatcher?.Enter();
 
     /// <inheritdoc />
-    protected override bool IsIdle() => base.IsIdle() && !(_renderer?.HasPendingTasks ?? false);
+    protected override bool IsIdle() => base.IsIdle() && !_pendingWork.HasPendingTasks;
 
     /// <inheritdoc />
-    protected override IReadOnlyCollection<Task> GetPendingTasks() => _renderer?.GetPendingTasks() ?? [];
+    protected override IReadOnlyCollection<Task> GetPendingTasks() => _pendingWork.GetPendingTasks();
+
+    private protected override string? DescribePendingWork()
+    {
+        var descriptions = _pendingWork.GetPendingDescriptions();
+        if (descriptions.Length == 0)
+            return null;
+
+        return string.Join(", ", descriptions) + $". Complete the task, or set {nameof(ComponentTestHostOptions)}.{nameof(ComponentTestHostOptions.IsLongRunningComponent)} for a component whose lifecycle methods never complete";
+    }
 
     /// <inheritdoc />
     protected override void ThrowIfFailed()
     {
-        if (_renderer?.TakeUnhandledExceptions() is { Length: > 0 } exceptions)
+        if (_pendingWork.TakeExceptions() is { Length: > 0 } exceptions)
         {
             if (exceptions.Length == 1)
                 throw new ComponentException(exceptions[0].Message, exceptions[0]);
@@ -253,7 +270,7 @@ public sealed class ComponentTestHost : TestPage
     }
 
     private static ComponentScriptEngine? CreateScriptEngine(ComponentTestHostOptions options)
-        => options.EnableJavaScript ? new ComponentScriptEngine(new JavaScriptScriptEngineOptions { Timeout = options.DefaultTimeout, TimeProvider = options.TimeProvider }) : null;
+        => options.EnableJavaScript ? new ComponentScriptEngine(new JavaScriptScriptEngineOptions { Timeout = options.DefaultTimeout == Timeout.InfiniteTimeSpan ? null : options.DefaultTimeout, TimeProvider = options.TimeProvider }) : null;
 
     private Element GetContainer(RenderOptions? options)
     {
@@ -275,74 +292,149 @@ public sealed class ComponentTestHost : TestPage
         return div;
     }
 
+    // A test can restore a state before the first render (ComponentStatePersistenceManager.RestoreStateAsync), and the state
+    // is restored once: the components get an empty state otherwise, as in an application that was not prerendered
+    private static void RestoreComponentState(IServiceProvider serviceProvider)
+    {
+        try
+        {
+            _ = serviceProvider.GetRequiredService<PersistentComponentState>().TryTakeFromJson<object>("", out _);
+        }
+        catch (InvalidOperationException)
+        {
+            var task = serviceProvider.GetRequiredService<ComponentStatePersistenceManager>().RestoreStateAsync(new EmptyComponentStateStore());
+            Debug.Assert(task.IsCompleted, "The store is synchronous");
+        }
+    }
+
     /// <inheritdoc />
     protected override void Dispose(bool disposing)
     {
-        if (!IsDisposed && disposing)
+        if (IsDisposed || !disposing)
         {
-            if (_renderer is not null)
-            {
-                using (_dispatcher.Enter())
-                {
-                    _renderer.Dispose();
-                }
-            }
-
-            _serviceProvider?.Dispose();
-            _pageJSRuntime?.Dispose();
+            base.Dispose(disposing);
+            return;
         }
 
-        base.Dispose(disposing);
+        // Each step runs even when the previous one fails
+        var exceptions = new List<Exception>();
+        Run(() => _renderer?.Dispose());
+        _renderer = null;
+        Run(() => _serviceProvider?.Dispose());
+        _serviceProvider = null;
+
+        Run(() => _pageJSRuntime.Dispose());
+        Run(() => base.Dispose(disposing));
+        ThrowDisposeExceptions(exceptions);
+
+        void Run(Action action)
+        {
+            try
+            {
+                using (EnterPage())
+                {
+                    action();
+                }
+
+                ThrowIfFailed();
+            }
+            catch (Exception ex)
+            {
+                exceptions.Add(ex);
+            }
+        }
     }
 
     /// <inheritdoc />
     protected override async ValueTask DisposeAsyncCore()
     {
+        var exceptions = new List<Exception>();
         if (!IsDisposed)
         {
             // The components and the services release their JavaScript objects when they are disposed: the calls run on
             // the event loop of the page, so the event loop runs until the disposal completes
-            if (_renderer is not null)
+            if (Interlocked.Exchange(ref _renderer, null) is { } renderer)
             {
-                Task disposeTask;
-                using (_dispatcher.Enter())
-                {
-                    disposeTask = _renderer.DisposeAsync().AsTask();
-                }
-
-                await RunEventLoopUntilCompletedAsync(disposeTask).ConfigureAwait(false);
-                _renderer = null;
+                await RunDisposeAsync(renderer, exceptions).ConfigureAwait(false);
             }
 
-            if (_serviceProvider is not null)
+            if (Interlocked.Exchange(ref _serviceProvider, null) is { } serviceProvider)
             {
-                Task disposeTask;
-                using (_dispatcher.Enter())
-                {
-                    disposeTask = _serviceProvider.DisposeAsync().AsTask();
-                }
-
-                await RunEventLoopUntilCompletedAsync(disposeTask).ConfigureAwait(false);
-                _serviceProvider = null;
+                await RunDisposeAsync(serviceProvider, exceptions).ConfigureAwait(false);
             }
         }
 
-        await base.DisposeAsyncCore().ConfigureAwait(false);
-    }
-
-    private async Task RunEventLoopUntilCompletedAsync(Task task)
-    {
         try
         {
-            await WaitForAsync(() => task.IsCompleted).ConfigureAwait(false);
+            await base.DisposeAsyncCore().ConfigureAwait(false);
         }
-        catch (TimeoutException)
+        catch (Exception ex)
         {
-            // The page does not answer anymore (for instance a script that never resolves its promise): the disposal
-            // must not block the test
-            return;
+            exceptions.Add(ex);
         }
 
-        await task.ConfigureAwait(false);
+        ThrowDisposeExceptions(exceptions);
+    }
+
+    /// <summary>Disposes an object, and runs the event loop until the disposal completes. The exceptions are added to the list.</summary>
+    private async Task RunDisposeAsync(IAsyncDisposable disposable, List<Exception> exceptions)
+    {
+        var stopwatch = Stopwatch.StartNew();
+        Task? task = null;
+        while (true)
+        {
+            try
+            {
+                if (task is null)
+                {
+                    using (EnterPage())
+                    {
+                        task = disposable.DisposeAsync().AsTask();
+                    }
+                }
+
+                var timeout = DefaultTimeout;
+                if (timeout != Timeout.InfiniteTimeSpan)
+                {
+                    timeout = timeout > stopwatch.Elapsed ? timeout - stopwatch.Elapsed : TimeSpan.Zero;
+                }
+
+                await WaitForAsync(() => task.IsCompleted, timeout).ConfigureAwait(false);
+                await task.ConfigureAwait(false);
+                ThrowIfFailed();
+                return;
+            }
+            catch (TimeoutException) when (task is { IsCompleted: false })
+            {
+                // The page does not answer anymore (for instance a script that never resolves its promise): the disposal
+                // must not block the test
+                return;
+            }
+            catch (Exception ex)
+            {
+                // An exception of a component is reported before the end of the disposal of the other components
+                exceptions.Add(ex);
+                if (task is null or { IsCompleted: true })
+                    return;
+            }
+        }
+    }
+
+    private static void ThrowDisposeExceptions(List<Exception> exceptions)
+    {
+        if (exceptions is [var exception])
+        {
+            ExceptionDispatchInfo.Throw(exception);
+        }
+
+        if (exceptions.Count > 1)
+            throw new AggregateException("The disposal of the host failed", exceptions);
+    }
+
+    private sealed class EmptyComponentStateStore : IPersistentComponentStateStore
+    {
+        public Task<IDictionary<string, byte[]>> GetPersistedStateAsync() => Task.FromResult<IDictionary<string, byte[]>>(new Dictionary<string, byte[]>(StringComparer.Ordinal));
+
+        public Task PersistStateAsync(IReadOnlyDictionary<string, byte[]> state) => Task.CompletedTask;
     }
 }

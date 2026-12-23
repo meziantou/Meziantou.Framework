@@ -6,7 +6,7 @@ namespace Meziantou.AspNetCore.Testing.Internals;
 /// Serves the files of folders for the URLs of an origin. A URL of a folder serves its <c>index.html</c> file, and the URL
 /// of a folder without its trailing slash redirects to it, as a web server does, so that the relative URLs of the page
 /// resolve in the folder. The URLs without a file and without an extension serve the fallback file, when there is one.
-/// The other URLs are network errors.
+/// The other URLs of the origin are 404 responses, and the URLs of the other origins are network errors.
 /// </summary>
 internal sealed class StaticFilesDocumentLoader(Uri baseUri, IReadOnlyList<KeyValuePair<string, string>> folders, string? fallbackPath = null) : DocumentLoader
 {

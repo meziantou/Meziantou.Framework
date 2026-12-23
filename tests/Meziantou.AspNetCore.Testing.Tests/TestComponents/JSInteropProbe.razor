@@ -1,0 +1,27 @@
+@inject IJSRuntime JS
+
+@code {
+    /// <summary>The JavaScript runtime of the component: the tests call it on the dispatcher of the host.</summary>
+    public IJSRuntime Runtime => JS;
+
+    [JSInvokable]
+    public static byte[] Reverse(byte[] value, byte[] other) => [.. value.Reverse(), .. other];
+
+    [JSInvokable]
+    public static async Task<string> SlowAsync()
+    {
+        await Task.Delay(200);
+        return "done";
+    }
+
+    [JSInvokable]
+    public static async Task<string> ReadStreamAsync(IJSStreamReference stream)
+    {
+        await using var content = await stream.OpenReadStreamAsync();
+        using var reader = new StreamReader(content);
+        return await reader.ReadToEndAsync();
+    }
+
+    [JSInvokable]
+    public static async Task<string> CallBackAsync(IJSObjectReference reference) => await reference.InvokeAsync<string>("getName");
+}

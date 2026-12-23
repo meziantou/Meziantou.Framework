@@ -5,7 +5,8 @@ namespace Meziantou.AspNetCore.Testing.Internals;
 
 /// <summary>
 /// Counts the requests in flight of each browsing context, apart from the long-lived requests (server-sent events, long
-/// polling...), which never end while the page is open and so must not prevent the page from being idle.
+/// polling...), which never end while the page is open and so must not prevent the page from being idle. Records why the last
+/// navigation of each browsing context failed.
 /// </summary>
 internal sealed class TrackingDocumentLoader(DocumentLoader inner, Func<DocumentRequest, bool>? isLongLived) : DocumentLoader
 {
@@ -18,9 +19,20 @@ internal sealed class TrackingDocumentLoader(DocumentLoader inner, Func<Document
         var counters = request.BrowsingContext is { } context ? GetCounters(context) : null;
         var longLived = isLongLived?.Invoke(request) ?? false;
         counters?.Increment(longLived);
+        var isNavigation = counters is not null && request is { Mode: RequestMode.Navigate, Destination: RequestDestination.Document };
+        if (isNavigation)
+        {
+            counters!.NavigationException = null;
+        }
+
         try
         {
             return await inner.LoadAsync(request, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (isNavigation && ex is not OperationCanceledException)
+        {
+            counters!.NavigationException = ex;
+            throw;
         }
         finally
         {
@@ -38,6 +50,9 @@ internal sealed class TrackingDocumentLoader(DocumentLoader inner, Func<Document
         private int _longLivedRequests;
 
         public int Requests => Volatile.Read(ref _requests);
+
+        /// <summary>Gets or sets the exception of the last navigation, or null.</summary>
+        public Exception? NavigationException { get; set; }
 
         public int LongLivedRequests => Volatile.Read(ref _longLivedRequests);
 

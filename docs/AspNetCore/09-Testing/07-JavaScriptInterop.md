@@ -22,11 +22,27 @@ Assert.Same(component.Find("#focus-target"), host.GetElement((ElementReference)i
 ```
 <!-- endref -->
 
-A call that is not set up returns the default value of its type, or throws an [UnplannedJSInvocationException](cref:Meziantou.AspNetCore.Testing.Components.JSInterop.UnplannedJSInvocationException) in [JSInteropMode.Strict](cref:Meziantou.AspNetCore.Testing.Components.JSInterop.JSInteropMode.Strict). `ElementReference.FocusAsync()` focuses the element without set up.
+A call that is not set up returns the default value of its type, or throws an [UnplannedJSInvocationException](cref:Meziantou.AspNetCore.Testing.Components.JSInterop.UnplannedJSInvocationException) in [JSInteropMode.Strict](cref:Meziantou.AspNetCore.Testing.Components.JSInterop.JSInteropMode.Strict).
+
+The invocations have the function they call ([Identifier](cref:Meziantou.AspNetCore.Testing.Components.JSInterop.JSInvocation.Identifier)), and [CallType](cref:Meziantou.AspNetCore.Testing.Components.JSInterop.JSInvocation.CallType) tells whether it is a function call, a constructor (`InvokeConstructorAsync`), or a property that is read or set (`GetValueAsync`, `SetValueAsync`). [Setup](cref:Meziantou.AspNetCore.Testing.Components.JSInterop.ComponentJSInterop.Setup) sets the results of all of them. For a function of an `IJSObjectReference`, [Target](cref:Meziantou.AspNetCore.Testing.Components.JSInterop.JSInvocation.Target) is the object.
+
+## Built-in components of Blazor
+
+The components of Blazor that need JavaScript work without set up, whether the page runs JavaScript or not:
+
+| Component | Behavior in the test |
+| --- | --- |
+| `ElementReference.FocusAsync()`, `FocusOnNavigate` | Focus the element. As in a browser, the call fails for an element that cannot have the focus method |
+| `InputFile` | Gives the selected files to the component: see [Select files](04-UserInput.md#select-files) |
+| `Virtualize` | Renders the items of the viewport, computed by the layout of the page, and the next ones when the page scrolls |
+| `NavigationLock` | Prevents the navigations, and confirms the external ones |
+| `PageTitle`, `HeadContent` | Change the `head` of the page. Render `HeadOutlet` too |
+
+`Virtualize` renders the items in the next frames of the page, and the host does not wait for its `ItemsProvider`: after a scroll, wait for the items with an assertion of `Expect`.
 
 ## Run the scripts of the page
 
-With [EnableJavaScript](cref:Meziantou.AspNetCore.Testing.Components.ComponentTestHostOptions.EnableJavaScript), the page runs its scripts, and the calls that are not set up call its functions. The element references are the elements of the page, the `IJSObjectReference` results and the `import()` of the JavaScript modules work, and the scripts call the .NET methods of a `DotNetObjectReference` with `invokeMethodAsync()`:
+With [EnableJavaScript](cref:Meziantou.AspNetCore.Testing.Components.ComponentTestHostOptions.EnableJavaScript), the page runs its scripts, and the calls that are not set up call its functions. The element references are the elements of the page, the `IJSObjectReference` results and the `import()` of the JavaScript modules work, and the scripts call the .NET methods of a `DotNetObjectReference` with `invokeMethodAsync()`. The byte arrays, the streams (`IJSStreamReference`, `DotNetStreamReference`), the constructors and the properties work too:
 
 <!-- ref:../../../tests/Meziantou.AspNetCore.Testing.Tests/ComponentTestHostTests.cs;region=ComponentTestHost_PageJavaScript;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -51,5 +67,9 @@ await component.GetByRole("button", "Call JS").ClickAsync();
 Assert.Equal("focus-target: Hello Ada", component.Find("#result").TextContent);
 ```
 <!-- endref -->
+
+The actions do not wait for the .NET methods that the scripts call: wait for their result with an assertion of `Expect`. An exception of a script is a `JSException` in the component.
+
+The synchronous interop (`IJSInProcessRuntime`, `invokeMethod()`) and the functions of the `Blazor` object that applications call (`Blazor.start()`, `Blazor.navigateTo()`...) are not available: test these with the pages of the application, as in [Blazor applications](09-BlazorApplications.md).
 
 The scripts run in the process of the tests: only load scripts you trust.

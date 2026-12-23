@@ -109,16 +109,12 @@ internal sealed class EventDelegator(Document document, EventDelegator.DispatchC
     private void OnGlobalEvent(Event domEvent)
     {
         var eventName = domEvent.Type;
-        var candidate = domEvent.Target switch
-        {
-            Element element => element,
-            Node node => node.ParentElement,
-            _ => null,
-        };
-
         var isNonBubbling = NonBubblingEvents.Contains(eventName);
         var stopPropagationWasRequested = false;
-        while (candidate is not null)
+
+        // The path is the one of the DOM event: a handler can remove the target or its ancestors from the document, and the
+        // event still reaches the handlers of the elements that contained the target
+        foreach (var candidate in domEvent.ComposedPath().OfType<Element>())
         {
             if (_elementInfos.TryGetValue(candidate, out var info))
             {
@@ -146,8 +142,6 @@ internal sealed class EventDelegator(Document document, EventDelegator.DispatchC
 
             if (isNonBubbling || stopPropagationWasRequested)
                 break;
-
-            candidate = candidate.ParentElement;
         }
     }
 

@@ -1,0 +1,18 @@
+<div @onclick="() => OuterClicks++">
+    @if (ShowButton)
+    {
+        <button @onclick="() => ShowButton = false">Remove</button>
+    }
+    @if (ShowStoppedButton)
+    {
+        <button @onclick="() => ShowStoppedButton = false" @onclick:stopPropagation>Remove without bubbling</button>
+    }
+</div>
+
+@code {
+    public int OuterClicks { get; private set; }
+
+    public bool ShowButton { get; private set; } = true;
+
+    public bool ShowStoppedButton { get; private set; } = true;
+}

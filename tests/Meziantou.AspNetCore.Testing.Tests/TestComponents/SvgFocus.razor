@@ -1,0 +1,9 @@
+<svg width="20" height="20">
+    <circle @ref="Focusable" id="focusable" tabindex="0" r="5" />
+    <circle @ref="NotFocusable" r="5" />
+</svg>
+
+@code {
+    public ElementReference Focusable;
+    public ElementReference NotFocusable;
+}

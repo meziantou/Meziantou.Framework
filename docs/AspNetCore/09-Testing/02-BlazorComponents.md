@@ -31,7 +31,9 @@ Assert.Equal("""
 
 ## Services
 
-Add the services of the components to [Services](cref:Meziantou.AspNetCore.Testing.Components.ComponentTestHost.Services) before the first render. The host registers `IJSRuntime`, `NavigationManager` and the services of the router.
+Add the services of the components to [Services](cref:Meziantou.AspNetCore.Testing.Components.ComponentTestHost.Services) before the first render. The host registers `IJSRuntime`, `NavigationManager`, the services of the router, and the other services a Blazor application has: the persistent component state, the antiforgery state provider and the error boundary logger. The logging of the components is discarded, unless you add your own.
+
+The host disposes the components, then the services, then the page. An exception of a `Dispose` or `DisposeAsync` method fails the test, once everything is disposed: `DisposeAsync` and `Dispose` of the host throw it, or an `AggregateException` when there are several ones.
 
 ## Waiting
 
@@ -51,6 +53,32 @@ await Expect(loader.Locator(".data")).ToHaveTextAsync("Loaded");
 <!-- endref -->
 
 The [assertions](03-Locators.md#assert-the-state-of-the-page) of `Expect` retry until they pass. For other conditions, `WaitForAsync`, `WaitForAssertionAsync` and `WaitForIdleAsync` run the event loop too. They all fail after [DefaultTimeout](cref:Meziantou.AspNetCore.Testing.TestPage.DefaultTimeout) (10 seconds).
+
+Several operations on the same page can overlap, as in `Task.WhenAll(page.WaitForDialogAsync(), button.ClickAsync())`: they use the page in turn.
+
+### Components that are never idle
+
+A component that updates a clock or polls a service in a loop of `OnInitializedAsync` is never idle: the actions fail after the timeout, with an exception that names the component. Tell the host not to wait for the lifecycle methods of such a component with [IsLongRunningComponent](cref:Meziantou.AspNetCore.Testing.Components.ComponentTestHostOptions.IsLongRunningComponent):
+
+<!-- ref:../../../tests/Meziantou.AspNetCore.Testing.Tests/ComponentTestHostTests.cs;region=ComponentTestHost_LongRunningComponent;format=md-fenced-code-block;dedent=true -->
+```csharp
+await using var host = new ComponentTestHost(new ComponentTestHostOptions
+{
+    // The clock renders the time in a loop: its OnInitializedAsync method never completes
+    IsLongRunningComponent = component => component is Clock,
+});
+var clock = await host.RenderAsync<Clock>();
+
+await Expect(clock.Locator("#ticks")).ToHaveTextAsync("3");
+await clock.GetByRole("textbox").FillAsync("hello");
+await clock.GetByRole("button", "Save").ClickAsync();
+Assert.Equal("Saved hello", clock.Find("#status").TextContent);
+```
+<!-- endref -->
+
+The host still waits for the event handlers of the component, and an exception in its loop still fails the test.
+
+### Exceptions
 
 An exception that a component does not handle (no error boundary) fails the action that caused it with a [ComponentException](cref:Meziantou.AspNetCore.Testing.Components.ComponentException).
 
@@ -77,6 +105,10 @@ await host.NavigateAsync("/missing");
 Assert.Equal("Not found", app.Find("p").TextContent);
 ```
 <!-- endref -->
+
+- The URL of the page and the history are the ones of a browser: `history.back()` and `host.BrowsingContext.Window.History` render the previous page, and `FocusOnNavigate` focuses its element.
+- `NavigationLock` and `RegisterLocationChangingHandler` can prevent a navigation. With `ConfirmExternalNavigation`, the page shows a confirmation when it is left: see [Dialogs](05-Dialogs.md).
+- A navigation out of the application (another site, or `forceLoad: true`) does not leave the page: [History](cref:Meziantou.AspNetCore.Testing.Components.Navigation.TestNavigationManager.History) of `host.NavigationManager` records it.
 
 ## Pages
 

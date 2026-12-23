@@ -35,6 +35,23 @@ await Expect(page.Locator("#greeting")).ToHaveTextAsync("Hello Ada");
 
 The pages handle the cookies and the redirects, as a browser does: the pages of a [WebAppBrowser](cref:Meziantou.AspNetCore.Testing.WebAppBrowser) share their cookies ([Cookies](cref:Meziantou.AspNetCore.Testing.WebAppBrowser.Cookies)), and two browsers are two users.
 
+### Hosts
+
+An application in memory answers the requests for the host of its base address. The requests for the other hosts (a script of a CDN, an external link) are network errors, so a test never gets a page of the application instead of an external page. List the other hosts of the application in [ApplicationHosts](cref:Meziantou.AspNetCore.Testing.WebAppBrowserOptions.ApplicationHosts):
+
+<!-- ref:../../../tests/Meziantou.AspNetCore.Testing.Tests/WebAppBrowserTests.cs;region=WebAppBrowser_ApplicationHosts;format=md-fenced-code-block;dedent=true -->
+```csharp
+var options = new WebAppBrowserOptions
+{
+    // The application answers these hosts, in addition to the host of its base address
+    ApplicationHosts = { "admin.example.com", "*.tenants.example.com" },
+};
+await using var multiTenantBrowser = WebAppBrowser.Create(factory.Server, options);
+var tenantPage = await multiTenantBrowser.OpenAsync("https://contoso.tenants.example.com/");
+await Expect(tenantPage).ToHaveTitleAsync("Home");
+```
+<!-- endref -->
+
 ## Replace the services of the application
 
 Configure the application as in any integration test of ASP.NET Core, then open its pages:
@@ -56,7 +73,7 @@ Assert.Equal("Bonjour Ada", page.Find("#greeting").TextContent);
 
 ## Pages
 
-[BrowserPage](cref:Meziantou.AspNetCore.Testing.BrowserPage) navigates (`GoToAsync`, `GoBackAsync`, `GoForwardAsync`, `ReloadAsync`) and waits until the new document is loaded. The queries, the actions, the waits and the snapshots are the ones of [TestPage](cref:Meziantou.AspNetCore.Testing.TestPage), shared with the tests of Blazor components: see [Locators and assertions](03-Locators.md), [User input](04-UserInput.md), [Dialogs](05-Dialogs.md) and [Snapshots](06-Snapshots.md).
+[BrowserPage](cref:Meziantou.AspNetCore.Testing.BrowserPage) navigates (`GoToAsync`, `GoBackAsync`, `GoForwardAsync`, `ReloadAsync`) and waits until the new document is loaded. A navigation that gets no response (the server refuses the connection, the application throws an exception, an unknown host) throws a [PageNavigationException](cref:Meziantou.AspNetCore.Testing.PageNavigationException), with the exception of the application or of the network as its inner exception. A response with an error status, such as 404 or 500, is a page like the others. The queries, the actions, the waits and the snapshots are the ones of [TestPage](cref:Meziantou.AspNetCore.Testing.TestPage), shared with the tests of Blazor components: see [Locators and assertions](03-Locators.md), [User input](04-UserInput.md), [Dialogs](05-Dialogs.md) and [Snapshots](06-Snapshots.md).
 
 The pages run their scripts; set [EnableJavaScript](cref:Meziantou.AspNetCore.Testing.WebAppBrowserOptions.EnableJavaScript) to false to test the pages as without JavaScript. The errors of the scripts are in [ScriptErrors](cref:Meziantou.AspNetCore.Testing.TestPage.ScriptErrors), their console in [ConsoleMessages](cref:Meziantou.AspNetCore.Testing.TestPage.ConsoleMessages), and the violations of the content security policies (including the ones raised while the document loads) in [ContentSecurityPolicyViolations](cref:Meziantou.AspNetCore.Testing.TestPage.ContentSecurityPolicyViolations): what the developer tools of a browser report.
 

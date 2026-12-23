@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using Meziantou.AspNetCore.Testing.TestApp;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Wasm;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
@@ -94,6 +95,83 @@ public sealed class WebAppBrowserTests
         await page.GoToAsync("/sign-in");
         await page.GoBackAsync();
         await Expect(page).ToHaveTitleAsync("Home");
+    }
+
+    [Fact]
+    public async Task Navigation_ThrowsWhenTheRequestGetsNoResponse()
+    {
+        // The developer exception page of the Development environment answers the unhandled exceptions
+        await using var application = new WebApplicationFactory<Program>();
+        await using var factory = application.WithWebHostBuilder(builder => builder.UseEnvironment("Production"));
+        await using var browser = WebAppBrowser.Create(factory.Server);
+        var page = await browser.OpenAsync("/");
+        var exception = await Assert.ThrowsAsync<PageNavigationException>(() => page.GoToAsync("/throw"));
+        Assert.Equal($"The navigation to 'http://localhost/throw' failed: {exception.InnerException?.Message}", exception.Message);
+        Assert.Contains("The application failed", exception.InnerException!.ToString(), StringComparison.Ordinal);
+        await Assert.ThrowsAsync<PageNavigationException>(() => page.ReloadAsync());
+
+        // The page can be used again, and an error status is a page
+        await page.GoToAsync("/");
+        await Expect(page).ToHaveTitleAsync("Home");
+        await page.GoToAsync("/server-error");
+        Assert.Equal("Server error", page.Find("h1").TextContent);
+        await page.GoToAsync("/missing");
+        Assert.Equal("http://localhost/missing", page.Url);
+
+        await Assert.ThrowsAsync<PageNavigationException>(() => browser.OpenAsync("/throw"));
+        Assert.Same(page, Assert.Single(browser.Pages));
+    }
+
+    [Fact]
+    public async Task Navigation_ThrowsWhenTheConnectionIsRefused()
+    {
+        // The port of a listener that is stopped refuses the connections
+        int port;
+        using (var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0))
+        {
+            listener.Start();
+            port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+        }
+
+        await using var browser = WebAppBrowser.Create(new UriBuilder("http", "127.0.0.1", port).Uri);
+        var exception = await Assert.ThrowsAsync<PageNavigationException>(() => browser.OpenAsync("/"));
+        Assert.IsType<HttpRequestException>(exception.InnerException);
+    }
+
+    [Fact]
+    public async Task ApplicationHosts_TheOtherHostsAreNetworkErrors()
+    {
+        await using var factory = new WebApplicationFactory<Program>();
+        await using (var browser = WebAppBrowser.Create(factory.Server))
+        {
+            var page = await browser.OpenAsync("/");
+            var exception = await Assert.ThrowsAsync<PageNavigationException>(() => page.GoToAsync("https://external.example/client"));
+            Assert.Contains("The host 'external.example' is not a host of the application under test", exception.Message, StringComparison.Ordinal);
+
+            // The scripts get an error too, and the other ports and schemes of the host are the application
+            await page.GoToAsync("https://localhost:8443/external");
+            await Expect(page.Locator("output")).ToHaveTextAsync("fetch failed, script failed");
+        }
+
+        #region WebAppBrowser_ApplicationHosts
+        var options = new WebAppBrowserOptions
+        {
+            // The application answers these hosts, in addition to the host of its base address
+            ApplicationHosts = { "admin.example.com", "*.tenants.example.com" },
+        };
+        await using var multiTenantBrowser = WebAppBrowser.Create(factory.Server, options);
+        var tenantPage = await multiTenantBrowser.OpenAsync("https://contoso.tenants.example.com/");
+        await Expect(tenantPage).ToHaveTitleAsync("Home");
+        #endregion
+
+        await tenantPage.GoToAsync("https://ADMIN.example.com/");
+        foreach (var host in new[] { "tenants.example.com", "example.com", "admin.example.com.test" })
+        {
+            await Assert.ThrowsAsync<PageNavigationException>(() => tenantPage.GoToAsync($"https://{host}/"));
+        }
+
+        await using var openBrowser = WebAppBrowser.Create(factory.Server, new WebAppBrowserOptions { ApplicationHosts = { "*" } });
+        await openBrowser.OpenAsync("https://external.example/");
     }
 
     [Fact]

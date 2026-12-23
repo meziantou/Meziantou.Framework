@@ -102,6 +102,25 @@ app.MapGet("/dialogs", () => Html("Dialogs", """
     </script>
     """));
 
+app.MapGet("/throw", string () => throw new InvalidOperationException("The application failed"));
+app.MapGet("/server-error", () => Results.Content("<!DOCTYPE html><h1>Server error</h1>", "text/html", statusCode: 500));
+app.MapGet("/external", () => Html("External", """
+    <output></output>
+    <script>
+      const load = src => new Promise(resolve => {
+        const script = document.createElement('script');
+        script.onload = () => resolve('script loaded');
+        script.onerror = () => resolve('script failed');
+        script.src = src;
+        document.head.append(script);
+      });
+      Promise.all([
+        fetch('https://external.example/api/count').then(() => 'fetch succeeded', () => 'fetch failed'),
+        load('https://cdn.example/secure.js'),
+      ]).then(results => document.querySelector('output').textContent = results.join(', '));
+    </script>
+    """));
+
 app.Run();
 
 static IResult Html(string title, string body)

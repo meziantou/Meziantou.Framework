@@ -1,0 +1,10 @@
+@using Microsoft.AspNetCore.Components.Web.Virtualization
+<div id="list" style="height: 300px; overflow-y: auto">
+    <Virtualize Items="_items" ItemSize="30" OverscanCount="2">
+        <div class="item" style="height: 30px">Item @context</div>
+    </Virtualize>
+</div>
+
+@code {
+    private readonly List<int> _items = [.. Enumerable.Range(0, 1000)];
+}

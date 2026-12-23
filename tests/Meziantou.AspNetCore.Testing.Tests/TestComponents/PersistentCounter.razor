@@ -1,0 +1,8 @@
+@inject PersistentComponentState State
+<p>@_count</p>
+
+@code {
+    private int _count;
+
+    protected override void OnInitialized() => _count = State.TryTakeFromJson<int>("count", out var count) ? count : 42;
+}

@@ -120,7 +120,7 @@ internal static class ElementStates
     }
 
     /// <summary>Gets whether the element has no text, or, for a field, no value.</summary>
-    public static bool IsEmpty(Element element) => RetargetToControl(element) switch
+    public static bool IsEmpty(Element element) => (IsContentEditable(element) ? element : GetLabeledControl(element)) switch
     {
         HtmlInputElement input => input.Value.Length == 0,
         HtmlTextAreaElement textArea => textArea.Value.Length == 0,
@@ -137,20 +137,27 @@ internal static class ElementStates
     };
 
     /// <summary>
-    /// Gets the element that receives the input of a field: an element inside a <c>label</c> that is not a field itself
-    /// targets the control of the label, as Playwright does (<c>GetByText("Accept").CheckAsync()</c>).
+    /// Gets the element whose state and value an action on an element uses: the button, check box or radio button that
+    /// contains the element (<c>GetByText("Save")</c> can find the text of a button), then the control of the label that
+    /// contains the element (<c>GetByText("Accept").CheckAsync()</c>), unless the element is interactive itself.
     /// </summary>
     public static Element RetargetToControl(Element element)
     {
-        if (element is HtmlInputElement or HtmlTextAreaElement or HtmlSelectElement or HtmlElement { IsContentEditable: true })
+        if (element is not (HtmlInputElement or HtmlTextAreaElement or HtmlSelectElement) && !IsContentEditable(element))
+        {
+            element = element.Closest("button, [role=button], [role=checkbox], [role=radio]") ?? element;
+        }
+
+        if (element.Matches("a, input, textarea, button, select, option, optgroup, [role=link], [role=button], [role=checkbox], [role=radio]") || IsContentEditable(element))
             return element;
 
-        if (element.GetAttribute("role") is { Length: > 0 })
-            return element;
-
-        if (element.Closest("label") is HtmlLabelElement { Control: { } control })
-            return control;
-
-        return element;
+        return GetLabeledControl(element);
     }
+
+    /// <summary>Gets the element that receives the clicks on an element: the button or the link that contains the element.</summary>
+    public static Element RetargetToButtonOrLink(Element element) => element.Closest("button, [role=button], a, [role=link]") ?? element;
+
+    private static Element GetLabeledControl(Element element) => element.Closest("label") is HtmlLabelElement { Control: { } control } ? control : element;
+
+    private static bool IsContentEditable(Element element) => element is HtmlElement { IsContentEditable: true };
 }

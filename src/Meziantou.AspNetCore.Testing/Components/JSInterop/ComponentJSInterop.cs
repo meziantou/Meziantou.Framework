@@ -19,10 +19,13 @@ public sealed class ComponentJSInterop
     /// <summary>Gets or sets what a call that is not set up returns when the page does not run JavaScript.</summary>
     public JSInteropMode Mode { get; set; } = JSInteropMode.Loose;
 
-    /// <summary>Gets the calls, in the order they were made.</summary>
+    /// <summary>Gets the calls, in the order they were made, including the calls to the functions of an <c>IJSObjectReference</c> of the page.</summary>
     public IReadOnlyList<JSInvocation> Invocations => [.. _invocations];
 
-    /// <summary>Sets the result of the calls of a JavaScript function.</summary>
+    /// <summary>
+    /// Sets the result of the calls of a JavaScript function, of a constructor (<c>InvokeConstructorAsync</c>), or the value
+    /// of a property (<c>GetValueAsync</c>). For <c>SetValueAsync</c>, the argument of the call is the value.
+    /// </summary>
     /// <param name="identifier">The identifier of the function (<c>"localStorage.getItem"</c>).</param>
     /// <param name="handler">Returns the result of a call. The result is converted to the type the component expects.</param>
     public void Setup(string identifier, Func<JSInvocation, object?> handler)
@@ -52,6 +55,8 @@ public sealed class ComponentJSInterop
     public IReadOnlyList<JSInvocation> GetInvocations(string identifier) => [.. _invocations.Where(invocation => string.Equals(invocation.Identifier, identifier, StringComparison.Ordinal))];
 
     internal void Record(JSInvocation invocation) => _invocations.Enqueue(invocation);
+
+    internal bool HasHandler(string identifier) => _handlers.ContainsKey(identifier);
 
     internal bool TryGetHandler(string identifier, out Func<JSInvocation, object?> handler) => _handlers.TryGetValue(identifier, out handler!);
 }

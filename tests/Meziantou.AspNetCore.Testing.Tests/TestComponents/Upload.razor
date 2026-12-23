@@ -1,0 +1,29 @@
+<InputFile id="upload" OnChange="UploadAsync" multiple />
+<pre id="files">@string.Join('\n', _files)</pre>
+
+@code {
+    private readonly List<string> _files = [];
+
+    [Parameter]
+    public long MaxAllowedSize { get; set; } = 512000;
+
+    [Parameter]
+    public bool Resize { get; set; }
+
+    private async Task UploadAsync(InputFileChangeEventArgs args)
+    {
+        _files.Clear();
+        foreach (var selectedFile in args.GetMultipleFiles())
+        {
+            var file = Resize ? await selectedFile.RequestImageFileAsync("image/png", 10, 10) : selectedFile;
+            await using var stream = file.OpenReadStream(MaxAllowedSize);
+            using var content = new MemoryStream();
+            await stream.CopyToAsync(content);
+            var bytes = content.ToArray();
+            _files.Add($"{file.Name}|{file.ContentType}|{file.LastModified:yyyy-MM-dd}|{(Resize ? ReadPngSize(bytes) : System.Text.Encoding.UTF8.GetString(bytes))}");
+        }
+    }
+
+    private static string ReadPngSize(byte[] bytes)
+        => $"{System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(16))}x{System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(20))}";
+}

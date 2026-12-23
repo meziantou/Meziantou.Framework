@@ -46,6 +46,8 @@ public sealed partial class PageInput
         options ??= ClickOptions.Default;
         return RunAsync(input =>
         {
+            // Two calls are two clicks, whatever the time between them
+            input.ResetClickCounts();
             var previousModifiers = input.Modifiers;
             input.Modifiers = options.Modifiers;
             try
@@ -279,10 +281,24 @@ public sealed partial class PageInput
         await RunAsync(input =>
         {
             Focus(element);
-            if (element is HtmlInputElement valueField && ElementStates.IsValueInput(valueField))
+            switch (element)
             {
-                SetValue(valueField, text.Trim());
-                return;
+                case HtmlInputElement valueField when ElementStates.IsValueInput(valueField):
+                    SetValue(valueField, text.Trim());
+                    return;
+
+                case HtmlInputElement { Type: "number" } numberField:
+                    text = text.Trim();
+                    if (text.Length > 0 && !IsValidFloatingPointNumber(text))
+                        throw CreateInvalidValueException(numberField, text);
+
+                    break;
+
+                case HtmlInputElement:
+                    // The new lines of a text inserted in a single-line field are spaces: they do not press Enter, which
+                    // submits the form
+                    text = text.Replace("\r\n", " ", StringComparison.Ordinal).Replace('\r', ' ').Replace('\n', ' ');
+                    break;
             }
 
             switch (element)
@@ -329,9 +345,11 @@ public sealed partial class PageInput
         await RunAsync(_ =>
         {
             Focus(select);
-            foreach (var option in select.QuerySelectorAll<HtmlOptionElement>("option"))
+            FindOptions(select, values, out var options);
+            select.SelectedIndex = -1;
+            foreach (var option in options)
             {
-                option.Selected = values.Any(value => IsOption(option, value));
+                option.Selected = true;
             }
 
             select.DispatchEvent(new Event("input", new EventInit { Bubbles = true, Composed = true }));
@@ -357,7 +375,7 @@ public sealed partial class PageInput
 
         bool GetCheckedState(Element element)
         {
-            using (_page.EnterEventLoop())
+            using (_page.EnterPage())
             {
                 return ElementStates.GetChecked(element) switch
                 {
@@ -391,13 +409,16 @@ public sealed partial class PageInput
         {
             // The input keeps its value, and fires no event
             field.Value = previousValue;
-            throw new ElementNotInteractableException($"The value \"{value}\" is not a valid value for the input {ActionTarget.DescribeElement(field)} of type \"{field.Type}\"");
+            throw CreateInvalidValueException(field, value);
         }
 
         field.DispatchEvent(new Event("input", new EventInit { Bubbles = true, Composed = true }));
         field.DispatchEvent(new Event("change", new EventInit { Bubbles = true }));
         field.Blur();
     }
+
+    private static ElementNotInteractableException CreateInvalidValueException(HtmlInputElement field, string value)
+        => new($"The value \"{value}\" is not a valid value for the input {ActionTarget.DescribeElement(field)} of type \"{field.Type}\"");
 
     /// <summary>
     /// Gets whether a value is a valid floating-point number of HTML (https://html.spec.whatwg.org/#valid-floating-point-number),
@@ -442,11 +463,33 @@ public sealed partial class PageInput
         }
     }
 
+    /// <summary>Finds the options to select: each value selects the first option whose value or label matches, that another value does not select.</summary>
+    /// <returns>The reason why the options cannot be selected, or null.</returns>
+    private static string? FindOptions(HtmlSelectElement select, string[] values, out List<HtmlOptionElement> options)
+    {
+        options = [];
+        var remainingValues = values.ToList();
+        foreach (var option in select.QuerySelectorAll<HtmlOptionElement>("option"))
+        {
+            var index = remainingValues.FindIndex(value => IsOption(option, value));
+            if (index < 0)
+                continue;
+
+            if (option.Disabled || option.ParentElement is HtmlOptGroupElement { Disabled: true })
+                return $"its option \"{remainingValues[index]}\" is disabled";
+
+            options.Add(option);
+            remainingValues.RemoveAt(index);
+        }
+
+        return remainingValues is [var missingValue, ..] ? $"it has no option whose value or label is \"{missingValue}\"" : null;
+    }
+
     private static bool IsOption(HtmlOptionElement option, string value) => string.Equals(option.Value, value, StringComparison.Ordinal) || string.Equals(TextMatcher.NormalizeWhiteSpace(option.Label), TextMatcher.NormalizeWhiteSpace(value), StringComparison.Ordinal);
 
     private async Task RunAsync(Action<UserInput> action, CancellationToken cancellationToken, bool waitAfter = true)
     {
-        using (_page.EnterEventLoop())
+        using (_page.EnterPage())
         {
             action(Raw);
         }
@@ -527,15 +570,11 @@ public sealed partial class PageInput
         if (options is not null)
         {
             var select = (HtmlSelectElement)ElementStates.RetargetToControl(element);
-            var selectOptions = select.QuerySelectorAll<HtmlOptionElement>("option");
-            foreach (var value in options)
-            {
-                if (!selectOptions.Any(option => IsOption(option, value)))
-                    return $"it has no option whose value or label is \"{value}\"";
-            }
-
             if (options.Length > 1 && !select.Multiple)
                 throw new ElementNotInteractableException($"The element {ActionTarget.DescribeElement(element)} is not a <select multiple> element: it cannot select {options.Length} options");
+
+            if (FindOptions(select, options, out _) is { } optionReason)
+                return optionReason;
         }
 
         if (!checks.HasFlag(Actionability.Point))
@@ -595,7 +634,7 @@ public sealed partial class PageInput
             if (hit is null)
                 return "it is outside of the viewport";
 
-            if (!ComposedTree.IsInclusiveDescendant(hit, element))
+            if (!ComposedTree.IsInclusiveDescendant(hit, ElementStates.RetargetToButtonOrLink(element)))
             {
                 // As in Playwright, scroll the element into view before the next attempt: a scroll container may clip it
                 if (!scrolled)

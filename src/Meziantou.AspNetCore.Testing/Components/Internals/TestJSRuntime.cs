@@ -4,6 +4,7 @@ using Meziantou.AspNetCore.Testing.Components.JSInterop;
 using Meziantou.Framework.WebPlatform.Dom;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
+using Microsoft.JSInterop.Infrastructure;
 
 namespace Meziantou.AspNetCore.Testing.Components.Internals;
 
@@ -11,26 +12,60 @@ namespace Meziantou.AspNetCore.Testing.Components.Internals;
 /// The <see cref="IJSRuntime"/> of the components: the calls set up in <see cref="ComponentJSInterop"/>, then the functions
 /// of Blazor implemented by the test host, then the functions of the page when it runs JavaScript.
 /// </summary>
-internal sealed class TestJSRuntime(ComponentJSInterop interop, Func<Document> document, Func<PageJSRuntime?> pageRuntime) : IJSRuntime
+internal sealed class TestJSRuntime(ComponentJSInterop interop, PageJSRuntime page, BlazorScriptFunctions blazorFunctions, EventLoopDispatcher dispatcher) : IJSRuntime
 {
-    public ValueTask<TValue> InvokeAsync<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.PublicFields | DynamicallyAccessedMemberTypes.PublicProperties)] TValue>(string identifier, object?[]? args)
+    private const DynamicallyAccessedMemberTypes JsonSerialized = DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.PublicFields | DynamicallyAccessedMemberTypes.PublicProperties;
+
+    public ValueTask<TValue> InvokeAsync<[DynamicallyAccessedMembers(JsonSerialized)] TValue>(string identifier, object?[]? args)
         => InvokeAsync<TValue>(identifier, CancellationToken.None, args);
 
-    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "The results are converted to the types the components expect")]
-    [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "The results are converted to the types the components expect")]
-    public ValueTask<TValue> InvokeAsync<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.PublicFields | DynamicallyAccessedMemberTypes.PublicProperties)] TValue>(string identifier, CancellationToken cancellationToken, object?[]? args)
+    public ValueTask<TValue> InvokeAsync<[DynamicallyAccessedMembers(JsonSerialized)] TValue>(string identifier, CancellationToken cancellationToken, object?[]? args)
     {
         var invocation = new JSInvocation(identifier, args ?? [], typeof(TValue));
-        interop.Record(invocation);
+        if (!interop.HasHandler(identifier) && blazorFunctions.IsSupported(identifier))
+        {
+            interop.Record(invocation);
+            return InvokeBlazorFunctionAsync<TValue>(invocation, cancellationToken);
+        }
 
-        if (interop.TryGetHandler(identifier, out var handler))
+        return InvokeCoreAsync(invocation, () => page.InvokeAsync<TValue>(identifier, cancellationToken, args));
+    }
+
+    public ValueTask<IJSObjectReference> InvokeConstructorAsync(string identifier, object?[]? args)
+        => InvokeConstructorAsync(identifier, CancellationToken.None, args);
+
+    public ValueTask<IJSObjectReference> InvokeConstructorAsync(string identifier, CancellationToken cancellationToken, object?[]? args)
+        => InvokeCoreAsync(new JSInvocation(identifier, args ?? [], typeof(IJSObjectReference)) { CallType = JSCallType.ConstructorCall }, () => page.InvokeConstructorAsync(identifier, cancellationToken, args));
+
+    public ValueTask<TValue> GetValueAsync<[DynamicallyAccessedMembers(JsonSerialized)] TValue>(string identifier)
+        => GetValueAsync<TValue>(identifier, CancellationToken.None);
+
+    public ValueTask<TValue> GetValueAsync<[DynamicallyAccessedMembers(JsonSerialized)] TValue>(string identifier, CancellationToken cancellationToken)
+        => InvokeCoreAsync(new JSInvocation(identifier, [], typeof(TValue)) { CallType = JSCallType.GetValue }, () => page.GetValueAsync<TValue>(identifier, cancellationToken));
+
+    public ValueTask SetValueAsync<[DynamicallyAccessedMembers(JsonSerialized)] TValue>(string identifier, TValue value)
+        => SetValueAsync(identifier, value, CancellationToken.None);
+
+    public async ValueTask SetValueAsync<[DynamicallyAccessedMembers(JsonSerialized)] TValue>(string identifier, TValue value, CancellationToken cancellationToken)
+    {
+        // The result of a handler is ignored: the type of the result is the type of the value for the interop only
+        await InvokeCoreAsync<object?>(new JSInvocation(identifier, [value], typeof(object)) { CallType = JSCallType.SetValue }, async () =>
+        {
+            await page.SetValueAsync(identifier, value, cancellationToken).ConfigureAwait(true);
+            return null;
+        }).ConfigureAwait(true);
+    }
+
+    public Element? GetElement(ElementReference reference) => blazorFunctions.GetElement(reference);
+
+    private ValueTask<TValue> InvokeCoreAsync<[DynamicallyAccessedMembers(JsonSerialized)] TValue>(JSInvocation invocation, Func<ValueTask<TValue>> invokePage)
+    {
+        interop.Record(invocation);
+        if (interop.TryGetHandler(invocation.Identifier, out var handler))
             return ValueTask.FromResult(ConvertResult<TValue>(handler(invocation)));
 
-        if (TryInvokeBuiltIn(invocation, out var builtInResult))
-            return ValueTask.FromResult(ConvertResult<TValue>(builtInResult));
-
-        if (pageRuntime() is { } page)
-            return page.InvokeAsync<TValue>(identifier, cancellationToken, args);
+        if (page.IsJavaScriptEnabled)
+            return invokePage();
 
         if (interop.Mode is JSInteropMode.Strict)
             return ValueTask.FromException<TValue>(new UnplannedJSInvocationException(invocation));
@@ -38,37 +73,15 @@ internal sealed class TestJSRuntime(ComponentJSInterop interop, Func<Document> d
         return ValueTask.FromResult(default(TValue)!);
     }
 
-    private bool TryInvokeBuiltIn(JSInvocation invocation, out object? result)
+    private async ValueTask<TValue> InvokeBlazorFunctionAsync<[DynamicallyAccessedMembers(JsonSerialized)] TValue>(JSInvocation invocation, CancellationToken cancellationToken)
     {
-        result = null;
-        switch (invocation.Identifier)
-        {
-            // ElementReference.FocusAsync()
-            case "Blazor._internal.domWrapper.focus":
-                if (invocation.Arguments is [ElementReference reference, ..] && GetElement(reference) is HtmlElement element)
-                {
-                    element.Focus(new FocusOptions { PreventScroll = invocation.Arguments is [_, true] });
-                }
-
-                return true;
-
-            case "Blazor._internal.domWrapper.focusBySelector":
-                if (invocation.Arguments is [string selector, ..] && document().QuerySelector(selector) is HtmlElement selectedElement)
-                {
-                    selectedElement.Focus();
-                }
-
-                return true;
-
-            default:
-                return false;
-        }
+        // The functions use the DOM
+        var result = await dispatcher.InvokeAsync(() => blazorFunctions.InvokeAsync(invocation)).WaitAsync(cancellationToken).ConfigureAwait(true);
+        return ConvertResult<TValue>(result);
     }
 
-    public Element? GetElement(ElementReference reference) => document().QuerySelector("[" + ElementReferences.GetAttributeName(reference.Id) + "]");
-
-    [RequiresUnreferencedCode("The result is converted with System.Text.Json")]
-    [RequiresDynamicCode("The result is converted with System.Text.Json")]
+    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "The results are converted to the types the components expect")]
+    [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "The results are converted to the types the components expect")]
     private static TValue ConvertResult<TValue>(object? result)
     {
         if (result is null)

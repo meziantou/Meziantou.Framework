@@ -28,6 +28,23 @@ internal sealed class ComponentScriptEngine(JavaScriptScriptEngineOptions? optio
                 argsJson: arguments[4].AsString());
             return JsValue.Undefined;
         }));
+        host.SetProperty("createCallId", realm.CreateFunction("createCallId", 0, (_, _) => Runtime is null ? JsValue.Undefined : Runtime.CreateCallId()));
+        host.SetProperty("sendByteArray", realm.CreateFunction("sendByteArray", 2, (_, arguments) =>
+        {
+            if (JsBinaryData.TryGetBufferSource(arguments[1], out var _, out var _, out var bytes))
+            {
+                Runtime?.OnReceiveByteArray((int)arguments[0].AsNumber(), bytes.ToArray());
+            }
+
+            return JsValue.Undefined;
+        }));
+        host.SetProperty("takeByteArray", realm.CreateFunction("takeByteArray", 1, (_, arguments) =>
+        {
+            if (Runtime?.TakeByteArray((int)arguments[0].AsNumber()) is not { } bytes)
+                return JsValue.Undefined;
+
+            return realm.CreateBufferView(JsBufferKind.Uint8Array, realm.CreateArrayBuffer(bytes.AsSpan()), 0, bytes.Length);
+        }));
         globalObject.SetProperty("__mfBlazorHost", host);
     }
 }

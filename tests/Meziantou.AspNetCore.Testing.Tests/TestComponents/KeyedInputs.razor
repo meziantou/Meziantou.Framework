@@ -1,0 +1,12 @@
+@foreach (var item in Items)
+{
+    <input @key="item" id="@item" @onkeydown="Reverse" @onfocus="() => Focused.Add(item)" />
+}
+
+@code {
+    public List<string> Items { get; } = ["one", "two", "three"];
+
+    public List<string> Focused { get; } = [];
+
+    private void Reverse() => Items.Reverse();
+}

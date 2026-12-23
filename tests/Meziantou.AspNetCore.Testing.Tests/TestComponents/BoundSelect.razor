@@ -1,0 +1,31 @@
+<select aria-label="Native" @bind="Value">
+    @foreach (var option in Options)
+    {
+        <option value="@option">@option@(Value == option ? " (current)" : "")</option>
+    }
+</select>
+<InputSelect aria-label="Component" @bind-Value="Value">
+    <optgroup label="All">
+        @foreach (var option in Options)
+        {
+            <option value="@option">@option@(Value == option ? " (current)" : "")</option>
+        }
+    </optgroup>
+</InputSelect>
+<select aria-label="Multiple" multiple @bind="Values">
+    @foreach (var option in Options)
+    {
+        <option value="@option">@option</option>
+    }
+</select>
+<button @onclick='() => Options.Add("d")'>Add an option</button>
+<button @onclick='() => { Options.Add("e"); Value = "e"; }'>Add and select an option</button>
+
+@code {
+    public List<string> Options { get; } = ["a", "b", "c"];
+
+    [Parameter]
+    public string Value { get; set; } = "a";
+
+    public string[] Values { get; set; } = ["a", "c"];
+}

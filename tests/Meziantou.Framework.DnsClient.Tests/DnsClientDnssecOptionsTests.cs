@@ -814,6 +814,102 @@ public sealed class DnsClientDnssecOptionsTests
         Assert.Throws<NotSupportedException>(() => client.TransferZoneAsync("example.com"));
     }
 
+    [Theory]
+    [InlineData(DnsClientProtocol.Tls)]
+    [InlineData(DnsClientProtocol.Https)]
+    [InlineData(DnsClientProtocol.Quic)]
+    public async Task QueryAsync_EncryptedTransport_PadsTheQueries(DnsClientProtocol protocol)
+    {
+        foreach (var name in new[] { "a", "example.com", string.Join('.', Enumerable.Repeat(new string('a', 60), 4)) })
+        {
+            using var transport = new ScriptedTransport(query => DnsTestMessages.CreateEmptyResponse(query));
+            using var client = new DnsClient(transport, protocol, new DnsClientOptions { EnableCookies = true });
+
+            await client.QueryAsync(name, DnsQueryType.A, XunitCancellationToken);
+
+            Assert.Equal(0, transport.LastQuery.Length % 128);
+            Assert.True(HasPadding(transport.LastQuery));
+        }
+    }
+
+    [Theory]
+    [InlineData(DnsTsigAlgorithm.HmacSha256)]
+    [InlineData(DnsTsigAlgorithm.HmacSha512)]
+    [InlineData(DnsTsigAlgorithm.HmacMd5)]
+    public async Task QueryAsync_EncryptedTransportWithATsigKey_PadsTheSignedQuery(DnsTsigAlgorithm algorithm)
+    {
+        var key = new DnsTsigKey("tsig-key", algorithm, TsigSecret);
+        using var transport = new ScriptedTransport(query =>
+        {
+            // The signature covers the padding
+            var requestMac = DnsTestMessages.VerifyQuerySignature(query, key);
+            Assert.NotNull(requestMac);
+            return DnsTestMessages.SignResponses([DnsTestMessages.CreateEmptyResponse(query)], key, requestMac, (ulong)DateTimeOffset.UtcNow.ToUnixTimeSeconds())[0];
+        });
+        using var client = new DnsClient(transport, DnsClientProtocol.Tls, new DnsClientOptions { TsigKey = key });
+
+        await client.QueryAsync("example.com", DnsQueryType.A, XunitCancellationToken);
+
+        Assert.Equal(0, transport.LastQuery.Length % 128);
+        Assert.True(HasPadding(transport.LastQuery));
+    }
+
+    [Theory]
+    [InlineData(DnsClientProtocol.Udp, true, true)]
+    [InlineData(DnsClientProtocol.Tcp, true, true)]
+    [InlineData(DnsClientProtocol.Tls, false, true)]
+    [InlineData(DnsClientProtocol.Tls, true, false)]
+    public async Task QueryAsync_ClearTransportOrDisabledPaddingOrNoEdns_DoesNotPadTheQuery(DnsClientProtocol protocol, bool enablePadding, bool enableEdns)
+    {
+        using var transport = new ScriptedTransport(query => DnsTestMessages.CreateEmptyResponse(query));
+        using var client = new DnsClient(transport, protocol, new DnsClientOptions { EnablePadding = enablePadding, EnableEdns = enableEdns });
+
+        await client.QueryAsync("example.com", DnsQueryType.A, XunitCancellationToken);
+
+        Assert.False(HasPadding(transport.LastQuery));
+    }
+
+    private static bool HasPadding(byte[] query)
+    {
+        return DnsMessageEncoder.DecodeResponse(query).AdditionalRecords.OfType<DnsOptRecord>().SelectMany(opt => opt.Options).Any(option => option.Code is DnsMessageEncoder.PaddingOptionCode);
+    }
+
+    [Theory]
+    [InlineData("2001:db8::1", "2001:db8::1", 853)]
+    [InlineData("[2001:db8::1]", "2001:db8::1", 853)]
+    [InlineData("[2001:db8::1]:8853", "2001:db8::1", 8853)]
+    [InlineData("192.0.2.1", "192.0.2.1", 853)]
+    [InlineData("192.0.2.1:8853", "192.0.2.1", 8853)]
+    public void ParseHostAndEndpoint_Address_ReturnsTheHostWithoutBrackets(string server, string expectedHost, int expectedPort)
+    {
+        var (host, endpoint) = DnsClient.ParseHostAndEndpoint(server, defaultPort: 853, options: null);
+
+        Assert.Equal(expectedHost, host);
+        Assert.Equal(new IPEndPoint(IPAddress.Parse(expectedHost), expectedPort), endpoint);
+    }
+
+    [Fact]
+    public void HttpsTransport_HasNoTimeoutAndRefusesCookies()
+    {
+        using var defaultTransport = new DnsHttpsTransport(new Uri("https://dns.example/dns-query"), handler: null, HttpVersion.Version20, HttpVersionPolicy.RequestVersionOrLower);
+        Assert.Equal(Timeout.InfiniteTimeSpan, defaultTransport.HttpClientTimeout);
+
+        using var handler = DnsHttpsTransport.CreateDefaultHandler();
+        Assert.False(handler.UseCookies);
+        using var transport = new DnsHttpsTransport(new Uri("https://dns.example/dns-query"), handler, HttpVersion.Version20, HttpVersionPolicy.RequestVersionOrLower);
+        Assert.Equal(Timeout.InfiniteTimeSpan, transport.HttpClientTimeout);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-5)]
+    [InlineData(100L * 24 * 3600)]
+    public void Constructor_InvalidConnectionIdleTimeout_ThrowsArgumentOutOfRangeException(long seconds)
+    {
+        using var transport = new CapturingTransport();
+        Assert.Throws<ArgumentOutOfRangeException>(() => new DnsClient(transport, DnsClientProtocol.Tcp, new DnsClientOptions { ConnectionIdleTimeout = TimeSpan.FromSeconds(seconds) }));
+    }
+
     private sealed class ScriptedTransport : IDnsTransport
     {
         private readonly Func<byte[], byte[]> _respond;

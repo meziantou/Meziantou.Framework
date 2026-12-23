@@ -6,6 +6,12 @@ namespace Meziantou.Framework.DnsClient.Internal;
 
 internal static class DnssecCrypto
 {
+    /// <summary>RFC 5702 section 2: the RSA keys have at most 4096 bits. The time of a check grows with the size of the key.</summary>
+    private const int MaxRsaModulusLength = 512;
+
+    /// <summary>The time of a check also grows with the exponent, which is 65537 in practice.</summary>
+    private const int MaxRsaExponentLength = 8;
+
     public static bool IsSupportedAlgorithm(byte algorithm)
     {
         return algorithm is 8 or 10 or 13 or 14 or 15 or 16;
@@ -66,8 +72,9 @@ internal static class DnssecCrypto
                 ? DnssecSignatureVerificationStatus.Valid
                 : DnssecSignatureVerificationStatus.Invalid;
         }
-        catch (CryptographicException)
+        catch (Exception ex) when (ex is CryptographicException or PlatformNotSupportedException { InnerException: CryptographicException })
         {
+            // Windows reports a point that is not on the curve as a curve that the platform does not support
             return DnssecSignatureVerificationStatus.InvalidKey;
         }
     }
@@ -120,12 +127,17 @@ internal static class DnssecCrypto
         if (exponentLength <= 0 || offset + exponentLength >= publicKey.Length)
             return false;
 
+        var exponent = publicKey.AsSpan(offset, exponentLength).TrimStart((byte)0);
+        var modulus = publicKey.AsSpan(offset + exponentLength).TrimStart((byte)0);
+        if (exponent.Length is 0 or > MaxRsaExponentLength || modulus.Length is 0 or > MaxRsaModulusLength)
+            return false;
+
         parameters = new RSAParameters
         {
-            Exponent = publicKey.AsSpan(offset, exponentLength).ToArray(),
-            Modulus = publicKey.AsSpan(offset + exponentLength).ToArray(),
+            Exponent = exponent.ToArray(),
+            Modulus = modulus.ToArray(),
         };
 
-        return parameters.Modulus.Length > 0;
+        return true;
     }
 }

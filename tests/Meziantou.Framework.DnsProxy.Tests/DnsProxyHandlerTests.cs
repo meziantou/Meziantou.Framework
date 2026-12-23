@@ -1,8 +1,14 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Sockets;
+using Meziantou.DnsProxy;
+using Meziantou.DnsProxy.Filtering;
+using Meziantou.DnsProxy.Forwarding;
 using Meziantou.DnsProxy.History;
 using Meziantou.DnsProxy.Proxy;
+using Meziantou.Framework.DnsClient.Query;
+using Meziantou.Framework.DnsClient.Response;
 using Meziantou.Framework.DnsServer.Handler;
 using Meziantou.Framework.DnsServer.Hosting;
 using Meziantou.Framework.DnsServer.Protocol;
@@ -12,8 +18,18 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using ClientMessageEncoder = Meziantou.Framework.DnsClient.Protocol.DnsMessageEncoder;
+using ClientQueryType = Meziantou.Framework.DnsClient.Query.DnsQueryType;
+using DnsEdnsOptions = Meziantou.Framework.DnsServer.Protocol.DnsEdnsOptions;
+using DnsOpCode = Meziantou.Framework.DnsServer.Protocol.DnsOpCode;
 using DnsProxyProgram = global::Program;
+using DnsQueryClass = Meziantou.Framework.DnsServer.Protocol.DnsQueryClass;
+using DnsQueryType = Meziantou.Framework.DnsServer.Protocol.DnsQueryType;
+using DnsQuestion = Meziantou.Framework.DnsServer.Protocol.DnsQuestion;
 using DnsResponseCode = Meziantou.Framework.DnsServer.Protocol.DnsResponseCode;
+using ServerMessageEncoder = Meziantou.Framework.DnsServer.Protocol.Wire.DnsMessageEncoder;
 
 namespace Meziantou.Framework.DnsProxy.Tests;
 
@@ -405,6 +421,286 @@ public sealed class DnsProxyHandlerTests
         Assert.Equal(records.Select(record => record.Expected).ToArray(), RequestHistoryEntryBuilder.FormatAnswers(response.Answers));
     }
 
+    [Fact]
+    public void HistoryLimitsTheSizeOfTheAnswers()
+    {
+        var response = new DnsMessage();
+        for (var i = 0; i < 1000; i++)
+        {
+            response.Answers.Add(new DnsResourceRecord { Name = "example.com", Type = DnsQueryType.A, Data = new DnsARecordData { Address = IPAddress.Loopback } });
+        }
+
+        var answers = RequestHistoryEntryBuilder.FormatAnswers(response.Answers);
+        Assert.Equal(RequestHistoryEntryBuilder.MaxAnswerCount + 1, answers.Count);
+        Assert.Equal("... (950 more)", answers[^1]);
+
+        response.Answers.Clear();
+        for (var i = 0; i < 3; i++)
+        {
+            response.Answers.Add(new DnsResourceRecord { Name = "example.com", Type = DnsQueryType.TXT, Data = new DnsTxtRecordData { Text = [.. Enumerable.Repeat(new string('a', 255), 230)] } });
+        }
+
+        answers = RequestHistoryEntryBuilder.FormatAnswers(response.Answers);
+        Assert.Equal(2, answers.Count);
+        Assert.StartsWith("example.com TXT aaa", answers[0]);
+        Assert.EndsWith("a...", answers[0]);
+        Assert.HasCount(RequestHistoryEntryBuilder.MaxAnswersLength + 3, answers[0]);
+        Assert.Equal("... (2 more)", answers[1]);
+    }
+
+    [Fact]
+    public async Task TheTsigRecordOfTheUpstream_IsNotForwarded()
+    {
+        using var proxy = await InMemoryProxy.CreateAsync(query =>
+        {
+            // An empty algorithm name, and all the fields set to 0
+            var upstreamResponse = CreateUpstreamResponse(query, CreateRecord(query, DnsQueryType.A, new DnsARecordData { Address = IPAddress.Parse("192.0.2.1") }));
+            upstreamResponse.AdditionalRecords.Add(new DnsResourceRecord { Name = "key.example", Type = DnsQueryType.TSIG, Class = DnsQueryClass.ANY, Data = new DnsUnknownRecordData { Data = new byte[17] } });
+            return upstreamResponse;
+        });
+
+        var response = await proxy.QueryAsync("example.com");
+
+        Assert.Single(response.Answers);
+        Assert.Empty(response.AdditionalRecords);
+    }
+
+    [Fact]
+    public async Task OctetsThatAreNotText_AreForwarded()
+    {
+        DnsResourceRecordData[] records =
+        [
+            new DnsTxtRecordData { TextBytes = [new byte[] { 0xFF, 0x00 }, new byte[] { 0x41 }] },
+            new DnsCaaRecordData { TagBytes = new byte[] { 0xFE }, ValueBytes = new byte[] { 0xE9, 0xFF } },
+            new DnsHinfoRecordData { CpuBytes = new byte[] { 0xFD }, OsBytes = new byte[] { 0xFC } },
+            new DnsNaptrRecordData { FlagsBytes = new byte[] { 0xFB }, ServicesBytes = new byte[] { 0xFA }, RegexpBytes = new byte[] { 0xF9 }, Replacement = "example.net" },
+            new DnsUriRecordData { TargetBytes = new byte[] { 0x41, 0xF8 } },
+        ];
+        DnsQueryType[] types = [DnsQueryType.TXT, DnsQueryType.CAA, DnsQueryType.HINFO, DnsQueryType.NAPTR, DnsQueryType.URI];
+        for (var i = 0; i < records.Length; i++)
+        {
+            var (type, data) = (types[i], records[i]);
+            var expected = new DnsMessage { Id = 1, IsResponse = true };
+            expected.Answers.Add(new DnsResourceRecord { Name = "example.com", Type = type, Class = DnsQueryClass.IN, TimeToLive = 300, Data = data });
+            using var proxy = await InMemoryProxy.CreateAsync(query => CreateUpstreamResponse(query, CreateRecord(query, type, data)));
+
+            // The second answer comes from the cache
+            foreach (var response in new[] { await proxy.QueryAsync("example.com", type), await proxy.QueryAsync("example.com", type) })
+            {
+                var actual = new DnsMessage { Id = 1, IsResponse = true };
+                var answer = Assert.Single(response.Answers);
+                actual.Answers.Add(new DnsResourceRecord { Name = answer.Name, Type = answer.Type, Class = answer.Class, TimeToLive = 300, Data = answer.Data });
+                Assert.Equal(ServerMessageEncoder.EncodeResponse(expected), ServerMessageEncoder.EncodeResponse(actual));
+            }
+
+            Assert.Single(proxy.UpstreamQueries);
+        }
+    }
+
+    [Fact]
+    public async Task CheckingDisabledFlag_IsForwardedAndCopiedToTheAnswer()
+    {
+        using var proxy = await InMemoryProxy.CreateAsync(query => CreateUpstreamResponse(query, CreateRecord(query, DnsQueryType.A, new DnsARecordData { Address = IPAddress.Loopback })));
+
+        // The second query with the same flag is answered from the cache
+        foreach (var checkingDisabled in new[] { true, false, true, false })
+        {
+            var response = await proxy.QueryAsync("example.com", checkingDisabled: checkingDisabled);
+            Assert.Equal(checkingDisabled, response.CheckingDisabled);
+            Assert.Single(response.Answers);
+        }
+
+        Assert.Equal([true, false], proxy.UpstreamQueries.Select(query => query.CheckingDisabled));
+    }
+
+    [Theory]
+    [InlineData("||example.com^$dnstype=TYPE61", 61, true)]
+    [InlineData("||example.com^$dnstype=TYPE61", 62, false)]
+    [InlineData("||example.com^$dnstype=ANY", 61, false)]
+    [InlineData("||example.com^$dnstype=ANY", 255, true)]
+    [InlineData("||example.com^$dnstype=~TYPE61", 61, false)]
+    [InlineData("||example.com^$dnstype=~TYPE61", 62, true)]
+    public async Task DnsTypeRules_ApplyToTheTypesWithoutAName(string rule, int queryType, bool isBlocked)
+    {
+        using var proxy = await InMemoryProxy.CreateAsync(query => CreateUpstreamResponse(query), rule);
+
+        var response = await proxy.QueryAsync("example.com", (DnsQueryType)queryType);
+
+        Assert.Equal(isBlocked ? DnsResponseCode.NameError : DnsResponseCode.NoError, response.ResponseCode);
+        Assert.HasCount(isBlocked ? 0 : 1, proxy.UpstreamQueries);
+    }
+
+    [Theory]
+    [InlineData("cname.example.com", DnsQueryType.A)]
+    [InlineData("https.example.com", DnsQueryType.HTTPS)]
+    public async Task AliasOfABlockedDomain_IsBlocked(string name, DnsQueryType queryType)
+    {
+        using var proxy = await InMemoryProxy.CreateAsync(AnswerWithAnAliasOfTheTracker, "||tracker.example.net^");
+
+        // The second query is answered from the cache
+        for (var i = 0; i < 2; i++)
+        {
+            var response = await proxy.QueryAsync(name, queryType);
+            Assert.Equal(DnsResponseCode.NameError, response.ResponseCode);
+            Assert.Empty(response.Answers);
+        }
+
+        Assert.Single(proxy.UpstreamQueries);
+        var entries = proxy.History.GetSnapshot();
+        Assert.Equal(["Cache", "In memory"], entries.Select(entry => entry.Upstream));
+        Assert.All(entries, entry =>
+        {
+            Assert.Equal("Blocked", entry.Result);
+            Assert.Equal("cdn.tracker.example.net: ||tracker.example.net^", entry.Reason);
+            Assert.Empty(entry.Answers);
+        });
+    }
+
+    [Theory]
+    [InlineData("||tracker.example.net^", "@@||cname.example.com^")]
+    [InlineData("||tracker.example.net^", "@@||cdn.tracker.example.net^")]
+    [InlineData("||tracker.example.net^$dnstype=AAAA", "")]
+    [InlineData("||tracker.example.net^$client=192.0.2.1", "")]
+    public async Task AliasThatIsNotBlocked_IsAnswered(string rule, string exception)
+    {
+        using var proxy = await InMemoryProxy.CreateAsync(AnswerWithAnAliasOfTheTracker, rule, exception);
+
+        var response = await proxy.QueryAsync("cname.example.com");
+
+        Assert.Equal(DnsResponseCode.NoError, response.ResponseCode);
+        Assert.HasCount(2, response.Answers);
+        Assert.Null(Assert.Single(proxy.History.GetSnapshot()).Reason);
+    }
+
+    [Fact]
+    public async Task AliasOfABlockedDomain_IsAnsweredWhenTheOptionIsDisabled()
+    {
+        using var proxy = await InMemoryProxy.CreateAsync(new DnsProxyOptions { FilterAliases = false }, AnswerWithAnAliasOfTheTracker, "||tracker.example.net^");
+
+        var response = await proxy.QueryAsync("cname.example.com");
+
+        Assert.HasCount(2, response.Answers);
+        Assert.Equal(DnsResponseCode.NameError, (await proxy.QueryAsync("tracker.example.net")).ResponseCode);
+    }
+
+    [Fact]
+    public async Task HistoryShowsTheRuleThatBlocksTheQuestion()
+    {
+        using var proxy = await InMemoryProxy.CreateAsync(query => CreateUpstreamResponse(query), "||ads.example.com^");
+
+        await proxy.QueryAsync("www.ads.example.com");
+
+        Assert.Equal("||ads.example.com^", Assert.Single(proxy.History.GetSnapshot()).Reason);
+    }
+
+    [Fact]
+    public async Task ConcurrentIdenticalQueries_AreSentOnceToTheUpstream()
+    {
+        const int QueryCount = 100;
+        var answer = new TaskCompletionSource<DnsMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var proxy = await InMemoryProxy.CreateAsync((_, _) => answer.Task);
+
+        var queries = Enumerable.Range(0, QueryCount).Select(i => proxy.QueryAsync(i % 2 == 0 ? "example.com" : "EXAMPLE.com", id: (ushort)i)).ToArray();
+        var otherQuery = proxy.QueryAsync("example.com", DnsQueryType.AAAA);
+        Assert.HasCount(2, proxy.UpstreamQueries);
+
+        answer.SetResult(CreateUpstreamResponse(proxy.UpstreamQueries.First(), CreateRecord(proxy.UpstreamQueries.First(), DnsQueryType.A, new DnsARecordData { Address = IPAddress.Loopback })));
+        var responses = await Task.WhenAll(queries);
+        await otherQuery;
+
+        Assert.HasCount(2, proxy.UpstreamQueries);
+        for (var i = 0; i < QueryCount; i++)
+        {
+            Assert.Equal((ushort)i, responses[i].Id);
+            Assert.Equal(i % 2 == 0 ? "example.com" : "EXAMPLE.com", responses[i].Questions[0].Name);
+            Assert.Single(responses[i].Answers);
+        }
+    }
+
+    [Fact]
+    public async Task ConcurrentIdenticalQueries_TheFirstClientCancels_TheOthersAreAnswered()
+    {
+        var answer = new TaskCompletionSource<DnsMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var proxy = await InMemoryProxy.CreateAsync((_, cancellationToken) => answer.Task.WaitAsync(cancellationToken));
+        using var cancellationTokenSource = new CancellationTokenSource();
+
+        var firstQuery = proxy.QueryAsync("example.com", cancellationToken: cancellationTokenSource.Token);
+        var secondQuery = proxy.QueryAsync("example.com");
+        await cancellationTokenSource.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => firstQuery);
+
+        answer.SetResult(CreateUpstreamResponse(proxy.UpstreamQueries.First()));
+        Assert.Equal(DnsResponseCode.NoError, (await secondQuery).ResponseCode);
+        Assert.Single(proxy.UpstreamQueries);
+    }
+
+    [Fact]
+    public async Task ConcurrentIdenticalQueries_AllTheClientsCancel_TheUpstreamQueryIsCanceled()
+    {
+        var isCanceled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var proxy = await InMemoryProxy.CreateAsync(async (query, cancellationToken) =>
+        {
+            if (query.Questions[0].Name is "other.example.com")
+                return CreateUpstreamResponse(query);
+
+            await using var registration = cancellationToken.Register(isCanceled.SetResult);
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            throw new InvalidOperationException("Unreachable");
+        });
+        using var cancellationTokenSource = new CancellationTokenSource();
+
+        var queries = new[] { proxy.QueryAsync("example.com", cancellationToken: cancellationTokenSource.Token), proxy.QueryAsync("example.com", cancellationToken: cancellationTokenSource.Token) };
+        await cancellationTokenSource.CancelAsync();
+        foreach (var query in queries)
+        {
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => query);
+        }
+
+        await isCanceled.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        Assert.Equal(DnsResponseCode.NoError, (await proxy.QueryAsync("other.example.com")).ResponseCode);
+    }
+
+    [Fact]
+    public async Task FailedUpstreamQuery_IsLoggedWithTheUpstreamAndNotKept()
+    {
+        var isFailing = true;
+        using var proxy = await InMemoryProxy.CreateAsync(query => isFailing ? throw new TimeoutException() : CreateUpstreamResponse(query));
+
+        Assert.Equal(DnsResponseCode.ServerFailure, (await proxy.QueryAsync("example.com")).ResponseCode);
+        Assert.Contains(proxy.Logger.Messages, message => message.Contains("In memory", StringComparison.Ordinal));
+
+        isFailing = false;
+        Assert.Equal(DnsResponseCode.NoError, (await proxy.QueryAsync("example.com")).ResponseCode);
+        Assert.HasCount(2, proxy.UpstreamQueries);
+    }
+
+    private static DnsMessage AnswerWithAnAliasOfTheTracker(DnsQueryMessage query)
+    {
+        return query.Questions[0].Type is ClientQueryType.HTTPS
+            ? CreateUpstreamResponse(query, CreateRecord(query, DnsQueryType.HTTPS, new DnsSvcbRecordData { Priority = 1, TargetName = "cdn.tracker.example.net" }))
+            : CreateUpstreamResponse(
+                query,
+                CreateRecord(query, DnsQueryType.CNAME, new DnsCnameRecordData { CanonicalName = "cdn.tracker.example.net" }),
+                new DnsResourceRecord { Name = "cdn.tracker.example.net", Type = DnsQueryType.A, Class = DnsQueryClass.IN, TimeToLive = 300, Data = new DnsARecordData { Address = IPAddress.Loopback } });
+    }
+
+    private static DnsResourceRecord CreateRecord(DnsQueryMessage query, DnsQueryType type, DnsResourceRecordData data)
+    {
+        return new DnsResourceRecord { Name = query.Questions[0].Name, Type = type, Class = DnsQueryClass.IN, TimeToLive = 300, Data = data };
+    }
+
+    private static DnsMessage CreateUpstreamResponse(DnsQueryMessage query, params DnsResourceRecord[] answers)
+    {
+        var response = new DnsMessage { IsResponse = true, RecursionAvailable = true };
+        response.Questions.Add(new DnsQuestion(query.Questions[0].Name, (DnsQueryType)query.Questions[0].Type, (DnsQueryClass)query.Questions[0].QueryClass));
+        foreach (var answer in answers)
+        {
+            response.Answers.Add(answer);
+        }
+
+        return response;
+    }
+
     private static async Task WaitForFilterRulesAsync(WebApplicationFactory<DnsProxyProgram> factory)
     {
         var webClient = factory.CreateClient();
@@ -597,6 +893,95 @@ public sealed class DnsProxyHandlerTests
             }
 
             offset += 1 + length;
+        }
+    }
+
+    /// <summary>Runs the handler of the proxy with an upstream in memory.</summary>
+    private sealed class InMemoryProxy : IUpstreamDnsClientProvider, IUpstreamDnsClient, IDisposable
+    {
+        private readonly Func<DnsQueryMessage, CancellationToken, Task<DnsMessage>> _upstream;
+        private readonly ConcurrentQueue<DnsQueryMessage> _upstreamQueries = new();
+        private readonly ClientRateLimiter _rateLimiter;
+        private readonly TemporaryDirectory _cacheDirectory;
+        private readonly DnsProxyHandler _handler;
+
+        private InMemoryProxy(DnsProxyOptions proxyOptions, TemporaryDirectory cacheDirectory, FilterEngineProvider filterEngineProvider, Func<DnsQueryMessage, CancellationToken, Task<DnsMessage>> upstream)
+        {
+            var options = Options.Create(proxyOptions);
+            _upstream = upstream;
+            _cacheDirectory = cacheDirectory;
+            _rateLimiter = new ClientRateLimiter(options);
+            History = new RequestHistoryStore(options);
+            _handler = new DnsProxyHandler(
+                filterEngineProvider,
+                new FilteringPauseState(TimeProvider.System),
+                new CustomDnsRecordProvider(options, NullLogger<CustomDnsRecordProvider>.Instance),
+                this,
+                new DnsResponseCache(options, TimeProvider.System),
+                _rateLimiter,
+                new ClientAccessPolicy(options, NullLogger<ClientAccessPolicy>.Instance),
+                History,
+                options,
+                TimeProvider.System,
+                Logger);
+        }
+
+        public string DisplayName => "In memory";
+
+        public RequestHistoryStore History { get; }
+
+        public ListLogger<DnsProxyHandler> Logger { get; } = new();
+
+        public ConcurrentQueue<DnsQueryMessage> UpstreamQueries => _upstreamQueries;
+
+        public static Task<InMemoryProxy> CreateAsync(Func<DnsQueryMessage, DnsMessage> upstream, params string[] rules) => CreateAsync(new DnsProxyOptions(), upstream, rules);
+
+        public static Task<InMemoryProxy> CreateAsync(DnsProxyOptions options, Func<DnsQueryMessage, DnsMessage> upstream, params string[] rules)
+            => CreateAsync(options, (query, _) => Task.FromResult(upstream(query)), rules);
+
+        public static Task<InMemoryProxy> CreateAsync(Func<DnsQueryMessage, CancellationToken, Task<DnsMessage>> upstream) => CreateAsync(new DnsProxyOptions(), upstream, []);
+
+        private static async Task<InMemoryProxy> CreateAsync(DnsProxyOptions options, Func<DnsQueryMessage, CancellationToken, Task<DnsMessage>> upstream, string[] rules)
+        {
+            var cacheDirectory = TemporaryDirectory.Create();
+            options.MaxDnsQueriesPerClientPerMinute = 0;
+            options.BlockListCacheFolderPath = cacheDirectory.FullPath;
+            options.Filters = [new FilterListOption { Url = "https://filters.example/list.txt", Format = "AdBlock" }];
+            using var httpClientFactory = new FilterListHttpClientFactory(string.Join('\n', rules));
+            var filterEngineProvider = new FilterEngineProvider(httpClientFactory, Options.Create(options), NullLogger<FilterEngineProvider>.Instance);
+            await filterEngineProvider.RefreshAsync(CancellationToken.None);
+
+            return new InMemoryProxy(options, cacheDirectory, filterEngineProvider, upstream);
+        }
+
+        public async Task<DnsMessage> QueryAsync(string name, DnsQueryType type = DnsQueryType.A, ushort id = 1, bool checkingDisabled = false, CancellationToken cancellationToken = default)
+        {
+            var query = new DnsMessage { Id = id, RecursionDesired = true, CheckingDisabled = checkingDisabled };
+            query.Questions.Add(new DnsQuestion(name, type));
+            return await _handler.HandleAsync(new DnsRequestContext(query, DnsServerProtocol.Udp, new IPEndPoint(IPAddress.Loopback, 12345)), cancellationToken);
+        }
+
+        public IReadOnlyList<IUpstreamDnsClient> GetUpstreams() => [this];
+
+        public async Task<DnsResponseMessage> SendAsync(DnsQueryMessage query, CancellationToken cancellationToken)
+        {
+            _upstreamQueries.Enqueue(query);
+            var response = await _upstream(query, cancellationToken);
+            return ClientMessageEncoder.DecodeResponse(ServerMessageEncoder.EncodeResponse(response));
+        }
+
+        public void Dispose()
+        {
+            _rateLimiter.Dispose();
+            _cacheDirectory.Dispose();
+        }
+
+        private sealed class FilterListHttpClientFactory(string content) : HttpMessageHandler, IHttpClientFactory
+        {
+            public HttpClient CreateClient(string name) => new(this, disposeHandler: false);
+
+            protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+                => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(content) });
         }
     }
 

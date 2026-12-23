@@ -5,7 +5,7 @@ using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
 
-namespace Meziantou.Framework.Ntp;
+namespace Meziantou.Framework;
 
 /// <summary>
 /// Sends a datagram from a given local address, on a socket bound to a wildcard address. .NET reports the address a datagram

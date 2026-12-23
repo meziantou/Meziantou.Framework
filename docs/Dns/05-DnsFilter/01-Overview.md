@@ -43,6 +43,8 @@ Assert.Equal(DnsFilterAction.Allow, engine.Evaluate("safe.example.com").Action);
 
 Matching ignores case and a trailing dot, and converts internationalized names to their punycode form, both in the rules and in the queried name. [Evaluate](cref:Meziantou.Framework.DnsFilter.DnsFilterEngine.Evaluate) does not throw for malformed or hostile names.
 
+The labels of a queried name can hold any byte, as DNS allows: `||ads.example.com^` also blocks `x=1.ads.example.com`. Pass the name in presentation format (RFC 1035): `\.` is a dot inside a label, `\\` a backslash, and `\032` the byte 32. The other printable characters can be escaped or not. If your DNS library gives the names without escape sequences, double the backslashes first, otherwise `a\.ads.example.com` is read as a name with the label `a.ads`, which `||ads.example.com^` does not match. The names of the rules are stricter: only letters, digits, `-` and `_`, or an internationalized name.
+
 ## Thread safety
 
 - [Evaluate](cref:Meziantou.Framework.DnsFilter.DnsFilterEngine.Evaluate) can be called concurrently.

@@ -35,6 +35,9 @@ Assert.Equal([IPAddress.Parse("192.0.2.10")], addresses);
 | [EnableEdns](cref:Meziantou.Framework.DnsClient.DnsClientOptions.EnableEdns) | `true` | Adds an EDNS(0) OPT record to the queries. |
 | [EdnsUdpPayloadSize](cref:Meziantou.Framework.DnsClient.DnsClientOptions.EdnsUdpPayloadSize) | 1232 | The largest UDP response the client accepts, advertised in the OPT record. |
 | [RetryTruncatedOverTcp](cref:Meziantou.Framework.DnsClient.DnsClientOptions.RetryTruncatedOverTcp) | `true` | Sends the query again over TCP when a UDP response is truncated. See [Truncated responses](02-Protocols.md#truncated-responses). |
+| [ReuseConnections](cref:Meziantou.Framework.DnsClient.DnsClientOptions.ReuseConnections) | `true` | The queries share an open connection: TCP, TLS and QUIC. See [Connections](02-Protocols.md#connections). |
+| [ConnectionIdleTimeout](cref:Meziantou.Framework.DnsClient.DnsClientOptions.ConnectionIdleTimeout) | 10 seconds | How long a shared connection stays open without a query in progress. |
+| [EnablePadding](cref:Meziantou.Framework.DnsClient.DnsClientOptions.EnablePadding) | `true` | Pads the encrypted queries to hide their size. See [Padding](02-Protocols.md#padding). |
 | [DnssecOk](cref:Meziantou.Framework.DnsClient.DnsClientOptions.DnssecOk) | `false` | Asks for the DNSSEC records. See [DNSSEC](04-Dnssec.md). |
 | [DnssecValidationMode](cref:Meziantou.Framework.DnsClient.DnssecValidationMode) | [None](cref:Meziantou.Framework.DnsClient.DnssecValidationMode.None) | [Local](cref:Meziantou.Framework.DnsClient.DnssecValidationMode.Local) validates the DNSSEC chain of trust. See [DNSSEC](04-Dnssec.md#validate-locally). |
 | [DnssecTrustAnchors](cref:Meziantou.Framework.DnsClient.DnssecTrustAnchors) | [DnssecTrustAnchors.Root](cref:Meziantou.Framework.DnsClient.DnssecTrustAnchors.Root) | The trust anchors of local validation. |

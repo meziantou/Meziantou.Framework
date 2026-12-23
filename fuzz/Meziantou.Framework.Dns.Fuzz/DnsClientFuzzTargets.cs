@@ -38,7 +38,8 @@ internal static class DnsClientFuzzTargets
     /// data. The counts match the header, the response code takes its extended bits from the first OPT record, and every
     /// name is a valid presentation-format name that encodes back to a wire name that decodes to the same text. The
     /// canonical order of these names (<c>DnsNameComparer</c>) is a total order that agrees with its equality. Reusing the
-    /// names reached by a compression pointer (<c>DnsNameCache</c>) changes neither the message nor the error.
+    /// names reached by a compression pointer (<c>DnsNameCache</c>) changes neither the message nor the error. The octets of
+    /// the text records are the ones of their RDATA, and their strings are these octets decoded as UTF-8.
     /// </summary>
     [FuzzTarget("dns-client-response")]
     [FuzzSeedSource(nameof(DnsSeeds.GetResponseSeeds), MemberType = typeof(DnsSeeds))]
@@ -89,6 +90,7 @@ internal static class DnsClientFuzzTargets
             var expectedTimeToLive = record is DnsOptRecord ? plainRecords[i].TimeToLive : plainRecords[i].TimeToLive - Math.Min(plainRecords[i].TimeToLive, age);
             FuzzAssert.Equal(expectedTimeToLive, record.TimeToLive, "The TTL must be reduced by the age of the response, except for OPT");
             FuzzAssert.Equal(preserveRawRecordData ? record.DataLength : 0, record.RawData.Length, "The raw data must be the RDATA of the record");
+            CheckTextOctets(record, preserveRawRecordData);
         }
 
         if (age is 0)
@@ -119,6 +121,200 @@ internal static class DnsClientFuzzTargets
         }
 
         CheckComparer(names, wireNames);
+    }
+
+    /// <summary>Checks that the text records keep every octet of their RDATA, and that their strings are decoded from them.</summary>
+    private static void CheckTextOctets(DnsRecord record, bool hasRawData)
+    {
+        static byte[] CharacterString(ReadOnlyMemory<byte> value) => [(byte)value.Length, .. value.Span];
+
+        // The RDATA after the fixed-length fields
+        (byte[] Data, int Offset, string Text, string ExpectedText)? actual = record switch
+        {
+            DnsTxtRecord txt => ([.. txt.TextBytes.SelectMany(CharacterString)], 0, string.Join('|', txt.Text), string.Join('|', txt.TextBytes.Select(Decode))),
+            DnsCaaRecord caa => ([.. CharacterString(caa.TagBytes), .. caa.ValueBytes.Span], 1, caa.Tag + "|" + caa.Value, Decode(caa.TagBytes) + "|" + Decode(caa.ValueBytes)),
+            DnsHinfoRecord hinfo => ([.. CharacterString(hinfo.CpuBytes), .. CharacterString(hinfo.OsBytes)], 0, hinfo.Cpu + "|" + hinfo.Os, Decode(hinfo.CpuBytes) + "|" + Decode(hinfo.OsBytes)),
+            DnsNaptrRecord naptr => ([.. CharacterString(naptr.FlagsBytes), .. CharacterString(naptr.ServicesBytes), .. CharacterString(naptr.RegexpBytes)], 4, naptr.Flags + "|" + naptr.Services + "|" + naptr.Regexp, Decode(naptr.FlagsBytes) + "|" + Decode(naptr.ServicesBytes) + "|" + Decode(naptr.RegexpBytes)),
+            DnsUriRecord uri => (uri.TargetBytes.ToArray(), 4, uri.Target, Decode(uri.TargetBytes)),
+            _ => null,
+        };
+
+        if (actual is not { } value)
+            return;
+
+        FuzzAssert.Equal(value.ExpectedText, value.Text, "The strings of a record must be its octets decoded as UTF-8");
+        if (hasRawData)
+        {
+            // The replacement name follows the strings of a NAPTR record, and the parser ignores the end of a HINFO record
+            FuzzAssert.True(record.RawData.AsSpan(value.Offset).StartsWith(value.Data), "The octets of a record must be the ones of its RDATA");
+        }
+
+        static string Decode(ReadOnlyMemory<byte> octets) => Encoding.UTF8.GetString(octets.Span);
+    }
+
+    /// <summary>
+    /// The first 2 bytes are the length a server cuts the message that follows at (big-endian), without the care RFC 2181
+    /// section 9 asks for. Once the header and the questions can be read, a truncated message decodes, and has the first
+    /// records of the whole message, in each section.
+    /// </summary>
+    [FuzzTarget("dns-client-truncated-response")]
+    [FuzzSeedSource(nameof(DnsSeeds.GetTruncatedResponseSeeds), MemberType = typeof(DnsSeeds))]
+    [FuzzDictionary(nameof(DnsSeeds.WireTokens), MemberType = typeof(DnsSeeds))]
+    public static void TruncatedResponse(ReadOnlySpan<byte> data)
+    {
+        if (data.Length < 5)
+            return;
+
+        var message = data[2..].ToArray();
+        var cut = message.AsSpan(0, Math.Min(BinaryPrimitives.ReadUInt16BigEndian(data), message.Length));
+        message[2] |= 0x02; // TC
+
+        DnsResponseMessage questions;
+        try
+        {
+            questions = DnsMessageEncoder.DecodeHeaderAndQuestions(cut);
+        }
+        catch (DnsProtocolException)
+        {
+            FuzzAssert.True(Decode(cut, allowIncompleteRecords: true) is null, "A message whose questions cannot be read must not decode");
+            return;
+        }
+
+        var response = Decode(cut, allowIncompleteRecords: true) ?? throw new FuzzAssertionException("A truncated message whose questions can be read must decode");
+        FuzzAssert.Equal(questions.Questions.Count, response.Questions.Count, "Wrong number of questions");
+        if (Decode(message, allowIncompleteRecords: false) is { } whole)
+        {
+            CheckIsPrefix(whole.Answers, response.Answers, isNextSectionEmpty: response.Authorities.Count is 0 && response.AdditionalRecords.Count is 0);
+            CheckIsPrefix(whole.Authorities, response.Authorities, isNextSectionEmpty: response.AdditionalRecords.Count is 0);
+            CheckIsPrefix(whole.AdditionalRecords, response.AdditionalRecords, isNextSectionEmpty: true);
+        }
+
+        static DnsResponseMessage? Decode(ReadOnlySpan<byte> message, bool allowIncompleteRecords)
+        {
+            try
+            {
+                return DnsMessageEncoder.DecodeResponse(message, allowIncompleteRecords: allowIncompleteRecords);
+            }
+            catch (DnsProtocolException)
+            {
+                return null;
+            }
+        }
+
+        static void CheckIsPrefix(IReadOnlyList<DnsRecord> expected, IReadOnlyList<DnsRecord> actual, bool isNextSectionEmpty)
+        {
+            FuzzAssert.True(actual.Count == expected.Count || (actual.Count < expected.Count && isNextSectionEmpty), "The records after a missing one must be missing");
+            for (var i = 0; i < actual.Count; i++)
+            {
+                FuzzAssert.Equal(Format(expected[i]), Format(actual[i]), "A record before the cut must be the one of the whole message");
+            }
+        }
+
+        static string Format(DnsRecord record) => record.Name + " " + DnsRecordFormatter.Format(record, static name => name, sortTypeBitMaps: false);
+    }
+
+    /// <summary>
+    /// The first byte selects a TSIG algorithm, or no key, the second the length of the cookie, and the rest is the name of
+    /// the question and of the key. A padded query is a multiple of 128 bytes long once it is signed, with less than 128
+    /// bytes of padding, and only its OPT record differs from the query without padding.
+    /// </summary>
+    [FuzzTarget("dns-client-query-padding")]
+    [FuzzSeedSource(nameof(DnsSeeds.GetPaddingSeeds), MemberType = typeof(DnsSeeds))]
+    public static void QueryPadding(byte algorithmIndex, byte cookieLength, ReadOnlySpan<byte> data)
+    {
+        var name = Encoding.ASCII.GetString(data);
+        DnsTsigKey? key = null;
+        if (algorithmIndex % (TsigAlgorithms.Length + 1) is not 0 and var index)
+        {
+            try
+            {
+                key = new DnsTsigKey(name, TsigAlgorithms[index - 1], TsigSecret);
+            }
+            catch (ArgumentException)
+            {
+                return;
+            }
+        }
+
+        var query = new DnsQueryMessage { Id = 0x1234, EdnsOptions = new DnsEdnsOptions() };
+        query.Questions.Add(new DnsQuestion(name, DnsQueryType.A));
+        var cookie = new byte[cookieLength % 41];
+        byte[] plain;
+        try
+        {
+            plain = DnsMessageEncoder.EncodeQuery(query, out _, cookie, incrementalTransferSerial: null);
+        }
+        catch (DnsProtocolException)
+        {
+            return;
+        }
+
+        var suffixLength = key is null ? 0 : DnsTsig.GetRecordLength(key);
+        var padded = DnsMessageEncoder.EncodeQuery(query, out _, cookie, incrementalTransferSerial: null, suffixLength);
+        var opt = (DnsOptRecord)DnsMessageEncoder.DecodeResponse(padded).AdditionalRecords[0];
+        var padding = opt.Options[^1];
+        FuzzAssert.Equal((ushort)12, padding.Code, "The padding must be the last option");
+        FuzzAssert.True(padding.Data.Length < 128 && !padding.Data.AsSpan().ContainsAnyExcept((byte)0), "The padding must be less than 128 zeros");
+
+        // Without the padding option, and with the RDLENGTH of the OPT record that follows, it is the same message
+        byte[] withoutPadding = padded[..^(4 + padding.Data.Length)];
+        var rdLengthOffset = withoutPadding.Length - (cookie.Length is 0 ? 0 : 4 + cookie.Length) - 2;
+        plain.AsSpan(rdLengthOffset, 2).CopyTo(withoutPadding.AsSpan(rdLengthOffset));
+        FuzzAssert.True(plain.AsSpan().SequenceEqual(withoutPadding), "The padding must not change the rest of the query");
+
+        var sent = key is null ? padded : DnsTsig.Sign(padded, key, TsigTime, priorMac: [], unsignedMessages: [], timersOnly: false, DnsResponseCode.NoError, out _);
+        FuzzAssert.Equal(0, sent.Length % 128, "A padded query must be a multiple of 128 bytes long");
+    }
+
+    /// <summary>
+    /// The first byte selects the size of the reads, the rest is what a server sends for 4 queries that share a connection.
+    /// Each query gets the first message with its identifier, unless a message that belongs to no query, or the end of the
+    /// connection, comes before it: it then fails with an exception of the protocol or of the connection, and can be retried.
+    /// </summary>
+    [FuzzTarget("dns-client-shared-connection")]
+    [FuzzSeedSource(nameof(DnsSeeds.GetSharedConnectionSeeds), MemberType = typeof(DnsSeeds))]
+    public static void SharedConnection(byte readSize, ReadOnlySpan<byte> data)
+    {
+        const int QueryCount = 4;
+        var expected = new byte[]?[QueryCount];
+        var remaining = data;
+        while (remaining.Length >= 2 && BinaryPrimitives.ReadUInt16BigEndian(remaining) is >= 2 and var length && length <= remaining.Length - 2)
+        {
+            var message = remaining.Slice(2, length);
+            remaining = remaining[(2 + length)..];
+            var index = BinaryPrimitives.ReadUInt16BigEndian(message) - 0x0100;
+            if (index is < 0 or >= QueryCount || expected[index] is not null)
+                break;
+
+            expected[index] = message.ToArray();
+        }
+
+        using var stream = new ScriptedServerStream(data.ToArray(), (readSize % 16) + 1, QueryCount * 4);
+        using var connection = new DnsSharedStreamConnection(_ => Task.FromResult(new DnsStreamConnection(stream, owner: null)), Timeout.InfiniteTimeSpan);
+        var exchanges = Enumerable.Range(0, QueryCount).Select(index => new DnsExchange([1, (byte)index], CancellationToken.None)).ToArray();
+        foreach (var exchange in exchanges)
+        {
+            FuzzAssert.True(connection.TryAdd(exchange, out _), "A new connection must accept the queries");
+        }
+
+        FuzzAssert.False(connection.TryAdd(new DnsExchange([1, 0], CancellationToken.None), out var isUsable), "Two queries with the same identifier must not share a connection");
+        FuzzAssert.True(isUsable, "The connection must accept other queries");
+
+        connection.Start();
+        var results = Task.WhenAll(exchanges.Select(connection.SendAsync)).WaitAsync(TimeSpan.FromSeconds(30)).GetAwaiter().GetResult();
+        for (var i = 0; i < QueryCount; i++)
+        {
+            var (response, error, canRetry) = results[i];
+            if (expected[i] is { } expectedResponse)
+            {
+                FuzzAssert.True(response.AsSpan().SequenceEqual(expectedResponse), $"The query {i} must get its response");
+            }
+            else
+            {
+                FuzzAssert.True(response is null && error is DnsProtocolException or IOException, $"The query {i} must fail, but its error is {error?.GetType().Name ?? "missing"}");
+                FuzzAssert.True(canRetry, $"The query {i} shared its connection, so it can be retried");
+            }
+        }
     }
 
     /// <summary>Checks that decoding a message gives the same message, or the same error, with and without the name cache.</summary>
@@ -175,7 +371,9 @@ internal static class DnsClientFuzzTargets
     /// signed as wildcard expansions, on the records of delegations or DNAMEs above the denied name, or on the NSEC record
     /// of the wildcard that answers the name, or when the proof of its wildcard answer is signed by another zone. It stays
     /// Secure when its NSEC and NSEC3 records get more RRSIG records, of another zone, that do not verify. A response that
-    /// is not Secure does not become Secure with more RRSIG records that do not verify.
+    /// is not Secure does not become Secure with more RRSIG records that do not verify. The TTL of the answers of a Secure
+    /// response is within what their signatures allow, and the chain of trust that another validation kept gives the same
+    /// verdict: Secure for the response, but not without its RRSIG records.
     /// </summary>
     [FuzzTarget("dns-client-dnssec-signed")]
     [FuzzSeedSource(nameof(DnsSeeds.GetDnssecSeeds), MemberType = typeof(DnsSeeds))]
@@ -189,6 +387,15 @@ internal static class DnsClientFuzzTargets
         var response = messages[0]!;
         if (result.Status is DnssecValidationStatus.Secure)
         {
+            CheckTimeToLive(response, now);
+
+            // The second validation finds the zones in the cache, unless the TTL of their records is 0: it then has no
+            // response for its queries
+            var cache = new DnssecChainCache([DnssecSigningKey.TrustAnchor]);
+            FuzzAssert.Equal(DnssecValidationStatus.Secure, Validate(messages, [DnssecSigningKey.TrustAnchor], now, cache, out _).Status, "Validating the response again must give the same status");
+            var cachedStatus = Validate([response], [DnssecSigningKey.TrustAnchor], now, cache, out var queries).Status;
+            FuzzAssert.True(cachedStatus is DnssecValidationStatus.Secure || queries > 0, $"A Secure response must stay Secure with the chain of trust of the cache, but the status is {cachedStatus}");
+
             // A Secure verdict rests on the signatures of the response: without them, it cannot be Secure
             messages[0] = new DnsResponseMessage(response.Header)
             {
@@ -200,6 +407,8 @@ internal static class DnsClientFuzzTargets
 
             var unsigned = Validate(messages, [DnssecSigningKey.TrustAnchor], now);
             FuzzAssert.True(unsigned.Status is not DnssecValidationStatus.Secure, "A response without its RRSIG records must not validate as Secure");
+            unsigned = Validate(messages, [DnssecSigningKey.TrustAnchor], now, cache, out _);
+            FuzzAssert.True(unsigned.Status is not DnssecValidationStatus.Secure, "A response without its RRSIG records must not validate as Secure with the chain of trust of the cache");
 
             // Secure covers the whole answer section: an unsigned RRset added to it, for another name or for the question
             // name in another class, was not validated
@@ -284,6 +493,21 @@ internal static class DnsClientFuzzTargets
 
             var withExtraSignatures = Validate(messages, [DnssecSigningKey.TrustAnchor], now);
             FuzzAssert.True(withExtraSignatures.Status is not DnssecValidationStatus.Secure, $"A {result.Status} response must not validate as Secure with RRSIG records that do not verify");
+        }
+    }
+
+    /// <summary>
+    /// Checks that the TTL of each answer is at most the original TTL and the remaining time of a signature that covers it
+    /// (RFC 4035 section 5.3.3), or the TTL of a DNAME for the CNAME that a server synthesizes from it, which is not signed.
+    /// </summary>
+    private static void CheckTimeToLive(DnsResponseMessage response, DateTimeOffset now)
+    {
+        var time = (uint)now.ToUnixTimeSeconds();
+        foreach (var record in response.Answers.Where(record => record is not DnsRrsigRecord))
+        {
+            var isWithinSignature = GetSignatures(response.Answers, record.Name, record.RecordType).Any(signature => record.TimeToLive <= signature.OriginalTtl && record.TimeToLive <= unchecked(signature.SignatureExpiration - time));
+            var isWithinDname = record is DnsCnameRecord && response.Answers.Any(answer => answer is DnsDnameRecord && record.TimeToLive <= answer.TimeToLive);
+            FuzzAssert.True(isWithinSignature || isWithinDname, $"The TTL of {FuzzAssert.Format(record.Name)} {record.RecordType}, {record.TimeToLive}, is more than its signatures allow");
         }
     }
 
@@ -639,12 +863,25 @@ internal static class DnsClientFuzzTargets
     /// The first byte selects the algorithm (bit 0: Ed25519 or Ed448) and the mode (bit 1). Mode 0 reads a public key, a
     /// signature and the signed data from the network: verification returns a status and never throws. Mode 1 reads a
     /// byte that picks the bit to flip, a private key and a message: the signature of the message verifies, and flipping
-    /// one bit of the signature or of the message makes it invalid.
+    /// one bit of the signature or of the message makes it invalid. Bit 2 selects ECDSA P-256 or P-384 instead in mode 0:
+    /// the public key can be a point that is not on the curve.
     /// </summary>
     [FuzzTarget("dns-client-eddsa")]
     [FuzzSeedSource(nameof(DnsSeeds.GetEdDsaSeeds), MemberType = typeof(DnsSeeds))]
     public static void EdDsa(byte selector, ReadOnlySpan<byte> data)
     {
+        if ((selector & 6) is 4)
+        {
+            var ecdsaKeySize = (selector & 1) is 0 ? 64 : 96;
+            var publicKey = data[..Math.Min(ecdsaKeySize, data.Length)];
+            data = data[publicKey.Length..];
+            var signature = data[..Math.Min(ecdsaKeySize, data.Length)];
+            var key = new DnsDnskeyRecord { Flags = 257, Protocol = 3, Algorithm = (selector & 1) is 0 ? (byte)13 : (byte)14, PublicKey = publicKey.ToArray() };
+            var status = DnssecCrypto.VerifySignature(key, data[signature.Length..].ToArray(), signature.ToArray());
+            FuzzAssert.True(status is DnssecSignatureVerificationStatus.Valid or DnssecSignatureVerificationStatus.Invalid or DnssecSignatureVerificationStatus.InvalidKey, $"Unexpected status {status}");
+            return;
+        }
+
         var algorithm = (selector & 1) is 0 ? (byte)15 : (byte)16;
         var keySize = algorithm is 15 ? Ed25519.KeySize : Ed448.KeySize;
         var signatureSize = algorithm is 15 ? Ed25519.SignatureSize : Ed448.SignatureSize;
@@ -909,6 +1146,47 @@ internal static class DnsClientFuzzTargets
         return messages;
     }
 
+    /// <summary>The connection to a server that sends its bytes once it has received the queries, then closes the connection.</summary>
+    private sealed class ScriptedServerStream(byte[] data, int maxReadSize, int expectedWriteLength) : Stream
+    {
+        private readonly TaskCompletionSource _queriesReceived = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _position;
+        private int _writtenLength;
+
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => true;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            await _queriesReceived.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+            var count = Math.Min(Math.Min(buffer.Length, maxReadSize), data.Length - _position);
+            data.AsSpan(_position, count).CopyTo(buffer.Span);
+            _position += count;
+            return count;
+        }
+
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            _writtenLength += buffer.Length;
+            if (_writtenLength >= expectedWriteLength)
+            {
+                _queriesReceived.TrySetResult();
+            }
+
+            return ValueTask.CompletedTask;
+        }
+
+        public override Task FlushAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+        public override void Flush() => throw new NotSupportedException();
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+    }
+
     private static bool TryReadDnssecInput(ReadOnlySpan<byte> data, bool signRecords, out DateTimeOffset now, out List<DnsResponseMessage?> messages)
     {
         now = DateTimeOffset.FromUnixTimeSeconds(data.Length >= 4 ? BinaryPrimitives.ReadUInt32BigEndian(data) : 0);
@@ -946,6 +1224,11 @@ internal static class DnsClientFuzzTargets
 
     private static DnssecValidationResult Validate(List<DnsResponseMessage?> messages, IReadOnlyList<DnssecTrustAnchor> trustAnchors, DateTimeOffset now)
     {
+        return Validate(messages, trustAnchors, now, chainCache: null, out _);
+    }
+
+    private static DnssecValidationResult Validate(List<DnsResponseMessage?> messages, IReadOnlyList<DnssecTrustAnchor> trustAnchors, DateTimeOffset now, DnssecChainCache? chainCache, out int queryCount)
+    {
         var next = 1;
         var queries = 0;
         var validator = new DnssecValidator(
@@ -959,12 +1242,15 @@ internal static class DnsClientFuzzTargets
             },
             trustAnchors,
             new FixedTimeProvider(now),
-            ednsUdpPayloadSize: 1232);
+            ednsUdpPayloadSize: 1232,
+            chainCache);
 
         var result = validator.ValidateAsync(messages[0]!, CancellationToken.None).GetAwaiter().GetResult();
         FuzzAssert.True(Enum.IsDefined(result.Status) && result.Status is not DnssecValidationStatus.NotValidated, $"Unexpected status {result.Status}");
         FuzzAssert.True(result.Status is DnssecValidationStatus.Secure || result.Issues.Count > 0, $"A {result.Status} validation must report why");
         FuzzAssert.True(queries <= 48, $"The validator sent {queries} queries, more than its budget");
+        FuzzAssert.True(validator.SignatureChecks <= DnssecValidator.MaxSignatureChecks, $"The validator checked {validator.SignatureChecks} signatures, more than its limit");
+        queryCount = queries;
         return result;
     }
 

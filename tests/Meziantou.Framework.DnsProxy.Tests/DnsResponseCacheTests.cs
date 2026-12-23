@@ -113,17 +113,17 @@ public sealed class DnsResponseCacheTests
     public void TryGet_ReturnsTheHistoryAnswersOfTheStoredResponse()
     {
         var cache = CreateCache(new ManualTimeProvider());
-        var question = CreateQuestion();
+        var key = DnsResponseCache.CacheKey.Create(CreateQuestion(), ednsOptions: null, checkingDisabled: false);
         var response = CreateResponse(DnsResponseCode.NoError);
         response.Answers.Add(CreateARecord(300));
         IReadOnlyList<string> historyAnswers = ["example.com A 192.0.2.1"];
 
-        Assert.False(cache.TryGet(question, ednsOptions: null, CreateResponse(), out var missingHistoryAnswers));
+        Assert.False(cache.TryGet(key, CreateResponse(), out var missingHistoryAnswers));
         Assert.Null(missingHistoryAnswers);
 
-        cache.Store(question, ednsOptions: null, response, historyAnswers);
+        cache.Store(key, response, historyAnswers);
 
-        Assert.True(cache.TryGet(question, ednsOptions: null, CreateResponse(), out var cachedHistoryAnswers));
+        Assert.True(cache.TryGet(key, CreateResponse(), out var cachedHistoryAnswers));
         Assert.Same(historyAnswers, cachedHistoryAnswers);
     }
 
@@ -160,6 +160,40 @@ public sealed class DnsResponseCacheTests
         Assert.Equal(DnsResponseCode.NoError, cachedResponse.ResponseCode);
         Assert.Empty(cachedResponse.Answers);
         Assert.Equal(90u, Assert.Single(cachedResponse.Authorities).TimeToLive);
+    }
+
+    [Theory]
+    [InlineData(DnsResponseCode.NameError)]
+    [InlineData(DnsResponseCode.NoError)]
+    public void Store_NegativeResponse_UsesTheLowestTtlOfTheRecords(DnsResponseCode responseCode)
+    {
+        var timeProvider = new ManualTimeProvider();
+        var cache = CreateCache(timeProvider);
+        var question = CreateQuestion();
+        var response = CreateResponse(responseCode);
+        response.Authorities.Add(CreateSoaRecord(120));
+        response.Authorities.Add(CreateNsRecord(40));
+        Store(cache, question, response);
+
+        var cachedResponse = CreateResponse();
+        Assert.True(TryGet(cache, question, cachedResponse));
+        Assert.All(cachedResponse.Authorities, record => Assert.Equal(40u, record.TimeToLive));
+
+        timeProvider.Advance(TimeSpan.FromSeconds(41));
+        Assert.False(TryGet(cache, question, CreateResponse()));
+    }
+
+    [Fact]
+    public void Store_NegativeResponseWithARecordThatMustNotBeCached_DoesNotCache()
+    {
+        var cache = CreateCache(new ManualTimeProvider());
+        var question = CreateQuestion();
+        var response = CreateResponse(DnsResponseCode.NameError);
+        response.Authorities.Add(CreateNsRecord(0));
+
+        Store(cache, question, response);
+
+        Assert.False(TryGet(cache, question, CreateResponse()));
     }
 
     [Fact]
@@ -229,14 +263,92 @@ public sealed class DnsResponseCacheTests
             timeProvider);
     }
 
+    [Fact]
+    public void Store_KeepsTheEstimatedSizeUnderTheLimit()
+    {
+        var timeProvider = new ManualTimeProvider();
+        var options = Options.Create(new DnsProxyOptions { MaxCacheSizeInBytes = 1_000_000 });
+        var cache = new DnsResponseCache(options, timeProvider);
+
+        // Each answer has 10,000 octets, that take 30 KB or more with the text decoded from them
+        for (var i = 0; i < 100; i++)
+        {
+            Store(cache, new DnsQuestion($"name{i}.example.com", DnsQueryType.TXT), CreateTextResponse(stringCount: 50));
+            timeProvider.Advance(TimeSpan.FromMilliseconds(1));
+        }
+
+        var cachedNames = Enumerable.Range(0, 100).Where(i => TryGet(cache, new DnsQuestion($"name{i}.example.com", DnsQueryType.TXT), CreateResponse())).ToArray();
+
+        Assert.InRange(cachedNames.Length, 10, 33);
+        Assert.Equal(99, cachedNames[^1]);
+        Assert.Equal(cachedNames.Length, cachedNames[^1] - cachedNames[0] + 1);
+    }
+
+    [Fact]
+    public void Store_DoesNotCacheAnAnswerThatTakesALargePartOfTheCache()
+    {
+        var cache = new DnsResponseCache(Options.Create(new DnsProxyOptions { MaxCacheSizeInBytes = 100_000 }), new ManualTimeProvider());
+
+        Store(cache, new DnsQuestion("small.example.com", DnsQueryType.TXT), CreateTextResponse(stringCount: 1));
+        Store(cache, new DnsQuestion("large.example.com", DnsQueryType.TXT), CreateTextResponse(stringCount: 100));
+
+        Assert.True(TryGet(cache, new DnsQuestion("small.example.com", DnsQueryType.TXT), CreateResponse()));
+        Assert.False(TryGet(cache, new DnsQuestion("large.example.com", DnsQueryType.TXT), CreateResponse()));
+    }
+
+    [Fact]
+    public void Store_ReplacingAnEntryDoesNotCountItTwice()
+    {
+        var cache = new DnsResponseCache(Options.Create(new DnsProxyOptions { MaxCacheSizeInBytes = 1_000_000 }), new ManualTimeProvider());
+        Store(cache, new DnsQuestion("first.example.com", DnsQueryType.TXT), CreateTextResponse(stringCount: 50));
+
+        for (var i = 0; i < 100; i++)
+        {
+            Store(cache, new DnsQuestion("replaced.example.com", DnsQueryType.TXT), CreateTextResponse(stringCount: 50));
+        }
+
+        Assert.True(TryGet(cache, new DnsQuestion("first.example.com", DnsQueryType.TXT), CreateResponse()));
+    }
+
+    [Fact]
+    public void TryGet_AnswersObtainedWithCheckingDisabledAreSeparate()
+    {
+        var cache = CreateCache(new ManualTimeProvider());
+        var question = CreateQuestion();
+        var response = CreateResponse(DnsResponseCode.NoError);
+        response.Answers.Add(CreateARecord(300));
+
+        cache.Store(DnsResponseCache.CacheKey.Create(question, ednsOptions: null, checkingDisabled: true), response, historyAnswers: []);
+
+        Assert.False(TryGet(cache, question, CreateResponse()));
+        var cachedResponse = CreateResponse();
+        Assert.True(cache.TryGet(DnsResponseCache.CacheKey.Create(question, ednsOptions: null, checkingDisabled: true), cachedResponse, out _));
+        Assert.True(cachedResponse.CheckingDisabled);
+    }
+
+    private static DnsMessage CreateTextResponse(int stringCount)
+    {
+        var response = CreateResponse(DnsResponseCode.NoError);
+        response.Answers.Add(new DnsResourceRecord
+        {
+            Name = "example.com",
+            Type = DnsQueryType.TXT,
+            Class = DnsQueryClass.IN,
+            TimeToLive = 300,
+            Data = new DnsTxtRecordData { Text = [.. Enumerable.Repeat(new string('a', 200), stringCount)] },
+        });
+
+        return response;
+    }
+
     private static void Store(DnsResponseCache cache, DnsQuestion question, DnsMessage response, DnsEdnsOptions? ednsOptions = null)
     {
-        cache.Store(question, ednsOptions, response, historyAnswers: []);
+        cache.Store(DnsResponseCache.CacheKey.Create(question, ednsOptions, checkingDisabled: false), response, historyAnswers: []);
     }
 
     private static bool TryGet(DnsResponseCache cache, DnsQuestion question, DnsMessage response, DnsEdnsOptions? ednsOptions = null)
     {
-        return cache.TryGet(question, ednsOptions, response, out _);
+        return cache.TryGet(DnsResponseCache.CacheKey.Create(question, ednsOptions, checkingDisabled: false), response, out _);
     }
 
     private static DnsQuestion CreateQuestion()

@@ -7,6 +7,7 @@ using Meziantou.Framework.DnsClient.Protocol;
 using Meziantou.Framework.DnsClient.Query;
 using Meziantou.Framework.DnsClient.Response;
 using Meziantou.Framework.DnsClient.Response.Records;
+using Meziantou.Framework.DnsClient.Transport;
 using DnsResponseCode = Meziantou.Framework.DnsClient.Response.DnsResponseCode;
 
 namespace Meziantou.Framework.DnsClient.Tests;
@@ -655,6 +656,787 @@ public sealed class DnssecValidatorTests
         Assert.Contains(result.Issues, issue => issue.Code is DnssecValidationIssueCode.UnsupportedAlgorithm);
     }
 
+    [Fact]
+    public async Task ValidateAsync_SecureWhenAnotherKeyOfTheZoneHasTheSameKeyTag()
+    {
+        using var zones = new SignedZones(".", "example");
+        zones.SetKeys("example", [.. CreateKeysWithSameTag(zones.GetKey("example"), 1), zones.GetKey("example")]);
+
+        var validator = zones.CreateValidator();
+        var result = await validator.ValidateAsync(zones.CreateSignedAddressResponse("www.example", "example"), XunitCancellationToken);
+
+        Assert.Equal(DnssecValidationStatus.Secure, result.Status);
+        Assert.Equal(5, validator.SignatureChecks); // One for each RRset (DNSKEY, DS, DNSKEY, A), and one more for the other key
+    }
+
+    [Theory]
+    [InlineData(3, DnssecValidationStatus.Secure)]
+    [InlineData(4, DnssecValidationStatus.Indeterminate)]
+    public async Task ValidateAsync_LimitsTheKeysTriedForOneSignature(int otherKeyCount, DnssecValidationStatus expectedStatus)
+    {
+        using var zones = new SignedZones(".", "example");
+        zones.SetKeys("example", [.. CreateKeysWithSameTag(zones.GetKey("example"), otherKeyCount), zones.GetKey("example")]);
+
+        var result = await zones.CreateValidator().ValidateAsync(zones.CreateSignedAddressResponse("www.example", "example"), XunitCancellationToken);
+
+        Assert.Equal(expectedStatus, result.Status);
+        if (expectedStatus is not DnssecValidationStatus.Secure)
+        {
+            Assert.Contains(result.Issues, issue => issue.Code is DnssecValidationIssueCode.ValidationLimitExceeded);
+        }
+    }
+
+    [Theory]
+    [InlineData(100, 100)]
+    [InlineData(1, 1000)]
+    public async Task ValidateAsync_LimitsTheFailedSignatureChecks(int otherKeyCount, int signatureCount)
+    {
+        using var zones = new SignedZones(".", "example");
+        zones.SetKeys("example", [.. CreateKeysWithSameTag(zones.GetKey("example"), otherKeyCount), zones.GetKey("example")]);
+
+        var record = CreateAddress("www.example");
+        var signature = zones.Sign("example", [record]);
+        var signatures = Enumerable.Range(0, signatureCount).Select(i =>
+        {
+            var copy = CloneSignature(signature);
+            BinaryPrimitives.WriteInt32BigEndian(copy.Signature, i);
+            return copy;
+        });
+
+        var validator = zones.CreateValidator();
+        var result = await validator.ValidateAsync(CreateMessage("www.example", DnsQueryType.A, [record, .. signatures]), XunitCancellationToken);
+
+        Assert.NotEqual(DnssecValidationStatus.Secure, result.Status);
+        Assert.Contains(result.Issues, issue => issue.Code is DnssecValidationIssueCode.ValidationLimitExceeded);
+        Assert.Equal(3 + DnssecValidator.MaxFailedSignatureChecks, validator.SignatureChecks);
+    }
+
+    [Fact]
+    public async Task ValidateAsync_LimitsTheValidSignatureChecks()
+    {
+        using var zones = new SignedZones(".", "example");
+        var nsecRecords = Enumerable.Range(0, 200).Select(i => CreateNsec(string.Create(CultureInfo.InvariantCulture, $"a{i:000}.example"), string.Create(CultureInfo.InvariantCulture, $"a{i:000}b.example"), [DnsQueryType.A])).ToArray();
+
+        var validator = zones.CreateValidator();
+        var result = await validator.ValidateAsync(CreateMessage("www.example", DnsQueryType.A, [], zones.SignEach("example", nsecRecords)), XunitCancellationToken);
+
+        Assert.NotEqual(DnssecValidationStatus.Secure, result.Status);
+        Assert.Contains(result.Issues, issue => issue.Code is DnssecValidationIssueCode.ValidationLimitExceeded);
+        Assert.Equal(DnssecValidator.MaxSignatureChecks, validator.SignatureChecks);
+    }
+
+    [Fact]
+    public async Task ValidateAsync_ChecksOneValidSignatureForEachRrset()
+    {
+        using var zones = new SignedZones(".", "example");
+        var record = CreateAddress("www.example");
+
+        var validator = zones.CreateValidator();
+        var result = await validator.ValidateAsync(CreateMessage("www.example", DnsQueryType.A, [record, .. Enumerable.Range(0, 200).Select(_ => zones.Sign("example", [record]))]), XunitCancellationToken);
+
+        Assert.Equal(DnssecValidationStatus.Secure, result.Status);
+        Assert.Equal(4, validator.SignatureChecks);
+    }
+
+    [Fact]
+    public async Task ValidateAsync_ObservesTheCancellationTokenBeforeEachSignatureCheck()
+    {
+        using var zones = new SignedZones(".", "example");
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(XunitCancellationToken);
+        zones.BeforeResponse = (query, _) =>
+        {
+            if (query is { Name: "example", Type: DnsQueryType.DNSKEY })
+            {
+                cts.Cancel();
+            }
+
+            return Task.CompletedTask;
+        };
+
+        var validator = zones.CreateValidator();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => validator.ValidateAsync(zones.CreateSignedAddressResponse("www.example", "example"), cts.Token));
+        Assert.Equal(2, validator.SignatureChecks);
+    }
+
+    [Theory]
+    [InlineData(4096, 3, DnssecSignatureVerificationStatus.Invalid)]
+    [InlineData(4104, 3, DnssecSignatureVerificationStatus.InvalidKey)]
+    [InlineData(65536, 3, DnssecSignatureVerificationStatus.InvalidKey)]
+    [InlineData(2048, 8, DnssecSignatureVerificationStatus.Invalid)]
+    [InlineData(2048, 9, DnssecSignatureVerificationStatus.InvalidKey)]
+    public void VerifySignature_LimitsTheSizeOfTheRsaKeys(int modulusBits, int exponentLength, int expectedStatus)
+    {
+        var modulus = new byte[modulusBits / 8];
+        modulus.AsSpan().Fill(0xFF);
+        var exponent = new byte[exponentLength];
+        exponent[0] = 1;
+        exponent[^1] = 1;
+        var key = new DnsDnskeyRecord { Flags = 257, Protocol = 3, Algorithm = 8, PublicKey = [(byte)exponentLength, .. exponent, .. modulus] };
+
+        Assert.Equal((DnssecSignatureVerificationStatus)expectedStatus, DnssecCrypto.VerifySignature(key, [1, 2, 3], new byte[modulus.Length]));
+    }
+
+    [Theory]
+    [InlineData(13, 64)]
+    [InlineData(14, 96)]
+    public void VerifySignature_EcdsaKeyThatIsNotOnTheCurve_IsAnInvalidKey(byte algorithm, int keyLength)
+    {
+        var publicKey = new byte[keyLength];
+        publicKey[^1] = 1;
+        var key = new DnsDnskeyRecord { Flags = 257, Protocol = 3, Algorithm = algorithm, PublicKey = publicKey };
+
+        Assert.Equal(DnssecSignatureVerificationStatus.InvalidKey, DnssecCrypto.VerifySignature(key, [1, 2, 3], new byte[keyLength]));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(50)]
+    public async Task ValidateAsync_Nsec3HashesEachNameOnce(ushort iterations)
+    {
+        using var zones = new SignedZones(".", "example");
+        var name = string.Concat(Enumerable.Repeat("a.", 110)) + "example";
+        var records = CreateNsec3NameError("example", nextCloser: "a.example", iterations, salt: [1, 2, 3], otherRecordCount: DnssecValidator.MaxNsec3Records - 3);
+
+        var validator = zones.CreateValidator();
+        var result = await validator.ValidateAsync(CreateMessage(name, DnsQueryType.A, [], zones.SignEach("example", records), DnsResponseCode.NameError), XunitCancellationToken);
+
+        Assert.Equal(DnssecValidationStatus.Secure, result.Status);
+        Assert.True(validator.Nsec3HashComputations <= 112, $"{validator.Nsec3HashComputations} hashes for a name of 111 labels and its wildcard"); // The name itself is not hashed
+    }
+
+    [Fact]
+    public async Task ValidateAsync_LimitsTheNsec3RecordsOfAResponse()
+    {
+        using var zones = new SignedZones(".", "example");
+        var records = CreateNsec3NameError("example", nextCloser: "www.example", iterations: 0, salt: [], otherRecordCount: DnssecValidator.MaxNsec3Records - 2);
+
+        var validator = zones.CreateValidator();
+        var result = await validator.ValidateAsync(CreateMessage("www.example", DnsQueryType.A, [], zones.SignEach("example", records), DnsResponseCode.NameError), XunitCancellationToken);
+
+        Assert.Equal(DnssecValidationStatus.Indeterminate, result.Status);
+        Assert.Equal(DnssecValidationIssueCode.ValidationLimitExceeded, Assert.Single(result.Issues).Code);
+        Assert.Equal(0, validator.SignatureChecks);
+        Assert.Equal(0, validator.Nsec3HashComputations);
+    }
+
+    // RFC 9276 section 3.2: the zone is treated as unsigned, but only when the signature proves that the zone chose this
+    // number of iterations
+    [Theory]
+    [InlineData(false, DnssecValidationStatus.Insecure)]
+    [InlineData(true, DnssecValidationStatus.Bogus)]
+    public async Task ValidateAsync_Nsec3WithTooManyIterations(bool tamperSignature, DnssecValidationStatus expectedStatus)
+    {
+        using var zones = new SignedZones(".", "example");
+        var records = zones.SignEach("example", CreateNsec3NameError("example", nextCloser: "www.example", DnssecCanonicalizer.MaxNsec3Iterations + 1, salt: []));
+        if (tamperSignature)
+        {
+            records.OfType<DnsRrsigRecord>().First().Signature[0] ^= 1;
+        }
+
+        zones.SetResponse(CreateMessage("www.example", DnsQueryType.DS, [], records, DnsResponseCode.NameError));
+        var validator = zones.CreateValidator();
+        var result = await validator.ValidateAsync(CreateMessage("www.example", DnsQueryType.A, [], records, DnsResponseCode.NameError), XunitCancellationToken);
+
+        Assert.Equal(expectedStatus, result.Status);
+        Assert.Equal(!tamperSignature, result.Issues.Any(issue => issue.Code is DnssecValidationIssueCode.UnsupportedNsec3Iterations));
+        Assert.Equal(0, validator.Nsec3HashComputations);
+    }
+
+    [Theory]
+    [InlineData(1, DnssecValidationStatus.Insecure)]
+    [InlineData(2, DnssecValidationStatus.Bogus)] // An unknown hash algorithm
+    public async Task ValidateAsync_NoDataAtTheApexWithTooManyNsec3Iterations(byte hashAlgorithm, DnssecValidationStatus expectedStatus)
+    {
+        using var zones = new SignedZones(".", "example");
+        var record = CreateNsec3NameError("example", nextCloser: "www.example", DnssecCanonicalizer.MaxNsec3Iterations + 1, salt: [])[0];
+        record.HashAlgorithm = hashAlgorithm;
+
+        var result = await zones.CreateValidator().ValidateAsync(CreateMessage("example", DnsQueryType.TXT, [], zones.SignEach("example", record)), XunitCancellationToken);
+
+        Assert.Equal(expectedStatus, result.Status);
+    }
+
+    [Fact]
+    public async Task ValidateAsync_TheNsec3IterationsOfAParentZoneDoNotMakeAChildZoneUnsigned()
+    {
+        using var zones = new SignedZones(".", "example", "sub.example");
+        zones.SetResponse(CreateMessage("www.sub.example", DnsQueryType.DS, [], zones.SignEach("sub.example", CreateNsec("www.sub.example", "sub.example", [DnsQueryType.A]))));
+        var records = zones.SignEach("example", CreateNsec3NameError("example", nextCloser: "sub.example", DnssecCanonicalizer.MaxNsec3Iterations + 1, salt: []));
+
+        var result = await zones.CreateValidator().ValidateAsync(CreateMessage("www.sub.example", DnsQueryType.A, [], records, DnsResponseCode.NameError), XunitCancellationToken);
+
+        Assert.Equal(DnssecValidationStatus.Bogus, result.Status);
+        Assert.Equal(DnssecValidationIssueCode.InvalidDenialProof, Assert.Single(result.Issues).Code);
+    }
+
+    [Fact]
+    public async Task ValidateAsync_NameErrorWithNsec3OptOutIsInsecure()
+    {
+        using var zones = new SignedZones(".", "example");
+        var records = CreateNsec3NameError("example", nextCloser: "www.example", iterations: 0, salt: []);
+        foreach (var record in records)
+        {
+            record.Flags = 1;
+        }
+
+        var result = await zones.CreateValidator().ValidateAsync(CreateMessage("www.example", DnsQueryType.A, [], zones.SignEach("example", records), DnsResponseCode.NameError), XunitCancellationToken);
+        Assert.Equal(DnssecValidationStatus.Insecure, result.Status);
+        Assert.Equal(DnssecValidationIssueCode.Nsec3OptOut, Assert.Single(result.Issues).Code);
+
+        // The proof must be complete: without the record that covers the name, or the one that covers the wildcard, it is not valid
+        foreach (var missingIndex in new[] { 0, 1, 2 })
+        {
+            var incompleteRecords = records.Where((_, index) => index != missingIndex).ToArray();
+            result = await zones.CreateValidator().ValidateAsync(CreateMessage("www.example", DnsQueryType.A, [], zones.SignEach("example", incompleteRecords), DnsResponseCode.NameError), XunitCancellationToken);
+            Assert.Equal(DnssecValidationStatus.Bogus, result.Status);
+        }
+    }
+
+    // RFC 5155 sections 8.6 and 9.2: the zone does not tell whether an unsigned delegation is in an Opt-Out span
+    [Theory]
+    [InlineData(DnsResponseCode.NameError, 1, DnssecValidationStatus.Insecure)]
+    [InlineData(DnsResponseCode.NameError, 0, DnssecValidationStatus.Secure)]
+    [InlineData(DnsResponseCode.NoError, 1, DnssecValidationStatus.Insecure)]
+    [InlineData(DnsResponseCode.NoError, 0, DnssecValidationStatus.Bogus)]
+    public async Task ValidateAsync_DsQuestionWithNsec3OptOut(DnsResponseCode responseCode, byte flags, DnssecValidationStatus expectedStatus)
+    {
+        using var zones = new SignedZones(".", "example");
+        var records = CreateNsec3NameError("example", nextCloser: "unsigned.example", iterations: 0, salt: []);
+        foreach (var record in records)
+        {
+            record.Flags = flags;
+        }
+
+        var result = await zones.CreateValidator().ValidateAsync(CreateMessage("unsigned.example", DnsQueryType.DS, [], zones.SignEach("example", records), responseCode), XunitCancellationToken);
+
+        Assert.Equal(expectedStatus, result.Status);
+        Assert.Equal(expectedStatus is DnssecValidationStatus.Insecure, result.Issues.Any(issue => issue.Code is DnssecValidationIssueCode.Nsec3OptOut));
+
+        // Without the record of the closest encloser, the record that covers the name proves nothing
+        result = await zones.CreateValidator().ValidateAsync(CreateMessage("unsigned.example", DnsQueryType.DS, [], zones.SignEach("example", records[1..]), responseCode), XunitCancellationToken);
+        Assert.Equal(DnssecValidationStatus.Bogus, result.Status);
+    }
+
+    // The DS record of a zone is in its parent zone, so the records of the zone itself do not prove its absence
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ValidateAsync_TheApexOfAZoneDoesNotProveTheAbsenceOfItsDsRecord(bool useNsec3)
+    {
+        using var zones = new SignedZones(".", "example");
+        DnsRecord apex = useNsec3
+            ? CreateNsec3NameError("example", nextCloser: "www.example", iterations: 0, salt: [])[0]
+            : CreateNsec("example", "www.example", [DnsQueryType.NS, DnsQueryType.SOA, DnsQueryType.RRSIG, DnsQueryType.NSEC, DnsQueryType.DNSKEY]);
+
+        // The same record proves the absence of the other types
+        var result = await zones.CreateValidator().ValidateAsync(CreateMessage("example", DnsQueryType.TXT, [], zones.SignEach("example", apex)), XunitCancellationToken);
+        Assert.Equal(DnssecValidationStatus.Secure, result.Status);
+
+        result = await zones.CreateValidator().ValidateAsync(CreateMessage("example", DnsQueryType.DS, [], zones.SignEach("example", apex)), XunitCancellationToken);
+        Assert.Equal(DnssecValidationStatus.Bogus, result.Status);
+        Assert.Equal(DnssecValidationIssueCode.InvalidDenialProof, Assert.Single(result.Issues).Code);
+    }
+
+    [Theory]
+    [InlineData("unsigned", DnsQueryType.NS)]
+    [InlineData(".", DnsQueryType.SOA)] // The root has no parent zone
+    public async Task ValidateAsync_TheParentZoneProvesTheAbsenceOfADsRecord(string name, DnsQueryType type)
+    {
+        using var zones = new SignedZones(".");
+
+        var result = await zones.CreateValidator().ValidateAsync(CreateMessage(name, DnsQueryType.DS, [], zones.SignEach(".", CreateNsec(name, "z", [DnsQueryType.NS, type]))), XunitCancellationToken);
+
+        Assert.Equal(DnssecValidationStatus.Secure, result.Status);
+    }
+
+    [Fact]
+    public async Task ValidateAsync_Nsec3OptOutDoesNotHideASignedDelegation()
+    {
+        // The signed delegation has an NSEC3 record, even with Opt-Out, so no record covers its name
+        using var zones = new SignedZones(".", "example", "signed.example");
+        var records = CreateNsec3NameError("example", nextCloser: "signed.example", iterations: 0, salt: []);
+        var parameters = new DnsNsec3Record { HashAlgorithm = 1, Salt = [] };
+        var hash = DnssecCanonicalizer.ComputeNsec3Hash("signed.example", parameters);
+        records[1] = CreateNsec3("example", Decrement(hash), hash, flags: 1, [DnsQueryType.A]);
+        records[1].Salt = [];
+
+        var result = await zones.CreateValidator().ValidateAsync(CreateMessage("www.signed.example", DnsQueryType.A, [], zones.SignEach("example", records), DnsResponseCode.NameError), XunitCancellationToken);
+
+        Assert.Equal(DnssecValidationStatus.Bogus, result.Status);
+    }
+
+    [Theory]
+    [InlineData(1, DnssecValidationStatus.Insecure)]
+    [InlineData(0, DnssecValidationStatus.Secure)]
+    public async Task ValidateAsync_WildcardAnswerWithNsec3OptOut(byte flags, DnssecValidationStatus expectedStatus)
+    {
+        using var zones = new SignedZones(".", "example");
+        var answer = CreateAddress("*.example");
+        var signature = zones.Sign("example", [answer]);
+        answer.Name = "www.example";
+        signature.Name = "www.example";
+        var nextCloser = CreateNsec3NameError("example", nextCloser: "www.example", iterations: 0, salt: [])[1];
+        nextCloser.Flags = flags;
+
+        var result = await zones.CreateValidator().ValidateAsync(CreateMessage("www.example", DnsQueryType.A, [answer, signature], zones.SignEach("example", nextCloser)), XunitCancellationToken);
+
+        Assert.Equal(expectedStatus, result.Status);
+    }
+
+    [Theory]
+    [InlineData(0x00, DnssecValidationStatus.Secure)]
+    [InlineData(0x02, DnssecValidationStatus.Bogus)]
+    [InlineData(0x80, DnssecValidationStatus.Bogus)]
+    public async Task ValidateAsync_IgnoresTheNsec3RecordsWithUnknownFlags(byte flags, DnssecValidationStatus expectedStatus)
+    {
+        using var zones = new SignedZones(".", "example");
+        var records = CreateNsec3NameError("example", nextCloser: "www.example", iterations: 0, salt: []);
+        foreach (var record in records)
+        {
+            record.Flags = flags;
+        }
+
+        var result = await zones.CreateValidator().ValidateAsync(CreateMessage("www.example", DnsQueryType.A, [], zones.SignEach("example", records), DnsResponseCode.NameError), XunitCancellationToken);
+
+        Assert.Equal(expectedStatus, result.Status);
+    }
+
+    [Fact]
+    public async Task ValidateAsync_BogusWhenTheNsec3RecordsOfAZoneHaveDifferentParameters()
+    {
+        using var zones = new SignedZones(".", "example");
+        DnsNsec3Record[] records =
+        [
+            CreateNsec3NameError("example", nextCloser: "www.example", iterations: 0, salt: [])[0],
+            .. CreateNsec3NameError("example", nextCloser: "www.example", iterations: 0, salt: [1])[1..],
+        ];
+
+        var result = await zones.CreateValidator().ValidateAsync(CreateMessage("www.example", DnsQueryType.A, [], zones.SignEach("example", records), DnsResponseCode.NameError), XunitCancellationToken);
+
+        Assert.Equal(DnssecValidationStatus.Bogus, result.Status);
+        Assert.Contains(result.Issues, issue => issue.Code is DnssecValidationIssueCode.InvalidDenialProof);
+    }
+
+    // ent.example has no record, but a.ent.example exists: the name exists, and the NSEC record that covers it proves it
+    [Theory]
+    [InlineData("example", "a.ent.example", DnsQueryType.A, DnsResponseCode.NoError, DnssecValidationStatus.Secure)]
+    [InlineData("example", "a.ent.example", DnsQueryType.TXT, DnsResponseCode.NoError, DnssecValidationStatus.Secure)]
+    [InlineData("example", "a.ent.example", DnsQueryType.DS, DnsResponseCode.NoError, DnssecValidationStatus.Secure)]
+    [InlineData("example", "b.a.ent.example", DnsQueryType.A, DnsResponseCode.NoError, DnssecValidationStatus.Secure)]
+    [InlineData("b.example", "a.ent.example", DnsQueryType.A, DnsResponseCode.NoError, DnssecValidationStatus.Secure)]
+    [InlineData("example", "a.ent.example", DnsQueryType.A, DnsResponseCode.NameError, DnssecValidationStatus.Bogus)]
+    [InlineData("example", "z.example", DnsQueryType.A, DnsResponseCode.NoError, DnssecValidationStatus.Bogus)]
+    [InlineData("a.ent.example", "example", DnsQueryType.A, DnsResponseCode.NoError, DnssecValidationStatus.Bogus)]
+    public async Task ValidateAsync_NoDataForAnEmptyNonTerminalWithNsec(string owner, string next, DnsQueryType type, DnsResponseCode responseCode, DnssecValidationStatus expectedStatus)
+    {
+        using var zones = new SignedZones(".", "example");
+        DnsQueryType[] types = owner is "example" ? [DnsQueryType.SOA, DnsQueryType.NS, DnsQueryType.NSEC, DnsQueryType.RRSIG] : [DnsQueryType.A, DnsQueryType.NSEC, DnsQueryType.RRSIG];
+
+        var result = await zones.CreateValidator().ValidateAsync(CreateMessage("ent.example", type, [], zones.SignEach("example", CreateNsec(owner, next, types)), responseCode), XunitCancellationToken);
+
+        Assert.Equal(expectedStatus, result.Status);
+    }
+
+    [Fact]
+    public async Task ValidateAsync_EmptyNonTerminalIsNotAZoneCut()
+    {
+        using var zones = new SignedZones(".", "example");
+        zones.SetResponse(CreateMessage("ent.example", DnsQueryType.DS, [], zones.SignEach("example", CreateNsec("example", "a.ent.example", [DnsQueryType.SOA, DnsQueryType.NS]))));
+        zones.SetResponse(CreateMessage("a.ent.example", DnsQueryType.DS, [], zones.SignEach("example", CreateNsec("a.ent.example", "example", [DnsQueryType.A]))));
+
+        var result = await zones.CreateValidator().ValidateAsync(CreateMessage("a.ent.example", DnsQueryType.A, [CreateAddress("a.ent.example")]), XunitCancellationToken);
+
+        Assert.Equal(DnssecValidationStatus.Bogus, result.Status);
+        Assert.Equal(DnssecValidationIssueCode.MissingRrsig, Assert.Single(result.Issues).Code);
+    }
+
+    [Theory]
+    [InlineData(100u, 200u, 300u, 400, 100u)]
+    [InlineData(200u, 100u, 300u, 400, 100u)]
+    [InlineData(604_800u, 604_800u, 3600u, 7200, 3600u)]
+    [InlineData(604_800u, 604_800u, 3600u, 10, 10u)]
+    public async Task ValidateAsync_LowersTheTimeToLiveToWhatTheSignatureAllows(uint timeToLive, uint signatureTimeToLive, uint originalTimeToLive, int secondsBeforeExpiration, uint expected)
+    {
+        using var zones = new SignedZones(".", "example");
+        DnsRecord[] records = [CreateAddress("www.example"), CreateAddress("www.example")];
+        ((DnsARecord)records[1]).Address = IPAddress.Parse("192.0.2.2");
+        var signature = zones.Sign("example", records, originalTimeToLive, TimeSpan.FromSeconds(secondsBeforeExpiration));
+        var otherSignature = CloneSignature(signature);
+        otherSignature.Signature[0] ^= 1;
+        otherSignature.TimeToLive = 604_800;
+        signature.TimeToLive = signatureTimeToLive;
+        records[0].TimeToLive = 604_800;
+        records[1].TimeToLive = timeToLive;
+
+        var response = CreateMessage("www.example", DnsQueryType.A, [.. records, otherSignature, signature]);
+        var result = await zones.CreateValidator().ValidateAsync(response, XunitCancellationToken);
+
+        Assert.Equal(DnssecValidationStatus.Secure, result.Status);
+        Assert.All(response.Answers, record => Assert.Equal(expected, record.TimeToLive));
+    }
+
+    [Fact]
+    public async Task ValidateAsync_LowersTheTimeToLiveOfTheDenialRecordsAndOfTheSynthesizedCname()
+    {
+        using var zones = new SignedZones(".", "example");
+        var dname = CreateRecord(new DnsDnameRecord { Target = "new.example" }, "old.example", DnsQueryType.DNAME);
+        var dnameSignature = zones.Sign("example", [dname], originalTtl: 60);
+        var cname = CreateRecord(new DnsCnameRecord { CanonicalName = "www.new.example" }, "www.old.example", DnsQueryType.CNAME);
+        var nsec = CreateNsec("www.new.example", "example", [DnsQueryType.TXT]);
+        var nsecSignature = zones.Sign("example", [nsec], originalTtl: 30);
+
+        var response = CreateMessage("www.old.example", DnsQueryType.A, [dname, dnameSignature, cname], [nsec, nsecSignature]);
+        var result = await zones.CreateValidator().ValidateAsync(response, XunitCancellationToken);
+
+        Assert.Equal(DnssecValidationStatus.Secure, result.Status);
+        Assert.All(response.Answers, record => Assert.Equal(60u, record.TimeToLive));
+        Assert.All(response.Authorities, record => Assert.Equal(30u, record.TimeToLive));
+    }
+
+    [Theory]
+    [InlineData("example", "www.example")]
+    [InlineData("EXAMPLE.", "www.example")]
+    [InlineData("sub.example", "www.sub.example")]
+    public async Task ValidateAsync_SecureWithATrustAnchorBelowTheRoot(string anchorName, string name)
+    {
+        using var zones = new SignedZones(".", "example", "sub.example");
+        zones.TrustAnchors = [zones.CreateTrustAnchor(anchorName)];
+
+        var result = await zones.CreateValidator().ValidateAsync(zones.CreateSignedAddressResponse(name, anchorName), XunitCancellationToken);
+
+        Assert.Equal(DnssecValidationStatus.Secure, result.Status);
+        Assert.Equal(new QueryKey(DnssecCanonicalizer.ToDisplayName(anchorName), DnsQueryType.DNSKEY), Assert.Single(zones.Queries));
+    }
+
+    [Fact]
+    public async Task ValidateAsync_WithATrustAnchorForTheRootAndOneForAZone()
+    {
+        // "internal" is signed, but the root has no DS record for it
+        using var zones = new SignedZones(".", "example", "internal");
+        zones.SetResponse(CreateMessage("internal", DnsQueryType.DS, [], zones.SignEach(".", CreateNsec(".", "z", [DnsQueryType.SOA, DnsQueryType.NS])), DnsResponseCode.NameError));
+        zones.TrustAnchors = [zones.CreateTrustAnchor("."), zones.CreateTrustAnchor("internal")];
+
+        Assert.Equal(DnssecValidationStatus.Secure, (await zones.CreateValidator().ValidateAsync(zones.CreateSignedAddressResponse("www.example", "example"), XunitCancellationToken)).Status);
+        Assert.Equal(DnssecValidationStatus.Secure, (await zones.CreateValidator().ValidateAsync(zones.CreateSignedAddressResponse("www.internal", "internal"), XunitCancellationToken)).Status);
+
+        zones.TrustAnchors = [zones.CreateTrustAnchor(".")];
+        Assert.Equal(DnssecValidationStatus.Bogus, (await zones.CreateValidator().ValidateAsync(zones.CreateSignedAddressResponse("www.internal", "internal"), XunitCancellationToken)).Status);
+    }
+
+    [Fact]
+    public async Task ValidateAsync_TheClosestTrustAnchorApplies()
+    {
+        using var zones = new SignedZones(".", "example");
+        var rootAnchor = zones.CreateTrustAnchor(".");
+        zones.TrustAnchors = [rootAnchor, new DnssecTrustAnchor("example", rootAnchor.KeyTag, rootAnchor.Algorithm, rootAnchor.DigestType, rootAnchor.Digest.ToArray())];
+
+        var result = await zones.CreateValidator().ValidateAsync(zones.CreateSignedAddressResponse("www.example", "example"), XunitCancellationToken);
+
+        Assert.Equal(DnssecValidationStatus.Bogus, result.Status);
+        Assert.Contains(result.Issues, issue => issue is { Code: DnssecValidationIssueCode.MissingDs, Name: "example" });
+    }
+
+    [Fact]
+    public async Task ValidateAsync_IndeterminateWithoutATrustAnchorForTheName()
+    {
+        using var zones = new SignedZones(".", "example", "internal");
+        zones.TrustAnchors = [zones.CreateTrustAnchor("internal")];
+
+        var result = await zones.CreateValidator().ValidateAsync(zones.CreateSignedAddressResponse("www.example", "example"), XunitCancellationToken);
+
+        Assert.Equal(DnssecValidationStatus.Indeterminate, result.Status);
+        Assert.Equal(DnssecValidationIssueCode.MissingDs, Assert.Single(result.Issues).Code);
+        Assert.Empty(zones.Queries);
+    }
+
+    [Theory]
+    [InlineData(new byte[] { 1 }, new byte[0], DnssecValidationStatus.Secure)]
+    [InlineData(new byte[] { 1, 2 }, new byte[0], DnssecValidationStatus.Secure)]
+    [InlineData(new byte[] { 1 }, new byte[] { 2 }, DnssecValidationStatus.Bogus)]
+    [InlineData(new byte[] { 1 }, new byte[] { 4 }, DnssecValidationStatus.Bogus)]
+    [InlineData(new byte[] { 1 }, new byte[] { 3 }, DnssecValidationStatus.Secure)]
+    [InlineData(new byte[] { 4 }, new byte[] { 2 }, DnssecValidationStatus.Secure)]
+    [InlineData(new byte[0], new byte[] { 3 }, DnssecValidationStatus.Insecure)]
+    public async Task ValidateAsync_SelectsTheDsRecordsByDigestType(byte[] validDigestTypes, byte[] invalidDigestTypes, DnssecValidationStatus expectedStatus)
+    {
+        using var zones = new SignedZones(".", "example");
+        var records = new List<DnsRecord>();
+        foreach (var digestType in validDigestTypes.Concat(invalidDigestTypes))
+        {
+            var ds = CreateDs("example", zones.GetKey("example"));
+            ds.DigestType = digestType;
+            ds.Digest = validDigestTypes.Contains(digestType) ? DnssecCanonicalizer.ComputeDigest("example", zones.GetKey("example"), digestType) : [1, 2, 3];
+            records.Add(ds);
+        }
+
+        zones.SetResponse(CreateMessage("example", DnsQueryType.DS, [.. records, zones.Sign(".", records)]));
+
+        var result = await zones.CreateValidator().ValidateAsync(zones.CreateSignedAddressResponse("www.example", "example"), XunitCancellationToken);
+
+        Assert.Equal(expectedStatus, result.Status);
+        Assert.Equal(expectedStatus is DnssecValidationStatus.Insecure, result.Issues.Any(issue => issue.Code is DnssecValidationIssueCode.UnsupportedDigest));
+    }
+
+    [Theory]
+    [InlineData(false, DnssecValidationStatus.Insecure)]
+    [InlineData(true, DnssecValidationStatus.Secure)]
+    public async Task ValidateAsync_DisregardsTheDsRecordsWithAnUnsupportedAlgorithm(bool hasSupportedDs, DnssecValidationStatus expectedStatus)
+    {
+        using var zones = new SignedZones(".", "example");
+        var unsupportedDs = CreateDs("example", zones.GetKey("example"));
+        unsupportedDs.Algorithm = 12;
+        var supportedDs = CreateDs("example", zones.GetKey("example"));
+        // The stronger digest has an unsupported algorithm, so it does not replace the SHA-1 one
+        supportedDs.DigestType = 1;
+        supportedDs.Digest = DnssecCanonicalizer.ComputeDigest("example", zones.GetKey("example"), digestType: 1);
+        DnsRecord[] records = hasSupportedDs ? [unsupportedDs, supportedDs] : [unsupportedDs];
+        zones.SetResponse(CreateMessage("example", DnsQueryType.DS, [.. records, zones.Sign(".", records)]));
+
+        var result = await zones.CreateValidator().ValidateAsync(zones.CreateSignedAddressResponse("www.example", "example"), XunitCancellationToken);
+
+        Assert.Equal(expectedStatus, result.Status);
+        Assert.Equal(!hasSupportedDs, result.Issues.Any(issue => issue.Code is DnssecValidationIssueCode.UnsupportedAlgorithm));
+    }
+
+    [Fact]
+    public async Task QueryAsync_LocalValidation_KeepsTheChainOfTrustUntilItExpires()
+    {
+        using var zones = new SignedZones(".", "example");
+        zones.SetKeys("example", [zones.GetKey("example")], originalTtl: 600);
+        zones.SetResponse(zones.CreateSignedAddressResponse("www.example", "example"));
+        zones.SetResponse(zones.CreateSignedAddressResponse("mail.example", "example"));
+        using var client = zones.CreateClient();
+
+        Assert.Equal(DnssecValidationStatus.Secure, (await client.QueryAsync("www.example", DnsQueryType.A, XunitCancellationToken)).DnssecValidationResult.Status);
+        Assert.Equal([new("www.example", DnsQueryType.A), new(".", DnsQueryType.DNSKEY), new("example", DnsQueryType.DS), new("example", DnsQueryType.DNSKEY)], zones.TakeQueries());
+
+        zones.TimeProvider.UtcNow += TimeSpan.FromSeconds(599);
+        Assert.Equal(DnssecValidationStatus.Secure, (await client.QueryAsync("mail.example", DnsQueryType.A, XunitCancellationToken)).DnssecValidationResult.Status);
+        Assert.Equal([new("mail.example", DnsQueryType.A)], zones.TakeQueries());
+
+        // The records of the root zone and the DS record have a TTL of one hour, but the entry of a zone expires with the first of its records
+        zones.TimeProvider.UtcNow += TimeSpan.FromSeconds(1);
+        Assert.Equal(DnssecValidationStatus.Secure, (await client.QueryAsync("www.example", DnsQueryType.A, XunitCancellationToken)).DnssecValidationResult.Status);
+        Assert.Equal([new("www.example", DnsQueryType.A), new("example", DnsQueryType.DS), new("example", DnsQueryType.DNSKEY)], zones.TakeQueries());
+    }
+
+    [Fact]
+    public async Task QueryAsync_LocalValidation_DoesNotKeepTheChainOfTrustAfterItsSignaturesExpire()
+    {
+        using var zones = new SignedZones(".", "example");
+        zones.SetKeys("example", [zones.GetKey("example")], expiration: TimeSpan.FromSeconds(10));
+        zones.SetResponse(zones.CreateSignedAddressResponse("www.example", "example"));
+        using var client = zones.CreateClient();
+
+        Assert.Equal(DnssecValidationStatus.Secure, (await client.QueryAsync("www.example", DnsQueryType.A, XunitCancellationToken)).DnssecValidationResult.Status);
+
+        zones.TimeProvider.UtcNow += TimeSpan.FromSeconds(11);
+        var result = (await client.QueryAsync("www.example", DnsQueryType.A, XunitCancellationToken)).DnssecValidationResult;
+        Assert.Equal(DnssecValidationStatus.Bogus, result.Status);
+        Assert.Contains(result.Issues, issue => issue.Code is DnssecValidationIssueCode.SignatureExpired);
+    }
+
+    [Fact]
+    public async Task QueryAsync_LocalValidation_KeepsTheProofOfAnUnsignedDelegation()
+    {
+        using var zones = new SignedZones(".");
+        zones.SetResponse(CreateMessage("unsigned", DnsQueryType.DS, [], zones.SignEach(".", CreateNsec("unsigned", "z", [DnsQueryType.NS]))));
+        zones.SetResponse(CreateMessage("unsigned", DnsQueryType.A, [CreateAddress("unsigned")]));
+        using var client = zones.CreateClient();
+
+        Assert.Equal(DnssecValidationStatus.Insecure, (await client.QueryAsync("unsigned", DnsQueryType.A, XunitCancellationToken)).DnssecValidationResult.Status);
+        Assert.HasCount(3, zones.TakeQueries());
+        Assert.Equal(DnssecValidationStatus.Insecure, (await client.QueryAsync("unsigned", DnsQueryType.A, XunitCancellationToken)).DnssecValidationResult.Status);
+        Assert.Single(zones.TakeQueries());
+    }
+
+    [Fact]
+    public async Task QueryAsync_LocalValidation_DoesNotKeepTheFailures()
+    {
+        using var zones = new SignedZones(".", "example");
+        zones.SetResponse(zones.CreateSignedAddressResponse("www.example", "example"));
+        var isFailing = true;
+        zones.BeforeResponse = (query, _) => isFailing && query is { Name: "example", Type: DnsQueryType.DNSKEY } ? throw new IOException("The server is not available") : Task.CompletedTask;
+        using var client = zones.CreateClient();
+
+        var result = (await client.QueryAsync("www.example", DnsQueryType.A, XunitCancellationToken)).DnssecValidationResult;
+        Assert.Equal(DnssecValidationStatus.Indeterminate, result.Status);
+        Assert.Equal(DnssecValidationIssueCode.ChainQueryFailed, Assert.Single(result.Issues).Code);
+
+        isFailing = false;
+        zones.TakeQueries();
+        Assert.Equal(DnssecValidationStatus.Secure, (await client.QueryAsync("www.example", DnsQueryType.A, XunitCancellationToken)).DnssecValidationResult.Status);
+        Assert.Equal([new("www.example", DnsQueryType.A), new("example", DnsQueryType.DS), new("example", DnsQueryType.DNSKEY)], zones.TakeQueries());
+    }
+
+    [Fact]
+    public async Task QueryAsync_LocalValidation_TheCachedChainOfTrustDoesNotValidateAForgedAnswer()
+    {
+        using var zones = new SignedZones(".", "example");
+        var response = zones.CreateSignedAddressResponse("www.example", "example");
+        zones.SetResponse(response);
+        zones.SetResponse(CreateMessage("www.example", DnsQueryType.DS, [], zones.SignEach("example", CreateNsec("www.example", "example", [DnsQueryType.A]))));
+        using var client = zones.CreateClient();
+        Assert.Equal(DnssecValidationStatus.Secure, (await client.QueryAsync("www.example", DnsQueryType.A, XunitCancellationToken)).DnssecValidationResult.Status);
+
+        ((DnsARecord)response.Answers[0]).Address = IPAddress.Parse("203.0.113.1");
+        Assert.Equal(DnssecValidationStatus.Bogus, (await client.QueryAsync("www.example", DnsQueryType.A, XunitCancellationToken)).DnssecValidationResult.Status);
+
+        zones.SetResponse(CreateMessage("www.example", DnsQueryType.A, [response.Answers[0]]));
+        for (var i = 0; i < 2; i++)
+        {
+            var result = (await client.QueryAsync("www.example", DnsQueryType.A, XunitCancellationToken)).DnssecValidationResult;
+            Assert.Equal(DnssecValidationStatus.Bogus, result.Status);
+            Assert.Contains(result.Issues, issue => issue.Code is DnssecValidationIssueCode.MissingRrsig);
+        }
+
+        // The name is not a zone cut, which is kept too, so it cannot sign its own records
+        zones.SetResponse(CreateMessage("www.example", DnsQueryType.A, [response.Answers[0], CreateSelfSignature(response.Answers[0], zones)]));
+        Assert.Equal(DnssecValidationStatus.Bogus, (await client.QueryAsync("www.example", DnsQueryType.A, XunitCancellationToken)).DnssecValidationResult.Status);
+
+        static DnsRrsigRecord CreateSelfSignature(DnsRecord record, SignedZones zones)
+        {
+            var signature = zones.Sign("example", [record]);
+            signature.SignerName = "www.example";
+            return signature;
+        }
+    }
+
+    [Fact]
+    public async Task QueryAsync_LocalValidation_ReplacedTrustAnchorsDoNotUseTheKeptChainOfTrust()
+    {
+        using var zones = new SignedZones(".", "example");
+        zones.SetResponse(zones.CreateSignedAddressResponse("www.example", "example"));
+        var options = zones.CreateClientOptions();
+        using var client = zones.CreateClient(options);
+        Assert.Equal(DnssecValidationStatus.Secure, (await client.QueryAsync("www.example", DnsQueryType.A, XunitCancellationToken)).DnssecValidationResult.Status);
+
+        var trustAnchors = zones.TrustAnchors.ToList();
+        options.DnssecTrustAnchors = trustAnchors;
+        zones.TakeQueries();
+        Assert.Equal(DnssecValidationStatus.Secure, (await client.QueryAsync("www.example", DnsQueryType.A, XunitCancellationToken)).DnssecValidationResult.Status);
+        Assert.Single(zones.TakeQueries()); // The same anchors in another list
+
+        trustAnchors[0] = DnssecTrustAnchors.Root[0];
+        Assert.Equal(DnssecValidationStatus.Bogus, (await client.QueryAsync("www.example", DnsQueryType.A, XunitCancellationToken)).DnssecValidationResult.Status);
+    }
+
+    [Fact]
+    public async Task QueryAsync_LocalValidation_ConcurrentQueriesShareTheChainQueries()
+    {
+        using var zones = new SignedZones(".", "example");
+        zones.SetResponse(zones.CreateSignedAddressResponse("www.example", "example"));
+        var addressQueries = 0;
+        var allStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        zones.BeforeResponse = (query, cancellationToken) =>
+        {
+            if (query.Type is DnsQueryType.A && Interlocked.Increment(ref addressQueries) is 20)
+            {
+                allStarted.SetResult();
+            }
+
+            return query.Type is DnsQueryType.A ? Task.CompletedTask : allStarted.Task.WaitAsync(cancellationToken);
+        };
+        using var client = zones.CreateClient();
+
+        var responses = await Task.WhenAll(Enumerable.Range(0, 20).Select(_ => Task.Run(() => client.QueryAsync("www.example", DnsQueryType.A, XunitCancellationToken))));
+
+        Assert.All(responses, response => Assert.Equal(DnssecValidationStatus.Secure, response.DnssecValidationResult.Status));
+        Assert.Equal([new(".", DnsQueryType.DNSKEY), new("example", DnsQueryType.DS), new("example", DnsQueryType.DNSKEY)], zones.TakeQueries().Where(query => query.Type is not DnsQueryType.A));
+    }
+
+    [Fact]
+    public async Task QueryAsync_LocalValidation_CancelingAQueryDoesNotFailTheOnesThatShareItsChainQueries()
+    {
+        using var zones = new SignedZones(".", "example");
+        zones.SetResponse(zones.CreateSignedAddressResponse("www.example", "example"));
+        var chainStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        zones.BeforeResponse = (query, cancellationToken) =>
+        {
+            if (query.Type is DnsQueryType.A)
+                return Task.CompletedTask;
+
+            chainStarted.TrySetResult();
+            return gate.Task.WaitAsync(cancellationToken);
+        };
+        using var client = zones.CreateClient();
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(XunitCancellationToken);
+
+        var first = client.QueryAsync("www.example", DnsQueryType.A, cts.Token);
+        await chainStarted.Task;
+        var others = Enumerable.Range(0, 5).Select(_ => client.QueryAsync("www.example", DnsQueryType.A, XunitCancellationToken)).ToArray();
+        await cts.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => first);
+        gate.SetResult();
+
+        Assert.All(await Task.WhenAll(others), response => Assert.Equal(DnssecValidationStatus.Secure, response.DnssecValidationResult.Status));
+        Assert.Equal(2, zones.TakeQueries().Count(query => query.Name is "."));
+    }
+
+    // The test plays the validation in progress, whose result the validator waits for
+    [Theory]
+    [InlineData(null, DnssecValidationStatus.Secure, 3)]
+    [InlineData(DnssecValidationIssueCode.QueryBudgetExceeded, DnssecValidationStatus.Secure, 3)]
+    [InlineData(DnssecValidationIssueCode.ValidationLimitExceeded, DnssecValidationStatus.Secure, 3)]
+    [InlineData(DnssecValidationIssueCode.ChainQueryFailed, DnssecValidationStatus.Indeterminate, 0)]
+    public async Task ValidateAsync_UsesTheResultOfAValidationInProgressUnlessItReachedItsLimits(DnssecValidationIssueCode? issueCode, DnssecValidationStatus expectedStatus, int expectedQueries)
+    {
+        using var zones = new SignedZones(".", "example");
+        var cache = new DnssecChainCache(zones.TrustAnchors);
+        Assert.Null(cache.GetOrStart("", zones.TimeProvider.UtcNow, out var pending));
+        Assert.Null(pending);
+
+        var validation = zones.CreateValidator(cache).ValidateAsync(zones.CreateSignedAddressResponse("www.example", "example"), XunitCancellationToken);
+        Assert.False(validation.IsCompleted);
+        cache.Complete("", issueCode is null ? null : DnssecZoneResult.Indeterminate(new DnssecValidationIssue(issueCode.Value, "")), zones.TimeProvider.UtcNow);
+
+        Assert.Equal(expectedStatus, (await validation).Status);
+        Assert.HasCount(expectedQueries, zones.Queries);
+    }
+
+    [Fact]
+    public void ChainCache_LimitsTheEntriesAndTheirLifetime()
+    {
+        var now = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        var cache = new DnssecChainCache([]);
+        Add("first", DnssecZoneResult.Secure("first", [], now.AddDays(30)));
+        Add("second", DnssecZoneResult.Secure("second", [], now.AddDays(30)));
+        for (var i = 0; i < DnssecChainCache.MaxEntries - 1; i++)
+        {
+            Assert.True(IsKept("first", now));
+            Add(i.ToString(CultureInfo.InvariantCulture), DnssecZoneResult.Secure("", [], now.AddDays(30)));
+        }
+
+        Assert.Equal(DnssecChainCache.MaxEntries, cache.Count);
+        Assert.True(IsKept("first", now));
+        Assert.False(IsKept("second", now)); // The least recently used
+        Assert.False(IsKept("first", now + DnssecChainCache.MaxEntryLifetime));
+
+        Add("expired", DnssecZoneResult.Secure("expired", [], now));
+        Assert.False(IsKept("expired", now));
+        Add("bogus", DnssecZoneResult.From(DnssecValidationStatus.Bogus, [], now.AddDays(30)));
+        Assert.False(IsKept("bogus", now));
+        Add("large", DnssecZoneResult.Secure("large", [new DnsDnskeyRecord { PublicKey = new byte[DnssecChainCache.MaxKeySetLength + 1] }], now.AddDays(30)));
+        Assert.False(IsKept("large", now));
+
+        void Add(string name, DnssecZoneResult result)
+        {
+            Assert.Null(cache.GetOrStart(name, now, out var pending));
+            Assert.Null(pending);
+            cache.Complete(name, result, now);
+        }
+
+        bool IsKept(string name, DateTimeOffset time)
+        {
+            if (cache.GetOrStart(name, time, out _) is not null)
+                return true;
+
+            cache.Complete(name, result: null, time);
+            return false;
+        }
+    }
+
     // The examples of RFC 8080 section 6, with the signatures of erratum 4935 (the published ones are invalid)
     [Theory]
     [InlineData(15, "l02Woi0iS8Aa25FQkUd9RMzZHJpBoRQwAQEX1SxZJA4=", 3613, "3aa5ab37efce57f737fc1627013fee07bdf241bd10f3b1964ab55c78e79a304b", "oL9krJun7xfBOIWcGHi7mag5/hdZrKWw15jPGrHpjQeRAvTdszaPD+QLs3fx8A4M3e23mRZ9VrbpMngwcrqNAg==")]
@@ -774,6 +1556,38 @@ public sealed class DnssecValidatorTests
     }
 
     [Fact]
+    public void GetSignedData_KeepsTheOctetsThatAreNotText()
+    {
+        AssertSignedDataEndsWith(DnsQueryType.TXT, new DnsTxtRecord { TextBytes = [new byte[] { 0xFF }, new byte[] { 0x41 }] }, "01FF0141");
+        AssertSignedDataEndsWith(DnsQueryType.CAA, new DnsCaaRecord { Flags = 1, TagBytes = new byte[] { 0xFE }, ValueBytes = new byte[] { 0xE9, 0xFF } }, "0101FEE9FF");
+        AssertSignedDataEndsWith(DnsQueryType.HINFO, new DnsHinfoRecord { CpuBytes = new byte[] { 0xFE }, OsBytes = new byte[] { 0xC3, 0xA9 } }, "01FE02C3A9");
+        AssertSignedDataEndsWith(DnsQueryType.URI, new DnsUriRecord { Priority = 1, Weight = 2, TargetBytes = new byte[] { 0x41, 0xFF } }, "0001000241FF");
+
+        // The validator does not use the original data of a NAPTR record, because its name must be in lowercase
+        AssertSignedDataEndsWith(DnsQueryType.NAPTR, new DnsNaptrRecord
+        {
+            Order = 1,
+            Preference = 2,
+            FlagsBytes = new byte[] { 0xFD },
+            ServicesBytes = new byte[] { 0xFC },
+            RegexpBytes = new byte[] { 0x41, 0xFB },
+            Replacement = "A",
+        }, "0001000201FD01FC0241FB016100");
+
+        static void AssertSignedDataEndsWith(DnsQueryType type, DnsRecord record, string expected)
+        {
+            record.Name = "example.com";
+            record.RecordType = type;
+            record.RecordClass = DnsQueryClass.IN;
+            var signature = new DnsRrsigRecord { Name = "example.com", RecordType = DnsQueryType.RRSIG, TypeCovered = type, Labels = 2, SignerName = "example.com" };
+
+            var signedData = Convert.ToHexString(DnssecCanonicalizer.GetSignedData([record], signature));
+
+            Assert.EndsWith((expected.Length / 2).ToString("X4", CultureInfo.InvariantCulture) + expected, signedData);
+        }
+    }
+
+    [Fact]
     public void GetSignedData_UsesWildcardOwnerWhenRrsigLabelsAreLowerThanOwnerLabels()
     {
         var record = CreateRecord(new DnsARecord { Address = IPAddress.Parse("192.0.2.10") }, "www.example.com", DnsQueryType.A);
@@ -853,7 +1667,6 @@ public sealed class DnssecValidatorTests
 
 #pragma warning disable CA5350 // DNSSEC DS digest type 1 is SHA-1 by specification.
         Assert.Equal(SHA1.HashData(data), DnssecCanonicalizer.ComputeDigest("Example.COM", key, digestType: 1));
-#pragma warning restore CA5350
         Assert.Equal(SHA256.HashData(data), DnssecCanonicalizer.ComputeDigest("Example.COM", key, digestType: 2));
         Assert.Equal(SHA384.HashData(data), DnssecCanonicalizer.ComputeDigest("Example.COM", key, digestType: 4));
         Assert.Empty(DnssecCanonicalizer.ComputeDigest("Example.COM", key, digestType: 9));
@@ -1510,6 +2323,229 @@ public sealed class DnssecValidatorTests
         {
             return _utcNow;
         }
+    }
+
+    private static DnsARecord CreateAddress(string name) => CreateRecord(new DnsARecord { Address = IPAddress.Parse("192.0.2.1") }, name, DnsQueryType.A);
+
+    /// <summary>Creates keys that are not valid but have the key tag of another one: the tag is a sum of 16-bit words, whatever their order.</summary>
+    private static IEnumerable<DnsDnskeyRecord> CreateKeysWithSameTag(DnsDnskeyRecord key, int count)
+    {
+        for (var i = 0; i < key.PublicKey.Length; i += 2)
+        {
+            for (var j = i + 2; j < key.PublicKey.Length; j += 2)
+            {
+                if (key.PublicKey.AsSpan(i, 2).SequenceEqual(key.PublicKey.AsSpan(j, 2)))
+                    continue;
+
+                if (count-- is 0)
+                    yield break;
+
+                var publicKey = key.PublicKey.ToArray();
+                (publicKey[i], publicKey[j]) = (publicKey[j], publicKey[i]);
+                (publicKey[i + 1], publicKey[j + 1]) = (publicKey[j + 1], publicKey[i + 1]);
+                var result = CreateRecord(new DnsDnskeyRecord { Flags = key.Flags, Protocol = key.Protocol, Algorithm = key.Algorithm, PublicKey = publicKey }, key.Name, DnsQueryType.DNSKEY);
+                Assert.Equal(DnssecCanonicalizer.ComputeKeyTag(key), DnssecCanonicalizer.ComputeKeyTag(result));
+                yield return result;
+            }
+        }
+    }
+
+    /// <summary>Creates the records that prove that a name does not exist: one matches the zone, the others cover the next closer name and the wildcard of the zone.</summary>
+    private static DnsNsec3Record[] CreateNsec3NameError(string zoneName, string nextCloser, int iterations, byte[] salt, int otherRecordCount = 0)
+    {
+        var parameters = new DnsNsec3Record { HashAlgorithm = 1, Iterations = (ushort)Math.Min(iterations, DnssecCanonicalizer.MaxNsec3Iterations), Salt = salt };
+        var zoneHash = DnssecCanonicalizer.ComputeNsec3Hash(zoneName, parameters);
+        var nextCloserHash = DnssecCanonicalizer.ComputeNsec3Hash(nextCloser, parameters);
+        var wildcardHash = DnssecCanonicalizer.ComputeNsec3Hash("*." + zoneName, parameters);
+        DnsNsec3Record[] records =
+        [
+            CreateNsec3(zoneName, zoneHash, Increment(zoneHash), flags: 0, [DnsQueryType.SOA, DnsQueryType.NS]),
+            CreateNsec3(zoneName, Decrement(nextCloserHash), Increment(nextCloserHash), flags: 0, [DnsQueryType.A]),
+            CreateNsec3(zoneName, Decrement(wildcardHash), Increment(wildcardHash), flags: 0, [DnsQueryType.A]),
+            .. Enumerable.Range(1, otherRecordCount).Select(i => CreateNsec3(zoneName, [(byte)i, .. new byte[19]], [(byte)i, .. new byte[18], 1], flags: 0, [DnsQueryType.A])),
+        ];
+        foreach (var record in records)
+        {
+            record.Iterations = (ushort)iterations;
+            record.Salt = salt;
+        }
+
+        return records;
+    }
+
+    /// <summary>Signed zones, whose parent is the closest of the zones above them. It answers the queries for their keys, and counts them.</summary>
+    private sealed class SignedZones : IDisposable
+    {
+        private readonly Dictionary<string, (ECDsa Key, DnsDnskeyRecord Record)> _keys = [];
+        private readonly Dictionary<QueryKey, DnsResponseMessage> _responses = [];
+
+        public SignedZones(params string[] zoneNames)
+        {
+            foreach (var zoneName in zoneNames)
+            {
+                var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+                var parameters = key.ExportParameters(includePrivateParameters: false);
+                var record = CreateRecord(new DnsDnskeyRecord { Flags = 257, Protocol = 3, Algorithm = 13, PublicKey = [.. parameters.Q.X!, .. parameters.Q.Y!] }, zoneName, DnsQueryType.DNSKEY);
+                var parent = zoneNames.TakeWhile(name => name != zoneName).LastOrDefault(name => DnssecCanonicalizer.IsAncestorOrEqual(name, zoneName));
+                _keys.Add(zoneName, (key, record));
+                SetKeys(zoneName, [record]);
+                if (parent is not null)
+                {
+                    var ds = CreateDs(zoneName, record);
+                    SetResponse(CreateMessage(zoneName, DnsQueryType.DS, [ds, Sign(parent, [ds])]));
+                }
+            }
+
+            TrustAnchors = [CreateTrustAnchor(zoneNames[0])];
+        }
+
+        public MutableTimeProvider TimeProvider { get; } = new() { UtcNow = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero) };
+
+        public IReadOnlyList<DnssecTrustAnchor> TrustAnchors { get; set; }
+
+        public List<QueryKey> Queries { get; } = [];
+
+        public Func<QueryKey, CancellationToken, Task>? BeforeResponse { get; set; }
+
+        public DnsDnskeyRecord GetKey(string zoneName) => _keys[zoneName].Record;
+
+        public DnssecTrustAnchor CreateTrustAnchor(string zoneName)
+        {
+            var key = GetKey(DnssecCanonicalizer.ToDisplayName(zoneName));
+            return new DnssecTrustAnchor(zoneName, DnssecCanonicalizer.ComputeKeyTag(key), key.Algorithm, 2, DnssecCanonicalizer.ComputeDigest(zoneName, key, digestType: 2));
+        }
+
+        public void SetKeys(string zoneName, IReadOnlyList<DnsDnskeyRecord> keys, uint originalTtl = 3600, TimeSpan? expiration = null)
+        {
+            SetResponse(CreateMessage(zoneName, DnsQueryType.DNSKEY, [.. keys, Sign(zoneName, keys, originalTtl, expiration)]));
+        }
+
+        public void SetResponse(DnsResponseMessage response)
+        {
+            _responses[new(DnssecCanonicalizer.ToDisplayName(response.Questions[0].Name), response.Questions[0].Type)] = response;
+        }
+
+        public DnsRrsigRecord Sign(string zoneName, IReadOnlyList<DnsRecord> rrset, uint originalTtl = 3600, TimeSpan? expiration = null)
+        {
+            var (key, record) = _keys[DnssecCanonicalizer.ToDisplayName(zoneName)];
+            var signature = CreateRecord(
+                new DnsRrsigRecord
+                {
+                    TypeCovered = rrset[0].RecordType,
+                    Algorithm = record.Algorithm,
+                    Labels = (byte)DnssecCanonicalizer.CountRrsigLabels(rrset[0].Name),
+                    OriginalTtl = originalTtl,
+                    SignatureExpiration = (uint)(TimeProvider.UtcNow + (expiration ?? TimeSpan.FromHours(2))).ToUnixTimeSeconds(),
+                    SignatureInception = (uint)TimeProvider.UtcNow.AddHours(-1).ToUnixTimeSeconds(),
+                    KeyTag = DnssecCanonicalizer.ComputeKeyTag(record),
+                    SignerName = zoneName,
+                },
+                rrset[0].Name,
+                DnsQueryType.RRSIG);
+            signature.Signature = key.SignData(DnssecCanonicalizer.GetSignedData(rrset, signature), HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation);
+            return signature;
+        }
+
+        public DnsRecord[] SignEach(string zoneName, params IEnumerable<DnsRecord> records) => [.. records.SelectMany(record => new[] { record, Sign(zoneName, [record]) })];
+
+        public DnsResponseMessage CreateSignedAddressResponse(string name, string zoneName) => CreateMessage(name, DnsQueryType.A, SignEach(zoneName, CreateAddress(name)));
+
+        public DnssecValidator CreateValidator(DnssecChainCache? chainCache = null)
+        {
+            return new DnssecValidator((query, cancellationToken) => ResolveAsync(query.Questions[0], cancellationToken), TrustAnchors, TimeProvider, ednsUdpPayloadSize: 1232, chainCache);
+        }
+
+        public DnsClientOptions CreateClientOptions()
+        {
+            return new DnsClientOptions
+            {
+                DnssecValidationMode = DnssecValidationMode.Local,
+                DnssecTrustAnchors = TrustAnchors,
+                TimeProvider = TimeProvider,
+                Timeout = TimeSpan.FromMinutes(2),
+            };
+        }
+
+#pragma warning disable CA2000 // Dispose objects before losing scope - the client disposes its transport
+        public DnsClient CreateClient(DnsClientOptions? options = null) => new(new Transport(this), DnsClientProtocol.Tcp, options ?? CreateClientOptions());
+#pragma warning restore CA2000
+
+        public QueryKey[] TakeQueries()
+        {
+            lock (Queries)
+            {
+                var result = Queries.ToArray();
+                Queries.Clear();
+                return result;
+            }
+        }
+
+        public void Dispose()
+        {
+            foreach (var (key, _) in _keys.Values)
+            {
+                key.Dispose();
+            }
+        }
+
+        private async Task<DnsResponseMessage> ResolveAsync(DnsQuestion question, CancellationToken cancellationToken)
+        {
+            var key = new QueryKey(DnssecCanonicalizer.ToDisplayName(question.Name), question.Type);
+            lock (Queries)
+            {
+                Queries.Add(key);
+            }
+
+            if (BeforeResponse is not null)
+            {
+                await BeforeResponse(key, cancellationToken);
+            }
+
+            return _responses[key];
+        }
+
+        /// <summary>Sends the responses in wire format, so that each query gets its own records.</summary>
+        private sealed class Transport(SignedZones zones) : IDnsTransport
+        {
+            public async Task<DnsTransportResponse> SendAsync(byte[] query, CancellationToken cancellationToken)
+            {
+                var response = await zones.ResolveAsync(DnsMessageEncoder.DecodeResponse(query).Questions[0], cancellationToken);
+                return new DnsTransportResponse(Encode(query, response));
+            }
+
+            public void Dispose()
+            {
+            }
+
+            private static byte[] Encode(byte[] query, DnsResponseMessage response)
+            {
+                using var writer = new DnsWireWriter(512);
+                writer.WriteBytes(query.AsSpan(0, DnsTestMessages.GetQuestionSectionEnd(query)));
+                writer.WriteUInt16At((ushort)(0x8180 | (ushort)response.Header.ResponseCode), 2); // QR + RD + RA + RCODE
+                writer.WriteUInt16At((ushort)response.Answers.Count, 6);
+                writer.WriteUInt16At((ushort)response.Authorities.Count, 8);
+                writer.WriteUInt16At(0, 10);
+                foreach (var record in response.Answers.Concat(response.Authorities))
+                {
+                    var data = DnssecCanonicalizer.GetCanonicalRData(record);
+                    writer.WriteDomainName(record.Name);
+                    writer.WriteUInt16((ushort)record.RecordType);
+                    writer.WriteUInt16((ushort)record.RecordClass);
+                    writer.WriteUInt32(record.TimeToLive);
+                    writer.WriteUInt16((ushort)data.Length);
+                    writer.WriteBytes(data);
+                }
+
+                return writer.ToArray();
+            }
+        }
+    }
+
+    private sealed class MutableTimeProvider : TimeProvider
+    {
+        public DateTimeOffset UtcNow { get; set; }
+
+        public override DateTimeOffset GetUtcNow() => UtcNow;
     }
 
     private readonly record struct QueryKey(string Name, DnsQueryType Type);

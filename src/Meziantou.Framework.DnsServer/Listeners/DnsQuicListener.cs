@@ -16,6 +16,21 @@ internal sealed class DnsQuicListener : BackgroundService, IAsyncDisposable
     /// <summary>How long shutdown waits for in-flight requests before dropping them.</summary>
     private static readonly TimeSpan DrainTimeout = TimeSpan.FromSeconds(5);
 
+    /// <summary>DOQ_PROTOCOL_ERROR (RFC 9250 8.4).</summary>
+    private const long DoqProtocolError = 0x2;
+
+    /// <summary>DOQ_EXCESSIVE_LOAD (RFC 9250 8.4).</summary>
+    private const long DoqExcessiveLoad = 0x4;
+
+    /// <summary>The size of the first buffer of a query, which only grows as the data arrives.</summary>
+    private const int InitialReadBufferSize = 512;
+
+    /// <summary>
+    /// The largest part of a response written at once. The time limit applies to each part, so a slow client that keeps
+    /// reading can take longer than the limit to read a large response.
+    /// </summary>
+    private const int MaxWriteSize = 16 * 1024;
+
     private readonly DnsServerOptions _options;
     private readonly DnsRequestProcessor _processor;
     private readonly ILogger<DnsQuicListener> _logger;
@@ -24,6 +39,8 @@ internal sealed class DnsQuicListener : BackgroundService, IAsyncDisposable
     // Published once by StartAsync and never mutated afterwards: ExecuteAsync can still be iterating it
     // when a failed startup makes the host dispose the services underneath it.
     private (QuicListener Listener, IPEndPoint Endpoint)[] _listeners = [];
+
+    private int _connectionCount;
 
     public DnsQuicListener(DnsServerOptions options, DnsRequestProcessor processor, ILogger<DnsQuicListener> logger)
     {
@@ -49,8 +66,15 @@ internal sealed class DnsQuicListener : BackgroundService, IAsyncDisposable
                 foreach (var listenerOptions in _options.QuicListeners)
                 {
                     var endpoint = new IPEndPoint(listenerOptions.BindAddress, listenerOptions.Port);
-                    var listener = await QuicListener.ListenAsync(CreateListenerOptions(listenerOptions, endpoint), cancellationToken).ConfigureAwait(false);
-                    listeners.Add((listener, endpoint));
+                    try
+                    {
+                        var listener = await QuicListener.ListenAsync(CreateListenerOptions(listenerOptions, endpoint), cancellationToken).ConfigureAwait(false);
+                        listeners.Add((listener, endpoint));
+                    }
+                    catch (QuicException exception)
+                    {
+                        throw new QuicException(exception.QuicError, exception.ApplicationErrorCode, $"Failed to bind the DNS over QUIC listener to {endpoint}: {exception.Message}");
+                    }
                 }
             }
             catch
@@ -117,6 +141,21 @@ internal sealed class DnsQuicListener : BackgroundService, IAsyncDisposable
 
     private System.Net.Quic.QuicListenerOptions CreateListenerOptions(Hosting.QuicListenerOptions listenerOptions, IPEndPoint endpoint)
     {
+        var authenticationOptions = new SslServerAuthenticationOptions
+        {
+            ApplicationProtocols = [new SslApplicationProtocol("doq")],
+        };
+
+        // Building the chain can be slow, so it is done once rather than for each connection.
+        if (listenerOptions.AdditionalCertificates is { Count: > 0 } additionalCertificates)
+        {
+            authenticationOptions.ServerCertificateContext = SslStreamCertificateContext.Create(listenerOptions.Certificate, additionalCertificates);
+        }
+        else
+        {
+            authenticationOptions.ServerCertificate = listenerOptions.Certificate;
+        }
+
         return new System.Net.Quic.QuicListenerOptions
         {
             ListenEndPoint = endpoint,
@@ -126,13 +165,9 @@ internal sealed class DnsQuicListener : BackgroundService, IAsyncDisposable
                 DefaultStreamErrorCode = 0,
                 DefaultCloseErrorCode = 0,
                 IdleTimeout = _options.QuicIdleTimeout,
-                MaxInboundBidirectionalStreams = _options.MaxConcurrentQueriesPerConnection,
+                MaxInboundBidirectionalStreams = Math.Min(_options.MaxConcurrentQueriesPerConnection, ushort.MaxValue),
                 MaxInboundUnidirectionalStreams = 0,
-                ServerAuthenticationOptions = new SslServerAuthenticationOptions
-                {
-                    ApplicationProtocols = [new SslApplicationProtocol("doq")],
-                    ServerCertificate = listenerOptions.Certificate,
-                },
+                ServerAuthenticationOptions = authenticationOptions,
             }),
         };
     }
@@ -168,6 +203,13 @@ internal sealed class DnsQuicListener : BackgroundService, IAsyncDisposable
                     continue;
                 }
 
+                if (Interlocked.Increment(ref _connectionCount) > _options.MaxConcurrentQuicConnections)
+                {
+                    Interlocked.Decrement(ref _connectionCount);
+                    _ = RejectConnectionAsync(connection);
+                    continue;
+                }
+
                 _ = HandleConnectionAsync(connection, stoppingToken);
             }
         }
@@ -177,6 +219,23 @@ internal sealed class DnsQuicListener : BackgroundService, IAsyncDisposable
         }
 
         _logger.LogInformation("DNS QUIC listener stopped on {Endpoint}", endpoint);
+    }
+
+    private async Task RejectConnectionAsync(QuicConnection connection)
+    {
+        // Any client can open connections, so this must not fill the logs
+        _logger.LogDebug("Closing the QUIC DNS connection from {RemoteEndPoint}: the server already has {MaxConcurrentQuicConnections} connections", connection.RemoteEndPoint, _options.MaxConcurrentQuicConnections);
+        try
+        {
+            await using (connection)
+            {
+                await connection.CloseAsync(DoqExcessiveLoad).ConfigureAwait(false);
+            }
+        }
+        catch (QuicException)
+        {
+            // The peer already closed the connection
+        }
     }
 
     private async Task HandleConnectionAsync(QuicConnection connection, CancellationToken stoppingToken)
@@ -220,6 +279,10 @@ internal sealed class DnsQuicListener : BackgroundService, IAsyncDisposable
         {
             _logger.LogError(ex, "Error handling QUIC DNS connection from {RemoteEndPoint}", connection.RemoteEndPoint);
         }
+        finally
+        {
+            Interlocked.Decrement(ref _connectionCount);
+        }
     }
 
     private async Task HandleStreamAsync(QuicStream stream, EndPoint remoteEndPoint, CancellationToken stoppingToken)
@@ -228,22 +291,23 @@ internal sealed class DnsQuicListener : BackgroundService, IAsyncDisposable
         {
             await using (stream)
             {
-                // Read 2-byte length prefix (RFC 9250)
-                var lengthBytes = new byte[2];
-                await stream.ReadExactlyAsync(lengthBytes, stoppingToken).ConfigureAwait(false);
-                var messageLength = BinaryPrimitives.ReadUInt16BigEndian(lengthBytes);
-
-                var messageBytes = new byte[messageLength];
-                await stream.ReadExactlyAsync(messageBytes, stoppingToken).ConfigureAwait(false);
+                ReadOnlyMemory<byte> messageBytes;
+                try
+                {
+                    messageBytes = await ReadMessageAsync(stream, stoppingToken).ConfigureAwait(false);
+                }
+                catch (EndOfStreamException exception)
+                {
+                    _logger.LogDebug(exception, "Discarding an incomplete DNS over QUIC query from {RemoteEndPoint}", remoteEndPoint);
+                    stream.Abort(QuicAbortDirection.Both, DoqProtocolError);
+                    return;
+                }
 
                 var responseBytes = await _processor.ProcessAsync(messageBytes, DnsServerProtocol.Quic, remoteEndPoint, DnsMessageEncoder.MaxMessageSize, stoppingToken).ConfigureAwait(false);
                 if (responseBytes is null)
                     return;
 
-                // Write 2-byte length prefix + response (RFC 9250)
-                BinaryPrimitives.WriteUInt16BigEndian(lengthBytes, (ushort)responseBytes.Length);
-                await stream.WriteAsync(lengthBytes, stoppingToken).ConfigureAwait(false);
-                await stream.WriteAsync(responseBytes, stoppingToken).ConfigureAwait(false);
+                await WriteMessageAsync(stream, responseBytes, stoppingToken).ConfigureAwait(false);
             }
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
@@ -262,5 +326,56 @@ internal sealed class DnsQuicListener : BackgroundService, IAsyncDisposable
         {
             _pendingRequests.End();
         }
+    }
+
+    /// <summary>Reads a query and its 2-byte length prefix (RFC 9250 4.2).</summary>
+    private async Task<ReadOnlyMemory<byte>> ReadMessageAsync(QuicStream stream, CancellationToken cancellationToken)
+    {
+        // The idle timeout of the connection does not cover an incomplete query: a client can send keep-alive packets.
+        using var timeout = new CancellationTokenSource(_options.QuicIdleTimeout);
+        await using var registration = AbortStreamOnTimeout(stream, timeout.Token).ConfigureAwait(false);
+
+        var buffer = new byte[InitialReadBufferSize];
+        await stream.ReadExactlyAsync(buffer.AsMemory(0, 2), cancellationToken).ConfigureAwait(false);
+        int messageLength = BinaryPrimitives.ReadUInt16BigEndian(buffer);
+
+        // Only trust the announced length as the data arrives: 2 bytes must not make the server allocate 64 KB
+        var read = 0;
+        while (true)
+        {
+            var count = Math.Min(buffer.Length, messageLength) - read;
+            await stream.ReadExactlyAsync(buffer.AsMemory(read, count), cancellationToken).ConfigureAwait(false);
+            read += count;
+            if (read == messageLength)
+                return buffer.AsMemory(0, messageLength);
+
+            Array.Resize(ref buffer, Math.Min(buffer.Length * 4, messageLength));
+        }
+    }
+
+    /// <summary>Writes a response and its 2-byte length prefix (RFC 9250 4.2).</summary>
+    private async Task WriteMessageAsync(QuicStream stream, byte[] message, CancellationToken cancellationToken)
+    {
+        using var timeout = new CancellationTokenSource();
+        await using var registration = AbortStreamOnTimeout(stream, timeout.Token).ConfigureAwait(false);
+
+        var remaining = new byte[2 + message.Length].AsMemory();
+        BinaryPrimitives.WriteUInt16BigEndian(remaining.Span, (ushort)message.Length);
+        message.CopyTo(remaining[2..]);
+
+        while (!remaining.IsEmpty)
+        {
+            var part = remaining[..Math.Min(remaining.Length, MaxWriteSize)];
+            remaining = remaining[part.Length..];
+
+            timeout.CancelAfter(_options.QuicIdleTimeout);
+            await stream.WriteAsync(part, completeWrites: remaining.IsEmpty, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private static CancellationTokenRegistration AbortStreamOnTimeout(QuicStream stream, CancellationToken timeoutToken)
+    {
+        // The pending operation then throws a QuicException. Canceling it instead would not send the error code.
+        return timeoutToken.UnsafeRegister(static state => ((QuicStream)state!).Abort(QuicAbortDirection.Both, DoqExcessiveLoad), stream);
     }
 }

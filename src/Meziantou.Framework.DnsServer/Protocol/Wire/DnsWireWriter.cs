@@ -3,6 +3,7 @@ using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Net;
 using System.Runtime.InteropServices;
+using Meziantou.Framework.DnsServer.Protocol.Records;
 
 namespace Meziantou.Framework.DnsServer.Protocol.Wire;
 
@@ -71,6 +72,24 @@ internal ref struct DnsWireWriter : IDisposable
 
     /// <summary>The bytes written so far.</summary>
     public readonly ReadOnlySpan<byte> WrittenSpan => _buffer.AsSpan(0, _position);
+
+    /// <summary>Removes everything written so far, and keeps the buffers.</summary>
+    public void Clear()
+    {
+        _position = 0;
+        _nameCount = 0;
+        _nameTable?.AsSpan(0, (_nameTableMask + 1) * 2).Clear();
+    }
+
+    /// <summary>
+    /// Removes the bytes written since <paramref name="position"/>. The names they held can still be found for compression, so
+    /// only data without a compressible name can be written after this call.
+    /// </summary>
+    public void Truncate(int position)
+    {
+        Debug.Assert(position <= _position);
+        _position = position;
+    }
 
     public byte[] ToArray()
     {
@@ -347,50 +366,56 @@ internal ref struct DnsWireWriter : IDisposable
             throw new DnsProtocolException($"Domain name '{name}' exceeds the maximum encoded length of {DnsWireReader.MaxDomainNameLength} bytes.");
     }
 
+    /// <summary>Writes a string prefixed with its length, at most 255 bytes (RFC 1035 3.3).</summary>
+    public void WriteCharacterString(DnsCharacterString value)
+    {
+        if (value.TextValue is { } text)
+        {
+            WriteCharacterString(text);
+        }
+        else
+        {
+            WriteCharacterString(value.Bytes.Span);
+        }
+    }
+
     public void WriteCharacterString(string value)
     {
-        var byteCount = Encoding.UTF8.GetByteCount(value);
-        if (byteCount > 255)
+        WriteCharacterStringLength(Encoding.UTF8.GetByteCount(value));
+        WriteString(value);
+    }
+
+    public void WriteCharacterString(ReadOnlySpan<byte> value)
+    {
+        WriteCharacterStringLength(value.Length);
+        WriteBytes(value);
+    }
+
+    /// <summary>Writes a string without a length prefix, for record data that runs to the end of the record.</summary>
+    public void WriteString(DnsCharacterString value)
+    {
+        if (value.TextValue is { } text)
         {
-            throw new DnsProtocolException($"Character string too long: {byteCount} bytes. Maximum is 255.");
+            WriteString(text);
         }
-
-        WriteByte((byte)byteCount);
-        EnsureCapacity(byteCount);
-        Encoding.UTF8.GetBytes(value, _buffer.AsSpan(_position));
-        _position += byteCount;
-    }
-
-    public void WriteAsciiCharacterString(string value)
-    {
-        EnsureAscii(value);
-        if (value.Length > 255)
+        else
         {
-            throw new DnsProtocolException($"Character string too long: {value.Length} bytes. Maximum is 255.");
+            WriteBytes(value.Bytes.Span);
         }
-
-        WriteByte((byte)value.Length);
-        WriteAsciiCore(value);
     }
 
-    /// <summary>Writes an ASCII string without a length prefix, for record data that runs to the end of the record.</summary>
-    public void WriteAsciiString(string value)
+    private void WriteString(string value)
     {
-        EnsureAscii(value);
-        WriteAsciiCore(value);
+        EnsureCapacity(Encoding.UTF8.GetByteCount(value));
+        _position += Encoding.UTF8.GetBytes(value, _buffer.AsSpan(_position));
     }
 
-    private void WriteAsciiCore(string value)
+    private void WriteCharacterStringLength(int length)
     {
-        EnsureCapacity(value.Length);
-        Ascii.FromUtf16(value, _buffer.AsSpan(_position), out var bytesWritten);
-        _position += bytesWritten;
-    }
+        if (length > 255)
+            throw new DnsProtocolException($"Character string too long: {length} bytes. Maximum is 255.");
 
-    private static void EnsureAscii(string value)
-    {
-        if (!Ascii.IsValid(value))
-            throw new DnsProtocolException($"The value '{value}' contains non-ASCII characters and cannot be encoded in this DNS record.");
+        WriteByte((byte)length);
     }
 
     public void WriteUInt16At(ushort value, int position)

@@ -89,6 +89,7 @@ public class DnsProxyBenchmarks
             _rateLimiter,
             new ClientAccessPolicy(_options, NullLogger<ClientAccessPolicy>.Instance),
             new RequestHistoryStore(_options),
+            _options,
             timeProvider,
             NullLogger<DnsProxyHandler>.Instance);
     }

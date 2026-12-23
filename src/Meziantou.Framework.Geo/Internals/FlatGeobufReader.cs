@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using System.Globalization;
 using System.Text;
 using System.Text.Json;
 
@@ -11,7 +10,10 @@ internal static class FlatGeobufReader
     public const int PrefixLength = 12;
 
     // The reference implementation and GDAL refuse larger headers too
-    private const int MaxHeaderLength = 10 * 1024 * 1024;
+    public const int MaxHeaderLength = 10 * 1024 * 1024;
+
+    // The depth of a geometry that is not in a collection is 0
+    public const int MaxDepth = 64;
 
     public static GeoFeatureCollection Read(ReadOnlySpan<byte> data, GeoBounds? bounds)
     {
@@ -42,12 +44,12 @@ internal static class FlatGeobufReader
         var dataStart = (int)position;
         if (bounds is { } box && !index.IsEmpty)
         {
+            var end = 0L;
             foreach (var offset in PackedRTree.Search(index, count, nodeSize, box))
             {
-                if (offset < 0 || offset > span.Length - dataStart)
-                    throw new FormatException("The index of the FlatGeobuf data refers to a feature outside of the data.");
-
-                features.Add(ReadFeature(data, dataStart + (int)offset, header, out _));
+                ValidateFeatureOffset(offset, end, span.Length - dataStart);
+                features.Add(ReadFeature(data, dataStart + (int)offset, header, out var featureEnd));
+                end = featureEnd - dataStart;
             }
 
             return features;
@@ -72,6 +74,19 @@ internal static class FlatGeobufReader
         return features;
     }
 
+    /// <summary>Checks the offset of a feature that the index gives, in increasing order: the features do not share their data, so that the size of the result is not larger than the one of the data.</summary>
+    /// <param name="offset">The offset of the feature.</param>
+    /// <param name="previousEnd">The offset of the end of the previous feature.</param>
+    /// <param name="length">The length of the data of the features.</param>
+    public static void ValidateFeatureOffset(long offset, long previousEnd, long length)
+    {
+        if (offset < 0 || offset > length)
+            throw new FormatException("The index of the FlatGeobuf data refers to a feature outside of the data.");
+
+        if (offset < previousEnd)
+            throw new FormatException("The index of the FlatGeobuf data refers several times to the same feature.");
+    }
+
     /// <summary>Checks the signature of the first 12 bytes of the data, and returns the length of the header that follows.</summary>
     public static int ReadHeaderLength(ReadOnlySpan<byte> prefix)
     {
@@ -91,7 +106,8 @@ internal static class FlatGeobufReader
     /// <summary>Reads the header, without its size prefix.</summary>
     public static Header ReadHeader(ReadOnlySpan<byte> data)
     {
-        var header = FlatBufferTable.GetRoot(data);
+        var remaining = FlatBufferTable.GetReadLimit(data);
+        var header = FlatBufferTable.GetRoot(data, ref remaining);
         return new Header(
             header.GetString(FlatGeobufFormat.HeaderName),
             header.GetByte(FlatGeobufFormat.HeaderGeometryType),
@@ -104,7 +120,8 @@ internal static class FlatGeobufReader
     /// <summary>Reads a feature, without its size prefix.</summary>
     public static GeoFeature ReadFeature(ReadOnlySpan<byte> data, Header header)
     {
-        var feature = FlatBufferTable.GetRoot(data);
+        var remaining = FlatBufferTable.GetReadLimit(data);
+        var feature = FlatBufferTable.GetRoot(data, ref remaining);
         var featureColumns = feature.Has(FlatGeobufFormat.FeatureColumns) ? ReadColumns(feature, FlatGeobufFormat.FeatureColumns) : header.Columns;
         GeoGeometry? geometry = null;
         if (feature.TryGetTable(FlatGeobufFormat.FeatureGeometry, out var table))
@@ -118,7 +135,7 @@ internal static class FlatGeobufReader
 
     /// <summary>Gets a value that indicates whether the bounds of the geometry of a feature intersect a box.</summary>
     public static bool Intersects(GeoBounds box, GeoFeature feature) =>
-        feature.Geometry?.GetBounds() is { } bounds && bounds.West <= box.East && bounds.East >= box.West && bounds.South <= box.North && bounds.North >= box.South;
+        feature.Geometry?.GetBounds() is { } bounds && box.Intersects(bounds);
 
     private static GeoFeature ReadFeature(ReadOnlySpan<byte> data, int position, Header header, out int next)
     {
@@ -219,7 +236,7 @@ internal static class FlatGeobufReader
 
     private static object ParseDateTime(string text)
     {
-        if (DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var value))
+        if (IsoDateTime.TryParse(text, out var value))
             return value;
 
         return text;
@@ -227,7 +244,7 @@ internal static class FlatGeobufReader
 
     private static GeoGeometry? ReadGeometry(FlatBufferTable table, byte type, FlatGeobufDimensions dimensions, int depth)
     {
-        if (depth > 64)
+        if (depth > MaxDepth)
             throw new FormatException("The geometries of the FlatGeobuf data are nested too deeply.");
 
         if (type == FlatGeobufFormat.GeometryUnknown || table.Has(FlatGeobufFormat.GeometryType))

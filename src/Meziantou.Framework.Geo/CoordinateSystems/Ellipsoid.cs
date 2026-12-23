@@ -157,7 +157,10 @@ public sealed class Ellipsoid
 
             // Valid at every latitude, the poles included
             height = (p * Math.Cos(phi)) + (z * sinPhi) - (SemiMajorAxis * w);
-            var next = Math.Atan2(z, p * (1 - (EccentricitySquared * n / (n + height))));
+
+            // Within about 43 km of the center of the Earth, where no latitude is right, the factor can be negative: the
+            // latitude would be past a pole
+            var next = Math.Atan2(z, p * Math.Max(0, 1 - (EccentricitySquared * n / (n + height))));
             if (Math.Abs(next - phi) < 1e-15)
             {
                 phi = next;

@@ -25,7 +25,7 @@ namespace Meziantou.Framework.Geo;
 /// with the shortest numbers that read back to the same values. A geometry has a single number of dimensions: when a
 /// position of the geometry has an altitude, every position is written with one, and a missing altitude is written as 0;
 /// the same goes for the measures (<c>M</c> or <c>ZM</c>). The times of the positions are not written, as WKT has no
-/// place for them.
+/// place for them. The rings of the polygons are closed.
 /// </para>
 /// </remarks>
 public static class WellKnownText
@@ -130,7 +130,7 @@ public static class WellKnownText
 
     private static void WritePolygon(StringBuilder builder, GeoPolygon polygon, bool hasAltitude, bool hasMeasure)
     {
-        WriteList(builder, polygon.RingArrays, ring => WritePositions(builder, ring, hasAltitude, hasMeasure));
+        WriteList(builder, polygon.RingArrays, ring => WritePositions(builder, GeoRings.Close(ring), hasAltitude, hasMeasure));
     }
 
     private static void WritePositions(StringBuilder builder, ReadOnlySpan<GeoPosition> span, bool hasAltitude, bool hasMeasure)

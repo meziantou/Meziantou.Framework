@@ -225,6 +225,27 @@ public sealed class WellKnownBinaryTests
     }
 
     [Fact]
+    public void Read_NestedCountsDoNotAllocateMoreThanTheData()
+    {
+        // Each of the 100 collections declares that it has all the remaining data
+        var data = new byte[4_000_000];
+        for (int depth = 0, offset = 0; depth < 100; depth++, offset += 9)
+        {
+            data[offset] = 1;
+            data[offset + 1] = 7;
+            BitConverter.GetBytes((data.Length - offset - 9) / 9).CopyTo(data, offset + 5);
+        }
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Throws<FormatException>(() => WellKnownBinary.Read(data));
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, data.Length);
+
+        // More parts than the initial capacity of the lists
+        var points = new GeoMultiPoint(Enumerable.Range(0, 1000).Select(i => new GeoPosition(i, 0)));
+        Assert.Equal(points.Positions, Assert.IsType<GeoMultiPoint>(WellKnownBinary.Read(WellKnownBinary.Write(points))).Positions);
+    }
+
+    [Fact]
     public void ReadWrite_Example()
     {
         #region Geo_WellKnownBinaryReadWrite

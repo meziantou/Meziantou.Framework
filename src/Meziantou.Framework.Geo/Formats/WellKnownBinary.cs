@@ -166,10 +166,10 @@ public static class WellKnownBinary
 
     private static void WritePolygon(IBufferWriter<byte> writer, GeoPolygon polygon, bool hasAltitude, bool hasMeasure)
     {
-        WriteCount(writer, polygon.Rings.Count);
-        foreach (var ring in polygon.Rings)
+        WriteCount(writer, polygon.RingArrays.Length);
+        foreach (var ring in polygon.RingArrays)
         {
-            WritePositions(writer, ring, hasAltitude, hasMeasure);
+            WritePositions(writer, GeoRings.Close(ring), hasAltitude, hasMeasure);
         }
     }
 
@@ -236,6 +236,10 @@ public static class WellKnownBinary
     {
         // The smallest geometry: a byte order, a type and an empty count
         private const int MinGeometrySize = 9;
+
+        // Each level of nested collections can declare that it has all the remaining data: their lists grow as the parts
+        // are read
+        private const int MaxInitialCapacity = 128;
 
         private readonly ReadOnlySpan<byte> _data;
 
@@ -317,7 +321,7 @@ public static class WellKnownBinary
 
                 case GeoGeometryType.MultiPoint:
                     var count = ReadCount(MinGeometrySize);
-                    var positions = new List<GeoPosition>(count);
+                    var positions = new List<GeoPosition>(Math.Min(count, MaxInitialCapacity));
                     for (var i = 0; i < count; i++)
                     {
                         if (ReadGeometry(depth + 1, GeoGeometryType.Point) is GeoPoint point)
@@ -339,7 +343,7 @@ public static class WellKnownBinary
                         throw Error($"The geometry collections are nested more than {MaxDepth.ToString(CultureInfo.InvariantCulture)} levels deep", start);
 
                     var geometryCount = ReadCount(MinGeometrySize);
-                    var geometries = new List<GeoGeometry>(geometryCount);
+                    var geometries = new List<GeoGeometry>(Math.Min(geometryCount, MaxInitialCapacity));
                     for (var i = 0; i < geometryCount; i++)
                     {
                         geometries.Add(ReadGeometry(depth + 1, expectedType: null) ?? new GeoMultiPoint([]));
@@ -353,7 +357,7 @@ public static class WellKnownBinary
             where T : GeoGeometry
         {
             var count = ReadCount(MinGeometrySize);
-            var parts = new List<T>(count);
+            var parts = new List<T>(Math.Min(count, MaxInitialCapacity));
             for (var i = 0; i < count; i++)
             {
                 parts.Add((T)ReadGeometry(depth + 1, type)!);

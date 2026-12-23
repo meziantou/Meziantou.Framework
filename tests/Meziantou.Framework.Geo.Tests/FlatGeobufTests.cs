@@ -1,5 +1,7 @@
 using System.Buffers.Binary;
+using System.Globalization;
 using System.Text.Json;
+using Meziantou.Framework.Geo.Internals;
 
 namespace Meziantou.Framework.Geo.Tests;
 
@@ -108,12 +110,10 @@ public sealed class FlatGeobufTests
         var withoutIndex = FlatGeobuf.Read(FlatGeobuf.Write(all, new FlatGeobufWriterOptions { IncludeSpatialIndex = false }), new FlatGeobufReaderOptions { Bounds = europe });
         Assert.Equal(Names(features), Names(withoutIndex));
 
-        var expected = all.Where(feature => Intersects(feature.Geometry!.GetBounds()!.Value, europe));
+        var expected = all.Where(feature => europe.Intersects(feature.Geometry!.GetBounds()!.Value));
         Assert.Equal(Names(expected), Names(features));
 
         static string[] Names(IEnumerable<GeoFeature> features) => [.. features.Select(feature => (string)feature.Properties["name"]!).Order(StringComparer.Ordinal)];
-
-        static bool Intersects(GeoBounds a, GeoBounds b) => a.West <= b.East && a.East >= b.West && a.South <= b.North && a.North >= b.South;
     }
 
     [Fact]
@@ -425,6 +425,163 @@ public sealed class FlatGeobufTests
 
         Assert.Equal(250_000, index);
         Assert.Equal(data.Length, stream.BytesRead);
+    }
+
+    [Theory]
+    [InlineData(177, -178)]
+    [InlineData(-180, -178)]
+    [InlineData(178, 180)]
+    [InlineData(-180, 180)]
+    [InlineData(-10, 10)]
+    [InlineData(100, -175)]
+    public async Task Read_BoundsAtTheAntimeridian(double west, double east)
+    {
+        var features = new GeoFeatureCollection();
+        foreach (var longitude in new[] { -180.0, -179, -170, 0, 170, 179, 180 })
+        {
+            features.Add(new GeoFeature(new GeoPoint(new GeoPosition(longitude, 0))));
+            features.Add(new GeoFeature(new GeoPoint(new GeoPosition(longitude, 50))));
+        }
+
+        // Enough features for several levels of nodes, some of them not on the globe
+        features.Add(new GeoFeature(new GeoLineString([new(170, 0), new(250, 1)])));
+        var options = new FlatGeobufReaderOptions { Bounds = new GeoBounds(west, -10, east, 10) };
+        var expected = Describe(features.Where(feature => options.Bounds.Value.Intersects(feature.Geometry!.GetBounds()!.Value)));
+        foreach (var includeSpatialIndex in new[] { true, false })
+        {
+            var data = FlatGeobuf.Write(features, new FlatGeobufWriterOptions { IncludeSpatialIndex = includeSpatialIndex, IndexNodeSize = 2 });
+            Assert.Equal(expected, Describe(FlatGeobuf.Read(data, options)));
+            using var stream = new MemoryStream(data);
+            Assert.Equal(expected, Describe(await FlatGeobuf.ReadFeaturesAsync(stream, options, TestContext.Current.CancellationToken).ToListAsync(TestContext.Current.CancellationToken)));
+        }
+
+        static string[] Describe(IEnumerable<GeoFeature> features) => [.. features.Select(feature => WellKnownText.Format(feature.Geometry!)).Order(StringComparer.Ordinal)];
+    }
+
+    [Theory]
+    [InlineData(24)]
+    [InlineData(60)]
+    public async Task Read_CollectionsThatShareTheirParts(int depth)
+    {
+        var data = CreateNestedCollections(depth);
+        Assert.Throws<FormatException>(() => FlatGeobuf.Read(data));
+        using var stream = new MemoryStream(data);
+        await Assert.ThrowsAsync<FormatException>(async () => await FlatGeobuf.ReadFeaturesAsync(stream, cancellationToken: TestContext.Current.CancellationToken).ToListAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Read_IndexThatRefersSeveralTimesToAFeature()
+    {
+        var data = FlatGeobuf.Write(CreateGrid(100));
+        var options = new FlatGeobufReaderOptions { Bounds = new GeoBounds(-180, -90, 180, 90) };
+        Assert.HasCount(100, FlatGeobuf.Read(data, options));
+
+        // The leaves are the last 100 nodes of the tree: all of them get the offset of the first feature
+        var headerLength = BinaryPrimitives.ReadInt32LittleEndian(data.AsSpan(8));
+        var nodeCount = (int)(PackedRTree.GetSize(100, 16) / PackedRTree.NodeSize);
+        for (var i = nodeCount - 100; i < nodeCount; i++)
+        {
+            BinaryPrimitives.WriteInt64LittleEndian(data.AsSpan(12 + headerLength + (i * PackedRTree.NodeSize) + 32), 0);
+        }
+
+        Assert.Throws<FormatException>(() => FlatGeobuf.Read(data, options));
+        using var stream = new MemoryStream(data);
+        await Assert.ThrowsAsync<FormatException>(async () => await FlatGeobuf.ReadFeaturesAsync(stream, options, TestContext.Current.CancellationToken).ToListAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public void Write_Limits()
+    {
+        var point = new GeoPoint(new GeoPosition(1, 2));
+        var properties = Enumerable.Range(0, 65536).ToDictionary(i => "p" + i.ToString(CultureInfo.InvariantCulture), i => (object?)i, StringComparer.Ordinal);
+        var read = Assert.Single(FlatGeobuf.Read(FlatGeobuf.Write([new GeoFeature(point, properties)]))).Properties;
+        Assert.HasCount(65536, read);
+        Assert.Equal(65535, read["p65535"]);
+
+        properties.Add("p65536", 65536);
+        using var stream = new MemoryStream();
+        Assert.Throws<ArgumentException>("features", () => FlatGeobuf.Write([new GeoFeature(point, properties)], stream));
+        Assert.Throws<ArgumentException>("features", () => FlatGeobuf.Write([new GeoFeature(point)], stream, new FlatGeobufWriterOptions { Description = new string('a', 11_000_000) }));
+        Assert.HasCount(1, FlatGeobuf.Read(FlatGeobuf.Write([new GeoFeature(Nest(point, 64))])));
+        Assert.Throws<ArgumentException>("features", () => FlatGeobuf.Write([new GeoFeature(Nest(point, 65))], stream));
+        Assert.HasCount(1, FlatGeobuf.Read(FlatGeobuf.Write([new GeoFeature(Nest(new GeoMultiPolygon([new GeoPolygon([[new(0, 0), new(1, 0), new(1, 1), new(0, 0)]])]), 63))])));
+        Assert.Throws<ArgumentException>("features", () => FlatGeobuf.Write([new GeoFeature(Nest(new GeoMultiPolygon([new GeoPolygon([[new(0, 0), new(1, 0), new(1, 1), new(0, 0)]])]), 64))], stream));
+        Assert.Equal(0, stream.Length);
+
+        // The existing file is not replaced
+        var path = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(path, "x");
+            Assert.Throws<ArgumentException>("features", () => FlatGeobuf.Write([new GeoFeature(point, properties)], path));
+            Assert.Equal("x", File.ReadAllText(path));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+
+        static GeoGeometry Nest(GeoGeometry geometry, int count)
+        {
+            for (var i = 0; i < count; i++)
+            {
+                geometry = new GeoGeometryCollection([geometry]);
+            }
+
+            return geometry;
+        }
+    }
+
+    /// <summary>A feature whose geometry is a collection of two parts, which are the same collection of two parts, and so on: 2^depth geometries.</summary>
+    private static byte[] CreateNestedCollections(int depth)
+    {
+        var buffer = new List<byte>();
+        AddUInt32(12);
+        AddUInt16s(6, 8, 4, 0); // the vtable of the feature: only the geometry
+        AddUInt32(8);
+        int[] references = [AddUInt32(0)];
+        for (var i = 0; i <= depth; i++)
+        {
+            var vtable = buffer.Count;
+            AddUInt16s(20, 12, 0, 0, 0, 0, 0, 0, 8, 4); // the vtable of the geometry: the type and the parts
+            var table = AddUInt32(buffer.Count - vtable);
+            var parts = AddUInt32(0);
+            AddUInt32(7); // GeometryCollection
+            foreach (var reference in references)
+            {
+                Link(reference, table);
+            }
+
+            Link(parts, AddUInt32(i == depth ? 0 : 2));
+            references = i == depth ? [] : [AddUInt32(0), AddUInt32(0)];
+        }
+
+        // A header with a features_count of 1 and an index_node_size of 0
+        byte[] header = [28, 0, 0, 0, 24, 0, 16, 0, .. new byte[16], 8, 0, 4, 0, 24, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0];
+        return [.. "fgb"u8, 3, .. "fgb"u8, 1, .. BitConverter.GetBytes(header.Length), .. header, .. BitConverter.GetBytes(buffer.Count), .. buffer];
+
+        void AddUInt16s(params ReadOnlySpan<ushort> values)
+        {
+            foreach (var value in values)
+            {
+                buffer.AddRange(BitConverter.GetBytes(value));
+            }
+        }
+
+        int AddUInt32(int value)
+        {
+            buffer.AddRange(BitConverter.GetBytes(value));
+            return buffer.Count - 4;
+        }
+
+        void Link(int reference, int target)
+        {
+            var bytes = BitConverter.GetBytes(target - reference);
+            for (var i = 0; i < bytes.Length; i++)
+            {
+                buffer[reference + i] = bytes[i];
+            }
+        }
     }
 
     [Fact]

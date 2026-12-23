@@ -594,4 +594,111 @@ public sealed class KmlTests
         var mixed = new GeoLineString([new GeoPosition(1, 2) { Time = time }, new GeoPosition(3, 4, 5) { Time = time }]);
         Assert.Equal([0, 5], Assert.IsType<GeoLineString>(Kml.Parse(Kml.Format([new GeoFeature(mixed)]))[0].Geometry).Positions.Select(position => position.Altitude!.Value));
     }
+
+    [Theory]
+    [InlineData("<kml><Placemark>", "<MultiGeometry>", "</MultiGeometry>", "</Placemark></kml>")]
+    [InlineData("<kml>", "<Folder>", "</Folder>", "</kml>")]
+    [InlineData("<kml>", "<Document>", "</Document>", "</kml>")]
+    public void Parse_NestedTooDeeply(string start, string open, string close, string end)
+    {
+        var hostile = Nest(20_000);
+        Assert.Throws<FormatException>(() => Kml.Parse(hostile));
+        Assert.Throws<FormatException>(() => Kml.Read(new MemoryStream(Encoding.UTF8.GetBytes(hostile))));
+        using var kmz = CreateKmz(hostile);
+        Assert.Throws<FormatException>(() => Kmz.Read(kmz));
+
+        Assert.NotNull(Kml.Parse(Nest(101)));
+        Assert.Throws<FormatException>(() => Kml.Parse(Nest(102)));
+
+        string Nest(int depth) => start + string.Concat(Enumerable.Repeat(open, depth)) + string.Concat(Enumerable.Repeat(close, depth)) + end;
+    }
+
+    [Fact]
+    public void RoundTrip_NestedCollections()
+    {
+        // The deepest WKT that is read, with a multi-geometry in the last collection
+        const int Depth = 100;
+        var wkt = string.Concat(Enumerable.Repeat("GEOMETRYCOLLECTION (POINT (5 6), ", Depth)) + "MULTIPOINT ((1 2), (3 4))" + new string(')', Depth);
+        var geometry = WellKnownText.Parse(wkt);
+        Assert.Equal(wkt, WellKnownText.Format(Kml.Parse(Kml.Format([new GeoFeature(geometry)]))[0].Geometry!));
+    }
+
+    [Fact]
+    public void Parse_FolderPathIsShared()
+    {
+        var features = Kml.Parse($"<kml><Folder><Folder><name>{new string('a', 100_000)}</name><Folder><name>b</name>{string.Concat(Enumerable.Repeat("<Placemark/>", 8_000))}</Folder></Folder></Folder></kml>");
+        Assert.HasCount(8_000, features);
+        var path = Assert.IsType<string>(features[0].Properties["folder"]);
+        Assert.EndsWith("a/b", path, StringComparison.Ordinal);
+        Assert.All(features, feature => Assert.Same(path, feature.Properties["folder"]));
+
+        // Each folder has its own path, which repeats the long name
+        Assert.Throws<FormatException>(() => Kml.Parse($"<kml><Folder><Folder><name>{new string('a', 100_000)}</name>{string.Concat(Enumerable.Repeat("<Folder><name>b</name><Placemark/></Folder>", 8_000))}</Folder></Folder></kml>"));
+    }
+
+    [Fact]
+    public void Read_Kmz_MaxDocumentLength()
+    {
+        const string Document = "<kml><Placemark><name>A</name></Placemark></kml>";
+        using var kmz = CreateKmz(Document);
+        Assert.Single(Kmz.Read(kmz, options: null));
+        Assert.Single(Kmz.Read(kmz, new KmzReaderOptions()));
+        Assert.Single(Kmz.Read(kmz, new KmzReaderOptions { MaxDocumentLength = Document.Length }));
+        Assert.Throws<FormatException>(() => Kmz.Read(kmz, new KmzReaderOptions { MaxDocumentLength = Document.Length - 1 }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new KmzReaderOptions { MaxDocumentLength = -1 });
+
+        // A document of 20 MB in an archive of 20 KB
+        using var large = CreateKmz("<kml>" + new string(' ', 20_000_000) + "</kml>");
+        Assert.InRange(large.Length, 1, 100_000);
+        Assert.Throws<FormatException>(() => Kmz.Read(large, new KmzReaderOptions { MaxDocumentLength = 1_000_000 }));
+    }
+
+    [Fact]
+    public void Kmz_Example()
+    {
+        using (var archive = CreateKmz("<kml><Placemark><name>Home</name></Placemark></kml>"))
+        {
+            File.WriteAllBytes("upload.kmz", archive.ToArray());
+        }
+
+        #region Geo_KmzMaxDocumentLength
+        // A file from a user: do not decompress more than 50 MB
+        using var stream = File.OpenRead("upload.kmz");
+        var features = Kmz.Read(stream, new KmzReaderOptions { MaxDocumentLength = 50_000_000 });
+
+        Assert.Equal("Home", features[0].Properties["name"]);
+        #endregion
+    }
+
+    [Fact]
+    public void Format_RingWithMeasures()
+    {
+        // The measure of the last position is not the one of the first: the ring is closed all the same
+        var polygon = WellKnownText.Parse("POLYGON M ((0 0 0, 1 0 1, 1 1 2, 0 0 3))");
+        Assert.Contains("<coordinates>0,0 1,0 1,1 0,0</coordinates>", Kml.Format([new GeoFeature(polygon)]), StringComparison.Ordinal);
+        Assert.Contains("<coordinates>0,0 1,0 1,1 0,0</coordinates>", Kml.Format([new GeoFeature(new GeoPolygon([[new(0, 0), new(1, 0), new(1, 1)]]))]), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("Tue 10:30")]
+    [InlineData("T10:30")]
+    [InlineData("2024-05T10:30")]
+    public void Parse_TrackTimeWithoutDate(string when)
+    {
+        var line = Assert.IsType<GeoLineString>(Kml.Parse($"<kml><Placemark><Track><when>{when}</when><coord>1 2</coord></Track></Placemark></kml>")[0].Geometry);
+        Assert.Null(line.Positions[0].Time);
+    }
+
+    private static MemoryStream CreateKmz(string kml)
+    {
+        var stream = new MemoryStream();
+        using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
+        using (var writer = new StreamWriter(archive.CreateEntry("doc.kml").Open()))
+        {
+            writer.Write(kml);
+        }
+
+        stream.Position = 0;
+        return stream;
+    }
 }

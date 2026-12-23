@@ -14,6 +14,9 @@ internal static class GeoBuffer
     /// <summary>The largest difference of latitude of a piece of an edge.</summary>
     private const double MaxPieceDegrees = 0.5;
 
+    /// <summary>The number of pieces that are united first. The pieces follow the line: these are around a few edges next to each other.</summary>
+    private const int BlockLength = 64;
+
     private const double DegreesToRadians = Math.PI / 180;
 
     public static GeoGeometry? Buffer(GeoGeometry geometry, double distance, GeoBufferOptions options)
@@ -21,7 +24,7 @@ internal static class GeoBuffer
         if (double.IsNaN(distance) || double.IsInfinity(distance))
             throw new ArgumentOutOfRangeException(nameof(distance), distance, "The distance must be a finite number.");
 
-        GeoOperations.ValidateCoordinates(geometry, paramName: null);
+        ValidatePositions(geometry);
 
         var radius = Math.Abs(distance);
         var polygons = GeoOperations.GetOrientedRings(geometry).ToList();
@@ -57,11 +60,70 @@ internal static class GeoBuffer
         if (distance <= 0 && polygons.Count == 0)
             return null;
 
+        pieces = UniteBlocks(pieces);
         List<(long X, long Y)[]> contours = distance > 0
-            ? PolygonCombiner.Combine(polygons.Concat(pieces), second: null, PolygonCombineMode.Union, PolygonFillRule.CounterClockwise, PolygonFillRule.CounterClockwise)
+            ? Unite(polygons.Concat(pieces))
             : PolygonCombiner.Combine(polygons, pieces, PolygonCombineMode.Exclude, PolygonFillRule.CounterClockwise, PolygonFillRule.CounterClockwise);
 
         return contours.Count == 0 ? null : GeoOperations.ToGeometry(contours, asMultiPolygon: false);
+    }
+
+    /// <summary>
+    /// Checks the positions of every type of geometry: an edge is cut by its difference of latitude, so coordinates in meters
+    /// would make a huge number of pieces.
+    /// </summary>
+    private static void ValidatePositions(GeoGeometry geometry)
+    {
+        var visitor = new PositionValidator();
+        if (!GeoPositionSpans.Visit(geometry, ref visitor))
+            throw new InvalidOperationException("The longitudes must be numbers between -100,000 and 100,000 and the latitudes between -90 and 90: the operations work on longitudes and latitudes, in degrees.");
+    }
+
+    private static List<(long X, long Y)[]> Unite(IEnumerable<IReadOnlyList<GeoPosition>> rings) =>
+        PolygonCombiner.Combine(rings, second: null, PolygonCombineMode.Union, PolygonFillRule.CounterClockwise, PolygonFillRule.CounterClockwise);
+
+    /// <summary>
+    /// Unites the pieces by blocks, then the blocks two by two. When the distance is much larger than the edges, a piece
+    /// overlaps many others: uniting them all at once would compute all their crossings, although nearly all of them are
+    /// inside the result.
+    /// </summary>
+    private static List<IReadOnlyList<GeoPosition>> UniteBlocks(List<IReadOnlyList<GeoPosition>> pieces)
+    {
+        if (pieces.Count <= BlockLength)
+            return pieces;
+
+        var blocks = pieces.Chunk(BlockLength).Select(UniteBlock).ToList();
+        var count = CountPositions(blocks);
+        while (blocks.Count > 1)
+        {
+            blocks = [.. blocks.Chunk(2).Select(pair => pair.Length is 1 ? pair[0] : UniteBlock([.. pair[0], .. pair[1]]))];
+
+            // The blocks that do not overlap much are united at once
+            var previous = count;
+            count = CountPositions(blocks);
+            if (count > previous * 0.9)
+                break;
+        }
+
+        return [.. blocks.SelectMany(block => block)];
+
+        static IReadOnlyList<GeoPosition>[] UniteBlock(IReadOnlyList<GeoPosition>[] rings) => [.. Unite(rings).Select(contour => Array.ConvertAll(contour, PolygonCombiner.ToPosition))];
+
+        static int CountPositions(List<IReadOnlyList<GeoPosition>[]> blocks) => blocks.Sum(block => block.Sum(ring => ring.Count));
+    }
+
+    private readonly struct PositionValidator : IGeoPositionSpanVisitor
+    {
+        public bool Visit(ReadOnlySpan<GeoPosition> positions)
+        {
+            foreach (ref readonly var position in positions)
+            {
+                if (!(Math.Abs(position.Longitude) <= PolygonCombiner.MaxCoordinate && Math.Abs(position.Latitude) <= 90))
+                    return false;
+            }
+
+            return true;
+        }
     }
 
     private sealed class Builder(double radius, GeoBufferOptions options, List<IReadOnlyList<GeoPosition>> pieces)
@@ -136,20 +198,25 @@ internal static class GeoBuffer
 
                 // The ends of the edge are vertices of the band, so that it shares its edges with the joins and the caps exactly
                 AddPiece([rightStart, rightEnd, end, leftEnd, leftStart, start]);
+
+                // The pieces follow the line, so that the ones that are united first are next to each other
+                if (i > 0)
+                {
+                    AddJoinAt(i);
+                }
             }
 
-            var joinEnd = closed ? vertices.Count : vertices.Count - 1;
-            for (var i = closed ? 0 : 1; i < joinEnd; i++)
+            if (closed)
             {
-                var incoming = azimuths[(i - 1 + segmentCount) % segmentCount];
-                AddJoin(vertices[i].Position, incoming, azimuths[i], vertices[i].IsVertex ? options.JoinStyle : GeoBufferJoinStyle.Bevel);
+                AddJoinAt(0);
             }
-
-            if (!closed)
+            else
             {
                 AddCap(vertices[0].Position, azimuths[0] + 180);
                 AddCap(vertices[^1].Position, azimuths[^1]);
             }
+
+            void AddJoinAt(int i) => AddJoin(vertices[i].Position, azimuths[(i - 1 + segmentCount) % segmentCount], azimuths[i], vertices[i].IsVertex ? options.JoinStyle : GeoBufferJoinStyle.Bevel);
         }
 
         /// <summary>Adds the piece on the outer side of a turn, between the band of the incoming edge and the band of the outgoing one.</summary>

@@ -1252,6 +1252,176 @@ public sealed class ShapefileTests
         }
     }
 
+    public static TheoryData<GeoPosition[]> TouchingHoles() =>
+    [
+        (GeoPosition[])[new(10, 5), new(5, 4), new(5, 6)], // the right side of the square from (0, 0) to (10, 10)
+        (GeoPosition[])[new(5, 10), new(4, 5), new(6, 5)], // the top side
+        (GeoPosition[])[new(10, 10), new(4, 5), new(5, 4)], // a corner
+        (GeoPosition[])[new(0, 5), new(5, 6), new(5, 4)], // the left side
+        (GeoPosition[])[new(5, 0), new(6, 5), new(4, 5)], // the bottom side
+        (GeoPosition[])[new(5, 0), new(10, 5), new(5, 10), new(0, 5)], // each vertex on a side
+        (GeoPosition[])[new(0, 0), new(5, 5), new(0, 10)], // two corners
+    ];
+
+    [Theory]
+    [MemberData(nameof(TouchingHoles))]
+    public void RoundTrip_HoleThatTouchesItsExteriorRing(GeoPosition[] hole)
+    {
+        GeoPosition[] exterior = [new(0, 0), new(0, 10), new(10, 10), new(10, 0)];
+        for (var i = 0; i < hole.Length; i++)
+        {
+            GeoPosition[] rotated = [.. hole[i..], .. hole[..i]];
+            foreach (var rings in new GeoPosition[][][] { [exterior, rotated], [exterior, [.. rotated.Reverse()]] })
+            {
+                var polygon = Assert.IsType<GeoPolygon>(RoundTripGeometry(new GeoPolygon(rings)));
+                Assert.HasCount(2, polygon.Rings);
+            }
+        }
+    }
+
+    [Fact]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Reproducible test data")]
+    public void Read_HolesOfNestedAndSeparateRings()
+    {
+        // A grid of islands. Each one has a lake, with an island that has a lake too.
+        var random = new Random(1);
+        List<(GeoPosition[] Exterior, GeoPosition[] Hole)> expected = [];
+        for (var x = 0; x < 20; x++)
+        {
+            for (var y = 0; y < 20; y++)
+            {
+                expected.Add((Square(x * 10, y * 10, 9), [.. Square((x * 10) + 1, (y * 10) + 1, 7).Reverse()]));
+                expected.Add((Square((x * 10) + 2, (y * 10) + 2, 5), [.. Square((x * 10) + 3, (y * 10) + 3, 3).Reverse()]));
+            }
+        }
+
+        var parts = expected.SelectMany(polygon => new[] { polygon.Exterior, polygon.Hole }).ToArray();
+        random.Shuffle(parts);
+        using var shp = new MemoryStream(CreateShp(CreatePartsContent(ShapefileShapeType.Polygon, parts, partTypes: null, hasZ: false)));
+        var polygons = Assert.IsType<GeoMultiPolygon>(Shapefile.Read(shp, dbf: null)[0].Geometry).Polygons;
+        Assert.HasCount(expected.Count, polygons);
+        foreach (var (exterior, hole) in expected)
+        {
+            var polygon = polygons.Single(polygon => polygon.Rings[0].SequenceEqual(exterior));
+            Assert.Equal(hole, Assert.Single(polygon.Rings.Skip(1)));
+        }
+
+        // The same rings, all counterclockwise: the nesting tells the holes
+        using var unoriented = new MemoryStream(CreateShp(CreatePartsContent(ShapefileShapeType.Polygon, [.. expected.SelectMany(polygon => new[] { [.. polygon.Exterior.Reverse()], polygon.Hole })], partTypes: null, hasZ: false)));
+        polygons = Assert.IsType<GeoMultiPolygon>(Shapefile.Read(unoriented, dbf: null)[0].Geometry).Polygons;
+        Assert.HasCount(expected.Count, polygons);
+        Assert.All(polygons, polygon => Assert.HasCount(2, polygon.Rings));
+
+        // Clockwise
+        static GeoPosition[] Square(double x, double y, double size) => [new(x, y), new(x, y + size), new(x + size, y + size), new(x + size, y), new(x, y)];
+    }
+
+    [Fact]
+    public void Read_HolesOfAnExteriorRingWithManyVertices()
+    {
+        // A star whose edges cross many latitudes: the holes are in its branches or between them, where they are polygons
+        const int Branches = 200;
+        var exterior = Enumerable.Range(0, (2 * Branches) + 1).Select(i => Polar(-Math.PI * (i % (2 * Branches)) / Branches, i % 2 is 0 ? 80 : 40)).ToArray();
+        var parts = new List<GeoPosition[]> { exterior };
+        for (var i = 0; i < 2 * Branches; i++)
+        {
+            var center = Polar(-Math.PI * i / Branches, 75);
+            parts.Add([center, new(center.Longitude + 0.01, center.Latitude), new(center.Longitude + 0.01, center.Latitude + 0.01), center]);
+        }
+
+        using var shp = new MemoryStream(CreateShp(CreatePartsContent(ShapefileShapeType.Polygon, [.. parts], partTypes: null, hasZ: false)));
+        var polygons = Assert.IsType<GeoMultiPolygon>(Shapefile.Read(shp, dbf: null)[0].Geometry).Polygons;
+        Assert.HasCount(1 + Branches, polygons);
+        Assert.HasCount(1 + Branches, polygons[0].Rings);
+
+        static GeoPosition Polar(double angle, double radius) => new(radius * Math.Cos(angle), radius * Math.Sin(angle));
+    }
+
+    [Fact]
+    public void Read_DbaseFieldsWithoutLength()
+    {
+        // Each record is a byte, and the header has 2,000 fields
+        const int Records = 4000;
+        var fields = Enumerable.Range(0, 2000).Select(i => ("F" + i.ToString(CultureInfo.InvariantCulture), 'C', 0)).ToArray();
+        var dbf = CreateDbf(fields, [.. Enumerable.Repeat("", Records)]);
+        var shp = CreateShp(CreatePointContent(1, 2));
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var features = Shapefile.Read(new MemoryStream(shp), new MemoryStream(dbf));
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 5_000_000);
+        Assert.HasCount(Records, features);
+        Assert.Empty(features[0].Properties);
+
+        // The other fields are read
+        var mixed = CreateDbf([("A", 'C', 2), ("B", 'C', 0), ("C", 'N', 1)], ["ab1"]);
+        Assert.Equal([new("A", "ab"), new("C", 1.0)], Shapefile.Read(new MemoryStream(shp), new MemoryStream(mixed))[0].Properties);
+    }
+
+    [Fact]
+    public void Read_DbaseCharacterFieldWithDecimalCount()
+    {
+        // dBASE III has the decimal count in the byte that Clipper and FoxPro use for the long lengths
+        var dbf = CreateDbf([("NAME", 'C', 10), ("CODE", 'N', 3)], ["Paris     075"]);
+        dbf[32 + 17] = 2;
+        var shp = CreateShp(CreatePointContent(1, 2));
+        Assert.Equal([new("NAME", "Paris"), new("CODE", 75.0)], Shapefile.Read(new MemoryStream(shp), new MemoryStream(dbf))[0].Properties);
+
+        // A length of 300, on two bytes
+        var longField = CreateDbf([("NAME", 'C', 300)], [new string('x', 300)]);
+        longField[32 + 17] = 1;
+        Assert.Equal(new string('x', 300), Shapefile.Read(new MemoryStream(shp), new MemoryStream(longField))[0].Properties["NAME"]);
+    }
+
+    [Fact]
+    public async Task ReadZip_UnsupportedProjection()
+    {
+        using var zip = new MemoryStream();
+        using (var archive = new ZipArchive(zip, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            await using (var shp = await archive.CreateEntry("points.shp").OpenAsync(TestContext.Current.CancellationToken))
+            {
+                await shp.WriteAsync(CreateShp(CreatePointContent(1, 2)), TestContext.Current.CancellationToken);
+            }
+
+            await using var prj = await archive.CreateEntry("points.prj").OpenAsync(TestContext.Current.CancellationToken);
+            await prj.WriteAsync("""PROJCS["Albers",GEOGCS["WGS 84",DATUM["WGS_1984",SPHEROID["WGS 84",6378137,298.257223563]],PRIMEM["Greenwich",0],UNIT["degree",0.0174532925199433]],PROJECTION["Albers"],UNIT["metre",1]]"""u8.ToArray(), TestContext.Current.CancellationToken);
+        }
+
+        zip.Position = 0;
+        Assert.Throws<NotSupportedException>(() => Shapefile.ReadZip(zip, options: new ShapefileReaderOptions { TransformToWgs84 = true }));
+        zip.Position = 0;
+        var features = Shapefile.ReadZip(zip);
+        Assert.Null(features.CoordinateReferenceSystem);
+        Assert.Equal("points", features.Name);
+    }
+
+    [Theory]
+    [InlineData("UTF-7")]
+    [InlineData("65000")]
+    [InlineData("not an encoding")]
+    public void Read_CodePageThatIsNotAvailable(string codePage)
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var path = Path.Combine(directory.FullName, "a.shp");
+            Shapefile.Write([new GeoFeature(new GeoPoint(new GeoPosition(1, 2)), new Dictionary<string, object?>(StringComparer.Ordinal) { ["name"] = "é" })], path);
+            File.WriteAllText(Path.Combine(directory.FullName, "a.cpg"), codePage);
+            Assert.Equal("é", Shapefile.Read(path)[0].Properties["name"]);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    private static GeoGeometry? RoundTripGeometry(GeoGeometry geometry)
+    {
+        using var shp = new MemoryStream();
+        Shapefile.Write([new GeoFeature(geometry)], shp, new MemoryStream(), new MemoryStream());
+        shp.Position = 0;
+        return Shapefile.Read(shp, dbf: null)[0].Geometry;
+    }
+
     [Fact]
     public void Write_ProjectedFeatures()
     {

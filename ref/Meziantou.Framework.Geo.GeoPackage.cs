@@ -3,6 +3,7 @@
 // Assembly References:
 //   Meziantou.Framework.Geo
 //   Microsoft.Data.Sqlite
+//   SQLitePCLRaw.core
 #nullable enable
 
 namespace Meziantou.Framework.Geo
@@ -19,6 +20,8 @@ namespace Meziantou.Framework.Geo
 
     public sealed class GeoPackageReaderOptions
     {
+        public bool AllowViews { get => throw null; set { } }
         public Meziantou.Framework.Geo.GeoBounds? Bounds { get => throw null; set { } }
+        public int MaxValueLength { get => throw null; set { } }
     }
 }

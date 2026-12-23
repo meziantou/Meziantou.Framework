@@ -28,7 +28,9 @@ public abstract class GeoGeometry
     /// country do not pull it away), else the mean of the positions of its lines, else the mean of its points. The centroid
     /// is computed on the longitudes and latitudes, as on an equirectangular map. A ring with an edge that crosses the 180th
     /// meridian (see <see cref="CrossesAntimeridian"/>) and the positions on both sides of it are taken as they are on the
-    /// globe, so the label does not move to the other side of the world. It is <see langword="null"/> for an empty geometry.
+    /// globe, so the label does not move to the other side of the world, and a ring that goes around a pole is closed through
+    /// this pole. When the centroid is out of the bounds of the ring, which crosses itself, the label is the mean of its
+    /// positions. It is <see langword="null"/> for an empty geometry.
     /// </summary>
     public GeoPosition? LabelPosition => (_labelPosition ??= new StrongBox<GeoPosition?>(ComputeLabelPosition())).Value;
 
@@ -86,8 +88,8 @@ public abstract class GeoGeometry
     /// <para>
     /// The positions where a line crosses the meridian are interpolated as on an equirectangular map. A polygon is cut
     /// with <see cref="Clip(GeoBounds)"/>: the positions of a polygon that is cut move to the nearest ten-millionth of a
-    /// degree and lose their altitude. A ring that goes around a pole, such as the coast of Antarctica, is closed through
-    /// the pole it is nearest to.
+    /// degree and lose their altitude. A ring that goes around a pole, such as the coast of Antarctica, goes from -180 to 180
+    /// and is closed through the pole it is nearest to, along the 180th meridian.
     /// </para>
     /// </returns>
     /// <exception cref="InvalidOperationException">A coordinate of a polygon to split is not a number between -100,000 and 100,000.</exception>
@@ -108,13 +110,15 @@ public abstract class GeoGeometry
     /// Repairs the polygons of the geometry: a ring that crosses itself or another ring of its polygon, a hole outside its
     /// exterior ring, rings in the wrong direction or repeated positions. Each polygon becomes the area its rings enclose
     /// an odd number of times (a bow-tie becomes two triangles), and a multi-polygon the union of the areas of its polygons.
-    /// The exterior rings of the result turn counter-clockwise and its holes clockwise, as RFC 7946 wants them.
+    /// The exterior rings of the result turn counter-clockwise and its holes clockwise, as RFC 7946 wants them, and no ring
+    /// goes twice through a position: a hole that touches its exterior ring or another hole at a position is a ring of its own.
     /// </summary>
     /// <returns>
     /// The repaired geometry: a polygon becomes a <see cref="GeoPolygon"/>, or a <see cref="GeoMultiPolygon"/> when it is
     /// cut in several parts. The positions of the polygons move to the nearest ten-millionth of a degree (about a centimeter),
     /// and lose their altitude, measure and time. The consecutive repeated positions of the lines (same coordinates and
-    /// altitude) are removed, the first one being kept; the points are unchanged.
+    /// altitude) are removed, the first one being kept, except in a line whose positions are all the same: it keeps two of
+    /// them, as a line needs. The points are unchanged.
     /// </returns>
     /// <exception cref="InvalidOperationException">A coordinate of a polygon is not a number between -100,000 and 100,000.</exception>
     /// <remarks>The computation is exact on the grid of ten-millionths of a degree, as on an equirectangular map: the edges are straight in degrees.</remarks>
@@ -225,7 +229,7 @@ public abstract class GeoGeometry
     /// a point or a line with a distance of 0 or less, or a polygon that shrinks to nothing.
     /// </returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="distance"/> is infinite or not a number.</exception>
-    /// <exception cref="InvalidOperationException">A coordinate of a polygon is not a number between -100,000 and 100,000.</exception>
+    /// <exception cref="InvalidOperationException">A longitude of the geometry is not a number between -100,000 and 100,000, or a latitude is not between -90 and 90, such as coordinates in meters.</exception>
     /// <remarks>
     /// The positions at the distance are computed on the WGS 84 ellipsoid, and joined by edges straight in degrees: the
     /// circles are polygons of 4 × <see cref="GeoBufferOptions.SegmentsPerQuarterCircle"/> sides. The edges of the geometry
@@ -271,11 +275,11 @@ public abstract class GeoGeometry
             switch (geometry)
             {
                 case GeoPolygon polygon when polygon.Rings.Count > 0 && polygon.Rings[0].Count > 0:
-                    var (area, centroid) = GeoPolygon.GetAreaAndCentroid(AntimeridianOperations.UnwrapForCentroid(polygon.Rings[0]));
-                    if (Math.Abs(area) > bestArea)
+                    var (area, centroid) = AntimeridianOperations.GetAreaAndCentroid(polygon.Rings[0]);
+                    if (area > bestArea)
                     {
-                        bestArea = Math.Abs(area);
-                        best = centroid with { Longitude = AntimeridianOperations.NormalizeLongitude(centroid.Longitude) };
+                        bestArea = area;
+                        best = centroid;
                     }
 
                     break;

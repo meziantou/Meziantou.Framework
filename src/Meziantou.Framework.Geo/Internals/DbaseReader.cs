@@ -27,25 +27,38 @@ internal sealed class DbaseReader
         _decoder = DbaseTextDecoder.Create(encoding, codePage, header[29]);
 
         // The field descriptors end with 0x0D; the header may have more bytes after it, such as the database container of Visual FoxPro
+        var descriptorsEnd = 0;
+        while (descriptorsEnd + FieldDescriptorLength <= descriptors.Length && descriptors[descriptorsEnd] is not 0x0D)
+        {
+            descriptorsEnd += FieldDescriptorLength;
+        }
+
+        // Clipper and FoxPro write the length of a long character field on two bytes. The second one is the decimal count of
+        // the other fields, and some writers give one to the character fields too: it is not a length when the fields would
+        // be longer than the record.
+        var hasLongFields = GetRecordLength(descriptors.AsSpan(0, descriptorsEnd), hasLongFields: true) <= recordLength;
+        if (!hasLongFields && GetRecordLength(descriptors.AsSpan(0, descriptorsEnd), hasLongFields: false) > recordLength)
+            throw new FormatException("The fields of the .dbf file are longer than its records.");
+
         var fields = new List<Field>();
         var names = new HashSet<string>(StringComparer.Ordinal);
         var offset = 1; // The deletion flag
-        for (var position = 0; position + FieldDescriptorLength <= descriptors.Length && descriptors[position] is not 0x0D; position += FieldDescriptorLength)
+        for (var position = 0; position < descriptorsEnd; position += FieldDescriptorLength)
         {
             var descriptor = descriptors.AsSpan(position, FieldDescriptorLength);
+
+            // A field of length 0 has no value. A small file can have thousands of them, and give each of its bytes, which is
+            // a record, as many properties.
+            var length = GetFieldLength(descriptor, hasLongFields);
+            if (length is 0)
+                continue;
+
             var nameBytes = descriptor[..11];
             var nameLength = nameBytes.IndexOf((byte)0);
             var name = _decoder.Decode(nameLength < 0 ? nameBytes : nameBytes[..nameLength]).Trim();
-            var type = (char)descriptor[11];
-
-            // shapelib reads the length of a character field on two bytes, as Clipper and FoxPro write the long ones
-            var length = type is 'C' ? BinaryPrimitives.ReadUInt16LittleEndian(descriptor[16..]) : descriptor[16];
-            fields.Add(new Field(GetUniqueName(names, name), type, offset, length));
+            fields.Add(new Field(GetUniqueName(names, name), (char)descriptor[11], offset, length));
             offset += length;
         }
-
-        if (offset > recordLength)
-            throw new FormatException("The fields of the .dbf file are longer than its records.");
 
         _fields = [.. fields];
         _record = new byte[recordLength];
@@ -75,26 +88,26 @@ internal sealed class DbaseReader
     }
 
     /// <summary>Reads the next record.</summary>
-    /// <param name="deleted">A value that indicates whether the record is marked as deleted.</param>
-    /// <returns>The values of the fields, by name.</returns>
-    public Dictionary<string, object?> Read(out bool deleted)
+    /// <returns>The values of the fields, by name, or <see langword="null"/> when the record is marked as deleted.</returns>
+    public Dictionary<string, object?>? Read()
     {
         ReadExactly(_stream, _record, RecordsMissingMessage);
-        return ParseRecord(out deleted);
+        return ParseRecord();
     }
 
     /// <summary>Reads the next record asynchronously.</summary>
-    /// <returns>The values of the fields, by name, and whether the record is marked as deleted.</returns>
-    public async ValueTask<(Dictionary<string, object?> Properties, bool Deleted)> ReadAsync(CancellationToken cancellationToken)
+    /// <returns>The values of the fields, by name, or <see langword="null"/> when the record is marked as deleted.</returns>
+    public async ValueTask<Dictionary<string, object?>?> ReadAsync(CancellationToken cancellationToken)
     {
         await ReadExactlyAsync(_stream, _record, RecordsMissingMessage, cancellationToken).ConfigureAwait(false);
-        var properties = ParseRecord(out var deleted);
-        return (properties, deleted);
+        return ParseRecord();
     }
 
-    private Dictionary<string, object?> ParseRecord(out bool deleted)
+    private Dictionary<string, object?>? ParseRecord()
     {
-        deleted = _record[0] is (byte)'*';
+        if (_record[0] is (byte)'*')
+            return null;
+
         var properties = new Dictionary<string, object?>(_fields.Length, StringComparer.Ordinal);
         foreach (var field in _fields)
         {
@@ -102,6 +115,20 @@ internal sealed class DbaseReader
         }
 
         return properties;
+    }
+
+    private static int GetFieldLength(ReadOnlySpan<byte> descriptor, bool hasLongFields) =>
+        hasLongFields && descriptor[11] is (byte)'C' ? BinaryPrimitives.ReadUInt16LittleEndian(descriptor[16..]) : descriptor[16];
+
+    private static int GetRecordLength(ReadOnlySpan<byte> descriptors, bool hasLongFields)
+    {
+        var length = 1; // The deletion flag
+        for (; !descriptors.IsEmpty; descriptors = descriptors[FieldDescriptorLength..])
+        {
+            length += GetFieldLength(descriptors, hasLongFields);
+        }
+
+        return length;
     }
 
     private static int GetHeaderLength(byte[] header)

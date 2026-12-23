@@ -32,7 +32,8 @@ namespace Meziantou.Framework.Geo;
 /// are written, whatever the <c>altitudeMode</c>, except in a <c>gx:Track</c> clamped to the ground whose altitudes are
 /// all 0: its positions have no altitude, as a <c>gx:coord</c> must have one. The styles, the time primitives of the placemarks, the <c>Model</c> geometries, the overlays and the network links
 /// are ignored, and nothing is downloaded. The elements are matched by their local name, so KML 2.0, 2.1 and 2.2 and
-/// the Google extensions are read. A document type definition is rejected and no external entity is resolved.
+/// the Google extensions are read. A document type definition is rejected and no external entity is resolved. The folders
+/// and the <c>MultiGeometry</c> elements nested more than 100 levels deep are rejected.
 /// </para>
 /// <para>
 /// The writer writes a KML 2.2 <c>Document</c>, named after <see cref="GeoFeatureCollection.Name"/>, with a
@@ -55,10 +56,19 @@ public static class Kml
 
     private const string FolderProperty = "folder";
 
+    // The containers and the multi-geometries can nest: limit the depth so a hostile document cannot overflow the stack.
+    // The other formats have the same limit for their collections, and a multi-geometry can be in the last one.
+    private const int MaxDepth = 100;
+
+    // The path of a folder repeats the names of its parents, so many folders in one with a long name can describe a huge
+    // text in a small document. The paths of an ordinary document are much shorter than this on average.
+    private const long MinimumMaxFolderPathLength = 16_000_000;
+    private const long MaxAverageFolderPathLength = 1_000;
+
     /// <summary>Reads the placemarks of a KML document.</summary>
     /// <param name="kml">The KML text.</param>
     /// <returns>The placemarks.</returns>
-    /// <exception cref="FormatException">The text is not well-formed XML or not KML.</exception>
+    /// <exception cref="FormatException">The text is not well-formed XML or not KML, or its folders or multi-geometries are nested too deeply.</exception>
     public static GeoFeatureCollection Parse(string kml)
     {
         ArgumentNullException.ThrowIfNull(kml);
@@ -70,7 +80,7 @@ public static class Kml
     /// <summary>Reads the placemarks of a KML document.</summary>
     /// <param name="stream">The KML document. Its encoding is read from its XML declaration. It is left open.</param>
     /// <returns>The placemarks.</returns>
-    /// <exception cref="FormatException">The document is not well-formed XML or not KML.</exception>
+    /// <exception cref="FormatException">The document is not well-formed XML or not KML, or its folders or multi-geometries are nested too deeply.</exception>
     public static GeoFeatureCollection Read(Stream stream)
     {
         ArgumentNullException.ThrowIfNull(stream);
@@ -181,44 +191,51 @@ public static class Kml
         {
             case "Document" or "Folder":
                 context.Features.Name ??= GetChild(element, "name")?.Value;
-                ReadContainer(element, context);
+                ReadContainer(element, folderPath: null, context, depth: 0);
                 break;
 
             case "Placemark":
-                context.Features.Add(ReadPlacemark(element, context));
+                context.Features.Add(ReadPlacemark(element, folderPath: null, context));
                 break;
         }
     }
 
-    private static void ReadContainer(XElement container, ReadContext context)
+    private static void ReadContainer(XElement container, string? folderPath, ReadContext context, int depth)
     {
+        if (depth > MaxDepth)
+            throw new FormatException($"The folders of the KML document are nested more than {MaxDepth} levels deep.");
+
         foreach (var child in container.Elements())
         {
             switch (child.Name.LocalName)
             {
                 case "Placemark":
-                    context.Features.Add(ReadPlacemark(child, context));
+                    context.Features.Add(ReadPlacemark(child, folderPath, context));
                     break;
 
                 case "Document" or "Folder":
-                    var name = GetChild(child, "name")?.Value;
-                    if (name is not null)
-                    {
-                        context.Folders.Add(name);
-                    }
-
-                    ReadContainer(child, context);
-                    if (name is not null)
-                    {
-                        context.Folders.RemoveAt(context.Folders.Count - 1);
-                    }
-
+                    ReadContainer(child, GetFolderPath(child, folderPath, context), context, depth + 1);
                     break;
             }
         }
     }
 
-    private static GeoFeature ReadPlacemark(XElement placemark, ReadContext context)
+    // The placemarks of a folder share the string of its path
+    private static string? GetFolderPath(XElement folder, string? parentPath, ReadContext context)
+    {
+        context.FolderCount++;
+        var name = GetChild(folder, "name")?.Value;
+        if (parentPath is null || name is null)
+            return name ?? parentPath;
+
+        context.FolderPathLength += parentPath.Length + name.Length + 1;
+        if (context.FolderPathLength > MinimumMaxFolderPathLength + (MaxAverageFolderPathLength * context.FolderCount))
+            throw new FormatException("The names of the folders of the KML document are too long.");
+
+        return parentPath + "/" + name;
+    }
+
+    private static GeoFeature ReadPlacemark(XElement placemark, string? folderPath, ReadContext context)
     {
         var properties = new Dictionary<string, object?>(StringComparer.Ordinal);
         if (GetChild(placemark, "name") is { } name)
@@ -236,12 +253,12 @@ public static class Kml
             ReadExtendedData(extendedData, properties, context);
         }
 
-        if (context.Folders.Count > 0)
+        if (folderPath is not null)
         {
-            properties.TryAdd(FolderProperty, string.Join('/', context.Folders));
+            properties.TryAdd(FolderProperty, folderPath);
         }
 
-        var geometry = placemark.Elements().Select(ReadGeometry).FirstOrDefault(geometry => geometry is not null);
+        var geometry = placemark.Elements().Select(element => ReadGeometry(element, depth: 0)).FirstOrDefault(geometry => geometry is not null);
         return new GeoFeature(geometry, properties, placemark.Attribute("id")?.Value);
     }
 
@@ -335,12 +352,12 @@ public static class Kml
         return value;
     }
 
-    private static GeoGeometry? ReadGeometry(XElement element) => element.Name.LocalName switch
+    private static GeoGeometry? ReadGeometry(XElement element, int depth) => element.Name.LocalName switch
     {
         "Point" => ReadPoint(element),
         "LineString" or "LinearRing" => new GeoLineString(ReadCoordinates(element)),
         "Polygon" => ReadPolygon(element),
-        "MultiGeometry" => ReadMultiGeometry(element),
+        "MultiGeometry" => ReadMultiGeometry(element, depth),
         "Track" => new GeoLineString(ReadTrack(element)),
         "MultiTrack" => new GeoMultiLineString([.. element.Elements().Where(track => track.Name.LocalName is "Track").Select(track => new GeoLineString(ReadTrack(track)))]),
         _ => null,
@@ -384,9 +401,12 @@ public static class Kml
         return new GeoPolygon(rings);
     }
 
-    private static GeoGeometry ReadMultiGeometry(XElement element)
+    private static GeoGeometry ReadMultiGeometry(XElement element, int depth)
     {
-        List<GeoGeometry> geometries = [.. element.Elements().Select(ReadGeometry).OfType<GeoGeometry>()];
+        if (depth > MaxDepth)
+            throw new FormatException($"The multi-geometries of the KML document are nested more than {MaxDepth} levels deep.");
+
+        List<GeoGeometry> geometries = [.. element.Elements().Select(child => ReadGeometry(child, depth + 1)).OfType<GeoGeometry>()];
         if (geometries.Count > 0)
         {
             if (geometries.All(geometry => geometry is GeoPoint))
@@ -459,11 +479,7 @@ public static class Kml
     // A when is an XML Schema dateTime, or a date, a year and month or a year, which are not a time
     private static DateTimeOffset? ParseTime(string text)
     {
-        text = text.Trim();
-        if (text.Contains('T', StringComparison.Ordinal) && DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var value))
-            return value;
-
-        return null;
+        return text.Contains('T', StringComparison.Ordinal) && IsoDateTime.TryParse(text, out var value) ? value : null;
     }
 
     private static List<GeoPosition> ReadCoordinates(XElement element) => ParseCoordinates(GetChild(element, "coordinates")?.Value ?? "");
@@ -674,11 +690,11 @@ public static class Kml
             case GeoPolygon polygon:
                 writer.WriteStartElement("Polygon", Namespace);
                 WriteAltitudeMode(writer, geometry);
-                for (var i = 0; i < polygon.Rings.Count; i++)
+                for (var i = 0; i < polygon.RingArrays.Length; i++)
                 {
                     writer.WriteStartElement(i is 0 ? "outerBoundaryIs" : "innerBoundaryIs", Namespace);
                     writer.WriteStartElement("LinearRing", Namespace);
-                    WriteCoordinates(writer, CloseRing(polygon.Rings[i]));
+                    WriteCoordinates(writer, GeoRings.Close(polygon.RingArrays[i]));
                     writer.WriteEndElement();
                     writer.WriteEndElement();
                 }
@@ -738,8 +754,6 @@ public static class Kml
         }
     }
 
-    private static IReadOnlyList<GeoPosition> CloseRing(IReadOnlyList<GeoPosition> ring) => ring.Count > 0 && ring[0] != ring[^1] ? [.. ring, ring[0]] : ring;
-
     private static void WriteCoordinates(XmlWriter writer, IReadOnlyList<GeoPosition> positions)
     {
         var text = new StringBuilder();
@@ -766,6 +780,9 @@ public static class Kml
 
         public Dictionary<string, Dictionary<string, string>> Schemas { get; } = schemas;
 
-        public List<string> Folders { get; } = [];
+        public int FolderCount { get; set; }
+
+        /// <summary>Gets or sets the number of characters of the paths of the folders.</summary>
+        public long FolderPathLength { get; set; }
     }
 }

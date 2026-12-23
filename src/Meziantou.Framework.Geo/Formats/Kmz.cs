@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using Meziantou.Framework.Geo.Internals;
 
 namespace Meziantou.Framework.Geo;
 
@@ -7,6 +8,10 @@ namespace Meziantou.Framework.Geo;
 /// The reader reads the <c>doc.kml</c> entry, or else the first <c>.kml</c> entry at the root of the archive, or else
 /// the first <c>.kml</c> entry of the archive, and ignores the other files, such as the icons and the images of the
 /// overlays. The writer writes the KML document in a <c>doc.kml</c> entry.
+/// <para>
+/// A small archive can hold a document 1,000 times larger: set <see cref="KmzReaderOptions.MaxDocumentLength"/> to read the
+/// files that come from users.
+/// </para>
 /// </remarks>
 public static class Kmz
 {
@@ -16,7 +21,18 @@ public static class Kmz
     /// <param name="stream">The KMZ archive. It is left open. When it cannot seek, it is copied in memory.</param>
     /// <returns>The placemarks of the KML document of the archive.</returns>
     /// <exception cref="FormatException">The stream is not a zip archive, the archive has no KML document, or the document is not well-formed XML or not KML.</exception>
-    public static GeoFeatureCollection Read(Stream stream)
+    /// <remarks>The size of the document is not limited: use <see cref="Read(Stream, KmzReaderOptions)"/> to limit it.</remarks>
+    public static GeoFeatureCollection Read(Stream stream) => Read(stream, options: null);
+
+    /// <summary>Reads the placemarks of a KMZ archive.</summary>
+    /// <param name="stream">The KMZ archive. It is left open. When it cannot seek, it is copied in memory.</param>
+    /// <param name="options">The options, or <see langword="null"/> for the defaults.</param>
+    /// <returns>The placemarks of the KML document of the archive.</returns>
+    /// <exception cref="FormatException">
+    /// The stream is not a zip archive, the archive has no KML document, the document is larger than
+    /// <see cref="KmzReaderOptions.MaxDocumentLength"/>, or it is not well-formed XML or not KML.
+    /// </exception>
+    public static GeoFeatureCollection Read(Stream stream, KmzReaderOptions? options)
     {
         ArgumentNullException.ThrowIfNull(stream);
         try
@@ -24,7 +40,11 @@ public static class Kmz
             using var archive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: true);
             var entry = FindDocument(archive) ?? throw new FormatException("The KMZ archive has no KML document.");
             using var entryStream = entry.Open();
-            return Kml.Read(entryStream);
+            if (options?.MaxDocumentLength is not { } maxLength)
+                return Kml.Read(entryStream);
+
+            using var limitedStream = new MaxLengthStream(entryStream, maxLength, $"The KML document of the KMZ archive has more than {maxLength} bytes.");
+            return Kml.Read(limitedStream);
         }
         catch (InvalidDataException ex)
         {

@@ -64,6 +64,7 @@ Assert.Equal(1, points);
 [GeoJsonWriterOptions](cref:Meziantou.Framework.Geo.GeoJsonWriterOptions) sets:
 
 - [Indented](cref:Meziantou.Framework.Geo.GeoJsonWriterOptions.Indented): indent the JSON.
-- [WriteBoundingBoxes](cref:Meziantou.Framework.Geo.GeoJsonWriterOptions.WriteBoundingBoxes): add a `bbox` to the collection, the features and the geometries.
+- [WriteBoundingBoxes](cref:Meziantou.Framework.Geo.GeoJsonWriterOptions.WriteBoundingBoxes): add a `bbox` to the collection, the features and the geometries. It has six values, with the lowest and the highest altitudes, when a position has an altitude.
+- [FollowRightHandRule](cref:Meziantou.Framework.Geo.GeoJsonWriterOptions.FollowRightHandRule): turn the exterior rings counter-clockwise and the holes clockwise, as [RFC 7946](https://www.rfc-editor.org/rfc/rfc7946#section-3.1.6) wants them. By default, the rings are written in the direction they have.
 
-The writer writes the identifiers as strings, the numbers as JSON numbers (`null` when they are not finite), a `JsonElement` as it is, a dictionary as an object, a collection as an array, and the other values, such as dates, as their text. Only the characters JSON requires are escaped, so names in other scripts stay readable.
+The writer writes the identifiers as strings, the numbers as JSON numbers (`null` when they are not finite), a `JsonElement` or a `JsonNode` as it is, a dictionary as an object, a collection as an array, and the other values, such as dates, as their text. A ring that does not end with its first position is closed. Only the characters JSON requires are escaped, so names in other scripts stay readable.

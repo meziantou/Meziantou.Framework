@@ -45,16 +45,9 @@ public readonly record struct GeoBounds(double West, double South, double East, 
         if (TouchesAntimeridian() && other.TouchesAntimeridian())
             return true;
 
-        foreach (var (west, east) in GetLongitudeIntervals())
-        {
-            foreach (var (otherWest, otherEast) in other.GetLongitudeIntervals())
-            {
-                if (otherWest <= east && otherEast >= west)
-                    return true;
-            }
-        }
-
-        return false;
+        return CrossesAntimeridian()
+            ? other.IntersectsLongitudes(West, 180) || other.IntersectsLongitudes(-180, East)
+            : other.IntersectsLongitudes(West, East);
     }
 
     /// <summary>Gets the smallest box that contains this box and another one.</summary>
@@ -66,12 +59,15 @@ public readonly record struct GeoBounds(double West, double South, double East, 
     /// </returns>
     public GeoBounds Union(GeoBounds other)
     {
+        if (this == other)
+            return this;
+
         if (!CrossesAntimeridian() && !other.CrossesAntimeridian())
             return new(Math.Min(West, other.West), Math.Min(South, other.South), Math.Max(East, other.East), Math.Max(North, other.North));
 
         var longitudes = new LongitudeRange();
-        longitudes.Add(West, GetWidth());
-        longitudes.Add(other.West, other.GetWidth());
+        longitudes.AddSides(West, East);
+        longitudes.AddSides(other.West, other.East);
         var (west, east) = longitudes.GetRange();
         return new(west, Math.Min(South, other.South), east, Math.Max(North, other.North));
     }
@@ -101,11 +97,12 @@ public readonly record struct GeoBounds(double West, double South, double East, 
     /// Gets a value that indicates whether the box contains the 180th meridian, whose longitude is both 180 and -180. The
     /// boxes that go past these longitudes, such as the ones of projected coordinates, are not on the globe.
     /// </summary>
-    private bool TouchesAntimeridian() => CrossesAntimeridian()
+    internal bool TouchesAntimeridian() => CrossesAntimeridian()
         ? West <= 180 && East >= -180
         : West >= -180 && East <= 180 && (West == -180 || East == 180);
 
-    private double GetWidth() => CrossesAntimeridian() ? East - West + 360 : East - West;
-
-    private (double West, double East)[] GetLongitudeIntervals() => CrossesAntimeridian() ? [(West, 180), (-180, East)] : [(West, East)];
+    /// <summary>Gets a value that indicates whether the box has a longitude of an interval that does not cross the 180th meridian.</summary>
+    private bool IntersectsLongitudes(double west, double east) => CrossesAntimeridian()
+        ? (West <= east && west <= 180) || (east >= -180 && East >= west)
+        : West <= east && East >= west;
 }

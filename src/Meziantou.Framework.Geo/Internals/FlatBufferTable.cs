@@ -4,7 +4,11 @@ using System.Text;
 
 namespace Meziantou.Framework.Geo.Internals;
 
-/// <summary>A table of a FlatBuffers buffer: its fields are read through the vtable, every offset checked against the buffer.</summary>
+/// <summary>
+/// A table of a FlatBuffers buffer: its fields are read through the vtable, every offset checked against the buffer. The
+/// tables and the vectors that are read are counted: several offsets can refer to the same one, so a small buffer could
+/// have more data than the memory can hold.
+/// </summary>
 [StructLayout(LayoutKind.Auto)]
 internal readonly ref struct FlatBufferTable
 {
@@ -12,13 +16,16 @@ internal readonly ref struct FlatBufferTable
     private readonly int _position;
     private readonly int _vtable;
     private readonly int _vtableLength;
+    private readonly ref long _remaining;
 
-    private FlatBufferTable(ReadOnlySpan<byte> buffer, int position)
+    private FlatBufferTable(ReadOnlySpan<byte> buffer, int position, ref long remaining)
     {
         var span = buffer;
         CheckRange(span, position, 4);
         _buffer = buffer;
         _position = position;
+        _remaining = ref remaining;
+        Consume(4);
         var vtable = (long)position - BinaryPrimitives.ReadInt32LittleEndian(span[position..]);
         if (vtable < 0 || vtable > span.Length - 4)
             throw InvalidData();
@@ -29,15 +36,20 @@ internal readonly ref struct FlatBufferTable
             throw InvalidData();
     }
 
+    /// <summary>Gets the number of bytes that can be read from a buffer. A writer has no reason to share the tables and the vectors, so each byte is read once: the limit leaves a margin to the ones that do.</summary>
+    public static long GetReadLimit(ReadOnlySpan<byte> buffer) => 2L * buffer.Length;
+
     /// <summary>Gets the root table of a buffer, whose first four bytes are the offset of the table.</summary>
-    public static FlatBufferTable GetRoot(ReadOnlySpan<byte> buffer)
+    /// <param name="buffer">The buffer.</param>
+    /// <param name="remaining">The number of bytes that can still be read, <see cref="GetReadLimit"/> at first. The table and the ones it gives decrease it.</param>
+    public static FlatBufferTable GetRoot(ReadOnlySpan<byte> buffer, ref long remaining)
     {
         CheckRange(buffer, 0, 4);
         var offset = BinaryPrimitives.ReadUInt32LittleEndian(buffer);
         if (offset > (uint)(buffer.Length - 4))
             throw InvalidData();
 
-        return new FlatBufferTable(buffer, (int)offset);
+        return new FlatBufferTable(buffer, (int)offset, ref remaining);
     }
 
     public bool Has(int field) => GetFieldPosition(field) != 0;
@@ -69,7 +81,7 @@ internal readonly ref struct FlatBufferTable
             return false;
         }
 
-        table = new FlatBufferTable(_buffer, Follow(position));
+        table = new FlatBufferTable(_buffer, Follow(position), ref _remaining);
         return true;
     }
 
@@ -107,7 +119,15 @@ internal readonly ref struct FlatBufferTable
         if (count > (uint)(span.Length - vector - 4) / (uint)elementSize)
             throw InvalidData();
 
+        Consume(4 + ((long)count * elementSize));
         return (vector + 4, (int)count);
+    }
+
+    private void Consume(long length)
+    {
+        _remaining -= length;
+        if (_remaining < 0)
+            throw new FormatException("The FlatGeobuf data is not valid: its offsets refer many times to the same data.");
     }
 
     /// <summary>Gets the position of a field in the buffer, or 0 when the table does not have it.</summary>
@@ -166,7 +186,7 @@ internal readonly ref struct FlatBufferTable
 
         public int Count { get; }
 
-        public FlatBufferTable this[int index] => new(_table._buffer, _table.Follow(_start + (index * 4)));
+        public FlatBufferTable this[int index] => new(_table._buffer, _table.Follow(_start + (index * 4)), ref _table._remaining);
 
         public Enumerator GetEnumerator() => new(this);
 

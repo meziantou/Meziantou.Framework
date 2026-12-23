@@ -22,8 +22,16 @@ namespace Meziantou.Framework.Geo;
 /// <see cref="sbyte"/> for <c>TINYINT</c>, a <see cref="short"/> for <c>SMALLINT</c>, an <see cref="int"/> for
 /// <c>MEDIUMINT</c>, a <see cref="long"/> for <c>INTEGER</c> and <c>INT</c>, a <see cref="float"/> for <c>FLOAT</c>, a
 /// <see cref="double"/> for <c>DOUBLE</c> and <c>REAL</c>, a <see cref="string"/> for <c>TEXT</c>, a <see cref="DateOnly"/> for
-/// <c>DATE</c> and a <see cref="DateTimeOffset"/> for <c>DATETIME</c> (the text when they cannot be parsed) and an array of bytes for
-/// <c>BLOB</c>. A <c>NULL</c> value is not a property.
+/// <c>DATE</c> and a <see cref="DateTimeOffset"/> for <c>DATETIME</c> (the text when it is not in ISO 8601, with a full date) and an
+/// array of bytes for <c>BLOB</c>. A <c>NULL</c> value is not a property.
+/// </para>
+/// <para>
+/// The schema of a SQLite database is code: a feature table can be a view, that SQLite computes as it is read. The files are
+/// opened so that their schema cannot use the functions that have side effects, and their values are limited to
+/// <see cref="GeoPackageReaderOptions.MaxValueLength"/> bytes, but the number of rows is not limited, nor the time a view
+/// takes. When a file is not trusted, use <see cref="ReadFeaturesAsync(string, string?, GeoPackageReaderOptions?, CancellationToken)"/> with a token, which stops the query that is
+/// running when it is canceled, or set <see cref="GeoPackageReaderOptions.AllowViews"/> to <see langword="false"/>. A connection
+/// opened by the application keeps its own settings.
 /// </para>
 /// <para>Reading a file needs the native SQLite library of Microsoft.Data.Sqlite, with its R-tree module to read a box.</para>
 /// </remarks>
@@ -36,7 +44,7 @@ public static class GeoPackage
     public static IReadOnlyList<string> GetTables(string path)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
-        return Execute(path, connection => GeoPackageReader.GetTables(connection));
+        return Execute(path, options: null, connection => GeoPackageReader.GetTables(connection));
     }
 
     /// <summary>Gets the names of the feature tables of an open GeoPackage database.</summary>
@@ -66,7 +74,7 @@ public static class GeoPackage
     public static GeoFeatureCollection Read(string path, string? tableName = null, GeoPackageReaderOptions? options = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
-        return Execute(path, connection => ReadCore(connection, tableName, options));
+        return Execute(path, options, connection => ReadCore(connection, tableName, options));
     }
 
     /// <summary>Reads the features of a table of an open GeoPackage database.</summary>
@@ -91,7 +99,7 @@ public static class GeoPackage
 
     private static GeoFeatureCollection ReadCore(SqliteConnection connection, string? tableName, GeoPackageReaderOptions? options)
     {
-        var table = GeoPackageReader.OpenTable(connection, tableName, options?.Bounds);
+        var table = GeoPackageReader.OpenTable(connection, tableName, options);
         using var command = table.Command;
         using var reader = command.ExecuteReader();
         var features = new GeoFeatureCollection { Name = table.Name };
@@ -113,7 +121,7 @@ public static class GeoPackage
     /// <param name="path">The path of the file.</param>
     /// <param name="tableName">The name of the feature table, or <see langword="null"/> when the file has a single one.</param>
     /// <param name="options">The options, or <see langword="null"/> for the defaults.</param>
-    /// <param name="cancellationToken">The token to cancel the reading.</param>
+    /// <param name="cancellationToken">The token to cancel the reading. It also stops the query that is running.</param>
     /// <returns>The features, in the order of the primary key. The file is opened when the enumeration starts, and closed when it ends.</returns>
     /// <exception cref="ArgumentException">The file has no feature table named <paramref name="tableName"/>.</exception>
     /// <exception cref="FormatException">The file is not a GeoPackage, has no feature table, or several ones and no <paramref name="tableName"/>, or a geometry is not valid. The features read before the error are returned first.</exception>
@@ -127,49 +135,43 @@ public static class GeoPackage
     /// Reads the features of a table of an open GeoPackage database one at a time, with bounded memory: the rows are read
     /// as the features are enumerated, and only the row being read is kept in memory.
     /// </summary>
-    /// <param name="connection">The open connection to the database. It is used until the enumeration ends.</param>
+    /// <param name="connection">The open connection to the database. It is used until the enumeration ends. With a token, its progress handler (<c>sqlite3_progress_handler</c>) is replaced.</param>
     /// <param name="tableName">The name of the feature table, or <see langword="null"/> when the database has a single one.</param>
     /// <param name="options">The options, or <see langword="null"/> for the defaults.</param>
-    /// <param name="cancellationToken">The token to cancel the reading.</param>
+    /// <param name="cancellationToken">The token to cancel the reading. It also stops the query that is running.</param>
     /// <returns>The features, in the order of the primary key.</returns>
     /// <exception cref="ArgumentException">The database has no feature table named <paramref name="tableName"/>.</exception>
     /// <exception cref="FormatException">The database is not a GeoPackage, has no feature table, or several ones and no <paramref name="tableName"/>, or a geometry is not valid. The features read before the error are returned first.</exception>
     public static IAsyncEnumerable<GeoFeature> ReadFeaturesAsync(SqliteConnection connection, string? tableName = null, GeoPackageReaderOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(connection);
-        return ReadConnectionFeaturesAsync(connection, tableName, options, cancellationToken);
+        return ReadConnectionFeaturesAsync(connection, ownsConnection: false, tableName, options, cancellationToken);
     }
 
     private static async IAsyncEnumerable<GeoFeature> ReadFileFeaturesAsync(string path, string? tableName, GeoPackageReaderOptions? options, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        var connection = await OpenAsync(path, cancellationToken).ConfigureAwait(false);
+        var connection = await OpenAsync(path, options, cancellationToken).ConfigureAwait(false);
         await using (connection.ConfigureAwait(false))
         {
-            await foreach (var feature in ReadConnectionFeaturesAsync(connection, tableName, options, cancellationToken).ConfigureAwait(false))
+            await foreach (var feature in ReadConnectionFeaturesAsync(connection, ownsConnection: true, tableName, options, cancellationToken).ConfigureAwait(false))
             {
                 yield return feature;
             }
         }
     }
 
-    private static async IAsyncEnumerable<GeoFeature> ReadConnectionFeaturesAsync(SqliteConnection connection, string? tableName, GeoPackageReaderOptions? options, [EnumeratorCancellation] CancellationToken cancellationToken)
+    private static async IAsyncEnumerable<GeoFeature> ReadConnectionFeaturesAsync(SqliteConnection connection, bool ownsConnection, string? tableName, GeoPackageReaderOptions? options, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        GeoPackageTable table;
-        try
-        {
-            table = GeoPackageReader.OpenTable(connection, tableName, options?.Bounds);
-        }
-        catch (SqliteException ex)
-        {
-            throw new FormatException("The GeoPackage cannot be read: " + ex.Message, ex);
-        }
-
+        // The asynchronous methods of Microsoft.Data.Sqlite are synchronous
+        var runner = new GeoPackageQueryRunner(connection, ownsConnection, cancellationToken);
+        var table = runner.Run(() => GeoPackageReader.OpenTable(connection, tableName, options));
         await using (table.Command.ConfigureAwait(false))
         {
-            var reader = await ExecuteReaderAsync(table.Command, cancellationToken).ConfigureAwait(false);
+            var reader = runner.Run(table.Command.ExecuteReader);
             await using (reader.ConfigureAwait(false))
             {
-                while (await ReadAsync(reader, cancellationToken).ConfigureAwait(false))
+                Func<bool> read = reader.Read;
+                while (runner.Run(read))
                 {
                     if (table.ReadFeature(reader) is { } feature)
                     {
@@ -180,33 +182,9 @@ public static class GeoPackage
         }
     }
 
-    private static async Task<SqliteDataReader> ExecuteReaderAsync(SqliteCommand command, CancellationToken cancellationToken)
+    private static T Execute<T>(string path, GeoPackageReaderOptions? options, Func<SqliteConnection, T> action)
     {
-        try
-        {
-            return await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-        }
-        catch (SqliteException ex)
-        {
-            throw new FormatException("The GeoPackage cannot be read: " + ex.Message, ex);
-        }
-    }
-
-    private static async Task<bool> ReadAsync(SqliteDataReader reader, CancellationToken cancellationToken)
-    {
-        try
-        {
-            return await reader.ReadAsync(cancellationToken).ConfigureAwait(false);
-        }
-        catch (SqliteException ex)
-        {
-            throw new FormatException("The GeoPackage cannot be read: " + ex.Message, ex);
-        }
-    }
-
-    private static T Execute<T>(string path, Func<SqliteConnection, T> action)
-    {
-        using var connection = Open(path);
+        using var connection = Open(path, options);
         try
         {
             return action(connection);
@@ -218,12 +196,13 @@ public static class GeoPackage
     }
 
     // Without pooling, the file is closed with the connection, so that it can be replaced or deleted
-    private static SqliteConnection Open(string path)
+    private static SqliteConnection Open(string path, GeoPackageReaderOptions? options)
     {
         var connection = CreateConnection(path);
         try
         {
             connection.Open();
+            GeoPackageReader.ProtectConnection(connection, options);
             return connection;
         }
         catch (SqliteException ex)
@@ -233,12 +212,13 @@ public static class GeoPackage
         }
     }
 
-    private static async Task<SqliteConnection> OpenAsync(string path, CancellationToken cancellationToken)
+    private static async Task<SqliteConnection> OpenAsync(string path, GeoPackageReaderOptions? options, CancellationToken cancellationToken)
     {
         var connection = CreateConnection(path);
         try
         {
             await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+            GeoPackageReader.ProtectConnection(connection, options);
             return connection;
         }
         catch (SqliteException ex)

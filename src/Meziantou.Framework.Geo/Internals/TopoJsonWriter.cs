@@ -119,6 +119,7 @@ internal sealed class TopoJsonWriter
                 }
 
                 writer.WriteEndObject();
+                GeoJson.FlushLargeBuffer(writer);
             }
 
             writer.WriteEndArray();
@@ -147,16 +148,18 @@ internal sealed class TopoJsonWriter
             }
 
             writer.WriteEndArray();
+            GeoJson.FlushLargeBuffer(writer);
         }
 
         writer.WriteEndArray();
         writer.WriteEndObject();
     }
 
+    // The measures and the times are not written: they must not make two positions different
     private GeoPosition Transform(GeoPosition position)
     {
         if (!_quantized)
-            return position;
+            return new GeoPosition(position.Longitude, position.Latitude, position.Altitude);
 
         var bounds = _bounds!.Value;
         return new GeoPosition(Math.Round((position.Longitude - bounds.West) / _scaleX, MidpointRounding.AwayFromZero), Math.Round((position.Latitude - bounds.South) / _scaleY, MidpointRounding.AwayFromZero), position.Altitude);

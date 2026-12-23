@@ -22,8 +22,8 @@ Assert.HasCount(2, repaired.Polygons);
 
 - A polygon becomes the area its rings enclose an odd number of times: the two loops of a bow-tie are kept, and the part of a hole that is outside its polygon becomes a part of the area. The result is a [GeoPolygon](cref:Meziantou.Framework.Geo.GeoPolygon), or a [GeoMultiPolygon](cref:Meziantou.Framework.Geo.GeoMultiPolygon) when the polygon is cut in several parts.
 - A multi-polygon becomes the union of the areas of its polygons: the parts that overlap are merged.
-- The exterior rings turn counter-clockwise and the holes clockwise, as [RFC 7946](https://www.rfc-editor.org/rfc/rfc7946#section-3.1.6) wants them, and every ring ends with its first position.
-- The lines lose their consecutive repeated positions. The points are unchanged.
+- The exterior rings turn counter-clockwise and the holes clockwise, as [RFC 7946](https://www.rfc-editor.org/rfc/rfc7946#section-3.1.6) wants them, and every ring ends with its first position. A ring does not go twice through another position: a hole that touches the exterior ring at a vertex stays a hole.
+- The lines lose their consecutive repeated positions. A line whose positions are all the same keeps two of them, as a line needs. The points are unchanged.
 
 ## Clip to a box
 
@@ -73,7 +73,7 @@ Assert.True(bounds.Contains(new GeoPosition(Longitude: -179, Latitude: -17)));
 <!-- endref -->
 
 - A line becomes a [GeoMultiLineString](cref:Meziantou.Framework.Geo.GeoMultiLineString) whose parts end and start on the meridian, at the longitudes 180 and -180. The position where it crosses is interpolated in degrees.
-- A polygon becomes a [GeoMultiPolygon](cref:Meziantou.Framework.Geo.GeoMultiPolygon) with a polygon on each side. A ring that goes around a pole, such as the coast of Antarctica, is closed through the pole it is nearest to.
+- A polygon becomes a [GeoMultiPolygon](cref:Meziantou.Framework.Geo.GeoMultiPolygon) with a polygon on each side. A ring that goes around a pole, such as the coast of Antarctica, goes from -180 to 180 and is closed through the pole it is nearest to, along the 180th meridian.
 - The longitudes greater than 180 or smaller than -180 go around the world, back to [-180, 180]. The points are moved, not split.
 
 The geometries with no edge to split and no longitude to move are returned as they are. The edges whose ends are both on the meridian, such as the edges of a box around the whole world from -180 to 180, are not split. The parts of the polygons are cut as by [Clip](cref:Meziantou.Framework.Geo.GeoGeometry.Clip): see [Precision](#precision).
@@ -93,7 +93,7 @@ Assert.Equal([new GeoPosition(0, 0), new(3, 0)], simplified.Positions);
 ```
 <!-- endref -->
 
-The rings smaller than the tolerance disappear, and the method returns `null` when every line and ring does. Removing positions can make a ring cross another one: the simplified polygons are repaired with [MakeValid](cref:Meziantou.Framework.Geo.GeoGeometry.MakeValid).
+The rings and the closed lines smaller than the tolerance disappear, and the method returns `null` when every line and ring does. Removing positions can make a ring cross another one: the simplified polygons are repaired with [MakeValid](cref:Meziantou.Framework.Geo.GeoGeometry.MakeValid).
 
 ## Combine polygons
 
@@ -161,6 +161,7 @@ The result is a [GeoPolygon](cref:Meziantou.Framework.Geo.GeoPolygon), or a [Geo
   - [JoinStyle](cref:Meziantou.Framework.Geo.GeoBufferOptions.JoinStyle), the shape on the outer side of a turn: [Round](cref:Meziantou.Framework.Geo.GeoBufferJoinStyle.Round) (an arc, the default), [Miter](cref:Meziantou.Framework.Geo.GeoBufferJoinStyle.Miter) (a sharp corner, cut beyond [MiterLimit](cref:Meziantou.Framework.Geo.GeoBufferOptions.MiterLimit) times the distance) or [Bevel](cref:Meziantou.Framework.Geo.GeoBufferJoinStyle.Bevel) (a straight cut).
   - [EndCapStyle](cref:Meziantou.Framework.Geo.GeoBufferOptions.EndCapStyle), the shape at the ends of a line: [Round](cref:Meziantou.Framework.Geo.GeoBufferEndCapStyle.Round) (the default), [Flat](cref:Meziantou.Framework.Geo.GeoBufferEndCapStyle.Flat) (the corridor stops at the end) or [Square](cref:Meziantou.Framework.Geo.GeoBufferEndCapStyle.Square) (it goes beyond the end by the distance).
 - The positions at the distance are computed on the WGS 84 ellipsoid, and joined by edges straight in degrees. The pieces are combined as by [Union](cref:Meziantou.Framework.Geo.GeoGeometry.Union): the positions of the result are on the grid of ten-millionths of a degree.
+- The longitudes must be between -100,000 and 100,000 and the latitudes between -90 and 90. Coordinates in meters throw an `InvalidOperationException`: convert them to degrees with [Transform](cref:Meziantou.Framework.Geo.GeoGeometry.Transform) first.
 - A buffer that contains a pole is not handled. A buffer that crosses the 180th meridian is not cut: its longitudes go beyond 180 or -180. Cut it with [SplitAtAntimeridian](cref:Meziantou.Framework.Geo.GeoGeometry.SplitAtAntimeridian).
 
 ## Convex hull

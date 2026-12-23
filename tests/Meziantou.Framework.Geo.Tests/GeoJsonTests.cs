@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace Meziantou.Framework.Geo.Tests;
 
@@ -146,8 +147,14 @@ public sealed class GeoJsonTests
     {
         GeoFeatureCollection features = [new GeoFeature(new GeoLineString([new(0, 1), new(2, 3, 4)]), id: "line")];
         Assert.Equal(
-            """{"type":"FeatureCollection","bbox":[0,1,2,3],"features":[{"type":"Feature","id":"line","bbox":[0,1,2,3],"geometry":{"type":"LineString","bbox":[0,1,2,3],"coordinates":[[0,1],[2,3,4]]},"properties":{}}]}""",
+            """{"type":"FeatureCollection","bbox":[0,1,4,2,3,4],"features":[{"type":"Feature","id":"line","bbox":[0,1,4,2,3,4],"geometry":{"type":"LineString","bbox":[0,1,4,2,3,4],"coordinates":[[0,1],[2,3,4]]},"properties":{}}]}""",
             GeoJson.Format(features, new GeoJsonWriterOptions { WriteBoundingBoxes = true }));
+        Assert.Equal(
+            """{"type":"LineString","bbox":[1,2,10,3,4,20],"coordinates":[[1,2,20],[3,4,10]]}""",
+            GeoJson.FormatGeometry(new GeoLineString([new(1, 2, 20), new(3, 4, 10)]), new GeoJsonWriterOptions { WriteBoundingBoxes = true }));
+        Assert.Equal(
+            """{"type":"LineString","bbox":[1,2,3,4],"coordinates":[[1,2],[3,4]]}""",
+            GeoJson.FormatGeometry(new GeoLineString([new(1, 2), new(3, 4)]), new GeoJsonWriterOptions { WriteBoundingBoxes = true }));
         Assert.Contains("\n", GeoJson.Format(features, new GeoJsonWriterOptions { Indented = true }));
         Assert.Equal("""{"type":"Point","coordinates":[1,2]}""", GeoJson.FormatGeometry(new GeoPoint(new(1, 2))));
     }
@@ -338,6 +345,103 @@ public sealed class GeoJsonTests
         finally
         {
             File.Delete(path);
+        }
+    }
+
+    public static TheoryData<string, object?> StructuredValues => new()
+    {
+        { """{"a":"x"}""", new Dictionary<string, string>(StringComparer.Ordinal) { ["a"] = "x" } },
+        { """{"a":1}""", new Dictionary<string, int>(StringComparer.Ordinal) { ["a"] = 1 } },
+        { """{"1":[2,3]}""", new Dictionary<int, int[]> { [1] = [2, 3] } },
+        { """{"a":{"b":null}}""", new SortedDictionary<string, Dictionary<string, string?>>(StringComparer.Ordinal) { ["a"] = new(StringComparer.Ordinal) { ["b"] = null } } },
+        { """{"a":1}""", JsonNode.Parse("""{"a":1}""") },
+        { "[1,true,null]", JsonNode.Parse("[1,true,null]") },
+        { "\"text\"", JsonNode.Parse("\"text\"") },
+        { "null", default(JsonElement) },
+    };
+
+    [Theory]
+    [MemberData(nameof(StructuredValues))]
+    public void Format_StructuredValue(string expected, object? value)
+    {
+        GeoFeatureCollection features = [new GeoFeature(new GeoPoint(new(1, 2)), new Dictionary<string, object?>(StringComparer.Ordinal) { ["d"] = value })];
+        var properties = "\"properties\":{\"d\":" + expected + "}";
+        Assert.Contains(properties, GeoJson.Format(features), StringComparison.Ordinal);
+        Assert.Contains(properties, GeoJsonSequence.Format(features), StringComparison.Ordinal);
+        Assert.Contains(properties, TopoJson.Format(features), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Format_OpenRing()
+    {
+        var open = new GeoPolygon([[new(0, 0), new(4, 0), new(4, 4)], [new(1, 1), new(2, 1), new(2, 2), new(1, 1)], []]);
+        Assert.Equal("""{"type":"Polygon","coordinates":[[[0,0],[4,0],[4,4],[0,0]],[[1,1],[2,1],[2,2],[1,1]],[]]}""", GeoJson.FormatGeometry(open));
+        Assert.Equal("""{"type":"MultiPolygon","coordinates":[[[[0,0],[1,0],[1,1],[0,0]]]]}""", GeoJson.FormatGeometry(new GeoMultiPolygon([new GeoPolygon([[new(0, 0), new(1, 0), new(1, 1)]])])));
+    }
+
+    [Fact]
+    public void Format_FollowRightHandRule()
+    {
+        var options = new GeoJsonWriterOptions { FollowRightHandRule = true };
+
+        // The rings of a shapefile: the exterior ring is clockwise
+        var shapefile = new GeoPolygon([[new(0, 0), new(0, 4), new(4, 4), new(0, 0)], [new(1, 2), new(2, 3), new(1, 3), new(1, 2)]]);
+        const string Expected = """{"type":"Polygon","coordinates":[[[0,0],[4,4],[0,4],[0,0]],[[1,2],[1,3],[2,3],[1,2]]]}""";
+        Assert.Equal(Expected, GeoJson.FormatGeometry(shapefile, options));
+        Assert.Equal(Expected, GeoJson.FormatGeometry(GeoJson.ParseGeometry(Expected), options));
+        Assert.Contains(Expected, GeoJsonSequence.Format([new GeoFeature(shapefile)], new GeoJsonSequenceWriterOptions { FollowRightHandRule = true }), StringComparison.Ordinal);
+
+        // Across the 180th meridian, from 170 to -170: counterclockwise already
+        const string Pacific = """{"type":"Polygon","coordinates":[[[170,0],[-170,0],[-170,10],[170,10],[170,0]]]}""";
+        Assert.Equal(Pacific, GeoJson.FormatGeometry(GeoJson.ParseGeometry(Pacific), options));
+    }
+
+    [Fact]
+    public void Parse_ByteOrderMark()
+    {
+        Assert.Equal(new GeoPosition(1, 2), Assert.IsType<GeoPoint>(GeoJson.ParseGeometry("\uFEFF{\"type\":\"Point\",\"coordinates\":[1,2]}")).Position);
+        Assert.Single(GeoJson.Parse("\uFEFF{\"type\":\"Point\",\"coordinates\":[1,2]}"));
+        Assert.Single(TopoJson.Parse("\uFEFF{\"type\":\"Topology\",\"objects\":{\"a\":{\"type\":\"Point\",\"coordinates\":[1,2]}}}"));
+        Assert.Throws<FormatException>(() => GeoJson.Parse("\uFEFF"));
+        Assert.Throws<FormatException>(() => GeoJson.Parse(""));
+    }
+
+    [Fact]
+    public void Write_FlushesTheFeatures()
+    {
+        var line = new GeoLineString(Enumerable.Range(0, 2_000).Select(i => new GeoPosition(i % 180, i % 90, i)));
+        var features = new GeoFeatureCollection(Enumerable.Range(0, 200).Select(i => new GeoFeature(line, id: i.ToString(System.Globalization.CultureInfo.InvariantCulture))));
+        using var geoJson = new LargestWriteStream();
+        GeoJson.Write(features, geoJson);
+        Assert.InRange(geoJson.Length, 4_000_000, long.MaxValue);
+        Assert.InRange(geoJson.LargestWrite, 1, 250_000);
+        geoJson.Position = 0;
+        Assert.HasCount(features.Count, GeoJson.Read(geoJson));
+
+        // The lines share no arc
+        var lines = new GeoFeatureCollection(Enumerable.Range(0, 200).Select(i => new GeoFeature(new GeoLineString(Enumerable.Range(0, 1_000).Select(j => new GeoPosition(i / 2d, j / 20d))))));
+        using var topoJson = new LargestWriteStream();
+        TopoJson.Write(lines, topoJson);
+        Assert.InRange(topoJson.Length, 1_500_000, long.MaxValue);
+        Assert.InRange(topoJson.LargestWrite, 1, 250_000);
+        topoJson.Position = 0;
+        Assert.HasCount(lines.Count, TopoJson.Read(topoJson));
+    }
+
+    private sealed class LargestWriteStream : MemoryStream
+    {
+        public int LargestWrite { get; private set; }
+
+        public override void Write(byte[] buffer, int offset, int count)
+        {
+            LargestWrite = Math.Max(LargestWrite, count);
+            base.Write(buffer, offset, count);
+        }
+
+        public override void Write(ReadOnlySpan<byte> buffer)
+        {
+            LargestWrite = Math.Max(LargestWrite, buffer.Length);
+            base.Write(buffer);
         }
     }
 }

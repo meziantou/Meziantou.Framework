@@ -90,7 +90,7 @@ public static partial class GeoFuzzTargets
     /// <c>options, text</c>: <c>options</c> 0 writes without quantization, any other value with a quantization of
     /// <c>2 + options * 97</c>. The objects read from the topology are written back, and the writer is stable.
     /// </summary>
-    [FuzzTarget("geo-topojson")]
+    [FuzzTarget("geo-topojson", MaxLength = 8 * 1024)]
     [FuzzSeedSource(nameof(GetTopoJsonSeeds))]
     [FuzzDictionary(nameof(JsonTokens))]
     internal static void TopoJsonTarget(byte options, string text)
@@ -398,20 +398,22 @@ public static partial class GeoFuzzTargets
     /// </summary>
     private static GeoGeometry Normalize(GeoGeometry geometry)
     {
-        if (!geometry.GetPositions().Any(position => position.Altitude is not null))
-            return geometry;
-
+        var hasAltitudes = geometry.GetPositions().Any(position => position.Altitude is not null);
         return Map(geometry);
 
-        static GeoPosition Fix(GeoPosition position) => position with { Altitude = position.Altitude ?? 0 };
+        GeoPosition Fix(GeoPosition position) => hasAltitudes ? position with { Altitude = position.Altitude ?? 0 } : position;
 
-        static GeoGeometry Map(GeoGeometry geometry) => geometry switch
+        // The writers close the rings
+        static IEnumerable<GeoPosition> Close(IReadOnlyList<GeoPosition> ring) =>
+            ring.Count is 0 || (ring[0].Longitude == ring[^1].Longitude && ring[0].Latitude == ring[^1].Latitude && ring[0].Altitude == ring[^1].Altitude) ? ring : ring.Append(ring[0]);
+
+        GeoGeometry Map(GeoGeometry geometry) => geometry switch
         {
             GeoPoint point => new GeoPoint(Fix(point.Position)),
             GeoMultiPoint multiPoint => new GeoMultiPoint(multiPoint.Positions.Select(Fix)),
             GeoLineString lineString => new GeoLineString(lineString.Positions.Select(Fix)),
             GeoMultiLineString multiLineString => new GeoMultiLineString(multiLineString.LineStrings.Select(line => (GeoLineString)Map(line))),
-            GeoPolygon polygon => new GeoPolygon(polygon.Rings.Select(ring => ring.Select(Fix))),
+            GeoPolygon polygon => new GeoPolygon(polygon.Rings.Select(ring => Close(ring).Select(Fix))),
             GeoMultiPolygon multiPolygon => new GeoMultiPolygon(multiPolygon.Polygons.Select(polygon => (GeoPolygon)Map(polygon))),
             GeoGeometryCollection collection => new GeoGeometryCollection(collection.Geometries.Select(Map)),
             _ => throw new InvalidOperationException("Unknown geometry"),

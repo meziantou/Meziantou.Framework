@@ -85,7 +85,7 @@ public static partial class GeoFuzzTargets
     [FuzzDictionary(nameof(FlatGeobufTokens))]
     internal static void FlatGeobufStreamTarget(byte chunk, byte options, ReadOnlySpan<byte> data)
     {
-        var box = ReadBox(ref data);
+        var box = ReadSearchBox(ref data);
         var bytes = data.ToArray();
         var chunkLength = GetChunkLength(chunk);
 
@@ -115,7 +115,7 @@ public static partial class GeoFuzzTargets
         if (expected is not null)
         {
             FuzzAssert.True(scannedError is null, $"FlatGeobuf.ReadFeaturesAsync fails on a stream that cannot seek with a box, where FlatGeobuf.Read succeeds: {scannedError?.Message}");
-            var filtered = new GeoFeatureCollection(expected.Where(feature => feature.Geometry?.GetBounds() is { } bounds && Intersects(box, bounds)));
+            var filtered = new GeoFeatureCollection(expected.Where(feature => feature.Geometry?.GetBounds() is { } bounds && box.Intersects(bounds)));
             FuzzAssert.Equal(Describe(filtered), Describe(scanned), "FlatGeobuf.ReadFeaturesAsync with a box on a stream that cannot seek does not return the features that intersect the box");
         }
     }

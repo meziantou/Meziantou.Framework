@@ -9,14 +9,15 @@ public static partial class GeoFuzzTargets
     /// when bit 0 of <c>options</c> is set. Bit 1 writes without a spatial index, and <c>options &gt;&gt; 2</c> sets the
     /// size of the nodes of the index (2 + value). The features read are written back, and the writer is stable: reading
     /// what it wrote and writing it again gives the same bytes. A bounded read of the output gives the features whose bounds
-    /// intersect the box, as a read of the whole output does once filtered.
+    /// intersect the box, as a read of the whole output does once filtered. A box of an odd width is turned inside out: it
+    /// then crosses the 180th meridian.
     /// </summary>
     [FuzzTarget("geo-flatgeobuf", MaxLength = 256 * 1024)]
     [FuzzSeedSource(nameof(GetFlatGeobufSeeds))]
     [FuzzDictionary(nameof(FlatGeobufTokens))]
     internal static void FlatGeobufTarget(byte options, ReadOnlySpan<byte> data)
     {
-        var box = ReadBox(ref data);
+        var box = ReadSearchBox(ref data);
         var bytes = data.ToArray();
         var features = Read(() => FlatGeobuf.Read(bytes));
         var bounded = (options & 1) is 0 ? null : Read(() => FlatGeobuf.Read(bytes, new FlatGeobufReaderOptions { Bounds = box }));
@@ -42,7 +43,7 @@ public static partial class GeoFuzzTargets
         FuzzAssert.Equal(Convert.ToHexString(first), Convert.ToHexString(second), "Writing the FlatGeobuf read from the output of the writer gives another FlatGeobuf");
 
         // The index and the scan of the features select the same features, in any order
-        var expected = reread.Where(feature => feature.Geometry?.GetBounds() is { } bounds && Intersects(box, bounds)).Select(Describe).Order(StringComparer.Ordinal);
+        var expected = reread.Where(feature => feature.Geometry?.GetBounds() is { } bounds && box.Intersects(bounds)).Select(Describe).Order(StringComparer.Ordinal);
         var actual = FlatGeobuf.Read(first, new FlatGeobufReaderOptions { Bounds = box }).Select(Describe).Order(StringComparer.Ordinal);
         FuzzAssert.Equal(string.Join('\n', expected), string.Join('\n', actual), "A bounded read does not give the features that intersect the box");
     }
@@ -56,7 +57,11 @@ public static partial class GeoFuzzTargets
         return new GeoBounds(Math.Min(a, c), Math.Min(b, d), Math.Max(a, c), Math.Max(b, d));
     }
 
-    private static bool Intersects(GeoBounds a, GeoBounds b) => b.West <= a.East && b.East >= a.West && b.South <= a.North && b.North >= a.South;
+    private static GeoBounds ReadSearchBox(ref ReadOnlySpan<byte> data)
+    {
+        var box = ReadBox(ref data);
+        return ((int)(box.East - box.West) & 1) is 1 ? box with { West = box.East, East = box.West } : box;
+    }
 
     private static string Describe(GeoFeature feature)
     {

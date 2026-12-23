@@ -3,10 +3,6 @@ namespace Meziantou.Framework.Geo.Internals;
 /// <summary>Groups the rings of a shapefile polygon into polygons, and computes the orientation of a ring.</summary>
 internal static class ShapefileRings
 {
-    // The number of vertices of a hole tested against an exterior ring: a vertex on the edge of the exterior ring gives an
-    // unspecified result, so the majority of a few vertices decides
-    private const int SampleCount = 9;
-
     /// <summary>
     /// Groups rings into a <see cref="GeoPolygon"/> or a <see cref="GeoMultiPolygon"/>. The clockwise rings are exterior
     /// rings and the counterclockwise rings are holes, each assigned to the smallest exterior ring that contains it; a hole
@@ -21,14 +17,10 @@ internal static class ShapefileRings
         if (rings.Count is 1)
             return GeoPolygon.FromOwnedArrays([.. rings]);
 
-        var infos = new RingInfo[rings.Count];
-        for (var i = 0; i < rings.Count; i++)
-        {
-            infos[i] = new RingInfo(rings[i], GetSignedArea(rings[i]), GetOrientation(rings[i]), GetBounds(rings[i]));
-        }
+        var infos = rings.ConvertAll(ring => new ShapefileRing(ring));
 
         // A ring whose orientation cannot be computed (NaN, when the coordinates overflow) is an exterior ring, so it is never dropped
-        var polygons = infos.Any(info => !IsHole(info)) ? AssembleByOrientation(infos) : AssembleByNesting(infos);
+        var polygons = infos.Exists(info => !IsHole(info)) ? AssembleByOrientation(infos) : AssembleByNesting(infos);
         if (polygons.Count is 1)
             return GeoPolygon.FromOwnedArrays([.. polygons[0]]);
 
@@ -95,43 +87,40 @@ internal static class ShapefileRings
         return ((a.Longitude - originX) * (b.Latitude - originY)) - ((b.Longitude - originX) * (a.Latitude - originY));
     }
 
-    private static List<List<GeoPosition[]>> AssembleByOrientation(RingInfo[] infos)
+    private static List<List<GeoPosition[]>> AssembleByOrientation(List<ShapefileRing> rings)
     {
         var polygons = new List<List<GeoPosition[]>>();
-        var exteriors = new List<(RingInfo Ring, List<GeoPosition[]> Polygon)>();
-        foreach (var info in infos)
+        var exteriors = new List<(ShapefileRing Ring, List<GeoPosition[]> Polygon)>();
+        foreach (var ring in rings)
         {
-            if (!IsHole(info))
+            if (!IsHole(ring))
             {
-                var polygon = new List<GeoPosition[]> { info.Positions };
+                var polygon = new List<GeoPosition[]> { ring.Positions };
                 polygons.Add(polygon);
-                exteriors.Add((info, polygon));
+
+                // The area is not finite when the coordinates overflow: the ring cannot be compared to the others
+                if (double.IsFinite(ring.SignedArea))
+                {
+                    exteriors.Add((ring, polygon));
+                }
             }
         }
 
-        foreach (var info in infos)
+        // From the smallest one: the first exterior ring that contains a hole is its own
+        exteriors = [.. exteriors.OrderBy(exterior => Math.Abs(exterior.Ring.SignedArea))];
+        var index = new ShapefileRingIndex(exteriors.ConvertAll(exterior => exterior.Ring));
+        foreach (var ring in rings)
         {
-            if (IsHole(info))
+            if (IsHole(ring))
             {
-                List<GeoPosition[]>? best = null;
-                var bestArea = double.PositiveInfinity;
-                foreach (var (exterior, polygon) in exteriors)
+                var exterior = index.FindFirst(ring, afterIndex: -1, containsSameRing: true);
+                if (exterior < 0)
                 {
-                    var area = Math.Abs(exterior.SignedArea);
-                    if (area < bestArea && Contains(exterior, info))
-                    {
-                        best = polygon;
-                        bestArea = area;
-                    }
-                }
-
-                if (best is null)
-                {
-                    polygons.Add([info.Positions]);
+                    polygons.Add([ring.Positions]);
                 }
                 else
                 {
-                    best.Add(info.Positions);
+                    exteriors[exterior].Polygon.Add(ring.Positions);
                 }
             }
         }
@@ -139,83 +128,34 @@ internal static class ShapefileRings
         return polygons;
     }
 
-    private static List<List<GeoPosition[]>> AssembleByNesting(RingInfo[] infos)
+    private static List<List<GeoPosition[]>> AssembleByNesting(List<ShapefileRing> rings)
     {
+        // From the smallest one: the first larger ring that contains a ring is its parent. The loop goes from the largest
+        // one, so that the parent of a ring is placed before it.
+        List<ShapefileRing> sorted = [.. rings.OrderByDescending(ring => Math.Abs(ring.SignedArea)).Reverse()];
+        var index = new ShapefileRingIndex(sorted);
         var polygons = new List<List<GeoPosition[]>>();
-        var placed = new List<(RingInfo Ring, int Depth, List<GeoPosition[]> Polygon)>();
-        foreach (var info in infos.OrderByDescending(info => Math.Abs(info.SignedArea)))
+        var placed = new (int Depth, List<GeoPosition[]> Polygon)[sorted.Count];
+        for (var i = sorted.Count - 1; i >= 0; i--)
         {
-            // The rings are placed from the largest, so the last ring that contains this one is the smallest
-            var parentIndex = placed.FindLastIndex(item => Contains(item.Ring, info));
+            var ring = sorted[i];
+            var parentIndex = index.FindFirst(ring, afterIndex: i, containsSameRing: false);
             if (parentIndex >= 0 && placed[parentIndex].Depth % 2 is 0)
             {
                 var parent = placed[parentIndex];
-                parent.Polygon.Add(info.Positions);
-                placed.Add((info, parent.Depth + 1, parent.Polygon));
+                parent.Polygon.Add(ring.Positions);
+                placed[i] = (parent.Depth + 1, parent.Polygon);
             }
             else
             {
-                var polygon = new List<GeoPosition[]> { info.Positions };
+                var polygon = new List<GeoPosition[]> { ring.Positions };
                 polygons.Add(polygon);
-                placed.Add((info, parentIndex >= 0 ? placed[parentIndex].Depth + 1 : 0, polygon));
+                placed[i] = (parentIndex >= 0 ? placed[parentIndex].Depth + 1 : 0, polygon);
             }
         }
 
         return polygons;
     }
 
-    private static bool Contains(RingInfo outer, RingInfo inner)
-    {
-        if (!outer.Bounds.Contains(new GeoPosition(inner.Bounds.West, inner.Bounds.South)) || !outer.Bounds.Contains(new GeoPosition(inner.Bounds.East, inner.Bounds.North)))
-            return false;
-
-        // The samples do not depend on the direction of the ring, so neither does the result
-        var positions = inner.Positions.Order(PositionComparer.Instance).ToArray();
-        var count = Math.Min(SampleCount, positions.Length);
-        var inside = 0;
-        for (var i = 0; i < count; i++)
-        {
-            if (ContainsPosition(outer.Positions, positions[(int)((long)i * positions.Length / count)]))
-            {
-                inside++;
-            }
-        }
-
-        return inside * 2 > count;
-    }
-
-    // Even-odd rule, as GeoPolygon.Contains
-    private static bool ContainsPosition(GeoPosition[] ring, GeoPosition position)
-    {
-        var inside = false;
-        for (int i = 0, j = ring.Length - 1; i < ring.Length; j = i++)
-        {
-            // Each edge from its lower end, so that the rounding does not depend on the direction of the ring
-            var (a, b) = ring[i].Latitude <= ring[j].Latitude ? (ring[i], ring[j]) : (ring[j], ring[i]);
-            if ((a.Latitude > position.Latitude) != (b.Latitude > position.Latitude) &&
-                position.Longitude < ((b.Longitude - a.Longitude) * (position.Latitude - a.Latitude) / (b.Latitude - a.Latitude)) + a.Longitude)
-            {
-                inside = !inside;
-            }
-        }
-
-        return inside;
-    }
-
-    private static bool IsHole(RingInfo info) => info.Orientation > 0;
-
-    private static GeoBounds GetBounds(GeoPosition[] ring) => GeoBounds.FromPositions(ring) ?? default;
-
-    private sealed class PositionComparer : IComparer<GeoPosition>
-    {
-        public static PositionComparer Instance { get; } = new();
-
-        public int Compare(GeoPosition x, GeoPosition y)
-        {
-            var result = x.Longitude.CompareTo(y.Longitude);
-            return result is 0 ? x.Latitude.CompareTo(y.Latitude) : result;
-        }
-    }
-
-    private readonly record struct RingInfo(GeoPosition[] Positions, double SignedArea, double Orientation, GeoBounds Bounds);
+    private static bool IsHole(ShapefileRing ring) => ring.Orientation > 0;
 }

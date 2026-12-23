@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using Meziantou.Framework.Geo.Maps.GeoPackage.Internals;
 using Microsoft.Data.Sqlite;
+using SQLitePCL;
 
 namespace Meziantou.Framework.Geo.Maps.GeoPackage;
 
@@ -29,6 +30,9 @@ public sealed class GeoPackageMapFormat : MapFormat
     internal const int ApplicationId = 0x47504B47; // "GPKG"
     internal const int UserVersion = 10400; // 1.4.0
     internal const string MetadataStandardUri = "urn:meziantou:geo-maps:metadata";
+
+    /// <summary>The largest size of a value that is read from a file, in bytes: the default one of the GeoPackage reader.</summary>
+    private const int MaxValueLength = 64 * 1024 * 1024;
 
     private const string Extension = ".gpkg";
 
@@ -110,6 +114,15 @@ public sealed class GeoPackageMapFormat : MapFormat
     {
         var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Mode = mode, Pooling = false }.ToString());
         connection.Open();
+        if (mode is SqliteOpenMode.ReadOnly)
+        {
+            // The file may not be trusted, and its schema is code
+            raw.sqlite3_limit(connection.Handle, raw.SQLITE_LIMIT_LENGTH, MaxValueLength);
+            using var command = connection.CreateCommand();
+            command.CommandText = "PRAGMA trusted_schema = OFF";
+            command.ExecuteNonQuery();
+        }
+
         return connection;
     }
 }

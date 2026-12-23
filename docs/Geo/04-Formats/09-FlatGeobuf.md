@@ -58,6 +58,8 @@ Assert.Contains("France", features.Select(feature => (string?)feature.Properties
 ```
 <!-- endref -->
 
+A box whose west side is east of its east side crosses the 180th meridian: the features on both sides of the meridian are read.
+
 The features are kept whole: a country that crosses the edge of the box is not cut. Cut them with [Clip](cref:Meziantou.Framework.Geo.GeoGeometry.Clip), see [geometry operations](../06-GeometryOperations.md).
 
 ## Read a large file
@@ -90,4 +92,5 @@ The writer adds the index by default. The index requires the features in its own
 
 - **Geometries**: points, lines, polygons, their multi-geometries and geometry collections, with their altitudes and their [measures](cref:Meziantou.Framework.Geo.GeoPosition.Measure) (the M values). A file with an altitude for one position gets one for every position: the others get 0. Likewise for the measures: the others get NaN, which reads back as no measure. The curves, surfaces and triangles of other writers throw a `FormatException`; the T and TM values are dropped, as the format does not define them.
 - **Properties**: each column has a type, given by the values of the property: integers, numbers, booleans, strings, dates and times (to the millisecond), arrays of bytes, and `JsonElement` objects and arrays as JSON. A property whose values have different types is written as the most general type that holds them: a `long`, a `double`, or else the text of the values. The reader returns the .NET type of the column, such as an `int`, a `long` or a `DateTimeOffset`.
+- **Rings**: the writer closes a ring that does not end with its first position.
 - **Not kept**: the identifiers of the features, and the coordinate system. The writer declares longitudes and latitudes (EPSG:4326), and the reader does not convert the coordinates of a file in another system.

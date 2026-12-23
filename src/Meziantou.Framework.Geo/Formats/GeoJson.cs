@@ -3,6 +3,7 @@ using System.Collections;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Meziantou.Framework.Geo.Internals;
 
 namespace Meziantou.Framework.Geo;
@@ -17,12 +18,16 @@ namespace Meziantou.Framework.Geo;
 /// </para>
 /// <para>
 /// The writer writes the identifiers as strings, the numbers as JSON numbers (<see langword="null"/> when they are not
-/// finite), a <see cref="JsonElement"/> as it is, a dictionary as an object, a collection as an array, and the other
-/// values as their text.
+/// finite), a <see cref="JsonElement"/> or a <see cref="JsonNode"/> as it is, a dictionary as an object, a collection as
+/// an array, and the other values as their text. It closes the rings of the polygons, and keeps their direction unless
+/// <see cref="GeoJsonWriterOptions.FollowRightHandRule"/> is set.
 /// </para>
 /// </remarks>
 public static class GeoJson
 {
+    // The writer keeps what it writes in memory until it is flushed
+    private const int FlushThreshold = 64 * 1024;
+
     /// <summary>Reads the features of a GeoJSON document.</summary>
     /// <param name="json">The GeoJSON text.</param>
     /// <returns>The features of a <c>FeatureCollection</c>, the feature of a <c>Feature</c>, or a feature without properties for a geometry.</returns>
@@ -160,12 +165,15 @@ public static class GeoJson
         return Encoding.UTF8.GetString(stream.GetBuffer(), 0, (int)stream.Length);
     }
 
-    /// <summary>Parses a JSON text; an unpaired surrogate, which UTF-8 cannot encode, makes it invalid.</summary>
+    /// <summary>
+    /// Parses a JSON text, which can start with a byte order mark, as the documents read from a stream; an unpaired
+    /// surrogate, which UTF-8 cannot encode, makes it invalid.
+    /// </summary>
     internal static JsonDocument ParseText(string json)
     {
         try
         {
-            return JsonDocument.Parse(json);
+            return JsonDocument.Parse(json.AsMemory(json is ['\uFEFF', ..] ? 1 : 0));
         }
         catch (ArgumentException ex) when (ex.InnerException is EncoderFallbackException)
         {
@@ -423,17 +431,27 @@ public static class GeoJson
 
         if (options.WriteBoundingBoxes && features.GetBounds() is { } bounds)
         {
-            WriteBounds(writer, bounds);
+            WriteBounds(writer, bounds, GeoPositionSpans.GetAltitudeRange(features));
         }
 
         writer.WriteStartArray("features");
         foreach (var feature in features)
         {
             WriteFeature(writer, feature, options);
+            FlushLargeBuffer(writer);
         }
 
         writer.WriteEndArray();
         writer.WriteEndObject();
+    }
+
+    /// <summary>Writes the pending data to the stream when there is much of it, so that a document is not kept whole in memory.</summary>
+    internal static void FlushLargeBuffer(Utf8JsonWriter writer)
+    {
+        if (writer.BytesPending > FlushThreshold)
+        {
+            writer.Flush();
+        }
     }
 
     /// <summary>Writes a feature.</summary>
@@ -448,7 +466,7 @@ public static class GeoJson
 
         if (options.WriteBoundingBoxes && feature.Geometry?.GetBounds() is { } featureBounds)
         {
-            WriteBounds(writer, featureBounds);
+            WriteBounds(writer, featureBounds, GeoPositionSpans.GetAltitudeRange(feature.Geometry));
         }
 
         writer.WritePropertyName("geometry");
@@ -478,7 +496,7 @@ public static class GeoJson
         writer.WriteString("type", geometry.Type.ToString());
         if (options.WriteBoundingBoxes && geometry.GetBounds() is { } bounds)
         {
-            WriteBounds(writer, bounds);
+            WriteBounds(writer, bounds, GeoPositionSpans.GetAltitudeRange(geometry));
         }
 
         if (geometry is GeoGeometryCollection collection)
@@ -515,13 +533,13 @@ public static class GeoJson
                     writer.WriteEndArray();
                     break;
                 case GeoPolygon polygon:
-                    WritePolygon(writer, polygon);
+                    WritePolygon(writer, polygon, options);
                     break;
                 case GeoMultiPolygon multiPolygon:
                     writer.WriteStartArray();
                     foreach (var item in multiPolygon.Polygons)
                     {
-                        WritePolygon(writer, item);
+                        WritePolygon(writer, item, options);
                     }
 
                     writer.WriteEndArray();
@@ -532,12 +550,14 @@ public static class GeoJson
         writer.WriteEndObject();
     }
 
-    private static void WritePolygon(Utf8JsonWriter writer, GeoPolygon polygon)
+    private static void WritePolygon(Utf8JsonWriter writer, GeoPolygon polygon, GeoJsonWriterOptions options)
     {
         writer.WriteStartArray();
-        foreach (var ring in polygon.RingArrays)
+        for (var i = 0; i < polygon.RingArrays.Length; i++)
         {
-            WritePositions(writer, ring);
+            // The first and last positions of a ring must be the same (RFC 7946, section 3.1.6)
+            var ring = GeoRings.Close(polygon.RingArrays[i]);
+            WritePositions(writer, options.FollowRightHandRule ? GeoRings.Orient(ring, counterClockwise: i is 0) : ring);
         }
 
         writer.WriteEndArray();
@@ -568,13 +588,24 @@ public static class GeoJson
         writer.WriteEndArray();
     }
 
-    private static void WriteBounds(Utf8JsonWriter writer, GeoBounds bounds)
+    // The altitudes are a dimension of the box when a position has one (RFC 7946, section 5)
+    private static void WriteBounds(Utf8JsonWriter writer, GeoBounds bounds, (double Minimum, double Maximum)? altitudes)
     {
         writer.WriteStartArray("bbox");
         writer.WriteNumberValue(bounds.West);
         writer.WriteNumberValue(bounds.South);
+        if (altitudes is { } lowest)
+        {
+            writer.WriteNumberValue(lowest.Minimum);
+        }
+
         writer.WriteNumberValue(bounds.East);
         writer.WriteNumberValue(bounds.North);
+        if (altitudes is { } highest)
+        {
+            writer.WriteNumberValue(highest.Maximum);
+        }
+
         writer.WriteEndArray();
     }
 
@@ -583,7 +614,7 @@ public static class GeoJson
     {
         switch (value)
         {
-            case null:
+            case null or JsonElement { ValueKind: JsonValueKind.Undefined }:
                 writer.WriteNullValue();
                 break;
             case string text:
@@ -594,6 +625,9 @@ public static class GeoJson
                 break;
             case JsonElement element:
                 element.WriteTo(writer);
+                break;
+            case JsonNode node:
+                node.WriteTo(writer);
                 break;
             case var _ when GeoPropertyValue.TryGetFiniteDecimalFloatingPointText(value, out var decimalText):
                 // All the digits of a Decimal32, Decimal64 or Decimal128, even beyond the range of a double
@@ -627,6 +661,17 @@ public static class GeoJson
                 {
                     writer.WritePropertyName(name);
                     WriteValue(writer, item);
+                }
+
+                writer.WriteEndObject();
+                break;
+            case IDictionary dictionary:
+                // Dictionary<string, int> is not an IEnumerable<KeyValuePair<string, object?>>, as KeyValuePair is a structure
+                writer.WriteStartObject();
+                foreach (DictionaryEntry entry in dictionary)
+                {
+                    writer.WritePropertyName(GeoPropertyValue.ToText(entry.Key) ?? "");
+                    WriteValue(writer, entry.Value);
                 }
 
                 writer.WriteEndObject();

@@ -273,4 +273,224 @@ public sealed class GeoPackageTests
         command.CommandText = sql;
         command.ExecuteNonQuery();
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ReadFeaturesAsync_Cancel_StopsTheQuery(bool useFile)
+    {
+        // A view that never returns a row
+        await using var file = await TestDatabase.CreateAsync("""
+            CREATE TABLE gpkg_contents(table_name TEXT, data_type TEXT); INSERT INTO gpkg_contents VALUES('t', 'features');
+            CREATE TABLE gpkg_geometry_columns(table_name TEXT, column_name TEXT); INSERT INTO gpkg_geometry_columns VALUES('t', 'g');
+            CREATE VIEW t AS SELECT NULL AS g, (WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c) SELECT count(*) FROM c) AS n;
+            """);
+        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(200));
+        using var connection = new SqliteConnection($"Data Source={file.Path};Pooling=False");
+        connection.Open();
+        var features = useFile ? GeoPackage.ReadFeaturesAsync(file.Path, cancellationToken: cts.Token) : GeoPackage.ReadFeaturesAsync(connection, cancellationToken: cts.Token);
+        var exception = await Assert.ThrowsAsync<OperationCanceledException>(async () => await features.ToListAsync(CancellationToken.None).AsTask().WaitAsync(TimeSpan.FromSeconds(30), CancellationToken.None));
+        Assert.Equal(cts.Token, exception.CancellationToken);
+
+        // The connection of the caller can still be used
+        Execute(connection, "WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c WHERE x < 100000) SELECT count(*) FROM c");
+
+        Assert.Throws<FormatException>(() => GeoPackage.Read(file.Path, options: new GeoPackageReaderOptions { AllowViews = false }));
+        Assert.Equal(["t"], GeoPackage.GetTables(file.Path));
+    }
+
+    [Fact]
+    public async Task Read_MaxValueLength()
+    {
+        await using var file = await TestDatabase.CreateAsync("""
+            CREATE TABLE gpkg_contents(table_name TEXT, data_type TEXT); INSERT INTO gpkg_contents VALUES('t', 'features');
+            CREATE TABLE gpkg_geometry_columns(table_name TEXT, column_name TEXT); INSERT INTO gpkg_geometry_columns VALUES('t', 'g');
+            CREATE VIEW t AS WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c WHERE x < 20) SELECT NULL AS g, zeroblob(200000000) AS data FROM c;
+            """);
+        Assert.Throws<FormatException>(() => GeoPackage.Read(file.Path));
+        await Assert.ThrowsAsync<FormatException>(async () => await GeoPackage.ReadFeaturesAsync(file.Path, cancellationToken: TestContext.Current.CancellationToken).ToListAsync(TestContext.Current.CancellationToken));
+
+        // A value that is in the file
+        await using var stored = await TestDatabase.CreateAsync("""
+            CREATE TABLE gpkg_contents(table_name TEXT, data_type TEXT); INSERT INTO gpkg_contents VALUES('t', 'features');
+            CREATE TABLE gpkg_geometry_columns(table_name TEXT, column_name TEXT); INSERT INTO gpkg_geometry_columns VALUES('t', 'g');
+            CREATE TABLE t(fid INTEGER PRIMARY KEY, g BLOB, data BLOB); INSERT INTO t VALUES(1, NULL, zeroblob(100000));
+            """);
+        Assert.HasCount(100_000, Assert.IsType<byte[]>(Assert.Single(GeoPackage.Read(stored.Path)).Properties["data"]));
+        Assert.HasCount(1, GeoPackage.Read(stored.Path, options: new GeoPackageReaderOptions { MaxValueLength = 200_000 }));
+        Assert.Throws<FormatException>(() => GeoPackage.Read(stored.Path, options: new GeoPackageReaderOptions { MaxValueLength = 50_000 }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new GeoPackageReaderOptions { MaxValueLength = 0 });
+    }
+
+    [Fact]
+    public void Read_SystemTablesAreNotViews()
+    {
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
+        Execute(connection, "CREATE VIEW gpkg_contents AS SELECT 't' AS table_name, 'features' AS data_type; CREATE TABLE t(fid INTEGER PRIMARY KEY, g BLOB);");
+        Assert.Throws<FormatException>(() => GeoPackage.GetTables(connection));
+        Execute(connection, """
+            DROP VIEW gpkg_contents;
+            CREATE TABLE gpkg_contents(table_name TEXT, data_type TEXT); INSERT INTO gpkg_contents VALUES('t', 'features');
+            CREATE VIEW gpkg_geometry_columns AS SELECT 't' AS table_name, 'g' AS column_name;
+            """);
+        Assert.Throws<FormatException>(() => GeoPackage.Read(connection));
+    }
+
+    [Fact]
+    public void Read_NullTableName()
+    {
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
+        Execute(connection, "CREATE TABLE gpkg_contents(table_name TEXT, data_type TEXT); INSERT INTO gpkg_contents VALUES(NULL, 'features')");
+        Assert.Empty(GeoPackage.GetTables(connection));
+        Assert.Throws<FormatException>(() => GeoPackage.Read(connection));
+    }
+
+    [Fact]
+    public void Read_DateTime()
+    {
+        AssertValue("2024-05-06T07:08:09.123Z", new DateTimeOffset(2024, 5, 6, 7, 8, 9, 123, TimeSpan.Zero));
+        AssertValue("2024-05-06T07:08:09", new DateTimeOffset(2024, 5, 6, 7, 8, 9, TimeSpan.Zero));
+        AssertValue("2024-05-06 07:08:09+02:00", new DateTimeOffset(2024, 5, 6, 7, 8, 9, TimeSpan.FromHours(2)));
+        AssertValue("2024-05-06T07:08Z", new DateTimeOffset(2024, 5, 6, 7, 8, 0, TimeSpan.Zero));
+        AssertValue("2024-05-06", new DateTimeOffset(2024, 5, 6, 0, 0, 0, TimeSpan.Zero));
+
+        // .NET would complete them with the current day or year
+        AssertValue("10:30", "10:30");
+        AssertValue("5/6", "5/6");
+        AssertValue("May 2024", "May 2024");
+        AssertValue("2024-13-01T00:00:00Z", "2024-13-01T00:00:00Z");
+
+        static void AssertValue(string text, object expected)
+        {
+            using var connection = new SqliteConnection("Data Source=:memory:");
+            connection.Open();
+            Execute(connection, $"""
+                CREATE TABLE gpkg_contents(table_name TEXT, data_type TEXT); INSERT INTO gpkg_contents VALUES('t', 'features');
+                CREATE TABLE gpkg_geometry_columns(table_name TEXT, column_name TEXT); INSERT INTO gpkg_geometry_columns VALUES('t', 'g');
+                CREATE TABLE t(fid INTEGER PRIMARY KEY, g BLOB, date DATETIME); INSERT INTO t VALUES(1, NULL, '{text}');
+                """);
+            Assert.Equal(expected, Assert.Single(GeoPackage.Read(connection)).Properties["date"]);
+        }
+    }
+
+    [Fact]
+    public void Read_Bounds_Envelope()
+    {
+        // The geometry after the envelope is not valid: reading it throws
+        byte[] invalid = [9, 9, 9, 9];
+        Assert.Empty(Read(0, 1, 0, 1, invalid, isLittleEndian: true));
+        Assert.Empty(Read(0, 1, 0, 1, invalid, isLittleEndian: false));
+        Assert.Throws<FormatException>(() => Read(0, 10, 0, 10, invalid));
+
+        // An envelope that cannot be the bounds of a geometry is not used
+        var point = WellKnownBinary.Write(new GeoPoint(new(10, 10)));
+        Assert.HasCount(1, Read(double.NaN, double.NaN, double.NaN, double.NaN, point));
+        Assert.HasCount(1, Read(1, 0, 0, 1, point));
+        Assert.HasCount(1, Read(0, 1, 1, 0, point));
+        Assert.HasCount(1, Read(double.NegativeInfinity, 0, 0, 1, point));
+        Assert.HasCount(1, Read(10, 10, 10, 10, point));
+
+        static GeoFeatureCollection Read(double minX, double maxX, double minY, double maxY, byte[] wkb, bool isLittleEndian = true)
+        {
+            using var connection = new SqliteConnection("Data Source=:memory:");
+            connection.Open();
+            CreateShapes(connection, [CreateGeometry([minX, maxX, minY, maxY], wkb, isLittleEndian)]);
+            return GeoPackage.Read(connection, options: new GeoPackageReaderOptions { Bounds = new GeoBounds(9, 9, 11, 11) });
+        }
+    }
+
+    [Fact]
+    public void Read_Bounds_EnvelopeOutsideTheBox_DoesNotAllocateTheGeometry()
+    {
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
+        var geometries = Enumerable.Range(0, 1_000).Select(i =>
+        {
+            var line = new GeoLineString(Enumerable.Range(0, 1_000).Select(j => new GeoPosition(i * 0.1, j * 0.01)));
+            return CreateGeometry([i * 0.1, i * 0.1, 0, 9.99], WellKnownBinary.Write(line), isLittleEndian: true);
+        });
+        CreateShapes(connection, geometries);
+
+        // 16 MB of geometries
+        var options = new GeoPackageReaderOptions { Bounds = new GeoBounds(49.95, 0, 50.05, 10) };
+        GeoPackage.Read(connection, options: options);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var features = GeoPackage.Read(connection, options: options);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 1_000_000);
+        Assert.Equal("501", Assert.Single(features).Id);
+    }
+
+    private static void CreateShapes(SqliteConnection connection, IEnumerable<byte[]> geometries)
+    {
+        Execute(connection, """
+            CREATE TABLE gpkg_contents(table_name TEXT, data_type TEXT); INSERT INTO gpkg_contents VALUES('t', 'features');
+            CREATE TABLE gpkg_geometry_columns(table_name TEXT, column_name TEXT); INSERT INTO gpkg_geometry_columns VALUES('t', 'g');
+            CREATE TABLE t(fid INTEGER PRIMARY KEY, g BLOB);
+            """);
+        using var transaction = connection.BeginTransaction();
+        foreach (var geometry in geometries)
+        {
+            using var command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = "INSERT INTO t(g) VALUES ($geometry)";
+            command.Parameters.AddWithValue("$geometry", geometry);
+            command.ExecuteNonQuery();
+        }
+
+        transaction.Commit();
+    }
+
+    // The envelope has the bounds: minx, maxx, miny, maxy
+    private static byte[] CreateGeometry(double[] envelope, byte[] wkb, bool isLittleEndian)
+    {
+        var header = new byte[40];
+        header[0] = (byte)'G';
+        header[1] = (byte)'P';
+        header[3] = (byte)(isLittleEndian ? 0b11 : 0b10);
+        for (var i = 0; i < envelope.Length; i++)
+        {
+            var value = header.AsSpan(8 + (i * 8));
+            if (isLittleEndian)
+            {
+                BinaryPrimitives.WriteDoubleLittleEndian(value, envelope[i]);
+            }
+            else
+            {
+                BinaryPrimitives.WriteDoubleBigEndian(value, envelope[i]);
+            }
+        }
+
+        return [.. header, .. wkb];
+    }
+
+    private sealed class TestDatabase : IAsyncDisposable
+    {
+        public string Path { get; } = System.IO.Path.Combine(System.IO.Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".gpkg");
+
+        [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The caller disposes the database")]
+        public static async Task<TestDatabase> CreateAsync(string sql)
+        {
+            var database = new TestDatabase();
+            try
+            {
+                await using var connection = new SqliteConnection($"Data Source={database.Path};Pooling=False");
+                await connection.OpenAsync(TestContext.Current.CancellationToken);
+                Execute(connection, sql);
+                return database;
+            }
+            catch
+            {
+                await database.DisposeAsync();
+                throw;
+            }
+        }
+
+        public ValueTask DisposeAsync()
+        {
+            System.IO.File.Delete(Path);
+            return ValueTask.CompletedTask;
+        }
+    }
 }

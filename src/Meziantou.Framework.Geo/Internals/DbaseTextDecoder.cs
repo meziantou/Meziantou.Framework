@@ -76,7 +76,7 @@ internal sealed class DbaseTextDecoder
         {
             return new DbaseTextDecoder(Encoding.GetEncoding(codePage.Trim()), windows1252: false);
         }
-        catch (ArgumentException)
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException)
         {
             return null;
         }

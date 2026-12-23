@@ -496,4 +496,32 @@ public sealed class TopoJsonTests
         Assert.Throws<FormatException>(() => TopoJson.Parse("""{"type":"Topology","objects":{"\ud800":{"type":"Point","coordinates":[1,2]}},"arcs":[]}"""));
         Assert.Throws<FormatException>(() => TopoJson.Parse("""{"type":"Topology","objects":{"a":{"type":"Point","coordinates":[1,1e999]}},"arcs":[]}"""));
     }
+
+    [Fact]
+    public void Parse_ArcReferencedManyTimes()
+    {
+        // 60 KB that describe 40 million positions
+        var arc = string.Join(',', Enumerable.Repeat("[0,0]", 4_000));
+        var json = $$$"""{"type":"Topology","arcs":[[{{{arc}}}]],"objects":{"a":{"type":"LineString","arcs":[{{{string.Join(',', Enumerable.Repeat('0', 10_000))}}}]} }}""";
+        Assert.Throws<FormatException>(() => TopoJson.Parse(json));
+
+        var lines = string.Join(',', Enumerable.Repeat("[0]", 10_000));
+        json = $$$"""{"type":"Topology","arcs":[[{{{arc}}}]],"objects":{"a":{"type":"MultiLineString","arcs":[{{{lines}}}]} }}""";
+        Assert.Throws<FormatException>(() => TopoJson.Parse(json));
+
+        // Many shapes can share a border
+        json = $$$"""{"type":"Topology","arcs":[[{{{arc}}}]],"objects":{"a":{"type":"MultiLineString","arcs":[{{{string.Join(',', Enumerable.Repeat("[0]", 100))}}}]} }}""";
+        Assert.HasCount(400_000, TopoJson.Parse(json)[0].Geometry!.GetPositions());
+    }
+
+    [Fact]
+    public void Format_Measures()
+    {
+        // The measures are not written: they do not open a ring, nor make two borders different
+        var ring = WellKnownText.Parse("POLYGON M ((0 0 0, 1 0 1, 1 1 2, 0 0 3))");
+        Assert.Contains("\"arcs\":[[[0,0],[1,0],[1,1],[0,0]]]}", TopoJson.Format([new GeoFeature(ring)]), StringComparison.Ordinal);
+
+        GeoFeatureCollection lines = [new GeoFeature(WellKnownText.Parse("LINESTRING M (0 0 0, 1 0 1, 1 1 2)")), new GeoFeature(WellKnownText.Parse("LINESTRING M (0 0 5, 1 0 6, 1 1 7)"))];
+        Assert.Contains("\"arcs\":[[[0,0],[1,0],[1,1]]]}", TopoJson.Format(lines), StringComparison.Ordinal);
+    }
 }

@@ -20,7 +20,7 @@ namespace Meziantou.Framework;
 public sealed class PooledMemoryStreamOptions
 {
     private ImmutableArray<int> _bufferSizes = [4 * 1024, 64 * 1024, 1024 * 1024]; // 4 KiB / 64 KiB / 1 MiB
-    private long _maxRetainedBytesPerBucket = 16L * 1024 * 1024; // 16 MiB per distinct array size
+    private long _maxRetainedBytesPerBucket = 16L * 1024 * 1024; // 16 MiB per block size
     private bool _clearOnReturn;
     private bool _frozen;
 
@@ -51,9 +51,21 @@ public sealed class PooledMemoryStreamOptions
     }
 
     /// <summary>
-    /// Gets or sets the maximum number of bytes retained by the shared pool for each distinct array size. When a
-    /// returned buffer would exceed this limit, it is left for the garbage collector instead. Defaults to 16 MiB.
+    /// Gets or sets the maximum number of bytes retained by the shared pool for each size of <see cref="BufferSizes"/>.
+    /// When a returned buffer would exceed this limit, it is left for the garbage collector instead. Defaults to 16 MiB.
     /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The arrays larger than the largest size (contiguous buffers, such as the one of
+    /// <see cref="PooledMemoryStream.GetBuffer"/> on a large stream) share one more limit of the same value, whatever
+    /// their sizes. The pool therefore retains at most <c>(BufferSizes.Length + 1) * MaxRetainedBytesPerBucket</c> bytes:
+    /// 64 MiB with the default options.
+    /// </para>
+    /// <para>
+    /// The pool does not retain this memory forever: after a generation 2 garbage collection, it releases the arrays of
+    /// the sizes that were not used for 60 seconds, or 10 seconds when the memory load of the machine is high.
+    /// </para>
+    /// </remarks>
     public long MaxRetainedBytesPerBucket
     {
         get => _maxRetainedBytesPerBucket;
@@ -72,9 +84,14 @@ public sealed class PooledMemoryStreamOptions
     /// </summary>
     /// <remarks>
     /// <para>
+    /// An array that <see cref="PooledMemoryStream.GetBuffer"/> returned and that the stream replaced by a larger one is
+    /// not cleared: the caller may still read it, so it never goes back to the pool and no other stream can rent it.
+    /// </para>
+    /// <para>
     /// The members bounded by <see cref="PooledMemoryStream.Length"/> never expose unwritten bytes, and
     /// <see cref="PooledMemoryStream.GetBuffer"/> zeroes the region past <see cref="PooledMemoryStream.Length"/>
-    /// before handing the array out, so it cannot surface data left by an unrelated stream either. The one region
+    /// before handing the array out (except the bytes the caller wrote there through the array of an earlier call), so it
+    /// cannot surface data left by an unrelated stream either. The one region
     /// that stays uninitialized is the span returned by the <see cref="System.Buffers.IBufferWriter{T}"/> members,
     /// which is the usual contract for a buffer writer.
     /// </para>
@@ -158,6 +175,18 @@ public sealed class PooledMemoryStreamOptions
         // an Array.MaxLength array still satisfies the request.
         return size > Array.MaxLength ? Array.MaxLength : (int)size;
     }
+
+    /// <summary>
+    /// Indicates whether an array is larger than the largest tier. The pool applies a common limit to these arrays, as
+    /// they can have many different sizes.
+    /// </summary>
+    internal bool IsOversized(int size) => size > _bufferSizes[^1];
+
+    /// <summary>
+    /// Returns the size of the region <see cref="System.Buffers.IBufferWriter{T}"/> hands out, given the free space of the block.
+    /// The blocks can be much larger than the largest tier, and the whole region is considered as written to.
+    /// </summary>
+    internal int GetWriterRegionSize(int needed, int available) => Math.Min(available, Math.Max(needed, _bufferSizes[^1]));
 
     private void ThrowIfFrozen()
     {

@@ -25,7 +25,7 @@ using var stream = new PooledMemoryStream(options);
 | Property | Default | Meaning |
 | --- | --- | --- |
 | [BufferSizes](cref:Meziantou.Framework.PooledMemoryStreamOptions.BufferSizes) | 4 KiB, 64 KiB, 1 MiB | The sizes of the blocks, in bytes, in strictly ascending order |
-| [MaxRetainedBytesPerBucket](cref:Meziantou.Framework.PooledMemoryStreamOptions.MaxRetainedBytesPerBucket) | 16 MiB | The number of bytes the pool keeps for each block size |
+| [MaxRetainedBytesPerBucket](cref:Meziantou.Framework.PooledMemoryStreamOptions.MaxRetainedBytesPerBucket) | 16 MiB | The maximum number of bytes the pool keeps for each block size, and for all the larger arrays together |
 | [ClearOnReturn](cref:Meziantou.Framework.PooledMemoryStreamOptions.ClearOnReturn) | `false` | Whether blocks are zeroed when they go back to the pool |
 
 ## Block sizes
@@ -39,11 +39,17 @@ A stream only rents blocks of the sizes listed in [BufferSizes](cref:Meziantou.F
 
 [MaxRetainedBytesPerBucket](cref:Meziantou.Framework.PooledMemoryStreamOptions.MaxRetainedBytesPerBucket) caps the memory the pool keeps for each block size. A block returned when its size already reaches the cap is left to the garbage collector. Raise it when many streams are alive at the same time, lower it to keep less memory when streams are rare. The pool is shared by every stream of the process, whatever their options.
 
+The arrays larger than the largest block size, such as the ones of [GetBuffer](cref:Meziantou.Framework.PooledMemoryStream.GetBuffer) on a large stream, can have many different sizes. They share one more cap of the same value, whatever their sizes. The pool therefore keeps at most `(number of block sizes + 1) × MaxRetainedBytesPerBucket`: 64 MiB with the default options. When streams use options with different block sizes, count each distinct size once.
+
+The pool does not keep this memory forever. After a generation 2 garbage collection, it releases the arrays of every size that no stream used for 60 seconds, or for 10 seconds when the memory load of the machine is high. An idle process that never collects generation 2 keeps them.
+
 ## Clear the blocks
 
 The pool is shared, so a block can be rented by another stream after yours. With [ClearOnReturn](cref:Meziantou.Framework.PooledMemoryStreamOptions.ClearOnReturn), the blocks your stream returns are zeroed first, so the next stream cannot see your data. This is slower, and only affects the blocks this stream returns, not the ones it rents. Enable it for streams that hold sensitive data.
 
-The members of the stream never expose data written by another stream, whatever this setting: reads stop at `Length`, and `GetBuffer` zeroes the bytes past `Length`. The one exception is the uninitialized region returned by the [`IBufferWriter<byte>` members](03-BufferWriter.md#where-the-data-goes).
+An array that [GetBuffer](cref:Meziantou.Framework.PooledMemoryStream.GetBuffer) returned and that the stream [replaced by a larger one](05-BuffersAndLifetime.md#cost-on-a-growing-stream) is not zeroed, because you may still read it. It never goes back to the pool, so no other stream can see it.
+
+The members of the stream never expose data written by another stream, whatever this setting: reads stop at `Length`, and [GetBuffer](cref:Meziantou.Framework.PooledMemoryStream.GetBuffer) zeroes the bytes past `Length`, except the ones you wrote there yourself through the array. The one exception is the uninitialized region returned by the [`IBufferWriter<byte>` members](03-BufferWriter.md#where-the-data-goes).
 
 ## Share the options
 

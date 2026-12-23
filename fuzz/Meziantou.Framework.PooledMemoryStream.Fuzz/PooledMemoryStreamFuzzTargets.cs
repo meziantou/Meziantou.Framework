@@ -5,7 +5,9 @@ namespace Meziantou.Framework.PooledMemoryStreamFuzz;
 
 /// <summary>
 /// <c>pooledmemorystream-operations</c>: runs a sequence of operations on a <see cref="PooledMemoryStream"/> and on a
-/// <see cref="MemoryStream"/>, which must have the same contents, length and position after each of them.
+/// <see cref="MemoryStream"/>, which must have the same contents, length and position after each of them. It also checks the
+/// arrays <see cref="PooledMemoryStream.GetBuffer"/> returns: they are zeroed after the contents, and nothing writes to them
+/// once the stream has replaced them.
 /// </summary>
 /// <remarks>
 /// The input starts with a byte that selects the block sizes. Each operation is one byte, followed by its arguments (one
@@ -25,6 +27,8 @@ public static class PooledMemoryStreamFuzzTargets
         var options = new PooledMemoryStreamOptions { BufferSizes = [.. FuzzReader.Pick(BlockSizes, FuzzReader.ReadByte(ref data))] };
         using var pooled = new PooledMemoryStream(options);
         using var reference = new MemoryStream();
+        byte[]? exposedBuffer = null;
+        var replacedBuffers = new List<(byte[] Array, byte[] Contents)>();
 
         for (var i = 0; i < MaxOperations && !data.IsEmpty; i++)
         {
@@ -69,7 +73,7 @@ public static class PooledMemoryStreamFuzzTargets
                     break;
 
                 case Operation.WriteExposedBuffer:
-                    var buffer = pooled.GetBuffer();
+                    var buffer = GetBuffer(pooled, reference, ref exposedBuffer, replacedBuffers);
                     var start = Math.Min(FuzzReader.ReadByte(ref data), buffer.Length);
                     var count = Math.Min(FuzzReader.ReadByte(ref data), buffer.Length - start);
                     var source = buffer.AsSpan(start, count).ToArray();
@@ -92,7 +96,9 @@ public static class PooledMemoryStreamFuzzTargets
                     IBufferWriter<byte> writer = pooled;
                     var span = writer.GetSpan(FuzzReader.ReadByte(ref data));
                     var written = Math.Min(FuzzReader.ReadByte(ref data), span.Length);
-                    span[..written].Fill(operation);
+
+                    // The caller can write to the whole region, whatever the number of bytes it advances by
+                    span.Fill(operation);
                     writer.Advance(written);
                     if (written > 0)
                     {
@@ -127,6 +133,10 @@ public static class PooledMemoryStreamFuzzTargets
                     }
 
                     break;
+
+                case Operation.GetBuffer:
+                    GetBuffer(pooled, reference, ref exposedBuffer, replacedBuffers);
+                    break;
             }
 
             FuzzAssert.Equal(reference.Length, pooled.Length, "The lengths are different");
@@ -134,6 +144,31 @@ public static class PooledMemoryStreamFuzzTargets
             FuzzAssert.True(pooled.Capacity >= pooled.Length, "The capacity is lower than the length");
             FuzzAssert.True(reference.ToArray().AsSpan().SequenceEqual(pooled.ToArray()), $"The contents are different after operation {i}");
         }
+
+        // The other streams of the operations would have written to these arrays if they had rented them
+        foreach (var (array, contents) in replacedBuffers)
+            FuzzAssert.True(contents.AsSpan().SequenceEqual(array), "An array returned by GetBuffer changed after the stream replaced it");
+    }
+
+    private static byte[] GetBuffer(PooledMemoryStream pooled, MemoryStream reference, ref byte[]? exposedBuffer, List<(byte[] Array, byte[] Contents)> replacedBuffers)
+    {
+        // An array that is replaced keeps the contents it had just before
+        var previousContents = exposedBuffer?.ToArray();
+        var length = (int)reference.Length;
+        var buffer = pooled.GetBuffer();
+        FuzzAssert.True(reference.ToArray().AsSpan().SequenceEqual(buffer.AsSpan(0, length)), "GetBuffer does not return the contents");
+        FuzzAssert.True(!buffer.AsSpan(length).ContainsAnyExcept((byte)0), "GetBuffer does not zero the bytes after the contents");
+
+        // An empty stream returns an empty array, and keeps the array of the previous call
+        if (length > 0 && !ReferenceEquals(buffer, exposedBuffer))
+        {
+            if (exposedBuffer is not null)
+                replacedBuffers.Add((exposedBuffer, previousContents!));
+
+            exposedBuffer = buffer;
+        }
+
+        return buffer;
     }
 
     private static void Write(MemoryStream stream, byte[] buffer, int offset, int count, int kind)
@@ -183,6 +218,9 @@ public static class PooledMemoryStreamFuzzTargets
                     yield return Seed($"{copy}-{blocks}-{position}", [blocks, (byte)Operation.Write, 5, 0, (byte)Operation.Seek, position, (byte)copy]);
             }
 
+            yield return Seed($"get-buffer-while-growing-{blocks}", [blocks, .. Enumerable.Repeat<byte[]>([(byte)Operation.Write, 50, 0, (byte)Operation.GetBuffer, (byte)Operation.WriteToOther], 20).SelectMany(operations => operations)]);
+            yield return Seed($"get-buffer-after-truncation-{blocks}", [blocks, (byte)Operation.Write, 100, 0, (byte)Operation.GetBuffer, (byte)Operation.Write, 50, 0, (byte)Operation.GetBuffer, (byte)Operation.SetLength, 20, (byte)Operation.GetBuffer, (byte)Operation.SetLength, 0, (byte)Operation.WriteByte, (byte)Operation.GetBuffer]);
+            yield return Seed($"get-buffer-after-buffer-writer-{blocks}", [blocks, (byte)Operation.WriteByte, (byte)Operation.GetBuffer, (byte)Operation.AppendBufferWriter, 60, 5, (byte)Operation.GetBuffer, (byte)Operation.AppendBufferWriter, 60, 0, (byte)Operation.GetBuffer, (byte)Operation.SetLength, 0, (byte)Operation.AppendBufferWriter, 200, 1, (byte)Operation.GetBuffer, (byte)Operation.SetCapacity, 0, (byte)Operation.WriteToOther]);
             yield return Seed($"empty-write-to-self-{blocks}", [blocks, (byte)Operation.Seek, 4, (byte)Operation.WriteToSelf]);
         }
 
@@ -220,6 +258,7 @@ public static class PooledMemoryStreamFuzzTargets
         WriteToSelf,
         WriteToOther,
         ReadByte,
+        GetBuffer,
         Count,
     }
 }

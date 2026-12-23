@@ -448,15 +448,15 @@ public sealed class FileSystemDirectoryHandle : FileSystemHandle
             {
                 while (iterator.Entries.TryDequeue(out var entry))
                 {
-                    if (iterator.PastResults.Contains(entry.Name))
+                    if (!iterator.PastResults.Add(entry.Name))
                         continue;
 
-                    // An entry removed since the directory was read is not returned
+                    // An entry removed since the directory was read is not returned, nor one that the backend lists and cannot
+                    // open (e.g. a link whose target does not exist): it would be read again with the directory
                     string[] childPath = [.. Path, entry.Name];
                     if (Run(() => Backend.GetEntryKind(Origin, childPath)) is not { } kind)
                         continue;
 
-                    iterator.PastResults.Add(entry.Name);
                     FileSystemHandle handle = kind == FileSystemHandleKind.File ? new FileSystemFileHandle(Global, Backend, Origin, childPath) : new FileSystemDirectoryHandle(Global, Backend, Origin, childPath);
                     return new KeyValuePair<string, FileSystemHandle>(entry.Name, handle);
                 }
@@ -481,7 +481,7 @@ public sealed class FileSystemDirectoryHandle : FileSystemHandle
 /// <summary>The state of an iteration of the entries of a directory (see <see cref="FileSystemDirectoryHandle.GetNextEntry"/>).</summary>
 internal sealed class FileSystemDirectoryIterator
 {
-    /// <summary>The names of the entries already returned.</summary>
+    /// <summary>The names of the entries already returned, and of the ones that do not exist.</summary>
     public HashSet<string> PastResults { get; } = new(StringComparer.Ordinal);
 
     /// <summary>The entries read from the directory that are not returned yet.</summary>

@@ -112,6 +112,59 @@ public sealed class FileSystemTests : IDisposable
         }
     }
 
+    // A backend can list an entry that it cannot open, such as a link whose target does not exist
+    [Fact]
+    public async Task GetEntries_EntryThatDoesNotExist_IsSkipped()
+    {
+        var backend = new GhostEntryBackend();
+        backend.Inner.CreateEntry("https://example.com", ["a"], FileSystemHandleKind.File, modificationTime: 1);
+        backend.Inner.CreateEntry("https://example.com", ["b"], FileSystemHandleKind.Directory, modificationTime: 1);
+        var document = Load("""
+            <script>
+            (async () => {
+              const names = [];
+              for await (const name of (await navigator.storage.getDirectory()).keys()) names.push(name);
+              document.title = names.sort().join();
+            })().catch(e => { document.title = 'error: ' + e; });
+            </script>
+            """, fileSystem: backend);
+        Assert.Equal("a,b", await WaitForTitleAsync(document));
+    }
+
+    private sealed class GhostEntryBackend : FileSystemBackend
+    {
+        private int _readCount;
+
+        public InMemoryFileSystemBackend Inner { get; } = new();
+
+        public override IReadOnlyList<FileSystemEntry>? GetEntries(string origin, IReadOnlyList<string> path)
+        {
+            // An iteration that never ends reads the directory again and again
+            if (++_readCount > 100)
+                throw new InvalidOperationException("The directory is read too many times");
+
+            return Inner.GetEntries(origin, path) is { } entries ? [new FileSystemEntry("ghost", FileSystemHandleKind.File), .. entries] : null;
+        }
+
+        public override FileSystemHandleKind? GetEntryKind(string origin, IReadOnlyList<string> path) => Inner.GetEntryKind(origin, path);
+
+        public override bool CreateEntry(string origin, IReadOnlyList<string> path, FileSystemHandleKind kind, long modificationTime) => Inner.CreateEntry(origin, path, kind, modificationTime);
+
+        public override bool RemoveEntry(string origin, IReadOnlyList<string> path) => Inner.RemoveEntry(origin, path);
+
+        public override bool MoveFile(string origin, IReadOnlyList<string> path, IReadOnlyList<string> newPath) => Inner.MoveFile(origin, path, newPath);
+
+        public override FileSystemFileInfo? GetFileInfo(string origin, IReadOnlyList<string> path) => Inner.GetFileInfo(origin, path);
+
+        public override int ReadFile(string origin, IReadOnlyList<string> path, long position, Span<byte> buffer) => Inner.ReadFile(origin, path, position, buffer);
+
+        public override void WriteFile(string origin, IReadOnlyList<string> path, long position, ReadOnlySpan<byte> data, long modificationTime) => Inner.WriteFile(origin, path, position, data, modificationTime);
+
+        public override void SetFileSize(string origin, IReadOnlyList<string> path, long size, long modificationTime) => Inner.SetFileSize(origin, path, size, modificationTime);
+
+        public override bool ReplaceFileContent(string origin, IReadOnlyList<string> path, ReadOnlyMemory<byte> content, long modificationTime) => Inner.ReplaceFileContent(origin, path, content, modificationTime);
+    }
+
     private Document Load(string html, string url = "https://example.com/dir/page.html", bool scripting = true, FileSystemBackend? fileSystem = null, StorageOptions? storage = null, WebPlatformFeatures? features = null)
     {
         var context = _contexts.Create(new BrowsingContextOptions

@@ -93,28 +93,16 @@ internal sealed class VideoTrackDecoder : IDisposable
                 Data = packet.Data,
             });
             AddFrames(_decoder.Decode(chunk));
+
+            // The packets between a key frame and the time can be numerous: their frames are not kept
+            DropLateFrames(time);
         }
 
-        var index = _pending.FindLastIndex(frame => frame.Timestamp <= time);
-        if (index < 0 && _current is null && _pending.Count > 0)
+        DropLateFrames(time);
+        if (_pending.Count > 0 && (_pending[0].Timestamp <= time || _current is null))
         {
-            index = 0;
-        }
-
-        if (index >= 0)
-        {
-            for (var i = 0; i < index; i++)
-            {
-                _pending[i].Close();
-                if (!_restarted)
-                {
-                    TotalFrames++;
-                    DroppedFrames++;
-                }
-            }
-
-            var frame = _pending[index];
-            _pending.RemoveRange(0, index + 1);
+            var frame = _pending[0];
+            _pending.RemoveAt(0);
             if (frame.GetVisibleRgba() is var (width, height, rgba) && width > 0 && height > 0)
             {
                 _current = new MediaVideoFrame(width, height, rgba);
@@ -130,6 +118,26 @@ internal sealed class VideoTrackDecoder : IDisposable
     }
 
     private bool HasFrameAfter(long time) => _pending.Count > 0 && _pending[^1].Timestamp > time;
+
+    /// <summary>Closes the frames that are followed by another frame due at a time: they are never displayed.</summary>
+    private void DropLateFrames(long time)
+    {
+        var count = _pending.FindLastIndex(frame => frame.Timestamp <= time);
+        if (count <= 0)
+            return;
+
+        for (var i = 0; i < count; i++)
+        {
+            _pending[i].Close();
+            if (!_restarted)
+            {
+                TotalFrames++;
+                DroppedFrames++;
+            }
+        }
+
+        _pending.RemoveRange(0, count);
+    }
 
     private void AddFrames(IReadOnlyList<VideoFrame> frames)
     {

@@ -463,6 +463,73 @@ public sealed class ClipboardTests : IDisposable
     }
 
     [Fact]
+    public void Keyboard_CopyAndCut_DoNotExposeThePasswords()
+    {
+        var clipboard = new SystemClipboard();
+        clipboard.WriteText("before");
+        var document = Load("""
+            <p id=p>text</p><input id=input type=password value=secret123>
+            <script>
+              const input = document.getElementById('input');
+              const log = [];
+              for (const type of ['copy', 'cut', 'beforeinput', 'input']) {
+                  input.addEventListener(type, e => {
+                      log.push(e.type);
+                      if (window.data) { e.clipboardData.setData('text/plain', window.data); e.preventDefault(); }
+                  });
+              }
+            </script>
+            """, clipboard);
+        var input = (HtmlInputElement)document.GetElementById("input")!;
+        var keyboard = document.BrowsingContext!.Input.Keyboard;
+        input.Focus();
+        input.Select();
+
+        // The events are fired, and neither the clipboard nor the value changes
+        foreach (var key in new[] { "c", "x" })
+        {
+            Shortcut(key);
+            Assert.Equal("before", clipboard.ReadText());
+            Assert.Equal("secret123", input.Value);
+        }
+
+        Assert.Equal("copy,cut", TestScriptEngines.Evaluate(_engine, document.DefaultView!, "log.splice(0).join()"));
+        Assert.Equal("false,false", TestScriptEngines.Evaluate(_engine, document.DefaultView!, "document.execCommand('copy') + ',' + document.execCommand('cut')"));
+        Assert.Equal("before", clipboard.ReadText());
+
+        // A listener can set its own data
+        TestScriptEngines.Evaluate(_engine, document.DefaultView!, "window.data = 'custom'");
+        Shortcut("x");
+        Assert.Equal("custom", clipboard.ReadText());
+        Assert.Equal("secret123", input.Value);
+        TestScriptEngines.Evaluate(_engine, document.DefaultView!, "window.data = ''");
+
+        // The text can be pasted
+        clipboard.WriteText("pasted");
+        input.SetSelectionRange(6, 9);
+        Shortcut("v");
+        Assert.Equal("secretpasted", input.Value);
+
+        // The value is not in the content of a selection that contains the field
+        input.Value = "typed-secret";
+        input.Blur();
+        document.GetSelection()!.SelectAllChildren(document.Body!);
+        Shortcut("c");
+        Assert.Contains("text", clipboard.ReadText(), StringComparison.Ordinal);
+        foreach (var representation in Assert.Single(clipboard.Items).Representations)
+        {
+            Assert.DoesNotContain("typed-secret", Encoding.UTF8.GetString(representation.Data.Span), StringComparison.Ordinal);
+        }
+
+        void Shortcut(string key)
+        {
+            keyboard.Down("Control");
+            keyboard.Press(key);
+            keyboard.Up("Control");
+        }
+    }
+
+    [Fact]
     public void ExecCommandCut_OutsideOfAnEditableContext_ReturnsFalse()
     {
         var clipboard = new SystemClipboard();

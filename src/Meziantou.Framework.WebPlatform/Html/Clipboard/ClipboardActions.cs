@@ -262,7 +262,8 @@ internal static class ClipboardActions
 
     /// <summary>
     /// The selected content as a system clipboard item, or null when nothing is selected: the selected text of the text
-    /// control, or the text and the HTML of the selection of the document.
+    /// control, or the text and the HTML of the selection of the document. As in the browsers, the value of a password field
+    /// is not copied: it is obscured on the screen, and the other applications can read the clipboard.
     /// </summary>
     /// <param name="context">The context of the action.</param>
     /// <param name="copy">
@@ -275,6 +276,9 @@ internal static class ClipboardActions
         if (context.TextControl is { } control)
         {
             var (value, start, end) = GetTextControlSelection(control);
+            if (start < end && control is IEditableTextControl { IsPassword: true })
+                return null;
+
             if (start < end)
                 return new SystemClipboardItem([new SystemClipboardRepresentation("text/plain", Encoding.UTF8.GetBytes(value[start..end]))]);
 

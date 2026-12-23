@@ -3759,7 +3759,8 @@ kept when content follows it on its line, and, as in the browsers, the block-lev
 of an atomic inline (e.g. the items of an inline flex container) do not break the line (`innerText` keeps their line
 breaks, as specified)), and `cut` removes it from the editable
   context. As in the browsers, the `copy` command returns false and copies nothing when nothing is selected or when the
-  document is not the focused document (the event is still fired). `paste` inserts the plain text of the clipboard in a text control, and its HTML (sanitized), or else its plain text,
+  document is not the focused document (the event is still fired). Nothing is copied or cut from a password field, by the
+  command nor by the keyboard shortcuts: the events are fired, and only the data that a listener sets is written. `paste` inserts the plain text of the clipboard in a text control, and its HTML (sanitized), or else its plain text,
 in editable content (see [Editing](#editing)). The `clipboardData` of the events is only usable while they
   are dispatched. The WPT test driver runs the same actions for the Control/Meta + C, X and V keys (with Shift, V pastes as plain
 text).

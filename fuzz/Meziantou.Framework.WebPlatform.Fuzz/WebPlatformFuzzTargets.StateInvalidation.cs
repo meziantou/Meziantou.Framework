@@ -49,6 +49,16 @@ public static partial class WebPlatformFuzzTargets
         ":dir(rtl) { max-height: 80px }",
     ];
 
+    // The values that depend on the element, on another declaration or on the container, which the text of the declarations does not
+    // show. They make the invalidation check more elements, which hides what it misses: each input uses one of them, without the other rules.
+    private static readonly string[] StateInvalidationDependentRules =
+    [
+        "@keyframes k { from, to { z-index: sibling-index() } } .n::after { content: 'x'; animation: k 1s paused }",
+        "@mixin --m(--w <length>: attr(title type(<length>), 1px)) { bottom: var(--w) } .n { @apply --m() }",
+        "@layer x { .n { opacity: inherit } } @layer y { .n { opacity: env(none, revert-layer) } }",
+        "div { container-name: c; --x: 1 } @container c style(--x: 1) { .n { left: 5px } } @container c style(opacity: .3) { .a { right: 5px } }",
+    ];
+
     private static readonly string[] StateInvalidationShadowStyleSheetRules =
     [
         "slot:has-slotted { z-index: 8 }",
@@ -70,14 +80,17 @@ public static partial class WebPlatformFuzzTargets
     ];
 
     private const string StateInvalidationBody = """
-        <div id=e0 class=n><form id=e1><input id=e2 placeholder=p><span id=e3 class=n>a</span><fieldset id=e4><legend>l</legend><input id=e5 type=checkbox><b id=e6 class=n>b</b><button id=e7>c</button></fieldset><input id=e17 type=file></form>
-        <x-a id=e8><i id=e9 class=n>d</i><u id=e10 slot=o>e</u>f</x-a><a id=e11 href=x><span id=e12 class=n>g</span></a><input id=e13 type=radio name=r><input id=e14 type=radio name=r><textarea id=e15></textarea><p id=e16 dir=auto>h</p></div>
+        <div id=e0 class=n><form id=e1><input id=e2 placeholder=p><span id=e3 class=n>a</span><fieldset id=e4><legend>l</legend><input id=e5 type=checkbox><b id=e6 class=n>b</b><button id=e7>c</button></fieldset><input id=e23 type=file></form>
+        <x-a id=e8><i id=e9 class=n>d</i><u id=e10 slot=o>e</u>f</x-a><a id=e11 href=x><span id=e12 class=n>g</span></a><input id=e13 type=radio name=r><input id=e14 type=radio name=r><textarea id=e15></textarea><p id=e16 dir=auto>h</p><fieldset id=e17><input id=e18 type=radio name=r><s class=n>i</s></fieldset></div>
         """;
 
     private const string StateInvalidationShadowTree = "<div class=s part=p>1</div><div class=s><slot></slot></div><x-b><slot name=o></slot></x-b><p class=s dir=auto><slot dir=auto name=q>2</slot></p>";
 
-    // (the file input is not counted: the elements that the committed inputs select do not change)
-    private const int StateInvalidationElementCount = 17;
+    // (the id of the file input is greater, so that the letters of the elements without an id do not change)
+    private const int StateInvalidationElementCount = 19;
+
+    /// <summary>The second character of the inputs that use the first of the <see cref="StateInvalidationDependentRules"/> (the next ones use the next rules).</summary>
+    private const char StateInvalidationDependentRulesOption = 'w';
 
     private static readonly string[] StateInvalidationAttributes = ["hidden", "disabled", "required", "readonly", "placeholder", "checked", "value", "href", "class", "style", "title"];
 
@@ -91,7 +104,7 @@ public static partial class WebPlatformFuzzTargets
         "outline-style", "min-width", "max-width", "max-height", "direction",
     ];
 
-    private static string[] StateInvalidationTokens => [.. Enumerable.Range(0, 24).Select(static i => ((char)('a' + i)).ToString())];
+    private static string[] StateInvalidationTokens => [.. Enumerable.Range(0, 26).Select(static i => ((char)('a' + i)).ToString())];
 
     [FuzzTarget("webplatform-state-invalidation")]
     [FuzzSeedSource(nameof(GetStateInvalidationSeeds))]
@@ -113,10 +126,12 @@ public static partial class WebPlatformFuzzTargets
         try
         {
             var kind = Index(input[0], 4);
+            var dependentRule = input[1] - StateInvalidationDependentRulesOption;
+            var usesDependentRules = dependentRule >= 0 && dependentRule < StateInvalidationDependentRules.Length;
             using var context = new BrowsingContext(new BrowsingContextOptions { TimeProvider = FrozenTimeProvider.Instance, Viewport = new ViewportOptions { Width = 400, Height = 300 } });
 
             // (the duration of the transitions is zero: the styles after the changes are the ones of a new computation)
-            var document = context.Navigate("https://example.com/", _ => "<!DOCTYPE html><style>" + GetRules(StateInvalidationStyleSheetRules, input[1]) + (kind >= 2 ? "* { transition: left 0s }" : "") + "</style>" + StateInvalidationBody);
+            var document = context.Navigate("https://example.com/", _ => "<!DOCTYPE html><style>" + (usesDependentRules ? StateInvalidationDependentRules[dependentRule] : GetRules(StateInvalidationStyleSheetRules, input[1])) + (kind >= 2 ? "* { transition: left 0s }" : "") + "</style>" + StateInvalidationBody);
             if (kind % 2 == 1)
             {
                 var shadowStyleSheet = GetRules(StateInvalidationShadowStyleSheetRules, input[2]);
@@ -127,7 +142,7 @@ public static partial class WebPlatformFuzzTargets
             }
 
             var layoutEngine = document.GetLayoutEngine();
-            layoutEngine.EnsureLayout();
+            EnsureLayout();
             var removed = new List<Element>();
             for (var i = 3; i + 2 < input.Length; i += 3)
             {
@@ -147,14 +162,25 @@ public static partial class WebPlatformFuzzTargets
                 // (several changes may be updated together)
                 if (input[i + 2] % 3 != 0)
                 {
-                    layoutEngine.EnsureLayout();
+                    EnsureLayout();
                 }
             }
 
-            var actual = Describe(document);
+            void EnsureLayout()
+            {
+                layoutEngine.EnsureLayout();
+
+                // (the layout does not compute all the values: a value that is not computed yet cannot be out of date)
+                if (usesDependentRules)
+                {
+                    _ = Describe(document, usesDependentRules);
+                }
+            }
+
+            var actual = Describe(document, usesDependentRules);
             var layout = layoutEngine.Dump();
             document.IncrementElementStateVersion();
-            FuzzAssert.Equal(Describe(document), actual, "The styles are not the ones of a new computation");
+            FuzzAssert.Equal(Describe(document, usesDependentRules), actual, "The styles are not the ones of a new computation");
             FuzzAssert.Equal(layoutEngine.Dump(), layout, "The layout is not the one of a new computation");
         }
         finally
@@ -271,7 +297,7 @@ public static partial class WebPlatformFuzzTargets
             }
         }
 
-        static string Describe(Document document)
+        static string Describe(Document document, bool describesPseudoElements)
         {
             var result = new StringBuilder();
             var engine = document.GetStyleEngine();
@@ -282,6 +308,11 @@ public static partial class WebPlatformFuzzTargets
                 foreach (var property in StateInvalidationProperties)
                 {
                     result.Append(' ').Append(style.GetComputedValue(property));
+                }
+
+                if (describesPseudoElements)
+                {
+                    result.Append(" ::after ").Append(document.DefaultView!.GetComputedStyle(element, "::after").GetPropertyValue("z-index"));
                 }
 
                 result.Append('\n');
@@ -302,7 +333,7 @@ public static partial class WebPlatformFuzzTargets
             "aaanncnpcopeonb",
 
             // The files of a file input: :invalid, :valid
-            "aaarcbrlbrlarmbrlirlhrmc",
+            "aaaxcbxlbxlaxmbxlixlhxmc",
 
             // The insertion and the removal of controls, the texts and the directionality
             "aaacsbhsdfqacsahqrhqrccqb",
@@ -311,6 +342,22 @@ public static partial class WebPlatformFuzzTargets
             // The properties that are not inherited, and the children that inherit them
             "aaabifajbajeajhbje",
             "caabijajbljhljk",
+
+            // The radio buttons of a group in several fieldsets: a required one, then the checked one
+            "aaancbsnasnbonancd",
+            "acancbsnasnbonancd",
+
+            // The values that depend on the element, on another declaration or on the container: a sibling inserted before, the title
+            // that the argument of a mixin reads, the opacity inherited by a substitution, the opacity of a container
+            "awadtadkbdkedtk",
+            "axadkbdkedtkdkd",
+            "ayaejbejeejd",
+            "azaajbmtkajdjtk",
+            "cwadtadtkdqa",
+            "cxadkbdkedtk",
+            "cyaejbejeejd",
+            "czaajbjtk",
+            "bxaitaikbike",
 
             // A document with shadow trees: :host(), :host-context(), ::part(), ::slotted(), a class of the shadow tree, the children of the host
             "baaiihaihiiaaia",

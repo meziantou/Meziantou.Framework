@@ -330,7 +330,7 @@ public sealed class IdbObjectStore
         var clone = IdbOperations.Clone(transaction, value);
         if (store.KeyPath is { } keyPath)
         {
-            var kpk = IdbOperations.ExtractKey(operations, clone, keyPath, multiEntry: false, out var failure);
+            var kpk = IdbOperations.ExtractKey(operations, clone.Value, keyPath, multiEntry: false, out var failure);
             if (!failure && kpk is null)
                 throw new DomException("The key path of the object store did not yield a valid key", "DataError");
 
@@ -342,7 +342,7 @@ public sealed class IdbObjectStore
             {
                 throw new DomException("The key path of the object store did not yield a value", "DataError");
             }
-            else if (!operations.CanInjectKey(clone, keyPath.Path!))
+            else if (!operations.CanInjectKey(clone.Value, keyPath.Path!))
             {
                 throw new DomException("The generated key could not be injected into the value", "DataError");
             }

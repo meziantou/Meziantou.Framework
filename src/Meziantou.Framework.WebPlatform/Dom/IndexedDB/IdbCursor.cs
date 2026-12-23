@@ -167,7 +167,7 @@ public class IdbCursor : IRealmBoundPlatformObject
         var effectiveKey = EffectiveKey;
         if (store.KeyPath is { } keyPath)
         {
-            var kpk = IdbOperations.ExtractKey(operations, clone, keyPath, multiEntry: false, out _);
+            var kpk = IdbOperations.ExtractKey(operations, clone.Value, keyPath, multiEntry: false, out _);
             if (kpk is null || !kpk.Equals(effectiveKey))
                 throw new DomException("The key of the value is not the key of the record of the cursor", "DataError");
         }

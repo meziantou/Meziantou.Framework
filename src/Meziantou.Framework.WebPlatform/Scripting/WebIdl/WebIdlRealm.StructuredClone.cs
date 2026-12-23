@@ -396,6 +396,9 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
             _ => ToJs(value),
         };
 
+        if (transferList is null or { Count: 0 } && TrySerializeCommonValue(jsValue, out var commonValue))
+            return new AgentSerializedValue(commonValue);
+
         var transfer = new TValue[transferList?.Count ?? 0];
         for (var i = 0; i < transfer.Length; i++)
         {
@@ -410,6 +413,9 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
     /// <summary>StructuredDeserialize (https://html.spec.whatwg.org/multipage/structured-data.html#structureddeserialize) in this realm.</summary>
     internal TValue StructuredDeserialize(object? serialized)
     {
+        if (serialized is AgentSerializedValue { Root: var root } && SerializedCommonObject.IsCommonValue(root))
+            return DeserializeCommonValue(root);
+
         TValue record;
         if (serialized is SerializedRecord serializedRecord)
         {
@@ -437,8 +443,8 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
     /// </summary>
     internal object StructuredSerializeForAgent(object? value, IReadOnlyList<object>? transferList = null, bool forStorage = false)
     {
-        var record = (SerializedRecord)StructuredSerialize(value, transferList, forStorage);
-        return new AgentSerializedValue(ExportRecord(record.Value));
+        var serialized = StructuredSerialize(value, transferList, forStorage);
+        return serialized is SerializedRecord record ? new AgentSerializedValue(ExportRecord(record.Value)) : serialized;
     }
 
     /// <summary>
@@ -908,8 +914,9 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
 }
 
 /// <summary>
-/// A value serialized for another agent (<see cref="ScriptEngine.StructuredSerializeForAgent"/>): the records of the
-/// structured clone helper as .NET values, so that the realm of another engine instance can deserialize it.
+/// A value serialized for another agent (<see cref="ScriptEngine.StructuredSerializeForAgent"/>), as .NET values, so that the
+/// realm of another engine instance can deserialize it: a common value (a primitive or a <see cref="SerializedCommonObject"/>),
+/// or the records of the structured clone helper (<see cref="ExportedRecord"/>).
 /// </summary>
 internal sealed class AgentSerializedValue(object? root)
 {

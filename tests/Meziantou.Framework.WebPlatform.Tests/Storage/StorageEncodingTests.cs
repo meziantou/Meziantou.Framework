@@ -191,6 +191,104 @@ public sealed class StorageEncodingTests
     }
 
     [Fact]
+    public void CommonValues_RoundTrip()
+    {
+        var date = new SerializedDate(1.5) { IsShared = true };
+        var root = new SerializedProperties(isArray: false) { IsShared = true };
+        var elements = new SerializedProperties(isArray: true) { Length = 3, Values = [date, "\uD800", root] };
+        var array = new SerializedProperties(isArray: true) { Length = uint.MaxValue, Names = ["5", "name"], Values = [null, UndefinedValue.Instance] };
+        root.Names = ["elements", "", "array", "date", "last"];
+        root.Values = [elements, true, array, date, new BigInteger(-5)];
+
+        var encoded = StructuredValueEncoding.Encode(new AgentSerializedValue(root));
+        var decoded = Assert.IsType<SerializedProperties>(StructuredValueEncoding.Decode(encoded).Root);
+        Assert.Equal(encoded, StructuredValueEncoding.Encode(new AgentSerializedValue(decoded)));
+        Assert.Equal(["elements", "", "array", "date", "last"], decoded.Names!);
+        Assert.False(decoded.IsArray);
+        var decodedElements = Assert.IsType<SerializedProperties>(decoded.Values[0]);
+        Assert.True(decodedElements.IsArray);
+        Assert.Null(decodedElements.Names);
+        Assert.Equal(3u, decodedElements.Length);
+        Assert.Equal(1.5, Assert.IsType<SerializedDate>(decodedElements.Values[0]).TimeValue);
+        Assert.Equal("\uD800", decodedElements.Values[1]);
+        Assert.Same(decoded, decodedElements.Values[2]);
+        Assert.Equal(true, decoded.Values[1]);
+        var decodedArray = Assert.IsType<SerializedProperties>(decoded.Values[2]);
+        Assert.Equal(uint.MaxValue, decodedArray.Length);
+        Assert.Equal(["5", "name"], decodedArray.Names!);
+        Assert.Null(decodedArray.Values[0]);
+        Assert.Same(UndefinedValue.Instance, decodedArray.Values[1]);
+        Assert.Same(decodedElements.Values[0], decoded.Values[3]);
+        Assert.Equal(new BigInteger(-5), decoded.Values[4]);
+    }
+
+    [Fact]
+    public void CommonValues_FormatIsStable()
+    {
+        // The storages contain these bytes
+        var root = new SerializedProperties(isArray: false)
+        {
+            Names = ["a", "b"],
+            Values =
+            [
+                new SerializedProperties(isArray: true) { Length = 5, Values = [UndefinedValue.Instance, null, false, true, new BigInteger(5)] },
+                new SerializedProperties(isArray: true) { Length = 2, Names = ["1"], Values = [new SerializedDate(1)] },
+            ],
+        };
+        byte[] expected =
+        [
+            2, 9, 2,
+            2, (byte)'a', 0, 10, 5, 1, 2, 3, 4, 7, 1, 5,
+            2, (byte)'b', 0, 11, 0, 0, 0, 0, 0, 0, 0, 0x40, 1, 2, (byte)'1', 0, 8, 0, 0, 0, 0, 0, 0, 0xF0, 0x3F,
+        ];
+        Assert.Equal(expected, StructuredValueEncoding.Encode(new AgentSerializedValue(root)));
+
+        root = Assert.IsType<SerializedProperties>(StructuredValueEncoding.Decode([2, 9, 2, 2, (byte)'n', 0, 5, 0, 0, 0, 0, 0, 0, 0xF0, 0x3F, 2, (byte)'s', 0, 6, 2, (byte)'x', 0]).Root);
+        Assert.Equal(["n", "s"], root.Names!);
+        Assert.Equal([1.0, "x"], root.Values);
+        root = Assert.IsType<SerializedProperties>(StructuredValueEncoding.Decode([2, 10, 1, 12, 0]).Root);
+        Assert.Same(root, root.Values[0]);
+    }
+
+    [Fact]
+    public void CommonValues_InvalidBytes_ThrowFormatException()
+    {
+        Assert.Throws<FormatException>(() => StructuredValueEncoding.Decode([2]));
+        Assert.Throws<FormatException>(() => StructuredValueEncoding.Decode([3, 9, 0]));
+
+        // The root is a primitive or a reference to nothing
+        Assert.Throws<FormatException>(() => StructuredValueEncoding.Decode([2, 1]));
+        Assert.Throws<FormatException>(() => StructuredValueEncoding.Decode([2, 12, 0]));
+
+        // An unknown tag, a reference to a later object, too many items, trailing bytes and an invalid array length
+        Assert.Throws<FormatException>(() => StructuredValueEncoding.Decode([2, 10, 1, 13]));
+        Assert.Throws<FormatException>(() => StructuredValueEncoding.Decode([2, 10, 1, 12, 1]));
+        Assert.Throws<FormatException>(() => StructuredValueEncoding.Decode([2, 10, 0xFF, 0xFF, 0xFF, 0xFF, 0x07, 1]));
+        Assert.Throws<FormatException>(() => StructuredValueEncoding.Decode([2, 9, 0, 0]));
+        Assert.Throws<FormatException>(() => StructuredValueEncoding.Decode([2, 11, 0, 0, 0, 0, 0, 0, 0xF0, 0xBF, 0]));
+    }
+
+    [Fact]
+    public void CommonValues_NestedDeeply_RoundTrip()
+    {
+        const int Depth = 1_000_000;
+        object? value = null;
+        for (var i = 0; i < Depth; i++)
+        {
+            value = new SerializedProperties(isArray: true) { Length = 2, Values = [value, 1.0] };
+        }
+
+        value = StructuredValueEncoding.Decode(StructuredValueEncoding.Encode(new AgentSerializedValue(value))).Root;
+        var depth = 0;
+        for (; value is SerializedProperties node; value = node.Values[0])
+        {
+            depth++;
+        }
+
+        Assert.Equal(Depth, depth);
+    }
+
+    [Fact]
     public void Values_RecordsNestedDeeply_RoundTrip()
     {
         const int Depth = 1_000_000;

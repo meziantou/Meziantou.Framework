@@ -225,6 +225,99 @@ public sealed class IndexedDBTests : IDisposable
     }
 
     [Fact]
+    public void Put_ManyRecordsInATransaction_FitsInTheDefaultMemoryLimit()
+    {
+        var document = Load("""
+            <script>
+              const request = indexedDB.open('db', 1);
+              request.onupgradeneeded = () => { request.result.createObjectStore('store'); };
+              request.onsuccess = () => {
+                const transaction = request.result.transaction('store', 'readwrite');
+                const store = transaction.objectStore('store');
+                for (let i = 0; i < 50000; i++) store.put({ id: i, name: 'user1', age: 3, address: { city: 'x', zip: 12 } }, i);
+                store.count().onsuccess = e => { document.title = e.target.result; };
+              };
+            </script>
+            """);
+        Assert.Empty(_errors);
+        Assert.Equal("50000", document.Title);
+    }
+
+    [Fact]
+    public void Put_CloneIsTheValueAtTheCall()
+    {
+        // The keys are injected in the stored value, and an index created after the call reads the value of the call
+        var document = Load("""
+            <script>
+              const request = indexedDB.open('db', 1);
+              request.onupgradeneeded = () => {
+                const generated = request.result.createObjectStore('generated', { autoIncrement: true, keyPath: 'key.id' });
+                const value = { name: 'a', nested: { n: 1 } };
+                generated.put(value);
+                value.nested.n = 2;
+                generated.put(value);
+                generated.createIndex('n', 'nested.n');
+                value.nested.n = 3;
+                const inline = request.result.createObjectStore('inline', { keyPath: 'nested.n' });
+                inline.put(value);
+                value.nested.n = 4;
+              };
+              request.onsuccess = () => {
+                const log = [];
+                const transaction = request.result.transaction(['generated', 'inline']);
+                transaction.objectStore('generated').index('n').getAll().onsuccess = e => log.push(JSON.stringify(e.target.result));
+                transaction.objectStore('inline').get(3).onsuccess = e => log.push(JSON.stringify(e.target.result));
+                transaction.oncomplete = () => { document.title = log.join('|'); };
+              };
+            </script>
+            """);
+        Assert.Empty(_errors);
+        Assert.Equal("""[{"name":"a","nested":{"n":1},"key":{"id":1}},{"name":"a","nested":{"n":2},"key":{"id":2}}]|{"name":"a","nested":{"n":3}}""", document.Title);
+    }
+
+    [Fact]
+    public void Get_ValueStoredByAPreviousVersion()
+    {
+        const string OpenScript = "const request = indexedDB.open('db'); request.onupgradeneeded = () => request.result.createObjectStore('store', { autoIncrement: true });";
+        var backend = new InMemoryIndexedDBBackend();
+        _ = Load($"<script>{OpenScript}</script>", backend);
+
+        // { a: [1, { b: 'x' }] } in the version 1 of the encoding: each value is a record of the structured clone helper
+        var primitive = Field("t", Text("primitive"));
+        var inner = Record(Field("t", Text("Object")), Field("p", Items(Items(Text("b"), Record(primitive, Field("v", Text("x")))))));
+        var array = Record(
+            Field("t", Text("Array")),
+            Field("length", Number(2)),
+            Field("p", Items(Items(Text("0"), Record(primitive, Field("v", Number(1)))), Items(Text("1"), inner))));
+        byte[] value = [1, .. Record(Field("t", Text("Object")), Field("p", Items(Items(Text("a"), array))))];
+        var store = Assert.Single(backend.GetDatabase("https://example.com", "db")!.ObjectStores);
+        using (var transaction = backend.BeginTransaction("https://example.com", "db", IdbTransactionMode.ReadWrite, [store.Id]))
+        {
+            transaction.PutRecord(store.Id, IdbKey.FromNumber(1).Encode(), value, []);
+            transaction.PutRecord(store.Id, IdbKey.FromNumber(2).Encode(), [1, .. Record(primitive, Field("v", Number(5)))], []);
+            transaction.Commit();
+        }
+
+        var document = Load($$"""
+            <script>
+              {{OpenScript}}
+              request.onsuccess = () => {
+                request.result.transaction('store').objectStore('store').getAll().onsuccess = e => { document.title = JSON.stringify(e.target.result); };
+              };
+            </script>
+            """, backend);
+        Assert.Empty(_errors);
+        Assert.Equal("""[{"a":[1,{"b":"x"}]},5]""", document.Title);
+
+        static byte[] Chars(string value) => [(byte)(value.Length * 2), .. System.Text.Encoding.Unicode.GetBytes(value)];
+        static byte[] Text(string value) => [5, .. Chars(value)];
+        static byte[] Number(double value) => [4, .. BitConverter.GetBytes(value)];
+        static byte[] Field(string name, byte[] value) => [.. Chars(name), .. value];
+        static byte[] Items(params byte[][] items) => [8, (byte)items.Length, .. items.SelectMany(item => item)];
+        static byte[] Record(params byte[][] fields) => [9, (byte)fields.Length, .. fields.SelectMany(field => field)];
+    }
+
+    [Fact]
     public void Put_InADeepCallStackOrNestedDeeply_IsCorrectOrThrows()
     {
         var document = Load("""

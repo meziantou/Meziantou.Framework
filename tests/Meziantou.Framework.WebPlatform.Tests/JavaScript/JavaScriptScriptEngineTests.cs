@@ -1839,6 +1839,173 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
         Assert.Equal("5000:end,5000:end,5000:end", document.Title);
     }
 
+    // The values made of primitives, ordinary objects, arrays and dates are serialized without the script of the structured
+    // clone, which serializes the same value when the root also contains a map
+    private const string DescribeValueScript = """
+        const describe = root => {
+          const seen = new Map(), log = [];
+          const visit = v => {
+            if (typeof v !== 'object' || v === null) return typeof v + ':' + (Object.is(v, -0) ? '-0' : typeof v === 'string' ? JSON.stringify(v) : String(v));
+            if (seen.has(v)) return '#' + seen.get(v);
+            seen.set(v, seen.size);
+            return '*' + (seen.size - 1);
+          };
+          log.push(visit(root));
+          for (const [v] of seen) {
+            const kind = v instanceof Date ? 'date' + v.getTime() : Array.isArray(v) ? 'array' + v.length : 'object';
+            const prototype = [Date.prototype, Array.prototype, Object.prototype].indexOf(Object.getPrototypeOf(v));
+            const properties = Object.entries(Object.getOwnPropertyDescriptors(v)).filter(([, d]) => d.enumerable);
+            log.push(kind + prototype + properties.map(([k, d]) => JSON.stringify(k) + (d.writable && d.configurable ? '=' : '!') + visit(d.value)));
+          }
+          return log.join('\n');
+        };
+        """;
+
+    [Fact]
+    public void StructuredClone_CommonValues()
+    {
+        var document = Load($$"""
+            <script>
+              {{DescribeValueScript}}
+              const fail = { set() { throw new Error('set'); }, get() { return 'inherited'; }, configurable: true };
+              const names = ['a', 'length', 'value', '0', '2'];
+              const clone = value => {
+                for (const prototype of [Object.prototype, Array.prototype]) for (const name of names) if (!Object.hasOwn(prototype, name)) Object.defineProperty(prototype, name, { __proto__: null, ...fail });
+                const result = structuredClone(value);
+                for (const name of names) { delete Object.prototype[name]; if (name !== 'length') delete Array.prototype[name]; }
+                return result;
+              };
+              const values = () => {
+                const shared = { __proto__: null, x: 1 }, date = new Date(5), items = [shared, date];
+                const cyclic = { items, date }, sparse = [1, , 3, , ,], named = ['a', 'b'];
+                cyclic.self = cyclic; items.push(items, cyclic);
+                Object.defineProperty(sparse, 1000, { value: shared, enumerable: true });
+                named.extra = shared; named['01'] = 1; named[-1] = 2; named['4294967295'] = 3;
+                const hidden = { a: 1, [Symbol()]: () => {} };
+                Object.defineProperty(hidden, 'b', { value: () => {}, enumerable: false });
+                Object.defineProperty(hidden, 'c', { get() { throw 1; }, enumerable: false });
+                class C { #p = 1; field = 2; }
+                const huge = []; huge.length = 4294967295; huge[4294967294] = 'last';
+                const own = {}; Object.defineProperty(own, '__proto__', { value: { p: 1 }, enumerable: true });
+                return [undefined, null, true, false, 0, -0, NaN, -Infinity, 1e300, 255, 256, 123n, -(2n ** 100n), '', 'text', '\uD800', 'é\0€',
+                  {}, [], [[]], [undefined], [,], cyclic, items, sparse, named, hidden, new C(), huge, own, new Date(NaN), Object.freeze([1, { a: 2 }]), Object.freeze({ '': 1, b: 2, 1: 3 }),
+                  (function () { return { arguments }; })().length, [1, 2, 3, [date, date]], new (class extends Array { })(3), { value: 1, writable: false, get: 2 }];
+              };
+              const count = values().length;
+              const wrong = [];
+              for (let i = 0; i < count; i++) {
+                const expected = describe(clone([values()[i], new Map()])[0]);
+                if (describe(clone(values()[i])) !== expected) wrong.push(i);
+              }
+
+              onmessage = e => {
+                const described = describe(e.data);
+                if (described !== describe(structuredClone([values(), new Map()])[0])) wrong.push('message');
+                document.title = count + '|' + wrong + '|' + (described.includes('inherited'));
+              };
+              postMessage(values(), '*');
+            </script>
+            """);
+        Assert.Empty(_errors);
+        Assert.Equal("37||false", document.Title);
+    }
+
+    [Fact]
+    public void StructuredClone_CommonValues_RandomValuesAreTheOnesOfTheScript()
+    {
+        var document = Load($$"""
+            <script>
+              {{DescribeValueScript}}
+              let seed = 12345;
+              const random = n => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor(seed / 65536) % n; };
+              const create = () => {
+                const objects = [];
+                const value = depth => {
+                  switch (random(depth > 4 ? 6 : 12)) {
+                    case 0: return random(1000) - 500;
+                    case 1: return 's' + random(5);
+                    case 2: return [undefined, null, true, -0, NaN, 1n][random(6)];
+                    case 3: return random(1000) / 7;
+                    case 4: return objects.length > 0 ? objects[random(objects.length)] : null;
+                    case 5: { const date = new Date(random(1000)); objects.push(date); return date; }
+                    case 6: case 7: case 8: {
+                      const array = []; objects.push(array);
+                      for (let i = random(5); i > 0; i--) { if (random(6) === 0) array.length++; else array.push(value(depth + 1)); }
+                      if (random(6) === 0) array['p' + random(3)] = value(depth + 1);
+                      return array;
+                    }
+                    default: {
+                      const object = {}; objects.push(object);
+                      for (let i = random(5); i > 0; i--) object[random(3) === 0 ? random(20) : 'k' + random(9)] = value(depth + 1);
+                      return object;
+                    }
+                  }
+                };
+                return value(0);
+              };
+              const values = Array.from({ length: 500 }, create);
+              const wrong = values.filter(value => {
+                const actual = describe(structuredClone(value));
+                return actual !== describe(value) || actual !== describe(structuredClone([value, new Map()])[0]);
+              });
+              const request = indexedDB.open('db');
+              request.onupgradeneeded = () => request.result.createObjectStore('store', { autoIncrement: true });
+              request.onsuccess = () => {
+                const store = request.result.transaction('store', 'readwrite').objectStore('store');
+                for (const value of values) store.put(value);
+                store.getAll().onsuccess = e => {
+                  const stored = e.target.result.filter((value, i) => describe(value) === describe(values[i])).length;
+                  document.title = [wrong.length, stored, values.filter(value => typeof value === 'object').length > 100];
+                };
+              };
+            </script>
+            """);
+        Assert.Empty(_errors);
+        Assert.Equal("0,500,true", document.Title);
+    }
+
+    [Fact]
+    public void StructuredClone_AccessorsAndProxies_RunOnceInOrder()
+    {
+        var document = Load("""
+            <script>
+              const log = [];
+              const value = {
+                first: { a: 1 },
+                get getter() { log.push('getter'); value.added = 1; delete value.deleted; value.last = 'changed'; return [1]; },
+                deleted: 1,
+                last: { get b() { log.push('b'); return 2; } },
+              };
+              const clone = structuredClone(value);
+              const attempt = v => { try { structuredClone(v); log.push('cloned'); } catch (e) { log.push(e.name ?? e); } };
+              attempt({ a: [1], get b() { log.push('throws'); throw 'thrown'; }, c() { } });
+              attempt([{ get b() { log.push('before'); return 1; } }, () => { }, { get b() { log.push('after'); } }]);
+              attempt({ a: { b: Symbol() } });
+              attempt([new Proxy({}, { ownKeys() { log.push('trap'); return []; } })]);
+              attempt([Object.setPrototypeOf(new ReadableStream(), Object.prototype)]);
+              attempt([Object.setPrototypeOf(new Response(), null)]);
+              attempt([Object.setPrototypeOf(new Observable(() => { }), Array.prototype)]);
+              document.title = JSON.stringify(clone) + log;
+            </script>
+            """);
+        Assert.Empty(_errors);
+        Assert.Equal("""{"first":{"a":1},"getter":[1],"last":"changed"}getter,throws,thrown,before,DataCloneError,DataCloneError,DataCloneError,DataCloneError,DataCloneError,DataCloneError""", document.Title);
+    }
+
+    [Fact]
+    public void StructuredClone_ManyRows_FitsInTheDefaultMemoryLimit()
+    {
+        var document = Load("""
+            <script>
+              const rows = Array.from({ length: 20000 }, (_, i) => ({ id: i, name: 'n' + i, tags: ['a', 'b'], p: { x: i, y: i } }));
+              const clone = structuredClone(rows);
+              document.title = clone.length + JSON.stringify(clone[19999]);
+            </script>
+            """);
+        Assert.Empty(_errors);
+        Assert.Equal("""20000{"id":19999,"name":"n19999","tags":["a","b"],"p":{"x":19999,"y":19999}}""", document.Title);
+    }
+
     [Fact]
     public void StructuredClone_InADeepCallStack_IsCorrectOrThrows()
     {

@@ -72,12 +72,56 @@ internal static class IdbOperations
         return operations.ConvertToKey(result, multiEntry);
     }
 
-    /// <summary>https://w3c.github.io/IndexedDB/#clone-a-value</summary>
-    public static object? Clone(IdbTransaction transaction, object? value)
-        => transaction.RunInactive(() => transaction.Operations.Deserialize(transaction.Operations.SerializeForStorage(value)));
+    /// <summary>
+    /// https://w3c.github.io/IndexedDB/#clone-a-value. The clone is the value that the serialized form describes: its objects are
+    /// created when a key path needs them.
+    /// </summary>
+    public static ClonedValue Clone(IdbTransaction transaction, object? value)
+        => transaction.RunInactive(() =>
+        {
+            var operations = transaction.Operations;
+            var clone = new ClonedValue(operations, operations.SerializeForStorage(value));
+            if (!SerializedCommonObject.IsCommonValue(clone.Serialized.Root))
+            {
+                // The deserialization of the other objects can fail: the exception is the one of the clone
+                _ = clone.Value;
+            }
+
+            return clone;
+        });
+
+    /// <summary>The clone of a value (see <see cref="Clone"/>), which no code of the page can change.</summary>
+    internal sealed class ClonedValue(IIndexedDBValueOperations operations, AgentSerializedValue serialized)
+    {
+        private object? _value;
+        private bool _hasValue;
+
+        public AgentSerializedValue Serialized { get; private set; } = serialized;
+
+        public object? Value
+        {
+            get
+            {
+                if (!_hasValue)
+                {
+                    _value = operations.Deserialize(Serialized);
+                    _hasValue = true;
+                }
+
+                return _value;
+            }
+        }
+
+        /// <summary>https://w3c.github.io/IndexedDB/#inject-a-key-into-a-value-using-a-key-path</summary>
+        public void InjectKey(IdbKey key, string keyPath)
+        {
+            operations.InjectKey(Value, key, keyPath);
+            Serialized = operations.SerializeForStorage(Value);
+        }
+    }
 
     /// <summary>https://w3c.github.io/IndexedDB/#store-a-record-into-an-object-store</summary>
-    public static IdbKey StoreRecord(IndexedDBBackendTransaction backend, IIndexedDBValueOperations operations, ObjectStoreInfo store, object? value, IdbKey? key, bool noOverwrite)
+    public static IdbKey StoreRecord(IndexedDBBackendTransaction backend, IIndexedDBValueOperations operations, ObjectStoreInfo store, ClonedValue value, IdbKey? key, bool noOverwrite)
     {
         long? newCurrentNumber = null;
         if (store.AutoIncrement)
@@ -93,7 +137,7 @@ internal static class IdbOperations
                 newCurrentNumber = current + 1;
                 if (store.KeyPath is { Path: { } path })
                 {
-                    operations.InjectKey(value, key, path);
+                    value.InjectKey(key, path);
                 }
             }
             else if (key.Type == IdbKeyType.Number)
@@ -117,7 +161,7 @@ internal static class IdbOperations
             IdbKey? indexKey;
             try
             {
-                indexKey = ExtractKey(operations, value, index.KeyPath, index.MultiEntry, out _);
+                indexKey = ExtractKey(operations, value.Value, index.KeyPath, index.MultiEntry, out _);
             }
             catch (Exception ex) when (ex is not OutOfMemoryException && !operations.IsTerminationException(ex))
             {
@@ -139,7 +183,7 @@ internal static class IdbOperations
             }
         }
 
-        var serialized = StructuredValueEncoding.Encode(operations.SerializeForStorage(value));
+        var serialized = StructuredValueEncoding.Encode(value.Serialized);
         if (newCurrentNumber is { } number2)
         {
             backend.SetKeyGeneratorCurrentNumber(store.Id, number2);

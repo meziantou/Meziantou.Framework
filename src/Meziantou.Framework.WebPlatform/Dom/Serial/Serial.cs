@@ -527,7 +527,7 @@ public sealed class SerialPort : EventTarget
                     Global.QueueGlobalTask(() =>
                     {
                         // As in Chromium, the port stays open when a stream cannot be canceled (it is locked)
-                        _pendingClose = null;
+                        ClearPendingClose();
                         if (_portState == SerialPortState.Closing)
                         {
                             _portState = SerialPortState.Opened;
@@ -547,7 +547,7 @@ public sealed class SerialPort : EventTarget
                 _ = CloseConnection().ContinueWith(
                     _ => Global.QueueGlobalTask(() =>
                     {
-                        _pendingClose = null;
+                        ClearPendingClose();
                         result.TrySetResult();
                     }),
                     CancellationToken.None,
@@ -558,6 +558,15 @@ public sealed class SerialPort : EventTarget
             TaskContinuationOptions.ExecuteSynchronously,
             TaskScheduler.Default);
         return result.Task;
+
+        // The page can open the port and close it again before the end of this close
+        void ClearPendingClose()
+        {
+            if (ReferenceEquals(_pendingClose, pendingClose))
+            {
+                _pendingClose = null;
+            }
+        }
     }
 
     /// <summary>

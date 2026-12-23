@@ -82,7 +82,15 @@ public static partial class WebPlatformFuzzTargets
                     }
 
                     provider.Allow(host, DeviceOrigin);
+                    var previousDevice = device;
                     device = GetDevice();
+                    if (!ReferenceEquals(previousDevice, device))
+                    {
+                        // The page can also open the object that it got before a disconnection: only one of them is used
+                        page.Add(previousDevice.Close());
+                        page.Settle();
+                    }
+
                     if (!device.Opened)
                     {
                         page.CheckCanOpen(device.Open);

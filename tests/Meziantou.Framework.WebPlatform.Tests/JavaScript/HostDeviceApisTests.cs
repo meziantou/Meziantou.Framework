@@ -3420,6 +3420,9 @@ public sealed class HostDeviceApisTests : IDisposable
 
         public CancellationToken CancellationToken { get; private set; }
 
+        /// <summary>The task of the sessions that are closed.</summary>
+        public Task Closing { get; set; } = Task.CompletedTask;
+
         public void CompleteOpening() => _opening.TrySetResult();
 
         public async Task<T> Open<T>(T session, CancellationToken cancellationToken)
@@ -3434,7 +3437,7 @@ public sealed class HostDeviceApisTests : IDisposable
         {
             Interlocked.Increment(ref _closeCount);
             _closed.TrySetResult();
-            return Task.CompletedTask;
+            return Closing;
         }
     }
 
@@ -3827,6 +3830,51 @@ public sealed class HostDeviceApisTests : IDisposable
         Assert.Equal("NetworkError", await RunAsync(document));
         Assert.Equal("opened=1 closed=1", sessions.Counts);
         Assert.False(providers.BluetoothDevice.IsConnected);
+    }
+
+    [Fact]
+    public async Task Bluetooth_AConnectionLostWhileTheDeviceIsRemovedIsNotConnected()
+    {
+        var sessions = new HostSessions();
+        var providers = new DeviceProviders(sessions);
+        var document = Load("", providers.CreateOptions());
+        var (getDevice, open) = GetDeviceScripts("bluetooth");
+        await RunAsync(document, $"{getDevice}.then(d => {{ window.device = d; return {open}; }}).then(() => document.title = 'connected', e => document.title = e.name)");
+
+        // The connection completes and is lost while the device has no provider, then the device is back before the task of the page
+        providers.Bluetooth.RemoveDevice(providers.BluetoothDevice);
+        sessions.CompleteOpening();
+        providers.BluetoothDevice.Disconnect();
+        providers.Bluetooth.AddDevice(providers.BluetoothDevice);
+        Assert.Equal("NetworkError", await RunAsync(document));
+        Assert.Equal("false", await RunAsync(document, "document.title = device.gatt.connected"));
+    }
+
+    [Fact]
+    public async Task Serial_ClosingAgainBeforeTheEndOfTheFirstCloseCompletes()
+    {
+        var sessions = new HostSessions();
+        sessions.CompleteOpening();
+        var closing = new TaskCompletionSource();
+        var providers = new DeviceProviders(sessions);
+        sessions.Closing = closing.Task;
+        var document = Load("", providers.CreateOptions());
+        await RunAsync(document, """
+            navigator.serial.getPorts().then(async ([port]) => {
+              await port.open({ baudRate: 9600 });
+              window.port = port;
+              window.firstClose = port.close();
+              await port.open({ baudRate: 9600 });
+              port.readable;
+              document.title = 'opened again';
+            });
+            """);
+        Assert.Equal("opened again", document.Title);
+
+        // The first close ends in a task that runs after the second call
+        closing.SetResult();
+        Assert.Equal("closed", await RunAsync(document, "Promise.all([window.firstClose, port.close()]).then(() => document.title = 'closed')"));
+        Assert.Equal("opened=2 closed=2", sessions.Counts);
     }
 
     [Theory]

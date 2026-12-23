@@ -30,7 +30,50 @@ internal readonly record struct CssLonghandValue(string Name, string Value, stri
 /// <summary>An immutable copy of the value of a longhand (see <see cref="Om.CssDeclarationEntry.Snapshot"/>): the cascaded values reference it instead of copying it.</summary>
 internal sealed class CssLonghandSnapshot(CssLonghandValue value)
 {
+    private CssValueDependencies? _dependencies;
+
     public CssLonghandValue Value { get; } = value;
+
+    /// <summary>What the computed value depends on, other than the inherited values and the custom properties (found once in the text of the value).</summary>
+    public CssValueDependencies Dependencies => _dependencies ??= GetDependencies(Value.Value) | GetDependencies(Value.ShorthandValue);
+
+    private static CssValueDependencies GetDependencies(string? text)
+    {
+        // (most values are keywords, colors and dimensions)
+        if (string.IsNullOrEmpty(text))
+            return CssValueDependencies.None;
+
+        var result = CssValueDependencies.None;
+        if (Contains(text, "attr(") || Contains(text, "sibling-"))
+        {
+            result |= CssValueDependencies.Element;
+        }
+
+        if (Contains(text, "cq") || Contains(text, "revert"))
+        {
+            result |= CssValueDependencies.StyleSheets;
+        }
+
+        return result;
+
+        static bool Contains(string text, string value) => text.Contains(value, StringComparison.OrdinalIgnoreCase);
+    }
+}
+
+/// <summary>What the computed value of a declaration depends on, other than the inherited values and the custom properties of the element.</summary>
+[Flags]
+internal enum CssValueDependencies : byte
+{
+    None = 0,
+
+    /// <summary>The attributes or the position of the element (<c>attr()</c>, <c>sibling-index()</c>, <c>sibling-count()</c>).</summary>
+    Element = 1,
+
+    /// <summary>
+    /// The other rules of the style sheets: the size of a query container, and the other declarations of the property
+    /// (a substitution that results in <c>revert</c>, <c>revert-layer</c> or <c>revert-rule</c>).
+    /// </summary>
+    StyleSheets = 2,
 }
 
 /// <summary>Parses the values of properties, expands the shorthands and serializes them (https://drafts.csswg.org/cssom/#serialize-a-css-value).</summary>

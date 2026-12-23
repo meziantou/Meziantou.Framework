@@ -425,24 +425,126 @@ internal sealed partial class ComputedStyle
 
     /// <summary>
     /// Returns whether the style has the same after-change computed values as another style of the same element (e.g. its
-    /// before-change style): the elements of the inheritance chain are the same, with the same cascaded values and no
-    /// animation other than the CSS transitions.
+    /// before-change style): the elements of the inheritance chain are the same, with the same cascaded values, and neither the
+    /// element nor its ancestors have an animation other than the CSS transitions that may change the values of the element.
     /// </summary>
     internal bool HasSameComputedValuesAs(ComputedStyle other)
     {
+        var acrossStyleSheets = false;
         if (!Engine.BeforeChangeComparableByCascade)
-            return false;
-
-        for (ComputedStyle? a = this, b = other; ; a = a.Parent, b = b.Parent)
         {
-            if (a is null || b is null)
-                return a is null && b is null;
-
-            // (the overlay of an element depends on whether it is in the top layer, not on its cascaded values)
-            if (!ReferenceEquals(a.Element, b.Element) || a.PseudoElement != b.PseudoElement || a.HasEffectsInEffect() || b.HasEffectsInEffect() || !HaveSameCascadedValues(a._cascaded, b._cascaded)
-                || a._hasOverlayAutoRule != b._hasOverlayAutoRule)
+            acrossStyleSheets = Engine.BeforeChangeComparableByCascadeAcrossStyleSheets;
+            if (!acrossStyleSheets)
                 return false;
         }
+
+        if (HasEffectsInEffect() || other.HasEffectsInEffect() || !HasSameDeclarationsAs(other, acrossStyleSheets))
+            return false;
+
+        var (parent, otherParent) = (Parent, other.Parent);
+        if (parent is null || otherParent is null)
+            return parent is null && otherParent is null;
+
+        if (InheritsFromEffectsOf(parent) || InheritsFromEffectsOf(otherParent))
+            return false;
+
+        // (the last comparison is compared by reference: the styles do not change in a generation)
+        var last = Engine.LastParentComparison;
+        if (!ReferenceEquals(last.Style, parent) || !ReferenceEquals(last.Other, otherParent))
+        {
+            last = (parent, otherParent, parent.InheritsSameValuesAs(otherParent, acrossStyleSheets));
+            Engine.LastParentComparison = last;
+        }
+
+        return last.Result;
+    }
+
+    /// <summary>
+    /// Returns whether the descendants of an element inherit the same values from this style of the element as from another one
+    /// (see <see cref="HasSameComputedValuesAs"/>). The values of the properties that only affect the element itself may differ.
+    /// </summary>
+    private bool InheritsSameValuesAs(ComputedStyle other, bool acrossStyleSheets)
+    {
+        var (a, b) = (this, other);
+        while (true)
+        {
+            if (!a.HasOnlyEffectsNeutralToDescendants() || !b.HasOnlyEffectsNeutralToDescendants() || !a.HasSameDeclarationsAs(b, acrossStyleSheets))
+                return false;
+
+            if (a.Parent is not { } parent || b.Parent is not { } otherParent)
+                return a.Parent is null && b.Parent is null;
+
+            if (a.InheritsFromEffectsOf(parent) || b.InheritsFromEffectsOf(otherParent))
+                return false;
+
+            (a, b) = (parent, otherParent);
+        }
+    }
+
+    private bool HasSameDeclarationsAs(ComputedStyle other, bool acrossStyleSheets)
+    {
+        // (the overlay of an element depends on whether it is in the top layer, not on its cascaded values)
+        return ReferenceEquals(Element, other.Element) && PseudoElement == other.PseudoElement && _hasOverlayAutoRule == other._hasOverlayAutoRule && HaveSameCascadedValues(_cascaded, other._cascaded, acrossStyleSheets);
+    }
+
+    /// <summary>
+    /// Whether the effects in effect of the element, other than the ones of its CSS transitions, only animate properties whose value
+    /// changes no computed value of the descendants, unless they explicitly inherit it (see <see cref="InheritsFromEffectsOf"/>).
+    /// </summary>
+    private bool HasOnlyEffectsNeutralToDescendants()
+    {
+        if (_effects is not { Count: > 0 } effects)
+            return true;
+
+        foreach (var effect in effects)
+        {
+            if (effect.Animation is CssTransition || !effect.IsInEffect)
+                continue;
+
+            foreach (var property in effect.AnimatedProperties)
+            {
+                if (!CssPropertyDependencies.OnlyAffectsPaintingOfElement(property))
+                    return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>Whether a declaration of the style may inherit the value of a property animated by an effect of its parent.</summary>
+    private bool InheritsFromEffectsOf(ComputedStyle parent)
+    {
+        if (parent._effects is not { Count: > 0 } effects)
+            return false;
+
+        foreach (var effect in effects)
+        {
+            if (effect.Animation is CssTransition || !effect.IsInEffect)
+                continue;
+
+            foreach (var property in effect.AnimatedProperties)
+            {
+                if (MayExplicitlyInherit(property))
+                    return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Whether the value of a property that is not inherited may be the one of the parent: its declaration (or the one of
+    /// <c>all</c>) is <c>inherit</c>, or contains a substitution function that may result in it.
+    /// </summary>
+    internal bool MayExplicitlyInherit(string property)
+    {
+        if (!TryGetCascadedValue(property, out var cascaded) && !_cascaded.TryGetValue("all", out cascaded))
+            return false;
+
+        var value = cascaded.Value;
+        return MayInherit(value.Value) || MayInherit(value.ShorthandValue);
+
+        static bool MayInherit(string? text) => text is not null && (text.Contains("inherit", StringComparison.OrdinalIgnoreCase) || text.Contains("--", StringComparison.Ordinal) || text.Contains("attr(", StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>Whether an effect other than a CSS transition is in effect (the transitions are not part of the after-change style).</summary>
@@ -460,7 +562,7 @@ internal sealed partial class ComputedStyle
         return false;
     }
 
-    private static bool HaveSameCascadedValues(Dictionary<string, CascadedValue> a, Dictionary<string, CascadedValue> b)
+    private static bool HaveSameCascadedValues(Dictionary<string, CascadedValue> a, Dictionary<string, CascadedValue> b, bool acrossStyleSheets)
     {
         if (ReferenceEquals(a, b))
             return true;
@@ -468,13 +570,14 @@ internal sealed partial class ComputedStyle
         if (a.Count != b.Count)
             return false;
 
+        var dependencies = acrossStyleSheets ? CssValueDependencies.Element | CssValueDependencies.StyleSheets : CssValueDependencies.Element;
         foreach (var (name, value) in a)
         {
             if (!b.TryGetValue(name, out var other) || !value.Value.Equals(other.Value) || !Equals(value.Source, other.Source) || value.IsImportant != other.IsImportant)
                 return false;
 
             // The values of attr() and of the tree-counting functions depend on the element, not only on the cascaded value
-            if (value.Value.Value.Contains("attr(", StringComparison.OrdinalIgnoreCase) || value.Value.Value.Contains("sibling-", StringComparison.OrdinalIgnoreCase))
+            if ((value.Dependencies & dependencies) != CssValueDependencies.None || (acrossStyleSheets && value.Mixin is not null))
                 return false;
         }
 

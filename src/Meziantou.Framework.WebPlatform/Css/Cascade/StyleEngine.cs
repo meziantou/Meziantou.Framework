@@ -158,6 +158,9 @@ internal sealed partial class StyleEngine
     /// </summary>
     internal string?[] InitialValues { get; } = new string?[CssPropertyRegistry.PropertyNameCount];
 
+    /// <summary>The matching transitions of the elements (see <see cref="CssTransitionUpdater"/>), cleared when the registered custom properties change.</summary>
+    internal Dictionary<CssTransitionUpdater.MatchingTransitionsKey, CssTransitionUpdater.MatchingTransitions> MatchingTransitions { get; } = [];
+
     private readonly Dictionary<ShadowRoot, PartElementMap> _partElementMaps = new(ReferenceEqualityComparer.Instance);
     private int _domVersion = -1;
     private int _elementStateVersion = -1;
@@ -176,6 +179,75 @@ internal sealed partial class StyleEngine
 
     /// <summary>Whether the before-change styles have the same computed values as the new styles when their cascaded values are the same.</summary>
     internal bool BeforeChangeComparableByCascade { get; private set; }
+
+    /// <summary>
+    /// Whether the style sheets changed since the before-change styles, but not the rules that the computed values depend on (see
+    /// <see cref="IsStyleSheetChangeComparable"/>): the before-change styles are also comparable by their cascaded values, except
+    /// for the values that depend on the style sheets (see <see cref="CssValueDependencies.StyleSheets"/>).
+    /// </summary>
+    internal bool BeforeChangeComparableByCascadeAcrossStyleSheets
+    {
+        get
+        {
+            if (_styleSheetChange is { } change)
+            {
+                // (the comparison may compute the styles of the root and body elements: they are not comparable meanwhile)
+                _styleSheetChange = null;
+                _styleSheetChangeComparable = IsStyleSheetChangeComparable(change);
+            }
+
+            return _styleSheetChangeComparable;
+        }
+    }
+
+    /// <summary>The state before the last change of the style sheets, until it is compared with the current one.</summary>
+    private StyleSheetChange? _styleSheetChange;
+    private bool _styleSheetChangeComparable;
+
+    /// <summary>The last styles of two parents compared by <see cref="ComputedStyle.HasSameComputedValuesAs"/>, and the result: the children of an element are compared one after the other.</summary>
+    internal (ComputedStyle? Style, ComputedStyle? Other, bool Result) LastParentComparison { get; set; }
+
+    /// <param name="Tree">The rules of the style sheets of the document.</param>
+    /// <param name="RegisteredProperties">The registered custom properties, or null when no style used them.</param>
+    /// <param name="ViewportUnitGutters">The scrollbar gutters of the viewport units, or null when no style used them.</param>
+    private sealed record StyleSheetChange(TreeStyles Tree, Dictionary<string, CustomPropertyRegistration>? RegisteredProperties, (double Width, double Height)? ViewportUnitGutters);
+
+    /// <summary>
+    /// Whether the computed values of the same cascaded values are the same before and after a change of the style sheets: the
+    /// registered custom properties, the custom functions, the color profiles, the font faces (the font-relative units) and the
+    /// scrollbar gutters of the viewport units are the same.
+    /// </summary>
+    private bool IsStyleSheetChangeComparable(StyleSheetChange change)
+    {
+        var tree = GetTreeStyles(_document);
+        var previous = change.Tree;
+        if (tree.FunctionRules.Count > 0 || previous.FunctionRules.Count > 0 || tree.ColorProfileRules.Count > 0 || previous.ColorProfileRules.Count > 0
+            || tree.FontFaceLayers.Count != previous.FontFaceLayers.Count)
+        {
+            return false;
+        }
+
+        foreach (var (rule, layer) in tree.FontFaceLayers)
+        {
+            if (!previous.FontFaceLayers.TryGetValue(rule, out var previousLayer) || layer != previousLayer)
+                return false;
+        }
+
+        if (change.RegisteredProperties is { } previousProperties)
+        {
+            var properties = RegisteredProperties;
+            if (properties.Count != previousProperties.Count)
+                return false;
+
+            foreach (var (name, registration) in properties)
+            {
+                if (!previousProperties.TryGetValue(name, out var previousRegistration) || registration != previousRegistration)
+                    return false;
+            }
+        }
+
+        return change.ViewportUnitGutters is not { } gutters || gutters == Layout.ScrollContainers.GetViewportUnitGutters(this);
+    }
     private (int Dom, int ElementState, int Style, MediaEnvironment? Environment) _animationFlushVersion = (-1, -1, -1, null);
     private MediaEnvironment? _environment;
     private Dictionary<string, CustomPropertyRegistration>? _registeredProperties;
@@ -1697,7 +1769,13 @@ internal sealed partial class StyleEngine
 
         // The computed values only depend on the cascaded values (and the inherited values) when the style sheets and the
         // environment did not change (e.g. a viewport unit, a font, a registered property)
-        BeforeChangeComparableByCascade = styleVersion == _styleVersion && environment == _environment && fontVersion == _fontVersion;
+        var sameEnvironment = environment == _environment && fontVersion == _fontVersion;
+        BeforeChangeComparableByCascade = styleVersion == _styleVersion && sameEnvironment;
+        LastParentComparison = default;
+        _styleSheetChangeComparable = false;
+        _styleSheetChange = !BeforeChangeComparableByCascade && sameEnvironment && _environmentOverride is null && !_document.HasShadowRoots && _trees.TryGetValue(_document, out var previousTree) && previousTree.StyleVersion == _styleVersion
+            ? new StyleSheetChange(previousTree, _registeredProperties, _viewportUnitGutters)
+            : null;
 
         // https://html.spec.whatwg.org/multipage/images.html#img-environment-changes: the images that use srcset or picture
         // react to the changes of the environment (the size of the viewport, the device pixel ratio...)
@@ -1732,6 +1810,7 @@ internal sealed partial class StyleEngine
         _queriedContainerSizes?.Clear();
         _queriedAnchoredFallbacks?.Clear();
         _registeredProperties = null;
+        MatchingTransitions.Clear();
         _viewportUnitGutters = null;
 
         // The styles before the change are kept for the transitions (https://drafts.csswg.org/css-transitions-1/#before-change-style),
@@ -4726,6 +4805,9 @@ internal readonly struct CascadedValue
 
     /// <summary>The precedence of the winning declaration (the higher the more important): it orders the logical and physical properties that map to each other.</summary>
     public long Rank { get; }
+
+    /// <summary>What the computed value depends on, other than the inherited values and the custom properties.</summary>
+    public CssValueDependencies Dependencies => _value?.Dependencies ?? CssValueDependencies.None;
 
     /// <summary>The base URL, the tree scope and the mixin of the declaration, or null when they are all null.</summary>
     public CascadedValueSource? Source { get; }

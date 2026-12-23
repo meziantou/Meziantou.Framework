@@ -1,4 +1,5 @@
 using Meziantou.Framework.WebPlatform.Animations;
+using Meziantou.Framework.WebPlatform.Css.Om;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Html;
 using Microsoft.Extensions.Time.Testing;
@@ -132,6 +133,91 @@ public sealed class CssTransitionsTests : IDisposable
         target.Style.SetProperty("opacity", "0");
         Assert.Equal("rgb(0, 0, 100)", GetComputed(target, "color"));
         Assert.Equal("0.5", GetComputed(target, "opacity"));
+    }
+
+    [Theory]
+    [InlineData("div { width: 10px }", ".unused { width: 20px }", 0)]
+    [InlineData("div { width: 10px }", "div { width: 20px }", 1)]
+    [InlineData("div { --a: 10px; width: var(--a) }", ".unused { --a: 20px }", 0)]
+    [InlineData("div { --a: 10px; width: var(--a) }", "body { --a: 20px }", 0)]
+    [InlineData("body { --a: 10px } div { width: var(--a) }", "body { --a: 20px }", 1)]
+    [InlineData("div { width: var(--a, 10px) }", "@property --a { syntax: '<length>'; inherits: false; initial-value: 20px }", 1)]
+    [InlineData("@function --f() { result: 10px } div { width: --f() }", "@function --f() { result: 20px }", 1)]
+    [InlineData("@layer a { div { width: 10px } } @layer b { div { width: revert-layer } }", "@layer a { div { width: 20px } }", 1)]
+    [InlineData("@layer a { div { width: 10px } } @layer b { div { width: var(--a, revert-layer) } }", "@layer a { div { width: 20px } }", 1)]
+    [InlineData("div { width: 10vw }", "html { overflow: scroll; scrollbar-gutter: stable; scrollbar-width: auto }", 1)]
+    [InlineData("body { container-type: inline-size; width: 100px } div { width: 10cqw }", "body { width: 200px }", 1)]
+    public void StyleSheetChange_StartsTheTransitionsOfTheComputedValuesThatChange(string css, string added, int transitions)
+    {
+        var document = Load($"<!DOCTYPE html><style>div {{ transition: all 1s }} {css}</style><body><div id=target></div>");
+        var target = document.GetElementById("target")!;
+        var width = GetComputed(target, "width");
+        ((CssStyleSheet)document.StyleSheets[0]!).InsertRule(added, ((CssStyleSheet)document.StyleSheets[0]!).CssRules.Length);
+        Assert.Equal(transitions, target.GetAnimations().OfType<CssTransition>().Count(transition => transition.TransitionProperty == "width"));
+        Assert.Equal(width, GetComputed(target, "width"));
+    }
+
+    [Theory]
+    [InlineData("opacity", "opacity: 0.9", 0)]
+    [InlineData("opacity", "opacity: inherit", 1)]
+    [InlineData("opacity", "--a: inherit; opacity: var(--b, inherit)", 1)]
+    [InlineData("background-color", "background: inherit", 1)]
+    [InlineData("color", "", 1)]
+    [InlineData("color", "color: red", 0)]
+    public void AnimatedAncestor_StartsTheTransitionsOfTheInheritedValues(string property, string css, int transitions)
+    {
+        var document = Load($"<!DOCTYPE html><style>span {{ {css}; transition: all 1s }}</style><div id=parent><b><span id=target></span></b></div><style>b {{ all: inherit }}</style>");
+        var target = document.GetElementById("target")!;
+        var (from, to) = property == "opacity" ? ("0", "1") : ("rgb(0, 0, 0)", "rgb(200, 200, 200)");
+        var animation = document.GetElementById("parent")!.Animate([new Keyframe { Properties = { [property] = from } }, new Keyframe { Properties = { [property] = to } }], new KeyframeAnimationOptions { Duration = 1000 });
+        animation.Pause();
+        animation.CurrentTime = 100;
+        _ = GetComputed(target, property);
+        animation.CurrentTime = 600;
+        _ = GetComputed(target, property);
+        Assert.Equal(transitions, target.GetAnimations().OfType<CssTransition>().Count(transition => transition.TransitionProperty == property));
+    }
+
+    [Theory]
+    [InlineData("transition: all 1s", true)]
+    [InlineData("transition: all 0s", true)]
+    [InlineData("transition: color .15s, background-color .15s, border-color .15s, box-shadow .15s", true)]
+    [InlineData("transition: all 1s", false)]
+    public void UnrelatedChange_DoesNotComputeTheTransitionedProperties(string declaration, bool changeStyleSheet)
+    {
+        // 200 elements
+        var reference = Measure("transition: none");
+        var allocated = Measure(declaration);
+        Assert.True(allocated < reference * 2, $"{allocated} bytes, {reference} bytes without transition");
+
+        long Measure(string css)
+        {
+            var document = Load($"<!DOCTYPE html><style>b {{ {css} }}</style><div id=parent>{string.Concat(Enumerable.Repeat("<b></b>", 200))}</div>");
+            var elements = document.GetElementById("parent")!.ChildNodes.Cast<Element>().ToArray();
+            var engine = document.GetStyleEngine();
+            var animation = changeStyleSheet ? null : document.GetElementById("parent")!.Animate([new Keyframe { Properties = { ["opacity"] = "0" } }], new KeyframeAnimationOptions { Duration = 1000 });
+            animation?.Pause();
+            for (var i = 0; ; i++)
+            {
+                if (animation is not null)
+                {
+                    animation.CurrentTime = i * 10;
+                }
+                else
+                {
+                    ((CssStyleSheet)document.StyleSheets[0]!).InsertRule(".unused { color: red }", 0);
+                }
+
+                var before = GC.GetAllocatedBytesForCurrentThread();
+                foreach (var element in elements)
+                {
+                    _ = engine.GetStyle(element).GetComputedValue("color");
+                }
+
+                if (i == 3)
+                    return GC.GetAllocatedBytesForCurrentThread() - before;
+            }
+        }
     }
 
     [Fact]

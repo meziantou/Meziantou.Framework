@@ -1089,6 +1089,33 @@ internal sealed partial class ComputedStyle
         return ComputeValue(entry);
     }
 
+    /// <summary>
+    /// Returns the computed value of a longhand as <see cref="GetComputedValue(string)"/> does, but does not store the value of a
+    /// property without cascaded value (the initial value or the value of the parent): the values of a style that are only
+    /// compared once (see <see cref="Animations.CssTransitionUpdater"/>) do not grow its table.
+    /// </summary>
+    internal string PeekComputedValue(string property)
+    {
+        if (CssPropertyRegistry.GetEntry(property) is not { } entry)
+            return "";
+
+        if (_computed.TryGetValue(entry, out var computed))
+            return computed;
+
+        if (!entry.Definition.IsShorthand && LogicalProperties.GetPhysicalProperty(entry, this) is null)
+        {
+            if (entry.Definition.Inherited && GetInheritanceSource(entry) is { } source && !source._computed.ContainsKey(entry) && HasValueWithoutComputation(entry))
+            {
+                ComputeAncestors(entry);
+            }
+
+            if (TryGetValueWithoutComputation(entry, out var value))
+                return value;
+        }
+
+        return GetComputedValue(property);
+    }
+
     private string ComputeValue(CssPropertyEntry entry)
     {
         var property = entry.Name;
@@ -1104,27 +1131,8 @@ internal sealed partial class ComputedStyle
         if (definition.IsShorthand)
             return "";
 
-        // Most values of a style are the values of the properties that have no cascaded value: the initial value of a property
-        // that is not inherited, which the engine computes once when it does not depend on the element (see
-        // CssValueComputer.ComputeInitialValue), or the value of the parent, when it is computed. This is the value that
-        // ComputeProperty returns, without its other cases.
-        if (!IsHighlight && UnvisitedStyle is null && _effects is null && _smilAnimations is null && !Environment.ForcedColors)
-        {
-            if (definition.Inherited)
-            {
-                // (an inherited font-size also inherits its origin, and a ::marker does not inherit the indent and the alignment
-                // of its list item, see ComputeUnanimatedCascadedProperty)
-                if (property is not ("font-size" or "text-indent" or "text-align-all" or "text-align-last") && GetInheritanceSource(entry) is { } source
-                    && source._computed.TryGetValue(entry, out var inherited) && !TryGetCascadedValue(property, out _))
-                {
-                    return _computed.Set(entry, inherited, Engine);
-                }
-            }
-            else if (CssValueComputer.GetCachedInitialValue(Engine, entry) is { } initial && !HasUserAgentImportantOverlay(property) && !TryGetCascadedValue(property, out _))
-            {
-                return _computed.Set(entry, initial, Engine);
-            }
-        }
+        if (TryGetValueWithoutComputation(entry, out var known))
+            return _computed.Set(entry, known, Engine);
 
         // The value often depends on the same property of the parent (inheritance, display, font-size...): it is computed
         // for the ancestors first, from the topmost one, so the recursion does not go as deep as the tree.
@@ -1155,6 +1163,39 @@ internal sealed partial class ComputedStyle
         }
 
         return _computed.Set(entry, result, Engine);
+    }
+
+    /// <summary>
+    /// Most values of a style are the values of the properties that have no cascaded value: the initial value of a property that is
+    /// not inherited, which the engine computes once when it does not depend on the element (see
+    /// <see cref="CssValueComputer.ComputeInitialValue"/>), or the value of the parent, when it is computed. This is the value that
+    /// <see cref="ComputeProperty"/> returns, without its other cases.
+    /// </summary>
+    private bool TryGetValueWithoutComputation(CssPropertyEntry entry, [NotNullWhen(true)] out string? value)
+    {
+        value = null;
+        if (!HasValueWithoutComputation(entry))
+            return false;
+
+        if (!entry.Definition.Inherited)
+        {
+            value = CssValueComputer.GetCachedInitialValue(Engine, entry);
+            return value is not null;
+        }
+
+        return GetInheritanceSource(entry) is { } source && source._computed.TryGetValue(entry, out value);
+    }
+
+    /// <summary>Whether the value of a physical longhand is its initial value, or the value of the parent when it is inherited (see <see cref="TryGetValueWithoutComputation"/>).</summary>
+    private bool HasValueWithoutComputation(CssPropertyEntry entry)
+    {
+        if (IsHighlight || UnvisitedStyle is not null || _effects is not null || _smilAnimations is not null || Environment.ForcedColors)
+            return false;
+
+        // (an inherited font-size also inherits its origin, and a ::marker does not inherit the indent and the alignment of its
+        // list item, see ComputeUnanimatedCascadedProperty)
+        var property = entry.Name;
+        return property is not ("font-size" or "text-indent" or "text-align-all" or "text-align-last") && !HasUserAgentImportantOverlay(property) && !TryGetCascadedValue(property, out _);
     }
 
     /// <summary>Returns whether the computed value of the property is being computed (a dependency cycle when it is needed again).</summary>

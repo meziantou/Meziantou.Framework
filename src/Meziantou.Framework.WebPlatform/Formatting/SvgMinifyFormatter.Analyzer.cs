@@ -335,8 +335,10 @@ public sealed partial class SvgMinifyFormatter
                     DuplicateIdentifiers.Add(element.GetAttributeValue(i));
                 }
 
-                if (attributeName.StartsWith("marker", StringComparison.Ordinal) ||
-                    (attributeName == "style" && element.GetAttributeValue(i).Contains("marker", StringComparison.OrdinalIgnoreCase)))
+                // (xmlns:marker declares a namespace)
+                if (element.GetAttributeNamespace(i) is null &&
+                    (attributeName.StartsWith("marker", StringComparison.Ordinal) ||
+                    (attributeName == "style" && element.GetAttributeValue(i).Contains("marker", StringComparison.OrdinalIgnoreCase))))
                 {
                     MarkerNodes.Add((element, i));
                 }

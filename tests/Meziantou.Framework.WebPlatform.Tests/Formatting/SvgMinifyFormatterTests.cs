@@ -520,6 +520,7 @@ public sealed class SvgMinifyFormatterTests
     [InlineData("<marker id=\"m\"/><g marker-mid=\"url(#m)\"><polyline points=\"0 0 5 0 10 0\"/></g>", "<marker id=\"m\"/><g marker-mid=\"url(#m)\"><path d=\"M0 0H5h5\"/></g>")]
     // The markers of a removed subtree are not written: the rectangle is converted, as it is when the output is minified again
     [InlineData("<metadata><g style=\"marker\"/><marker/></metadata><rect width=\"10\" height=\"10\"/>", "<path d=\"M0 0h10v10H0z\"/>")]
+    [InlineData("<circle xmlns:marker=\"a\" r=\"1\"/><rect width=\"10\" height=\"10\"/>", "<circle r=\"1\"/><path d=\"M0 0h10v10H0z\"/>")]
     [InlineData("<metadata><g onclick=\"a()\"/><textPath/><mpath/></metadata><rect id=\"a\" width=\"10\" height=\"10\"/>", "<path id=\"a\" d=\"M0 0h10v10H0z\"/>")]
     [InlineData("<style>.a{fill:red}</style><rect class=\"a\" width=\"10\" height=\"10\"/>", "<style>.a{fill:red}</style><path class=\"a\" d=\"M0 0h10v10H0z\"/>")]
     public void Minify_ConvertShapesToPaths(string content, string? expected)

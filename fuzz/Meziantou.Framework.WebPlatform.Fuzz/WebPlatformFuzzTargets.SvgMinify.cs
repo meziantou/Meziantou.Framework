@@ -433,30 +433,47 @@ public static partial class WebPlatformFuzzTargets
         var arcTolerance = GetScaledArcsTolerance(expectedSegments, coordinateTolerance);
         var expectedSubpaths = GetSubpathsWithLength(expectedSegments);
         var actualSubpaths = GetSubpathsWithLength(actualSegments);
-        var (expectedIndex, actualIndex) = (0, 0);
-        while (expectedIndex < expectedSubpaths.Count || actualIndex < actualSubpaths.Count)
+        // Several pairs of subpaths can match when they are short, so the search goes back to the other choices when it fails
+        string? firstDifference = null;
+        var visited = new HashSet<(int Expected, int Actual)>();
+        var pending = new Stack<(int Expected, int Actual)>();
+        pending.Push((0, 0));
+        var isSame = false;
+        while (pending.TryPop(out var position))
         {
+            if (!visited.Add(position))
+                continue;
+
+            var (expectedIndex, actualIndex) = position;
+            if (expectedIndex == expectedSubpaths.Count && actualIndex == actualSubpaths.Count)
+            {
+                isSame = true;
+                break;
+            }
+
             var expectedSubpath = expectedIndex < expectedSubpaths.Count ? expectedSubpaths[expectedIndex] : default;
             var actualSubpath = actualIndex < actualSubpaths.Count ? actualSubpaths[actualIndex] : default;
-            var difference = GetDifference(expectedSubpath, actualSubpath);
-            if (difference is null)
+            if (IsNegligible(actualSubpath.Geometry))
             {
-                expectedIndex++;
-                actualIndex++;
+                pending.Push((expectedIndex, actualIndex + 1));
             }
-            else if (IsNegligible(expectedSubpath.Geometry))
+
+            if (IsNegligible(expectedSubpath.Geometry))
             {
-                expectedIndex++;
+                pending.Push((expectedIndex + 1, actualIndex));
             }
-            else if (IsNegligible(actualSubpath.Geometry))
+
+            if (GetDifference(expectedSubpath, actualSubpath) is { } difference)
             {
-                actualIndex++;
+                firstDifference ??= $"subpath {expectedIndex.ToString(CultureInfo.InvariantCulture)}: {difference}";
             }
             else
             {
-                FuzzAssert.True(condition: false, $"The subpath {expectedIndex.ToString(CultureInfo.InvariantCulture)} of {FuzzAssert.Format(expected)} is rewritten with another geometry: {FuzzAssert.Format(actual)} ({difference})");
+                pending.Push((expectedIndex + 1, actualIndex + 1));
             }
         }
+
+        FuzzAssert.True(isSame, $"The path data {FuzzAssert.Format(expected)} is rewritten with another geometry: {FuzzAssert.Format(actual)} ({firstDifference})");
 
         // A subpath that is shorter than the error of its points can have no length once its coordinates are rounded (v500v50v5 and
         // v555 at y=11217141760, where the single-precision numbers are multiples of 1024)

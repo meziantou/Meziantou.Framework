@@ -7,6 +7,7 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Threading;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Operations;
 
@@ -113,15 +114,61 @@ internal static partial class OperationExtensions
         return ImmutableArray.Create(result);
     }
 
+    /// <summary>
+    /// Returns the closest method that contains the operation: a method, a constructor, a finalizer, an operator, an accessor, a local function, or an
+    /// anonymous function (<see cref="MethodKind.AnonymousFunction"/>). Returns the entry point for the top-level statements, and <see langword="null"/>
+    /// for the operations outside of a method, such as the initializer of a field.
+    /// </summary>
     public static IMethodSymbol? GetContainingMethod(this IOperation operation, CancellationToken cancellationToken)
     {
-        if (operation.SemanticModel is null)
+        if (operation.SemanticModel is not { } semanticModel)
             return null;
 
         foreach (var syntax in operation.Syntax.AncestorsAndSelf())
         {
-            if (syntax is MethodDeclarationSyntax method)
-                return operation.SemanticModel.GetDeclaredSymbol(method, cancellationToken) as IMethodSymbol;
+            switch (syntax)
+            {
+                // The declaration of a function is in the method that contains it
+                case AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax when syntax == operation.Syntax:
+                    break;
+
+                case AnonymousFunctionExpressionSyntax:
+                    return semanticModel.GetSymbolInfo(syntax, cancellationToken).Symbol as IMethodSymbol;
+
+                case LocalFunctionStatementSyntax or BaseMethodDeclarationSyntax or AccessorDeclarationSyntax:
+                    return semanticModel.GetDeclaredSymbol(syntax, cancellationToken) as IMethodSymbol;
+
+                // The get accessor of "int P => 1;" has no declaration
+                case ArrowExpressionClauseSyntax { Parent: BasePropertyDeclarationSyntax property }:
+                    return (semanticModel.GetDeclaredSymbol(property, cancellationToken) as IPropertySymbol)?.GetMethod;
+
+                // class Derived(int value) : Base(value)
+                case PrimaryConstructorBaseTypeSyntax { Parent.Parent: TypeDeclarationSyntax typeDeclaration }:
+                    return GetPrimaryConstructor(semanticModel, typeDeclaration, cancellationToken);
+
+                case GlobalStatementSyntax { Parent: CompilationUnitSyntax compilationUnit }:
+                    return semanticModel.GetDeclaredSymbol(compilationUnit, cancellationToken) as IMethodSymbol;
+
+                case MemberDeclarationSyntax:
+                    return null;
+            }
+        }
+
+        return null;
+    }
+
+    private static IMethodSymbol? GetPrimaryConstructor(SemanticModel semanticModel, TypeDeclarationSyntax typeDeclaration, CancellationToken cancellationToken)
+    {
+        if (semanticModel.GetDeclaredSymbol(typeDeclaration, cancellationToken) is not INamedTypeSymbol type)
+            return null;
+
+        foreach (var constructor in type.InstanceConstructors)
+        {
+            foreach (var syntaxReference in constructor.DeclaringSyntaxReferences)
+            {
+                if (syntaxReference.SyntaxTree == typeDeclaration.SyntaxTree && syntaxReference.Span == typeDeclaration.Span)
+                    return constructor;
+            }
         }
 
         return null;

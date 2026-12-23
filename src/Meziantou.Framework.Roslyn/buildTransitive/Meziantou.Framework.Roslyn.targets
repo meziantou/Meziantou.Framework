@@ -6,27 +6,19 @@
   <Target Name="_MeziantouFrameworkRoslynDefineConstants"
           BeforeTargets="CoreCompile"
           Condition="'$(MeziantouFrameworkRoslynDefineConstants)' == 'true'">
+    <!-- The references are resolved, so this is the version the project compiles against, whatever the package that brings it -->
     <ItemGroup>
-      <_MeziantouFrameworkRoslynPackageReferenceCSharp Include="@(PackageReference)" Condition="'%(PackageReference.Identity)' == 'Microsoft.CodeAnalysis.CSharp' and '%(PackageReference.Version)' != ''" />
-      <_MeziantouFrameworkRoslynPackageReferenceCommon Include="@(PackageReference)" Condition="'%(PackageReference.Identity)' == 'Microsoft.CodeAnalysis.Common' and '%(PackageReference.Version)' != ''" />
-      <_MeziantouFrameworkRoslynPackageReferenceWorkspacesCommon Include="@(PackageReference)" Condition="'%(PackageReference.Identity)' == 'Microsoft.CodeAnalysis.Workspaces.Common' and '%(PackageReference.Version)' != ''" />
-      <_MeziantouFrameworkRoslynPackageReferenceCSharpWorkspaces Include="@(PackageReference)" Condition="'%(PackageReference.Identity)' == 'Microsoft.CodeAnalysis.CSharp.Workspaces' and '%(PackageReference.Version)' != ''" />
-      <_MeziantouFrameworkRoslynPackageVersionCSharp Include="@(PackageVersion)" Condition="'%(PackageVersion.Identity)' == 'Microsoft.CodeAnalysis.CSharp' and '%(PackageVersion.Version)' != ''" />
-      <_MeziantouFrameworkRoslynPackageVersionCommon Include="@(PackageVersion)" Condition="'%(PackageVersion.Identity)' == 'Microsoft.CodeAnalysis.Common' and '%(PackageVersion.Version)' != ''" />
-      <_MeziantouFrameworkRoslynPackageVersionWorkspacesCommon Include="@(PackageVersion)" Condition="'%(PackageVersion.Identity)' == 'Microsoft.CodeAnalysis.Workspaces.Common' and '%(PackageVersion.Version)' != ''" />
-      <_MeziantouFrameworkRoslynPackageVersionCSharpWorkspaces Include="@(PackageVersion)" Condition="'%(PackageVersion.Identity)' == 'Microsoft.CodeAnalysis.CSharp.Workspaces' and '%(PackageVersion.Version)' != ''" />
-      <_MeziantouFrameworkRoslynWorkspacesReference Include="@(PackageReference)" Condition="'%(PackageReference.Identity)' == 'Microsoft.CodeAnalysis.Workspaces.Common' or '%(PackageReference.Identity)' == 'Microsoft.CodeAnalysis.CSharp.Workspaces' or '%(PackageReference.Identity)' == 'Microsoft.CodeAnalysis.VisualBasic.Workspaces' or '%(PackageReference.Identity)' == 'Microsoft.CodeAnalysis.Workspaces.MSBuild'" />
+      <_MeziantouFrameworkRoslynReference Include="@(ReferencePath)" Condition="'%(Filename)%(Extension)' == 'Microsoft.CodeAnalysis.dll'" />
+      <_MeziantouFrameworkRoslynWorkspacesReference Include="@(ReferencePath)" Condition="'%(Filename)%(Extension)' == 'Microsoft.CodeAnalysis.Workspaces.dll'" />
     </ItemGroup>
 
     <PropertyGroup>
-      <_MeziantouFrameworkRoslynVersion>@(_MeziantouFrameworkRoslynPackageReferenceCSharp->'%(Version)')</_MeziantouFrameworkRoslynVersion>
-      <_MeziantouFrameworkRoslynVersion Condition="'$(_MeziantouFrameworkRoslynVersion)' == ''">@(_MeziantouFrameworkRoslynPackageReferenceCommon->'%(Version)')</_MeziantouFrameworkRoslynVersion>
-      <_MeziantouFrameworkRoslynVersion Condition="'$(_MeziantouFrameworkRoslynVersion)' == ''">@(_MeziantouFrameworkRoslynPackageReferenceWorkspacesCommon->'%(Version)')</_MeziantouFrameworkRoslynVersion>
-      <_MeziantouFrameworkRoslynVersion Condition="'$(_MeziantouFrameworkRoslynVersion)' == ''">@(_MeziantouFrameworkRoslynPackageReferenceCSharpWorkspaces->'%(Version)')</_MeziantouFrameworkRoslynVersion>
-      <_MeziantouFrameworkRoslynVersion Condition="'$(_MeziantouFrameworkRoslynVersion)' == ''">@(_MeziantouFrameworkRoslynPackageVersionCSharp->'%(Version)')</_MeziantouFrameworkRoslynVersion>
-      <_MeziantouFrameworkRoslynVersion Condition="'$(_MeziantouFrameworkRoslynVersion)' == ''">@(_MeziantouFrameworkRoslynPackageVersionCommon->'%(Version)')</_MeziantouFrameworkRoslynVersion>
-      <_MeziantouFrameworkRoslynVersion Condition="'$(_MeziantouFrameworkRoslynVersion)' == ''">@(_MeziantouFrameworkRoslynPackageVersionWorkspacesCommon->'%(Version)')</_MeziantouFrameworkRoslynVersion>
-      <_MeziantouFrameworkRoslynVersion Condition="'$(_MeziantouFrameworkRoslynVersion)' == ''">@(_MeziantouFrameworkRoslynPackageVersionCSharpWorkspaces->'%(Version)')</_MeziantouFrameworkRoslynVersion>
+      <_MeziantouFrameworkRoslynVersion />
+      <_MeziantouFrameworkRoslynPath />
+      <_MeziantouFrameworkRoslynVersion Condition="'%(_MeziantouFrameworkRoslynReference.NuGetPackageVersion)' != ''">%(_MeziantouFrameworkRoslynReference.NuGetPackageVersion)</_MeziantouFrameworkRoslynVersion>
+      <_MeziantouFrameworkRoslynPath Condition="'%(_MeziantouFrameworkRoslynReference.FullPath)' != ''">%(_MeziantouFrameworkRoslynReference.FullPath)</_MeziantouFrameworkRoslynPath>
+      <!-- A reference without a package, such as the assembly of an SDK -->
+      <_MeziantouFrameworkRoslynVersion Condition="'$(_MeziantouFrameworkRoslynVersion)' == '' and '$(_MeziantouFrameworkRoslynPath)' != ''">$([System.Reflection.AssemblyName]::GetAssemblyName('$(_MeziantouFrameworkRoslynPath)').Version)</_MeziantouFrameworkRoslynVersion>
     </PropertyGroup>
 
     <ItemGroup Condition="'$(_MeziantouFrameworkRoslynVersion)' != ''">
@@ -89,13 +81,16 @@
       <_MeziantouFrameworkRoslynConstant Include="ROSLYN_5_3_OR_GREATER" Condition="$([MSBuild]::VersionGreaterThanOrEquals('$(_MeziantouFrameworkRoslynVersion)', '5.3.0'))" />
       <_MeziantouFrameworkRoslynConstant Include="ROSLYN_5_6_OR_GREATER" Condition="$([MSBuild]::VersionGreaterThanOrEquals('$(_MeziantouFrameworkRoslynVersion)', '5.6.0'))" />
       <_MeziantouFrameworkRoslynConstant Include="ROSLYN_5_9_OR_GREATER" Condition="$([MSBuild]::VersionGreaterThanOrEquals('$(_MeziantouFrameworkRoslynVersion)', '5.9.0'))" />
-      <_MeziantouFrameworkRoslynConstant Include="CSHARP9_OR_GREATER" Condition="$([MSBuild]::VersionGreaterThanOrEquals('$(_MeziantouFrameworkRoslynVersion)', '4.2.0'))" />
-      <_MeziantouFrameworkRoslynConstant Include="CSHARP10_OR_GREATER" Condition="$([MSBuild]::VersionGreaterThanOrEquals('$(_MeziantouFrameworkRoslynVersion)', '4.4.0'))" />
-      <_MeziantouFrameworkRoslynConstant Include="CSHARP11_OR_GREATER" Condition="$([MSBuild]::VersionGreaterThanOrEquals('$(_MeziantouFrameworkRoslynVersion)', '4.6.0'))" />
+      <_MeziantouFrameworkRoslynConstant Include="ROSLYN_5_12_OR_GREATER" Condition="$([MSBuild]::VersionGreaterThanOrEquals('$(_MeziantouFrameworkRoslynVersion)', '5.12.0'))" />
+      <_MeziantouFrameworkRoslynConstant Include="ROSLYN_5_13_OR_GREATER" Condition="$([MSBuild]::VersionGreaterThanOrEquals('$(_MeziantouFrameworkRoslynVersion)', '5.13.0'))" />
+      <!-- The first versions that have the value of LanguageVersion -->
+      <_MeziantouFrameworkRoslynConstant Include="CSHARP9_OR_GREATER" Condition="$([MSBuild]::VersionGreaterThanOrEquals('$(_MeziantouFrameworkRoslynVersion)', '3.7.0'))" />
+      <_MeziantouFrameworkRoslynConstant Include="CSHARP10_OR_GREATER" Condition="$([MSBuild]::VersionGreaterThanOrEquals('$(_MeziantouFrameworkRoslynVersion)', '4.0.0'))" />
+      <_MeziantouFrameworkRoslynConstant Include="CSHARP11_OR_GREATER" Condition="$([MSBuild]::VersionGreaterThanOrEquals('$(_MeziantouFrameworkRoslynVersion)', '4.4.0'))" />
       <_MeziantouFrameworkRoslynConstant Include="CSHARP12_OR_GREATER" Condition="$([MSBuild]::VersionGreaterThanOrEquals('$(_MeziantouFrameworkRoslynVersion)', '4.8.0'))" />
-      <_MeziantouFrameworkRoslynConstant Include="CSHARP13_OR_GREATER" Condition="$([MSBuild]::VersionGreaterThanOrEquals('$(_MeziantouFrameworkRoslynVersion)', '4.14.0'))" />
+      <_MeziantouFrameworkRoslynConstant Include="CSHARP13_OR_GREATER" Condition="$([MSBuild]::VersionGreaterThanOrEquals('$(_MeziantouFrameworkRoslynVersion)', '4.12.0'))" />
       <_MeziantouFrameworkRoslynConstant Include="CSHARP14_OR_GREATER" Condition="$([MSBuild]::VersionGreaterThanOrEquals('$(_MeziantouFrameworkRoslynVersion)', '5.0.0'))" />
-      <_MeziantouFrameworkRoslynConstant Include="CSHARP15_OR_GREATER" Condition="$([MSBuild]::VersionGreaterThanOrEquals('$(_MeziantouFrameworkRoslynVersion)', '5.6.0'))" />
+      <_MeziantouFrameworkRoslynConstant Include="CSHARP15_OR_GREATER" Condition="$([MSBuild]::VersionGreaterThanOrEquals('$(_MeziantouFrameworkRoslynVersion)', '5.12.0'))" />
     </ItemGroup>
 
     <ItemGroup>
@@ -105,5 +100,19 @@
     <PropertyGroup>
       <DefineConstants Condition="'@(_MeziantouFrameworkRoslynConstant)' != ''">$(DefineConstants);@(_MeziantouFrameworkRoslynConstant)</DefineConstants>
     </PropertyGroup>
+  </Target>
+
+  <!-- The errors of the compiler are in the files of the package, and do not say what to change in the project -->
+  <Target Name="_MeziantouFrameworkRoslynCheckLanguageVersion"
+          BeforeTargets="CoreCompile"
+          Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('$(LangVersion)', '^[0-9]+(\.[0-9]+)?$'))">
+    <ItemGroup>
+      <!-- The targets are transitive, but the source files are not -->
+      <_MeziantouFrameworkRoslynSourceFile Include="@(Compile)" Condition="'%(Filename)%(Extension)' == 'LocalDataFlowAnalysis.cs'" />
+    </ItemGroup>
+
+    <Error Code="MFROSLYN001"
+           Text="Meziantou.Framework.Roslyn requires C# 13 or later, but the language version of the project is $(LangVersion). Set the LangVersion property to 13, or to latest."
+           Condition="'@(_MeziantouFrameworkRoslynSourceFile)' != '' and $([MSBuild]::VersionLessThan('$(LangVersion)', '13.0'))" />
   </Target>
 </Project>

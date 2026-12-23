@@ -92,10 +92,6 @@ internal static partial class LanguageVersionExtensions
 
     public static bool IsCSharp15OrGreater(this LanguageVersion languageVersion)
     {
-#if ROSLYN_5_6_OR_GREATER
-        return languageVersion >= (LanguageVersion)1500 || languageVersion is LanguageVersion.Preview;
-#else
-        return false;
-#endif
+        return languageVersion >= (LanguageVersion)1500;
     }
 }

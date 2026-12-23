@@ -33,54 +33,13 @@ internal static partial class SymbolExtensions
     public static bool IsOverrideOrInterfaceImplementation(this ISymbol? symbol)
     {
         if (symbol is IMethodSymbol methodSymbol)
-            return methodSymbol.IsOverride || IsInterfaceImplementation(methodSymbol);
+            return methodSymbol.IsOverride || methodSymbol.IsInterfaceImplementation();
 
         if (symbol is IPropertySymbol propertySymbol)
-            return propertySymbol.IsOverride || IsInterfaceImplementation(propertySymbol);
+            return propertySymbol.IsOverride || propertySymbol.IsInterfaceImplementation();
 
         if (symbol is IEventSymbol eventSymbol)
-            return eventSymbol.IsOverride || IsInterfaceImplementation(eventSymbol);
-
-        return false;
-    }
-
-    private static bool IsInterfaceImplementation(IMethodSymbol symbol)
-    {
-        if (symbol.ExplicitInterfaceImplementations.Length > 0)
-            return true;
-
-        return IsInterfaceImplementation((ISymbol)symbol);
-    }
-
-    private static bool IsInterfaceImplementation(IPropertySymbol symbol)
-    {
-        if (symbol.ExplicitInterfaceImplementations.Length > 0)
-            return true;
-
-        return IsInterfaceImplementation((ISymbol)symbol);
-    }
-
-    private static bool IsInterfaceImplementation(IEventSymbol symbol)
-    {
-        if (symbol.ExplicitInterfaceImplementations.Length > 0)
-            return true;
-
-        return IsInterfaceImplementation((ISymbol)symbol);
-    }
-
-    private static bool IsInterfaceImplementation(ISymbol symbol)
-    {
-        if (symbol.ContainingType is null)
-            return false;
-
-        foreach (var interfaceType in symbol.ContainingType.AllInterfaces)
-        {
-            foreach (var interfaceMember in interfaceType.GetMembers())
-            {
-                if (SymbolEqualityComparer.Default.Equals(symbol, symbol.ContainingType.FindImplementationForInterfaceMember(interfaceMember)))
-                    return true;
-            }
-        }
+            return eventSymbol.IsOverride || eventSymbol.IsInterfaceImplementation();
 
         return false;
     }
@@ -91,7 +50,7 @@ internal static partial class SymbolExtensions
         {
             IParameterSymbol parameter => parameter.Type,
             IFieldSymbol field => field.Type,
-            IPropertySymbol { GetMethod: not null } property => property.Type,
+            IPropertySymbol property => property.Type,
             ILocalSymbol local => local.Type,
             IMethodSymbol method => method.ReturnType,
             INamedTypeSymbol namedType => namedType,

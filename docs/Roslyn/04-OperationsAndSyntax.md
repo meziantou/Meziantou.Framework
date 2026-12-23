@@ -5,7 +5,7 @@ description: Unwrap conversions, follow the value of locals and fields, walk ope
 
 ## Follow values
 
-`TryGetConstantValue` returns the constant value of an operation, and `GetActualType` the type of the value it holds, which can be more precise than its declared type. Both unwrap the implicit conversions and, by default, follow the value of locals, fields and properties to the value assigned to them:
+`TryGetConstantValue` returns the constant value of an operation, and `GetActualType` the type of the value it holds, which can be more precise than its declared type. Both unwrap the implicit conversions that keep the value, such as boxing, and, by default, follow the value of locals, fields and properties to the value assigned to them:
 
 <!-- ref:../../tests/Meziantou.Framework.Roslyn.Tests/RoslynHelperTests.cs;region=Roslyn_TryGetConstantValue;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -39,7 +39,11 @@ Assert.Equal(3, fieldValue);
 ```
 <!-- endref -->
 
-The analysis stays local and conservative. It follows a local within the member that declares it, and the initializer of a `private readonly` field or a `private` get-only property, which no other code can change. When the value may come from several places, such as a write in a loop, a `goto`, a `ref` or `out` argument, or another member, it stops: `TryGetConstantValue` returns `false`, and `GetActualType` returns the declared type. Pass `useDataFlowAnalysis: false` to only unwrap the conversions.
+The analysis stays local and conservative. It follows a local within the member that declares it, and the initializer of a `private readonly` field or a `private` get-only property, which no other code can change. When the value may come from several places, it stops: `TryGetConstantValue` returns `false`, and `GetActualType` returns the declared type. This is the case after a write that may not run, such as one in a branch or on the right of `&&`, for a variable that a loop changes, such as its counter, after a `goto`, a deconstruction, or a `ref` or `out` argument, and when a reference to the variable exists (`ref var alias = ref value;`). Pass `useDataFlowAnalysis: false` to only unwrap the conversions.
+
+An implicit conversion that changes the value, such as `int` to `long` or a user-defined conversion, is not unwrapped: in `long value = 42;`, `value` is the `long` 42, not the `int` 42.
+
+The initializer of an instance field or property of a struct is not followed, as `default(T)` does not run it. The one of a property with a `get` body, such as `private int Value { get => field + 1; } = 1;`, is not either.
 
 Roslyn throws `InvalidOperationException` when it binds some invalid code, such as the attribute `[A($$ = 0)]`, which analyzers see while the code is being typed. The analysis then gives the answer of `useDataFlowAnalysis: false` instead of throwing.
 
@@ -47,12 +51,12 @@ Roslyn throws `InvalidOperationException` when it binds some invalid code, such 
 
 | Method | Description |
 | --- | --- |
-| `UnwrapImplicitConversions()` | The operand of the implicit conversions around an operation, such as the boxing of `object o = 42`. |
+| `UnwrapImplicitConversions()` | The operand of all the implicit conversions around an operation, such as the boxing of `object o = 42`, including the ones that change the value. |
 | `UnwrapConversions()` | The operand of all the conversions, explicit casts included. |
 | `UnwrapLabels()` | The operation of a labeled statement. |
 | `Ancestors()` | The parents of an operation, from the closest. |
 | `IsInNameofOperation()` | The operation is inside a `nameof(...)`, where nothing is evaluated. |
-| `GetContainingMethod()` | The method that contains the operation. |
+| `GetContainingMethod()` | The closest function that contains the operation: a method, constructor, accessor, operator, local function or lambda, or the entry point for a top-level statement. It is `null` in the initializer of a field or a property. |
 | `InParameterOrder()` | The arguments of an invocation or an object creation sorted by the ordinal of their parameter, as named arguments keep the source order. |
 
 ## Syntax

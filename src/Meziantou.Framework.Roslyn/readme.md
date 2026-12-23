@@ -13,6 +13,15 @@ Install the package in an analyzer or source generator project that already refe
 </ItemGroup>
 ````
 
+The project must use C# 13 or later. As a `netstandard2.0` project uses C# 7.3 by default, set the language version:
+
+````xml
+<PropertyGroup>
+  <TargetFramework>netstandard2.0</TargetFramework>
+  <LangVersion>latest</LangVersion>
+</PropertyGroup>
+````
+
 Then import the helper namespace:
 
 <!-- ref:../../tests/Meziantou.Framework.Roslyn.Tests/RoslynHelperTests.cs;region=Roslyn_Using;format=md-fenced-code-block;dedent=true -->
@@ -49,9 +58,9 @@ using Meziantou.Framework.Roslyn;
 - `ITypeSymbol.GetUnderlyingNullableTypeOrSelf`
 - `TypeSymbolExtensions`
 
-The package also defines Roslyn and C# feature constants before compilation based on the referenced `Microsoft.CodeAnalysis.*` package version, such as `ROSLYN_4_8_OR_GREATER` and `CSHARP12_OR_GREATER`.
+The package also defines Roslyn and C# feature constants before compilation based on the version of the `Microsoft.CodeAnalysis` assembly that the project compiles against, whatever the package that brings it, such as `ROSLYN_4_8_OR_GREATER` and `CSHARP12_OR_GREATER`.
 
-`ROSLYN_WORKSPACES` is defined when the project references a Roslyn workspaces package (`Microsoft.CodeAnalysis.Workspaces.Common`, `Microsoft.CodeAnalysis.CSharp.Workspaces`, `Microsoft.CodeAnalysis.VisualBasic.Workspaces` or `Microsoft.CodeAnalysis.Workspaces.MSBuild`). The helpers use it to light up the features that need a workspace, such as annotating the nodes they create with `Simplifier.Annotation`.
+`ROSLYN_WORKSPACES` is defined when the project references `Microsoft.CodeAnalysis.Workspaces`, directly or not. The helpers use it to light up the features that need a workspace, such as annotating the nodes they create with `Simplifier.Annotation`.
 
 ### Type relationships
 
@@ -196,6 +205,16 @@ If the attribute is already declared in the project in a way that conflicts with
 ````xml
 <PropertyGroup>
   <DefineConstants>$(DefineConstants);MEZIANTOU_FRAMEWORK_ROSLYN_DISABLE_EMBEDDEDATTRIBUTE_DECLARATION</DefineConstants>
+</PropertyGroup>
+````
+
+## Nullable attributes
+
+The package declares the `NotNullWhenAttribute` and `NotNullIfNotNullAttribute` attributes that the helpers use, for the target frameworks that do not have them, such as `netstandard2.0`. Define the `MEZIANTOU_FRAMEWORK_ROSLYN_DISABLE_NULLABLE_ATTRIBUTES` constant when the project already declares them:
+
+````xml
+<PropertyGroup>
+  <DefineConstants>$(DefineConstants);MEZIANTOU_FRAMEWORK_ROSLYN_DISABLE_NULLABLE_ATTRIBUTES</DefineConstants>
 </PropertyGroup>
 ````
 

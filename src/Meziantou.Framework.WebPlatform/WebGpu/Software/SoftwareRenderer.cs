@@ -39,9 +39,11 @@ internal sealed partial class SoftwareRenderer
         _scissor = (0, 0, (int)pass.Width, (int)pass.Height);
     }
 
-    public void Run()
+    public void Run() => Run(_pass.Commands);
+
+    private void Run(IReadOnlyList<GpuRenderCommand> commands)
     {
-        foreach (var command in _pass.Commands)
+        foreach (var command in commands)
         {
             switch (command)
             {
@@ -72,6 +74,9 @@ internal sealed partial class SoftwareRenderer
                     break;
                 case GpuDrawCommand draw:
                     Draw(draw);
+                    break;
+                case GpuExecuteBundleCommand execute:
+                    Run(execute.Bundle.Commands);
                     break;
             }
         }

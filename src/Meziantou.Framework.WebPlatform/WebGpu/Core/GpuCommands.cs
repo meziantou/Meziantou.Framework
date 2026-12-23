@@ -86,6 +86,9 @@ internal sealed record GpuDrawCommand(
     GpuBuffer? IndirectBuffer,
     ulong IndirectOffset) : GpuRenderCommand;
 
+/// <summary>The execution of the draws of a bundle: the bundle is referenced, as the same one can be executed thousands of times.</summary>
+internal sealed record GpuExecuteBundleCommand(GpuRenderBundle Bundle) : GpuRenderCommand;
+
 internal sealed record GpuRenderPassCommand(
     GpuColorAttachment?[] ColorAttachments,
     GpuDepthStencilAttachment? DepthStencilAttachment,

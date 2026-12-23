@@ -728,6 +728,49 @@ public sealed class WebGpuTests : IDisposable
     }
 
     [Fact]
+    public void RenderPass_ExecuteBundles_UsesAMemoryProportionalToTheNumberOfBundles()
+    {
+        const string Script = CreateDevice + """
+            const texture = device.createTexture({ size: [1, 1], format: 'rgba8unorm', usage: GPUTextureUsage.RENDER_ATTACHMENT });
+            const module = device.createShaderModule({ code: `
+                @vertex fn vs() -> @builtin(position) vec4f { return vec4f(); }
+                @fragment fn fs() -> @location(0) vec4f { return vec4f(); }` });
+            const pipeline = device.createRenderPipeline({ layout: 'auto', vertex: { module }, fragment: { module, targets: [{ format: 'rgba8unorm' }] } });
+            const bundleEncoder = device.createRenderBundleEncoder({ colorFormats: ['rgba8unorm'] });
+            bundleEncoder.setPipeline(pipeline);
+            for (let i = 0; i < 1000; i++) {
+                bundleEncoder.draw(0);
+            }
+
+            const bundles = Array(COUNT).fill(bundleEncoder.finish());
+            const results = [];
+            for (const maxDrawCount of [COUNT * 1000, COUNT * 1000 - 1]) {
+                device.pushErrorScope('validation');
+                const encoder = device.createCommandEncoder();
+                const pass = encoder.beginRenderPass({ colorAttachments: [{ view: texture.createView(), loadOp: 'clear', storeOp: 'store' }], maxDrawCount });
+                pass.executeBundles(bundles);
+                pass.end();
+                encoder.finish();
+                results.push((await device.popErrorScope())?.message ?? 'ok');
+            }
+
+            document.title = results.join();
+            """;
+        _ = GetAllocatedBytes(1);
+        var one = GetAllocatedBytes(1);
+        var many = GetAllocatedBytes(1000);
+        Assert.InRange(many - one, long.MinValue, 4_000_000);
+
+        long GetAllocatedBytes(int count)
+        {
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            var result = Run(Script.Replace("COUNT", count.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal));
+            Assert.Equal("ok,The number of draws exceeds the maxDrawCount of the render pass.", result);
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+    }
+
+    [Fact]
     public void RenderPass_ClearsTheAttachment()
     {
         var result = Run(CreateDevice + """

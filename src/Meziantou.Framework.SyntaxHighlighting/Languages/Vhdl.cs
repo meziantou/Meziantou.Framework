@@ -49,7 +49,11 @@ internal static class Vhdl
             CommonModes.Comment("--", "$"),
             CommonModes.QuoteStringMode,
             new Mode { Scope = "number", Begin = NumberRe },
-            new Mode { Scope = "string", Begin = "'(U|X|0|1|Z|W|L|H|-)'" },
+
+            // Deviation from highlight.js, which only knows the `std_logic` values: any character can be a literal, so
+            // the quote of `'"'` started a string. The first apostrophe of a qualified expression (`t'('a')`) does not
+            // start a literal.
+            new Mode { Scope = "string", Begin = @"'[UX01ZWLH-]'|(?<!\w)'[^\n]'" },
 
             // An attribute (`clk'event`).
             new Mode { Scope = "symbol", Begin = "'[A-Za-z](_?[A-Za-z0-9])*" },

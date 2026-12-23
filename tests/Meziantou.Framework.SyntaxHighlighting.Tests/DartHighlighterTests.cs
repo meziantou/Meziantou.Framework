@@ -32,7 +32,7 @@ int x = 1; // trailing TODO: fix
 """
 <span class="hljs-comment">// Line comment</span>
 <span class="hljs-comment">/* Block comment */</span>
-<span class="hljs-comment">/* Nested? /* inner */</span> outer */
+<span class="hljs-comment">/* Nested? <span class="hljs-comment">/* inner */</span> outer */</span>
 <span class="hljs-built_in">int</span> x = <span class="hljs-number">1</span>; <span class="hljs-comment">// trailing <span class="hljs-doctag">TODO:</span> fix</span>
 <span class="hljs-comment">/**/</span>
 """);
@@ -1163,6 +1163,20 @@ void compute() {}
  * <span class="language-markdown"><span class="hljs-bullet">-</span> second <span class="hljs-strong">**bold**</span> item</span>
  */</span>
 <span class="hljs-keyword">void</span> compute() {}
+""");
+    }
+
+    [Fact]
+    public void Comments_Nested()
+    {
+        AssertHighlighter("dart",
+"""
+/* a /* b */ don't */ var x;
+/** a /* b */ don't */ var y;
+""",
+"""
+<span class="hljs-comment">/* a <span class="hljs-comment">/* b */</span> don&#x27;t */</span> <span class="hljs-keyword">var</span> x;
+<span class="hljs-comment">/** <span class="language-markdown">a </span><span class="hljs-comment">/* b */</span><span class="language-markdown"> don&#x27;t </span>*/</span> <span class="hljs-keyword">var</span> y;
 """);
     }
 }

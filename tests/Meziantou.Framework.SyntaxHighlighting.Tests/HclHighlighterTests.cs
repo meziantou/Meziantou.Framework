@@ -1059,4 +1059,16 @@ output "subnet_ids" {
 }
 """);
     }
+
+    [Fact]
+    public void Function_Namespace()
+    {
+        AssertHighlighter("hcl",
+"""
+a = provider::aws::arn_parse(b) + upper("x")
+""",
+"""
+<span class="hljs-attr">a</span> = <span class="hljs-built_in">provider::aws::arn_parse</span>(b) + <span class="hljs-built_in">upper</span>(<span class="hljs-string">&quot;x&quot;</span>)
+""");
+    }
 }

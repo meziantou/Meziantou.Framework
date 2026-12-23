@@ -29,7 +29,8 @@ internal static class Dos
 
     private static Mode CreateMode()
     {
-        var comment = CommonModes.Comment(CommonModes.IndentedLineStartRe + @"@?rem\b", "$");
+        // Deviation from highlight.js, which does not know the `:: text` form of the comments.
+        var comment = CommonModes.Comment(CommonModes.IndentedLineStartRe + @"(?:@?rem\b|::)", "$");
         const string LabelBegin = CommonModes.IndentedLineStartRe + @"[A-Za-z._?][A-Za-z0-9_$#@~.?]*(:|\s+label)";
 
         return new Mode

@@ -47,7 +47,7 @@ _sip._tcp IN SRV  10 60 5060 sip.example.com.
 www     <span class="hljs-keyword">IN</span>  <span class="hljs-keyword">CNAME</span> example.com.
 mail    <span class="hljs-keyword">IN</span>  <span class="hljs-keyword">A</span>     <span class="hljs-number">192.0.2.2</span>
 ftp  <span class="hljs-number">1h</span> <span class="hljs-keyword">IN</span>  <span class="hljs-keyword">A</span>     <span class="hljs-number">198.51.100.7</span>
-@       <span class="hljs-keyword">IN</span>  <span class="hljs-keyword">TXT</span>   &quot;v=spf1 mx -all&quot;
+@       <span class="hljs-keyword">IN</span>  <span class="hljs-keyword">TXT</span>   <span class="hljs-string">&quot;v=spf1 mx -all&quot;</span>
 _sip._tcp <span class="hljs-keyword">IN</span> <span class="hljs-keyword">SRV</span>  <span class="hljs-number">10</span> <span class="hljs-number">60</span> <span class="hljs-number">5060</span> sip.example.com.
 """);
     }
@@ -104,5 +104,21 @@ x <span class="hljs-keyword">IN</span> <span class="hljs-keyword">A</span> <span
     public void Empty()
     {
         AssertHighlighter("dns", "", "");
+    }
+
+    [Fact]
+    public void String_Semicolon()
+    {
+        AssertHighlighter("dns",
+"""
+example.com. IN TXT "v=DMARC1; p=none" ; policy
+a IN TXT "a\"b;c" "d
+e" ; x
+""",
+"""
+example.com. <span class="hljs-keyword">IN</span> <span class="hljs-keyword">TXT</span> <span class="hljs-string">&quot;v=DMARC1; p=none&quot;</span> <span class="hljs-comment">; policy</span>
+a <span class="hljs-keyword">IN</span> <span class="hljs-keyword">TXT</span> <span class="hljs-string">&quot;a\&quot;b;c&quot;</span> <span class="hljs-string">&quot;d
+e&quot;</span> <span class="hljs-comment">; x</span>
+""");
     }
 }

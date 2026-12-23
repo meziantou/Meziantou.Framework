@@ -237,8 +237,8 @@ call(foo, <span class="hljs-symbol">bar:</span> <span class="hljs-symbol">:baz</
 <span class="hljs-number">0xFF_FF</span>
 <span class="hljs-number">0o755</span>
 <span class="hljs-number">0b1010_1010</span>
-?a
-?\n
+<span class="hljs-string">?a</span>
+<span class="hljs-string">?\n</span>
 """);
     }
 
@@ -476,7 +476,7 @@ for <<c <- "hello">>, c in ?a..?z, do: <<c + 1>>
 """,
 """
 <span class="hljs-keyword">for</span> x &lt;- <span class="hljs-number">1</span>..<span class="hljs-number">10</span>, rem(x, <span class="hljs-number">2</span>) == <span class="hljs-number">0</span>, <span class="hljs-symbol">into:</span> %{}, <span class="hljs-symbol">do:</span> {x, x * x}
-<span class="hljs-keyword">for</span> &lt;&lt;c &lt;- <span class="hljs-string">&quot;hello&quot;</span>&gt;&gt;, c <span class="hljs-keyword">in</span> ?a..?z, <span class="hljs-symbol">do:</span> &lt;&lt;c + <span class="hljs-number">1</span>&gt;&gt;
+<span class="hljs-keyword">for</span> &lt;&lt;c &lt;- <span class="hljs-string">&quot;hello&quot;</span>&gt;&gt;, c <span class="hljs-keyword">in</span> <span class="hljs-string">?a</span>..<span class="hljs-string">?z</span>, <span class="hljs-symbol">do:</span> &lt;&lt;c + <span class="hljs-number">1</span>&gt;&gt;
 """);
     }
 
@@ -1029,6 +1029,24 @@ if_true = <span class="hljs-number">2</span>
 <span class="hljs-title class_">Enum</span>.<span class="hljs-keyword">end</span>
 foo.do
 <span class="hljs-title class_">MyApp</span>.<span class="hljs-title class_">Do</span>.run()
+""");
+    }
+
+    [Fact]
+    public void CodePoint_Quotes()
+    {
+        AssertHighlighter("elixir",
+"""
+if c == ?" do
+  :ok
+end
+if empty?(x) do ?\" + ?\n + ?a + ?' end
+""",
+"""
+<span class="hljs-keyword">if</span> c == <span class="hljs-string">?&quot;</span> <span class="hljs-keyword">do</span>
+  <span class="hljs-symbol">:ok</span>
+<span class="hljs-keyword">end</span>
+<span class="hljs-keyword">if</span> empty?(x) <span class="hljs-keyword">do</span> <span class="hljs-string">?\&quot;</span> + <span class="hljs-string">?\n</span> + <span class="hljs-string">?a</span> + <span class="hljs-string">?&#x27;</span> <span class="hljs-keyword">end</span>
 """);
     }
 }

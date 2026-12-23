@@ -53,7 +53,7 @@ echo "hi";
 <p>Hello, <?= htmlspecialchars($name) ?>!</p>
 """,
 """
-&lt;p&gt;Hello, <span class="hljs-meta">&lt;?=</span> <span class="hljs-title function_ invoke__">htmlspecialchars</span>(<span class="hljs-variable">$name</span>) <span class="hljs-meta">?&gt;</span>!&lt;/p&gt;
+<span class="language-html"><span class="hljs-tag">&lt;<span class="hljs-name">p</span>&gt;</span>Hello, </span><span class="hljs-meta">&lt;?=</span> <span class="hljs-title function_ invoke__">htmlspecialchars</span>(<span class="hljs-variable">$name</span>) <span class="hljs-meta">?&gt;</span><span class="language-html">!<span class="hljs-tag">&lt;/<span class="hljs-name">p</span>&gt;</span></span>
 """);
     }
 
@@ -2510,24 +2510,24 @@ enum Priority: int
 """,
 """
 <span class="hljs-meta">&lt;?php</span> <span class="hljs-variable">$title</span> = <span class="hljs-string">&quot;Users&quot;</span>; <span class="hljs-meta">?&gt;</span>
-&lt;!DOCTYPE html&gt;
-&lt;html lang=<span class="hljs-string">&quot;en&quot;</span>&gt;
-&lt;head&gt;
-    &lt;title&gt;<span class="hljs-meta">&lt;?=</span> <span class="hljs-title function_ invoke__">htmlspecialchars</span>(<span class="hljs-variable">$title</span>) <span class="hljs-meta">?&gt;</span>&lt;/title&gt;
-&lt;/head&gt;
-&lt;body&gt;
-    &lt;h1&gt;<span class="hljs-meta">&lt;?=</span> <span class="hljs-title function_ invoke__">htmlspecialchars</span>(<span class="hljs-variable">$title</span>) <span class="hljs-meta">?&gt;</span>&lt;/h1&gt;
-    <span class="hljs-meta">&lt;?php</span> <span class="hljs-keyword">if</span> (<span class="hljs-title function_ invoke__">count</span>(<span class="hljs-variable">$users</span>) === <span class="hljs-number">0</span>): <span class="hljs-meta">?&gt;</span>
-        &lt;p&gt;No users found.&lt;/p&gt;
-    <span class="hljs-meta">&lt;?php</span> <span class="hljs-keyword">else</span>: <span class="hljs-meta">?&gt;</span>
-        &lt;ul&gt;
-        <span class="hljs-meta">&lt;?php</span> <span class="hljs-keyword">foreach</span> (<span class="hljs-variable">$users</span> <span class="hljs-keyword">as</span> <span class="hljs-variable">$user</span>): <span class="hljs-meta">?&gt;</span>
-            &lt;li&gt;<span class="hljs-meta">&lt;?=</span> <span class="hljs-title function_ invoke__">htmlspecialchars</span>(<span class="hljs-variable">$user</span>-&gt;name) <span class="hljs-meta">?&gt;</span> (<span class="hljs-meta">&lt;?=</span> <span class="hljs-variable">$user</span>-&gt;age <span class="hljs-meta">?&gt;</span>)&lt;/li&gt;
-        <span class="hljs-meta">&lt;?php</span> <span class="hljs-keyword">endforeach</span>; <span class="hljs-meta">?&gt;</span>
-        &lt;/ul&gt;
-    <span class="hljs-meta">&lt;?php</span> <span class="hljs-keyword">endif</span>; <span class="hljs-meta">?&gt;</span>
-&lt;/body&gt;
-&lt;/html&gt;
+<span class="language-html"><span class="hljs-meta">&lt;!DOCTYPE <span class="hljs-keyword">html</span>&gt;</span>
+<span class="hljs-tag">&lt;<span class="hljs-name">html</span> <span class="hljs-attr">lang</span>=<span class="hljs-string">&quot;en&quot;</span>&gt;</span>
+<span class="hljs-tag">&lt;<span class="hljs-name">head</span>&gt;</span>
+    <span class="hljs-tag">&lt;<span class="hljs-name">title</span>&gt;</span></span><span class="hljs-meta">&lt;?=</span> <span class="hljs-title function_ invoke__">htmlspecialchars</span>(<span class="hljs-variable">$title</span>) <span class="hljs-meta">?&gt;</span><span class="language-html"><span class="hljs-tag">&lt;/<span class="hljs-name">title</span>&gt;</span>
+<span class="hljs-tag">&lt;/<span class="hljs-name">head</span>&gt;</span>
+<span class="hljs-tag">&lt;<span class="hljs-name">body</span>&gt;</span>
+    <span class="hljs-tag">&lt;<span class="hljs-name">h1</span>&gt;</span></span><span class="hljs-meta">&lt;?=</span> <span class="hljs-title function_ invoke__">htmlspecialchars</span>(<span class="hljs-variable">$title</span>) <span class="hljs-meta">?&gt;</span><span class="language-html"><span class="hljs-tag">&lt;/<span class="hljs-name">h1</span>&gt;</span>
+    </span><span class="hljs-meta">&lt;?php</span> <span class="hljs-keyword">if</span> (<span class="hljs-title function_ invoke__">count</span>(<span class="hljs-variable">$users</span>) === <span class="hljs-number">0</span>): <span class="hljs-meta">?&gt;</span>
+        <span class="language-html"><span class="hljs-tag">&lt;<span class="hljs-name">p</span>&gt;</span>No users found.<span class="hljs-tag">&lt;/<span class="hljs-name">p</span>&gt;</span>
+    </span><span class="hljs-meta">&lt;?php</span> <span class="hljs-keyword">else</span>: <span class="hljs-meta">?&gt;</span>
+        <span class="language-html"><span class="hljs-tag">&lt;<span class="hljs-name">ul</span>&gt;</span>
+        </span><span class="hljs-meta">&lt;?php</span> <span class="hljs-keyword">foreach</span> (<span class="hljs-variable">$users</span> <span class="hljs-keyword">as</span> <span class="hljs-variable">$user</span>): <span class="hljs-meta">?&gt;</span>
+            <span class="language-html"><span class="hljs-tag">&lt;<span class="hljs-name">li</span>&gt;</span></span><span class="hljs-meta">&lt;?=</span> <span class="hljs-title function_ invoke__">htmlspecialchars</span>(<span class="hljs-variable">$user</span>-&gt;name) <span class="hljs-meta">?&gt;</span> <span class="language-html">(</span><span class="hljs-meta">&lt;?=</span> <span class="hljs-variable">$user</span>-&gt;age <span class="hljs-meta">?&gt;</span><span class="language-html">)<span class="hljs-tag">&lt;/<span class="hljs-name">li</span>&gt;</span>
+        </span><span class="hljs-meta">&lt;?php</span> <span class="hljs-keyword">endforeach</span>; <span class="hljs-meta">?&gt;</span>
+        <span class="language-html"><span class="hljs-tag">&lt;/<span class="hljs-name">ul</span>&gt;</span>
+    </span><span class="hljs-meta">&lt;?php</span> <span class="hljs-keyword">endif</span>; <span class="hljs-meta">?&gt;</span>
+<span class="language-html"><span class="hljs-tag">&lt;/<span class="hljs-name">body</span>&gt;</span>
+<span class="hljs-tag">&lt;/<span class="hljs-name">html</span>&gt;</span></span>
 """);
     }
 
@@ -2616,6 +2616,82 @@ $b = 1;
 hi
 EOS</span>;
 <span class="hljs-variable">$b</span> = <span class="hljs-number">1</span>;
+""");
+    }
+
+    [Fact]
+    public void Template_AttributeAndApostrophe()
+    {
+        AssertHighlighter("php",
+"""
+<?php if ($x): ?>
+  <p class="a">You don't</p>
+<?php endif; ?>
+<?php echo "b"; ?>
+""",
+"""
+<span class="hljs-meta">&lt;?php</span> <span class="hljs-keyword">if</span> (<span class="hljs-variable">$x</span>): <span class="hljs-meta">?&gt;</span>
+  <span class="language-html"><span class="hljs-tag">&lt;<span class="hljs-name">p</span> <span class="hljs-attr">class</span>=<span class="hljs-string">&quot;a&quot;</span>&gt;</span>You don&#x27;t<span class="hljs-tag">&lt;/<span class="hljs-name">p</span>&gt;</span>
+</span><span class="hljs-meta">&lt;?php</span> <span class="hljs-keyword">endif</span>; <span class="hljs-meta">?&gt;</span>
+<span class="hljs-meta">&lt;?php</span> <span class="hljs-keyword">echo</span> <span class="hljs-string">&quot;b&quot;</span>; <span class="hljs-meta">?&gt;</span>
+""");
+    }
+
+    [Fact]
+    public void Template_StartsWithText()
+    {
+        AssertHighlighter("php",
+"""
+Hello, it's <?= $name ?>!
+""",
+"""
+<span class="language-html">Hello, it&#x27;s </span><span class="hljs-meta">&lt;?=</span> <span class="hljs-variable">$name</span> <span class="hljs-meta">?&gt;</span><span class="language-html">!</span>
+""");
+    }
+
+    [Fact]
+    public void Template_CommentBeforeEndTag()
+    {
+        AssertHighlighter("php",
+"""
+<?php // it's done ?>
+<b>x</b>
+<?php # it's done ?>
+<b>x</b>
+""",
+"""
+<span class="hljs-meta">&lt;?php</span> <span class="hljs-comment">// it&#x27;s done </span><span class="hljs-meta">?&gt;</span>
+<span class="language-html"><span class="hljs-tag">&lt;<span class="hljs-name">b</span>&gt;</span>x<span class="hljs-tag">&lt;/<span class="hljs-name">b</span>&gt;</span>
+</span><span class="hljs-meta">&lt;?php</span> <span class="hljs-comment"># it&#x27;s done </span><span class="hljs-meta">?&gt;</span>
+<span class="language-html"><span class="hljs-tag">&lt;<span class="hljs-name">b</span>&gt;</span>x<span class="hljs-tag">&lt;/<span class="hljs-name">b</span>&gt;</span></span>
+""");
+    }
+
+    [Fact]
+    public void Template_XmlDeclaration()
+    {
+        AssertHighlighter("php",
+"""
+<?xml version="1.0"?>
+<a><?php echo "b"; ?></a>
+""",
+"""
+<span class="language-html"><span class="hljs-meta">&lt;?xml version=<span class="hljs-string">&quot;1.0&quot;</span>?&gt;</span>
+<span class="hljs-tag">&lt;<span class="hljs-name">a</span>&gt;</span></span><span class="hljs-meta">&lt;?php</span> <span class="hljs-keyword">echo</span> <span class="hljs-string">&quot;b&quot;</span>; <span class="hljs-meta">?&gt;</span><span class="language-html"><span class="hljs-tag">&lt;/<span class="hljs-name">a</span>&gt;</span></span>
+""");
+    }
+
+    [Fact]
+    public void Snippet_WithoutTag()
+    {
+        AssertHighlighter("php",
+"""
+$a = $b < 1 ? 'x' : "y"; // it's
+class A { }
+""",
+"""
+<span class="hljs-variable">$a</span> = <span class="hljs-variable">$b</span> &lt; <span class="hljs-number">1</span> ? <span class="hljs-string">&#x27;x&#x27;</span> : <span class="hljs-string">&quot;y&quot;</span>; <span class="hljs-comment">// it&#x27;s</span>
+<span class="hljs-class"><span class="hljs-keyword">class</span> <span class="hljs-title">A</span> </span>{ }
 """);
     }
 }

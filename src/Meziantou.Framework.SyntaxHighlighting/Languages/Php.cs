@@ -47,10 +47,11 @@ internal static class Php
         var typeRef = new Mode { Scope = "meta" };
         var pascalCaseName = new Mode { Match = ClassNameStartRe + "(\\\\?[A-Z][a-z0-9_\\x7f-\\xff]+|\\\\?[A-Z]+(?=[A-Z][a-z0-9_\\x7f-\\xff])){1,}(?![A-Za-z0-9])(?![$])" };
         var upperCaseName = new Mode { Match = "[A-Z]+(?![A-Za-z0-9])(?![$])" };
-        var hashComment = new Mode { Scope = "comment", Begin = "#", End = "$" };
+        // Deviation from highlight.js: a line comment ends before the end tag (`<?php // done ?>`).
+        var hashComment = new Mode { Scope = "comment", Begin = "#", End = "$|(?=\\?>)" };
         var hashCommentDocTag = CommonModes.DocTag;
         var hashCommentSentence = new Mode { Begin = "[ ]+((?:I|a|is|so|us|to|at|if|in|it|on|[A-Za-z]+['](d|ve|re|ll|t|s|n)|[A-Za-z]+[-][a-z]+|[A-Za-z][a-z]{2,})[.]?[:]?([.][ ]|[ ])){3}" };
-        var lineComment = new Mode { Scope = "comment", Begin = "//", End = "$" };
+        var lineComment = new Mode { Scope = "comment", Begin = "//", End = "$|(?=\\?>)" };
         var lineCommentDocTag = CommonModes.DocTag;
         var lineCommentSentence = new Mode { Begin = "[ ]+((?:I|a|is|so|us|to|at|if|in|it|on|[A-Za-z]+['](d|ve|re|ll|t|s|n)|[A-Za-z]+[-][a-z]+|[A-Za-z][a-z]{2,})[.]?[:]?([.][ ]|[ ])){3}" };
         var phpDocComment = new Mode { Scope = "comment", Begin = "/\\*", End = "\\*/" };
@@ -64,7 +65,14 @@ internal static class Php
         var phpOpenTag = new Mode { Begin = "<\\?php" };
         var phpShortEchoTag = new Mode { Begin = "<\\?=" };
         var phpShortTag = new Mode { Begin = "<\\?" };
-        var phpCloseTagMeta = new Mode { Begin = "\\?>" };
+
+        // Deviation from highlight.js, which has a separate `php-template` language and highlights the whole document as PHP
+        // code in this one: the text outside of the PHP tags is HTML. The code is a template from its first end tag, or
+        // from its start when it starts with HTML, or with a text that has an open tag. A snippet without any tag is PHP
+        // code. As the fragments of HTML form a single document, each one resumes the state the previous one ended in.
+        var html = new Mode { End = "(?=<\\?(?!xml\\b))", SubLanguage = "html" };
+        var htmlStart = new Mode { Begin = "\\A(?=\\s*<(?:[A-Za-z!/]|\\?xml\\b)|\\s*[^\\s<;${}#/](?:[^<;${}]|<(?=[A-Za-z!/]))*(?<!['\"])<\\?(?:php|=))", End = html.End, SubLanguage = html.SubLanguage };
+        var phpCloseTagMeta = new Mode { Begin = "\\?>", Starts = new Mode { End = "(?=\\S)", Starts = html } };
         var thisVariable = new Mode { Scope = "variable.language", Match = "\\$this\\b" };
         var variableRef = new Mode { Scope = "variable", Match = "\\$+[a-zA-Z_\\x7f-\\xff][a-zA-Z0-9_\\x7f-\\xff]*(?![A-Za-z0-9])(?![$])" };
         var functionInvocation = new Mode { BeginParts = ["\\b", "(?!fn\\b|function\\b|__CLASS__\\b|__DIR__\\b|__FILE__\\b|__FUNCTION__\\b|__COMPILER_HALT_OFFSET__\\b|__LINE__\\b|__METHOD__\\b|__NAMESPACE__\\b|__TRAIT__\\b|die\\b|echo\\b|exit\\b|include\\b|include_once\\b|print\\b|require\\b|require_once\\b|array\\b|abstract\\b|and\\b|as\\b|binary\\b|bool\\b|boolean\\b|break\\b|callable\\b|case\\b|catch\\b|class\\b|clone\\b|const\\b|continue\\b|declare\\b|default\\b|do\\b|double\\b|else\\b|elseif\\b|empty\\b|enddeclare\\b|endfor\\b|endforeach\\b|endif\\b|endswitch\\b|endwhile\\b|enum\\b|eval\\b|extends\\b|final\\b|finally\\b|float\\b|for\\b|foreach\\b|from\\b|global\\b|goto\\b|if\\b|implements\\b|instanceof\\b|insteadof\\b|int\\b|integer\\b|interface\\b|isset\\b|iterable\\b|list\\b|match\\b|mixed\\b|new\\b|never\\b|object\\b|or\\b|private\\b|protected\\b|public\\b|readonly\\b|real\\b|return\\b|string\\b|switch\\b|throw\\b|trait\\b|try\\b|unset\\b|use\\b|var\\b|void\\b|while\\b|xor\\b|yield|Error\\b|AppendIterator\\b|ArgumentCountError\\b|ArithmeticError\\b|ArrayIterator\\b|ArrayObject\\b|AssertionError\\b|BadFunctionCallException\\b|BadMethodCallException\\b|CachingIterator\\b|CallbackFilterIterator\\b|CompileError\\b|Countable\\b|DirectoryIterator\\b|DivisionByZeroError\\b|DomainException\\b|EmptyIterator\\b|ErrorException\\b|Exception\\b|FilesystemIterator\\b|FilterIterator\\b|GlobIterator\\b|InfiniteIterator\\b|InvalidArgumentException\\b|IteratorIterator\\b|LengthException\\b|LimitIterator\\b|LogicException\\b|MultipleIterator\\b|NoRewindIterator\\b|OutOfBoundsException\\b|OutOfRangeException\\b|OuterIterator\\b|OverflowException\\b|ParentIterator\\b|ParseError\\b|RangeException\\b|RecursiveArrayIterator\\b|RecursiveCachingIterator\\b|RecursiveCallbackFilterIterator\\b|RecursiveDirectoryIterator\\b|RecursiveFilterIterator\\b|RecursiveIterator\\b|RecursiveIteratorIterator\\b|RecursiveRegexIterator\\b|RecursiveTreeIterator\\b|RegexIterator\\b|RuntimeException\\b|SeekableIterator\\b|SplDoublyLinkedList\\b|SplFileInfo\\b|SplFileObject\\b|SplFixedArray\\b|SplHeap\\b|SplMaxHeap\\b|SplMinHeap\\b|SplObjectStorage\\b|SplObserver\\b|SplPriorityQueue\\b|SplQueue\\b|SplStack\\b|SplSubject\\b|SplTempFileObject\\b|TypeError\\b|UnderflowException\\b|UnexpectedValueException\\b|UnhandledMatchError\\b|ArrayAccess\\b|BackedEnum\\b|Closure\\b|Fiber\\b|Generator\\b|Iterator\\b|IteratorAggregate\\b|Serializable\\b|Stringable\\b|Throwable\\b|Traversable\\b|UnitEnum\\b|WeakReference\\b|WeakMap\\b|Directory\\b|__PHP_Incomplete_Class\\b|parent\\b|php_user_filter\\b|self\\b|static\\b|stdClass\\b)", "[a-zA-Z_\\x7f-\\xff][a-zA-Z0-9_\\x7f-\\xff]*(?![A-Za-z0-9])(?![$])", "[ \t\n]*", "(?=(?=\\())"], BeginScope = new Dictionary<int, string> { [3] = "title.function.invoke" } };
@@ -84,7 +92,7 @@ internal static class Php
         var useStatement = new Mode { End = ";", BeginKeywords = ["use"] };
         var useKeyword = new Mode { Scope = "keyword", Match = "\\b(as|const|function)\\b" };
 
-        root.Contains = [attribute, hashComment, lineComment, phpDocComment, haltCompiler, phpTag, thisVariable, variableRef, functionInvocation, classMemberAccess, constDeclaration, classNameWrapper, functionDecl, classDecl, namespaceDecl, useStatement, stringWrapper, number];
+        root.Contains = [htmlStart, attribute, hashComment, lineComment, phpDocComment, haltCompiler, phpTag, thisVariable, variableRef, functionInvocation, classMemberAccess, constDeclaration, classNameWrapper, functionDecl, classDecl, namespaceDecl, useStatement, stringWrapper, number];
         attribute.Contains = [nestedArray, namedArgument, classMemberAccess, blockComment, stringWrapper, number, classNameWrapper, typeRef];
         nestedArray.Contains = [nestedArray, namedArgument, classMemberAccess, blockComment, stringWrapper, number, classNameWrapper];
         classMemberAccess.Variants = [staticConstant, classKeyword, classStaticConstant, classStaticMember, classClassKeyword];

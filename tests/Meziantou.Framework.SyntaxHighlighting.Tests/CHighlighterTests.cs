@@ -957,4 +957,28 @@ retry:
         Assert.Equal(SyntaxHighlighter.Highlight(Code, "cpp"), SyntaxHighlighter.Highlight(Code, "h++"));
         Assert.NotEqual(SyntaxHighlighter.Highlight(Code, "c"), SyntaxHighlighter.Highlight(Code, "hpp"));
     }
+
+    [Fact]
+    public void Preprocessor_ErrorApostrophe()
+    {
+        AssertHighlighter("c",
+"""
+#ifndef FOO
+#error Don't include this header directly
+#endif
+int main() { return 0; }
+char c = 'x', d = '\n';
+#warning "text"
+#include "a.h"
+""",
+"""
+<span class="hljs-meta">#<span class="hljs-keyword">ifndef</span> FOO</span>
+<span class="hljs-meta">#<span class="hljs-keyword">error</span> Don&#x27;t <span class="hljs-keyword">include</span> this header directly</span>
+<span class="hljs-meta">#<span class="hljs-keyword">endif</span></span>
+<span class="hljs-type">int</span> <span class="hljs-title function_">main</span><span class="hljs-params">()</span> { <span class="hljs-keyword">return</span> <span class="hljs-number">0</span>; }
+<span class="hljs-type">char</span> c = <span class="hljs-string">&#x27;x&#x27;</span>, d = <span class="hljs-string">&#x27;\n&#x27;</span>;
+<span class="hljs-meta">#<span class="hljs-keyword">warning</span> <span class="hljs-string">&quot;text&quot;</span></span>
+<span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&quot;a.h&quot;</span></span>
+""");
+    }
 }

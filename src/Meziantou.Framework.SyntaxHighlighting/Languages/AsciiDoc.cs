@@ -38,6 +38,14 @@ internal static class AsciiDoc
         FirstCandidate(@"(?<!\w)" + mark + @"(?=\S)", ParagraphCharacter)
         + mark + @"\S[^\n]*\n(?:[^\n]+\n)*?[^\n]*?\S" + mark + @"(?!\w)";
 
+    /// <summary>The start of an alternation that matches <paramref name="mark"/> where one of <paramref name="modes"/> matches.</summary>
+    /// <remarks>
+    /// A constrained multi-line span comes after these modes, so it loses wherever one of them matches. But its match can go
+    /// up to the end of the paragraph, and each mode that wins instead makes the tokenizer look for it again: it was
+    /// matched again after each mark of a long paragraph. That match always loses, so its length does not matter.
+    /// </remarks>
+    private static string LosesTo(string mark, Mode[] modes) => "(?=" + string.Join('|', modes.Select(mode => mode.Begin)) + ")" + mark + "|";
+
     // Deviation from highlight.js, whose delimited blocks begin on a delimiter followed by a line break and end on any
     // delimiter of the same family (`\n[\-\.]{4,}$`): a literal block (`....`) ended on a `----` line and an example
     // block (`====`) on a `****` line, a closing delimiter followed by a space did not end the block, and neither did the
@@ -67,29 +75,33 @@ internal static class AsciiDoc
             // Unconstrained, single line.
             new Mode { Scope = "strong", Begin = @"\*{2}([^\n]+?)\*{2}" },
 
-            // Unconstrained, multi-line.
-            new Mode { Scope = "strong", Begin = @"\*\*((\*(?!\*)|\\[^\n]|[^*\n\\])+\n)+(\*(?!\*)|\\[^\n]|[^*\n\\])*\*\*" },
+            // Unconstrained, multi-line. The single-line one wins when the line also has the closing marks.
+            new Mode { Scope = "strong", Begin = @"\*\*(?![^\n]+?\*\*)((\*(?!\*)|\\[^\n]|[^*\n\\])+\n)+(\*(?!\*)|\\[^\n]|[^*\n\\])*\*\*" },
 
             // Constrained, single line: cannot be preceded or followed by a word character.
             new Mode { Scope = "strong", Begin = FirstCandidate(@"\B\*(?=\S)", LineCharacter) + @"\*(\S|\S[^\n]*?\S)\*(?!\w)" },
-
-            // Constrained, multi-line.
-            new Mode { Scope = "strong", Begin = ConstrainedMultiLine(@"\*") },
         ];
+
+        // Constrained, multi-line.
+        strong = [.. strong, new Mode { Scope = "strong", Begin = LosesTo(@"\*", strong) + ConstrainedMultiLine(@"\*") }];
 
         Mode[] emphasis =
         [
             // Unconstrained, single line.
             new Mode { Scope = "emphasis", Begin = @"_{2}([^\n]+?)_{2}" },
 
-            // Unconstrained, multi-line.
-            new Mode { Scope = "emphasis", Begin = @"__((_(?!_)|\\[^\n]|[^_\n\\])+\n)+(_(?!_)|\\[^\n]|[^_\n\\])*__" },
+            // Unconstrained, multi-line. The single-line one wins when the line also has the closing marks.
+            new Mode { Scope = "emphasis", Begin = @"__(?![^\n]+?__)((_(?!_)|\\[^\n]|[^_\n\\])+\n)+(_(?!_)|\\[^\n]|[^_\n\\])*__" },
 
             // Constrained, single line: cannot be preceded or followed by a word character.
             new Mode { Scope = "emphasis", Begin = FirstCandidate(@"\b_(?=\S)", LineCharacter) + @"_(\S|\S[^\n]*?\S)_(?!\w)" },
+        ];
+        emphasis =
+        [
+            .. emphasis,
 
             // Constrained, multi-line.
-            new Mode { Scope = "emphasis", Begin = ConstrainedMultiLine("_") },
+            new Mode { Scope = "emphasis", Begin = LosesTo("_", emphasis) + ConstrainedMultiLine("_") },
 
             // Constrained, with single quotes (legacy): cannot follow a word character or be followed by a quote or a space.
             new Mode

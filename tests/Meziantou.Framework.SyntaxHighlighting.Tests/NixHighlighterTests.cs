@@ -499,4 +499,16 @@ x.y <span class="hljs-keyword">or</span> <span class="hljs-string">&quot;default
     {
         AssertHighlighter("nix", "", "");
     }
+
+    [Fact]
+    public void Attribute_LongValue()
+    {
+        AssertHighlighter("nix",
+"""
+{ key = "abcdef"; a.b = c; inherit d; "e" = 1; f = x: x; }
+""",
+"""
+{ <span class="hljs-attr">key</span> <span class="hljs-operator">=</span> <span class="hljs-string">&quot;abcdef&quot;</span>; <span class="hljs-attr">a.b</span> <span class="hljs-operator">=</span> c; <span class="hljs-keyword">inherit</span> d; <span class="hljs-string">&quot;e&quot;</span> <span class="hljs-operator">=</span> <span class="hljs-number">1</span>; <span class="hljs-attr">f</span> <span class="hljs-operator">=</span> <span class="hljs-params">x:</span> x; }
+""");
+    }
 }

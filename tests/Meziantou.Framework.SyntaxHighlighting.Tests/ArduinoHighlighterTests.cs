@@ -375,4 +375,20 @@ void loop() {
 "",
 "");
     }
+
+    [Fact]
+    public void Preprocessor_ErrorApostrophe()
+    {
+        AssertHighlighter("arduino",
+"""
+#error Don't include this header directly
+#endif
+char c = 'x';
+""",
+"""
+<span class="hljs-meta">#<span class="hljs-keyword">error</span> Don&#x27;t <span class="hljs-keyword">include</span> this header directly</span>
+<span class="hljs-meta">#<span class="hljs-keyword">endif</span></span>
+<span class="hljs-type">char</span> c = <span class="hljs-string">&#x27;x&#x27;</span>;
+""");
+    }
 }

@@ -1,4 +1,4 @@
-﻿namespace Meziantou.Framework.SyntaxHighlighting.Tests;
+namespace Meziantou.Framework.SyntaxHighlighting.Tests;
 
 public class YamlHighlighterTests
 {
@@ -866,7 +866,7 @@ derived:
 <span class="hljs-attr">base:</span> <span class="hljs-meta">&amp;base</span>
   <span class="hljs-attr">a:</span> <span class="hljs-number">1</span>
 <span class="hljs-attr">derived:</span>
-  <span class="hljs-string">&lt;&lt;:</span> <span class="hljs-meta">*base</span>
+  <span class="hljs-attr">&lt;&lt;:</span> <span class="hljs-meta">*base</span>
   <span class="hljs-attr">b:</span> <span class="hljs-number">2</span>
 """);
     }
@@ -1325,5 +1325,109 @@ name: alice
         var result = SyntaxHighlighter.Highlight(code, "yaml");
 
         Assert.DoesNotContain("hljs-attr", result);
+    }
+
+    [Fact]
+    public void BlockScalar_BlankLines()
+    {
+        AssertHighlighter("yaml",
+"""
+description: >
+  First paragraph.
+
+  - it's "a
+  Second: x
+next: "after"
+run: |
+  echo "a"
+
+  # don't fail: ok
+  key: value
+
+last: 1
+""",
+"""
+<span class="hljs-attr">description:</span> <span class="hljs-string">&gt;
+  First paragraph.
+
+  - it&#x27;s &quot;a
+  Second: x
+</span><span class="hljs-attr">next:</span> <span class="hljs-string">&quot;after&quot;</span>
+<span class="hljs-attr">run:</span> <span class="hljs-string">|
+  echo &quot;a&quot;
+
+  # don&#x27;t fail: ok
+  key: value
+</span>
+<span class="hljs-attr">last:</span> <span class="hljs-number">1</span>
+""");
+    }
+
+    [Fact]
+    public void BlockScalar_LeadingBlankLines()
+    {
+        AssertHighlighter("yaml",
+"""
+a: >-
+
+  text: x
+
+b: 1
+""",
+"""
+<span class="hljs-attr">a:</span> <span class="hljs-string">&gt;-
+
+  text: x
+</span>
+<span class="hljs-attr">b:</span> <span class="hljs-number">1</span>
+""");
+    }
+
+    [Fact]
+    public void BlockScalar_InSequence()
+    {
+        AssertHighlighter("yaml",
+"""
+steps:
+  - run: |
+      echo "a"
+
+      echo it's
+    name: b
+  - |
+    a
+
+    b: c
+  - d
+""",
+"""
+<span class="hljs-attr">steps:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">run:</span> <span class="hljs-string">|
+      echo &quot;a&quot;
+
+      echo it&#x27;s
+</span>    <span class="hljs-attr">name:</span> <span class="hljs-string">b</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">|
+    a
+
+    b: c
+</span>  <span class="hljs-bullet">-</span> <span class="hljs-string">d</span>
+""");
+    }
+
+    [Fact]
+    public void Anchor_MergeKeyList()
+    {
+        AssertHighlighter("yaml",
+"""
+a:
+  <<: *default
+  <<: [*a, *b]
+""",
+"""
+<span class="hljs-attr">a:</span>
+  <span class="hljs-attr">&lt;&lt;:</span> <span class="hljs-meta">*default</span>
+  <span class="hljs-attr">&lt;&lt;:</span> [<span class="hljs-string">*a</span>, <span class="hljs-string">*b</span>]
+""");
     }
 }

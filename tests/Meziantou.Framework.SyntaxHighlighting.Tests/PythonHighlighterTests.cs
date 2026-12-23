@@ -958,7 +958,7 @@ elif"a": pass
 <span class="hljs-keyword">if</span> <span class="hljs-string">f&quot;<span class="hljs-subst">{x}</span>&quot;</span>: <span class="hljs-keyword">pass</span>
 <span class="hljs-keyword">or</span><span class="hljs-string">&quot;abc&quot;</span>
 x = y <span class="hljs-keyword">or</span><span class="hljs-string">&quot;z&quot;</span>
-eli<span class="hljs-string">f&quot;a&quot;</span>: <span class="hljs-keyword">pass</span>
+<span class="hljs-keyword">elif</span><span class="hljs-string">&quot;a&quot;</span>: <span class="hljs-keyword">pass</span>
 """);
     }
 
@@ -1213,6 +1213,18 @@ a = <span class="hljs-string">rb&#x27;&#x27;&#x27;raw&#x27;&#x27;&#x27;</span>
 b = <span class="hljs-string">U&quot;&quot;&quot;text&quot;&quot;&quot;</span>
 c = <span class="hljs-string">Br&#x27;&#x27;&#x27;x&#x27;&#x27;&#x27;</span>
 d = <span class="hljs-string">&#x27;&#x27;&#x27;plain&#x27;&#x27;&#x27;</span>
+""");
+    }
+
+    [Fact]
+    public void String_Template()
+    {
+        AssertHighlighter("python",
+""""
+t'{x}' + T"a" + rt'{x}\d' + tR"""a{x}"""
+"""",
+"""
+<span class="hljs-string">t&#x27;<span class="hljs-subst">{x}</span>&#x27;</span> + <span class="hljs-string">T&quot;a&quot;</span> + <span class="hljs-string">rt&#x27;<span class="hljs-subst">{x}</span>\d&#x27;</span> + <span class="hljs-string">tR&quot;&quot;&quot;a<span class="hljs-subst">{x}</span>&quot;&quot;&quot;</span>
 """);
     }
 }

@@ -32,6 +32,9 @@ internal static class Dns
             ]),
             Contains =
             [
+                // Deviation from highlight.js, which has no strings: a `;` in a quoted string does not start a comment
+                // (RFC 1035, section 5.1), as in the DMARC and DKIM records. A quoted string can span lines.
+                new Mode { Scope = "string", Begin = "\"", End = "\"", Contains = [CommonModes.BackslashEscape] },
                 CommonModes.Comment(";", "$"),
                 new Mode { Scope = "meta", Begin = @"^\$(TTL|GENERATE|INCLUDE|ORIGIN)\b" },
                 new Mode { Scope = "number", Begin = Ipv6Re },

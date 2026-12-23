@@ -1115,4 +1115,18 @@ tasks.named(<span class="hljs-string">&#x27;test&#x27;</span>) {
 }
 """);
     }
+
+    [Fact]
+    public void Comment_Empty()
+    {
+        AssertHighlighter("groovy",
+"""
+class A { void m() { foo(/**/); String s = "x"; /* end */ } }
+/** @see x */
+""",
+"""
+<span class="hljs-keyword">class</span> <span class="hljs-title class_">A</span> { <span class="hljs-type">void</span> m() { foo(<span class="hljs-comment">/**/</span>); String s = <span class="hljs-string">&quot;x&quot;</span>; <span class="hljs-comment">/* end */</span> } }
+<span class="hljs-comment">/** <span class="hljs-doctag">@see</span> x */</span>
+""");
+    }
 }

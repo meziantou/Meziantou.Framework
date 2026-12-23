@@ -671,4 +671,16 @@ aVeryLongIdentifierName_with_numbers123 = <span class="hljs-string">&quot;value&
 <span class="hljs-string">html&quot;&lt;b&gt;bold&lt;/b&gt;&quot;</span>
 """);
     }
+
+    [Fact]
+    public void Comments_Nested()
+    {
+        AssertHighlighter("julia",
+"""
+#= a #= b =# don't =# x = 1
+""",
+"""
+<span class="hljs-comment">#= a #= b =# don&#x27;t =#</span> x = <span class="hljs-number">1</span>
+""");
+    }
 }

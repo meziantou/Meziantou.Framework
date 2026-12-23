@@ -25,11 +25,13 @@ internal static class Properties
         // A key starting at p also matches from:
         // - p-1 when p-1 is a plain key character;
         // - p-2 when p-2 is a backslash (the escape `\x` covers p-1), e.g. in a run of backslashes;
-        // - p-1 when p-1 is a backslash and p is a plain key character (the escape `\x` covers p).
+        // - p-1 when p-1 is a backslash: the escape `\x` covers p. When p is a plain key character, the rest of the key is
+        //   the same. When p is a backslash that escapes the next character (the second one of `\\1`), the two keys meet
+        //   after this character, or the earlier one ends before it when it is a delimiter or the end of the line.
         // The earlier position must not be before the scan start (\G).
         const string NotAfterKeyChar = "(?<![" + KeyChars + "])";
         const string NotAfterEscape = @"(?<!\\[^\n])";
-        const string NotEscaped = @"(?!(?<=\\)[" + KeyChars + "])";
+        const string NotEscaped = @"(?<!\\)";
         const string KeyStart = @"(?:\G|(?<=\G.)" + NotAfterKeyChar + NotEscaped + "|" + NotAfterKeyChar + NotAfterEscape + NotEscaped + ")";
 
         var delimAndValue = new Mode

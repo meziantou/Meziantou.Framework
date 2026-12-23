@@ -83,8 +83,10 @@ internal static class Twig
             ],
         };
 
-        Mode TagNamed(string tagNamesRe) => new()
+        Mode TagNamed(string tagNamesRe, Mode? starts = null) => new()
         {
+            Starts = starts,
+
             // Deviation from highlight.js, which does not allow the whitespace control modifiers (`{%-`, `-%}`, `{%~`,
             // `~%}`), so such a tag was not highlighted at all.
             BeginParts = [@"\{%[-~]?", @"\s*", tagNamesRe],
@@ -105,6 +107,9 @@ internal static class Twig
             Contains =
             [
                 CommonModes.Comment(@"\{#", "#\\}"),
+
+                // Deviation from highlight.js, which highlights the content of a `verbatim` tag as Twig code: it is markup.
+                TagNamed("verbatim(?![a-z_])", new Mode { End = @"(?=\{%[-~]?\s*endverbatim(?![a-z_]))", SubLanguage = "html" }),
 
                 // Deviation from highlight.js, where a tag name could end in the middle of a word: `{% form_theme %}` was
                 // the `for` tag followed by `m_theme`, and `{% blockquote %}` the `block` tag.

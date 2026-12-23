@@ -87,6 +87,9 @@ internal static class Dart
 
         var docTag = CommonModes.DocTag;
 
+        // Deviation from highlight.js: the block comments can be nested, including in a documentation comment.
+        var blockComment = CommonModes.Comment(@"/\*", @"\*/", extraContains: [Mode.Self]);
+
         // Deviation from highlight.js, which highlights the whole `/** */` comment, delimiters included, as Markdown:
         // the `*` that starts each line became a list bullet and the closing `*/` an emphasis. The comment is
         // highlighted like `///` comments instead: the text of each line, after its leading `* `, is Markdown.
@@ -98,12 +101,13 @@ internal static class Dart
             Contains =
             [
                 new Mode { Begin = @"^[ \t]*\*(?!/) ?" },
+                blockComment,
                 docTag,
                 new Mode
                 {
                     SubLanguage = "markdown",
                     Begin = @"(?![ \t]*\*/)[^\n]",
-                    End = @"$|(?=\*/)",
+                    End = @"$|(?=\*/|/\*)",
                     Contains = [docTag],
                 },
             ],
@@ -134,7 +138,7 @@ internal static class Dart
                     },
                 ]),
                 CommonModes.CLineCommentMode,
-                CommonModes.CBlockCommentMode,
+                blockComment,
                 new Mode
                 {
                     Scope = "class",

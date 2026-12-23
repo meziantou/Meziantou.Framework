@@ -176,7 +176,7 @@ public class TwigHighlighterTests
 </span><span class="hljs-template-tag">{%</span> <span class="hljs-name">sandbox</span> <span class="hljs-template-tag">%}</span><span class="hljs-template-tag">{%</span> <span class="hljs-name">endsandbox</span> <span class="hljs-template-tag">%}</span><span class="language-html">
 </span><span class="hljs-template-tag">{%</span> <span class="hljs-name">with</span> { foo: <span class="hljs-number">42</span> } only <span class="hljs-template-tag">%}</span><span class="hljs-template-tag">{%</span> <span class="hljs-name">endwith</span> <span class="hljs-template-tag">%}</span><span class="language-html">
 </span><span class="hljs-template-tag">{%</span> <span class="hljs-name">embed</span> <span class="hljs-string">&quot;teasers_skeleton.twig&quot;</span> <span class="hljs-template-tag">%}</span><span class="hljs-template-tag">{%</span> <span class="hljs-name">endembed</span> <span class="hljs-template-tag">%}</span><span class="language-html">
-</span><span class="hljs-template-tag">{%</span> <span class="hljs-name">verbatim</span> <span class="hljs-template-tag">%}</span><span class="hljs-template-variable">{{ raw }}</span><span class="hljs-template-tag">{%</span> <span class="hljs-name">endverbatim</span> <span class="hljs-template-tag">%}</span><span class="language-html">
+</span><span class="hljs-template-tag">{%</span> <span class="hljs-name">verbatim</span> <span class="hljs-template-tag">%}</span><span class="language-html">{{ raw }}</span><span class="hljs-template-tag">{%</span> <span class="hljs-name">endverbatim</span> <span class="hljs-template-tag">%}</span><span class="language-html">
 </span><span class="hljs-template-tag">{%</span> <span class="hljs-name">custom_tag</span> arg <span class="hljs-template-tag">%}</span><span class="language-html">
 </span><span class="hljs-template-tag">{%</span> <span class="hljs-name">do</span> <span class="hljs-number">1</span> + <span class="hljs-number">2</span> <span class="hljs-template-tag">%}</span><span class="language-html"> </span><span class="hljs-template-tag">{%</span> <span class="hljs-name">flush</span> <span class="hljs-template-tag">%}</span><span class="language-html"> </span><span class="hljs-template-tag">{%</span> <span class="hljs-name">deprecated</span> <span class="hljs-string">&#x27;msg&#x27;</span> <span class="hljs-template-tag">%}</span><span class="language-html"> </span><span class="hljs-template-tag">{%</span> <span class="hljs-name">use</span> <span class="hljs-string">&#x27;blocks.html&#x27;</span> <span class="hljs-template-tag">%}</span><span class="language-html"> </span><span class="hljs-template-tag">{%</span> <span class="hljs-name">stopwatch</span> <span class="hljs-string">&#x27;e&#x27;</span> <span class="hljs-template-tag">%}</span><span class="hljs-template-tag">{%</span> <span class="hljs-name">endstopwatch</span> <span class="hljs-template-tag">%}</span>
 """);
@@ -349,6 +349,20 @@ public class TwigHighlighterTests
 """,
 """
 <span class="hljs-template-tag">{%</span> <span class="hljs-name">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-number">0</span>..<span class="hljs-number">10</span> <span class="hljs-template-tag">%}</span><span class="hljs-template-variable">{{ i }}</span><span class="hljs-template-tag">{%</span> <span class="hljs-name">endfor</span> <span class="hljs-template-tag">%}</span><span class="hljs-template-tag">{%</span> <span class="hljs-name">if</span> <span class="hljs-string">&#x27;a&#x27;</span> <span class="hljs-keyword">in</span> <span class="hljs-string">&#x27;abc&#x27;</span> <span class="hljs-template-tag">%}</span><span class="hljs-template-tag">{%</span> <span class="hljs-name">endif</span> <span class="hljs-template-tag">%}</span><span class="hljs-template-tag">{%</span> <span class="hljs-name">for</span> key, value <span class="hljs-keyword">in</span> array <span class="hljs-template-tag">%}</span><span class="hljs-template-tag">{%</span> <span class="hljs-name">endfor</span> <span class="hljs-template-tag">%}</span>
+""");
+    }
+
+    [Fact]
+    public void Verbatim()
+    {
+        AssertHighlighter("twig",
+"""
+{% verbatim %}<b>{{ x }}</b>{% if %}{% endverbatim %}{{ y }}
+{%- verbatim -%}{{ x }}{%- endverbatim -%}{{ y }}
+""",
+"""
+<span class="hljs-template-tag">{%</span> <span class="hljs-name">verbatim</span> <span class="hljs-template-tag">%}</span><span class="language-html"><span class="hljs-tag">&lt;<span class="hljs-name">b</span>&gt;</span>{{ x }}<span class="hljs-tag">&lt;/<span class="hljs-name">b</span>&gt;</span>{% if %}</span><span class="hljs-template-tag">{%</span> <span class="hljs-name">endverbatim</span> <span class="hljs-template-tag">%}</span><span class="hljs-template-variable">{{ y }}</span><span class="language-html">
+</span><span class="hljs-template-tag">{%-</span> <span class="hljs-name">verbatim</span> <span class="hljs-template-tag">-%}</span><span class="language-html">{{ x }}</span><span class="hljs-template-tag">{%-</span> <span class="hljs-name">endverbatim</span> <span class="hljs-template-tag">-%}</span><span class="hljs-template-variable">{{ y }}</span>
 """);
     }
 }

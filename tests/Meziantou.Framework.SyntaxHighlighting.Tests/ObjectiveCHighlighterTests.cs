@@ -833,4 +833,20 @@ int _int = my_int + __x;
 <span class="hljs-type">int</span> _int = my_int + __x;
 """);
     }
+
+    [Fact]
+    public void Preprocessor_Import()
+    {
+        AssertHighlighter("objectivec",
+"""
+#import <Foundation/Foundation.h>
+#include < a
+int x;
+""",
+"""
+<span class="hljs-meta">#import <span class="hljs-string">&lt;Foundation/Foundation.h&gt;</span></span>
+<span class="hljs-meta">#<span class="hljs-keyword">include</span> &lt; a</span>
+<span class="hljs-type">int</span> x;
+""");
+    }
 }

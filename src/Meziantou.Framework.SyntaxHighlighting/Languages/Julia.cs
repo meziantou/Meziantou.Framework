@@ -135,12 +135,16 @@ internal static class Julia
             Begin = @"@(?:" + VariableNameRe + @"|\.)",
         };
 
+        // Deviation from highlight.js: the block comments can be nested.
+        var nestedComment = new Mode { Begin = "#=", End = "=#" };
+        nestedComment.Contains = [nestedComment];
+
         var comment = new Mode
         {
             Scope = "comment",
             Variants =
             [
-                new Mode { Begin = "#=", End = "=#" },
+                new Mode { Begin = "#=", End = "=#", Contains = [nestedComment] },
                 new Mode { Begin = "#", End = "$" },
             ],
         };

@@ -219,7 +219,7 @@ Use the <span class="hljs-code">`printf`</span> function.
 Use ``something with ` backtick``.
 """,
 """
-Use <span class="hljs-code">``something with `</span> backtick``.
+Use <span class="hljs-code">``something with ` backtick``</span>.
 """);
     }
 
@@ -843,7 +843,7 @@ Alice | 30
 ***
 """,
 """
-<span class="hljs-strong">**<span class="hljs-emphasis">*</span></span>
+***
 """);
     }
 
@@ -855,7 +855,7 @@ Alice | 30
 ___
 """,
 """
-<span class="hljs-strong">__<span class="hljs-emphasis">_</span></span>
+___
 """);
     }
 
@@ -867,7 +867,7 @@ ___
 - - -
 """,
 """
-<span class="hljs-bullet">-</span> - -
+- - -
 """);
     }
 
@@ -1065,7 +1065,7 @@ date = 2026-05-26
 A literal \*not italic\* example.
 """,
 """
-A literal \<span class="hljs-emphasis">*not italic\*</span> example.
+A literal \*not italic\* example.
 """);
     }
 
@@ -1358,6 +1358,180 @@ second line
 [<span class="hljs-string">site</span>](<span class="hljs-link">https://example.com</span>) [<span class="hljs-string">rel</span>](<span class="hljs-link">./docs/a.md</span>) [<span class="hljs-string">anchor</span>](<span class="hljs-link">#top</span>)
 [<span class="hljs-string">other</span>](<span class="hljs-link">ftp2+x://host</span>) [<span class="hljs-string">plain</span>](<span class="hljs-link">text</span>) [<span class="hljs-string">a</span>]b](c)
 [<span class="hljs-symbol">1</span>]: <span class="hljs-link">https://example.com</span>
+""");
+    }
+
+    [Fact]
+    public void HorizontalRule_FollowedByContent()
+    {
+        AssertHighlighter("markdown",
+"""
+***
+
+# Title
+
+Text
+
+___
+
+# Title
+
+* * *
+
+- - -
+- item
+""",
+"""
+***
+
+<span class="hljs-section"># Title</span>
+
+Text
+
+___
+
+<span class="hljs-section"># Title</span>
+
+* * *
+
+- - -
+<span class="hljs-bullet">-</span> item
+""");
+    }
+
+    [Fact]
+    public void Emphasis_WildcardInSentence()
+    {
+        AssertHighlighter("markdown",
+"""
+Call `f` with *.cs files.
+
+# Title
+
+- item
+
+Use *.cs and *.vb files.
+""",
+"""
+Call <span class="hljs-code">`f`</span> with *.cs files.
+
+<span class="hljs-section"># Title</span>
+
+<span class="hljs-bullet">-</span> item
+
+Use *.cs and *.vb files.
+""");
+    }
+
+    [Fact]
+    public void Emphasis_KeywordArguments()
+    {
+        AssertHighlighter("markdown",
+"""
+Use f(**kwargs) here.
+
+# Title
+""",
+"""
+Use f(**kwargs) here.
+
+<span class="hljs-section"># Title</span>
+""");
+    }
+
+    [Fact]
+    public void Emphasis_SnakeCase()
+    {
+        AssertHighlighter("markdown",
+"""
+snake_case_name, __init__ and a__b__c, a___b___c, _a_b_ (_a_) a*b*c a**b**c
+""",
+"""
+snake_case_name, <span class="hljs-strong">__init__</span> and a__b__c, a___b___c, <span class="hljs-emphasis">_a_b_</span> (<span class="hljs-emphasis">_a_</span>) a<span class="hljs-emphasis">*b*</span>c a<span class="hljs-strong">**b**</span>c
+""");
+    }
+
+    [Fact]
+    public void Emphasis_Escaped()
+    {
+        AssertHighlighter("markdown",
+"""
+\*not\* \_not\_ \*\*not\*\* *a \* b* \`not code\`
+""",
+"""
+\*not\* \_not\_ \*\*not\*\* <span class="hljs-emphasis">*a \* b*</span> \`not code\`
+""");
+    }
+
+    [Fact]
+    public void Emphasis_OnTwoLines()
+    {
+        AssertHighlighter("markdown",
+"""
+*a
+b* **c
+d** _e
+f_ __g
+h__
+""",
+"""
+<span class="hljs-emphasis">*a
+b*</span> <span class="hljs-strong">**c
+d**</span> <span class="hljs-emphasis">_e
+f_</span> <span class="hljs-strong">__g
+h__</span>
+""");
+    }
+
+    [Fact]
+    public void Emphasis_DoesNotLeaveItsParagraph()
+    {
+        AssertHighlighter("markdown",
+"""
+*a
+
+b* **c
+# d** *e
+f* _g
+- h_ __i
+- j__
+
+2 * 3 * 4, ** a**
+""",
+"""
+*a
+
+b* **c
+<span class="hljs-section"># d** *e</span>
+f* _g
+<span class="hljs-bullet">-</span> h_ __i
+<span class="hljs-bullet">-</span> j__
+
+2 * 3 * 4, ** a**
+""");
+    }
+
+    [Fact]
+    public void Emphasis_Delimiters()
+    {
+        AssertHighlighter("markdown",
+"""
+***a*** **a *b* c** *a **b** c* _a *b* c_ __a _b_ c__ *a **b* c**
+""",
+"""
+<span class="hljs-strong">**<span class="hljs-emphasis">*a*</span>**</span> <span class="hljs-strong">**a <span class="hljs-emphasis">*b*</span> c**</span> <span class="hljs-emphasis">*a <span class="hljs-strong">**b**</span> c*</span> <span class="hljs-emphasis">_a *b* c_</span> <span class="hljs-strong">__a <span class="hljs-emphasis">_b_</span> c__</span> <span class="hljs-emphasis">*a <span class="hljs-strong">**b</span>*</span> c**
+""");
+    }
+
+    [Fact]
+    public void CodeSpan_MultipleBackticks()
+    {
+        AssertHighlighter("markdown",
+"""
+``a ` b`` c `d` e `f `` g` ``` h
+""",
+"""
+<span class="hljs-code">``a ` b``</span> c <span class="hljs-code">`d`</span> e <span class="hljs-code">`f `` g`</span> <span class="hljs-code">``` h</span>
 """);
     }
 }

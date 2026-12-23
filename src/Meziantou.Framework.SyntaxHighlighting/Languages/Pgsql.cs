@@ -495,7 +495,9 @@ internal static class Pgsql
                     Contains = [new Mode { Begin = "\"\"" }],
                 },
                 CommonModes.CNumberMode,
-                CommonModes.CBlockCommentMode,
+
+                // Deviation from highlight.js: the block comments can be nested.
+                CommonModes.Comment(@"/\*", @"\*/", extraContains: [Mode.Self]),
                 CommonModes.Comment("--", "$"),
 
                 // PL/pgSQL stuff: %ROWTYPE, %TYPE, $n, #compiler option.

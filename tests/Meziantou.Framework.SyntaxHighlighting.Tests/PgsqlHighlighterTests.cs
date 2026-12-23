@@ -489,7 +489,7 @@ comment */ SELECT 2 -- trailing
 <span class="hljs-comment">-- line comment <span class="hljs-doctag">TODO:</span> fix</span>
 <span class="hljs-keyword">SELECT</span> <span class="hljs-number">1</span>; <span class="hljs-comment">/* block
 comment */</span> <span class="hljs-keyword">SELECT</span> <span class="hljs-number">2</span> <span class="hljs-comment">-- trailing</span>
-<span class="hljs-comment">/* nested /* not */</span> supported */
+<span class="hljs-comment">/* nested <span class="hljs-comment">/* not */</span> supported */</span>
 """);
     }
 
@@ -1914,5 +1914,17 @@ SELECT 1;
         Assert.False(isFallback);
         Assert.StartsWith("<span class=\"hljs-keyword\">AS</span> $a0$<span class=\"language-pgsql\"> <span class=\"hljs-keyword\">AS</span> $a1$", result, StringComparison.Ordinal);
         Assert.EndsWith("AS $a1999$ " + string.Concat(Enumerable.Repeat("</span>", 8)), result, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Comments_Nested()
+    {
+        AssertHighlighter("pgsql",
+"""
+/* a /* b */ don't */ SELECT 1;
+""",
+"""
+<span class="hljs-comment">/* a <span class="hljs-comment">/* b */</span> don&#x27;t */</span> <span class="hljs-keyword">SELECT</span> <span class="hljs-number">1</span>;
+""");
     }
 }

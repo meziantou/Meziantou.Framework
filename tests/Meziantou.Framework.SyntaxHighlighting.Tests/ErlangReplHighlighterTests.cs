@@ -447,4 +447,18 @@ token
 "",
 "");
     }
+
+    [Fact]
+    public void Atom_Quoted()
+    {
+        AssertHighlighter("erlang-repl",
+"""
+1> 'a b'. ok
+2> a_b.
+""",
+"""
+<span class="hljs-meta prompt_">1&gt; </span><span class="hljs-string">&#x27;a b&#x27;</span>. ok
+<span class="hljs-meta prompt_">2&gt; </span>a_b.
+""");
+    }
 }

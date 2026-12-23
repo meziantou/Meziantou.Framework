@@ -1241,4 +1241,36 @@ graph TD
     {
         AssertHighlighter("mermaid", "graph TD\r\n  A[x] --> B\r\n", "<span class=\"hljs-keyword\">graph</span> <span class=\"hljs-keyword\">TD</span>\r\n  A[<span class=\"hljs-string\">x</span>] <span class=\"hljs-operator\">--&gt;</span> B\r\n");
     }
+
+    [Fact]
+    public void Link_TextWithSpaces()
+    {
+        AssertHighlighter("mermaid",
+"""
+graph LR
+A -- some   text --> B
+A <-- text --> B
+""",
+"""
+<span class="hljs-keyword">graph</span> <span class="hljs-keyword">LR</span>
+A <span class="hljs-operator">--</span> <span class="hljs-string">some   text</span> <span class="hljs-operator">--&gt;</span> B
+A <span class="hljs-operator">&lt;--</span> <span class="hljs-string">text</span> <span class="hljs-operator">--&gt;</span> B
+""");
+    }
+
+    [Fact]
+    public void Class_Members()
+    {
+        AssertHighlighter("mermaid",
+"""
+classDiagram
+A : +name(int a) String
+A : int age
+""",
+"""
+<span class="hljs-keyword">classDiagram</span>
+A : +<span class="hljs-title function_">name</span>(int a) String
+A : int age
+""");
+    }
 }

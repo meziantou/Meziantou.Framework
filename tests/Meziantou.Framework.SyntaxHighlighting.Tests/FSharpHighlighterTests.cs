@@ -2414,4 +2414,20 @@ let outer =
     inner <span class="hljs-operator">+</span> <span class="hljs-number">1</span>
 """);
     }
+
+    [Fact]
+    public void String_VerbatimEndsWithBackslash()
+    {
+        AssertHighlighter("fsharp",
+"""
+let p = @"C:\temp\"
+let q = "after"
+let r = $@"C:\{x}\" + @$"a""b\" + "x"
+""",
+"""
+<span class="hljs-keyword">let</span> p <span class="hljs-operator">=</span> <span class="hljs-string">@&quot;C:\temp\&quot;</span>
+<span class="hljs-keyword">let</span> q <span class="hljs-operator">=</span> <span class="hljs-string">&quot;after&quot;</span>
+<span class="hljs-keyword">let</span> r <span class="hljs-operator">=</span> <span class="hljs-string">$@&quot;C:\<span class="hljs-subst">{x}</span>\&quot;</span> <span class="hljs-operator">+</span> <span class="hljs-string">@$&quot;a&quot;&quot;b\&quot;</span> <span class="hljs-operator">+</span> <span class="hljs-string">&quot;x&quot;</span>
+""");
+    }
 }

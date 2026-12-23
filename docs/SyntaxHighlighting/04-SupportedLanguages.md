@@ -132,6 +132,14 @@ Assert.Contains("csharp", languages);
 
 `ml` is OCaml, and `gradle` is Groovy.
 
+## PHP and HTML
+
+The `php` language highlights PHP code, and PHP templates:
+
+- The text after a `?>` tag is highlighted as HTML, up to the next `<?php`, `<?=` or `<?` tag.
+- The text before the first PHP tag is highlighted as HTML when the code starts with an HTML tag, a comment, or an XML declaration, or when it starts with a text that has a `<?php` or `<?=` tag after it.
+- Code without any PHP tag, such as `$a = 1;`, is highlighted as PHP.
+
 ## Language identifiers from Markdown
 
 The identifiers are the names commonly written after the opening fence of a Markdown code block, such as `csharp` or `ts`, so you can pass that name as is. It comes from the author of the document: use [TryHighlight](cref:Meziantou.Framework.SyntaxHighlighting.SyntaxHighlighter.TryHighlight) and render the code as plain text when the language is not supported. See [Untrusted input](06-UntrustedInput.md#unknown-languages).

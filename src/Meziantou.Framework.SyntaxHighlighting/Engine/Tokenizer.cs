@@ -184,7 +184,7 @@ internal static class Tokenizer
         // fragment of the same sub-language (e.g. the markup after a `${}` in a JS html`` template)
         // resumes in that state rather than at the sub-language's root.
         private Dictionary<string, Continuation>? _continuations;
-        private BeginGuards.ClosingTagIndex? _closingTags;
+        private BeginGuards.State _beginGuardState;
 
         // Counted per run, like highlight.js: the hit indexes of a sub-language run are relative to its fragment, so a
         // count shared with the other runs would make a document with many embedded fragments look like a loop.
@@ -490,7 +490,7 @@ internal static class Tokenizer
             var cursor = from;
             while (ScanBegin(child, cursor, out index, out length))
             {
-                if (BeginGuards.Accept(child.BeginGuard, index, length, input, ref _closingTags))
+                if (BeginGuards.Accept(child.BeginGuard, index, length, input, ref _beginGuardState))
                 {
                     entry = new ScanEntry(from, index, length);
                     return true;

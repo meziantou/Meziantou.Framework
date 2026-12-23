@@ -38,6 +38,25 @@ internal static class VbNet
             Contains = [new() { Begin = "\"\"" }],
         };
 
+        // Deviation from highlight.js, which does not know the interpolated strings (`$"a{b}c"`). `""`, `{{` and `}}` are
+        // escapes. The braces of an expression (an object initializer) do not end it.
+        var keywords = Keywords.FromMap(new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["keyword"] = KeywordList,
+            ["built_in"] = BuiltInList,
+            ["type"] = TypeList,
+            ["literal"] = "true false nothing",
+        });
+        var subst = new Mode { Scope = "subst", Begin = @"\{", End = @"\}", Keywords = keywords };
+        var substBraces = new Mode { Begin = @"\{", End = @"\}", Keywords = keywords };
+        var interpolatedString = new Mode
+        {
+            Scope = "string",
+            Begin = "\\$\"",
+            End = "\"",
+            Contains = [new() { Begin = "\"\"" }, new() { Begin = @"\{\{" }, new() { Begin = @"\}\}" }, subst],
+        };
+
         const string MmDdYyyy = @"\d{1,2}/\d{1,2}/\d{4}";
         const string YyyyMmDd = @"\d{4}-\d{1,2}-\d{1,2}";
         const string Time12 = @"(\d|1[012])(:\d+){0,2} *(AM|PM)";
@@ -67,6 +86,9 @@ internal static class VbNet
                 new Mode { Begin = @"&B[01_]+((U?[SIL])|[%&])?" },
             ],
         };
+
+        subst.Contains = [character, interpolatedString, stringMode, date, number, substBraces];
+        substBraces.Contains = subst.Contains;
 
         var label = new Mode { Scope = "label", Begin = @"^\w+:" };
 
@@ -108,17 +130,12 @@ internal static class VbNet
         {
             CaseInsensitive = true,
             ClassNameAliases = new Dictionary<string, string>(StringComparer.Ordinal) { ["label"] = "symbol" },
-            Keywords = Keywords.FromMap(new Dictionary<string, string>(StringComparer.Ordinal)
-            {
-                ["keyword"] = KeywordList,
-                ["built_in"] = BuiltInList,
-                ["type"] = TypeList,
-                ["literal"] = "true false nothing",
-            }),
+            Keywords = keywords,
             Illegal = @"//|\{|\}|endif|gosub|variant|wend|^\$ ",
             Contains =
             [
                 character,
+                interpolatedString,
                 stringMode,
                 date,
                 number,

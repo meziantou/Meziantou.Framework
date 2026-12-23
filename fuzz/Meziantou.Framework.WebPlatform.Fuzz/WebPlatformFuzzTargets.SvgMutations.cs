@@ -1,0 +1,273 @@
+using System.Globalization;
+using Meziantou.Framework.Fuzzing;
+using Meziantou.Framework.Imaging;
+using Meziantou.Framework.WebPlatform.Css.Cascade;
+using Meziantou.Framework.WebPlatform.Css.Layout;
+using Meziantou.Framework.WebPlatform.Dom;
+using Meziantou.Framework.WebPlatform.Imaging;
+using Meziantou.Framework.WebPlatform.Rendering;
+
+namespace Meziantou.Framework.WebPlatform.Fuzz;
+
+/// <summary>
+/// The target of what is kept between the changes of an SVG content: the bounding boxes, the layouts of the texts, the lists whose
+/// attribute is serialized when it is read, the styles invalidated element by element and the boxes of the outermost svg element.
+/// Each group of 3 bytes changes an element, then the elements are measured with the verification of the styles
+/// (<see cref="StyleEngine.VerifyInvalidations"/>) and of the boxes (<see cref="LayoutEngine.VerifyIncrementalLayout"/>). At the end,
+/// the bounding boxes and the pixels are the ones of a new document parsed from the serialization of the document.
+/// </summary>
+public static partial class WebPlatformFuzzTargets
+{
+    private const int SvgMutationsMaxLength = 90;
+    private const int SvgMutationsWidth = 120;
+    private const int SvgMutationsHeight = 100;
+
+    private const string SvgMutationsMarkup = """
+        <!DOCTYPE html><style>body { margin: 0; font: 10px/1 sans-serif } .a { transform: translate(10px, 5px) rotate(20deg); transform-box: fill-box; transform-origin: center } .b > :first-child { fill: green }
+        .c { stroke: blue; stroke-width: 3px } g + .a { opacity: 0.5 } .b .c { display: none } g > rect ~ path { fill: teal } .d:last-child, .d:empty { fill: orange } svg:has(.d .c) .a { fill: purple }</style>
+        <body><svg id=e0 width=100 height=80 viewBox="0 0 100 80"><defs id=e1><pattern id=e2 width=5 height=5 patternUnits=userSpaceOnUse><rect id=e3 width=3 height=3 fill=red /></pattern>
+        <marker id=e4 markerWidth=4 markerHeight=4 orient=auto><path id=e5 d="M0 0L4 2L0 4z" fill=context-stroke /></marker></defs>
+        <g id=e6><rect id=e7 x=5 y=5 width=20 height=15 fill=url(#e2) /><polyline id=e8 points="10,30 20,40 30,30" fill=none stroke=red marker-mid=url(#e4) /><g id=e9 transform="translate(40 5)"><path id=e10 d="M0 0C10 0 10 10 0 10z"/></g></g>
+        <text id=e11 x="5 15" y=60>ab<tspan id=e12 dx=3>cd</tspan><a id=e13 href=#a>e</a></text><use id=e14 href=#e9 x=20 y=30 /><svg id=e15 x=60 y=40 width=30 height=30 viewBox="0 0 10 10"><circle id=e16 r=4 fill=url(#e2) /></svg>
+        <foreignObject id=e17 x=70 y=5 width=25 height=20><div id=e18>f</div></foreignObject></svg></body>
+        """;
+
+    private const int SvgMutationsElementCount = 19;
+
+    private static readonly ImagingRenderingBackend SvgMutationsBackend = new();
+
+    private static readonly (string Name, string? Value)[] SvgMutationsAttributes =
+    [
+        ("x", "8"), ("x", "2 12 30"), ("y", "20"), ("dx", "4 -3"), ("width", "12"), ("height", "0"), ("r", "7"), ("points", "5,5 25,5 15,25"), ("points", null), ("d", "M0 0A5 9 30 1 0 12 3L4 4"), ("transform", "scale(2) skewX(20)"),
+        ("transform", null), ("viewBox", "0 0 50 80"), ("viewBox", null), ("preserveAspectRatio", "xMaxYMin slice"), ("fill", "url(#e2)"), ("stroke", "green"), ("marker-start", "url(#e4)"), ("href", "#e7"), ("href", "#e11"),
+        ("id", "e2"), ("style", "transform: translateX(6px)"), ("style", "display: none"), ("style", null), ("display", "none"), ("patternUnits", "objectBoundingBox"), ("text-anchor", "end"), ("textLength", "50"), ("clip-path", "url(#e1)"),
+    ];
+
+    [FuzzTarget("webplatform-svg-mutations", MaxLength = SvgMutationsMaxLength)]
+    [FuzzSeedSource(nameof(GetSvgMutationsSeeds))]
+    internal static void SvgMutations(ReadOnlySpan<byte> data)
+    {
+        var previousVerify = StyleEngine.VerifyInvalidations;
+        var previousLayout = LayoutEngine.VerifyIncrementalLayout;
+        StyleEngine.VerifyInvalidations = true;
+        LayoutEngine.VerifyIncrementalLayout = true;
+        try
+        {
+            using var context = CreateContext();
+            var document = context.Navigate("https://example.com/", _ => SvgMutationsMarkup);
+            var elements = Enumerable.Range(0, SvgMutationsElementCount).Select(i => document.GetElementById("e" + i.ToString(CultureInfo.InvariantCulture))!).ToArray();
+            _ = Measure(document);
+            for (var i = 0; i + 2 < Math.Min(data.Length, SvgMutationsMaxLength); i += 3)
+            {
+                Change(elements, elements[data[i] % elements.Length], data[i + 1], data[i + 2]);
+
+                // (several changes are applied together when the elements are not measured)
+                if (data[i + 1] < 128)
+                {
+                    _ = Measure(document);
+                }
+            }
+
+            var actual = Measure(document);
+            var pixels = Rasterize(document);
+            var markup = "<!DOCTYPE html>" + document.DocumentElement!.OuterHtml;
+            using var expectedContext = CreateContext();
+            var expectedDocument = expectedContext.Navigate("https://example.com/", _ => markup);
+            FuzzAssert.Equal(document.DocumentElement.OuterHtml, expectedDocument.DocumentElement!.OuterHtml, "The markup does not round-trip");
+            FuzzAssert.Equal(Measure(expectedDocument), actual, $"The bounding boxes are not the ones of a new document: {markup}");
+            var index = Rasterize(expectedDocument).AsSpan().CommonPrefixLength(pixels);
+            FuzzAssert.True(index == pixels.Length, $"The pixel ({index % SvgMutationsWidth}, {index / SvgMutationsWidth}) is not the one of a new document: {markup}");
+        }
+        finally
+        {
+            StyleEngine.VerifyInvalidations = previousVerify;
+            LayoutEngine.VerifyIncrementalLayout = previousLayout;
+        }
+
+        static BrowsingContext CreateContext() => new(new BrowsingContextOptions
+        {
+            TimeProvider = FrozenTimeProvider.Instance,
+            Viewport = new ViewportOptions { Width = SvgMutationsWidth, Height = SvgMutationsHeight },
+            RenderingBackend = SvgMutationsBackend,
+        });
+
+        static void Change(Element[] elements, Element element, byte operation, byte argument)
+        {
+            var document = elements[0].OwnerDocument!;
+            switch (operation % 16)
+            {
+                // The outermost svg element stays in the document. The markup of a tree that the HTML parser cannot create does not
+                // round-trip: the div element stays in its parent, and only an svg element is an SVG element in a foreignObject element
+                case < 3 when element is SvgElement && !ReferenceEquals(element, elements[0]):
+                {
+                    var parent = elements[argument % (elements.Length - 1)];
+                    if (!element.Contains(parent) && (parent is not SvgForeignObjectElement || element is SvgSvgElement))
+                    {
+                        parent.InsertBefore(element, argument >= 128 && !ReferenceEquals(parent.FirstChild, element) ? parent.FirstChild : null);
+                    }
+
+                    break;
+                }
+
+                case 3 when !ReferenceEquals(element, elements[0]):
+                    element.Remove();
+                    break;
+
+                case < 7:
+                    element.ClassList.Toggle(((char)('a' + (argument % 4))).ToString());
+                    break;
+
+                case < 11:
+                {
+                    var (name, value) = SvgMutationsAttributes[argument % SvgMutationsAttributes.Length];
+                    if (value is null)
+                    {
+                        element.RemoveAttribute(name);
+                    }
+                    else
+                    {
+                        element.SetAttribute(name, value);
+                    }
+
+                    break;
+                }
+
+                case 11 when element is SvgTextElement or SvgTSpanElement or SvgAElement or HtmlDivElement:
+                    element.TextContent = argument % 2 == 0 ? "xyz" : "";
+                    break;
+
+                case 12 when element.AttributeCount > 0:
+                    // The value of the attribute of a list is serialized
+                    _ = element.GetAttribute(element.GetAttributeNames().ElementAt(argument % element.GetAttributeNames().Count()));
+                    break;
+
+                default:
+                    ChangeList(document, element, argument);
+                    break;
+            }
+        }
+
+        static void ChangeList(Document document, Element element, byte argument)
+        {
+            var svg = document.QuerySelector("svg") as SvgSvgElement;
+            var count = argument / 8;
+            if (element is SvgPolylineElement polyline)
+            {
+                var points = polyline.Points;
+                var index = points.NumberOfItems == 0 ? 0 : (uint)count % points.NumberOfItems;
+                switch (argument % 5)
+                {
+                    case 0 or 1:
+                        points.AppendItem(new DomPoint(count, 40 - count));
+                        break;
+                    case 2 when points.NumberOfItems > 0:
+                        points[(int)index].X = count;
+                        break;
+                    case 3 when points.NumberOfItems > 0:
+                        points.RemoveItem(index);
+                        break;
+                    case 4:
+                        points.InsertItemBefore(new DomPoint(count, count), index);
+                        break;
+                }
+            }
+            else if (element is SvgTextContentElement and (SvgTextElement or SvgTSpanElement) && svg is not null)
+            {
+                var positions = ((SvgTextPositioningElement)element).X.BaseVal;
+                if (argument % 3 == 0 && positions.NumberOfItems > 0)
+                {
+                    positions[0].Value = count;
+                }
+                else if (argument % 3 == 1)
+                {
+                    var length = svg.CreateSvgLength();
+                    length.Value = count;
+                    positions.AppendItem(length);
+                }
+                else
+                {
+                    positions.Clear();
+                }
+            }
+            else if (element is SvgGraphicsElement graphics && svg is not null)
+            {
+                var transforms = graphics.Transform.BaseVal;
+                if (argument % 3 == 0 && transforms.NumberOfItems > 0)
+                {
+                    transforms[0].SetTranslate(count, 4);
+                }
+                else if (argument % 3 == 1)
+                {
+                    var transform = svg.CreateSvgTransform();
+                    transform.SetTranslate(count, -count);
+                    transforms.AppendItem(transform);
+                }
+                else if (transforms.NumberOfItems > 0)
+                {
+                    transforms.RemoveItem(transforms.NumberOfItems - 1);
+                }
+            }
+        }
+
+        // The bounding boxes of the elements of the document, in tree order
+        static string Measure(Document document)
+        {
+            var result = new System.Text.StringBuilder();
+            foreach (var node in document.QuerySelectorAll("body *"))
+            {
+                if (node is not Element element)
+                    continue;
+
+                result.Append(element.LocalName);
+                if (element is SvgGraphicsElement graphics)
+                {
+                    var box = graphics.GetBBox();
+                    Append(box.X);
+                    Append(box.Y);
+                    Append(box.Width);
+                    Append(box.Height);
+                }
+
+                var rect = element.GetBoundingClientRect();
+                Append(rect.X);
+                Append(rect.Y);
+                Append(rect.Width);
+                Append(rect.Height);
+                result.Append('\n');
+            }
+
+            return result.ToString();
+
+            void Append(double value) => result.Append(' ').Append((value == 0 ? 0 : value).ToString("G6", CultureInfo.InvariantCulture));
+        }
+
+        static Rgba64[] Rasterize(Document document)
+        {
+            var engine = document.GetLayoutEngine();
+            var pixels = new Rgba64[SvgMutationsWidth * SvgMutationsHeight];
+            if (engine.EnsureLayout() is not { } fragment)
+                return pixels;
+
+            var displayList = Painter.Paint(engine, document, fragment, engine.ViewportScrollState.Offset, DisplayColor.White, hidesAnimatedCaret: false, out _, out _, null);
+            using var image = new Image<Rgba64>(SvgMutationsWidth, SvgMutationsHeight);
+            DisplayListRasterizer.Rasterize(SvgMutationsBackend, image.Frames[0], displayList, RenderingColorSpace.Srgb);
+            image.Frames[0].CopyPixelDataTo(pixels);
+            return pixels;
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetSvgMutationsSeeds()
+    {
+        for (var i = 0; i < SvgMutationsAttributes.Length; i++)
+        {
+            // The attribute on several elements, with the changes of a list before and after it
+            yield return ("svg-mutations-attribute-" + i.ToString(CultureInfo.InvariantCulture), [8, 13, 40, 7, 7, (byte)i, 8, 135, (byte)i, 9, 7, (byte)i, 11, 7, (byte)i, 14, 7, (byte)i, 8, 13, 82, 15, 7, (byte)i]);
+        }
+
+        for (var i = 0; i < SvgMutationsElementCount; i++)
+        {
+            // The insertion in each element, the removal and the classes
+            yield return ("svg-mutations-element-" + i.ToString(CultureInfo.InvariantCulture), [7, 0, (byte)i, 8, 4, 2, (byte)i, 4, 0, (byte)i, 4, 1, 10, 128, (byte)i, (byte)i, 3, 0, 9, 13, 81, (byte)i, 0, 6, 17, 3, 0, 17, 0, 134, 11, 13, 121, 11, 11, 0, 8, 12, 1]);
+        }
+    }
+}

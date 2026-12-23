@@ -46,6 +46,8 @@ public static partial class WebPlatformFuzzTargets
         ".a { &:first-child .c { color: green } .b + & { width: 1px } }",
         ".a:not(.b ~ .c .a) { color: green } * + [title] { width: 1px }",
         ".c::before { content: 'x' } .a:first-child::before { content: 'y' } .a:has(+ .b)::after { content: 'z' }",
+        ".a > :first-child .c { color: green } .b > * + :not(.c) { width: 1px }",
+        ".a > :not(:nth-child(2)) { color: green } .b ~ * > :is(:last-child, p + *) { width: 1px }",
     ];
 
     private static string[] HasInvalidationTokens => [.. Enumerable.Range(0, 26).Select(static i => ((char)('a' + i)).ToString())];

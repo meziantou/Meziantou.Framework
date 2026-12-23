@@ -5877,7 +5877,8 @@ in document order (the [painter's model](https://svgwg.org/svg2-draft/render.htm
   and so is the number of elements a paint paints as the content of the `use` elements, the markers and the patterns
   (`MaxSvgElementInstances`, 100,000, as librsvg limits the instantiated elements): k references per level would otherwise
   paint k^depth instances. The elements over the limit are not painted. The tile of a `pattern` is painted once for the
-  elements that it fills with the same size and transform (`Painter.SvgPatternTiles.cs`), and counts once.
+  elements that it fills with the same size and transform (`Painter.SvgPatternTiles.cs`): its elements count once for all of
+  them, but the tiles nested in it count for each one.
   The URL references of the `href` attributes (`SvgLinking`: `use`, the paint server templates, `textPath`, `mpath`,
   `filter`) are [processed as URLs](https://svgwg.org/svg2-draft/linking.html#processingURL): the leading and trailing white
   space is stripped, a URL that only differs from the URL of the document by its fragment is a same-document reference, and

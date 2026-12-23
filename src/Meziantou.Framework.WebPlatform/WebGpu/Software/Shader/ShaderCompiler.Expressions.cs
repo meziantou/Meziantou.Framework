@@ -52,7 +52,7 @@ internal sealed partial class ShaderCompiler
         };
     }
 
-    private static WgslConst Concretize(WgslConst value) => value.Type.IsAbstract ? WgslConstEvaluator.Convert(value, WgslConversions.Concretize(value.Type)) : value;
+    private WgslConst Concretize(WgslConst value) => value.Type.IsAbstract ? WgslConstEvaluator.Convert(value, WgslConversions.Concretize(value.Type), _convertedConstants) : value;
 
     private ShaderValue CompileIdentifier(WgslValueDeclaration declaration) => declaration.Kind switch
     {

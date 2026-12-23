@@ -85,7 +85,7 @@ internal sealed partial class WgslChecker
     {
         try
         {
-            return WgslConstEvaluator.Convert(value, target);
+            return WgslConstEvaluator.Convert(value, target, _convertedConstants);
         }
         catch (WgslConstEvalException ex)
         {

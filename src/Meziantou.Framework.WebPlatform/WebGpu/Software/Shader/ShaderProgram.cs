@@ -187,6 +187,8 @@ internal sealed partial class ShaderCompiler
     private readonly Dictionary<WgslVariableDeclaration, (int Root, int Offset)> _variables = [];
     private readonly Dictionary<WgslFunctionDeclaration, ShaderFunction> _functions = [];
     private readonly Dictionary<WgslType, ShaderTypeLayout> _layouts = [];
+    private readonly Dictionary<WgslCompositeConst, ShaderValue> _constants = [];
+    private readonly Dictionary<(WgslCompositeConst Value, WgslType Type), WgslConst> _convertedConstants = [];
     private ShaderFunction? _currentFunction;
 
     /// <summary>
@@ -312,7 +314,7 @@ internal sealed partial class ShaderCompiler
         var pointerType = new WgslPointerType(variable.AddressSpace, type, WgslAccessMode.ReadWrite);
         var pointer = AddConstant(pointerType, GetPointerComponents(pointerType, type, root, offset));
         var layout = GetLayout(type);
-        var value = variable.Initializer is { } initializer ? CompileValue(initializer) : AddConstant(type, WgslConst.Zero(type).ToComponents());
+        var value = variable.Initializer is { } initializer ? CompileValue(initializer) : AddConstant(WgslConst.Zero(type));
         return (execution, mask) =>
         {
             value.Run(execution, mask);
@@ -327,7 +329,20 @@ internal sealed partial class ShaderCompiler
         return new ShaderValue(register, type, null);
     }
 
-    private ShaderValue AddConstant(WgslConst value) => AddConstant(value.Type, value.ToComponents());
+    /// <summary>The register of a constant: the uses of a composite constant share it (the shaders do not write the registers of the constants).</summary>
+    private ShaderValue AddConstant(WgslConst value)
+    {
+        if (value is not WgslCompositeConst composite)
+            return AddConstant(value.Type, value.ToComponents());
+
+        if (!_constants.TryGetValue(composite, out var constant))
+        {
+            constant = AddConstant(value.Type, value.ToComponents());
+            _constants.Add(composite, constant);
+        }
+
+        return constant;
+    }
 
     private ShaderFunction CompileFunction(WgslFunctionDeclaration declaration)
     {

@@ -62,36 +62,42 @@ internal static class WgslConstEvaluator
 
     // ---- Conversions
 
-    /// <summary>Converts a value to a type: the automatic conversion of an abstract value, or a value conversion.</summary>
-    public static WgslConst Convert(WgslConst value, WgslType target)
+    /// <summary>
+    /// Converts a value to a type: the automatic conversion of an abstract value, or a value conversion. The composite values
+    /// already converted are read from <paramref name="cache"/>: the uses of a constant, and the elements that share a value,
+    /// share the converted value too.
+    /// </summary>
+    public static WgslConst Convert(WgslConst value, WgslType target, Dictionary<(WgslCompositeConst Value, WgslType Type), WgslConst>? cache = null)
     {
         if (value.Type.Equals(target))
             return value;
 
-        switch (value, target)
+        if (value is WgslScalarConst scalar && target is WgslScalarType scalarType)
+            return ConvertScalar(scalar, scalarType, explicitConversion: false);
+
+        // The composite values compare by reference
+        if (value is not WgslCompositeConst composite || target is not (WgslVectorType or WgslMatrixType or WgslArrayType or WgslStructType))
+            throw new WgslConstEvalException($"cannot convert a value of type {value.Type.Name} to {target.Name}");
+
+        if (cache is not null && cache.TryGetValue((composite, target), out var converted))
+            return converted;
+
+        var elements = new WgslConst[composite.Elements.Length];
+        for (var i = 0; i < elements.Length; i++)
         {
-            case (WgslScalarConst scalar, WgslScalarType scalarType):
-                return ConvertScalar(scalar, scalarType, explicitConversion: false);
-            case (WgslCompositeConst composite, WgslVectorType vector):
-                return new WgslCompositeConst(target, Array.ConvertAll(composite.Elements, element => Convert(element, vector.Element)));
-            case (WgslCompositeConst composite, WgslMatrixType matrix):
-                return new WgslCompositeConst(target, Array.ConvertAll(composite.Elements, element => Convert(element, matrix.ColumnType)));
-            case (WgslCompositeConst composite, WgslArrayType array):
-                return new WgslCompositeConst(target, Array.ConvertAll(composite.Elements, element => Convert(element, array.Element)));
-            case (WgslCompositeConst composite, WgslStructType structure):
+            var elementType = target switch
             {
-                var elements = new WgslConst[composite.Elements.Length];
-                for (var i = 0; i < elements.Length; i++)
-                {
-                    elements[i] = Convert(composite.Elements[i], structure.Members[i].Type);
-                }
-
-                return new WgslCompositeConst(target, elements);
-            }
-
-            default:
-                throw new WgslConstEvalException($"cannot convert a value of type {value.Type.Name} to {target.Name}");
+                WgslVectorType vector => vector.Element,
+                WgslMatrixType matrix => matrix.ColumnType,
+                WgslArrayType array => array.Element,
+                _ => ((WgslStructType)target).Members[i].Type,
+            };
+            elements[i] = Convert(composite.Elements[i], elementType, cache);
         }
+
+        converted = new WgslCompositeConst(target, elements);
+        cache?.Add((composite, target), converted);
+        return converted;
     }
 
     /// <summary>

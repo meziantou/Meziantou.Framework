@@ -826,6 +826,56 @@ public sealed class WgslTests
     }
 
     [Fact]
+    public void TheUsesOfAConstantShareItsConvertedValue()
+    {
+        // The constant has 16,384 components: each conversion would allocate megabytes
+        _ = GetAllocatedBytes(1);
+        var one = GetAllocatedBytes(1);
+        var many = GetAllocatedBytes(200);
+        Assert.InRange(many - one, 0, 2_000_000);
+
+        static long GetAllocatedBytes(int uses)
+        {
+            var source = CreateLargeConstant() + $$"""
+                @group(0) @binding(0) var<storage, read_write> out: array<f32>;
+
+                @compute @workgroup_size(1)
+                fn main() { var i = u32(out[0]); {{string.Concat(Enumerable.Repeat("_ = d[i][i][i][i];", uses))}} let x = d; let y = d; let z = d; out[1] = f32(x[1][i][3][i] + y[i][i][i][1] + z[i][i][i][2]); }
+                """;
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            var module = CompileOk(source);
+            _ = WebGpu.ShaderCompiler.Compile(module.FindEntryPoint(name: null, WgslShaderStage.Compute)!, WgslOverrideValues.Empty);
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+    }
+
+    private static string CreateLargeConstant()
+        => $"const a = array({string.Join(',', Enumerable.Repeat("vec4(1, 2, 3, 4)", 16))}); const b = array({string.Join(',', Enumerable.Repeat("a", 16))}); const d = array({string.Join(',', Enumerable.Repeat("b", 16))});";
+
+    [Fact]
+    public void Execute_TheUsesOfAConstantConvertItToTheirOwnType()
+    {
+        var data = Execute("""
+            const a = array(1, 2, 3);
+            const b = array(a, a);
+            @group(0) @binding(0) var<storage, read_write> out: array<f32>;
+
+            @compute @workgroup_size(1)
+            fn main() {
+                let i = u32(out[0]) + 1;
+                let integers: array<array<u32, 3>, 2> = b;
+                let floats: array<array<f32, 3>, 2> = b;
+                var variable: array<array<f32, 3>, 2> = b;
+                variable[0][1] = 20;
+                out[1] = f32(integers[i][i] / 4) + f32(b[i][i] + a[i]);
+                out[2] = floats[i][i] / 4 + variable[1][i] + variable[0][i];
+                out[3] = floats[0][i];
+            }
+            """, 16);
+        Assert.Equal([4f, 22.5f, 2f], Enumerable.Range(1, 3).Select(i => BitConverter.ToSingle(data, i * 4)));
+    }
+
+    [Fact]
     public void Overrides_AreEvaluatedInTheOrderOfTheirDependencies()
     {
         foreach (var source in (string[])["override a = b + c; override b: f32 = c * 2; override c: f32 = 2;", "override c: f32 = 2; override b: f32 = c * 2; override a = b + c;", "override b: f32 = c * 2; override a = b + c; override c: f32 = 2;"])

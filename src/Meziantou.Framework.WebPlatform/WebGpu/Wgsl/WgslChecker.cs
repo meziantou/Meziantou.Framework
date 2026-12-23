@@ -41,6 +41,9 @@ internal sealed partial class WgslChecker
     /// <summary>The number of placeholder values created for the short-circuited operands whose evaluation failed.</summary>
     private int _placeholderCount;
 
+    /// <summary>The composite constants converted to another type: all the uses of a constant share the converted value.</summary>
+    private readonly Dictionary<(WgslCompositeConst Value, WgslType Type), WgslConst> _convertedConstants = [];
+
     private WgslChecker(WgslTranslationUnit unit, WgslDiagnostics diagnostics, WgslCompileOptions options)
     {
         _unit = unit;

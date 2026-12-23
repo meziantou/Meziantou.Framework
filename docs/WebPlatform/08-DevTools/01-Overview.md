@@ -56,6 +56,12 @@ The pages are rendered by this engine: the scripts run with the [JavaScript engi
 
 The counts and the durations start at `Performance.enable`. The durations are the ones of the event loop of the page, which the pages of a browser context opened by each other (`window.open`) share. The style computation is part of the layout: there is no `RecalcStyleCount`. The JavaScript heap sizes are not reported. To collect these measures without a client, use the [telemetry](../11-Telemetry.md).
 
+## Responses kept for the clients
+
+While a client has the `Network` domain enabled (Playwright and Puppeteer enable it), the server keeps the bodies of the responses of each page for `Network.getResponseBody` (`response.TextAsync()`). As in Chromium, it keeps 200 MB per page: the oldest bodies are removed first, and a larger body is not kept. Nothing is kept for the pages without the `Network` domain.
+
+A client that does not read its messages is disconnected when more than 256 MB of messages wait for it.
+
 ## Not supported
 
 - The isolated worlds (`Page.createIsolatedWorld`, the utility world of Playwright) run in the realm of the main world: the scripts of the page can see the changes of their built-ins.
@@ -65,7 +71,58 @@ The counts and the durations start at `Performance.enable`. The durations are th
 - The geolocation, the permissions, the certificate errors, the cache settings and the bypass of the content security policy are ignored: the network options belong to the [DocumentLoader](cref:Meziantou.Framework.WebPlatform.Dom.DocumentLoader).
 - The requests of `APIRequestContext` (`context.APIRequest`) are sent by the Playwright driver, not by the server.
 - Playwright enumerates `localStorage` with `Object.keys()` to save the storage state: as in Chromium, a key named as a method of `Storage` (e.g. `key`) is not saved.
+- The pages of a browser context share a thread: a dialog (`alert()`), a synchronous `XMLHttpRequest` that waits for the client or a long script stops the other pages of the context until it ends. Use a browser context per page to isolate them.
+- `Page.navigate` returns once the response is complete, and `fetch()` resolves once its body is complete: the server reads the whole body of a response before the page and the clients get it.
+- `Runtime.evaluate` with `replMode` accepts an expression with a top-level `await` (`await page.load()`). The statements with `await` (`const x = await f()`), and the declaration again of a `let` or `const`, are syntax errors.
+- `Emulation.setScriptExecutionDisabled` stops the scripts of the page, also the ones of the current document (its listeners, its timers), and not the ones that the clients evaluate. In a document whose scripts ran before, the functions that the clients gave to the page (a listener, a timer) stop too; in Chromium, the ones of an isolated world continue, except the timers.
+- `Storage.clearDataForOrigin` and the other commands of the `Storage` domain, except the cookies.
 - The messages of the server replace the lone surrogates of their strings (a JavaScript string can have them, e.g. a value returned with `returnByValue`) with U+FFFD, where Chromium keeps them. The lone surrogates of the messages of the clients are kept, as `JSON.parse` does.
+
+The commands that the server does not know return the error `-32601`, as in Chromium.
+
+### Commands without effect
+
+The automation libraries send these commands when they set up a page. The server accepts them, but they do nothing (the coverage and the accessibility tree they return are empty):
+
+| Domain | Commands |
+| --- | --- |
+| `Accessibility` | `disable`, `enable`, `getFullAXTree` |
+| `Animation` | `disable`, `enable`, `releaseAnimations`, `setPaused`, `setPlaybackRate` |
+| `Audits` | `disable`, `enable` |
+| `Autofill` | `disable`, `enable`, `setAddresses` |
+| `BackgroundService` | `startObserving`, `stopObserving` |
+| `Browser` | `cancelDownload`, `grantPermissions`, `resetPermissions`, `setDockTile`, `setDownloadBehavior`, `setPermission`, `setWindowBounds` |
+| `Cast` | `disable`, `enable` |
+| `CSS` | `disable`, `enable`, `forcePseudoState`, `getStyleSheetText`, `setLocalFontsEnabled`, `startRuleUsageTracking`, `stopRuleUsageTracking`, `trackComputedStyleUpdates` |
+| `Database` | `disable`, `enable` |
+| `Debugger` | `disable`, `enable`, `getScriptSource`, `removeBreakpoint`, `resume`, `setAsyncCallStackDepth`, `setBlackboxExecutionContexts`, `setBlackboxPatterns`, `setBlackboxedRanges`, `setBreakpointsActive`, `setPauseOnExceptions`, `setSkipAllPauses` |
+| `DeviceAccess` | `disable`, `enable` |
+| `DOM` | `disable`, `enable`, `markUndoableState`, `setInspectedNode` |
+| `DOMDebugger` | `removeDOMBreakpoint`, `removeEventListenerBreakpoint`, `removeInstrumentationBreakpoint`, `removeXHRBreakpoint` |
+| `DOMSnapshot` | `disable`, `enable` |
+| `DOMStorage` | `disable`, `enable` |
+| `Emulation` | `clearGeolocationOverride`, `clearIdleOverride`, `setAutoDarkModeOverride`, `setAutomationOverride`, `setCPUThrottlingRate`, `setDataSaverOverride`, `setDocumentCookieDisabled`, `setEmulatedVisionDeficiency`, `setFocusEmulationEnabled`, `setGeolocationOverride`, `setHardwareConcurrencyOverride`, `setIdleOverride`, `setPageScaleFactor`, `setPressureSourceOverrideEnabled`, `setScrollbarsHidden`, `setSensorOverrideEnabled`, `setSmallViewportHeightDifferenceOverride`, `setVisibleSize` |
+| `EventBreakpoints` | `disable` |
+| `FedCm` | `disable`, `enable`, `resetCooldown` |
+| `HeadlessExperimental` | `disable`, `enable` |
+| `HeapProfiler` | `collectGarbage`, `disable`, `enable` |
+| `IndexedDB` | `disable`, `enable` |
+| `Input` | `setIgnoreInputEvents` |
+| `Inspector` | `disable`, `enable` |
+| `LayerTree` | `disable`, `enable` |
+| `Log` | `clear`, `disable`, `enable`, `startViolationsReport`, `stopViolationsReport` |
+| `Media` | `disable`, `enable` |
+| `Memory` | `forciblyPurgeJavaScriptMemory`, `prepareForLeakDetection`, `setPressureNotificationsSuppressed`, `simulatePressureNotification` |
+| `Network` | `clearAcceptedEncodingsOverride`, `clearBrowserCache`, `enableReportingApi`, `setAcceptedEncodings`, `setAttachDebugStack`, `setBypassServiceWorker`, `setCacheDisabled`, `setCookieControls` |
+| `Overlay` | `disable`, `enable`, `hideHighlight`, `highlightFrame`, `highlightNode`, `highlightQuad`, `highlightRect`, `highlightSourceOrder`, `setInspectMode`, `setPausedInDebuggerMessage`, `setShowAdHighlights`, `setShowContainerQueryOverlays`, `setShowDebugBorders`, `setShowFPSCounter`, `setShowFlexOverlays`, `setShowGridOverlays`, `setShowHinge`, `setShowHitTestBorders`, `setShowIsolatedElements`, `setShowLayoutShiftRegions`, `setShowPaintRects`, `setShowScrollBottleneckRects`, `setShowScrollSnapOverlays`, `setShowViewportSizeOnResize`, `setShowWebVitals`, `setShowWindowControlsOverlay` |
+| `Page` | `bringToFront`, `clearCompilationCache`, `crash`, `resetNavigationHistory`, `screencastFrameAck`, `setAdBlockingEnabled`, `setBypassCSP`, `setDownloadBehavior`, `setFontFamilies`, `setFontSizes`, `setPrerenderingAllowed`, `setRPHRegistrationMode`, `setSPCTransactionMode`, `setWebLifecycleState`, `startScreencast`, `stopScreencast` |
+| `Preload` | `disable`, `enable` |
+| `Profiler` | `disable`, `enable`, `setSamplingInterval`, `startPreciseCoverage`, `stopPreciseCoverage`, `takePreciseCoverage` |
+| `Runtime` | `discardConsoleEntries`, `setAsyncCallStackDepth`, `setCustomObjectFormatterEnabled`, `setMaxCallStackSizeToCapture`, `terminateExecution` |
+| `Security` | `disable`, `enable`, `setIgnoreCertificateErrors`, `setOverrideCertificateErrors` |
+| `ServiceWorker` | `disable`, `enable`, `setForceUpdateOnPageLoad` |
+| `Target` | `activateTarget`, `setRemoteLocations` |
+| `WebAuthn` | `disable`, `enable` |
 
 See also the [limitations of the engine](../09-Limitations.md).
 

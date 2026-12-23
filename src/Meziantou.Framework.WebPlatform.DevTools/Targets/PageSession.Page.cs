@@ -62,6 +62,7 @@ internal sealed partial class PageSession
                 return null;
 
             case "Page.stopLoading":
+                Target.StopLoading();
                 return null;
 
             case "Page.getNavigationHistory":
@@ -77,7 +78,8 @@ internal sealed partial class PageSession
                 return null;
 
             case "Page.close":
-                _ = Target.CloseAsync(runBeforeUnload: true);
+                // A page that shows a dialog is closed without its beforeunload handlers, that would show another one
+                _ = Target.CloseAsync(runBeforeUnload: !Target.IsClosing);
                 return null;
 
             case "Page.getLayoutMetrics":
@@ -209,10 +211,11 @@ internal sealed partial class PageSession
         // The navigation ends with a new document, a same-document navigation, or an error. A navigation that does not
         // happen (e.g. canceled by a beforeunload handler) ends when the browsing context stops navigating.
         await Task.Yield();
-        while (!waiter.Task.IsCompleted)
+        var navigationTask = waiter.Completion.Task;
+        while (!navigationTask.IsCompleted)
         {
-            var winner = await Task.WhenAny(waiter.Task, Task.Delay(TimeSpan.FromMilliseconds(50), Connection.Closed)).ConfigureAwait(true);
-            if (winner == waiter.Task)
+            var winner = await Task.WhenAny(navigationTask, Task.Delay(TimeSpan.FromMilliseconds(50), Connection.Closed)).ConfigureAwait(true);
+            if (winner == navigationTask)
                 break;
 
             if (Connection.IsClosed || Target.IsClosed || frame.IsDetached)
@@ -221,16 +224,23 @@ internal sealed partial class PageSession
                 throw new ProtocolException("Target closed");
             }
 
-            if (!browsingContext.IsNavigating && frame.PendingLoaderId is null && !waiter.Task.IsCompleted)
+            if (!browsingContext.IsNavigating && frame.PendingLoaderId is null && !navigationTask.IsCompleted)
             {
                 frame.RemoveNavigationWaiter(waiter);
                 frame.IsClientNavigation = false;
+                result["loaderId"] = CdpConnection.CreateId();
                 result["errorText"] = "net::ERR_ABORTED";
                 return result;
             }
         }
 
-        var navigation = await waiter.Task.ConfigureAwait(true);
+        var navigation = await navigationTask.ConfigureAwait(true);
+        if (navigation is { LoaderId: null })
+        {
+            // The navigation of the client to a fragment of the document replaces the ongoing one, unlike the ones of the scripts
+            Target.CancelNavigation(frame);
+        }
+
         if (navigation.LoaderId is not null)
         {
             result["loaderId"] = navigation.LoaderId;

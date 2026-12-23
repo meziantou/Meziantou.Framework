@@ -26,33 +26,31 @@ internal sealed class StreamRegistry
 
     public JsonObject? Invoke(string method, JsonElement parameters)
     {
+        if (method is not ("IO.read" or "IO.close"))
+            throw ProtocolException.NotFound(method);
+
         var handle = parameters.GetRequiredString("handle");
         lock (_lock)
         {
             if (!_streams.TryGetValue(handle, out var stream))
                 throw new ProtocolException("Invalid stream handle");
 
-            switch (method)
+            if (method is "IO.close")
             {
-                case "IO.read":
-                    var position = parameters.GetInt32("offset") is { } offset ? Math.Clamp(offset, 0, stream.Data.Length) : stream.Position;
-                    var size = parameters.GetInt32("size") is > 0 and var requestedSize ? requestedSize : DefaultChunkSize;
-                    var count = Math.Min(size, stream.Data.Length - position);
-                    _streams[handle] = (stream.Data, position + count);
-                    return new JsonObject
-                    {
-                        ["base64Encoded"] = true,
-                        ["data"] = Convert.ToBase64String(stream.Data, position, count),
-                        ["eof"] = position + count >= stream.Data.Length,
-                    };
-
-                case "IO.close":
-                    _streams.Remove(handle);
-                    return null;
-
-                default:
-                    throw ProtocolException.NotFound(method);
+                _streams.Remove(handle);
+                return null;
             }
+
+            var position = parameters.GetInt32("offset") is { } offset ? Math.Clamp(offset, 0, stream.Data.Length) : stream.Position;
+            var size = parameters.GetInt32("size") is > 0 and var requestedSize ? requestedSize : DefaultChunkSize;
+            var count = Math.Min(size, stream.Data.Length - position);
+            _streams[handle] = (stream.Data, position + count);
+            return new JsonObject
+            {
+                ["base64Encoded"] = true,
+                ["data"] = Convert.ToBase64String(stream.Data, position, count),
+                ["eof"] = position + count >= stream.Data.Length,
+            };
         }
     }
 }

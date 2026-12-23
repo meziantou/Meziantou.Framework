@@ -75,6 +75,11 @@ internal sealed partial class PageTarget
 
         frame.Document = document;
         frame.Url = document.Url;
+        if (frame.ParentFrame is null)
+        {
+            RefreshTitle();
+        }
+
         frame.IsInitialEmptyDocument = isInitialBinding && Opener is not null && document.IsInitialAboutBlank;
         frame.Name = frame.BrowsingContext?.Name ?? "";
         frame.MimeType = document.ContentType;
@@ -106,7 +111,7 @@ internal sealed partial class PageTarget
         InstallBindings(frame);
         RunInitScripts(frame);
         ListenToLifecycleEvents(frame, document);
-        frame.CompleteNavigation(new NavigationResult(frame.LoaderId, navigationError));
+        frame.CompleteNavigation(frame.LoaderId, navigationError);
         if (frame.ParentFrame is null && !isInitialBinding)
         {
             Browser.OnTargetInfoChanged(this);
@@ -148,8 +153,11 @@ internal sealed partial class PageTarget
         Broadcast(session => session.PageEnabled, "Page.navigatedWithinDocument", new JsonObject { ["frameId"] = frame.FrameId, ["url"] = frame.Url, ["navigationType"] = navigationType });
 
         // A navigation of the client (Page.navigate) to a fragment ends here: the next navigations are the ones of the page
-        frame.IsClientNavigation = false;
-        frame.CompleteNavigation(new NavigationResult(LoaderId: null, ErrorText: null));
+        if (frame.CompleteSameDocumentNavigation() || frame.PendingLoaderId is null)
+        {
+            frame.IsClientNavigation = false;
+        }
+
         if (frame.ParentFrame is null)
         {
             Browser.OnTargetInfoChanged(this);
@@ -274,6 +282,7 @@ internal sealed partial class PageTarget
         AddLifecycleEvent(frame, "DOMContentLoaded");
         if (frame.ParentFrame is null)
         {
+            RefreshTitle();
             Broadcast(session => session.PageEnabled, "Page.domContentEventFired", new JsonObject { ["timestamp"] = Timestamp });
         }
     }
@@ -283,13 +292,56 @@ internal sealed partial class PageTarget
         AddLifecycleEvent(frame, "load");
         if (frame.ParentFrame is null)
         {
+            RefreshTitle();
             Broadcast(session => session.PageEnabled, "Page.loadEventFired", new JsonObject { ["timestamp"] = Timestamp });
         }
 
-        Broadcast(session => session.PageEnabled, "Page.frameStoppedLoading", new JsonObject { ["frameId"] = frame.FrameId });
+        OnStoppedLoading(frame);
         if (frame.InflightRequests == 0)
         {
             StartNetworkIdleTimer(frame);
+        }
+    }
+
+    private void OnStoppedLoading(FrameState frame)
+    {
+        frame.IsLoading = false;
+        Broadcast(session => session.PageEnabled, "Page.frameStoppedLoading", new JsonObject { ["frameId"] = frame.FrameId });
+    }
+
+    /// <summary>Stops the navigations and the load of the documents of the page (<c>Page.stopLoading</c>).</summary>
+    public void StopLoading()
+    {
+        if (BrowsingContext is not { } browsingContext)
+            return;
+
+        browsingContext.StopLoading();
+        foreach (var frame in GetFrames())
+        {
+            OnNavigationStopped(frame);
+        }
+    }
+
+    /// <summary>Cancels the ongoing navigation of a frame: its current document stays, and continues to load.</summary>
+    public void CancelNavigation(FrameState frame)
+    {
+        if (frame is { PendingLoaderId: not null, BrowsingContext: { } browsingContext })
+        {
+            browsingContext.CancelOngoingNavigation();
+            OnNavigationStopped(frame);
+        }
+    }
+
+    private void OnNavigationStopped(FrameState frame)
+    {
+        if (frame.PendingLoaderId is { } loaderId)
+        {
+            frame.OnNavigationAborted(loaderId);
+        }
+
+        if (frame.IsLoading)
+        {
+            OnStoppedLoading(frame);
         }
     }
 

@@ -117,10 +117,6 @@ internal sealed partial class PageTarget
     /// </summary>
     internal UserPromptResult OnUserPrompt(FrameState frame, UserPrompt prompt)
     {
-        var defaultResult = prompt.Type == UserPromptType.BeforeUnload ? UserPromptResult.Accept() : UserPromptResult.Dismiss;
-        if (!GetSessions().Any(session => session.PageEnabled))
-            return defaultResult;
-
         var type = prompt.Type switch
         {
             UserPromptType.Alert => "alert",
@@ -128,9 +124,13 @@ internal sealed partial class PageTarget
             UserPromptType.Prompt => "prompt",
             _ => "beforeunload",
         };
-        var dialog = new PendingDialog();
+        var dialog = new PendingDialog(defaultAccept: prompt.Type == UserPromptType.BeforeUnload);
         lock (_dialogLock)
         {
+            // No client can answer the dialog
+            if (!CanAnswerDialogs())
+                return dialog.DefaultAccept ? UserPromptResult.Accept() : UserPromptResult.Dismiss;
+
             _dialog = dialog;
         }
 
@@ -151,7 +151,7 @@ internal sealed partial class PageTarget
         }
         catch (OperationCanceledException)
         {
-            answer = (prompt.Type == UserPromptType.BeforeUnload, null);
+            answer = (dialog.DefaultAccept, null);
         }
         finally
         {
@@ -193,20 +193,44 @@ internal sealed partial class PageTarget
         dialog.Completion.TrySetResult((accept, promptText));
     }
 
-    private void CancelDialog()
+    private bool CanAnswerDialogs() => !_isClosing && GetSessions().Any(session => session.CanAnswerDialogs);
+
+    /// <summary>Gets whether a dialog is open: the thread of the context waits for its answer.</summary>
+    public bool IsDialogOpen
+    {
+        get
+        {
+            lock (_dialogLock)
+            {
+                return _dialog is not null;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Ends the open dialog when no client can answer it anymore (the page closes, or the sessions that received its event are
+    /// detached or disabled the <c>Page</c> domain), on any thread: the script continues as if the dialog was dismissed.
+    /// </summary>
+    public void ReleaseUnansweredDialog()
     {
         PendingDialog? dialog;
         lock (_dialogLock)
         {
+            if (_dialog is null || CanAnswerDialogs())
+                return;
+
             dialog = _dialog;
             _dialog = null;
         }
 
-        dialog?.Completion.TrySetResult((false, null));
+        dialog.Completion.TrySetResult((dialog.DefaultAccept, null));
     }
 
-    private sealed class PendingDialog
+    private sealed class PendingDialog(bool defaultAccept)
     {
+        /// <summary>Gets the answer when no client answers: a <c>beforeunload</c> dialog does not prevent the navigation.</summary>
+        public bool DefaultAccept { get; } = defaultAccept;
+
         public TaskCompletionSource<(bool Accept, string? PromptText)> Completion { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 

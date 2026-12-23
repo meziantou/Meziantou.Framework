@@ -12,7 +12,8 @@ namespace Meziantou.Framework.WebPlatform.DevTools.Fuzz;
 /// <summary>
 /// The inputs the server reads from its clients: the messages of the protocol (parsing never throws, and accepts exactly the
 /// commands that a JSON reader sees as commands), the URL patterns of the interception of the requests (they match as a
-/// reference regular expression does), and the HTTP requests that open a connection (parsing never throws, and the hosts
+/// reference regular expression does), the URLs that a client blocks, the challenges of the HTTP authentication that the servers
+/// of the pages send, the bodies of the responses kept for the clients, and the HTTP requests that open a connection (parsing never throws, and the hosts
 /// it accepts are IP addresses or <c>localhost</c>).
 /// </summary>
 public static class DevToolsFuzzTargets
@@ -82,6 +83,31 @@ public static class DevToolsFuzzTargets
         ("**a**b**", "xxaxxbxx"),
     ];
 
+    private static readonly (string Urls, string Url)[] BlockedUrlSeeds =
+    [
+        ("*b.test*", "https://b.test/x"),
+        ("*b.test*", "https://c.test/x"),
+        ("b.test", "https://b.test/x"),
+        ("/x*b.test", "https://b.test/x"),
+        ("", "https://b.test/x"),
+        ("B.test\nx?", "https://b.test/x"),
+        ("a*a", "a"),
+        ("**ab**b", "xabxb"),
+        (@"\uDDDD", @"\uDDDD"),
+    ];
+
+    private static readonly string[] ChallengeSeeds =
+    [
+        "Basic",
+        "Basic realm=\"My \\\"quoted\\\" realm\", charset=\"UTF-8\"",
+        "Digest qop=\"auth, realm=x\", REALM = token, nonce=\"1\"",
+        "Basic realm=",
+        "Basic realm=\"open",
+        "Basic realm=\"open\\",
+        "Basic a b=c realm=\"x\"",
+        "",
+    ];
+
     private static readonly string[] HttpSeeds =
     [
         "GET /json/version HTTP/1.1\r\nHost: 127.0.0.1:9222\r\n\r\n",
@@ -99,12 +125,19 @@ public static class DevToolsFuzzTargets
         "\"id\"", "\"method\"", "\"params\"", "\"sessionId\"", "\"Browser.getVersion\"", "\"Runtime.evaluate\"",
         "*", "?", "\\", "https://", "http://", "/", ".", "#",
         "\"items\"", "\"files\"", "\"mimeType\"", "\"data\"", "\"dragOperationsMask\"", "65535",
+        "Basic ", "Digest ", "realm=", "realm=\"", "\\\"", ", ",
         "GET ", "POST ", " HTTP/1.1", "\r\n", "\r\n\r\n", "Host: ", "Upgrade: websocket", "Sec-WebSocket-Key: ", "localhost", "127.0.0.1", "[::1]", ":9222",
     ];
 
     private static IEnumerable<(string Name, byte[] Data)> GetMessageSeeds() => MessageSeeds.Select((seed, index) => FuzzSeed.FromText("message-" + index, seed));
 
     private static IEnumerable<(string Name, byte[] Data)> GetGlobSeeds() => GlobSeeds.Select((seed, index) => FuzzSeed.FromText("glob-" + index, seed.Pattern + "\0" + seed.Url));
+
+    private static IEnumerable<(string Name, byte[] Data)> GetBlockedUrlSeeds() => BlockedUrlSeeds.Select((seed, index) => FuzzSeed.FromText("blocked-url-" + index, seed.Urls + "\0" + seed.Url));
+
+    private static IEnumerable<(string Name, byte[] Data)> GetChallengeSeeds() => ChallengeSeeds.Select((seed, index) => FuzzSeed.FromText("challenge-" + index, seed));
+
+    private static IEnumerable<(string Name, byte[] Data)> GetBodyStoreSeeds() => [("replace", [5, 1, 200, 1, 20, 2, 255, 1, 3]), ("evict", [0, 1, 255, 2, 255, 3, 255, 4, 255, 1, 10])];
 
     private static IEnumerable<(string Name, byte[] Data)> GetHttpSeeds() => HttpSeeds.Select((seed, index) => ("http-" + index, Encoding.Latin1.GetBytes(seed)));
 
@@ -352,6 +385,85 @@ public static class DevToolsFuzzTargets
 
             // \z, not $: $ also matches before a final new line
             return builder.Append("\\z").ToString();
+        }
+    }
+
+    /// <summary>The input is the URLs blocked by a client (one per line) and a URL, separated by a zero byte: they match as the reference regular expression does.</summary>
+    [FuzzTarget("devtools-blocked-urls")]
+    [FuzzSeedSource(nameof(GetBlockedUrlSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void BlockedUrls(ReadOnlySpan<byte> data)
+    {
+        var urls = FuzzText.Decode(FuzzReader.ReadUntil(ref data, Separator)).Split('\n');
+        var url = FuzzText.Decode(data);
+        if (urls.Length > 16 || urls.Any(item => item.Length > MaxGlobLength) || url.Length > MaxGlobLength)
+            return;
+
+        using var parameters = JsonDocument.Parse(new JsonObject { ["urls"] = new JsonArray([.. urls.Select(item => (JsonNode)item)]) }.ToJsonString());
+        var blockList = new UrlBlockList(parameters.RootElement);
+
+        // The JSON text has U+FFFD instead of the lone surrogates
+        var expected = urls.Any(item => Regex.IsMatch(url, string.Join(".*", Encoding.UTF8.GetString(Encoding.UTF8.GetBytes(item)).Split('*').Select(Regex.Escape)), RegexOptions.Singleline | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking));
+        FuzzAssert.Equal(expected, blockList.IsMatch(url), "the blocked URLs and the reference disagree on " + FuzzText.Escape(url));
+    }
+
+    /// <summary>
+    /// Parses a challenge of the HTTP authentication (the <c>WWW-Authenticate</c> header of any server): it never throws, and the
+    /// realm of a well-formed challenge that has the text as its realm is the text.
+    /// </summary>
+    [FuzzTarget("devtools-auth-challenge")]
+    [FuzzSeedSource(nameof(GetChallengeSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void AuthChallenge(ReadOnlySpan<byte> data)
+    {
+        var text = FuzzText.Decode(data);
+        var (scheme, realm) = ContextLoader.ParseChallenge(text);
+        FuzzAssert.True(!scheme.AsSpan().ContainsAny(' ', '\t'), "the scheme has a space");
+        FuzzAssert.True(realm.Length <= text.Length, "the realm is longer than the challenge");
+
+        var quoted = "\"" + text.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal) + "\"";
+        FuzzAssert.Equal(("basic", text), ContextLoader.ParseChallenge("Basic charset=\"UTF-8\", realm=" + quoted + ", a=b"), "the realm of the challenge differs from its text");
+        if (!text.Contains("realm", StringComparison.OrdinalIgnoreCase))
+        {
+            FuzzAssert.Equal(("digest", "x"), ContextLoader.ParseChallenge("Digest nonce=" + quoted + ", realm=x"), "the realm after the quoted parameter is not found");
+        }
+    }
+
+    /// <summary>
+    /// The input is the limit of the store, then pairs of an identifier and of the size of its body: the store keeps the last
+    /// bodies whose total size does not exceed the limit, as a list that is searched from its end.
+    /// </summary>
+    [FuzzTarget("devtools-body-store")]
+    [FuzzSeedSource(nameof(GetBodyStoreSeeds))]
+    internal static void Bodies(ReadOnlySpan<byte> data)
+    {
+        if (data.Length is 0 or > 4096)
+            return;
+
+        var limit = (data[0] + 1) * 256L;
+        var store = new BodyStore(limit);
+        var expected = new List<(string Id, StoredBody Body)>();
+        for (var i = 1; i + 1 < data.Length; i += 2)
+        {
+            var id = (data[i] % 32).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var body = new StoredBody(new ResponseBody("", default), PostData: null, data[i + 1] * 64L);
+            store.Add(id, body);
+            expected.RemoveAll(item => item.Id == id);
+            if (body.Length + BodyStore.EntrySize <= limit)
+            {
+                expected.Add((id, body));
+                while (expected.Sum(item => item.Body.Length + BodyStore.EntrySize) > limit)
+                {
+                    expected.RemoveAt(0);
+                }
+            }
+
+            FuzzAssert.Equal(expected.Count, store.Count, "the number of bodies differs from the reference");
+        }
+
+        foreach (var (id, body) in expected)
+        {
+            FuzzAssert.True(store.TryGetValue(id, out var actual) && ReferenceEquals(actual, body), "the body " + id + " is not the last one");
         }
     }
 

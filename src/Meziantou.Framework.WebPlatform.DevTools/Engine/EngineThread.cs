@@ -35,6 +35,9 @@ internal sealed class EngineThread : IDisposable
         _thread.Start();
     }
 
+    /// <summary>Gets a value indicating whether the thread runs: it ends once it is disposed, at the end of the current work.</summary>
+    public bool IsAlive => _thread.IsAlive;
+
     public bool IsCurrentThread => Environment.CurrentManagedThreadId == _thread.ManagedThreadId;
 
     /// <summary>

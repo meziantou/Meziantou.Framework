@@ -13,12 +13,16 @@ namespace Meziantou.Framework.WebPlatform.DevTools.Targets;
 /// browsing context, and its settings (the <c>Emulation</c> domain, the scripts and the bindings) are recorded. Its state is
 /// used on the thread of its browser context.
 /// </summary>
+#pragma warning disable CA1001 // The CancellationTokenSource is canceled once: it has no timer, and a request can still use its token
 internal sealed partial class PageTarget
 {
     private readonly List<PageSession> _sessions = [];
     private readonly Dictionary<string, FrameState> _frames = new(StringComparer.Ordinal);
     private readonly TaskCompletionSource _resumed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly CancellationTokenSource _closing = new();
     private string? _pendingUrl;
+    private volatile string? _title;
+    private volatile bool _isClosing;
     private bool _closed;
 
     public PageTarget(BrowserContextHost context, BrowsingContext? browsingContext, PageTarget? opener, string? pendingUrl)
@@ -76,13 +80,28 @@ internal sealed partial class PageTarget
 
     public NodeRegistry Nodes { get; } = new();
 
+    /// <summary>Gets a token canceled when the page starts to close: its requests end.</summary>
+    public CancellationToken Closing => _closing.Token;
+
+    /// <summary>Gets whether the page is about to be closed, or is closed (see <see cref="BeginClose"/>).</summary>
+    public bool IsClosing => _isClosing;
+
+    /// <summary>
+    /// Returns the <c>TargetInfo</c> of the protocol, on any thread. The documents are used on the thread of the context only:
+    /// on another thread, the title is the last one read by <see cref="RefreshTitle"/>.
+    /// </summary>
     public JsonObject GetTargetInfo()
     {
+        if (Context.Engine.IsCurrentThread)
+        {
+            RefreshTitle();
+        }
+
         var info = new JsonObject
         {
             ["targetId"] = TargetId,
             ["type"] = "page",
-            ["title"] = GetTitle(),
+            ["title"] = _title ?? MainFrame.Url,
             ["url"] = MainFrame.Url,
             ["attached"] = GetSessions().Length > 0,
             ["canAccessOpener"] = Opener is not null,
@@ -97,19 +116,8 @@ internal sealed partial class PageTarget
         return info;
     }
 
-    private string GetTitle()
-    {
-        try
-        {
-            if (MainFrame.Document is { } document && document.Title is { Length: > 0 } title)
-                return title;
-        }
-        catch (InvalidOperationException)
-        {
-        }
-
-        return MainFrame.Url;
-    }
+    /// <summary>Reads the title of the document (on the thread of the context): the page has its URL as title when the document has none.</summary>
+    public void RefreshTitle() => _title = MainFrame.Document?.Title is { Length: > 0 } title ? title : null;
 
     // ----------------------------------------------------------------------------------------------------------------
     // Sessions
@@ -140,6 +148,7 @@ internal sealed partial class PageTarget
 
         session.OnDetached();
         ApplyNetworkSettings();
+        Context.Loader.TrimBodies(this);
     }
 
     /// <summary>Sends an event to the sessions that match a predicate.</summary>
@@ -265,6 +274,7 @@ internal sealed partial class PageTarget
     private void BindBrowsingContext(BrowsingContext browsingContext)
     {
         BrowsingContext = browsingContext;
+        browsingContext.IsScriptExecutionDisabled = Emulation.ScriptExecutionDisabled;
         Context.Engine.AddEventLoop(browsingContext.EventLoop);
         MainFrame.BrowsingContext = browsingContext;
         Context.RegisterFrame(MainFrame);
@@ -292,6 +302,9 @@ internal sealed partial class PageTarget
 
     public bool IsOffline() => GetSessions().Any(session => session.IsOffline);
 
+    /// <summary>Gets whether a session blocks the requests of a URL (<c>Network.setBlockedURLs</c>).</summary>
+    public bool IsBlocked(string url) => GetSessions().Any(session => session.BlockedUrls is { } blockedUrls && blockedUrls.IsMatch(url));
+
     public void ApplyNetworkSettings()
     {
         if (BrowsingContext is { } browsingContext)
@@ -315,6 +328,17 @@ internal sealed partial class PageTarget
     // Closing
     // ----------------------------------------------------------------------------------------------------------------
 
+    /// <summary>
+    /// The page is about to be closed (on any thread): its scripts and its requests stop waiting for the clients and for the
+    /// network, so that the thread of the context, that a dialog or a synchronous request blocks, can close it.
+    /// </summary>
+    public void BeginClose()
+    {
+        _isClosing = true;
+        _ = _closing.CancelAsync();
+        ReleaseUnansweredDialog();
+    }
+
     /// <summary>Closes the page (<c>Target.closeTarget</c>, <c>Page.close</c>); the <c>beforeunload</c> handlers can cancel it.</summary>
     public Task CloseAsync(bool runBeforeUnload) => Context.Engine.InvokeAsync(() =>
     {
@@ -335,7 +359,7 @@ internal sealed partial class PageTarget
 
         _closed = true;
         _resumed.TrySetResult();
-        CancelDialog();
+        BeginClose();
         foreach (var frame in GetFrames())
         {
             frame.OnDetached();

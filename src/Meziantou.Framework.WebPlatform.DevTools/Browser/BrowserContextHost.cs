@@ -20,6 +20,7 @@ internal sealed partial class BrowserContextHost : IDisposable
     private readonly Dictionary<BrowsingContext, FrameState> _frames = [];
     private DevToolsScriptEngine? _scriptEngine;
     private BrowsingContextOptions? _browsingContextOptions;
+    private bool _isClosing;
     private bool _closed;
 
     public BrowserContextHost(DevToolsBrowser browser, string id, bool isDefault)
@@ -66,7 +67,6 @@ internal sealed partial class BrowserContextHost : IDisposable
         _browsingContextOptions = new BrowsingContextOptions
         {
             ScriptEngine = _scriptEngine,
-            ScriptingEnabled = !emulation.ScriptExecutionDisabled,
             DocumentLoader = Loader,
             CookieJar = Cookies,
             LocalStorage = LocalStorage,
@@ -98,6 +98,7 @@ internal sealed partial class BrowserContextHost : IDisposable
             MaxStatements = options.MaxStatements,
             RecursionLimit = options.RecursionLimit,
             RegexTimeout = options.RegexTimeout,
+            ScriptCache = options.ScriptCache,
             TimeProvider = options.TimeProvider,
             ConfigureEngine = engineOptions =>
             {
@@ -137,9 +138,16 @@ internal sealed partial class BrowserContextHost : IDisposable
 
     internal void AddPage(PageTarget page)
     {
+        bool isClosing;
         lock (_pages)
         {
             _pages.Add(page);
+            isClosing = _isClosing;
+        }
+
+        if (isClosing)
+        {
+            page.BeginClose();
         }
     }
 
@@ -189,12 +197,39 @@ internal sealed partial class BrowserContextHost : IDisposable
         }
     }
 
+    /// <summary>
+    /// Reads the titles of the pages, on the thread of the context, for the commands that run on another thread (see
+    /// <see cref="PageTarget.GetTargetInfo"/>).
+    /// </summary>
+    public Task RefreshTitlesAsync() => Engine.InvokeAsync(() =>
+    {
+        foreach (var page in GetPages())
+        {
+            page.RefreshTitle();
+        }
+    });
+
+    /// <summary>The context is about to be closed (on any thread): the scripts that block its thread continue (see <see cref="PageTarget.BeginClose"/>).</summary>
+    private void BeginClose()
+    {
+        lock (_pages)
+        {
+            _isClosing = true;
+        }
+
+        foreach (var page in GetPages())
+        {
+            page.BeginClose();
+        }
+    }
+
     /// <summary>Closes the context (<c>Target.disposeBrowserContext</c>): its pages are closed, and its thread is stopped.</summary>
     public async Task CloseAsync()
     {
         if (_closed)
             return;
 
+        BeginClose();
         await Engine.InvokeAsync(() =>
         {
             foreach (var page in GetPages())
@@ -213,6 +248,7 @@ internal sealed partial class BrowserContextHost : IDisposable
             return;
 
         _closed = true;
+        BeginClose();
         var engine = Engine;
         engine.Post(_ =>
         {

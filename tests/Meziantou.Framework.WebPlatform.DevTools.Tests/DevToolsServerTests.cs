@@ -1301,6 +1301,43 @@ public sealed class DevToolsServerTests(DevToolsServerFixture fixture) : IClassF
         }
     }
 
+    [Theory]
+    [InlineData("Target.closeTarget")]
+    [InlineData("Target.disposeBrowserContext")]
+    [InlineData("Target.detachFromTarget")]
+    [InlineData("Page.close")]
+    [InlineData("Page.disable")]
+    public async Task Protocol_OpenDialog_DoesNotBlockTheEndOfThePage(string method)
+    {
+        using var client = await CdpClient.ConnectAsync(fixture.Server.WebSocketEndpoint);
+        var contextId = (await client.CallAsync(sessionId: null, "Target.createBrowserContext")).GetProperty("result").GetProperty("browserContextId").GetString()!;
+        var (targetId, sessionId) = await client.CreatePageAsync(contextId);
+        await client.CallAsync(sessionId, "Page.enable");
+        await client.PostAsync(sessionId, "Runtime.evaluate", """{"expression":"alert('x'); confirm('y')"}""");
+        await client.WaitForEventAsync("Page.javascriptDialogOpening");
+
+        await AssertEndsAsync(client, method, targetId, sessionId, contextId);
+    }
+
+    [Theory]
+    [InlineData("Target.closeTarget")]
+    [InlineData("Target.disposeBrowserContext")]
+    [InlineData("Target.detachFromTarget")]
+    [InlineData("Fetch.disable")]
+    public async Task Protocol_PausedSynchronousRequest_DoesNotBlockTheEndOfThePage(string method)
+    {
+        var url = fixture.AddPage("sync-paused.html", "<p>sync</p>");
+        using var client = await CdpClient.ConnectAsync(fixture.Server.WebSocketEndpoint);
+        var contextId = (await client.CallAsync(sessionId: null, "Target.createBrowserContext")).GetProperty("result").GetProperty("browserContextId").GetString()!;
+        var (targetId, sessionId) = await client.CreatePageAsync(contextId);
+        await client.CallAsync(sessionId, "Page.navigate", "{\"url\":\"" + url + "\"}");
+        await client.CallAsync(sessionId, "Fetch.enable");
+        await client.PostAsync(sessionId, "Runtime.evaluate", """{"expression":"var x = new XMLHttpRequest(); x.open('GET', '/sync-paused.html', false); x.send(); x.status"}""");
+        await client.WaitForEventAsync("Fetch.requestPaused");
+
+        await AssertEndsAsync(client, method, targetId, sessionId, contextId);
+    }
+
     private static async Task AssertEndsAsync(CdpClient client, string method, string targetId, string sessionId, string contextId)
     {
         var isPageCommand = method is "Fetch.disable" or "Page.disable" or "Page.close";
@@ -1325,6 +1362,37 @@ public sealed class DevToolsServerTests(DevToolsServerFixture fixture) : IClassF
         {
             Assert.Equal(4, (await client.EvaluateAsync(sessionId, "2 + 2")).GetInt32());
         }
+    }
+
+    [Theory]
+    [InlineData("""{"expression":"alert('x')"}""", "Page.javascriptDialogOpening")]
+    [InlineData("""{"expression":"var x = new XMLHttpRequest(); x.open('GET', 'https://test.local/sync', false); x.send()"}""", "Fetch.requestPaused")]
+    public async Task Protocol_Disconnection_StopsTheThreadOfABlockedPage(string evaluate, string blocked)
+    {
+        var (client, connection, run) = await CreateConnectionAsync(new DevToolsServerOptions { DocumentLoader = new CallbackLoader(_ => { }) });
+        Engine.EngineThread engine;
+        using (connection)
+        {
+            using (client)
+            {
+                var sessionId = await client.AttachToNewPageAsync();
+                await client.CallAsync(sessionId, "Page.enable");
+                await client.CallAsync(sessionId, "Fetch.enable");
+                engine = connection.Browser.GetTargets().Single().Context.Engine;
+                await client.PostAsync(sessionId, "Runtime.evaluate", evaluate);
+                await client.WaitForEventAsync(blocked);
+                Assert.True(engine.IsAlive);
+            }
+
+            await run.WaitAsync(TimeSpan.FromMinutes(1), TestContext.Current.CancellationToken);
+        }
+
+        for (var i = 0; i < 600 && engine.IsAlive; i++)
+        {
+            await Task.Delay(100, TestContext.Current.CancellationToken);
+        }
+
+        Assert.False(engine.IsAlive);
     }
 
     /// <summary>Runs a connection of the protocol over a connected pair of WebSockets, to observe its state.</summary>
@@ -1376,9 +1444,195 @@ public sealed class DevToolsServerTests(DevToolsServerFixture fixture) : IClassF
         }
     }
 
+    [Theory]
+    [InlineData("Page.navigate", """{"url":"https://test.local/other"}""")]
+    [InlineData("Page.navigate", """{"url":"about:blank#fragment"}""")]
+    [InlineData("Page.stopLoading", "{}")]
+    public async Task Protocol_Navigate_ReplacedOrStoppedNavigationIsAborted(string method, string parameters)
+    {
+        await using var server = new DevToolsServer(new DevToolsServerOptions { DocumentLoader = new HangingLoader("https://test.local/hang") });
+        await server.StartAsync(TestContext.Current.CancellationToken);
+        using var client = await CdpClient.ConnectAsync(server.WebSocketEndpoint);
+        var sessionId = await client.AttachToNewPageAsync();
+        await client.CallAsync(sessionId, "Page.enable");
+        await client.CallAsync(sessionId, "Network.enable");
+        var navigation = await client.PostAsync(sessionId, "Page.navigate", """{"url":"https://test.local/hang"}""");
+        var request = await client.WaitForEventAsync("Network.requestWillBeSent");
+
+        var response = await client.CallAsync(sessionId, method, parameters);
+        var aborted = (await client.ReceiveResponseAsync(navigation)).GetProperty("result");
+
+        Assert.Equal("net::ERR_ABORTED", aborted.GetProperty("errorText").GetString());
+        Assert.Equal(request.GetProperty("loaderId").GetString(), aborted.GetProperty("loaderId").GetString());
+        Assert.False(response.GetProperty("result").TryGetProperty("errorText", out _));
+        if (parameters.Contains("other", StringComparison.Ordinal))
+        {
+            Assert.NotEqual(aborted.GetProperty("loaderId").GetString(), response.GetProperty("result").GetProperty("loaderId").GetString());
+            Assert.Equal("Other", (await client.EvaluateAsync(sessionId, "document.title")).GetString());
+        }
+        else
+        {
+            await client.WaitForEventAsync("Page.frameStoppedLoading");
+            Assert.Equal(method == "Page.navigate" ? "about:blank#fragment" : "about:blank", (await client.EvaluateAsync(sessionId, "location.href")).GetString());
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Protocol_ResponseWhoseBodyFails_IsReported(bool isCanceled)
+    {
+        var url = fixture.AddPage("body-fails.html", "<p>body</p>");
+
+        // The cases of a theory can run in parallel
+        var path = isCanceled ? "/canceled" : "/truncated";
+        fixture.AddResource(path, _ => new DocumentResource("start") { RemainingContentBytes = ReadAsync() });
+        using var client = await CdpClient.ConnectAsync(fixture.Server.WebSocketEndpoint);
+        var sessionId = await client.AttachToNewPageAsync();
+        await client.CallAsync(sessionId, "Page.navigate", "{\"url\":\"" + url + "\"}");
+        await client.CallAsync(sessionId, "Network.enable");
+
+        var result = await client.EvaluateAsync(sessionId, "(async () => { const controller = new AbortController(); const response = fetch('" + path + "', { signal: controller.signal }).then(() => 'loaded', e => e.name); setTimeout(() => controller.abort(), " + (isCanceled ? "200" : "1000000") + "); return await response; })()");
+
+        Assert.Equal(isCanceled ? "AbortError" : "TypeError", result.GetString());
+        var request = await client.WaitForEventAsync("Network.requestWillBeSent", e => e.GetProperty("request").GetProperty("url").GetString() == "https://test.local" + path);
+        var failed = await client.WaitForEventAsync("Network.loadingFailed", e => e.GetProperty("requestId").GetString() == request.GetProperty("requestId").GetString());
+        Assert.Equal(isCanceled ? "net::ERR_ABORTED" : "net::ERR_FAILED", failed.GetProperty("errorText").GetString());
+        Assert.Equal(isCanceled, failed.GetProperty("canceled").GetBoolean());
+
+        async IAsyncEnumerable<ReadOnlyMemory<byte>> ReadAsync([System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            yield return new byte[] { 65 };
+            if (isCanceled)
+            {
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+            }
+
+            throw new IOException("The connection is cut");
+        }
+    }
+
+    [Fact]
+    public async Task Protocol_ResponseBodies_AreKeptWhileTheNetworkDomainIsEnabled()
+    {
+        var url = fixture.AddPage("bodies.html", "<p>bodies</p>");
+        fixture.AddResource("numbered", request => new DocumentResource("body of " + request.Url));
+        using var client = await CdpClient.ConnectAsync(fixture.Server.WebSocketEndpoint);
+        var sessionId = await client.AttachToNewPageAsync();
+        await client.CallAsync(sessionId, "Page.navigate", "{\"url\":\"" + url + "\"}");
+        await client.CallAsync(sessionId, "Network.enable");
+
+        await client.EvaluateAsync(sessionId, "(async () => { for (let i = 1; i <= 210; i++) await (await fetch('/numbered?' + i)).text(); })()");
+        var requestIds = new List<string>();
+        for (var i = 1; i <= 210; i++)
+        {
+            var requestUrl = "https://test.local/numbered?" + i.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var requestId = (await client.WaitForEventAsync("Network.requestWillBeSent", e => e.GetProperty("request").GetProperty("url").GetString() == requestUrl)).GetProperty("requestId").GetString()!;
+            requestIds.Add(requestId);
+            var body = await client.CallAsync(sessionId, "Network.getResponseBody", "{\"requestId\":\"" + requestId + "\"}");
+            Assert.Equal("body of " + requestUrl, body.GetProperty("result").GetProperty("body").GetString());
+        }
+
+        await client.CallAsync(sessionId, "Network.disable");
+        var released = await client.CallAsync(sessionId, "Network.getResponseBody", "{\"requestId\":\"" + requestIds[^1] + "\"}");
+        Assert.True(released.TryGetProperty("error", out _), released.GetRawText());
+    }
+
+    [Fact]
+    public void BodyStore_RemovesTheOldestBodies()
+    {
+        var store = new Network.BodyStore(maxSize: 10 * (1000 + Network.BodyStore.EntrySize));
+        for (var i = 0; i < 25; i++)
+        {
+            Add("r" + i, 1000);
+        }
+
+        Assert.Equal(10, store.Count);
+        Assert.All(Enumerable.Range(0, 15), i => Assert.False(store.TryGetValue("r" + i, out _)));
+        Assert.All(Enumerable.Range(15, 10), i => Assert.True(store.TryGetValue("r" + i, out _)));
+
+        // A body larger than the limit is not kept, and does not remove the other ones
+        Add("large", 20_000);
+        Assert.False(store.TryGetValue("large", out _));
+        Assert.Equal(10, store.Count);
+
+        // A body replaces the previous one of the request, that is not counted anymore
+        Add("r20", 500);
+        Add("r20", 1000);
+        Assert.Equal(10, store.Count);
+        Assert.True(store.TryGetValue("r15", out _));
+
+        Add("medium", 5000);
+        Assert.False(store.TryGetValue("r15", out _));
+        Assert.True(store.TryGetValue("medium", out _));
+
+        void Add(string id, int size) => store.Add(id, new Network.StoredBody(new Network.ResponseBody(Content: null, new byte[size]), PostData: null, size));
+    }
+
+    [Fact]
+    public async Task Protocol_ResponseBody_IsNotCopied()
+    {
+        var bytes = "complete body"u8.ToArray();
+        var resource = new DocumentResource(bytes);
+        var (client, connection, run) = await CreateConnectionAsync(new DevToolsServerOptions { DocumentLoader = new ResourceLoader(resource) });
+        using (connection)
+        {
+            using (client)
+            {
+                var sessionId = await client.AttachToNewPageAsync();
+                await client.CallAsync(sessionId, "Network.enable");
+                var page = connection.Browser.GetTargets().Single();
+                var loaded = await page.Context.Engine.InvokeAsync(() => page.Context.Loader.LoadAsync(new DocumentRequest("https://test.local/body") { BrowsingContext = page.BrowsingContext }, CancellationToken.None).AsTask());
+                var request = await client.WaitForEventAsync("Network.requestWillBeSent");
+                var body = page.Context.Loader.GetResponseBody(page, request.GetProperty("requestId").GetString()!);
+
+                // The page and the clients get the bytes of the loader
+                Assert.Same(resource, loaded);
+                Assert.NotNull(body);
+                Assert.True(body.Value.Bytes.Equals(bytes), "The memory of the body is the one of the loader");
+            }
+
+            await run.WaitAsync(TimeSpan.FromMinutes(1), TestContext.Current.CancellationToken);
+        }
+    }
+
     private sealed class ResourceLoader(DocumentResource resource) : DocumentLoader
     {
         public override ValueTask<DocumentResource?> LoadAsync(DocumentRequest request, CancellationToken cancellationToken) => ValueTask.FromResult<DocumentResource?>(resource);
+    }
+
+    [Theory]
+    [InlineData("Basic", "basic", "")]
+    [InlineData("Basic realm=\"My \\\"quoted\\\" realm\", charset=\"UTF-8\"", "basic", "My \"quoted\" realm")]
+    [InlineData("Digest qop=\"auth, realm=x\", REALM = token, nonce=\"1\"", "digest", "token")]
+    [InlineData("Basic realm=", "basic", "")]
+    [InlineData("Basic realm=\"open", "basic", "open")]
+    [InlineData("Basic realm=\"open\\", "basic", "open\\")]
+    [InlineData("", "", "")]
+    public void ParseChallenge(string challenge, string scheme, string realm)
+    {
+        Assert.Equal((scheme, realm), Network.ContextLoader.ParseChallenge(challenge));
+    }
+
+    [Fact]
+    public async Task Protocol_AuthRequired_HasTheRealm()
+    {
+        var url = fixture.AddResource("auth-realm.html", request => request.Headers.Any(header => header.Key.Equals("Authorization", StringComparison.OrdinalIgnoreCase))
+            ? new DocumentResource("<title>Signed in</title>") { Headers = [new("Content-Type", "text/html")] }
+            : new DocumentResource("401") { StatusCode = 401, Headers = [new("WWW-Authenticate", "Basic realm=\"My realm\"")] });
+        using var client = await CdpClient.ConnectAsync(fixture.Server.WebSocketEndpoint);
+        var sessionId = await client.AttachToNewPageAsync();
+        await client.CallAsync(sessionId, "Fetch.enable", """{"handleAuthRequests":true}""");
+        var navigation = await client.PostAsync(sessionId, "Page.navigate", "{\"url\":\"" + url + "\"}");
+        var paused = await client.WaitForEventAsync("Fetch.requestPaused");
+        await client.CallAsync(sessionId, "Fetch.continueRequest", "{\"requestId\":\"" + paused.GetProperty("requestId").GetString() + "\"}");
+
+        var auth = await client.WaitForEventAsync("Fetch.authRequired");
+        await client.CallAsync(sessionId, "Fetch.continueWithAuth", "{\"requestId\":\"" + auth.GetProperty("requestId").GetString() + "\",\"authChallengeResponse\":{\"response\":\"ProvideCredentials\",\"username\":\"u\",\"password\":\"p\"}}");
+        await client.ReceiveResponseAsync(navigation);
+
+        Assert.Equal("""{"source":"Server","origin":"https://test.local","scheme":"basic","realm":"My realm"}""", auth.GetProperty("authChallenge").GetRawText());
+        Assert.Equal("Signed in", (await client.EvaluateAsync(sessionId, "document.title")).GetString());
     }
 
     [Fact]
@@ -1396,6 +1650,29 @@ public sealed class DevToolsServerTests(DevToolsServerFixture fixture) : IClassF
         const string Script = "function injected() { return 'cached script'; } injected()";
         Assert.Same(Runtime.ScriptCache.GetOrParse(Script), Runtime.ScriptCache.GetOrParse(new string(Script.AsSpan())));
         Assert.Null(Runtime.ScriptCache.GetOrParse("not a script"));
+    }
+
+    [Fact]
+    public async Task ScriptCacheOption_IsUsedByTheEngine()
+    {
+        var cache = new JavaScript.JavaScriptScriptCache();
+        await using var server = new DevToolsServer(new DevToolsServerOptions
+        {
+            DocumentLoader = new ScriptLoader(),
+            ScriptEngineOptions = new JavaScript.JavaScriptScriptEngineOptions { ScriptCache = cache },
+        });
+        await server.StartAsync(TestContext.Current.CancellationToken);
+        using var client = await CdpClient.ConnectAsync(server.WebSocketEndpoint);
+        var sessionId = await client.AttachToNewPageAsync();
+        await client.CallAsync(sessionId, "Page.navigate", """{"url":"https://test.local/"}""");
+
+        // The document can still be loading once the navigation is committed
+        for (var i = 0; i < 600 && cache.Count == 0; i++)
+        {
+            await Task.Delay(100, TestContext.Current.CancellationToken);
+        }
+
+        Assert.NotEqual(0, cache.Count);
     }
 
     private sealed class ScriptLoader : DocumentLoader
@@ -1436,6 +1713,47 @@ public sealed class DevToolsServerTests(DevToolsServerFixture fixture) : IClassF
         }
     }
 
+    [Theory]
+    [InlineData("""{"name":"a","value":"b; HttpOnly; Path=/zz","url":"https://test.local/"}""", "error", null)]
+    [InlineData("""{"name":"a=b","value":"c","url":"https://test.local/"}""", "error", null)]
+    [InlineData("""{"name":"a","value":"b"}""", "error", null)]
+    [InlineData("""{"name":"a","value":"b","url":"http://test.local/x/y"}""", "True", "a=b;test.local;/;False;False;session")]
+    [InlineData("""{"name":"a","value":"b","domain":".test.local","path":"/p","secure":true,"httpOnly":true,"expires":-1}""", "True", "a=b;.test.local;/p;True;True;session")]
+    [InlineData("""{"name":"a","value":"é=1","url":"https://test.local/","expires":1e12}""", "True", "a=é=1;test.local;/;True;False;expires")]
+    [InlineData("""{"name":"a","value":"b","url":"https://test.local/","expires":1e300}""", "True", "a=b;test.local;/;True;False;expires")]
+    [InlineData("""{"name":"a","value":"b","url":"https://test.local/","expires":1}""", "True", null)]
+    public async Task Protocol_SetCookie(string parameters, string expectedResult, string? expectedCookie)
+    {
+        using var client = await CdpClient.ConnectAsync(fixture.Server.WebSocketEndpoint);
+        var sessionId = await client.AttachToNewPageAsync();
+
+        var response = await client.CallAsync(sessionId, "Network.setCookie", parameters);
+        var cookies = (await client.CallAsync(sessionId, "Storage.getCookies")).GetProperty("result").GetProperty("cookies").EnumerateArray().Select(Format).ToArray();
+
+        Assert.Equal(expectedResult, response.TryGetProperty("error", out _) ? "error" : response.GetProperty("result").GetProperty("success").GetBoolean().ToString());
+        Assert.Equal(expectedCookie is null ? [] : [expectedCookie], cookies);
+
+        static string Format(System.Text.Json.JsonElement cookie)
+            => cookie.GetProperty("name").GetString() + "=" + cookie.GetProperty("value").GetString() + ";" + cookie.GetProperty("domain").GetString() + ";" + cookie.GetProperty("path").GetString() + ";" + cookie.GetProperty("secure").GetBoolean() + ";" + cookie.GetProperty("httpOnly").GetBoolean() + ";" + (cookie.GetProperty("session").GetBoolean() ? "session" : "expires");
+    }
+
+    [Fact]
+    public async Task Protocol_SetCookies_StoresAllTheCookiesOrNone()
+    {
+        using var client = await CdpClient.ConnectAsync(fixture.Server.WebSocketEndpoint);
+        var sessionId = await client.AttachToNewPageAsync();
+
+        var invalid = await client.CallAsync(sessionId, "Storage.setCookies", """{"cookies":[{"name":"a","value":"1","url":"https://test.local/"},{"name":"b","value":"2;3","url":"https://test.local/"}]}""");
+        Assert.Equal(-32602, invalid.GetProperty("error").GetProperty("code").GetInt32());
+        Assert.Empty((await client.CallAsync(sessionId, "Storage.getCookies")).GetProperty("result").GetProperty("cookies").EnumerateArray());
+
+        await client.CallAsync(sessionId, "Storage.setCookies", """{"cookies":[{"name":"a","value":"1","url":"https://test.local/"},{"name":"b","value":"2","url":"https://test.local/"}]}""");
+        Assert.Equal(2, (await client.CallAsync(sessionId, "Storage.getCookies")).GetProperty("result").GetProperty("cookies").GetArrayLength());
+
+        await client.CallAsync(sessionId, "Storage.clearCookies");
+        Assert.Empty((await client.CallAsync(sessionId, "Storage.getCookies")).GetProperty("result").GetProperty("cookies").EnumerateArray());
+    }
+
     [Fact]
     public async Task Protocol_Evaluate_UserGestureAndReplMode()
     {
@@ -1455,6 +1773,33 @@ public sealed class DevToolsServerTests(DevToolsServerFixture fixture) : IClassF
         {
             var response = await client.CallAsync(sessionId, "Runtime.evaluate", "{\"returnByValue\":true,\"expression\":" + CdpClient.ToJson(expression) + options + "}");
             return response.GetProperty("result").GetProperty("result").GetProperty("value").GetRawText();
+        }
+    }
+
+    [Fact]
+    public async Task Protocol_GetTargets_DoesNotReadTheTitleDuringATask()
+    {
+        var url = fixture.AddPage("titles.html", "<title>before</title>");
+        using var client = await CdpClient.ConnectAsync(fixture.Server.WebSocketEndpoint);
+        var (targetId, sessionId) = await client.CreatePageAsync();
+        await client.CallAsync(sessionId, "Page.navigate", "{\"url\":\"" + url + "\"}");
+        await client.EvaluateAsync(sessionId, "document.readyState === 'complete' ? 0 : new Promise(resolve => addEventListener('load', resolve))");
+        Assert.Equal("before", await GetTitleAsync());
+
+        // The task changes the title, then waits for the client in the middle of its work
+        await client.CallAsync(sessionId, "Fetch.enable");
+        var evaluation = await client.PostAsync(sessionId, "Runtime.evaluate", """{"expression":"document.title = 'middle'; var x = new XMLHttpRequest(); x.open('GET', '/titles.html', false); x.send(); document.title = 'after'"}""");
+        var paused = await client.WaitForEventAsync("Fetch.requestPaused");
+        Assert.Equal("before", await GetTitleAsync());
+
+        await client.CallAsync(sessionId, "Fetch.continueRequest", "{\"requestId\":\"" + paused.GetProperty("requestId").GetString() + "\"}");
+        await client.ReceiveResponseAsync(evaluation);
+        Assert.Equal("after", await GetTitleAsync());
+
+        async Task<string?> GetTitleAsync()
+        {
+            var targets = await client.CallAsync(sessionId: null, "Target.getTargets");
+            return targets.GetProperty("result").GetProperty("targetInfos").EnumerateArray().Single(target => target.GetProperty("targetId").GetString() == targetId).GetProperty("title").GetString();
         }
     }
 
@@ -1497,6 +1842,99 @@ public sealed class DevToolsServerTests(DevToolsServerFixture fixture) : IClassF
             var node = await client.CallAsync(sessionId, "Runtime.evaluate", "{\"expression\":\"" + element + "\"}");
             var response = await client.CallAsync(sessionId, "DOM.scrollIntoViewIfNeeded", "{\"objectId\":\"" + node.GetProperty("result").GetProperty("result").GetProperty("objectId").GetString() + "\"" + rect + "}");
             Assert.True(response.TryGetProperty("result", out _), response.GetRawText());
+        }
+    }
+
+    [Fact]
+    public async Task Protocol_UnknownCommands_AreErrorsInAllTheDomains()
+    {
+        using var client = await CdpClient.ConnectAsync(fixture.Server.WebSocketEndpoint);
+        var sessionId = await client.AttachToNewPageAsync();
+
+        foreach (var domain in (string[])["Accessibility", "Audits", "Browser", "CSS", "DOM", "Debugger", "Emulation", "Fetch", "Input", "IO", "Log", "Network", "Overlay", "Page", "Performance", "Profiler", "Runtime", "Security", "ServiceWorker", "Storage", "Target", "Unknown"])
+        {
+            var response = await client.CallAsync(sessionId, domain + ".nope");
+            Assert.Equal("{\"code\":-32601,\"message\":\"'" + domain + ".nope' wasn't found\"}", response.TryGetProperty("error", out var error) ? error.GetRawText().Replace("\\u0027", "'", StringComparison.Ordinal) : response.GetRawText());
+        }
+
+        foreach (var method in Targets.IgnoredCommands.Names)
+        {
+            var response = await client.CallAsync(sessionId, method);
+            Assert.True(response.TryGetProperty("result", out _), method);
+        }
+    }
+
+    [Fact]
+    public async Task Protocol_SetBlockedURLs()
+    {
+        var url = fixture.AddPage("blocked.html", "<p>blocked</p>");
+        fixture.AddResource("blocked-resource", _ => new DocumentResource("content"));
+        using var client = await CdpClient.ConnectAsync(fixture.Server.WebSocketEndpoint);
+        var sessionId = await client.AttachToNewPageAsync();
+        await client.CallAsync(sessionId, "Page.navigate", "{\"url\":\"" + url + "\"}");
+        await client.CallAsync(sessionId, "Network.enable");
+        await client.CallAsync(sessionId, "Network.setBlockedURLs", """{"urls":["*test.local*resource*"]}""");
+
+        Assert.Equal("TypeError", (await FetchAsync("/blocked-resource?1")).GetString());
+        Assert.DoesNotContain(fixture.Requests, request => request.Url == "https://test.local/blocked-resource?1");
+        var failed = await client.WaitForEventAsync("Network.loadingFailed");
+        Assert.Equal("inspector", failed.GetProperty("blockedReason").GetString());
+
+        // The other URLs, then all of them once the list is empty
+        Assert.Equal("200", (await FetchAsync("/blocked.html")).GetString());
+        await client.CallAsync(sessionId, "Network.setBlockedURLs", """{"urls":[]}""");
+        Assert.Equal("200", (await FetchAsync("/blocked-resource?2")).GetString());
+
+        Task<System.Text.Json.JsonElement> FetchAsync(string path) => client.EvaluateAsync(sessionId, "fetch('" + path + "').then(r => '' + r.status, e => e.name)");
+    }
+
+    [Theory]
+    [InlineData("""{"urls":["*b.test*"]}""", "https://b.test/x", true)]
+    [InlineData("""{"urls":["*b.test*"]}""", "https://c.test/x", false)]
+    [InlineData("""{"urls":["b.test"]}""", "https://b.test/x", true)]
+    [InlineData("""{"urls":["/x*b.test"]}""", "https://b.test/x", false)]
+    [InlineData("""{"urls":[""]}""", "https://b.test/x", true)]
+    [InlineData("""{"urls":["B.test"]}""", "https://b.test/x", false)]
+    [InlineData("""{"urls":[]}""", "https://b.test/x", false)]
+    [InlineData("{}", "https://b.test/x", false)]
+    [InlineData("""{"urlPatterns":[{"urlPattern":"https://b.test/keep/*","block":false},{"urlPattern":"https://b.test/*","block":true}]}""", "https://b.test/x", true)]
+    [InlineData("""{"urlPatterns":[{"urlPattern":"https://b.test/keep/*","block":false},{"urlPattern":"https://b.test/*","block":true}]}""", "https://b.test/keep/x", false)]
+    public void UrlBlockList_IsMatch(string parameters, string url, bool expected)
+    {
+        using var document = System.Text.Json.JsonDocument.Parse(parameters);
+        Assert.Equal(expected, new Network.UrlBlockList(document.RootElement).IsMatch(url));
+    }
+
+    [Fact]
+    public async Task Protocol_SetScriptExecutionDisabled_AfterThePageRuns()
+    {
+        var url = fixture.AddPage("scripts.html", "<title>static</title><noscript><p id=noscript></p></noscript><button onclick=\"document.title = 'clicked'\">Go</button><script>document.title = 'script'; setInterval(() => window.ticks = (window.ticks ?? 0) + 1, 1)</script>");
+        using var client = await CdpClient.ConnectAsync(fixture.Server.WebSocketEndpoint);
+        var sessionId = await client.AttachToNewPageAsync();
+        await NavigateAsync();
+        Assert.Equal("script", (await client.EvaluateAsync(sessionId, "document.title")).GetString());
+
+        // The scripts of the page stop, and the client can still evaluate its own
+        await client.CallAsync(sessionId, "Emulation.setScriptExecutionDisabled", """{"value":true}""");
+        await client.EvaluateAsync(sessionId, "window.ticks = 0; document.querySelector('button').click()");
+        await Task.Delay(100, TestContext.Current.CancellationToken);
+        Assert.Equal("[0,\"script\"]", (await client.EvaluateAsync(sessionId, "[window.ticks, document.title]")).GetRawText());
+
+        // The next documents have no scripts
+        await NavigateAsync();
+        Assert.Equal("[\"static\",true]", (await client.EvaluateAsync(sessionId, "[document.title, document.getElementById('noscript') !== null]")).GetRawText());
+
+        await client.CallAsync(sessionId, "Emulation.setScriptExecutionDisabled", """{"value":false}""");
+        await NavigateAsync();
+        Assert.Equal("script", (await client.EvaluateAsync(sessionId, "document.title")).GetString());
+
+        async Task NavigateAsync()
+        {
+            await client.CallAsync(sessionId, "Page.navigate", "{\"url\":\"" + url + "\"}");
+            for (var i = 0; i < 600 && (await client.EvaluateAsync(sessionId, "document.readyState")).GetString() != "complete"; i++)
+            {
+                await Task.Delay(20, TestContext.Current.CancellationToken);
+            }
         }
     }
 

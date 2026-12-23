@@ -10,7 +10,7 @@ namespace Meziantou.Framework.WebPlatform.DevTools.Targets;
 /// </summary>
 internal sealed class FrameState(PageTarget target, string frameId, FrameState? parentFrame)
 {
-    private readonly List<TaskCompletionSource<NavigationResult>> _navigationWaiters = [];
+    private readonly List<NavigationWaiter> _navigationWaiters = [];
 
     public PageTarget Target { get; } = target;
 
@@ -50,6 +50,9 @@ internal sealed class FrameState(PageTarget target, string frameId, FrameState? 
 
     /// <summary>Gets or sets whether the ongoing navigation was started by the client (<c>Page.navigate</c>, <c>Page.reload</c>).</summary>
     public bool IsClientNavigation { get; set; }
+
+    /// <summary>Gets or sets whether the frame loads a document: <c>Page.frameStartedLoading</c> was sent, and not <c>Page.frameStoppedLoading</c>.</summary>
+    public bool IsLoading { get; set; }
 
     public ScriptContext? MainWorld { get; set; }
 
@@ -121,22 +124,75 @@ internal sealed class FrameState(PageTarget target, string frameId, FrameState? 
         return payload;
     }
 
-    public TaskCompletionSource<NavigationResult> AddNavigationWaiter()
+    /// <summary>Adds a navigation started by the client, that ends with a result.</summary>
+    public NavigationWaiter AddNavigationWaiter()
     {
-        var waiter = new TaskCompletionSource<NavigationResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var waiter = new NavigationWaiter();
         _navigationWaiters.Add(waiter);
         return waiter;
     }
 
-    public void RemoveNavigationWaiter(TaskCompletionSource<NavigationResult> waiter) => _navigationWaiters.Remove(waiter);
+    public void RemoveNavigationWaiter(NavigationWaiter waiter) => _navigationWaiters.Remove(waiter);
 
-    public void CompleteNavigation(NavigationResult result)
+    /// <summary>The request of a navigation starts: it is the one of the last navigation of the client that has no request, and it aborts the previous navigations.</summary>
+    public void OnNavigationRequested(string loaderId)
     {
-        foreach (var waiter in _navigationWaiters.ToArray())
+        var waiter = _navigationWaiters is [.., { LoaderId: null } last] ? last : null;
+        waiter?.LoaderId = loaderId;
+        AbortNavigations(waiter);
+    }
+
+    /// <summary>A navigation ended without document (e.g. it was canceled).</summary>
+    public void OnNavigationAborted(string loaderId)
+    {
+        if (PendingLoaderId == loaderId)
+        {
+            PendingLoaderId = null;
+            IsClientNavigation = false;
+        }
+
+        if (_navigationWaiters.Find(waiter => waiter.LoaderId == loaderId) is { } waiter)
+        {
+            Abort(waiter);
+        }
+    }
+
+    /// <summary>A document was committed: it ends the navigation of its request, or the last navigation when it has no request (e.g. <c>about:blank</c>), and aborts the previous ones.</summary>
+    public void CompleteNavigation(string loaderId, string? errorText)
+    {
+        var waiter = _navigationWaiters.Find(waiter => waiter.LoaderId == loaderId) ?? (_navigationWaiters is [.., { LoaderId: null } last] ? last : null);
+        AbortNavigations(waiter);
+        if (waiter is not null)
         {
             _navigationWaiters.Remove(waiter);
-            waiter.TrySetResult(result);
+            waiter.Completion.TrySetResult(new NavigationResult(loaderId, errorText));
         }
+    }
+
+    /// <summary>The URL of the document changed without a new document: it ends the last navigation when it has no request. Returns whether it ended a navigation.</summary>
+    public bool CompleteSameDocumentNavigation()
+    {
+        if (_navigationWaiters is not [.., { LoaderId: null } waiter])
+            return false;
+
+        _navigationWaiters.Remove(waiter);
+        waiter.Completion.TrySetResult(new NavigationResult(LoaderId: null, ErrorText: null));
+        return true;
+    }
+
+    /// <summary>Aborts the navigations of the client that were started before a navigation, or all of them.</summary>
+    private void AbortNavigations(NavigationWaiter? next)
+    {
+        while (_navigationWaiters is [var first, ..] && !ReferenceEquals(first, next))
+        {
+            Abort(first);
+        }
+    }
+
+    private void Abort(NavigationWaiter waiter)
+    {
+        _navigationWaiters.Remove(waiter);
+        waiter.Completion.TrySetResult(new NavigationResult(waiter.LoaderId ?? Protocol.CdpConnection.CreateId(), "net::ERR_ABORTED"));
     }
 
     public void OnDetached()
@@ -147,8 +203,17 @@ internal sealed class FrameState(PageTarget target, string frameId, FrameState? 
             context.Destroy();
         }
 
-        CompleteNavigation(new NavigationResult(LoaderId: null, "net::ERR_ABORTED"));
+        AbortNavigations(next: null);
     }
+}
+
+/// <summary>A navigation started by the client (<c>Page.navigate</c>) that has not ended.</summary>
+internal sealed class NavigationWaiter
+{
+    /// <summary>Gets or sets the identifier of the request of the navigation, or null when it has none yet.</summary>
+    public string? LoaderId { get; set; }
+
+    public TaskCompletionSource<NavigationResult> Completion { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 }
 
 /// <summary>The end of a navigation started by the client: a new document (its identifier, or an error), or a same-document navigation.</summary>

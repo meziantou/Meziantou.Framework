@@ -1,19 +1,30 @@
 using System.Diagnostics;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
-using Microsoft.AspNetCore.Components.Rendering;
 
 namespace Meziantou.AspNetCore.Components;
 
 /// <summary>An input component for editing date and time values using the HTML datetime-local input type.</summary>
 /// <typeparam name="TValue">The type of the value. Supported types are <see cref="DateTime"/>, <see cref="DateTimeOffset"/>, and their nullable variants.</typeparam>
+/// <remarks>
+/// The browser edits the minutes by default, so the values are truncated to the minute. Set the <c>step</c> attribute to
+/// a number of seconds, such as <c>step="1"</c>, to edit the seconds too.
+/// </remarks>
 public class InputDateTime<TValue> : InputDate<TValue>
 {
-    // datetime-local has no seconds component, so values round-tripped through this input are truncated to the minute
-    private const string DateFormat = "yyyy-MM-ddTHH:mm";
+    private const string DefaultParsingErrorMessage = "The {0} field must be a date and time.";
+
+    private const string MinutesFormat = "yyyy-MM-ddTHH:mm";
+    private const string SecondsFormat = "yyyy-MM-ddTHH:mm:ss";
+    private const string FractionalSecondsFormat = "yyyy-MM-ddTHH:mm:ss.FFFFFFF";
+
+    // Blazor adds the seconds to the value of the input before it raises the event, whether the input shows them or not.
+    // The browsers send a fraction with a step lower than a second: the last format also matches a value without a fraction.
+    private static readonly string[] ParsingFormats = [MinutesFormat, FractionalSecondsFormat];
 
     /// <summary>
     /// Gets or sets the UTC offset to apply when the bound value is a <see cref="DateTimeOffset"/>.
+    /// The value is displayed in this offset, and the date and time the user types are read in it.
     /// An HTML <c>datetime-local</c> input carries no timezone, so without this the offset of the machine running the
     /// component is used, which is the server's offset under Blazor Server rather than the user's.
     /// Use <see cref="TimeZoneService"/> to obtain the user's offset.
@@ -22,15 +33,10 @@ public class InputDateTime<TValue> : InputDate<TValue>
     public TimeSpan? Offset { get; set; }
 
     /// <inheritdoc />
-    protected override void BuildRenderTree(RenderTreeBuilder builder)
+    protected override void OnParametersSet()
     {
-        builder.OpenElement(0, "input");
-        builder.AddMultipleAttributes(1, AdditionalAttributes);
-        builder.AddAttribute(2, "type", "datetime-local");
-        builder.AddAttribute(3, "class", CssClass);
-        builder.AddAttribute(4, "value", BindConverter.FormatValue(CurrentValueAsString));
-        builder.AddAttribute(5, "onchange", EventCallback.Factory.CreateBinder<string?>(this, value => CurrentValueAsString = value, CurrentValueAsString));
-        builder.CloseElement();
+        Type = InputDateType.DateTimeLocal;
+        base.OnParametersSet();
     }
 
     /// <inheritdoc />
@@ -38,8 +44,8 @@ public class InputDateTime<TValue> : InputDate<TValue>
     {
         return value switch
         {
-            DateTime dateTimeValue => BindConverter.FormatValue(dateTimeValue, DateFormat, CultureInfo.InvariantCulture),
-            DateTimeOffset dateTimeOffsetValue => BindConverter.FormatValue(dateTimeOffsetValue, DateFormat, CultureInfo.InvariantCulture),
+            DateTime dateTimeValue => BindConverter.FormatValue(dateTimeValue, GetDisplayFormat(), CultureInfo.InvariantCulture),
+            DateTimeOffset dateTimeOffsetValue => BindConverter.FormatValue(GetDisplayedDateTime(dateTimeOffsetValue), GetDisplayFormat(), CultureInfo.InvariantCulture),
             _ => "",// Handles null for Nullable<DateTime>, etc.
         };
     }
@@ -50,67 +56,72 @@ public class InputDateTime<TValue> : InputDate<TValue>
         // Unwrap nullable types. We don't have to deal with receiving empty values for nullable
         // types here, because the underlying InputBase already covers that.
         var targetType = Nullable.GetUnderlyingType(typeof(TValue)) ?? typeof(TValue);
-
-        bool success;
-        if (targetType == typeof(DateTime))
-        {
-            success = TryParseDateTime(value, out result);
-        }
-        else if (targetType == typeof(DateTimeOffset))
-        {
-            success = TryParseDateTimeOffset(value, Offset, out result);
-        }
-        else
-        {
+        if (targetType != typeof(DateTime) && targetType != typeof(DateTimeOffset))
             throw new InvalidOperationException($"The type '{targetType}' is not a supported date type.");
-        }
 
-        if (success)
+        if (DateTime.TryParseExact(value, ParsingFormats, CultureInfo.InvariantCulture, DateTimeStyles.None, out var dateTime))
         {
-            Debug.Assert(result is not null);
-            validationErrorMessage = null;
-            return true;
-        }
-        else
-        {
-            validationErrorMessage = string.Format(CultureInfo.CurrentCulture, ParsingErrorMessage, FieldIdentifier.FieldName);
-            return false;
-        }
-    }
-
-    private static bool TryParseDateTime(string? value, out TValue? result)
-    {
-        var success = BindConverter.TryConvertToDateTime(value, CultureInfo.InvariantCulture, DateFormat, out var parsedValue);
-        if (success)
-        {
-            result = (TValue)(object)parsedValue;
-            return true;
-        }
-        else
-        {
-            result = default;
-            return false;
-        }
-    }
-
-    private static bool TryParseDateTimeOffset(string? value, TimeSpan? offset, out TValue? result)
-    {
-        var success = BindConverter.TryConvertToDateTimeOffset(value, CultureInfo.InvariantCulture, DateFormat, out var parsedValue);
-        if (success)
-        {
-            if (offset is { } userOffset)
+            if (targetType == typeof(DateTime))
             {
-                // Reinterpret the wall-clock time the user typed as being in their timezone rather than the machine's
-                parsedValue = new DateTimeOffset(DateTime.SpecifyKind(parsedValue.DateTime, DateTimeKind.Unspecified), userOffset);
+                result = (TValue)(object)dateTime;
+                validationErrorMessage = null;
+                return true;
             }
 
-            result = (TValue)(object)parsedValue;
-            return true;
+            if (TryCreateDateTimeOffset(dateTime, out var dateTimeOffset))
+            {
+                result = (TValue)(object)dateTimeOffset;
+                validationErrorMessage = null;
+                return true;
+            }
         }
-        else
+
+        result = default;
+        var errorMessage = string.IsNullOrEmpty(ParsingErrorMessage) ? DefaultParsingErrorMessage : ParsingErrorMessage;
+        validationErrorMessage = string.Format(CultureInfo.CurrentCulture, errorMessage, DisplayName ?? FieldIdentifier.FieldName);
+        return false;
+    }
+
+    // The browser shows the seconds only when the step attribute allows a value that is not a whole number of minutes
+    private string GetDisplayFormat()
+    {
+        if (AdditionalAttributes is null || !AdditionalAttributes.TryGetValue("step", out var stepAttribute))
+            return MinutesFormat;
+
+        var step = Convert.ToString(stepAttribute, CultureInfo.InvariantCulture);
+        if (string.Equals(step, "any", StringComparison.OrdinalIgnoreCase))
+            return FractionalSecondsFormat;
+
+        if (!decimal.TryParse(step, NumberStyles.Float, CultureInfo.InvariantCulture, out var seconds) || seconds <= 0 || seconds % 60 == 0)
+            return MinutesFormat;
+
+        return seconds % 1 == 0 ? SecondsFormat : FractionalSecondsFormat;
+    }
+
+    // The text must be read back as the same instant, so the value is displayed in the offset the text is read in
+    private DateTime GetDisplayedDateTime(DateTimeOffset value)
+    {
+        var offset = Offset ?? TimeZoneInfo.Local.GetUtcOffset(value);
+
+        // DateTimeOffset.ToOffset throws when the date and time in the offset are out of range, such as for the default value
+        var ticks = Math.Clamp(value.UtcTicks + offset.Ticks, DateTime.MinValue.Ticks, DateTime.MaxValue.Ticks);
+        return new DateTime(ticks, DateTimeKind.Unspecified);
+    }
+
+    private bool TryCreateDateTimeOffset(DateTime dateTime, out DateTimeOffset result)
+    {
+        Debug.Assert(dateTime.Kind is DateTimeKind.Unspecified);
+        var offset = Offset ?? TimeZoneInfo.Local.GetUtcOffset(dateTime);
+
+        // The constructor of DateTimeOffset throws when the UTC date and time are out of range
+        var utcTicks = dateTime.Ticks - offset.Ticks;
+        if (utcTicks < DateTime.MinValue.Ticks || utcTicks > DateTime.MaxValue.Ticks)
         {
             result = default;
             return false;
         }
+
+        result = new DateTimeOffset(dateTime, offset);
+        return true;
     }
 }

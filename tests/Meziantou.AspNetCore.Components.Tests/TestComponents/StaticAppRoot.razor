@@ -1,0 +1,13 @@
+@using Microsoft.AspNetCore.Components.Routing
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <title>Static</title>
+    <base href="/" />
+</head>
+<body>
+    <Router AppAssembly="typeof(StaticAppRoot).Assembly">
+        <Found Context="routeData"><RouteView RouteData="routeData" /></Found>
+    </Router>
+</body>
+</html>

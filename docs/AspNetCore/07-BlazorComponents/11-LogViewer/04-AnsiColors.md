@@ -16,6 +16,6 @@ var entry = new LogEntry
 ```
 <!-- endref -->
 
-Supported colors are the 16 standard colors, the 256-color palette and truecolor (24-bit) sequences, for the foreground and the background, and the bold, italic and underline styles.
+Supported colors are the 16 standard colors, the 256-color palette and truecolor (24-bit) sequences, for the foreground and the background, and the bold, italic, underline and inverse styles. An inverse text without colors, as `git` and `less` write, has the background color of the viewer on the color of the log level.
 
 Highlighters run on the visible text, without the escape sequences, so a URL in a colored message is still a link and keeps its color. You can pass the output of a process to the log viewer as it is.

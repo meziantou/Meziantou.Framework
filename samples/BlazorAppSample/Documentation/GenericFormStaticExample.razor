@@ -1,0 +1,23 @@
+<EditForm Model="Contact" FormName="contact" OnValidSubmit="Save">
+    <GenericForm @bind-Model="Contact" />
+    <button type="submit">Save</button>
+</EditForm>
+
+@code {
+    [SupplyParameterFromForm]
+    private ContactModel? Contact { get; set; }
+
+    protected override void OnInitialized() => Contact ??= new ContactModel();
+
+    private void Save()
+    {
+        // Contact contains the values the browser posted
+    }
+
+    public sealed class ContactModel
+    {
+        public string? Name { get; set; }
+
+        public DateTime Birthday { get; set; }
+    }
+}

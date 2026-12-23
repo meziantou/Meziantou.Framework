@@ -46,7 +46,7 @@ A highlighter finds ranges of a string message to mark up: a highlighted span, o
 
 | Highlighter | Finds |
 | --- | --- |
-| [UrlLogHighlighter](cref:Meziantou.AspNetCore.Components.UrlLogHighlighter) | `http` and `https` URLs, rendered as links that open in a new tab. Trailing punctuation such as `.` or `)` is not part of the link |
+| [UrlLogHighlighter](cref:Meziantou.AspNetCore.Components.UrlLogHighlighter) | `http` and `https` URLs, rendered as links that open in a new tab. Trailing punctuation (`.` `,` `;` `:` `!` `?`) is not part of the link, nor is a closing bracket without its opening one: the link of `(see https://example.com/docs).` is `https://example.com/docs`, and `https://en.wikipedia.org/wiki/A_(b)` stays complete |
 | [QuoteLogHighlighter](cref:Meziantou.AspNetCore.Components.QuoteLogHighlighter) | Text between single or double quotes, highlighted without the quotes |
 
 By default, [LogHighlighters](cref:Meziantou.AspNetCore.Components.LogViewer.LogHighlighters) contains a [UrlLogHighlighter](cref:Meziantou.AspNetCore.Components.UrlLogHighlighter). Passing a collection replaces the default: include a [UrlLogHighlighter](cref:Meziantou.AspNetCore.Components.UrlLogHighlighter) in it to keep the links, or pass an empty collection to turn highlighting off.

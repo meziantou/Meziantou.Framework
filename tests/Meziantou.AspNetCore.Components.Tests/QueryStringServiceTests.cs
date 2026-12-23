@@ -160,4 +160,126 @@ public sealed class QueryStringServiceTests
         Assert.Equal("https://localhost/?page=4&sort=name", host.BrowsingContext.Window.Location.Href);
         Assert.Empty(host.ScriptErrors);
     }
+
+    private sealed class ArrayComponent : ComponentBase
+    {
+        [Parameter, SupplyParameterFromQuery] public string[]? Tags { get; set; }
+
+        [Parameter, SupplyParameterFromQuery] public int[]? Numbers { get; set; }
+
+        [Parameter, SupplyParameterFromQuery] public double?[]? Values { get; set; }
+
+        [Parameter, SupplyParameterFromQuery] public DateOnly[]? Dates { get; set; }
+
+        [Parameter, SupplyParameterFromQuery] public TimeOnly[]? Times { get; set; }
+
+        [Parameter, SupplyParameterFromQuery] public DateTime[]? Instants { get; set; }
+
+        [Parameter, SupplyParameterFromQuery] public Guid[]? Ids { get; set; }
+
+        [Parameter, SupplyParameterFromQuery] public bool[]? Flags { get; set; }
+
+        [Parameter, SupplyParameterFromQuery] public DayOfWeek[]? Days { get; set; }
+
+        [Parameter, SupplyParameterFromQuery] public IReadOnlyList<DayOfWeek>? DayList { get; set; }
+
+        [Parameter, SupplyParameterFromQuery] public List<int>? NumberList { get; set; }
+
+        public static ArrayComponent Create() => new()
+        {
+            Tags = ["x", "y z", "a&b"],
+            Numbers = [1, -2],
+            Values = [1.5, null],
+            Dates = [new DateOnly(2024, 1, 2)],
+            Times = [new TimeOnly(1, 2)],
+            Instants = [new DateTime(2024, 1, 2, 3, 4, 5, DateTimeKind.Unspecified)],
+            Ids = [Guid.Parse("3f2504e0-4f89-11d3-9a0c-0305e82c3301")],
+            Flags = [true, false],
+            Days = [DayOfWeek.Friday, DayOfWeek.Monday],
+            DayList = [DayOfWeek.Friday, DayOfWeek.Monday],
+            NumberList = [1, 2],
+        };
+
+        public static ArrayComponent CreateEmpty() => new() { Tags = [] };
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ArraysRoundTrip(bool useNavigationManager)
+    {
+        var (service, navigation) = Create("https://example.com/page?Tags=previous&other=1");
+        if (useNavigationManager)
+        {
+            navigation.UpdateUrlUsingParameters(ArrayComponent.Create());
+        }
+        else
+        {
+            await service.UpdateQueryString(ArrayComponent.Create());
+        }
+
+        Assert.NotNull(navigation.NavigatedTo);
+        Assert.Equal(["x", "y%20z", "a%26b"], navigation.NavigatedTo[(navigation.NavigatedTo.IndexOf('?', StringComparison.Ordinal) + 1)..].Split('&').Where(parameter => parameter.StartsWith("Tags=", StringComparison.Ordinal)).Select(parameter => parameter["Tags=".Length..]));
+        Assert.Contains("Days=Friday&Days=Monday", navigation.NavigatedTo);
+        Assert.Contains("DayList=Friday&DayList=Monday", navigation.NavigatedTo);
+        Assert.Contains("NumberList=1&NumberList=2", navigation.NavigatedTo);
+        Assert.Contains("other=1", navigation.NavigatedTo);
+        Assert.DoesNotContain("previous", navigation.NavigatedTo);
+
+        var (readBack, _) = Create(navigation.NavigatedTo);
+        var target = new ArrayComponent();
+        readBack.SetParametersFromQueryString(target);
+        var expected = ArrayComponent.Create();
+        Assert.Equal(expected.Tags, target.Tags);
+        Assert.Equal(expected.Numbers, target.Numbers);
+        // The NavigationManager does not write the null items
+        Assert.Equal(useNavigationManager ? [1.5] : expected.Values, target.Values);
+        Assert.Equal(expected.Dates, target.Dates);
+        Assert.Equal(expected.Times, target.Times);
+        Assert.Equal(expected.Instants, target.Instants);
+        Assert.Equal(expected.Ids, target.Ids);
+        Assert.Equal(expected.Flags, target.Flags);
+        Assert.Equal(expected.Days, target.Days);
+    }
+
+    [Fact]
+    public async Task AnEmptyArrayRemovesTheParameter()
+    {
+        var (service, navigation) = Create("https://example.com/page?Tags=a&Tags=b&other=1");
+        await service.UpdateQueryString(ArrayComponent.CreateEmpty());
+        Assert.Equal("https://example.com/page?other=1", navigation.NavigatedTo);
+    }
+
+    [Fact]
+    public void AnInvalidItemLeavesTheArrayUntouched()
+    {
+        var (service, _) = Create("https://example.com/page?Tags=a&Numbers=1&Numbers=b");
+        var component = ArrayComponent.Create();
+        service.SetParametersFromQueryString(component);
+        Assert.Equal(["a"], component.Tags);
+        Assert.Equal([1, -2], component.Numbers);
+    }
+
+    [Fact]
+    public async Task Interactive_SuccessiveUpdatesKeepAllTheParameters()
+    {
+        await using var host = InteractiveTestHosts.CreateWithJavaScript();
+        host.Services.AddQueryStringParameters();
+        await host.NavigateAsync("?a=0&other=x%20y&b=0&b=1#section");
+        var page = await host.RenderAsync<QueryStringComponentsPage>();
+        await page.GetByRole("button", "Set state").ClickAsync();
+
+        await page.GetByRole("button", "A in place").ClickAsync();
+        await page.GetByRole("button", "B in place").ClickAsync();
+        await host.WaitForAssertionAsync(() => Assert.Equal("https://localhost/?a=1&other=x%20y&B=2&B=3#section", host.BrowsingContext.Window.Location.Href));
+
+        // Blazor stores the state of the navigation in the history entry
+        await page.GetByRole("button", "Read state").ClickAsync();
+        await host.WaitForAssertionAsync(() => Assert.Equal("initial state", page.Find("#state").TextContent));
+
+        // The navigation starts from the URL of the browser, which the NavigationManager does not know
+        await page.GetByRole("button", "A navigate").ClickAsync();
+        await host.WaitForAssertionAsync(() => Assert.Equal("https://localhost/?a=2&other=x%20y&B=2&B=3#section", host.NavigationManager.Uri));
+        Assert.Empty(host.ScriptErrors);
+    }
 }

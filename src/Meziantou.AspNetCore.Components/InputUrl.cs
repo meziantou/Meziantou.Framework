@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Meziantou.AspNetCore.Components.Internals;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.AspNetCore.Components.Rendering;
@@ -20,10 +21,11 @@ public class InputUrl<TValue> : InputBase<TValue>
         builder.OpenElement(0, "input");
         builder.AddMultipleAttributes(1, AdditionalAttributes);
         builder.AddAttribute(2, "type", "url");
-        builder.AddAttribute(3, "class", CssClass);
-        builder.AddAttribute(4, "value", BindConverter.FormatValue(CurrentValueAsString));
-        builder.AddAttribute(5, "onchange", EventCallback.Factory.CreateBinder<string?>(this, value => CurrentValueAsString = value, CurrentValueAsString));
-        builder.AddElementReferenceCapture(6, inputReference => Element = inputReference);
+        builder.AddNameAttribute(3, NameAttributeValue);
+        builder.AddAttribute(4, "class", CssClass);
+        builder.AddAttribute(5, "value", BindConverter.FormatValue(CurrentValueAsString));
+        builder.AddAttribute(6, "onchange", EventCallback.Factory.CreateBinder<string?>(this, value => CurrentValueAsString = value, CurrentValueAsString));
+        builder.AddElementReferenceCapture(7, inputReference => Element = inputReference);
         builder.CloseElement();
     }
 

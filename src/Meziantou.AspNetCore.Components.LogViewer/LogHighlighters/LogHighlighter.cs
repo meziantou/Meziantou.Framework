@@ -16,14 +16,15 @@ internal static class LogHighlighter
 
         var sb = new StringBuilder();
         var lastIndex = 0;
+        var runIndex = 0;
         foreach (var match in SelectMatches(visibleText, highlighters))
         {
-            AppendStyledText(sb, visibleText, ansiRuns, lastIndex, match.Index, attributeName);
-            AppendMatch(sb, visibleText, ansiRuns, match, attributeName);
+            AppendStyledText(sb, visibleText, ansiRuns, ref runIndex, lastIndex, match.Index, attributeName);
+            AppendMatch(sb, visibleText, ansiRuns, ref runIndex, match, attributeName);
             lastIndex = match.Index + match.Length;
         }
 
-        AppendStyledText(sb, visibleText, ansiRuns, lastIndex, visibleText.Length, attributeName);
+        AppendStyledText(sb, visibleText, ansiRuns, ref runIndex, lastIndex, visibleText.Length, attributeName);
         return new MarkupString(sb.ToString());
     }
 
@@ -82,7 +83,7 @@ internal static class LogHighlighter
         return low;
     }
 
-    private static void AppendMatch(StringBuilder sb, string text, IReadOnlyList<Meziantou.Framework.AnsiTextProcessor.AnsiTextRun> ansiRuns, LogHighlighterResult match, string? attributeName)
+    private static void AppendMatch(StringBuilder sb, string text, IReadOnlyList<Meziantou.Framework.AnsiTextProcessor.AnsiTextRun> ansiRuns, ref int runIndex, LogHighlighterResult match, string? attributeName)
     {
         // A highlighter can produce any string as a link, including "javascript:". Only http(s) links are
         // rendered as anchors; anything else falls back to a plain highlight so the text is still visible.
@@ -113,7 +114,7 @@ internal static class LogHighlighter
         }
         else
         {
-            AppendStyledText(sb, text, ansiRuns, match.Index, match.Index + match.Length, attributeName);
+            AppendStyledText(sb, text, ansiRuns, ref runIndex, match.Index, match.Index + match.Length, attributeName);
         }
 
         sb.Append(link is not null ? "</a>" : "</span>");
@@ -125,7 +126,9 @@ internal static class LogHighlighter
             && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
     }
 
-    private static void AppendStyledText(StringBuilder sb, string text, IReadOnlyList<Meziantou.Framework.AnsiTextProcessor.AnsiTextRun> ansiRuns, int start, int end, string? attributeName)
+    // The segments are appended in the order of the text: runIndex is the first run that may contain the start of the next
+    // segment, so the runs are read once whatever the number of segments.
+    private static void AppendStyledText(StringBuilder sb, string text, IReadOnlyList<Meziantou.Framework.AnsiTextProcessor.AnsiTextRun> ansiRuns, ref int runIndex, int start, int end, string? attributeName)
     {
         if (start >= end)
             return;
@@ -136,20 +139,21 @@ internal static class LogHighlighter
             return;
         }
 
-        foreach (var run in ansiRuns)
+        while (runIndex < ansiRuns.Count && ansiRuns[runIndex].Start < end)
         {
-            if (run.End <= start)
-                continue;
-
-            if (run.Start >= end)
-                break;
-
+            var run = ansiRuns[runIndex];
             var runStart = Math.Max(start, run.Start);
             var runEnd = Math.Min(end, run.End);
-            if (runEnd <= runStart)
-                continue;
+            if (runStart < runEnd)
+            {
+                AppendStyledSegment(sb, text[runStart..runEnd], run.Style, attributeName);
+            }
 
-            AppendStyledSegment(sb, text[runStart..runEnd], run.Style, attributeName);
+            // The next segment continues this run
+            if (run.End > end)
+                break;
+
+            runIndex++;
         }
     }
 
@@ -223,7 +227,8 @@ internal static class LogHighlighter
         }
         else if (style.Inverse)
         {
-            sb.Append("background-color: currentColor;");
+            // Do not use currentColor: it is the color of this element, which is the one of its text
+            sb.Append("background-color: var(--color-log-foreground);");
         }
 
         return sb.ToString();

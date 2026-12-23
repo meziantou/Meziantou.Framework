@@ -1,6 +1,7 @@
 [
   { "project": "Meziantou.AspNetCore.Authentication.HttpBasic.Fuzz", "component": "aspnetcore",            "day": 6 },
   { "project": "Meziantou.AspNetCore.Components.Fuzz",         "component": "aspnetcore-components", "day": 2 },
+  { "project": "Meziantou.AspNetCore.Components.LogViewer.Fuzz", "component": "aspnetcore-components", "day": 1 },
   { "project": "Meziantou.AspNetCore.Testing.Fuzz",            "component": "aspnetcore",            "day": 4 },
   { "project": "Meziantou.FileReferencer.Fuzz",                "component": "file-referencer",       "day": 0 },
   { "project": "Meziantou.Framework.AnsiFormatting.Fuzz",       "component": "ansi-formatting",       "day": 0 },

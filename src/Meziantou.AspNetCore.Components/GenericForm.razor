@@ -34,6 +34,14 @@
     [Parameter]
     public EventCallback<TModel> ModelChanged { get; set; }
 
+    /// <summary>
+    /// Gets or sets the expression that identifies the model, such as <c>() => Model</c>. It is set automatically by <c>@bind-Model</c>.
+    /// The names of the inputs start with the name of the model it gives (<c>Model.Name</c>), so that
+    /// <see cref="SupplyParameterFromFormAttribute"/> finds the values of a form that is statically rendered.
+    /// </summary>
+    [Parameter]
+    public System.Linq.Expressions.Expression<Func<TModel>>? ModelExpression { get; set; }
+
     /// <summary>Gets or sets whether to display field validation messages. Default is <c>true</c>.</summary>
     [Parameter]
     public bool EnableFieldValidation { get; set; } = true;
@@ -80,12 +88,23 @@
         hasBuiltFields = true;
     }
 
-    private void OnValueChanged(object? sender, EventArgs e)
+    private void OnValueChanged(object? sender, EventArgs e) => _ = NotifyModelChangedAsync();
+
+    private async Task NotifyModelChangedAsync()
     {
-        _ = InvokeAsync(async () =>
+        // Nothing observes the task: an exception of the handler must be reported to the renderer, which gives it to the
+        // error boundary, as for the exceptions of an event handler
+        try
         {
-            await ModelChanged.InvokeAsync(Model);
-            StateHasChanged();
-        });
+            await InvokeAsync(async () =>
+            {
+                await ModelChanged.InvokeAsync(Model);
+                StateHasChanged();
+            });
+        }
+        catch (Exception ex)
+        {
+            await DispatchExceptionAsync(ex);
+        }
     }
 }

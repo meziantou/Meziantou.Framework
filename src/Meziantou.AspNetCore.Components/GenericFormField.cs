@@ -59,8 +59,13 @@ public sealed class GenericFormField<TModel>
         var properties = typeof(TModel).GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.FlattenHierarchy);
         foreach (var prop in properties)
         {
-            // Skip readonly properties
-            if (prop.SetMethod == null)
+            // Skip the properties the callers of the class cannot set: the value is written by reflection, which would
+            // ignore the accessibility of the setter
+            if (!HasPublicSetter(prop))
+                continue;
+
+            // Skip the indexers, as they have no value without arguments
+            if (prop.GetIndexParameters().Length > 0)
                 continue;
 
             if (prop.GetCustomAttribute<EditableAttribute>() is { } editor && !editor.AllowEdit)
@@ -70,6 +75,16 @@ public sealed class GenericFormField<TModel>
         }
 
         return result.ToArray();
+    }
+
+    private static bool HasPublicSetter(PropertyInfo property)
+    {
+        var setter = property.GetSetMethod(nonPublic: false);
+        if (setter is null)
+            return false;
+
+        // An init setter has a modifier on its return type. The type is compared by name, as an assembly can declare its own copy.
+        return !setter.ReturnParameter.GetRequiredCustomModifiers().Any(static modifier => modifier.FullName == "System.Runtime.CompilerServices.IsExternalInit");
     }
 
     /// <summary>Gets the <see cref="PropertyInfo"/> representing the model property for this field.</summary>
@@ -194,9 +209,7 @@ public sealed class GenericFormField<TModel>
             if (field is not null)
                 return field;
 
-            // () => Owner.Property
-            var access = Expression.Property(Expression.Constant(Owner, typeof(TModel)), Property);
-            var lambda = Expression.Lambda(typeof(Func<>).MakeGenericType(PropertyType), access);
+            var lambda = CreateValueExpression();
 
             // Create(object receiver, Action<object> callback
             var method = EventCallbackFactoryCreate.MakeGenericMethod(PropertyType);
@@ -221,6 +234,79 @@ public sealed class GenericFormField<TModel>
                 builder.CloseComponent();
             };
         }
+    }
+
+    // Creates the expression that identifies the field: Blazor gets the instance and the property to validate from it, and
+    // the name of the input when the form is statically rendered
+    private LambdaExpression CreateValueExpression()
+    {
+        // () => Model.Property, where Model is the expression given by @bind-Model: the name of the input is Model.Property
+        if (_form.ModelExpression is { } modelExpression && CanFormatFieldName(modelExpression.Body))
+        {
+            var lambda = CreateLambda(modelExpression.Body);
+            if (GetFieldIdentifier(lambda) is { } identifier && ReferenceEquals(identifier.Model, Owner))
+                return lambda;
+        }
+
+        // () => Owner.Property: the name of the input is Property
+        return CreateLambda(Expression.Constant(Owner, typeof(TModel)));
+
+        LambdaExpression CreateLambda(Expression model)
+            => Expression.Lambda(typeof(Func<>).MakeGenericType(PropertyType), Expression.Property(model, Property));
+    }
+
+    private static FieldIdentifier? GetFieldIdentifier(LambdaExpression lambda)
+    {
+        // FieldIdentifier.Create is generic over the type of the property, but only needs an expression that returns an object
+        var accessor = Expression.Lambda<Func<object?>>(Expression.Convert(lambda.Body, typeof(object)));
+        try
+        {
+            return FieldIdentifier.Create(accessor);
+        }
+        catch (ArgumentException)
+        {
+            // The expression does not return an instance, for instance because the parent already removed the model
+            return null;
+        }
+    }
+
+    // Blazor makes the name of an input from its expression, and throws when the expression contains a method call other
+    // than an indexer, or an index it cannot evaluate. Any other expression only makes the name shorter.
+    private static bool CanFormatFieldName(Expression? expression)
+    {
+        while (expression is not null)
+        {
+            switch (expression)
+            {
+                case MemberExpression member:
+                    expression = member.Expression;
+                    break;
+
+                case BinaryExpression { NodeType: ExpressionType.ArrayIndex } arrayIndex:
+                    if (!IsConstantOrCapturedVariable(arrayIndex.Right))
+                        return false;
+
+                    expression = arrayIndex.Left;
+                    break;
+
+                case MethodCallExpression { Method: { IsSpecialName: true, Name: "get_Item" }, Arguments: [var index] } indexer:
+                    if (!IsConstantOrCapturedVariable(index))
+                        return false;
+
+                    expression = indexer.Object;
+                    break;
+
+                case MethodCallExpression:
+                    return false;
+
+                default:
+                    return true;
+            }
+        }
+
+        return true;
+
+        static bool IsConstantOrCapturedVariable(Expression index) => index is ConstantExpression or MemberExpression { Expression: ConstantExpression };
     }
 
     /// <summary>Gets a render fragment that renders the validation message for this field, or <see langword="null"/> if field validation is disabled.</summary>

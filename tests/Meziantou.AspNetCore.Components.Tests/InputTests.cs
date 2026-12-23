@@ -207,4 +207,181 @@ public sealed class InputTests
     private static string?[] GetValidationMessages<TComponent>(RenderedComponent<TComponent> component)
         where TComponent : IComponent
         => [.. component.FindAll(".validation-message").Select(message => message.TextContent).Where(text => !string.IsNullOrEmpty(text))];
+
+    private enum LocalizedLevel
+    {
+        [System.ComponentModel.DataAnnotations.Display(Name = nameof(GenericFormTests.LocalizedLabels.Name), ResourceType = typeof(GenericFormTests.LocalizedLabels))]
+        Low,
+
+        [System.ComponentModel.DataAnnotations.Display(Order = 1)]
+        High,
+    }
+
+    [Fact]
+    public async Task InputEnumSelectTranslatesTheOptionsForEachRender()
+    {
+        var level = LocalizedLevel.Low;
+        var previousUICulture = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = GenericFormTests.LocalizedLabels.French;
+            var html = await RenderInputAsync<InputEnumSelect<LocalizedLevel>, LocalizedLevel>(level, () => level);
+            Assert.Contains(">Nom</option>", html);
+
+            CultureInfo.CurrentUICulture = CultureInfo.InvariantCulture;
+            html = await RenderInputAsync<InputEnumSelect<LocalizedLevel>, LocalizedLevel>(level, () => level);
+            Assert.Contains(">Name</option>", html);
+
+            // An attribute without a name does not hide the name of the member
+            Assert.Contains("<option value=\"High\">High</option>", html);
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previousUICulture;
+        }
+    }
+
+    private enum LevelWithAliases
+    {
+        None = 0,
+        One = 1,
+        Default = One,
+    }
+
+    [Fact]
+    public async Task InputEnumSelectRendersOneOptionPerValue()
+    {
+        var level = LevelWithAliases.One;
+        var html = await RenderInputAsync<InputEnumSelect<LevelWithAliases>, LevelWithAliases>(level, () => level);
+
+        Assert.Equal(2, html.Split("<option", StringSplitOptions.None).Length - 1);
+        Assert.Contains($"<option value=\"{level}\" selected", html);
+    }
+
+    private sealed class DateTimeInput<TValue> : InputDateTime<TValue>
+    {
+        public static DateTimeInput<TValue> Create(TimeSpan? offset = null, object? step = null) => new()
+        {
+            Offset = offset,
+            AdditionalAttributes = step is null ? null : new Dictionary<string, object>(StringComparer.Ordinal) { ["step"] = step },
+        };
+
+        public string Format(TValue? value) => FormatValueAsString(value);
+
+        public bool TryParse(string? value, out TValue? result, out string? errorMessage) => TryParseValueFromString(value, out result, out errorMessage);
+    }
+
+    [Theory]
+    [InlineData("2025-05-05T05:06", "2025-05-05T05:06:00.0000000")]
+    [InlineData("2025-05-05T05:06:00", "2025-05-05T05:06:00.0000000")] // Blazor adds the seconds
+    [InlineData("2025-05-05T05:06:07", "2025-05-05T05:06:07.0000000")]
+    [InlineData("2025-05-05T05:06:07.25", "2025-05-05T05:06:07.2500000")]
+    public void InputDateTimeReadsTheValuesOfTheBrowsers(string text, string expected)
+    {
+        using var input = DateTimeInput<DateTime>.Create();
+        Assert.True(input.TryParse(text, out var date, out var errorMessage));
+        Assert.Equal(expected, date.ToString("O", CultureInfo.InvariantCulture));
+        Assert.Null(errorMessage);
+
+        using var instantInput = DateTimeInput<DateTimeOffset?>.Create(TimeSpan.FromHours(2));
+        Assert.True(instantInput.TryParse(text, out var instant, out _));
+        Assert.Equal(expected + "+02:00", instant!.Value.ToString("O", CultureInfo.InvariantCulture));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(null)]
+    [InlineData("abc")]
+    [InlineData("2025-05-05")]
+    [InlineData("2025-13-05T05:05:00")]
+    [InlineData("05/05/2025 05:05")]
+    public void InputDateTimeRejectsInvalidValues(string? text)
+    {
+        using var input = DateTimeInput<DateTime>.Create();
+        Assert.False(input.TryParse(text, out _, out var errorMessage));
+        Assert.Contains("must be a date and time", errorMessage);
+    }
+
+    [Theory]
+    [InlineData("0001-01-01T00:00", 2)]
+    [InlineData("9999-12-31T23:00", -2)]
+    public void InputDateTimeRejectsTheInstantsOutOfRange(string text, int offset)
+    {
+        using var input = DateTimeInput<DateTimeOffset>.Create(TimeSpan.FromHours(offset));
+        Assert.False(input.TryParse(text, out _, out _));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(0)]
+    [InlineData(120)]
+    [InlineData(-570)]
+    [InlineData(840)]
+    public void InputDateTimeDisplaysTheTextThatGivesTheSameInstant(int? offsetInMinutes)
+    {
+        using var input = DateTimeInput<DateTimeOffset>.Create(offsetInMinutes is null ? null : TimeSpan.FromMinutes(offsetInMinutes.Value));
+        foreach (var valueOffset in new[] { 0, 5, -8 })
+        {
+            foreach (var month in new[] { 1, 7 })
+            {
+                var value = new DateTimeOffset(2024, month, 15, 12, 34, 0, TimeSpan.FromHours(valueOffset));
+                Assert.True(input.TryParse(input.Format(value.AddSeconds(42)), out var result, out _));
+                Assert.Equal(value.UtcDateTime, result.UtcDateTime);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(-12)]
+    [InlineData(12)]
+    public void InputDateTimeFormatsTheExtremeValues(int offset)
+    {
+        using var input = DateTimeInput<DateTimeOffset>.Create(TimeSpan.FromHours(offset));
+        Assert.Equal(offset < 0 ? "0001-01-01T00:00" : "0001-01-01T12:00", input.Format(default));
+        Assert.Equal(offset < 0 ? "9999-12-31T11:59" : "9999-12-31T23:59", input.Format(DateTimeOffset.MaxValue));
+    }
+
+    [Theory]
+    [InlineData(null, "2024-01-02T03:04")]
+    [InlineData("60", "2024-01-02T03:04")]
+    [InlineData(3600, "2024-01-02T03:04")]
+    [InlineData("invalid", "2024-01-02T03:04")]
+    [InlineData("1", "2024-01-02T03:04:05")]
+    [InlineData(1, "2024-01-02T03:04:05")]
+    [InlineData("0.001", "2024-01-02T03:04:05.678")]
+    [InlineData("any", "2024-01-02T03:04:05.678")]
+    public void InputDateTimeDisplaysTheSecondsWithTheStepAttribute(object? step, string expected)
+    {
+        using var input = DateTimeInput<DateTime>.Create(step: step);
+        Assert.Equal(expected, input.Format(new DateTime(2024, 1, 2, 3, 4, 5, 678)));
+    }
+
+    [Fact]
+    public async Task Interactive_InputDateTimeUpdatesTheValues()
+    {
+        await using var host = new ComponentTestHost();
+        var page = await host.RenderAsync<DateInputsPage>(parameters => parameters.Add(c => c.Offset, TimeSpan.FromHours(2)));
+        Assert.Equal("2024-01-01T10:00", page.GetByLabel("Date", exact: true).InputValue);
+        Assert.Equal("2024-06-01T14:00", page.GetByLabel("Instant", exact: true).InputValue);
+        Assert.Equal("2024-01-01T10:00:07", page.GetByLabel("Seconds").InputValue);
+
+        await page.GetByLabel("Date", exact: true).FillAsync("2025-05-05T05:05");
+        await page.GetByLabel("Nullable date").FillAsync("2025-05-06T05:05");
+        await page.GetByLabel("Instant", exact: true).FillAsync("2024-06-01T14:30");
+        await page.GetByLabel("Nullable instant").FillAsync("2025-05-07T05:05");
+        await page.GetByLabel("Seconds").FillAsync("2025-05-05T05:05:09");
+
+        Assert.Empty(GetValidationMessages(page));
+        Assert.Equal(new DateTime(2025, 5, 5, 5, 5, 0), page.Instance.Date);
+        Assert.Equal(new DateTime(2025, 5, 6, 5, 5, 0), page.Instance.NullableDate);
+        Assert.Equal(new DateTimeOffset(2024, 6, 1, 12, 30, 0, TimeSpan.Zero), page.Instance.Instant);
+        Assert.Equal(new DateTimeOffset(2025, 5, 7, 5, 5, 0, TimeSpan.FromHours(2)), page.Instance.NullableInstant);
+        Assert.Equal(new DateTime(2025, 5, 5, 5, 5, 9), page.Instance.Seconds);
+
+        await page.GetByLabel("Nullable date").ClearAsync();
+        Assert.Null(page.Instance.NullableDate);
+
+        await page.GetByLabel("Date", exact: true).ClearAsync();
+        Assert.Equal(["The Date field must be a date and time."], GetValidationMessages(page));
+    }
 }

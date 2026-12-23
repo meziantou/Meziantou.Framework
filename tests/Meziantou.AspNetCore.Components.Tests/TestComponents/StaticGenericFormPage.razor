@@ -1,0 +1,18 @@
+@page "/static-generic-form"
+<EditForm Model="Model" FormName="generic" OnSubmit="() => submitted = true">
+    <GenericForm @bind-Model="Model" />
+    <button type="submit">Send</button>
+</EditForm>
+@if (submitted)
+{
+    <p id="result">@Model</p>
+}
+
+@code {
+    private bool submitted;
+
+    [SupplyParameterFromForm]
+    private StaticFormModel? Model { get; set; }
+
+    protected override void OnInitialized() => Model ??= StaticFormModel.Create();
+}

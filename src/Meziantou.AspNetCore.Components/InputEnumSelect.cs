@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using System.Reflection;
+using Meziantou.AspNetCore.Components.Internals;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.AspNetCore.Components.Rendering;
@@ -18,7 +19,7 @@ namespace Meziantou.AspNetCore.Components;
 public sealed class InputEnumSelect<TEnum> : InputBase<TEnum>
 {
     private static readonly bool IsNullable = Nullable.GetUnderlyingType(typeof(TEnum)) is not null;
-    private static readonly (string Value, string? DisplayName)[] Options = GetOptions();
+    private static readonly (string Value, DisplayAttribute? DisplayAttribute)[] Options = GetOptions();
 
     /// <summary>Gets or sets the text of the empty option rendered for nullable enum types. Defaults to an empty string.</summary>
     [Parameter]
@@ -28,26 +29,27 @@ public sealed class InputEnumSelect<TEnum> : InputBase<TEnum>
     {
         builder.OpenElement(0, "select");
         builder.AddMultipleAttributes(1, AdditionalAttributes);
-        builder.AddAttribute(2, "class", CssClass);
-        builder.AddAttribute(3, "value", BindConverter.FormatValue(CurrentValueAsString));
-        builder.AddAttribute(4, "onchange", EventCallback.Factory.CreateBinder<string?>(this, value => CurrentValueAsString = value, CurrentValueAsString, culture: null));
+        builder.AddNameAttribute(2, NameAttributeValue);
+        builder.AddAttribute(3, "class", CssClass);
+        builder.AddAttribute(4, "value", BindConverter.FormatValue(CurrentValueAsString));
+        builder.AddAttribute(5, "onchange", EventCallback.Factory.CreateBinder<string?>(this, value => CurrentValueAsString = value, CurrentValueAsString, culture: null));
 
         // A nullable enum needs an empty option, otherwise null is not selectable and a null value silently displays
         // as the first member of the enum
         if (IsNullable)
         {
-            builder.OpenElement(5, "option");
-            builder.AddAttribute(6, "value", "");
-            builder.AddContent(7, EmptyOptionText);
+            builder.OpenElement(6, "option");
+            builder.AddAttribute(7, "value", "");
+            builder.AddContent(8, EmptyOptionText);
             builder.CloseElement();
         }
 
         // Add an option element per enum value
         foreach (var option in Options)
         {
-            builder.OpenElement(8, "option");
-            builder.AddAttribute(9, "value", option.Value);
-            builder.AddContent(10, option.DisplayName);
+            builder.OpenElement(9, "option");
+            builder.AddAttribute(10, "value", option.Value);
+            builder.AddContent(11, GetDisplayName(option.Value, option.DisplayAttribute));
             builder.CloseElement();
         }
 
@@ -82,39 +84,23 @@ public sealed class InputEnumSelect<TEnum> : InputBase<TEnum>
         return false;
     }
 
-    // Reflecting over the enum members on every render is wasteful: the set of options cannot change at runtime
-    private static (string Value, string? DisplayName)[] GetOptions()
+    // Reflecting over the enum members on every render is wasteful: the set of options cannot change at runtime. The text
+    // of an option is not part of the cache, as a localized DisplayAttribute depends on the current UI culture, which is
+    // not the same for all the users of a server.
+    private static (string Value, DisplayAttribute? DisplayAttribute)[] GetOptions()
     {
-        var values = Enum.GetValues(GetEnumType());
-        var result = new (string, string?)[values.Length];
-        for (var i = 0; i < values.Length; i++)
-        {
-            var value = values.GetValue(i);
-            result[i] = (value?.ToString() ?? "", GetDisplayName(value));
-        }
-
-        return result;
+        // The members that share a value have the same name once formatted, so they are a single option
+        var enumType = GetEnumType();
+        var names = Enum.GetValues(enumType).Cast<object>().Select(static value => value.ToString()!).Distinct(StringComparer.Ordinal);
+        return [.. names.Select(name => (name, enumType.GetField(name)?.GetCustomAttribute<DisplayAttribute>()))];
     }
 
     // Get the display text for an enum value:
     // - Use the DisplayAttribute if set on the enum member, so this support localization
-    // - Fallback on Humanizer to decamelize the enum member name
-    private static string? GetDisplayName(object? value)
+    // - Fallback on the name of the enum member
+    private static string GetDisplayName(string name, DisplayAttribute? displayAttribute)
     {
-        if (value is null)
-            return null;
-
-        // Read the Display attribute name
-        var valueAsString = value.ToString();
-        if (valueAsString is not null)
-        {
-            var member = value.GetType().GetMember(valueAsString)[0];
-            var displayAttribute = member.GetCustomAttribute<DisplayAttribute>();
-            if (displayAttribute is not null)
-                return displayAttribute.GetName();
-        }
-
-        return valueAsString;
+        return displayAttribute?.GetName() ?? name;
     }
 
     // Get the actual enum type. It unwrap Nullable<T> if needed

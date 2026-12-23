@@ -1,0 +1,31 @@
+@page "/static-inputs"
+<EditForm Model="Model" FormName="inputs" OnSubmit="() => submitted = true">
+    <InputText @bind-Value="Model!.Name" />
+    <InputDateTime @bind-Value="Model!.Date" />
+    <InputEnumSelect @bind-Value="Model!.Day" />
+    <InputEnumSelect @bind-Value="Model!.OptionalDay" />
+    <InputGuid @bind-Value="Model!.Id" />
+    <InputUrl @bind-Value="Model!.Url" />
+    <InputText @bind-Value="Duration" name="Model.Duration" />
+    <InputCheckbox @bind-Value="Model!.Enabled" />
+    <button type="submit">Send</button>
+</EditForm>
+@if (submitted)
+{
+    <p id="result">@Model</p>
+}
+
+@code {
+    private bool submitted;
+
+    [SupplyParameterFromForm]
+    private StaticFormModel? Model { get; set; }
+
+    private string? Duration
+    {
+        get => Model!.Duration.ToString();
+        set => Model!.Duration = TimeSpan.Parse(value!, System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    protected override void OnInitialized() => Model ??= StaticFormModel.Create();
+}

@@ -1,0 +1,15 @@
+@inject QueryStringService QueryString
+<button @onclick="() => UpdateAsync(1, reloadPage: false)">A in place</button>
+<button @onclick="() => UpdateAsync(2, reloadPage: true)">A navigate</button>
+
+@code {
+    [Parameter]
+    [SupplyParameterFromQuery(Name = "a")]
+    public int Value { get; set; }
+
+    private async Task UpdateAsync(int value, bool reloadPage)
+    {
+        Value = value;
+        await QueryString.UpdateQueryString(this, reloadPage);
+    }
+}

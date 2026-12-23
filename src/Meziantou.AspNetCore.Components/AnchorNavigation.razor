@@ -57,13 +57,14 @@
 
     private async Task ScrollToFragment()
     {
-        var uri = new Uri(NavigationManager.Uri, UriKind.Absolute);
-        var fragment = uri.Fragment;
-        if (fragment.StartsWith('#'))
+        // Do not use Uri.Fragment: it encodes the fragment, so an id that contains a % would not be found
+        var uri = NavigationManager.Uri;
+        var fragmentIndex = uri.IndexOf('#', StringComparison.Ordinal);
+        if (fragmentIndex >= 0)
         {
             // Handle text fragment (https://example.org/#test:~:text=foo)
             // https://github.com/WICG/scroll-to-text-fragment/
-            var elementId = fragment.Substring(1);
+            var elementId = uri.Substring(fragmentIndex + 1);
             var index = elementId.IndexOf(":~:", StringComparison.Ordinal);
             if (index > 0)
             {

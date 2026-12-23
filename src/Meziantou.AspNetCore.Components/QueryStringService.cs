@@ -51,8 +51,13 @@ namespace Meziantou.AspNetCore.Components;
 /// </example>
 public sealed class QueryStringService
 {
+    private const string ImportPath = "./_content/Meziantou.AspNetCore.Components/QueryString.js";
+
     private readonly NavigationManager _navigationManager;
     private readonly IJSRuntime _jsRuntime;
+
+    // UpdateQueryString changed the URL of the browser without the NavigationManager, whose URL is then out of date
+    private bool _urlReplaced;
 
     /// <summary>Initializes a new instance of the <see cref="QueryStringService"/> class.</summary>
     /// <param name="navigationManager">The navigation manager to use for URL operations.</param>
@@ -87,7 +92,14 @@ public sealed class QueryStringService
             {
                 // Convert the value from string to the actual property type. The query string is user-controlled,
                 // so an unparsable value must leave the property untouched instead of throwing.
-                if (ValueConverter.TryConvertFromString(value.Count > 0 ? value[0] : null, property.PropertyType, out var convertedValue))
+                if (property.PropertyType.IsSZArray)
+                {
+                    if (ValueConverter.TryConvertFromStrings([.. value], property.PropertyType.GetElementType()!, out var array))
+                    {
+                        property.SetValue(component, array);
+                    }
+                }
+                else if (ValueConverter.TryConvertFromString(value.Count > 0 ? value[0] : null, property.PropertyType, out var convertedValue))
                 {
                     property.SetValue(component, convertedValue);
                 }
@@ -96,6 +108,7 @@ public sealed class QueryStringService
     }
 
     /// <summary>Updates the URL query string with values from component properties marked with <see cref="SupplyParameterFromQueryAttribute"/>.</summary>
+    /// <remarks>The other parameters of the URL are kept. A collection is written as one parameter per item.</remarks>
     /// <typeparam name="T">The type of the component.</typeparam>
     /// <param name="component">The component whose properties should be written to the query string.</param>
     /// <param name="reloadPage">When <see langword="true"/> (the default), the new URL is applied by navigating to it, so the Blazor router re-renders the page. This is a client-side navigation, not a full browser reload. When <see langword="false"/>, the URL is updated in place using the browser's history API and nothing is re-rendered.</param>
@@ -104,25 +117,53 @@ public sealed class QueryStringService
     public async ValueTask UpdateQueryString<T>(T component, bool reloadPage = true, CancellationToken cancellationToken = default)
         where T : IComponent
     {
-        if (!Uri.TryCreate(_navigationManager.Uri, UriKind.RelativeOrAbsolute, out var uri))
-            throw new InvalidOperationException("The current url is not a valid URI. Url: " + _navigationManager.Uri);
-
-        // Fill the dictionary with the parameters of the component
-        var parameters = QueryHelpers.ParseQuery(uri.Query);
+        // Get the values of the parameters of the component. A parameter without values is removed from the URL.
+        var componentParameters = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
         foreach (var property in GetProperties<T>())
         {
             var parameterName = GetQueryStringParameterName(property);
             if (parameterName is null)
                 continue;
 
-            var value = property.GetValue(component);
-            if (value is null)
+            componentParameters[parameterName] = property.GetValue(component) switch
             {
-                parameters.Remove(parameterName);
+                null => [],
+                System.Collections.IEnumerable values when ValueConverter.IsCollection(values) => ValueConverter.ConvertItemsToStrings(values),
+                var value => ValueConverter.ConvertToString(value) is { } text ? [text] : [],
+            };
+        }
+
+        if (!reloadPage)
+        {
+            // The script reads the current URL and replaces it in a single call. The URL of the NavigationManager does not
+            // contain the previous changes made here, and another component may be updating its own parameters.
+            var scriptParameters = componentParameters.Select(static parameter => new { name = parameter.Key, values = parameter.Value }).ToArray();
+            _urlReplaced |= await InvokeScriptAsync(module => module.InvokeVoidAsync("updateQueryString", cancellationToken, [scriptParameters]), cancellationToken);
+            return;
+        }
+
+        var currentUrl = _navigationManager.Uri;
+        if (_urlReplaced)
+        {
+            if (!await InvokeScriptAsync(async module => currentUrl = await module.InvokeAsync<string>("getUrl", cancellationToken), cancellationToken))
+                return;
+
+            _urlReplaced = false;
+        }
+
+        if (!Uri.TryCreate(currentUrl, UriKind.RelativeOrAbsolute, out var uri))
+            throw new InvalidOperationException("The current url is not a valid URI. Url: " + currentUrl);
+
+        var parameters = QueryHelpers.ParseQuery(uri.Query);
+        foreach (var (name, values) in componentParameters)
+        {
+            if (values.Length is 0)
+            {
+                parameters.Remove(name);
             }
             else
             {
-                parameters[parameterName] = ValueConverter.ConvertToString(value);
+                parameters[name] = values;
             }
         }
 
@@ -136,13 +177,23 @@ public sealed class QueryStringService
             }
         }
 
-        if (reloadPage)
+        _navigationManager.NavigateTo(newUri);
+    }
+
+    // Returns false when the call was canceled
+    private async ValueTask<bool> InvokeScriptAsync(Func<IJSObjectReference, ValueTask> action, CancellationToken cancellationToken)
+    {
+        try
         {
-            _navigationManager.NavigateTo(newUri);
+            // The browser keeps the module, so importing it again does not load it again
+            await using var module = await _jsRuntime.InvokeAsync<IJSObjectReference>("import", cancellationToken, ImportPath);
+            await action(module);
+            return true;
         }
-        else
+        catch (Exception ex) when (ex is JSDisconnectedException or OperationCanceledException or ObjectDisposedException)
         {
-            await _jsRuntime.SafeInvokeVoidAsync("window.history.replaceState", cancellationToken, args: [null, "", newUri]);
+            // The component or the circuit is going away
+            return false;
         }
     }
 

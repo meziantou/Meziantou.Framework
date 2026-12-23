@@ -27,4 +27,23 @@ public sealed class AnchorNavigationTests
 
         await host.WaitForAssertionAsync(() => Assert.Equal(0, page.Find("#target").GetBoundingClientRect().Top, 1.0));
     }
+
+    [Theory]
+    [InlineData("#café", "café")]
+    [InlineData("#caf%C3%A9", "café")]
+    [InlineData("#a b", "a b")]
+    [InlineData("#a%20b", "a b")]
+    [InlineData("#c%20d", "c%20d")] // The raw fragment comes before the decoded one
+    [InlineData("#100%", "100%")]
+    [InlineData("#100%25", "100%")]
+    [InlineData("#svg", "svg")]
+    public async Task ScrollsToAnEncodedFragment(string fragment, string id)
+    {
+        await using var host = InteractiveTestHosts.CreateWithJavaScript();
+        await host.RenderAsync<AnchorPage>();
+
+        await host.NavigateAsync(fragment);
+        await host.WaitForAssertionAsync(() => Assert.Equal(0, host.Document.GetElementById(id)!.GetBoundingClientRect().Top, 1.0));
+        Assert.Empty(host.ScriptErrors);
+    }
 }

@@ -1,12 +1,19 @@
-﻿@if (Data is not null)
+﻿@using System.Globalization
+@using System.Reflection
+@using System.Text.Json
+@using System.Text.Json.Nodes
+@using System.Text.Json.Serialization
+@using Meziantou.AspNetCore.Components.Internals
+@using Microsoft.AspNetCore.Components.Rendering
+@if (Data is not null)
 {
     if (MaxDepth <= 0)
     {
         <i>&#8230;</i>
     }
-    else if (IsSimpleType(Data))
+    else if (IsSingleValue(Data))
     {
-        @Data
+        RenderSingleValue(__builder, Data);
     }
     else
     {
@@ -23,43 +30,26 @@
         }
         else if (_format == LogDetailsDisplayFormat.Table)
         {
-            <table>
-                @foreach (var (propertyName, propertyValue, isSimpleType) in GetValues(Data))
-                {
-                    <tr>
-                        <th>@propertyName:</th>
-                        <td>
-                            @if (propertyValue is null)
-                            {
-                                <i>null</i>
-                            }
-                            else if (propertyValue is PropertyError error)
-                            {
-                                <i class="value-error">@error.Message</i>
-                            }
-                            else if (isSimpleType)
-                            {
-                                @propertyValue
-                            }
-                            else
-                            {
-                                <LogEntryDetails Data="propertyValue" Format="_format" CanChangeDisplayFormat="false" MaxDepth="MaxDepth - 1" />
-                            }
-                        </td>
-                    </tr>
-                }
-            </table>
+            RenderTable(__builder, Data, MaxDepth, new TableRenderState());
         }
     }
 }
 
 @code {
-    private static readonly System.Text.Json.JsonSerializerOptions s_options = new()
+    // The limits of the table view. The depth alone does not limit the size of the table, as the number of rows can double
+    // at each level, and a sequence can be endless.
+    private const int MaxItemsPerSequence = 1_000;
+    private const int MaxRows = 5_000;
+
+    // The limit of the JSON view, in bytes
+    private const int MaxJsonLength = 1024 * 1024;
+
+    private static readonly JsonSerializerOptions s_options = new()
     {
         WriteIndented = true,
         // Logged objects are arbitrary graphs and may contain cycles; without this the serializer throws.
-        ReferenceHandler = System.Text.Json.Serialization.ReferenceHandler.IgnoreCycles,
-        Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() },
+        ReferenceHandler = ReferenceHandler.IgnoreCycles,
+        Converters = { new JsonStringEnumConverter(), new ExceptionJsonConverter() },
     };
 
     private LogDetailsDisplayFormat _format;
@@ -88,8 +78,7 @@
     public bool CanChangeDisplayFormat { get; set; } = true;
 
     /// <summary>
-    /// Gets or sets how many levels of nested objects are rendered. Deeper values are elided, which also bounds
-    /// cyclic object graphs. Default is <c>32</c>.
+    /// Gets or sets how many levels of nested objects are rendered. Deeper values are elided. Default is <c>32</c>.
     /// </summary>
     [Parameter]
     public int MaxDepth { get; set; } = 32;
@@ -105,16 +94,137 @@
         }
     }
 
-    // Signals that a property getter threw. Rendered inline so the failure is visible without taking down the render.
-    private sealed record PropertyError(string Message);
+    // Signals that reading a value threw. Rendered inline so the failure is visible without taking down the render.
+    private sealed record ValueError(string Message);
 
-    private static IEnumerable<(string PropertyName, object? Value, bool IsSimpleType)> GetValues(object data)
+    // The rows that are not rendered because the sequence, or the whole table, has too many of them
+    private sealed record MoreItems;
+
+    private sealed class TableRenderState
+    {
+        // The objects that contain the current one, compared by reference
+        public HashSet<object> Ancestors { get; } = new(ReferenceEqualityComparer.Instance);
+
+        public int RemainingRows { get; set; } = MaxRows;
+    }
+
+    private static void RenderTable(RenderTreeBuilder __builder, object data, int maxDepth, TableRenderState state)
+    {
+        state.Ancestors.Add(data);
+        <table>
+            @foreach (var (name, value) in GetValues(data, Math.Min(MaxItemsPerSequence, state.RemainingRows)))
+            {
+                if (value is MoreItems || state.RemainingRows <= 0)
+                {
+                    <tr>
+                        <th>&#8230;</th>
+                        <td><i>more items</i></td>
+                    </tr>
+                    break;
+                }
+
+                state.RemainingRows--;
+                <tr>
+                    <th>@name:</th>
+                    <td>
+                        @if (value is null)
+                        {
+                            <i>null</i>
+                        }
+                        else if (IsSingleValue(value))
+                        {
+                            RenderSingleValue(__builder, value);
+                        }
+                        else if (state.Ancestors.Contains(value))
+                        {
+                            <i>cyclic reference</i>
+                        }
+                        else if (maxDepth <= 1)
+                        {
+                            <i>&#8230;</i>
+                        }
+                        else
+                        {
+                            RenderTable(__builder, value, maxDepth - 1, state);
+                        }
+                    </td>
+                </tr>
+            }
+        </table>
+        state.Ancestors.Remove(data);
+    }
+
+    private static void RenderSingleValue(RenderTreeBuilder __builder, object value)
+    {
+        if (value is ValueError error)
+        {
+            <i class="value-error">@error.Message</i>
+        }
+        else if (value is Exception exception)
+        {
+            <pre>@FormatException(exception)</pre>
+        }
+        else if (IsJsonType(value))
+        {
+            <pre>@FormatDataAsJson(value)</pre>
+        }
+        else
+        {
+            @value
+        }
+    }
+
+    // Returns the rows of the table. The list contains at most maxItems items of a sequence.
+    private static List<(string Name, object? Value)> GetValues(object data, int maxItems)
+    {
+        var result = new List<(string Name, object? Value)>();
+        if (data is System.Collections.IEnumerable enumerable)
+        {
+            // A sequence can throw for any reason, for instance when another thread changes the collection.
+            // The items that were read are displayed before the error.
+            try
+            {
+                foreach (var (name, value) in GetItems(enumerable))
+                {
+                    if (result.Count >= maxItems)
+                    {
+                        result.Add(("", new MoreItems()));
+                        break;
+                    }
+
+                    result.Add((name, value));
+                }
+            }
+            catch (Exception ex)
+            {
+                result.Add(("error", new ValueError(ex.Message)));
+            }
+
+            return result;
+        }
+
+        foreach (var prop in data.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.FlattenHierarchy))
+        {
+            if (prop.GetMethod is null)
+                continue;
+
+            // Indexers cannot be read without arguments; GetValue would throw TargetParameterCountException.
+            if (prop.GetIndexParameters().Length > 0)
+                continue;
+
+            result.Add((prop.Name, GetPropertyValue(prop, data)));
+        }
+
+        return result;
+    }
+
+    private static IEnumerable<(string Name, object? Value)> GetItems(System.Collections.IEnumerable data)
     {
         if (data is IEnumerable<KeyValuePair<string, object>> dict)
         {
             foreach (var item in dict)
             {
-                yield return (item.Key, item.Value, IsSimpleType(item.Value));
+                yield return (item.Key, item.Value);
             }
         }
         else if (data is System.Collections.IDictionary dictionary)
@@ -123,52 +233,43 @@
             // not an IEnumerable<KeyValuePair<string, object>> because KeyValuePair is a struct.
             foreach (System.Collections.DictionaryEntry item in dictionary)
             {
-                var key = System.Convert.ToString(item.Key, System.Globalization.CultureInfo.InvariantCulture) ?? "";
-                yield return (key, item.Value, IsSimpleType(item.Value));
-            }
-        }
-        else if (data is System.Collections.IEnumerable enumerable)
-        {
-            var index = 0;
-            foreach (var item in enumerable)
-            {
-                yield return ($"[{index}]", item, IsSimpleType(item));
-                index++;
+                var key = Convert.ToString(item.Key, CultureInfo.InvariantCulture) ?? "";
+                yield return (key, item.Value);
             }
         }
         else
         {
-            foreach (var prop in data.GetType().GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.FlattenHierarchy))
+            var index = 0;
+            foreach (var item in data)
             {
-                if (prop.GetMethod is null)
-                    continue;
-
-                // Indexers cannot be read without arguments; GetValue would throw TargetParameterCountException.
-                if (prop.GetIndexParameters().Length > 0)
-                    continue;
-
-                var value = GetPropertyValue(prop, data);
-                yield return (prop.Name, value, IsSimpleType(value));
+                yield return ($"[{index}]", item);
+                index++;
             }
         }
     }
 
-    private static object? GetPropertyValue(System.Reflection.PropertyInfo property, object data)
+    private static object? GetPropertyValue(PropertyInfo property, object data)
     {
         // A property getter can throw for any reason. Rendering the failure is better than tearing down the circuit.
         try
         {
             return property.GetValue(data);
         }
-        catch (System.Reflection.TargetInvocationException ex) when (ex.InnerException is not null)
+        catch (TargetInvocationException ex) when (ex.InnerException is not null)
         {
-            return new PropertyError(ex.InnerException.Message);
+            return new ValueError(ex.InnerException.Message);
         }
         catch (Exception ex)
         {
-            return new PropertyError(ex.Message);
+            return new ValueError(ex.Message);
         }
     }
+
+    // The values that are not rendered as a table
+    private static bool IsSingleValue(object data) => data is ValueError or Exception || IsJsonType(data) || IsSimpleType(data);
+
+    // The properties of these types do not describe the JSON value, and some of them lead back to the parent
+    private static bool IsJsonType(object data) => data is JsonNode or JsonElement or JsonDocument;
 
     private static bool IsSimpleType(object? data)
     {
@@ -209,15 +310,46 @@
             type.IsEnum;
     }
 
-    private static string FormatDataAsJson(object data)
+    private static string FormatException(Exception exception)
     {
         try
         {
-            return System.Text.Json.JsonSerializer.Serialize(data, data.GetType(), s_options);
+            return exception.ToString();
         }
-        catch (Exception ex) when (ex is System.Text.Json.JsonException or NotSupportedException)
+        catch (Exception ex)
         {
             return ex.Message;
         }
+    }
+
+    private static string FormatDataAsJson(object data)
+    {
+        // The serializer writes to the stream as it reads the object, so an endless sequence stops at the limit
+        using var stream = new LimitedStream(MaxJsonLength);
+        try
+        {
+            JsonSerializer.Serialize(stream, data, data.GetType(), s_options);
+        }
+        catch (Exception) when (stream.IsFull)
+        {
+            return stream.GetText() + "\u2026";
+        }
+        catch (Exception ex)
+        {
+            // A property getter can throw for any reason. Rendering the failure is better than tearing down the circuit.
+            return ex.Message;
+        }
+
+        return stream.IsFull ? stream.GetText() + "\u2026" : stream.GetText();
+    }
+
+    // The properties of an exception lead to the reflection objects, which cannot be serialized
+    private sealed class ExceptionJsonConverter : JsonConverter<Exception>
+    {
+        public override bool CanConvert(Type typeToConvert) => typeof(Exception).IsAssignableFrom(typeToConvert);
+
+        public override Exception? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) => throw new NotSupportedException();
+
+        public override void Write(Utf8JsonWriter writer, Exception value, JsonSerializerOptions options) => writer.WriteStringValue(FormatException(value));
     }
 }

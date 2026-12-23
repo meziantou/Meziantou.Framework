@@ -1,11 +1,45 @@
-<div id="scroller" style="height: 100px; overflow-y: auto">
-    <InfiniteScrolling ItemsProvider="ItemsProvider">
-        <ItemTemplate><div class="item" style="height: 40px">Item @context</div></ItemTemplate>
-        <LoadingTemplate><div class="loading">Loading...</div></LoadingTemplate>
-    </InfiniteScrolling>
-</div>
+@if (AncestorStyle is null)
+{
+    @List
+}
+else
+{
+    <div id="scroller" style="@AncestorStyle">@List</div>
+}
+@if (error is not null)
+{
+    <p id="error">@error.Message</p>
+}
 
 @code {
+    private InfiniteScrolling<int>? scrolling;
+    private Exception? error;
+
     [Parameter]
     public InfiniteScrollingItemsProviderRequestDelegate<int>? ItemsProvider { get; set; }
+
+    [Parameter]
+    public string? AncestorStyle { get; set; } = "height: 100px; overflow-y: auto";
+
+    [Parameter]
+    public bool HandleErrors { get; set; }
+
+    [Parameter]
+    public bool RefreshAfterFirstRender { get; set; }
+
+    private RenderFragment List =>
+        @<InfiniteScrolling @ref="scrolling" ItemsProvider="ItemsProvider" OnError="ErrorCallback">
+            <ItemTemplate><div class="item" style="height: 40px">Item @context</div></ItemTemplate>
+            <LoadingTemplate><div class="loading">Loading...</div></LoadingTemplate>
+        </InfiniteScrolling>;
+
+    private EventCallback<Exception> ErrorCallback => HandleErrors ? EventCallback.Factory.Create<Exception>(this, ex => error = ex) : default;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && RefreshAfterFirstRender)
+        {
+            await scrolling!.RefreshDataAsync();
+        }
+    }
 }

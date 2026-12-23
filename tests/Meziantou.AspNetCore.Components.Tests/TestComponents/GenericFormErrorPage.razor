@@ -1,0 +1,25 @@
+<ErrorBoundary>
+    <ChildContent>
+        <EditForm Model="model">
+            <GenericForm TModel="FormModel" Model="model" ModelChanged="SaveAsync" />
+        </EditForm>
+    </ChildContent>
+    <ErrorContent><p id="boundary">@context.Message</p></ErrorContent>
+</ErrorBoundary>
+
+@code {
+    private readonly FormModel model = new();
+
+    [Parameter]
+    public bool Asynchronous { get; set; }
+
+    private async Task SaveAsync(FormModel value)
+    {
+        if (Asynchronous)
+        {
+            await Task.Yield();
+        }
+
+        throw new InvalidOperationException("Cannot save");
+    }
+}

@@ -40,13 +40,21 @@ The table walks the object with reflection:
 
 - dictionaries are rendered as key and value rows,
 - other sequences as indexed rows,
+- exceptions as the text of `ToString()`, with the stack trace and the inner exceptions,
+- `JsonNode`, `JsonElement` and `JsonDocument` values as indented JSON,
 - other objects by their public instance properties.
 
-Indexers are skipped. A property getter that throws is rendered as an error instead of failing the render. Nesting is limited by a maximum depth (32 levels), which also stops cyclic object graphs.
+Indexers are skipped. A property getter that throws is rendered as an error instead of failing the render. A sequence that throws shows its first items, then the error.
+
+The size of the table is limited, so that any object can be logged, even a large or an endless one:
+
+- An object that contains itself is replaced with `cyclic reference`.
+- Nesting is limited to a maximum depth, 32 levels by default.
+- A sequence shows its first 1,000 items, and the whole table 5,000 rows. A row `more items` tells that some of them are missing.
 
 ## The JSON view
 
-The JSON view serializes the object with `System.Text.Json`, with enums as strings. Cycles are ignored instead of failing the serialization.
+The JSON view serializes the object with `System.Text.Json`, with enums as strings. Exceptions are written as text. Cycles are ignored instead of failing the serialization. When an object cannot be serialized, for instance because a property getter throws, the message of the error is displayed instead. The text is cut after 1 MiB, and ends with `…`.
 
 ## Display a payload on its own
 

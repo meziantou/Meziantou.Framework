@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Xml;
 using Meziantou.Framework.WebPlatform.Dom;
@@ -252,6 +253,51 @@ public sealed class XmlParserTests
         {
             File.Delete(path);
         }
+    }
+
+    // The default attributes of a declaration are added to each element: a small document creates a large tree, in a time that
+    // is quadratic in the number of attributes of an element
+    [Theory(DisableParallelization = true)]
+    [InlineData(4_000, 4_000, "")]
+    [InlineData(100_000, 1, "")]
+    [InlineData(100_000, 1, "<!-- ' --><?p ' ?><!ENTITY e '<>'>")]
+    [InlineData(1_000, 100_000, "")]
+    public void DefaultAttributes_AreLimited(int attributeCount, int elementCount, string declarations)
+    {
+        var xml = CreateDocumentWithDefaultAttributes(attributeCount, elementCount, declarations);
+        CpuTimeBudget.Run("Parsing a document with many default attributes", TimeSpan.FromSeconds(10), () =>
+        {
+            Assert.Contains("default attributes", Assert.Throws<XmlException>(() => XmlDocumentParser.ParseDocument(xml)).Message, StringComparison.Ordinal);
+            Assert.Equal("parsererror", new DomParser().ParseFromString(xml, DomParserSupportedType.TextXml).GetElementsByTagName("parsererror")[0]?.LocalName);
+            return true;
+        });
+    }
+
+    [Fact(DisableParallelization = true)]
+    public void DefaultAttributes_OfAParameterEntity_AreLimited()
+    {
+        var xml = CreateDocumentWithDefaultAttributes(100_000, elementCount: 1, "").Replace("<!ATTLIST", "<!ENTITY % p \"&#60;!ATTLIST", StringComparison.Ordinal).Replace(">]>", ">\"> %p; ]>", StringComparison.Ordinal);
+        CpuTimeBudget.Run("Parsing a document with many default attributes", TimeSpan.FromSeconds(10), () => Assert.Throws<XmlException>(() => XmlDocumentParser.ParseDocument(xml)));
+    }
+
+    [Fact]
+    public void DefaultAttributes_AreAddedToTheElements()
+    {
+        var document = XmlDocumentParser.ParseDocument(CreateDocumentWithDefaultAttributes(attributeCount: 900, elementCount: 100, "<!ATTLIST b x CDATA 'y'>"));
+        var elements = document.GetElementsByTagName("a");
+        Assert.Equal(100u, elements.Length);
+        Assert.All(elements, element => Assert.Equal(900u, element.Attributes.Length));
+    }
+
+    private static string CreateDocumentWithDefaultAttributes(int attributeCount, int elementCount, string declarations)
+    {
+        var xml = new StringBuilder("<!DOCTYPE r [").Append(declarations).Append("<!ATTLIST a ");
+        for (var i = 0; i < attributeCount; i++)
+        {
+            xml.Append(CultureInfo.InvariantCulture, $"a{i} CDATA '' ");
+        }
+
+        return xml.Append(">]><r>").Insert(xml.Length, "<a/>", elementCount).Append("</r>").ToString();
     }
 
     [Theory]

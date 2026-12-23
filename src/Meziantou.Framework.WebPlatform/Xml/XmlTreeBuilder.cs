@@ -1,6 +1,7 @@
 using System.Text;
 using System.Xml;
 using Meziantou.Framework.WebPlatform.Dom;
+using Meziantou.Framework.WebPlatform.Scripting;
 
 namespace Meziantou.Framework.WebPlatform.Xml;
 
@@ -10,11 +11,16 @@ namespace Meziantou.Framework.WebPlatform.Xml;
 /// </summary>
 internal sealed class XmlTreeBuilder
 {
+    // The number of nodes and attributes created between two checks of the limits of the running script
+    private const int InterruptInterval = 256;
+
     private readonly Document _document;
     private readonly StringBuilder _text = new();
     private readonly Stack<Node> _openNodes = new();
     private readonly bool _fragment;
     private Node _current;
+    private int _defaultAttributeCount;
+    private int _workBeforeInterruptCheck = InterruptInterval;
 
     private XmlTreeBuilder(Document document, Node root, bool fragment)
     {
@@ -174,8 +180,15 @@ internal sealed class XmlTreeBuilder
     /// <summary>Returns true when the input is consumed, false when the parser pauses for a parser-blocking script.</summary>
     private bool Run(XmlReader reader)
     {
+        var checkInterrupt = RunningScript.InterruptCheck;
         while (reader.Read())
         {
+            if (--_workBeforeInterruptCheck <= 0)
+            {
+                _workBeforeInterruptCheck = InterruptInterval;
+                checkInterrupt?.Invoke();
+            }
+
             switch (reader.NodeType)
             {
                 case XmlNodeType.Element:
@@ -214,6 +227,7 @@ internal sealed class XmlTreeBuilder
 
                 case XmlNodeType.DocumentType:
                     FlushText();
+                    XmlDefaultAttributes.CheckInternalSubset(reader);
                     Append(new DocumentType(_document, reader.Name, reader.GetAttribute("PUBLIC") ?? "", reader.GetAttribute("SYSTEM") ?? ""));
                     break;
             }
@@ -244,6 +258,9 @@ internal sealed class XmlTreeBuilder
         {
             do
             {
+                if (reader.IsDefault && ++_defaultAttributeCount > XmlDefaultAttributes.MaxCountPerDocument)
+                    throw XmlDefaultAttributes.CreateException(reader);
+
                 var attributeNamespace = Namespaces.Intern(reader.NamespaceURI.Length == 0 ? null : reader.NamespaceURI);
                 var attributePrefix = reader.Prefix.Length == 0 ? null : reader.Prefix;
                 attributes.Add((reader.LocalName, attributeNamespace, attributePrefix, reader.Value));
@@ -259,6 +276,7 @@ internal sealed class XmlTreeBuilder
             while (reader.MoveToNextAttribute());
 
             reader.MoveToElement();
+            _workBeforeInterruptCheck -= attributes.Count;
         }
 
         // Custom element constructors run synchronously, except for fragments

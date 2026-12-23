@@ -209,6 +209,22 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
         Assert.Equal(reason, Assert.IsType<JsTerminationException>(Assert.Single(_errors).TerminationException).Reason);
     }
 
+    [Fact(DisableParallelization = true)]
+    public void DomParser_XmlDocument_ScriptTimeout()
+    {
+        const string Script = """
+            <script>
+              try { new DOMParser().parseFromString('<r>' + '<a b="c">d</a>'.repeat(2000000) + '</r>', 'text/xml'); document.title = 'done'; } catch (e) { document.title = e.name; }
+            </script>
+            <script>document.title += '|next'</script>
+            """;
+
+        using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { Timeout = TimeSpan.FromMilliseconds(200), MemoryLimit = null });
+        var document = Load(Script, engine);
+        Assert.Equal("|next", document.Title);
+        Assert.Equal(JsTerminationReason.Timeout, Assert.IsType<JsTerminationException>(Assert.Single(_errors).TerminationException).Reason);
+    }
+
     [Fact]
     public void Documentation_Random()
     {

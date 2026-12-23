@@ -2660,7 +2660,7 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
         // The inner observables of the queued values complete while they are subscribed to
         var document = Load("""
             <script>
-              const values = Array.from({ length: 20000 }, (_, i) => i);
+              const values = Array.from({ length: 100000 }, (_, i) => i);
               let inOrder = true;
               Observable.from(values)
                 .flatMap((x, index) => { inOrder &&= x === index; return x === 0 ? new Promise(r => setTimeout(() => r(0), 1)) : [x]; })
@@ -2674,7 +2674,7 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
             _contexts.EventLoop.RunUntilIdle();
         }
 
-        Assert.Equal("20000 true true", document.Title);
+        Assert.Equal("100000 true true", document.Title);
         Assert.Empty(_errors);
     }
 
@@ -2702,6 +2702,58 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
             """);
         Assert.Equal("a1,a2,athrown,b1,b2,berror,c1,c2,d1,d1,d2,d2,d3,d3,d4,d4,dcomplete", string.Join(',', document.Title.Split(',').Where(item => item[0] != 'e')));
         Assert.Contains("eTypeError", document.Title, StringComparison.Ordinal);
+        Assert.Empty(_errors);
+    }
+
+    [Fact]
+    public void Observable_FlatMap_UnsubscribesFromTheCurrentInnerObservableOnly()
+    {
+        var document = Load("""
+            <script>
+              const log = [];
+              const subscribers = [];
+              const inner = name => new Observable(s => { subscribers.push(s); s.addTeardown(() => log.push(name + ' teardown ' + (s.signal.reason.name ?? s.signal.reason))); });
+              const shared = inner('shared');
+              const other = inner('other');
+              const run = (inners, steps) => {
+                subscribers.length = 0;
+                const controller = new AbortController();
+                Observable.from(inners).flatMap(x => x).subscribe({ next: v => log.push(v), error: e => log.push(e), complete: () => log.push('complete') }, { signal: controller.signal });
+                steps(controller);
+              };
+
+              // The same observable twice, then another one: the abort only closes the last subscription
+              run([shared, shared, other], controller => {
+                subscribers[0].next('a');
+                subscribers[0].complete();
+                subscribers[0].next('ignored');
+                subscribers[1].next('b');
+                subscribers[1].complete();
+                subscribers[2].next('c');
+                controller.abort('stop');
+                subscribers[2].next('ignored');
+                log.push(subscribers.map(s => s.active).join(' '));
+              });
+
+              // The inner observable has another observer: it remains active when flatMap() is unsubscribed
+              run([shared], controller => {
+                shared.subscribe(v => log.push('observer ' + v));
+                controller.abort('stop');
+                subscribers[0].next('d');
+                log.push(subscribers.length + ' ' + subscribers[0].active);
+                subscribers[0].complete();
+              });
+
+              // An abort between two inner observables, and an abort once all is complete
+              run([[1], shared], controller => { subscribers[0].complete(); controller.abort('stop'); });
+
+              // The iterator of the current inner iterable is closed
+              const iterable = { [Symbol.iterator]() { return { next() { return { value: 'i', done: false }; }, return() { log.push('return'); return {}; } }; } };
+              Observable.from([[0], iterable]).flatMap(x => x).take(3).subscribe({ next: v => log.push(v), complete: () => log.push('complete') });
+              document.title = log.join();
+            </script>
+            """);
+        Assert.Equal("a,shared teardown AbortError,b,shared teardown AbortError,c,other teardown stop,false false false,observer d,1 true,shared teardown AbortError,1,shared teardown AbortError,complete,0,i,i,return,complete", document.Title);
         Assert.Empty(_errors);
     }
 

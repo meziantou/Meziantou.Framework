@@ -14,6 +14,8 @@
   const arrayPrototype = Array.prototype;
   const typedArrayPrototype = getPrototypeOf(Uint8Array.prototype);
   const apply = Reflect.apply;
+  const functionBind = Function.prototype.bind;
+  const functionCall = Function.prototype.call;
   const PromiseConstructor = Promise;
   const promiseResolve = Promise.resolve;
   const promiseReject = Promise.reject;
@@ -191,6 +193,11 @@
     stringLastIndexOf: String.prototype.lastIndexOf,
     stringToWellFormed: String.prototype.toWellFormed,
     RegExpTest: RegExp.prototype.test,
+
+    // Returns a function that calls f with its first argument as this value: uncurryThis(arrayPush)(list, item) is
+    // apply(arrayPush, list, [item]) without the array of the arguments, for the code that runs for each value
+    uncurryThis: (f) => apply(functionBind, functionCall, [f]),
+    functionCall,
 
     // The steps of the platform that need a script (WebIdlRealm): their functions use the intrinsics above, so that the
     // resolving functions of the promises of the platform and the values of the platform are not given to the page

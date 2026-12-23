@@ -19,7 +19,7 @@
     apply, ownKeys, ObjectCreate, defineProperty, getOwnPropertyDescriptor, MathTrunc, TypeError_, RangeError_, Promise_, promiseThen,
     promiseReject: promiseRejectFunction, weakMapGet, weakMapSet, arrayPush, arraySlice, arrayIndexOf, arraySplice, SymbolAsyncIterator,
     SymbolIterator, SymbolToStringTag, Error_, stringSplit, stringTrim, stringSlice, stringStartsWith, stringEndsWith, stringLastIndexOf,
-    NumberParseInt,
+    NumberParseInt, uncurryThis, functionCall,
   } = hooks.intrinsics;
   const getter = (o, k) => getOwnPropertyDescriptor(o, k).get;
 
@@ -65,8 +65,10 @@
     return undefined;
   }
 
-  const push = (list, item) => { apply(arrayPush, list, [item]); };
-  const copy = (list) => apply(arraySlice, list, []);
+  // call(f, thisValue, ...args): the callbacks are called for each value, without an array of arguments
+  const call = uncurryThis(functionCall);
+  const push = uncurryThis(arrayPush);
+  const copy = uncurryThis(arraySlice);
   const remove = (list, item) => {
     const index = apply(arrayIndexOf, list, [item]);
     if (index >= 0) apply(arraySplice, list, [index, 1]);
@@ -77,19 +79,18 @@
   // ------------------------------------------------------------------------------------------------------------------
 
   const internals = hooks.internals;
+  const getInternals = uncurryThis(weakMapGet);
   const isObject = (value) => (typeof value === 'object' && value !== null) || typeof value === 'function';
 
-  function createRecord(object, kind) {
-    const record = ObjectCreate(null);
-    record.kind = kind;
-    record.object = object;
+  // Associates an object with its record. Returns the object.
+  function setRecord(object, record) {
     apply(weakMapSet, internals, [object, record]);
-    return record;
+    return object;
   }
 
   function getRecord(object, kind) {
     if (!isObject(object)) return undefined;
-    const record = apply(weakMapGet, internals, [object]);
+    const record = getInternals(internals, object);
     return record !== undefined && record.kind === kind ? record : undefined;
   }
 
@@ -132,11 +133,11 @@
   }
 
   const newAbortController = () => new AbortController_();
-  const controllerSignal = (controller) => apply(abortControllerSignal, controller, []);
+  const controllerSignal = uncurryThis(abortControllerSignal);
   const signalAbort = (controller, reason) => { apply(abortControllerAbort, controller, [reason]); };
   const signalAbortWithoutReason = (controller) => { apply(abortControllerAbort, controller, []); };
-  const isAborted = (signal) => apply(abortSignalAborted, signal, []);
-  const abortReason = (signal) => apply(abortSignalReason, signal, []);
+  const isAborted = uncurryThis(abortSignalAborted);
+  const abortReason = uncurryThis(abortSignalReason);
 
   // https://dom.spec.whatwg.org/#create-a-dependent-abort-signal
   const dependentSignal = (signals) => apply(abortSignalAny, AbortSignal_, [signals]);
@@ -144,7 +145,7 @@
   function isAbortSignal(value) {
     if (!isObject(value)) return false;
     try {
-      apply(abortSignalAborted, value, []);
+      isAborted(value);
       return true;
     } catch {
       return false;
@@ -199,7 +200,7 @@
   function convertObserverUnion(value) {
     const observer = newInternalObserver();
     if (typeof value === 'function') {
-      observer.next = (v) => invokeAndReport(value, [v]);
+      observer.next = (v) => invokeAndReport(value, v);
       return observer;
     }
 
@@ -208,16 +209,24 @@
     const complete = convertOptionalCallback(getMember(value, 'complete'), "The 'complete' member of the observer");
     const error = convertOptionalCallback(getMember(value, 'error'), "The 'error' member of the observer");
     const next = convertOptionalCallback(getMember(value, 'next'), "The 'next' member of the observer");
-    if (next !== undefined) observer.next = (v) => invokeAndReport(next, [v]);
-    if (error !== undefined) observer.error = (e) => invokeAndReport(error, [e]);
-    if (complete !== undefined) observer.complete = () => invokeAndReport(complete, []);
+    if (next !== undefined) observer.next = (v) => invokeAndReport(next, v);
+    if (error !== undefined) observer.error = (e) => invokeAndReport(error, e);
+    if (complete !== undefined) observer.complete = () => invokeWithoutArgumentAndReport(complete);
     return observer;
   }
 
   // Invokes a callback function with the "report" exception behavior (https://webidl.spec.whatwg.org/#invoke-a-callback-function)
-  function invokeAndReport(callback, args) {
+  function invokeAndReport(callback, value) {
     try {
-      apply(callback, undefined, args);
+      callback(value);
+    } catch (error) {
+      reportException(error);
+    }
+  }
+
+  function invokeWithoutArgumentAndReport(callback) {
+    try {
+      callback();
     } catch (error) {
       reportException(error);
     }
@@ -228,13 +237,15 @@
   // ------------------------------------------------------------------------------------------------------------------
 
   // https://wicg.github.io/observable/#internal-observer: the error steps default to the default error algorithm. An observer
-  // subscribes once: removeAbortAlgorithm removes the algorithm that its subscription added to the signal of its options.
+  // subscribes once, or once the previous subscription is closed (see flatMap()): subscriber is the one of its subscription, and
+  // removeAbortAlgorithm removes the algorithm that the subscription added to the signal of its options.
   function newInternalObserver() {
     const observer = ObjectCreate(null);
     observer.next = noop;
     observer.error = reportException;
     observer.complete = noop;
     observer.removeAbortAlgorithm = noop;
+    observer.subscriber = undefined;
     return observer;
   }
 
@@ -265,9 +276,9 @@
       convertCallback(teardown, 'The teardown');
       if (!isFullyActive()) return;
       if (subscriber.active) {
-        push(subscriber.teardowns, teardown);
+        addTeardown(subscriber, teardown);
       } else {
-        invokeAndReport(teardown, []);
+        invokeWithoutArgumentAndReport(teardown);
       }
     }
 
@@ -278,17 +289,27 @@
 
   defineInterface(Subscriber, 'Subscriber');
 
-  function createSubscriber(observable) {
-    const subscriber = createRecord(ObjectCreate(Subscriber.prototype), 'Subscriber');
+  // The reason of the subscriptions that are active, or closed without a reason
+  const noReason = ObjectCreate(null);
+
+  // The record of a Subscriber. The operators create many of them (flatMap() subscribes for each value): what most subscriptions
+  // do not use is created when it is first used (the Subscriber object, the teardowns, the controller).
+  function createSubscriber(observable, internalObserver) {
+    const subscriber = ObjectCreate(null);
+    subscriber.kind = 'Subscriber';
     subscriber.observable = observable;
-    subscriber.observers = [];
-    subscriber.teardowns = [];
+    subscriber.observers = [internalObserver];
+    subscriber.teardowns = undefined;
     subscriber.controller = undefined;
-    subscriber.beforeAbort = undefined;
+    subscriber.iteratorRecord = undefined;
     subscriber.active = true;
-    subscriber.hasReason = false;
-    subscriber.reason = undefined;
+    subscriber.reason = noReason;
     return subscriber;
+  }
+
+  function addTeardown(subscriber, teardown) {
+    if (subscriber.teardowns === undefined) subscriber.teardowns = [];
+    push(subscriber.teardowns, teardown);
   }
 
   // The signal of the subscription controller. The controller is created when its signal is first used: most subscriptions (e.g.
@@ -303,7 +324,7 @@
   }
 
   function abortSubscriptionController(subscriber) {
-    if (subscriber.hasReason) {
+    if (subscriber.reason !== noReason) {
       signalAbort(subscriber.controller, subscriber.reason);
     } else {
       signalAbortWithoutReason(subscriber.controller);
@@ -315,7 +336,13 @@
     if (!subscriber.active || !isFullyActive()) return;
 
     // A copy of the observers: a next steps can subscribe another observer
-    const observers = copy(subscriber.observers);
+    let observers = subscriber.observers;
+    if (observers.length === 1) {
+      observers[0].next(value);
+      return;
+    }
+
+    observers = copy(observers);
     for (let i = 0; i < observers.length; i++) {
       observers[i].next(value);
     }
@@ -329,8 +356,14 @@
     }
 
     if (!isFullyActive()) return;
-    closeSubscription(subscriber, true, error);
-    const observers = copy(subscriber.observers);
+    closeSubscription(subscriber, error);
+    let observers = subscriber.observers;
+    if (observers.length === 1) {
+      observers[0].error(error);
+      return;
+    }
+
+    observers = copy(observers);
     for (let i = 0; i < observers.length; i++) {
       observers[i].error(error);
     }
@@ -339,19 +372,24 @@
   // https://wicg.github.io/observable/#dom-subscriber-complete
   function subscriberComplete(subscriber) {
     if (!subscriber.active || !isFullyActive()) return;
-    closeSubscription(subscriber, false);
-    const observers = copy(subscriber.observers);
+    closeSubscription(subscriber, noReason);
+    let observers = subscriber.observers;
+    if (observers.length === 1) {
+      observers[0].complete();
+      return;
+    }
+
+    observers = copy(observers);
     for (let i = 0; i < observers.length; i++) {
       observers[i].complete();
     }
   }
 
   // https://wicg.github.io/observable/#close-a-subscription
-  function closeSubscription(subscriber, hasReason, reason) {
+  function closeSubscription(subscriber, reason) {
     if (!subscriber.active) return;
-    if (subscriber.beforeAbort !== undefined) subscriber.beforeAbort();
+    if (subscriber.iteratorRecord !== undefined && !subscriber.iteratorRecord.done) closeIteratorOnAbort(subscriber, subscriber.iteratorRecord);
     subscriber.active = false;
-    subscriber.hasReason = hasReason;
     subscriber.reason = reason;
 
     // The signals of the observers have nothing to abort anymore: their algorithms would keep the subscription in memory as
@@ -364,10 +402,11 @@
     if (subscriber.controller !== undefined) abortSubscriptionController(subscriber);
 
     const teardowns = subscriber.teardowns;
+    if (teardowns === undefined) return;
     for (let i = teardowns.length - 1; i >= 0; i--) {
       // A teardown can make the document inactive
       if (!isFullyActive()) return;
-      invokeAndReport(teardowns[i], []);
+      invokeWithoutArgumentAndReport(teardowns[i]);
     }
   }
 
@@ -379,10 +418,9 @@
     constructor(callback) {
       requireArguments(arguments.length, 1, "construct 'Observable");
       convertCallback(callback, 'The subscribe callback');
-      const observable = createRecord(this, 'Observable');
-      observable.callback = callback;
-      observable.nativeCallback = undefined;
-      observable.weakSubscriber = null;
+      const observable = createObservableRecord(callback, undefined, undefined);
+      observable.object = this;
+      setRecord(this, observable);
     }
 
     subscribe(observer = undefined, options = undefined) {
@@ -394,7 +432,7 @@
 
     static from(value) {
       requireArguments(arguments.length, 1, "from' on 'Observable");
-      return convertToObservable(value).object;
+      return observableObject(convertToObservable(value));
     }
 
     takeUntil(value) {
@@ -519,13 +557,26 @@
 
   defineInterface(Observable, 'Observable');
 
-  // A new Observable whose subscribe callback is a set of steps that take a subscriber
-  function createNativeObservable(steps) {
-    const observable = createRecord(ObjectCreate(Observable.prototype), 'Observable');
-    observable.callback = undefined;
-    observable.nativeCallback = steps;
+  // A new Observable whose subscribe callback is a set of steps that take a subscriber, and the source given here
+  function createNativeObservable(steps, source) {
+    return createObservableRecord(undefined, steps, source);
+  }
+
+  function createObservableRecord(callback, nativeCallback, source) {
+    const observable = ObjectCreate(null);
+    observable.kind = 'Observable';
+    observable.object = undefined;
+    observable.callback = callback;
+    observable.nativeCallback = nativeCallback;
+    observable.source = source;
     observable.weakSubscriber = null;
     return observable;
+  }
+
+  // The Observable object of a record, created when it is given to the page (not for the inner Observables of the operators)
+  function observableObject(observable) {
+    if (observable.object === undefined) observable.object = setRecord(ObjectCreate(Observable.prototype), observable);
+    return observable.object;
   }
 
   // The observer of an operator that passes the values, the error and the completion to a subscriber
@@ -537,9 +588,11 @@
     return observer;
   }
 
-  function signalOptions(signal) {
+  // hasAbortAlgorithm: whether the caller has its own abort algorithm, which removes the observer
+  function signalOptions(signal, hasAbortAlgorithm = false) {
     const options = ObjectCreate(null);
     options.signal = signal;
+    options.hasAbortAlgorithm = hasAbortAlgorithm;
     return options;
   }
 
@@ -552,10 +605,11 @@
     const existing = observable.weakSubscriber;
     if (existing !== null && existing.active) {
       push(existing.observers, internalObserver);
+      internalObserver.subscriber = existing;
       if (signal !== undefined) {
         if (isAborted(signal)) {
           remove(existing.observers, internalObserver);
-        } else {
+        } else if (!options.hasAbortAlgorithm) {
           internalObserver.removeAbortAlgorithm = addAbortAlgorithm(signal, () => removeObserver(existing, internalObserver, signal));
         }
       }
@@ -563,32 +617,33 @@
       return;
     }
 
-    const subscriber = createSubscriber(observable);
-    push(subscriber.observers, internalObserver);
+    const subscriber = createSubscriber(observable, internalObserver);
+    internalObserver.subscriber = subscriber;
     observable.weakSubscriber = subscriber;
     if (signal !== undefined) {
       if (isAborted(signal)) {
-        closeSubscription(subscriber, true, abortReason(signal));
-      } else {
+        closeSubscription(subscriber, abortReason(signal));
+      } else if (!options.hasAbortAlgorithm) {
         internalObserver.removeAbortAlgorithm = addAbortAlgorithm(signal, () => removeObserver(subscriber, internalObserver, signal));
       }
     }
 
     if (observable.callback !== undefined) {
       try {
-        apply(observable.callback, undefined, [subscriber.object]);
+        const callback = observable.callback;
+        callback(setRecord(ObjectCreate(Subscriber.prototype), subscriber));
       } catch (error) {
         subscriberError(subscriber, error);
       }
     } else {
-      observable.nativeCallback(subscriber);
+      observable.nativeCallback(subscriber, observable.source);
     }
   }
 
   function removeObserver(subscriber, internalObserver, signal) {
     if (!subscriber.active) return;
     remove(subscriber.observers, internalObserver);
-    if (subscriber.observers.length === 0) closeSubscription(subscriber, true, abortReason(signal));
+    if (subscriber.observers.length === 0) closeSubscription(subscriber, abortReason(signal));
   }
 
   // ------------------------------------------------------------------------------------------------------------------
@@ -622,15 +677,15 @@
       if (method === undefined) {
         const syncMethod = getMethod(value, SymbolIterator);
         if (syncMethod === undefined) throw new TypeError_('The object is not iterable');
-        return createAsyncFromSyncIterator(createIteratorRecord(apply(syncMethod, value, [])));
+        return createAsyncFromSyncIterator(createIteratorRecord(call(syncMethod, value)));
       }
 
-      return createIteratorRecord(apply(method, value, []), true);
+      return createIteratorRecord(call(method, value), true);
     }
 
     const method = getMethod(value, SymbolIterator);
     if (method === undefined) throw new TypeError_('The object is not iterable');
-    return createIteratorRecord(apply(method, value, []));
+    return createIteratorRecord(call(method, value));
   }
 
   // https://tc39.es/ecma262/#sec-iteratornext
@@ -642,7 +697,7 @@
         record.hasNextMethod = true;
       }
 
-      result = apply(record.nextMethod, record.iterator, []);
+      result = call(record.nextMethod, record.iterator);
     } catch (error) {
       record.done = true;
       throw error;
@@ -762,55 +817,7 @@
     // From iterable
     const iteratorMethod = getMethod(value, SymbolIterator);
     if (iteratorMethod !== undefined) {
-      return createNativeObservable((subscriber) => {
-        if (!subscriber.active) return;
-        let iteratorRecord;
-        try {
-          iteratorRecord = getIterator(value, false);
-        } catch (error) {
-          subscriberError(subscriber, error);
-          return;
-        }
-
-        if (!subscriber.active) return;
-        // The abort algorithm closes the iterator. It is added when the subscription is closed, and only when the iteration has not
-        // completed: the abort of a completed subscription does not close the iterator.
-        subscriber.beforeAbort = () => {
-          if (!iteratorRecord.done) addAbortAlgorithm(subscriberSignal(subscriber), () => iteratorClose(iteratorRecord));
-        };
-        while (true) {
-          let done;
-          let nextValue;
-          try {
-            // https://tc39.es/ecma262/#sec-iteratorstepvalue
-            const result = iteratorNext(iteratorRecord);
-            if (!isObject(result)) {
-              iteratorRecord.done = true;
-              throw new TypeError_('The iterator result is not an object');
-            }
-
-            try {
-              done = !!result.done;
-              if (!done) nextValue = result.value;
-            } catch (error) {
-              iteratorRecord.done = true;
-              throw error;
-            }
-          } catch (error) {
-            subscriberError(subscriber, error);
-            break;
-          }
-
-          if (done) {
-            iteratorRecord.done = true;
-            subscriberComplete(subscriber);
-            return;
-          }
-
-          subscriberNext(subscriber, nextValue);
-          if (!subscriber.active) break;
-        }
-      });
+      return createNativeObservable(subscribeToIterable, value);
     }
 
     // From Promise
@@ -824,6 +831,59 @@
     }
 
     throw new TypeError_('The value cannot be converted to an Observable');
+  }
+
+  // The subscribe steps of the conversion of an iterable
+  function subscribeToIterable(subscriber, value) {
+    if (!subscriber.active) return;
+    let iteratorRecord;
+    try {
+      iteratorRecord = getIterator(value, false);
+    } catch (error) {
+      subscriberError(subscriber, error);
+      return;
+    }
+
+    if (!subscriber.active) return;
+    subscriber.iteratorRecord = iteratorRecord;
+    while (true) {
+      let done;
+      let nextValue;
+      try {
+        // https://tc39.es/ecma262/#sec-iteratorstepvalue
+        const result = iteratorNext(iteratorRecord);
+        if (!isObject(result)) {
+          iteratorRecord.done = true;
+          throw new TypeError_('The iterator result is not an object');
+        }
+
+        try {
+          done = !!result.done;
+          if (!done) nextValue = result.value;
+        } catch (error) {
+          iteratorRecord.done = true;
+          throw error;
+        }
+      } catch (error) {
+        subscriberError(subscriber, error);
+        break;
+      }
+
+      if (done) {
+        iteratorRecord.done = true;
+        subscriberComplete(subscriber);
+        return;
+      }
+
+      subscriberNext(subscriber, nextValue);
+      if (!subscriber.active) break;
+    }
+  }
+
+  // The abort algorithm closes the iterator. It is added when the subscription is closed, and only when the iteration has not
+  // completed: the abort of a completed subscription does not close the iterator.
+  function closeIteratorOnAbort(subscriber, iteratorRecord) {
+    addAbortAlgorithm(subscriberSignal(subscriber), () => iteratorClose(iteratorRecord));
   }
 
   // https://tc39.es/ecma262/#sec-ispromise: when the host cannot read the internal slot, a call of then() checks it. The promise
@@ -896,7 +956,7 @@
   // ------------------------------------------------------------------------------------------------------------------
 
   function takeUntil(sourceObservable, notifier) {
-    return createNativeObservable((subscriber) => {
+    return observableObject(createNativeObservable((subscriber) => {
       const notifierObserver = newInternalObserver();
       notifierObserver.next = () => subscriberComplete(subscriber);
       notifierObserver.error = () => subscriberComplete(subscriber);
@@ -904,17 +964,17 @@
       subscribeTo(notifier, notifierObserver, options);
       if (!subscriber.active) return;
       subscribeTo(sourceObservable, passThroughObserver(subscriber), options);
-    }).object;
+    }));
   }
 
   function map(sourceObservable, mapper) {
-    return createNativeObservable((subscriber) => {
+    return observableObject(createNativeObservable((subscriber) => {
       let idx = 0;
       const sourceObserver = passThroughObserver(subscriber);
       sourceObserver.next = (value) => {
         let mappedValue;
         try {
-          mappedValue = apply(mapper, undefined, [value, idx]);
+          mappedValue = mapper(value, idx);
         } catch (error) {
           subscriberError(subscriber, error);
           return;
@@ -924,17 +984,17 @@
         subscriberNext(subscriber, mappedValue);
       };
       subscribeTo(sourceObservable, sourceObserver, signalOptions(subscriberSignal(subscriber)));
-    }).object;
+    }));
   }
 
   function filter(sourceObservable, predicate) {
-    return createNativeObservable((subscriber) => {
+    return observableObject(createNativeObservable((subscriber) => {
       let idx = 0;
       const sourceObserver = passThroughObserver(subscriber);
       sourceObserver.next = (value) => {
         let matches;
         try {
-          matches = !!apply(predicate, undefined, [value, idx]);
+          matches = !!predicate(value, idx);
         } catch (error) {
           subscriberError(subscriber, error);
           return;
@@ -944,11 +1004,11 @@
         if (matches) subscriberNext(subscriber, value);
       };
       subscribeTo(sourceObservable, sourceObserver, signalOptions(subscriberSignal(subscriber)));
-    }).object;
+    }));
   }
 
   function take(sourceObservable, amount) {
-    return createNativeObservable((subscriber) => {
+    return observableObject(createNativeObservable((subscriber) => {
       let remaining = amount;
       if (remaining === 0) {
         subscriberComplete(subscriber);
@@ -962,11 +1022,11 @@
         if (remaining === 0) subscriberComplete(subscriber);
       };
       subscribeTo(sourceObservable, sourceObserver, signalOptions(subscriberSignal(subscriber)));
-    }).object;
+    }));
   }
 
   function drop(sourceObservable, amount) {
-    return createNativeObservable((subscriber) => {
+    return observableObject(createNativeObservable((subscriber) => {
       let remaining = amount;
       const sourceObserver = passThroughObserver(subscriber);
       sourceObserver.next = (value) => {
@@ -978,17 +1038,21 @@
         subscriberNext(subscriber, value);
       };
       subscribeTo(sourceObservable, sourceObserver, signalOptions(subscriberSignal(subscriber)));
-    }).object;
+    }));
   }
 
   function flatMap(sourceObservable, mapper) {
-    return createNativeObservable((subscriber) => {
+    return observableObject(createNativeObservable((subscriber) => {
       const state = ObjectCreate(null);
       state.idx = 0;
       state.outerSubscriptionHasCompleted = false;
       state.queue = [];
       state.queueHead = 0;
       state.activeInnerSubscription = false;
+      state.innerObserver = undefined;
+      state.innerOptions = undefined;
+      state.subscribing = false;
+      state.completed = false;
       const sourceObserver = newInternalObserver();
       sourceObserver.next = (value) => {
         if (state.activeInnerSubscription) {
@@ -1004,7 +1068,7 @@
         if (!state.activeInnerSubscription && state.queue.length === state.queueHead) subscriberComplete(subscriber);
       };
       subscribeTo(sourceObservable, sourceObserver, signalOptions(subscriberSignal(subscriber)));
-    }).object;
+    }));
   }
 
   // https://wicg.github.io/observable/#flatmap-process-next-value-steps: the steps process the next value of the queue when the
@@ -1038,7 +1102,7 @@
   function flatMapSubscribe(value, subscriber, mapper, state) {
     let mappedResult;
     try {
-      mappedResult = apply(mapper, undefined, [value, state.idx]);
+      mappedResult = mapper(value, state.idx);
     } catch (error) {
       subscriberError(subscriber, error);
       return false;
@@ -1047,22 +1111,35 @@
     state.idx++;
     const innerObservable = tryConvertToObservable(subscriber, mappedResult);
     if (innerObservable === undefined) return false;
-    let subscribing = true;
-    let completed = false;
+    if (state.innerObserver === undefined) createFlatMapInnerObserver(subscriber, mapper, state);
+    state.subscribing = true;
+    state.completed = false;
+    subscribeTo(innerObservable, state.innerObserver, state.innerOptions);
+    state.subscribing = false;
+    return state.completed;
+  }
+
+  // The inner Observables are subscribed to one after the other: their subscriptions share an observer, and the abort algorithm
+  // that removes it (each value would need its own closures otherwise, which are most of the cost of its subscription)
+  function createFlatMapInnerObserver(subscriber, mapper, state) {
     const innerObserver = newInternalObserver();
-    innerObserver.next = (v) => subscriberNext(subscriber, v);
+    innerObserver.next = (value) => subscriberNext(subscriber, value);
     innerObserver.error = (error) => subscriberError(subscriber, error);
     innerObserver.complete = () => {
-      completed = true;
-      if (!subscribing) flatMapProcessQueue(subscriber, mapper, state);
+      innerObserver.subscriber = undefined;
+      state.completed = true;
+      if (!state.subscribing) flatMapProcessQueue(subscriber, mapper, state);
     };
-    subscribeTo(innerObservable, innerObserver, signalOptions(subscriberSignal(subscriber)));
-    subscribing = false;
-    return completed;
+    const signal = subscriberSignal(subscriber);
+    addAbortAlgorithm(signal, () => {
+      if (innerObserver.subscriber !== undefined) removeObserver(innerObserver.subscriber, innerObserver, signal);
+    });
+    state.innerObserver = innerObserver;
+    state.innerOptions = signalOptions(signal, true);
   }
 
   function switchMap(sourceObservable, mapper) {
-    return createNativeObservable((subscriber) => {
+    return observableObject(createNativeObservable((subscriber) => {
       const state = ObjectCreate(null);
       state.idx = 0;
       state.outerSubscriptionHasCompleted = false;
@@ -1079,14 +1156,14 @@
         if (state.activeInnerAbortController === null) subscriberComplete(subscriber);
       };
       subscribeTo(sourceObservable, sourceObserver, signalOptions(subscriberSignal(subscriber)));
-    }).object;
+    }));
   }
 
   // https://wicg.github.io/observable/#switchmap-process-next-value-steps
   function switchMapProcessNextValue(value, subscriber, mapper, state) {
     let mappedResult;
     try {
-      mappedResult = apply(mapper, undefined, [value, state.idx]);
+      mappedResult = mapper(value, state.idx);
     } catch (error) {
       subscriberError(subscriber, error);
       return;
@@ -1127,10 +1204,10 @@
       subscribeCallback = convertOptionalCallback(getMember(inspectorUnion, 'subscribe'), "The 'subscribe' member of the inspector");
     }
 
-    return createNativeObservable((subscriber) => {
+    return observableObject(createNativeObservable((subscriber) => {
       if (subscribeCallback !== undefined) {
         try {
-          apply(subscribeCallback, undefined, []);
+          subscribeCallback();
         } catch (error) {
           subscriberError(subscriber, error);
           return;
@@ -1140,14 +1217,14 @@
       const signal = subscriberSignal(subscriber);
       let removeAbortAlgorithm = noop;
       if (abortCallback !== undefined) {
-        removeAbortAlgorithm = addAbortAlgorithm(signal, () => invokeAndReport(abortCallback, [abortReason(signal)]));
+        removeAbortAlgorithm = addAbortAlgorithm(signal, () => invokeAndReport(abortCallback, abortReason(signal)));
       }
 
       const sourceObserver = newInternalObserver();
       sourceObserver.next = (value) => {
         if (nextCallback !== undefined) {
           try {
-            apply(nextCallback, undefined, [value]);
+            nextCallback(value);
           } catch (error) {
             removeAbortAlgorithm();
             subscriberError(subscriber, error);
@@ -1161,7 +1238,7 @@
         removeAbortAlgorithm();
         if (errorCallback !== undefined) {
           try {
-            apply(errorCallback, undefined, [error]);
+            errorCallback(error);
           } catch (e) {
             subscriberError(subscriber, e);
             return;
@@ -1174,7 +1251,7 @@
         removeAbortAlgorithm();
         if (completeCallback !== undefined) {
           try {
-            apply(completeCallback, undefined, []);
+            completeCallback();
           } catch (error) {
             subscriberError(subscriber, error);
             return;
@@ -1184,16 +1261,16 @@
         subscriberComplete(subscriber);
       };
       subscribeTo(sourceObservable, sourceObserver, signalOptions(signal));
-    }).object;
+    }));
   }
 
   function catchOperator(sourceObservable, callback) {
-    return createNativeObservable((subscriber) => {
+    return observableObject(createNativeObservable((subscriber) => {
       const sourceObserver = passThroughObserver(subscriber);
       sourceObserver.error = (error) => {
         let result;
         try {
-          result = apply(callback, undefined, [error]);
+          result = callback(error);
         } catch (e) {
           subscriberError(subscriber, e);
           return;
@@ -1204,22 +1281,22 @@
         subscribeTo(innerObservable, passThroughObserver(subscriber), signalOptions(subscriberSignal(subscriber)));
       };
       subscribeTo(sourceObservable, sourceObserver, signalOptions(subscriberSignal(subscriber)));
-    }).object;
+    }));
   }
 
   function finallyOperator(sourceObservable, callback) {
-    return createNativeObservable((subscriber) => {
+    return observableObject(createNativeObservable((subscriber) => {
       // https://wicg.github.io/observable/#dom-subscriber-addteardown
       if (isFullyActive()) {
         if (subscriber.active) {
-          push(subscriber.teardowns, callback);
+          addTeardown(subscriber, callback);
         } else {
-          invokeAndReport(callback, []);
+          invokeWithoutArgumentAndReport(callback);
         }
       }
 
       subscribeTo(sourceObservable, passThroughObserver(subscriber), signalOptions(subscriberSignal(subscriber)));
-    }).object;
+    }));
   }
 
   // ------------------------------------------------------------------------------------------------------------------
@@ -1275,7 +1352,7 @@
     const observer = newInternalObserver();
     observer.next = (value) => {
       try {
-        apply(callback, undefined, [value, idx]);
+        callback(value, idx);
       } catch (error) {
         p.reject(error);
         signalAbort(visitorCallbackController, error);
@@ -1300,7 +1377,7 @@
     observer.next = (value) => {
       let passed;
       try {
-        passed = !!apply(predicate, undefined, [value, idx]);
+        passed = !!predicate(value, idx);
       } catch (error) {
         p.reject(error);
         signalAbort(controller, error);
@@ -1367,7 +1444,7 @@
     observer.next = (value) => {
       let passed;
       try {
-        passed = !!apply(predicate, undefined, [value, idx]);
+        passed = !!predicate(value, idx);
       } catch (error) {
         p.reject(error);
         signalAbort(controller, error);
@@ -1396,7 +1473,7 @@
     observer.next = (value) => {
       let passed;
       try {
-        passed = !!apply(predicate, undefined, [value, idx]);
+        passed = !!predicate(value, idx);
       } catch (error) {
         p.reject(error);
         signalAbort(controller, error);
@@ -1434,7 +1511,7 @@
 
       let result;
       try {
-        result = apply(reducer, undefined, [accumulator, value, idx]);
+        result = reducer(accumulator, value, idx);
       } catch (error) {
         p.reject(error);
         signalAbort(controller, error);
@@ -1479,13 +1556,13 @@
   // realm, and its global object must be fully active
   function createWhenObservable(eventTarget, { type, capture, hasPassive, passive }) {
     if (!isFullyActive()) return undefined;
-    return createNativeObservable((subscriber) => {
+    return observableObject(createNativeObservable((subscriber) => {
       const signal = subscriberSignal(subscriber);
       if (isAborted(signal)) return;
       const listenerOptions = { capture, once: false, signal };
       if (hasPassive) listenerOptions.passive = passive;
       apply(addEventListener, eventTarget, [type, (event) => subscriberNext(subscriber, event), listenerOptions]);
-    }).object;
+    }));
   }
 
   // ------------------------------------------------------------------------------------------------------------------

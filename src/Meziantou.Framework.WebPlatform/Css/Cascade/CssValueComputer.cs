@@ -2639,9 +2639,9 @@ internal static partial class CssValueComputer
         return ResolveColor(value, style, isColorProperty && !style.IsHighlight)?.Serialize();
     }
 
-    /// <summary>Resolves a color (https://drafts.csswg.org/css-color-4/#resolving-color-values), or returns null when it is not a color or depends on currentcolor (outside the color property).</summary>
     private static CssColor? ResolveColorOnNewStack(CssComponentValue value, ComputedStyle style, bool isColorProperty) => CssSerializer.RunOnNewStack(() => ResolveColor(value, style, isColorProperty));
 
+    /// <summary>Resolves a color (https://drafts.csswg.org/css-color-4/#resolving-color-values), or returns null when it is not a color or depends on currentcolor (outside the color property).</summary>
     private static CssColor? ResolveColor(CssComponentValue value, ComputedStyle style, bool isColorProperty)
     {
         // The colors of a color function are resolved by recursion

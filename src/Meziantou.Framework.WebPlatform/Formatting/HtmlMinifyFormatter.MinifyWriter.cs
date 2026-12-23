@@ -1,4 +1,5 @@
 using Meziantou.Framework.WebPlatform.Dom;
+using Meziantou.Framework.WebPlatform.Html.Parsing;
 using Meziantou.Framework.WebPlatform.Infra;
 
 namespace Meziantou.Framework.WebPlatform.Formatting;
@@ -24,6 +25,51 @@ public sealed partial class HtmlMinifyFormatter
         /// <summary>Whether the last attribute written has no value: an equals sign that follows it starts its value.</summary>
         private bool _lastAttributeHasNoValue;
 
+        /// <summary>For each element being written, from the root, the elements that can be left open at the end of its content.</summary>
+        private readonly Stack<(OpenAtEnd OpenAtEnd, Element? ClosedElement)> _openAtEnd = new();
+
+        /// <summary>
+        /// The elements that can be left open at the end of the content being written: the next tag, or the end of the
+        /// document, closes them as their end tag would.
+        /// </summary>
+        private OpenAtEnd _currentOpenAtEnd;
+
+        /// <summary>
+        /// The ancestor whose end tag closes the elements left open at the end of the content being written, or null when a start
+        /// tag or the end of the document closes them. The end tag closes the last open element of its name: an element with the
+        /// same name cannot be left open.
+        /// </summary>
+        private Element? _currentClosedElement;
+
+        /// <summary>Whether the parser closes a paragraph before a table: it does not in the documents in quirks mode.</summary>
+        private bool _tableClosesParagraph;
+
+        /// <summary>
+        /// The elements that the parser closes with one of their ancestors: when this ancestor is closed by its end tag, by the
+        /// start tag that follows it, or by the end of the document.
+        /// </summary>
+        private enum OpenAtEnd
+        {
+            /// <summary>No element.</summary>
+            None,
+
+            /// <summary>
+            /// The elements that are not special (https://html.spec.whatwg.org/multipage/parsing.html#special): an end tag
+            /// without specific rules, and the end tag of a formatting element, close them, but are ignored (or move the
+            /// nodes) in the special elements.
+            /// </summary>
+            NotSpecial,
+
+            /// <summary>
+            /// The elements that are not special, and the paragraphs: the start tags of <c>li</c>, <c>dd</c> and <c>dt</c> look
+            /// for the element to close through them only.
+            /// </summary>
+            NotSpecialOrParagraph,
+
+            /// <summary>All the elements whose end tag is optional.</summary>
+            All,
+        }
+
         public override void Write(Node node)
         {
             ArgumentNullException.ThrowIfNull(node);
@@ -39,6 +85,20 @@ public sealed partial class HtmlMinifyFormatter
                     svgFormatter.StyleElementFormatter ?? StyleElementFormatter, svgFormatter.StyleAttributeFormatter ?? StyleAttributeFormatter);
             }
 
+            if (node is Document rootDocument)
+            {
+                // The mode of the document that is parsed depends on the document type that is written, not on the mode of the
+                // document (e.g. a document created by a script without document type is in no-quirks mode)
+                (_currentOpenAtEnd, _currentClosedElement) = (OpenAtEnd.All, null);
+                _tableClosesParagraph = rootDocument.Doctype is { } doctype && !QuirksMode.IsQuirks(forceQuirks: false, doctype.Name, GetIdentifier(doctype.PublicId), GetIdentifier(doctype.SystemId));
+            }
+            else
+            {
+                // The content that follows the node is unknown
+                (_currentOpenAtEnd, _currentClosedElement) = (OpenAtEnd.None, null);
+                _tableClosesParagraph = node.NodeDocument.Mode != DocumentMode.Quirks;
+            }
+
             base.Write(node);
         }
 
@@ -46,9 +106,25 @@ public sealed partial class HtmlMinifyFormatter
 
         protected override void WriteStartTag(Element element)
         {
-            if (CanOmitStartTag(element))
-                return;
+            if (!CanOmitStartTag(element))
+            {
+                WriteStartTagCore(element);
+                if (IsFollowedByIgnoredNewLine(element) && GetFirstChild(element) is Text text && GetText(text) is ['\n', ..])
+                {
+                    Output.Write('\n');
+                }
+            }
 
+            if (!IsVoidElement(element))
+            {
+                var (openAtEnd, closedElement) = GetOpenAtEnd(element);
+                _openAtEnd.Push((_currentOpenAtEnd, _currentClosedElement));
+                (_currentOpenAtEnd, _currentClosedElement) = (openAtEnd, closedElement);
+            }
+        }
+
+        private void WriteStartTagCore(Element element)
+        {
             Output.Write('<');
             Output.Write(GetTagName(element));
             _lastAttributeEndsWithSolidus = false;
@@ -84,8 +160,65 @@ public sealed partial class HtmlMinifyFormatter
             Output.Write('>');
         }
 
+        /// <summary>
+        /// The identifiers of a document type are not written, as they only matter to select the mode of the document: they
+        /// are written when the parser would select another mode without them.
+        /// </summary>
+        protected override void WriteDocumentType(DocumentType documentType)
+        {
+            ArgumentNullException.ThrowIfNull(documentType);
+            var publicId = GetIdentifier(documentType.PublicId);
+            var systemId = GetIdentifier(documentType.SystemId);
+            if (documentType.Name != "html" ||
+                (!QuirksMode.IsQuirks(forceQuirks: false, documentType.Name, publicId, systemId) && !QuirksMode.IsLimitedQuirks(publicId, systemId)) ||
+                !TryGetQuote(publicId, out var publicIdQuote) || !TryGetQuote(systemId, out var systemIdQuote))
+            {
+                base.WriteDocumentType(documentType);
+                return;
+            }
+
+            Output.Write("<!DOCTYPE html ");
+            if (publicId is not null)
+            {
+                Output.Write("PUBLIC ");
+                WriteIdentifier(publicId, publicIdQuote);
+                if (systemId is not null)
+                {
+                    Output.Write(' ');
+                }
+            }
+            else
+            {
+                Output.Write("SYSTEM ");
+            }
+
+            if (systemId is not null)
+            {
+                WriteIdentifier(systemId, systemIdQuote);
+            }
+
+            Output.Write('>');
+
+            void WriteIdentifier(string identifier, char quote)
+            {
+                Output.Write(quote);
+                Output.Write(identifier);
+                Output.Write(quote);
+            }
+
+            static bool TryGetQuote(string? identifier, out char quote)
+            {
+                quote = identifier is not null && identifier.Contains('"', StringComparison.Ordinal) ? '\'' : '"';
+                return identifier is null || !(identifier.Contains(quote, StringComparison.Ordinal) || identifier.Contains('>', StringComparison.Ordinal));
+            }
+        }
+
+        /// <summary>Returns the identifier of a document type, null when it has none.</summary>
+        private static string? GetIdentifier(string identifier) => identifier.Length == 0 ? null : identifier;
+
         protected override void WriteEndTag(Element element)
         {
+            (_currentOpenAtEnd, _currentClosedElement) = _openAtEnd.Pop();
             if (CanOmitEndTag(element) || IsSelfClosing(element))
                 return;
 
@@ -249,6 +382,11 @@ public sealed partial class HtmlMinifyFormatter
                 {
                     replacement = "&quot;";
                 }
+                else if (c == '\r')
+                {
+                    // The parser normalizes the newlines of the markup
+                    replacement = "&#13;";
+                }
                 else
                 {
                     replacement = null;
@@ -320,6 +458,12 @@ public sealed partial class HtmlMinifyFormatter
 
         private bool StartsWithAsciiWhitespace(Node? node) => node is Text text && GetText(text) is { Length: > 0 } value && InfraAscii.IsAsciiWhitespace(value[0]);
 
+        /// <summary>
+        /// Whether the parser inserts the node in the current element, whatever it is: a comment (or a processing instruction)
+        /// closes no element.
+        /// </summary>
+        private static bool IsComment(Node? node) => node is Comment or ProcessingInstruction;
+
         private static bool IsHtmlElement(Node? node, TagId tagId) => node is Element element && element.IsHtml(tagId);
 
         private static bool IsHtmlElement(Node? node, TagId tagId1, TagId tagId2) => node is Element { IsHtmlNamespace: true } element && (element.TagId == tagId1 || element.TagId == tagId2);
@@ -342,7 +486,7 @@ public sealed partial class HtmlMinifyFormatter
             {
                 case TagId.Html:
                     // An html element's start tag may be omitted if the first thing inside the html element is not a comment.
-                    return first is not Comment;
+                    return !IsComment(first);
 
                 case TagId.Head:
                     // A head element's start tag may be omitted if the element is empty, or if the first thing inside the
@@ -352,132 +496,192 @@ public sealed partial class HtmlMinifyFormatter
                 case TagId.Body:
                     // A body element's start tag may be omitted if the element is empty, or if the first thing inside the
                     // body element is not ASCII whitespace or a comment, except if the first thing inside the body element
-                    // is a meta, noscript, link, script, style, or template element.
+                    // is a meta, noscript, link, script, style, or template element. The parser inserts the other metadata
+                    // elements in the head too.
                     if (first is null)
                         return true;
 
-                    if (first is Comment || StartsWithAsciiWhitespace(first))
+                    if (IsComment(first) || StartsWithAsciiWhitespace(first))
                         return false;
 
-                    return first is not Element { IsHtmlNamespace: true, TagId: TagId.Meta or TagId.Noscript or TagId.Link or TagId.Script or TagId.Style or TagId.Template };
+                    return first is not Element
+                    {
+                        IsHtmlNamespace: true,
+                        TagId: TagId.Meta or TagId.Noscript or TagId.Link or TagId.Script or TagId.Style or TagId.Template or
+                            TagId.Base or TagId.Basefont or TagId.Bgsound or TagId.Noframes or TagId.Title,
+                    };
 
                 case TagId.Colgroup:
                     // A colgroup element's start tag may be omitted if the first thing inside the colgroup element is a col
                     // element, and if the element is not immediately preceded by another colgroup element whose end tag has
-                    // been omitted. (It can't be omitted if the element is empty.)
-                    return IsHtmlElement(first, TagId.Col) && !(GetPreviousSibling(element) is Element previousColgroup && previousColgroup.IsHtml(TagId.Colgroup) && CanOmitEndTag(previousColgroup));
+                    // been omitted. (It can't be omitted if the element is empty.) The parser only creates it in a table.
+                    return IsHtmlElement(element.ParentNode, TagId.Table) && IsHtmlElement(first, TagId.Col) &&
+                        !(GetPreviousSibling(element) is Element previousColgroup && previousColgroup.IsHtml(TagId.Colgroup) && CanOmitEndTag(previousColgroup));
 
                 case TagId.Tbody:
                     // A tbody element's start tag may be omitted if the first thing inside the tbody element is a tr element,
                     // and if the element is not immediately preceded by a tbody, thead, or tfoot element whose end tag has
-                    // been omitted. (It can't be omitted if the element is empty.)
-                    return IsHtmlElement(first, TagId.Tr) && !(GetPreviousSibling(element) is Element previous && IsHtmlElement(previous, TagId.Tbody, TagId.Thead, TagId.Tfoot) && CanOmitEndTag(previous));
+                    // been omitted. (It can't be omitted if the element is empty.) The parser only creates it in a table.
+                    return IsHtmlElement(element.ParentNode, TagId.Table) && IsHtmlElement(first, TagId.Tr) &&
+                        !(GetPreviousSibling(element) is Element previous && IsHtmlElement(previous, TagId.Tbody, TagId.Thead, TagId.Tfoot) && CanOmitEndTag(previous));
 
                 default:
                     return false;
             }
         }
 
-        /// <summary>https://html.spec.whatwg.org/multipage/syntax.html#optional-tags</summary>
+        /// <summary>
+        /// Whether the end tag of the element can be omitted
+        /// (https://html.spec.whatwg.org/multipage/syntax.html#optional-tags). The rules of the specification are written for
+        /// the valid documents: the parser must also close the element where its end tag would, whatever its parent is.
+        /// </summary>
         private bool CanOmitEndTag(Element element)
         {
             if (!_formatter.OmitOptionalTags || ReferenceEquals(element, Root) || !element.IsHtmlNamespace)
                 return false;
 
+            // The usual elements: their siblings are not searched
+            if (element.TagId is not (TagId.Html or TagId.Head or TagId.Body or TagId.Li or TagId.Dt or TagId.Dd or TagId.P or TagId.Rt or TagId.Rp or
+                TagId.Optgroup or TagId.Option or TagId.Colgroup or TagId.Caption or TagId.Thead or TagId.Tbody or TagId.Tfoot or TagId.Tr or TagId.Td or TagId.Th))
+                return false;
+
             var next = GetNextSibling(element);
+            if (next is null)
+                return CanBeOpenAtEndOfParent(element);
+
             return element.TagId switch
             {
                 // An html element's end tag may be omitted if the html element is not immediately followed by a comment.
-                TagId.Html => next is not Comment,
+                // A body element's end tag may be omitted if the body element is not immediately followed by a comment.
+                TagId.Html or TagId.Body => !IsComment(next),
 
                 // A head element's end tag may be omitted if the head element is not immediately followed by ASCII whitespace or a comment.
-                TagId.Head => next is not Comment && !StartsWithAsciiWhitespace(next),
-
-                // A body element's end tag may be omitted if the body element is not immediately followed by a comment.
-                TagId.Body => next is not Comment,
+                TagId.Head => !IsComment(next) && !StartsWithAsciiWhitespace(next),
 
                 // An li element's end tag may be omitted if the li element is immediately followed by another li element or
                 // if there is no more content in the parent element.
-                TagId.Li => next is null || IsHtmlElement(next, TagId.Li),
+                TagId.Li => IsHtmlElement(next, TagId.Li),
 
                 // A dt element's end tag may be omitted if the dt element is immediately followed by another dt element or a dd element.
-                TagId.Dt => IsHtmlElement(next, TagId.Dt, TagId.Dd),
-
                 // A dd element's end tag may be omitted if the dd element is immediately followed by another dd element or
                 // a dt element, or if there is no more content in the parent element.
-                TagId.Dd => next is null || IsHtmlElement(next, TagId.Dt, TagId.Dd),
+                TagId.Dt or TagId.Dd => IsHtmlElement(next, TagId.Dt, TagId.Dd),
 
-                TagId.P => CanOmitParagraphEndTag(element, next),
+                // A p element's end tag may be omitted if the p element is immediately followed by an address, article, aside,
+                // blockquote, details, dialog, div, dl, fieldset, figcaption, figure, footer, form, h1, h2, h3, h4, h5, h6, header,
+                // hgroup, hr, main, menu, nav, ol, p, pre, search, section, table, or ul element, or if there is no more content in
+                // the parent element and the parent element is an HTML element that is not an a, audio, del, ins, map, noscript, or
+                // video element, or an autonomous custom element.
+                TagId.P => next is Element { IsHtmlNamespace: true } nextElement && (nextElement.TagId is
+                    TagId.Address or TagId.Article or TagId.Aside or TagId.Blockquote or TagId.Details or TagId.Dialog or TagId.Div or
+                    TagId.Dl or TagId.Fieldset or TagId.Figcaption or TagId.Figure or TagId.Footer or TagId.Form or TagId.H1 or TagId.H2 or
+                    TagId.H3 or TagId.H4 or TagId.H5 or TagId.H6 or TagId.Header or TagId.Hgroup or TagId.Hr or TagId.Main or TagId.Menu or
+                    TagId.Nav or TagId.Ol or TagId.P or TagId.Pre or TagId.Search or TagId.Section or TagId.Ul ||
+                    (nextElement.TagId is TagId.Table && _tableClosesParagraph)),
 
                 // An rt/rp element's end tag may be omitted if the element is immediately followed by an rt or rp element,
-                // or if there is no more content in the parent element.
-                TagId.Rt or TagId.Rp => next is null || IsHtmlElement(next, TagId.Rt, TagId.Rp),
+                // or if there is no more content in the parent element. The parser only closes them in a ruby element.
+                TagId.Rt or TagId.Rp => IsHtmlElement(next, TagId.Rt, TagId.Rp) && IsInRuby(element),
 
                 // An optgroup element's end tag may be omitted if the optgroup element is immediately followed by another
                 // optgroup element, if it is immediately followed by an hr element, or if there is no more content in the
-                // parent element.
-                TagId.Optgroup => next is null || IsHtmlElement(next, TagId.Optgroup, TagId.Hr),
+                // parent element. The parser only closes it in a select element.
+                TagId.Optgroup => IsHtmlElement(next, TagId.Optgroup, TagId.Hr) && IsInSelect(element),
 
                 // An option element's end tag may be omitted if the option element is immediately followed by another option
                 // element, if it is immediately followed by an optgroup element, if it is immediately followed by an hr
-                // element, or if there is no more content in the parent element.
-                TagId.Option => next is null || IsHtmlElement(next, TagId.Option, TagId.Optgroup, TagId.Hr),
+                // element, or if there is no more content in the parent element. Out of a select element (e.g. in a datalist
+                // element), the parser does not close it before an hr element.
+                TagId.Option => IsHtmlElement(next, TagId.Option, TagId.Optgroup) || (IsHtmlElement(next, TagId.Hr) && IsInSelect(element)),
 
-                // A colgroup/caption element's end tag may be omitted if the element is not immediately followed by ASCII
-                // whitespace or a comment.
-                TagId.Colgroup or TagId.Caption => next is not Comment && !StartsWithAsciiWhitespace(next),
+                // A caption element's end tag may be omitted if the element is not immediately followed by ASCII whitespace or
+                // a comment. The parser inserts the script-supporting elements in the caption.
+                TagId.Caption => next is Element { IsHtmlNamespace: true, TagId: TagId.Colgroup or TagId.Thead or TagId.Tbody or TagId.Tfoot },
+
+                // A colgroup element's end tag may be omitted if the element is not immediately followed by ASCII whitespace or
+                // a comment. The parser inserts the template elements in the colgroup.
+                TagId.Colgroup => next is Element { IsHtmlNamespace: true, TagId: not (TagId.Template or TagId.Col) },
 
                 // A thead element's end tag may be omitted if the thead element is immediately followed by a tbody or tfoot element.
-                TagId.Thead => IsHtmlElement(next, TagId.Tbody, TagId.Tfoot),
-
                 // A tbody element's end tag may be omitted if the tbody element is immediately followed by a tbody or tfoot
                 // element, or if there is no more content in the parent element.
-                TagId.Tbody => next is null || IsHtmlElement(next, TagId.Tbody, TagId.Tfoot),
-
-                // A tfoot element's end tag may be omitted if there is no more content in the parent element.
-                TagId.Tfoot => next is null,
+                TagId.Thead or TagId.Tbody => IsHtmlElement(next, TagId.Tbody, TagId.Tfoot),
 
                 // A tr element's end tag may be omitted if the tr element is immediately followed by another tr element, or
                 // if there is no more content in the parent element.
-                TagId.Tr => next is null || IsHtmlElement(next, TagId.Tr),
+                TagId.Tr => IsHtmlElement(next, TagId.Tr),
 
                 // A td/th element's end tag may be omitted if the element is immediately followed by a td or th element, or
                 // if there is no more content in the parent element.
-                TagId.Td or TagId.Th => next is null || IsHtmlElement(next, TagId.Td, TagId.Th),
+                TagId.Td or TagId.Th => IsHtmlElement(next, TagId.Td, TagId.Th),
 
+                // A tfoot element's end tag may be omitted if there is no more content in the parent element.
                 _ => false,
             };
         }
 
-        /// <summary>
-        /// A p element's end tag may be omitted if the p element is immediately followed by an address, article, aside,
-        /// blockquote, details, dialog, div, dl, fieldset, figcaption, figure, footer, form, h1, h2, h3, h4, h5, h6, header,
-        /// hgroup, hr, main, menu, nav, ol, p, pre, search, section, table, or ul element, or if there is no more content in
-        /// the parent element and the parent element is an HTML element that is not an a, audio, del, ins, map, noscript, or
-        /// video element, or an autonomous custom element.
-        /// </summary>
-        private static bool CanOmitParagraphEndTag(Element element, Node? next)
+        /// <summary>Whether what follows the content of the parent closes the last child of the parent as its end tag would.</summary>
+        private bool CanBeOpenAtEndOfParent(Element element) => _currentClosedElement?.TagId != element.TagId && element.TagId switch
         {
-            if (next is not null)
+            TagId.Rt or TagId.Rp or TagId.Optgroup or TagId.Option => _currentOpenAtEnd >= OpenAtEnd.NotSpecial,
+            TagId.P => _currentOpenAtEnd >= OpenAtEnd.NotSpecialOrParagraph,
+
+            // The end tag of these elements can only be omitted when another element follows them
+            TagId.Dt or TagId.Thead => false,
+            _ => _currentOpenAtEnd == OpenAtEnd.All,
+        };
+
+        /// <summary>
+        /// Returns the elements that can be left open at the end of the content of an element whose parent is being written, and
+        /// the element whose end tag closes them.
+        /// </summary>
+        private (OpenAtEnd OpenAtEnd, Element? ClosedElement) GetOpenAtEnd(Element element)
+        {
+            if (!element.IsHtmlNamespace)
+                return (OpenAtEnd.None, element);
+
+            if (!CanOmitEndTag(element))
             {
-                return next is Element { IsHtmlNamespace: true } nextElement && nextElement.TagId is
-                    TagId.Address or TagId.Article or TagId.Aside or TagId.Blockquote or TagId.Details or TagId.Dialog or TagId.Div or
-                    TagId.Dl or TagId.Fieldset or TagId.Figcaption or TagId.Figure or TagId.Footer or TagId.Form or TagId.H1 or TagId.H2 or
-                    TagId.H3 or TagId.H4 or TagId.H5 or TagId.H6 or TagId.Header or TagId.Hgroup or TagId.Hr or TagId.Main or TagId.Menu or
-                    TagId.Nav or TagId.Ol or TagId.P or TagId.Pre or TagId.Search or TagId.Section or TagId.Table or TagId.Ul;
+                // https://html.spec.whatwg.org/multipage/parsing.html#parsing-main-inbody: the end tags of these elements close
+                // all the elements they contain
+                var openAtEnd = element.TagId is TagId.Html or TagId.Head or TagId.Body or
+                    TagId.Address or TagId.Article or TagId.Aside or TagId.Blockquote or TagId.Button or TagId.Center or TagId.Details or TagId.Dialog or
+                    TagId.Dir or TagId.Div or TagId.Dl or TagId.Fieldset or TagId.Figcaption or TagId.Figure or TagId.Footer or TagId.Header or TagId.Hgroup or
+                    TagId.Listing or TagId.Main or TagId.Menu or TagId.Nav or TagId.Ol or TagId.Pre or TagId.Search or TagId.Section or TagId.Select or
+                    TagId.Summary or TagId.Ul or TagId.Form or TagId.P or TagId.Li or TagId.Dd or TagId.Dt or
+                    TagId.H1 or TagId.H2 or TagId.H3 or TagId.H4 or TagId.H5 or TagId.H6 or TagId.Applet or TagId.Marquee or TagId.Object or TagId.Template or
+                    TagId.Table or TagId.Caption or TagId.Colgroup or TagId.Thead or TagId.Tbody or TagId.Tfoot or TagId.Tr or TagId.Td or TagId.Th
+                    ? OpenAtEnd.All : OpenAtEnd.NotSpecial;
+                return (openAtEnd, element);
             }
 
-            // The parent of the content of a template is the template
-            var parent = element.ParentNode switch
-            {
-                Element parentElement => parentElement,
-                DocumentFragment { Host: HtmlTemplateElement template } fragment when ReferenceEquals(template.TemplateContents, fragment) => template,
-                _ => null,
-            };
+            // The element is closed with its parent
+            if (GetNextSibling(element) is null)
+                return (_currentOpenAtEnd, _currentClosedElement);
 
-            return parent is { IsHtmlNamespace: true } &&
-                parent.TagId is not (TagId.A or TagId.Audio or TagId.Del or TagId.Ins or TagId.Map or TagId.Noscript or TagId.Video) &&
-                !(parent.IsValue is null && CustomElements.IsValidCustomElementName(parent.LocalName));
+            // The element is closed by the start tag of the next element
+            return element.TagId switch
+            {
+                TagId.Li or TagId.Dd or TagId.Dt => (OpenAtEnd.NotSpecialOrParagraph, null),
+
+                // Out of a select element, the start tag only closes the option when it is the current node
+                TagId.Option when !IsInSelect(element) => (OpenAtEnd.None, null),
+                _ => (OpenAtEnd.All, null),
+            };
+        }
+
+        /// <summary>Whether an <c>rt</c> or <c>rp</c> element is in a <c>ruby</c> element, as a valid one.</summary>
+        private static bool IsInRuby(Element element)
+        {
+            var parent = element.ParentNode;
+            return IsHtmlElement(IsHtmlElement(parent, TagId.Rtc) ? parent!.ParentNode : parent, TagId.Ruby);
+        }
+
+        /// <summary>Whether an <c>option</c> or <c>optgroup</c> element is in a <c>select</c> element, as a valid one without other elements between them.</summary>
+        private static bool IsInSelect(Element element)
+        {
+            var parent = element.ParentNode;
+            return IsHtmlElement(IsHtmlElement(parent, TagId.Optgroup) ? parent!.ParentNode : parent, TagId.Select);
         }
     }
 }

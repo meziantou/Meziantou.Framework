@@ -51,6 +51,20 @@ public sealed class HtmlPrettyFormatterTests
         Assert.Equal(expected.ReplaceLineEndings("\n"), Format("<script>if (a < b) {  }</script><pre>  a\n  <b> b </b></pre><textarea>  t </textarea>"));
     }
 
+    [Theory]
+    [InlineData("<textarea>\n\nx</textarea>")]
+    [InlineData("<textarea>\nx</textarea>")]
+    [InlineData("<pre>\n\nx</pre>")]
+    [InlineData("<listing>\n\n<b>x</b></listing>")]
+    [InlineData("<pre><pre>\n\nx</pre></pre>")]
+    public void Format_FirstNewLineOfPreformattedElements_IsParsedToTheSameText(string html)
+    {
+        // The parser drops the newline that follows the start tag
+        var expected = HtmlDocumentParser.ParseDocument(html).QuerySelector("pre, textarea, listing")!;
+        var actual = HtmlDocumentParser.ParseDocument(Format(html)).QuerySelector("pre, textarea, listing")!;
+        Assert.True(expected.IsEqualNode(actual), actual.OuterHtml);
+    }
+
     [Fact]
     public void Format_TemplateContents()
     {

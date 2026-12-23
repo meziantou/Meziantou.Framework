@@ -91,6 +91,99 @@ public sealed class HtmlMinifyFormatterTests
         Assert.Equal(expected, Minify(html));
     }
 
+    // The end tags are only omitted when the parser closes the element at the same place
+    [Theory]
+    // The end tag of the parent is ignored while a special element is open, or moves it out of the parent
+    [InlineData("<!DOCTYPE html><span><p>one</p></span>two", "<!DOCTYPE html><span><p>one</p></span>two")]
+    [InlineData("<!DOCTYPE html><label><p>one</p></label>two", "<!DOCTYPE html><label><p>one</p></label>two")]
+    [InlineData("<!DOCTYPE html><b><p>one</p></b>two", "<!DOCTYPE html><b><p>one</p></b>two")]
+    [InlineData("<!DOCTYPE html><span><li>one</li></span>two", "<!DOCTYPE html><span><li>one</li></span>two")]
+    [InlineData("<!DOCTYPE html><span><dl><dd>one</dd></dl><dd>one</dd></span>two", "<!DOCTYPE html><span><dl><dd>one</dl><dd>one</dd></span>two")]
+    [InlineData("<!DOCTYPE html><svg><foreignObject><li>one</li></foreignObject></svg>two", "<!DOCTYPE html><svg><foreignObject><li>one</li></foreignObject></svg>two")]
+    [InlineData("<!DOCTYPE html><div><p>one</p></div>two", "<!DOCTYPE html><div><p>one</div>two")]
+    [InlineData("<!DOCTYPE html><dialog><p>one</p></dialog>two", "<!DOCTYPE html><dialog><p>one</dialog>two")]
+    // The parent is closed by the next start tag
+    [InlineData("<!DOCTYPE html><ul><li><p>one</p></li><li><p>two</p></li></ul>", "<!DOCTYPE html><ul><li><p>one<li><p>two</ul>")]
+    [InlineData("<!DOCTYPE html><ul><li><dd>one</dd></li><li>two</li></ul>", "<!DOCTYPE html><ul><li><dd>one</dd><li>two</ul>")]
+    [InlineData("<!DOCTYPE html><dl><dt>a</dt><dd><li>one</li></dd><dd>two</dd></dl>", "<!DOCTYPE html><dl><dt>a<dd><li>one</li><dd>two</dl>")]
+    [InlineData("<!DOCTYPE html><table><tr><td><ul><li>one</li></ul><p>a</p></td><td><li>b</li></td></tr><tr><td>c</td></tr></table>", "<!DOCTYPE html><table><tr><td><ul><li>one</ul><p>a<td><li>b<tr><td>c</table>")]
+    // A table does not close a paragraph in quirks mode
+    [InlineData("<p>one</p><table><tr><td>a</td></tr></table>", "<p>one</p><table><tr><td>a</table>")]
+    [InlineData("<!DOCTYPE html><p>one</p><table><tr><td>a</td></tr></table>", "<!DOCTYPE html><p>one<table><tr><td>a</table>")]
+    [InlineData("<p>one<table><tr><td>a</td></tr></table></p>", "<p>one<table><tr><td>a</table>")]
+    [InlineData("<!DOCTYPE HTML PUBLIC '-//W3C//DTD HTML 3.2//EN'><p>one<table></table>", "<!DOCTYPE html PUBLIC \"-//W3C//DTD HTML 3.2//EN\"><p>one<table></table>")]
+    // optgroup, option, rt and rp out of their usual container
+    [InlineData("<!DOCTYPE html><div><optgroup>a</optgroup><optgroup>b</optgroup></div>", "<!DOCTYPE html><div><optgroup>a</optgroup><optgroup>b</div>")]
+    [InlineData("<!DOCTYPE html><div><option>a</option><hr><option>b</option></div>", "<!DOCTYPE html><div><option>a</option><hr><option>b</div>")]
+    [InlineData("<!DOCTYPE html><div><option><p>a</p></option><option>b</option></div>", "<!DOCTYPE html><div><option><p>a</p><option>b</div>")]
+    [InlineData("<!DOCTYPE html><datalist><option>a</option><option>b</option></datalist>", "<!DOCTYPE html><datalist><option>a<option>b</datalist>")]
+    [InlineData("<!DOCTYPE html><select><option>a</option><hr><optgroup><option>b</option></optgroup><optgroup></optgroup></select>", "<!DOCTYPE html><select><option>a<hr><optgroup><option>b<optgroup></select>")]
+    [InlineData("<!DOCTYPE html><div><rt>a</rt><rt>b</rt></div>", "<!DOCTYPE html><div><rt>a</rt><rt>b</div>")]
+    [InlineData("<!DOCTYPE html><ruby>a<rt><p>b</p></rt></ruby>c", "<!DOCTYPE html><ruby>a<rt><p>b</p></ruby>c")]
+    // The end tag closes the last element with its name
+    [InlineData("<!DOCTYPE html><div><optgroup>a<optgroup>b</optgroup></optgroup>c</div>", "<!DOCTYPE html><div><optgroup>a<optgroup>b</optgroup></optgroup>c</div>")]
+    [InlineData("<!DOCTYPE html><ul><li>a<dd>b<li>c</li></dd></li>d</ul>", "<!DOCTYPE html><ul><li>a<dd>b<li>c</li></li>d</ul>")]
+    // The nodes that the parser inserts in the open element
+    [InlineData("<!DOCTYPE html><table><caption>a</caption><script></script><tr><td>b</td></tr></table>", "<!DOCTYPE html><table><caption>a</caption><script></script><tr><td>b</table>")]
+    [InlineData("<!DOCTYPE html><table><colgroup><col></colgroup><template></template></table>", "<!DOCTYPE html><table><col></colgroup><template></template></table>")]
+    [InlineData("<!DOCTYPE html><html><?a b?><body><p>c</p></body><?d e?></html>", "<!DOCTYPE html><html><?a b?><p>c</body><?d e?>")]
+    [InlineData("<!DOCTYPE html><title>a</title><body><title>b</title>", "<!DOCTYPE html><title>a</title><body><title>b</title>")]
+    // Without a table, the parser does not create the omitted elements
+    [InlineData("<!DOCTYPE html><template><tbody><tr><td>a</td></tr></tbody></template>", "<!DOCTYPE html><template><tbody><tr><td>a</template>")]
+    [InlineData("<!DOCTYPE html><template><colgroup><col></colgroup></template>", "<!DOCTYPE html><template><colgroup><col></template>")]
+    // The first newline is dropped by the parser
+    [InlineData("<!DOCTYPE html><textarea>\n\nx</textarea>", "<!DOCTYPE html><textarea>\n\nx</textarea>")]
+    [InlineData("<!DOCTYPE html><textarea>\nx</textarea>", "<!DOCTYPE html><textarea>x</textarea>")]
+    [InlineData("<!DOCTYPE html><pre>\n\nx</pre><listing>\n\ny</listing>", "<!DOCTYPE html><pre>\n\nx</pre><listing>\n\ny</listing>")]
+    [InlineData("<!DOCTYPE html><textarea>&#13;x</textarea>", "<!DOCTYPE html><textarea>&#13;x</textarea>")]
+    public void Minify_IsParsedToTheSameDocument(string html, string expected)
+    {
+        var document = HtmlDocumentParser.ParseDocument(html);
+        var minified = document.ToHtml(new HtmlMinifyFormatter());
+        Assert.Equal(expected, minified);
+
+        var parsed = HtmlDocumentParser.ParseDocument(minified);
+        Assert.True(document.IsEqualNode(parsed), parsed.ToHtml());
+        Assert.Equal(document.CompatMode, parsed.CompatMode);
+        Assert.Equal((document.QuerySelector("textarea") as HtmlTextAreaElement)?.Value, (parsed.QuerySelector("textarea") as HtmlTextAreaElement)?.Value);
+    }
+
+    [Fact]
+    public void Minify_PreformattedTextWhoseFirstLineIsTrimmed_KeepsTheFirstNewLine()
+    {
+        Assert.Equal("<pre>\n\nx</pre>", Minify("<pre>  \nx</pre>"));
+    }
+
+    [Fact]
+    public void Minify_Fragment_KeepsTheEndTagOfTheLastElement()
+    {
+        // The fragment may be written before other content
+        var document = HtmlDocumentParser.ParseDocument("<!DOCTYPE html><p>");
+        var fragment = document.CreateDocumentFragment();
+        fragment.AppendChild(document.CreateElement("li"));
+        fragment.AppendChild(document.CreateElement("li"));
+        Assert.Equal("<li><li></li>", fragment.ToHtml(new HtmlMinifyFormatter()));
+    }
+
+    // A box that is out of flow does not break the line: the text around it is on the same line
+    [Theory]
+    [InlineData("<p>one <span style=float:right>b</span> two</p>", "<p>one <span style=float:right>b</span>two")]
+    [InlineData("<p>one <span style=position:absolute> b </span> two</p>", "<p>one <span style=position:absolute>b</span>two")]
+    [InlineData("<p>one<span style=position:fixed>b</span> two</p>", "<p>one<span style=position:fixed>b</span> two")]
+    [InlineData("<style>.sr{position:absolute}</style><p>one <span class=sr>hidden</span> two</p>", "<style>.sr{position:absolute}</style><p>one <span class=sr>hidden</span>two")]
+    [InlineData("<p>one <img src=x style=float:left> two</p>", "<p>one <img src=x style=float:left>two")]
+    [InlineData("<p> <span style=float:right>b</span> two <span style=float:right>b</span> </p>", "<p><span style=float:right>b</span>two<span style=float:right>b</span>")]
+    [InlineData("<style>b::after{content:' ';position:absolute}</style><p>one<b></b> two</p>", "<style>b::after{content:' ';position:absolute}</style><p>one<b></b> two")]
+    [InlineData("<p>one <span style=position:relative>b</span> two</p>", "<p>one <span style=position:relative>b</span> two")]
+    // The items of the flex and grid containers do not float
+    [InlineData("<div style=display:flex>one <span style=float:right>b</span> two</div>", "<div style=display:flex>one<span style=float:right>b</span>two</div>")]
+    [InlineData("<div style=display:inline-grid><span style=display:contents>one <span style=float:right>b</span> two</span></div>", "<div style=display:inline-grid><span style=display:contents>one<span style=float:right>b</span>two</span></div>")]
+    [InlineData("<div>one <div>b</div> two</div>", "<div>one<div>b</div>two</div>")]
+    public void Minify_OutOfFlowElements(string html, string expected)
+    {
+        Assert.Equal(expected, Minify(html));
+    }
+
     // The hidden elements do not walk all their ancestors to know whether they are in the head
     [Fact(DisableParallelization = true)]
     public void Minify_DeeplyNestedHiddenElements_InLinearTime()

@@ -316,7 +316,7 @@ internal sealed partial class ComputedStyle
     }
 
     /// <summary>Returns the query container of the children of the element for a name and features, null when there is none, when it is known (see <see cref="ContainerQueries"/>).</summary>
-    internal bool TryGetQueryContainer(string? name, ContainerQueryFeatures features, out ComputedStyle? container)
+    internal bool TryGetQueryContainer(string? name, ContainerQueryFeatures features, out Element? container)
     {
         if (_rareData?.QueryContainers is { } containers)
         {
@@ -335,7 +335,7 @@ internal sealed partial class ComputedStyle
     }
 
     /// <summary>Keeps the query container of the children of the element for a name and features.</summary>
-    internal void SetQueryContainer(string? name, ContainerQueryFeatures features, ComputedStyle? container) => (Rare.QueryContainers ??= new(1)).Add((name, features, container));
+    internal void SetQueryContainer(string? name, ContainerQueryFeatures features, Element? container) => (Rare.QueryContainers ??= new(1)).Add((name, features, container));
 
     /// <summary>Returns the context that evaluates a query against the container.</summary>
     internal ContainerQueryContext GetQueryContext()
@@ -2549,7 +2549,7 @@ internal sealed partial class ComputedStyle
         public Dictionary<string, HashSet<string>>? UnitCycles;
         public HashSet<string>? FontPropertyReferences;
         public string[]? ContainerNames;
-        public List<(string? Name, ContainerQueryFeatures Features, ComputedStyle? Container)>? QueryContainers;
+        public List<(string? Name, ContainerQueryFeatures Features, Element? Container)>? QueryContainers;
         public ContainerQueryContext? QueryContext;
         public Dictionary<List<CssComponentValue>, double?>? QueryValues;
         public Dictionary<(string Name, string? Value), bool?>? StyleQueryResults;

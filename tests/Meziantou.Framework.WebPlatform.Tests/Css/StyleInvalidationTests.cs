@@ -1664,6 +1664,31 @@ public sealed class StyleInvalidationTests : IDisposable
         Assert.Equal("--any --large --half --both", Matches("#p"));
     }
 
+    [Fact]
+    public void ContainerQuery_StandardPropertyOfAContainerWhoseStyleWasReplacedAlone()
+    {
+        var document = Parse("""
+            <style>
+                #c { container-name: c; --x: 1; opacity: .5 }
+                @container c style(--x: 1) { .a { color: green } } @container c style(opacity: 1) { .b { color: green } }
+            </style>
+            <div id=c><div id=p><div id=a class=a></div></div></div>
+            """);
+        Assert.Equal(Green, Get(document, "#a", "color"));
+
+        // No query reads the opacity yet: the styles of the descendants, which know their container, are kept
+        Find(document, "#c").SetAttribute("style", "opacity: 1");
+        var styleOfP = Style(document, "#p");
+        Assert.Equal("1", Get(document, "#c", "opacity"));
+        Assert.Same(styleOfP, Style(document, "#p"));
+
+        var b = document.CreateElement("div");
+        b.ClassName = "b";
+        Find(document, "#p").AppendChild(b);
+        Assert.Equal(Green, Get(document, ".b", "color"));
+        AssertSameAsNewStyles(document);
+    }
+
     [Theory]
     [InlineData("(min-width: 1px)")]
     [InlineData("c (min-width: 1px)")]

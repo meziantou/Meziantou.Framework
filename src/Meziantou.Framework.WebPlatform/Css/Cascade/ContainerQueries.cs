@@ -73,8 +73,9 @@ internal static class ContainerQueries
     /// <summary>
     /// Returns the style of the nearest inclusive ancestor of an element that is eligible for a query, or null. The result is kept
     /// by the style of the element, for the other rules, the other children of the element and the descendants (whose search ends
-    /// at the first ancestor that knows its container): the styles of the ancestors are the same as long as the element has this style,
-    /// which inherits from them.
+    /// at the first ancestor that knows its container): the containers of the ancestors are the same as long as the element has this
+    /// style, which inherits from them. The element of the container is kept, not its style: the style of an ancestor can be replaced
+    /// alone, when its changes do not change the styles of its descendants (see <see cref="StyleEngine.CanReplaceStyle"/>).
     /// </summary>
     private static ComputedStyle? FindContainer(ContainerCondition condition, StyleEngine engine, Element start)
     {
@@ -88,7 +89,7 @@ internal static class ContainerQueries
 
             if (style.TryGetQueryContainer(condition.Name, condition.Features, out var container))
             {
-                style = container;
+                style = container is null ? null : engine.GetStyle(container);
                 break;
             }
 
@@ -104,7 +105,7 @@ internal static class ContainerQueries
 
         if (!ReferenceEquals(style, startStyle))
         {
-            startStyle.SetQueryContainer(condition.Name, condition.Features, style);
+            startStyle.SetQueryContainer(condition.Name, condition.Features, style?.Element);
         }
 
         return style;

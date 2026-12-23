@@ -183,6 +183,40 @@ public sealed class TableFormattingContextTests : IDisposable
         Assert.Equal(Rect(0, 30, 10, 10), GetRect(document, "b"));
     }
 
+    [Theory]
+    [InlineData("separate")]
+    [InlineData("collapse")]
+    public void RowSpanZero_RowsWithoutRowGroup_SpansTheRestOfTheTable(string borderCollapse)
+    {
+        const int RowCount = 4;
+        for (var spanningRow = 0; spanningRow < RowCount; spanningRow++)
+        {
+            // (the HTML parser would add a row group)
+            var document = Parse($"<table id=t style='border-collapse: {borderCollapse}'></table>");
+            var table = document.GetElementById("t")!;
+            for (var row = 0; row < RowCount; row++)
+            {
+                var tableRow = (Element)table.AppendChild(document.CreateElement("tr"));
+                for (var column = 0; column < 2; column++)
+                {
+                    if (row > spanningRow && column == 0)
+                        continue;
+
+                    var cell = (HtmlTableCellElement)tableRow.AppendChild(document.CreateElement("td"));
+                    cell.TextContent = "X";
+                    if (row == spanningRow && column == 0)
+                    {
+                        cell.Id = "a";
+                        cell.RowSpan = 0;
+                    }
+                }
+            }
+
+            Assert.Equal(Rect(0, spanningRow * 10, 10, (RowCount - spanningRow) * 10), GetRect(document, "a"));
+            Assert.Equal(40, OffsetHeight(document, "t"));
+        }
+    }
+
     /// <summary>Returns the layout state of the table grid box of a table that is laid out.</summary>
     private static TableState GetTableState(Document document, string id)
     {

@@ -389,9 +389,12 @@ internal sealed class TableGridModel
                 for (var c = row.FirstCell; c < row.FirstCell + row.CellCount; c++)
                 {
                     var cell = model.Cells[c];
-                    if (cell.EndRow >= section.EndRow)
+
+                    // (a cell that grows downward spans int.MaxValue rows here: its last row is not computed, it would overflow)
+                    var remainingRows = section.EndRow - cell.Row;
+                    if (cell.RowSpan > remainingRows)
                     {
-                        model.Cells[c] = new TableCell(cell.Box, cell.Row, cell.Column, section.EndRow - cell.Row, cell.ColumnSpan);
+                        model.Cells[c] = new TableCell(cell.Box, cell.Row, cell.Column, remainingRows, cell.ColumnSpan);
                     }
                 }
             }

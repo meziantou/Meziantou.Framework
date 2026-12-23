@@ -14,7 +14,7 @@ Command-line tools write ANSI escape sequences to color and style their output: 
 
 [AnsiTextProcessor](cref:Meziantou.Framework.AnsiTextProcessor) recognizes two families of escape sequences:
 
-- **CSI** sequences start with `ESC [` and end with a character between `@` and `~` (`0x40`-`0x7E`). They include the SGR sequences that set the style, such as `ESC[1;31m`, and the sequences that move the cursor or erase the line.
+- **CSI** sequences start with `ESC [`, continue with characters between the space and `?` (`0x20`-`0x3F`), and end with a character between `@` and `~` (`0x40`-`0x7E`). They include the SGR sequences that set the style, such as `ESC[1;31m`, and the sequences that move the cursor or erase the line.
 - **OSC** sequences start with `ESC ]` and end with `BEL` or `ESC \`. They include hyperlinks (`OSC 8`) and window titles (`OSC 0` and `OSC 2`).
 
 Only SGR sequences, the CSI sequences that end with `m`, describe styles. The other sequences are removed and carry no style.

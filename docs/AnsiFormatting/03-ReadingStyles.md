@@ -42,6 +42,7 @@ The SGR codes it reads are:
 | `1`, `22` | Bold on, off |
 | `3`, `23` | Italic on, off |
 | `4`, `24` | Underline on, off |
+| `4:0`, `4:n` | Underline off, on: the style of the underline, such as `4:3` for a curly one, is not kept |
 | `7`, `27` | Inverse on, off |
 | `30`-`37`, `90`-`97` | Foreground color: indexes 0-7 and 8-15 |
 | `40`-`47`, `100`-`107` | Background color: indexes 0-7 and 8-15 |

@@ -170,7 +170,7 @@ public sealed class QuadrantChartDiagramParserTests
         Assert.Equal([("Plain words", 0.000001, 1.0), (string.Empty, 0.5, 0.25), ("Two\nlines", 0, 0.123456789)], result.Points.Select(point => (point.Label.Text, point.X, point.Y)));
         Assert.Equal(SceneColor.Parse("#123456"), result.Colors.Quadrant4Fill);
         Assert.Equal((4, SceneColor.Parse("#aabbcc"), SceneColor.Black), (result.ClassDefinitions["cls"].Radius, result.ClassDefinitions["cls"].Color, result.ClassDefinitions["cls"].StrokeColor));
-        Assert.False(result.ClassDefinitions.ContainsKey("empty"));
+        Assert.DoesNotContain("empty", result.ClassDefinitions);
     }
 
     [Theory]

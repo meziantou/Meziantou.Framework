@@ -59,4 +59,6 @@ internal static class RuleIdentifiers
     internal const string UseDoesNotContainWithExpectedValueDiagnosticId = "MFAS0055";
     internal const string UseAssertionReturnValueDiagnosticId = "MFAS0056";
     internal const string AwaitableDelegateDiagnosticId = "MFAS0057";
+    internal const string IgnoredInspectorResultDiagnosticId = "MFAS0058";
+    internal const string AwaitAssertedValueDiagnosticId = "MFAS0059";
 }

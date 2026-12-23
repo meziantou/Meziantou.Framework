@@ -50,6 +50,7 @@ public partial class Assert
     [OverloadResolutionPriority(1)]
     public static void DoesNotContain<T>(T expected, [NotNull] ICollection<T>? actual, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null, [CallerArgumentExpression(nameof(expected))] string? expectedExpression = null)
     {
+        actual = NullIfDefaultImmutableArray(actual);
         if (actual is null)
         {
             throw new AssertionException(ErrorFormatter.Format(new NullActualAssertionError<T>(nameof(DoesNotContain), "Expected expression", "Not expected item", expected, actualExpression, expectedExpression, message)));
@@ -64,6 +65,7 @@ public partial class Assert
     [OverloadResolutionPriority(1)]
     public static void DoesNotContain<T>(T expected, [NotNull] IEnumerable<T>? actual, IEqualityComparer<T>? comparer = null, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null, [CallerArgumentExpression(nameof(expected))] string? expectedExpression = null)
     {
+        actual = NullIfDefaultImmutableArray(actual);
         if (actual is null)
         {
             throw new AssertionException(ErrorFormatter.Format(new NullActualAssertionError<T>(nameof(DoesNotContain), "Expected expression", "Not expected item", expected, actualExpression, expectedExpression, message)));
@@ -111,6 +113,7 @@ public partial class Assert
     [OverloadResolutionPriority(1)]
     public static void DoesNotContain<T>([NotNull] IEnumerable<T>? actual, Func<T, bool> predicate, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null, [CallerArgumentExpression(nameof(predicate))] string? predicateExpression = null)
     {
+        actual = NullIfDefaultImmutableArray(actual);
         if (actual is null)
         {
             throw new AssertionException(ErrorFormatter.Format(new PredicateNullActualAssertionError(nameof(DoesNotContain), actualExpression, predicateExpression, message)));
@@ -126,6 +129,7 @@ public partial class Assert
     [OverloadResolutionPriority(1)]
     public static void DoesNotContain<TKey, TValue>(TKey expected, [NotNull] IEnumerable<KeyValuePair<TKey, TValue>>? actual, IEqualityComparer<TKey>? comparer = null, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null, [CallerArgumentExpression(nameof(expected))] string? expectedExpression = null)
     {
+        actual = NullIfDefaultImmutableArray(actual);
         if (actual is null)
         {
             throw new AssertionException(ErrorFormatter.Format(new NullActualAssertionError<TKey>(nameof(DoesNotContain), "Expected key expression", "Not expected key", expected, actualExpression, expectedExpression, message)));
@@ -174,6 +178,7 @@ public partial class Assert
     [OverloadResolutionPriority(-1)]
     public static void DoesNotContain(object? expected, [NotNull] System.Collections.IEnumerable? actual, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null, [CallerArgumentExpression(nameof(expected))] string? expectedExpression = null)
     {
+        actual = NullIfDefaultImmutableArray(actual);
         if (actual is null)
         {
             throw new AssertionException(ErrorFormatter.Format(new NullActualAssertionError<object?>(nameof(DoesNotContain), "Expected expression", "Not expected", expected, actualExpression, expectedExpression, message)));
@@ -241,10 +246,13 @@ public partial class Assert
     [OverloadResolutionPriority(2)]
     public static void DoesNotContain<T>(IEnumerable<T> expected, [NotNull] IEnumerable<T>? actual, IEqualityComparer<T>? comparer = null, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null, [CallerArgumentExpression(nameof(expected))] string? expectedExpression = null)
     {
+        actual = NullIfDefaultImmutableArray(actual);
         if (actual is null)
         {
             throw new AssertionException(ErrorFormatter.Format(new NullActualAssertionError<IEnumerable<T>>(nameof(DoesNotContain), "Expected expression", "Not expected", expected, actualExpression, expectedExpression, message)));
         }
+
+        ThrowIfDefaultImmutableArray(expected, nameof(DoesNotContain), actual, message, actualExpression, expectedExpression);
 
         comparer ??= EqualityComparer<T>.Default;
         using var expectedSnapshot = CollectionSnapshot.Create<T>(expected);
@@ -253,7 +261,7 @@ public partial class Assert
         if (foundIndex < 0)
             return;
 
-        throw new AssertionException(ErrorFormatter.Format(new DoesNotContainAssertionError<IReadOnlyList<T>, CollectionSnapshot<T>>("Not expected", expectedSnapshot.Items, actualSnapshot, actualExpression, expectedExpression, message, foundIndex, FoundSubsequenceIndexLabel)));
+        throw new AssertionException(ErrorFormatter.Format(new DoesNotContainAssertionError<IReadOnlyList<T>, CollectionSnapshot<T>>("Not expected", expectedSnapshot.GetReportedItems(), actualSnapshot, actualExpression, expectedExpression, message, foundIndex, FoundSubsequenceIndexLabel)));
     }
 
     public static void DoesNotContain(ReadOnlySpan<char> expected, ReadOnlySpan<char> actual, bool ignoreCase = false, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null, [CallerArgumentExpression(nameof(expected))] string? expectedExpression = null)
@@ -298,6 +306,8 @@ public partial class Assert
             throw new AssertionException(ErrorFormatter.Format(new NullActualAssertionError<IEnumerable<T>>(nameof(DoesNotContain), "Expected expression", "Not expected", expected, actualExpression, expectedExpression, message)));
         }
 
+        ThrowIfDefaultImmutableArray(expected, nameof(DoesNotContain), actual, message, actualExpression, expectedExpression);
+
         comparer ??= EqualityComparer<T>.Default;
         await using var actualSnapshot = CollectionSnapshot.Create<T>(actual);
         using var expectedSnapshot = CollectionSnapshot.Create<T>(expected);
@@ -306,7 +316,7 @@ public partial class Assert
             return;
 
         var actualItems = await GetFormattedItemsAsync(actualSnapshot, foundIndex).ConfigureAwait(false);
-        throw new AssertionException(ErrorFormatter.Format(new DoesNotContainAssertionError<IReadOnlyList<T>, IReadOnlyList<T>>("Not expected", expectedSnapshot.Items, actualItems, actualExpression, expectedExpression, message, foundIndex, FoundSubsequenceIndexLabel)));
+        throw new AssertionException(ErrorFormatter.Format(new DoesNotContainAssertionError<IReadOnlyList<T>, IReadOnlyList<T>>("Not expected", expectedSnapshot.GetReportedItems(), actualItems, actualExpression, expectedExpression, message, foundIndex, FoundSubsequenceIndexLabel)));
     }
 
     /// <summary>Observes the items a failure message highlighting <paramref name="highlightedIndex"/> can show, including the ones after it.</summary>
@@ -332,10 +342,13 @@ public partial class Assert
 
     public static void DoesNotContain(System.Collections.IEnumerable expected, [NotNull] System.Collections.IEnumerable? actual, System.Collections.IEqualityComparer? comparer = null, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null, [CallerArgumentExpression(nameof(expected))] string? expectedExpression = null)
     {
+        actual = NullIfDefaultImmutableArray(actual);
         if (actual is null)
         {
             throw new AssertionException(ErrorFormatter.Format(new NullActualAssertionError<System.Collections.IEnumerable>(nameof(DoesNotContain), "Expected expression", "Not expected", expected, actualExpression, expectedExpression, message)));
         }
+
+        ThrowIfDefaultImmutableArray(expected, nameof(DoesNotContain), actual, message, actualExpression, expectedExpression);
 
         // A string is itself an IEnumerable, so without this guard it binds here rather than to the object overload
         // and is searched as a char subsequence of a collection whose elements are not chars. That comparison can
@@ -352,7 +365,7 @@ public partial class Assert
         if (foundIndex < 0)
             return;
 
-        throw new AssertionException(ErrorFormatter.Format(new DoesNotContainAssertionError<IReadOnlyList<object?>, CollectionSnapshot<object?>>("Not expected", expectedSnapshot.Items, actualSnapshot, actualExpression, expectedExpression, message, foundIndex, FoundSubsequenceIndexLabel)));
+        throw new AssertionException(ErrorFormatter.Format(new DoesNotContainAssertionError<IReadOnlyList<object?>, CollectionSnapshot<object?>>("Not expected", expectedSnapshot.GetReportedItems(), actualSnapshot, actualExpression, expectedExpression, message, foundIndex, FoundSubsequenceIndexLabel)));
     }
 
     private static void DoesNotContainValue(object? expected, System.Collections.IEnumerable actual, System.Collections.IEqualityComparer? comparer, string? message, string? actualExpression, string? expectedExpression)

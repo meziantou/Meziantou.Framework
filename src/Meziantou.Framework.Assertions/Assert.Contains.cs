@@ -75,6 +75,7 @@ public partial class Assert
     [OverloadResolutionPriority(1)]
     public static void Contains<T>(T expected, [NotNull] ICollection<T>? actual, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null, [CallerArgumentExpression(nameof(expected))] string? expectedExpression = null)
     {
+        actual = NullIfDefaultImmutableArray(actual);
         if (actual is null)
         {
             throw new AssertionException(ErrorFormatter.Format(new NullActualAssertionError<T>(nameof(Contains), "Expected expression", "Expected item", expected, actualExpression, expectedExpression, message)));
@@ -96,6 +97,7 @@ public partial class Assert
     [OverloadResolutionPriority(1)]
     public static void Contains<T>(T expected, [NotNull] IEnumerable<T>? actual, IEqualityComparer<T>? comparer = null, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null, [CallerArgumentExpression(nameof(expected))] string? expectedExpression = null)
     {
+        actual = NullIfDefaultImmutableArray(actual);
         if (actual is null)
         {
             throw new AssertionException(ErrorFormatter.Format(new NullActualAssertionError<T>(nameof(Contains), "Expected expression", "Expected item", expected, actualExpression, expectedExpression, message)));
@@ -130,6 +132,7 @@ public partial class Assert
     [OverloadResolutionPriority(1)]
     public static void Contains<T>([NotNull] IEnumerable<T>? actual, Func<T, bool> predicate, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null, [CallerArgumentExpression(nameof(predicate))] string? predicateExpression = null)
     {
+        actual = NullIfDefaultImmutableArray(actual);
         if (actual is null)
         {
             throw new AssertionException(ErrorFormatter.Format(new PredicateNullActualAssertionError(nameof(Contains), actualExpression, predicateExpression, message)));
@@ -151,6 +154,7 @@ public partial class Assert
     [OverloadResolutionPriority(1)]
     public static TValue Contains<TKey, TValue>(TKey expected, [NotNull] IEnumerable<KeyValuePair<TKey, TValue>>? actual, IEqualityComparer<TKey>? comparer = null, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null, [CallerArgumentExpression(nameof(expected))] string? expectedExpression = null)
     {
+        actual = NullIfDefaultImmutableArray(actual);
         if (actual is null)
         {
             throw new AssertionException(ErrorFormatter.Format(new NullActualAssertionError<TKey>(nameof(Contains), "Expected key expression", "Expected key", expected, actualExpression, expectedExpression, message)));
@@ -194,6 +198,7 @@ public partial class Assert
     [OverloadResolutionPriority(-1)]
     public static void Contains(object? expected, [NotNull] System.Collections.IEnumerable? actual, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null, [CallerArgumentExpression(nameof(expected))] string? expectedExpression = null)
     {
+        actual = NullIfDefaultImmutableArray(actual);
         if (actual is null)
         {
             throw new AssertionException(ErrorFormatter.Format(new NullActualAssertionError<object?>(nameof(Contains), "Expected expression", "Expected item", expected, actualExpression, expectedExpression, message)));
@@ -268,10 +273,13 @@ public partial class Assert
     [OverloadResolutionPriority(2)]
     public static void Contains<T>(IEnumerable<T> expected, [NotNull] IEnumerable<T>? actual, IEqualityComparer<T>? comparer = null, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null, [CallerArgumentExpression(nameof(expected))] string? expectedExpression = null)
     {
+        actual = NullIfDefaultImmutableArray(actual);
         if (actual is null)
         {
             throw new AssertionException(ErrorFormatter.Format(new NullActualAssertionError<IEnumerable<T>>(nameof(Contains), "Expected expression", "Expected", expected, actualExpression, expectedExpression, message)));
         }
+
+        ThrowIfDefaultImmutableArray(expected, nameof(Contains), actual, message, actualExpression, expectedExpression);
 
         comparer ??= EqualityComparer<T>.Default;
         using var expectedSnapshot = CollectionSnapshot.Create<T>(expected);
@@ -352,6 +360,8 @@ public partial class Assert
             throw new AssertionException(ErrorFormatter.Format(new NullActualAssertionError<IEnumerable<T>>(nameof(Contains), "Expected expression", "Expected", expected, actualExpression, expectedExpression, message)));
         }
 
+        ThrowIfDefaultImmutableArray(expected, nameof(Contains), actual, message, actualExpression, expectedExpression);
+
         comparer ??= EqualityComparer<T>.Default;
 
         await using var actualSnapshot = CollectionSnapshot.Create<T>(actual);
@@ -371,10 +381,13 @@ public partial class Assert
     /// <param name="expectedExpression">The expression that produced the expected value.</param>
     public static void Contains(System.Collections.IEnumerable expected, [NotNull] System.Collections.IEnumerable? actual, System.Collections.IEqualityComparer? comparer = null, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null, [CallerArgumentExpression(nameof(expected))] string? expectedExpression = null)
     {
+        actual = NullIfDefaultImmutableArray(actual);
         if (actual is null)
         {
             throw new AssertionException(ErrorFormatter.Format(new NullActualAssertionError<System.Collections.IEnumerable>(nameof(Contains), "Expected expression", "Expected", expected, actualExpression, expectedExpression, message)));
         }
+
+        ThrowIfDefaultImmutableArray(expected, nameof(Contains), actual, message, actualExpression, expectedExpression);
 
         // A string is itself an IEnumerable, so without this guard it binds here rather than to the object overload
         // and is searched as a char subsequence of a collection whose elements are not chars. That comparison can
@@ -413,8 +426,8 @@ public partial class Assert
         // A dictionary compares keys with its own comparer, and it cannot contain a null key (looking one up throws).
         // Without an explicit comparer, its answer is final: scanning the pairs with the default comparer would find
         // keys that a stricter dictionary comparer (e.g. ReferenceEqualityComparer) does not consider equal.
-        var isDictionary = actual is IReadOnlyDictionary<TKey, TValue> or IDictionary<TKey, TValue>;
-        if (isDictionary)
+        // An explicit comparer replaces the one of the dictionary, so the pairs are scanned instead.
+        if (comparer is null && actual is (IReadOnlyDictionary<TKey, TValue> or IDictionary<TKey, TValue>))
         {
             if (expected is not null)
             {
@@ -433,12 +446,9 @@ public partial class Assert
                 }
             }
 
-            if (comparer is null)
-            {
-                value = default!;
-                index = null;
-                return false;
-            }
+            value = default!;
+            index = null;
+            return false;
         }
 
         comparer ??= EqualityComparer<TKey>.Default;

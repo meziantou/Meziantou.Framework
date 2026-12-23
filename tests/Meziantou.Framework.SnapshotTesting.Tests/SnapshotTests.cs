@@ -2910,7 +2910,7 @@ public sealed partial class SnapshotTests
         settings.Scrubbers.Insert(0, second);
         Assert.Equal([second, first], settings.Scrubbers);
         Assert.Equal(0, settings.Scrubbers.IndexOf(second));
-        Assert.True(settings.Scrubbers.Contains(first));
+        Assert.Contains(first, settings.Scrubbers);
 
         settings.Scrubbers[0] = first;
         Assert.Equal([first, first], settings.Scrubbers);

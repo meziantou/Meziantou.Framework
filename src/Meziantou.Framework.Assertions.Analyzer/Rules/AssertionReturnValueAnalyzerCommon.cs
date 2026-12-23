@@ -13,8 +13,10 @@ namespace Meziantou.Framework.Analyzers.Assertions;
 /// </summary>
 /// <remarks>
 /// Only values that cannot change without a visible write are considered: locals, parameters, fields, properties and
-/// constant indexers. The search stops at the first statement that assigns one of them, passes one of them by
-/// reference, or calls an instance method on the asserted value, as the value may no longer be the same.
+/// constant indexers. The search stops at the first statement after which the value may no longer be the same: one that
+/// assigns one of them, passes one of them by reference, calls a method on the asserted value or on the object that
+/// contains it, or gives a method the opportunity to change them. The calls to the assertions and to the well-known
+/// methods without side effects are ignored.
 /// </remarks>
 internal static class AssertionReturnValueAnalyzerCommon
 {
@@ -44,7 +46,15 @@ internal static class AssertionReturnValueAnalyzerCommon
         if (keyOperation is not null && !IsTrackableValue(keyOperation, trackedSymbols, allowConstant: true))
             return false;
 
-        var context = new AnalysisContext(kind, targetMethod, valueOperation, keyOperation, trackedSymbols.ToImmutable());
+        var context = new AnalysisContext(
+            kind,
+            assertType,
+            targetMethod,
+            valueOperation,
+            keyOperation,
+            trackedSymbols.ToImmutable(),
+            [.. GetContainers(valueOperation), .. keyOperation is null ? [] : GetContainers(keyOperation)],
+            GetDeclaringTypes(trackedSymbols));
         var rederivations = ImmutableArray.CreateBuilder<IOperation>();
         var statementIndex = block.Operations.IndexOf(statement);
         for (var i = statementIndex + 1; i < block.Operations.Length; i++)
@@ -224,8 +234,11 @@ internal static class AssertionReturnValueAnalyzerCommon
             {
                 IAssignmentOperation assignment => IsWriteToTrackedValue(assignment.Target, context),
                 IIncrementOrDecrementOperation incrementOrDecrement => IsWriteToTrackedValue(incrementOrDecrement.Target, context),
-                IArgumentOperation { Parameter.RefKind: RefKind.Ref or RefKind.Out } argument => IsWriteToTrackedValue(argument.Value, context),
-                IInvocationOperation { Instance: not null } invocation => IsMutatingInvocationOnValue(invocation, context),
+                IArgumentOperation argument => MayChangeArgument(argument, context),
+                IInvocationOperation invocation => MayChangeValue(invocation, context),
+
+                // Any code may run before the end of the awaited operation, and change the fields and the properties
+                IAwaitOperation awaitOperation => context.DeclaringTypes.Length > 0 && !IsAssertion(awaitOperation.Operation, context),
                 _ => false,
             };
 
@@ -269,18 +282,140 @@ internal static class AssertionReturnValueAnalyzerCommon
         }
     }
 
-    private static bool IsMutatingInvocationOnValue(IInvocationOperation invocation, AnalysisContext context)
+    private static bool MayChangeValue(IInvocationOperation invocation, AnalysisContext context)
     {
-        if (!AreEquivalent(invocation.Instance, context.ValueOperation))
-            return false;
+        // The captured variables are not visible at the call site
+        if (invocation.TargetMethod is { MethodKind: MethodKind.DelegateInvoke } or { MethodKind: MethodKind.LocalFunction, IsStatic: false })
+            return true;
 
         // Nullable<T>.GetValueOrDefault() is one of the re-derivations of Assert.NotNull
-        if (IsRederivation(invocation, context))
+        if (IsAssertion(invocation, context) || IsWithoutSideEffect(invocation.TargetMethod) || IsRederivation(invocation, context))
             return false;
 
-        return invocation.TargetMethod.Name is not (nameof(object.ToString) or nameof(object.GetHashCode) or nameof(object.Equals) or nameof(object.GetType)) &&
-               !invocation.TargetMethod.IsReadOnly;
+        if (invocation.Instance is not null && (AreEquivalent(invocation.Instance, context.ValueOperation) || IsContainer(invocation.Instance, context)))
+            return true;
+
+        // The methods of a type can change its fields and its properties
+        return context.DeclaringTypes.Any(type => IsSameOrDerivedType(type, invocation.TargetMethod.ContainingType) || IsSameOrDerivedType(invocation.TargetMethod.ContainingType, type));
     }
+
+    private static bool MayChangeArgument(IArgumentOperation argument, AnalysisContext context)
+    {
+        if (argument.Parameter?.RefKind is RefKind.Ref or RefKind.Out && IsWriteToTrackedValue(argument.Value, context))
+            return true;
+
+        // The type of a receiver or of a parameter such as IEnumerable<T> does not allow a method to change the object
+        var value = argument.Value.UnwrapImplicitConversions();
+        if (!IsMutable(value.Type) || !IsMutable(argument.Parameter?.Type))
+            return false;
+
+        // The object of a variable is the same after the call. Its content is only used to get an item.
+        var usesContent = context.Kind is AssertionKind.Single or AssertionKind.Contains;
+        if (!(usesContent && AreEquivalent(value, context.ValueOperation)) && !IsContainer(value, context))
+            return false;
+
+        return argument.Parent switch
+        {
+            IInvocationOperation invocation => !IsAssertion(invocation, context) && !IsWithoutSideEffect(invocation.TargetMethod),
+
+            // The constructors of the collections copy their argument, or wrap it
+            IObjectCreationOperation objectCreation => !IsInSystemNamespace(objectCreation.Type),
+            _ => false,
+        };
+    }
+
+    private static bool IsAssertion(IOperation operation, AnalysisContext context)
+        => operation is IInvocationOperation invocation && SymbolEqualityComparer.Default.Equals(invocation.TargetMethod.ContainingType, context.AssertType);
+
+    private static bool IsContainer(IOperation operation, AnalysisContext context)
+        => context.Containers.Any(container => AreEquivalent(container, operation));
+
+    private static bool IsSameOrDerivedType(ITypeSymbol? type, ITypeSymbol? baseType)
+    {
+        for (var current = type; current is not null and not { SpecialType: SpecialType.System_Object }; current = current.BaseType)
+        {
+            if (SymbolEqualityComparer.Default.Equals(current.OriginalDefinition, baseType?.OriginalDefinition))
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Whether the method is known to only read the objects it uses.
+    /// </summary>
+    private static bool IsWithoutSideEffect(IMethodSymbol method)
+    {
+        if (method.IsReadOnly || method.Name is nameof(object.ToString) or nameof(object.GetHashCode) or nameof(object.Equals) or nameof(object.ReferenceEquals) or nameof(object.GetType) or "CompareTo")
+            return true;
+
+        if (!IsInSystemNamespace(method.ContainingType))
+            return false;
+
+        // The types whose instances never change, and the static classes that only read their arguments
+        if (!IsMutable(method.ContainingType) || method.ContainingType.Name is "Enumerable" or "Math" or "Convert" or "Console" or "Debug")
+            return true;
+
+        return method.Name is "Contains" or "ContainsKey" or "ContainsValue" or "IndexOf" or "LastIndexOf" or "BinarySearch" or
+            "TryGetValue" or "GetValueOrDefault" or "Exists" or "Find" or "FindAll" or "FindIndex" or "FindLast" or "FindLastIndex" or "TrueForAll" or
+            "GetEnumerator" or "GetRange" or "GetLength" or "GetValue" or "ToArray" or "ToList" or "AsReadOnly" or "CopyTo" or "Peek" or "TryPeek" or
+            "SequenceEqual" or "SetEquals" or "Overlaps" or "IsSubsetOf" or "IsSupersetOf" or "IsProperSubsetOf" or "IsProperSupersetOf";
+    }
+
+    /// <summary>
+    /// Whether a method that receives a value of this type can change the object.
+    /// </summary>
+    private static bool IsMutable(ITypeSymbol? type)
+    {
+        return type switch
+        {
+            null or ITypeParameterSymbol => true,
+            { SpecialType: SpecialType.System_String or SpecialType.System_Collections_IEnumerable or SpecialType.System_Delegate or SpecialType.System_MulticastDelegate } => false,
+            { TypeKind: TypeKind.Delegate or TypeKind.Enum } => false,
+
+            // A method receives a copy of a value type, except Span<T> and Memory<T>, which give access to the items
+            { IsValueType: true } => type.Name is "Span" or "Memory" or "ArraySegment" && IsInSystemNamespace(type),
+            { TypeKind: TypeKind.Interface, Name: "IEnumerable" or "IReadOnlyCollection" or "IReadOnlyList" or "IReadOnlyDictionary" or "IReadOnlySet" } => !IsInSystemNamespace(type),
+            _ => type.ContainingNamespace is not { Name: "Immutable" or "Frozen", ContainingNamespace.Name: "Collections" },
+        };
+    }
+
+    private static bool IsInSystemNamespace(ITypeSymbol? type)
+    {
+        for (var current = type?.ContainingNamespace; current is not null; current = current.ContainingNamespace)
+        {
+            if (current is { Name: "System", ContainingNamespace.IsGlobalNamespace: true })
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Gets the objects that give access to the value: <c>holder</c> and <c>holder.Items</c> for <c>holder.Items.First</c>.
+    /// </summary>
+    private static IEnumerable<IOperation> GetContainers(IOperation operation)
+    {
+        var current = operation.UnwrapImplicitConversions();
+        while (true)
+        {
+            var container = current switch
+            {
+                IMemberReferenceOperation memberReference => memberReference.Instance,
+                IArrayElementReferenceOperation arrayElementReference => arrayElementReference.ArrayReference,
+                _ => null,
+            };
+            if (container is null)
+                yield break;
+
+            current = container.UnwrapImplicitConversions();
+            yield return current;
+        }
+    }
+
+    // The items of a collection are read using an indexer. The collection is one of the containers.
+    private static ImmutableArray<INamedTypeSymbol> GetDeclaringTypes(IEnumerable<ISymbol> trackedSymbols)
+        => [.. trackedSymbols.Where(symbol => symbol is IFieldSymbol or IPropertySymbol { IsIndexer: false }).Select(symbol => symbol.ContainingType)];
 
     private static void CollectRederivations(IOperation statement, AnalysisContext context, ImmutableArray<IOperation>.Builder rederivations)
     {
@@ -463,10 +598,13 @@ internal static class AssertionReturnValueAnalyzerCommon
 
     private sealed record AnalysisContext(
         AssertionKind Kind,
+        INamedTypeSymbol AssertType,
         IMethodSymbol TargetMethod,
         IOperation ValueOperation,
         IOperation? KeyOperation,
-        ImmutableHashSet<ISymbol> TrackedSymbols);
+        ImmutableHashSet<ISymbol> TrackedSymbols,
+        ImmutableArray<IOperation> Containers,
+        ImmutableArray<INamedTypeSymbol> DeclaringTypes);
 
     internal sealed record AssertionReturnValueMatch(
         IExpressionStatementOperation AssertionStatement,

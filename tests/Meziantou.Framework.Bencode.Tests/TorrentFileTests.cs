@@ -850,7 +850,7 @@ public sealed class TorrentFileTests
 
         var custom = (BencodeString)torrent.AdditionalKeys[new BencodeString("x-custom"u8.ToArray())];
         Assert.Equal("value", custom.ToUtf8String());
-        Assert.True(torrent.Info.AdditionalKeys.ContainsKey(new BencodeString("x-tag"u8.ToArray())));
+        Assert.Contains(new BencodeString("x-tag"u8.ToArray()), torrent.Info.AdditionalKeys);
 
         // They are written back, so the 'info' dictionary and the info-hash do not change
         var written = torrent.ToUtf8ByteArray();

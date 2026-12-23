@@ -58,7 +58,7 @@ public sealed class VorbisCommentTests
         VorbisCommentReader.TryParse(data, tags);
 
         Assert.Equal("Title", tags.Title);
-        Assert.True(tags.CustomFields.ContainsKey("CUSTOMFIELD"));
+        Assert.Contains("CUSTOMFIELD", tags.CustomFields);
         Assert.Equal("CustomValue", tags.CustomFields["CUSTOMFIELD"]);
     }
 

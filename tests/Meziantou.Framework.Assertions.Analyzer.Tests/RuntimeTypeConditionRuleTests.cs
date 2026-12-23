@@ -67,4 +67,49 @@ public sealed class RuntimeTypeConditionRuleTests : AssertionsAnalyzerTestBase
 
         await CreateAnalyzerTest<RuntimeTypeConditionAnalyzerType>(source).RunAsync(XunitCancellationToken);
     }
+
+    [Fact]
+    public async Task Analyzer_DoesNotReportDiagnostic_ForUnboundGenericType()
+    {
+        var source = """
+            using System.Collections.Generic;
+            using Meziantou.Framework.Assertions;
+
+            namespace Sample;
+
+            public static class TestClass
+            {
+                public static void M(object value)
+                {
+                    Assert.True(value.GetType() == typeof(List<>));
+                    Assert.False(value.GetType() == typeof(Dictionary<,>));
+                }
+            }
+            """;
+
+        await CreateAnalyzerTest<RuntimeTypeConditionAnalyzerType>(source).RunAsync(XunitCancellationToken);
+    }
+
+    [Fact]
+    public async Task Analyzer_ReportDiagnostic_AndCodeFix_ForMembersOfTheCurrentType()
+    {
+        var source = """
+            using Meziantou.Framework.Assertions;
+
+            namespace Sample;
+
+            public class Item
+            {
+                public void M()
+                {
+                    Assert.True({|MFAS0046:GetType() == typeof(Item)|});
+                    Assert.True(base.GetType() == typeof(Item));
+                }
+            }
+            """;
+
+        var fixedSource = source.Replace("Assert.True({|MFAS0046:GetType() == typeof(Item)|})", "Assert.IsType<Item>(this)", StringComparison.Ordinal);
+
+        await CreateCodeFixTest<RuntimeTypeConditionAnalyzerType, RuntimeTypeConditionCodeFixProviderType>(source, fixedSource).RunAsync(XunitCancellationToken);
+    }
 }

@@ -109,4 +109,28 @@ public sealed class SetConditionRuleTests : AssertionsAnalyzerTestBase
 
         await CreateAnalyzerTest<SetConditionAnalyzerType>(source).RunAsync(XunitCancellationToken);
     }
+
+    [Fact]
+    public async Task Analyzer_ReportDiagnostic_AndCodeFix_ForMembersOfTheCurrentType()
+    {
+        var source = """
+            using System.Collections.Generic;
+            using Meziantou.Framework.Assertions;
+
+            namespace Sample;
+
+            public class Items : HashSet<int>
+            {
+                public void M(HashSet<int> other)
+                {
+                    Assert.True({|MFAS0041:IsProperSubsetOf(other)|});
+                    Assert.True(base.IsProperSubsetOf(other));
+                }
+            }
+            """;
+
+        var fixedSource = source.Replace("Assert.True({|MFAS0041:IsProperSubsetOf(other)|})", "Assert.ProperSubset(other, this)", StringComparison.Ordinal);
+
+        await CreateCodeFixTest<SetConditionAnalyzerType, SetConditionCodeFixProviderType>(source, fixedSource).RunAsync(XunitCancellationToken);
+    }
 }

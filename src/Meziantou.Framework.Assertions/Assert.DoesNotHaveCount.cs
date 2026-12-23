@@ -8,6 +8,8 @@ public partial class Assert
     [OverloadResolutionPriority(1)]
     public static void DoesNotHaveCount<T>(int expectedCount, [NotNull] T[]? actual, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(expectedCount);
+
         if (actual is null)
         {
             ThrowNullCollection(nameof(DoesNotHaveCount), actualExpression, message, "Not expected count", expectedCount.ToString(CultureInfo.InvariantCulture));
@@ -18,6 +20,8 @@ public partial class Assert
 
     public static void DoesNotHaveCount<T>(int expectedCount, ReadOnlySpan<T> actual, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(expectedCount);
+
         if (actual.Length != expectedCount)
             return;
 
@@ -26,6 +30,8 @@ public partial class Assert
 
     public static void DoesNotHaveCount(int expectedCount, [NotNull] string? actual, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(expectedCount);
+
         if (actual is null)
         {
             ThrowNullCollection(nameof(DoesNotHaveCount), actualExpression, message, "Not expected count", expectedCount.ToString(CultureInfo.InvariantCulture));
@@ -39,6 +45,9 @@ public partial class Assert
 
     public static void DoesNotHaveCount<T>(int expectedCount, [NotNull] IEnumerable<T>? actual, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(expectedCount);
+
+        actual = NullIfDefaultImmutableArray(actual);
         if (actual is null)
         {
             ThrowNullCollection(nameof(DoesNotHaveCount), actualExpression, message, "Not expected count", expectedCount.ToString(CultureInfo.InvariantCulture));
@@ -53,11 +62,14 @@ public partial class Assert
         if (!CountSatisfies(actualSnapshot, expectedCount, CountComparison.Equal))
             return;
 
-        throw new AssertionException(ErrorFormatter.Format(new NegativeCountAssertionError<IReadOnlyList<T>>(nameof(DoesNotHaveCount), expectedCount, actualSnapshot.Items.Count, actualSnapshot.Items, actualExpression, message)));
+        throw new AssertionException(ErrorFormatter.Format(new NegativeCountAssertionError<IReadOnlyList<T>>(nameof(DoesNotHaveCount), expectedCount, actualSnapshot.GetReportedItems().Count, actualSnapshot.GetReportedItems(), actualExpression, message)));
     }
 
     public static void DoesNotHaveCount(int expectedCount, [NotNull] System.Collections.IEnumerable? actual, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(expectedCount);
+
+        actual = NullIfDefaultImmutableArray(actual);
         if (actual is null)
         {
             ThrowNullCollection(nameof(DoesNotHaveCount), actualExpression, message, "Not expected count", expectedCount.ToString(CultureInfo.InvariantCulture));
@@ -70,11 +82,13 @@ public partial class Assert
         if (!CountSatisfies(actualSnapshot, expectedCount, CountComparison.Equal))
             return;
 
-        throw new AssertionException(ErrorFormatter.Format(new NegativeCountAssertionError<IReadOnlyList<object?>>(nameof(DoesNotHaveCount), expectedCount, actualSnapshot.Items.Count, actualSnapshot.Items, actualExpression, message)));
+        throw new AssertionException(ErrorFormatter.Format(new NegativeCountAssertionError<IReadOnlyList<object?>>(nameof(DoesNotHaveCount), expectedCount, actualSnapshot.GetReportedItems().Count, actualSnapshot.GetReportedItems(), actualExpression, message)));
     }
 
     public static async Task DoesNotHaveCount<T>(int expectedCount, [NotNull] IAsyncEnumerable<T>? actual, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(expectedCount);
+
         if (actual is null)
         {
             ThrowNullCollection(nameof(DoesNotHaveCount), actualExpression, message, "Not expected count", expectedCount.ToString(CultureInfo.InvariantCulture));
@@ -85,6 +99,6 @@ public partial class Assert
             return;
 
         // The sequence has exactly expectedCount items, all observed, so it can be reported like a synchronous one.
-        throw new AssertionException(ErrorFormatter.Format(new NegativeCountAssertionError<IReadOnlyList<T>>(nameof(DoesNotHaveCount), expectedCount, actualSnapshot.Items.Count, actualSnapshot.Items, actualExpression, message)));
+        throw new AssertionException(ErrorFormatter.Format(new NegativeCountAssertionError<IReadOnlyList<T>>(nameof(DoesNotHaveCount), expectedCount, actualSnapshot.GetReportedItems().Count, actualSnapshot.GetReportedItems(), actualExpression, message)));
     }
 }

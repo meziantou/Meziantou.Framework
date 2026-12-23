@@ -162,7 +162,7 @@ public sealed class Jpeg2000DecoderConformanceTests
         {
             foreach (var workers in (int[])[2, 3, 16])
             {
-                Assert.True(expected.SequenceEqual(Decode(data, workers)), $"{id}: {workers} workers decode something else.");
+                Assert.Equal(expected, Decode(data, workers), message: $"{id}: {workers} workers decode something else.");
             }
         }
         finally

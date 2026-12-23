@@ -319,8 +319,9 @@ internal static class CountAssertionAnalyzerCommon
         switch (operation)
         {
             case IPropertyReferenceOperation { Instance: { } instance } propertyReferenceOperation
-                when IsLengthProperty(propertyReferenceOperation.Property, symbols) ||
-                     IsCollectionCountProperty(propertyReferenceOperation.Property, symbols):
+                when !AssertionsAnalyzerHelpers.IsBaseReference(instance) &&
+                     (IsLengthProperty(propertyReferenceOperation.Property, symbols) ||
+                     IsCollectionCountProperty(propertyReferenceOperation.Property, symbols)):
                 collectionOperation = instance;
                 countOperation = propertyReferenceOperation;
                 return true;

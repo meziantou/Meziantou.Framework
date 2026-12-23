@@ -121,12 +121,17 @@ public sealed class ArchitectureModel
     /// <param name="options">The assemblies to load and the loading options.</param>
     /// <returns>The architecture.</returns>
     /// <exception cref="BadImageFormatException">A file is not a .NET assembly.</exception>
+    /// <exception cref="ArgumentException">Several assemblies have the same name and define the same type, and an assembly references one of them without a way to know which one.</exception>
+    /// <remarks>
+    /// An assembly given twice is loaded once. Different assemblies that have the same name are all loaded. A reference to this name refers to the one that is in
+    /// the folder of the assembly that contains the reference, then to the one that has the referenced version.
+    /// </remarks>
     public static ArchitectureModel Load(ArchitectureLoadOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
 
         var images = new List<AssemblyImage>();
-        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var identities = new HashSet<(string Name, Guid Mvid)>();
         foreach (var path in options.AssemblyPaths)
         {
             var fullPath = Path.GetFullPath(path);
@@ -138,12 +143,16 @@ public sealed class ArchitectureModel
             AddImage(AssemblyImage.FromPEImage([.. image.Span], filePath: null, options.ReadSourceLocations));
         }
 
-        return new ArchitectureModel(images, options.ReferenceSearchDirectories);
+        var architecture = new ArchitectureModel(images, options.ReferenceSearchDirectories);
+        if (architecture.FindAmbiguousReference() is { } error)
+            throw new ArgumentException(error, nameof(options));
 
-        // An assembly loaded twice is read once
+        return architecture;
+
+        // An assembly loaded twice is read once. Two different assemblies can have the same name.
         void AddImage(AssemblyImage image)
         {
-            if (names.Add(image.Name))
+            if (identities.Add((image.Name.ToUpperInvariant(), image.Mvid)))
             {
                 images.Add(image);
             }
@@ -165,8 +174,15 @@ public sealed class ArchitectureModel
     public TypeElement? FindType(Type type)
     {
         ArgumentNullException.ThrowIfNull(type);
-        var types = _typesByFullName.GetValueOrDefault(MetadataNames.GetFullName(type));
-        return types?.Find(element => string.Equals(element.Assembly.Name, type.Assembly.GetName().Name, StringComparison.OrdinalIgnoreCase)) ?? types?[0];
+        if (!_typesByFullName.TryGetValue(MetadataNames.GetFullName(type), out var types))
+            return null;
+
+        if (types.Count == 1)
+            return types[0];
+
+        return types.Find(element => element.Assembly.Image.Mvid == type.Module.ModuleVersionId)
+            ?? types.Find(element => string.Equals(element.Assembly.Name, type.Assembly.GetName().Name, StringComparison.OrdinalIgnoreCase))
+            ?? types[0];
     }
 
     /// <summary>Gets the type of the architecture that corresponds to a <see cref="Type"/>.</summary>
@@ -180,14 +196,49 @@ public sealed class ArchitectureModel
         if (!_typesByFullName.TryGetValue(reference.FullName, out var types))
             return null;
 
-        if (types.Count > 1 && reference.AssemblyName is not null)
+        if (types.Count > 1)
         {
-            var match = types.Find(type => string.Equals(type.Assembly.Name, reference.AssemblyName, StringComparison.OrdinalIgnoreCase));
-            if (match is not null)
-                return match;
+            if (reference.Origin.IsSameAssembly && types.Find(type => type.Assembly.Image == reference.Origin.Image) is { } sameAssemblyType)
+                return sameAssemblyType;
+
+            if (reference.AssemblyName is not null)
+            {
+                foreach (var image in Resolver.GetArchitectureAssemblies(reference.AssemblyName, reference.Origin))
+                {
+                    if (types.Find(type => type.Assembly.Image == image) is { } match)
+                        return match;
+                }
+            }
         }
 
         return types[0];
+    }
+
+    // Two assemblies that have the same name and define the same type are ambiguous when another assembly references them and nothing tells which one it uses
+    private string? FindAmbiguousReference()
+    {
+        foreach (var assembly in Assemblies)
+        {
+            var reader = assembly.Image.Reader;
+            foreach (var handle in reader.AssemblyReferences)
+            {
+                var reference = reader.GetAssemblyReference(handle);
+                var name = reader.GetString(reference.Name);
+                var images = Resolver.GetBestArchitectureAssemblies(name, new TypeReferenceOrigin(assembly.Image, reference.Version));
+                if (images.Count < 2)
+                    continue;
+
+                var types = Assemblies.Where(candidate => images.Contains(candidate.Image)).SelectMany(candidate => candidate.Types)
+                    .GroupBy(type => type.FullName, StringComparer.Ordinal)
+                    .FirstOrDefault(group => group.Count() > 1)?.ToList();
+                if (types is not null)
+                    return $"The assembly {GetDisplayName(assembly)} references '{name}, Version={reference.Version}', but {GetDisplayName(types[0].Assembly)} and {GetDisplayName(types[1].Assembly)} both match and define the type '{types[0].FullName}'. Load them in separate architectures.";
+            }
+        }
+
+        return null;
+
+        static string GetDisplayName(AssemblyElement assembly) => assembly.FilePath is null ? $"'{assembly.Name}, Version={assembly.Version}' (loaded from memory)" : $"'{assembly.FilePath}'";
     }
 
     internal bool IsCompilerGeneratedType(string fullName) => _compilerGeneratedTypes.Contains(fullName);

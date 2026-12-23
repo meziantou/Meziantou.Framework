@@ -346,8 +346,8 @@ public sealed class ImmutableEquatableDictionaryTests
         var icoll = (ICollection<KeyValuePair<string, int>>)dict;
 
         Assert.True(icoll.IsReadOnly);
-        Assert.True(icoll.Contains(new KeyValuePair<string, int>("a", 1)));
-        Assert.False(icoll.Contains(new KeyValuePair<string, int>("a", 2)));
+        Assert.Contains(new KeyValuePair<string, int>("a", 1), icoll);
+        Assert.DoesNotContain(new KeyValuePair<string, int>("a", 2), icoll);
     }
 
     [Fact]

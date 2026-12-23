@@ -764,7 +764,7 @@ public sealed class UrlPatternCollectionTests
 
         Assert.NotNull(result);
         Assert.Equal("users", result.Pathname.Groups["type"]);
-        Assert.False(result.Pathname.Groups.ContainsKey("category"));
+        Assert.DoesNotContain("category", result.Pathname.Groups);
     }
 
     [Fact]

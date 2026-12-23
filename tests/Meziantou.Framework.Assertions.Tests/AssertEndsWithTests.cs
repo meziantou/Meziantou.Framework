@@ -118,12 +118,12 @@ public sealed class AssertEndsWithTests
     public void Span_FailsWhenActualIsShorter()
     {
         AssertionTestHelpers.Validate(() => AssertionsAssert.EndsWith<int>([1, 2, 3], [2, 3]), """
-            Assert.EndsWith() assertion failed.
+            Assert.EndsWith() assertion failed: The actual value is shorter than the expected suffix.
             Expected expression: [1, 2, 3]
             Actual expression:   [2, 3]
-            Index of first difference: 2
-            Expected suffix: [1, 2, 3̲]
-            Actual:          [2, 3̲]
+            Index of first difference: 0
+            Expected suffix: [1̲, 2, 3]
+            Actual:          [2, 3]
             """);
     }
 
@@ -687,5 +687,33 @@ public sealed class AssertEndsWithTests
                 await AssertContainsTests.AssertComplementsAsync(() => AssertionsAssert.EndsWith(expected, AssertionTestHelpers.ToAsyncEnumerable(actual)), () => AssertionsAssert.DoesNotEndWith(expected, AssertionTestHelpers.ToAsyncEnumerable(actual)));
             }
         }
+    }
+
+    [Fact]
+    public void ActualIsShorterThanTheSuffix_DoesNotReportAMatchingItem()
+    {
+        AssertionTestHelpers.Validate(() => AssertionsAssert.EndsWith("abcdef", "ef"), """
+            Assert.EndsWith() assertion failed: The actual value is shorter than the expected suffix.
+            Expected expression: "abcdef"
+            Actual expression:   "ef"
+            Comparison: Ordinal
+            Index of first difference: 0
+            Expected suffix: "a̲bcdef"
+            Actual:          "ef"
+            """);
+
+        var exception = AssertionsAssert.Throws<AssertionException>(() => AssertionsAssert.EndsWith(new List<int> { 1, 2, 3 }, new List<int> { 2, 3 }));
+        AssertionsAssert.Contains("Index of first difference: 0", exception.Message);
+        AssertionsAssert.Contains("shorter than the expected suffix", exception.Message);
+    }
+
+    [Fact]
+    public void IgnoreCase_ComparesSurrogatePairsAsAUnit()
+    {
+        var suffix = AssertionsAssert.Throws<AssertionException>(() => AssertionsAssert.EndsWith("\U00010400x", "\U00010428y", ignoreCase: true));
+        AssertionsAssert.Contains("Index of first difference: 2", suffix.Message);
+
+        var prefix = AssertionsAssert.Throws<AssertionException>(() => AssertionsAssert.StartsWith("\U00010400x", "\U00010428y", ignoreCase: true));
+        AssertionsAssert.Contains("Index of first difference: 2", prefix.Message);
     }
 }

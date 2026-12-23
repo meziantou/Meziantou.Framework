@@ -2510,7 +2510,7 @@ __metadata:
         Assert.HasCount(6, result);
         Assert.Equal("b", Assert.Single(result, d => d.Name == "real-b").Metadata["alias"]);
         Assert.Equal("renamed", Assert.Single(result, d => d.Name == "@acme/icons").Metadata["alias"]);
-        Assert.False(Assert.Single(result, d => d.Name == "a").Metadata.ContainsKey("alias"));
+        Assert.DoesNotContain("alias", Assert.Single(result, d => d.Name == "a").Metadata);
     }
 
     [Fact]

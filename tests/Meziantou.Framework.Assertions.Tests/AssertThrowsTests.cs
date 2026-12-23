@@ -749,4 +749,28 @@ public sealed class AssertThrowsTests
         await Assert.DoesNotThrow(() => Task.CompletedTask);
         #endregion
     }
+
+    [Fact]
+    public void ExceptionWhoseMessageThrows()
+    {
+        // A lambda that only throws would be bound to the asynchronous overloads
+        Action action = () => throw new ThrowingMessageException();
+        AssertionsAssert.Throws<ThrowingMessageException>(action);
+        AssertionsAssert.ThrowsAny<Exception>(action);
+        AssertionsAssert.Throws<AssertionException>(() => AssertionsAssert.Throws<InvalidOperationException>(action));
+        AssertionsAssert.Throws<AssertionException>(() => AssertionsAssert.DoesNotThrow(action));
+
+        Action<int> assertion = _ => throw new ThrowingMessageException();
+        var all = AssertionsAssert.Throws<AssertionException>(() => AssertionsAssert.All(new[] { 1 }, assertion));
+        AssertionsAssert.Contains("Item at index 0 failed", all.Message);
+        var collection = AssertionsAssert.Throws<AssertionException>(() => AssertionsAssert.Collection(new[] { 1 }, assertion));
+        AssertionsAssert.Contains("Item at index 0 failed", collection.Message);
+    }
+
+#pragma warning disable CA1032 // The test only needs the default constructor
+    private sealed class ThrowingMessageException : Exception
+    {
+        public override string Message => throw new NotSupportedException();
+    }
+#pragma warning restore CA1032
 }

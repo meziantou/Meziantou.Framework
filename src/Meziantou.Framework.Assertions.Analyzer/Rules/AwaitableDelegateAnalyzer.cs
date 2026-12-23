@@ -36,12 +36,12 @@ public sealed class AwaitableDelegateAnalyzer : DiagnosticAnalyzer
     private static void Analyze(OperationAnalysisContext context, INamedTypeSymbol assertType, AwaitableDelegateAnalyzerCommon.Symbols symbols)
     {
         var argumentOperation = (IArgumentOperation)context.Operation;
-        if (!AwaitableDelegateAnalyzerCommon.TryGetMatch(argumentOperation, assertType, symbols, out var match))
-            return;
-
-        var awaitedValue = match.AwaitableType is null
-            ? "the task of this async void lambda"
-            : "the returned " + match.AwaitableType.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat);
-        context.ReportDiagnostic(Descriptor, match.DelegateCreation, awaitedValue);
+        foreach (var match in AwaitableDelegateAnalyzerCommon.GetMatches(argumentOperation, assertType, symbols))
+        {
+            var awaitedValue = match.AwaitableType is null
+                ? "the task of this async void lambda"
+                : "the returned " + match.AwaitableType.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat);
+            context.ReportDiagnostic(Descriptor, match.DelegateCreation, awaitedValue);
+        }
     }
 }

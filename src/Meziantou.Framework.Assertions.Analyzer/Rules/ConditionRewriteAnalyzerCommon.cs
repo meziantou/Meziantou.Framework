@@ -32,11 +32,10 @@ internal static class ConditionRewriteAnalyzerCommon
     {
         var enumerableType = compilation.GetTypeByMetadataName("System.Linq.Enumerable");
         var setType = compilation.GetTypeByMetadataName("System.Collections.Generic.ISet`1");
-        var nonGenericEnumerableType = compilation.GetTypeByMetadataName("System.Collections.IEnumerable");
         var comparableType = compilation.GetTypeByMetadataName("System.IComparable`1");
         var equatableType = compilation.GetTypeByMetadataName("System.IEquatable`1");
         var stringComparisonType = compilation.GetTypeByMetadataName("System.StringComparison");
-        if (enumerableType is null || setType is null || nonGenericEnumerableType is null || comparableType is null || equatableType is null)
+        if (enumerableType is null || setType is null || comparableType is null || equatableType is null)
         {
             symbols = null;
             return false;
@@ -51,9 +50,11 @@ internal static class ConditionRewriteAnalyzerCommon
         var objectType = compilation.GetSpecialType(SpecialType.System_Object);
         var stringType = compilation.GetSpecialType(SpecialType.System_String);
 
+        // With C# 14, the extension methods of MemoryExtensions apply to the arrays, before the ones of Enumerable
         var sequenceEqualMethods = enumerableType.GetMembers("SequenceEqual")
+            .Concat(compilation.GetTypeByMetadataName("System.MemoryExtensions")?.GetMembers("SequenceEqual") ?? [])
             .OfType<IMethodSymbol>()
-            .Where(m => m is { IsStatic: true, IsExtensionMethod: true, Parameters.Length: 2 })
+            .Where(m => m is { IsStatic: true, IsExtensionMethod: true })
             .Select(m => m.OriginalDefinition)
             .ToImmutableArray();
 
@@ -98,7 +99,6 @@ internal static class ConditionRewriteAnalyzerCommon
             stringStaticEqualsMethods,
             setProperSubsetMethod,
             setProperSupersetMethod,
-            nonGenericEnumerableType,
             comparableType,
             equatableType,
             stringComparisonType);
@@ -205,7 +205,8 @@ internal static class ConditionRewriteAnalyzerCommon
         {
             var expectedOperand = invocation.Arguments[0].Value.UnwrapImplicitConversions();
             var actualOperand = invocation.Arguments[1].Value.UnwrapImplicitConversions();
-            if (MayBeComparedAsSequence(expectedOperand.Type, symbols) || MayBeComparedAsSequence(actualOperand.Type, symbols) ||
+            if (AssertionsAnalyzerHelpers.MayBeComparedByContent(expectedOperand.Type, includeOpenClasses: true) ||
+                AssertionsAnalyzerHelpers.MayBeComparedByContent(actualOperand.Type, includeOpenClasses: true) ||
                 !HaveSameTypeOnceBoxed(expectedOperand.Type, actualOperand.Type))
             {
                 match = default;
@@ -222,8 +223,12 @@ internal static class ConditionRewriteAnalyzerCommon
             var actualOperand = instance.UnwrapImplicitConversions();
             var expectedOperand = invocation.Arguments[0].Value.UnwrapImplicitConversions();
 
-            // Assert.Equal compares sequences element by element, which Equals does not
-            if (MayBeComparedAsSequence(actualOperand.Type, symbols) || MayBeComparedAsSequence(expectedOperand.Type, symbols))
+            // Assert.Equal compares sequences element by element, which Equals does not. Assert.Equal inspects its arguments
+            // at run time, so the value must provably not be a sequence: rewriting the assertion could otherwise turn a
+            // failing assertion into a passing one.
+            if (AssertionsAnalyzerHelpers.MayBeComparedByContent(actualOperand.Type, includeOpenClasses: true) ||
+                AssertionsAnalyzerHelpers.MayBeComparedByContent(expectedOperand.Type, includeOpenClasses: true) ||
+                AssertionsAnalyzerHelpers.IsBaseReference(actualOperand))
             {
                 match = default;
                 return false;
@@ -286,25 +291,28 @@ internal static class ConditionRewriteAnalyzerCommon
             return false;
         }
 
-        IOperation actualOperand;
-        IOperation expectedOperand;
-        if (invocation.Instance is not null)
+        // Assert.Equal compares the items that are collections by content, and the boxed numbers by value
+        if (invocation.TargetMethod.TypeArguments is not [var itemType] || AssertionsAnalyzerHelpers.MayBeComparedByContent(itemType, includeOpenClasses: false))
         {
-            actualOperand = invocation.Instance.UnwrapImplicitConversions();
-            expectedOperand = invocation.Arguments[0].Value.UnwrapImplicitConversions();
+            match = default;
+            return false;
         }
-        else
-        {
-            var firstArgument = invocation.Arguments.FirstOrDefault(a => a.Parameter?.Name == "first");
-            var secondArgument = invocation.Arguments.FirstOrDefault(a => a.Parameter?.Name == "second");
-            if (firstArgument is null || secondArgument is null)
-            {
-                match = default;
-                return false;
-            }
 
-            actualOperand = firstArgument.Value.UnwrapImplicitConversions();
-            expectedOperand = secondArgument.Value.UnwrapImplicitConversions();
+        // The overload with a comparer has no matching rewrite
+        var actualOperand = (invocation.Instance ?? invocation.Arguments.FirstOrDefault(a => a.Parameter?.Name is "first" or "span")?.Value)?.UnwrapImplicitConversions();
+        var expectedOperand = invocation.Arguments.FirstOrDefault(a => a.Parameter?.Name is "second" or "other")?.Value.UnwrapImplicitConversions();
+        if (actualOperand is null || expectedOperand is null ||
+            invocation.Arguments.Any(a => a is { Parameter.Name: "comparer", ArgumentKind: not ArgumentKind.DefaultValue }))
+        {
+            match = default;
+            return false;
+        }
+
+        // MemoryExtensions is only supported for the arrays that C# 14 converts to a span
+        if (originalDefinition.ContainingType.Name is "MemoryExtensions" && (actualOperand.Type is not IArrayTypeSymbol || expectedOperand.Type is not IArrayTypeSymbol))
+        {
+            match = default;
+            return false;
         }
 
         var assertionMethodName = conditionExpectedToBeFalse ? NotEqualAssertionMethodName : EqualAssertionMethodName;
@@ -481,7 +489,7 @@ internal static class ConditionRewriteAnalyzerCommon
         }
 
         var interfaceMethod = isSubset ? symbols.SetProperSubsetMethod : symbols.SetProperSupersetMethod;
-        if (!ImplementsSetMethod(invocation.TargetMethod, interfaceMethod))
+        if (!ImplementsSetMethod(invocation.TargetMethod, interfaceMethod) || AssertionsAnalyzerHelpers.IsBaseReference(instance))
         {
             match = default;
             return false;
@@ -587,7 +595,9 @@ internal static class ConditionRewriteAnalyzerCommon
             typeOfCandidate is ITypeOfOperation { TypeOperand: { } typeOperand } &&
             // GetType() never returns Nullable<T> (a boxed Nullable<T> is a boxed T), but Assert.IsType<Nullable<T>>
             // accepts a boxed T, so the rewrite would turn an assertion that always fails into one that can pass
-            typeOperand.OriginalDefinition.SpecialType is not SpecialType.System_Nullable_T)
+            typeOperand.OriginalDefinition.SpecialType is not SpecialType.System_Nullable_T &&
+            CanBeTypeArgument(typeOperand) &&
+            !AssertionsAnalyzerHelpers.IsBaseReference(instance))
         {
             receiver = instance.UnwrapImplicitConversions();
             type = typeOperand;
@@ -597,6 +607,13 @@ internal static class ConditionRewriteAnalyzerCommon
         receiver = null!;
         type = null!;
         return false;
+
+        // No value is of one of the other types, so the condition is always false
+        static bool CanBeTypeArgument(ITypeSymbol type)
+        {
+            return type is not (INamedTypeSymbol { IsUnboundGenericType: true } or IPointerTypeSymbol or IFunctionPointerTypeSymbol or
+                                { SpecialType: SpecialType.System_Void } or { IsRefLikeType: true } or { IsStatic: true });
+        }
     }
 
     // ---------------------------------------------------------------------------------------------------------
@@ -697,34 +714,6 @@ internal static class ConditionRewriteAnalyzerCommon
     }
 
     /// <summary>
-    /// <c>Assert.Equal</c> inspects its arguments at run time and compares sequences element by element, which
-    /// <c>Equals</c> never does. The rewrite is therefore only safe when the value provably cannot be a sequence:
-    /// a value type or a sealed type that does not implement <see cref="System.Collections.IEnumerable"/>. An
-    /// <c>object</c>, an interface or an open class could hold a collection at run time, and rewriting those can
-    /// turn a failing assertion into a passing one.
-    /// </summary>
-    private static bool MayBeComparedAsSequence(ITypeSymbol? type, Symbols symbols)
-    {
-        if (type is null)
-            return true;
-
-        // Assert.Equal compares strings as strings, never as sequences of characters
-        if (type.SpecialType == SpecialType.System_String)
-            return false;
-
-        if (SymbolEqualityComparer.Default.Equals(type, symbols.NonGenericEnumerableType))
-            return true;
-
-        foreach (var interfaceType in type.AllInterfaces)
-        {
-            if (SymbolEqualityComparer.Default.Equals(interfaceType, symbols.NonGenericEnumerableType))
-                return true;
-        }
-
-        return type is { IsValueType: false, IsSealed: false };
-    }
-
-    /// <summary>
     /// Types whose <c>==</c> operator performs the same comparison as <c>Assert.Equal</c>. Floating point types are
     /// excluded because <c>double.NaN == double.NaN</c> is false while <c>double.NaN.Equals(double.NaN)</c> is true.
     /// </summary>
@@ -766,7 +755,6 @@ internal static class ConditionRewriteAnalyzerCommon
         ImmutableArray<IMethodSymbol> StringStaticEqualsMethods,
         IMethodSymbol SetProperSubsetMethod,
         IMethodSymbol SetProperSupersetMethod,
-        INamedTypeSymbol NonGenericEnumerableType,
         INamedTypeSymbol ComparableType,
         INamedTypeSymbol EquatableType,
         INamedTypeSymbol? StringComparisonType);

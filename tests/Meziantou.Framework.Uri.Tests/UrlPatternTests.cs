@@ -1106,7 +1106,7 @@ public sealed class UrlPatternTests
 
         Assert.NotNull(result);
         Assert.Equal("/books/123", result.Pathname.Input);
-        Assert.True(result.Pathname.Groups.ContainsKey("id"));
+        Assert.Contains("id", result.Pathname.Groups);
         Assert.Equal("123", result.Pathname.Groups["id"]);
     }
 

@@ -726,8 +726,9 @@ public sealed class AssertContainsTests
             Actual:           [["A", 1]]
             """);
 
-        AssertionsAssert.Equal(1, AssertionsAssert.Contains("a", actual, StringComparer.Ordinal));
-        AssertionsAssert.Throws<AssertionException>(() => AssertionsAssert.DoesNotContain("a", actual, StringComparer.Ordinal));
+        AssertionsAssert.Throws<AssertionException>(() => AssertionsAssert.Contains("a", actual, StringComparer.Ordinal));
+        AssertionsAssert.DoesNotContain("a", actual, StringComparer.Ordinal);
+        AssertionsAssert.Equal(1, AssertionsAssert.Contains("A", actual, StringComparer.Ordinal));
 
         AssertionsAssert.Throws<AssertionException>(() => AssertionsAssert.Contains("b", actual, StringComparer.OrdinalIgnoreCase));
         AssertionsAssert.DoesNotContain("b", actual, StringComparer.OrdinalIgnoreCase);
@@ -1360,5 +1361,16 @@ public sealed class AssertContainsTests
         Assert.Equal(42, age);
         Assert.DoesNotContain("Bob", ages);
         #endregion
+    }
+
+    [Fact]
+    public void Contains_ExplicitComparerReplacesAStricterDictionaryComparer()
+    {
+        IReadOnlyDictionary<string, int> actual = new Dictionary<string, int>(StringComparer.Ordinal) { ["A"] = 1 };
+
+        AssertionsAssert.Equal(1, AssertionsAssert.Contains("a", actual, StringComparer.OrdinalIgnoreCase));
+        AssertionsAssert.Throws<AssertionException>(() => AssertionsAssert.DoesNotContain("a", actual, StringComparer.OrdinalIgnoreCase));
+        AssertionsAssert.Throws<AssertionException>(() => AssertionsAssert.Contains("a", actual));
+        AssertionsAssert.DoesNotContain("a", actual);
     }
 }

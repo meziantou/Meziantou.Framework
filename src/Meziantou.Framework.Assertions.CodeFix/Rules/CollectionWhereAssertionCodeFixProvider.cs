@@ -4,7 +4,6 @@ using Microsoft.CodeAnalysis.CodeActions;
 using Microsoft.CodeAnalysis.CodeFixes;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
-using Microsoft.CodeAnalysis.Formatting;
 
 namespace Meziantou.Framework.Analyzers.Assertions;
 
@@ -82,12 +81,12 @@ public sealed class CollectionWhereAssertionCodeFixProvider : CodeFixProvider
         {
             if (argument != match.ActualArgument.Syntax)
             {
-                arguments.Add(argument);
+                arguments.Add(argument.WithoutTrivia());
                 continue;
             }
 
             // The filtered sequence is replaced by the source, and the filter becomes the predicate of the assertion
-            arguments.Add(argument.WithExpression(sourceExpression.WithoutTrivia()));
+            arguments.Add(argument.WithExpression(sourceExpression.WithoutTrivia()).WithoutTrivia());
 
             var predicateArgument = SyntaxFactory.Argument(predicateExpression.WithoutTrivia());
             if (argument.NameColon is not null)
@@ -100,10 +99,8 @@ public sealed class CollectionWhereAssertionCodeFixProvider : CodeFixProvider
 
         var newInvocationExpression = invocationExpression
             .WithExpression(AssertionCodeFixHelpers.ReplaceMethodName(invocationExpression.Expression, match.AssertionMethodName))
-            .WithArgumentList(SyntaxFactory.ArgumentList(SyntaxFactory.SeparatedList(arguments)))
-            .WithAdditionalAnnotations(Formatter.Annotation);
+            .WithArgumentList(SyntaxFactory.ArgumentList(SyntaxFactory.SeparatedList(arguments)));
 
-        var newRoot = root.ReplaceNode(invocationExpression, newInvocationExpression);
-        return document.WithSyntaxRoot(newRoot);
+        return AssertionCodeFixHelpers.ReplaceInvocation(document, root, invocationExpression, newInvocationExpression);
     }
 }

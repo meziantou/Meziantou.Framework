@@ -36,7 +36,7 @@ public sealed class PsdEncoderTests
         Assert.Equal((int)compression, picture.Compression);
         Assert.Null(picture.LayerCount);
         Assert.False(picture.HasNoRealComposite);
-        Assert.True(picture.Resources.ContainsKey(1057));
+        Assert.Contains(1057, picture.Resources);
 
         using var decoded = Image.Load(data);
         var expectedFormat = format switch

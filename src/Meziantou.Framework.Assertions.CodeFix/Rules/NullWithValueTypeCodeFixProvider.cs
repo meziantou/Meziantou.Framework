@@ -4,7 +4,6 @@ using Microsoft.CodeAnalysis.CodeActions;
 using Microsoft.CodeAnalysis.CodeFixes;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
-using Microsoft.CodeAnalysis.Formatting;
 
 namespace Meziantou.Framework.Analyzers.Assertions;
 
@@ -43,7 +42,7 @@ public sealed class NullWithValueTypeCodeFixProvider : CodeFixProvider
             if (!AssertionCodeFixHelpers.TryGetInvocationOperation(semanticModel, invocationExpression, context.CancellationToken, out var invocationOperation))
                 continue;
 
-            if (!AssertionMethodSelectionAnalyzerCommon.TryGetNullNotNullValueTypeMatch(invocationOperation, assertType, unionAttributeType, unionInterfaceType, out var match) || invocationExpression.ArgumentList.Arguments.Count != 1)
+            if (!AssertionMethodSelectionAnalyzerCommon.TryGetNullNotNullValueTypeMatch(invocationOperation, assertType, unionAttributeType, unionInterfaceType, out var match) || !AssertionCodeFixHelpers.TryGetMessageArguments(invocationOperation, invocationExpression, operandCount: 1, out _))
                 continue;
 
             context.RegisterCodeFix(CodeAction.Create(title: "Use Assert." + match.AssertionMethodName, createChangedDocument: ct => ApplyFixAsync(context.Document, invocationExpression, assertType, unionAttributeType, unionInterfaceType, ct), equivalenceKey: GetType().FullName), diagnostic);
@@ -69,7 +68,7 @@ public sealed class NullWithValueTypeCodeFixProvider : CodeFixProvider
         if (!AssertionCodeFixHelpers.TryGetInvocationOperation(semanticModel, invocationExpression, cancellationToken, out var invocationOperation))
             return document;
 
-        if (!AssertionMethodSelectionAnalyzerCommon.TryGetNullNotNullValueTypeMatch(invocationOperation, assertType, unionAttributeType, unionInterfaceType, out var match) || invocationExpression.ArgumentList.Arguments.Count != 1 || !AssertionCodeFixHelpers.TryGetExpressionSyntax(match.ActualOperation, out var actualValueExpression))
+        if (!AssertionMethodSelectionAnalyzerCommon.TryGetNullNotNullValueTypeMatch(invocationOperation, assertType, unionAttributeType, unionInterfaceType, out var match) || !AssertionCodeFixHelpers.TryGetMessageArguments(invocationOperation, invocationExpression, operandCount: 1, out var messageArguments) || !AssertionCodeFixHelpers.TryGetExpressionSyntax(match.ActualOperation, out var actualValueExpression))
             return document;
 
         var typeName = match.ValueType.ToMinimalDisplayString(semanticModel, invocationExpression.SpanStart);
@@ -79,9 +78,9 @@ public sealed class NullWithValueTypeCodeFixProvider : CodeFixProvider
             [
                 SyntaxFactory.Argument(defaultExpression),
                 SyntaxFactory.Argument(actualValueExpression.WithoutTrivia()),
+                .. messageArguments,
             ]));
 
-        var newRoot = root.ReplaceNode(invocationExpression, fixedInvocation.WithAdditionalAnnotations(Formatter.Annotation));
-        return document.WithSyntaxRoot(newRoot);
+        return AssertionCodeFixHelpers.ReplaceInvocation(document, root, invocationExpression, fixedInvocation);
     }
 }

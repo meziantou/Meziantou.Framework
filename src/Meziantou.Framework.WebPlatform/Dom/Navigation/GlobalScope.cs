@@ -105,6 +105,12 @@ public abstract partial class GlobalScope : EventTarget
     /// <summary>Whether scripting is enabled for the global object (https://html.spec.whatwg.org/multipage/webappapis.html#concept-environment-script).</summary>
     internal abstract bool IsScriptingEnabled { get; }
 
+    /// <summary>
+    /// Whether the global object can open a session with a device of the host: its document is fully active, or its worker is
+    /// not closing. The devices are closed when the global object goes away, so a device opened later would never be closed.
+    /// </summary>
+    internal bool CanOpenDevices => this is Window window ? window.Document.IsFullyActive && window.BrowsingContext is { IsDestroyed: false } : CanRunScript;
+
     /// <summary>Whether the host disabled the scripts of the page at runtime (see <see cref="BrowsingContext.IsScriptExecutionDisabled"/>).</summary>
     internal virtual bool IsScriptExecutionDisabled => false;
 

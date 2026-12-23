@@ -24,7 +24,12 @@ public static partial class WebPlatformFuzzTargets
     private const byte UsbRunTasks = 14;
     private const byte UsbDisconnect = 15;
     private const byte UsbConstruct = 16;
-    private const byte UsbOperationCount = 17;
+    private const byte UsbForget = 17;
+    private const byte UsbGrant = 18;
+    private const byte UsbRemoveFrame = 19;
+    private const byte UsbCompleteLate = 20;
+    private const byte UsbOperationCount = 21;
+    private const byte UsbLateOpen = 252;
 
     private static readonly HashSet<string> UsbErrorNames = new(StringComparer.Ordinal)
     {
@@ -33,8 +38,9 @@ public static partial class WebPlatformFuzzTargets
 
     /// <summary>
     /// Builds a device from the input (its configurations, interfaces, alternate settings and endpoints, and the answer of
-    /// each operation: success, a transfer status, an error or no answer), then runs a sequence of operations on its
-    /// <c>USBDevice</c>, and checks the properties of the state: the operations fail only with the errors of WebUSB, every
+    /// each operation: success, a transfer status, an error, a late answer or no answer), then runs a sequence of operations
+    /// on the <c>USBDevice</c> of a frame, and checks the properties of the state: each session of the device is closed once
+    /// when the page does not use it anymore, the operations fail only with the errors of WebUSB, every
     /// task completes once the tasks ran unless the device did not answer, the current configuration is one of the
     /// configurations of the device, a claimed interface belongs to the current configuration of an opened device, and the
     /// alternate setting of an interface is one of its alternate settings.
@@ -45,21 +51,22 @@ public static partial class WebPlatformFuzzTargets
     {
         var descriptor = CreateFuzzUsbDescriptor(ref data);
         var host = new FuzzUsbDevice(descriptor, data.ToArray());
-        var provider = new FuzzUsbProvider();
+        var provider = new UsbProvider();
         using var context = new BrowsingContext(new BrowsingContextOptions { Usb = new UsbOptions { Provider = provider } });
-        var document = context.Navigate("https://example.com/", _ => "<!DOCTYPE html>");
+        var document = context.Navigate(DeviceOrigin + "/", _ => "<!DOCTYPE html><iframe srcdoc='frame'></iframe>");
         context.EventLoop.RunUntilIdle();
-        var usb = document.DefaultView!.Navigator.Usb;
+        var frame = document.QuerySelector("iframe")!;
+        var usb = ((HtmlIFrameElement)frame).ContentDocument!.DefaultView!.Navigator.Usb;
         provider.Connect(host);
-        var devices = usb.GetDevices();
-        context.EventLoop.RunUntilIdle();
-        var device = devices.Result.Single();
+        provider.Allow(host, DeviceOrigin);
+        var device = GetDevice();
 
         var tasks = new List<Task>();
 
         // The disconnection is processed by a task of the event loop: the device is closed once the tasks ran
         var disconnecting = false;
         var disconnected = false;
+        var frameRemoved = false;
         var operations = Math.Min(data.Length, 200);
         for (var i = 0; i < operations && !data.IsEmpty; i++)
         {
@@ -143,16 +150,66 @@ public static partial class WebPlatformFuzzTargets
                 case UsbConstruct:
                     ConstructUsbObjects(device, a, b);
                     break;
+
+                case UsbForget:
+                    disconnecting = true;
+                    tasks.Add(device.Forget());
+                    break;
+
+                // The object of a device that is allowed or connected again is not the previous one
+                case UsbGrant when !frameRemoved:
+                    if (!provider.Devices.Contains(host))
+                    {
+                        provider.Connect(host);
+                    }
+
+                    provider.Allow(host, DeviceOrigin);
+                    host.Sessions.CompleteLate();
+                    context.EventLoop.RunUntilIdle();
+                    device = GetDevice();
+                    disconnecting = false;
+                    disconnected = false;
+                    break;
+
+                case UsbRemoveFrame when !frameRemoved:
+                    CheckUsbTasks(tasks, areCompleted: false);
+                    tasks.Clear();
+                    frame.Remove();
+                    frameRemoved = true;
+                    FuzzAssert.Equal(0, host.Sessions.OpenSessions, "The session of a removed frame is not closed");
+                    break;
+
+                case UsbCompleteLate:
+                    host.Sessions.CompleteLate();
+                    break;
             }
 
-            CheckUsbDeviceState(device, disconnected);
+            CheckUsbDeviceState(device, disconnected || frameRemoved);
         }
 
         context.EventLoop.RunUntilIdle();
-        CheckUsbDeviceState(device, disconnecting);
+        CheckUsbDeviceState(device, disconnecting || frameRemoved);
+        FuzzAssert.Equal(device.Opened ? 1 : 0, host.Sessions.OpenSessions, "The sessions are not the one of the opened device");
+        CheckUsbTasks(tasks, areCompleted: !frameRemoved && !host.Sessions.HasPendingOperations);
+
+        // The device answers once the page is destroyed
+        context.Dispose();
+        host.Sessions.CompleteLate();
+        FuzzAssert.Equal(0, host.Sessions.OpenSessions, "A session is not closed at the end of the page");
+
+        UsbDevice GetDevice()
+        {
+            var devices = usb.GetDevices();
+            context.EventLoop.RunUntilIdle();
+            return devices.Result.Single();
+        }
+    }
+
+    private static void CheckUsbTasks(List<Task> tasks, bool areCompleted)
+    {
         foreach (var task in tasks)
         {
-            FuzzAssert.True(task.IsCompleted || host.HasStalledOperations, "An operation did not complete although the device answered all the operations");
+            FuzzAssert.True(task.IsCompleted || !areCompleted, "An operation did not complete although the device answered all the operations");
             if (task.IsFaulted)
             {
                 var exception = task.Exception.InnerException;
@@ -243,46 +300,39 @@ public static partial class WebPlatformFuzzTargets
         return new UsbDeviceDescriptor { VendorId = 0x1234, ProductId = 0x5678, ActiveConfigurationValue = (byte)(Next(ref data) % 4), Configurations = configurations };
     }
 
-    private sealed class FuzzUsbProvider : UsbProvider
-    {
-        public override bool IsAllowed(UsbHostDevice device, string origin) => true;
-    }
-
-    // A device whose answers are the bytes of the input: success, a stall or a babble, an error, or no answer
+    // A device whose answers are the bytes of the input: success, a stall or a babble, an error, a late answer, or no answer
     private sealed class FuzzUsbDevice(UsbDeviceDescriptor descriptor, byte[] answers) : UsbHostDevice(descriptor)
     {
         private int _position;
 
-        public bool HasStalledOperations { get; private set; }
+        public FuzzHostSessions Sessions { get; } = new();
 
-        public override Task<UsbDeviceSession> OpenAsync(CancellationToken cancellationToken) => Answer<UsbDeviceSession>(_ => new FuzzUsbSession(this), cancellationToken);
+        public override Task<UsbDeviceSession> OpenAsync(CancellationToken cancellationToken)
+        {
+            Sessions.NextAnswer = NextAnswer();
+            return Sessions.Open<UsbDeviceSession>(() => new FuzzUsbSession(this), cancellationToken);
+        }
 
         public Task<T> Answer<T>(Func<UsbTransferStatus, T> result, CancellationToken cancellationToken)
         {
-            var answer = _position < answers.Length ? answers[_position++] : (byte)0;
-            switch (answer % 16)
-            {
-                case 13:
-                    HasStalledOperations = true;
-                    var stalled = new TaskCompletionSource<T>();
-                    cancellationToken.Register(() => stalled.TrySetCanceled(cancellationToken));
-                    return stalled.Task;
-
-                case 14:
-                    return Task.FromException<T>(new UsbException((UsbError)(answer / 16 % 5)));
-
-                case 15:
-                    return Task.FromException<T>(new InvalidOperationException("The device failed"));
-
-                default:
-                    return Task.FromResult(result((UsbTransferStatus)(answer % 3)));
-            }
+            var answer = NextAnswer();
+            return Sessions.Answer(
+                answer,
+                () => result((UsbTransferStatus)(answer % 3)),
+                () => answer % 16 == AnswerError ? new UsbException((UsbError)(answer / 16 % 5)) : new InvalidOperationException("The device failed"),
+                cancellationToken);
         }
+
+        private byte NextAnswer() => _position < answers.Length ? answers[_position++] : (byte)0;
     }
 
     private sealed class FuzzUsbSession(FuzzUsbDevice device) : UsbDeviceSession
     {
-        public override Task CloseAsync() => Task.CompletedTask;
+        public override Task CloseAsync()
+        {
+            device.Sessions.NextAnswer = 0;
+            return device.Sessions.Close(this);
+        }
 
         public override Task SelectConfigurationAsync(byte configurationValue, CancellationToken cancellationToken) => device.Answer(_ => true, cancellationToken);
 
@@ -331,6 +381,12 @@ public static partial class WebPlatformFuzzTargets
 
             // Control transfers to the recipients, and protected interfaces
             [1, 2, 0, 0, 0, 0, 1, 0, 0, 1, UsbOpen, 0, 0, UsbRunTasks, 0, 0, UsbControlTransferIn, 0x05, 1, UsbControlTransferOut, 0x09, 0x81, UsbSelectConfiguration, 1, 0, UsbRunTasks, 0, 0, UsbClaimInterface, 0, 0, UsbClaimInterface, 1, 0, UsbRunTasks, 0, 0, UsbControlTransferIn, 0x04, 0, UsbClearHalt, 1, 16],
+
+            // The frame is removed, or the device is forgotten, during the opening. The first answer of the device is the first
+            // operation: 252 is a late answer, and an opening
+            [0, 0, UsbLateOpen, 0, 0, UsbRunTasks, 0, 0, UsbRemoveFrame, 0, 0, UsbCompleteLate, 0, 0, UsbRunTasks, 0, 0],
+            [0, 0, UsbLateOpen, 0, 0, UsbForget, 0, 0, UsbRunTasks, 0, 0, UsbCompleteLate, 0, 0, UsbRunTasks, 0, 0, UsbGrant, 0, 0, UsbOpen, 0, 0],
+            [0, 0, UsbLateOpen, 0, 0],
         ];
 
         for (var i = 0; i < scenarios.Length; i++)

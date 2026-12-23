@@ -247,7 +247,10 @@ public abstract class SerialHostPort
     /// (the page gets a <c>NetworkError</c>).
     /// </summary>
     /// <param name="options">The connection parameters, validated by the library.</param>
-    /// <param name="cancellationToken">The token, canceled when the page forgets the port during the opening.</param>
+    /// <param name="cancellationToken">
+    /// The token, canceled when the page forgets the port, when its permission is revoked, or when the window or the worker
+    /// ends, during the opening. The connection that the port returns anyway is closed.
+    /// </param>
     public abstract Task<SerialConnection> OpenAsync(SerialConnectionOptions options, CancellationToken cancellationToken);
 }
 

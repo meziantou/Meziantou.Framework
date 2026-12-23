@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using Meziantou.Framework.WebPlatform.Infra;
 using Meziantou.Framework.WebPlatform.Scripting;
 
 namespace Meziantou.Framework.WebPlatform.Dom;
@@ -53,6 +54,9 @@ public sealed class UsbDevice
     private readonly GlobalUsb _state;
     private readonly List<PendingOperation> _pendingOperations = [];
     private UsbDeviceSession? _session;
+
+    /// <summary>The session that <see cref="Close"/> is closing, or null: it is not closed again when the device goes away in the meantime.</summary>
+    private UsbDeviceSession? _closingSession;
     private bool _connected = true;
     private bool _deviceStateChangeInProgress;
     private byte _configurationValue;
@@ -167,6 +171,9 @@ public sealed class UsbDevice
     [IdlMember("open", "https://usb.spec.whatwg.org/#dom-usbdevice-open")]
     public Task Open()
     {
+        if (!Global.CanOpenDevices)
+            return Task.FromException(DomException.InvalidState("The document is not fully active, or the worker is closing."));
+
         if (GetDeviceError(checkInterfaces: true) is { } error)
             return Task.FromException(error);
 
@@ -174,15 +181,31 @@ public sealed class UsbDevice
             return Task.CompletedTask;
 
         _deviceStateChangeInProgress = true;
-        return Start(
-            interfaceNumber: null,
+        var pending = new PendingOperation<bool>("open", interfaceNumber: null, () => _deviceStateChangeInProgress = false);
+        _pendingOperations.Add(pending);
+
+        // The session of an opening that was aborted (the device was forgotten or disconnected, or the window ended) is closed
+        var opening = HostSessionOpening<UsbDeviceSession>.Start(
             HostDevice.OpenAsync,
-            session =>
+            pending.Cancellation,
+            static session => _ = session.CloseAsync(),
+            Global.QueueGlobalTask,
+            (_, session, error) =>
             {
+                if (!_pendingOperations.Remove(pending))
+                    return;
+
+                if (session is null)
+                {
+                    pending.Fail(ToDomException(error));
+                    return;
+                }
+
                 _session = session;
-                return true;
-            },
-            () => _deviceStateChangeInProgress = false);
+                pending.Succeed(true);
+            });
+        pending.Aborted = opening.Abandon;
+        return pending.Task;
     }
 
     /// <summary>
@@ -205,6 +228,7 @@ public sealed class UsbDevice
             async _ =>
             {
                 // The session ends even when the device reports an error
+                _closingSession = session;
                 try
                 {
                     await session.CloseAsync().ConfigureAwait(false);
@@ -218,6 +242,7 @@ public sealed class UsbDevice
             _ =>
             {
                 _session = null;
+                _closingSession = null;
                 Array.Fill(_claimedInterface, value: false);
                 Array.Fill(_selectedAlternateSetting, value: (byte)0);
                 return true;
@@ -538,11 +563,20 @@ public sealed class UsbDevice
     internal void OnContextDestroyed()
     {
         AbortOperations(static _ => true, static name => new DomException($"The {name} operation was aborted: the context of the device was destroyed", "AbortError"));
-        if (_session is { } session)
+        EndSession();
+    }
+
+    private void EndSession()
+    {
+        Array.Fill(_claimedInterface, value: false);
+        var session = _session;
+        _session = null;
+        if (session is not null && !ReferenceEquals(session, _closingSession))
         {
-            _session = null;
             _ = CloseSessionAsync(session);
         }
+
+        _closingSession = null;
     }
 
     private static async Task CloseSessionAsync(UsbDeviceSession session)
@@ -556,13 +590,12 @@ public sealed class UsbDevice
         }
     }
 
-    /// <summary>The device was disconnected: the pending operations fail with a <c>NotFoundError</c>, and the device is closed.</summary>
+    /// <summary>The device was disconnected: the pending operations fail with a <c>NotFoundError</c>, and the session ends.</summary>
     internal void OnDisconnected()
     {
         _connected = false;
         AbortOperations(static _ => true, static name => DomException.NotFound($"The {name} operation failed: the device was disconnected"));
-        _session = null;
-        Array.Fill(_claimedInterface, value: false);
+        EndSession();
     }
 
     /// <summary>
@@ -570,15 +603,7 @@ public sealed class UsbDevice
     /// in Chromium, the object is disconnected from the device, its pending operations fail with a <c>NotFoundError</c>,
     /// and its session ends.
     /// </summary>
-    internal void OnPermissionRevoked()
-    {
-        var session = _session;
-        OnDisconnected();
-        if (session is not null)
-        {
-            _ = CloseSessionAsync(session);
-        }
-    }
+    internal void OnPermissionRevoked() => OnDisconnected();
 
     /// <summary>Whether an interface of a configuration is claimed (https://usb.spec.whatwg.org/#usbinterface-find-if-the-interface-is-claimed).</summary>
     /// <remarks>As in Chromium, the configuration is the current one when it has its value (an object created by the scripts too).</remarks>
@@ -889,7 +914,11 @@ public sealed class UsbDevice
 
     private abstract class PendingOperation(string name, byte? interfaceNumber, Action? settled) : IDisposable
     {
-        private readonly CancellationTokenSource _cancellation = new();
+        /// <summary>The source of the token of the host.</summary>
+        public CancellationTokenSource Cancellation { get; } = new();
+
+        /// <summary>Releases what the host gives to an operation that was aborted, or null.</summary>
+        public Action? Aborted { get; set; }
 
         /// <summary>The name of the method of the operation (e.g. <c>transferIn</c>).</summary>
         public string Name { get; } = name;
@@ -897,11 +926,12 @@ public sealed class UsbDevice
         /// <summary>The interface of a transfer on an endpoint, or null.</summary>
         public byte? InterfaceNumber { get; } = interfaceNumber;
 
-        public CancellationToken CancellationToken => _cancellation.Token;
+        public CancellationToken CancellationToken => Cancellation.Token;
 
         public void Abort(DomException error)
         {
-            _cancellation.Cancel();
+            Cancellation.Cancel();
+            Aborted?.Invoke();
             Fail(error);
         }
 
@@ -912,7 +942,7 @@ public sealed class UsbDevice
             Dispose();
         }
 
-        public void Dispose() => _cancellation.Dispose();
+        public void Dispose() => Cancellation.Dispose();
 
         protected void OnSucceeded()
         {

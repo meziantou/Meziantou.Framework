@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using Meziantou.Framework.WebPlatform.Infra;
 using Meziantou.Framework.WebPlatform.Scripting;
 
 namespace Meziantou.Framework.WebPlatform.Dom;
@@ -22,6 +23,9 @@ public sealed class BluetoothRemoteGattServer
     private readonly Dictionary<BluetoothHostService, BluetoothRemoteGattService> _services = [];
     private readonly Dictionary<BluetoothHostCharacteristic, BluetoothRemoteGattCharacteristic> _characteristics = [];
     private readonly Dictionary<BluetoothHostDescriptor, BluetoothRemoteGattDescriptor> _descriptors = [];
+
+    // The connections that connect() waits for
+    private readonly List<HostSessionOpening<BluetoothHostDevice>> _openings = [];
 
     internal BluetoothRemoteGattServer(BluetoothDevice device)
     {
@@ -59,6 +63,9 @@ public sealed class BluetoothRemoteGattServer
     [IdlMember("connect", "https://bluetooth.spec.whatwg.org/#dom-bluetoothremotegattserver-connect")]
     public Task<BluetoothRemoteGattServer> Connect()
     {
+        if (!Global.CanOpenDevices)
+            return Task.FromException<BluetoothRemoteGattServer>(DomException.InvalidState("The document is not fully active."));
+
         var device = Device.HostDevice;
         if (State.GetAllowedDevice(device) is null)
             return Task.FromException<BluetoothRemoteGattServer>(new DomException(NotAllowedToAccessDeviceMessage, "SecurityError"));
@@ -71,34 +78,39 @@ public sealed class BluetoothRemoteGattServer
 
         var generation = Generation;
         var result = new TaskCompletionSource<BluetoothRemoteGattServer>();
-        _ = device.Connect().ContinueWith(
-            task => Global.QueueGlobalTask(() =>
+        // The page is a client of the device from the start: the connection is not released before the page takes it
+        var opening = HostSessionOpening<BluetoothHostDevice>.Start(
+            _ => device.ConnectClient(),
+            new CancellationTokenSource(),
+            static client => client.RemoveClient(),
+            Global.QueueGlobalTask,
+            (opening, client, error) =>
             {
+                _openings.Remove(opening);
                 if (generation != Generation)
                 {
-                    // disconnect() was called during the connection: the connection is released if no page uses it
+                    // disconnect() was called, or the device was disconnected, during the connection
+                    client?.RemoveClient();
                     result.TrySetException(new DomException("Connection is no longer valid.", "AbortError"));
-                    device.ReleaseIfUnused();
                     return;
                 }
 
-                if (!task.IsCompletedSuccessfully)
+                if (client is null)
                 {
-                    result.TrySetException(task.Exception?.InnerException as DomException ?? new DomException("Connection failed for unknown reason.", "NetworkError"));
+                    result.TrySetException(error as DomException ?? new DomException("Connection failed for unknown reason.", "NetworkError"));
                     return;
                 }
 
-                if (!Connected)
+                if (Connected)
                 {
-                    Connected = true;
-                    device.AddClient();
+                    // Another connect() completed first: the window is one client
+                    client.RemoveClient();
                 }
 
+                Connected = true;
                 result.TrySetResult(this);
-            }),
-            CancellationToken.None,
-            TaskContinuationOptions.ExecuteSynchronously,
-            TaskScheduler.Default);
+            });
+        _openings.Add(opening);
         return result.Task;
     }
 
@@ -113,6 +125,12 @@ public sealed class BluetoothRemoteGattServer
     {
         // The active algorithms are cleared: a pending connect() fails with an AbortError
         Generation++;
+        foreach (var opening in _openings)
+        {
+            opening.Abandon();
+        }
+
+        _openings.Clear();
         if (!Connected)
             return;
 

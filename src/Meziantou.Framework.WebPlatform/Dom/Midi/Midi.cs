@@ -1,5 +1,6 @@
 using System.Collections;
 using System.ComponentModel;
+using Meziantou.Framework.WebPlatform.Infra;
 using Meziantou.Framework.WebPlatform.Scripting;
 
 namespace Meziantou.Framework.WebPlatform.Dom;
@@ -373,7 +374,8 @@ public abstract class MidiPort : EventTarget
 {
     // Incremented when the port is closed, so that the access obtained by an open that was in progress is released
     private int _generation;
-    private Task<bool>? _opening;
+    private HostSessionOpening<MidiHostPort>? _opening;
+    private List<Action<bool>> _openingCallbacks = [];
 
     private protected MidiPort(MidiAccess access, MidiHostPort host)
     {
@@ -473,7 +475,7 @@ public abstract class MidiPort : EventTarget
         if (Connection != MidiPortConnectionState.Closed || _opening is not null)
         {
             _generation++;
-            _opening = null;
+            AbandonOpening();
             OnClosing();
             if (Connection == MidiPortConnectionState.Open)
             {
@@ -507,7 +509,7 @@ public abstract class MidiPort : EventTarget
         }
 
         var generation = _generation;
-        _ = ObtainAccess(success =>
+        ObtainAccess(success =>
         {
             if (generation != _generation)
                 return;
@@ -539,6 +541,7 @@ public abstract class MidiPort : EventTarget
     internal void OnDestroyed()
     {
         _generation++;
+        AbandonOpening();
         if (Connection == MidiPortConnectionState.Open)
         {
             ReleaseAccess();
@@ -581,7 +584,7 @@ public abstract class MidiPort : EventTarget
         }
 
         var generation = _generation;
-        _ = ObtainAccess(success =>
+        ObtainAccess(success =>
         {
             if (generation != _generation)
             {
@@ -607,56 +610,47 @@ public abstract class MidiPort : EventTarget
     }
 
     /// <summary>Obtains the access to the device (one open of the host at a time); the callback runs in a task of the window.</summary>
-    private Task<bool> ObtainAccess(Action<bool> callback)
+    private void ObtainAccess(Action<bool> callback)
     {
         if (_opening is null)
         {
-            Task hostTask;
-            try
-            {
-                hostTask = Host.OpenAsync(Access.State.CancellationToken);
-            }
-            catch (Exception exception) when (exception is not OutOfMemoryException)
-            {
-                hostTask = Task.FromException(exception);
-            }
-
-            var generation = _generation;
-            _opening = hostTask.ContinueWith(
-                static task => task.IsCompletedSuccessfully,
-                CancellationToken.None,
-                TaskContinuationOptions.ExecuteSynchronously,
-                TaskScheduler.Default);
-            var opening = _opening;
-            _ = opening.ContinueWith(
-                task => Global.QueueGlobalTask(() =>
+            var callbacks = new List<Action<bool>>();
+            _openingCallbacks = callbacks;
+            _opening = HostSessionOpening<MidiHostPort>.Start(
+                cancellationToken => Host.OpenAsync(cancellationToken).ContinueWith(
+                    task =>
+                    {
+                        task.GetAwaiter().GetResult();
+                        return Host;
+                    },
+                    CancellationToken.None,
+                    TaskContinuationOptions.ExecuteSynchronously,
+                    TaskScheduler.Default),
+                new CancellationTokenSource(),
+                static host => _ = host.CloseAsync(),
+                Global.QueueGlobalTask,
+                (opening, host, _) =>
                 {
                     if (_opening == opening)
                     {
                         _opening = null;
                     }
 
-                    // The access obtained after the port was closed is released at once
-                    if (task.Result && generation != _generation)
+                    foreach (var completed in callbacks)
                     {
-                        ReleaseAccess();
+                        completed(host is not null);
                     }
-                }),
-                CancellationToken.None,
-                TaskContinuationOptions.ExecuteSynchronously,
-                TaskScheduler.Default);
+                });
         }
 
-        var pending = _opening;
-        return pending.ContinueWith(
-            task =>
-            {
-                Global.QueueGlobalTask(() => callback(task.Result));
-                return task.Result;
-            },
-            CancellationToken.None,
-            TaskContinuationOptions.ExecuteSynchronously,
-            TaskScheduler.Default);
+        _openingCallbacks.Add(callback);
+    }
+
+    /// <summary>The port is closed: the access that the host gives to a pending opening is released.</summary>
+    private void AbandonOpening()
+    {
+        _opening?.Abandon();
+        _opening = null;
     }
 
     private void ReleaseAccess()
@@ -836,7 +830,6 @@ internal sealed class GlobalMidi : IPermissionObserver
     private const string PermissionName = "midi";
 
     private readonly List<MidiAccess> _accesses = [];
-    private readonly CancellationTokenSource _destroyed = new();
 
     public GlobalMidi(GlobalScope global)
     {
@@ -848,8 +841,6 @@ internal sealed class GlobalMidi : IPermissionObserver
     public GlobalScope Global { get; }
 
     public MidiProvider? Provider => Global.Options.Midi?.Provider;
-
-    public CancellationToken CancellationToken => _destroyed.Token;
 
     // https://webaudio.github.io/web-midi-api/#dom-navigator-requestmidiaccess; a prerendering document gets the access once it
     // is activated (https://wicg.github.io/nav-speculation/prerendering.html#web-midi-patch)
@@ -942,7 +933,6 @@ internal sealed class GlobalMidi : IPermissionObserver
     /// <summary>The window is destroyed: the open ports are closed.</summary>
     public void OnDestroyed()
     {
-        _destroyed.Cancel();
         foreach (var access in _accesses)
         {
             access.OnDestroyed();

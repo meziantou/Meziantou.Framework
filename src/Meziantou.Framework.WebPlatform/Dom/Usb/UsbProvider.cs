@@ -237,7 +237,7 @@ public abstract class UsbHostDevice
     /// <summary>
     /// Begins a session with the device (<c>USBDevice.open()</c>). Throw a <see cref="UsbException"/> to report an error
     /// (any other exception is a <c>NetworkError</c>). The token is canceled when the operation is aborted (the device is
-    /// closed or disconnected).
+    /// forgotten or disconnected, or the window or the worker ends): the session that is returned anyway is closed.
     /// </summary>
     /// <param name="cancellationToken">The token canceled when the operation is aborted.</param>
     public abstract Task<UsbDeviceSession> OpenAsync(CancellationToken cancellationToken);
@@ -252,7 +252,11 @@ public abstract class UsbHostDevice
 /// </summary>
 public abstract class UsbDeviceSession
 {
-    /// <summary>Ends the session (<c>USBDevice.close()</c>): the interfaces that the page claimed are released.</summary>
+    /// <summary>
+    /// Ends the session (<c>close()</c>, <c>forget()</c>, a disconnection of the device, or the end of the window or the
+    /// worker): the interfaces that the page claimed are released. It is called once for each session that
+    /// <see cref="UsbHostDevice.OpenAsync"/> returns, also when the page does not wait for it anymore.
+    /// </summary>
     public abstract Task CloseAsync();
 
     /// <summary>Issues a SET_CONFIGURATION request (<c>selectConfiguration()</c>).</summary>

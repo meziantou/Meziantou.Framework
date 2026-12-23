@@ -271,7 +271,10 @@ public abstract class PresentationSession
     /// (<see cref="PresentationChannel.CreatePair"/> creates two channels connected in memory). When the task fails, the
     /// connection is closed with the <c>error</c> reason.
     /// </summary>
-    /// <param name="cancellationToken">A token that is canceled when the controlling window is destroyed.</param>
+    /// <param name="cancellationToken">
+    /// A token that is canceled when the connection is closed, or when the controlling window is destroyed, before the task
+    /// completes. The channel that is returned anyway is closed.
+    /// </param>
     public abstract Task<PresentationChannel> ConnectAsync(CancellationToken cancellationToken);
 
     /// <summary>

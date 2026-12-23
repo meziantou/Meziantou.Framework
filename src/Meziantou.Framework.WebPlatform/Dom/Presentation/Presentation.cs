@@ -517,6 +517,7 @@ public sealed class PresentationConnection : EventTarget
     private readonly GlobalPresentation _state;
     private readonly bool _isReceiver;
     private PresentationChannel? _channel;
+    private HostSessionOpening<PresentationChannel>? _opening;
     private bool _closeTaskQueued;
     private bool _destroyed;
 
@@ -717,37 +718,34 @@ public sealed class PresentationConnection : EventTarget
         if (State != PresentationConnectionState.Connecting)
             return;
 
-        Task<PresentationChannel> connect;
-        try
-        {
-            connect = session.ConnectAsync(_state.CancellationToken);
-        }
-        catch (Exception exception) when (exception is not OutOfMemoryException)
-        {
-            connect = Task.FromException<PresentationChannel>(exception);
-        }
-
-        _ = connect.ContinueWith(
-            task => Global.QueueGlobalTask(() =>
+        _opening = HostSessionOpening<PresentationChannel>.Start(
+            session.ConnectAsync,
+            new CancellationTokenSource(),
+            channel => channel.Close(_state.CancellationToken.IsCancellationRequested ? PresentationConnectionCloseReason.WentAway : PresentationConnectionCloseReason.Closed, ""),
+            Global.QueueGlobalTask,
+            (opening, channel, _) =>
             {
-                if (!task.IsCompletedSuccessfully)
+                // The connection was closed or terminated in the meantime
+                if (opening.IsAbandoned)
+                    return;
+
+                _opening = null;
+                if (channel is null)
                 {
                     StartClosing(PresentationConnectionCloseReason.Error, "The presentation connection could not be established.");
                     return;
                 }
 
-                if (State != PresentationConnectionState.Connecting)
-                {
-                    task.Result.Close(PresentationConnectionCloseReason.Closed, "");
-                    return;
-                }
-
-                SetConnected(task.Result);
+                SetConnected(channel);
                 FireEvent(new Event("connect"));
-            }),
-            CancellationToken.None,
-            TaskContinuationOptions.ExecuteSynchronously,
-            TaskScheduler.Default);
+            });
+    }
+
+    /// <summary>The connection is closed or terminated: the channel that the host gives to a pending opening is closed.</summary>
+    private void AbandonOpening()
+    {
+        _opening?.Abandon();
+        _opening = null;
     }
 
     /// <summary>The connection uses a channel, and is connected.</summary>
@@ -766,6 +764,7 @@ public sealed class PresentationConnection : EventTarget
             return;
 
         State = PresentationConnectionState.Closed;
+        AbandonOpening();
         var channel = _channel;
         _channel = null;
         try
@@ -814,6 +813,7 @@ public sealed class PresentationConnection : EventTarget
             return;
 
         State = PresentationConnectionState.Terminated;
+        AbandonOpening();
         _channel = null;
         FireEvent(new Event("terminate"));
     });

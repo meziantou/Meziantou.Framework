@@ -108,7 +108,12 @@ public static class StringFuzzTargets
     internal static void RemoveDiacritics(string text)
     {
         var actual = text.RemoveDiacritics();
-        FuzzAssert.Equal(ReferenceRemoveDiacritics(text), actual, "RemoveDiacritics disagrees with the reference implementation");
+
+        // In invariant globalization mode, string.Normalize does not decompose the characters, and the library uses its own table
+        if ("\u00E9".Normalize(NormalizationForm.FormD).Length is 2)
+        {
+            FuzzAssert.Equal(ReferenceRemoveDiacritics(text), actual, "RemoveDiacritics disagrees with the reference implementation");
+        }
 
         // Two unpaired surrogates are kept, and can become a pair when the marks between them are removed. This pair can be a mark.
         if (!IsWellFormed(text))

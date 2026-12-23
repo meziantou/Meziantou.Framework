@@ -117,7 +117,7 @@ public class CultureInfoUtilitiesTests
         });
     }
 
-    [Fact]
+    [Fact, RunIf(globalizationMode: TestGlobalizationMode.NotInvariant)]
     public void NeutralEquals_Variants()
     {
         Assert.True(CultureInfo.GetCultureInfo("ca-ES-valencia").NeutralEquals(CultureInfo.GetCultureInfo("ca-ES")));

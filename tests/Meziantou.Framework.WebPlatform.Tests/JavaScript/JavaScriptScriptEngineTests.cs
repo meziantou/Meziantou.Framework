@@ -1453,7 +1453,7 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
     public async Task Limits_WebCryptoOperation(string operation)
     {
         const string Key = "const key = name => crypto.subtle.importKey(name === 'PBKDF2' ? 'raw' : 'raw-secret', new Uint8Array(8), name, false, ['deriveBits']);";
-        using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { Timeout = TimeSpan.FromMilliseconds(300) });
+        using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { Timeout = null });
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         using var context = _contexts.Create(new BrowsingContextOptions
         {
@@ -1469,9 +1469,15 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
             },
         });
 
-        // The timeout stops the operation, and the page goes on
-        var html = $"<script>{Key} (async () => {{ setTimeout(() => {{ document.title += ' timer'; }}); document.title = 'started'; await crypto.subtle.{operation}; document.title = 'ended'; }})()</script>";
-        var document = await context.NavigateAsync("https://example.com/", _ => html, TestContext.Current.CancellationToken);
+        // The timeout stops the operation, and the page goes on. It is set once the scripts of the Web Crypto API are loaded, as
+        // their first evaluation can be long on a busy machine.
+        var document = await context.NavigateAsync("https://example.com/", _ => "<p></p>", TestContext.Current.CancellationToken);
+        TestScriptEngines.Evaluate(engine, document.DefaultView!, $"{Key} setTimeout(async () => {{ setTimeout(() => {{ document.title += ' timer'; }}); document.title = 'started'; await crypto.subtle.{operation}; document.title = 'ended'; }}, 100); key('PBKDF2').then(() => {{ document.title = 'loaded'; }})");
+        await context.EventLoop.RunUntilIdleAsync(TestContext.Current.CancellationToken);
+        Assert.Equal("loaded", document.Title);
+        engine.Engine.Options.Timeout = TimeSpan.FromMilliseconds(300);
+        _clock.Advance(TimeSpan.FromMilliseconds(100));
+        await context.EventLoop.RunUntilIdleAsync(TestContext.Current.CancellationToken);
         _clock.Advance(TimeSpan.FromMilliseconds(10));
         await context.EventLoop.RunUntilIdleAsync(TestContext.Current.CancellationToken);
         Assert.Equal("started timer", document.Title);

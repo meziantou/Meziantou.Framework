@@ -37,7 +37,7 @@ public static partial class WebPlatformFuzzTargets
         var records = new List<(string BaseUrl, string Specifier, bool IsUrlLikeAndNotSpecial)>();
         foreach (var line in input.Split('\n').Take(ImportMapsMaxLines))
         {
-            if (!line.StartsWith('{'))
+            if (line is not ['{', ..])
             {
                 if (line.Split(' ', 2) is [var recordBaseUrl, var specifier] && UrlParser.Parse(recordBaseUrl, baseUrl) is { } parsedBaseUrl)
                 {
@@ -101,7 +101,7 @@ public static partial class WebPlatformFuzzTargets
         void AssertEntries(Dictionary<string, string?> expected, ImportMapEntries<string?> actual, string name)
             => FuzzAssert.True(expected.OrderByDescending(entry => entry.Key, StringComparer.Ordinal).SequenceEqual(actual), $"The {name} of {FuzzAssert.Format(input)} are wrong");
 
-        static bool IsMatch(string key, string value, bool allowsPrefix) => key == value || (allowsPrefix && key.EndsWith('/') && value.StartsWith(key, StringComparison.Ordinal));
+        static bool IsMatch(string key, string value, bool allowsPrefix) => key == value || (allowsPrefix && key is [.., '/'] && value.StartsWith(key, StringComparison.Ordinal));
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetImportMapsSeeds()

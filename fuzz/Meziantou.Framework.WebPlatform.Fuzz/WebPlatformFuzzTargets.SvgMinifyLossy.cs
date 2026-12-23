@@ -259,7 +259,8 @@ public static partial class WebPlatformFuzzTargets
                 // The style sheets are not written again: an identifier that they use is kept. The attributes of the editors are
                 // removed. xlink:href is not a reference on the HTML elements, such as the content of a title in an HTML document. The
                 // value of a namespace declaration (xmlns) is a URI, not a reference.
-                if (name is "id" or "xmlns" || (name.Contains(':', StringComparison.Ordinal) && (name is not "xlink:href" || expectedElement.NamespaceUri != Namespaces.Svg)))
+                // The prefix xlink can also be the one of the namespace of an editor.
+                if (name is "id" or "xmlns" || (name.Contains(':', StringComparison.Ordinal) && (name is not "xlink:href" || expectedElement.NamespaceUri != Namespaces.Svg || expectedElement.GetAttributeNode(name)?.NamespaceUri != Namespaces.XLink)))
                     continue;
 
                 var message = $"The attribute {name} of {FuzzAssert.Format(input)} references another element: {FuzzAssert.Format(minified)}";

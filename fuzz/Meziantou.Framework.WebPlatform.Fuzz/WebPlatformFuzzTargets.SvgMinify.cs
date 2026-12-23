@@ -433,19 +433,48 @@ public static partial class WebPlatformFuzzTargets
         var arcTolerance = GetScaledArcsTolerance(expectedSegments, coordinateTolerance);
         var expectedSubpaths = GetSubpathsWithLength(expectedSegments);
         var actualSubpaths = GetSubpathsWithLength(actualSegments);
-        FuzzAssert.Equal(expectedSubpaths.Count, actualSubpaths.Count, $"The path data {FuzzAssert.Format(expected)} is rewritten with other subpaths: {FuzzAssert.Format(actual)}");
-        for (var i = 0; i < expectedSubpaths.Count; i++)
+        var (expectedIndex, actualIndex) = (0, 0);
+        while (expectedIndex < expectedSubpaths.Count || actualIndex < actualSubpaths.Count)
         {
-            var (expectedGeometry, expectedClosed) = expectedSubpaths[i];
-            var (actualGeometry, actualClosed) = actualSubpaths[i];
-            var message = $"The subpath {i.ToString(CultureInfo.InvariantCulture)} of {FuzzAssert.Format(expected)} is rewritten with another geometry: {FuzzAssert.Format(actual)}";
-            FuzzAssert.Equal(expectedClosed, actualClosed, message);
+            var expectedSubpath = expectedIndex < expectedSubpaths.Count ? expectedSubpaths[expectedIndex] : default;
+            var actualSubpath = actualIndex < actualSubpaths.Count ? actualSubpaths[actualIndex] : default;
+            var difference = GetDifference(expectedSubpath, actualSubpath);
+            if (difference is null)
+            {
+                expectedIndex++;
+                actualIndex++;
+            }
+            else if (IsNegligible(expectedSubpath.Geometry))
+            {
+                expectedIndex++;
+            }
+            else if (IsNegligible(actualSubpath.Geometry))
+            {
+                actualIndex++;
+            }
+            else
+            {
+                FuzzAssert.True(condition: false, $"The subpath {expectedIndex.ToString(CultureInfo.InvariantCulture)} of {FuzzAssert.Format(expected)} is rewritten with another geometry: {FuzzAssert.Format(actual)} ({difference})");
+            }
+        }
+
+        // A subpath that is shorter than the error of its points can have no length once its coordinates are rounded (v500v50v5 and
+        // v555 at y=11217141760, where the single-precision numbers are multiples of 1024)
+        bool IsNegligible(SvgPathGeometry? geometry) => geometry is not null && geometry.TotalLength <= coordinateTolerance;
+
+        string? GetDifference((SvgPathGeometry? Geometry, bool Closed) expectedSubpath, (SvgPathGeometry? Geometry, bool Closed) actualSubpath)
+        {
+            if (expectedSubpath.Geometry is not { } expectedGeometry || actualSubpath.Geometry is not { } actualGeometry)
+                return $"{expectedSubpaths.Count} subpaths, then {actualSubpaths.Count}";
+
+            if (expectedSubpath.Closed != actualSubpath.Closed)
+                return $"closed: {expectedSubpath.Closed}, then {actualSubpath.Closed}";
 
             // The length of a curve is approximated within a relative error of 1e-5
             var length = Math.Max(expectedGeometry.TotalLength, actualGeometry.TotalLength);
             var lengthTolerance = (1e-5 * Math.Max(1, length)) + (4 * coordinateTolerance) + arcTolerance;
-            FuzzAssert.True(Math.Abs(expectedGeometry.TotalLength - actualGeometry.TotalLength) <= lengthTolerance,
-                $"{message} (length {expectedGeometry.TotalLength.ToString(CultureInfo.InvariantCulture)} != {actualGeometry.TotalLength.ToString(CultureInfo.InvariantCulture)})");
+            if (!(Math.Abs(expectedGeometry.TotalLength - actualGeometry.TotalLength) <= lengthTolerance))
+                return $"length {expectedGeometry.TotalLength.ToString(CultureInfo.InvariantCulture)} != {actualGeometry.TotalLength.ToString(CultureInfo.InvariantCulture)}";
 
             var commonLength = Math.Min(expectedGeometry.TotalLength, actualGeometry.TotalLength);
             for (var k = 0; k <= 16; k++)
@@ -453,9 +482,11 @@ public static partial class WebPlatformFuzzTargets
                 var distance = commonLength * k / 16;
                 var expectedPoint = expectedGeometry.GetPointAtLength(distance);
                 var actualPoint = actualGeometry.GetPointAtLength(distance);
-                FuzzAssert.True((expectedPoint - actualPoint).Length <= (2 * lengthTolerance) + coordinateTolerance,
-                    $"{message} (the point at {distance.ToString(CultureInfo.InvariantCulture)} is {FormatPoint(actualPoint)} instead of {FormatPoint(expectedPoint)})");
+                if (!((expectedPoint - actualPoint).Length <= (2 * lengthTolerance) + coordinateTolerance))
+                    return $"the point at {distance.ToString(CultureInfo.InvariantCulture)} is {FormatPoint(actualPoint)} instead of {FormatPoint(expectedPoint)}";
             }
+
+            return null;
         }
 
         // The error of the length of the arcs whose radii are scaled up: at most the one of the circumference of an ellipse

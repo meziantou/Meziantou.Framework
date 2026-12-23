@@ -24,9 +24,10 @@ public static class PluralRulesFuzzTargets
     private static readonly string[] LocaleNames =
     [
         "en", "EN-us", "pt-BR", "pt-PT", "pt_pt", "pt-PT-u-nu-latn", "zh-Hant-TW", "kok-Latn-IN", "xx-YY", "und", "", "-", "en-", "-en",
+        "iw", "ji-001", "sh", "no-nyn", "pt-Latn-PT", "pt_latn_pt_x", "en-x-a-b-c-d-e-f",
     ];
 
-    private static readonly string[] LocaleTokens = ["-", "_", "en", "pt", "PT", "kok", "Latn", "und"];
+    private static readonly string[] LocaleTokens = ["-", "_", "en", "pt", "PT", "kok", "Latn", "und", "iw", "ji", "nyn"];
 
     /// <summary>
     /// The input is a byte that picks the locale and the type of the rules, then the text of a number. The spellings of a number have the same operands,
@@ -71,8 +72,11 @@ public static class PluralRulesFuzzTargets
         FuzzAssert.True(rules.Categories.Contains(rules.SelectRange(category, category)), $"The category of a range is not one of {rules.Locale}");
     }
 
-    /// <summary>The rules of a locale are the ones of its longest prefix that has rules, whatever the case and the separators.</summary>
-    [FuzzTarget("plural-locale", MaxLength = 256)]
+    /// <summary>
+    /// The rules of a locale are the ones of its longest prefix that has rules, whatever the case and the separators. The rules of another
+    /// name are the ones of an alias ("iw" is "he"), or of the locale without its script: the first subtags are enough to find them.
+    /// </summary>
+    [FuzzTarget("plural-locale", MaxLength = 1024)]
     [FuzzSeedSource(nameof(GetLocaleSeeds))]
     [FuzzDictionary(nameof(LocaleTokens))]
     internal static void Locale(byte type, string locale)
@@ -86,7 +90,11 @@ public static class PluralRulesFuzzTargets
         FuzzAssert.Equal(PluralCategory.Other, rules.Categories[^1], "The last category is not 'other'");
 
         var name = locale.Replace('_', '-') + "-";
-        FuzzAssert.True(rules.Locale is "und" || name.StartsWith(rules.Locale + "-", StringComparison.OrdinalIgnoreCase), $"'{locale}' has the rules of {rules.Locale}");
+        if (rules.Locale is not "und" && !name.StartsWith(rules.Locale + "-", StringComparison.OrdinalIgnoreCase))
+        {
+            var firstSubtags = string.Join('-', name.Split('-').Take(3));
+            FuzzAssert.True(ReferenceEquals(rules, PluralRules.Get(firstSubtags, ruleType)), $"'{locale}' has the rules of {rules.Locale}");
+        }
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetNumberSeeds()

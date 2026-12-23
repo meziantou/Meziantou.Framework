@@ -822,28 +822,32 @@ internal static class NumberFormatter
     /// <summary>Replaces the ASCII digits by the digits of the numbering system.</summary>
     private static string MapDigits(NumberFormatRecord nf, string value)
     {
-        var digits = nf.NumberingSystemDigits;
-        if (string.IsNullOrEmpty(digits))
+        var codePoints = nf.NumberingSystemDigitStrings;
+        if (codePoints is null)
             return value;
 
-        var codePoints = GetDigitStrings(digits);
-        var builder = new StringBuilder(value.Length * 2);
+        // A digit is a code point: at most 2 characters
+        const int MaximumStackLength = 128;
+        Span<char> buffer = value.Length * 2 <= MaximumStackLength ? stackalloc char[MaximumStackLength] : new char[value.Length * 2];
+        var length = 0;
         foreach (var c in value)
         {
             if (char.IsAsciiDigit(c))
             {
-                builder.Append(codePoints[c - '0']);
+                var digit = codePoints[c - '0'];
+                digit.CopyTo(buffer[length..]);
+                length += digit.Length;
             }
             else
             {
-                builder.Append(c);
+                buffer[length++] = c;
             }
         }
 
-        return builder.ToString();
+        return new string(buffer[..length]);
     }
 
-    private static string[] GetDigitStrings(string digits)
+    internal static string[] GetDigitStrings(string digits)
     {
         var result = new string[10];
         var index = 0;

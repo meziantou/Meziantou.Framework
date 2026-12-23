@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Globalization;
 using Meziantou.Framework.Globalization.Cldr;
 
@@ -20,7 +19,7 @@ namespace Meziantou.Framework.Globalization;
 /// </example>
 public sealed class UnitFormatter
 {
-    private static readonly ConcurrentDictionary<(string Locale, string NumberingSystem, string Unit, UnitDisplay Display, NumberDigits? Digits), UnitFormatter> Cache = new();
+    private static readonly BoundedCache<(string Locale, string NumberingSystem, string Unit, UnitDisplay Display, NumberDigits? Digits), UnitFormatter> Cache = new(CldrPackageData.CacheCapacity);
 
     private readonly NumberFormatRecord _record;
 
@@ -83,12 +82,17 @@ public sealed class UnitFormatter
         if (display is not (UnitDisplay.Short or UnitDisplay.Long or UnitDisplay.Narrow))
             throw new ArgumentOutOfRangeException(nameof(display), display, "The display is not valid.");
 
+        // A formatter of the cache has a supported unit
         var unitId = unit.ToLowerInvariant();
+        var numberLocale = PackageNumberFormat.GetLocale(locale);
+        var key = (numberLocale.Name, numberLocale.NumberingSystem, unitId, display, digits);
+        if (Cache.TryGetValue(key, out var formatter))
+            return formatter;
+
         if (!UnitIdentifiers.IsWellFormedUnitIdentifier(unitId))
             throw new ArgumentException("The unit is not supported: " + unit, nameof(unit));
 
-        var record = PackageNumberFormat.Create(locale);
-        return Cache.GetOrAdd((record.Locale, record.NumberingSystem, unitId, display, digits), static (key, record) => new UnitFormatter(record, key.Unit, key.Display, key.Digits), record);
+        return Cache.GetOrAdd(key, new UnitFormatter(PackageNumberFormat.CreateRecord(numberLocale), unitId, display, digits));
     }
 
     /// <summary>Gets the formatter of a unit in a culture.</summary>

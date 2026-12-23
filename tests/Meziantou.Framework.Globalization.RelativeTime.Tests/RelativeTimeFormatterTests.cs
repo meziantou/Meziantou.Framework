@@ -1,4 +1,5 @@
 using System.Globalization;
+using Meziantou.Xunit;
 using Microsoft.Extensions.Time.Testing;
 
 namespace Meziantou.Framework.Globalization.Tests;
@@ -162,7 +163,7 @@ public sealed class RelativeTimeFormatterTests
         }
     }
 
-    [Fact]
+    [Fact(DisableParallelization = true)] // The cache is shared by all the tests
     public void Get()
     {
         var formatter = RelativeTimeFormatter.Get(CultureInfo.InvariantCulture, RelativeTimeStyle.Short, RelativeTimeNumeric.Auto);
@@ -187,5 +188,67 @@ public sealed class RelativeTimeFormatterTests
         Assert.Throws<ArgumentOutOfRangeException>(() => formatter.Format(double.NaN, RelativeTimeUnit.Day));
         Assert.Throws<ArgumentOutOfRangeException>(() => formatter.Format(double.PositiveInfinity, RelativeTimeUnit.Day));
         Assert.Throws<ArgumentOutOfRangeException>(() => formatter.Format(1, (RelativeTimeUnit)8));
+    }
+
+    [Fact]
+    public void Format_SameAsIcu()
+    {
+        IcuTexts.AssertSameTexts(RelativeTimeFormatter.CldrVersion, (locale, parts) =>
+        {
+            var formatter = RelativeTimeFormatter.Get(locale, Enum.Parse<RelativeTimeStyle>(parts[1], ignoreCase: true), Enum.Parse<RelativeTimeNumeric>(parts[0], ignoreCase: true));
+            return formatter.Format(double.Parse(parts[3], CultureInfo.InvariantCulture), Enum.Parse<RelativeTimeUnit>(parts[2], ignoreCase: true));
+        },
+        [
+            new("ICU has no data for Coptic", difference => difference.Locale is "cop" or "cop-EG"),
+            new("ICU has no data for Portuguese in France, and uses the plural rules of pt instead of the ones of its parent, pt-PT", difference => difference.Locale is "pt-FR" && difference.Case[^1] is "1.5"),
+            new("The short texts of be-tarask inherit from its long ones in the JSON files of the CLDR, and from the ones of be in ICU", difference => difference is { Locale: "be-tarask", Case: ["auto", "short" or "narrow", "hour" or "minute", "0"] }),
+        ]);
+    }
+
+    [Theory]
+    [MemberData(nameof(GlobalizationTestHelpers.Locales), MemberType = typeof(GlobalizationTestHelpers))]
+    public void Get_FindsTheDataOfTheLocale(string locale, string expected)
+    {
+        Assert.Equal(expected, RelativeTimeFormatter.Get(locale).Locale);
+    }
+
+    [Fact]
+    [RunIf(globalizationMode: TestGlobalizationMode.NotInvariant)]
+    public void Get_CulturesHaveData()
+    {
+        GlobalizationTestHelpers.AssertCulturesHaveData(culture => RelativeTimeFormatter.Get(culture).Locale);
+    }
+
+    [Fact]
+    public void Get_NorwegianBokmal()
+    {
+        Assert.Equal("om 3 døgn", RelativeTimeFormatter.Get("nb-NO").Format(3, RelativeTimeUnit.Day));
+    }
+
+    [Fact]
+    public void Get_AllocatesNothing()
+    {
+        GlobalizationTestHelpers.AssertAllocatesNothing(() => RelativeTimeFormatter.Get("ar-EG-u-nu-latn", RelativeTimeStyle.Short, RelativeTimeNumeric.Auto));
+    }
+
+    [Fact(DisableParallelization = true)] // The cache is shared by all the tests
+    public void Get_MoreLocalesThanTheCacheKeeps()
+    {
+        string[] locales = ["en", "en-GB", "fr", "fr-CA", "de", "es", "es-MX", "it", "ja", "ko", "pl", "ru", "sv", "tr", "uk", "vi", "zh", "pt", "pt-PT", "nl"];
+        string[] numberingSystems = ["adlm", "arab", "arabext", "bali", "beng", "cakm", "deva", "fullwide", "gujr", "guru", "khmr", "knda", "laoo", "latn", "mlym", "mymr", "orya", "tamldec", "telu", "thai", "tibt", "vaii", "brah", "cham", "java", "kali", "lana", "lepc", "limb", "mong"];
+        var formatter = RelativeTimeFormatter.Get("en-AU");
+        foreach (var locale in locales)
+        {
+            foreach (var numberingSystem in numberingSystems)
+            {
+                foreach (var numeric in new[] { RelativeTimeNumeric.Always, RelativeTimeNumeric.Auto })
+                {
+                    Assert.Equal(numberingSystem, RelativeTimeFormatter.Get(locale + "-u-nu-" + numberingSystem, RelativeTimeStyle.Short, numeric).NumberingSystem);
+                }
+            }
+        }
+
+        Assert.NotSame(formatter, RelativeTimeFormatter.Get("en-AU"));
+        Assert.Equal(formatter.Format(3, RelativeTimeUnit.Day), RelativeTimeFormatter.Get("en-AU").Format(3, RelativeTimeUnit.Day));
     }
 }

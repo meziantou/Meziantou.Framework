@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
@@ -26,8 +25,12 @@ namespace Meziantou.Framework.Globalization;
 public sealed class DateTimeFormatter
 {
     // The key is the resolved locale and the options with the canonical time zone, so that the spellings of a locale or a
-    // time zone ("en-US", "EN_us", "en-US-x-abc", "europe/paris") share one formatter and the cache stays bounded
-    private static readonly ConcurrentDictionary<(string Locale, DateTimeFormatOptions Options), DateTimeFormatter> Cache = new();
+    // time zone ("en-US", "EN_us", "en-US-x-abc", "europe/paris") share one formatter
+    private static readonly BoundedCache<(string Locale, DateTimeFormatOptions Options), DateTimeFormatter> Cache = new(CldrPackageData.CacheCapacity);
+
+    // The key is the arguments of Get: the formatters already used are found without resolving the locale and the options
+    private static readonly BoundedCache<(string Locale, DateTimeFormatOptions Options), DateTimeFormatter> ArgumentsCache = new(CldrPackageData.CacheCapacity);
+    private static readonly DateTimeFormatOptions DefaultOptions = new();
     private static readonly CldrTimeZone PlainTimeZone = CldrTimeZone.FromOffset(0);
     private static readonly HourCycle[] HourCycles = [HourCycle.H11, HourCycle.H12, HourCycle.H23, HourCycle.H24];
 
@@ -45,7 +48,7 @@ public sealed class DateTimeFormatter
         _numberingSystem = resolution.NumberingSystem;
         _hourCycle = resolution.HourCycle;
         _timeZone = resolution.TimeZone;
-        _data = DateTimeLocaleData.Get(CldrPackageData.FindLocale(resolution.DataLocale), "gregory");
+        _data = DateTimeLocaleData.Get(resolution.DataLocale, "gregory");
 
         var components = new DateTimeComponents { HourCycle = _hourCycle };
         foreach (var (property, value) in GetComponents(options))
@@ -90,7 +93,11 @@ public sealed class DateTimeFormatter
     public static DateTimeFormatter Get(string locale, DateTimeFormatOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(locale);
-        options ??= new DateTimeFormatOptions();
+        options ??= DefaultOptions;
+        var arguments = (locale, options);
+        if (ArgumentsCache.TryGetValue(arguments, out var formatter))
+            return formatter;
+
         ValidateOptions(options);
 
         var resolution = Resolve(locale, options);
@@ -99,7 +106,14 @@ public sealed class DateTimeFormatter
             options = options with { TimeZone = resolution.TimeZone.Identifier };
         }
 
-        return Cache.GetOrAdd((resolution.Locale, options), static (key, resolution) => new DateTimeFormatter(resolution, key.Options), resolution);
+        var key = (resolution.Locale, options);
+        if (!Cache.TryGetValue(key, out formatter))
+        {
+            formatter = Cache.GetOrAdd(key, new DateTimeFormatter(resolution, options));
+        }
+
+        // The other parts of a language tag, such as the private use subtags, have no limit
+        return locale.Length > CldrPackageData.MaximumCachedTagLength ? formatter : ArgumentsCache.GetOrAdd(arguments, formatter);
     }
 
     /// <summary>Gets the formatter of a culture.</summary>
@@ -221,7 +235,6 @@ public sealed class DateTimeFormatter
         var context = CreateContext(timeZone);
         _ = context.Digits;
         _ = context.DecimalSeparator;
-        _ = context.TimeSeparator;
         return context;
     }
 
@@ -254,7 +267,7 @@ public sealed class DateTimeFormatter
         if ((options.DateStyle is not null || options.TimeStyle is not null) && GetComponents(options).Any(component => component.Value is not null))
             throw new ArgumentException("The date and time styles cannot be combined with the fields to display", nameof(options));
 
-        var dataLocale = GetAvailableLocale(tag.BaseName);
+        var data = CldrSource.Locales.FindLocale(LocaleInfo.GetLanguageId(tag), out var dataLocale);
         var supportedKeywords = new List<KeyValuePair<string, string>>();
         if (tag.GetKeyword("ca") is "gregory")
         {
@@ -282,29 +295,7 @@ public sealed class DateTimeFormatter
             resolvedTag.SetKeyword(keyword.Key, keyword.Value);
         }
 
-        return new Resolution(resolvedTag.ToString(), dataLocale, numberingSystem, hourCycle, timeZone);
-    }
-
-    // BestAvailableLocale: the locale, or its parent obtained by removing the last subtag, that the data has
-    private static string GetAvailableLocale(string baseName)
-    {
-        var candidate = baseName;
-        while (true)
-        {
-            if (CldrSource.Locales.IsAvailableLocale(candidate))
-                return candidate;
-
-            var index = candidate.LastIndexOf('-', StringComparison.Ordinal);
-            if (index < 0)
-                return "und";
-
-            if (index >= 2 && candidate[index - 2] == '-')
-            {
-                index -= 2;
-            }
-
-            candidate = candidate[..index];
-        }
+        return new Resolution(resolvedTag.ToString(), data, numberingSystem, hourCycle, timeZone);
     }
 
     private static bool TryParseTimeZone(string timeZone, [NotNullWhen(true)] out CldrTimeZone? result)
@@ -438,5 +429,5 @@ public sealed class DateTimeFormatter
         _ => "h23",
     };
 
-    private sealed record Resolution(string Locale, string DataLocale, string NumberingSystem, string HourCycle, CldrTimeZone? TimeZone);
+    private sealed record Resolution(string Locale, CldrLocale DataLocale, string NumberingSystem, string HourCycle, CldrTimeZone? TimeZone);
 }

@@ -34,9 +34,13 @@ internal static class PluralRulesGenerator
 
 
             """);
-        AppendRules(data, "Cardinal", ReadRules(source, "plurals.json", "plurals-type-cardinal", "Cardinal", samples));
-        AppendRules(data, "Ordinal", ReadRules(source, "ordinals.json", "plurals-type-ordinal", "Ordinal", samples));
+        var cardinal = ReadRules(source, "plurals.json", "plurals-type-cardinal", "Cardinal", samples);
+        var ordinal = ReadRules(source, "ordinals.json", "plurals-type-ordinal", "Ordinal", samples);
+        AppendRules(data, "Cardinal", cardinal);
+        AppendRules(data, "Ordinal", ordinal);
         AppendItems(data, "Ranges", "Languages", "Ranges", ReadRanges(source));
+        data.Append("\n    /// <summary>The deprecated codes of the languages, and the locale whose rules they have.</summary>\n");
+        AppendItems(data, "Aliases", "Aliases", "Locale", ReadAliases(source, GetLocales(cardinal), GetLocales(ordinal)));
         data.Append("}\n");
 
         var tests = new StringBuilder();
@@ -142,6 +146,41 @@ internal static class PluralRulesGenerator
 
         return Group(items);
     }
+
+    // The aliases of a single locale ("iw" -> "he"), except the ones that have their own rules ("sh") or whose replacement has none
+    private static List<(string Aliases, string Locale)> ReadAliases(CldrJsonSource source, HashSet<string> cardinal, HashSet<string> ordinal)
+    {
+        using var document = source.Read("cldr-core/supplemental/aliases.json");
+        var items = new List<(string Alias, string Locale)>();
+        foreach (var alias in document.RootElement.GetProperty("supplemental").GetProperty("metadata").GetProperty("alias").GetProperty("languageAlias").EnumerateObject())
+        {
+            var replacement = alias.Value.GetProperty("_replacement").GetString()!;
+            if (replacement.Contains(' ', StringComparison.Ordinal) || (cardinal.Contains(alias.Name) && ordinal.Contains(alias.Name)))
+                continue;
+
+            var locale = replacement;
+            while (!cardinal.Contains(locale) && !ordinal.Contains(locale))
+            {
+                var separator = locale.LastIndexOf('-', StringComparison.Ordinal);
+                if (separator < 0)
+                {
+                    locale = null;
+                    break;
+                }
+
+                locale = locale[..separator];
+            }
+
+            if (locale is not null and not "und")
+            {
+                items.Add((alias.Name, locale));
+            }
+        }
+
+        return Group(items);
+    }
+
+    private static HashSet<string> GetLocales(List<(string Locales, string Value)> rules) => rules.SelectMany(item => item.Locales.Split(' ')).ToHashSet(StringComparer.Ordinal);
 
     private static List<(string Locales, string Value)> Group(IEnumerable<(string Locale, string Value)> items)
     {

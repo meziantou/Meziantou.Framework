@@ -9,4 +9,9 @@
     <ProjectReference Include="../../src/Meziantou.Framework.Globalization.PluralRules/Meziantou.Framework.Globalization.PluralRules.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="../../common/GlobalizationTestHelpers.cs" Link="GlobalizationTestHelpers.cs" />
+    <Compile Include="../../common/ThreadCpuStopwatch.cs" Link="ThreadCpuStopwatch.cs" />
+  </ItemGroup>
+
 </Project>

@@ -18,6 +18,16 @@ public static class DateTimeFormatterFuzzTargets
 
     private static readonly string[] TimeZoneTokens = ["/", "+", "-", ":", "Europe", "America", "Etc", "GMT", "UTC", "00", "30"];
 
+    // The tags of the unit tests: aliases, likely scripts, other scripts than the one of the data, extensions, and tags that are not well-formed
+    private static readonly string[] LocaleTags =
+    [
+        "en", "EN_us", "en-UK", "en-Latn-GB", "en-GB-oxendict", "en-GB-x-private", "nb-NO", "iw-IL", "sh", "zh-TW", "zh-Hant-MY", "sr-Cyrl-ME", "pa-PK", "uz-Cyrl-UZ", "pt-Latn-PT",
+        "ar-EG", "ar-EG-u-nu-latn", "en-u-nu-thai", "en-u-nu", "en-US-u-hc-h23-nu-arab", "en-t-fr-u-nu-deva", "en-a-bbb-x-u-nu-thai", "ja-Latn-hepburn-heploc", "art-lojban", "xx", "und", "", "-",
+        "en-", "en--US", "en-u-attr0-attr1-attr2-nu-beng", "x-private", "Latn", "root", "en-GB-u-" + string.Join('-', Enumerable.Range(0, 40).Select(i => $"attr{i}")),
+    ];
+
+    private static readonly string[] LocaleTokens = ["-", "_", "u", "x", "t", "nu", "ca", "hc", "h23", "latn", "arab", "thai", "en", "UK", "GB", "Latn", "Cyrl", "Hant", "419", "und", "iw", "nb", "gregory"];
+
     /// <summary>
     /// The input is a byte that picks the locale, three bytes of options (a style or the fields, the time zone), then the ticks of an instant.
     /// The options are valid or rejected, and the text of an instant is the text of the range from the instant to itself.
@@ -116,6 +126,47 @@ public static class DateTimeFormatterFuzzTargets
         FuzzAssert.True(formatter.Format(instant).Contains("GMT", StringComparison.Ordinal), "The offset is not displayed");
     }
 
+    /// <summary>
+    /// The input is the language tag of the locale. A tag is accepted when Locale accepts it, and the formatter does not depend on the spelling
+    /// of the tag: its case, its separators, its canonical form and its private subtags change nothing.
+    /// </summary>
+    [FuzzTarget("date-locale", MaxLength = 1024)]
+    [FuzzSeedSource(nameof(GetLocaleSeeds))]
+    [FuzzDictionary(nameof(LocaleTokens))]
+    internal static void LocaleTag(string text)
+    {
+        var options = new DateTimeFormatOptions { DateStyle = DateTimeStyle.Full, TimeStyle = DateTimeStyle.Full, TimeZone = "Asia/Kolkata" };
+        DateTimeFormatter formatter;
+        try
+        {
+            formatter = DateTimeFormatter.Get(text, options);
+        }
+        catch (ArgumentException)
+        {
+            FuzzAssert.False(Locale.TryGet(text, out _), "A well-formed tag is rejected");
+            return;
+        }
+
+        FuzzAssert.True(Locale.TryGet(text, out var locale), "A tag that is not well-formed is accepted");
+        CheckSame(formatter, DateTimeFormatter.Get(locale.Name, options), "The canonical form");
+        CheckSame(formatter, DateTimeFormatter.Get(locale, options), "The locale");
+        CheckSame(formatter, DateTimeFormatter.Get(ToUpperAscii(text).Replace('-', '_'), options), "The case");
+        CheckSame(formatter, DateTimeFormatter.Get(formatter.Locale, options), "The resolved locale");
+        if (!text.Contains('x', StringComparison.OrdinalIgnoreCase))
+            CheckSame(formatter, DateTimeFormatter.Get(text + "-x-private", options), "A private subtag");
+    }
+
+    private static void CheckSame(DateTimeFormatter expected, DateTimeFormatter actual, string change)
+    {
+        var instant = new DateTimeOffset(2026, 1, 3, 14, 5, 9, TimeSpan.Zero);
+        FuzzAssert.Equal(expected.Locale, actual.Locale, change + " changes the locale");
+        FuzzAssert.Equal(expected.Format(instant), actual.Format(instant), change + " changes the text");
+        FuzzAssert.Equal(expected.FormatRange(instant, instant.AddDays(2)), actual.FormatRange(instant, instant.AddDays(2)), change + " changes the text of a range");
+    }
+
+    // The tags are ASCII: ToUpperInvariant would also change other letters
+    private static string ToUpperAscii(string text) => string.Concat(text.Select(c => char.IsAsciiLetterLower(c) ? char.ToUpperInvariant(c) : c));
+
     private static IEnumerable<(string Name, byte[] Data)> GetSeeds()
     {
         long[] ticks = [0, 638_712_000_000_000_000, 630_822_815_999_990_000, DateTime.MaxValue.Ticks, 621_355_968_000_000_000];
@@ -137,6 +188,14 @@ public static class DateTimeFormatterFuzzTargets
         for (var i = 0; i < TimeZoneInputs.Length; i++)
         {
             yield return FuzzSeed.FromText($"time-zone-{i}", TimeZoneInputs[i]);
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetLocaleSeeds()
+    {
+        for (var i = 0; i < LocaleTags.Length; i++)
+        {
+            yield return FuzzSeed.FromText($"locale-{i}", LocaleTags[i]);
         }
     }
 }

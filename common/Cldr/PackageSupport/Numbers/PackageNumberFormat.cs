@@ -5,11 +5,29 @@ namespace Meziantou.Framework.Globalization.Cldr;
 /// <summary>The number formatting of the Meziantou.Framework.Globalization.* packages, over the formatting of ECMA-402.</summary>
 internal static class PackageNumberFormat
 {
+    private static readonly BoundedCache<string, NumberLocale> LocaleCache = new(CldrPackageData.CacheCapacity);
+
     /// <summary>
-    /// Creates the record of a language tag: the locale of the data, with fallback, and the numbering system (the "nu"
-    /// keyword of the Unicode extension when the data has its digits, else the default system of the locale).
+    /// Gets the locale of the data of a language tag, with fallback, and its numbering system (the "nu" keyword of the Unicode
+    /// extension when the data has its digits, else the default system of the locale). Nothing is allocated for a tag already used.
     /// </summary>
-    public static NumberFormatRecord Create(string languageTag)
+    public static NumberLocale GetLocale(string languageTag)
+    {
+        if (languageTag.Length > CldrPackageData.MaximumCachedTagLength)
+            return GetLocaleCore(languageTag);
+
+        return LocaleCache.TryGetValue(languageTag, out var locale) ? locale : LocaleCache.GetOrAdd(languageTag, GetLocaleCore(languageTag));
+    }
+
+    /// <summary>Creates the record of a locale.</summary>
+    public static NumberFormatRecord CreateRecord(NumberLocale locale) => new(static () => CldrPackageData.Supplemental)
+    {
+        Locale = locale.Name,
+        DataLocale = locale.DataLocale,
+        NumberingSystem = locale.NumberingSystem,
+    };
+
+    private static NumberLocale GetLocaleCore(string languageTag)
     {
         var locale = CldrPackageData.FindLocale(languageTag);
         var supplemental = CldrPackageData.Supplemental;
@@ -23,12 +41,7 @@ internal static class PackageNumberFormat
             }
         }
 
-        return new NumberFormatRecord(static () => CldrPackageData.Supplemental)
-        {
-            Locale = locale.Name,
-            DataLocale = locale,
-            NumberingSystem = numberingSystem,
-        };
+        return new NumberLocale(locale, numberingSystem);
     }
 
     /// <summary>Gets the exact value of a decimal.</summary>

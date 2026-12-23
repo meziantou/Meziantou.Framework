@@ -72,6 +72,8 @@ Assert.Equal("9:30:00 AM GMT-4", offset.Format(local));
 ```
 <!-- endref -->
 
+The offsets are `GMT-4` with [TimeZoneNameDisplay.ShortOffset](cref:Meziantou.Framework.Globalization.TimeZoneNameDisplay.ShortOffset) and `GMT-04:00`, always with two digits for the hours, with [TimeZoneNameDisplay.LongOffset](cref:Meziantou.Framework.Globalization.TimeZoneNameDisplay.LongOffset).
+
 ## Hour cycles
 
 The locale chooses a 12-hour or a 24-hour clock. [HourCycle](cref:Meziantou.Framework.Globalization.DateTimeFormatOptions.HourCycle) or the `hc` keyword of the locale replaces it:

@@ -7,7 +7,7 @@ description: Which rules a locale or a culture uses, and the plural forms to tra
 
 [PluralRules.Get](cref:Meziantou.Framework.Globalization.PluralRules.Get) takes a language tag, such as `fr`, `pt-PT` or `zh-Hant-TW`, or a `CultureInfo`. The case does not matter, and `_` is accepted as a separator.
 
-Most rules are the ones of a language. The last subtags are removed until a locale with rules is found: `fr-CA` uses the rules of `fr`. A few locales have their own rules, such as `pt-PT`, which differs from `pt`. [Locale](cref:Meziantou.Framework.Globalization.PluralRules.Locale) is the name of the rules that were found.
+Most rules are the ones of a language. The last subtags are removed until a locale with rules is found: `fr-CA` uses the rules of `fr`. A few locales have their own rules, such as `pt-PT`, which differs from `pt`. A deprecated code has the rules of the code that replaces it: `iw` has the rules of `he`. [Locale](cref:Meziantou.Framework.Globalization.PluralRules.Locale) is the name of the rules that were found.
 
 An unknown language does not throw: its rules are named `und`, and every number is `Other`. The invariant culture has no language, so it has the same rules. Pass `en` when the texts of your neutral resources are in English.
 

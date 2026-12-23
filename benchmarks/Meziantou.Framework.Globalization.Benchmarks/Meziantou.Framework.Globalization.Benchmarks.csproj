@@ -1,0 +1,22 @@
+<Project Sdk="Meziantou.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFrameworks>$(LatestTargetFrameworks)</TargetFrameworks>
+    <RootNamespace>Meziantou.Framework.GlobalizationBenchmarks</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="BenchmarkDotNet" Version="0.15.8" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/Meziantou.Framework.Globalization.Dates/Meziantou.Framework.Globalization.Dates.csproj" />
+    <ProjectReference Include="../../src/Meziantou.Framework.Globalization.DisplayNames/Meziantou.Framework.Globalization.DisplayNames.csproj" />
+    <ProjectReference Include="../../src/Meziantou.Framework.Globalization.Lists/Meziantou.Framework.Globalization.Lists.csproj" />
+    <ProjectReference Include="../../src/Meziantou.Framework.Globalization.PluralRules/Meziantou.Framework.Globalization.PluralRules.csproj" />
+    <ProjectReference Include="../../src/Meziantou.Framework.Globalization.RelativeTime/Meziantou.Framework.Globalization.RelativeTime.csproj" />
+    <ProjectReference Include="../../src/Meziantou.Framework.Globalization.Units/Meziantou.Framework.Globalization.Units.csproj" />
+  </ItemGroup>
+
+</Project>

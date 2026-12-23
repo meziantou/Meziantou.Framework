@@ -258,10 +258,6 @@ internal static class DateTimeFormatter
                     // The decimal separator of the fractional seconds is the one of the numbering system
                     literal = dtf.DecimalSeparator;
                 }
-                else
-                {
-                    literal = literal.Replace(":", dtf.TimeSeparator, StringComparison.Ordinal);
-                }
 
                 AddLiteral(result, literal, source);
                 if (result.Count != count)

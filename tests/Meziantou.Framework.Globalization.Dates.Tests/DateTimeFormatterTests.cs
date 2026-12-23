@@ -150,7 +150,7 @@ public sealed class DateTimeFormatterTests
         #endregion
     }
 
-    [Fact]
+    [Fact(DisableParallelization = true)] // The cache is shared by all the tests
     public void Properties()
     {
         var formatter = DateTimeFormatter.Get("EN_us-u-nu-arab-ca-buddhist", new DateTimeFormatOptions { DateStyle = DateTimeStyle.Short });
@@ -162,7 +162,7 @@ public sealed class DateTimeFormatterTests
         Assert.Equal(DateTimeFormatter.CldrVersion, Locale.CldrVersion);
     }
 
-    [Fact]
+    [Fact(DisableParallelization = true)] // The cache is shared by all the tests
     public void Get_SharesTheFormatterOfASpelling()
     {
         var options = new DateTimeFormatOptions { TimeStyle = DateTimeStyle.Short, TimeZone = "europe/paris" };
@@ -172,6 +172,21 @@ public sealed class DateTimeFormatterTests
         Assert.Same(formatter, DateTimeFormatter.Get("en-US", options with { TimeZone = "Europe/Paris" }));
         Assert.Equal("Europe/Paris", formatter.Options.TimeZone);
         Assert.Equal("+05:30", DateTimeFormatter.Get("en", new DateTimeFormatOptions { TimeZone = "+0530" }).Options.TimeZone);
+    }
+
+    [Theory]
+    [InlineData("zh-TW", "zh-TW")]
+    [InlineData("zh-TW-abcde", "zh-TW")]
+    [InlineData("zh-HK-abcde", "zh-HK")]
+    [InlineData("zh-Hant-TW-abcde", "zh-Hant-TW")]
+    [InlineData("sr-ME-abcde-u-hc-h23", "sr-ME-u-hc-h23")]
+    [InlineData("en-US-abcde", "en-US")]
+    [InlineData("ca-ES-valencia", "ca-ES-valencia")]
+    public void Locale_IgnoresTheVariantsWithoutData(string locale, string expected)
+    {
+        var formatter = DateTimeFormatter.Get(locale);
+        Assert.Equal(expected, formatter.Locale);
+        Assert.Equal(IntlOracle.Evaluate($$"""new Intl.DateTimeFormat("{{locale}}").resolvedOptions().locale"""), formatter.Locale);
     }
 
     [Theory]
@@ -369,5 +384,146 @@ public sealed class DateTimeFormatterTests
             "2-digit" => DateTimeNumericDisplay.TwoDigit,
             _ => DateTimeNumericDisplay.Numeric,
         };
+    }
+
+    [Fact]
+    public void Format_SameAsIcu()
+    {
+        var instant = new DateTimeOffset(2026, 1, 3, 14, 5, 9, TimeSpan.Zero);
+        var fields = new Dictionary<string, DateTimeFormatOptions>(StringComparer.Ordinal)
+        {
+            ["yMd"] = new() { Year = DateTimeNumericDisplay.Numeric, Month = MonthDisplay.Numeric, Day = DateTimeNumericDisplay.Numeric },
+            ["yMMMd"] = new() { Year = DateTimeNumericDisplay.Numeric, Month = MonthDisplay.Short, Day = DateTimeNumericDisplay.Numeric },
+            ["yMMMMEEEEd"] = new() { Year = DateTimeNumericDisplay.Numeric, Month = MonthDisplay.Long, Weekday = DateTimeTextWidth.Long, Day = DateTimeNumericDisplay.Numeric },
+            ["MMMd"] = new() { Month = MonthDisplay.Short, Day = DateTimeNumericDisplay.Numeric },
+            ["yMMM"] = new() { Year = DateTimeNumericDisplay.Numeric, Month = MonthDisplay.Short },
+            ["jm"] = new() { Hour = DateTimeNumericDisplay.Numeric, Minute = DateTimeNumericDisplay.Numeric },
+            ["jmB"] = new() { Hour = DateTimeNumericDisplay.Numeric, Minute = DateTimeNumericDisplay.Numeric, DayPeriod = DateTimeTextWidth.Short },
+            ["ms"] = new() { Minute = DateTimeNumericDisplay.Numeric, Second = DateTimeNumericDisplay.Numeric },
+        };
+
+        IcuTexts.AssertSameTexts(DateTimeFormatter.CldrVersion, (locale, parts) =>
+        {
+            var options = parts[0] switch
+            {
+                "date" => new DateTimeFormatOptions { DateStyle = Enum.Parse<DateTimeStyle>(parts[1], ignoreCase: true) },
+                "time" => new DateTimeFormatOptions { TimeStyle = Enum.Parse<DateTimeStyle>(parts[1], ignoreCase: true) },
+                "fields" or "range" => fields[parts[1]],
+                "longOffset" => new DateTimeFormatOptions { Hour = DateTimeNumericDisplay.Numeric, TimeZoneName = TimeZoneNameDisplay.LongOffset, TimeZone = parts[1] },
+                "shortOffset" => new DateTimeFormatOptions { Hour = DateTimeNumericDisplay.Numeric, TimeZoneName = TimeZoneNameDisplay.ShortOffset, TimeZone = parts[1] },
+                _ => throw new InvalidOperationException("Unknown case: " + parts[0]),
+            };
+
+            var formatter = DateTimeFormatter.Get(locale + "-u-ca-gregory", options with { TimeZone = options.TimeZone ?? "UTC" });
+            return parts[0] is "range" ? formatter.FormatRange(instant, instant.AddMilliseconds(double.Parse(parts[2], CultureInfo.InvariantCulture))) : formatter.Format(instant);
+        },
+        normalizeIcuText: text => text.Replace('\u202F', ' '), // as the package, and Intl.DateTimeFormat in the browsers
+        [
+            new("ICU has no data for Coptic", difference => difference.Locale is "cop" or "cop-EG"),
+            new("Intl.DateTimeFormat and the package choose the pattern of a range with the fields of the pattern of a date, where the month is a number in these languages", difference => difference.Case is ["range", "yMMMd", _] && difference.Locale.Split('-')[0] is "cs" or "fi" or "ja" or "lt" or "pt" or "sk" or "yue" or "zh"),
+            new("ICU does not use the time formats of the CLDR when the region is not in the name of the locale that has the data", difference => difference.Locale is "kok-IN" or "zh-MY" && difference.Case[0] is "time"),
+            new("ICU uses the Latin script of sr-ME, whatever the script of the tag", difference => difference is { Locale: "sr-Cyrl-ME", Case: ["time", "full"] }),
+        ]);
+    }
+
+    [Theory]
+    [MemberData(nameof(GlobalizationTestHelpers.Locales), MemberType = typeof(GlobalizationTestHelpers))]
+    public void Get_FindsTheDataOfTheLocale(string locale, string expected)
+    {
+        foreach (var options in new[] { new DateTimeFormatOptions { DateStyle = DateTimeStyle.Full, TimeStyle = DateTimeStyle.Short, TimeZone = "UTC" }, new DateTimeFormatOptions { DateStyle = DateTimeStyle.Short, TimeStyle = DateTimeStyle.Medium, TimeZone = "UTC" } })
+        {
+            var formatter = DateTimeFormatter.Get(locale, options);
+            var expectedFormatter = DateTimeFormatter.Get(expected, options);
+            Assert.Equal(expectedFormatter.Format(Instants[0]), formatter.Format(Instants[0]));
+            Assert.Equal(expectedFormatter.FormatRange(Instants[0], Instants[1]), formatter.FormatRange(Instants[0], Instants[1]));
+            Assert.Equal(expected is "und", formatter.Locale is "und");
+        }
+    }
+
+    [Fact]
+    [RunIf(globalizationMode: TestGlobalizationMode.NotInvariant)]
+    public void Get_CulturesHaveData()
+    {
+        GlobalizationTestHelpers.AssertCulturesHaveData(culture => DateTimeFormatter.Get(culture).Locale);
+    }
+
+    [Fact]
+    public void Get_NorwegianBokmal()
+    {
+        Assert.Equal("3. januar 2026", DateTimeFormatter.Get("nb-NO", new DateTimeFormatOptions { DateStyle = DateTimeStyle.Long }).Format(new DateOnly(2026, 1, 3)));
+    }
+
+    [Theory]
+    [InlineData("pa-PK")]
+    [InlineData("uz-AF")]
+    [InlineData("uz-Cyrl")]
+    [InlineData("az-Cyrl")]
+    public void Get_DoesNotUseTheDataOfAnotherScript(string locale)
+    {
+        Assert.Equal("2026 M01 3", DateTimeFormatter.Get(locale, new DateTimeFormatOptions { DateStyle = DateTimeStyle.Long }).Format(new DateOnly(2026, 1, 3)));
+    }
+
+    [Theory]
+    [InlineData("ur-IN", "hour minute", "۲:۰۵ PM", "۲:۰۵\u2013۵:۱۰ PM")]
+    [InlineData("en-DK", "hour minute dayPeriod", "2:05 in the afternoon", null)]
+    [InlineData("en-FI", "hour minute dayPeriod", "2:05 in the afternoon", null)]
+    [InlineData("ms-ID", "minute second", "05:09", null)]
+    [InlineData("da", "hour minute", "14.05", "14.05\u201317.10")]
+    [InlineData("fi", "hour minute", "14.05", "14.05\u201317.10")]
+    public void Format_TimeSeparator(string locale, string fields, string expected, string? expectedRange)
+    {
+        var formatter = DateTimeFormatter.Get(locale, new DateTimeFormatOptions
+        {
+            Hour = fields.Contains("hour", StringComparison.Ordinal) ? DateTimeNumericDisplay.Numeric : null,
+            Minute = DateTimeNumericDisplay.Numeric,
+            Second = fields.Contains("second", StringComparison.Ordinal) ? DateTimeNumericDisplay.Numeric : null,
+            DayPeriod = fields.Contains("dayPeriod", StringComparison.Ordinal) ? DateTimeTextWidth.Short : null,
+            HourCycle = fields.Contains("dayPeriod", StringComparison.Ordinal) ? HourCycle.H12 : null,
+            TimeZone = "UTC",
+        });
+        var start = new DateTimeOffset(2026, 1, 3, 14, 5, 9, TimeSpan.Zero);
+        Assert.Equal(expected, formatter.Format(start));
+        if (expectedRange is not null)
+        {
+            Assert.Equal(expectedRange, formatter.FormatRange(start, start.AddMinutes(185)));
+        }
+    }
+
+    [Theory]
+    [InlineData("cs", "Asia/Kathmandu", "GMT+05:45", "GMT+5:45")]
+    [InlineData("cs", "America/St_Johns", "GMT-03:30", "GMT-3:30")]
+    [InlineData("cs", "America/New_York", "GMT-05:00", "GMT-5")]
+    [InlineData("fi", "Asia/Kathmandu", "UTC+05.45", "UTC+5.45")]
+    [InlineData("fi", "America/St_Johns", "UTC-03.30", "UTC-3.30")]
+    [InlineData("en", "Asia/Kathmandu", "GMT+05:45", "GMT+5:45")]
+    [InlineData("he", "America/New_York", "GMT-05:00\u200E\u200E", "GMT-5\u200E")]
+    public void Format_Offsets(string locale, string timeZone, string expectedLong, string expectedShort)
+    {
+        var instant = new DateTimeOffset(2026, 1, 3, 14, 5, 9, TimeSpan.Zero);
+        var options = new DateTimeFormatOptions { Hour = DateTimeNumericDisplay.Numeric, TimeZone = timeZone, TimeZoneName = TimeZoneNameDisplay.LongOffset };
+        Assert.EndsWith(" " + expectedLong, DateTimeFormatter.Get(locale, options).Format(instant));
+        Assert.EndsWith(" " + expectedShort, DateTimeFormatter.Get(locale, options with { TimeZoneName = TimeZoneNameDisplay.ShortOffset }).Format(instant));
+    }
+
+    [Fact]
+    public void Get_AllocatesNothing()
+    {
+        var options = new DateTimeFormatOptions { DateStyle = DateTimeStyle.Medium, TimeZone = "Europe/Paris" };
+        GlobalizationTestHelpers.AssertAllocatesNothing(() => DateTimeFormatter.Get("en-US"));
+        GlobalizationTestHelpers.AssertAllocatesNothing(() => DateTimeFormatter.Get("ar-EG-u-nu-latn", options));
+    }
+
+    [Fact(DisableParallelization = true)] // The cache is shared by all the tests
+    public void Get_MoreTimeZonesThanTheCacheKeeps()
+    {
+        var formatter = DateTimeFormatter.Get("en-AU");
+        for (var offset = 0; offset < 1200; offset++)
+        {
+            var timeZone = string.Create(CultureInfo.InvariantCulture, $"+{offset / 60:D2}:{offset % 60:D2}");
+            Assert.Equal(timeZone, DateTimeFormatter.Get("en", new DateTimeFormatOptions { TimeZone = timeZone }).Options.TimeZone);
+        }
+
+        Assert.NotSame(formatter, DateTimeFormatter.Get("en-AU"));
+        Assert.Equal(formatter.Format(Instants[0]), DateTimeFormatter.Get("en-AU").Format(Instants[0]));
     }
 }

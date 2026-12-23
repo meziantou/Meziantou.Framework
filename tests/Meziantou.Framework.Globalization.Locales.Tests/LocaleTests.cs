@@ -191,4 +191,44 @@ public sealed class LocaleTests
         Assert.Equal([.. root.GetProperty("timeZones").EnumerateArray().Select(value => value.GetString()!)], locale.TimeZones);
         Assert.Equal(root.GetProperty("direction").GetString() is "rtl", locale.IsRightToLeft);
     }
+
+    [Fact]
+    public void Properties_SameAsIcu()
+    {
+        IcuTexts.AssertSameTexts(Locale.CldrVersion, (name, parts) =>
+        {
+            var locale = Locale.Get(name);
+            return parts[0] switch
+            {
+                nameof(Locale.FirstDayOfWeek) => locale.FirstDayOfWeek.ToString(),
+                nameof(Locale.MinimalDaysInFirstWeek) => locale.MinimalDaysInFirstWeek.ToString(CultureInfo.InvariantCulture),
+                nameof(Locale.Weekend) => string.Join(' ', locale.Weekend.Order()),
+                nameof(Locale.HourCycle) => locale.HourCycle.ToString(),
+                nameof(Locale.NumberingSystem) => locale.NumberingSystem,
+                nameof(Locale.IsRightToLeft) => locale.IsRightToLeft ? "true" : "false",
+                nameof(Locale.Maximize) => locale.Maximize().Name,
+                _ => throw new InvalidOperationException("Unknown case: " + parts[0]),
+            };
+        },
+        [
+            new("ICU writes the variants in upper case", difference => difference.Case is ["Maximize"] && string.Equals(difference.Expected, difference.Actual, StringComparison.OrdinalIgnoreCase)),
+        ]);
+    }
+
+    [Fact]
+    public void Get_LongTags()
+    {
+        // Each tag takes minutes when the time is quadratic
+        var subtags = GlobalizationTestHelpers.CreateSubtags(300_000);
+        foreach (var prefix in new[] { "en-", "en-u-", "en-x-" })
+        {
+            var stopwatch = ThreadCpuStopwatch.StartNew();
+            Assert.True(Locale.TryGet(prefix + subtags, out var locale));
+            Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(20), $"{prefix}: {stopwatch.Elapsed}");
+            Assert.Equal("en", locale.Language);
+            Assert.Equal(prefix + subtags, locale.Name);
+        }
+
+        Assert.False(Locale.TryGet("en-" + subtags + "-v0000000", out _));
+    }
 }

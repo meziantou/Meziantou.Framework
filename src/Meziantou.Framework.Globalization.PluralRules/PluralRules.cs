@@ -51,7 +51,7 @@ public sealed class PluralRules
     /// <summary>Gets the rules of a locale.</summary>
     /// <param name="locale">
     /// A BCP 47 language tag, such as <c>fr</c>, <c>pt-PT</c> or <c>zh-Hant-TW</c>. The case is ignored, and <c>_</c> is accepted as a separator.
-    /// The last subtags are removed until a locale with rules is found.
+    /// The last subtags are removed until a locale with rules is found. The deprecated codes have the rules of their replacement (<c>iw</c> has the ones of <c>he</c>).
     /// </param>
     /// <param name="type">The kind of rules.</param>
     /// <returns>The rules of the locale. When the language is unknown, the category of every number is <see cref="PluralCategory.Other"/>.</returns>

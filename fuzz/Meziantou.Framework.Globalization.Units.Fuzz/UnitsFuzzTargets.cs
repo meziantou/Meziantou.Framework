@@ -18,6 +18,16 @@ public static class UnitsFuzzTargets
 
     private static readonly string[] Tokens = ["|", "-per-", "meter", "byte", "-", ".", "e", "0", "999999999"];
 
+    // The tags of the unit tests: aliases, likely scripts, other scripts than the one of the data, extensions, and tags that are not well-formed
+    private static readonly string[] LocaleTags =
+    [
+        "en", "EN_us", "en-UK", "en-Latn-GB", "en-GB-oxendict", "en-GB-x-private", "nb-NO", "iw-IL", "sh", "zh-TW", "zh-Hant-MY", "sr-Cyrl-ME", "pa-PK", "uz-Cyrl-UZ", "pt-Latn-PT",
+        "ar-EG", "ar-EG-u-nu-latn", "en-u-nu-thai", "en-u-nu", "en-US-u-hc-h23-nu-arab", "en-t-fr-u-nu-deva", "en-a-bbb-x-u-nu-thai", "ja-Latn-hepburn-heploc", "art-lojban", "xx", "und", "", "-",
+        "en-", "en--US", "en-u-attr0-attr1-attr2-nu-beng", "x-private", "Latn", "root", "en-GB-u-" + string.Join('-', Enumerable.Range(0, 40).Select(i => $"attr{i}")),
+    ];
+
+    private static readonly string[] LocaleTokens = ["-", "_", "u", "x", "t", "nu", "ca", "hc", "h23", "latn", "arab", "thai", "en", "UK", "GB", "Latn", "Cyrl", "Hant", "419", "und", "iw", "nb", "gregory"];
+
     /// <summary>
     /// The input is a byte that picks the locale and the display, a byte per digit option, then the unit and the number separated by '|'.
     /// The unit is supported or rejected, the digits are valid or rejected, and the overloads of a number agree.
@@ -156,6 +166,37 @@ public static class UnitsFuzzTargets
         return parts.Length is 1 or 2 && parts.All(UnitFormatter.SupportedUnits.Contains);
     }
 
+    /// <summary>
+    /// The input is the language tag of the locale. Every text has a locale, the root when it is not a well-formed tag, and the formatters do not depend on
+    /// the spelling of the tag: its case, its separators and its private subtags change nothing, and the locale of a formatter gives the same texts.
+    /// </summary>
+    [FuzzTarget("units-locale", MaxLength = 1024)]
+    [FuzzSeedSource(nameof(GetLocaleSeeds))]
+    [FuzzDictionary(nameof(LocaleTokens))]
+    internal static void LocaleTag(string text)
+    {
+        // The formatter of the tag, then the ones of the other spellings
+        var expected = Format(text);
+        FuzzAssert.Equal(expected, Format(ToUpperAscii(text).Replace('-', '_')), "The case or the separator changes the result");
+        FuzzAssert.Equal(expected, Format(text + "-x-private"), "A private subtag changes the result");
+
+        var formatter = UnitFormatter.Get(text, "meter");
+        FuzzAssert.Equal(expected, Format(formatter.Locale + "-u-nu-" + formatter.NumberingSystem), "The locale of the formatter changes the result");
+
+        static string Format(string locale)
+        {
+            var unit = UnitFormatter.Get(locale, "kilometer-per-hour", UnitDisplay.Long);
+            var compactNumber = CompactNumberFormatter.Get(locale, CompactDisplay.Long);
+            var duration = DurationFormatter.Get(locale, DurationStyle.Long);
+            FuzzAssert.Equal(unit.Locale, compactNumber.Locale, "The units and the compact numbers have not the same locale");
+            FuzzAssert.Equal(unit.Locale, duration.Locale, "The units and the durations have not the same locale");
+            return string.Join('|', unit.Locale, unit.NumberingSystem, unit.Format(1234567.5), unit.FormatRange(1, 2), compactNumber.Format(15300), duration.Format(new TimeSpan(1, 2, 3, 4)));
+        }
+    }
+
+    // The tags are ASCII: ToUpperInvariant would also change other letters
+    private static string ToUpperAscii(string text) => string.Concat(text.Select(c => char.IsAsciiLetterLower(c) ? char.ToUpperInvariant(c) : c));
+
     private static IEnumerable<(string Name, byte[] Data)> GetSeeds()
     {
         for (var i = 0; i < Inputs.Length; i++)
@@ -184,6 +225,14 @@ public static class UnitsFuzzTargets
         for (var i = 0; i < ticks.Length; i++)
         {
             yield return ($"duration-{i}", [(byte)(i * 17), .. BitConverter.GetBytes(ticks[i])]);
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetLocaleSeeds()
+    {
+        for (var i = 0; i < LocaleTags.Length; i++)
+        {
+            yield return FuzzSeed.FromText($"locale-{i}", LocaleTags[i]);
         }
     }
 }

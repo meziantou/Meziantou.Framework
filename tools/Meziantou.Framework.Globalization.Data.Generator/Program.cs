@@ -9,11 +9,14 @@ using System.Xml.Linq;
 using Meziantou.Framework;
 using Meziantou.Framework.Globalization.Data.Generator;
 using Meziantou.Framework.Globalization.Data.Generator.Cldr;
+using Meziantou.Framework.Globalization.Data.Generator.Icu;
 
 // Generates the data embedded in Meziantou.Framework.JavaScriptEngine, at the versions pinned in data-versions.json:
 // - tzdb: TimeZones/tzdb.bin from the IANA time zone database and the CLDR mapping of the Windows time zone identifiers
 // - cldr: Intl/Data/*.bin from cldr-json (locale and supplemental data) and the CLDR XML release (collation), and the
 //   plural rules of Meziantou.Framework.Globalization.PluralRules from cldr-json
+// - icu: tests/Meziantou.Framework.Globalization.*.Tests/IcuTexts.br, the texts of ICU that the tests of the packages expect. It
+//   does not run by default: it requires Windows (x64), and the release of ICU that has the CLDR version of the packages
 // Exit code: 0 when the files are up to date, 1 when they were updated, any other value on failure.
 var update = false;
 var verify = false;
@@ -28,12 +31,12 @@ foreach (var arg in args)
         case "--verify":
             verify = true;
             break;
-        case "tzdb" or "cldr":
+        case "tzdb" or "cldr" or "icu":
             steps.Add(arg);
             break;
         default:
             await Console.Error.WriteLineAsync("Unexpected argument: " + arg);
-            await Console.Error.WriteLineAsync("Usage: Meziantou.Framework.Globalization.Data.Generator [--update] [--verify] [tzdb] [cldr]");
+            await Console.Error.WriteLineAsync("Usage: Meziantou.Framework.Globalization.Data.Generator [--update] [--verify] [tzdb] [cldr] [icu]");
             return 2;
     }
 }
@@ -93,6 +96,17 @@ if (steps.Contains("cldr"))
         return result;
 
     updated |= result == 1;
+    if (result == 1 && steps.Contains("icu"))
+    {
+        // The icu step reads the version and the locales of the data compiled into this tool, which is not the one of the files anymore
+        await Console.Error.WriteLineAsync("The CLDR data was updated, and the tool must be built with it to generate the texts of ICU: run the tool again with 'icu'");
+        return 4;
+    }
+}
+
+if (steps.Contains("icu"))
+{
+    updated |= await IcuExpectedTexts.RunAsync(root, pins, downloadCache) == 1;
 }
 
 return updated ? 1 : 0;

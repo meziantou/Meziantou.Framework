@@ -169,12 +169,13 @@ internal static class LocaleBuiltins
                 ThrowHelper.ThrowRangeError("Invalid variants : " + variants);
 
             variantSubtags = [];
+            var uniqueVariants = new HashSet<string>(StringComparer.Ordinal);
             foreach (var variant in variants.ToLowerInvariant().Split('-'))
             {
                 if (!LanguageTag.IsVariantSubtag(variant))
                     ThrowHelper.ThrowRangeError("Invalid variants : " + variants);
 
-                if (variantSubtags.Contains(variant))
+                if (!uniqueVariants.Add(variant))
                     ThrowHelper.ThrowRangeError("Duplicate variants : " + variants);
 
                 variantSubtags.Add(variant);

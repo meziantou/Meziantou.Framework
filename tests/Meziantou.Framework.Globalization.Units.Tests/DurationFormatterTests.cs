@@ -1,4 +1,5 @@
 using System.Globalization;
+using Meziantou.Xunit;
 
 namespace Meziantou.Framework.Globalization.Tests;
 
@@ -74,7 +75,7 @@ public sealed class DurationFormatterTests
         }
     }
 
-    [Fact]
+    [Fact(DisableParallelization = true)] // The cache is shared by all the tests
     public void Get()
     {
         var formatter = DurationFormatter.Get(CultureInfo.InvariantCulture, DurationStyle.Narrow, fractionalDigits: 2);
@@ -88,5 +89,46 @@ public sealed class DurationFormatterTests
         Assert.Throws<ArgumentOutOfRangeException>(() => DurationFormatter.Get("en", (DurationStyle)4));
         Assert.Throws<ArgumentOutOfRangeException>(() => DurationFormatter.Get("en", fractionalDigits: 10));
         Assert.Throws<ArgumentOutOfRangeException>(() => DurationFormatter.Get("en", fractionalDigits: -1));
+    }
+
+    [Theory]
+    [MemberData(nameof(GlobalizationTestHelpers.Locales), MemberType = typeof(GlobalizationTestHelpers))]
+    public void Get_FindsTheDataOfTheLocale(string locale, string expected)
+    {
+        Assert.Equal(expected, DurationFormatter.Get(locale).Locale);
+    }
+
+    [Fact]
+    [RunIf(globalizationMode: TestGlobalizationMode.NotInvariant)]
+    public void Get_CulturesHaveData()
+    {
+        GlobalizationTestHelpers.AssertCulturesHaveData(culture => DurationFormatter.Get(culture).Locale);
+    }
+
+    [Fact]
+    public void Get_AllocatesNothing()
+    {
+        GlobalizationTestHelpers.AssertAllocatesNothing(() => DurationFormatter.Get("en-US", DurationStyle.Digital, fractionalDigits: 3));
+    }
+
+    [Fact(DisableParallelization = true)] // The cache is shared by all the tests
+    public void Get_MoreLocalesThanTheCacheKeeps()
+    {
+        string[] locales = ["en", "en-GB", "fr", "fr-CA", "de", "es", "es-MX", "it", "ja", "ko", "pl", "ru", "sv", "tr", "uk", "vi", "zh", "pt", "pt-PT", "nl"];
+        string[] numberingSystems = ["adlm", "arab", "arabext", "bali", "beng", "cakm", "deva", "fullwide", "gujr", "guru", "khmr", "knda", "laoo", "latn", "mlym", "mymr", "orya", "tamldec", "telu", "thai", "tibt", "vaii", "brah", "cham", "java", "kali", "lana", "lepc", "limb", "mong"];
+        var formatter = DurationFormatter.Get("en-AU");
+        foreach (var locale in locales)
+        {
+            foreach (var numberingSystem in numberingSystems)
+            {
+                foreach (var style in new[] { DurationStyle.Long, DurationStyle.Digital })
+                {
+                    Assert.Equal(numberingSystem, DurationFormatter.Get(locale + "-u-nu-" + numberingSystem, style).NumberingSystem);
+                }
+            }
+        }
+
+        Assert.NotSame(formatter, DurationFormatter.Get("en-AU"));
+        Assert.Equal(formatter.Format(TimeSpan.FromMinutes(90)), DurationFormatter.Get("en-AU").Format(TimeSpan.FromMinutes(90)));
     }
 }

@@ -24,20 +24,18 @@ internal readonly record struct LanguageId(string Language, string Script, strin
     public static bool TryParse(ReadOnlySpan<char> value, out LanguageId result)
     {
         result = default;
-        Span<Range> ranges = stackalloc Range[32];
-        var count = SplitSubtags(value, ranges);
-        if (count is 0 or > 32)
+        if (HasEmptySubtag(value))
             return false;
 
-        var index = 0;
-        var language = value[ranges[0]];
+        // The subtag is empty after the last one
+        var subtag = ReadSubtag(ref value);
         string languageText;
-        if (IsAlpha(language) && language.Length is 2 or 3 or (>= 5 and <= 8))
+        if (IsAlpha(subtag) && subtag.Length is 2 or 3 or (>= 5 and <= 8))
         {
-            languageText = ToLowerAscii(language);
-            index++;
+            languageText = ToLowerAscii(subtag);
+            subtag = ReadSubtag(ref value);
         }
-        else if (language.Length == 4 && IsAlpha(language))
+        else if (subtag.Length == 4 && IsAlpha(subtag))
         {
             // unicode_language_id allows a script without a language: "Latn" is "und-Latn"
             languageText = "und";
@@ -53,39 +51,43 @@ internal readonly record struct LanguageId(string Language, string Script, strin
         }
 
         var script = "";
-        if (index < count && value[ranges[index]] is { Length: 4 } scriptSpan && IsAlpha(scriptSpan))
+        if (subtag.Length == 4 && IsAlpha(subtag))
         {
-            script = ToTitleAscii(scriptSpan);
-            index++;
+            script = ToTitleAscii(subtag);
+            subtag = ReadSubtag(ref value);
         }
 
         var region = "";
-        if (index < count && value[ranges[index]] is var regionSpan && ((regionSpan.Length == 2 && IsAlpha(regionSpan)) || (regionSpan.Length == 3 && IsDigit(regionSpan))))
+        if ((subtag.Length == 2 && IsAlpha(subtag)) || (subtag.Length == 3 && IsDigit(subtag)))
         {
-            region = ToUpperAscii(regionSpan);
-            index++;
+            region = ToUpperAscii(subtag);
+            subtag = ReadSubtag(ref value);
         }
 
-        var variants = new List<string>();
-        while (index < count)
+        // The subtags after the first singleton are the ones of an extension
+        List<string>? variants = null;
+        while (subtag.Length > 1)
         {
-            var variant = value[ranges[index]];
-            if (variant.Length == 1)
-                break;
-
-            if (!IsAlphaNumeric(variant) || !(variant.Length is >= 5 and <= 8 || (variant.Length == 4 && char.IsAsciiDigit(variant[0]))))
+            if (!IsAlphaNumeric(subtag) || !(subtag.Length is >= 5 and <= 8 || (subtag.Length == 4 && char.IsAsciiDigit(subtag[0]))))
                 return false;
 
-            var text = ToLowerAscii(variant);
-            if (variants.Contains(text, StringComparer.Ordinal))
-                return false;
-
-            variants.Add(text);
-            index++;
+            variants ??= [];
+            variants.Add(ToLowerAscii(subtag));
+            subtag = ReadSubtag(ref value);
         }
 
-        variants.Sort(StringComparer.Ordinal);
-        result = new LanguageId(languageText, script, region, string.Join('-', variants));
+        if (variants is not null)
+        {
+            // The duplicates are next to each other once sorted
+            variants.Sort(StringComparer.Ordinal);
+            for (var i = 1; i < variants.Count; i++)
+            {
+                if (string.Equals(variants[i - 1], variants[i], StringComparison.Ordinal))
+                    return false;
+            }
+        }
+
+        result = new LanguageId(languageText, script, region, variants is null ? "" : string.Join('-', variants));
         return true;
     }
 
@@ -120,23 +122,30 @@ internal readonly record struct LanguageId(string Language, string Script, strin
         return builder.ToString();
     }
 
-    private static int SplitSubtags(ReadOnlySpan<char> value, Span<Range> ranges)
+    private static bool HasEmptySubtag(ReadOnlySpan<char> value)
     {
-        var count = 0;
         var start = 0;
         for (var i = 0; i <= value.Length; i++)
         {
             if (i == value.Length || value[i] is '-' or '_')
             {
-                if (i == start || count == ranges.Length)
-                    return 0;
+                if (i == start)
+                    return true;
 
-                ranges[count++] = new Range(start, i);
                 start = i + 1;
             }
         }
 
-        return count;
+        return false;
+    }
+
+    // Removes the first subtag of the value, and returns it
+    private static ReadOnlySpan<char> ReadSubtag(ref ReadOnlySpan<char> value)
+    {
+        var index = value.IndexOfAny('-', '_');
+        var result = index < 0 ? value : value[..index];
+        value = index < 0 ? [] : value[(index + 1)..];
+        return result;
     }
 
     private static bool IsAlpha(ReadOnlySpan<char> value)

@@ -2227,10 +2227,15 @@ public sealed class InternetCalendarTests
     [Fact]
     public void ToIcs_WritesAnOpenEndedVTimeZoneRecurrenceWithoutTransitionTimeAsOpenEnded()
     {
+        // A copy is written from its adjustment rules, as only the time zone the parser creates keeps its VTIMEZONE
         var calendar = InternetCalendar.Parse(CreateIcsWithTimeZone(ChileTimeZone, "DTSTART;TZID=Chile:20260715T120000"));
+        var parsedEvent = Assert.Single(calendar.Events);
+        Assert.NotNull(parsedEvent.TimeZone);
+        parsedEvent.TimeZone = CopyTimeZone(parsedEvent.TimeZone);
 
         // A recurrence ending in the last supported year would read back as a bounded one, which is only expanded for 2000 onsets
         var ics = calendar.ToIcs();
+        Assert.Contains("\r\nDTSTART:20260405T000000\r\n", ics);
         Assert.Contains("\r\nRRULE:FREQ=YEARLY;BYMONTH=4;BYDAY=SU;BYMONTHDAY=2,3,4,5,6,7,8\r\n", ics);
         Assert.Contains("\r\nRRULE:FREQ=YEARLY;BYMONTH=9;BYDAY=SU;BYMONTHDAY=2,3,4,5,6,7,8\r\n", ics);
         Assert.DoesNotContain("UNTIL", ics);
@@ -2269,8 +2274,7 @@ public sealed class InternetCalendarTests
         Assert.NotNull(timeZone);
 
         var ics = calendar.ToIcs();
-        Assert.Contains("\r\nRRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU;UNTIL=20591026T060000Z\r\n", ics);
-        Assert.Contains("\r\nRRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU;UNTIL=20591026T120000Z\r\n", ics);
+        Assert.Contains("BEGIN:VTIMEZONE\r\n" + string.Join("\r\n", lines) + "\r\nEND:VTIMEZONE\r\n", ics);
 
         var reparsed = Assert.Single(InternetCalendar.Parse(ics).Events).TimeZone;
         Assert.NotNull(reparsed);
@@ -2297,7 +2301,7 @@ public sealed class InternetCalendarTests
     [InlineData("+0200", "+0100", "BYMONTH=2;BYMONTHDAY=29", "+0100", "+0200", "BYMONTH=1;BYMONTHDAY=1")]
     [InlineData("+1400", "-1000", "BYMONTH=12;BYMONTHDAY=31", "+0100", "+1400", "BYMONTH=1;BYDAY=1MO")]
     [InlineData("-1000", "+0300", "BYYEARDAY=-1", "+0300", "-1000", "BYYEARDAY=60")]
-    public void ToIcs_WritesTheSameVTimeZoneForAParsedTimeZoneAndForItsCopy(string standardFrom, string standardTo, string standardRule, string daylightFrom, string daylightTo, string daylightRule)
+    public void ToIcs_WritesTheOffsetsOfACopyOfAParsedTimeZone(string standardFrom, string standardTo, string standardRule, string daylightFrom, string daylightTo, string daylightRule)
     {
         string[] lines =
         [
@@ -2316,16 +2320,246 @@ public sealed class InternetCalendarTests
             "END:DAYLIGHT",
         ];
 
-        // Only some of the days are searched for the transitions of a time zone built by the parser, as its rules may reach the
-        // last supported year. All of them are searched for any other time zone, such as a copy.
+        // The time zone the parser creates is written as it was read, whatever the event. A copy is written from its offsets.
+        var definition = "BEGIN:VTIMEZONE\r\n" + string.Join("\r\n", lines) + "\r\nEND:VTIMEZONE\r\n";
         var timeZone = Assert.Single(InternetCalendar.Parse(CreateIcsWithTimeZone(lines, "DTSTART;TZID=Test/Zone:21200601T120000")).Events).TimeZone;
         Assert.NotNull(timeZone);
-        var copy = TimeZoneInfo.CreateCustomTimeZone(timeZone.Id, timeZone.BaseUtcOffset, timeZone.DisplayName, timeZone.StandardName, timeZone.DaylightName, timeZone.GetAdjustmentRules());
-        foreach (var year in new[] { 1, 1700, 1971, 9998 })
+        var copy = CopyTimeZone(timeZone);
+        foreach (var year in new[] { 1971, 9998 })
         {
             var start = new DateTime(year, 06, 01, 12, 00, 00);
-            Assert.Equal(WriteVTimeZone(copy, start), WriteVTimeZone(timeZone, start));
+            Assert.Contains(definition, CreateCalendarWithEvent(new Event { Start = start, TimeZone = timeZone }).ToIcs());
+
+            var reparsed = Assert.Single(InternetCalendar.Parse(CreateCalendarWithEvent(new Event { Start = start, TimeZone = copy }).ToIcs()).Events).TimeZone;
+            Assert.NotNull(reparsed);
+            for (var month = 1; month <= 12; month++)
+            {
+                var instant = new DateTime(year, month, 15, 12, 00, 00, DateTimeKind.Utc);
+                Assert.Equal(timeZone.GetUtcOffset(instant), reparsed.GetUtcOffset(instant), $"{instant:O}");
+            }
         }
+    }
+
+    private static TimeZoneInfo CopyTimeZone(TimeZoneInfo timeZone)
+    {
+        return TimeZoneInfo.CreateCustomTimeZone(timeZone.Id, timeZone.BaseUtcOffset, timeZone.DisplayName, timeZone.StandardName, timeZone.DaylightName, timeZone.GetAdjustmentRules());
+    }
+
+    [Fact]
+    public void ToIcs_WritesTheVTimeZoneOfAnEventMovedToAnotherCalendarAsRead()
+    {
+        // This year changes its offset four times, which the adjustment rules of a TimeZoneInfo cannot express
+        string[] lines =
+        [
+            "TZID:Test/Ramadan",
+            "BEGIN:DAYLIGHT",
+            "DTSTART:20140330T020000",
+            "RDATE:20140802T020000",
+            "TZOFFSETFROM:+0000",
+            "TZOFFSETTO:+0100",
+            "TZNAME:WEST",
+            "END:DAYLIGHT",
+            "BEGIN:STANDARD",
+            "DTSTART:20140628T030000",
+            "RDATE:20141026T030000",
+            "TZOFFSETFROM:+0100",
+            "TZOFFSETTO:+0000",
+            "TZNAME:WET",
+            "END:STANDARD",
+        ];
+
+        var @event = Assert.Single(InternetCalendar.Parse(CreateIcsWithTimeZone(lines, "DTSTART;TZID=Test/Ramadan:20140715T120000")).Events);
+
+        var ics = CreateCalendarWithEvent(@event).ToIcs();
+
+        Assert.Contains("BEGIN:VTIMEZONE\r\n" + string.Join("\r\n", lines) + "\r\nEND:VTIMEZONE\r\n", ics);
+        Assert.Equal(1, CountContentLines(ics, "BEGIN:VTIMEZONE"));
+    }
+
+    [Fact]
+    public void ToIcs_WritesOnlyTheSubComponentsOfTheVTimeZoneOfAnEventMovedToAnotherCalendar()
+    {
+        // The time zone may come from the calendar of another author, whose other content must not reach the new calendar
+        string[] lines =
+        [
+            "TZID:Test/Ignored",
+            "TZID:Test/Zone",
+            "X-UNKNOWN:component",
+            "LAST-MODIFIED:20240101T000000Z",
+            "BEGIN:VEVENT",
+            "SUMMARY:Nested event",
+            "DTSTART:20240101T000000Z",
+            "END:VEVENT",
+            "begin;X-PARAMETER=1:standard",
+            "DTSTART;X-PARAMETER=2:19701025T030000",
+            "X-UNKNOWN:sub-component",
+            "COMMENT:Text",
+            "BEGIN:DAYLIGHT",
+            "TZOFFSETTO:+0900",
+            "END:DAYLIGHT",
+            "RDATE;X-PARAMETER=3;VALUE=PERIOD:19711031T030000/PT1H",
+            "TZOFFSETFROM:+0200",
+            "TZOFFSETTO:+0100",
+            "TZNAME;LANGUAGE=en:CET",
+            "end:standard",
+        ];
+        string[] expected =
+        [
+            "TZID:Test/Zone",
+            "BEGIN:STANDARD",
+            "DTSTART:19701025T030000",
+            "RDATE;VALUE=PERIOD:19711031T030000/PT1H",
+            "TZOFFSETFROM:+0200",
+            "TZOFFSETTO:+0100",
+            "TZNAME:CET",
+            "END:STANDARD",
+        ];
+
+        var timeZone = Assert.Single(InternetCalendar.Parse(CreateIcsWithTimeZone(lines, "DTSTART;TZID=Test/Zone:20240715T120000")).Events).TimeZone;
+        Assert.NotNull(timeZone);
+
+        var ics = CreateCalendarWithEvent(new Event { Start = new DateTime(2024, 07, 15, 12, 00, 00), TimeZone = timeZone }).ToIcs();
+
+        Assert.Contains("BEGIN:VTIMEZONE\r\n" + string.Join("\r\n", expected) + "\r\nEND:VTIMEZONE\r\n", ics);
+        Assert.Equal(1, CountContentLines(ics, "BEGIN:VEVENT"));
+        Assert.Equal(ics, InternetCalendar.Parse(ics).ToIcs());
+    }
+
+    private static string CreateIcsWithTimeZones(int count, params string[] timeZoneContentLines)
+    {
+        var sb = new StringBuilder("BEGIN:VCALENDAR\r\nVERSION:2.0\r\n");
+        for (var i = 0; i < count; i++)
+        {
+            sb.Append("BEGIN:VTIMEZONE\r\nTZID:Test/Zone").Append(i.ToString(CultureInfo.InvariantCulture)).Append("\r\n");
+            foreach (var line in timeZoneContentLines)
+            {
+                sb.Append(line).Append("\r\n");
+            }
+
+            sb.Append("END:VTIMEZONE\r\n");
+        }
+
+        for (var i = 0; i < count; i++)
+        {
+            sb.Append("BEGIN:VEVENT\r\nDTSTART;TZID=Test/Zone").Append(i.ToString(CultureInfo.InvariantCulture)).Append(":20240715T120000\r\nEND:VEVENT\r\n");
+        }
+
+        return sb.Append("END:VCALENDAR\r\n").ToString();
+    }
+
+    [Fact]
+    public void Parse_ReadsAFewVTimeZonesExpandedUntilTheLastSupportedYear()
+    {
+        var calendar = InternetCalendar.Parse(CreateIcsWithTimeZones(20, ChileTimeZone[1..]));
+
+        Assert.HasCount(20, calendar.Events);
+        Assert.All(calendar.Events, @event => Assert.Equal(TimeSpan.FromHours(-4), @event.TimeZone?.GetUtcOffset(@event.Start)));
+    }
+
+    [Fact]
+    public void Parse_ReadsAnyNumberOfOrdinaryVTimeZones()
+    {
+        var calendar = InternetCalendar.Parse(CreateIcsWithTimeZones(3000, OutlookTimeZone[1..]));
+
+        Assert.HasCount(3000, calendar.Events);
+        Assert.All(calendar.Events, @event => Assert.Equal(TimeSpan.FromHours(2), @event.TimeZone?.GetUtcOffset(@event.Start)));
+    }
+
+    [Theory]
+    [InlineData("RRULE:FREQ=YEARLY;BYWEEKNO=13;BYDAY=WE")]
+    [InlineData("RRULE:FREQ=YEARLY;COUNT=100000;BYDAY=MO,TU,WE")]
+    [InlineData("RDATE:99980101T000000")]
+    public void Parse_RejectsACalendarWhoseVTimeZonesDescribeTooManyChanges(string daylightOnsets)
+    {
+        string[] timeZone =
+        [
+            "BEGIN:STANDARD",
+            "DTSTART:00020101T030000",
+            "TZOFFSETFROM:+0200",
+            "TZOFFSETTO:+0100",
+            "RRULE:FREQ=YEARLY;BYDAY=-1SU;BYMONTH=10",
+            "END:STANDARD",
+            "BEGIN:DAYLIGHT",
+            "DTSTART:00020101T020000",
+            "TZOFFSETFROM:+0100",
+            "TZOFFSETTO:+0200",
+            daylightOnsets,
+            "END:DAYLIGHT",
+        ];
+
+        Assert.True(InternetCalendar.TryParse(CreateIcsWithTimeZones(5, timeZone), out _, out var error), error);
+
+        Assert.False(InternetCalendar.TryParse(CreateIcsWithTimeZones(300, timeZone), out var calendar, out error));
+        Assert.Null(calendar);
+        Assert.Equal("The VTIMEZONE components of the calendar describe too many changes of the UTC offset", error);
+    }
+
+    [Fact]
+    public void Parse_CountsTheWorkOfReducingTheYearsThatChangeTheirOffsetTooOften()
+    {
+        // About 11,500 changes in the same year, which are removed one by one as an adjustment rule only expresses two of them
+        var hours = string.Join(',', Enumerable.Range(0, 24));
+        var timeZone = new List<string>();
+        for (var month = 1; month <= 4; month++)
+        {
+            foreach (var (name, minutes, from, to) in new[] { ("STANDARD", "0,20", "+0200", "+0100"), ("DAYLIGHT", "10,30", "+0100", "+0200") })
+            {
+                timeZone.AddRange(
+                [
+                    "BEGIN:" + name,
+                    $"DTSTART:20200{month.ToString(CultureInfo.InvariantCulture)}01T000000",
+                    "TZOFFSETFROM:" + from,
+                    "TZOFFSETTO:" + to,
+                    $"RRULE:FREQ=YEARLY;UNTIL=20210101T000000Z;BYMONTH={month.ToString(CultureInfo.InvariantCulture)};BYDAY=MO,TU,WE,TH,FR,SA,SU;BYHOUR={hours};BYMINUTE={minutes}",
+                    "END:" + name,
+                ]);
+            }
+        }
+
+        AssertIsRejectedWhenRepeated([.. timeZone]);
+    }
+
+    [Fact]
+    public void Parse_CountsTheWorkOfChoosingTheRulesOfTheYearsThatNoRuleReproduces()
+    {
+        // Each of the 2,000 years that repeat changes the offset four times
+        AssertIsRejectedWhenRepeated(
+            "BEGIN:STANDARD",
+            "DTSTART:00020101T000000",
+            "TZOFFSETFROM:+0200",
+            "TZOFFSETTO:+0100",
+            "RRULE:FREQ=YEARLY;BYMONTH=1,6;BYMONTHDAY=1",
+            "END:STANDARD",
+            "BEGIN:DAYLIGHT",
+            "DTSTART:00020101T000000",
+            "TZOFFSETFROM:+0100",
+            "TZOFFSETTO:+0200",
+            "RRULE:FREQ=YEARLY;BYYEARDAY=-1,100",
+            "END:DAYLIGHT",
+            "BEGIN:DAYLIGHT",
+            "DTSTART:00020101T000000",
+            "TZOFFSETFROM:+0100",
+            "TZOFFSETTO:+0300",
+            "RRULE:FREQ=YEARLY;INTERVAL=125;BYMONTH=9;BYMONTHDAY=1",
+            "END:DAYLIGHT");
+    }
+
+    private static void AssertIsRejectedWhenRepeated(params string[] timeZone)
+    {
+        Assert.True(InternetCalendar.TryParse(CreateIcsWithTimeZones(1, timeZone), out var calendar, out var error), error);
+        Assert.NotNull(Assert.Single(calendar.Events).TimeZone);
+
+        Assert.False(InternetCalendar.TryParse(CreateIcsWithTimeZones(10, timeZone), out _, out error));
+        Assert.Equal("The VTIMEZONE components of the calendar describe too many changes of the UTC offset", error);
+    }
+
+    [Fact]
+    public void Parse_IgnoresTheChangesOfTheVTimeZonesThatNoEventReferences()
+    {
+        var ics = CreateIcsWithTimeZones(150, "BEGIN:STANDARD", "DTSTART:00020101T030000", "TZOFFSETFROM:+0200", "TZOFFSETTO:+0100", "RDATE:99980101T000000", "END:STANDARD");
+        ics = ics.Replace(";TZID=Test/Zone", ";X-ZONE=", StringComparison.Ordinal);
+
+        Assert.True(InternetCalendar.TryParse(ics, out _, out var error), error);
     }
 
     [Fact]
@@ -2812,7 +3046,33 @@ public sealed class InternetCalendarTests
         Assert.Equal(TimeZoneInfo.Utc, @event.TimeZone);
     }
 
+    [Fact]
+    public void Parse_ResolvesATzidWithManySegmentsInLinearTime()
+    {
+        // Looking up each suffix of the identifiers would take hours
+        var prefix = string.Concat(Enumerable.Repeat("/a", 500_000));
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        var calendar = InternetCalendar.Parse(CreateIcs("DTSTART;TZID=" + prefix + "/UTC:20240102T080000", "EXDATE;TZID=" + prefix + ":20240103T080000"));
+        var ics = calendar.ToIcs();
+
+        Assert.True(stopwatch.Elapsed < TimeSpan.FromMinutes(1), stopwatch.Elapsed.ToString());
+        Assert.Equal(TimeZoneInfo.Utc, Assert.Single(calendar.Events).TimeZone);
+        Assert.Equal(1, CountContentLines(ics, "BEGIN:VTIMEZONE"));
+    }
+
 #if !INVARIANT_GLOBALIZATION_MODE_ENABLED
+    [Theory]
+    [InlineData("/mozilla.org/20050126_1/America/Argentina/Buenos_Aires")]
+    [InlineData("/a/b/c/d/America/Argentina/Buenos_Aires")]
+    [InlineData("a//America//Argentina/Buenos_Aires/")]
+    public void Parse_ResolvesAnIanaTimeZoneOfThreeSegmentsEndingAPrefixedIdentifier(string id)
+    {
+        var @event = ParseSingleEvent("DTSTART;TZID=" + id + ":20240102T080000");
+
+        Assert.NotNull(@event.TimeZone);
+        Assert.Equal("America/Argentina/Buenos_Aires", @event.TimeZone.Id);
+    }
+
     [Fact]
     public void Parse_ResolvesTheIanaTimeZoneEndingAMozillaIdentifier()
     {

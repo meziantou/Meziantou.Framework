@@ -43,6 +43,21 @@ internal sealed class ContentLine
         return _parameters is null ? [] : [.. _parameters];
     }
 
+    /// <summary>Creates a content line without parameters.</summary>
+    /// <param name="name">The property name.</param>
+    /// <param name="value">The value as it is written, so already encoded.</param>
+    public static ContentLine Create(string name, string value) => new(name, parameters: null, value);
+
+    /// <summary>Gets this line without its parameters, but the ones with the specified name.</summary>
+    public ContentLine KeepParameter(string name)
+    {
+        if (_parameters is null)
+            return this;
+
+        var parameters = _parameters.FindAll(parameter => string.Equals(parameter.Key, name, StringComparison.OrdinalIgnoreCase));
+        return new ContentLine(Name, parameters.Count is 0 ? null : parameters, Value);
+    }
+
     /// <summary>Gets the value decoded as an iCalendar TEXT value (RFC 5545 section 3.3.11).</summary>
     public string GetTextValue()
     {

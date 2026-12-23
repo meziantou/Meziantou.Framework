@@ -502,6 +502,7 @@ public sealed class HidDevice : EventTarget
     private HidDeviceState _deviceState = HidDeviceState.Closed;
     private HidDeviceSession? _session;
     private CancellationTokenSource? _sessionCancellation;
+    private TaskCompletionSource? _forgetting;
 
     internal HidDevice(GlobalHid state, HidHostDevice device)
     {
@@ -561,6 +562,21 @@ public sealed class HidDevice : EventTarget
 
     internal override GlobalScope? RelevantGlobal => Global;
 
+    /// <summary>The task of a <see cref="Forget"/> whose session is not closed yet, or null.</summary>
+    internal Task? PendingForget => _forgetting?.Task;
+
+    /// <summary>
+    /// The page gets the device from <see cref="Hid.RequestDevice"/> or <see cref="Hid.GetDevices"/>: a device that was
+    /// forgotten can be opened again (https://hid.spec.whatwg.org/#requestdevice-method, "set device.[[state]] to closed").
+    /// </summary>
+    internal void OnAllowed()
+    {
+        if (_deviceState == HidDeviceState.Forgotten)
+        {
+            _deviceState = HidDeviceState.Closed;
+        }
+    }
+
     /// <summary>
     /// Opens the device (https://hid.spec.whatwg.org/#open-method) with <see cref="HidHostDevice.OpenAsync"/>: the device then
     /// gets the <c>inputreport</c> events. The task fails with an <c>InvalidStateError</c> <see cref="DomException"/> when the
@@ -571,6 +587,9 @@ public sealed class HidDevice : EventTarget
     [IdlMember("open", "https://hid.spec.whatwg.org/#dom-hiddevice-open")]
     public Task Open()
     {
+        if (_deviceState is HidDeviceState.Forgetting or HidDeviceState.Forgotten)
+            return Task.FromException(DomException.InvalidState("The device was forgotten."));
+
         if (_deviceState != HidDeviceState.Closed)
             return Task.FromException(DomException.InvalidState("The device is already open."));
 
@@ -665,14 +684,22 @@ public sealed class HidDevice : EventTarget
     [IdlMember("forget", "https://hid.spec.whatwg.org/#dom-hiddevice-forget")]
     public Task Forget()
     {
+        if (_forgetting is { } pending)
+        {
+            _state.Forget(HostDevice);
+            return pending.Task;
+        }
+
         _deviceState = HidDeviceState.Forgetting;
         AbortPendingReports();
         _state.Forget(HostDevice);
         var result = new TaskCompletionSource();
+        _forgetting = result;
         _ = CloseSession().ContinueWith(
             _ => Global.QueueGlobalTask(() =>
             {
                 _deviceState = HidDeviceState.Forgotten;
+                _forgetting = null;
                 result.TrySetResult();
             }),
             CancellationToken.None,
@@ -954,7 +981,7 @@ internal sealed class GlobalHid
                 }
             }
 
-            result.TrySetResult(devices);
+            CompleteWhenForgotten(result, devices);
         });
         return result.Task;
     }
@@ -1014,12 +1041,35 @@ internal sealed class GlobalHid
                 }
 
                 provider.Allow(device, Origin);
-                result.TrySetResult([GetOrCreate(device)]);
+                CompleteWhenForgotten(result, [GetOrCreate(device)]);
             }),
             CancellationToken.None,
             TaskContinuationOptions.ExecuteSynchronously,
             TaskScheduler.Default);
         return result.Task;
+    }
+
+    /// <summary>Gives the devices to the page, once the sessions of the ones that are being forgotten are closed.</summary>
+    private void CompleteWhenForgotten(TaskCompletionSource<IReadOnlyList<HidDevice>> result, IReadOnlyList<HidDevice> devices)
+    {
+        foreach (var device in devices)
+        {
+            if (device.PendingForget is { } forgetting)
+            {
+                _ = forgetting.ContinueWith(_ => CompleteWhenForgotten(result, devices), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+                return;
+            }
+        }
+
+        foreach (var device in devices)
+        {
+            if (IsAllowed(device.HostDevice))
+            {
+                device.OnAllowed();
+            }
+        }
+
+        result.TrySetResult(devices);
     }
 
     /// <summary>https://hid.spec.whatwg.org/#forget-method: the origin is not allowed to use the device anymore.</summary>

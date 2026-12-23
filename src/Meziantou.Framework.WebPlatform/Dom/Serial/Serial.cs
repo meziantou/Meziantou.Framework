@@ -376,6 +376,9 @@ public sealed class SerialPort : EventTarget
     public Task Open(SerialOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
+        if (_portState is SerialPortState.Forgetting or SerialPortState.Forgotten)
+            return Task.FromException(DomException.InvalidState("The port was forgotten."));
+
         if (_portState != SerialPortState.Closed)
             return Task.FromException(DomException.InvalidState("The port is already open"));
 
@@ -576,7 +579,7 @@ public sealed class SerialPort : EventTarget
     {
         var result = new TaskCompletionSource();
         _portState = SerialPortState.Forgetting;
-        _state.Forget(HostPort);
+        _state.Forget(this);
         ReleaseStreams(new DomException("The port was forgotten", "NetworkError"));
         _ = CloseConnection();
         _portState = SerialPortState.Forgotten;
@@ -1111,8 +1114,19 @@ internal sealed class GlobalSerial
         return result.Task;
     }
 
-    /// <summary>https://serial.spec.whatwg.org/#forget-method: the origin is not allowed to use the port anymore.</summary>
-    public void Forget(SerialHostPort port) => Provider?.Revoke(port, Origin);
+    /// <summary>
+    /// https://serial.spec.whatwg.org/#forget-method: the origin is not allowed to use the port anymore. If it is allowed to
+    /// use it again (by the user or by the host), it gets a new object.
+    /// </summary>
+    public void Forget(SerialPort port)
+    {
+        if (_ports.TryGetValue(port.HostPort, out var current) && ReferenceEquals(current, port))
+        {
+            _ports.Remove(port.HostPort);
+        }
+
+        Provider?.Revoke(port.HostPort, Origin);
+    }
 
     /// <summary>
     /// The permission of the origin to use a port was revoked: the <c>SerialPort</c> object of the port is closed, unless the

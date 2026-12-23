@@ -2594,6 +2594,41 @@ public sealed class HostDeviceApisTests : IDisposable
         Assert.Equal("disconnect false|NetworkError|null", await RunAsync(document, "setTimeout(() => document.title = [...log, String(port.readable)].join('|'), 0)"));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Serial_ForgottenPort_CanBeOpenedOnceAllowedAgain(bool allowedByTheHost)
+    {
+        var serial = new FirstSerialPortChooser();
+        var port = new LoopbackSerialPort();
+        serial.Connect(port);
+        var document = Load("""
+            <script>
+            const run = promise => promise.then(result => document.title = result, e => document.title = e.name + ': ' + e.message);
+            async function use(port) {
+              await port.open({ baudRate: 9600 });
+              await port.writable.getWriter().write(new Uint8Array([1, 2, 3]));
+              return (await port.readable.getReader().read()).value.join();
+            }
+            </script>
+            """, new BrowsingContextOptions { Serial = new WebSerialOptions { Provider = serial } });
+        Activate(document);
+        Assert.Equal("1,2,3", await RunAsync(document, "run(navigator.serial.requestPort().then(p => use(window.port = p)))"));
+        Assert.Equal("InvalidStateError: The port was forgotten.", await RunAsync(document, "run(port.forget().then(() => port.open({ baudRate: 9600 })))"));
+
+        if (allowedByTheHost)
+        {
+            Assert.Equal("0", await RunAsync(document, "run(navigator.serial.getPorts().then(ports => ports.length))"));
+            serial.Allow(port, "https://example.com");
+            Assert.Equal("1,2,3", await RunAsync(document, "run(navigator.serial.getPorts().then(([port]) => use(port)))"));
+        }
+        else
+        {
+            Activate(document);
+            Assert.Equal("1,2,3", await RunAsync(document, "run(navigator.serial.requestPort().then(use))"));
+        }
+    }
+
     [Fact]
     public async Task Serial_RevokedPermission_ClosesThePort()
     {
@@ -2851,6 +2886,83 @@ public sealed class HostDeviceApisTests : IDisposable
               document.title = results.join();
             })
             """));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Hid_ForgottenDevice_CanBeOpenedOnceAllowedAgain(bool allowedByTheHost)
+    {
+        var hid = new FirstHidDeviceChooser();
+        var device = new EchoHidDevice();
+        hid.Connect(device);
+        var document = Load("""
+            <script>
+            const run = promise => promise.then(result => document.title = result, e => document.title = e.name + ': ' + e.message);
+            async function use(device) {
+              await device.open();
+              const report = new Promise(resolve => device.oninputreport = e => resolve(e.reportId + ' ' + e.data.getUint8(0)));
+              await device.sendReport(1, new Uint8Array(8).fill(7));
+              return report;
+            }
+            </script>
+            """, new BrowsingContextOptions { Hid = new HidOptions { Provider = hid } });
+        Activate(document);
+        Assert.Equal("1 7", await RunAsync(document, "run(navigator.hid.requestDevice({ filters: [] }).then(([d]) => use(window.device = d)))"));
+        Assert.Equal("InvalidStateError: The device was forgotten.", await RunAsync(document, "run(device.forget().then(() => device.open()))"));
+
+        if (allowedByTheHost)
+        {
+            Assert.Equal("0", await RunAsync(document, "run(navigator.hid.getDevices().then(devices => devices.length))"));
+            hid.Allow(device, "https://example.com");
+            Assert.Equal("1 7", await RunAsync(document, "run(navigator.hid.getDevices().then(([d]) => use(d)))"));
+        }
+        else
+        {
+            Activate(document);
+            Assert.Equal("1 7", await RunAsync(document, "run(navigator.hid.requestDevice({ filters: [] }).then(([d]) => use(d)))"));
+        }
+    }
+
+    [Fact]
+    public async Task Hid_RequestDevice_WaitsForTheEndOfForget()
+    {
+        var hid = new FirstHidDeviceChooser();
+        var closing = new TaskCompletionSource();
+        var device = new SlowClosingHidDevice(closing.Task);
+        hid.Connect(device);
+        var document = Load("<script></script>", new BrowsingContextOptions { Hid = new HidOptions { Provider = hid } });
+        Activate(document);
+        await RunAsync(document, """
+            (async () => {
+              const [device] = await navigator.hid.requestDevice({ filters: [] });
+              await device.open();
+              device.forget();
+              const [same] = await navigator.hid.requestDevice({ filters: [] });
+              await same.open();
+              document.title = [same === device, same.opened].join();
+            })().catch(e => document.title = e.name + e.message)
+            """);
+        Assert.Equal("", document.Title);
+
+        closing.SetResult();
+        Assert.Equal("true,true", await RunAsync(document));
+    }
+
+    private sealed class SlowClosingHidDevice(Task closing) : HidHostDevice(0x1234, 0x5678, "Device", new byte[] { 0x06, 0x00, 0xFF, 0x09, 0x01, 0xA1, 0x01, 0xC0 })
+    {
+        public override Task<HidDeviceSession> OpenAsync(CancellationToken cancellationToken) => Task.FromResult<HidDeviceSession>(new Session(closing));
+
+        private sealed class Session(Task closing) : HidDeviceSession
+        {
+            public override Task SendReportAsync(byte reportId, ReadOnlyMemory<byte> data, CancellationToken cancellationToken) => Task.CompletedTask;
+
+            public override Task SendFeatureReportAsync(byte reportId, ReadOnlyMemory<byte> data, CancellationToken cancellationToken) => Task.CompletedTask;
+
+            public override Task<ReadOnlyMemory<byte>> ReceiveFeatureReportAsync(byte reportId, CancellationToken cancellationToken) => Task.FromResult(ReadOnlyMemory<byte>.Empty);
+
+            public override Task CloseAsync() => closing;
+        }
     }
 
     [Fact]

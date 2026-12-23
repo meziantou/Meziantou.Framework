@@ -404,6 +404,69 @@ public sealed class MathLayoutTests : IDisposable
         Assert.Equal(isMirrored, items[glyph - 1] is TransformItem { Matrix: { A: -1, D: 1 } matrix } && matrix.E / 2 > rect.Left + (rect.Width / 2));
     }
 
+    [Theory]
+    [InlineData("mi")]
+    [InlineData("mn")]
+    [InlineData("mo")]
+    [InlineData("ms")]
+    [InlineData("mtext")]
+    [InlineData("mrow")]
+    [InlineData("mstyle")]
+    [InlineData("msqrt")]
+    [InlineData("mpadded")]
+    [InlineData("mfrac")]
+    [InlineData("mtd")]
+    public void AbsolutelyPositionedChild_HasOneFragment(string name)
+    {
+        foreach (var content in new[] { "", "X", "<div>X</div>" })
+        {
+            var document = Parse($"<math><{name} id=parent>{content}<div id=a style='position: absolute; width: 7px; height: 5px'></div></{name}></math>");
+            var element = document.GetElementById("a")!;
+            Assert.Equal(1u, element.GetClientRects().Length);
+            Assert.Equal((7d, 5d), (GetRect(document, "a").Width, GetRect(document, "a").Height));
+
+            // It stays the only one when its contents change
+            element.AppendChild(document.CreateElement("br"));
+            Assert.Equal(1u, element.GetClientRects().Length);
+        }
+    }
+
+    [Fact]
+    public void AbsolutelyPositionedChild_OfATokenElement_IsAtItsStaticPosition()
+    {
+        // The static position in the contents of the token element: after the block, in the line
+        var document = Parse("""
+            <math><mtext><div style="width: 30px; height: 20px"></div><div id=a style="position: absolute">X</div></mtext></math>
+            <math><mtext id=t>XX<span id=b style="position: absolute">X</span></mtext></math>
+            """);
+        Assert.Equal(20, GetRect(document, "a").Top);
+        Assert.Equal(GetRect(document, "t").Left + 40, GetRect(document, "b").Left);
+    }
+
+    [Fact]
+    public void AbsolutelyPositionedChild_OfATokenElement_ContentsChanged()
+    {
+        var document = Parse("<math><mtext><div style='position: absolute'><span><span style='display: table-caption'>a<b id=m style='display: inline-block'>m</b></span>lorem ipsum<br id=br> </span></div></mtext></math>");
+        var element = document.GetElementById("m")!;
+        Assert.Equal(1u, element.GetClientRects().Length);
+        document.GetElementById("br")!.After(document.CreateElement("i"));
+        Assert.Equal(1u, element.GetClientRects().Length);
+    }
+
+    [Fact]
+    public void AbsolutelyPositionedChild_NestedTokenElements_AreLaidOutOnce()
+    {
+        Assert.InRange(Count(100), 100, 2 * Count(50));
+
+        long Count(int depth)
+        {
+            var document = Parse(string.Concat(Enumerable.Repeat("<math><mtext><div style='position: absolute'>", depth)) + "<b id=x style='display: inline-block'>x</b>");
+            var engine = document.GetLayoutEngine();
+            Assert.Equal(1u, document.GetElementById("x")!.GetClientRects().Length);
+            return engine.BoxLayoutCount;
+        }
+    }
+
     [Fact]
     public void StackingContext_OfTheOutermostElement()
     {

@@ -289,12 +289,16 @@ internal sealed partial class MathFormattingContext : FormattingContext
             builder.AddChild(child.Fragment, offset);
         }
 
-        // The absolutely positioned children: their static position is the start of the content box
-        foreach (var child in box.Children)
+        // The absolutely positioned children: their static position is the start of the content box (the block or inline layout of
+        // the contents of a token element already registered its own ones, at their static position in these contents)
+        if (!math.IsTokenContent)
         {
-            if (child is ContainerBox { IsOutOfFlow: true } outOfFlow)
+            foreach (var child in box.Children)
             {
-                builder.AddOutOfFlowCandidate(outOfFlow, content.Offset);
+                if (child is ContainerBox { IsOutOfFlow: true } outOfFlow)
+                {
+                    builder.AddOutOfFlowCandidate(outOfFlow, content.Offset);
+                }
             }
         }
 

@@ -891,6 +891,13 @@ internal sealed partial class LayoutEngine
         while (stack.TryPop(out var fragment))
         {
             var previousVersion = fragment.IndexVersion;
+            if (previousVersion == version)
+            {
+                // (a fragment linked to itself would make the loops on the fragments of its box endless)
+                Debug.Assert(condition: false, "A fragment is several times in the fragment tree");
+                continue;
+            }
+
             fragment.IndexVersion = version;
             if (fragment.Box is { } box)
             {

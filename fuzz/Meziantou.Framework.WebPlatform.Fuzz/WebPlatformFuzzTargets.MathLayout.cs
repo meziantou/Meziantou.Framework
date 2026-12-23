@@ -9,8 +9,8 @@ namespace Meziantou.Framework.WebPlatform.Fuzz;
 
 /// <summary>
 /// The target of the MathML layout: the input is decoded to a tree of MathML elements with their attributes, the width of the
-/// container, the direction and the font. The positions, the sizes and the painted items are finite, and the layout is the
-/// same when it is computed again.
+/// container, the direction and the font. The positions, the sizes and the painted items are finite, the absolutely positioned
+/// contents of the token elements have one box, also once their contents changed, and the layout is the same when it is computed again.
 /// </summary>
 public static partial class WebPlatformFuzzTargets
 {
@@ -23,7 +23,11 @@ public static partial class WebPlatformFuzzTargets
         "menclose", "mstyle", "mtable", "mtr", "mtd",
     ];
 
-    private static readonly string[] MathTokens = ["<mi>x</mi>", "<mi>i</mi>", "<mn>12</mn>", "<mo>+</mo>", "<mo>(</mo>", "<mo>|</mo>", "<mo>,</mo>", "<mo>\u2211</mo>", "<mo>\u222B</mo>", "<mo>\u2192</mo>", "<mo>^</mo>", "<mo>\u2032</mo>", "<mtext>a b</mtext>", "<mprescripts/>"];
+    private static readonly string[] MathTokens =
+    [
+        "<mi>x</mi>", "<mi>i</mi>", "<mn>12</mn>", "<mo>+</mo>", "<mo>(</mo>", "<mo>|</mo>", "<mo>,</mo>", "<mo>\u2211</mo>", "<mo>\u222B</mo>", "<mo>\u2192</mo>", "<mo>^</mo>", "<mo>\u2032</mo>", "<mtext>a b</mtext>", "<mprescripts/>",
+        "<mtext>a<div class=p>b</div></mtext>", "<mo><div>a</div><div class=p>b</div></mo>", "<mi><span class=p><math><mn><div class=p>1</div></mn></math></span></mi>",
+    ];
 
     private static readonly string[] MathAttributes =
     [
@@ -52,7 +56,7 @@ public static partial class WebPlatformFuzzTargets
         var flags = Next(data);
         var width = Next(data) * 2;
         var html = new StringBuilder();
-        html.Append(CultureInfo.InvariantCulture, $"<!DOCTYPE html><div style='width: {width}px'><math style='font-family: {MathFonts[(flags >> 4) % MathFonts.Length]}'{((flags & 1) != 0 ? " display='block'" : "")}{((flags & 2) != 0 ? " overflow='linebreak'" : "")}{((flags & 4) != 0 ? " dir='rtl'" : "")}>");
+        html.Append(CultureInfo.InvariantCulture, $"<!DOCTYPE html><style>.p {{ position: absolute }}</style><div style='width: {width}px'><math style='font-family: {MathFonts[(flags >> 4) % MathFonts.Length]}'{((flags & 1) != 0 ? " display='block'" : "")}{((flags & 2) != 0 ? " overflow='linebreak'" : "")}{((flags & 4) != 0 ? " dir='rtl'" : "")}>");
         var open = new Stack<string>();
         for (var count = 0; position < data.Length && count < MathMaxElements; count++)
         {
@@ -113,6 +117,20 @@ public static partial class WebPlatformFuzzTargets
             FuzzAssert.True(isFinite, "a painted item is finite");
         }
 
+        // (the contents of the positioned elements change, then are restored)
+        var positioned = document.QuerySelectorAll(".p").Cast<Element>().ToArray();
+        CheckPositionedElements();
+        foreach (var element in positioned)
+        {
+            element.AppendChild(document.CreateElement("br"));
+            CheckPositionedElements();
+        }
+
+        foreach (var element in positioned)
+        {
+            element.RemoveChild(element.LastChild!);
+        }
+
         // The layout does not depend on the previous layouts
         container.SetAttribute("style", "width: 1px");
         _ = GetRects();
@@ -121,6 +139,14 @@ public static partial class WebPlatformFuzzTargets
         for (var i = 0; i < rects.Length; i++)
         {
             FuzzAssert.Equal(rects[i], again[i], $"the box of <{elements[i].LocalName}> of the layout computed again");
+        }
+
+        void CheckPositionedElements()
+        {
+            foreach (var element in positioned)
+            {
+                FuzzAssert.True(element.GetClientRects().Length <= 1, $"an absolutely positioned element has several boxes: {html}");
+            }
         }
 
         PhysicalRect?[] GetRects() => [.. elements.Select(element => document.GetLayoutEngine().GetBorderBoxRect(element))];
@@ -151,6 +177,9 @@ public static partial class WebPlatformFuzzTargets
             // A table with alignments and spans
             [0, 200, 0, 14, 9, 0, 15, 0, 0, 16, 17, 2, 50, 10, 0, 3, 0, 16, 10, 1, 0, 0, 3, 3, 0, 15, 11, 0, 16, 0, 1, 2, 0, 3, 3, 3],
             [0, 200, 0, 14, 14, 0, 15, 0, 0, 16, 0, 2, 50, 10, 0, 3, 3, 0, 15, 12, 0, 16, 16, 2, 5, 80, 0, 3, 3, 3],
+
+            // Token elements with absolutely positioned contents, in the line, after a block, nested
+            [0, 200, 1, 14, 0, 0, 1, 0, 1, 15, 0, 1, 16, 0, 3, 1, 14, 0],
         ];
 
         for (var i = 0; i < scenarios.Length; i++)

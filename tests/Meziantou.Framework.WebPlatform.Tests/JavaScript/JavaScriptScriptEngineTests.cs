@@ -560,8 +560,9 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
     public void Bindings_PropertyIndexedKeyframesAreMergedInLinearTime()
     {
         // Each value has its own offset: a keyframe is created for each of them
-        // The script has no time limit: it is wall-clock time, which a loaded CI runner exceeds
-        using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { Timeout = null });
+        // The script has no time limit: it is wall-clock time, which a loaded CI runner exceeds. It has no memory limit either:
+        // the keyframes take more than the default one
+        using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { Timeout = null, MemoryLimit = null });
         var document = CpuTimeBudget.Run("Merging property-indexed keyframes", TimeSpan.FromSeconds(15), () => Load("""
             <div id=target></div>
             <script>

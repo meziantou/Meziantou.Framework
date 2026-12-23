@@ -85,7 +85,9 @@ internal static class Mermaid
                 @"(?=(?:<|(?<!\w)[xo])?" + LinkOpening + @"[ \t]+\S)(?:\G|(?<!" + LinkOpening + @"[ \t]+\S(?:(?!\G)[^\n])*?))(?:<|(?<!\w)[xo])?" + LinkOpening,
                 @"[ \t]+",
                 @"\S[^\n]*?",
-                @"[ \t]+",
+
+                // From its first character only: otherwise, each character of a long run of spaces would rescan it.
+                @"(?<![ \t])[ \t]+",
                 @"-{2,}(?:>|[xo](?!\w))|={2,}(?:>|[xo](?!\w))|\.+-(?:>|[xo](?!\w))?|-{3,}|={3,}",
             ],
             BeginScope = new Dictionary<int, string> { [1] = "operator", [3] = "string", [5] = "operator" },
@@ -175,7 +177,7 @@ internal static class Mermaid
             ]);
 
         // A member (`Animal : +int age`), a relation label (`A --> B : label`) or the body of a class.
-        var functionName = new Mode { Scope = "title.function", Match = @"[A-Za-z_]\w*(?=\()" };
+        var functionName = new Mode { Scope = "title.function", Match = CommonModes.RunStart(@"\w", "A-Za-z_") + @"[A-Za-z_]\w*(?=\()" };
         var classBody = new Mode
         {
             Begin = @"(?<=(?<![\w-])class[ \t]+[^\n{]*)\{",

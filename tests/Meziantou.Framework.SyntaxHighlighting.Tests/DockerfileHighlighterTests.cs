@@ -650,10 +650,10 @@ apt-get install -y curl wget jq
 EOF
 """,
 """
-<span class="hljs-keyword">RUN</span><span class="language-bash"> &lt;&lt;<span class="hljs-string">EOF</span></span>
+<span class="hljs-keyword">RUN</span><span class="language-bash"> &lt;&lt;<span class="hljs-string">EOF
 apt-get update
 apt-get install -y curl wget jq
-EOF
+EOF</span></span>
 """);
     }
 
@@ -669,11 +669,11 @@ make all
 EOF
 """,
 """
-<span class="hljs-keyword">RUN</span><span class="language-bash"> &lt;&lt;-<span class="hljs-string">&quot;EOF&quot;</span> bash</span>
+<span class="hljs-keyword">RUN</span><span class="language-bash"> &lt;&lt;-<span class="hljs-string">&quot;EOF&quot; bash
 set -euo pipefail
-echo <span class="hljs-string">&quot;building&quot;</span>
+echo &quot;building&quot;
 make all
-EOF
+EOF</span></span>
 """);
     }
 
@@ -689,11 +689,11 @@ exec "$@"
 EOF
 """,
 """
-<span class="hljs-keyword">COPY</span><span class="language-bash"> &lt;&lt;<span class="hljs-string">EOF /app/entrypoint.sh</span></span>
-<span class="hljs-comment">#!/bin/sh</span>
+<span class="hljs-keyword">COPY</span><span class="language-bash"> &lt;&lt;<span class="hljs-string">EOF /app/entrypoint.sh
+#!/bin/sh
 set -e
-exec <span class="hljs-string">&quot;$@&quot;</span>
-EOF
+exec &quot;$@&quot;
+EOF</span></span>
 """);
     }
 
@@ -966,6 +966,38 @@ FROM scratch
 """,
 """
 <span class="hljs-keyword">FROM</span> scratch
+""");
+    }
+
+    [Fact]
+    public void BuildKit_HeredocApostrophe()
+    {
+        AssertHighlighter("dockerfile",
+"""
+RUN <<EOF
+echo "a"
+don't
+EOF
+COPY a b
+RUN echo a && \
+  echo b
+COPY <<"EOF" /x
+it's
+EOF
+CMD ["a"]
+""",
+"""
+<span class="hljs-keyword">RUN</span><span class="language-bash"> &lt;&lt;<span class="hljs-string">EOF
+echo &quot;a&quot;
+don&#x27;t
+EOF</span></span>
+<span class="hljs-keyword">COPY</span><span class="language-bash"> a b</span>
+<span class="hljs-keyword">RUN</span><span class="language-bash"> <span class="hljs-built_in">echo</span> a &amp;&amp; \
+  <span class="hljs-built_in">echo</span> b</span>
+<span class="hljs-keyword">COPY</span><span class="language-bash"> &lt;&lt;<span class="hljs-string">&quot;EOF&quot; /x
+it&#x27;s
+EOF</span></span>
+<span class="hljs-keyword">CMD</span><span class="language-bash"> [<span class="hljs-string">&quot;a&quot;</span>]</span>
 """);
     }
 }

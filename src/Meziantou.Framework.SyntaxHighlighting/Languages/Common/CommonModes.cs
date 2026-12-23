@@ -69,6 +69,21 @@ internal static class CommonModes
     }
 
     /// <summary>
+    /// A zero-width assertion to put in front of a pattern that starts with a <paramref name="quote"/>, continues with
+    /// escaped characters and characters that match <paramref name="character"/>, and ends with a quote.
+    /// </summary>
+    /// <remarks>
+    /// From the escaped quotes of a literal that is not closed (<c>'\'\'\'</c>), such a pattern reads the same characters
+    /// as from the start of the literal and fails too, so it is quadratic on a long run of them. This assertion rejects
+    /// these quotes, unless the literal starts before the scan start (<c>\G</c>). Neither <paramref name="character"/> nor
+    /// <paramref name="escaped"/>, the character that can follow a backslash, can match more than one character.
+    /// </remarks>
+    public static string NotEscapedInLiteral(string quote, string character, string escaped)
+    {
+        return "(?=" + quote + @")(?:\G|(?<!" + quote + @"(?!\G)(?:(?:\\(?!\G)" + escaped + "|" + character + @")(?!\G))*?\\))";
+    }
+
+    /// <summary>
     /// A pattern that matches one of <paramref name="words"/>, written as a prefix tree: <c>b(?:order(?:-top)?|ox)</c>
     /// rather than <c>border-top|border|box</c>. It has no capturing group.
     /// </summary>

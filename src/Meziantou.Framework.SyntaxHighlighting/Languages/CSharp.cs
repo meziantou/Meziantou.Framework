@@ -131,6 +131,13 @@ internal static partial class CSharp
         return PrecedingFromPattern().IsMatch(input.AsSpan(start, index - start));
     }
 
+    /// <summary>
+    /// A character literal. Deviation from highlight.js, whose literal continues up to the next apostrophe, on any line: a
+    /// lone apostrophe does not start a literal. In a Razor page, the text of an element inside a control block is
+    /// highlighted as C# code (<c>&lt;p&gt;You don't have access.&lt;/p&gt;</c>).
+    /// </summary>
+    internal static readonly string CharacterLiteralRe = CommonModes.NotEscapedInLiteral("'", @"[^'\\\n]", ".") + @"'(?:\\.|[^'\\\n])+'";
+
     public static CompiledMode Instance { get; } = Compiler.Compile(CreateMode());
 
     private static Mode CreateMode()
@@ -145,12 +152,11 @@ internal static partial class CSharp
             Scope = "number",
             Variants =
             [
-                new Mode { Begin = @"\b(0b[01']+)" },
-                // A number that starts inside a run of digits and separators can also be matched from the
-                // first boundary of the run, so only that one is tried: otherwise, each position of a long run
-                // would rescan it.
-                new Mode { Begin = @"(-?)\b(?=[\d'.])(?:\G|(?<!\b[\d'](?:(?!\G)[\d'])*?))([\d']+(\.[\d']*)?|\.[\d']+)(u|U|l|L|ul|UL|f|F|b|B)" },
-                new Mode { Begin = @"(-?)(\b0[xX][a-fA-F0-9']+|(\b[\d']+(\.[\d']*)?|\.[\d']+)([eE][-+]?[\d']+)?)" },
+                // Deviation from highlight.js, whose digit separator is the `'` of C++: it is `_` in C#. As `_` is a word
+                // character, a run of digits and separators only has one boundary where a number can start.
+                new Mode { Begin = @"\b(0[bB][01_]+)" },
+                new Mode { Begin = @"(-?)\b(\d[\d_]*(\.(\d[\d_]*)?)?|\.\d[\d_]*)(u|U|l|L|ul|UL|f|F|b|B)" },
+                new Mode { Begin = @"(-?)(\b0[xX][a-fA-F0-9_]+|(\b\d[\d_]*(\.(\d[\d_]*)?)?|\.\d[\d_]*)([eE][-+]?\d[\d_]*)?)" },
             ],
         };
 
@@ -196,6 +202,8 @@ internal static partial class CSharp
             Keywords = keywords,
             KeywordValidator = ValidateKeyword,
         };
+
+        var characterLiteral = new Mode { Scope = "string", Begin = CharacterLiteralRe };
 
         var braceEscapeOpen = new Mode { Begin = @"\{\{" };
         var braceEscapeClose = new Mode { Begin = @"\}\}" };
@@ -264,10 +272,12 @@ internal static partial class CSharp
                 substNoLf,
             ],
         };
+        // Deviation from highlight.js, which only knows `$@"..."`: `@$"..."` is the same string since C# 8.
+        const string InterpolatedVerbatimStringStartRe = @"(?:\$@|@\$)""";
         var interpolatedVerbatimString = new Mode
         {
             Scope = "string",
-            Begin = @"\$@""",
+            Begin = InterpolatedVerbatimStringStartRe,
             End = "\"",
             Contains =
             [
@@ -280,7 +290,7 @@ internal static partial class CSharp
         var interpolatedVerbatimStringNoLf = new Mode
         {
             Scope = "string",
-            Begin = @"\$@""",
+            Begin = InterpolatedVerbatimStringStartRe,
             End = "\"",
             Illegal = @"\n",
             Contains =
@@ -309,7 +319,7 @@ internal static partial class CSharp
             interpolatedVerbatimString,
             interpolatedString,
             verbatimString,
-            CommonModes.AposStringMode,
+            characterLiteral,
             CommonModes.QuoteStringMode,
             numbers,
             CommonModes.CBlockCommentMode,
@@ -321,7 +331,7 @@ internal static partial class CSharp
             interpolatedVerbatimStringNoLf,
             interpolatedString,
             verbatimStringNoLf,
-            CommonModes.AposStringMode,
+            characterLiteral,
             CommonModes.QuoteStringMode,
             numbers,
             cBlockCommentNoLf,
@@ -339,7 +349,7 @@ internal static partial class CSharp
                 interpolatedVerbatimString,
                 interpolatedString,
                 verbatimString,
-                CommonModes.AposStringMode,
+                characterLiteral,
                 CommonModes.QuoteStringMode,
             ],
         };

@@ -76,9 +76,8 @@ internal static class Perl
         Mode[] stringContains = [CommonModes.BackslashEscape, subst, interpolatedVariable];
 
         // Deviation from highlight.js, which has no heredoc support: `<<"EOF"`, `<<'EOF'`, `<<EOF` and their `<<~`
-        // forms. The lookahead makes sure that the terminator line is there. Only a single-quoted heredoc is not
+        // forms. The guard makes sure that the terminator line is there. Only a single-quoted heredoc is not
         // interpolated.
-        const string HeredocBodyRe = @"[^\n]*\n(?:[^\n]*\n)*?[ \t]*\1$)";
         var heredocTerminator = new Mode { Begin = @"(\w+)", End = @"^[ \t]*(\w+)$", EndSameAsBegin = true };
 
         var strings = new Mode
@@ -87,11 +86,12 @@ internal static class Perl
             Contains = stringContains,
             Variants =
             [
-                new Mode { Begin = @"q[qwxr]?\s*\(", End = @"\)" },
-                new Mode { Begin = @"q[qwxr]?\s*\[", End = @"\]" },
-                new Mode { Begin = @"q[qwxr]?\s*\{", End = @"\}" },
+                // Deviation from highlight.js: the paired delimiters can be nested (`qq[a [b] c]`).
+                new Mode { Begin = @"q[qwxr]?\s*\(", End = @"\)", Contains = NestedDelimiters(@"\(", @"\)", stringContains) },
+                new Mode { Begin = @"q[qwxr]?\s*\[", End = @"\]", Contains = NestedDelimiters(@"\[", @"\]", stringContains) },
+                new Mode { Begin = @"q[qwxr]?\s*\{", End = @"\}", Contains = NestedDelimiters(@"\{", @"\}", stringContains) },
                 new Mode { Begin = @"q[qwxr]?\s*\|", End = @"\|" },
-                new Mode { Begin = @"q[qwxr]?\s*<", End = ">" },
+                new Mode { Begin = @"q[qwxr]?\s*<", End = ">", Contains = NestedDelimiters("<", ">", stringContains) },
                 // Deviation from highlight.js: `qw/a b/`. It must start a word so that `$freq/2` is a division, and `qr//`
                 // stays a regexp.
                 new Mode { Begin = @"\bq[qwx]?/", End = "/" },
@@ -105,12 +105,14 @@ internal static class Perl
                 new Mode { Begin = "(?:-|" + CommonModes.RunStart(@"\w") + @")\w+\s*=>" },
                 new Mode
                 {
-                    Begin = @"<<~?'(?=(\w+)'" + HeredocBodyRe,
+                    Begin = @"<<~?'(?=\w+')",
+                    BeginGuard = "heredocBeforeWholeLine",
                     Contains = [new Mode(heredocTerminator)],
                 },
                 new Mode
                 {
-                    Begin = @"<<~?""?(?=(\w+)""?" + HeredocBodyRe,
+                    Begin = @"<<~?""?(?=\w)",
+                    BeginGuard = "heredocBeforeWholeLine",
                     Contains = [new Mode(heredocTerminator) { Contains = stringContains }],
                 },
             ],
@@ -131,9 +133,9 @@ internal static class Perl
                         // Common delimiters
                         new Mode { Begin = PairedDoubleRe("s|tr|y", RegexDelimitersRe, @"\1", @"(?!\1)[^\\]") },
                         // Paired delimiters
-                        new Mode { Begin = PairedDoubleRe("s|tr|y", @"\(", @"\)", @"[^\\)]") },
-                        new Mode { Begin = PairedDoubleRe("s|tr|y", @"\[", @"\]", @"[^\\\]]") },
-                        new Mode { Begin = PairedDoubleRe("s|tr|y", @"\{", @"\}", @"[^\\}]") },
+                        new Mode { Begin = FirstUnclosedRe("s|tr|y", @"\(", @"[^\\)]") + PairedDoubleRe("s|tr|y", @"\(", @"\)", @"[^\\)]") },
+                        new Mode { Begin = FirstUnclosedRe("s|tr|y", @"\[", @"[^\\\]]") + PairedDoubleRe("s|tr|y", @"\[", @"\]", @"[^\\\]]") },
+                        new Mode { Begin = FirstUnclosedRe("s|tr|y", @"\{", @"[^\\}]") + PairedDoubleRe("s|tr|y", @"\{", @"\}", @"[^\\}]") },
                     ],
                 },
                 new Mode
@@ -143,24 +145,25 @@ internal static class Perl
                     [
                         new Mode { Begin = @"(m|qr)\/\/" },
                         // The prefix is optional with /regex/
-                        new Mode { Begin = PairedRe("(?:m|qr)?", @"\/", @"\/", @"[^\\\/]") },
+                        new Mode { Begin = PairedRe("(?:m|qr)?", CommonModes.NotEscapedInLiteral("/", @"[^\\\/]", @"[\s\S]") + @"\/", @"\/", @"[^\\\/]") },
                         // Common delimiters
                         new Mode { Begin = PairedRe("m|qr", RegexDelimitersRe, @"\1", @"(?!\1)[^\\]") },
                         // Paired delimiters
-                        new Mode { Begin = PairedRe("m|qr", @"\(", @"\)", @"[^\\)]") },
-                        new Mode { Begin = PairedRe("m|qr", @"\[", @"\]", @"[^\\\]]") },
-                        new Mode { Begin = PairedRe("m|qr", @"\{", @"\}", @"[^\\}]") },
+                        new Mode { Begin = FirstUnclosedRe("m|qr", @"\(", @"[^\\)]") + PairedRe("m|qr", @"\(", @"\)", @"[^\\)]") },
+                        new Mode { Begin = FirstUnclosedRe("m|qr", @"\[", @"[^\\\]]") + PairedRe("m|qr", @"\[", @"\]", @"[^\\\]]") },
+                        new Mode { Begin = FirstUnclosedRe("m|qr", @"\{", @"[^\\}]") + PairedRe("m|qr", @"\{", @"\}", @"[^\\}]") },
                     ],
                 },
             ],
         };
 
+        var pod = new Mode(CommonModes.Comment(@"^=\w", "=cut")) { EndsWithParent = true };
+
         Mode[] defaultContains =
         [
             variable,
             CommonModes.HashCommentMode,
-            // POD
-            new Mode(CommonModes.Comment(@"^=\w", "=cut")) { EndsWithParent = true },
+            pod,
             method,
             strings,
             number,
@@ -197,11 +200,13 @@ internal static class Perl
             new Mode { Begin = @"-\w\b" },
             // highlight.js highlights the data section as `mojolicious`, which is not supported: it is plain text,
             // like highlight.js renders it when that language is not registered.
+            // Deviation from highlight.js: `__END__` also starts the data section, which goes up to the end of the
+            // document, and the documentation of a module (POD) is often in it.
             new Mode
             {
-                Begin = "^__DATA__$",
-                End = "^__END__$",
-                Contains = [new Mode { Scope = "comment", Begin = "^@@.*", End = "$" }],
+                Begin = "^__(?:DATA|END)__$",
+                End = @"\b\B",
+                Contains = [pod, new Mode { Scope = "comment", Begin = "^@@.*", End = "$" }],
             },
         ];
 
@@ -231,18 +236,42 @@ internal static class Perl
         ],
     };
 
+    private static IList<Mode> NestedDelimiters(string open, string close, Mode[] contains)
+    {
+        var nested = new Mode { Begin = open, End = close };
+        nested.Contains = [.. contains, nested];
+        return nested.Contains;
+    }
+
+    /// <summary>
+    /// An assertion to put in front of a pattern that starts with <paramref name="prefix"/> and <paramref name="open"/>, and
+    /// then looks for a closing delimiter.
+    /// </summary>
+    /// <remarks>
+    /// When there is no closing delimiter between two of these starts, the pattern succeeds or fails identically from both,
+    /// so only the first one, not before the scan start (<c>\G</c>), is tried: otherwise, each start of a long run that is
+    /// not closed would rescan the rest of the text. The escaped characters are skipped as the pattern skips them,
+    /// and the first character of a start can be one of them. They are the second choice, so that the scan back stops at the
+    /// nearest start.
+    /// </remarks>
+    private static string FirstUnclosedRe(string prefix, string open, string contentCharacter)
+    {
+        var start = "(?=(?:" + prefix + ")" + open + ")";
+        return start + @"(?:\G|(?<!" + start + @"(?:(?:" + contentCharacter + @"|\\(?!\G)[\s\S])(?!\G))+?(?:\\(?!\G))?))";
+    }
+
     // A regexp content character is anything but a backslash and the closing delimiter, or an escaped character.
     // Deviation from highlight.js, which excludes the slash whatever the delimiter: `m{^/path}` and `s!/!\\!` are
     // regexps.
     private static string PairedDoubleRe(string prefix, string open, string close, string contentCharacter)
     {
         var middle = close is @"\1" ? close : close + open;
-        var content = @"(?:\\.|" + contentCharacter + ")*?";
+        var content = @"(?:\\[\s\S]|" + contentCharacter + ")*?";
         return "(?:" + prefix + ")" + open + content + middle + content + close + RegexModifiersRe;
     }
 
     private static string PairedRe(string prefix, string open, string close, string contentCharacter)
     {
-        return "(?:" + prefix + ")" + open + @"(?:\\.|" + contentCharacter + ")*?" + close + RegexModifiersRe;
+        return "(?:" + prefix + ")" + open + @"(?:\\[\s\S]|" + contentCharacter + ")*?" + close + RegexModifiersRe;
     }
 }

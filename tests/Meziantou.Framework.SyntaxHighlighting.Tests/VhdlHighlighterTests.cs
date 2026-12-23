@@ -138,7 +138,7 @@ wait;</span>
 x <= 'U'; y <= 'Z'; z <= '-'; w <= 'a'; v <= 'x';
 """,
 """
-x &lt;= <span class="hljs-string">&#x27;U&#x27;</span>; y &lt;= <span class="hljs-string">&#x27;Z&#x27;</span>; z &lt;= <span class="hljs-string">&#x27;-&#x27;</span>; w &lt;= <span class="hljs-symbol">&#x27;a</span>&#x27;; v &lt;= <span class="hljs-string">&#x27;x&#x27;</span>;
+x &lt;= <span class="hljs-string">&#x27;U&#x27;</span>; y &lt;= <span class="hljs-string">&#x27;Z&#x27;</span>; z &lt;= <span class="hljs-string">&#x27;-&#x27;</span>; w &lt;= <span class="hljs-string">&#x27;a&#x27;</span>; v &lt;= <span class="hljs-string">&#x27;x&#x27;</span>;
 """);
     }
 
@@ -217,6 +217,24 @@ entity e is end;
 """,
 """
 <span class="hljs-keyword">entity</span> e <span class="hljs-keyword">is</span> <span class="hljs-keyword">end</span>;
+""");
+    }
+
+    [Fact]
+    public void Chars_AnyCharacter()
+    {
+        AssertHighlighter("vhdl",
+"""
+if c = '"' then
+  x <= 1; -- comment
+  y <= t'('a'); z <= clk'event; w <= '0' & ''' & ' ';
+end if;
+""",
+"""
+<span class="hljs-keyword">if</span> c = <span class="hljs-string">&#x27;&quot;&#x27;</span> <span class="hljs-keyword">then</span>
+  x &lt;= <span class="hljs-number">1</span>; <span class="hljs-comment">-- comment</span>
+  y &lt;= t&#x27;(<span class="hljs-string">&#x27;a&#x27;</span>); z &lt;= clk<span class="hljs-symbol">&#x27;event</span>; w &lt;= <span class="hljs-string">&#x27;0&#x27;</span> &amp; <span class="hljs-string">&#x27;&#x27;&#x27;</span> &amp; <span class="hljs-string">&#x27; &#x27;</span>;
+<span class="hljs-keyword">end</span> <span class="hljs-keyword">if</span>;
 """);
     }
 }

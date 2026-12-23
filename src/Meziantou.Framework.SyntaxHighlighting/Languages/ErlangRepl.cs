@@ -47,7 +47,9 @@ internal static class ErlangRepl
                 new Mode { Begin = "!" },
                 new Mode
                 {
-                    Begin = @"(\b[a-z'][a-zA-Z0-9_']*:[a-z'][a-zA-Z0-9_']*)|(\b[a-z'][a-zA-Z0-9_']*)",
+                    // An atom that starts with an apostrophe is left to the string mode, which always wins there: otherwise,
+                    // the atom, up to the end of a long run, would be matched again after each string.
+                    Begin = @"(\b[a-z][a-zA-Z0-9_']*:[a-z'][a-zA-Z0-9_']*)|(\b[a-z][a-zA-Z0-9_']*)",
 
                     // Deviation from highlight.js: the keywords are highlighted in an atom. Upstream, this mode had
                     // none, and as every keyword is an atom, the keywords and built-ins of the grammar were never

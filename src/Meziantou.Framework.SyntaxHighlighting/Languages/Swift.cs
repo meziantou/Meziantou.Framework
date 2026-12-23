@@ -27,6 +27,10 @@ internal static class Swift
     private const string OperatorRe = "[" + OperatorHeadChars + "][" + OperatorChars + "]*";
     private const string QuotedIdentifierRe = "`" + Identifier + "`";
 
+    // Only the first position of an identifier is tried: otherwise, each position of a long identifier that is not
+    // followed by the expected text would rescan the rest of it.
+    private static readonly string IdentifierStart = CommonModes.RunStart(IdentifierChars, IdentifierHeadChars);
+
     private const string DecimalDigits = "(?:[0-9]_*)+";
     private const string HexDigits = "(?:[0-9a-fA-F]_*)+";
 
@@ -152,7 +156,9 @@ internal static class Swift
             Scope = "operator",
             Variants =
             [
-                new Mode { Match = OperatorRe },
+                // `operatorGuard` always wins on `->`, so there is no need to match the whole run of operator characters there:
+                // it would be matched again after each `->` of a long run.
+                new Mode { Match = "->|" + OperatorRe },
                 // Only operators that start with a dot can contain dots (`...`, `..<`).
                 new Mode { Match = @"\.[." + OperatorChars + "]+" },
             ],
@@ -370,7 +376,7 @@ internal static class Swift
                 // Prevents element names from being highlighted as keywords.
                 new Mode
                 {
-                    Match = Identifier + @"\s*:",
+                    Match = IdentifierStart + Identifier + @"\s*:",
                     Keywords = Engine.Keywords.FromWords(["_"]),
                 },
                 .. comments,
@@ -404,7 +410,7 @@ internal static class Swift
             [
                 new Mode
                 {
-                    Begin = "(?:(?=" + Identifier + @"\s*:)|(?=" + Identifier + @"\s+" + Identifier + @"\s*:))",
+                    Begin = IdentifierStart + "(?:(?=" + Identifier + @"\s*:)|(?=" + Identifier + @"\s+" + Identifier + @"\s*:))",
                     End = ":",
                     Contains =
                     [

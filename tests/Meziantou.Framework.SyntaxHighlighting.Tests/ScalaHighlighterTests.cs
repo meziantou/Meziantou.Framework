@@ -975,4 +975,18 @@ type Inter = Readable & Writable
 <span class="hljs-meta">@main</span> <span class="hljs-function"><span class="hljs-keyword">def</span> <span class="hljs-title">app</span></span>(): <span class="hljs-type">Unit</span> = println(os.pwd)
 """);
     }
+
+    [Fact]
+    public void Comments_Nested()
+    {
+        AssertHighlighter("scala",
+"""
+/* a /* b */ c */ val x = 1
+class A /* a /* b */ c */ extends B
+""",
+"""
+<span class="hljs-comment">/* a <span class="hljs-comment">/* b */</span> c */</span> <span class="hljs-keyword">val</span> x = <span class="hljs-number">1</span>
+<span class="hljs-class"><span class="hljs-keyword">class</span> <span class="hljs-title">A</span> <span class="hljs-comment">/* a <span class="hljs-comment">/* b */</span> c */</span> <span class="hljs-keyword">extends</span> <span class="hljs-title">B</span></span>
+""");
+    }
 }

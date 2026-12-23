@@ -1071,4 +1071,76 @@ sub noop { }
 <span class="hljs-function"><span class="hljs-keyword">sub</span> <span class="hljs-title">noop</span> </span>{ }
 """);
     }
+
+    [Fact]
+    public void Quote_NestedDelimiters()
+    {
+        AssertHighlighter("perl",
+"""
+my $q = qq[a [b] don't];
+my $y = 1; # x
+my @w = qw(a (b) c); my $z = q{a {b} 'c}; my $t = q<a <b> 'c>; print "x";
+""",
+"""
+<span class="hljs-keyword">my</span> <span class="hljs-variable">$q</span> = <span class="hljs-string">qq[a [b] don&#x27;t]</span>;
+<span class="hljs-keyword">my</span> <span class="hljs-variable">$y</span> = <span class="hljs-number">1</span>; <span class="hljs-comment"># x</span>
+<span class="hljs-keyword">my</span> <span class="hljs-variable">@w</span> = <span class="hljs-string">qw(a (b) c)</span>; <span class="hljs-keyword">my</span> <span class="hljs-variable">$z</span> = <span class="hljs-string">q{a {b} &#x27;c}</span>; <span class="hljs-keyword">my</span> <span class="hljs-variable">$t</span> = <span class="hljs-string">q&lt;a &lt;b&gt; &#x27;c&gt;</span>; <span class="hljs-keyword">print</span> <span class="hljs-string">&quot;x&quot;</span>;
+""");
+    }
+
+    [Fact]
+    public void DataSection_End()
+    {
+        AssertHighlighter("perl",
+"""
+print "a";
+__END__
+it's a text
+
+=head1 NAME
+
+don't
+""",
+"""
+<span class="hljs-keyword">print</span> <span class="hljs-string">&quot;a&quot;</span>;
+__END__
+it&#x27;s a text
+
+<span class="hljs-comment">=head1 NAME
+
+don&#x27;t</span>
+""");
+    }
+
+    [Fact]
+    public void DataSection_InlineFiles()
+    {
+        AssertHighlighter("perl",
+"""
+print "a";
+__DATA__
+@@ index.html
+it's a text
+""",
+"""
+<span class="hljs-keyword">print</span> <span class="hljs-string">&quot;a&quot;</span>;
+__DATA__
+<span class="hljs-comment">@@ index.html</span>
+it&#x27;s a text
+""");
+    }
+
+    [Fact]
+    public void Heredoc_WithoutTerminator()
+    {
+        AssertHighlighter("perl",
+"""
+my $x = 1 <<a; print "b"; # c
+a;
+""",
+"""
+<span class="hljs-keyword">my</span> <span class="hljs-variable">$x</span> = <span class="hljs-number">1</span> &lt;&lt;a; <span class="hljs-keyword">print</span> <span class="hljs-string">&quot;b&quot;</span>; <span class="hljs-comment"># c</span>
+a;
+""");
+    }
 }

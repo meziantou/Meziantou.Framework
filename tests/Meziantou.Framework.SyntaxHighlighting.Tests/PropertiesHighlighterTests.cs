@@ -401,4 +401,20 @@ windows.path = C:\\Program Files\\App
 <span class="hljs-attr">windows.path</span> = <span class="hljs-string">C:\\Program Files\\App</span>
 """);
     }
+
+    [Fact]
+    public void Value_EscapedBackslashes()
+    {
+        AssertHighlighter("properties",
+"""
+path=C:\\temp\\1\\2
+a\\=b
+c\=d=e
+""",
+"""
+<span class="hljs-attr">path</span>=<span class="hljs-string">C:\\temp\\1\\2</span>
+<span class="hljs-attr">a\\</span>=<span class="hljs-string">b</span>
+<span class="hljs-attr">c\=d</span>=<span class="hljs-string">e</span>
+""");
+    }
 }

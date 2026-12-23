@@ -3544,4 +3544,42 @@ int main() { return 0; }
 
 """);
     }
+
+    [Fact]
+    public void Preprocessor_ErrorApostrophe()
+    {
+        AssertHighlighter("cpp",
+"""
+#ifndef FOO
+#error Don't include this header directly
+#endif
+int main() { return 0; }
+char c = 'x'; auto d = u8'\''; wchar_t e = L'\u1234'; int f = 'abcd';
+#error "text"
+#include "a.h"
+""",
+"""
+<span class="hljs-meta">#<span class="hljs-keyword">ifndef</span> FOO</span>
+<span class="hljs-meta">#<span class="hljs-keyword">error</span> Don&#x27;t <span class="hljs-keyword">include</span> this header directly</span>
+<span class="hljs-meta">#<span class="hljs-keyword">endif</span></span>
+<span class="hljs-function"><span class="hljs-type">int</span> <span class="hljs-title">main</span><span class="hljs-params">()</span> </span>{ <span class="hljs-keyword">return</span> <span class="hljs-number">0</span>; }
+<span class="hljs-type">char</span> c = <span class="hljs-string">&#x27;x&#x27;</span>; <span class="hljs-keyword">auto</span> d = <span class="hljs-string">u8&#x27;\&#x27;&#x27;</span>; <span class="hljs-type">wchar_t</span> e = <span class="hljs-string">L&#x27;\u1234&#x27;</span>; <span class="hljs-type">int</span> f = <span class="hljs-string">&#x27;abcd&#x27;</span>;
+<span class="hljs-meta">#<span class="hljs-keyword">error</span> <span class="hljs-string">&quot;text&quot;</span></span>
+<span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&quot;a.h&quot;</span></span>
+""");
+    }
+
+    [Fact]
+    public void Function_NamespacedTypes()
+    {
+        AssertHighlighter("cpp",
+"""
+std::string A::b(int c) { return A::d; }
+A::B C::D::e() const;
+""",
+"""
+<span class="hljs-function">std::string <span class="hljs-title">A::b</span><span class="hljs-params">(<span class="hljs-type">int</span> c)</span> </span>{ <span class="hljs-keyword">return</span> A::d; }
+A::B C::D::<span class="hljs-built_in">e</span>() <span class="hljs-type">const</span>;
+""");
+    }
 }

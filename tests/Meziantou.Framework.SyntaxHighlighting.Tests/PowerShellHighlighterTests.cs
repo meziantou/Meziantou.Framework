@@ -263,7 +263,7 @@ $PSVersionTable
 ${complex name with spaces} = 1
 """,
 """
-<span class="hljs-variable">$</span>{complex name with spaces} = <span class="hljs-number">1</span>
+<span class="hljs-variable">${complex name with spaces}</span> = <span class="hljs-number">1</span>
 """);
     }
 
@@ -1007,7 +1007,7 @@ $a -xor $b
 $a -band 0xFF
 """,
 """
-<span class="hljs-variable">$a</span> <span class="hljs-operator">-band</span> <span class="hljs-number">0</span>xFF
+<span class="hljs-variable">$a</span> <span class="hljs-operator">-band</span> <span class="hljs-number">0xFF</span>
 """);
     }
 
@@ -1019,7 +1019,7 @@ $a -band 0xFF
 $a -bor 0x80
 """,
 """
-<span class="hljs-variable">$a</span> <span class="hljs-operator">-bor</span> <span class="hljs-number">0</span>x80
+<span class="hljs-variable">$a</span> <span class="hljs-operator">-bor</span> <span class="hljs-number">0x80</span>
 """);
     }
 
@@ -1031,7 +1031,7 @@ $a -bor 0x80
 $a -bxor 0x10
 """,
 """
-<span class="hljs-variable">$a</span> <span class="hljs-operator">-bxor</span> <span class="hljs-number">0</span>x10
+<span class="hljs-variable">$a</span> <span class="hljs-operator">-bxor</span> <span class="hljs-number">0x10</span>
 """);
     }
 
@@ -1643,7 +1643,7 @@ $x = -42
 $x = 0xDEADBEEF
 """,
 """
-<span class="hljs-variable">$x</span> = <span class="hljs-number">0</span>xDEADBEEF
+<span class="hljs-variable">$x</span> = <span class="hljs-number">0xDEADBEEF</span>
 """);
     }
 
@@ -1667,7 +1667,7 @@ $x = 3.14
 $x = 1.5e10
 """,
 """
-<span class="hljs-variable">$x</span> = <span class="hljs-number">1.5</span>e10
+<span class="hljs-variable">$x</span> = <span class="hljs-number">1.5e10</span>
 """);
     }
 
@@ -1679,7 +1679,7 @@ $x = 1.5e10
 $x = 100L
 """,
 """
-<span class="hljs-variable">$x</span> = <span class="hljs-number">100</span>L
+<span class="hljs-variable">$x</span> = <span class="hljs-number">100L</span>
 """);
     }
 
@@ -1691,7 +1691,7 @@ $x = 100L
 $x = 4KB; $y = 2MB; $z = 1GB
 """,
 """
-<span class="hljs-variable">$x</span> = <span class="hljs-number">4</span>KB; <span class="hljs-variable">$y</span> = <span class="hljs-number">2</span>MB; <span class="hljs-variable">$z</span> = <span class="hljs-number">1</span>GB
+<span class="hljs-variable">$x</span> = <span class="hljs-number">4KB</span>; <span class="hljs-variable">$y</span> = <span class="hljs-number">2MB</span>; <span class="hljs-variable">$z</span> = <span class="hljs-number">1GB</span>
 """);
     }
 
@@ -3029,7 +3029,7 @@ Get-Process |
 """,
 """
 <span class="hljs-built_in">Get-Process</span> |
-  <span class="hljs-built_in">Where-Object</span> { <span class="hljs-variable">$_</span>.WorkingSet <span class="hljs-operator">-gt</span> <span class="hljs-number">100</span>MB } |
+  <span class="hljs-built_in">Where-Object</span> { <span class="hljs-variable">$_</span>.WorkingSet <span class="hljs-operator">-gt</span> <span class="hljs-number">100MB</span> } |
   <span class="hljs-built_in">Sort-Object</span> WorkingSet <span class="hljs-literal">-Descending</span> |
   <span class="hljs-built_in">Select-Object</span> <span class="hljs-literal">-First</span> <span class="hljs-number">10</span> Name, Id, WorkingSet
 """);
@@ -3258,6 +3258,30 @@ get-item $x -eq 1
 <span class="hljs-built_in">Get-ChildItem</span> <span class="hljs-literal">-Path</span> . | <span class="hljs-built_in">ConvertTo-Json</span>
 x<span class="hljs-built_in">Get-Item</span>
 <span class="hljs-built_in">get-item</span> <span class="hljs-variable">$x</span> <span class="hljs-operator">-eq</span> <span class="hljs-number">1</span>
+""");
+    }
+
+    [Fact]
+    public void Number_Formats()
+    {
+        AssertHighlighter("powershell",
+"""
+0xFF + 1.5e3 + 10MB + 1..5 + 0b101 + 10L + $a1
+""",
+"""
+<span class="hljs-number">0xFF</span> + <span class="hljs-number">1.5e3</span> + <span class="hljs-number">10MB</span> + <span class="hljs-number">1</span>..<span class="hljs-number">5</span> + <span class="hljs-number">0b101</span> + <span class="hljs-number">10L</span> + <span class="hljs-variable">$a1</span>
+""");
+    }
+
+    [Fact]
+    public void Variable_BracedInString()
+    {
+        AssertHighlighter("powershell",
+"""
+"a ${my var} b" + ${env:x}
+""",
+"""
+<span class="hljs-string">&quot;a <span class="hljs-variable">${my var}</span> b&quot;</span> + <span class="hljs-variable">${env:x}</span>
 """);
     }
 }

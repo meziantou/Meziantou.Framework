@@ -33,7 +33,11 @@ internal static class Thrift
             Contains =
             [
                 CommonModes.QuoteStringMode,
-                CommonModes.NumberMode,
+
+                // Deviations from highlight.js, which does not know the hexadecimal numbers, the exponents and the `#`
+                // comments.
+                new Mode { Scope = "number", Begin = @"\b(?:0[xX][0-9a-fA-F]+|\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)" },
+                CommonModes.HashCommentMode,
                 CommonModes.CLineCommentMode,
                 CommonModes.CBlockCommentMode,
                 new Mode

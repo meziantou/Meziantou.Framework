@@ -1111,7 +1111,7 @@ rem this is a comment
 :: alternative comment syntax
 """,
 """
-:: alternative comment syntax
+<span class="hljs-comment">:: alternative comment syntax</span>
 """);
     }
 
@@ -1362,6 +1362,24 @@ echo first ^
 <span class="hljs-built_in">echo</span> first ^
   second ^
   third
+""");
+    }
+
+    [Fact]
+    public void Comment_DoubleColonIndented()
+    {
+        AssertHighlighter("bat",
+"""
+:: it's "text"
+  :: text
+:label
+echo a::b
+""",
+"""
+<span class="hljs-comment">:: it&#x27;s &quot;text&quot;</span>
+<span class="hljs-comment">  :: text</span>
+:<span class="hljs-built_in">label</span>
+<span class="hljs-built_in">echo</span> a::b
 """);
     }
 }

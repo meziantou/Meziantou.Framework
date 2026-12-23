@@ -104,7 +104,10 @@ internal static class Hcl
         var functionCall = new Mode
         {
             Scope = "built_in",
-            Match = IdentifierStart + IdentifierRe + "(?:::" + IdentifierRe + @")*(?=\()",
+
+            // The name after a namespace (`b` in `a::b`) can also be reached from the namespace, so it is not tried:
+            // otherwise, each part of a long `a::b::c::…` run that is not followed by `(` would rescan the rest of it.
+            Match = IdentifierStart + @"(?:\G|(?<![a-zA-Z_](?:(?!\G)[\w-])*(?!\G):(?!\G):))" + IdentifierRe + "(?:::" + IdentifierRe + @")*(?=\()",
         };
 
         // An attribute access is not a keyword: `var.list`, `each.value.if`.

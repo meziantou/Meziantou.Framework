@@ -96,12 +96,8 @@ internal static class Nix
         // at the start of a line was not highlighted (`x = 1;`), or lost its first character (`f<attr>oo.bar</attr>`).
         var attrs = new Mode
         {
-            Begin = "(?=[A-Za-z_])(?<=(?:^|[{;])\\s*)" + IdentifierRe + @"(\." + IdentifierRe + @")*\s*=(?!=)",
-            ReturnBegin = true,
-            Contains =
-            [
-                new Mode { Scope = "attr", Match = IdentifierRe + @"(\." + IdentifierRe + @")*(?=\s*=)" },
-            ],
+            Scope = "attr",
+            Match = "(?=[A-Za-z_])(?<=(?:^|[{;])\\s*)" + IdentifierRe + @"(\." + IdentifierRe + @")*(?=\s*=(?!=))",
         };
 
         var antiquote = new Mode

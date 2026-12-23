@@ -91,7 +91,7 @@ internal static class ObjectiveC
                         new Mode
                         {
                             Scope = "string",
-                            Begin = "<.*?>",
+                            Begin = CFamily.HeaderNameRe,
                             End = "$",
                             Illegal = @"\n",
                         },

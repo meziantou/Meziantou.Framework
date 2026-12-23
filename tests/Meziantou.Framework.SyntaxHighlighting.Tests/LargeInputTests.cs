@@ -31,20 +31,80 @@ public sealed class LargeInputTests
 
         foreach (var character in Characters)
         {
-            var smallRun = new string(character, SmallSize);
-            var largeRun = new string(character, LargeSize);
-            HighlightWithFallbackDetection(smallRun, language, out _);
-
-            var smallRuns = MeasureFastest(smallRun, language, repetitions: 4, attempts: 1);
-            var large = MeasureFastest(largeRun, language, repetitions: 1, attempts: 1);
-            if (!ScalesLinearly(smallRuns, large))
-            {
-                smallRuns = MeasureFastest(smallRun, language, repetitions: 4, attempts: 3);
-                large = MeasureFastest(largeRun, language, repetitions: 1, attempts: 3);
-            }
-
-            Assert.True(ScalesLinearly(smallRuns, large), $"Highlighting a run of {LargeSize} '{character}' in '{language}' took {large.TotalMilliseconds:F0} ms of CPU time, and four runs of {SmallSize} took {smallRuns.TotalMilliseconds:F0} ms.");
+            AssertScalesLinearly(new string(character, SmallSize), new string(character, LargeSize), language, $"a run of {LargeSize} '{character}'");
         }
+    }
+
+    // Same as above, for the runs of a short token, after a prefix or before a suffix, that take a quadratic time when a pattern is tried from each token. The
+    // size is the length of the long run in characters: large enough for a quadratic grammar to take a few hundred
+    // milliseconds, and small enough for the slowest one to fail quickly.
+    [Theory(DisableParallelization = true)]
+    [InlineData("python", "x = ", "0", "x", 4000)]
+    [InlineData("python", "x = ", "0_", "x", 4000)]
+    [InlineData("nix", "{ x = ", "a", " ; }", 8000)]
+    [InlineData("c", "", "A::a ", "", 8000)]
+    [InlineData("cpp", "", " A::a", "", 12000)]
+    [InlineData("arduino", "", " A::a", "", 12000)]
+    [InlineData("properties", "", "\\\\1", "", 12000)]
+    [InlineData("perl", "", "y{ ", "", 12000)]
+    [InlineData("perl", "", "m{ ", "", 12000)]
+    [InlineData("perl", "", "s(a", "", 12000)]
+    [InlineData("perl", "", "y[\\]", "", 12000)]
+    [InlineData("perl", "", "<<~a\n", "", 40000)]
+    [InlineData("perl", "", "<<'a' ", "", 40000)]
+    [InlineData("hcl", "", "a::", "", 20000)]
+    [InlineData("objectivec", "#include ", "<", "", 20000)]
+    [InlineData("ruby", "", "AxA::", "", 40000)]
+    [InlineData("ruby", "x = ", "<<~_\n", "", 40000)]
+    [InlineData("ruby", "", "<<'a'\n", "", 40000)]
+    [InlineData("swift", "func f(", "a", "", 40000)]
+    [InlineData("asciidoc", "", "a\n __", "", 40000)]
+    [InlineData("asciidoc", "", " _a_", "", 40000)]
+    [InlineData("mermaid", "classDiagram\nA : ", "a", "!", 40000)]
+    [InlineData("mermaid", "graph LR\nA <-- _", " ", "\"", 24000)]
+    [InlineData("erlang-repl", "", "_'", "", 40000)]
+    [InlineData("markdown", "", "*a ", "", 40000)]
+    [InlineData("markdown", "", "*a **b ", "", 40000)]
+    [InlineData("markdown", "", "*a\n", "", 40000)]
+    [InlineData("markdown", "", "`a``b", "", 40000)]
+    [InlineData("yaml", "", "a: |\n", "", 40000)]
+    [InlineData("yaml", "a: >\n", "\n", "", 40000)]
+    [InlineData("php", "", "?><a ", "", 40000)]
+    [InlineData("php", "a", " <?", "", 40000)]
+    [InlineData("typescript", "", "<a<b ", "", 40000)]
+    [InlineData("typescript", "", "<a<b>", "", 40000)]
+    [InlineData("razor", "", "@if(a){ ", "", 20000)]
+    [InlineData("bash", "", "<<'a'\n", "", 40000)]
+    [InlineData("asciidoc", "", "__\\", "", 20000)]
+    [InlineData("c", "", "'\\", "", 20000)]
+    [InlineData("cpp", "", "\\'", "", 20000)]
+    [InlineData("csharp", "", "'\\", "", 20000)]
+    [InlineData("perl", "", "/\\", "", 20000)]
+    [InlineData("perl", "", "m(\\", "", 20000)]
+    [InlineData("perl", "", "\\s{", "", 20000)]
+    [InlineData("ruby", "", "A::", "", 20000)]
+    [InlineData("swift", "", "->", "", 40000)]
+    public void Highlight_LongRunOfTokens_ScalesLinearly(string language, string prefix, string token, string suffix, int size)
+    {
+        var smallRun = prefix + string.Concat(Enumerable.Repeat(token, size / token.Length / 4)) + suffix;
+        var largeRun = prefix + string.Concat(Enumerable.Repeat(token, size / token.Length)) + suffix;
+        AssertScalesLinearly(smallRun, largeRun, language, $"a run of {size} characters of '{token}'");
+    }
+
+    // The large text must be 4 times as long as the small one
+    private static void AssertScalesLinearly(string smallText, string largeText, string language, string description)
+    {
+        HighlightWithFallbackDetection(smallText, language, out _);
+
+        var smallRuns = MeasureFastest(smallText, language, repetitions: 4, attempts: 1);
+        var large = MeasureFastest(largeText, language, repetitions: 1, attempts: 1);
+        if (!ScalesLinearly(smallRuns, large))
+        {
+            smallRuns = MeasureFastest(smallText, language, repetitions: 4, attempts: 3);
+            large = MeasureFastest(largeText, language, repetitions: 1, attempts: 3);
+        }
+
+        Assert.True(ScalesLinearly(smallRuns, large), $"Highlighting {description} in '{language}' took {large.TotalMilliseconds:F0} ms of CPU time, and four runs of a quarter of this size took {smallRuns.TotalMilliseconds:F0} ms.");
 
         static bool ScalesLinearly(TimeSpan smallRuns, TimeSpan large) => large <= (smallRuns * 2) + TimeSpan.FromMilliseconds(50);
 

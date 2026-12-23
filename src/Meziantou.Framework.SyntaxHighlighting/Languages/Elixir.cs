@@ -165,6 +165,13 @@ internal static class Elixir
 
         Mode[] defaultContains =
         [
+            // Deviation from highlight.js, which does not know the code point of a character: the quote of `?"` started a
+            // string. The `?` of a function name (`empty?`) is not one.
+            new Mode
+            {
+                Scope = "string",
+                Begin = @"(?<![\w?!])\?(?:\\(?:x[0-9A-Fa-f]{1,2}|u[0-9A-Fa-f]{4}|u\{[0-9A-Fa-f]{1,6}\}|[\uD800-\uDBFF][\uDC00-\uDFFF]|.)|[\uD800-\uDBFF][\uDC00-\uDFFF]|\S)",
+            },
             @string,
             regexSigil,
             uppercaseSigil,

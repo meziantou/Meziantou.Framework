@@ -19,6 +19,9 @@ internal static class Scala
 
     private static Mode CreateMode()
     {
+        // Deviation from highlight.js: the block comments can be nested.
+        var blockComment = CommonModes.Comment(@"/\*", @"\*/", extraContains: [Mode.Self]);
+
         // Used in strings for interpolation
         var substitution = new Mode
         {
@@ -104,7 +107,7 @@ internal static class Scala
             Contains =
             [
                 CommonModes.CLineCommentMode,
-                CommonModes.CBlockCommentMode,
+                blockComment,
                 new Mode { BeginKeywords = ["extends", "with"] },
                 new Mode
                 {
@@ -112,7 +115,7 @@ internal static class Scala
                     End = @"\]",
                     ExcludeBegin = true,
                     ExcludeEnd = true,
-                    Contains = [type, CommonModes.CLineCommentMode, CommonModes.CBlockCommentMode],
+                    Contains = [type, CommonModes.CLineCommentMode, blockComment],
                 },
                 new Mode
                 {
@@ -121,7 +124,7 @@ internal static class Scala
                     End = @"\)",
                     ExcludeBegin = true,
                     ExcludeEnd = true,
-                    Contains = [type, CommonModes.CLineCommentMode, CommonModes.CBlockCommentMode],
+                    Contains = [type, CommonModes.CLineCommentMode, blockComment],
                 },
                 name,
             ],
@@ -198,7 +201,7 @@ internal static class Scala
             [
                 usingDirective,
                 CommonModes.CLineCommentMode,
-                CommonModes.CBlockCommentMode,
+                blockComment,
                 strings,
                 type,
                 method,

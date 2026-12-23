@@ -32,6 +32,9 @@ internal static class Yaml
                 new Mode { Begin = CommonModes.RunStart(@"\w*@ :()\./-", @"\w*@") + @"[\w*@]" + KeyRun + @":(?=[ \t]|$)" },
                 new Mode { Begin = @"""[\w*@]" + KeyRun + @""":(?=[ \t]|$)" },
                 new Mode { Begin = @"'[\w*@]" + KeyRun + @"':(?=[ \t]|$)" },
+
+                // Deviation from highlight.js: the merge key (`<<: *default`).
+                new Mode { Begin = @"<<[ ]{0,16}:(?=[ \t]|$)" },
             ],
         };
 
@@ -141,7 +144,10 @@ internal static class Yaml
         {
             key,
             new() { Scope = "meta", Begin = @"^---\s*$" },
-            new() { Scope = "string", Begin = @"[\|>]([1-9]?[+-])?[ ]*\n( +)[^ ][^\n]*\n(\2[^\n]+\n?)*" },
+
+            // Deviation from highlight.js, whose block scalar ends at the first blank line: the blank lines before the
+            // text and between its lines are part of it. The ones that follow it are not.
+            new() { Scope = "string", Begin = @"[\|>]([1-9]?[+-])?[ ]*\n(?>(?:[ ]*\n)*)( +)[^ \n][^\n]*(?:\n(?>(?:[ ]*\n)*)\2[^\n]+)*\n?" },
             new()
             {
                 Begin = "<%[%=-]?", End = "[%-]?%>",

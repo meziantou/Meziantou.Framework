@@ -435,7 +435,7 @@ EOS
 """,
 """
 x = <span class="hljs-string">&lt;&lt;~&#x27;EOS&#x27;
-  No <span class="hljs-subst">#{interpolation}</span> here
+  No #{interpolation} here
 EOS</span>
 """);
     }
@@ -1723,6 +1723,20 @@ undef foo
 <span class="hljs-keyword">def</span> <span class="hljs-variable language_">self</span>.<span class="hljs-title function_">[]</span>(<span class="hljs-params">key</span>) = <span class="hljs-variable">@map</span>[key]
 <span class="hljs-keyword">def</span> <span class="hljs-title function_">selfish</span>; <span class="hljs-keyword">end</span>
 <span class="hljs-keyword">undef</span> foo
+""");
+    }
+
+    [Fact]
+    public void ClassReference_Namespace()
+    {
+        AssertHighlighter("ruby",
+"""
+a = Net::HTTP::Get.new(uri)
+b = Net::HTTP::Get.create
+""",
+"""
+a = <span class="hljs-title class_">Net::HTTP::Get</span>.new(uri)
+b = <span class="hljs-title class_">Net</span>::<span class="hljs-variable constant_">HTTP</span>::<span class="hljs-title class_">Get</span>.create
 """);
     }
 }

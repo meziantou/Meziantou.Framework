@@ -1,4 +1,4 @@
-﻿namespace Meziantou.Framework.SyntaxHighlighting.Tests;
+namespace Meziantou.Framework.SyntaxHighlighting.Tests;
 
 public class CSharpHighlighterTests
 {
@@ -1819,7 +1819,7 @@ var msg = $@"Path: {dir}\file.txt";
 var msg = @$"Path: {dir}\file.txt";
 """,
 """
-<span class="hljs-keyword">var</span> msg = @<span class="hljs-string">$&quot;Path: <span class="hljs-subst">{dir}</span>\file.txt&quot;</span>;
+<span class="hljs-keyword">var</span> msg = <span class="hljs-string">@$&quot;Path: <span class="hljs-subst">{dir}</span>\file.txt&quot;</span>;
 """);
     }
 
@@ -2077,7 +2077,7 @@ var n = 0xDEADBEEF;
 var n = 0b1010_1100;
 """,
 """
-<span class="hljs-keyword">var</span> n = <span class="hljs-number">0b1010</span>_1100;
+<span class="hljs-keyword">var</span> n = <span class="hljs-number">0b1010_1100</span>;
 """);
     }
 
@@ -2089,7 +2089,7 @@ var n = 0b1010_1100;
 var n = 1_000_000;
 """,
 """
-<span class="hljs-keyword">var</span> n = <span class="hljs-number">1</span>_000_000;
+<span class="hljs-keyword">var</span> n = <span class="hljs-number">1_000_000</span>;
 """);
     }
 
@@ -4492,6 +4492,48 @@ int x; //  FIXME: c
 <span class="hljs-comment">//<span class="hljs-doctag">TODO:</span> b</span>
 <span class="hljs-built_in">int</span> x; <span class="hljs-comment">//  <span class="hljs-doctag">FIXME:</span> c</span>
 <span class="hljs-comment">/*   <span class="hljs-doctag">NOTE:</span> d */</span>
+""");
+    }
+
+    [Fact]
+    public void String_InterpolationVerbatimEndsWithBackslash()
+    {
+        AssertHighlighter("csharp",
+"""
+var p = @$"C:\{dir}\";
+int x = 1; // comment
+var y = $@"C:\{dir}\"; int z = 2;
+""",
+"""
+<span class="hljs-keyword">var</span> p = <span class="hljs-string">@$&quot;C:\<span class="hljs-subst">{dir}</span>\&quot;</span>;
+<span class="hljs-built_in">int</span> x = <span class="hljs-number">1</span>; <span class="hljs-comment">// comment</span>
+<span class="hljs-keyword">var</span> y = <span class="hljs-string">$@&quot;C:\<span class="hljs-subst">{dir}</span>\&quot;</span>; <span class="hljs-built_in">int</span> z = <span class="hljs-number">2</span>;
+""");
+    }
+
+    [Fact]
+    public void Number_DigitSeparators()
+    {
+        AssertHighlighter("csharp",
+"""
+var a = 0b1010_1010; var b = 1_000L; var c = 1_000.5; var d = 0xFF_FF; var e = 1_0e1_0; var f = _1;
+""",
+"""
+<span class="hljs-keyword">var</span> a = <span class="hljs-number">0b1010_1010</span>; <span class="hljs-keyword">var</span> b = <span class="hljs-number">1_000L</span>; <span class="hljs-keyword">var</span> c = <span class="hljs-number">1_000.5</span>; <span class="hljs-keyword">var</span> d = <span class="hljs-number">0xFF_FF</span>; <span class="hljs-keyword">var</span> e = <span class="hljs-number">1_0e1_0</span>; <span class="hljs-keyword">var</span> f = _1;
+""");
+    }
+
+    [Fact]
+    public void Char_Unclosed()
+    {
+        AssertHighlighter("csharp",
+"""
+#error Don't do this
+char a = 'x', b = '\'', c = '\u1234'; // it's
+""",
+"""
+<span class="hljs-meta">#<span class="hljs-keyword">error</span> Don&#x27;t do this</span>
+<span class="hljs-built_in">char</span> a = <span class="hljs-string">&#x27;x&#x27;</span>, b = <span class="hljs-string">&#x27;\&#x27;&#x27;</span>, c = <span class="hljs-string">&#x27;\u1234&#x27;</span>; <span class="hljs-comment">// it&#x27;s</span>
 """);
     }
 }

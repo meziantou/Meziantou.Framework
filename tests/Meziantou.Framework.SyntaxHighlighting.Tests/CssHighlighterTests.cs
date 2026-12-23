@@ -519,7 +519,7 @@ li::marker { color: red; }
 dialog::backdrop { background: rgba(0,0,0,.5); }
 """,
 """
-dialog<span class="hljs-selector-pseudo">::backdrop</span> { <span class="hljs-attribute">background</span>: <span class="hljs-built_in">rgba</span>(<span class="hljs-number">0</span>,<span class="hljs-number">0</span>,<span class="hljs-number">0</span>,.<span class="hljs-number">5</span>); }
+dialog<span class="hljs-selector-pseudo">::backdrop</span> { <span class="hljs-attribute">background</span>: <span class="hljs-built_in">rgba</span>(<span class="hljs-number">0</span>,<span class="hljs-number">0</span>,<span class="hljs-number">0</span>,<span class="hljs-number">.5</span>); }
 """);
     }
 
@@ -2440,4 +2440,18 @@ p { color: red }
     }
 
     private static string DescribeMatch(Match match) => string.Join(';', match.Groups.Cast<Group>().Select(group => group.Success ? $"{group.Index}:{group.Value}" : "-"));
+
+    [Fact]
+    public void Number_Formats()
+    {
+        AssertHighlighter("css",
+"""
+a { transition: .3s; margin: -.5em 1e3px 1.5e-3s +.5px 10px; }
+a.b1 .c2 { }
+""",
+"""
+<span class="hljs-selector-tag">a</span> { <span class="hljs-attribute">transition</span>: <span class="hljs-number">.3s</span>; <span class="hljs-attribute">margin</span>: -<span class="hljs-number">.5em</span> <span class="hljs-number">1e3px</span> <span class="hljs-number">1.5e-3s</span> +<span class="hljs-number">.5px</span> <span class="hljs-number">10px</span>; }
+<span class="hljs-selector-tag">a</span><span class="hljs-selector-class">.b1</span> <span class="hljs-selector-class">.c2</span> { }
+""");
+    }
 }

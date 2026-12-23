@@ -184,7 +184,9 @@ internal static class FSharp
             Scope = "string",
             Begin = "@\"",
             End = "\"",
-            Contains = [verbatimStringEscape, CommonModes.BackslashEscape],
+
+            // Deviation from highlight.js: the backslash is not an escape character in a verbatim string (`@"C:\temp\"`).
+            Contains = [verbatimStringEscape],
         };
         var tripleQuotedString = new Mode
         {
@@ -220,7 +222,7 @@ internal static class FSharp
             End = "\"",
             Contains =
             [
-                braceEscape1, braceEscape2, verbatimStringEscape, CommonModes.BackslashEscape, subst,
+                braceEscape1, braceEscape2, verbatimStringEscape, subst,
             ],
         };
         var interpolatedTripleQuotedString = new Mode

@@ -94,11 +94,15 @@ internal sealed class DocumentAnimations
     /// <summary>Whether animations wait for the insertion of their target (see <see cref="ResumeSuspendedAnimations(Node)"/>).</summary>
     public bool HasSuspendedAnimations => _suspendedAnimations is not null;
 
-    /// <summary>Returns whether an animation only has an effect once its target is connected (see <see cref="_suspendedAnimations"/>).</summary>
+    /// <summary>
+    /// Returns whether an animation only has an effect once its target is connected (see <see cref="_suspendedAnimations"/>). The events
+    /// of a CSS animation or transition are dispatched to its owning element, whatever the target of its effect.
+    /// </summary>
     private bool CanSuspend(Animation animation) =>
         animation is { HasPendingTask: false, EffectValue: KeyframeEffect { TargetElement: { IsConnected: false } target } effect } and not WorkletAnimation
             && ReferenceEquals(target.NodeDocument, _document) && ReferenceEquals(animation.DocumentForTiming, _document)
-            && animation.PlayStateValue == AnimationPlayState.Running && animation.EffectivePlaybackRate > 0 && double.IsPositiveInfinity(effect.EndTime);
+            && animation.PlayStateValue == AnimationPlayState.Running && animation.EffectivePlaybackRate > 0 && double.IsPositiveInfinity(effect.EndTime)
+            && GetOwningElement(animation) is not { IsConnected: true };
 
     /// <summary>
     /// Tracks again the suspended animations whose target is in a subtree that was inserted in the tree: only the animations of the

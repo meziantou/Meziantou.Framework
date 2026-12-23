@@ -195,6 +195,18 @@ public sealed class CssAnimationsTests : IDisposable
     }
 
     [Fact]
+    public void RetargetedToADisconnectedElement_StillFiresTheEventsOfTheOwningElement()
+    {
+        var document = Load("<style>@keyframes k { to { opacity: 0.5 } }</style><div id=owner style='animation: k 100ms infinite'></div>");
+        var owner = document.GetElementById("owner")!;
+        var count = 0;
+        owner.AddEventListener("animationiteration", _ => count++);
+        ((KeyframeEffect)Assert.Single(owner.GetAnimations()).Effect!).Target = document.CreateElement("div");
+        Advance(1050);
+        Assert.InRange(count, 9, 11);
+    }
+
+    [Fact]
     public void PlayStateFollowsTheStyle()
     {
         var document = Load("<style>@keyframes a { to { width: 100px } } #target { animation: a 100s linear }</style><div id=target></div>");

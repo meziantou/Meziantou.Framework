@@ -66,6 +66,58 @@ public sealed class SessionHistoryTests : IDisposable
     }
 
     [Fact]
+    public async Task AboutBlankEntry_BackRestoresItsBaseUrlAndItsPolicies()
+    {
+        _loader.Resources["https://example.com/start.html"] = new DocumentResource("start");
+        _loader.Resources["https://other.example/y/page.html"] = new DocumentResource("<base href='z/'>page") { Headers = [new("Content-Type", "text/html"), new("Cross-Origin-Embedder-Policy", "require-corp"), new("Document-Isolation-Policy", "isolate-and-require-corp")] };
+        var document = Load("""
+            <base href="/x/">
+            <iframe src="/start.html"></iframe>
+            <script>
+              const frame = document.querySelector('iframe');
+              const loaded = action => new Promise(resolve => { frame.addEventListener('load', () => setTimeout(resolve, 0), { once: true }); action(); });
+              const describe = () => {
+                const link = frame.contentDocument.createElement('a');
+                link.href = 'login';
+                return [frame.contentWindow.location.href, frame.contentDocument.baseURI, link.href].join(' ');
+              };
+              onload = () => setTimeout(async () => {
+                await loaded(() => frame.contentWindow.location.href = 'about:blank?1');
+                const before = describe();
+                await loaded(() => frame.contentWindow.location.href = 'https://other.example/y/page.html');
+                await loaded(() => history.back());
+                document.title = before + '|' + describe();
+              }, 0);
+            </script>
+            """);
+        await _contexts.WaitUntilAsync(() => document.Title.Length > 0, () => string.Join(' ', _errors.Select(error => error.Message)));
+
+        const string Expected = "about:blank?1 https://example.com/x/ https://example.com/x/login";
+        Assert.Equal(Expected + "|" + Expected, document.Title);
+        var frame = ((HtmlIFrameElement)document.QuerySelector("iframe")!).ContentDocument!;
+        Assert.Equal(EmbedderPolicyValue.UnsafeNone, frame.EmbedderPolicy.Value);
+        Assert.Equal(EmbedderPolicyValue.UnsafeNone, frame.DocumentIsolationPolicy);
+    }
+
+    [Fact]
+    public async Task AboutBlankEntry_BackRestoresItsOpenerPolicy()
+    {
+        _loader.Resources["https://other.example/"] = new DocumentResource("<title>other</title>") { Headers = [new("Content-Type", "text/html"), new("Cross-Origin-Opener-Policy", "same-origin")] };
+        var document = Load("<script>onload = () => setTimeout(() => location.href = 'about:blank?1', 0);</script>");
+        var context = document.BrowsingContext!;
+        await _contexts.WaitUntilAsync(() => context.Document.Url == "about:blank?1", () => context.Document.Url);
+        Assert.Equal(OpenerPolicyValue.UnsafeNone, context.Document.OpenerPolicy.Value);
+
+        context.Navigate("https://other.example/");
+        await _contexts.WaitUntilAsync(() => context.Document.Title == "other", () => context.Document.Url);
+        Assert.Equal(OpenerPolicyValue.SameOrigin, context.Document.OpenerPolicy.Value);
+
+        context.Document.DefaultView!.History.Back();
+        await _contexts.WaitUntilAsync(() => context.Document.Url == "about:blank?1", () => context.Document.Url);
+        Assert.Equal(OpenerPolicyValue.UnsafeNone, context.Document.OpenerPolicy.Value);
+    }
+
+    [Fact]
     public void FragmentNavigationOfAnIframe_BackFiresPopstateInTheIframe()
     {
         _loader.Resources["https://example.com/a.html"] = new DocumentResource("<script>onpopstate = () => parent.document.title = 'popstate:' + location.hash;</script>");

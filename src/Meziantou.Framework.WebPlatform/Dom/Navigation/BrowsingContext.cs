@@ -2239,13 +2239,15 @@ public sealed partial class BrowsingContext : IDisposable
             var inheritsOrigin = MatchesAboutBlank(url) || url.OpaquePath is "";
             parameters.OriginDocument = inheritsOrigin ? initiatorOrigin : null;
             parameters.OpaqueOrigin = initiatorOrigin is null || !inheritsOrigin;
-            parameters.AboutBaseUrl = sourceDocument?.DocumentBaseUrl;
-            parameters.EmbedderPolicy = sourceDocument?.EmbedderPolicy;
-            parameters.DocumentIsolationPolicy = sourceDocument?.DocumentIsolationPolicy ?? EmbedderPolicyValue.UnsafeNone;
+
+            // A traversal gives to the document the values of its document state: the source document is the active document,
+            // which did not create the document
+            parameters.AboutBaseUrl = traversalEntry is null ? sourceDocument?.DocumentBaseUrl : traversalEntry.DocumentState.AboutBaseUrl;
+            SetEmbedderPolicies(parameters, historyPolicyContainer, sourceDocument);
 
             if (MatchesAboutBlank(url))
             {
-                InheritOpenerPolicy(sourceDocument, parameters);
+                InheritOpenerPolicy(sourceDocument, traversalEntry, parameters);
             }
         }
         else if (url.Scheme == "blob")
@@ -2261,11 +2263,10 @@ public sealed partial class BrowsingContext : IDisposable
                 // The policy container of a blob: URL is not stored in the session history: as in the browsers, a traversal
                 // gets the one of the environment that created the blob URL, not the one of the active document.
                 parameters.PolicyContainer = (traversalEntry is null ? PolicyContainer.CloneOrNull(sourceDocument) : null) ?? PolicyContainer.Clone(entry.Environment);
-                parameters.EmbedderPolicy = sourceDocument?.EmbedderPolicy;
-                parameters.DocumentIsolationPolicy = sourceDocument?.DocumentIsolationPolicy ?? EmbedderPolicyValue.UnsafeNone;
-                if (sourceDocument is not null && OriginRecord.IsSameOrigin(OriginRecord.FromUrl(url), sourceDocument.Origin))
+                SetEmbedderPolicies(parameters, traversalEntry is null ? null : parameters.PolicyContainer, sourceDocument);
+                if (traversalEntry is not null || (sourceDocument is not null && OriginRecord.IsSameOrigin(OriginRecord.FromUrl(url), sourceDocument.Origin)))
                 {
-                    InheritOpenerPolicy(sourceDocument, parameters);
+                    InheritOpenerPolicy(sourceDocument, traversalEntry, parameters);
                 }
             }
             else
@@ -2281,8 +2282,7 @@ public sealed partial class BrowsingContext : IDisposable
             resource = Urls.DataUrl.Process(url) is var (mimeType, body) ? DocumentResource.Create(body, mimeType) : new DocumentResource("");
             parameters.PolicyContainer = historyPolicyContainer ?? PolicyContainer.CloneOrNull(sourceDocument) ?? PolicyContainer.Empty;
             parameters.OpaqueOrigin = true;
-            parameters.EmbedderPolicy = sourceDocument?.EmbedderPolicy;
-            parameters.DocumentIsolationPolicy = sourceDocument?.DocumentIsolationPolicy ?? EmbedderPolicyValue.UnsafeNone;
+            SetEmbedderPolicies(parameters, historyPolicyContainer, sourceDocument);
         }
         else if (url.Scheme is not ("http" or "https" or "file"))
         {

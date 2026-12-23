@@ -5,8 +5,8 @@ namespace Meziantou.Framework.WebPlatform.Dom;
 /// as cloned by "clone a policy container": the policies that a document of a local scheme inherits from its initiator, its
 /// parent or its creator, and that the session history keeps for the URLs that require storing the policy container in
 /// history. It holds the CSP list (and its self-origin) and the Trusted Types directives of its policies, the integrity
-/// policies, the connection allowlists, and the referrer policy of the document, which a traversal restores from the session history; the referrer policy and the embedder policies
-/// of the documents are still inherited by the other navigations separately (<see cref="Document.ReferrerPolicy"/>,
+/// policies, the connection allowlists, and the referrer policy and the embedder policies of the document, which a traversal restores from the session history; the
+/// referrer policy and the embedder policies of the documents are still inherited by the other navigations separately (<see cref="Document.ReferrerPolicy"/>,
 /// <see cref="Document.EmbedderPolicy"/>). The other policies that are inherited with the policy container (e.g. the insecure
 /// requests policy) can be added to it.
 /// </summary>
@@ -36,6 +36,12 @@ internal sealed class PolicyContainer
     /// or null when it is not known (e.g. the policy container of a worker).
     /// </summary>
     public string? ReferrerPolicy { get; init; }
+
+    /// <summary>The embedder policy of the policy container (https://html.spec.whatwg.org/multipage/browsers.html#policy-container-embedder-policy), or null when it is not known.</summary>
+    public EmbedderPolicy? EmbedderPolicy { get; init; }
+
+    /// <summary>The document isolation policy of the policy container (https://wicg.github.io/document-isolation-policy/), or null when it is not known.</summary>
+    public EmbedderPolicyValue? DocumentIsolationPolicy { get; init; }
 
     /// <summary>The integrity policy of the policy container (https://w3c.github.io/webappsec-subresource-integrity/#policy-container-integrity-policy).</summary>
     public IntegrityPolicy IntegrityPolicy { get; init; } = IntegrityPolicy.Empty;
@@ -70,6 +76,8 @@ internal sealed class PolicyContainer
             TrustedTypesDirectives = trustedTypesDirectives is { Count: > 0 } ? [.. trustedTypesDirectives] : null,
             RequiredContentSecurityPolicy = document.RequiredContentSecurityPolicy,
             ReferrerPolicy = document.ReferrerPolicy,
+            EmbedderPolicy = document.EmbedderPolicy,
+            DocumentIsolationPolicy = document.DocumentIsolationPolicy,
             IntegrityPolicy = document.IntegrityPolicy,
             ReportOnlyIntegrityPolicy = document.ReportOnlyIntegrityPolicy,
             ConnectionAllowlists = document.ConnectionAllowlists,

@@ -121,6 +121,15 @@ internal sealed class DocumentState(Document? document)
     public Document? InitiatorOriginDocument { get; set; }
 
     /// <summary>
+    /// The opener policy of the document when it was created. A traversal gives it to an about:blank or a same-origin
+    /// <c>blob:</c> document again: these documents inherit the policy of their initiator, which is not the active document.
+    /// </summary>
+    public OpenerPolicy? OpenerPolicy { get; } = document?.OpenerPolicy;
+
+    /// <summary>The document whose opener policy <see cref="OpenerPolicy"/> is (see <see cref="Document.OpenerPolicyReportingDocument"/>), or null.</summary>
+    public Document? OpenerPolicyReportingDocument { get; } = document?.OpenerPolicyReportingDocument;
+
+    /// <summary>
     /// The initiator origin of the navigation that created the document state
     /// (https://html.spec.whatwg.org/multipage/browsing-the-web.html#document-state-initiator-origin), or null when no
     /// document initiated it: a traversal that fetches the document again uses it as the origin of the request (its

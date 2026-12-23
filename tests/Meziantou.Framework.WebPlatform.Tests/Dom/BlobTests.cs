@@ -87,7 +87,7 @@ public sealed class BlobTests : IDisposable
         Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocated, 0, 10_000);
 
         Assert.Throws<RangeErrorException>(() => new Blob([.. Enumerable.Repeat(part, 600)]));
-        Assert.Equal([], await part.Slice(Size).Bytes());
+        Assert.Empty(await part.Slice(Size).Bytes());
     }
 
     [Fact]

@@ -96,8 +96,9 @@ public static partial class WebPlatformFuzzTargets
         {
             json = JsonNode.Parse(data, documentOptions: new JsonDocumentOptions { MaxDepth = 64, AllowDuplicateProperties = false }) as JsonObject;
         }
-        catch (JsonException)
+        catch (Exception exception) when (exception is JsonException or InvalidOperationException)
         {
+            // The names of the properties are read to find the duplicates: the escape of a lone surrogate throws an InvalidOperationException
             return;
         }
 

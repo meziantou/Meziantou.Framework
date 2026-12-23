@@ -1356,7 +1356,12 @@ public sealed class IncrementalLayoutTests : IDisposable
                 result.Append(System.Globalization.CultureInfo.InvariantCulture, $"{element.Id} {rect.X:F3} {rect.Y:F3} {rect.Width:F3} {rect.Height:F3} {element.ScrollWidth} {element.ScrollHeight} {style.GetPropertyValue("left")} {style.GetPropertyValue("top")} {style.GetPropertyValue("right")} {style.GetPropertyValue("bottom")}\n");
             }
 
-            return result.Append(document.GetLayoutEngine().Dump()).ToString();
+            // The painting of the viewport, then of the whole document. A change to the same value keeps the last display list, the one
+            // of the whole document: the viewport is always painted again.
+            var engine = document.GetLayoutEngine();
+            engine.InvalidatePaint();
+            result.Append(engine.Dump()).Append(engine.GetDisplayList()!.Dump()).Append(engine.GetDisplayList(wholeDocument: true)!.Dump());
+            return result.ToString();
         }
     }
 #pragma warning restore CA5394

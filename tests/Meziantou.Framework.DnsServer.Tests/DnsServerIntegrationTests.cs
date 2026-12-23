@@ -1,6 +1,7 @@
 using TestUtilities;
 using System.Buffers.Binary;
 using System.Diagnostics;
+using System.IO.Pipelines;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Quic;
@@ -15,6 +16,7 @@ using Meziantou.Framework.DnsServer.Protocol;
 using Meziantou.Framework.DnsServer.Protocol.Records;
 using Meziantou.Framework.DnsServer.Protocol.Wire;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Connections;
 using Microsoft.AspNetCore.Hosting;
 using Meziantou.Framework.DnsServer.Listeners;
 using Microsoft.Extensions.DependencyInjection;
@@ -1951,6 +1953,54 @@ public sealed class DnsServerIntegrationTests
 
         Assert.True(received < 500L * 50_000, $"{received} bytes were received");
         Assert.Empty(loggerProvider.Logs.Errors);
+    }
+
+    [Fact]
+    public async Task Tcp_ClientThatDoesNotReadItsResponses_StopsTheQueriesBeforeTheConnectionIsReportedClosed()
+    {
+        const int MaxConcurrentQueries = 10;
+        var handlerCount = 0;
+        var holder = new DnsRequestDelegateHolder();
+        holder.SetHandler((context, cancellationToken) =>
+        {
+            Interlocked.Increment(ref handlerCount);
+            return ValueTask.FromResult(CreateLargeResponse(context));
+        });
+        var options = new DnsServerOptions { TcpIdleTimeout = TimeSpan.FromMilliseconds(200), MaxConcurrentQueriesPerConnection = MaxConcurrentQueries };
+        var processor = new DnsRequestProcessor(holder, options, NullLogger<DnsRequestProcessor>.Instance);
+        var handler = new DnsTcpConnectionHandler(processor, options, NullLogger<DnsTcpConnectionHandler>.Instance);
+
+        // Nothing reads the output
+        var input = new Pipe();
+        var output = new Pipe(new PipeOptions(pauseWriterThreshold: 1024, resumeWriterThreshold: 512));
+        var query = PrefixWithLength(CreateQueryBytes("example.com", DnsQueryType.A));
+        for (var i = 0; i < 100; i++)
+        {
+            await input.Writer.WriteAsync(query, XunitCancellationToken);
+        }
+
+        await input.Writer.CompleteAsync();
+
+        await using var connection = new NeverClosedConnectionContext
+        {
+            Transport = new DuplexPipe(input.Reader, output.Writer),
+            RemoteEndPoint = new IPEndPoint(IPAddress.Loopback, 12345),
+        };
+        await handler.OnConnectedAsync(connection).WaitAsync(TimeSpan.FromSeconds(30), XunitCancellationToken);
+
+        Assert.True(connection.IsAborted);
+        // The query that waits for a slot when the write times out can still get it
+        Assert.InRange(handlerCount, 1, MaxConcurrentQueries + 1);
+    }
+
+    private sealed record DuplexPipe(PipeReader Input, PipeWriter Output) : IDuplexPipe;
+
+    /// <summary>Kestrel cancels ConnectionClosed some time after the connection is aborted. Here, it is never canceled.</summary>
+    private sealed class NeverClosedConnectionContext : DefaultConnectionContext
+    {
+        public bool IsAborted { get; private set; }
+
+        public override void Abort(ConnectionAbortedException abortReason) => IsAborted = true;
     }
 
     [Fact]

@@ -54,8 +54,10 @@ internal sealed class DnsTcpConnectionHandler : ConnectionHandler
                 while (TryReadDnsMessage(ref buffer, out var messageBytes))
                 {
                     // Cap how many queries one connection can have running at once. The wait only depends on the handlers:
-                    // a client that does not read its responses is disconnected, which completes its queries.
-                    await state.Slots.WaitAsync(connection.ConnectionClosed).ConfigureAwait(false);
+                    // a client that does not read its responses is disconnected, which completes its queries. The token is
+                    // canceled as soon as a write times out: ConnectionClosed is only canceled some time after the connection
+                    // is aborted, and the queries already received would run in between.
+                    await state.Slots.WaitAsync(state.WriteTimeout.Token).ConfigureAwait(false);
 
                     state.BeginQuery();
                     pending.Add(HandleMessageAsync(messageBytes, protocol, state));
@@ -77,6 +79,10 @@ internal sealed class DnsTcpConnectionHandler : ConnectionHandler
         catch (OperationCanceledException) when (state.IdleToken.IsCancellationRequested)
         {
             _logger.LogDebug("Closing an idle DNS connection from {RemoteEndPoint} after {IdleTimeout}", connection.RemoteEndPoint, _options.TcpIdleTimeout);
+        }
+        catch (OperationCanceledException) when (state.WriteTimeout.IsCancellationRequested)
+        {
+            // The client does not read its responses: WriteResponseAsync logs it
         }
         catch (Exception ex) when (ex is IOException or OperationCanceledException)
         {
@@ -223,7 +229,10 @@ internal sealed class DnsTcpConnectionHandler : ConnectionHandler
         /// <summary>Canceled when the connection is closed, or when it is idle for too long.</summary>
         public CancellationToken IdleToken => _idleTimeoutSource.Token;
 
-        /// <summary>Limits the time of a write. Only used by the owner of <see cref="WriteLock"/>.</summary>
+        /// <summary>
+        /// Limits the time of a write. Only the owner of <see cref="WriteLock"/> changes the limit. Once it is canceled, nothing
+        /// more can be written.
+        /// </summary>
         public CancellationTokenSource WriteTimeout { get; }
 
         public SemaphoreSlim WriteLock { get; }

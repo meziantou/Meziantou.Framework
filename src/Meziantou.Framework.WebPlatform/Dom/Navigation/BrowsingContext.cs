@@ -857,6 +857,10 @@ public sealed partial class BrowsingContext : IDisposable
     /// <summary>The coordinator of the digital credential requests of the documents of a top-level browsing context.</summary>
     internal DigitalCredential.Coordinator DigitalCredentialCoordinator => field ??= new();
 
+    /// <summary>The font files loaded by the documents and the workers of the top-level browsing context.</summary>
+    /// <remarks>The workers read it on their own threads.</remarks>
+    internal Css.Fonts.WebFontFileCache WebFontFiles => Parent is null ? LazyInitializer.EnsureInitialized(ref field, static () => new()) : Top.WebFontFiles;
+
     /// <summary>Gets the top-level browsing context (https://html.spec.whatwg.org/multipage/document-sequences.html#nav-top).</summary>
     public BrowsingContext Top
     {

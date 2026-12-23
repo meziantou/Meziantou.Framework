@@ -132,7 +132,6 @@ public sealed class FontFace
 
     private readonly TaskCompletionSource<FontFace> _fontStatusPromise = new();
     private readonly Dictionary<string, string> _values = new(StringComparer.Ordinal);
-    private readonly byte[]? _data;
     private readonly string? _urls;
     private Document? _document;
     private Document? _documentDelayingTheLoadEvent;
@@ -178,7 +177,7 @@ public sealed class FontFace
         if (!Initialize(family, descriptors))
             return;
 
-        _data = source.ToArray();
+        var data = source.ToArray();
 
         // The data is loaded by a task: the status is "loading", then "loaded" or "error"
         QueueTask(() =>
@@ -186,13 +185,13 @@ public sealed class FontFace
             SetLoading();
             QueueTask(() =>
             {
-                if (FontFile.Load(_data) is { } file)
+                if (LoadFontFile(data) is { } file)
                 {
                     SetLoaded(file);
                 }
                 else
                 {
-                    SetError(new DomException("The data is not a font", "SyntaxError"));
+                    SetError(new DomException("The data is not a font, or the fonts of the page are too large", "SyntaxError"));
                 }
             });
         });
@@ -910,7 +909,7 @@ public sealed class FontFace
             }
 
             using var activityScope = WebPlatformTelemetry.EnterActivity(_loadTelemetry.Activity);
-            Complete(response.ToDocumentResource() is { IsOkStatus: true } resource ? FontFile.Load(GetBytes(resource)) : null);
+            Complete(response.ToDocumentResource() is { IsOkStatus: true } resource ? LoadFontFile(GetBytes(resource)) : null);
         }, QueueTask);
 
         void CompleteInLoadActivity(FontFile file)
@@ -933,6 +932,9 @@ public sealed class FontFace
             }
         }
     }
+
+    /// <summary>Loads the data of a font; the font faces of a browsing context share the files that have the same data (see <see cref="WebFontFileCache"/>).</summary>
+    private FontFile? LoadFontFile(ReadOnlySpan<byte> data) => _document?.EnvironmentBrowsingContext is { } browsingContext ? browsingContext.WebFontFiles.Load(data) : FontFile.Load(data);
 
     private static ReadOnlySpan<byte> GetBytes(DocumentResource resource) => resource.ContentBytes is { } bytes ? bytes.Span : System.Text.Encoding.Latin1.GetBytes(resource.Content ?? "");
 

@@ -157,6 +157,76 @@ public sealed class FontLoadingTests : IDisposable
     }
 
     [Fact]
+    public void FontFaces_WithTheSameDataShareTheirFontFile()
+    {
+        var document = Load("<iframe></iframe>");
+        var frame = ((HtmlIFrameElement)document.QuerySelector("iframe")!).ContentDocument!;
+        FontFace[] faces = [new("A", "url(font.woff)"), new("B", "url(data:font/woff;base64," + Convert.ToBase64String(FontData) + ")"), new("C", "url(font.woff)")];
+        foreach (var face in faces)
+        {
+            (face == faces[^1] ? frame : document).Fonts.Add(face);
+            _ = face.Load();
+        }
+
+        _contexts.EventLoop.RunUntilIdle();
+        Assert.NotNull(faces[0].FontFile);
+        foreach (var face in faces)
+        {
+            Assert.Equal(FontFaceLoadStatus.Loaded, face.Status);
+            Assert.Same(faces[0].FontFile, face.FontFile);
+        }
+    }
+
+    [Fact]
+    public void FontFaces_DecodedDataIsLimited()
+    {
+        var document = Load("");
+        var limit = 3 * (FontData.Length + 1);
+        document.BrowsingContext!.WebFontFiles.MaxDecodedLength = limit;
+        var faces = Create(0);
+        _contexts.EventLoop.RunUntilIdle();
+        Assert.Equal(3, faces.Count(face => face.Status == FontFaceLoadStatus.Loaded));
+        Assert.Equal(7, faces.Count(face => face.Status == FontFaceLoadStatus.Error && face.Loaded.IsFaulted));
+
+        // The data that is already loaded is not counted again
+        var same = new FontFace("Same", CreateData(0));
+        document.Fonts.Add(same);
+        _ = same.Load();
+        _contexts.EventLoop.RunUntilIdle();
+        Assert.Equal(FontFaceLoadStatus.Loaded, same.Status);
+
+        // Different data of the same font
+        static byte[] CreateData(int index) => [.. FontData, (byte)index];
+
+        List<FontFace> Create(int start)
+        {
+            var result = new List<FontFace>();
+            for (var i = start; i < start + 10; i++)
+            {
+                var face = new FontFace("F", $"url(data:font/ttf;base64,{Convert.ToBase64String(CreateData(i))})");
+                document.Fonts.Add(face);
+                _ = face.Load();
+                result.Add(face);
+            }
+
+            return result;
+        }
+    }
+
+    [Fact]
+    public void FontFiles_NotUsedAreNotCounted()
+    {
+        var files = new Meziantou.Framework.WebPlatform.Css.Fonts.WebFontFileCache { MaxDecodedLength = 2 * (FontData.Length + 1) };
+        for (var i = 0; i < 10; i++)
+        {
+            Load(i);
+        }
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        void Load(int index) => Assert.NotNull(files.Load([.. FontData, (byte)index]));
+    }
+
+    [Fact]
     public void FontFace_Load_FailsWithNetworkError()
     {
         var document = Load("");

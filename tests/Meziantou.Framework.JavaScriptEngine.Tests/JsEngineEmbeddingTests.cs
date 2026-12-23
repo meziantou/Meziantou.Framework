@@ -856,6 +856,7 @@ public sealed class JsEngineEmbeddingTests
         using var otherEngine = new JsEngine();
         var realm = engine.CreateRealm();
         var otherRealm = otherEngine.CreateRealm();
+        var start = new TaskCompletionSource();
         using (engine.Enter())
         {
             realm.GlobalObject.SetProperty("getOther", realm.CreateFunction("getOther", (string code) => otherRealm.Execute(code)));
@@ -863,9 +864,12 @@ public sealed class JsEngineEmbeddingTests
             realm.GlobalObject.SetProperty("host", new ThrowingHostObject(realm.ObjectPrototype, () => otherRealm.Execute("null.x")));
             realm.GlobalObject.SetProperty("getOtherLater", realm.CreateFunction("getOtherLater", 1, (_, arguments) =>
             {
+                // The task completes after the script: the error of a completed task comes out of CreatePromise
                 var code = arguments[0].AsString();
-                return realm.CreatePromise(Task.Run(() => otherRealm.Execute(code)));
+                start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                return realm.CreatePromise(ExecuteLater(start.Task, code));
             }));
+            realm.GlobalObject.SetProperty("getOtherCompleted", realm.CreateFunction("getOtherCompleted", 1, (_, arguments) => realm.CreatePromise(Task.FromResult(otherRealm.Execute(arguments[0].AsString())))));
         }
 
         // Returning an object of another engine is an error of the host, as giving it to SetProperty
@@ -880,9 +884,18 @@ public sealed class JsEngineEmbeddingTests
 
         // The promise of a task
         var promise = realm.Execute("getOtherLater('null.x').catch(e => `${e.name}|${e instanceof TypeError}`)");
+        start.SetResult();
         Assert.Equal("TypeError|true", (await engine.RunUntilSettledAsync(promise)).AsString());
         promise = realm.Execute("getOtherLater('({ a: 1 })')");
+        start.SetResult();
         await Assert.ThrowsAsync<InvalidOperationException>(() => engine.RunUntilSettledAsync(promise));
+        Assert.Throws<InvalidOperationException>(() => realm.Execute("getOtherCompleted('({ a: 1 })')"));
+
+        async Task<JsValue> ExecuteLater(Task start, string code)
+        {
+            await start;
+            return otherRealm.Execute(code);
+        }
     }
 
     private sealed class ThrowingHostObject(JsObject prototype, Action action) : JsHostObject(prototype)

@@ -53,14 +53,16 @@ internal static class Code93Encoder
         for (var i = data.Length - 1; i >= 0; i--)
         {
             var indexInAlphabet = Alphabet.IndexOf(data[i], StringComparison.Ordinal);
-            total += indexInAlphabet * weight;
+
+            // Reduced at each step: the weighted sum of long data overflows an int
+            total = (total + (indexInAlphabet * weight)) % 47;
             if (++weight > maxWeight)
             {
                 weight = 1;
             }
         }
 
-        return total % 47;
+        return total;
     }
 
     private static void AppendCharacter(List<bool> modules, int encoding)

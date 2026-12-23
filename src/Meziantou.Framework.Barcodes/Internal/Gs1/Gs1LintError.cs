@@ -106,6 +106,8 @@ internal enum Gs1LintError
     LongitudeInvalidLength,
     InvalidCset64Character,
     InvalidCset64Padding,
+    InvalidCset64Length,
+    InvalidCset64Encoding,
     NotHyphen,
     InvalidBiologicalSexCode,
     PositionInSequenceMalformed,

@@ -100,7 +100,7 @@
 #
 # Copyright (c) 2020-2021 BWIPP project. https://bwipp.terryburton.co.uk/
 # Copyright (c) 2020-2021 Zint Project. https://zint.org.uk/
-# Copyright (c) 2021-2025 GS1 AISBL
+# Copyright (c) 2021-2026 GS1 AISBL
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
@@ -129,9 +129,9 @@
 15         *?  N6,yymmd0                         req=01,02,03,8006,8026                             # BEST BEFORE or BEST BY
 16         *?  N6,yymmd0                         req=01,02,03,8006,8026                             # SELL BY
 17         *?  N6,yymmd0                         req=01,02,03,255,8006,8026                         # USE BY or EXPIRY
-20         *?  N2                                req=01,02,03,8006,8026                             # VARIANT
+20         *?  N2                                req=01,02,03,8006,8026                             # IVN
 21             X..20                             req=01,03,8006 ex=235                              # SERIAL
-22             X..20                             req=01                                             # CPV
+22             X..20                             req=01,8006                                        # PVN
 235            X..28                             req=01                                             # TPX
 240         ?  X..30                             req=01,02,03,8006,8026                             # ADDITIONAL ID
 241         ?  X..30                             req=01,02,03,8006,8026                             # CUST. PART No.
@@ -332,10 +332,10 @@
 8020           X..25                             req=415                                            # REF No.
 8026        ?  N14,csum,gcppos2 N4,pieceoftotal  req=37 ex=02,03,8006                               # ITIP CONTENT
 8030        ?  Z..90  req=00,01+21,03+21,253,255,8003,8004,8006+21,8010+8011,8017,8018              # DIGSIG
-8040           N15                               req=01+21                                          # IMEI
-8041           N15                               req=01+21+8040                                     # IMEI2
-8042           N32                               req=01+21+8040                                     # ESIM
-8043           N18 [N..2]                        req=01+21+8040                                     # PSIM
+8040        ?  N15                               req=01+21                                          # IMEI
+8041        ?  N15                               req=01+21+8040                                     # IMEI2
+8042        ?  N32                               req=01+21+8040                                     # ESIM
+8043        ?  N18 [N..2]                        req=01+21+8040                                     # PSIM
 8110        ?  X..70,couponcode
 8111        ?  N4                                req=255                                            # POINTS
 8112        ?  X..70,couponposoffer

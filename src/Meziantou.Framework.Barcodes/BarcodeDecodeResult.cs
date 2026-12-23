@@ -25,7 +25,9 @@ public sealed class BarcodeDecodeResult
     /// <summary>
     /// Gets the text of the barcode, as <see cref="Barcode.Text"/> gives it for a generated barcode: the check characters
     /// of Code 39 are part of the text, the start and stop characters of Codabar too, the add-on of an EAN or UPC symbol
-    /// follows a space, and GS1 data is its human-readable interpretation (each application identifier in parentheses).
+    /// follows a space, and GS1 data is its human-readable interpretation (each application identifier in parentheses),
+    /// or the element strings as they are encoded, with a GS character (U+001D) for each FNC1 separator, when an application
+    /// identifier is not in the GS1 dictionary.
     /// </summary>
     public string Text { get; }
 

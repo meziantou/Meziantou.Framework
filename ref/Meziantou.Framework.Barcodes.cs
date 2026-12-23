@@ -352,6 +352,7 @@ namespace Meziantou.Framework.Barcodes
         public static string Sms(string number, string? message = null) => throw null;
         public static string VCard(string lastName, string? firstName = null, string? phone = null, string? email = null, string? organization = null, string? title = null, string? url = null, string? address = null) => throw null;
         public static string Wifi(string ssid, string? password = null, Meziantou.Framework.Barcodes.WifiAuthentication authentication = Meziantou.Framework.Barcodes.WifiAuthentication.WPA, bool hidden = false) => throw null;
+        public static string Wifi(string ssid, string? password, Meziantou.Framework.Barcodes.WifiAuthentication authentication, bool hidden, bool quoteHexadecimalText) => throw null;
     }
 
     public sealed class QRCodeRenderOptions
@@ -412,6 +413,7 @@ namespace Meziantou.Framework.Barcodes
 
     public sealed class RMQRCodeOptions
     {
+        public int? EciAssignmentNumber { get => throw null; set { } }
         public int? Height { get => throw null; set { } }
         public int? MaximumHeight { get => throw null; set { } }
         public int? MaximumWidth { get => throw null; set { } }

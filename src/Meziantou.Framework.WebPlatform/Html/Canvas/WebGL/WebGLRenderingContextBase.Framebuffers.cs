@@ -426,7 +426,10 @@ public abstract partial class WebGLRenderingContextBase
 
     private static WebGLTexture? GetAttachedTexture(WebGLReadSource source) => source.Attachment?.Texture;
 
-    /// <summary>Copies a rectangle of the read framebuffer into an image; the pixels outside the framebuffer are transparent black.</summary>
+    /// <summary>
+    /// Copies a rectangle of the read framebuffer into an image, with the components of its format; the pixels outside the
+    /// framebuffer are transparent black. The source and the destination have the same encoding: the stored values are copied.
+    /// </summary>
     private protected static void CopyFromReadSource(WebGLReadSource source, WebGLImage destination, int x, int y, int xoffset, int yoffset, int zoffset, int width, int height)
     {
         var image = source.Image;
@@ -445,7 +448,7 @@ public abstract partial class WebGLRenderingContextBase
                 else
                 {
                     var color = inside ? image.GetColor(sx, sy, source.Z) : Vector4.Zero;
-                    destination.SetColor(xoffset + column, yoffset + row, zoffset, color);
+                    destination.SetColor(xoffset + column, yoffset + row, zoffset, ApplyFormat(color, destination.Format.Format));
                 }
             }
         }
@@ -588,8 +591,20 @@ public abstract partial class WebGLRenderingContextBase
     {
         if (Begin())
         {
-            ReadPixelsCore(x, y, width, height, format, type, pixels, 0);
+            ReadPixelsToView(x, y, width, height, format, type, pixels, 0);
         }
+    }
+
+    /// <summary>Reads pixels into an <c>ArrayBufferView</c>: an <c>INVALID_OPERATION</c> when a pixel pack buffer is bound.</summary>
+    private protected void ReadPixelsToView(int x, int y, int width, int height, uint format, uint type, object? pixels, long dstOffset)
+    {
+        if (PixelPackBufferBinding is not null)
+        {
+            SynthesizeError(INVALID_OPERATION);
+            return;
+        }
+
+        ReadPixelsCore(x, y, width, height, format, type, pixels, dstOffset);
     }
 
     /// <summary>The format and the type <c>readPixels</c> accepts besides <c>RGBA</c>/<c>UNSIGNED_BYTE</c> for a read buffer.</summary>

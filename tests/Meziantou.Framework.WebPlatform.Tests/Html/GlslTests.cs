@@ -724,6 +724,37 @@ public sealed class GlslTests
         Assert.Equal(isValid, shader.Success);
     }
 
+    [Theory]
+    [InlineData("a[i] = float(i += 6);")]
+    [InlineData("a[i] += float(i += 6);")]
+    [InlineData("a[i] = float(change(i));")]
+    public void Run_TheIndexOfAnAssignmentIsEvaluatedBeforeTheValue(string statement)
+    {
+        var program = LinkOk("#version 300 es\nvoid main() { gl_Position = vec4(0); }", "#version 300 es\nprecision highp float; out vec4 o; int change(inout int i) { i = 7; return i; } void main() { float a[8] = float[8](0., 0., 0., 0., 0., 0., 0., 0.); int i = 1; " + statement + " o = vec4(a[1], a[7], float(i), 0.0); }", WebGL2);
+        AssertColor(new Vector4(7, 0, 7, 0), RunFragmentColor(program));
+    }
+
+    [Fact]
+    public void Run_TheOperandsOfAnAssignmentAreEvaluatedOnce()
+    {
+        var program = LinkOk("#version 300 es\nvoid main() { gl_Position = vec4(0); }", """
+            #version 300 es
+            precision highp float;
+            out vec4 o;
+            void main() {
+                int calls = 0;
+                mat4 m[2] = mat4[2](mat4(1.0), mat4(2.0));
+                m[calls++][calls++].wy = vec2(float(calls), 9.0);
+                m[calls - 1][calls].x *= float(calls++) + 2.0;
+                m[calls - 2][0][calls] += 1.0;
+                vec4 v = vec4(1.0, 2.0, 3.0, 4.0);
+                v.xy = v.yx;
+                o = vec4(m[0][1].w, m[0][1].y + float(calls) * 10.0, m[1][0][3], v.x * 10.0 + v.y);
+            }
+            """, WebGL2);
+        AssertColor(new Vector4(2, 39, 1, 21), RunFragmentColor(program));
+    }
+
     [Fact]
     public void Robustness_TheFoldedConstantsAreLimited()
     {

@@ -273,7 +273,7 @@ public abstract partial class WebGLRenderingContextBase
         if (description is null || !ValidateLevelAndSize(target, level, width, height, depth, border) || !ValidateMutable(texture))
             return;
 
-        if (pixels is null && PixelUnpackBufferBinding is not null)
+        if (PixelUnpackBufferBinding is not null)
         {
             SynthesizeError(INVALID_OPERATION);
             return;
@@ -802,7 +802,7 @@ public abstract partial class WebGLRenderingContextBase
             return;
         }
 
-        if (pixels is null)
+        if (pixels is null || PixelUnpackBufferBinding is not null)
         {
             SynthesizeError(PixelUnpackBufferBinding is null ? INVALID_VALUE : INVALID_OPERATION);
             return;
@@ -820,6 +820,12 @@ public abstract partial class WebGLRenderingContextBase
         var image = GetSubImageTarget(target, level, is3D, out _);
         if (image is null || !ValidateSubImageFormat(image, format, type))
             return;
+
+        if (PixelUnpackBufferBinding is not null)
+        {
+            SynthesizeError(INVALID_OPERATION);
+            return;
+        }
 
         var bitmap = GetSourceBitmap(source);
         if (bitmap is null)
@@ -862,6 +868,16 @@ public abstract partial class WebGLRenderingContextBase
         return format;
     }
 
+    /// <summary>Validates the upload of an <c>ArrayBufferView</c>: an <c>INVALID_OPERATION</c> when a pixel unpack buffer is bound.</summary>
+    private protected bool ValidateUploadOfView()
+    {
+        if (PixelUnpackBufferBinding is null)
+            return true;
+
+        SynthesizeError(INVALID_OPERATION);
+        return false;
+    }
+
     private static long GetCompressedSize(WebGLFormat format, int width, int height, int depth) => (long)((width + 3) / 4) * ((height + 3) / 4) * depth * format.BlockBytes;
 
     /// <summary>Specifies a level of a 2D texture or of a face of a cube map with compressed data (https://registry.khronos.org/webgl/specs/latest/1.0/#5.14.8).</summary>
@@ -869,7 +885,7 @@ public abstract partial class WebGLRenderingContextBase
     [IdlMember("compressedTexImage2D", WebGLSpecs.WebGL1 + "#5.14.8")]
     public void CompressedTexImage2D(uint target, int level, uint internalformat, int width, int height, int border, object data)
     {
-        if (Begin())
+        if (Begin() && ValidateUploadOfView())
         {
             CompressedTexImage(target, level, internalformat, width, height, 1, border, data, 0, 0, is3D: false);
         }
@@ -938,7 +954,7 @@ public abstract partial class WebGLRenderingContextBase
     [IdlMember("compressedTexSubImage2D", WebGLSpecs.WebGL1 + "#5.14.8")]
     public void CompressedTexSubImage2D(uint target, int level, int xoffset, int yoffset, int width, int height, uint format, object data)
     {
-        if (Begin())
+        if (Begin() && ValidateUploadOfView())
         {
             CompressedTexSubImage(target, level, xoffset, yoffset, 0, width, height, 1, format, data, 0, 0, is3D: false);
         }
@@ -1356,6 +1372,9 @@ public abstract partial class WebGLRenderingContextBase
             return;
 
         var checkInterrupt = RunningScript.InterruptCheck;
+
+        // Only the levels of a 3D texture have fewer slices than the previous one
+        var slices = target == TEXTURE_3D ? 2 : 1;
         for (var face = 0; face < faces; face++)
         {
             var level = baseLevel;
@@ -1373,15 +1392,18 @@ public abstract partial class WebGLRenderingContextBase
                             // A box filter of the texels of the previous level
                             var sum = Vector4.Zero;
                             var count = 0;
-                            for (var dy = 0; dy < 2; dy++)
+                            for (var dz = 0; dz < slices; dz++)
                             {
-                                for (var dx = 0; dx < 2; dx++)
+                                var sz = target == TEXTURE_3D ? Math.Min(current.Depth - 1, (z * 2) + dz) : z;
+                                for (var dy = 0; dy < 2; dy++)
                                 {
-                                    var sx = Math.Min(current.Width - 1, (x * 2) + dx);
-                                    var sy = Math.Min(current.Height - 1, (y * 2) + dy);
-                                    var sz = target == TEXTURE_3D ? Math.Min(current.Depth - 1, z * 2) : z;
-                                    sum += current.GetLinearColor(sx, sy, sz);
-                                    count++;
+                                    for (var dx = 0; dx < 2; dx++)
+                                    {
+                                        var sx = Math.Min(current.Width - 1, (x * 2) + dx);
+                                        var sy = Math.Min(current.Height - 1, (y * 2) + dy);
+                                        sum += current.GetLinearColor(sx, sy, sz);
+                                        count++;
+                                    }
                                 }
                             }
 

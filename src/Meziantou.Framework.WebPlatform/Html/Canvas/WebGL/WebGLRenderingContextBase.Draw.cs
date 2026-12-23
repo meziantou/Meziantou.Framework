@@ -1163,18 +1163,20 @@ public abstract partial class WebGLRenderingContextBase
             return;
         }
 
-        // The fixed-point buffers clamp the colors
+        // The fixed-point buffers clamp the colors and the blend constant
+        var blendConstant = BlendColorValue;
         if (image.Format.Kind != WebGLComponentKind.Float)
         {
             var min = image.Format.Kind == WebGLComponentKind.SignedNormalized ? -Vector4.One : Vector4.Zero;
             color = Vector4.Clamp(color, min, Vector4.One);
+            blendConstant = Vector4.Clamp(blendConstant, min, Vector4.One);
         }
 
         // The blending of an sRGB buffer is linear: its colors are decoded before it, and the result is encoded
         // (https://registry.khronos.org/OpenGL/specs/es/3.0/es_spec_3.0.pdf, 4.1.7 and 4.1.8). The masked components do not change
         if (blend)
         {
-            color = Blend(color, image.GetLinearColor(x, y, z), BlendColorValue);
+            color = Blend(color, image.GetLinearColor(x, y, z), blendConstant);
         }
 
         color = image.Encode(color);

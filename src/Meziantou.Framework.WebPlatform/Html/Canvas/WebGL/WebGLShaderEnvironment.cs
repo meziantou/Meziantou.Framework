@@ -268,6 +268,13 @@ internal sealed class WebGLShaderEnvironment(WebGLRenderingContextBase context) 
             w = r * image.Depth;
         }
 
+        // The texels of a fixed-point depth texture are in [0, 1], and the reference is clamped to the same range
+        // (https://registry.khronos.org/OpenGL/specs/es/3.0/es_spec_3.0.pdf, 3.8.15)
+        if (compare is { } value && image.Format.HasFixedPointDepth)
+        {
+            compare = Math.Clamp(value, 0, 1);
+        }
+
         var u = (s * image.Width) + (offset.Length > 0 ? offset[0] : 0);
         var v = (t * image.Height) + (offset.Length > 1 ? offset[1] : 0);
         if (target == TEXTURE_3D && offset.Length > 2)

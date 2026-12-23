@@ -524,10 +524,11 @@ internal sealed partial class GlslCodeGenerator
                 }, destination, assignment.Type);
             }
 
+            // The index expressions of the target are evaluated before the value (GLSL ES 3.00, 5.8)
             return new GlslValue(() =>
             {
-                eval?.Invoke();
                 var offset = targetOffset?.Invoke() ?? 0;
+                eval?.Invoke();
                 Store(machine.Memory, target, offset, source, count);
             }, source, assignment.Type);
         }
@@ -539,8 +540,8 @@ internal sealed partial class GlslCodeGenerator
         var result = operation.Address;
         return new GlslValue(() =>
         {
-            eval?.Invoke();
             var offset = targetOffset?.Invoke() ?? 0;
+            eval?.Invoke();
             Load(machine.Memory, target, offset, current, count);
             apply();
             Store(machine.Memory, target, offset, result, count);

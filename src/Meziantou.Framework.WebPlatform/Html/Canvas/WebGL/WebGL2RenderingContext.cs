@@ -781,7 +781,7 @@ public sealed partial class WebGL2RenderingContext : WebGLRenderingContextBase
     [IdlMember("compressedTexImage3D", WebGLSpecs.WebGL2 + "#3.7.6")]
     public void CompressedTexImage3D(uint target, int level, uint internalformat, int width, int height, int depth, int border, object srcData, ulong srcOffset = 0, uint srcLengthOverride = 0)
     {
-        if (Begin())
+        if (Begin() && ValidateUploadOfView())
         {
             CompressedTexImage(target, level, internalformat, width, height, depth, border, srcData, (long)Math.Min(srcOffset, long.MaxValue), (int)Math.Min(srcLengthOverride, int.MaxValue), is3D: true);
         }
@@ -803,7 +803,7 @@ public sealed partial class WebGL2RenderingContext : WebGLRenderingContextBase
     [IdlMember("compressedTexSubImage3D", WebGLSpecs.WebGL2 + "#3.7.6")]
     public void CompressedTexSubImage3D(uint target, int level, int xoffset, int yoffset, int zoffset, int width, int height, int depth, uint format, object srcData, ulong srcOffset = 0, uint srcLengthOverride = 0)
     {
-        if (Begin())
+        if (Begin() && ValidateUploadOfView())
         {
             CompressedTexSubImage(target, level, xoffset, yoffset, zoffset, width, height, depth, format, srcData, (long)Math.Min(srcOffset, long.MaxValue), (int)Math.Min(srcLengthOverride, int.MaxValue), is3D: true);
         }
@@ -915,7 +915,7 @@ public sealed partial class WebGL2RenderingContext : WebGLRenderingContextBase
     [IdlMember("compressedTexImage2D", WebGLSpecs.WebGL2 + "#3.7.6")]
     public void CompressedTexImage2D(uint target, int level, uint internalformat, int width, int height, int border, object srcData, ulong srcOffset, uint srcLengthOverride = 0)
     {
-        if (Begin())
+        if (Begin() && ValidateUploadOfView())
         {
             CompressedTexImage(target, level, internalformat, width, height, 1, border, srcData, (long)Math.Min(srcOffset, long.MaxValue), (int)Math.Min(srcLengthOverride, int.MaxValue), is3D: false);
         }
@@ -937,7 +937,7 @@ public sealed partial class WebGL2RenderingContext : WebGLRenderingContextBase
     [IdlMember("compressedTexSubImage2D", WebGLSpecs.WebGL2 + "#3.7.6")]
     public void CompressedTexSubImage2D(uint target, int level, int xoffset, int yoffset, int width, int height, uint format, object srcData, ulong srcOffset, uint srcLengthOverride = 0)
     {
-        if (Begin())
+        if (Begin() && ValidateUploadOfView())
         {
             CompressedTexSubImage(target, level, xoffset, yoffset, 0, width, height, 1, format, srcData, (long)Math.Min(srcOffset, long.MaxValue), (int)Math.Min(srcLengthOverride, int.MaxValue), is3D: false);
         }
@@ -973,7 +973,7 @@ public sealed partial class WebGL2RenderingContext : WebGLRenderingContextBase
     {
         if (Begin())
         {
-            ReadPixelsCore(x, y, width, height, format, type, dstData, (long)Math.Min(dstOffset, long.MaxValue));
+            ReadPixelsToView(x, y, width, height, format, type, dstData, (long)Math.Min(dstOffset, long.MaxValue));
         }
     }
 

@@ -103,16 +103,18 @@ public sealed partial class WebIdlRealm<TAdapter, TValue> : IServiceWorkerFetchO
         }
 
         // The body is read on the thread of the service worker, and its chunks are given to the client as they are read. The
-        // client that stops reading the body (e.g. an aborted fetch) cancels the stream of the body.
+        // client that stops reading the body (e.g. an aborted fetch) cancels the stream of the body, and the client that reads
+        // it more slowly than the service worker produces it pauses the reading.
         var global = GlobalScope;
-        TValue? cancelReading = null;
-        var body = new FetchBodyChannel(() => global.QueueGlobalTask(() =>
+        TValue? reading = null;
+        void CallReading(string name) => global.QueueGlobalTask(() =>
         {
-            if (cancelReading is not null)
+            if (reading is not null)
             {
-                Adapter.RunInRealm(EngineRealm, () => Adapter.Call(cancelReading, Adapter.Undefined, []));
+                Adapter.RunInRealm(EngineRealm, () => Adapter.Call(Adapter.Get(reading, Key(name)), Adapter.Undefined, []));
             }
-        }));
+        });
+        var body = new FetchBodyChannel(cancel: () => CallReading("cancel"), resume: () => CallReading("resume"));
         var onStreamedResponse = adapter.CreateFunction("", 1, (_, arguments) =>
         {
             var serialized = arguments.Length > 0 ? arguments[0] : adapter.Undefined;
@@ -121,8 +123,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue> : IServiceWorkerFetchO
         });
         var onChunk = adapter.CreateFunction("", 1, (_, arguments) =>
         {
-            body.Write(GetBytes(arguments[0]));
-            return adapter.Undefined;
+            return adapter.FromBoolean(body.Write(GetBytes(arguments[0])));
         });
         var onEnd = adapter.CreateFunction("", 0, (_, _) =>
         {
@@ -137,8 +138,8 @@ public sealed partial class WebIdlRealm<TAdapter, TValue> : IServiceWorkerFetchO
 
         Adapter.RunInRealm(EngineRealm, () =>
         {
-            var cancel = Adapter.Call(Adapter.Get(CacheSupport, Key("readFetchEventResponseStreamed")), Adapter.Undefined, [(TValue)value, onStreamedResponse, onChunk, onEnd, onError]);
-            cancelReading = Adapter.IsCallable(cancel) ? cancel : null;
+            var result = Adapter.Call(Adapter.Get(CacheSupport, Key("readFetchEventResponseStreamed")), Adapter.Undefined, [(TValue)value, onStreamedResponse, onChunk, onEnd, onError]);
+            reading = Adapter.IsObject(result) ? result : null;
             return Adapter.Undefined;
         });
     }

@@ -3732,10 +3732,12 @@
 
   // Reads the chunks of a stream (the body of a response given by a service worker to a client that reads it as it arrives):
   // onChunk is called with each chunk, then onEnd or onError (or onInvalidChunk, when it is given, for a chunk that is not a
-  // Uint8Array: the stream is canceled). Returns the function that cancels the stream.
+  // Uint8Array: the stream is canceled). When onChunk returns false, the next chunk is read once resume() is called. Returns
+  // the cancel() and resume() functions.
   fetchSupport.readChunks = (stream, onChunk, onEnd, onError, onInvalidChunk) => {
     const reader = acquireReadableStreamDefaultReader(stream);
     let canceled = false;
+    let paused = false;
     const readLoop = () => {
       readableStreamDefaultReaderRead(reader, {
         chunk(chunk) {
@@ -3752,19 +3754,29 @@
             return;
           }
 
-          onChunk(cloneAsUint8Array(chunk));
-          readLoop();
+          if (onChunk(cloneAsUint8Array(chunk)) === false) {
+            paused = true;
+          } else {
+            readLoop();
+          }
         },
         close() { if (!canceled) onEnd(); },
         error(e) { if (!canceled) onError(e); },
       });
     };
     readLoop();
-    return () => {
+    const reading = ObjectCreate(null);
+    reading.cancel = () => {
       if (canceled) return;
       canceled = true;
       setPromiseIsHandledToTrue(readableStreamReaderGenericCancel(reader, undefined));
     };
+    reading.resume = () => {
+      if (canceled || !paused) return;
+      paused = false;
+      readLoop();
+    };
+    return reading;
   };
   fetchSupport.error = errorReadableStream;
   fetchSupport.lock = (stream) => { acquireReadableStreamDefaultReader(stream); stream.disturbed = true; };

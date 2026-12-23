@@ -1645,6 +1645,15 @@ public sealed class XPathTests
         }
     }
 
+    // The exception that interrupts the script is not an error of the pattern, which the script could catch
+    [Fact]
+    public void Xslt_Interruption_InAFunctionOfAPattern()
+    {
+        var stylesheet = XsltCompiler.Compile(XmlDocumentParser.ParseDocument(Stylesheet("<xsl:template match=\"root[contains(., '" + new string('a', 1000) + "b')]\"/>")), loader: null);
+        var source = XmlDocumentParser.ParseDocument("<root>" + new string('a', 1_000_000) + "</root>");
+        Assert.Throws<OperationCanceledException>(() => XsltExecution.Transform(stylesheet, source, new Dictionary<XsltQName, object>(), loader: null, documentFunctionEnabled: false, interrupt: static () => throw new OperationCanceledException()));
+    }
+
     [Fact]
     public void Xslt_SiblingPositionsAndStringFunctions()
     {

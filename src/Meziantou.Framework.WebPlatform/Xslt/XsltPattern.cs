@@ -149,6 +149,8 @@ internal sealed class XsltPatternAlternative
         }
         catch (XPathException ex)
         {
+            // System.Xml.XPath wraps the errors of the functions
+            XsltExecution.GetCurrent().RethrowInterruption();
             for (Exception? inner = ex.InnerException; inner is not null; inner = inner.InnerException)
             {
                 if (inner is XsltException xsltException)

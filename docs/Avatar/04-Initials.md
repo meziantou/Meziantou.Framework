@@ -19,20 +19,28 @@ var compound = AvatarGenerator.CreateSvg("Jean-Pierre");       // connectors spl
 var apostrophe = AvatarGenerator.CreateSvg("O'Brien");
 var singleWord = AvatarGenerator.CreateSvg("John");            // first two graphemes
 var japanese = AvatarGenerator.CreateSvg("山田太郎");
+var company = AvatarGenerator.CreateSvg("John Doe (Acme)");   // punctuation is skipped
 
 Assert.Contains(">JD</text>", threeWords);
 Assert.Contains(">JP</text>", compound);
 Assert.Contains(">OB</text>", apostrophe);
 Assert.Contains(">Jo</text>", singleWord);
 Assert.Contains(">山田</text>", japanese);
+Assert.Contains(">JA</text>", company);
 ```
 <!-- endref -->
 
-![A round avatar with the initials JD](images/InitialsJohnMichaelDoe.svg) ![A round avatar with the initials JP](images/InitialsJeanPierre.svg) ![A round avatar with the initials OB](images/InitialsOBrien.svg) ![A round avatar with the letters Jo](images/InitialsJohn.svg) ![A round avatar with the Japanese characters 山田](images/InitialsYamadaTaro.svg)
+![A round avatar with the initials JD](images/InitialsJohnMichaelDoe.svg) ![A round avatar with the initials JP](images/InitialsJeanPierre.svg) ![A round avatar with the initials OB](images/InitialsOBrien.svg) ![A round avatar with the letters Jo](images/InitialsJohn.svg) ![A round avatar with the Japanese characters 山田](images/InitialsYamadaTaro.svg) ![A round avatar with the initials JA](images/InitialsJohnDoeAcme.svg)
 
 The case of the name is kept: `"john doe"` gives `jd`.
 
+Punctuation is skipped, so a nickname between quotes or a company between parentheses gives its first letter: `"John Doe (Acme)"` gives `JA`, `"@john"` gives `jo` and `"R&D"` gives `RD`. A word with only punctuation is ignored. Letters, digits, symbols (`$`, `+`) and emoji are kept. A name with only punctuation gives its punctuation: `"!"` gives `!`.
+
 The unit is a grapheme, what a reader sees as one character, not a `char`: an emoji, a flag or a letter followed by a combining accent counts as one. Characters that display nothing, such as zero-width characters, bidirectional controls and combining marks without a base letter, are skipped. A name with nothing visible gives `?`.
+
+## Size of the initials
+
+The font size is half of the size of the avatar. Wide initials, such as two Chinese, Japanese or Korean characters or two emoji, are drawn with a smaller font so that they fit in the shape. [CreateSvg](cref:Meziantou.Framework.AvatarGenerator.CreateSvg) estimates their width, as the font depends on the browser. [CreateScene](cref:Meziantou.Framework.AvatarGenerator.CreateScene) measures it. See [Image rendering](07-ImageRendering.md).
 
 ## Choose the initials yourself
 
@@ -53,6 +61,6 @@ static string GetBackground(string svg) => svg.Split("fill=\"")[1].Split('"')[0]
 
 ![A round avatar with the letter A, in the same color as the avatar of Ada Lovelace](images/ExplicitBigram.svg)
 
-- [Bigram](cref:Meziantou.Framework.AvatarOptions.Bigram) must contain one or two graphemes, without whitespace. Surrounding whitespace is trimmed. Another value throws an `ArgumentException`.
+- [Bigram](cref:Meziantou.Framework.AvatarOptions.Bigram) must contain one or two graphemes, without whitespace. Surrounding whitespace is trimmed. Punctuation is allowed. Another value throws an `ArgumentException`.
 - [Bigram](cref:Meziantou.Framework.AvatarOptions.Bigram) does not change the color: the color always comes from the name. See [Stable colors](06-StableColors.md).
 - By default, screen readers announce the bigram. See [Accessibility](05-Accessibility.md).

@@ -1,7 +1,10 @@
 using System.Text.Encodings.Web;
 using Meziantou.AspNetCore.Mvc.TagHelpers;
 using Meziantou.Framework;
+using Meziantou.Framework.WebPlatform.Dom;
+using Meziantou.Framework.WebPlatform.JavaScript;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Razor.Runtime.TagHelpers;
 using Microsoft.AspNetCore.Razor.TagHelpers;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.FileProviders;
@@ -219,6 +222,186 @@ public sealed class TagHelpersTests
         Assert.Contains("does-not-exist.js", message);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ShowIf_False_HidesTheContentOfTheOtherTagHelpers(bool showIfFirst)
+    {
+        // As <partial show-if="false" />, whatever the order of the @addTagHelper directives
+        var executionContext = new TagHelperExecutionContext(
+            "partial",
+            TagMode.SelfClosing,
+            new Dictionary<object, object>(),
+            uniqueId: "id",
+            executeChildContentAsync: () => Task.CompletedTask,
+            startTagHelperWritingScope: _ => { },
+            endTagHelperWritingScope: () => new DefaultTagHelperContent());
+        var showIf = new ShowIfTagHelper { Value = false };
+        var content = new ContentTagHelper();
+        executionContext.Add(showIfFirst ? showIf : content);
+        executionContext.Add(showIfFirst ? content : showIf);
+
+        await new TagHelperRunner().RunAsync(executionContext);
+
+        Assert.Empty(Render(executionContext.Output));
+
+        // Razor only executes the children when no tag helper has set the content
+        Assert.True(executionContext.Output.IsContentModified);
+    }
+
+    [Theory]
+    [InlineData("var html = '<!-- <script>';", "var html = '<!-- \\u003Cscript>';")]
+    [InlineData("var html = '<!-- <SCRIPT src=a>';", "var html = '<!-- \\u003CSCRIPT src=a>';")]
+    [InlineData("var html = '<!--<script/><script\t>';", "var html = '<!--\\u003Cscript/>\\u003Cscript\t>';")]
+    [InlineData("var html = '<!-- \\<script>';", "var html = '<!-- \\u003Cscript>';")]
+    [InlineData("var html = '<!-- \\\\<script>';", "var html = '<!-- \\\\\\u003Cscript>';")]
+    [InlineData("var html = '<!-- --><script>';", "var html = '<!-- --><script>';")]
+    [InlineData("var html = '<!--><script>';", "var html = '<!--><script>';")]
+    [InlineData("var html = '<!-- a --><!-- <script></script>';", "var html = '<!-- a --><!-- \\u003Cscript><\\/script>';")]
+    [InlineData("var html = '<!-- <script></script> -->';", "var html = '<!-- <script><\\/script> -->';")]
+    [InlineData("var html = '<script></SCRIPT>';", "var html = '<script><\\/SCRIPT>';")]
+    [InlineData("<!-- comment\nfor (var i = 0; i<scripts.length; i++) { a = i<script.length }", "<!-- comment\nfor (var i = 0; i<scripts.length; i++) { a = i<script.length }")]
+    [InlineData("if (a<!--b) { }", "if (a<!--b) { }")]
+    public void EscapeScript(string content, string expected)
+    {
+        Assert.Equal(expected, InlineTagHelper.EscapeScript(content));
+    }
+
+    [Theory]
+    [InlineData("<!-- <script>")]
+    [InlineData("<!-- <ScRiPt>")]
+    [InlineData("<!--<script src='a'></script>")]
+    [InlineData("<!-- </script> <script>")]
+    [InlineData("</script>")]
+    [InlineData("</SCRIPT >")]
+    [InlineData("<script>")]
+    [InlineData("<!--")]
+    public async Task InlineScript_ClosesTheElementAndKeepsTheStrings(string value)
+    {
+        using var host = new TestHost();
+        host.Directory.CreateTextFile("tpl.js", $"window.values = [\"{value}\", `{value}`, /{value.Replace("/", "\\/", StringComparison.Ordinal)}/.test(\"{value}\")];");
+
+        var helper = host.CreateScriptTagHelper();
+        helper.Src = "tpl.js";
+        var output = CreateOutput("inline-script");
+        await helper.ProcessAsync(CreateContext(), output);
+
+        await using var page = await Page.Create($"<p id=before>before</p>{Render(output)}<p id=after>after</p>");
+        Assert.Equal("after", page.Evaluate("document.getElementById('after').textContent"));
+        Assert.Equal("1", page.Evaluate("document.scripts.length"));
+        Assert.Equal(value, page.Evaluate("window.values[0]"));
+        Assert.Equal(value, page.Evaluate("window.values[1]"));
+        Assert.Equal("true", page.Evaluate("window.values[2]"));
+        Assert.Empty(page.Errors);
+    }
+
+    [Fact]
+    public async Task InlineScript_Json()
+    {
+        const string Json = """{"html":"<!-- <script></script>"}""";
+        using var host = new TestHost();
+        host.Directory.CreateTextFile("data.json", Json);
+
+        var helper = host.CreateScriptTagHelper();
+        helper.Src = "data.json";
+        var output = CreateOutput("inline-script", [new TagHelperAttribute("type", "application/json")]);
+        await helper.ProcessAsync(CreateContext(), output);
+
+        await using var page = await Page.Create(Render(output));
+        Assert.Equal("<!-- <script></script>", page.Evaluate("JSON.parse(document.scripts[0].text).html"));
+    }
+
+    [Fact]
+    public async Task InlineFile_SupportsPathsThatStartWithTheWebRoot()
+    {
+        using var host = new TestHost();
+        host.Directory.CreateTextFile("assets/file.css", "content");
+
+        var script = host.CreateScriptTagHelper();
+        script.Src = "~/assets/file.css";
+        var scriptOutput = CreateOutput("inline-script");
+        await script.ProcessAsync(CreateContext(), scriptOutput);
+        Assert.Equal("<script>content</script>", Render(scriptOutput));
+
+        var style = host.CreateStyleTagHelper();
+        style.Href = "~/assets/file.css";
+        var styleOutput = CreateOutput("inline-style");
+        await style.ProcessAsync(CreateContext(), styleOutput);
+        Assert.Equal("<style>content</style>", Render(styleOutput));
+
+        var img = host.CreateImgTagHelper();
+        img.Src = "~/assets/file.css";
+        var imgOutput = CreateOutput("inline-img");
+        await img.ProcessAsync(CreateContext(), imgOutput);
+        Assert.StartsWith("<img src=\"data:text/css;base64,", Render(imgOutput));
+    }
+
+    [Fact]
+    public async Task RenderOnPageLoad_RunsTheScriptsOnceInOrderAfterTheLoadEvent()
+    {
+        var html = RenderDeferredContent("""
+            <script>log('inline 1');</script>
+            <script src="/external1.js" onload="log('onload attribute')"></script>
+            <script type="text/plain" src="/data.txt">data block</script>
+            <script nomodule src="/nomodule.js"></script>
+            <script src="/missing.js"></script>
+            <template><script>log('template');</script></template>
+            <script type="module" src="/module.js"></script>
+            <script src="/external2.js" data-value="kept"></script>
+            <script>log('inline 2');</script>
+            <b id="deferred">deferred</b>
+            """);
+
+        await using var page = await Page.Create($$"""
+            <script>
+              var logs = [];
+              function log(value) { logs.push(value); }
+              window.addEventListener('load', () => log('load'));
+            </script>
+            {{html}}
+            """,
+            new(StringComparer.Ordinal)
+            {
+                ["/external1.js"] = "log('external 1');",
+                ["/external2.js"] = "log('external 2 ' + document.currentScript.dataset.value);",
+                ["/nomodule.js"] = "log('nomodule');",
+                ["/module.js"] = "log('module');",
+            });
+
+        Assert.Equal("load|inline 1|external 1|onload attribute|module|external 2 kept|inline 2", page.Evaluate("logs.join('|')"));
+        Assert.Equal("deferred", page.Evaluate("document.getElementById('deferred').textContent"));
+        Assert.Equal("null", page.Evaluate("String(document.querySelector('noscript'))"));
+    }
+
+    [Fact]
+    public async Task RenderOnPageLoad_Nonce()
+    {
+        var html = RenderDeferredContent("""
+            <script>window.withoutNonce = true;</script>
+            <script nonce="abc&quot;">window.withNonce = true;</script>
+            <b id="deferred">deferred</b>
+            """, nonce: "abc\"");
+        Assert.Contains("<script nonce=\"abc&quot;\">", html);
+
+        // The policy applies to the script of the tag helper and to the scripts of the content
+        await using var page = await Page.Create(html, headers: [new("Content-Security-Policy", "script-src 'nonce-abc\"'")]);
+        var expectedPage = page.Evaluate("[typeof window.withoutNonce, typeof window.withNonce, document.querySelectorAll('#deferred').length].join()");
+        Assert.Equal("undefined,undefined,0", expectedPage);
+
+        html = html.Replace("&quot;", "", StringComparison.Ordinal);
+        await using var allowedPage = await Page.Create(html, headers: [new("Content-Security-Policy", "script-src 'nonce-abc'")]);
+        Assert.Equal("undefined,boolean,1", allowedPage.Evaluate("[typeof window.withoutNonce, typeof window.withNonce, document.querySelectorAll('#deferred').length].join()"));
+    }
+
+    private static string RenderDeferredContent(string content, string? nonce = null)
+    {
+        var helper = new RenderOnPageLoadTagHelper { Nonce = nonce };
+        var output = CreateOutput("render-on-page-load");
+        output.Content.SetHtmlContent(content);
+        helper.Process(CreateContext(), output);
+        return Render(output);
+    }
+
     private static int CountOccurrences(string value, string substring)
     {
         return value.Split(substring).Length - 1;
@@ -239,6 +422,68 @@ public sealed class TagHelpersTests
     private static TagHelperOutput CreateOutput(string tagName, TagHelperAttributeList? attributes = null)
     {
         return new TagHelperOutput(tagName, attributes ?? [], (useCachedResult, encoder) => Task.FromResult<TagHelperContent>(new DefaultTagHelperContent()));
+    }
+
+    private sealed class ContentTagHelper : TagHelper
+    {
+        public override void Process(TagHelperContext context, TagHelperOutput output)
+        {
+            output.TagName = null;
+            output.Content.SetHtmlContent("content");
+        }
+    }
+
+    /// <summary>A page that runs its scripts, as in a browser.</summary>
+    private sealed class Page : IAsyncDisposable
+    {
+        private readonly JavaScriptScriptEngine _engine = new(new JavaScriptScriptEngineOptions { Timeout = TimeSpan.FromSeconds(30) });
+        private readonly BrowsingContext _context;
+
+        private Page(DocumentLoader loader)
+        {
+            _context = new BrowsingContext(new BrowsingContextOptions
+            {
+                ScriptEngine = _engine,
+                DocumentLoader = loader,
+                UnhandledScriptError = (_, error) => Errors.Add(error.ToString() ?? ""),
+            });
+        }
+
+        public List<string> Errors { get; } = [];
+
+        public static async Task<Page> Create(string html, Dictionary<string, string>? scripts = null, KeyValuePair<string, string>[]? headers = null)
+        {
+            var page = new Page(new InMemoryLoader("<!DOCTYPE html><body>" + html, scripts ?? [], headers ?? []));
+            page._context.Navigate("https://example.com/");
+            do
+            {
+                await page._context.EventLoop.RunUntilIdleAsync(XunitCancellationToken);
+            }
+            while (await page._context.EventLoop.WaitForNextTimerAsync(XunitCancellationToken));
+
+            return page;
+        }
+
+        public string Evaluate(string script) => _engine.Evaluate(_context.Window, "String(" + script + ")").AsString();
+
+        public ValueTask DisposeAsync()
+        {
+            _context.Dispose();
+            _engine.Dispose();
+            return ValueTask.CompletedTask;
+        }
+    }
+
+    private sealed class InMemoryLoader(string html, Dictionary<string, string> scripts, KeyValuePair<string, string>[] headers) : DocumentLoader
+    {
+        public override ValueTask<DocumentResource?> LoadAsync(DocumentRequest request, CancellationToken cancellationToken)
+        {
+            var path = new Uri(request.Url).AbsolutePath;
+            var resource = path is "/" ? new DocumentResource(html) { Headers = [new("Content-Type", "text/html"), .. headers] }
+                : scripts.TryGetValue(path, out var script) ? new DocumentResource(script) { Headers = [new("Content-Type", "text/javascript")] }
+                : new DocumentResource("Not found") { StatusCode = 404 };
+            return ValueTask.FromResult<DocumentResource?>(resource);
+        }
     }
 
     private sealed class TestHost : IDisposable

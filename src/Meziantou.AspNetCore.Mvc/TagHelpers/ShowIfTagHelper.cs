@@ -18,9 +18,17 @@ namespace Meziantou.AspNetCore.Mvc.TagHelpers;
 /// &lt;/div&gt;
 /// </code>
 /// </example>
+/// <remarks>
+/// The children of a hidden element are not executed. The other tag helpers of the element itself still are, because Razor
+/// runs all of them: <c>&lt;partial name="..." show-if="false" /&gt;</c> renders nothing, but executes the partial view. Use
+/// <c>@if</c>, or hide a parent element, to not execute it.
+/// </remarks>
 [HtmlTargetElement(Attributes = "show-if")]
 public sealed class ShowIfTagHelper : TagHelper
 {
+    /// <summary>Runs after the other tag helpers of the element, as they can set the content of the element even if it is hidden.</summary>
+    public override int Order => int.MaxValue;
+
     /// <summary>Gets or sets the condition that determines whether the element should be rendered.</summary>
     /// <value>When <see langword="true"/>, the element is rendered; when <see langword="false"/>, it is suppressed.</value>
     [HtmlAttributeName("show-if")]

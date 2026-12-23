@@ -18,10 +18,12 @@ namespace Meziantou.AspNetCore.Mvc.TagHelpers;
 /// This TagHelper is particularly useful for critical CSS optimization, where you want to inline
 /// above-the-fold styles to improve initial page render performance. The CSS content is cached
 /// in memory and automatically invalidated when the source file changes.
+/// The URLs of the file are not modified, so the browser resolves the relative ones against the address of the page and not
+/// of the file: use absolute paths, such as <c>url(/css/images/logo.png)</c>, in the files to inline.
 /// </remarks>
 public sealed class InlineStyleTagHelper : InlineTagHelper
 {
-    /// <summary>Gets or sets the path to the CSS file relative to the web root.</summary>
+    /// <summary>Gets or sets the path to the CSS file relative to the web root. It can start with <c>~/</c>.</summary>
     [HtmlAttributeName("href")]
     public string? Href { get; set; }
 

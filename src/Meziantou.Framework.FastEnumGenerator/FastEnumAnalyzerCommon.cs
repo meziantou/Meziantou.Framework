@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using Meziantou.Framework.Roslyn;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Operations;
 
 namespace Meziantou.Framework.FastEnumGenerator;
@@ -20,7 +21,7 @@ internal static class FastEnumAnalyzerCommon
             if (attribute.ConstructorArguments.Length != 1 || attribute.ConstructorArguments[0].Value is not INamedTypeSymbol enumType)
                 continue;
 
-            if (!IsSupportedEnumType(enumType))
+            if (!IsSupportedEnumType(enumType) || !TryGetExtensionMethodNamespace(attribute, out _))
                 continue;
 
             _ = result.Add(enumType);
@@ -30,11 +31,13 @@ internal static class FastEnumAnalyzerCommon
     }
 
     /// <summary>
-    /// Resolves the namespace the generated class is emitted into, so a code fix can add the matching
-    /// using directive. It is <c>ExtensionMethodNamespace</c> when set, and the enum's namespace otherwise.
+    /// Resolves the namespaces the generated classes of an enum are emitted into, so a code fix can add the matching
+    /// using directive. There is one per <c>ExtensionMethodNamespace</c>; it is the enum's namespace when it is not set.
+    /// The global namespace is <see langword="null"/>.
     /// </summary>
-    internal static string? GetGeneratedNamespace(Compilation compilation, INamedTypeSymbol fastEnumAttribute, INamedTypeSymbol enumType)
+    internal static List<string?> GetGeneratedNamespaces(Compilation compilation, INamedTypeSymbol fastEnumAttribute, INamedTypeSymbol enumType)
     {
+        var result = new List<string?>();
         foreach (var attribute in compilation.Assembly.GetAttributes())
         {
             if (!SymbolEqualityComparer.Default.Equals(attribute.AttributeClass, fastEnumAttribute))
@@ -43,16 +46,73 @@ internal static class FastEnumAnalyzerCommon
             if (attribute.ConstructorArguments.Length != 1 || !SymbolEqualityComparer.Default.Equals(attribute.ConstructorArguments[0].Value as INamedTypeSymbol, enumType))
                 continue;
 
-            foreach (var namedArgument in attribute.NamedArguments)
+            if (TryGetExtensionMethodNamespace(attribute, out var extensionMethodNamespace))
             {
-                if (namedArgument is { Key: "ExtensionMethodNamespace", Value.Value: string value } && !string.IsNullOrEmpty(value))
-                    return value;
+                result.Add(extensionMethodNamespace ?? GetNamespace(enumType));
             }
         }
 
-        return enumType.ContainingNamespace is { IsGlobalNamespace: false } containingNamespace
-            ? containingNamespace.ToDisplayString()
-            : null;
+        return result;
+    }
+
+    /// <summary>
+    /// Gets the namespace set by <c>ExtensionMethodNamespace</c>, with its keywords escaped, or <see langword="null"/>
+    /// when it is not set.
+    /// </summary>
+    /// <returns><see langword="false"/> when the value is not the name of a namespace.</returns>
+    internal static bool TryGetExtensionMethodNamespace(AttributeData attribute, out string? extensionMethodNamespace)
+    {
+        extensionMethodNamespace = null;
+        var value = GetExtensionMethodNamespaceValue(attribute);
+        if (value is null or "")
+            return true;
+
+        var segments = value.Split('.');
+        for (var i = 0; i < segments.Length; i++)
+        {
+            var segment = segments[i].Trim();
+            if (segment.StartsWith("@", StringComparison.Ordinal))
+            {
+                segment = segment.Substring(1);
+            }
+
+            if (!SyntaxFacts.IsValidIdentifier(segment))
+                return false;
+
+            segments[i] = EscapeIdentifier(segment);
+        }
+
+        extensionMethodNamespace = string.Join(".", segments);
+        return true;
+    }
+
+    internal static string? GetExtensionMethodNamespaceValue(AttributeData attribute)
+    {
+        foreach (var argument in attribute.NamedArguments)
+        {
+            if (argument is { Key: "ExtensionMethodNamespace", Value.Value: string value })
+                return value;
+        }
+
+        return null;
+    }
+
+    internal static string? GetNamespace(ITypeSymbol symbol)
+    {
+        string? result = null;
+        for (var ns = symbol.ContainingNamespace; ns is { IsGlobalNamespace: false }; ns = ns.ContainingNamespace)
+        {
+            var name = EscapeIdentifier(ns.Name);
+            result = result is null ? name : name + "." + result;
+        }
+
+        return result;
+    }
+
+    /// <summary>Identifiers may be named after C# keywords (<c>@class</c>), which must stay escaped when referenced.</summary>
+    internal static string EscapeIdentifier(string name)
+    {
+        return SyntaxFacts.GetKeywordKind(name) is SyntaxKind.None ? name : "@" + name;
     }
 
     /// <summary>
@@ -61,7 +121,22 @@ internal static class FastEnumAnalyzerCommon
     /// </summary>
     internal static bool IsSupportedEnumType(INamedTypeSymbol type)
     {
-        return type.TypeKind is TypeKind.Enum && HasEnumMembers(type);
+        return type.TypeKind is TypeKind.Enum && CanBeReferencedFromGeneratedCode(type) && HasEnumMembers(type);
+    }
+
+    /// <summary>
+    /// A file-local enum is only visible in its file, and an enum nested in an open generic type
+    /// (<c>typeof(Sample&lt;&gt;.Color)</c>) has no name.
+    /// </summary>
+    internal static bool CanBeReferencedFromGeneratedCode(INamedTypeSymbol type)
+    {
+        for (var current = type; current is not null; current = current.ContainingType)
+        {
+            if (current.IsFileLocal || current.IsUnboundGenericType)
+                return false;
+        }
+
+        return true;
     }
 
     internal static bool HasEnumMembers(INamedTypeSymbol enumType)
@@ -75,26 +150,71 @@ internal static class FastEnumAnalyzerCommon
         return false;
     }
 
-    internal static bool SupportsExtensionMembers(Compilation compilation)
+    internal static FastEnumFeatures GetFeatures(Compilation compilation)
     {
-        return compilation.GetCSharpLanguageVersion().IsCSharp14OrGreater();
+        return new FastEnumFeatures(compilation.GetCSharpLanguageVersion().IsCSharp14OrGreater(), SupportsSpanResults(compilation), SupportsSpanParse(compilation));
+    }
+
+    /// <summary>The type is public, so that it can be the return type of a public member.</summary>
+    internal static bool SupportsSpanResults(Compilation compilation)
+    {
+        return compilation.GetTypeByMetadataName("System.ReadOnlySpan`1") is { DeclaredAccessibility: Accessibility.Public };
     }
 
     /// <summary>
-    /// Members emitted inside an <c>extension(TEnum)</c> block only exist when the consuming
-    /// compilation supports extension members.
+    /// The generic overloads that take a span exist since .NET 6. .NET Core 2.1 and .NET Standard 2.1 have a
+    /// <c>ReadOnlySpan&lt;char&gt;</c>, but not these overloads.
     /// </summary>
-    internal static bool RequiresExtensionMembers(FastEnumMethodKind methodKind)
+    internal static bool SupportsSpanParse(Compilation compilation)
     {
-        return methodKind is FastEnumMethodKind.Parse or FastEnumMethodKind.TryParse or FastEnumMethodKind.GetNames or FastEnumMethodKind.GetValues or FastEnumMethodKind.IsDefined;
+        foreach (var member in compilation.GetSpecialType(SpecialType.System_Enum).GetMembers(nameof(Enum.TryParse)))
+        {
+            if (member is IMethodSymbol { IsGenericMethod: true, Parameters: [{ Type: var type }, ..] } && IsReadOnlySpanOfChar(type))
+                return true;
+        }
+
+        return false;
     }
 
-    internal static bool TryGetFastEnumInvocationMatch(IInvocationOperation invocationOperation, INamedTypeSymbol enumType, ImmutableHashSet<INamedTypeSymbol> fastEnumTypes, bool supportsExtensionMembers, out FastEnumInvocationMatch match)
+    internal static bool IsReadOnlySpanOfChar(ITypeSymbol type)
+    {
+        return type is INamedTypeSymbol { Name: "ReadOnlySpan", TypeArguments: [{ SpecialType: SpecialType.System_Char }], ContainingNamespace: { Name: "System", ContainingNamespace.IsGlobalNamespace: true } };
+    }
+
+    /// <summary>
+    /// Determines whether the operation is part of an expression tree. The tree must keep the <see cref="Enum"/> methods:
+    /// a LINQ provider, such as Entity Framework Core, translates them but does not know the generated ones.
+    /// </summary>
+    internal static bool IsInExpressionTree(IOperation operation)
+    {
+        for (var current = operation.Parent; current is not null; current = current.Parent)
+        {
+            // Do not stop at the first function: a lambda nested in an expression tree is part of the tree. The clauses of
+            // a query expression are anonymous functions too.
+            if (current is IAnonymousFunctionOperation { Parent: { Type: INamedTypeSymbol type } } && IsExpressionType(type))
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>The target of the conversion is <c>Expression&lt;TDelegate&gt;</c>, or one of its base classes.</summary>
+    private static bool IsExpressionType(INamedTypeSymbol type)
+    {
+        return type is
+        {
+            Name: "Expression" or "LambdaExpression",
+            ContainingType: null,
+            ContainingNamespace: { Name: "Expressions", ContainingNamespace: { Name: "Linq", ContainingNamespace: { Name: "System", ContainingNamespace.IsGlobalNamespace: true } } },
+        };
+    }
+
+    internal static bool TryGetFastEnumInvocationMatch(IInvocationOperation invocationOperation, INamedTypeSymbol enumType, ImmutableHashSet<INamedTypeSymbol> fastEnumTypes, FastEnumFeatures features, out FastEnumInvocationMatch match)
     {
         if (!TryGetFastEnumInvocationMatchCore(invocationOperation, enumType, fastEnumTypes, out match))
             return false;
 
-        if (!supportsExtensionMembers && RequiresExtensionMembers(match.MethodKind))
+        if (!features.IsGenerated(match.MethodKind) || IsInExpressionTree(invocationOperation))
         {
             match = default;
             return false;

@@ -1,5 +1,7 @@
+using System.Linq.Expressions;
 using System.Reflection;
 
+[assembly: Meziantou.Framework.Annotations.FastEnumAttribute(typeof(Meziantou.Framework.FastEnumGenerator.InterceptorTests.InterceptedAccess))]
 [assembly: Meziantou.Framework.Annotations.FastEnumAttribute(typeof(Meziantou.Framework.FastEnumGenerator.InterceptorTests.InterceptedColor))]
 [assembly: Meziantou.Framework.Annotations.FastEnumAttribute(typeof(Meziantou.Framework.FastEnumGenerator.InterceptorTests.InterceptedPermission))]
 
@@ -50,6 +52,62 @@ public sealed class FastEnumInterceptorTests
         var expected = (string)typeof(Enum).GetMethod(nameof(Enum.ToString), BindingFlags.Public | BindingFlags.Instance, binder: null, Type.EmptyTypes, modifiers: null)!
             .Invoke(value, parameters: null)!;
         Assert.Equal(expected, value.ToString());
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    public void ToStringAndGetName_MatchEnum_ForFlagsWithSeveralNames(int number)
+    {
+        var value = (InterceptedAccess)number;
+        var expected = (string)typeof(Enum).GetMethod(nameof(Enum.ToString), BindingFlags.Public | BindingFlags.Instance, binder: null, Type.EmptyTypes, modifiers: null)!
+            .Invoke(value, parameters: null)!;
+        Assert.Equal(expected, value.ToString());
+
+        var expectedName = (string?)InvokeEnum(nameof(Enum.GetName), [typeof(Type), typeof(object)], [typeof(InterceptedAccess), value]);
+        Assert.Equal(expectedName, Enum.GetName(value));
+    }
+
+    [Fact]
+    public void ExpressionTrees_KeepTheEnumMethods()
+    {
+        // A LINQ provider, such as Entity Framework Core, translates the methods of System.Enum only
+        Expression<Func<InterceptedColor, bool>> lambda = value => value.ToString() == "Bravo" && Enum.GetName(value) == "Bravo" && Enum.Parse<InterceptedColor>("Bravo") == value;
+        AssertOnlyCallsEnum(lambda, expectedCount: 3);
+
+        Expression<Func<IEnumerable<InterceptedColor>, IEnumerable<string>>> nested = values => values.Where(value => value.HasFlag(InterceptedColor.Bravo)).Select(value => value.ToString());
+        AssertOnlyCallsEnum(nested, expectedCount: 2);
+
+        var query = from value in new[] { InterceptedColor.Alpha, InterceptedColor.Bravo }.AsQueryable()
+                    where value.ToString() == "Bravo"
+                    orderby Enum.GetName(value)
+                    select value.ToString();
+        AssertOnlyCallsEnum(query.Expression, expectedCount: 3);
+        Assert.Equal(["Bravo"], query.ToArray());
+
+        static void AssertOnlyCallsEnum(Expression expression, int expectedCount)
+        {
+            var visitor = new MethodCallVisitor();
+            visitor.Visit(expression);
+            var types = visitor.Methods.Select(static method => method.DeclaringType).Where(static type => type != typeof(Enumerable) && type != typeof(Queryable)).ToArray();
+            Assert.HasCount(expectedCount, types);
+            // The compiler writes Object.ToString for the ToString method of an enum
+            Assert.All(types, static type => Assert.True(type == typeof(Enum) || type == typeof(object), type?.FullName));
+        }
+    }
+
+    private sealed class MethodCallVisitor : ExpressionVisitor
+    {
+        public List<MethodInfo> Methods { get; } = [];
+
+        protected override Expression VisitMethodCall(MethodCallExpression node)
+        {
+            Methods.Add(node.Method);
+            return base.VisitMethodCall(node);
+        }
     }
 
     [Theory]
@@ -219,7 +277,6 @@ public sealed class FastEnumInterceptorTests
         Assert.Contains(called, name => name.Contains("FastEnumInterceptors_", StringComparison.Ordinal) && name.EndsWith(".GetNameFast", StringComparison.Ordinal));
         Assert.Contains(called, name => name.Contains("FastEnumInterceptors_", StringComparison.Ordinal) && name.EndsWith(".GetNamesFast", StringComparison.Ordinal));
         Assert.Contains(called, name => name.Contains("FastEnumInterceptors_", StringComparison.Ordinal) && name.EndsWith(".GetValuesFast", StringComparison.Ordinal));
-        Assert.Contains(called, name => name.Contains("FastEnumInterceptors_", StringComparison.Ordinal) && name.EndsWith(".HasFlagFast", StringComparison.Ordinal));
         Assert.Equal(4, called.Count(name => name.Contains("FastEnumInterceptors_", StringComparison.Ordinal) && name.EndsWith(".ParseFast", StringComparison.Ordinal)));
         Assert.Equal(4, called.Count(name => name.Contains("FastEnumInterceptors_", StringComparison.Ordinal) && name.EndsWith(".TryParseFast", StringComparison.Ordinal)));
     }
@@ -231,7 +288,6 @@ public sealed class FastEnumInterceptorTests
         _ = Enum.GetName(InterceptedColor.Bravo);
         _ = Enum.GetNames<InterceptedColor>();
         _ = Enum.GetValues<InterceptedColor>();
-        _ = InterceptedPermission.Read.HasFlag(InterceptedPermission.Write);
         _ = Enum.Parse<InterceptedColor>("Alpha");
         _ = Enum.Parse<InterceptedColor>("Alpha", ignoreCase: true);
         _ = Enum.Parse<InterceptedColor>("Alpha".AsSpan());

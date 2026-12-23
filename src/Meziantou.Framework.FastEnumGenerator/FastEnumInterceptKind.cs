@@ -5,7 +5,6 @@ internal enum FastEnumInterceptKind
 {
     None,
     ToString,
-    HasFlag,
     IsDefined,
     GetName,
     GetNames,

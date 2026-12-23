@@ -80,32 +80,174 @@ public sealed class FastEnumCodeFixProvider : CodeFixProvider
         if (semanticModel is null || semanticModel.GetOperation(invocationSyntax, cancellationToken) is not IInvocationOperation invocationOperation)
             return document;
 
-        if (!TryCreateReplacementInvocation(invocationOperation, invocationSyntax, out var replacement, out var requiredNamespace))
+        if (!TryCreateReplacementInvocation(invocationOperation, invocationSyntax, out var replacement, out var generatedNamespaces))
             return document;
 
-        replacement = replacement.WithTriviaFrom(invocationSyntax).WithAdditionalAnnotations(Formatter.Annotation);
+        replacement = AddMissingComments(replacement.WithTriviaFrom(invocationSyntax), invocationSyntax, GetEndOfLine(root)).WithAdditionalAnnotations(Formatter.Annotation);
         var newRoot = root.ReplaceNode(invocationSyntax, replacement);
 
         // The generated members live in the enum's namespace, or in ExtensionMethodNamespace when set.
         // Without the import the rewritten call does not resolve.
-        if (requiredNamespace is not null)
-        {
-            newRoot = AddUsingDirectiveIfMissing(newRoot, invocationSyntax, requiredNamespace);
-        }
-
-        return document.WithSyntaxRoot(newRoot);
+        return document.WithSyntaxRoot(AddUsingDirectiveIfMissing(newRoot, invocationSyntax, generatedNamespaces));
     }
 
-    private static SyntaxNode AddUsingDirectiveIfMissing(SyntaxNode root, SyntaxNode originalNode, string namespaceName)
+    /// <summary>Gets the comments inside the node, without the ones before and after it, which belong to the code around it.</summary>
+    private static List<SyntaxTrivia> GetInnerComments(SyntaxNode node)
     {
-        if (root is not CompilationUnitSyntax compilationUnit)
+        return [.. GetInnerTrivia(node).Where(IsComment)];
+    }
+
+    private static IEnumerable<SyntaxTrivia> GetInnerTrivia(SyntaxNode node)
+    {
+        var firstToken = node.GetFirstToken();
+        var lastToken = node.GetLastToken();
+        foreach (var token in node.DescendantTokens())
+        {
+            if (token != firstToken)
+            {
+                foreach (var trivia in token.LeadingTrivia)
+                {
+                    yield return trivia;
+                }
+            }
+
+            if (token != lastToken)
+            {
+                foreach (var trivia in token.TrailingTrivia)
+                {
+                    yield return trivia;
+                }
+            }
+        }
+    }
+
+    private static bool IsComment(SyntaxTrivia trivia)
+    {
+        return trivia.IsKind(SyntaxKind.SingleLineCommentTrivia) || trivia.IsKind(SyntaxKind.MultiLineCommentTrivia);
+    }
+
+    /// <summary>The replacement does not have all the tokens of the original call. Keep their comments, before the new call.</summary>
+    private static InvocationExpressionSyntax AddMissingComments(InvocationExpressionSyntax replacement, InvocationExpressionSyntax original, SyntaxTrivia endOfLine)
+    {
+        var keptComments = GetInnerComments(replacement).ConvertAll(static comment => comment.ToString());
+        var leadingTrivia = replacement.GetLeadingTrivia();
+        foreach (var comment in GetInnerComments(original))
+        {
+            if (keptComments.Remove(comment.ToString()))
+                continue;
+
+            leadingTrivia = leadingTrivia.Add(comment).Add(comment.IsKind(SyntaxKind.SingleLineCommentTrivia) ? endOfLine : Space);
+        }
+
+        return replacement.WithLeadingTrivia(leadingTrivia);
+    }
+
+    private static SyntaxTrivia GetEndOfLine(SyntaxNode root)
+    {
+        var endOfLine = root.DescendantTrivia().FirstOrDefault(static trivia => trivia.IsKind(SyntaxKind.EndOfLineTrivia));
+        return endOfLine.IsKind(SyntaxKind.EndOfLineTrivia) ? EndOfLine(endOfLine.ToString()) : ElasticCarriageReturnLineFeed;
+    }
+
+    private static SyntaxNode AddUsingDirectiveIfMissing(SyntaxNode root, SyntaxNode originalNode, List<string?> namespaceNames)
+    {
+        if (root is not CompilationUnitSyntax compilationUnit || namespaceNames is not [{ } namespaceName, ..])
             return root;
 
-        if (IsNamespaceInScope(compilationUnit, originalNode, namespaceName))
+        // The enum can be registered in several namespaces, and one is enough
+        if (namespaceNames.Any(name => name is null || IsNamespaceInScope(compilationUnit, originalNode, name)))
             return root;
 
-        var usingDirective = UsingDirective(ParseName(namespaceName)).WithAdditionalAnnotations(Formatter.Annotation);
-        return compilationUnit.AddUsings(usingDirective);
+        if (compilationUnit.Usings.Count > 0 || compilationUnit.Externs.Count > 0)
+            return compilationUnit.AddUsings(UsingDirective(ParseName(namespaceName)).WithAdditionalAnnotations(Formatter.Annotation));
+
+        // The directive becomes the first token of the file. The header of the file is attached to the current one.
+        var endOfLine = GetEndOfLine(root);
+        var firstToken = compilationUnit.GetFirstToken(includeZeroWidth: true);
+        var leadingTrivia = firstToken.LeadingTrivia;
+        var headerLength = GetHeaderLength(leadingTrivia);
+        List<SyntaxTrivia> header = [.. leadingTrivia.Take(headerLength)];
+        List<SyntaxTrivia> remaining = [.. leadingTrivia.Skip(headerLength)];
+        if (header.Count > 0 && !header[^1].IsKind(SyntaxKind.EndOfLineTrivia) && !header[^1].HasStructure)
+        {
+            header.Add(endOfLine);
+        }
+
+        if (header.Count == 1 || (header.Count > 1 && !(header[^1].IsKind(SyntaxKind.EndOfLineTrivia) && header[^2].IsKind(SyntaxKind.EndOfLineTrivia))))
+        {
+            header.Add(endOfLine);
+        }
+
+        if (remaining.Count == 0 || !remaining[0].IsKind(SyntaxKind.EndOfLineTrivia))
+        {
+            remaining.Insert(0, endOfLine);
+        }
+
+        var usingDirective = UsingDirective(ParseName(namespaceName)).NormalizeWhitespace().WithLeadingTrivia(header).WithTrailingTrivia(endOfLine);
+        return compilationUnit
+            .ReplaceToken(firstToken, firstToken.WithLeadingTrivia(remaining))
+            .WithUsings([usingDirective]);
+    }
+
+    /// <summary>
+    /// Gets the number of trivia that must stay before the first using directive: the comments at the top of the file, up
+    /// to a blank line, and the directives that are only valid before the first token.
+    /// </summary>
+    private static int GetHeaderLength(SyntaxTriviaList trivia)
+    {
+        var length = 0;
+        var hasComment = false;
+        var endOfLineCount = 0;
+        for (var i = 0; i < trivia.Count && endOfLineCount < 2; i++)
+        {
+            if (IsComment(trivia[i]))
+            {
+                hasComment = true;
+                endOfLineCount = 0;
+                length = i + 1;
+            }
+            else if (trivia[i].IsKind(SyntaxKind.EndOfLineTrivia))
+            {
+                if (hasComment)
+                {
+                    endOfLineCount++;
+                    length = i + 1;
+                }
+            }
+            else if (!trivia[i].IsKind(SyntaxKind.WhitespaceTrivia) && !IsFirstTokenDirective(trivia[i]))
+            {
+                break;
+            }
+        }
+
+        for (var i = length; i < trivia.Count; i++)
+        {
+            if (IsFirstTokenDirective(trivia[i]))
+            {
+                length = i + 1;
+            }
+        }
+
+        // Do not add the using directive in the middle of an #if
+        var depth = 0;
+        for (var i = 0; i < trivia.Count && (i < length || depth > 0); i++)
+        {
+            if (trivia[i].IsKind(SyntaxKind.IfDirectiveTrivia))
+            {
+                depth++;
+            }
+            else if (trivia[i].IsKind(SyntaxKind.EndIfDirectiveTrivia))
+            {
+                depth--;
+                length = Math.Max(length, i + 1);
+            }
+        }
+
+        return length;
+    }
+
+    private static bool IsFirstTokenDirective(SyntaxTrivia trivia)
+    {
+        return trivia.Kind() is SyntaxKind.DefineDirectiveTrivia or SyntaxKind.UndefDirectiveTrivia or SyntaxKind.ShebangDirectiveTrivia or SyntaxKind.IgnoredDirectiveTrivia;
     }
 
     private static bool IsNamespaceInScope(CompilationUnitSyntax compilationUnit, SyntaxNode originalNode, string namespaceName)
@@ -152,10 +294,14 @@ public sealed class FastEnumCodeFixProvider : CodeFixProvider
         };
     }
 
-    private static bool TryCreateReplacementInvocation(IInvocationOperation invocationOperation, InvocationExpressionSyntax invocationSyntax, out InvocationExpressionSyntax replacement, out string? requiredNamespace)
+    private static bool TryCreateReplacementInvocation(IInvocationOperation invocationOperation, InvocationExpressionSyntax invocationSyntax, out InvocationExpressionSyntax replacement, out List<string?> generatedNamespaces)
     {
-        requiredNamespace = null;
+        generatedNamespaces = [];
         if (invocationOperation.SemanticModel is null)
+            return TryReturnNoReplacement(out replacement);
+
+        // The replacement may not have the token the directive is attached to
+        if (GetInnerTrivia(invocationSyntax).Any(static trivia => trivia.IsDirective))
             return TryReturnNoReplacement(out replacement);
 
         var compilation = invocationOperation.SemanticModel.Compilation;
@@ -165,8 +311,8 @@ public sealed class FastEnumCodeFixProvider : CodeFixProvider
 
         var enumType = compilation.GetSpecialType(SpecialType.System_Enum);
         var fastEnumTypes = FastEnumAnalyzerCommon.GetFastEnumTypes(compilation, fastEnumAttribute);
-        var supportsExtensionMembers = FastEnumAnalyzerCommon.SupportsExtensionMembers(compilation);
-        if (!FastEnumAnalyzerCommon.TryGetFastEnumInvocationMatch(invocationOperation, enumType, fastEnumTypes, supportsExtensionMembers, out var match))
+        var features = FastEnumAnalyzerCommon.GetFeatures(compilation);
+        if (!FastEnumAnalyzerCommon.TryGetFastEnumInvocationMatch(invocationOperation, enumType, fastEnumTypes, features, out var match))
             return TryReturnNoReplacement(out replacement);
 
         var created = match.MethodKind switch
@@ -183,7 +329,7 @@ public sealed class FastEnumCodeFixProvider : CodeFixProvider
 
         if (created)
         {
-            requiredNamespace = FastEnumAnalyzerCommon.GetGeneratedNamespace(compilation, fastEnumAttribute, match.EnumType);
+            generatedNamespaces = FastEnumAnalyzerCommon.GetGeneratedNamespaces(compilation, fastEnumAttribute, match.EnumType);
         }
 
         return created;
@@ -230,6 +376,20 @@ public sealed class FastEnumCodeFixProvider : CodeFixProvider
             return TryReturnNoReplacement(out replacement);
         }
 
+        // C# looks for the inherited members before the extension members, so TEnum.TryParse(value, ignoreCase, out result)
+        // is Enum.TryParse<TEnum> when the compiler can infer TEnum from the type of the out argument.
+        var outArgument = arguments[^1];
+        if (outArgument.Expression is DeclarationExpressionSyntax declaration)
+        {
+            var type = IdentifierName(Identifier(TriviaList(), SyntaxKind.VarKeyword, "var", "var", TriviaList())).WithTriviaFrom(declaration.Type);
+            arguments = arguments.Replace(outArgument, outArgument.WithExpression(declaration.WithType(type)));
+        }
+        else if (operationArguments[^1].Value is not IDiscardOperation)
+        {
+            // The existing variable has a type. System.Enum has no overload with this parameter.
+            arguments = arguments.Insert(arguments.Count - 1, CreateNamedBooleanArgument("useMetadata", value: false));
+        }
+
         replacement = CreateStaticInvocation(enumType, nameof(Enum.TryParse), arguments);
         return true;
     }
@@ -240,7 +400,7 @@ public sealed class FastEnumCodeFixProvider : CodeFixProvider
             return TryReturnNoReplacement(out replacement);
 
         // The generated member returns ReadOnlySpan<string> rather than string[].
-        if (!CanUseSpanResult(invocationOperation, compilation.GetSpecialType(SpecialType.System_String), compilation))
+        if (!CanUseSpanResult(invocationOperation, invocationSyntax, compilation.GetSpecialType(SpecialType.System_String), compilation))
             return TryReturnNoReplacement(out replacement);
 
         arguments = arguments.Add(CreateNamedBooleanArgument("useMetadata", value: false));
@@ -254,7 +414,7 @@ public sealed class FastEnumCodeFixProvider : CodeFixProvider
             return TryReturnNoReplacement(out replacement);
 
         // The generated member returns ReadOnlySpan<TEnum> rather than TEnum[] or Array.
-        if (!CanUseSpanResult(invocationOperation, enumType, compilation))
+        if (!CanUseSpanResult(invocationOperation, invocationSyntax, enumType, compilation))
             return TryReturnNoReplacement(out replacement);
 
         replacement = CreateStaticInvocation(enumType, nameof(Enum.GetValues), arguments);
@@ -263,30 +423,41 @@ public sealed class FastEnumCodeFixProvider : CodeFixProvider
 
     /// <summary>
     /// Determines whether replacing the invocation with one returning <c>ReadOnlySpan&lt;T&gt;</c> still
-    /// compiles. A span cannot be assigned to an array, enumerated with LINQ, or captured in a lambda,
-    /// so anything not provably compatible is left alone.
+    /// compiles. A span cannot be assigned to an array, enumerated with LINQ, captured in a lambda, or
+    /// preserved across an <c>await</c> or a <c>yield</c>, so anything not provably compatible is left alone.
     /// </summary>
-    private static bool CanUseSpanResult(IInvocationOperation invocationOperation, ITypeSymbol elementType, Compilation compilation)
+    /// <remarks>
+    /// The compiler reports some of these errors when it emits the assembly, so a speculative semantic model
+    /// would not find them.
+    /// </remarks>
+    private static bool CanUseSpanResult(IInvocationOperation invocationOperation, InvocationExpressionSyntax invocationSyntax, ITypeSymbol elementType, Compilation compilation)
     {
         var spanTypeDefinition = compilation.GetTypeByMetadataName("System.ReadOnlySpan`1");
         if (spanTypeDefinition is null)
             return false;
 
         var spanType = spanTypeDefinition.Construct(elementType);
-        var parent = invocationOperation.Parent;
+        switch (invocationOperation.Parent)
+        {
+            // `_ = ...` accepts any type.
+            case null or IExpressionStatementOperation or ISimpleAssignmentOperation { Target: IDiscardOperation }:
+            case IPropertyReferenceOperation propertyReference when IsArrayLength(propertyReference):
+                return true;
+        }
 
-        // foreach binds against the span's own pattern-based enumerator, so the conversion the compiler
-        // inserted for the original array is irrelevant here.
-        if (parent is IForEachLoopOperation || parent is IConversionOperation { Parent: IForEachLoopOperation })
+        var function = GetEnclosingFunction(invocationSyntax);
+        if (ContainsAwaitOrYield(function))
+            return false;
+
+        if (IsReadOnlyArrayUse(invocationOperation))
             return true;
+
+        var parent = invocationOperation.Parent;
 
         // The compiler inserts a conversion around the original array-returning call.
         if (parent is IConversionOperation { IsImplicit: true } conversion)
         {
-            if (conversion.Type is null || conversion.Type.TypeKind == TypeKind.Error)
-                return false;
-
-            if (!IsImplicitlyConvertible(spanType, conversion.Type, compilation))
+            if (conversion.Type is null || !IsImplicitlyConvertible(spanType, conversion.Type, compilation))
                 return false;
 
             parent = conversion.Parent;
@@ -294,24 +465,109 @@ public sealed class FastEnumCodeFixProvider : CodeFixProvider
 
         return parent switch
         {
-            null or IExpressionStatementOperation => true,
-
-            // `_ = ...` accepts any type.
-            ISimpleAssignmentOperation { Target: IDiscardOperation } => true,
             ISimpleAssignmentOperation { Target.Type: { } targetType } => IsImplicitlyConvertible(spanType, targetType, compilation),
 
             IVariableInitializerOperation { Parent: IVariableDeclaratorOperation declarator } =>
-                IsVarDeclaration(declarator) || IsImplicitlyConvertible(spanType, declarator.Symbol.Type, compilation),
+                IsVarDeclaration(declarator) ? CanUseSpanLocal(declarator, function) : IsImplicitlyConvertible(spanType, declarator.Symbol.Type, compilation),
 
             IArgumentOperation { Parameter.Type: { } parameterType } => IsImplicitlyConvertible(spanType, parameterType, compilation),
 
-            // Member access such as `.Length` is fine when the span declares the same member; anything
-            // else (LINQ, ToArray on an array, ...) is not guaranteed to exist on a span.
-            IPropertyReferenceOperation propertyReference => !spanType.GetMembers(propertyReference.Property.Name).IsEmpty,
-            IArrayElementReferenceOperation => true,
-
             _ => false,
         };
+    }
+
+    /// <summary>The variable becomes a span, so all its uses must be valid for a span.</summary>
+    private static bool CanUseSpanLocal(IVariableDeclaratorOperation declarator, SyntaxNode function)
+    {
+        var semanticModel = declarator.SemanticModel;
+        if (semanticModel is null)
+            return false;
+
+        var local = declarator.Symbol;
+        var containingFunction = GetContainingFunction(declarator);
+        foreach (var identifier in function.DescendantNodes().OfType<IdentifierNameSyntax>())
+        {
+            if (!string.Equals(identifier.Identifier.ValueText, local.Name, StringComparison.Ordinal) || !SymbolEqualityComparer.Default.Equals(semanticModel.GetSymbolInfo(identifier).Symbol, local))
+                continue;
+
+            if (semanticModel.GetOperation(identifier) is not ILocalReferenceOperation reference || !IsReadOnlyArrayUse(reference))
+                return false;
+
+            // A lambda, a local function or the clause of a query expression cannot capture a span
+            if (GetContainingFunction(reference)?.Syntax != containingFunction?.Syntax)
+                return false;
+        }
+
+        return true;
+    }
+
+    private static IOperation? GetContainingFunction(IOperation operation)
+    {
+        for (var current = operation.Parent; current is not null; current = current.Parent)
+        {
+            if (current is IAnonymousFunctionOperation or ILocalFunctionOperation)
+                return current;
+        }
+
+        return null;
+    }
+
+    /// <summary>The value is only used by <c>Length</c>, by an indexer that is read or by a <c>foreach</c>, which are the same for an array and a <c>ReadOnlySpan&lt;T&gt;</c>.</summary>
+    private static bool IsReadOnlyArrayUse(IOperation operation)
+    {
+        return operation.Parent switch
+        {
+            IPropertyReferenceOperation propertyReference => IsArrayLength(propertyReference),
+            IArrayElementReferenceOperation elementReference => IsArrayElementRead(elementReference),
+
+            // foreach binds against the span's own pattern-based enumerator, so the conversion the compiler
+            // inserted for the original array is irrelevant here.
+            IForEachLoopOperation or IConversionOperation { Parent: IForEachLoopOperation } => true,
+            _ => false,
+        };
+    }
+
+    private static bool IsArrayLength(IPropertyReferenceOperation propertyReference)
+    {
+        return propertyReference.Property is { Name: nameof(Array.Length), ContainingType.SpecialType: SpecialType.System_Array };
+    }
+
+    private static bool IsArrayElementRead(IArrayElementReferenceOperation elementReference)
+    {
+        // An array also accepts the other integral types, and a range creates another array
+        if (elementReference.Indices is not [{ Type: { } indexType }] || !(indexType.SpecialType is SpecialType.System_Int32 || indexType is { Name: "Index", ContainingNamespace: { Name: "System", ContainingNamespace.IsGlobalNamespace: true } }))
+            return false;
+
+        // Look for the target of an assignment through the tuples: (values[0], other) = ...
+        var node = elementReference.Syntax;
+        while (node.Parent is ParenthesizedExpressionSyntax or TupleExpressionSyntax or ArgumentSyntax { Parent: TupleExpressionSyntax } or PostfixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.SuppressNullableWarningExpression })
+        {
+            node = node.Parent;
+        }
+
+        return node.Parent switch
+        {
+            AssignmentExpressionSyntax assignment => assignment.Left != node,
+            PrefixUnaryExpressionSyntax unary => unary.Kind() is not (SyntaxKind.PreIncrementExpression or SyntaxKind.PreDecrementExpression or SyntaxKind.AddressOfExpression),
+            PostfixUnaryExpressionSyntax unary => unary.Kind() is not (SyntaxKind.PostIncrementExpression or SyntaxKind.PostDecrementExpression),
+            ArgumentSyntax argument => argument.RefKindKeyword.IsKind(SyntaxKind.None),
+            RefExpressionSyntax => false,
+            ForEachVariableStatementSyntax forEach => forEach.Variable != node,
+            _ => true,
+        };
+    }
+
+    private static SyntaxNode GetEnclosingFunction(SyntaxNode node)
+    {
+        // The top-level statements are the members of the compilation unit
+        return node.Ancestors().First(static ancestor => ancestor is AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax or AccessorDeclarationSyntax or CompilationUnitSyntax or (MemberDeclarationSyntax and not GlobalStatementSyntax));
+    }
+
+    private static bool ContainsAwaitOrYield(SyntaxNode function)
+    {
+        return function
+            .DescendantTokens(node => node == function || node is not (AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax or BaseTypeDeclarationSyntax or BaseNamespaceDeclarationSyntax))
+            .Any(static token => token.IsKind(SyntaxKind.AwaitKeyword) || token.IsKind(SyntaxKind.YieldKeyword));
     }
 
     private static bool IsVarDeclaration(IVariableDeclaratorOperation declarator)
@@ -363,7 +619,7 @@ public sealed class FastEnumCodeFixProvider : CodeFixProvider
         if (invocationSyntax is not { ArgumentList.Arguments.Count: 0, Expression: MemberAccessExpressionSyntax memberAccessExpression })
             return TryReturnNoReplacement(out replacement);
 
-        replacement = invocationSyntax.WithExpression(memberAccessExpression.WithName(IdentifierName("ToStringFast")));
+        replacement = invocationSyntax.WithExpression(memberAccessExpression.WithName(IdentifierName("ToStringFast").WithTriviaFrom(memberAccessExpression.Name)));
         return true;
     }
 

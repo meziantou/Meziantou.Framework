@@ -81,7 +81,15 @@ public sealed class FastEnumAnalyzer : DiagnosticAnalyzer
         defaultSeverity: DiagnosticSeverity.Warning,
         isEnabledByDefault: true);
 
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [InvalidEnumType, UseFastEnumParse, UseFastEnumTryParse, UseFastEnumGetNames, UseFastEnumGetValues, UseFastEnumGetName, UseFastEnumIsDefined, UseFastEnumToStringFast, EmptyEnumType];
+    internal static readonly DiagnosticDescriptor InvalidExtensionMethodNamespace = new(
+        id: "MFEG0010",
+        title: "FastEnum extension method namespace is invalid",
+        messageFormat: "No code is generated for '{0}' because '{1}' is not a valid namespace",
+        category: "FastEnumGenerator",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [InvalidEnumType, UseFastEnumParse, UseFastEnumTryParse, UseFastEnumGetNames, UseFastEnumGetValues, UseFastEnumGetName, UseFastEnumIsDefined, UseFastEnumToStringFast, EmptyEnumType, InvalidExtensionMethodNamespace];
 
     public override void Initialize(AnalysisContext context)
     {
@@ -103,8 +111,8 @@ public sealed class FastEnumAnalyzer : DiagnosticAnalyzer
                 return;
 
             var enumType = context.Compilation.GetSpecialType(SpecialType.System_Enum);
-            var supportsExtensionMembers = FastEnumAnalyzerCommon.SupportsExtensionMembers(context.Compilation);
-            context.RegisterOperationAction(context => AnalyzeInvocationOperation(context, enumType, fastEnumTypes, supportsExtensionMembers), OperationKind.Invocation);
+            var features = FastEnumAnalyzerCommon.GetFeatures(context.Compilation);
+            context.RegisterOperationAction(context => AnalyzeInvocationOperation(context, enumType, fastEnumTypes, features), OperationKind.Invocation);
         });
     }
 
@@ -133,11 +141,20 @@ public sealed class FastEnumAnalyzer : DiagnosticAnalyzer
                     context.ReportDiagnostic(InvalidEnumType, syntaxReference, "(null)");
                     break;
 
+                case INamedTypeSymbol { TypeKind: TypeKind.Enum } enumType when !FastEnumAnalyzerCommon.CanBeReferencedFromGeneratedCode(enumType):
+                    context.ReportDiagnostic(InvalidEnumType, syntaxReference, enumType.ToDisplayString());
+                    break;
+
                 case INamedTypeSymbol { TypeKind: TypeKind.Enum } enumType when !FastEnumAnalyzerCommon.HasEnumMembers(enumType):
                     context.ReportDiagnostic(EmptyEnumType, syntaxReference, enumType.ToDisplayString());
                     break;
 
-                case INamedTypeSymbol { TypeKind: TypeKind.Enum }:
+                case INamedTypeSymbol { TypeKind: TypeKind.Enum } enumType:
+                    if (!FastEnumAnalyzerCommon.TryGetExtensionMethodNamespace(attribute, out _))
+                    {
+                        context.ReportDiagnostic(InvalidExtensionMethodNamespace, syntaxReference, enumType.ToDisplayString(), FastEnumAnalyzerCommon.GetExtensionMethodNamespaceValue(attribute) ?? "");
+                    }
+
                     break;
 
                 case ITypeSymbol type:
@@ -147,10 +164,10 @@ public sealed class FastEnumAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    private static void AnalyzeInvocationOperation(OperationAnalysisContext context, INamedTypeSymbol enumType, ImmutableHashSet<INamedTypeSymbol> fastEnumTypes, bool supportsExtensionMembers)
+    private static void AnalyzeInvocationOperation(OperationAnalysisContext context, INamedTypeSymbol enumType, ImmutableHashSet<INamedTypeSymbol> fastEnumTypes, FastEnumFeatures features)
     {
         var invocationOperation = (IInvocationOperation)context.Operation;
-        if (!FastEnumAnalyzerCommon.TryGetFastEnumInvocationMatch(invocationOperation, enumType, fastEnumTypes, supportsExtensionMembers, out var match))
+        if (!FastEnumAnalyzerCommon.TryGetFastEnumInvocationMatch(invocationOperation, enumType, fastEnumTypes, features, out var match))
             return;
 
         context.ReportDiagnostic(GetDiagnosticDescriptor(match.MethodKind), invocationOperation, match.EnumType.ToDisplayString());

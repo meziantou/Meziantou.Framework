@@ -1,6 +1,7 @@
 [assembly: Meziantou.Framework.Annotations.FastEnumAttribute(typeof(Meziantou.Framework.FastEnumGenerator.FuzzEnums.FuzzColor))]
 [assembly: Meziantou.Framework.Annotations.FastEnumAttribute(typeof(Meziantou.Framework.FastEnumGenerator.FuzzEnums.FuzzPermission))]
 [assembly: Meziantou.Framework.Annotations.FastEnumAttribute(typeof(Meziantou.Framework.FastEnumGenerator.FuzzEnums.FuzzLarge))]
+[assembly: Meziantou.Framework.Annotations.FastEnumAttribute(typeof(Meziantou.Framework.FastEnumGenerator.FuzzEnums.FuzzAccess))]
 
 namespace Meziantou.Framework.FastEnumGenerator.FuzzEnums;
 

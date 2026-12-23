@@ -43,6 +43,9 @@ public sealed partial class JsEngine
     // The scopes of EnterExecutionScope, the innermost last
     private readonly List<JsExecutionScope> _executionScopes = [];
 
+    // The scopes of _executionScopes that are not entries: they only hold the limits of an operation (RunWithLimits)
+    private int _operationScopeCount;
+
     /// <summary>Gets whether a script is running (the execution context stack is not empty).</summary>
     public bool IsScriptRunning => _frames.Count > 0;
 

@@ -321,6 +321,7 @@ public sealed partial class JsEngine
         scope.StartCounter += _interruptCounter;
         scope.StartAllocatedBytes += GetAllocatedBytesForCurrentThread();
         _executionScopes.Add(scope);
+        _operationScopeCount++;
         _nextInterruptCheck = GetNextInterruptCheck(Options);
         try
         {
@@ -330,6 +331,7 @@ public sealed partial class JsEngine
         finally
         {
             _executionScopes.Remove(scope);
+            _operationScopeCount--;
             scope.StartCounter -= _interruptCounter;
             scope.StartAllocatedBytes -= GetAllocatedBytesForCurrentThread();
         }

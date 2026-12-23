@@ -186,7 +186,7 @@ public sealed partial class JsEngine
             return;
 
         // The entries of the execution scopes do not run code themselves
-        if (_frames.Count > 0 || _hostEntryDepth > _executionScopes.Count)
+        if (_frames.Count > 0 || _hostEntryDepth > _executionScopes.Count - _operationScopeCount)
             return;
 
         for (var queue = _jobQueue; queue is not null; queue = queue.Parent)

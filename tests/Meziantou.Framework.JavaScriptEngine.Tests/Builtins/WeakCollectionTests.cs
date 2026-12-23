@@ -377,6 +377,31 @@ public sealed class WeakCollectionTests
         Assert.True(realm.Execute("ref.deref() === undefined").AsBoolean());
     }
 
+    /// <summary>The limits of an operation are not an entry: the running job is still a synchronous sequence.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WeakRef_TargetIsKeptWhileAJobRunsTheJobs(bool useLimits)
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        var isKept = false;
+        var promise = realm.Execute("var resolve; new Promise(r => resolve = r)");
+        engine.EnqueueJob(() =>
+        {
+            realm.Execute("var ref = new WeakRef({}); 0");
+            engine.RunJobs();
+            CollectGarbage();
+            isKept = realm.Execute("ref.deref() !== undefined").AsBoolean();
+            realm.Execute("resolve(); 0");
+        });
+
+        await (useLimits
+            ? engine.RunUntilSettledAsync(promise, new JsExecutionLimits { Timeout = TimeSpan.FromMinutes(5) })
+            : engine.RunUntilSettledAsync(promise));
+        Assert.True(isKept);
+    }
+
     /// <summary>The promise jobs that follow a script are in the same synchronous sequence, as in the browsers.</summary>
     [Fact]
     public void WeakRef_TargetIsKeptUntilTheEndOfThePromiseJobs()

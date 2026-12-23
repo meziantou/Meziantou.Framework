@@ -288,9 +288,9 @@ internal static class FetchBodyParsing
 
     private static bool StartsWith(ReadOnlySpan<byte> input, int position, ReadOnlySpan<byte> value) => position <= input.Length && input[position..].StartsWith(value);
 
-    /// <summary>https://encoding.spec.whatwg.org/#utf-8-decode-without-bom: a byte order mark is kept (a U+FEFF character).</summary>
     /// <summary>https://encoding.spec.whatwg.org/#utf-8-decode</summary>
     public static string DecodeUtf8(ReadOnlySpan<byte> bytes) => DecodeUtf8WithoutBom(bytes.StartsWith("\U0000FEFF"u8) ? bytes[3..] : bytes);
 
+    /// <summary>https://encoding.spec.whatwg.org/#utf-8-decode-without-bom: a byte order mark is kept (a U+FEFF character).</summary>
     private static string DecodeUtf8WithoutBom(ReadOnlySpan<byte> bytes) => Encodings.WebEncodingRegistry.CreateDecoder(Encodings.WebEncodingId.Utf8).DecodeToString(bytes);
 }

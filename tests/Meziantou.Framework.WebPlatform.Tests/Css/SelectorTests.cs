@@ -567,6 +567,60 @@ public sealed class SelectorTests
         Assert.Equal("SyntaxError", exception.Name);
     }
 
+    // Each level matches the selector of the previous one against several elements: the results are remembered, otherwise the
+    // work is multiplied at each level
+    [Theory]
+    [InlineData(":is({0} div)")]
+    [InlineData(":where({0} div)")]
+    [InlineData(":is({0}) div")]
+    [InlineData(":not(:not({0} div))")]
+    [InlineData("div:is(:is(:is({0}) div), p)")]
+    [InlineData(":is({0} > div)")]
+    [InlineData("div:nth-child(1 of :is({0}) div)")]
+    public void NestedPseudoClasses_AreMatchedInLinearTime(string format)
+    {
+        // The elements nested in at least n other ones match the selector of n levels
+        const int Depth = 60;
+        CpuTimeBudget.Run(format + " with 32 levels", TimeSpan.FromSeconds(10), () =>
+        {
+            var document = Parse("<!DOCTYPE html><style></style>" + string.Concat(Enumerable.Repeat("<div>", Depth)));
+            var elements = document.QuerySelectorAll("div").Cast<Element>().ToArray();
+            foreach (var levels in new[] { 1, 2, 8, 16, 32 })
+            {
+                var selector = Nest("div", levels);
+                document.QuerySelector("style")!.TextContent = selector + " { order: 1 } :has(" + selector + ") { flex-grow: 1 }";
+                Assert.Equal(elements[levels..], document.QuerySelectorAll(selector).Cast<Element>());
+                Assert.Equal(elements[levels..], elements.Where(element => element.Matches(selector)));
+                Assert.Equal(elements[levels..], GetStyledElements("order"));
+                Assert.Same(elements[^1], elements[^1].Closest(selector));
+
+                // In the argument of :has(), the first compound selector of a selector is a descendant of the anchor
+                Assert.Equal(format[^1] == ')' ? Depth - 1 : Depth - 2, GetStyledElements("flex-grow").Length);
+            }
+
+            // The styles after a change of the first element: its descendants have one matching ancestor less
+            document.QuerySelector("style")!.TextContent = Nest("div:not(.a)", 32) + " { order: 1 }";
+            Assert.Equal(elements[32..], GetStyledElements("order"));
+            elements[0].ClassName = "a";
+            Assert.Equal(elements[33..], GetStyledElements("order"));
+            elements[0].ClassName = "";
+            Assert.Equal(elements[32..], GetStyledElements("order"));
+            return true;
+
+            Element[] GetStyledElements(string property) => [.. elements.Where(element => document.GetStyleEngine().GetStyle(element).GetComputedValue(property) == "1")];
+        });
+
+        string Nest(string selector, int levels)
+        {
+            for (var i = 0; i < levels; i++)
+            {
+                selector = format.Replace("{0}", selector, StringComparison.Ordinal);
+            }
+
+            return selector;
+        }
+    }
+
     // The parsed selectors are cached for the process: the long ones are not kept
     [Fact]
     public void SelectorCache_LongSelectorsAreNotCached()

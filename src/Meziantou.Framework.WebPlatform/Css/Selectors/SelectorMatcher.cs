@@ -82,18 +82,18 @@ internal static class SelectorMatcher
     }.ToFrozenSet(StringComparer.Ordinal);
 
     /// <summary>
-    /// The number of matches running on this thread: the results of the parent selectors of the nesting selectors (see
-    /// <see cref="MatchesNestingParent"/>) are valid until the outermost one returns.
+    /// The number of matches running on this thread: the results of the nested selector lists (see
+    /// <see cref="MatchesListOnce"/>) are valid until the outermost one returns.
     /// </summary>
     [ThreadStatic]
     private static int s_matchDepth;
 
-    /// <summary>The results of the parent selectors of the nesting selectors matched during the outermost match running on this thread.</summary>
+    /// <summary>The results of the nested selector lists matched during the outermost match running on this thread (see <see cref="MatchesListOnce"/>).</summary>
     [ThreadStatic]
-    private static Dictionary<(SelectorList Parent, Element Element, SelectorContext Context), bool>? s_nestingParentResults;
+    private static Dictionary<(SelectorList Selectors, Element Element, SelectorContext Context), bool>? s_nestedListResults;
 
     /// <summary>The number of results above which the dictionary of the results is released at the end of the outermost match, instead of being cleared.</summary>
-    private const int MaxRetainedNestingParentResults = 1024;
+    private const int MaxRetainedNestedListResults = 1024;
 
     /// <summary>https://drafts.csswg.org/selectors-4/#match-a-selector-against-an-element</summary>
     public static bool Matches(SelectorList selectors, Element element, in SelectorContext context)
@@ -145,11 +145,11 @@ internal static class SelectorMatcher
 
     private static void ExitMatch()
     {
-        if (--s_matchDepth == 0 && s_nestingParentResults is { Count: > 0 } results)
+        if (--s_matchDepth == 0 && s_nestedListResults is { Count: > 0 } results)
         {
-            if (results.Count > MaxRetainedNestingParentResults)
+            if (results.Count > MaxRetainedNestedListResults)
             {
-                s_nestingParentResults = null;
+                s_nestedListResults = null;
             }
             else
             {
@@ -178,34 +178,45 @@ internal static class SelectorMatcher
     }
 
     /// <summary>
+    /// Matches the selector list argument of a pseudo-class. When matching the list matches the argument of another pseudo-class
+    /// against several elements (e.g. <c>:is(:is(i div) div)</c>, see <see cref="SelectorList.MatchesNestedListsRepeatedly"/>),
+    /// its results are remembered: the work is otherwise multiplied at each level.
+    /// </summary>
+    private static bool MatchesArgument(SelectorList argument, Element element, in SelectorContext context)
+        => argument.MatchesNestedListsRepeatedly ? MatchesListOnce(argument, element, context) : MatchesList(argument, element, context);
+
+    /// <summary>
     /// Matches the parent selector of a nesting selector, the selector of the parent style rule (https://drafts.csswg.org/css-nesting/#nest-selector).
     /// When it contains nesting selectors too (e.g. "&amp; &amp;" in a rule nested in "&amp; &amp;"), each level matches the
-    /// selector of the level above against the element and each of its ancestors: the results are remembered until the
-    /// outermost match returns (the tree does not change meanwhile), otherwise the work doubles at each level.
+    /// selector of the level above against the element and each of its ancestors, as the nested pseudo-classes do (see <see cref="MatchesArgument"/>).
     /// </summary>
     private static bool MatchesNestingParent(NestingSelector nesting, SelectorList parent, Element element, in SelectorContext context)
-    {
-        if (!nesting.ParentContainsNestingSelector)
-            return MatchesList(parent, element, context);
+        => nesting.ParentContainsNestingSelector ? MatchesListOnce(parent, element, context) : MatchesArgument(parent, element, context);
 
-        var key = (parent, element, context);
-        if (s_nestingParentResults is { } results && results.TryGetValue(key, out var result))
+    /// <summary>
+    /// Matches a selector list, and remembers the result until the outermost match returns: neither the tree nor the state of
+    /// the elements changes meanwhile.
+    /// </summary>
+    private static bool MatchesListOnce(SelectorList selectors, Element element, in SelectorContext context)
+    {
+        var key = (selectors, element, context);
+        if (s_nestedListResults is { } results && results.TryGetValue(key, out var result))
             return result;
 
         s_matchDepth++;
         try
         {
-            result = MatchesList(parent, element, context);
+            result = MatchesList(selectors, element, context);
         }
         finally
         {
             ExitMatch();
         }
 
-        // Outside of an outer match (e.g. on the new stack of a long chain of compound selectors), the results are released
+        // Outside of an outer match, the results are released
         if (s_matchDepth > 0)
         {
-            (s_nestingParentResults ??= [])[key] = result;
+            (s_nestedListResults ??= [])[key] = result;
         }
 
         return result;
@@ -287,7 +298,19 @@ internal static class SelectorMatcher
     private const int StackCheckInterval = 32;
 
     private static MatchResult MatchFromOnNewStack(ComplexSelector selector, int index, Node node, SelectorContext context, Element? anchor)
-        => StackGuard.RunOnNewStack(() => MatchFrom(selector, index, node, context, anchor));
+        => StackGuard.RunOnNewStack(() =>
+        {
+            // The results of the nested selector lists are remembered on the new thread too
+            s_matchDepth++;
+            try
+            {
+                return MatchFrom(selector, index, node, context, anchor);
+            }
+            finally
+            {
+                ExitMatch();
+            }
+        });
 
     /// <summary>Returns the parent of a node for the combinators: the shadow host is the parent of its shadow root in the context of the shadow tree.</summary>
     private static Element? GetParentElement(Node node, in SelectorContext context)
@@ -617,12 +640,12 @@ internal static class SelectorMatcher
 
             case PseudoClass.HostFunction:
                 // The argument is matched against the host in the context of its own tree
-                return MatchesList(pseudoClass.Argument!, host, new SelectorContext(context.ScopingRoot) { VisitedLink = context.VisitedLink });
+                return MatchesArgument(pseudoClass.Argument!, host, new SelectorContext(context.ScopingRoot) { VisitedLink = context.VisitedLink });
 
             case PseudoClass.HostContext:
                 for (Node? node = host; node is not null; node = node is ShadowRoot shadowRoot ? shadowRoot.Host : node.ParentNode)
                 {
-                    if (node is Element ancestor && MatchesList(pseudoClass.Argument!, ancestor, new SelectorContext(context.ScopingRoot)))
+                    if (node is Element ancestor && MatchesArgument(pseudoClass.Argument!, ancestor, new SelectorContext(context.ScopingRoot)))
                         return true;
                 }
 
@@ -887,10 +910,10 @@ internal static class SelectorMatcher
         switch (selector.Kind)
         {
             case PseudoClass.Is or PseudoClass.Where:
-                return MatchesList(selector.Argument!, element, context);
+                return MatchesArgument(selector.Argument!, element, context);
 
             case PseudoClass.Not:
-                return !MatchesList(selector.Argument!, element, context);
+                return !MatchesArgument(selector.Argument!, element, context);
 
             case PseudoClass.Has:
                 return MatchesHas(selector.Argument!, element, context);
@@ -932,7 +955,7 @@ internal static class SelectorMatcher
 
             case PseudoClass.NthChild or PseudoClass.NthLastChild:
                 // With "of S", only the elements matching S are counted, and the element must match S
-                if (selector.Argument is not null && !MatchesList(selector.Argument, element, context))
+                if (selector.Argument is not null && !MatchesArgument(selector.Argument, element, context))
                     return false;
 
                 return selector.Nth.Matches(1 + CountSiblings(element, forward: selector.Kind == PseudoClass.NthLastChild, sameType: false, selector.Argument, context));
@@ -1221,7 +1244,7 @@ internal static class SelectorMatcher
             if (sameType && !(sibling.LocalName == element.LocalName && string.Equals(sibling.NamespaceUri, element.NamespaceUri, StringComparison.Ordinal)))
                 continue;
 
-            if (filter is not null && !MatchesList(filter, sibling, context))
+            if (filter is not null && !MatchesArgument(filter, sibling, context))
                 continue;
 
             count++;
@@ -1240,7 +1263,7 @@ internal static class SelectorMatcher
         var counts = new int[elements.Length + 1];
         for (var i = 0; i < elements.Length; i++)
         {
-            counts[i + 1] = counts[i] + (MatchesList(filter, elements[i], context) ? 1 : 0);
+            counts[i + 1] = counts[i] + (MatchesArgument(filter, elements[i], context) ? 1 : 0);
         }
 
         cache.SetNthOfCounts(parent, filter, context, counts);

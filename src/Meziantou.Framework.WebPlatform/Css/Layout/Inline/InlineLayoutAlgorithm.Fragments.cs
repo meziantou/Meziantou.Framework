@@ -28,7 +28,7 @@ internal sealed partial class InlineLayoutAlgorithm
     {
         _nodes.Clear();
         _openNodes.Clear();
-        _boxesWithFragment.Clear();
+        _openBoxes.Clear();
         _rootFirstChild = -1;
         _rootLastChild = -1;
         _rootHasText = false;
@@ -59,19 +59,13 @@ internal sealed partial class InlineLayoutAlgorithm
         {
             var leafIndex = _visualOrder[v];
             var leaf = _leaves[leafIndex];
-            BuildChain(leaf);
-            var common = 0;
-            while (common < _openNodes.Count && common < _chain.Count && ReferenceEquals(_nodes[_openNodes[common]].Box, _chain[common]))
-            {
-                common++;
-            }
-
-            while (_openNodes.Count > common)
+            var openCount = FindOpenBoxes(leaf);
+            while (_openNodes.Count > openCount)
             {
                 CloseNode(ref x);
             }
 
-            for (var i = common; i < _chain.Count; i++)
+            for (var i = _chain.Count - 1; i >= 0; i--)
             {
                 OpenNode(_chain[i], reordered, isFirstLine, ref x);
             }
@@ -188,16 +182,23 @@ internal sealed partial class InlineLayoutAlgorithm
         _ => PhysicalSide.Right,
     };
 
-    /// <summary>The inline boxes that contain a leaf, from the outermost one (the block container excluded).</summary>
-    private void BuildChain(in LineLeaf leaf)
+    /// <summary>
+    /// Finds the inline boxes that contain a leaf: returns the number of the open boxes that contain it (the outermost ones, the
+    /// other open boxes end before the leaf), and puts the other ones, which start at the leaf, in <see cref="_chain"/>, from the
+    /// innermost one. The block container is excluded.
+    /// </summary>
+    private int FindOpenBoxes(in LineLeaf leaf)
     {
         _chain.Clear();
         for (var box = leaf.Parent; box is not null && !ReferenceEquals(box, _block); box = box.Parent)
         {
+            if (_openBoxes.TryGetValue(box, out var depth) && depth >= 0)
+                return depth + 1;
+
             _chain.Add(box);
         }
 
-        _chain.Reverse();
+        return 0;
     }
 
     /// <summary>Counts the fragments of each inline box on a reordered line, to put the edges on the last one.</summary>
@@ -207,40 +208,37 @@ internal sealed partial class InlineLayoutAlgorithm
         _lineBoxes.Clear();
         for (var v = 0; v < count; v++)
         {
-            var leaf = _leaves[_visualOrder[v]];
-            BuildChain(leaf);
-            if (leaf.Kind == LineLeafKind.EmptyBox)
+            ref readonly var leaf = ref CollectionsMarshal.AsSpan(_leaves)[_visualOrder[v]];
+            var openCount = FindOpenBoxes(leaf);
+            while (_lineBoxes.Count > openCount)
             {
-                _chain.Add(leaf.Box!);
-            }
-
-            var common = 0;
-            while (common < _lineBoxes.Count && common < _chain.Count && ReferenceEquals(_lineBoxes[common], _chain[common]))
-            {
-                common++;
-            }
-
-            _lineBoxes.RemoveRange(common, _lineBoxes.Count - common);
-            for (var i = common; i < _chain.Count; i++)
-            {
-                _lineBoxes.Add(_chain[i]);
-                _fragmentCounts[_chain[i]] = _fragmentCounts.GetValueOrDefault(_chain[i]) + 1;
-            }
-
-            if (leaf.Kind == LineLeafKind.EmptyBox)
-            {
+                _openBoxes[_lineBoxes[^1]] = -1;
                 _lineBoxes.RemoveAt(_lineBoxes.Count - 1);
+            }
+
+            for (var i = _chain.Count - 1; i >= 0; i--)
+            {
+                _openBoxes[_chain[i]] = _lineBoxes.Count;
+                _lineBoxes.Add(_chain[i]);
+                CollectionsMarshal.GetValueRefOrAddDefault(_fragmentCounts, _chain[i], out _)++;
+            }
+
+            if (leaf.Kind == LineLeafKind.EmptyBox)
+            {
+                CollectionsMarshal.GetValueRefOrAddDefault(_fragmentCounts, leaf.Box!, out _)++;
             }
         }
 
         _lineBoxes.Clear();
+        _openBoxes.Clear();
     }
 
     /// <summary>Opens a fragment of an inline box at the current position, with its line-left edges when they belong to it.</summary>
     private void OpenNode(ContainerBox box, bool reordered, bool isFirstLine, ref double x)
     {
         // (the line-left edges are on the first fragment of the box on the line)
-        var isFirst = _boxesWithFragment.Add(box);
+        CollectionsMarshal.GetValueRefOrAddDefault(_openBoxes, box, out var hasFragment) = _openNodes.Count;
+        var isFirst = !hasFragment;
 
         var isLast = true;
         if (reordered && _fragmentCounts.TryGetValue(box, out var remaining))
@@ -292,6 +290,7 @@ internal sealed partial class InlineLayoutAlgorithm
         var index = _openNodes[^1];
         _openNodes.RemoveAt(_openNodes.Count - 1);
         ref var node = ref CollectionsMarshal.AsSpan(_nodes)[index];
+        _openBoxes[node.Box!] = -1;
         if (HasRuby)
         {
             x += OnRubyBoxClosed(ref node, beforeEdges: true, ref x);

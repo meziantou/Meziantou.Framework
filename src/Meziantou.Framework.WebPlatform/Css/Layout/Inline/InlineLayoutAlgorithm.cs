@@ -106,6 +106,9 @@ internal sealed partial class InlineLayoutAlgorithm
     private LineBreakOptions _lastBreakOptions;
     private ContentLanguage? _blockContentLanguage;
 
+    /// <summary>The content languages of the deeply nested elements of the formatting context (see <see cref="GetContentLanguage"/>).</summary>
+    private readonly Dictionary<Dom.Element, ContentLanguage> _elementContentLanguages = new(ReferenceEqualityComparer.Instance);
+
     /// <summary>The items of the formatting context, after <see cref="CollectItems"/>.</summary>
     private Span<InlineItem> Items => CollectionsMarshal.AsSpan(_items);
 
@@ -431,7 +434,7 @@ internal sealed partial class InlineLayoutAlgorithm
         _nodes.Clear();
         _chain.Clear();
         _lineBoxes.Clear();
-        _boxesWithFragment.Clear();
+        _openBoxes.Clear();
         _fragmentCounts.Clear();
         _firstLineRoot = null;
         _outsideMarker = null;
@@ -467,6 +470,7 @@ internal sealed partial class InlineLayoutAlgorithm
         ClearLineSpacing();
         ResetHyphenation();
         _blockContentLanguage = null;
+        _elementContentLanguages.Clear();
         ClearRuby();
         _context = null!;
         _block = null!;

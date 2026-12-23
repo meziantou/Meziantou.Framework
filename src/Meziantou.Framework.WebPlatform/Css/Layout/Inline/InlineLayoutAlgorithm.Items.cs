@@ -1647,18 +1647,39 @@ internal sealed partial class InlineLayoutAlgorithm
     private ContentLanguage GetContentLanguage(Dom.Element element)
     {
         var blockElement = _block.Element;
+        ContentLanguage? inherited = null;
+        var depth = 0;
         for (var current = element; current is not null && !ReferenceEquals(current, blockElement); current = current.ParentElement)
         {
+            if (_elementContentLanguages.Count > 0 && _elementContentLanguages.TryGetValue(current, out var known))
+            {
+                inherited = known;
+                break;
+            }
+
             if (current.HasAttribute("lang") || current.HasAttribute("xml:lang"))
-                return GetLanguageKind(HtmlElementStates.GetLanguage(element));
+            {
+                inherited = GetLanguageKind(HtmlElementStates.GetLanguage(element));
+                break;
+            }
+
+            depth++;
         }
 
-        if (_blockContentLanguage is null)
+        var result = inherited ?? (_blockContentLanguage ??= GetLanguageKind(HtmlElementStates.GetLanguage(blockElement ?? element)));
+
+        // The language of the ancestors of a deeply nested element is kept, so that its descendants and its siblings do not walk
+        // up to the block container again
+        const int MinKeptDepth = 16;
+        if (depth >= MinKeptDepth)
         {
-            _blockContentLanguage = GetLanguageKind(HtmlElementStates.GetLanguage(blockElement ?? element));
+            for (var current = element; depth > 0; current = current.ParentElement!, depth--)
+            {
+                _elementContentLanguages[current] = result;
+            }
         }
 
-        return _blockContentLanguage.Value;
+        return result;
 
         static ContentLanguage GetLanguageKind(string? language)
         {

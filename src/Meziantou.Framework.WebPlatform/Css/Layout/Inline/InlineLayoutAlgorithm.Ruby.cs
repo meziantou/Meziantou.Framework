@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using Meziantou.Framework.WebPlatform.Css.Cascade;
 using Meziantou.Framework.WebPlatform.Css.Fonts;
+using Meziantou.Framework.WebPlatform.Infra;
 using Meziantou.Framework.WebPlatform.Unicode;
 
 namespace Meziantou.Framework.WebPlatform.Css.Layout;
@@ -50,6 +51,10 @@ internal sealed partial class InlineLayoutAlgorithm
     /// <summary>The pairs of the ruby segments being collected (see <see cref="PairRubySegment"/>).</summary>
     private readonly List<int> _rubyScratchSlots = [];
 
+    /// <summary>The value of <see cref="GetRubyFirstLineRoot"/>, once it is computed.</summary>
+    private ContainerBox? _rubyFirstLineRoot;
+    private bool _hasRubyFirstLineRoot;
+
     /// <summary>The number of ruby containers whose items are being collected.</summary>
     private int _rubyDepth;
 
@@ -87,8 +92,13 @@ internal sealed partial class InlineLayoutAlgorithm
     private readonly List<int> _rubyRootNodes = [];
     private readonly List<int> _rubyPendingLeaves = [];
     private int[] _rubyRemainingLeaves = [];
-    private int[] _rubyRegroupedOrder = [];
     private int[] _rubyLeafGroups = [];
+    private int[] _rubyNextLeaves = [];
+    private int[] _rubyPreviousLeaves = [];
+    private readonly List<int> _rubyLineColumns = [];
+    private readonly List<int> _rubyLogicalLeaves = [];
+    private List<int> _rubyVisualLeaves = [];
+    private List<int> _rubyRegroupedLeaves = [];
     private int[] _itemRemap = [];
 
     // The text without the annotations, for the break opportunities
@@ -131,8 +141,14 @@ internal sealed partial class InlineLayoutAlgorithm
         /// <summary>The ruby container.</summary>
         public ContainerBox Ruby;
 
-        /// <summary>The ruby column that contains this column (a ruby in a base), or -1.</summary>
+        /// <summary>The ruby column that contains this column (a ruby in a base or in an annotation), or -1.</summary>
         public int Parent;
+
+        /// <summary>The outermost ruby column that contains this column (the column itself when it is not nested).</summary>
+        public int Outermost;
+
+        /// <summary>The number of ruby columns that contain this column.</summary>
+        public int Depth;
 
         /// <summary>The <see cref="InlineItemKind.RubyColumn"/> item, the first item of the annotations (the end of the bases), the end of the column.</summary>
         public int MarkerItem;
@@ -206,6 +222,8 @@ internal sealed partial class InlineLayoutAlgorithm
         _rubyRootNodes.Clear();
         _rubyPendingLeaves.Clear();
         _rubyFilteredRuns.Clear();
+        _rubyFirstLineRoot = null;
+        _hasRubyFirstLineRoot = false;
         _currentRubyColumn = -1;
         _rubyAnnotationDepth = 0;
         _rubyDepth = 0;
@@ -385,7 +403,7 @@ internal sealed partial class InlineLayoutAlgorithm
         var hasSpanning = false;
         bool? previousIsOver = null;
         bool? previousIsOverOnFirstLine = null;
-        var firstLineRoot = FindFirstLineRoot(_block);
+        var firstLineRoot = GetRubyFirstLineRoot();
         for (var l = levelStart; l < _rubyScratchLevels.Count; l++)
         {
             var level = _rubyScratchLevels[l];
@@ -449,6 +467,8 @@ internal sealed partial class InlineLayoutAlgorithm
             {
                 Ruby = ruby,
                 Parent = _currentRubyColumn,
+                Outermost = _currentRubyColumn < 0 ? firstColumn + c : _rubyColumns[_currentRubyColumn].Outermost,
+                Depth = _currentRubyColumn < 0 ? 0 : _rubyColumns[_currentRubyColumn].Depth + 1,
                 FirstBase = firstBase + c,
                 BaseCount = oneColumn ? totalBases : 1,
                 FirstAnnotation = _rubyAnnotations.Count,
@@ -544,6 +564,21 @@ internal sealed partial class InlineLayoutAlgorithm
             AddControl(baseContainer!, BidiControls.GetInlineEnd(baseContainerBidi));
             _openBidiBoxes.RemoveAt(_openBidiBoxes.Count - 1);
         }
+    }
+
+    /// <summary>
+    /// The block container whose <c>::first-line</c> style applies to the first line (see <see cref="FindFirstLineRoot"/>), found
+    /// once for all the ruby segments: the items are collected before <see cref="_firstLineRoot"/> is set.
+    /// </summary>
+    private ContainerBox? GetRubyFirstLineRoot()
+    {
+        if (!_hasRubyFirstLineRoot)
+        {
+            _hasRubyFirstLineRoot = true;
+            _rubyFirstLineRoot = FindFirstLineRoot(_block);
+        }
+
+        return _rubyFirstLineRoot;
     }
 
     /// <summary>
@@ -679,25 +714,64 @@ internal sealed partial class InlineLayoutAlgorithm
     /// <summary>Whether the text content of two boxes (the texts of the DOM text nodes in them) is the same.</summary>
     private static bool HasSameRubyTextContent(ContainerBox first, ContainerBox second)
     {
-        var builder = new System.Text.StringBuilder();
-        AppendText(builder, first);
-        var text = builder.ToString();
-        builder.Clear();
-        AppendText(builder, second);
-        return builder.Length > 0 && text.AsSpan().SequenceEqual(builder.ToString());
+        // (the texts are compared from their start, a run after the other: the comparison stops at the first difference)
+        var firstRun = GetNextTextRun(first, first);
+        var secondRun = GetNextTextRun(second, second);
+        if (secondRun is null)
+            return false;
 
-        static void AppendText(System.Text.StringBuilder builder, ContainerBox box)
+        var firstOffset = 0;
+        var secondOffset = 0;
+        while (firstRun is not null && secondRun is not null)
         {
-            foreach (var child in box.Children)
+            var firstText = firstRun.Text[firstOffset..];
+            var secondText = secondRun.Text[secondOffset..];
+            var length = Math.Min(firstText.Length, secondText.Length);
+            if (!firstText[..length].SequenceEqual(secondText[..length]))
+                return false;
+
+            firstOffset += length;
+            secondOffset += length;
+            if (firstOffset == firstRun.Length)
             {
-                if (child is TextRun { Kind: TextRunKind.Text } run)
+                firstRun = GetNextTextRun(first, firstRun);
+                firstOffset = 0;
+            }
+
+            if (secondOffset == secondRun.Length)
+            {
+                secondRun = GetNextTextRun(second, secondRun);
+                secondOffset = 0;
+            }
+        }
+
+        return firstRun is null && secondRun is null;
+
+        // The first text run that is not empty after a box in the subtree of a root, in tree order
+        static TextRun? GetNextTextRun(ContainerBox root, LayoutBox box)
+        {
+            var current = box;
+            while (true)
+            {
+                if (current is ContainerBox { FirstChild: { } firstChild })
                 {
-                    builder.Append(run.Text);
+                    current = firstChild;
                 }
-                else if (child is ContainerBox container)
+                else
                 {
-                    AppendText(builder, container);
+                    while (!ReferenceEquals(current, root) && current.NextSibling is null)
+                    {
+                        current = current.Parent!;
+                    }
+
+                    if (ReferenceEquals(current, root))
+                        return null;
+
+                    current = current.NextSibling!;
                 }
+
+                if (current is TextRun { Kind: TextRunKind.Text, Length: > 0 } run)
+                    return run;
             }
         }
     }
@@ -873,16 +947,7 @@ internal sealed partial class InlineLayoutAlgorithm
     }
 
     /// <summary>Returns the outermost ruby column that contains an item, or -1.</summary>
-    private int GetOutermostRubyColumn(in InlineItem item)
-    {
-        var column = item.RubyColumn - 1;
-        while (column >= 0 && _rubyColumns[column].Parent >= 0)
-        {
-            column = _rubyColumns[column].Parent;
-        }
-
-        return column;
-    }
+    private int GetOutermostRubyColumn(in InlineItem item) => item.RubyColumn > 0 ? _rubyColumns[item.RubyColumn - 1].Outermost : -1;
 
     // ----------------------------------------------------------------------------------------------------------------
     // Measure
@@ -932,6 +997,10 @@ internal sealed partial class InlineLayoutAlgorithm
     /// </summary>
     private double ComputeRubyColumnLayout(int columnIndex, bool isFirstLine, bool minContent, double tabOrigin = double.NaN)
     {
+        // (the recursion over the nested ruby columns continues on a new stack when they are deeply nested)
+        if (!StackGuard.HasSufficientStack)
+            return ComputeRubyColumnLayoutOnNewStack(columnIndex, isFirstLine, minContent, tabOrigin);
+
         EnsureRubyBuffers();
         var column = _rubyColumns[columnIndex];
         var baseEnd = column.FirstBase + column.BaseCount;
@@ -977,6 +1046,9 @@ internal sealed partial class InlineLayoutAlgorithm
 
         return GetRubySpanWidth(column.FirstBase, baseEnd - 1);
     }
+
+    private double ComputeRubyColumnLayoutOnNewStack(int columnIndex, bool isFirstLine, bool minContent, double tabOrigin)
+        => StackGuard.RunOnNewStack(() => ComputeRubyColumnLayout(columnIndex, isFirstLine, minContent, tabOrigin));
 
     /// <summary>
     /// Returns the range of the items of the innermost ruby annotation that contains an item of an annotation (see
@@ -1221,6 +1293,7 @@ internal sealed partial class InlineLayoutAlgorithm
         _lineStartItem = startItem;
         _lineEndItem = Math.Min(endItem, _items.Count);
         var correction = 0d;
+        var outerColumnEnd = 0;
         for (var i = _lineStartItem; i < _lineEndItem; i++)
         {
             ref readonly var item = ref Items[i];
@@ -1229,12 +1302,19 @@ internal sealed partial class InlineLayoutAlgorithm
 
             var columnIndex = item.RubyColumn - 1;
             var column = _rubyColumns[columnIndex];
-            var width = ComputeRubyColumnLayout(columnIndex, isFirstLine, minContent: false);
+            if (i >= outerColumnEnd)
+            {
+                // The layout of a column computes the layout of the columns nested in it
+                ComputeRubyColumnLayout(columnIndex, isFirstLine, minContent: false);
+                outerColumnEnd = column.EndItem;
+            }
+
             var (overhangStart, overhangEnd) = GetRubyOverhang(columnIndex, isFirstLine, _lineStartItem, _lineEndItem);
             _rubyOverhangStart[columnIndex] = overhangStart;
             _rubyOverhangEnd[columnIndex] = overhangEnd;
             if (column.Parent < 0)
             {
+                var width = GetRubySpanWidth(column.FirstBase, column.FirstBase + column.BaseCount - 1);
                 correction += width - overhangStart - overhangEnd - MeasureRubyLeafItems(column.MarkerItem + 1, column.EndItem, isFirstLine)
                     + GetRubyTrimmedWidth(columnIndex, column.MarkerItem + 1, column.AnnotationStartItem, isFirstLine);
             }
@@ -1405,80 +1485,148 @@ internal sealed partial class InlineLayoutAlgorithm
         if (_rubyLeafGroups.Length < leafCount)
         {
             _rubyLeafGroups = new int[Math.Max(leafCount, _rubyLeafGroups.Length * 2)];
+            _rubyNextLeaves = new int[_rubyLeafGroups.Length];
+            _rubyPreviousLeaves = new int[_rubyLeafGroups.Length];
         }
 
-        if (_rubyRegroupedOrder.Length < count)
+        // The leaves in ruby columns, in logical and in visual order
+        _rubyLogicalLeaves.Clear();
+        _rubyVisualLeaves.Clear();
+        for (var i = 0; i < leafCount; i++)
         {
-            _rubyRegroupedOrder = new int[Math.Max(count, _rubyRegroupedOrder.Length * 2)];
+            if (_leaves[i].RubyColumn > 0)
+            {
+                _rubyLogicalLeaves.Add(i);
+            }
         }
 
-        for (var depth = 0; RegroupRubyLeaves(count, depth); depth++)
+        if (_rubyLogicalLeaves.Count == 0)
+            return;
+
+        // The visual order as a linked list: the leaves of an annotation move without moving the leaves after them
+        var next = _rubyNextLeaves;
+        var previous = _rubyPreviousLeaves;
+        for (var v = 0; v < count; v++)
         {
+            var leaf = _visualOrder[v];
+            previous[leaf] = v > 0 ? _visualOrder[v - 1] : -1;
+            next[leaf] = v + 1 < count ? _visualOrder[v + 1] : -1;
+            if (_leaves[leaf].RubyColumn > 0)
+            {
+                _rubyVisualLeaves.Add(leaf);
+            }
+        }
+
+        // The ruby columns of the line by depth, in logical order (the columns of a depth are in the order of their items)
+        _rubyLineColumns.Clear();
+        for (var column = 0; column < columns; column++)
+        {
+            if (_rubyColumns[column].MarkerItem >= _lineStartItem && _rubyColumns[column].MarkerItem < _lineEndItem)
+            {
+                _rubyLineColumns.Add(column);
+            }
+        }
+
+        _rubyLineColumns.Sort((a, b) => _rubyColumns[a].Depth != _rubyColumns[b].Depth ? _rubyColumns[a].Depth.CompareTo(_rubyColumns[b].Depth) : _rubyColumns[a].MarkerItem.CompareTo(_rubyColumns[b].MarkerItem));
+        var firstLeaf = _visualOrder[0];
+        for (var i = 0; i < _rubyLineColumns.Count && _rubyLogicalLeaves.Count > 0;)
+        {
+            var depth = _rubyColumns[_rubyLineColumns[i]].Depth;
+            var end = i + 1;
+            while (end < _rubyLineColumns.Count && _rubyColumns[_rubyLineColumns[end]].Depth == depth)
+            {
+                end++;
+            }
+
+            RegroupRubyLeaves(CollectionsMarshal.AsSpan(_rubyLineColumns)[i..end], ref firstLeaf);
+            i = end;
+        }
+
+        for (var (v, leaf) = (0, firstLeaf); leaf >= 0; leaf = next[leaf])
+        {
+            _visualOrder[v++] = leaf;
         }
     }
 
     /// <summary>
-    /// Moves the leaves of the annotations of the ruby columns nested at a depth (0 for the outermost columns) after the leaves of
-    /// their bases in the visual order. Returns false when no leaf of the line is in a column at that depth.
+    /// Moves the leaves of the annotations of the ruby columns of a depth (<paramref name="columns"/>, 0 for the outermost columns)
+    /// after the leaves of their bases in the visual order. The leaves that are not in these columns are removed from
+    /// <see cref="_rubyLogicalLeaves"/> and <see cref="_rubyVisualLeaves"/>: they are not in the columns of the next depths.
     /// </summary>
-    private bool RegroupRubyLeaves(int count, int depth)
+    private void RegroupRubyLeaves(ReadOnlySpan<int> columns, ref int firstLeaf)
     {
         // The group of each leaf: its column at that depth (twice its index, plus one for the annotations), or -1
-        var leaves = CollectionsMarshal.AsSpan(_leaves);
-        var groups = _rubyLeafGroups.AsSpan(0, leaves.Length);
-        var hasColumn = false;
+        var groups = _rubyLeafGroups;
         var hasAnnotation = false;
-        for (var i = 0; i < leaves.Length; i++)
+        foreach (var column in columns)
         {
-            ref readonly var leaf = ref leaves[i];
-            var column = leaf.RubyColumn > 0 ? GetRubyColumnAtDepth(Items[leaf.Item], depth) : -1;
-            if (column < 0)
+            _rubyRemainingLeaves[column] = 0;
+        }
+
+        var c = 0;
+        var output = 0;
+        for (var i = 0; i < _rubyLogicalLeaves.Count; i++)
+        {
+            var leaf = _rubyLogicalLeaves[i];
+            var item = _leaves[leaf].Item;
+            while (c < columns.Length && _rubyColumns[columns[c]].EndItem <= item)
             {
-                groups[i] = -1;
+                c++;
+            }
+
+            if (c == columns.Length || item < _rubyColumns[columns[c]].MarkerItem)
+            {
+                groups[leaf] = -1;
                 continue;
             }
 
-            var isAnnotation = leaf.Item >= _rubyColumns[column].AnnotationStartItem && leaf.Item < _rubyColumns[column].EndItem;
-            groups[i] = (column * 2) + (isAnnotation ? 1 : 0);
-            _rubyRemainingLeaves[column] = 0;
-            hasColumn = true;
+            var isAnnotation = item >= _rubyColumns[columns[c]].AnnotationStartItem;
+            groups[leaf] = (columns[c] * 2) + (isAnnotation ? 1 : 0);
             hasAnnotation |= isAnnotation;
-        }
-
-        if (!hasAnnotation)
-            return hasColumn;
-
-        foreach (var group in groups)
-        {
-            if (group >= 0 && (group & 1) == 0)
+            if (!isAnnotation)
             {
-                _rubyRemainingLeaves[group >> 1]++;
+                _rubyRemainingLeaves[columns[c]]++;
             }
+
+            _rubyLogicalLeaves[output++] = leaf;
         }
 
-        var output = 0;
-        _rubyPendingLeaves.Clear();
-        for (var v = 0; v < count; v++)
+        _rubyLogicalLeaves.RemoveRange(output, _rubyLogicalLeaves.Count - output);
+        if (!hasAnnotation)
         {
-            var leafIndex = _visualOrder[v];
-            var group = groups[leafIndex];
+            _rubyVisualLeaves.RemoveAll(leaf => groups[leaf] < 0);
+            return;
+        }
+
+        _rubyPendingLeaves.Clear();
+        _rubyRegroupedLeaves.Clear();
+        foreach (var leaf in _rubyVisualLeaves)
+        {
+            var group = groups[leaf];
+            if (group < 0)
+                continue;
+
             var column = group >> 1;
             var isAnnotation = (group & 1) != 0;
-            if (group >= 0 && isAnnotation && _rubyRemainingLeaves[column] > 0)
+            if (isAnnotation && _rubyRemainingLeaves[column] > 0)
             {
-                _rubyPendingLeaves.Add(leafIndex);
+                _rubyPendingLeaves.Add(leaf);
                 continue;
             }
 
-            _rubyRegroupedOrder[output++] = leafIndex;
-            if (group >= 0 && !isAnnotation && --_rubyRemainingLeaves[column] == 0)
+            _rubyRegroupedLeaves.Add(leaf);
+            if (!isAnnotation && --_rubyRemainingLeaves[column] == 0)
             {
                 // The bases of the column are placed: its annotations follow
+                var last = leaf;
                 for (var p = 0; p < _rubyPendingLeaves.Count; p++)
                 {
-                    if (groups[_rubyPendingLeaves[p]] >> 1 == column)
+                    var pending = _rubyPendingLeaves[p];
+                    if (groups[pending] >> 1 == column)
                     {
-                        _rubyRegroupedOrder[output++] = _rubyPendingLeaves[p];
+                        MoveAfter(pending, last, ref firstLeaf);
+                        last = pending;
+                        _rubyRegroupedLeaves.Add(pending);
                         _rubyPendingLeaves.RemoveAt(p);
                         p--;
                     }
@@ -1486,35 +1634,36 @@ internal sealed partial class InlineLayoutAlgorithm
             }
         }
 
-        foreach (var leafIndex in _rubyPendingLeaves)
-        {
-            _rubyRegroupedOrder[output++] = leafIndex;
-        }
-
         _rubyPendingLeaves.Clear();
-        _rubyRegroupedOrder.AsSpan(0, count).CopyTo(_visualOrder);
-        return true;
-    }
+        (_rubyVisualLeaves, _rubyRegroupedLeaves) = (_rubyRegroupedLeaves, _rubyVisualLeaves);
 
-    /// <summary>Returns the ruby column that contains an item at a depth of nesting (0 for the outermost column), or -1.</summary>
-    private int GetRubyColumnAtDepth(in InlineItem item, int depth)
-    {
-        var column = item.RubyColumn - 1;
-        var columnDepth = -1;
-        for (var current = column; current >= 0; current = _rubyColumns[current].Parent)
+        void MoveAfter(int leaf, int target, ref int firstLeaf)
         {
-            columnDepth++;
+            var next = _rubyNextLeaves;
+            var previous = _rubyPreviousLeaves;
+            if (previous[leaf] >= 0)
+            {
+                next[previous[leaf]] = next[leaf];
+            }
+            else
+            {
+                firstLeaf = next[leaf];
+            }
+
+            if (next[leaf] >= 0)
+            {
+                previous[next[leaf]] = previous[leaf];
+            }
+
+            previous[leaf] = target;
+            next[leaf] = next[target];
+            if (next[target] >= 0)
+            {
+                previous[next[target]] = leaf;
+            }
+
+            next[target] = leaf;
         }
-
-        if (columnDepth < depth)
-            return -1;
-
-        for (; columnDepth > depth; columnDepth--)
-        {
-            column = _rubyColumns[column].Parent;
-        }
-
-        return column;
     }
 
     /// <summary>Sets the ruby fields of a leaf of the line: its outermost ruby column, and whether it is in the annotations of that column.</summary>

@@ -19,8 +19,11 @@ internal sealed partial class InlineLayoutAlgorithm
     private readonly List<int> _openNodes = [];
     private readonly List<ContainerBox> _lineBoxes = [];
 
-    /// <summary>The inline boxes that already have a fragment on the line being placed (see <see cref="OpenNode"/>).</summary>
-    private readonly HashSet<ContainerBox> _boxesWithFragment = new(ReferenceEqualityComparer.Instance);
+    /// <summary>
+    /// The inline boxes that already have a fragment on the line being placed: the number of boxes that contain it for a box that
+    /// is open (see <see cref="FindOpenBoxes"/>), or -1.
+    /// </summary>
+    private readonly Dictionary<ContainerBox, int> _openBoxes = new(ReferenceEqualityComparer.Instance);
     private readonly List<(ContainerBox Box, int LeafCount)> _openedOnLine = [];
     private readonly HashSet<ContainerBox> _openTags = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<ContainerBox> _closeTags = new(ReferenceEqualityComparer.Instance);

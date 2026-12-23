@@ -110,6 +110,7 @@ internal static class PackedRTree
             var (node, level) = queue.Pop();
             var end = GetEnd(levels, node, level, nodeSize);
             VisitNodes(tree[(int)(node * NodeSize)..(int)(end * NodeSize)], node, level, leaves, bounds, results, queue);
+            ValidateCount(results, count);
         }
 
         results.Sort();
@@ -144,10 +145,18 @@ internal static class PackedRTree
                 throw new FormatException("The index of the FlatGeobuf data is truncated.");
 
             VisitNodes(buffer.AsSpan(0, length), node, level, leaves, bounds, results, queue);
+            ValidateCount(results, count);
         }
 
         results.Sort();
         return results;
+    }
+
+    // Several nodes of an invalid tree can have the same children
+    private static void ValidateCount(List<long> results, ulong count)
+    {
+        if ((ulong)results.Count > count)
+            throw new FormatException("The index of the FlatGeobuf data is not valid.");
     }
 
     // Gets the end of the children of a node; an offset that comes from the file must be a node of its level
@@ -165,15 +174,17 @@ internal static class PackedRTree
         for (var i = 0; i < nodes.Length / NodeSize; i++)
         {
             var span = nodes[(i * NodeSize)..];
-            var west = BinaryPrimitives.ReadDoubleLittleEndian(span);
-            var south = BinaryPrimitives.ReadDoubleLittleEndian(span[8..]);
-            var east = BinaryPrimitives.ReadDoubleLittleEndian(span[16..]);
-            var north = BinaryPrimitives.ReadDoubleLittleEndian(span[24..]);
-            if (west > bounds.East || east < bounds.West || south > bounds.North || north < bounds.South)
+            var box = new GeoBounds(
+                BinaryPrimitives.ReadDoubleLittleEndian(span),
+                BinaryPrimitives.ReadDoubleLittleEndian(span[8..]),
+                BinaryPrimitives.ReadDoubleLittleEndian(span[16..]),
+                BinaryPrimitives.ReadDoubleLittleEndian(span[24..]));
+            var isLeaf = first + i >= leaves;
+            if (!bounds.Intersects(box) && (isLeaf || !MayHaveChildAtAntimeridian(box, bounds)))
                 continue;
 
             var offset = BinaryPrimitives.ReadInt64LittleEndian(span[32..]);
-            if (first + i >= leaves)
+            if (isLeaf)
             {
                 results.Add(offset);
             }
@@ -183,6 +194,11 @@ internal static class PackedRTree
             }
         }
     }
+
+    // The longitudes 180 and -180 are the same meridian for a box on the globe, and a node that also has boxes that are not
+    // on the globe is not one
+    private static bool MayHaveChildAtAntimeridian(GeoBounds node, GeoBounds bounds) =>
+        bounds.TouchesAntimeridian() && (node.West <= -180 || node.East >= 180) && node.South <= bounds.North && node.North >= bounds.South;
 
     /// <summary>Gets the range of the nodes of each level, from the leaves to the root, in the order of the storage, where the root is first.</summary>
     private static (long Start, long End)[] GetLevelBounds(ulong count, ushort nodeSize)

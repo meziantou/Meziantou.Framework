@@ -218,4 +218,23 @@ public sealed class WellKnownTextTests
         Assert.Equal("LINESTRING Z (2.35 48.86 35, 4.84 45.76 170)", wkt);
         #endregion
     }
+
+    [Fact]
+    public void Format_OpenRing()
+    {
+        var open = new GeoPolygon([[new(0, 0), new(1, 0), new(1, 1)]]);
+        const string Expected = "POLYGON ((0 0, 1 0, 1 1, 0 0))";
+        Assert.Equal(Expected, WellKnownText.Format(open));
+        Assert.Equal(Expected, WellKnownText.Format(WellKnownBinary.Read(WellKnownBinary.Write(open))));
+
+        using var stream = new MemoryStream();
+        FlatGeobuf.Write([new GeoFeature(open), new GeoFeature(new GeoPolygon([[new(0, 0), new(4, 0), new(4, 4)], [new(1, 1), new(2, 1), new(2, 2), new(1, 1)]]))], stream);
+        stream.Position = 0;
+        Assert.Equal([Expected, "POLYGON ((0 0, 4 0, 4 4, 0 0), (1 1, 2 1, 2 2, 1 1))"], FlatGeobuf.Read(stream).Select(feature => WellKnownText.Format(feature.Geometry!)).Order(StringComparer.Ordinal));
+
+        // The measures of the ends of a closed ring are different
+        const string Measured = "POLYGON M ((0 0 0, 1 0 1, 1 1 2, 0 0 3))";
+        Assert.Equal(Measured, WellKnownText.Format(WellKnownText.Parse(Measured)));
+        Assert.Equal(Measured, WellKnownText.Format(WellKnownBinary.Read(WellKnownBinary.Write(WellKnownText.Parse(Measured)))));
+    }
 }

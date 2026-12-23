@@ -27,6 +27,7 @@ Assert.True(Assert.IsType<GeoPolygon>(france.Geometry).Contains(new GeoPosition(
 - Without a name, `Read` and `Parse` return the features of all the objects. [ReadObjects](cref:Meziantou.Framework.Geo.TopoJson.ReadObjects) and [ParseObjects](cref:Meziantou.Framework.Geo.TopoJson.ParseObjects) return each object as a collection, by name.
 - An object that is a `GeometryCollection` gives a feature for each of its geometries, with their `id` and `properties`. The values of the properties are read as in [GeoJSON](02-GeoJson.md).
 - The reader decodes the quantized positions, and keeps a third value of a position as the altitude.
+- A topology can use an arc any number of times, so a small document can describe huge geometries. The reader throws a `FormatException` when the geometries have more than a million positions plus four per byte of the document.
 
 ## Write a topology
 

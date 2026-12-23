@@ -88,7 +88,7 @@ public static class GeoJsonSequence
         ArgumentNullException.ThrowIfNull(utf8Json);
         GeoValidation.EnsureFinite(features, nameof(features));
         options ??= new GeoJsonSequenceWriterOptions();
-        var geoJsonOptions = new GeoJsonWriterOptions { WriteBoundingBoxes = options.WriteBoundingBoxes };
+        var geoJsonOptions = CreateGeoJsonOptions(options);
         var buffer = new ArrayBufferWriter<byte>();
         using var writer = GeoJson.CreateWriter(buffer);
         foreach (var feature in features)
@@ -114,7 +114,7 @@ public static class GeoJsonSequence
 
     private static async Task WriteCoreAsync(IAsyncEnumerable<GeoFeature> features, Stream utf8Json, GeoJsonSequenceWriterOptions options, CancellationToken cancellationToken)
     {
-        var geoJsonOptions = new GeoJsonWriterOptions { WriteBoundingBoxes = options.WriteBoundingBoxes };
+        var geoJsonOptions = CreateGeoJsonOptions(options);
         var buffer = new ArrayBufferWriter<byte>();
         var writer = GeoJson.CreateWriter(buffer);
         await using (writer.ConfigureAwait(false))
@@ -131,6 +131,8 @@ public static class GeoJsonSequence
             }
         }
     }
+
+    private static GeoJsonWriterOptions CreateGeoJsonOptions(GeoJsonSequenceWriterOptions options) => new() { WriteBoundingBoxes = options.WriteBoundingBoxes, FollowRightHandRule = options.FollowRightHandRule };
 
     private static void WriteRecord(GeoFeature feature, ArrayBufferWriter<byte> buffer, Utf8JsonWriter writer, GeoJsonSequenceWriterOptions options, GeoJsonWriterOptions geoJsonOptions)
     {

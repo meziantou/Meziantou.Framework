@@ -1012,6 +1012,97 @@ public sealed class GeometryTests
     }
 
     [Fact]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Reproducible test data")]
+    public void Union_KeepsTheSidesOfTheBoxes()
+    {
+        var box = new GeoBounds(178.6, -1, -178, 1);
+        Assert.Equal(box, box.Union(box));
+        Assert.Equal(new GeoBounds(170, -1, -178, 1), box.Union(new GeoBounds(170, 0, 175, 0)));
+
+        var random = new Random(1);
+        for (var i = 0; i < 20_000; i++)
+        {
+            var (a, b) = (NextBox(), NextBox());
+            Assert.Equal(a, a.Union(a));
+            var union = a.Union(b);
+            Assert.Equal(union, b.Union(a));
+            foreach (var bounds in new[] { a, b })
+            {
+                Assert.True(union.Contains(new GeoPosition(bounds.West, bounds.South)) && union.Contains(new GeoPosition(bounds.East, bounds.North)), $"{a} {b} {union}");
+            }
+        }
+
+        GeoBounds NextBox()
+        {
+            var south = random.Next(-90, 90);
+            return new(NextLongitude(), south, NextLongitude(), random.Next(south, 91));
+        }
+
+        double NextLongitude() => random.Next(8) is 0 ? 180 * ((random.Next(2) * 2) - 1) : Math.Round((random.NextDouble() * 360) - 180, 3, MidpointRounding.ToEven);
+    }
+
+    [Fact]
+    public void GetBounds_Geodesic_KeepsTheLongitudesOfTheVertices()
+    {
+        var bounds = new GeoLineString([new(177.1, -18), new(-178.3, -17)]).GetBounds(GeoEdgeType.Geodesic)!.Value;
+        Assert.Equal((177.1, -178.3), (bounds.West, bounds.East));
+
+        // The two sides of the 180th meridian are the same longitude
+        var meridian = new GeoLineString([new(-180, 0), new(180, 10)]).GetBounds(GeoEdgeType.Geodesic)!.Value;
+        Assert.Equal(meridian.West, meridian.East);
+        Assert.Equal(new GeoBounds(170, 0, 180, 0), new GeoMultiPoint([new(170, 0), new(-180, 0)]).GetBounds(GeoEdgeType.Geodesic));
+        Assert.Equal(new GeoBounds(-180, 0, -170, 0), new GeoMultiPoint([new(-170, 0), new(180, 0)]).GetBounds(GeoEdgeType.Geodesic));
+    }
+
+    [Fact]
+    public void Geodesic_EdgeOverAPole()
+    {
+        // Half of the cap north of 80°: the edge from (180, 80) to (0, 80) goes over the pole
+        GeoPosition[] ring = [new(0, 80), new(90, 80), new(180, 80), new(0, 80)];
+        foreach (var positions in new[] { ring, [.. ring.Reverse()], [.. ring[..3], new(0, 90), ring[0]] })
+        {
+            var half = new GeoPolygon([positions]);
+            Assert.True(half.Contains(new(90, 85), GeoEdgeType.Geodesic));
+            Assert.False(half.Contains(new(-90, 85), GeoEdgeType.Geodesic));
+            Assert.False(half.Contains(new(0, 0), GeoEdgeType.Geodesic));
+            var bounds = half.GetBounds(GeoEdgeType.Geodesic)!.Value;
+            Assert.Equal((0.0, 80.0, 180.0, 90.0), (bounds.West, Math.Round(bounds.South, 9, MidpointRounding.ToEven), bounds.East, bounds.North));
+        }
+
+        Assert.Equal(-90, new GeoLineString([new(-170, -70), new(10, -60)]).GetBounds(GeoEdgeType.Geodesic)!.Value.South);
+    }
+
+    [Fact]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Reproducible test data")]
+    public void Geodesic_EdgeOverAPole_Random()
+    {
+        var random = new Random(1);
+        for (var i = 0; i < 5000; i++)
+        {
+            // Whole coordinates, with an edge between opposite meridians
+            var longitude = random.Next(-180, 1);
+            List<GeoPosition> ring = [new(longitude, random.Next(-89, 90)), new(longitude + 180, random.Next(-89, 90))];
+            for (var j = random.Next(1, 4); j > 0; j--)
+            {
+                ring.Add(new(random.Next(-180, 181), random.Next(-89, 90)));
+            }
+
+            var polygon = new GeoPolygon([ring]);
+            var reversed = new GeoPolygon([Enumerable.Reverse(ring)]);
+            var pole = ring[0].Latitude + ring[1].Latitude >= 0 ? 90 : -90;
+            var explicitPole = new GeoPolygon([[ring[0], new(0, pole), .. ring[1..]]]);
+            Assert.Equal(explicitPole.GetBounds(GeoEdgeType.Geodesic), polygon.GetBounds(GeoEdgeType.Geodesic));
+            Assert.Equal(explicitPole.GetBounds(GeoEdgeType.Geodesic), reversed.GetBounds(GeoEdgeType.Geodesic));
+            for (var j = 0; j < 10; j++)
+            {
+                var position = new GeoPosition(random.Next(-180, 180) + 0.5, random.Next(-90, 90) + 0.5);
+                var expected = explicitPole.Contains(position, GeoEdgeType.Geodesic);
+                Assert.True(expected == polygon.Contains(position, GeoEdgeType.Geodesic) && expected == reversed.Contains(position, GeoEdgeType.Geodesic), $"{string.Join(", ", ring)} {position}");
+            }
+        }
+    }
+
+    [Fact]
     public void Geodesic_ContainsAndBounds()
     {
         #region Geo_GeodesicContains
@@ -1058,8 +1149,9 @@ public sealed class GeometryTests
             Assert.False(antarctica.Contains(new GeoPosition(45, -73), GeoEdgeType.Geodesic)); // the edges bend toward the pole
             Assert.Equal(new GeoBounds(-180, -90, 180, -70), antarctica.GetBounds(GeoEdgeType.Geodesic));
 
-            var split = Assert.IsType<GeoMultiPolygon>(antarctica.SplitAtAntimeridian());
-            Assert.HasCount(2, split.Polygons);
+            // One polygon, from -180 to 180 and closed through the pole there
+            var split = Assert.IsType<GeoPolygon>(antarctica.SplitAtAntimeridian());
+            Assert.Single(split.Rings);
             Assert.True(split.Contains(new GeoPosition(45, -80)));
             Assert.True(split.Contains(new GeoPosition(-45, -80)));
             Assert.False(split.Contains(new GeoPosition(45, -60)));
@@ -1416,4 +1508,343 @@ public sealed class GeometryTests
     private static double GetArea(GeoGeometry geometry) => geometry.GetSimpleGeometries()
         .OfType<GeoPolygon>()
         .Sum(polygon => polygon.Rings.Count == 0 ? 0 : Math.Abs(GetSignedArea(polygon.Rings[0])) - polygon.Rings.Skip(1).Sum(ring => Math.Abs(GetSignedArea(ring))));
+
+    [Fact]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Reproducible test data")]
+    public void Distance_MatchesTheComparisonOfAllThePairs()
+    {
+        var random = new Random(42);
+        for (var i = 0; i < 300; i++)
+        {
+            // From small geometries far from each other to large ones next to each other, on both sides of the 180th meridian
+            var size = Math.Pow(10, (random.NextDouble() * 5) - 4);
+            var gap = Math.Pow(10, (random.NextDouble() * 5) - 3.5);
+            var (x, y) = ((random.NextDouble() * 360) - 180, (random.NextDouble() * 120) - 60);
+            var first = CreateLine(random, random.Next(2, 40), x, y, size);
+            var second = CreateLine(random, random.Next(2, 40), x + gap, Math.Clamp(y + (gap * (random.NextDouble() - 0.5)), -85, 85), size);
+            var actual = first.Distance(second)!.Value;
+            if (actual == 0)
+                continue;
+
+            var expected = Math.Min(GetDistances(first, second).Min(), GetDistances(second, first).Min());
+            Assert.Equal(expected, actual, 1e-5);
+            Assert.Equal(actual, second.Distance(first)!.Value, 1e-5);
+            Assert.Equal(actual, new GeoMultiPoint(first.Positions).Distance(second)!.Value, Math.Max(1e-5, GetDistances(first, second).Min() - actual + 1e-5));
+        }
+
+        // Each vertex of a line and each edge of the other one, alone
+        static IEnumerable<double> GetDistances(GeoLineString vertices, GeoLineString edges) =>
+            from vertex in vertices.Positions
+            from i in Enumerable.Range(0, edges.Positions.Count - 1)
+            select new GeoPoint(vertex).Distance(new GeoLineString([edges.Positions[i], edges.Positions[i + 1]]))!.Value;
+
+        static GeoLineString CreateLine(Random random, int count, double x, double y, double size) =>
+            new(Enumerable.Range(0, count).Select(_ => new GeoPosition(x + (random.NextDouble() * size), Math.Clamp(y + (random.NextDouble() * size), -89, 89))).ToArray());
+    }
+
+    [Fact]
+    public void Distance_ManyPositionsFarApart()
+    {
+        // Every pair is within 2% of the nearest one: comparing them all took minutes, and gigabytes of memory
+        var paris = CreateTrack(5_000, 1, 2.35, 48.86);
+        var london = CreateTrack(5_000, 2, -0.13, 51.51);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var distance = paris.Distance(london)!.Value;
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 100_000_000);
+        Assert.InRange(distance, 300_000, 350_000);
+        Assert.Equal(paris.Positions.Where((_, i) => i % 50 == 0).Min(position => new GeoPoint(position).Distance(london)!.Value), distance, 1_000.0);
+    }
+
+    [Fact]
+    public void Buffer_DenseLine()
+    {
+        // The distance is 100 times the length of the edges
+        const double Radius = 1_000;
+        var track = CreateTrack(1_000, 1, 2, 45);
+        var buffer = track.Buffer(Radius)!;
+        Assert.InRange(buffer.GetPositions().Count(), 100, 2_000);
+        AssertBufferMatchesDistance(track, buffer, Radius, random: new Random(1));
+    }
+
+    [Fact]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Reproducible test data")]
+    public void Buffer_MatchesDistance()
+    {
+        var random = new Random(3);
+        for (var i = 0; i < 20; i++)
+        {
+            var track = CreateTrack(random.Next(2, 200), i, (random.NextDouble() * 300) - 150, (random.NextDouble() * 120) - 60);
+            var radius = Math.Pow(10, 1 + (random.NextDouble() * 2.5));
+            AssertBufferMatchesDistance(track, track.Buffer(radius)!, radius, random);
+
+            var polygon = new GeoPolygon([track.Positions]).MakeValid();
+            if (!polygon.IsEmpty)
+            {
+                AssertBufferMatchesDistance(polygon, polygon.Buffer(radius)!, radius, random);
+            }
+        }
+    }
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Reproducible test data")]
+    private static void AssertBufferMatchesDistance(GeoGeometry geometry, GeoGeometry buffer, double radius, Random random)
+    {
+        // The circles are polygons, whose sides are inside of the circle
+        var tolerance = (radius * (1 - Math.Cos(Math.PI / 32))) + (radius * 0.003) + 0.1;
+        var bounds = buffer.GetBounds()!.Value;
+        for (var i = 0; i < 200; i++)
+        {
+            var position = new GeoPosition(bounds.West + (random.NextDouble() * (bounds.East - bounds.West)), bounds.South + (random.NextDouble() * (bounds.North - bounds.South)));
+            var distance = geometry.Distance(new GeoPoint(position))!.Value;
+            if (Math.Abs(distance - radius) > tolerance)
+            {
+                Assert.Equal(distance < radius, ContainsPosition(buffer, position));
+            }
+        }
+    }
+
+    // A track of a GPS device, with a position every 10 meters
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Reproducible test data")]
+    private static GeoLineString CreateTrack(int count, int seed, double x, double y)
+    {
+        var random = new Random(seed);
+        var heading = 0.0;
+        var positions = new GeoPosition[count];
+        for (var i = 0; i < count; i++)
+        {
+            positions[i] = new(x, y);
+            heading += (random.NextDouble() - 0.5) * 0.3;
+            x += 10 * Math.Cos(heading) / 78_000;
+            y += 10 * Math.Sin(heading) / 111_000;
+        }
+
+        return new(positions);
+    }
+
+    [Fact]
+    public void Buffer_CoordinatesInMeters()
+    {
+        // Web Mercator
+        Assert.Throws<InvalidOperationException>(() => new GeoPolygon([[new(0, 0), new(261_600, 0), new(261_600, 6_250_600)]]).Buffer(100));
+        Assert.Throws<InvalidOperationException>(() => new GeoPoint(new(261_600, 6_250_600)).Buffer(100));
+        Assert.Throws<InvalidOperationException>(() => new GeoLineString([new(261_600, 6_250_600), new(261_700, 6_260_600)]).Buffer(100));
+        Assert.Throws<InvalidOperationException>(() => new GeoGeometryCollection([new GeoPoint(new(0, 0)), new GeoMultiPoint([new(0, 90.1)])]).Buffer(100));
+        Assert.Throws<InvalidOperationException>(() => new GeoPoint(new(double.NaN, 0)).Buffer(100));
+        Assert.NotNull(new GeoPoint(new(200, 89)).Buffer(100));
+    }
+
+    [Fact]
+    public void SplitAtAntimeridian_PolarRingWithHoles()
+    {
+        // A ring around the South Pole that starts at the longitude 0, with a hole from -5 to 5
+        var polygon = new GeoPolygon([
+            [new(0, -70), new(90, -70), new(180, -70), new(-90, -70), new(0, -70)],
+            [new(-5, -80), new(5, -80), new(5, -85), new(-5, -85), new(-5, -80)]]);
+        var split = Assert.IsType<GeoPolygon>(polygon.SplitAtAntimeridian());
+        Assert.HasCount(2, split.Rings);
+        Assert.False(split.Contains(new GeoPosition(3, -82)));
+        Assert.False(split.Contains(new GeoPosition(-3, -82)));
+        Assert.True(split.Contains(new GeoPosition(3, -87)));
+
+        // A coast that follows a parallel for more than 180°: its edges are not merged into one that would cross the 180th meridian
+        var coast = Assert.IsType<GeoPolygon>(new GeoPolygon([[new(-170, -70), new(-50, -70), new(70, -70), new(100, -65), new(170, -60)]]).SplitAtAntimeridian());
+        Assert.False(coast.CrossesAntimeridian);
+        Assert.Same(coast, coast.SplitAtAntimeridian());
+
+        // A hole that goes around the pole too: the polygon is a band
+        var band = Assert.IsType<GeoPolygon>(new GeoPolygon([
+            [new(0, 60), new(120, 60), new(-120, 60)],
+            [new(50, 80), new(-70, 80), new(170, 80)]]).SplitAtAntimeridian());
+        Assert.Equal(new GeoBounds(-180, 60, 180, 80), band.GetBounds());
+        Assert.Equal(360 * 20, GetArea(band), 1e-6);
+    }
+
+    [Fact]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Reproducible test data")]
+    public void SplitAtAntimeridian_PolarRing_DoesNotDependOnTheFirstPosition()
+    {
+        var random = new Random(7);
+        for (var i = 0; i < 100; i++)
+        {
+            var sign = i % 2 == 0 ? 1 : -1;
+            var count = random.Next(4, 24);
+            var coast = Enumerable.Range(0, count).Select(j => new GeoPosition(Math.Round((360.0 * (j + (random.NextDouble() * 0.9)) / count) - 180, 5, MidpointRounding.ToEven), sign * Math.Round(60 + (random.NextDouble() * 10), 5, MidpointRounding.ToEven))).ToArray();
+            var (x, y) = (Math.Round((random.NextDouble() * 360) - 180, 5, MidpointRounding.ToEven), sign * 80);
+            var hole = new[] { new GeoPosition(x, y), new(Wrap(x + 20), y), new(Wrap(x + 20), y + (sign * 5)), new(x, y + (sign * 5)) };
+            var expected = Create(0).SplitAtAntimeridian();
+            for (var start = 1; start < count; start++)
+            {
+                Assert.Equal(WellKnownText.Format(expected), WellKnownText.Format(Create(start).SplitAtAntimeridian()));
+            }
+
+            Assert.Equal(WellKnownText.Format(expected), WellKnownText.Format(new GeoPolygon([coast.Reverse(), hole.Reverse()]).SplitAtAntimeridian()));
+            for (var j = 0; j < 50; j++)
+            {
+                var longitude = (random.NextDouble() * 360) - 180;
+                var inHole = (longitude > x && longitude < x + 20) || longitude < x + 20 - 360;
+                Assert.Equal(!inHole, ContainsPosition(expected, new GeoPosition(longitude, sign * (80 + (random.NextDouble() * 5)))));
+                Assert.True(ContainsPosition(expected, new GeoPosition(longitude, sign * 75)));
+                Assert.False(ContainsPosition(expected, new GeoPosition(longitude, sign * 55)));
+            }
+
+            // The polygon only reaches the pole along the 180th meridian
+            Assert.All(expected.GetPositions(), position => Assert.True(Math.Abs(position.Latitude) < 90 || Math.Abs(position.Longitude) == 180));
+
+            GeoPolygon Create(int start) => new([[.. coast[start..], .. coast[..start], coast[start]], [.. hole[(start % 4)..], .. hole[..(start % 4)]]]);
+        }
+
+        static double Wrap(double longitude) => longitude > 180 ? longitude - 360 : longitude;
+    }
+
+    [Fact]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Reproducible test data")]
+    public void LabelPosition_IsInTheBounds()
+    {
+        // The parts of the area of the ring canceled each other
+        Assert.InRange(new GeoPolygon([[new(-135, -76), new(-45, -72), new(45, -84), new(135, -79)]]).LabelPosition!.Value.Latitude, -90, -72);
+        Assert.InRange(new GeoPolygon([[new(0, 0), new(2, 2), new(2, 0), new(0, 2.0001), new(0, 0)]]).LabelPosition!.Value.Longitude, 0, 2);
+
+        // A cap: the label does not depend on the first position
+        var label = new GeoPolygon([[new(0, -70), new(120, -70), new(-120, -70)]]).LabelPosition!.Value;
+        Assert.Equal(0, label.Longitude, 1e-9);
+        Assert.Equal(-80, label.Latitude, 1e-9);
+        label = new GeoPolygon([[new(-120, -70), new(0, -70), new(120, -70), new(-120, -70)]]).LabelPosition!.Value;
+        Assert.Equal(0, label.Longitude, 1e-9);
+        Assert.Equal(-80, label.Latitude, 1e-9);
+
+        var random = new Random(11);
+        for (var i = 0; i < 2_000; i++)
+        {
+            var sign = i % 2 == 0 ? 1 : -1;
+            var polar = new GeoPolygon([Enumerable.Range(0, 24).Select(j => new GeoPosition((j * 15) - 180, sign * (70 + (random.NextDouble() * 10))))]);
+            var position = polar.LabelPosition!.Value;
+            Assert.True(polar.GetBounds(GeoEdgeType.Geodesic)!.Value.Contains(position));
+            Assert.True(ContainsPosition(polar.SplitAtAntimeridian(), position));
+
+            var crossing = new GeoPolygon([Enumerable.Range(0, random.Next(3, 9)).Select(_ => new GeoPosition(random.NextDouble() * 100, (random.NextDouble() * 180) - 90)).ToArray()]);
+            Assert.True(crossing.GetBounds()!.Value.Contains(crossing.LabelPosition!.Value));
+
+            // Any position on the globe: some of these rings cross themselves around a pole
+            var any = new GeoPolygon([Enumerable.Range(0, random.Next(3, 9)).Select(_ => new GeoPosition((random.NextDouble() * 360) - 180, (random.NextDouble() * 180) - 90)).ToArray()]);
+            position = any.LabelPosition!.Value;
+            Assert.InRange(position.Longitude, -180, 180);
+            Assert.InRange(position.Latitude, -90, 90);
+        }
+    }
+
+    [Fact]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Reproducible test data")]
+    public void MakeValid_RingsThatTouch()
+    {
+        // The hole touches the exterior ring at (0, 2)
+        var polygon = Assert.IsType<GeoPolygon>(new GeoPolygon([
+            [new(0, 0), new(4, 0), new(4, 4), new(0, 4), new(0, 2), new(0, 0)],
+            [new(0, 2), new(2, 3), new(2, 1), new(0, 2)]]).MakeValid());
+        Assert.Equal([new(0, 0), new(4, 0), new(4, 4), new(0, 4), new(0, 2), new(0, 0)], polygon.Rings[0]);
+        Assert.HasCount(2, polygon.Rings);
+        Assert.Equal(14, GetArea(polygon), 1e-9);
+
+        // Two holes that touch at (5, 5)
+        polygon = Assert.IsType<GeoPolygon>(new GeoPolygon([
+            [new(0, 0), new(10, 0), new(10, 10), new(0, 10), new(0, 0)],
+            [new(2, 3), new(2, 7), new(5, 5), new(2, 3)],
+            [new(5, 5), new(8, 7), new(8, 3), new(5, 5)]]).MakeValid());
+        Assert.HasCount(3, polygon.Rings);
+        Assert.Equal(88, GetArea(polygon), 1e-9);
+
+        // A hole that touches the exterior ring twice cuts the polygon in two
+        var cut = Assert.IsType<GeoMultiPolygon>(new GeoPolygon([
+            [new(0, 0), new(4, 0), new(4, 4), new(0, 4), new(0, 0)],
+            [new(0, 2), new(2, 3), new(4, 2), new(2, 1), new(0, 2)]]).MakeValid());
+        Assert.HasCount(2, cut.Polygons);
+        Assert.Equal(12, GetArea(cut), 1e-9);
+
+        // Small coordinates, so that many rings touch
+        var random = new Random(5);
+        for (var i = 0; i < 500; i++)
+        {
+            var geometry = new GeoPolygon([CreateRing(), CreateRing(), CreateRing()]);
+            var valid = geometry.MakeValid();
+            foreach (var ring in valid.GetBoundaryLines())
+            {
+                Assert.HasCount(ring.Positions.Count - 1, ring.Positions.Distinct());
+            }
+
+            // Each position is in an odd number of rings, before and after
+            for (var j = 0; j < 20; j++)
+            {
+                var position = new GeoPosition((random.NextDouble() * 8) - 1, (random.NextDouble() * 8) - 1);
+                Assert.Equal(geometry.Contains(position), ContainsPosition(valid, position));
+            }
+        }
+
+        GeoPosition[] CreateRing() => [.. Enumerable.Range(0, random.Next(3, 7)).Select(_ => new GeoPosition(random.Next(7), random.Next(7)))];
+    }
+
+    [Fact]
+    public void Lines_WithoutLength()
+    {
+        // A line needs two positions
+        Assert.Equal([new GeoPosition(1, 1), new(1, 1)], Assert.IsType<GeoLineString>(new GeoLineString([new(1, 1), new(1, 1), new(1, 1)]).MakeValid()).Positions);
+        Assert.Equal([new GeoPosition(1, 1)], Assert.IsType<GeoLineString>(new GeoLineString([new(1, 1)]).MakeValid()).Positions);
+        Assert.HasCount(2, Assert.IsType<GeoMultiLineString>(new GeoMultiLineString([new GeoLineString([new(1, 1), new(1, 1)])]).MakeValid()).LineStrings[0].Positions);
+
+        // A closed line smaller than the tolerance
+        var loop = new GeoLineString([new(0, 0), new(0.01, 0), new(0.01, 0.01), new(0, 0)]);
+        Assert.Null(loop.Simplify(0.1));
+        Assert.Null(new GeoMultiLineString([loop]).Simplify(0.1));
+        Assert.HasCount(4, Assert.IsType<GeoLineString>(loop.Simplify(0.001)).Positions);
+    }
+
+    [Fact]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Reproducible test data")]
+    public void Clip_LineIsInTheBox()
+    {
+        var box = new GeoBounds(0.1, 0.2, 0.7, 0.9);
+        var piece = new GeoLineString([new(0.4, 0.9), new(0, 0.7)]).Clip(box)!;
+        Assert.Equal(0.1, piece.GetPositions().Last().Longitude);
+
+        var random = new Random(9);
+        var neighbor = new GeoBounds(0.7, 0.2, 1.3, 0.9);
+        for (var i = 0; i < 20_000; i++)
+        {
+            var line = new GeoLineString([new((random.NextDouble() * 1.6) - 0.2, random.NextDouble() * 1.2), new((random.NextDouble() * 1.6) - 0.2, random.NextDouble() * 1.2)]);
+            var first = line.Clip(box);
+            var second = line.Clip(neighbor);
+            Assert.True(first is null || first.GetPositions().All(box.Contains));
+            Assert.True(second is null || second.GetPositions().All(neighbor.Contains));
+
+            // The pieces of the two boxes meet
+            if (first is GeoLineString a && second is GeoLineString b)
+            {
+                Assert.Contains(a.Positions.Intersect(b.Positions), position => position.Longitude == 0.7);
+            }
+        }
+    }
+
+    private static bool ContainsPosition(GeoGeometry geometry, GeoPosition position) => geometry switch
+    {
+        GeoPolygon polygon => polygon.Contains(position),
+        GeoMultiPolygon multiPolygon => multiPolygon.Contains(position),
+        _ => throw new ArgumentException("The geometry is not a polygon.", nameof(geometry)),
+    };
+
+    [Fact]
+    public void SplitAtAntimeridian_RingThatGoesTwiceAroundThePole()
+    {
+        // The ring crosses itself: the polygon is what is between its two turns, and the pole is in both. The positions are
+        // close to each other, so that the edges on the sphere are nearly straight.
+        GeoPosition[] ring = [.. Enumerable.Range(0, 48).Select(i => new GeoPosition(Math.IEEERemainder(i * 15, 360), i is >= 12 and < 36 ? 80 : 60))];
+        var polygon = new GeoPolygon([ring]);
+        var expected = polygon.SplitAtAntimeridian();
+        for (var i = 1; i < ring.Length; i++)
+        {
+            Assert.Equal(WellKnownText.Format(expected), WellKnownText.Format(new GeoPolygon([[.. ring[i..], .. ring[..i]]]).SplitAtAntimeridian()));
+        }
+
+        foreach (var (longitude, latitude, isInside) in new[] { (100, 88, false), (100, 70, true), (-100, 70, true), (100, 50, false), (-100, -80, false) })
+        {
+            Assert.Equal(isInside, polygon.Contains(new GeoPosition(longitude, latitude), GeoEdgeType.Geodesic));
+            Assert.Equal(isInside, ContainsPosition(expected, new GeoPosition(longitude, latitude)));
+        }
+    }
 }

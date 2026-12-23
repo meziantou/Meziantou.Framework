@@ -1,3 +1,5 @@
+using System.Buffers.Binary;
+
 namespace Meziantou.Framework.Geo.Internals;
 
 /// <summary>
@@ -8,6 +10,36 @@ internal static class GeoPackageGeometry
 {
     private const byte EmptyFlag = 0b0001_0000;
     private const byte ExtendedFlag = 0b0010_0000;
+
+    /// <summary>The end of the bounds in the envelope: the header, then minx, maxx, miny and maxy.</summary>
+    public const int EnvelopeEnd = 8 + (4 * sizeof(double));
+
+    /// <summary>Reads the bounds that the envelope of a geometry gives, from the first <see cref="EnvelopeEnd"/> bytes of the geometry.</summary>
+    /// <returns><see langword="false"/> when the geometry has no envelope, or one that cannot be its bounds: the geometry must then be read.</returns>
+    public static bool TryReadEnvelope(ReadOnlySpan<byte> data, out GeoBounds envelope)
+    {
+        envelope = default;
+        if (data.Length < EnvelopeEnd || data[0] != 'G' || data[1] != 'P' || data[2] != 0)
+            return false;
+
+        var flags = data[3];
+        if ((flags & (EmptyFlag | ExtendedFlag)) != 0 || ((flags >> 1) & 0b111) is 0 or > 4)
+            return false;
+
+        var isLittleEndian = (flags & 1) != 0;
+        var (minX, maxX, minY, maxY) = (ReadDouble(data, 0), ReadDouble(data, 1), ReadDouble(data, 2), ReadDouble(data, 3));
+        if (!(double.IsFinite(minX) && double.IsFinite(maxX) && double.IsFinite(minY) && double.IsFinite(maxY) && minX <= maxX && minY <= maxY))
+            return false;
+
+        envelope = new GeoBounds(minX, minY, maxX, maxY);
+        return true;
+
+        double ReadDouble(ReadOnlySpan<byte> data, int index)
+        {
+            var value = data.Slice(8 + (index * sizeof(double)), sizeof(double));
+            return isLittleEndian ? BinaryPrimitives.ReadDoubleLittleEndian(value) : BinaryPrimitives.ReadDoubleBigEndian(value);
+        }
+    }
 
     /// <summary>Reads a geometry; an empty geometry is <see langword="null"/>.</summary>
     public static GeoGeometry? Read(ReadOnlySpan<byte> data)

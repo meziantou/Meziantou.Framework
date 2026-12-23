@@ -116,6 +116,52 @@ internal static class GeoPositionSpans
         return (visitor.HasAltitude, visitor.HasMeasure);
     }
 
+    /// <summary>Gets the lowest and highest altitudes of the positions of a geometry, or <see langword="null"/> when none has an altitude.</summary>
+    public static (double Minimum, double Maximum)? GetAltitudeRange(GeoGeometry geometry)
+    {
+        var visitor = new AltitudeVisitor();
+        Visit(geometry, ref visitor);
+        return visitor.GetRange();
+    }
+
+    /// <summary>Gets the lowest and highest altitudes of the positions of features, or <see langword="null"/> when none has an altitude.</summary>
+    public static (double Minimum, double Maximum)? GetAltitudeRange(IEnumerable<GeoFeature> features)
+    {
+        var visitor = new AltitudeVisitor();
+        foreach (var feature in features)
+        {
+            if (feature.Geometry is not null)
+            {
+                Visit(feature.Geometry, ref visitor);
+            }
+        }
+
+        return visitor.GetRange();
+    }
+
+    [StructLayout(LayoutKind.Auto)]
+    private struct AltitudeVisitor() : IGeoPositionSpanVisitor
+    {
+        private double _minimum = double.PositiveInfinity;
+        private double _maximum = double.NegativeInfinity;
+
+        public bool Visit(ReadOnlySpan<GeoPosition> positions)
+        {
+            foreach (ref readonly var position in positions)
+            {
+                if (position.Altitude is { } altitude)
+                {
+                    _minimum = Math.Min(_minimum, altitude);
+                    _maximum = Math.Max(_maximum, altitude);
+                }
+            }
+
+            return true;
+        }
+
+        public readonly (double Minimum, double Maximum)? GetRange() => _minimum > _maximum ? null : (_minimum, _maximum);
+    }
+
     [StructLayout(LayoutKind.Auto)]
     private struct CountVisitor : IGeoPositionSpanVisitor
     {

@@ -117,21 +117,20 @@ public static class FlatGeobuf
     /// <param name="features">The features.</param>
     /// <param name="path">The path of the file.</param>
     /// <param name="options">The options, or <see langword="null"/> for the defaults.</param>
-    /// <exception cref="ArgumentException">A position is not finite.</exception>
+    /// <exception cref="ArgumentException">A position is not finite, the features have more than 65,536 different properties, the header is larger than 10 MB (the names of the properties, the name, the title and the description), or a feature has geometry collections nested more than 64 levels deep. Nothing is written.</exception>
     public static void Write(GeoFeatureCollection features, string path, FlatGeobufWriterOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(features);
         ArgumentException.ThrowIfNullOrEmpty(path);
         GeoValidation.EnsureFinite(features, nameof(features));
-        using var stream = File.Create(path);
-        FlatGeobufWriter.Write(features, stream, options ?? new FlatGeobufWriterOptions());
+        FlatGeobufWriter.Write(features, path, options ?? new FlatGeobufWriterOptions());
     }
 
     /// <summary>Writes features as FlatGeobuf data to a stream.</summary>
     /// <param name="features">The features.</param>
     /// <param name="stream">The stream. It is left open.</param>
     /// <param name="options">The options, or <see langword="null"/> for the defaults.</param>
-    /// <exception cref="ArgumentException">A position is not finite.</exception>
+    /// <exception cref="ArgumentException">A position is not finite, the features have more than 65,536 different properties, the header is larger than 10 MB (the names of the properties, the name, the title and the description), or a feature has geometry collections nested more than 64 levels deep. Nothing is written.</exception>
     public static void Write(GeoFeatureCollection features, Stream stream, FlatGeobufWriterOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(features);
@@ -156,7 +155,7 @@ public static class FlatGeobuf
     /// <param name="features">The features.</param>
     /// <param name="options">The options, or <see langword="null"/> for the defaults.</param>
     /// <returns>The data.</returns>
-    /// <exception cref="ArgumentException">A position is not finite.</exception>
+    /// <exception cref="ArgumentException">A position is not finite, the features have more than 65,536 different properties, the header is larger than 10 MB (the names of the properties, the name, the title and the description), or a feature has geometry collections nested more than 64 levels deep. Nothing is written.</exception>
     public static byte[] Write(GeoFeatureCollection features, FlatGeobufWriterOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(features);

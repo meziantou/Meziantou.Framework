@@ -92,8 +92,8 @@ public abstract class CoordinateReferenceSystem
     /// </summary>
     /// <param name="wkt">The definition.</param>
     /// <returns>The coordinate reference system.</returns>
-    /// <exception cref="FormatException">The text is not valid WKT, or it is not the definition of a coordinate reference system.</exception>
-    /// <exception cref="NotSupportedException">The projection of the definition is not supported.</exception>
+    /// <exception cref="FormatException">The text is not valid WKT, it is not the definition of a coordinate reference system, or its parameters are not valid, such as a scale factor of 0 or a standard parallel at a pole.</exception>
+    /// <exception cref="NotSupportedException">The projection of the definition is not supported, or a part of the definition that changes the coordinates is not: a parameter that is not known and not 0, or an axis to the south or to the west.</exception>
     /// <remarks>
     /// <para>
     /// A definition with an EPSG code (<c>AUTHORITY["EPSG","2154"]</c>, or <c>ID["EPSG",2154]</c> in WKT 2) that
@@ -104,8 +104,9 @@ public abstract class CoordinateReferenceSystem
     /// angles of the parameters in the angular unit of the <c>GEOGCS</c>. A <c>COMPD_CS</c> gives its horizontal system.
     /// </para>
     /// <para>
-    /// A datum without <c>TOWGS84</c> is taken as equal to WGS 84, except the NTF and OSGB 1936 datums of ESRI
-    /// definitions, which get the shifts of <see cref="FromEpsg"/>.
+    /// A datum without <c>TOWGS84</c> is taken as equal to WGS 84, except the NTF and OSGB 1936 datums, found by their
+    /// name or by the EPSG code of the <c>GEOGCS</c>, which get the shifts of <see cref="FromEpsg"/>. The <c>TOWGS84</c> is
+    /// ignored when an <c>EXTENSION</c> of GDAL has <c>+nadgrids=@null</c>, as in the old definitions of Web Mercator.
     /// </para>
     /// </remarks>
     public static CoordinateReferenceSystem ParseWkt(string wkt)

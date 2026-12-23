@@ -5,6 +5,9 @@ public sealed class GeographicCoordinateSystem : CoordinateReferenceSystem
 {
     private const double DegreesToRadians = Math.PI / 180;
 
+    // About 6 mm on the equator: more than the rounding of the eastings, such as 20037508.3428 for the longitude 180
+    private const double AntimeridianTolerance = 1e-9;
+
     /// <summary>Initializes a new instance of the <see cref="GeographicCoordinateSystem"/> class.</summary>
     /// <param name="name">The name of the coordinate reference system.</param>
     /// <param name="ellipsoid">The ellipsoid of the datum.</param>
@@ -94,5 +97,18 @@ public sealed class GeographicCoordinateSystem : CoordinateReferenceSystem
         return (lambda - (PrimeMeridian * DegreesToRadians), phi, altitude);
     }
 
-    internal static double NormalizeLongitude(double lambda) => Math.Abs(lambda) <= Math.PI ? lambda : Math.IEEERemainder(lambda, 2 * Math.PI);
+    /// <summary>
+    /// Normalizes a longitude to [-π, π]. A longitude that exceeds these limits because of the rounding is moved to the
+    /// limit: on the other side of the 180th meridian, the edges of a polygon that has a vertex there would cross the world.
+    /// </summary>
+    internal static double NormalizeLongitude(double lambda)
+    {
+        if (Math.Abs(lambda) <= Math.PI)
+            return lambda;
+
+        if (Math.Abs(lambda) <= Math.PI + AntimeridianTolerance)
+            return Math.CopySign(Math.PI, lambda);
+
+        return Math.IEEERemainder(lambda, 2 * Math.PI);
+    }
 }

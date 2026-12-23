@@ -78,7 +78,7 @@ The [geometry operations](06-GeometryOperations.md) work on longitudes and latit
 
 - [Wgs84](cref:Meziantou.Framework.Geo.CoordinateReferenceSystem.Wgs84), [WebMercator](cref:Meziantou.Framework.Geo.CoordinateReferenceSystem.WebMercator) and [Lambert93](cref:Meziantou.Framework.Geo.CoordinateReferenceSystem.Lambert93) are the most common ones, and [Utm](cref:Meziantou.Framework.Geo.CoordinateReferenceSystem.Utm) gives a UTM zone of WGS 84.
 - [FromEpsg](cref:Meziantou.Framework.Geo.CoordinateReferenceSystem.FromEpsg) gets a system by its EPSG code, such as the SRID of PostGIS. It returns `null` for a code it does not know.
-- [ParseWkt](cref:Meziantou.Framework.Geo.CoordinateReferenceSystem.ParseWkt) reads the definition of a `.prj` file, in the WKT of the OGC or of ESRI. A definition with an EPSG code that `FromEpsg` knows gives that system; otherwise it is built from the ellipsoid, the datum shift (`TOWGS84`), the prime meridian, the units and the parameters of its projection. It throws a `NotSupportedException` for a projection that the library does not have.
+- [ParseWkt](cref:Meziantou.Framework.Geo.CoordinateReferenceSystem.ParseWkt) reads the definition of a `.prj` file, in the WKT of the OGC or of ESRI. A definition with an EPSG code that `FromEpsg` knows gives that system; otherwise it is built from the ellipsoid, the datum shift (`TOWGS84`), the prime meridian, the units and the parameters of its projection. It throws a `NotSupportedException` when the coordinates would be wrong: for a projection that the library does not have, a parameter that it does not know and that is not 0, or axes to the south or to the west. Parameters that are not valid, such as a scale factor of 0, throw a `FormatException`.
 
 | EPSG codes | Coordinate reference system |
 |---|---|
@@ -94,7 +94,7 @@ The [geometry operations](06-GeometryOperations.md) work on longitudes and latit
 
 The projections are the transverse Mercator (UTM, Gauss–Krüger), the Lambert conformal conic with one or two standard parallels, and the Mercator on an ellipsoid or on the sphere of Web Mercator. They give the values of PROJ to a millimeter.
 
-The library does not use grids of datum shifts. ETRS89, RGF93 and NAD83 are taken as equal to WGS 84: they differ by less than two meters, which is the accuracy of the conversion between them and WGS 84 without a grid. NTF, OSGB36 and the datums whose definition has a `TOWGS84` element are shifted with a Helmert transformation, accurate to a few meters. The other datums are taken as equal to WGS 84: give their [ToWgs84Transformation](cref:Meziantou.Framework.Geo.GeographicCoordinateSystem.ToWgs84Transformation) to shift them.
+The library does not use grids of datum shifts. ETRS89, RGF93 and NAD83 are taken as equal to WGS 84: they differ by less than two meters, which is the accuracy of the conversion between them and WGS 84 without a grid. NTF, OSGB36 and the datums whose definition has a `TOWGS84` element are shifted with a Helmert transformation, accurate to a few meters. In a definition read by `ParseWkt`, NTF and OSGB36 are found by the name of the datum or by the EPSG code of the `GEOGCS`. The other datums are taken as equal to WGS 84: give their [ToWgs84Transformation](cref:Meziantou.Framework.Geo.GeographicCoordinateSystem.ToWgs84Transformation) to shift them.
 
 ## Read the coordinate reference system of a file
 

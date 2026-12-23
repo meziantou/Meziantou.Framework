@@ -54,6 +54,22 @@ using (var stream = File.OpenRead("trip.kmz"))
 - The styles, the time spans and time stamps of the placemarks, the 3D models, the overlays and the network links are ignored: nothing is downloaded.
 - A KMZ file is read from its `doc.kml` entry, or else its first `.kml` entry. The other files are ignored.
 
+A document whose folders or `MultiGeometry` elements are nested more than 100 levels deep throws a `FormatException`.
+
+## Read a KMZ file from an untrusted source
+
+The document of a KMZ file is compressed: a small file can hold a document of gigabytes. Set [MaxDocumentLength](cref:Meziantou.Framework.Geo.KmzReaderOptions.MaxDocumentLength) to limit its size once decompressed. A larger document throws a `FormatException`:
+
+<!-- ref:../../../tests/Meziantou.Framework.Geo.Tests/KmlTests.cs;region=Geo_KmzMaxDocumentLength;format=md-fenced-code-block;dedent=true -->
+```csharp
+// A file from a user: do not decompress more than 50 MB
+using var stream = File.OpenRead("upload.kmz");
+var features = Kmz.Read(stream, new KmzReaderOptions { MaxDocumentLength = 50_000_000 });
+
+Assert.Equal("Home", features[0].Properties["name"]);
+```
+<!-- endref -->
+
 ## What the writer writes
 
 - A KML 2.2 document with a `Placemark` per feature, also for the features without a geometry.
@@ -61,4 +77,5 @@ using (var stream = File.OpenRead("trip.kmz"))
 - The identifier is written when it is a valid XML identifier: a number, such as the `id` of a GeoJSON feature, is not.
 - A geometry with altitudes gets the `absolute` altitude mode; otherwise, Google Earth draws it on the ground.
 - A line whose positions all have a time is a `gx:Track`, and a multi-line of such lines a `gx:MultiTrack`. The positions of a track that have no altitude get 0. The times of the other positions, and the measures, are not written.
+- A ring that does not end with its first position is closed, as KML requires.
 - The folders are not written back: the `folder` property is an `ExtendedData` item like the others.

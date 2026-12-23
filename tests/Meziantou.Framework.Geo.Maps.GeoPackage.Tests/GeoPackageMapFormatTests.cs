@@ -199,6 +199,28 @@ public sealed class GeoPackageMapFormatTests : IDisposable
     }
 
     [Fact]
+    public void Open_UntrustedFile()
+    {
+        var path = Path.Combine(_directory, "Region.gpkg");
+        using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString()))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = """
+                CREATE TABLE gpkg_contents(table_name TEXT, data_type TEXT); INSERT INTO gpkg_contents VALUES(NULL, 'features'), ('cities', 'features'), ('rivers', 'features');
+                CREATE TABLE gpkg_geometry_columns(table_name TEXT, column_name TEXT); INSERT INTO gpkg_geometry_columns VALUES('cities', 'geom'), ('rivers', 'geom');
+                CREATE VIEW cities AS SELECT NULL AS geom, (WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c) SELECT count(*) FROM c) AS n;
+                CREATE TABLE rivers(fid INTEGER PRIMARY KEY, geom BLOB, data BLOB); INSERT INTO rivers VALUES(1, NULL, zeroblob(100000000));
+                """;
+            command.ExecuteNonQuery();
+        }
+
+        var map = GeoPackageMapFormat.Instance.Open(path);
+        Assert.Throws<FormatException>(() => map.Load(MapLayer.Cities)); // a view that never returns
+        Assert.Throws<FormatException>(() => map.Load(MapLayer.Rivers)); // a value of 100 MB
+    }
+
+    [Fact]
     public void Open_InvalidFile()
     {
         var path = Path.Combine(_directory, "Invalid.gpkg");

@@ -268,12 +268,14 @@ namespace Meziantou.Framework.Geo
 
     public sealed class GeoJsonSequenceWriterOptions
     {
+        public bool FollowRightHandRule { get => throw null; set { } }
         public bool NewlineDelimited { get => throw null; set { } }
         public bool WriteBoundingBoxes { get => throw null; set { } }
     }
 
     public sealed class GeoJsonWriterOptions
     {
+        public bool FollowRightHandRule { get => throw null; set { } }
         public bool Indented { get => throw null; set { } }
         public bool WriteBoundingBoxes { get => throw null; set { } }
     }
@@ -455,7 +457,13 @@ namespace Meziantou.Framework.Geo
     public static class Kmz
     {
         public static Meziantou.Framework.Geo.GeoFeatureCollection Read(System.IO.Stream stream) => throw null;
+        public static Meziantou.Framework.Geo.GeoFeatureCollection Read(System.IO.Stream stream, Meziantou.Framework.Geo.KmzReaderOptions? options) => throw null;
         public static void Write(Meziantou.Framework.Geo.GeoFeatureCollection features, System.IO.Stream stream, Meziantou.Framework.Geo.KmlWriterOptions? options = null) { }
+    }
+
+    public sealed class KmzReaderOptions
+    {
+        public long? MaxDocumentLength { get => throw null; set { } }
     }
 
     public sealed class LambertConformalConicConversion : Meziantou.Framework.Geo.CoordinateConversion

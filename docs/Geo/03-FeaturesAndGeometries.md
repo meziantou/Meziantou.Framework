@@ -54,7 +54,7 @@ The geometries are immutable. [Type](cref:Meziantou.Framework.Geo.GeoGeometry.Ty
 - [GetPositions](cref:Meziantou.Framework.Geo.GeoGeometry.GetPositions) returns every position, in order.
 - [GetSimpleGeometries](cref:Meziantou.Framework.Geo.GeoGeometry.GetSimpleGeometries) returns the points, lines and polygons of a multi-geometry or a collection.
 - [GetBounds](cref:Meziantou.Framework.Geo.GeoGeometry.GetBounds) returns the box of longitudes and latitudes that contains the geometry, and [GeoFeatureCollection.GetBounds](cref:Meziantou.Framework.Geo.GeoFeatureCollection.GetBounds) the box of a whole map.
-- [LabelPosition](cref:Meziantou.Framework.Geo.GeoGeometry.LabelPosition) is a position to label the geometry: the centroid of its largest polygon, so the islands of a country do not pull the label into the sea. A shape that crosses the 180th meridian keeps its label on its side of the world.
+- [LabelPosition](cref:Meziantou.Framework.Geo.GeoGeometry.LabelPosition) is a position to label the geometry: the centroid of its largest polygon, so the islands of a country do not pull the label into the sea. A shape that crosses the 180th meridian keeps its label on its side of the world, and one that goes around a pole, such as Antarctica, has its label between its coast and the pole.
 
 ## Measures and times
 

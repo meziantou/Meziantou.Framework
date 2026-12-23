@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 
 namespace Meziantou.Framework.Geo.Tests;
 
@@ -616,5 +617,54 @@ public sealed class GpxTests
         Assert.Equal(["200", "65535"], extensions.Select(element => element.Value));
         Assert.All(extensions, element => Assert.Equal("http://www.garmin.com/xmlschemas/PowerExtension/v1", element.Name.NamespaceName));
         Assert.Equal(200, Gpx.Parse(text)[0].PositionData!.GetNumber(GeoPositionData.Power, 0));
+    }
+
+    [Theory]
+    [InlineData("12.5")]
+    [InlineData("10:30")]
+    [InlineData("12:30")]
+    [InlineData("01/02/2024")]
+    [InlineData("2024-05")]
+    [InlineData("May 2024")]
+    public void Time_WithoutFullDate(string text)
+    {
+        Assert.Throws<FormatException>(() => Gpx.Parse($"<gpx><wpt lat='1' lon='2'><time>{text}</time></wpt></gpx>"));
+        Assert.Throws<FormatException>(() => Tcx.Parse($"<TrainingCenterDatabase><Activities><Activity><Lap><Track><Trackpoint><Time>{text}</Time><Position><LatitudeDegrees>1</LatitudeDegrees><LongitudeDegrees>2</LongitudeDegrees></Position></Trackpoint></Track></Lap></Activity></Activities></TrainingCenterDatabase>"));
+        Assert.DoesNotContain("<time>", FormatTime(text), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Format_Time()
+    {
+        Assert.DoesNotContain("<time>", FormatTime(12.5), StringComparison.Ordinal);
+        Assert.DoesNotContain("<time>", FormatTime(20240501), StringComparison.Ordinal);
+        Assert.DoesNotContain("<time>", FormatTime(JsonDocument.Parse("12.5").RootElement), StringComparison.Ordinal);
+        Assert.Contains("<time>2024-05-01T07:30:00Z</time>", FormatTime(JsonDocument.Parse("\"2024-05-01T09:30:00+02:00\"").RootElement), StringComparison.Ordinal);
+        Assert.Contains("<time>2024-05-01T07:30:00Z</time>", FormatTime(" 2024-05-01 07:30 "), StringComparison.Ordinal);
+        Assert.Contains("<time>2024-05-01T00:00:00Z</time>", FormatTime("2024-05-01"), StringComparison.Ordinal);
+        Assert.Contains("<time>2024-05-01T00:00:00Z</time>", FormatTime(new DateOnly(2024, 5, 1)), StringComparison.Ordinal);
+    }
+
+    private static string FormatTime(object value) => Gpx.Format([new GeoFeature(new GeoPoint(new(1, 2)), new Dictionary<string, object?>(StringComparer.Ordinal) { ["time"] = value })]);
+
+    [Fact]
+    public void Write_InvalidCharacter()
+    {
+        using var stream = new MemoryStream();
+        foreach (var name in new[] { "a\u0001", "a\uFFFF", "a\uD83D", "\uDE00a" })
+        {
+            GeoFeatureCollection features = [new GeoFeature(new GeoPoint(new(1, 2))), new GeoFeature(new GeoPoint(new(1, 2)), new Dictionary<string, object?>(StringComparer.Ordinal) { ["name"] = name })];
+            Assert.Throws<ArgumentException>(() => Gpx.Write(features, stream));
+            Assert.Throws<ArgumentException>(() => Gpx.Write(new GeoFeatureCollection { Name = name }, stream));
+
+            var data = new GeoPositionData(numbers: null, [new("name", [name])]);
+            Assert.Throws<ArgumentException>(() => Gpx.Write([new GeoFeature(new GeoPoint(new(1, 2))) { PositionData = data }], stream));
+        }
+
+        Assert.Equal(0, stream.Length);
+
+        // The other properties are not written, so their text does not matter
+        Gpx.Write([new GeoFeature(new GeoPoint(new(1, 2)), new Dictionary<string, object?>(StringComparer.Ordinal) { ["name"] = "\U0001F600", ["other"] = "a\u0001" })], stream);
+        Assert.Equal("\U0001F600", Gpx.Parse(Encoding.UTF8.GetString(stream.ToArray()))[0].Properties["name"]);
     }
 }

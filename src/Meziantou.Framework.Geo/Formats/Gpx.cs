@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Xml;
 using Meziantou.Framework.Geo.Internals;
 using static Meziantou.Framework.Geo.Internals.XmlElementReader;
@@ -47,7 +49,7 @@ namespace Meziantou.Framework.Geo;
 /// the tracks. The altitude and the time of each position are its <c>ele</c> and <c>time</c>, the time in UTC. The writer
 /// writes the properties named after the elements the reader reads, as their text; the <c>time</c> property of a
 /// waypoint whose position has no time is written in UTC when it is a <see cref="DateTimeOffset"/>, a
-/// <see cref="DateTime"/> or a text that is a date, and the <c>number</c> when it is a non-negative integer. The
+/// <see cref="DateTime"/> or a text that starts with a full date in ISO 8601, and the <c>number</c> when it is a non-negative integer. The
 /// data of a position wins over the property of a waypoint. The sensors are written as a <c>TrackPointExtension</c> of
 /// version 2 and a Garmin <c>PowerInWatts</c> element (a whole number), and <see cref="GeoFeatureCollection.Properties"/> as the metadata. The values that
 /// the schemas do not allow, such as a negative heart rate, the measures, the other properties and columns, and the
@@ -109,7 +111,7 @@ public static class Gpx
     /// <param name="features">The features: points and lines.</param>
     /// <param name="options">The options, or <see langword="null"/> for the defaults.</param>
     /// <returns>The GPX text.</returns>
-    /// <exception cref="ArgumentException">A feature has no geometry, or a polygon or a geometry collection, a position is not finite, a latitude is not from -90 to 90, or a longitude is not from -180 to 180.</exception>
+    /// <exception cref="ArgumentException">A feature has no geometry, or a polygon or a geometry collection, a position is not finite, a latitude is not from -90 to 90, a longitude is not from -180 to 180, or a text contains a character that XML cannot represent.</exception>
     public static string Format(GeoFeatureCollection features, GpxWriterOptions? options = null)
     {
         using var stream = new MemoryStream();
@@ -121,7 +123,7 @@ public static class Gpx
     /// <param name="features">The features: points and lines.</param>
     /// <param name="stream">The stream to write to. It is left open.</param>
     /// <param name="options">The options, or <see langword="null"/> for the defaults.</param>
-    /// <exception cref="ArgumentException">A feature has no geometry, or a polygon or a geometry collection, a position is not finite, a latitude is not from -90 to 90, or a longitude is not from -180 to 180.</exception>
+    /// <exception cref="ArgumentException">A feature has no geometry, or a polygon or a geometry collection, a position is not finite, a latitude is not from -90 to 90, a longitude is not from -180 to 180, or a text contains a character that XML cannot represent.</exception>
     public static void Write(GeoFeatureCollection features, Stream stream, GpxWriterOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(features);
@@ -171,13 +173,62 @@ public static class Gpx
             }
         }
 
-        var settings = new XmlWriterSettings
+        // Not all the texts are written: when one has a character that XML cannot represent, writing the document to
+        // nowhere tells whether the writer needs it, and throws if it does
+        if (HasInvalidText(features, options))
         {
-            Encoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false),
-            Indent = options.Indented,
-            CloseOutput = false,
-        };
-        using var writer = XmlWriter.Create(stream, settings);
+            WriteDocument(Stream.Null);
+        }
+
+        WriteDocument(stream);
+
+        void WriteDocument(Stream output)
+        {
+            var settings = new XmlWriterSettings
+            {
+                Encoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false),
+                Indent = options.Indented,
+                CloseOutput = false,
+            };
+            using var writer = XmlWriter.Create(output, settings);
+            Gpx.WriteDocument(writer, features, waypoints, routes, tracks, options);
+        }
+    }
+
+    private static bool HasInvalidText(GeoFeatureCollection features, GpxWriterOptions options)
+    {
+        return IsInvalid(options.Creator)
+            || IsInvalid(features.Name)
+            || features.Properties.Values.Any(IsInvalidValue)
+            || features.Any(feature => feature.Properties.Values.Any(IsInvalidValue) || feature.PositionData?.Texts.Values.Any(texts => texts.Any(IsInvalid)) is true);
+
+        static bool IsInvalidValue(object? value) => !GeoPropertyValue.TryGetNumber(value, out _) && IsInvalid(GeoPropertyValue.ToText(value));
+
+        static bool IsInvalid(string? text)
+        {
+            for (var i = 0; i < text?.Length; i++)
+            {
+                if (XmlConvert.IsXmlChar(text[i]))
+                    continue;
+
+                if (i + 1 >= text.Length || !XmlConvert.IsXmlSurrogatePair(text[i + 1], text[i]))
+                    return true;
+
+                i++;
+            }
+
+            return false;
+        }
+    }
+
+    private static void WriteDocument(
+        XmlWriter writer,
+        GeoFeatureCollection features,
+        List<(GeoPosition Position, GeoFeature Feature, int Offset)> waypoints,
+        List<(GeoLineString Line, GeoFeature Feature, int Offset)> routes,
+        List<(IReadOnlyList<GeoLineString> Segments, GeoFeature Feature)> tracks,
+        GpxWriterOptions options)
+    {
         writer.WriteStartDocument();
         writer.WriteStartElement("gpx", Gpx11Namespace);
         writer.WriteAttributeString("version", "1.1");
@@ -981,7 +1032,9 @@ public static class Gpx
             DateTimeOffset dateTimeOffset => dateTimeOffset.UtcDateTime,
             DateTime { Kind: DateTimeKind.Local } dateTime => dateTime.ToUniversalTime(),
             DateTime dateTime => dateTime,
-            _ when GeoPropertyValue.ToText(value) is { } text && DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var parsed) => parsed.UtcDateTime,
+
+            // Not the text of a number: 12.5 is not a day of the current month
+            string or JsonElement { ValueKind: JsonValueKind.String } or JsonValue or DateOnly when IsoDateTime.TryParse(GeoPropertyValue.ToText(value), out var parsed) => parsed.UtcDateTime,
             _ => null,
         };
 

@@ -1,20 +1,40 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using Microsoft.Data.Sqlite;
+using SQLitePCL;
 
 namespace Meziantou.Framework.Geo.Internals;
 
 [SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities", Justification = "The table and column names come from the GeoPackage tables and are quoted by Quote; the values are parameters")]
 internal static class GeoPackageReader
 {
+    // The forms of ISO 8601 that the tools write. The parser of .NET completes a text that has no date with the current one.
+    private static readonly string[] DateTimeFormats =
+    [
+        "yyyy-MM-dd'T'HH:mm:ss.FFFFFFFK",
+        "yyyy-MM-dd' 'HH:mm:ss.FFFFFFFK",
+        "yyyy-MM-dd'T'HH:mmK",
+        "yyyy-MM-dd' 'HH:mmK",
+        "yyyy-MM-dd",
+    ];
+
+    /// <summary>Protects a connection to a file, that may not be trusted, before its schema is read: https://www.sqlite.org/security.html.</summary>
+    public static void ProtectConnection(SqliteConnection connection, GeoPackageReaderOptions? options)
+    {
+        raw.sqlite3_limit(connection.Handle, raw.SQLITE_LIMIT_LENGTH, options?.MaxValueLength ?? GeoPackageReaderOptions.DefaultMaxValueLength);
+        using var command = connection.CreateCommand();
+        command.CommandText = "PRAGMA trusted_schema = OFF";
+        command.ExecuteNonQuery();
+    }
+
     public static List<string> GetTables(SqliteConnection connection)
     {
-        if (!TableExists(connection, "gpkg_contents"))
+        if (GetObjectType(connection, "gpkg_contents") is not "table")
             throw new FormatException("The database is not a GeoPackage: it has no gpkg_contents table.");
 
         var tables = new List<string>();
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT table_name FROM gpkg_contents WHERE data_type = 'features' ORDER BY rowid";
+        command.CommandText = "SELECT table_name FROM gpkg_contents WHERE data_type = 'features' AND table_name IS NOT NULL ORDER BY rowid";
         using var reader = command.ExecuteReader();
         while (reader.Read())
         {
@@ -25,7 +45,7 @@ internal static class GeoPackageReader
     }
 
     /// <summary>Prepares the query of the features of a table, in the order of its primary key, and only the ones of a box when the table has an R-tree.</summary>
-    public static GeoPackageTable OpenTable(SqliteConnection connection, string? tableName, GeoBounds? bounds)
+    public static GeoPackageTable OpenTable(SqliteConnection connection, string? tableName, GeoPackageReaderOptions? options)
     {
         var tables = GetTables(connection);
         string table;
@@ -44,6 +64,12 @@ internal static class GeoPackageReader
                 ?? tables.Find(name => string.Equals(name, tableName, StringComparison.OrdinalIgnoreCase))
                 ?? throw new ArgumentException($"The GeoPackage has no feature table named '{tableName}'; it has: {string.Join(", ", tables)}.", nameof(tableName));
         }
+
+        if (options is { AllowViews: false } && GetObjectType(connection, table) is "view")
+            throw new FormatException($"The feature table '{table}' is a view.");
+
+        if (GetObjectType(connection, "gpkg_geometry_columns") is not "table")
+            throw new FormatException("The database is not a GeoPackage: it has no gpkg_geometry_columns table.");
 
         string geometryColumn;
         using (var command = connection.CreateCommand())
@@ -82,10 +108,13 @@ internal static class GeoPackageReader
         if (!hasGeometryColumn)
             throw new FormatException($"The table '{table}' has no column '{geometryColumn}'.");
 
-        var select = "SELECT " + Quote(geometryColumn) + ", " + (primaryKey is null ? "NULL" : Quote(primaryKey)) + string.Concat(columns.Select(column => ", " + Quote(column.Name))) + " FROM " + Quote(table);
+        // With a box, the start of the geometry is read on its own: the whole one is only copied when its envelope intersects the box
+        var bounds = options?.Bounds;
+        var header = bounds is null ? "NULL" : string.Create(CultureInfo.InvariantCulture, $"substr({Quote(geometryColumn)}, 1, {GeoPackageGeometry.EnvelopeEnd})");
+        var select = "SELECT " + header + ", " + Quote(geometryColumn) + ", " + (primaryKey is null ? "NULL" : Quote(primaryKey)) + string.Concat(columns.Select(column => ", " + Quote(column.Name))) + " FROM " + Quote(table);
         var rtree = "rtree_" + table + "_" + geometryColumn;
         var query = connection.CreateCommand();
-        if (bounds is { } box && primaryKey is not null && TableExists(connection, rtree))
+        if (bounds is { } box && primaryKey is not null && GetObjectType(connection, rtree) is "table")
         {
             // The R-tree stores 32-bit floats, rounded outward: the features whose bounds intersect the box are kept, maybe a few more
             // The R-tree is searched once per interval of longitudes: it does not use a condition with an OR
@@ -152,19 +181,20 @@ internal static class GeoPackageReader
                 return DateOnly.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day) ? day : text;
 
             case string text when type is "DATETIME":
-                return DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var date) ? date : text;
+                return DateTimeOffset.TryParseExact(text, DateTimeFormats, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var date) ? date : text;
 
             default:
                 return value;
         }
     }
 
-    private static bool TableExists(SqliteConnection connection, string name)
+    /// <summary>Gets <c>table</c> or <c>view</c>, or <see langword="null"/> when there is none. SQLite ignores the case of the names.</summary>
+    private static string? GetObjectType(SqliteConnection connection, string name)
     {
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT 1 FROM sqlite_master WHERE name = $name AND type IN ('table', 'view')";
+        command.CommandText = "SELECT type FROM sqlite_master WHERE name = $name COLLATE NOCASE AND type IN ('table', 'view')";
         command.Parameters.AddWithValue("$name", name);
-        return command.ExecuteScalar() is not null;
+        return command.ExecuteScalar() as string;
     }
 
     private static string Quote(string identifier) => "\"" + identifier.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";

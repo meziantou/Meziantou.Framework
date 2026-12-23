@@ -39,13 +39,13 @@ internal static class FlatGeobufStreamReader
                 if (bounds is { } box)
                 {
                     var offsets = await PackedRTree.SearchAsync(stream, treeStart, count, header.IndexNodeSize, box, cancellationToken).ConfigureAwait(false);
+                    var end = 0L;
                     foreach (var offset in offsets)
                     {
-                        if (offset < 0 || offset > length - dataStart)
-                            throw new FormatException("The index of the FlatGeobuf data refers to a feature outside of the data.");
-
+                        FlatGeobufReader.ValidateFeatureOffset(offset, end, length - dataStart);
                         stream.Seek(dataStart + offset, SeekOrigin.Begin);
                         (var feature, buffer) = await ReadFeatureAsync(stream, buffer, header, cancellationToken).ConfigureAwait(false);
+                        end = stream.Position - dataStart;
                         yield return feature ?? throw new FormatException("The index of the FlatGeobuf data refers to a feature outside of the data.");
                     }
 

@@ -71,6 +71,52 @@ public sealed class WorkerTests : IDisposable
         return document.Title;
     }
 
+    [Theory]
+    [InlineData("w.js", "blocked NetworkError")]
+    [InlineData("data:", "blocked NetworkError")]
+    [InlineData("blob:", "blocked NetworkError")]
+    [InlineData("other.js", "imported")]
+    public async Task IntegrityPolicy_BlocksTheScriptsOfTheWorker(string url, string expected)
+    {
+        // The worker has the policy of its response, or the one of its creator when its URL is a local scheme
+        const string Source = "try { importScripts('https://example.com/dir/lib.js'); postMessage('imported'); } catch (e) { postMessage('blocked ' + e.name); }";
+        List<KeyValuePair<string, string>> headers = [new("Content-Type", "text/javascript"), new("Access-Control-Allow-Origin", "*")];
+        _loader.Resources["https://example.com/dir/w.js"] = new DocumentResource(Source) { Headers = [.. headers, new("Integrity-Policy", "blocked-destinations=(script)")] };
+        _loader.Resources["https://example.com/dir/other.js"] = new DocumentResource(Source) { Headers = headers };
+        _loader.Resources["https://example.com/dir/lib.js"] = new DocumentResource("") { Headers = headers };
+        _loader.Resources["https://example.com/dir/protected.html"] = new DocumentResource($$"""
+            <script>
+              const source = {{System.Text.Json.JsonSerializer.Serialize(Source)}};
+              const url = '{{url}}';
+              const worker = new Worker(url === 'data:' ? 'data:text/javascript,' + encodeURIComponent(source) : url === 'blob:' ? URL.createObjectURL(new Blob([source], { type: 'text/javascript' })) : url);
+              worker.onmessage = e => parent.document.title = e.data;
+            </script>
+            """) { Headers = [new("Content-Type", "text/html"), new("Integrity-Policy", "blocked-destinations=(script)")] };
+        var document = Load("<iframe src='protected.html'></iframe>");
+
+        Assert.Equal(expected, await WaitForTitleAsync(document));
+        lock (_loader.Requests)
+        {
+            Assert.Equal(expected == "imported" ? 1 : 0, _loader.Requests.Count(request => request.Url.EndsWith("/lib.js", StringComparison.Ordinal)));
+        }
+    }
+
+    [Fact]
+    public async Task IntegrityPolicyReportOnly_ReportsTheUrlOfTheWorker()
+    {
+        _loader.Resources["https://example.com/dir/lib.js"] = new DocumentResource("") { Headers = [new("Content-Type", "text/javascript")] };
+        _loader.Resources["https://example.com/dir/w.js"] = new DocumentResource("""
+            new ReportingObserver(reports => postMessage(reports.map(({ type, body }) => [type, body.documentURL, body.blockedURL, body.destination, body.reportOnly].join(' ')).join('|'))).observe();
+            importScripts('lib.js');
+            """)
+        {
+            Headers = [new("Content-Type", "text/javascript"), new("Integrity-Policy-Report-Only", "blocked-destinations=(script), endpoints=(integrity)"), new("Reporting-Endpoints", "integrity=\"/reports\"")],
+        };
+        var document = Load("<script>new Worker('w.js').onmessage = e => document.title = e.data;</script>");
+
+        Assert.Equal("integrity-violation https://example.com/dir/w.js https://example.com/dir/lib.js script true", await WaitForTitleAsync(document));
+    }
+
     [Fact]
     public async Task Telemetry_TracesTheStartOfTheWorkers()
     {

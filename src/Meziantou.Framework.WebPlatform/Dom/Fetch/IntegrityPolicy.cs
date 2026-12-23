@@ -6,8 +6,9 @@ namespace Meziantou.Framework.WebPlatform.Dom;
 /// <summary>
 /// An integrity policy (https://w3c.github.io/webappsec-subresource-integrity/#integrity-policy-section): the destinations
 /// whose requests must have integrity metadata (and be CORS requests), the sources it applies to (only the <c>inline</c>
-/// source, the integrity metadata of the request, is defined), and the endpoints of its violation reports. A document gets
-/// it from the <c>Integrity-Policy</c> and <c>Integrity-Policy-Report-Only</c> headers of its response.
+/// source, the integrity metadata of the request, is defined), and the endpoints of its violation reports. A document or a
+/// worker gets it from the <c>Integrity-Policy</c> and <c>Integrity-Policy-Report-Only</c> headers of its response, or
+/// inherits it with the policy container when its URL is a local scheme.
 /// </summary>
 internal sealed class IntegrityPolicy
 {
@@ -143,7 +144,8 @@ internal sealed class IntegrityPolicy
         if (policy.IsEmpty && reportPolicy.IsEmpty)
             return false;
 
-        if (client.RelevantWindow is not { } global)
+        // The document that represents the environment of a worker is the client of its requests
+        if ((client.WorkerGlobal ?? (GlobalScope?)client.RelevantWindow) is not { } global)
             return false;
 
         // Steps 10 to 14
@@ -195,7 +197,7 @@ internal sealed class IntegrityViolationReportBody : ReportBody
 {
     internal override bool IsIdlDictionary => false;
 
-    /// <summary>The URL of the document, stripped for use in reports.</summary>
+    /// <summary>The URL of the document or of the worker, stripped for use in reports.</summary>
     public required string DocumentUrl { get; init; }
 
     /// <summary>The URL of the request, stripped for use in reports.</summary>

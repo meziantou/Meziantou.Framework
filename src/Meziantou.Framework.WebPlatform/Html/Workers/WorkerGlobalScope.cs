@@ -96,6 +96,10 @@ public abstract partial class WorkerGlobalScope : GlobalScope
         EnvironmentDocumentCore.EmbedderPolicy = EmbedderPolicy.Obtain(script.Headers, IsSecureContext);
         EnvironmentDocumentCore.AddContentSecurityPolicies(script.Headers);
 
+        // https://w3c.github.io/webappsec-subresource-integrity/#parse-integrity-policy-headers
+        EnvironmentDocumentCore.IntegrityPolicy = IntegrityPolicy.FromHeaders(script.Headers, "Integrity-Policy");
+        EnvironmentDocumentCore.ReportOnlyIntegrityPolicy = IntegrityPolicy.FromHeaders(script.Headers, "Integrity-Policy-Report-Only");
+
         // https://w3c.github.io/connection-allowlists/#parse-a-responses-connection-allowlists
         EnvironmentDocumentCore.ConnectionAllowlists = ConnectionAllowlist.FromHeaders(script.Headers, Url);
 

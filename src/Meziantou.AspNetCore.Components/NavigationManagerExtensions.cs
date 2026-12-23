@@ -71,18 +71,27 @@ public static class NavigationManagerExtensions
             return null;
 
         var type = value.GetType();
-        if (type == typeof(string) || type == typeof(bool) || type == typeof(int) || type == typeof(long)
-            || type == typeof(float) || type == typeof(double) || type == typeof(decimal)
-            || type == typeof(Guid) || type == typeof(DateTime) || type == typeof(DateOnly) || type == typeof(TimeOnly))
-        {
+        if (IsSupportedByGetUriWithQueryParameters(type))
             return value;
+
+        if (ValueConverter.IsCollection(value))
+        {
+            // GetUriWithQueryParameters only accepts arrays, whose items have one of the supported types
+            if (type.IsSZArray && IsSupportedByGetUriWithQueryParameters(type.GetElementType()!))
+                return value;
+
+            return ValueConverter.ConvertItemsToStrings((System.Collections.IEnumerable)value);
         }
 
-        // Collections of supported types are handled natively by GetUriWithQueryParameters
-        if (value is System.Collections.IEnumerable)
-            return value;
-
         return ValueConverter.ConvertToString(value);
+    }
+
+    private static bool IsSupportedByGetUriWithQueryParameters(Type type)
+    {
+        type = Nullable.GetUnderlyingType(type) ?? type;
+        return type == typeof(string) || type == typeof(bool) || type == typeof(int) || type == typeof(long)
+            || type == typeof(float) || type == typeof(double) || type == typeof(decimal)
+            || type == typeof(Guid) || type == typeof(DateTime) || type == typeof(DateOnly) || type == typeof(TimeOnly);
     }
 
     private static PropertyInfo[] GetProperties(Type type)

@@ -1,0 +1,33 @@
+@using Microsoft.JSInterop
+@inject IJSRuntime JSRuntime
+<QueryStringA />
+<QueryStringB />
+<button @onclick="SetStateAsync">Set state</button>
+<button @onclick="ReadStateAsync">Read state</button>
+<p id="state">@state</p>
+
+@code {
+    private string? state;
+
+    private async Task SetStateAsync()
+    {
+        try
+        {
+            await JSRuntime.InvokeVoidAsync("history.replaceState", "initial state", "");
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+    }
+
+    private async Task ReadStateAsync()
+    {
+        try
+        {
+            state = await JSRuntime.InvokeAsync<string>("eval", "history.state");
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+    }
+}

@@ -1,0 +1,9 @@
+<ErrorBoundary>
+    <ChildContent><InfiniteScrollingPage ItemsProvider="ItemsProvider" /></ChildContent>
+    <ErrorContent><p id="boundary">@context.Message</p></ErrorContent>
+</ErrorBoundary>
+
+@code {
+    [Parameter]
+    public InfiniteScrollingItemsProviderRequestDelegate<int>? ItemsProvider { get; set; }
+}

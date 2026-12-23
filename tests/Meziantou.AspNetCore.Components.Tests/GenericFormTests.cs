@@ -6,6 +6,8 @@ using Meziantou.AspNetCore.Testing.Components;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.AspNetCore.Components.Rendering;
+using Microsoft.AspNetCore.Components.Web;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Meziantou.AspNetCore.Components.Tests;
 
@@ -257,4 +259,41 @@ public sealed class GenericFormTests
     private static string?[] GetValidationMessages<TComponent>(RenderedComponent<TComponent> component)
         where TComponent : IComponent
         => [.. component.FindAll(".validation-message").Select(message => message.TextContent).Where(text => !string.IsNullOrEmpty(text))];
+
+#pragma warning disable CA1819 // Properties should not return arrays
+    public sealed class RestrictedModel
+    {
+        private readonly string?[] _values = new string?[1];
+
+        public string? Name { get; set; }
+        public string Role { get; private set; } = "user";
+        public string Owner { get; internal set; } = "user";
+        public string Code { get; init; } = "code";
+        public string? this[int index] { get => _values[index]; set => _values[index] = value; }
+        public string? this[string key] { get => key; set => _values[0] = value; }
+    }
+#pragma warning restore CA1819
+
+    [Fact]
+    public async Task OnlyThePropertiesThatCallersCanSetAreFields()
+    {
+        var html = await RenderAsync(new RestrictedModel());
+
+        Assert.Equal(1, html.Split("<label", StringSplitOptions.None).Length - 1);
+        Assert.Contains(">Name</label>", html);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Interactive_ExceptionsOfModelChangedReachTheErrorBoundary(bool asynchronous)
+    {
+        await using var host = new ComponentTestHost();
+        host.Services.AddSingleton<IErrorBoundaryLogger, NullErrorBoundaryLogger>();
+        var page = await host.RenderAsync<GenericFormErrorPage>(parameters => parameters.Add(c => c.Asynchronous, asynchronous));
+
+        await page.GetByLabel("Full name").FillAsync("Ada");
+
+        await host.WaitForAssertionAsync(() => Assert.Equal("Cannot save", page.Find("#boundary").TextContent));
+    }
 }

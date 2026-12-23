@@ -22,22 +22,8 @@ public partial class UrlLogHighlighter : ILogHighlighter
 
     private static bool TryGetHttpUrl(string value, out string url)
     {
-        url = value;
-        while (url.Length > 0)
-        {
-            if (Uri.TryCreate(url, UriKind.Absolute, out var uri) && IsHttpScheme(uri.Scheme))
-            {
-                return true;
-            }
-
-            if (!ShouldTrimTrailingCharacter(url[^1]))
-                break;
-
-            url = url[..^1];
-        }
-
-        url = string.Empty;
-        return false;
+        url = value[..GetLengthWithoutTrailingPunctuation(value)];
+        return Uri.TryCreate(url, UriKind.Absolute, out var uri) && IsHttpScheme(uri.Scheme);
     }
 
     private static bool IsHttpScheme(string scheme)
@@ -45,9 +31,44 @@ public partial class UrlLogHighlighter : ILogHighlighter
         return scheme == Uri.UriSchemeHttp || scheme == Uri.UriSchemeHttps;
     }
 
-    private static bool ShouldTrimTrailingCharacter(char c)
+    // The punctuation at the end of a URL belongs to the sentence that contains it, even if it is valid in a URL. A closing
+    // bracket is part of the URL when the URL contains the opening one, such as https://en.wikipedia.org/wiki/A_(b).
+    // The rules are similar to the ones of GitHub: https://github.github.com/gfm/#extended-autolink-path-validation
+    private static int GetLengthWithoutTrailingPunctuation(ReadOnlySpan<char> url)
     {
-        return c is '.' or ',' or ';' or ':' or ')' or ']' or '}' or '!';
+        // The brackets are counted once, so the duration does not depend on the number of characters to remove
+        var unmatchedParentheses = url.Count(')') - url.Count('(');
+        var unmatchedSquareBrackets = url.Count(']') - url.Count('[');
+        var unmatchedCurlyBrackets = url.Count('}') - url.Count('{');
+
+        var length = url.Length;
+        while (length > 0)
+        {
+            switch (url[length - 1])
+            {
+                case '.' or ',' or ';' or ':' or '!' or '?':
+                    break;
+
+                case ')' when unmatchedParentheses > 0:
+                    unmatchedParentheses--;
+                    break;
+
+                case ']' when unmatchedSquareBrackets > 0:
+                    unmatchedSquareBrackets--;
+                    break;
+
+                case '}' when unmatchedCurlyBrackets > 0:
+                    unmatchedCurlyBrackets--;
+                    break;
+
+                default:
+                    return length;
+            }
+
+            length--;
+        }
+
+        return length;
     }
 
     // The regex matches in linear time. NonBacktracking would keep about 1 KB in memory for each character of the longest URL.

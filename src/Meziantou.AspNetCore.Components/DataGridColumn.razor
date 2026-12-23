@@ -27,7 +27,7 @@
     public RenderFragment<TRowData>? ChildContent { get; set; }
 
     private Func<TRowData, object>? compiledExpression;
-    private Expression? lastCompiledExpression;
+    private Expression<Func<TRowData, object>>? lastCompiledExpression;
     private RenderFragment? headerTemplate;
     private RenderFragment<TRowData>? cellTemplate;
 
@@ -50,8 +50,48 @@
     {
         if (lastCompiledExpression != Expression)
         {
-            compiledExpression = Expression?.Compile();
+            // The compiler creates a new expression for "item => item.Name" at each render of the parent. Compiling an
+            // expression is expensive, so the delegate is kept when the new expression reads the same members.
+            if (!IsSameMemberAccess(lastCompiledExpression, Expression))
+            {
+                compiledExpression = Expression?.Compile();
+            }
+
             lastCompiledExpression = Expression;
+        }
+    }
+
+    // Returns whether the two expressions read the same members of their parameter. The other expressions are never the
+    // same: they may contain the value of a captured variable, which can be different.
+    private static bool IsSameMemberAccess(Expression<Func<TRowData, object>>? left, Expression<Func<TRowData, object>>? right)
+    {
+        if (left is null || right is null)
+            return false;
+
+        Expression? leftNode = left.Body;
+        Expression? rightNode = right.Body;
+        while (true)
+        {
+            switch (leftNode, rightNode)
+            {
+                // The value types are converted to object
+                case (UnaryExpression { NodeType: ExpressionType.Convert } leftConvert, UnaryExpression { NodeType: ExpressionType.Convert } rightConvert)
+                    when leftConvert.Type == rightConvert.Type && leftConvert.Method == rightConvert.Method:
+                    leftNode = leftConvert.Operand;
+                    rightNode = rightConvert.Operand;
+                    break;
+
+                case (MemberExpression leftMember, MemberExpression rightMember) when leftMember.Member == rightMember.Member:
+                    leftNode = leftMember.Expression;
+                    rightNode = rightMember.Expression;
+                    break;
+
+                case (ParameterExpression, ParameterExpression):
+                    return true;
+
+                default:
+                    return false;
+            }
         }
     }
 

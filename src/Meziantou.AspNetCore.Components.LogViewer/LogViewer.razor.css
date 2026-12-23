@@ -91,27 +91,33 @@
 }
 
 .log-trace {
-    color: var(--color-log-trace);
+    --color-log-foreground: var(--color-log-trace);
+    color: var(--color-log-foreground);
 }
 
 .log-debug {
-    color: var(--color-log-debug);
+    --color-log-foreground: var(--color-log-debug);
+    color: var(--color-log-foreground);
 }
 
 .log-information {
-    color: var(--color-log-information);
+    --color-log-foreground: var(--color-log-information);
+    color: var(--color-log-foreground);
 }
 
 .log-warning {
-    color: var(--color-log-warning);
+    --color-log-foreground: var(--color-log-warning);
+    color: var(--color-log-foreground);
 }
 
 .log-error {
-    color: var(--color-log-error);
+    --color-log-foreground: var(--color-log-error);
+    color: var(--color-log-foreground);
 }
 
 .log-critical {
-    color: var(--color-log-critical);
+    --color-log-foreground: var(--color-log-critical);
+    color: var(--color-log-foreground);
 }
 
 .log-message-match {

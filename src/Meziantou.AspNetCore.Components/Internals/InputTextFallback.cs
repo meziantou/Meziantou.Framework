@@ -17,9 +17,10 @@ internal sealed class InputTextFallback<TValue> : InputBase<TValue>
         builder.OpenElement(0, "input");
         builder.AddMultipleAttributes(1, AdditionalAttributes);
         builder.AddAttribute(2, "type", "text");
-        builder.AddAttribute(3, "class", CssClass);
-        builder.AddAttribute(4, "value", BindConverter.FormatValue(CurrentValueAsString));
-        builder.AddAttribute(5, "onchange", EventCallback.Factory.CreateBinder<string?>(this, value => CurrentValueAsString = value, CurrentValueAsString));
+        builder.AddNameAttribute(3, NameAttributeValue);
+        builder.AddAttribute(4, "class", CssClass);
+        builder.AddAttribute(5, "value", BindConverter.FormatValue(CurrentValueAsString));
+        builder.AddAttribute(6, "onchange", EventCallback.Factory.CreateBinder<string?>(this, value => CurrentValueAsString = value, CurrentValueAsString));
         builder.CloseElement();
     }
 

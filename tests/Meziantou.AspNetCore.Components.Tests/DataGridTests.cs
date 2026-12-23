@@ -261,4 +261,29 @@ public sealed class DataGridTests
         Assert.Equal("cell", grid.Find("td").ComputedRole);
         Assert.Equal("Delete Ada", grid.GetByRole("button").GetElement().ComputedName);
     }
+
+    [Fact]
+    public async Task Interactive_AnUnchangedMemberAccessIsNotCompiledAgain()
+    {
+        await using var host = new ComponentTestHost();
+        var page = await host.RenderAsync<GridExpressionsPage>();
+        Assert.Equal(["1", "3", "1!"], page.FindAll("td").Select(cell => cell.TextContent));
+        var before = GetCompiledExpressions();
+
+        await page.SetParametersAsync(parameters => parameters.Add(c => c.Suffix, "?").Add(c => c.UseLength, true));
+
+        // The expressions are new instances. The first one reads the same members, the second one other members, and the
+        // last one a captured variable whose value is different.
+        Assert.Equal(["1", "6", "1?"], page.FindAll("td").Select(cell => cell.TextContent));
+        var after = GetCompiledExpressions();
+        Assert.Same(before[0], after[0]);
+        Assert.NotSame(before[1], after[1]);
+        Assert.NotSame(before[2], after[2]);
+
+        Delegate?[] GetCompiledExpressions()
+        {
+            var field = typeof(DataGridColumn<GridExpressionsPage.Row>).GetField("compiledExpression", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+            return [.. page.FindComponents<DataGridColumn<GridExpressionsPage.Row>>().Select(column => (Delegate?)field.GetValue(column.Instance))];
+        }
+    }
 }

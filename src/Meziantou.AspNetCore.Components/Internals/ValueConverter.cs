@@ -8,6 +8,36 @@ namespace Meziantou.AspNetCore.Components.Internals;
 /// </summary>
 internal static class ValueConverter
 {
+    /// <summary>
+    /// Returns whether a value is written as several values in a query string, such as an array. A type that is enumerable
+    /// but has its own representation as a string is a single value.
+    /// </summary>
+    public static bool IsCollection(object value)
+        => value is System.Collections.IEnumerable and not string && !TypeDescriptor.GetConverter(value.GetType()).CanConvertFrom(typeof(string));
+
+    /// <summary>Converts the items of a collection. A <see langword="null"/> item is converted to an empty string.</summary>
+    public static string[] ConvertItemsToStrings(System.Collections.IEnumerable values)
+        => [.. values.Cast<object?>().Select(static value => ConvertToString(value) ?? "")];
+
+    /// <summary>Converts the values to an array. Returns <see langword="false"/> when any of them is not valid.</summary>
+    public static bool TryConvertFromStrings(IReadOnlyList<string?> values, Type elementType, [NotNullWhen(true)] out Array? result)
+    {
+        var array = Array.CreateInstance(elementType, values.Count);
+        for (var i = 0; i < values.Count; i++)
+        {
+            if (!TryConvertFromString(values[i], elementType, out var value))
+            {
+                result = null;
+                return false;
+            }
+
+            array.SetValue(value, i);
+        }
+
+        result = array;
+        return true;
+    }
+
     public static bool TryConvertFromString(string? value, Type type, out object? result)
     {
         if (type == typeof(string))

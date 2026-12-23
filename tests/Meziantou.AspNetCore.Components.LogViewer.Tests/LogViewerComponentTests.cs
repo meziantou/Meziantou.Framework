@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using Meziantou.AspNetCore.Testing;
 using Meziantou.AspNetCore.Testing.Components;
 using Meziantou.Framework.WebPlatform.Dom;
@@ -230,7 +232,177 @@ public class LogViewerComponentTests
 
         var html = await RenderDetailsAsync(a);
 
-        Assert.Contains("&#8230;", html);
+        Assert.Contains("cyclic reference", html);
+    }
+
+    [Fact]
+    public async Task CaughtExceptionIsRenderedAsText()
+    {
+        Exception exception;
+        try
+        {
+            throw new InvalidOperationException("boom", new FormatException("inner"));
+        }
+        catch (InvalidOperationException ex)
+        {
+            exception = ex;
+        }
+
+        // The properties of an exception lead to the reflection objects of the method that threw
+        var table = await RenderDetailsAsync(new { Id = 1, Exception = exception });
+        Assert.Contains("System.InvalidOperationException: boom", table);
+        Assert.Contains("System.FormatException: inner", table);
+        Assert.Contains(nameof(CaughtExceptionIsRenderedAsText), table);
+        Assert.DoesNotContain("TargetSite", table);
+        Assert.InRange(table.Length, 0, 10_000);
+
+        var json = await RenderDetailsAsync(new { Id = 1, Exception = exception }, LogDetailsDisplayFormat.Json);
+        Assert.Contains("&quot;Id&quot;: 1", json);
+        Assert.Contains("System.InvalidOperationException: boom", json);
+        Assert.InRange(json.Length, 0, 10_000);
+
+        // The exception is a single value: there is no format to select
+        var root = await RenderDetailsAsync(exception);
+        Assert.Contains("System.InvalidOperationException: boom", root);
+        Assert.DoesNotContain("format-selector", root);
+    }
+
+    [Fact]
+    public async Task JsonValuesAreRenderedAsJson()
+    {
+        using var document = JsonDocument.Parse("""{"c":[3]}""");
+        var data = new
+        {
+            Node = JsonNode.Parse("""{"a":{"b":[1,2]}}"""),
+            Element = document.RootElement,
+            Document = document,
+        };
+
+        // The nodes have properties that lead to their parent and to the root
+        var html = await RenderDetailsAsync(data);
+        Assert.Contains("&quot;a&quot;: {", html);
+        Assert.Equal(2, html.Split("&quot;c&quot;: [").Length - 1);
+        Assert.DoesNotContain("Parent", html);
+        Assert.DoesNotContain("ValueKind", html);
+    }
+
+    [Fact]
+    public async Task TheSameObjectCanBeRenderedSeveralTimes()
+    {
+        var shared = new { Value = "shared" };
+        var html = await RenderDetailsAsync(new { First = shared, Second = shared });
+
+        Assert.Equal(2, html.Split(">shared</td>").Length - 1);
+        Assert.DoesNotContain("cyclic reference", html);
+    }
+
+    [Fact]
+    public async Task GraphThatGrowsAtEachLevelIsBounded()
+    {
+        // Each level has two items, which are different objects: 2^32 rows without a limit
+        var html = await RenderDetailsAsync(new Tree());
+
+        Assert.Contains("more items", html);
+        Assert.InRange(html.Length, 0, 2_000_000);
+    }
+
+    [Theory]
+    [InlineData(LogDetailsDisplayFormat.Table)]
+    [InlineData(LogDetailsDisplayFormat.Json)]
+    public async Task EndlessSequenceIsBounded(LogDetailsDisplayFormat format)
+    {
+        static IEnumerable<int> Endless()
+        {
+            for (var i = 0; ; i++)
+            {
+                yield return i % 10;
+            }
+        }
+
+        var html = await RenderDetailsAsync(new { Items = Endless() }, format);
+        Assert.Contains("\u2026", System.Net.WebUtility.HtmlDecode(html));
+        Assert.InRange(html.Length, 0, 3_000_000);
+    }
+
+    [Fact]
+    public async Task LargeSequenceShowsTheFirstItems()
+    {
+        var html = await RenderDetailsAsync(new { Items = new byte[100_000] });
+        Assert.Contains("[999]:", html);
+        Assert.DoesNotContain("[1000]:", html);
+        Assert.Contains("more items", html);
+
+        var complete = await RenderDetailsAsync(new { Items = new byte[1_000] });
+        Assert.Contains("[999]:", complete);
+        Assert.DoesNotContain("more items", complete);
+    }
+
+    [Fact]
+    public async Task SequenceThatThrowsShowsTheItemsAndTheError()
+    {
+        static IEnumerable<string> Throwing()
+        {
+            yield return "first item";
+            throw new InvalidOperationException("boom");
+        }
+
+        var html = await RenderDetailsAsync(new { Items = Throwing(), Other = "other value" });
+        Assert.Contains("first item", html);
+        Assert.Contains("<i class=\"value-error\"", html);
+        Assert.Contains(">boom</i>", html);
+        Assert.Contains("other value", html);
+    }
+
+    [Theory]
+    [InlineData(LogDetailsDisplayFormat.Table)]
+    [InlineData(LogDetailsDisplayFormat.Json)]
+    public async Task ExceptionWhoseMessageThrowsIsRenderedAsAnError(LogDetailsDisplayFormat format)
+    {
+        static IEnumerable<string> Throwing()
+        {
+            yield return "first item";
+            throw new ThrowingMessageException();
+        }
+
+        Assert.Contains(nameof(ThrowingMessageException), await RenderDetailsAsync(new { Items = Throwing() }, format));
+        Assert.Contains(nameof(ThrowingMessageException), await RenderDetailsAsync(new WithThrowingMessage(), format));
+    }
+
+    [Fact]
+    public async Task ThrowingPropertyGetterIsRenderedAsAnErrorInJsonFormat()
+    {
+        Assert.Contains("boom", await RenderDetailsAsync(new WithThrowingGetter(), LogDetailsDisplayFormat.Json));
+    }
+
+    private sealed class Tree
+    {
+#pragma warning disable CA1822 // Mark members as static
+        public Tree Left => new();
+
+        public Tree Right => new();
+#pragma warning restore CA1822
+    }
+
+    [Theory]
+    [InlineData("\u001b[7mX")]
+    [InlineData("\u001b[7;31mX")]
+    [InlineData("\u001b[7;41mX")]
+    public async Task Interactive_InverseTextIsReadableForEachLevel(string message)
+    {
+        await using var host = CreateInteractiveHost();
+        var levels = Enum.GetValues<LogLevel>();
+        var viewer = await host.RenderAsync<LogViewer>(parameters => parameters.Add(c => c.Entries, levels.Select(level => Entry(message, level)).ToArray()));
+
+        var window = host.BrowsingContext.Window;
+        var spans = viewer.FindAll(".log-ansi");
+        Assert.Equal(levels.Length, spans.Count);
+        foreach (var span in spans)
+        {
+            var style = window.GetComputedStyle(span);
+            Assert.StartsWith("rgb(", style.Color);
+            Assert.StartsWith("rgb(", style.GetPropertyValue("background-color"));
+            Assert.NotEqual(style.Color, style.GetPropertyValue("background-color"));
+        }
     }
 
     [Fact]
@@ -297,6 +469,32 @@ public class LogViewerComponentTests
 
         public string Bad => throw new InvalidOperationException("boom");
 #pragma warning restore CA1822
+    }
+
+    private sealed class WithThrowingMessage
+    {
+#pragma warning disable CA1822 // Mark members as static
+        public string Bad => throw new ThrowingMessageException();
+#pragma warning restore CA1822
+    }
+
+    private sealed class ThrowingMessageException : Exception
+    {
+        public ThrowingMessageException()
+        {
+        }
+
+        public ThrowingMessageException(string message)
+            : base(message)
+        {
+        }
+
+        public ThrowingMessageException(string message, Exception innerException)
+            : base(message, innerException)
+        {
+        }
+
+        public override string Message => throw new InvalidOperationException("message");
     }
 
     private sealed class Node(string name)

@@ -849,6 +849,7 @@
   <Folder Name="/fuzz/">
     <Project Path="fuzz/Meziantou.AspNetCore.Authentication.HttpBasic.Fuzz/Meziantou.AspNetCore.Authentication.HttpBasic.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.AspNetCore.Components.Fuzz/Meziantou.AspNetCore.Components.Fuzz.csproj" />
+    <Project Path="fuzz/Meziantou.AspNetCore.Components.LogViewer.Fuzz/Meziantou.AspNetCore.Components.LogViewer.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.AspNetCore.Testing.Fuzz/Meziantou.AspNetCore.Testing.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.FileReferencer.Fuzz/Meziantou.FileReferencer.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.AnsiFormatting.Fuzz/Meziantou.Framework.AnsiFormatting.Fuzz.csproj" />

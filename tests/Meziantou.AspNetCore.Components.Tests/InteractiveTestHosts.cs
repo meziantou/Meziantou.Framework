@@ -9,9 +9,18 @@ internal static class InteractiveTestHosts
     /// Creates a host whose page runs JavaScript: the components import their own modules, served at the URLs of a Razor
     /// class library (<c>_content/Meziantou.AspNetCore.Components/...</c>) from the output folder of the tests.
     /// </summary>
-    public static ComponentTestHost CreateWithJavaScript() => new(new ComponentTestHostOptions
+    public static ComponentTestHost CreateWithJavaScript(string? styleSheet = null)
     {
-        EnableJavaScript = true,
-        StaticFiles = { ["/"] = Path.Combine(AppContext.BaseDirectory, "wwwroot") },
-    });
+        var options = new ComponentTestHostOptions
+        {
+            EnableJavaScript = true,
+            StaticFiles = { ["/"] = Path.Combine(AppContext.BaseDirectory, "wwwroot") },
+        };
+        if (styleSheet is not null)
+        {
+            options.StyleSheets.Add(styleSheet);
+        }
+
+        return new ComponentTestHost(options);
+    }
 }

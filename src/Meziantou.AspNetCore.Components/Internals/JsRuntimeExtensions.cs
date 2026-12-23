@@ -20,17 +20,6 @@ internal static class JsRuntimeExtensions
         }
     }
 
-    public static async ValueTask SafeInvokeVoidAsync(this IJSRuntime jsRuntime, string identifier, CancellationToken cancellationToken, params object?[] args)
-    {
-        try
-        {
-            await jsRuntime.InvokeVoidAsync(identifier, cancellationToken, args);
-        }
-        catch (Exception ex) when (IsIgnorable(ex))
-        {
-        }
-    }
-
     public static async ValueTask SafeInvokeVoidAsync(this IJSObjectReference jsRuntime, string identifier, CancellationToken cancellationToken, params object?[] args)
     {
         try

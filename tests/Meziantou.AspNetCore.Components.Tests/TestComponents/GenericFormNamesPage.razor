@@ -1,0 +1,18 @@
+<EditForm Model="contact">
+    <GenericForm @bind-Model="contact" />
+    <GenericForm @bind-Model="contacts[1]" />
+    @* The expression contains a method call, which Blazor cannot format *@
+    <GenericForm TModel="Contact" Model="contacts[1]" ModelExpression="() => GetContact()" />
+</EditForm>
+
+@code {
+    private Contact contact = new();
+    private Contact[] contacts = [new(), new()];
+
+    private Contact GetContact() => contacts[1];
+
+    public sealed class Contact
+    {
+        public string? Name { get; set; }
+    }
+}

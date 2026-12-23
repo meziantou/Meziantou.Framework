@@ -1,0 +1,28 @@
+<EditForm Model="this">
+    <label for="date">Date</label>
+    <InputDateTime id="date" @bind-Value="Date" />
+    <label for="nullable-date">Nullable date</label>
+    <InputDateTime id="nullable-date" @bind-Value="NullableDate" />
+    <label for="instant">Instant</label>
+    <InputDateTime id="instant" @bind-Value="Instant" Offset="Offset" />
+    <label for="nullable-instant">Nullable instant</label>
+    <InputDateTime id="nullable-instant" @bind-Value="NullableInstant" Offset="Offset" />
+    <label for="seconds">Seconds</label>
+    <InputDateTime id="seconds" @bind-Value="Seconds" step="1" />
+    <ValidationSummary />
+</EditForm>
+
+@code {
+    [Parameter]
+    public TimeSpan? Offset { get; set; }
+
+    public DateTime Date { get; set; } = new(2024, 1, 1, 10, 0, 0);
+
+    public DateTime? NullableDate { get; set; }
+
+    public DateTimeOffset Instant { get; set; } = new(2024, 6, 1, 12, 0, 0, TimeSpan.Zero);
+
+    public DateTimeOffset? NullableInstant { get; set; }
+
+    public DateTime Seconds { get; set; } = new(2024, 1, 1, 10, 0, 7);
+}

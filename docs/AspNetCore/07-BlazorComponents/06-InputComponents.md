@@ -3,7 +3,7 @@ title: Input components
 description: Edit dates with a time, enums, GUIDs and URLs in a Blazor EditForm, with validation of what the user types.
 ---
 
-The input components derive from `InputBase<TValue>`: use them in an `EditForm` with `@bind-Value`, like the inputs of Blazor. A value that cannot be parsed shows a validation message.
+The input components derive from `InputBase<TValue>`: use them in an `EditForm` with `@bind-Value`, like the inputs of Blazor. A value that cannot be parsed shows a validation message. With static server-side rendering, the inputs have the `name` that `[SupplyParameterFromForm]` reads, as the ones of Blazor do.
 
 <!-- ref:../../../samples/BlazorAppSample/Documentation/InputComponentsExample.razor;format=md-fenced-code-block -->
 ```razor
@@ -41,9 +41,11 @@ The input components derive from `InputBase<TValue>`: use them in an `EditForm` 
 
 ## Dates with a time
 
-[InputDateTime\<TValue\>](cref:Meziantou.AspNetCore.Components.InputDateTime{TValue}) renders `<input type="datetime-local">` for a `DateTime`, a `DateTimeOffset`, or their nullable versions. The browser input has no seconds, so values are truncated to the minute.
+[InputDateTime\<TValue\>](cref:Meziantou.AspNetCore.Components.InputDateTime{TValue}) renders `<input type="datetime-local">` for a `DateTime`, a `DateTimeOffset`, or their nullable versions. The browser edits the minutes by default, so the displayed value is truncated to the minute. Set the `step` attribute, in seconds, to edit more: `step="1"` for the seconds, `step="0.001"` for the milliseconds, or `step="any"`.
 
-A `datetime-local` input has no time zone. For a `DateTimeOffset`, set [Offset](cref:Meziantou.AspNetCore.Components.InputDateTime{TValue}.Offset) to say in which offset the user types; without it, the offset of the machine that runs the component is used, which is the offset of the **server** with Blazor Server. Get the user's offset with [`TimeZoneService`](09-TimeZones.md):
+A value that is not a date and time shows `ParsingErrorMessage`, `The {0} field must be a date and time.` by default, where `{0}` is the display name of the input, or the name of the field.
+
+A `datetime-local` input has no time zone. For a `DateTimeOffset`, set [Offset](cref:Meziantou.AspNetCore.Components.InputDateTime{TValue}.Offset) to say in which offset the value is displayed and the user types; without it, the offset of the machine that runs the component is used, which is the offset of the **server** with Blazor Server. Get the user's offset with [`TimeZoneService`](09-TimeZones.md):
 
 <!-- ref:../../../samples/BlazorAppSample/Documentation/InputDateTimeOffsetExample.razor;format=md-fenced-code-block -->
 ```razor
@@ -75,11 +77,15 @@ A `datetime-local` input has no time zone. For a `DateTimeOffset`, set [Offset](
 ```
 <!-- endref -->
 
-[Offset](cref:Meziantou.AspNetCore.Components.InputDateTime{TValue}.Offset) is only used to read what the user types; it has no effect on a `DateTime`.
+Displaying a value and reading it back gives the same instant, whatever its original offset: `2025-03-14T09:30+01:00` is displayed as `08:30` when [Offset](cref:Meziantou.AspNetCore.Components.InputDateTime{TValue}.Offset) is zero. [Offset](cref:Meziantou.AspNetCore.Components.InputDateTime{TValue}.Offset) has no effect on a `DateTime`.
+
+Without [Offset](cref:Meziantou.AspNetCore.Components.InputDateTime{TValue}.Offset), the times of the hour that is repeated at the end of the daylight saving time are ambiguous. The input keeps the offset of the current value for them, so that changing the minutes does not move the value by an hour. When there is no current value, it uses the standard time.
+
+In a statically rendered form, Blazor reads the posted value, not the component: it reads a `DateTimeOffset` in the offset of the server. Use a `DateTime` in these forms, and convert it.
 
 ## Enums
 
-[InputEnumSelect\<TEnum\>](cref:Meziantou.AspNetCore.Components.InputEnumSelect{TEnum}) renders a `<select>` with an option per enum value. The text of an option is the `[Display(Name = "...")]` of the member, or its name.
+[InputEnumSelect\<TEnum\>](cref:Meziantou.AspNetCore.Components.InputEnumSelect{TEnum}) renders a `<select>` with an option per enum value. The text of an option is the `[Display(Name = "...")]` of the member, or its name. With `ResourceType`, the text is read in the current UI culture each time the component renders. Members with the same value have a single option.
 
 For a nullable enum, an empty option comes first, so `null` can be selected; its text is [EmptyOptionText](cref:Meziantou.AspNetCore.Components.InputEnumSelect{TEnum}.EmptyOptionText) (empty by default).
 

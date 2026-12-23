@@ -1,0 +1,38 @@
+<InfiniteScrolling @ref="list" ItemsProvider="GetItems" OnError="exception => error = exception.Message">
+    <ItemTemplate Context="item">
+        <div>Item @item</div>
+    </ItemTemplate>
+</InfiniteScrolling>
+
+@if (error is not null)
+{
+    <p>Cannot load the items: @error</p>
+    <button @onclick="Retry">Start again</button>
+}
+
+@code {
+    private InfiniteScrolling<int>? list;
+    private string? error;
+
+    private Task<IEnumerable<int>> GetItems(InfiniteScrollingItemsProviderRequest request)
+    {
+        if (request.StartIndex >= 100)
+            throw new InvalidOperationException("The server is not available");
+
+        return Task.FromResult(Enumerable.Range(request.StartIndex, 20));
+    }
+
+    private async Task Retry()
+    {
+        error = null;
+        try
+        {
+            await list!.RefreshDataAsync();
+        }
+        catch (Exception ex)
+        {
+            // The errors of RefreshDataAsync go to its caller, not to OnError
+            error = ex.Message;
+        }
+    }
+}

@@ -121,11 +121,63 @@ Call [RefreshDataAsync](cref:Meziantou.AspNetCore.Components.InfiniteScrolling{T
 ```
 <!-- endref -->
 
-Assigning another delegate to [ItemsProvider](cref:Meziantou.AspNetCore.Components.InfiniteScrolling{T}.ItemsProvider) also clears the items.
+Assigning another delegate to [ItemsProvider](cref:Meziantou.AspNetCore.Components.InfiniteScrolling{T}.ItemsProvider) also discards the items and starts again with the new provider. Two delegates are the same when they call the same method on the same object: a method (`ItemsProvider="GetItems"`), or a lambda that only uses the members of the component, is the same at each render. A lambda that captures a local variable, such as the variable of a `@foreach`, is another delegate each time, which resets the list whenever the parent renders: store it in a field instead.
+
+## Handle errors
+
+Set [OnError](cref:Meziantou.AspNetCore.Components.InfiniteScrolling{T}.OnError) to know when [ItemsProvider](cref:Meziantou.AspNetCore.Components.InfiniteScrolling{T}.ItemsProvider) throws while the user scrolls:
+
+<!-- ref:../../../samples/BlazorAppSample/Documentation/InfiniteScrollingOnErrorExample.razor;format=md-fenced-code-block -->
+```razor
+<InfiniteScrolling @ref="list" ItemsProvider="GetItems" OnError="exception => error = exception.Message">
+    <ItemTemplate Context="item">
+        <div>Item @item</div>
+    </ItemTemplate>
+</InfiniteScrolling>
+
+@if (error is not null)
+{
+    <p>Cannot load the items: @error</p>
+    <button @onclick="Retry">Start again</button>
+}
+
+@code {
+    private InfiniteScrolling<int>? list;
+    private string? error;
+
+    private Task<IEnumerable<int>> GetItems(InfiniteScrollingItemsProviderRequest request)
+    {
+        if (request.StartIndex >= 100)
+            throw new InvalidOperationException("The server is not available");
+
+        return Task.FromResult(Enumerable.Range(request.StartIndex, 20));
+    }
+
+    private async Task Retry()
+    {
+        error = null;
+        try
+        {
+            await list!.RefreshDataAsync();
+        }
+        catch (Exception ex)
+        {
+            // The errors of RefreshDataAsync go to its caller, not to OnError
+            error = ex.Message;
+        }
+    }
+}
+```
+<!-- endref -->
+
+- The loaded items stay displayed, and none of the items of the failed request is added. The same request is made again when the user scrolls away from the end of the list and back.
+- Without [OnError](cref:Meziantou.AspNetCore.Components.InfiniteScrolling{T}.OnError), the exception goes to the closest `ErrorBoundary`, which replaces the list with its error content. Without an `ErrorBoundary`, it is an unhandled exception: with Blazor Server, it ends the circuit.
+- [RefreshDataAsync](cref:Meziantou.AspNetCore.Components.InfiniteScrolling{T}.RefreshDataAsync) throws the exception to its caller instead.
+- The exceptions of a request that was canceled, because the list was reset or the component was disposed, are ignored.
 
 ## In a table or a scrollable container
 
-The component renders an element after the last item to detect when the end is visible. It is a `<div>` by default; set [LastItemIndicatorElement](cref:Meziantou.AspNetCore.Components.InfiniteScrolling{T}.LastItemIndicatorElement) when the items are in an element that only accepts some children, such as `tr` in a `<table>`. The end of the list is detected in the closest ancestor that scrolls (its `overflow` is not `visible`), so the component also works in a scrollable container, vertically or horizontally:
+The component renders an element after the last item to detect when the end is visible. It is a `<div>` by default; set [LastItemIndicatorElement](cref:Meziantou.AspNetCore.Components.InfiniteScrolling{T}.LastItemIndicatorElement) when the items are in an element that only accepts some children, such as `tr` in a `<table>`. Items are loaded when this element is visible on the screen. A scrollable container hides it until the user reaches the end of the list, so the component also works in a container, vertically or horizontally. The items of a container that is below the visible part of the page are only loaded once the user scrolls to it.
 
 <!-- ref:../../../samples/BlazorAppSample/Pages/InfiniteScrollingContainersDemo.razor;format=md-fenced-code-block -->
 ```razor

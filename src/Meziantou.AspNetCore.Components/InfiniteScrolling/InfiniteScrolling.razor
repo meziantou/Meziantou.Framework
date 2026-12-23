@@ -29,6 +29,8 @@
     private bool _enumerationCompleted;
     private CancellationTokenSource? _loadItemsCts;
     private InfiniteScrollingItemsProviderRequestDelegate<T>? _itemsProvider;
+    private Observation _nextObservation;
+    private bool _disposed;
 
     private bool IsLoading => _loadItemsCts != null;
 
@@ -45,6 +47,17 @@
     public RenderFragment? LoadingTemplate { get; set; }
 
     /// <summary>
+    /// Gets or sets the callback invoked when <see cref="ItemsProvider"/> throws while the user scrolls. The loaded items stay
+    /// displayed, and the next items are requested again when the user scrolls away from the end of the list and back.
+    /// </summary>
+    /// <remarks>
+    /// Without a callback, the exception is reported to the closest error boundary, which replaces its content. When there is
+    /// no error boundary, it is an unhandled exception, which ends the circuit with Blazor Server.
+    /// </remarks>
+    [Parameter]
+    public EventCallback<Exception> OnError { get; set; }
+
+    /// <summary>
     /// Gets or sets the tag name of the HTML element that will be used as the virtualization spacer.
     /// One such element will be rendered before the visible items, and one more after them, using
     /// an explicit "height" style to control the scroll range.
@@ -56,8 +69,50 @@
     [Parameter]
     public string LastItemIndicatorElement { get; set; } = "div";
 
+    /// <summary>Loads the next items. The script calls this method when the end of the list becomes visible.</summary>
+    /// <returns>A task that represents the asynchronous operation.</returns>
+    /// <remarks>An exception thrown by <see cref="ItemsProvider"/> is reported to <see cref="OnError"/>, or to the closest error boundary.</remarks>
     [JSInvokable]
     public async Task LoadMoreItems()
+    {
+        try
+        {
+            await LoadMoreItemsCore();
+        }
+        catch (Exception ex)
+        {
+            // The caller is the script, which cannot handle the exception
+            await ReportErrorAsync(ex);
+        }
+    }
+
+    private async Task ReportErrorAsync(Exception exception)
+    {
+        if (OnError.HasDelegate)
+        {
+            try
+            {
+                await OnError.InvokeAsync(exception);
+                return;
+            }
+            catch (Exception ex)
+            {
+                exception = ex;
+            }
+        }
+
+        await DispatchExceptionAsync(exception);
+    }
+
+    /// <summary>Discards the loaded items, cancels the running request, and loads the first items.</summary>
+    /// <returns>A task that represents the asynchronous operation. It fails when <see cref="ItemsProvider"/> throws.</returns>
+    public async Task RefreshDataAsync()
+    {
+        Reset();
+        await LoadMoreItemsCore();
+    }
+
+    private async Task LoadMoreItemsCore()
     {
         if (_loadItemsCts != null)
             return;
@@ -71,29 +126,36 @@
         try
         {
             StateHasChanged(); // Allow the UI to display the loading indicator
-            try
-            {
-                var newItems = await ItemsProvider(new InfiniteScrollingItemsProviderRequest(items.Count, cts.Token));
-                if (!cts.IsCancellationRequested)
-                {
-                    var length = items.Count;
-                    items.AddRange(newItems);
 
-                    if (items.Count == length)
-                    {
-                        _enumerationCompleted = true;
-                    }
-                    else
-                    {
-                        System.Diagnostics.Debug.Assert(_instance != null);
-                        await _instance.SafeInvokeVoidAsync("onNewItems");
-                    }
-                }
-            }
-            catch (OperationCanceledException oce) when (oce.CancellationToken == cts.Token)
+            var result = await ItemsProvider(new InfiniteScrollingItemsProviderRequest(items.Count, cts.Token));
+            if (cts.IsCancellationRequested)
+                return;
+
+            // Enumerate the sequence before adding the items: when it throws, the next load must not add the same items again
+            var newItems = result.ToArray();
+            if (cts.IsCancellationRequested)
+                return;
+
+            items.AddRange(newItems);
+            if (newItems.Length == 0)
             {
-                // No-op; we canceled the operation, so it's fine to suppress this exception.
+                _enumerationCompleted = true;
             }
+            else
+            {
+                _nextObservation = Observation.Immediate;
+            }
+        }
+        catch (Exception) when (cts.IsCancellationRequested)
+        {
+            // The list was reset or the component is disposed: nobody is interested in the result of this load
+            return;
+        }
+        catch
+        {
+            // The end of the list is probably still visible: loading the items again now would fail in a loop
+            _nextObservation = Observation.AfterScroll;
+            throw;
         }
         finally
         {
@@ -103,33 +165,33 @@
             if (ReferenceEquals(_loadItemsCts, cts))
             {
                 _loadItemsCts = null;
+                StateHasChanged(); // Display the new items and hide the loading indicator
             }
 
             cts.Dispose();
         }
-
-        StateHasChanged(); // Display the new items and hide the loading indicator
     }
 
-    public async Task RefreshDataAsync()
+    private void Reset()
     {
-        _loadItemsCts?.Cancel(); // Will be disposed by the LoadMoreData method
+        _loadItemsCts?.Cancel(); // Will be disposed by the LoadMoreItemsCore method
         _loadItemsCts = null;
 
         _items = new List<T>();
         _enumerationCompleted = false;
-        await LoadMoreItems();
+        _nextObservation = Observation.None;
     }
 
     protected override void OnParametersSet()
     {
         base.OnParametersSet();
 
-        // Clear items when the provider changed
+        // Clear the items when the provider changed, and load the ones of the new provider if the end of the list is
+        // visible. The script stopped to observe it if the previous provider had no more items.
         if (ItemsProvider != _itemsProvider)
         {
-            _items = new List<T>();
-            _enumerationCompleted = false;
+            Reset();
+            _nextObservation = Observation.Immediate;
         }
 
         _itemsProvider = ItemsProvider;
@@ -140,21 +202,54 @@
         // Initialize the IntersectionObserver
         if (firstRender)
         {
-            try
+            // The script observes the end of the list as soon as it is initialized
+            _nextObservation = Observation.None;
+            await InitializeScriptAsync();
+        }
+
+        // The script observes the end of the list once the new items are displayed: before that, the end of the list is
+        // still visible, which loads the next items even if the new ones fill the view.
+        if (_instance != null && _nextObservation != Observation.None)
+        {
+            var functionName = _nextObservation == Observation.Immediate ? "onNewItems" : "onLoadFailed";
+            _nextObservation = Observation.None;
+            await _instance.SafeInvokeVoidAsync(functionName);
+        }
+    }
+
+    private async Task InitializeScriptAsync()
+    {
+        IJSObjectReference? module = null;
+        IJSObjectReference? instance = null;
+        try
+        {
+            module = await JSRuntime.InvokeAsync<IJSObjectReference>("import", "./_content/Meziantou.AspNetCore.Components/InfiniteScrolling.js");
+            if (!_disposed)
             {
-                _module = await JSRuntime.InvokeAsync<IJSObjectReference>("import", "./_content/Meziantou.AspNetCore.Components/InfiniteScrolling.js");
                 _currentComponentReference = DotNetObjectReference.Create(this);
-                _instance = await _module.InvokeAsync<IJSObjectReference>("initialize", _lastItemIndicator, _currentComponentReference);
+                instance = await module.InvokeAsync<IJSObjectReference>("initialize", _lastItemIndicator, _currentComponentReference);
             }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine($"Failed to initialize IntersectionObserver: {ex}");
-            }
+        }
+        catch (Exception ex) when (_disposed || ex is JSDisconnectedException or OperationCanceledException or ObjectDisposedException)
+        {
+            // The component or the circuit is going away. Any other error must be visible, as the list stays empty.
+        }
+
+        if (_disposed)
+        {
+            await DisposeScriptAsync(module, instance);
+        }
+        else
+        {
+            _module = module;
+            _instance = instance;
         }
     }
 
     public async ValueTask DisposeAsync()
     {
+        _disposed = true;
+
         // Cancel the current load items operation. Without the Cancel the items provider keeps running after the
         // component is gone, then appends items and calls StateHasChanged on a disposed component.
         if (_loadItemsCts != null)
@@ -164,19 +259,31 @@
         }
 
         // Stop the IntersectionObserver
-        if (_instance != null)
-        {
-            await _instance.SafeInvokeVoidAsync("dispose");
-            await _instance.DisposeAsync();
-            _instance = null;
-        }
-
-        if (_module != null)
-        {
-            await _module.DisposeAsync();
-        }
-
+        var (module, instance) = (_module, _instance);
+        _module = null;
+        _instance = null;
+        await DisposeScriptAsync(module, instance);
         _currentComponentReference?.Dispose();
+    }
+
+    private static async Task DisposeScriptAsync(IJSObjectReference? module, IJSObjectReference? instance)
+    {
+        try
+        {
+            if (instance != null)
+            {
+                await instance.InvokeVoidAsync("dispose");
+                await instance.DisposeAsync();
+            }
+
+            if (module != null)
+            {
+                await module.DisposeAsync();
+            }
+        }
+        catch (Exception ex) when (ex is JSDisconnectedException or OperationCanceledException or ObjectDisposedException)
+        {
+        }
     }
 
     private void RenderLastElement(RenderTreeBuilder __builder)
@@ -187,5 +294,17 @@
         __builder.AddAttribute(1001, "style", style);
         __builder.AddElementReferenceCapture(1002, element => _lastItemIndicator = element);
         __builder.CloseElement();
+    }
+
+    // What the script does after the next render
+    private enum Observation
+    {
+        None,
+
+        // Load the next items if the end of the list is visible
+        Immediate,
+
+        // Load the next items when the end of the list becomes visible again
+        AfterScroll,
     }
 }

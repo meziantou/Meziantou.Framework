@@ -27,6 +27,7 @@ In a Blazor application, a link such as `page#usage` does not scroll to the elem
 - When the component is first rendered, it scrolls to the element whose `id` is the fragment of the URL, so a link opened from outside the application lands on the right section.
 - After that, it scrolls each time the location changes.
 - The scrolling is smooth and aligns the element with the top of the view. Nothing happens when no element has that `id`.
+- As in a browser, the fragment is first compared with the `id` as it is, then decoded: `#caf%C3%A9` scrolls to the element whose `id` is `café`.
 - Text fragments (`#usage:~:text=install`) are supported: the part before `:~:` is used as the `id`.
 
 The component renders nothing. It only scrolls once the component is interactive.

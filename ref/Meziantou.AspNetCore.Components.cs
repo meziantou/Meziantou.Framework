@@ -84,6 +84,7 @@ namespace Meziantou.AspNetCore.Components
         public Microsoft.AspNetCore.Components.RenderFragment<Meziantou.AspNetCore.Components.GenericFormField<TModel>>? FieldTemplate { get => throw null; set { } }
         public TModel? Model { get => throw null; set { } }
         public Microsoft.AspNetCore.Components.EventCallback<TModel> ModelChanged { get => throw null; set { } }
+        public System.Linq.Expressions.Expression<System.Func<TModel>>? ModelExpression { get => throw null; set { } }
         #nullable disable
         protected override void BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) { }
         #nullable restore
@@ -105,6 +106,7 @@ namespace Meziantou.AspNetCore.Components
         public Meziantou.AspNetCore.Components.InfiniteScrollingItemsProviderRequestDelegate<T>? ItemsProvider { get => throw null; set { } }
         public string LastItemIndicatorElement { get => throw null; set { } }
         public Microsoft.AspNetCore.Components.RenderFragment? LoadingTemplate { get => throw null; set { } }
+        public Microsoft.AspNetCore.Components.EventCallback<System.Exception> OnError { get => throw null; set { } }
         #nullable disable
         protected override void BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) { }
         #nullable restore
@@ -118,8 +120,8 @@ namespace Meziantou.AspNetCore.Components
     public class InputDateTime<TValue> : Microsoft.AspNetCore.Components.Forms.InputDate<TValue>
     {
         public System.TimeSpan? Offset { get => throw null; set { } }
-        protected override void BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder builder) { }
         protected override string FormatValueAsString(TValue? value) => throw null;
+        protected override void OnParametersSet() { }
         protected override bool TryParseValueFromString(string? value, [System.Diagnostics.CodeAnalysis.MaybeNullWhen(false)] out TValue result, [System.Diagnostics.CodeAnalysis.NotNullWhen(false)] out string? validationErrorMessage) => throw null;
     }
 

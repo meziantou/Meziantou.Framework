@@ -1,0 +1,14 @@
+@inject QueryStringService QueryString
+<button @onclick="UpdateAsync">B in place</button>
+
+@code {
+    [Parameter]
+    [SupplyParameterFromQuery]
+    public int[]? B { get; set; }
+
+    private async Task UpdateAsync()
+    {
+        B = [2, 3];
+        await QueryString.UpdateQueryString(this, reloadPage: false);
+    }
+}

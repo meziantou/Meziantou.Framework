@@ -39,7 +39,7 @@ public class LogHighlighterTests
     public void LongUrlDoesNotAllocateMemoryForEachCharacter()
     {
         // A regex with NonBacktracking allocates, and keeps, about 1 KB for each character of the URL
-        var url = "http://test.com/" + new string(')', 40_000);
+        var url = "http://test.com/" + new string('a', 40_000);
         var highlighter = new UrlLogHighlighter();
 
         var allocatedBytes = GC.GetAllocatedBytesForCurrentThread();
@@ -62,6 +62,84 @@ public class LogHighlighterTests
     {
         var result = Highlight("a http://test.com, b", new UrlLogHighlighter());
         Assert.Equal("a <a scope class='log-message-match-link' target='_blank' rel='noopener noreferrer' href='http://test.com'>http://test.com</a>, b", result);
+    }
+
+    [Theory]
+    [InlineData("See https://example.com/docs.", "https://example.com/docs")]
+    [InlineData("(see https://example.com/docs)", "https://example.com/docs")]
+    [InlineData("(see https://example.com/docs).", "https://example.com/docs")]
+    [InlineData("see https://example.com/a, b", "https://example.com/a")]
+    [InlineData("http://test.com.", "http://test.com")]
+    [InlineData("https://example.com/?a=1&b=2; c", "https://example.com/?a=1&b=2")]
+    [InlineData("did you read https://example.com/?a=1?", "https://example.com/?a=1")]
+    [InlineData("https://example.com/#section!", "https://example.com/#section")]
+    [InlineData("https://example.com/a.b,c", "https://example.com/a.b,c")]
+    [InlineData("https://example.com/a...", "https://example.com/a")]
+    [InlineData("https://example.com/a/", "https://example.com/a/")]
+    [InlineData("https://en.wikipedia.org/wiki/A_(b)", "https://en.wikipedia.org/wiki/A_(b)")]
+    [InlineData("(https://en.wikipedia.org/wiki/A_(b))", "https://en.wikipedia.org/wiki/A_(b)")]
+    [InlineData("(https://en.wikipedia.org/wiki/A_(b).)", "https://en.wikipedia.org/wiki/A_(b)")]
+    [InlineData("[https://example.com/?a[0]=1&b[1]]", "https://example.com/?a[0]=1&b[1]")]
+    [InlineData("{https://example.com/{id}}", "https://example.com/{id}")]
+    [InlineData("[link](https://example.com/a)", "https://example.com/a")]
+    [InlineData("http://[::1]", "http://[::1]")]
+    [InlineData("http://[::1]:5000.", "http://[::1]:5000")]
+    public void UrlDoesNotContainTheTrailingPunctuation(string text, string expectedUrl)
+    {
+        var result = Assert.Single(new UrlLogHighlighter().Process(text));
+        Assert.Equal(expectedUrl, result.Link);
+        Assert.Equal(expectedUrl, text.Substring(result.Index, result.Length));
+    }
+
+    [Theory]
+    [InlineData("\u001b[7mX\u001b[0m", "color: var(--color-background);background-color: var(--color-log-foreground);")]
+    [InlineData("\u001b[7;31mX\u001b[0m", "color: var(--color-background);background-color: rgb(205, 49, 49);")]
+    [InlineData("\u001b[7;41mX\u001b[0m", "color: rgb(205, 49, 49);background-color: var(--color-log-foreground);")]
+    [InlineData("\u001b[7;31;42mX\u001b[0m", "color: rgb(13, 188, 121);background-color: rgb(205, 49, 49);")]
+    public void ParseAnsiInverse(string text, string expectedStyle)
+    {
+        Assert.Equal($"<span scope class='log-ansi' style='{expectedStyle}'>X</span>", Highlight(text));
+    }
+
+    [Fact]
+    public void MatchesAndAnsiRunsThatOverlap()
+    {
+        // The first run contains two matches, and the second match ends in the next run
+        var result = Highlight("\u001b[31mabcde\u001b[32mfgh\u001b[0mij", new FakeLogHighlighter(
+            new LogHighlighterResult(1, 1, Priority: 0),
+            new LogHighlighterResult(3, 4, Priority: 0),
+            new LogHighlighterResult(7, 2, Priority: 0) { ReplacementText = "R" }));
+
+        const string Match = "<span scope class='log-message-match'>";
+        const string Red = "<span scope class='log-ansi' style='color: rgb(205, 49, 49);'>";
+        const string Green = "<span scope class='log-ansi' style='color: rgb(13, 188, 121);'>";
+        Assert.Equal($"{Red}a</span>{Match}{Red}b</span></span>{Red}c</span>{Match}{Red}de</span>{Green}fg</span></span>{Match}R</span>j", result);
+    }
+
+    [Fact]
+    public void ManyTrailingCharactersAllocateLinearly()
+    {
+        // The URL was copied and parsed after each removed character, which allocated 6.5 GB for 80,000 characters
+        GetAllocatedBytes(1_000);
+        Assert.InRange(GetAllocatedBytes(80_000), 0, 1_000_000);
+
+        static long GetAllocatedBytes(int length)
+        {
+            var text = "http://" + new string(')', length);
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            Assert.Empty(new UrlLogHighlighter().Process(text));
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+    }
+
+    [Fact]
+    public void ManyMatchesReadTheAnsiRunsOnce()
+    {
+        const int Count = 20_000;
+        var text = string.Concat(Enumerable.Repeat("\u001b[31mhttp://a.b\u001b[0m ", Count));
+        var result = Highlight(text, new UrlLogHighlighter());
+        Assert.Equal(Count, result.Split("<a ").Length - 1);
+        Assert.Equal(Count, result.Split("<span ").Length - 1);
     }
 
     [Fact]

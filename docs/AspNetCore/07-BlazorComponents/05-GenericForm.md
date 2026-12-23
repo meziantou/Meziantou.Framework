@@ -60,7 +60,7 @@ description: Generate the editors of a form from the properties of a model, cont
 ```
 <!-- endref -->
 
-- `@bind-Model` (or [Model](cref:Meziantou.AspNetCore.Components.GenericForm{TModel}.Model) and [ModelChanged](cref:Meziantou.AspNetCore.Components.GenericForm{TModel}.ModelChanged)) gives the instance to edit. [ModelChanged](cref:Meziantou.AspNetCore.Components.GenericForm{TModel}.ModelChanged) is raised each time a field changes.
+- `@bind-Model` (or [Model](cref:Meziantou.AspNetCore.Components.GenericForm{TModel}.Model) and [ModelChanged](cref:Meziantou.AspNetCore.Components.GenericForm{TModel}.ModelChanged)) gives the instance to edit. [ModelChanged](cref:Meziantou.AspNetCore.Components.GenericForm{TModel}.ModelChanged) is raised each time a field changes. An exception of this callback goes to the closest `ErrorBoundary`, as for any event handler.
 - [EditorClass](cref:Meziantou.AspNetCore.Components.GenericForm{TModel}.EditorClass) is the CSS class of every editor, such as `form-control`.
 - [EnableFieldValidation](cref:Meziantou.AspNetCore.Components.GenericForm{TModel}.EnableFieldValidation) (`true` by default) renders a `ValidationMessage` after each editor. The validation messages need the `EditContext` of an `EditForm`.
 
@@ -68,7 +68,7 @@ The form edits the instance in place: a property of `contact` is updated as soon
 
 ## Which properties become fields
 
-Every public instance property with a setter becomes a field, including inherited ones. A property is left out when it has no setter or has `[Editable(false)]`.
+Every public instance property with a public setter becomes a field, including inherited ones. A property is left out when its setter is missing, not public or `init`, when it is an indexer, or when it has `[Editable(false)]`. The properties of a positional record have `init` setters: declare the properties to edit with `set`.
 
 | Attribute | Effect |
 | --- | --- |
@@ -99,6 +99,40 @@ The editor comes from an `[Editor]` attribute on the property, then from an `[Ed
 Nullable value types (`int?`, `DateTime?`, `Guid?`, enums) get the same editor as the type they wrap.
 
 The editor of an `[Editor]` attribute is any component that derives from `InputBase<T>`, for the type of the property. It receives `Value`, `ValueChanged`, `ValueExpression`, `id`, `class` and `placeholder`.
+
+## Statically rendered forms
+
+With static server-side rendering, the browser posts the form, and Blazor reads the values from the names of the inputs. Bind the model to a property that has `[SupplyParameterFromForm]`:
+
+<!-- ref:../../../samples/BlazorAppSample/Documentation/GenericFormStaticExample.razor;format=md-fenced-code-block -->
+```razor
+<EditForm Model="Contact" FormName="contact" OnValidSubmit="Save">
+    <GenericForm @bind-Model="Contact" />
+    <button type="submit">Save</button>
+</EditForm>
+
+@code {
+    [SupplyParameterFromForm]
+    private ContactModel? Contact { get; set; }
+
+    protected override void OnInitialized() => Contact ??= new ContactModel();
+
+    private void Save()
+    {
+        // Contact contains the values the browser posted
+    }
+
+    public sealed class ContactModel
+    {
+        public string? Name { get; set; }
+
+        public DateTime Birthday { get; set; }
+    }
+}
+```
+<!-- endref -->
+
+The name of each input is the expression of the model followed by the name of the property, such as `Contact.Name`. `@bind-Model` gives this expression to the form. With [Model](cref:Meziantou.AspNetCore.Components.GenericForm{TModel}.Model) alone, the names are the ones of the properties, which `[SupplyParameterFromForm]` does not find: set [ModelExpression](cref:Meziantou.AspNetCore.Components.GenericForm{TModel}.ModelExpression) too, for instance `ModelExpression="() => Contact"`.
 
 ## Customize the layout
 

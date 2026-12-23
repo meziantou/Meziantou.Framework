@@ -41,10 +41,12 @@ Keep the state of a page, such as a search or a page number, in the URL, so it c
 <!-- endref -->
 
 - The name in the query string is the `Name` of `[SupplyParameterFromQuery]`, or the property name.
-- [SetParametersFromQueryString](cref:Meziantou.AspNetCore.Components.QueryStringService.SetParametersFromQueryString) uses the first value of the parameter. The query string comes from the user: a value that cannot be converted to the type of the property leaves the property unchanged instead of throwing.
-- [UpdateQueryString](cref:Meziantou.AspNetCore.Components.QueryStringService.UpdateQueryString) writes the properties that are not `null` and removes the parameters of the properties that are. The other parameters of the URL are kept.
+- [SetParametersFromQueryString](cref:Meziantou.AspNetCore.Components.QueryStringService.SetParametersFromQueryString) uses the first value of the parameter, or all of them for an array (`string[]`, `int[]`, an array of an enum, ...). The query string comes from the user: a value that cannot be converted to the type of the property leaves the property unchanged instead of throwing. An array is also left unchanged when one of its values cannot be converted.
+- [UpdateQueryString](cref:Meziantou.AspNetCore.Components.QueryStringService.UpdateQueryString) writes the properties that are not `null` and removes the parameters of the properties that are. A collection is written as one parameter per item (`tag=red&tag=sale`), and an empty one removes the parameter. The other parameters of the URL are kept.
 
-By default, [UpdateQueryString](cref:Meziantou.AspNetCore.Components.QueryStringService.UpdateQueryString) navigates to the new URL: this is a client-side navigation, not a page reload, and the router renders the page again. Pass `reloadPage: false` to change the URL in place with the history API of the browser: nothing is rendered again, and no history entry is added.
+By default, [UpdateQueryString](cref:Meziantou.AspNetCore.Components.QueryStringService.UpdateQueryString) navigates to the new URL: this is a client-side navigation, not a page reload, and the router renders the page again. Pass `reloadPage: false` to change the URL in place with the history API of the browser: nothing is rendered again, and no history entry is added. This calls JavaScript, so the component must be interactive.
+
+An update in place starts from the URL displayed in the browser, so several components can each update their own parameters. `NavigationManager.Uri` does not change, because Blazor does not know the new URL; the next [UpdateQueryString](cref:Meziantou.AspNetCore.Components.QueryStringService.UpdateQueryString) that navigates keeps the parameters changed in place by the same service.
 
 ## Update the URL from the NavigationManager
 
@@ -78,7 +80,7 @@ By default, [UpdateQueryString](cref:Meziantou.AspNetCore.Components.QueryString
 ```
 <!-- endref -->
 
-It navigates only when the URL changes. Pass `replaceHistory: true` to replace the current history entry instead of adding one. Values of types that `GetUriWithQueryParameters` does not support, such as enums or `TimeSpan`, are written as strings.
+It navigates only when the URL changes. Pass `replaceHistory: true` to replace the current history entry instead of adding one. Values of types that `GetUriWithQueryParameters` does not support, such as enums or `TimeSpan`, are written as strings. A collection is written as one parameter per item; the `null` items of an array are not written.
 
 ## Read a value
 

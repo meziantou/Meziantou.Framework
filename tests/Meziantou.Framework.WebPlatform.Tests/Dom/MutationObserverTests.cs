@@ -90,6 +90,33 @@ public sealed class MutationObserverTests
     }
 
     [Fact]
+    public void Disconnect_ForgetsTheObservedNodes()
+    {
+        var document = HtmlDocumentParser.ParseDocument("<div></div>");
+        var div = document.QuerySelector("div")!;
+        var observer = new MutationObserver((_, _) => { });
+        var options = new MutationObserverInit { ChildList = true };
+        observer.Observe(div, options);
+        observer.Disconnect();
+
+        // The list of the observed nodes does not grow: 100,000 nodes would be copied for each call
+        const int Count = 100_000;
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < Count; i++)
+        {
+            observer.Observe(div, options);
+            observer.Disconnect();
+        }
+
+        Assert.InRange((GC.GetAllocatedBytesForCurrentThread() - allocated) / Count, 0, 1000);
+        div.AppendChild(document.CreateElement("p"));
+        Assert.Empty(observer.TakeRecords());
+        observer.Observe(div, options);
+        div.AppendChild(document.CreateElement("p"));
+        Assert.Single(observer.TakeRecords());
+    }
+
+    [Fact]
     public void ObserverOfAnotherDocument_DoesNotObserveTheDocument()
     {
         var observed = HtmlDocumentParser.ParseDocument("<div></div>");

@@ -407,7 +407,13 @@ internal sealed class WptWebTransportSession
         }
     }
 
-    public ValueTask SendDatagramAsync(ReadOnlyMemory<byte> datagram)
+    /// <summary>
+    /// Sends a datagram of the browser. As a write to a stream, it completes once the server receives the data: a page that
+    /// writes datagrams until it reads an echo (e.g. webtransport/datagrams.https.any.js) must not run ahead of the server.
+    /// The runner waits for the server only when the page has no task to run, and each task advances the virtual clock a
+    /// little: such a page would reach the timeout of its test while the thread pool is too busy to run the server.
+    /// </summary>
+    public ValueTask SendDatagramAsync(ReadOnlyMemory<byte> datagram, CancellationToken cancellationToken)
     {
         lock (_lock)
         {
@@ -423,15 +429,17 @@ internal sealed class WptWebTransportSession
         }
 
         var data = datagram.ToArray();
+        var completion = new TaskCompletionSource();
         _server.Post(() =>
         {
+            _server.QueueClientTask(() => completion.TrySetResult());
             if (!IsConnectionClosed())
             {
                 Invoke("datagram_received", () => _handler.DatagramReceived?.Invoke(this, data));
             }
         });
 
-        return ValueTask.CompletedTask;
+        return new ValueTask(WaitAsync(completion, cancellationToken));
     }
 
     public async ValueTask<ReadOnlyMemory<byte>> ReceiveDatagramAsync(CancellationToken cancellationToken)

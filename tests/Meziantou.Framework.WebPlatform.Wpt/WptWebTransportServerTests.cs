@@ -88,6 +88,41 @@ public sealed class WptWebTransportServerTests : IDisposable
         await AssertNoHandlerErrorAsync();
     }
 
+    // A page that writes datagrams in a loop must not run ahead of the server: the virtual clock of the test would reach the
+    // timeout while the thread pool is too busy to run the server
+    [Fact]
+    public async Task SendDatagram_CompletesOnceTheServerReceivesIt()
+    {
+        await using var connection = await ConnectAsync("echo.py");
+        using var serverCanRun = new ManualResetEventSlim();
+        _server.Post(() => serverCanRun.Wait(Timeout));
+
+        var send = connection.SendDatagramAsync(new byte[] { 1, 2, 3 }, CancellationToken).AsTask();
+        var isCompletedBeforeTheServerRuns = send.IsCompleted;
+        serverCanRun.Set();
+        Assert.False(isCompletedBeforeTheServerRuns);
+
+        await send.WaitAsync(Timeout, CancellationToken);
+        var datagram = await connection.ReceiveDatagramAsync(CancellationToken).AsTask().WaitAsync(Timeout, CancellationToken);
+        Assert.Equal([1, 2, 3], datagram.ToArray());
+        await AssertNoHandlerErrorAsync();
+    }
+
+    [Fact]
+    public async Task SendDatagram_Canceled()
+    {
+        await using var connection = await ConnectAsync("echo.py");
+        using var serverCanRun = new ManualResetEventSlim();
+        using var cancellation = new CancellationTokenSource();
+        _server.Post(() => serverCanRun.Wait(Timeout));
+
+        var send = connection.SendDatagramAsync(new byte[] { 1, 2, 3 }, cancellation.Token).AsTask();
+        await cancellation.CancelAsync();
+        serverCanRun.Set();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => send.WaitAsync(Timeout, CancellationToken));
+        await AssertNoHandlerErrorAsync();
+    }
+
     [Fact]
     public async Task EchoDatagramLength()
     {

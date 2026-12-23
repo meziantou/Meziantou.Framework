@@ -74,6 +74,7 @@
   { "project": "Meziantou.Framework.SimpleQueryLanguage.Fuzz", "component": "simple-query-language", "day": 1 },
   { "project": "Meziantou.Framework.Slug.Fuzz",                "component": "slug",                  "day": 6 },
   { "project": "Meziantou.Framework.SnapshotTesting.Imaging.Fuzz", "component": "snapshot-testing",      "day": 5 },
+  { "project": "Meziantou.Framework.StronglyTypedId.Fuzz",     "component": "strongly-typed-id",     "day": 1 },
   { "project": "Meziantou.Framework.SyntaxHighlighting.Fuzz",  "component": "syntax-highlighting",   "day": 3 },
   { "project": "Meziantou.Framework.TaggedValues.Analyzer.Fuzz", "component": "tagged-values",       "day": 3 },
   { "project": "Meziantou.Framework.TdsServer.Fuzz",           "component": "tds-server",            "day": 4 },

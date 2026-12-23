@@ -174,14 +174,15 @@ public partial class StronglyTypedIdSourceGenerator
                     WriteSwitchExpression("var value = dateTime.Kind switch",
                         $"{TomlNamespace}.TomlDateTimeKind.OffsetDateTimeByZ => dateTime.DateTime.UtcDateTime,",
                         $"{TomlNamespace}.TomlDateTimeKind.OffsetDateTimeByNumber => ToLocalDateTime(reader, dateTime.DateTime),",
-                        $"{TomlNamespace}.TomlDateTimeKind.LocalDateTime or {TomlNamespace}.TomlDateTimeKind.LocalDate => dateTime.DateTime.DateTime,",
+                        $"{TomlNamespace}.TomlDateTimeKind.LocalDateTime => dateTime.DateTime.DateTime,",
+                        $"{TomlNamespace}.TomlDateTimeKind.LocalDate => dateTime.DateTime.DateTime,",
                         "_ => throw reader.CreateException(\"TOML \" + dateTime.Kind.ToString() + \" cannot be converted to DateTime.\"),");
 
                     break;
 
                 case IdType.System_DateTimeOffset:
                     writer.WriteLine("var dateTime = reader.GetTomlDateTime();");
-                    using (writer.BeginBlock($"if (dateTime.Kind is not ({TomlNamespace}.TomlDateTimeKind.OffsetDateTimeByZ or {TomlNamespace}.TomlDateTimeKind.OffsetDateTimeByNumber))"))
+                    using (writer.BeginBlock($"if (dateTime.Kind != {TomlNamespace}.TomlDateTimeKind.OffsetDateTimeByZ && dateTime.Kind != {TomlNamespace}.TomlDateTimeKind.OffsetDateTimeByNumber)"))
                     {
                         writer.WriteLine("throw reader.CreateException(\"TOML \" + dateTime.Kind.ToString() + \" cannot be converted to DateTimeOffset.\");");
                     }

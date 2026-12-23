@@ -40,7 +40,7 @@ Assert.Equal(0, default(OrderNumber).Value);
 
 - `FromInt32` throws the exception of the constructor.
 - `TryParse` returns `false` when the constructor throws, and `Parse` throws a `FormatException`. A route or query string value that the constructor rejects is a bad request in [ASP.NET Core](09-Integrations/06-AspNetCore.md).
-- The JSON, BSON and `TypeConverter` converters call the constructor too, so deserializing an invalid value throws.
+- The JSON, BSON and `TypeConverter` converters call the constructor too, so deserializing an invalid value throws. The exception is the one of your constructor or the one of the serializer, depending on the underlying type.
 
 Keep the constructor `private` so that `FromInt32` stays the only way to create an ID. The generator detects a constructor of any accessibility.
 

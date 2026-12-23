@@ -29,6 +29,8 @@ public partial struct CustomerId { }
 
 Both attributes take the same [options](07-Options.md) and generate the same code.
 
+The generated code needs C# 8 or later. The default version of C# is older when the project targets .NET Framework or .NET Standard 2.0: set `<LangVersion>` in the project file, or the analyzer reports [MFSTID0007](11-Diagnostics.md#mfstid0007-c-8-or-later-is-required).
+
 ## Choose a struct, a class or a record
 
 The attribute applies to a `partial` struct, class, record or record struct:
@@ -62,6 +64,10 @@ Assert.Equal(1234567890L, trackingNumber.Value);
 An ID can be declared in a namespace, in the global namespace, or nested in another type. When it is nested, every containing type must be `partial` too, because the generated code is written inside them.
 
 An ID cannot be generic, nor nested in a generic type: the analyzer reports [MFSTID0004](11-Diagnostics.md#mfstid0004-generic-types-are-not-supported) and no code is generated.
+
+A `static` class, an `abstract` class, a `ref struct`, a `file`-local type and a type that has the name of a generated member (`Value`, `Parse`...) cannot be IDs either: the analyzer reports [MFSTID0006](11-Diagnostics.md#mfstid0006-not-supported-type-declaration).
+
+A type has only one `[StronglyTypedId]` attribute. The generator uses the first one, and the analyzer reports the others ([MFSTID0005](11-Diagnostics.md#mfstid0005-the-type-has-several-stronglytypedid-attributes)).
 
 ## Implement IComparable to sort IDs
 

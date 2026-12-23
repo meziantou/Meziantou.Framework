@@ -1,0 +1,18 @@
+<Project Sdk="Meziantou.NET.Sdk.Test">
+  <!-- Fuzz targets of Meziantou.Framework.StronglyTypedId. See fuzz/README.md. -->
+  <PropertyGroup>
+    <TargetFrameworks>$(LatestTargetFrameworks)</TargetFrameworks>
+    <IncludeDefaultTestReferences>false</IncludeDefaultTestReferences>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The texts of the unit tests are seeds -->
+    <EmbeddedResource Include="..\..\tests\Meziantou.Framework.StronglyTypedId.GeneratorTests\StronglyTypedIdTests.cs" LogicalName="StronglyTypedIdTests.cs" Link="Seeds\StronglyTypedIdTests.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Meziantou.Framework.Fuzzing\Meziantou.Framework.Fuzzing.csproj" />
+    <!-- The IDs and their generated code live there, so that eng/run-fuzz.ps1 instruments them -->
+    <ProjectReference Include="..\Meziantou.Framework.StronglyTypedId.FuzzIds\Meziantou.Framework.StronglyTypedId.FuzzIds.csproj" />
+  </ItemGroup>
+</Project>

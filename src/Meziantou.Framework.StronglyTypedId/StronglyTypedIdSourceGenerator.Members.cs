@@ -160,6 +160,11 @@ public partial class StronglyTypedIdSourceGenerator
         if (!context.IsIEquatableEqualsDefined)
         {
             WriteNewMember(InheritDocComment);
+
+            // The == operator of the floating-point types is false for NaN, so an ID would not be equal to itself
+            var valueEquals = context.IdType is IdType.System_Double or IdType.System_Single or IdType.System_Half
+                ? $"{PropertyName}.Equals(other.{PropertyName})"
+                : $"{PropertyName} == other.{PropertyName}";
             if (context is { StringComparison: not StringComparison.Ordinal, IdType: IdType.System_String })
             {
                 if (context.IsReferenceType)
@@ -173,11 +178,11 @@ public partial class StronglyTypedIdSourceGenerator
             }
             else if (context.IsReferenceType)
             {
-                writer.WriteLine($"public bool Equals({context.TypeName}? other) => other != null && {PropertyName} == other.{PropertyName};");
+                writer.WriteLine($"public bool Equals({context.TypeName}? other) => other != null && {valueEquals};");
             }
             else
             {
-                writer.WriteLine($"public bool Equals({context.TypeName} other) => {PropertyName} == other.{PropertyName};");
+                writer.WriteLine($"public bool Equals({context.TypeName} other) => {valueEquals};");
             }
         }
 
@@ -264,7 +269,7 @@ public partial class StronglyTypedIdSourceGenerator
                     XmlSummary("Compares two value values to determine which is greater."),
                     XmlParam("left", "The value compare with ", XmlParamRef("right"), "."),
                     XmlParam("right", "The value to compare with ", XmlParamRef("left"), "."),
-                    XmlReturns(XmlSeeLangword("true"), " if ", XmlParamRef("left"), " is greater than or equal to ", XmlParamRef("right"), "; otherwise, ", XmlSeeLangword("false"), "."));
+                    XmlReturns(XmlSeeLangword("true"), " if ", XmlParamRef("left"), " is greater than ", XmlParamRef("right"), "; otherwise, ", XmlSeeLangword("false"), "."));
                 writer.WriteLine($"public static bool operator >({context.CSharpNullableTypeName} left, {context.CSharpNullableTypeName} right) => global::System.Collections.Generic.Comparer<{context.TypeName}>.Default.Compare(left, right) > 0;");
             }
 
@@ -274,7 +279,7 @@ public partial class StronglyTypedIdSourceGenerator
                     XmlSummary("Compares two value values to determine which is greater or equal."),
                     XmlParam("left", "The value compare with ", XmlParamRef("right"), "."),
                     XmlParam("right", "The value to compare with ", XmlParamRef("left"), "."),
-                    XmlReturns(XmlSeeLangword("true"), " if ", XmlParamRef("left"), " is greater than ", XmlParamRef("right"), "; otherwise, ", XmlSeeLangword("false"), "."));
+                    XmlReturns(XmlSeeLangword("true"), " if ", XmlParamRef("left"), " is greater than or equal to ", XmlParamRef("right"), "; otherwise, ", XmlSeeLangword("false"), "."));
                 writer.WriteLine($"public static bool operator >=({context.CSharpNullableTypeName} left, {context.CSharpNullableTypeName} right) => global::System.Collections.Generic.Comparer<{context.TypeName}>.Default.Compare(left, right) >= 0;");
             }
         }
@@ -538,7 +543,9 @@ public partial class StronglyTypedIdSourceGenerator
                 XmlReturns("A new instance that contains the value that was parsed"));
             using (writer.BeginBlock($"public static bool TryParse({type} value, {returnType} result)"))
             {
-                if (!isReadOnlySpan && context.ValueTypeHasParseReadOnlySpan)
+                // A string is not converted to a span, as creating the ID from the span would copy the string.
+                // The user-defined method must still be used when there is one.
+                if (!isReadOnlySpan && context.ValueTypeHasParseReadOnlySpan && (context.IdType is not IdType.System_String || context.IsTryParseDefined_ReadOnlySpan))
                 {
                     using (writer.BeginBlock("if (value == null)"))
                     {
@@ -623,8 +630,12 @@ public partial class StronglyTypedIdSourceGenerator
                             case IdType.System_UInt32:
                             case IdType.System_UInt64:
                             case IdType.System_UInt128:
-                            case IdType.System_Numerics_BigInteger:
                                 writer.WriteLine($"if ({context.ValueTypeCSharpTypeName}.TryParse(value, global::System.Globalization.NumberStyles.Any, global::System.Globalization.CultureInfo.InvariantCulture, out var parsedValue))");
+                                break;
+
+                            case IdType.System_Numerics_BigInteger:
+                                // The cost of an exponent does not depend on the length of the text: "1e100000000" is a number of 100 million digits
+                                writer.WriteLine($"if ({context.ValueTypeCSharpTypeName}.TryParse(value, global::System.Globalization.NumberStyles.Any & ~global::System.Globalization.NumberStyles.AllowExponent, global::System.Globalization.CultureInfo.InvariantCulture, out var parsedValue))");
                                 break;
 
                             case IdType.MongoDB_Bson_ObjectId:
@@ -747,7 +758,7 @@ public partial class StronglyTypedIdSourceGenerator
             if (!context.GenerateToStringAsRecord)
                 return [valueStep];
 
-            return [FormatStep.Literal(context.TypeName + " { Value = "), valueStep, FormatStep.Literal(" }")];
+            return [FormatStep.Literal(context.Name + " { Value = "), valueStep, FormatStep.Literal(" }")];
         }
 
         void WriteSteps(FormatStep[] steps)

@@ -25,7 +25,7 @@ public partial class StronglyTypedIdSourceGenerator
                 if (context.IdType is IdType.System_Half)
                 {
                     writer.WriteLine($"var serializer = global::MongoDB.Bson.Serialization.BsonSerializer.LookupSerializer<float>();");
-                    writer.WriteLine($"return new {context.TypeName}((Half)serializer.Deserialize(context, args));");
+                    writer.WriteLine($"return new {context.TypeName}((global::System.Half)serializer.Deserialize(context, args));");
                 }
                 else if (context.IdType is IdType.System_Int128 or IdType.System_UInt128 or IdType.System_Numerics_BigInteger)
                 {

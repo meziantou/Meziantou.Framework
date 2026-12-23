@@ -24,7 +24,7 @@ internal sealed class CSharpGeneratedFileWriter
         if (_isEndOfBlock)
         {
             _isEndOfBlock = false;
-            if (text is not "}" and not "else")
+            if (text is not "}" and not "else" && !text.StartsWith("else if ", StringComparison.Ordinal))
             {
                 WriteLine();
             }

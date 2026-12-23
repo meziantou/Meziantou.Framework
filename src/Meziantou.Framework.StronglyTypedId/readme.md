@@ -272,4 +272,7 @@ Assert.Equal(-1, low.CompareTo(high));
 | `MFSTID0002` | StronglyTypedId | Guid generation strategy is not supported by the target framework | Error | ✔️ |
 | `MFSTID0003` | StronglyTypedId | Guid generation strategy is only applicable to Guid | Warning | ✔️ |
 | `MFSTID0004` | StronglyTypedId | Generic types are not supported | Error | ✔️ |
+| `MFSTID0005` | StronglyTypedId | The type has several StronglyTypedId attributes | Error | ✔️ |
+| `MFSTID0006` | StronglyTypedId | Not supported type declaration | Error | ✔️ |
+| `MFSTID0007` | StronglyTypedId | C# 8 or later is required | Error | ✔️ |
 <!-- analyzer-rules -->

@@ -30,6 +30,12 @@ public partial class StronglyTypedIdSourceGenerator
                     }
                 }
 
+                if (isObjectId)
+                {
+                    writer.WriteLine("var start = reader.Start;");
+                    writer.WriteLine("var end = reader.End;");
+                }
+
                 // The converter of the value can be a non-generic YamlConverter, for example one registered in the options
                 writer.WriteLine($"var converter = reader.GetConverter(typeof({valueTypeName}));");
                 using (writer.BeginBlock($"if (converter is {YamlNamespace}.YamlConverter<{valueTypeName}> typedConverter)"))
@@ -37,7 +43,10 @@ public partial class StronglyTypedIdSourceGenerator
                     WriteCreateId("typedConverter.Read(reader)");
                 }
 
-                WriteCreateId($"({valueTypeName})converter.Read(reader, typeof({valueTypeName}))");
+                using (writer.BeginBlock("else"))
+                {
+                    WriteCreateId($"({valueTypeName}{(isObjectId ? "?" : "")})converter.Read(reader, typeof({valueTypeName}))");
+                }
             }
 
             WriteNewMember(writer, context, addNewLine: true, InheritDocComment);
@@ -68,7 +77,17 @@ public partial class StronglyTypedIdSourceGenerator
         {
             if (isObjectId)
             {
-                writer.WriteLine($"return {context.TypeName}.Parse({valueExpression}!);");
+                writer.WriteLine($"var text = {valueExpression};");
+                using (writer.BeginBlock("try"))
+                {
+                    writer.WriteLine($"return {context.TypeName}.Parse(text!);");
+                }
+
+                using (writer.BeginBlock("catch (global::System.FormatException ex)"))
+                {
+                    writer.WriteLine($"throw new global::Meziantou.Framework.Yaml.YamlException(reader.SourceName, start, end, \"Invalid {context.ValueTypeShortName} value '\" + text + \"'.\", ex);");
+                }
+
                 return;
             }
 

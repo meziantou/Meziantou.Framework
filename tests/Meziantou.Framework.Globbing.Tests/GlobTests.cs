@@ -3290,8 +3290,10 @@ public class GlobTests
         var glob = Glob.Parse(pattern, GlobDialect.Standard, GlobOptions.MatchLeadingDot);
         Assert.True(glob.IsMatch(relativePath));
 
-        Assert.Contains(Path.Combine(directory.FullPath, "a.txt"), glob.EnumerateFiles(root));
-        Assert.Contains(relativePath, glob.EnumerateFiles(root, GlobPathFormat.RelativePath).Select(path => path.Replace('\\', '/')));
+        // The path of the temporary directory can go through a link, such as /var on macOS
+        var options = new GlobEnumerationOptions { RecurseSubdirectories = true, FollowDirectoryLinks = true, AttributesToSkip = default };
+        Assert.Contains(Path.Combine(directory.FullPath, "a.txt"), glob.EnumerateFiles(root, options));
+        Assert.Contains(relativePath, glob.EnumerateFiles(root, GlobPathFormat.RelativePath, options).Select(path => path.Replace('\\', '/')));
     }
 
     [Fact]

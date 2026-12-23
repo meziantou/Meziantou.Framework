@@ -86,7 +86,7 @@ public sealed class UnsafeListDictionary<TKey, TValue> : IDictionary<TKey, TValu
     public void AddRange(IEnumerable<KeyValuePair<TKey, TValue>> items) => _items.AddRange(items);
 
     public void Clear() => _items.Clear();
-    public bool Contains(KeyValuePair<TKey, TValue> item) => _items.Contains(item);
+    public bool Contains(KeyValuePair<TKey, TValue> item) => FindIndex(item) >= 0;
     public bool ContainsKey(TKey key) => FindIndex(key) >= 0;
 
     public bool Remove(TKey key)
@@ -99,7 +99,15 @@ public sealed class UnsafeListDictionary<TKey, TValue> : IDictionary<TKey, TValu
         return true;
     }
 
-    public bool Remove(KeyValuePair<TKey, TValue> item) => _items.Remove(item);
+    public bool Remove(KeyValuePair<TKey, TValue> item)
+    {
+        var index = FindIndex(item);
+        if (index == -1)
+            return false;
+
+        _items.RemoveAt(index);
+        return true;
+    }
 
     public bool TryGetValue(TKey key, [MaybeNullWhen(false)] out TValue value)
     {
@@ -119,6 +127,20 @@ public sealed class UnsafeListDictionary<TKey, TValue> : IDictionary<TKey, TValu
         for (var i = 0; i < _items.Count; i++)
         {
             if (_comparer.Equals(_items[i].Key, key))
+                return i;
+        }
+
+        return -1;
+    }
+
+    // A key can exist several times, with different values
+    private int FindIndex(KeyValuePair<TKey, TValue> item)
+    {
+        var valueComparer = EqualityComparer<TValue>.Default;
+        for (var i = 0; i < _items.Count; i++)
+        {
+            var (key, value) = _items[i];
+            if (_comparer.Equals(key, item.Key) && valueComparer.Equals(value, item.Value))
                 return i;
         }
 

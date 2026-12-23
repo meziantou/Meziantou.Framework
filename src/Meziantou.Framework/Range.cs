@@ -91,27 +91,56 @@ public readonly struct Range<T> : IEquatable<Range<T>>
     }
 
     /// <summary>Determines whether the specified range is fully contained within this range, inclusive of boundaries.</summary>
+    /// <remarks>A <see langword="null"/> bound is open: a range that is open on one side is only contained in a range that is open on the same side.</remarks>
     public bool IsInRangeInclusive(Range<T> range)
     {
-        return IsInRangeInclusive(range.From) && IsInRangeInclusive(range.To);
+        return IsLowerBoundInRange(range, inclusive: true) && IsUpperBoundInRange(range, inclusive: true);
     }
 
     /// <summary>Determines whether the specified range is fully contained within this range, exclusive of boundaries.</summary>
+    /// <remarks>A <see langword="null"/> bound is open: a range that is open on one side is only contained in a range that is open on the same side.</remarks>
     public bool IsInRangeExclusive(Range<T> range)
     {
-        return IsInRangeExclusive(range.From) && IsInRangeExclusive(range.To);
+        return IsLowerBoundInRange(range, inclusive: false) && IsUpperBoundInRange(range, inclusive: false);
     }
 
     /// <summary>Determines whether the specified range is fully contained within this range, inclusive of the lower bound and exclusive of the upper bound.</summary>
+    /// <remarks>A <see langword="null"/> bound is open: a range that is open on one side is only contained in a range that is open on the same side.</remarks>
     public bool IsInRangeLowerInclusive(Range<T> range)
     {
-        return IsInRangeLowerInclusive(range.From) && IsInRangeLowerInclusive(range.To);
+        return IsLowerBoundInRange(range, inclusive: true) && IsUpperBoundInRange(range, inclusive: false);
     }
 
     /// <summary>Determines whether the specified range is fully contained within this range, exclusive of the lower bound and inclusive of the upper bound.</summary>
+    /// <remarks>A <see langword="null"/> bound is open: a range that is open on one side is only contained in a range that is open on the same side.</remarks>
     public bool IsInRangeUpperInclusive(Range<T> range)
     {
-        return IsInRangeUpperInclusive(range.From) && IsInRangeUpperInclusive(range.To);
+        return IsLowerBoundInRange(range, inclusive: false) && IsUpperBoundInRange(range, inclusive: true);
+    }
+
+    // The lower bound of a range is not greater than its upper bound, so each bound is only compared to the bound of the same side
+    private bool IsLowerBoundInRange(Range<T> range, bool inclusive)
+    {
+        if (From is null)
+            return true;
+
+        if (range.From is null)
+            return false;
+
+        var comparison = From.CompareTo(range.From);
+        return inclusive ? comparison <= 0 : comparison < 0;
+    }
+
+    private bool IsUpperBoundInRange(Range<T> range, bool inclusive)
+    {
+        if (To is null)
+            return true;
+
+        if (range.To is null)
+            return false;
+
+        var comparison = To.CompareTo(range.To);
+        return inclusive ? comparison >= 0 : comparison > 0;
     }
 
     /// <summary>Determines whether this range and the specified range have at least one value in common, inclusive of boundaries.</summary>

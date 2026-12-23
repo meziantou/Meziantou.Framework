@@ -117,14 +117,19 @@ public static class CultureInfoUtilities
     }
 
     /// <summary>Gets the neutral culture for a specific culture (e.g., "en" for "en-US").</summary>
+    /// <returns>The closest parent that is neutral, the culture itself when it is neutral, or the invariant culture when there is none.</returns>
     public static CultureInfo GetNeutralCulture(this CultureInfo cultureInfo)
     {
         ArgumentNullException.ThrowIfNull(cultureInfo);
 
-        if (cultureInfo.IsNeutralCulture)
-            return cultureInfo;
+        // The parent of a culture with a variant is a specific culture: ca-ES-valencia -> ca-ES -> ca.
+        // The name of the invariant culture, which is its own parent, is empty.
+        while (!cultureInfo.IsNeutralCulture && cultureInfo.Name.Length > 0)
+        {
+            cultureInfo = cultureInfo.Parent;
+        }
 
-        return cultureInfo.Parent;
+        return cultureInfo;
     }
 
     /// <summary>Determines whether two cultures have the same neutral culture.</summary>

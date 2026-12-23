@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace Meziantou.Framework.Tests;
 
 public sealed class DataBinderTests
@@ -92,5 +94,68 @@ public sealed class DataBinderTests
     {
         var obj = new { Items = new Dictionary<string, int>(StringComparer.Ordinal) { ["1.5"] = 2 } };
         Assert.Equal(2, DataBinder.Eval(obj, "Items[1.5]"));
+    }
+
+    [Fact]
+    public void SeveralIndexes()
+    {
+        var obj = new
+        {
+            Matrix = new int[][] { [1, 2], [3, 4] },
+            Items = new Dictionary<string, Dictionary<string, int[]>>(StringComparer.Ordinal)
+            {
+                ["a[0]"] = new(StringComparer.Ordinal) { ["b.c"] = [5, 6] },
+            },
+        };
+
+        Assert.Equal(2, DataBinder.Eval(obj, "Matrix[0][1]"));
+        Assert.Equal(3, DataBinder.Eval(obj, "Matrix(1)[0]"));
+        Assert.Equal(2, DataBinder.Eval(obj, "Matrix[0].Length"));
+        Assert.Equal(6, DataBinder.Eval(obj, "Items['a[0]'][\"b.c\"][1]"));
+        Assert.Equal(4, DataBinder.Eval(obj.Matrix, "[1][1]"));
+    }
+
+    [Theory]
+    [InlineData("Matrix[0]abc")]
+    [InlineData("Matrix[0]abc.Length")]
+    [InlineData("Matrix[0][1]x")]
+    [InlineData("Matrix[0][")]
+    [InlineData("Matrix[0][]")]
+    [InlineData("Matrix[0]]")]
+    public void TextAfterAnIndex(string expression)
+    {
+        var obj = new { Matrix = new int[][] { [1, 2], [3, 4] } };
+        Assert.Throws<ArgumentException>(() => DataBinder.Eval(obj, expression));
+    }
+
+    [Fact]
+    public void DoesNotPreventAssemblyUnloading()
+    {
+        var weakReference = EvalTypeOfCollectibleAssembly();
+        for (var i = 0; i < 10 && weakReference.IsAlive; i++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+
+        Assert.False(weakReference.IsAlive);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference EvalTypeOfCollectibleAssembly()
+    {
+        var assemblyBuilder = System.Reflection.Emit.AssemblyBuilder.DefineDynamicAssembly(new System.Reflection.AssemblyName("DataBinderCollectible"), System.Reflection.Emit.AssemblyBuilderAccess.RunAndCollect);
+        var moduleBuilder = assemblyBuilder.DefineDynamicModule("DataBinderCollectible");
+        var typeBuilder = moduleBuilder.DefineType("CollectibleType", System.Reflection.TypeAttributes.Public);
+        var getter = typeBuilder.DefineMethod("get_Value", System.Reflection.MethodAttributes.Public | System.Reflection.MethodAttributes.SpecialName, typeof(int), []);
+        var il = getter.GetILGenerator();
+        il.Emit(System.Reflection.Emit.OpCodes.Ldc_I4, 42);
+        il.Emit(System.Reflection.Emit.OpCodes.Ret);
+        typeBuilder.DefineProperty("Value", System.Reflection.PropertyAttributes.None, typeof(int), []).SetGetMethod(getter);
+        var type = typeBuilder.CreateType();
+
+        Assert.Equal(42, DataBinder.Eval(Activator.CreateInstance(type), "Value"));
+
+        return new WeakReference(type);
     }
 }

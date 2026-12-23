@@ -1,6 +1,8 @@
 using System.Buffers;
 using System.Diagnostics;
 using System.Numerics;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Text;
 
 namespace Meziantou.Framework;
@@ -201,14 +203,11 @@ public static partial class StringSearchUtilities
             return distance;
         }
 
-        // The distance never exceeds the length of the longest word, so a larger bound is the same as no bound.
-        // Skipping the banded path for such bounds also avoids an overflow when computing the band.
-        if (maxDistance is int maxDistanceValue && maxDistanceValue < word1.Length)
-        {
-            return LevenshteinBanded(word1, word2, maxDistanceValue);
-        }
+        if (maxDistance is 0)
+            return 1;
 
-        return LevenshteinPooled(word1, word2);
+        // The distance never exceeds the length of the longest word, so a larger bound is the same as no bound
+        return LevenshteinMyersBlocks(word1, word2, Math.Min(maxDistance ?? int.MaxValue, word1.Length));
     }
 
     internal static int GetCommonPrefixLength(ReadOnlySpan<char> word1, ReadOnlySpan<char> word2) => word1.CommonPrefixLength(word2);
@@ -327,146 +326,183 @@ public static partial class StringSearchUtilities
         return score;
     }
 
-    private static int LevenshteinPooled(ReadOnlySpan<char> word1, ReadOnlySpan<char> word2)
+    /// <summary>
+    /// The algorithm of <see cref="LevenshteinMyers64"/>, by blocks of 64 rows (Hyyrö, "A Bit-Vector Algorithm for Computing Levenshtein and
+    /// Damerau Edit Distances", 2003). The rows of the matrix are the characters of <paramref name="word2"/>.
+    /// </summary>
+    /// <returns>The distance, or <c>maxDistance + 1</c> when the distance is greater than <paramref name="maxDistance"/>.</returns>
+    private static int LevenshteinMyersBlocks(ReadOnlySpan<char> word1, ReadOnlySpan<char> word2, int maxDistance)
     {
-        const int StackAllocThreshold = 256;
-        var rowLength = word2.Length + 1;
-        if (rowLength <= StackAllocThreshold)
-        {
-            Span<int> row = stackalloc int[rowLength];
-            return LevenshteinPooledCore(word1, word2, row);
-        }
+        // The differences between the consecutive cells of the last row of the previous block, 1 bit per column
+        const int StackAllocThreshold = 64;
+        var wordCount = (word1.Length + 63) / 64;
+        ulong[]? rentedBuffer = null;
+        var buffer = wordCount * 2 <= StackAllocThreshold
+            ? stackalloc ulong[StackAllocThreshold]
+            : (rentedBuffer = ArrayPool<ulong>.Shared.Rent(wordCount * 2));
 
-        var rentedRow = ArrayPool<int>.Shared.Rent(rowLength);
         try
         {
-            return LevenshteinPooledCore(word1, word2, rentedRow.AsSpan(0, rowLength));
+            return LevenshteinMyersBlocksCore(word1, word2, maxDistance, buffer[..wordCount], buffer.Slice(wordCount, wordCount));
         }
         finally
         {
-            ArrayPool<int>.Shared.Return(rentedRow);
+            if (rentedBuffer is not null)
+            {
+                ArrayPool<ulong>.Shared.Return(rentedBuffer);
+            }
         }
     }
 
-    private static int LevenshteinPooledCore(ReadOnlySpan<char> word1, ReadOnlySpan<char> word2, Span<int> row)
+    private static int LevenshteinMyersBlocksCore(ReadOnlySpan<char> word1, ReadOnlySpan<char> word2, int maxDistance, Span<ulong> positiveDeltas, Span<ulong> negativeDeltas)
     {
-        for (var i = 0; i <= word2.Length; i++)
-        {
-            row[i] = i;
-        }
+        // The first row of the matrix is 0, 1, 2, 3...
+        positiveDeltas.Fill(ulong.MaxValue);
+        negativeDeltas.Clear();
 
-        for (var i = 1; i <= word1.Length; i++)
-        {
-            var previousDiagonal = row[0];
-            row[0] = i;
+        var patternMasks = new PatternMasks(stackalloc ulong[PatternMasks.AsciiLength], stackalloc ulong[PatternMasks.MapLength], stackalloc char[PatternMasks.MapLength]);
 
-            for (var j = 1; j <= word2.Length; j++)
+        // A path whose cost is at most maxDistance only uses the cells whose column and row differ by at most maxDistance. The
+        // other ones are not computed: the cells that depend on them use a value that is too high, which cannot change a
+        // result that is at most maxDistance.
+        var firstColumn = 0;
+
+        // The value of the cell before the first column, in the last row of the previous block
+        var firstValue = 0;
+        for (var firstRow = 0; firstRow < word2.Length; firstRow += 64)
+        {
+            var block = word2[firstRow..Math.Min(firstRow + 64, word2.Length)];
+            patternMasks.Initialize(block);
+
+            var lastRow = firstRow + block.Length;
+            var endColumn = (int)Math.Min(word1.Length, (long)lastRow + maxDistance);
+            var nextFirstColumn = Math.Max(0, lastRow - maxDistance);
+            var lastRowShift = block.Length - 1;
+
+            var previousPositive = ulong.MaxValue;
+            var previousNegative = 0UL;
+            var value = firstValue + block.Length;
+            var minValue = value;
+            var nextFirstValue = value;
+            for (var column = firstColumn; column < endColumn;)
             {
-                var previousAbove = row[j];
-                var substitutionCost = word1[i - 1] == word2[j - 1] ? 0 : 1;
-                var value = Math.Min(
-                    Math.Min(row[j] + 1, row[j - 1] + 1),
-                    previousDiagonal + substitutionCost);
-
-                row[j] = value;
-                previousDiagonal = previousAbove;
-            }
-        }
-
-        return row[word2.Length];
-    }
-
-    private static int LevenshteinBanded(ReadOnlySpan<char> word1, ReadOnlySpan<char> word2, int maxDistance)
-    {
-        if (maxDistance is 0)
-        {
-            return word1.SequenceEqual(word2) ? 0 : 1;
-        }
-
-        if (word1.Length - word2.Length > maxDistance)
-        {
-            return maxDistance + 1;
-        }
-
-        const int StackAllocThreshold = 256;
-        var rowLength = word2.Length + 1;
-
-        if (rowLength <= StackAllocThreshold)
-        {
-            Span<int> row = stackalloc int[rowLength];
-            return LevenshteinBandedCore(word1, word2, maxDistance, row);
-        }
-
-        var rentedRow = ArrayPool<int>.Shared.Rent(rowLength);
-        try
-        {
-            return LevenshteinBandedCore(word1, word2, maxDistance, rentedRow.AsSpan(0, rowLength));
-        }
-        finally
-        {
-            ArrayPool<int>.Shared.Return(rentedRow);
-        }
-
-        static int LevenshteinBandedCore(ReadOnlySpan<char> left, ReadOnlySpan<char> right, int boundedDistance, Span<int> row)
-        {
-            const int InfiniteValue = int.MaxValue / 4;
-
-            row[0] = 0;
-            for (var j = 1; j <= right.Length; j++)
-            {
-                row[j] = j <= boundedDistance ? j : InfiniteValue;
-            }
-
-            for (var i = 1; i <= left.Length; i++)
-            {
-                var start = Math.Max(1, i - boundedDistance);
-                var end = Math.Min(right.Length, i + boundedDistance);
-
-                if (start > end)
+                // The deltas of the column are the lowest bits. Each one is replaced by the one of the last row of this block, at the other end.
+                var wordIndex = column >> 6;
+                var bitIndex = column & 63;
+                var positive = BitOperations.RotateRight(positiveDeltas[wordIndex], bitIndex);
+                var negative = BitOperations.RotateRight(negativeDeltas[wordIndex], bitIndex);
+                var wordEndColumn = Math.Min(endColumn, (wordIndex + 1) << 6);
+                for (; column < wordEndColumn; column++)
                 {
-                    return boundedDistance + 1;
-                }
+                    var positiveIn = positive & 1;
+                    var negativeIn = negative & 1;
 
-                var previousDiagonal = row[0];
-                row[0] = i <= boundedDistance ? i : InfiniteValue;
+                    var equalMask = patternMasks.Get(word1[column]);
+                    var xVector = equalMask | previousNegative;
+                    equalMask |= negativeIn;
+                    var xHorizontal = (((equalMask & previousPositive) + previousPositive) ^ previousPositive) | equalMask;
+                    var positiveHorizontal = previousNegative | ~(xHorizontal | previousPositive);
+                    var negativeHorizontal = previousPositive & xHorizontal;
 
-                if (start > 1)
-                {
-                    previousDiagonal = row[start - 1];
-                    row[start - 1] = InfiniteValue;
-                }
+                    var positiveOut = (positiveHorizontal >> lastRowShift) & 1;
+                    var negativeOut = (negativeHorizontal >> lastRowShift) & 1;
+                    positive = BitOperations.RotateRight((positive & ~1UL) | positiveOut, 1);
+                    negative = BitOperations.RotateRight((negative & ~1UL) | negativeOut, 1);
 
-                var hasValuesInBand = false;
-                for (var j = start; j <= end; j++)
-                {
-                    var previousAbove = row[j];
-                    var substitutionCost = left[i - 1] == right[j - 1] ? 0 : 1;
-                    var value = Math.Min(
-                        Math.Min(previousAbove + 1, row[j - 1] + 1),
-                        previousDiagonal + substitutionCost);
+                    positiveHorizontal = (positiveHorizontal << 1) | positiveIn;
+                    negativeHorizontal = (negativeHorizontal << 1) | negativeIn;
+                    previousPositive = negativeHorizontal | ~(xVector | positiveHorizontal);
+                    previousNegative = positiveHorizontal & xVector;
 
-                    row[j] = value;
-                    previousDiagonal = previousAbove;
-
-                    if (value <= boundedDistance)
+                    value += (int)positiveOut - (int)negativeOut;
+                    minValue = Math.Min(minValue, value);
+                    if (column + 1 == nextFirstColumn)
                     {
-                        hasValuesInBand = true;
+                        nextFirstValue = value;
                     }
                 }
 
-                if (end < right.Length)
-                {
-                    row[end + 1] = InfiniteValue;
-                }
-
-                if (!hasValuesInBand)
-                {
-                    return boundedDistance + 1;
-                }
+                // Put the bits back to their position
+                var rotation = ((column - 1) & 63) + 1;
+                positiveDeltas[wordIndex] = BitOperations.RotateLeft(positive, rotation);
+                negativeDeltas[wordIndex] = BitOperations.RotateLeft(negative, rotation);
             }
 
-            var distance = row[right.Length];
-            return distance <= boundedDistance ? distance : boundedDistance + 1;
+            // The path to the last cell crosses this row, and its cost never decreases after it
+            if (minValue > maxDistance)
+                return maxDistance + 1;
+
+            if (lastRow == word2.Length)
+                return Math.Min(value, maxDistance + 1);
+
+            firstColumn = nextFirstColumn;
+            firstValue = nextFirstValue;
+        }
+
+        throw new UnreachableException();
+    }
+
+    /// <summary>The positions of each character in a block of at most 64 characters, 1 bit per position.</summary>
+    [StructLayout(LayoutKind.Auto)]
+    private ref struct PatternMasks(Span<ulong> ascii, Span<ulong> mapValues, Span<char> mapKeys)
+    {
+        public const int AsciiLength = 128;
+
+        // An open-addressing hash table, with at least 2 slots per character of the block
+        public const int MapLength = 128;
+
+        private readonly Span<ulong> _ascii = ascii;
+        private readonly Span<ulong> _mapValues = mapValues;
+        private readonly Span<char> _mapKeys = mapKeys;
+        private bool _hasNonAscii = true;
+
+        public void Initialize(ReadOnlySpan<char> block)
+        {
+            Debug.Assert(block.Length <= 64);
+
+            _ascii.Clear();
+            if (_hasNonAscii)
+            {
+                _mapValues.Clear();
+                _hasNonAscii = false;
+            }
+
+            for (var i = 0; i < block.Length; i++)
+            {
+                var c = block[i];
+                if (c < AsciiLength)
+                {
+                    _ascii[c] |= 1UL << i;
+                }
+                else
+                {
+                    _hasNonAscii = true;
+                    var slot = FindSlot(c);
+                    _mapKeys[slot] = c;
+                    _mapValues[slot] |= 1UL << i;
+                }
+            }
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public readonly ulong Get(char c)
+        {
+            if (c < AsciiLength)
+                return _ascii[c];
+
+            return _hasNonAscii ? _mapValues[FindSlot(c)] : 0;
+        }
+
+        // Returns the slot of the character, or the empty slot where to add it
+        private readonly int FindSlot(char c)
+        {
+            var slot = c & (MapLength - 1);
+            while (_mapValues[slot] != 0 && _mapKeys[slot] != c)
+            {
+                slot = (slot + 1) & (MapLength - 1);
+            }
+
+            return slot;
         }
     }
 

@@ -328,44 +328,44 @@ public sealed class SortedList<T> : ICollection<T>, ICollection, IReadOnlyList<T
 
     public int FirstIndexOf(T item)
     {
-        var index = BinarySearch(item);
-        if (index < 0)
-            return -1;
-
-        while (index > 0)
+        // The first index whose item is not lower than the searched one
+        var low = 0;
+        var high = Count;
+        while (low < high)
         {
-            if (_comparer.Compare(_items[index - 1], item) is 0)
+            var middle = low + ((high - low) >> 1);
+            if (_comparer.Compare(_items[middle], item) < 0)
             {
-                index--;
+                low = middle + 1;
             }
             else
             {
-                break;
+                high = middle;
             }
         }
 
-        return index;
+        return low < Count && _comparer.Compare(_items[low], item) is 0 ? low : -1;
     }
 
     public int LastIndexOf(T item)
     {
-        var index = BinarySearch(item);
-        if (index < 0)
-            return -1;
-
-        while (index < Count - 1)
+        // The first index whose item is greater than the searched one
+        var low = 0;
+        var high = Count;
+        while (low < high)
         {
-            if (_comparer.Compare(_items[index + 1], item) is 0)
+            var middle = low + ((high - low) >> 1);
+            if (_comparer.Compare(_items[middle], item) <= 0)
             {
-                index++;
+                low = middle + 1;
             }
             else
             {
-                break;
+                high = middle;
             }
         }
 
-        return index;
+        return low > 0 && _comparer.Compare(_items[low - 1], item) is 0 ? low - 1 : -1;
     }
 
     public int BinarySearch(T item)

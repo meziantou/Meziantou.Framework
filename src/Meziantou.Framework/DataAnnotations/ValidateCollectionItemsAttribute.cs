@@ -31,6 +31,7 @@ public sealed class ValidateCollectionItemsAttribute : ValidationAttribute
 
         var collectionName = validationContext.MemberName;
         List<ValidationResult>? errors = null;
+        ValidationResult? firstError = null;
         var index = 0;
         foreach (var item in enumerable)
         {
@@ -43,12 +44,18 @@ public sealed class ValidateCollectionItemsAttribute : ValidationAttribute
                     var itemPath = collectionName + "[" + index.ToString(CultureInfo.InvariantCulture) + "]";
                     foreach (var itemResult in itemResults)
                     {
-                        var memberNames = itemResult.MemberNames.Any()
-                            ? itemResult.MemberNames.Select(name => itemPath + "." + name).ToArray()
-                            : [itemPath];
-
                         errors ??= [];
-                        errors.Add(new ValidationResult(itemResult.ErrorMessage, memberNames));
+                        firstError ??= AddItemPath(itemPath, itemResult);
+
+                        // The errors of a nested collection already contain the errors of the collections it contains
+                        if (itemResult is CollectionItemsValidationResult collectionResult)
+                        {
+                            errors.AddRange(collectionResult.Errors.Select(error => AddItemPath(itemPath, error)));
+                        }
+                        else
+                        {
+                            errors.Add(AddItemPath(itemPath, itemResult));
+                        }
                     }
                 }
             }
@@ -56,18 +63,27 @@ public sealed class ValidateCollectionItemsAttribute : ValidationAttribute
             index++;
         }
 
-        if (errors is null)
+        if (errors is null || firstError is null)
             return ValidationResult.Success;
 
         var message = ErrorMessage is null && ErrorMessageResourceName is null
-            ? errors[0].ErrorMessage
+            ? firstError.ErrorMessage
             : FormatErrorMessage(validationContext.DisplayName);
 
         var resultMemberNames = ErrorMessage is null && ErrorMessageResourceName is null
-            ? errors[0].MemberNames
+            ? firstError.MemberNames
             : errors.SelectMany(error => error.MemberNames).Distinct(StringComparer.Ordinal);
 
         return new CollectionItemsValidationResult(message, resultMemberNames, errors);
+    }
+
+    private static ValidationResult AddItemPath(string itemPath, ValidationResult result)
+    {
+        var memberNames = result.MemberNames.Any()
+            ? result.MemberNames.Select(name => itemPath + "." + name).ToArray()
+            : [itemPath];
+
+        return new ValidationResult(result.ErrorMessage, memberNames);
     }
 
     public override bool IsValid(object? value)

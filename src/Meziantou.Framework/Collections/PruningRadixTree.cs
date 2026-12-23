@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Runtime.InteropServices;
 
 namespace Meziantou.Framework.Collections;
 
@@ -47,7 +48,7 @@ public sealed class PruningRadixTree : IEnumerable<KeyValuePair<string, long>>
     /// <exception cref="ArgumentNullException"><paramref name="term"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="frequency"/> is less than or equal to 0.</exception>
     /// <remarks>
-    /// If the term already exists, <paramref name="frequency"/> is added to the existing value.
+    /// If the term already exists, <paramref name="frequency"/> is added to the existing value. The sum is limited to <see cref="long.MaxValue"/>.
     /// </remarks>
     public void Add(string term, long frequency)
     {
@@ -67,6 +68,7 @@ public sealed class PruningRadixTree : IEnumerable<KeyValuePair<string, long>>
     /// <remarks>
     /// This method is optimized for bulk loading by aggregating duplicate keys and building the radix tree from sorted entries.
     /// When the tree already contains more terms than the sequence, the terms are added one by one instead of rebuilding the tree.
+    /// The frequencies of a term that is added several times are added, and their sum is limited to <see cref="long.MaxValue"/>.
     /// </remarks>
     public void AddRange(IEnumerable<KeyValuePair<string, long>> terms)
     {
@@ -83,7 +85,7 @@ public sealed class PruningRadixTree : IEnumerable<KeyValuePair<string, long>>
 
             if (additions.TryGetValue(term.Key, out var currentFrequency))
             {
-                additions[term.Key] = currentFrequency + term.Value;
+                additions[term.Key] = AddFrequencies(currentFrequency, term.Value);
             }
             else
             {
@@ -121,7 +123,7 @@ public sealed class PruningRadixTree : IEnumerable<KeyValuePair<string, long>>
         {
             if (merged.TryGetValue(addition.Key, out var currentFrequency))
             {
-                merged[addition.Key] = currentFrequency + addition.Value;
+                merged[addition.Key] = AddFrequencies(currentFrequency, addition.Value);
             }
             else
             {
@@ -194,9 +196,9 @@ public sealed class PruningRadixTree : IEnumerable<KeyValuePair<string, long>>
         if (!TryGetPrefixNode(prefix, out var node, out prefixFrequency) || topK is 0)
             return [];
 
-        var results = new List<KeyValuePair<string, long>>(Math.Min(topK, 16));
-        CollectTopTerms(node, topK, pruning, results);
-        return results;
+        var collector = new TopTermCollector(topK);
+        CollectTopTerms(node, pruning, collector);
+        return collector.GetSortedResults();
     }
 
     /// <summary>
@@ -272,6 +274,12 @@ public sealed class PruningRadixTree : IEnumerable<KeyValuePair<string, long>>
         return node;
     }
 
+    // The frequencies are not negative. A sum that overflows would be negative, and the term could not be found anymore.
+    private static long AddFrequencies(long left, long right)
+    {
+        return left > long.MaxValue - right ? long.MaxValue : left + right;
+    }
+
     private void AddCore(Node node, ReadOnlySpan<char> term, string storedTerm, long frequency)
     {
         if (term.Length is 0)
@@ -282,7 +290,7 @@ public sealed class PruningRadixTree : IEnumerable<KeyValuePair<string, long>>
                 node.Term = storedTerm;
             }
 
-            node.TermFrequency += frequency;
+            node.TermFrequency = AddFrequencies(node.TermFrequency, frequency);
             UpdateMaxSubtreeFrequency(node);
             return;
         }
@@ -510,14 +518,14 @@ public sealed class PruningRadixTree : IEnumerable<KeyValuePair<string, long>>
         return true;
     }
 
-    private static void CollectTopTerms(Node node, int topK, bool pruning, List<KeyValuePair<string, long>> results)
+    private static void CollectTopTerms(Node node, bool pruning, TopTermCollector collector)
     {
-        if (pruning && results.Count == topK && node.MaxSubtreeFrequency < results[^1].Value)
+        if (pruning && !collector.CanAccept(node.MaxSubtreeFrequency))
             return;
 
         if (node.TermFrequency > 0 && node.Term is not null)
         {
-            InsertTopK(results, topK, new KeyValuePair<string, long>(node.Term, node.TermFrequency));
+            collector.Add(new KeyValuePair<string, long>(node.Term, node.TermFrequency));
         }
 
         if (node.Children is null)
@@ -525,38 +533,10 @@ public sealed class PruningRadixTree : IEnumerable<KeyValuePair<string, long>>
 
         foreach (var edge in node.Children)
         {
-            if (pruning && results.Count == topK && edge.Child.MaxSubtreeFrequency < results[^1].Value)
+            if (pruning && !collector.CanAccept(edge.Child.MaxSubtreeFrequency))
                 break;
 
-            CollectTopTerms(edge.Child, topK, pruning, results);
-        }
-    }
-
-    private static void InsertTopK(List<KeyValuePair<string, long>> results, int topK, KeyValuePair<string, long> candidate)
-    {
-        if (topK is 0)
-            return;
-
-        var insertIndex = 0;
-        while (insertIndex < results.Count)
-        {
-            var existing = results[insertIndex];
-            if (candidate.Value > existing.Value)
-                break;
-
-            if (candidate.Value == existing.Value && string.CompareOrdinal(candidate.Key, existing.Key) < 0)
-                break;
-
-            insertIndex++;
-        }
-
-        if (results.Count < topK || insertIndex < topK)
-        {
-            results.Insert(insertIndex, candidate);
-            if (results.Count > topK)
-            {
-                results.RemoveAt(topK);
-            }
+            CollectTopTerms(edge.Child, pruning, collector);
         }
     }
 
@@ -663,6 +643,72 @@ public sealed class PruningRadixTree : IEnumerable<KeyValuePair<string, long>>
     }
 
     private readonly record struct TermFrequency(string Term, long Frequency);
+
+    /// <summary>Keeps the best terms. Once there are enough terms, they are a heap whose root is the worst one, so replacing it does not move all the other ones.</summary>
+    private sealed class TopTermCollector(int topK)
+    {
+        private readonly List<KeyValuePair<string, long>> _terms = new(Math.Min(topK, 16));
+
+        /// <summary>Indicates whether a term with this frequency can be one of the best terms.</summary>
+        public bool CanAccept(long frequency) => _terms.Count < topK || frequency >= _terms[0].Value;
+
+        public void Add(KeyValuePair<string, long> term)
+        {
+            if (_terms.Count < topK)
+            {
+                _terms.Add(term);
+                if (_terms.Count == topK)
+                {
+                    for (var i = (topK / 2) - 1; i >= 0; i--)
+                    {
+                        MoveDown(i, _terms[i]);
+                    }
+                }
+            }
+            else if (Compare(term, _terms[0]) < 0)
+            {
+                MoveDown(0, term);
+            }
+        }
+
+        public List<KeyValuePair<string, long>> GetSortedResults()
+        {
+            _terms.Sort(Compare);
+            return _terms;
+        }
+
+        // Sets the term at the index, or below it in the heap
+        private void MoveDown(int index, KeyValuePair<string, long> term)
+        {
+            var terms = CollectionsMarshal.AsSpan(_terms);
+            while (true)
+            {
+                var child = (2 * index) + 1;
+                if ((uint)child >= (uint)terms.Length)
+                    break;
+
+                if (child + 1 < terms.Length && Compare(terms[child + 1], terms[child]) > 0)
+                {
+                    child++;
+                }
+
+                if (Compare(term, terms[child]) >= 0)
+                    break;
+
+                terms[index] = terms[child];
+                index = child;
+            }
+
+            terms[index] = term;
+        }
+
+        // The best terms are the lowest ones: the most frequent first, then by ordinal order
+        private static int Compare(KeyValuePair<string, long> left, KeyValuePair<string, long> right)
+        {
+            var result = right.Value.CompareTo(left.Value);
+            return result is not 0 ? result : string.CompareOrdinal(left.Key, right.Key);
+        }
+    }
 
     private sealed class Node
     {

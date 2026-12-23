@@ -32,6 +32,7 @@ internal sealed class CachedAsyncEnumerableSource<T> : IAsyncDisposable
         _enumerator ??= _enumerable.GetAsyncEnumerator(_disposeCts.Token);
 
         bool hasNext;
+        var consumerCanceled = false;
         var pending = _pendingMoveNext;
         try
         {
@@ -45,13 +46,23 @@ internal sealed class CachedAsyncEnumerableSource<T> : IAsyncDisposable
                 // as the source does not support starting a new MoveNextAsync before the previous one completes.
                 pending ??= _enumerator.MoveNextAsync().AsTask();
                 _pendingMoveNext = pending;
-                hasNext = await pending.WaitAsync(cancellationToken).ConfigureAwait(false);
+
+                // The result of the source is only read from its own task. The exception of WaitAsync can be the cancellation
+                // of this consumer, even when the source has completed in the meantime.
+                await ((Task)pending).WaitAsync(cancellationToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+                if (!pending.IsCompleted)
+                {
+                    consumerCanceled = true;
+                    cancellationToken.ThrowIfCancellationRequested();
+                }
+
+                hasNext = await pending.ConfigureAwait(false);
                 _pendingMoveNext = null;
             }
         }
-        catch (Exception ex) when (pending is null || pending.IsFaulted || pending.IsCanceled)
+        catch (Exception ex) when (!consumerCanceled)
         {
-            // The source failed. Otherwise, the consumer was cancelled and the source operation is still pending.
+            // The source failed. Otherwise, the consumer was canceled and the source operation is still pending.
             _pendingMoveNext = null;
             _exception = ExceptionDispatchInfo.Capture(ex);
             await DisposeEnumeratorAsync().ConfigureAwait(false);

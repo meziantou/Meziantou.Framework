@@ -135,6 +135,10 @@ public class ThrottleExtensionsTests
         Assert.Equal(1, callCount);
         Assert.NotNull(argumentOfACallDuringTheInvocation);
 
+        // The action runs again for the call made during the first invocation
+        timeProvider.Advance(TimeSpan.FromSeconds(1));
+        Assert.Equal(2, callCount);
+
         GC.Collect();
         GC.WaitForPendingFinalizers();
         GC.Collect();
@@ -205,5 +209,144 @@ public class ThrottleExtensionsTests
         timeProvider.Advance(TimeSpan.FromSeconds(1));
         Assert.Equal(3, await saved.Task);
         #endregion
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Throttle_CallMadeByTheAction_RunsTheActionAgain(bool throws)
+    {
+        var timeProvider = new FakeTimeProvider();
+        var observed = new List<int>();
+        var errors = new List<Exception>();
+        Action<int>? throttled = null;
+        throttled = ((Action<int>)(value =>
+        {
+            observed.Add(value);
+            if (value is 1)
+            {
+                throttled!(2);
+                throttled(3);
+                if (throws)
+                    throw new InvalidOperationException("boom");
+            }
+        })).Throttle(TimeSpan.FromSeconds(1), timeProvider, errors.Add);
+
+        throttled(1);
+        timeProvider.Advance(TimeSpan.FromSeconds(1));
+        Assert.Equal([1], observed);
+
+        timeProvider.Advance(TimeSpan.FromMilliseconds(999));
+        Assert.Equal([1], observed);
+
+        timeProvider.Advance(TimeSpan.FromMilliseconds(1));
+        Assert.Equal([1, 3], observed);
+
+        timeProvider.Advance(TimeSpan.FromSeconds(10));
+        Assert.Equal([1, 3], observed);
+        Assert.HasCount(throws ? 1 : 0, errors);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Throttle_CallMadeByAnotherThreadDuringTheAction_RunsTheActionAgain(bool throws)
+    {
+        var timeProvider = new FakeTimeProvider();
+        var observed = new List<int>();
+        Action<int>? throttled = null;
+        throttled = ((Action<int>)(value =>
+        {
+            observed.Add(value);
+            if (value is 1)
+            {
+                var thread = new Thread(() => throttled!(2));
+                thread.Start();
+                thread.Join();
+                if (throws)
+                    throw new InvalidOperationException("boom");
+            }
+        })).Throttle(TimeSpan.FromSeconds(1), timeProvider, _ => { });
+
+        throttled(1);
+        timeProvider.Advance(TimeSpan.FromSeconds(1));
+        Assert.Equal([1], observed);
+
+        timeProvider.Advance(TimeSpan.FromSeconds(1));
+        Assert.Equal([1, 2], observed);
+    }
+
+    [Fact]
+    public void Throttle_InvalidInterval_Throws()
+    {
+        Action action = () => { };
+        foreach (var interval in new[] { TimeSpan.FromMilliseconds(-2), TimeSpan.FromSeconds(-5), TimeSpan.FromDays(60), TimeSpan.MinValue, TimeSpan.MaxValue })
+        {
+            Assert.Throws<ArgumentOutOfRangeException>("interval", () => action.Throttle(interval));
+            Assert.Throws<ArgumentOutOfRangeException>("interval", () => ((Action<int, int>)((_, _) => { })).Throttle(interval, new FakeTimeProvider()));
+        }
+
+        // The limits of the timers
+        action.Throttle(Timeout.InfiniteTimeSpan)();
+        action.Throttle(TimeSpan.FromMilliseconds(uint.MaxValue - 1))();
+    }
+
+    [Fact]
+    public void Throttle_RunsInTheExecutionContextOfTheLastCall()
+    {
+        var timeProvider = new FakeTimeProvider();
+        var context = new AsyncLocal<string?>();
+        var observed = new List<string?>();
+        var throttled = ((Action)(() => observed.Add(context.Value))).Throttle(TimeSpan.FromSeconds(1), timeProvider);
+
+        foreach (var value in new[] { "first", "second" })
+        {
+            context.Value = value + " (ignored)";
+            throttled();
+            context.Value = value;
+            throttled();
+            context.Value = null;
+            timeProvider.Advance(TimeSpan.FromSeconds(1));
+        }
+
+        Assert.Equal(["first", "second"], observed);
+        Assert.Null(context.Value);
+    }
+
+    [Fact]
+    public void Throttle_DoesNotKeepTheExecutionContextAliveAfterTheInvocation()
+    {
+        var timeProvider = new FakeTimeProvider();
+        var callCount = 0;
+        var throttled = ((Action)(() => callCount++)).Throttle(TimeSpan.FromSeconds(1), timeProvider);
+
+        var value = CallWithAsyncLocal(throttled);
+        timeProvider.Advance(TimeSpan.FromSeconds(1));
+        Assert.Equal(1, callCount);
+
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+
+        Assert.False(value.IsAlive);
+        GC.KeepAlive(throttled);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference CallWithAsyncLocal(Action action)
+    {
+        var result = new WeakReference(target: null);
+
+        // A thread, so the value is not in the execution context of the test
+        var thread = new Thread(() =>
+        {
+            var value = new object();
+            new AsyncLocal<object>().Value = value;
+            result.Target = value;
+            action();
+        });
+        thread.Start();
+        thread.Join();
+        return result;
     }
 }

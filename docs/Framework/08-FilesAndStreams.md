@@ -22,7 +22,7 @@ Assert.Equal("draft_x46_", IOUtilities.ToValidFileName("draft."));
 
 - The characters that are invalid in a file name on the current operating system are replaced by `_x<code>_`, where `<code>` is the decimal code of the character. Windows forbids more characters than Linux and macOS, so the result depends on the operating system.
 - Trailing periods and spaces are replaced the same way, because Windows silently removes them.
-- The Windows reserved names (`con`, `prn`, `aux`, `nul`, `com0` to `com9` and `lpt0` to `lpt9`, in any case), with or without an extension, are wrapped in `_` characters, as are names made only of periods.
+- The Windows reserved names (`con`, `prn`, `aux`, `nul`, `com0` to `com9` and `lpt0` to `lpt9`, in any case), with or without an extension, are wrapped in `_` characters, as are names made only of periods. Their invalid characters are replaced too, so a name such as `con./../file` cannot leave the folder.
 
 The two optional parameters change the formats used for reserved names (`_{0}_`) and characters (`_x{0}_`).
 
@@ -52,8 +52,11 @@ Assert.False(Directory.Exists(destination));
 <!-- endref -->
 
 - [PathCreateDirectory](cref:Meziantou.Framework.IOUtilities.PathCreateDirectory) creates the folder that contains a file, and its parents, when they do not exist.
-- [CopyDirectory](cref:Meziantou.Framework.IOUtilities.CopyDirectory) copies the files and subfolders of a folder. It throws a `DirectoryNotFoundException` when the source does not exist, and an `IOException` when a file already exists in the destination. A symbolic link to a folder is copied as a link, as `cp -R` does, instead of copying the content of its target. A link to a parent folder therefore does not make the copy recurse forever.
-- [Delete](cref:Meziantou.Framework.IOUtilities.Delete) deletes a file, or a folder and its content, and does nothing when the path does not exist. It removes the read-only attribute that prevents deleting a file, makes read-only folders writable (on Linux and macOS, deleting a file requires write permission on its folder, as in the Go module cache), and retries when a file is temporarily locked by another process, such as an antivirus. Symbolic links and junctions are deleted as links: the content and the permissions of their target are kept.
+- [CopyDirectory](cref:Meziantou.Framework.IOUtilities.CopyDirectory) copies the files and subfolders of a folder. It throws a `DirectoryNotFoundException` when the source does not exist, and an `IOException` when a file already exists in the destination.
+  - Symbolic links to files and folders are copied as links, as `cp -R` does, instead of copying the content of their target. A broken link is copied too, and a link to a parent folder does not make the copy recurse forever. A Windows junction is copied as a symbolic link to the same folder. On Windows, creating a symbolic link requires the developer mode or an elevated process.
+  - The destination cannot be the source or one of its subfolders, directly or through a link: the method throws an `IOException` before it creates anything.
+  - On Linux and macOS, a new folder has at most the permissions of its source, so the copy of a private folder is private. A read-only folder is copied with its content. The permissions of a folder that already exists in the destination do not change.
+- [Delete](cref:Meziantou.Framework.IOUtilities.Delete) deletes a file, or a folder and its content, and does nothing when the path does not exist. On Windows, it removes the read-only attribute that prevents deleting a file. On Linux and macOS, it makes the read-only folders writable, because deleting a file requires write permission on its folder, as in the Go module cache, but it does not change the mode of the files, which can have other hard links. It retries when a file is temporarily locked by another process, such as an antivirus. Symbolic links and junctions are deleted as links: the content and the permissions of their target are kept.
 - [DeleteAsync](cref:Meziantou.Framework.IOUtilities.DeleteAsync) does the same and waits asynchronously between the retries.
 - [PathUnprotect](cref:Meziantou.Framework.IOUtilities.PathUnprotect) removes the read-only attribute of a file, and [IsSharingViolation](cref:Meziantou.Framework.IOUtilities.IsSharingViolation) tells whether an `IOException` was caused by a file locked by another process.
 
@@ -112,4 +115,4 @@ Assert.Throws<NotSupportedException>(() => stream.Write([5]));
 | [AllowAsynchronousCalls](cref:Meziantou.Framework.RestrictedStreamOptions.AllowAsynchronousCalls) | The asynchronous methods |
 | [MaxReadLength](cref:Meziantou.Framework.RestrictedStreamOptions.MaxReadLength) | At most this number of bytes per read; 0 or less means no limit |
 
-Every option is `false` by default. A forbidden operation throws a `NotSupportedException`, and `CanRead`, `CanWrite` and `CanSeek` reflect the options and the wrapped stream. Changing the length requires both seeking and writing. `Flush` and `FlushAsync` do nothing when writing is not allowed, as with a read-only `FileStream`, so wrappers such as `BufferedStream` can flush the stream.
+Every option is `false` by default. A forbidden operation throws a `NotSupportedException`, and `CanRead`, `CanWrite` and `CanSeek` reflect the options and the wrapped stream. Changing the length requires both seeking and writing. `Flush` and `FlushAsync` do nothing when writing is not allowed, as with a read-only `FileStream`, so wrappers such as `BufferedStream` can flush the stream. `CanTimeout`, `ReadTimeout` and `WriteTimeout` are those of the wrapped stream.

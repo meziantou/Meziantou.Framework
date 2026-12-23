@@ -1,4 +1,5 @@
 #pragma warning disable CS0618 // Type or member is obsolete
+using System.Diagnostics;
 using System.Runtime.Versioning;
 
 namespace Meziantou.Framework.Tests;
@@ -361,5 +362,284 @@ public class IOUtilitiesTests
         Assert.False(Directory.Exists(source.FullName));
         Assert.False(Directory.Exists(destination));
         #endregion
+    }
+
+    [Theory]
+    [InlineData("con./../../evil", "_con._x47_.._x47_.._x47_evil_")]
+    [InlineData("nul.txt/..", "_nul.txt_x47_.._")]
+    [InlineData("COM1.\0", "_COM1._x0__")]
+    public void ToValidFileName_ReservedNameWithInvalidCharacters(string fileName, string expectedResult)
+    {
+        var result = IOUtilities.ToValidFileName(fileName);
+
+        Assert.Equal(expectedResult, result);
+        Assert.Equal(-1, result.AsSpan().IndexOfAny(Path.GetInvalidFileNameChars()));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("sub")]
+    [InlineData("sub/deeper")]
+    [InlineData("new/folder")]
+    public void CopyDirectory_ToItselfOrToASubfolder_ThrowsBeforeCreatingAnything(string relativePath)
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            root.CreateSubdirectory("sub").CreateSubdirectory("deeper");
+            File.WriteAllText(Path.Combine(root.FullName, "file.txt"), "content");
+            var before = GetEntries(root);
+
+            Assert.Throws<IOException>(() => IOUtilities.CopyDirectory(root.FullName, Path.Combine(root.FullName, relativePath)));
+            Assert.Throws<IOException>(() => IOUtilities.CopyDirectory(root.FullName + Path.DirectorySeparatorChar, Path.Combine(root.FullName, "sub", "..", relativePath)));
+
+            Assert.Equal(before, GetEntries(root));
+        }
+        finally
+        {
+            IOUtilities.Delete(root);
+        }
+    }
+
+    [Fact]
+    public void CopyDirectory_ToASubfolderThroughALink_Throws()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            var source = root.CreateSubdirectory("source");
+            source.CreateSubdirectory("sub");
+            var link = Path.Combine(root.FullName, "link");
+            Directory.CreateSymbolicLink(link, source.FullName);
+            var before = GetEntries(source);
+
+            Assert.Throws<IOException>(() => IOUtilities.CopyDirectory(source.FullName, Path.Combine(link, "sub", "new")));
+            Assert.Throws<IOException>(() => IOUtilities.CopyDirectory(link, Path.Combine(source.FullName, "new")));
+
+            Assert.Equal(before, GetEntries(source));
+        }
+        finally
+        {
+            IOUtilities.Delete(root);
+        }
+    }
+
+    [Fact]
+    public void CopyDirectory_ToASubfolderWithAnotherCase()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            var source = root.CreateSubdirectory("source");
+            File.WriteAllText(Path.Combine(source.FullName, "file.txt"), "content");
+            var destination = Path.Combine(root.FullName, "SOURCE", "copy");
+
+            if (Directory.Exists(Path.Combine(root.FullName, "SOURCE")))
+            {
+                Assert.Throws<IOException>(() => IOUtilities.CopyDirectory(source.FullName, destination));
+                Assert.Equal(["file.txt"], GetEntries(source));
+            }
+            else
+            {
+                IOUtilities.CopyDirectory(source.FullName, destination);
+                Assert.Equal("content", File.ReadAllText(Path.Combine(destination, "file.txt")));
+            }
+        }
+        finally
+        {
+            IOUtilities.Delete(root);
+        }
+    }
+
+    [Fact]
+    public void CopyDirectory_ToASiblingWhoseNameStartsWithTheNameOfTheSource()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            var source = root.CreateSubdirectory("a");
+            source.CreateSubdirectory("nested");
+            File.WriteAllText(Path.Combine(source.FullName, "nested", "file.txt"), "content");
+
+            IOUtilities.CopyDirectory(source.FullName, Path.Combine(root.FullName, "ab"));
+
+            Assert.Equal("content", File.ReadAllText(Path.Combine(root.FullName, "ab", "nested", "file.txt")));
+        }
+        finally
+        {
+            IOUtilities.Delete(root);
+        }
+    }
+
+    [Fact]
+    public void CopyDirectory_FileLinks_AreCopiedAsLinks()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            var outside = Path.Combine(root.FullName, "outside.txt");
+            File.WriteAllText(outside, "outside");
+            var source = root.CreateSubdirectory("source");
+            File.CreateSymbolicLink(Path.Combine(source.FullName, "a-broken"), "missing.txt");
+            File.CreateSymbolicLink(Path.Combine(source.FullName, "link"), outside);
+            Directory.CreateSymbolicLink(Path.Combine(source.FullName, "z-broken-directory"), "missing");
+            File.WriteAllText(Path.Combine(source.FullName, "file.txt"), "content");
+            var destination = Path.Combine(root.FullName, "destination");
+
+            IOUtilities.CopyDirectory(source.FullName, destination);
+
+            Assert.Equal("missing.txt", new FileInfo(Path.Combine(destination, "a-broken")).LinkTarget);
+            Assert.Equal(outside, new FileInfo(Path.Combine(destination, "link")).LinkTarget);
+            Assert.Equal("missing", new DirectoryInfo(Path.Combine(destination, "z-broken-directory")).LinkTarget);
+            Assert.Null(new FileInfo(Path.Combine(destination, "file.txt")).LinkTarget);
+            Assert.Equal("content", File.ReadAllText(Path.Combine(destination, "file.txt")));
+        }
+        finally
+        {
+            IOUtilities.Delete(root);
+        }
+    }
+
+    [Fact]
+    public async Task CopyDirectory_Junction_IsCopiedAsALink()
+    {
+        if (!OperatingSystem.IsWindows())
+            return;
+
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            var target = root.CreateSubdirectory("target");
+            File.WriteAllText(Path.Combine(target.FullName, "file.txt"), "content");
+            var source = root.CreateSubdirectory("source");
+            var junction = Path.Combine(source.FullName, "junction");
+            using (var process = Process.Start(new ProcessStartInfo("cmd.exe", ["/c", "mklink", "/J", junction, target.FullName]) { CreateNoWindow = true })!)
+            {
+                await process.WaitForExitAsync(XunitCancellationToken);
+                Assert.Equal(0, process.ExitCode);
+            }
+
+            var destination = Path.Combine(root.FullName, "destination");
+            IOUtilities.CopyDirectory(source.FullName, destination);
+
+            Assert.Equal(target.FullName, new DirectoryInfo(Path.Combine(destination, "junction")).LinkTarget);
+            Assert.Equal("content", File.ReadAllText(Path.Combine(destination, "junction", "file.txt")));
+        }
+        finally
+        {
+            IOUtilities.Delete(root);
+        }
+    }
+
+    [Fact]
+    public void CopyDirectory_PreservesTheModesOfTheNewDirectories()
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+
+        const UnixFileMode PrivateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
+        const UnixFileMode ReadOnlyMode = UnixFileMode.UserRead | UnixFileMode.UserExecute | UnixFileMode.GroupRead | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherExecute;
+
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            var source = root.CreateSubdirectory("source");
+            var readOnly = source.CreateSubdirectory("readonly");
+            var nested = readOnly.CreateSubdirectory("nested");
+            File.WriteAllText(Path.Combine(nested.FullName, "file.txt"), "content");
+            File.SetUnixFileMode(nested.FullName, ReadOnlyMode);
+            File.SetUnixFileMode(readOnly.FullName, ReadOnlyMode);
+            File.SetUnixFileMode(source.FullName, PrivateMode);
+            var destination = Path.Combine(root.FullName, "destination");
+
+            IOUtilities.CopyDirectory(source.FullName, destination);
+
+            Assert.Equal("content", File.ReadAllText(Path.Combine(destination, "readonly", "nested", "file.txt")));
+            Assert.Equal(PrivateMode, File.GetUnixFileMode(destination));
+            foreach (var path in new[] { "readonly", "readonly/nested" })
+            {
+                // The umask can remove other permissions
+                var mode = File.GetUnixFileMode(Path.Combine(destination, path));
+                Assert.Equal(UnixFileMode.None, mode & ~ReadOnlyMode);
+                Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserExecute, mode & PrivateMode);
+            }
+        }
+        finally
+        {
+            IOUtilities.Delete(root);
+        }
+    }
+
+    [Fact]
+    public void CopyDirectory_KeepsTheModeOfAnExistingDirectory()
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+
+        const UnixFileMode Mode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.GroupRead;
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            var source = root.CreateSubdirectory("source");
+            var destination = root.CreateSubdirectory("destination");
+            File.SetUnixFileMode(destination.FullName, Mode);
+
+            IOUtilities.CopyDirectory(source.FullName, destination.FullName);
+
+            Assert.Equal(Mode, File.GetUnixFileMode(destination.FullName));
+        }
+        finally
+        {
+            IOUtilities.Delete(root);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Delete_ReadOnlyHardLink_DoesNotChangeTheModeOfTheFile(bool useAsync)
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+
+        const UnixFileMode Mode = UnixFileMode.UserRead | UnixFileMode.GroupRead;
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            var file = Path.Combine(root.FullName, "file.txt");
+            var folder = root.CreateSubdirectory("folder");
+            File.WriteAllText(file, "content");
+            using (var process = Process.Start("ln", [file, Path.Combine(folder.FullName, "hardlink.txt")]))
+            {
+                await process.WaitForExitAsync(XunitCancellationToken);
+                Assert.Equal(0, process.ExitCode);
+            }
+
+            File.SetUnixFileMode(file, Mode);
+
+            if (useAsync)
+            {
+                await IOUtilities.DeleteAsync(folder, XunitCancellationToken);
+            }
+            else
+            {
+                IOUtilities.Delete(folder);
+            }
+
+            Assert.False(Directory.Exists(folder.FullName));
+            Assert.Equal(Mode, File.GetUnixFileMode(file));
+        }
+        finally
+        {
+            IOUtilities.Delete(root);
+        }
+    }
+
+    private static string[] GetEntries(DirectoryInfo directory)
+    {
+        return directory.EnumerateFileSystemInfos("*", SearchOption.AllDirectories)
+            .Select(entry => Path.GetRelativePath(directory.FullName, entry.FullName))
+            .Order(StringComparer.Ordinal)
+            .ToArray();
     }
 }

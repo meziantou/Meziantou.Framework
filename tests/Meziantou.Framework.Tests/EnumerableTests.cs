@@ -1,4 +1,6 @@
 using System.Collections.Concurrent;
+using System.Collections.ObjectModel;
+using System.Collections.Specialized;
 using System.Runtime.InteropServices;
 
 namespace Meziantou.Framework.Tests;
@@ -662,5 +664,168 @@ public class EnumerableTests
         // A second enumeration throws, which reveals code that enumerates a sequence twice
         Assert.Throws<InvalidOperationException>(() => once.Sum());
         #endregion
+    }
+
+    [Fact]
+    public void RemoveAll_ItemsThatAreEqual_RemovesTheMatchingItems()
+    {
+        foreach (var createList in new Func<IEnumerable<EqualById>, IList<EqualById>>[]
+        {
+            items => new List<EqualById>(items),
+            items => new Collection<EqualById>(items.ToList()),
+            items => new ObservableCollection<EqualById>(items),
+            items => new CustomList<EqualById>(items),
+        })
+        {
+            EqualById[] items = [new(1, "keep"), new(1, "remove"), new(2, "remove"), new(1, "keep"), new(3, "keep"), new(3, "remove")];
+            var calls = new List<EqualById>();
+            var list = createList(items);
+
+            list.RemoveAll(item =>
+            {
+                calls.Add(item);
+                return item.Name is "remove";
+            });
+
+            Assert.HasCount(3, list);
+            Assert.Same(items[0], list[0]);
+            Assert.Same(items[3], list[1]);
+            Assert.Same(items[4], list[2]);
+
+            // Each item is tested once, in order
+            Assert.HasCount(items.Length, calls);
+            Assert.All(calls, (item, index) => Assert.Same(items[index], item));
+        }
+    }
+
+    [Fact]
+    public void RemoveAll_ObservableCollection_RaisesTheEvents()
+    {
+        var collection = new ObservableCollection<int>(Enumerable.Range(0, 10));
+        var events = new List<int>();
+        collection.CollectionChanged += (_, e) =>
+        {
+            Assert.Equal(NotifyCollectionChangedAction.Remove, e.Action);
+            events.Add((int)e.OldItems![0]!);
+        };
+
+        collection.RemoveAll(item => item % 3 is 0);
+
+        Assert.Equal([1, 2, 4, 5, 7, 8], collection);
+        Assert.Equal([0, 3, 6, 9], events.Order());
+    }
+
+    [Fact]
+    public void RemoveAll_CollectionThatIsNotAList()
+    {
+        ICollection<int> set = new HashSet<int>(Enumerable.Range(0, 10));
+        set.RemoveAll(item => item % 2 is 0);
+        Assert.Equal([1, 3, 5, 7, 9], set.Order());
+    }
+
+    [Fact]
+    public void IndexOf_AgreesForAllCollections()
+    {
+        double[] values = [1, -0d, double.NaN, 2, 2];
+        foreach (var (value, expected) in new[] { (1d, 0), (0d, 1), (double.NaN, 2), (2d, 3), (5d, -1) })
+        {
+            AssertIndexOf(values, value, expected);
+        }
+
+        string[] strings = ["a", null, "b", "b"];
+        foreach (var (value, expected) in new[] { ("a", 0), (default(string), 1), ("b", 2), ("c", -1) })
+        {
+            AssertIndexOf(strings, value, expected);
+        }
+
+        static void AssertIndexOf<T>(T[] items, T value, int expected)
+        {
+            Assert.Equal(expected, items.IndexOf(value));
+            Assert.Equal(expected, EnumerableExtensions.IndexOf(items, value));
+            Assert.Equal(expected, EnumerableExtensions.IndexOf(items.ToList(), value));
+            Assert.Equal(expected, EnumerableExtensions.IndexOf(new CustomList<T>(items), value));
+            Assert.Equal(expected, EnumerableExtensions.IndexOf(items.Select(item => item), value));
+            Assert.Equal(expected, EnumerableExtensions.IndexOf(items, value, EqualityComparer<T>.Default));
+        }
+    }
+
+    [Fact]
+    public void IndexOf_WithComparer()
+    {
+        Assert.Equal(1, EnumerableExtensions.IndexOf(new[] { "a", "B" }, "b", StringComparer.OrdinalIgnoreCase));
+        Assert.Equal(1, EnumerableExtensions.IndexOf(new List<string> { "a", "B" }, "b", StringComparer.OrdinalIgnoreCase));
+        Assert.Equal(-1, EnumerableExtensions.IndexOf(new List<string> { "a", "B" }, "b", comparer: null));
+    }
+
+    [Theory]
+    [InlineData(10)]
+    [InlineData(5_000)]
+    [InlineData(40_000)]
+    public void ParallelSort_ExceptionsDoNotDependOnTheLength(int length)
+    {
+        var values = new object[length];
+        for (var i = 0; i < length; i++)
+        {
+            values[i] = new object();
+        }
+
+        // The same exceptions as Array.Sort
+        Assert.Throws<InvalidOperationException>(() => values.ParallelSort(degreeOfParallelism: 4));
+        Assert.Throws<InvalidOperationException>(() => values.ParallelStableSort(degreeOfParallelism: 4));
+
+        var throwing = Comparer<object>.Create((_, _) => throw new NotSupportedException("boom"));
+        Assert.IsType<NotSupportedException>(Assert.Throws<InvalidOperationException>(() => values.ParallelSort(degreeOfParallelism: 4, throwing)).InnerException);
+        Assert.IsType<NotSupportedException>(Assert.Throws<InvalidOperationException>(() => values.ParallelStableSort(degreeOfParallelism: 4, throwing)).InnerException);
+    }
+
+    [Theory]
+    [InlineData(4_096)]
+    [InlineData(16_383)]
+    [InlineData(16_384)]
+    [InlineData(100_003)]
+    public void ParallelSort_SortsLargeArrays(int length)
+    {
+        var values = new int[length];
+        var state = 42u;
+        for (var i = 0; i < length; i++)
+        {
+            state = (state * 1_664_525u) + 1_013_904_223u;
+            values[i] = (int)(state >> 8) % 1_000;
+        }
+
+        var expected = values.Order().ToArray();
+        foreach (var comparer in new[] { null, Comparer<int>.Create((left, right) => left.CompareTo(right)) })
+        {
+            var actual = (int[])values.Clone();
+            actual.ParallelSort(degreeOfParallelism: 4, comparer);
+            Assert.Equal(expected, actual);
+        }
+    }
+
+    private sealed class EqualById(int id, string name)
+    {
+        public string Name { get; } = name;
+
+        public override bool Equals(object obj) => obj is EqualById other && other.GetHashCode() == GetHashCode();
+        public override int GetHashCode() => id;
+    }
+
+    private sealed class CustomList<T>(IEnumerable<T> items) : IList<T>
+    {
+        private readonly List<T> _items = [.. items];
+
+        public T this[int index] { get => _items[index]; set => _items[index] = value; }
+        public int Count => _items.Count;
+        public bool IsReadOnly => false;
+        public void Add(T item) => _items.Add(item);
+        public void Clear() => _items.Clear();
+        public bool Contains(T item) => _items.Contains(item);
+        public void CopyTo(T[] array, int arrayIndex) => _items.CopyTo(array, arrayIndex);
+        public IEnumerator<T> GetEnumerator() => _items.GetEnumerator();
+        public int IndexOf(T item) => _items.IndexOf(item);
+        public void Insert(int index, T item) => _items.Insert(index, item);
+        public bool Remove(T item) => _items.Remove(item);
+        public void RemoveAt(int index) => _items.RemoveAt(index);
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
     }
 }

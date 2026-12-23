@@ -38,7 +38,7 @@ public sealed class DoubleEndedQueue<T> : ICollection<T>, IReadOnlyList<T>
         }
         else
         {
-            _startIndex = (_startIndex - 1 + _items.Length) % _items.Length;
+            _startIndex = _startIndex is 0 ? _items.Length - 1 : _startIndex - 1;
             _items[_startIndex] = value;
         }
 
@@ -51,8 +51,7 @@ public sealed class DoubleEndedQueue<T> : ICollection<T>, IReadOnlyList<T>
     {
         EnsureCapacityForOneMore();
 
-        var index = (_startIndex + Count) % _items.Length;
-        _items[index] = value;
+        _items[GetIndex(Count)] = value;
         Count++;
         _version++;
     }
@@ -72,7 +71,7 @@ public sealed class DoubleEndedQueue<T> : ICollection<T>, IReadOnlyList<T>
         }
 
         Count--;
-        _startIndex = Count is 0 ? 0 : (_startIndex + 1) % _items.Length;
+        _startIndex = Count is 0 ? 0 : GetIndex(1);
         _version++;
         return result;
     }
@@ -84,8 +83,7 @@ public sealed class DoubleEndedQueue<T> : ICollection<T>, IReadOnlyList<T>
             throw new InvalidOperationException("The collection is empty");
 
         Debug.Assert(_items is not null);
-        var index = (_startIndex + Count - 1) % _items.Length;
-        ref var item = ref _items[index];
+        ref var item = ref _items[GetIndex(Count - 1)];
         var result = item;
         if (RuntimeHelpers.IsReferenceOrContainsReferences<T>())
         {
@@ -111,8 +109,16 @@ public sealed class DoubleEndedQueue<T> : ICollection<T>, IReadOnlyList<T>
                 ThrowHelper.ThrowArgumentOutOfRange_IndexException();
 
             Debug.Assert(_items is not null);
-            return _items[(_startIndex + index) % _items.Length];
+            return _items[GetIndex(index)];
         }
+    }
+
+    // The position of an item in the array. The sum of the indexes can be greater than int.MaxValue.
+    private int GetIndex(int offset)
+    {
+        Debug.Assert(_items is not null);
+        var index = (uint)_startIndex + (uint)offset;
+        return (int)(index >= (uint)_items.Length ? index - (uint)_items.Length : index);
     }
 
     public void Clear()
@@ -121,10 +127,7 @@ public sealed class DoubleEndedQueue<T> : ICollection<T>, IReadOnlyList<T>
         {
             var length = Math.Min(Count, _items.Length - _startIndex);
             Array.Clear(_items, _startIndex, length);
-            if (_startIndex + Count > _items.Length)
-            {
-                Array.Clear(_items, 0, (_startIndex + Count) % _items.Length);
-            }
+            Array.Clear(_items, 0, Count - length);
         }
 
         Count = 0;
@@ -143,15 +146,14 @@ public sealed class DoubleEndedQueue<T> : ICollection<T>, IReadOnlyList<T>
             return -1;
 
         Debug.Assert(_items is not null);
-        var comparer = EqualityComparer<T>.Default;
-        for (var i = 0; i < Count; i++)
-        {
-            var index = (_startIndex + i) % _items.Length;
-            if (comparer.Equals(item, _items[index]))
-                return i;
-        }
+        var length = Math.Min(Count, _items.Length - _startIndex);
+        var index = Array.IndexOf(_items, item, _startIndex, length);
+        if (index >= 0)
+            return index - _startIndex;
 
-        return -1;
+        // The end of the queue is at the beginning of the array
+        index = Array.IndexOf(_items, item, 0, Count - length);
+        return index >= 0 ? length + index : -1;
     }
 
     public void CopyTo(T[] array, int arrayIndex)
@@ -172,10 +174,7 @@ public sealed class DoubleEndedQueue<T> : ICollection<T>, IReadOnlyList<T>
         Debug.Assert(_items is not null);
         var length = Math.Min(Count, _items.Length - _startIndex);
         Array.Copy(_items, _startIndex, array, arrayIndex, length);
-        if (_startIndex + Count > _items.Length)
-        {
-            Array.Copy(_items, 0, array, arrayIndex + length, (_startIndex + Count) % _items.Length);
-        }
+        Array.Copy(_items, 0, array, arrayIndex + length, Count - length);
     }
 
     void ICollection<T>.Add(T item)
@@ -205,13 +204,9 @@ public sealed class DoubleEndedQueue<T> : ICollection<T>, IReadOnlyList<T>
         if (Count < _items.Length)
             return;
 
-        var newCapacity = Count * 2;
-        if (newCapacity <= Count)
-        {
-            newCapacity = Count + 1;
-        }
-
-        var newItems = new T[newCapacity];
+        // When the array already has the maximum length, the allocation throws
+        var newCapacity = (int)Math.Min((uint)Count * 2, (uint)Array.MaxLength);
+        var newItems = new T[Math.Max(newCapacity, Count + 1)];
         CopyTo(newItems, 0);
         _items = newItems;
         _startIndex = 0;
@@ -241,8 +236,7 @@ public sealed class DoubleEndedQueue<T> : ICollection<T>, IReadOnlyList<T>
             if (_version == localQueue._version && ((uint)_index < (uint)localQueue.Count))
             {
                 Debug.Assert(localQueue._items is not null);
-                var actualIndex = (localQueue._startIndex + _index) % localQueue._items.Length;
-                Current = localQueue._items[actualIndex];
+                Current = localQueue._items[localQueue.GetIndex(_index)];
                 _index++;
                 return true;
             }

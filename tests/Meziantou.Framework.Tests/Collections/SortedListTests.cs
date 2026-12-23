@@ -567,4 +567,30 @@ public sealed class SortedListTests
 
         public bool Remove(int item) => throw new NotSupportedException();
     }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(17)]
+    public void FirstIndexOfAndLastIndexOf_Duplicates(int distinctCount)
+    {
+        var list = new SortedList<int>();
+        var expected = new List<int>();
+        for (var i = 0; i < distinctCount; i++)
+        {
+            // Odd values, each a different number of times
+            for (var j = 0; j <= i; j++)
+            {
+                list.Add((i * 2) + 1);
+                expected.Add((i * 2) + 1);
+            }
+        }
+
+        for (var value = -1; value <= (distinctCount * 2) + 2; value++)
+        {
+            Assert.Equal(expected.IndexOf(value), list.FirstIndexOf(value));
+            Assert.Equal(expected.LastIndexOf(value), list.LastIndexOf(value));
+        }
+    }
 }

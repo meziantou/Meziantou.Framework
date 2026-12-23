@@ -540,4 +540,100 @@ public class StringSearchUtilitiesTests
         Assert.Equal(StringSearchUtilities.Metaphone("Smith"), StringSearchUtilities.Metaphone("Smyth"));
         #endregion
     }
+
+    [Theory]
+    [InlineData("é\uD83D")]
+    [InlineData("Robert\uDE00")]
+    [InlineData("\uD83DRobert")]
+    public void Soundex_TextCutInAnEmoji(string value)
+    {
+        var expected = StringSearchUtilities.SoundexEnglish(value.Replace("\uD83D", "", StringComparison.Ordinal).Replace("\uDE00", "", StringComparison.Ordinal));
+        Assert.Equal(expected, StringSearchUtilities.SoundexEnglish(value));
+        Assert.NotNull(StringSearchUtilities.Soundex2(value));
+    }
+
+    [Fact]
+    public void Levenshtein_AgreesWithTheReferenceAlgorithm()
+    {
+        var state = 42u;
+        foreach (var alphabet in new[] { "ab", "abcdefghijklmnopqrstuvwxyz", "aé\u0100\u0161\u4e00\uD83D\uDE00" })
+        {
+            foreach (var length1 in new[] { 0, 1, 2, 63, 64, 65, 66, 127, 128, 129, 191, 192, 193, 300 })
+            {
+                foreach (var length2 in new[] { 0, 1, 40, 63, 64, 65, 127, 128, 129, 200, 321 })
+                {
+                    var word1 = CreateWord(alphabet, length1);
+                    AssertLevenshtein(word1, CreateWord(alphabet, length2));
+
+                    // A word that is close to the other one
+                    var similar = new StringBuilder(word1);
+                    for (var i = 0; i < length2 % 13; i++)
+                    {
+                        var index = (int)(Next() % (uint)(similar.Length + 1));
+                        if (index < similar.Length && Next() % 2 is 0)
+                        {
+                            similar.Remove(index, 1);
+                        }
+                        else
+                        {
+                            similar.Insert(index, alphabet[(int)(Next() % (uint)alphabet.Length)]);
+                        }
+                    }
+
+                    AssertLevenshtein(word1, similar.ToString());
+                }
+            }
+        }
+
+        string CreateWord(string alphabet, int length)
+        {
+            var result = new char[length];
+            foreach (ref var c in result.AsSpan())
+            {
+                c = alphabet[(int)(Next() % (uint)alphabet.Length)];
+            }
+
+            return new string(result);
+        }
+
+        uint Next()
+        {
+            state = (state * 1_664_525u) + 1_013_904_223u;
+            return state >> 8;
+        }
+
+        static void AssertLevenshtein(string word1, string word2)
+        {
+            var expected = GetReferenceLevenshtein(word1, word2);
+            Assert.Equal(expected, StringSearchUtilities.Levenshtein(word1, word2));
+            Assert.Equal(expected, StringSearchUtilities.Levenshtein(word2, word1));
+            foreach (var maxDistance in new[] { 0, 1, 2, 5, 30, 63, 64, 65, 100, expected - 2, expected - 1, expected, expected + 1, int.MaxValue })
+            {
+                if (maxDistance < 0)
+                    continue;
+
+                var expectedWithLimit = expected > maxDistance ? maxDistance + 1 : expected;
+                Assert.Equal(expectedWithLimit, StringSearchUtilities.Levenshtein(word1, word2, maxDistance));
+                Assert.Equal(expectedWithLimit, StringSearchUtilities.Levenshtein(word2, word1, maxDistance));
+            }
+        }
+    }
+
+    private static int GetReferenceLevenshtein(string word1, string word2)
+    {
+        var row = Enumerable.Range(0, word2.Length + 1).ToArray();
+        for (var i = 1; i <= word1.Length; i++)
+        {
+            var diagonal = row[0];
+            row[0] = i;
+            for (var j = 1; j <= word2.Length; j++)
+            {
+                var value = Math.Min(Math.Min(row[j], row[j - 1]) + 1, diagonal + (word1[i - 1] == word2[j - 1] ? 0 : 1));
+                diagonal = row[j];
+                row[j] = value;
+            }
+        }
+
+        return row[^1];
+    }
 }

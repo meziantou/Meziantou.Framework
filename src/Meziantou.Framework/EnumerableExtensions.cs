@@ -35,11 +35,20 @@ public static partial class EnumerableExtensions
         }
     }
 
+    /// <summary>Removes the items that match the predicate, which is called once for each item, in the order of the collection.</summary>
     public static void RemoveAll<T>(this ICollection<T> collection, Predicate<T> match)
     {
+        ArgumentNullException.ThrowIfNull(collection);
+
+        ArgumentNullException.ThrowIfNull(match);
+
         if (collection is List<T> list)
         {
             list.RemoveAll(match);
+        }
+        else if (collection is IList<T> indexedCollection)
+        {
+            RemoveAllByIndex(indexedCollection, match);
         }
         else
         {
@@ -48,6 +57,58 @@ public static partial class EnumerableExtensions
             {
                 collection.Remove(item);
             }
+        }
+    }
+
+    // Remove(item) would remove the first item that is equal to the one that matches, which can be another one
+    private static void RemoveAllByIndex<T>(IList<T> list, Predicate<T> match)
+    {
+        var indexes = new List<int>();
+        var index = 0;
+        foreach (var item in list)
+        {
+            if (match(item))
+            {
+                indexes.Add(index);
+            }
+
+            index++;
+        }
+
+        if (indexes.Count is 0)
+            return;
+
+        // RemoveAt moves the next items, so removing many items takes a quadratic time. A Collection<T> does not notify its
+        // changes, unlike its derived types, so the kept items can be moved once, and the end of the list removed.
+        if (list.GetType() == typeof(Collection<T>))
+        {
+            var count = list.Count;
+            var destination = indexes[0];
+            var nextRemovedIndex = 0;
+            for (var source = destination; source < count; source++)
+            {
+                if (nextRemovedIndex < indexes.Count && indexes[nextRemovedIndex] == source)
+                {
+                    nextRemovedIndex++;
+                    continue;
+                }
+
+                list[destination] = list[source];
+                destination++;
+            }
+
+            for (var i = count - 1; i >= destination; i--)
+            {
+                list.RemoveAt(i);
+            }
+
+            return;
+        }
+
+        // From the end, so the indexes of the other items to remove do not change, and fewer items are moved
+        for (var i = indexes.Count - 1; i >= 0; i--)
+        {
+            list.RemoveAt(indexes[i]);
         }
     }
 
@@ -165,6 +226,16 @@ public static partial class EnumerableExtensions
     public static int IndexOf<T>(this IEnumerable<T> list, T value, IEqualityComparer<T>? comparer)
     {
         ArgumentNullException.ThrowIfNull(list);
+
+        if (comparer is null || ReferenceEquals(comparer, EqualityComparer<T>.Default))
+        {
+            // These searches are vectorized. IList<T>.IndexOf is not used for the other types, as it can use another comparer.
+            if (list is T[] array)
+                return Array.IndexOf(array, value);
+
+            if (list.GetType() == typeof(List<T>))
+                return ((List<T>)list).IndexOf(value);
+        }
 
         comparer ??= EqualityComparer<T>.Default;
         var index = 0;

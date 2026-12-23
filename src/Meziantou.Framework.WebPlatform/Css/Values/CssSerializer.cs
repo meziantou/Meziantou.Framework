@@ -601,6 +601,14 @@ internal static partial class CssSerializer
                 // dimension ".02V"), its exponent or its fraction (fuzz regression)
                 builder.Insert(start, "/**/");
             }
+            else if (!pendingSpace && adjacent && start == componentEnd && start < builder.Length
+                && ((ContinuesName(builder, start) && (WouldMergeWithFollowingName(builder[start - 1]) || IsEscaped(builder, start - 1)))
+                    || (builder[start] == '(' && i > 0 && values[i - 1] is CssPreservedToken { Type: CssTokenType.Ident })))
+            {
+                // Two tokens separated by a comment (which is not a component value) are parsed as one token without it: "a/**/b",
+                // "a/**/-", "-/**/a", "#/**/a", and "a/**/(b)", which would be a function
+                builder.Insert(start, "/**/");
+            }
 
             pendingSpace = false;
             componentEnd = builder.Length;
@@ -612,6 +620,14 @@ internal static partial class CssSerializer
         {
             var c = builder[start];
             return c >= '\u0080' || char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '%' or '\\' || (c == '.' && start + 1 < builder.Length && char.IsAsciiDigit(builder[start + 1]));
+        }
+
+        // Whether the text appended at start continues a name before it: a name code point, or an escape (not the delimiter "\",
+        // which is followed by a newline)
+        static bool ContinuesName(StringBuilder builder, int start)
+        {
+            var c = builder[start];
+            return c >= '\u0080' || char.IsAsciiLetterOrDigit(c) || c is '-' or '_' || (c == '\\' && start + 1 < builder.Length && builder[start + 1] != '\n');
         }
 
         // Whether the number serialized at start starts with a digit or a minus sign, which continue a name before it

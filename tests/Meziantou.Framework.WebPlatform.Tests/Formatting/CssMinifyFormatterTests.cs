@@ -53,6 +53,8 @@ public sealed class CssMinifyFormatterTests
     // A shorthand whose longhands are only known through it: the custom properties whose name is escaped and the descriptors named as a shorthand are kept
     [InlineData("a { --a\\:b: 1px; margin: var(--m); margin-top: 1px }", "a{--a\\:b:1px;margin:var(--m);margin-top:1px}")]
     [InlineData("@page { size: 10px 20px; margin: var(--m); margin-top: 1px }", "@page{size:10px 20px;margin:var(--m);margin-top:1px}")]
+    // The comment between two tokens that would be parsed as one is kept: the shorthand is parsed as the same longhands (fuzz regression)
+    [InlineData("a { background: url('' param(--x: \\-/**/-:y)) }", "a{background:url(\"\" param(--x: \\-/**/-:y))}")]
     // Empty rules
     [InlineData("a { } b { .c { } } @media print { d { } } @supports (display: grid) { } e { color: red }", "e{color:red}")]
     [InlineData("@layer a { } @keyframes k { } @font-face { }", "@layer a{}@keyframes k{}@font-face{}")]

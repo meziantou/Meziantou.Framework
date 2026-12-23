@@ -78,7 +78,7 @@
   { "project": "Meziantou.Framework.TaggedValues.Analyzer.Fuzz", "component": "tagged-values",       "day": 3 },
   { "project": "Meziantou.Framework.TdsServer.Fuzz",           "component": "tds-server",            "day": 4 },
   { "project": "Meziantou.Framework.Templating.Fuzz",          "component": "templating",            "day": 5 },
-  { "project": "Meziantou.Framework.Templating.Html.Fuzz",     "component": "templating",            "day": 4 },
+  { "project": "Meziantou.Framework.Templating.Html.Fuzz",     "component": "templating",            "day": 0 },
   { "project": "Meziantou.Framework.Templating.Tool.Fuzz",     "component": "templating",            "day": 6 },
   { "project": "Meziantou.Framework.Temporal.Fuzz",            "component": "temporal",              "day": 5 },
   { "project": "Meziantou.Framework.TemporaryContainers.Fuzz", "component": "temporary-containers",  "day": 1 },

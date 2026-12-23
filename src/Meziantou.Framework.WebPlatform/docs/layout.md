@@ -3829,7 +3829,7 @@ AccentBaseHeight above the baseline; the OverbarExtraAscender/UnderbarExtraDesce
 
 **Painting.** `MathFragmentData.PaintItems` are the fraction bars, the radical overbars (rules) and the shaped glyphs
 (stretched operators, radical symbols: `MathShapedGlyph.Glyphs` are origins relative to the inline-start/baseline of the
-item, y down), in the coordinates of the border box; the painter (`Painter.PaintMath`) paints them with the background and
+item, y down; the repetitions of an extender are one run of `MathPlacedGlyphs`), in the coordinates of the border box; the painter (`Painter.PaintMath`) paints them with the background and
 the borders of the box, in its `color` or with the layers of its color glyphs. The outermost MathML element is a stacking context
 (https://w3c.github.io/mathml-core/#stacking-contexts) and its descendants are painted in it as blocks (the texts above all
 the backgrounds, WPT `mrow-painting-order.html`): the paint items are a separate item of the painting order

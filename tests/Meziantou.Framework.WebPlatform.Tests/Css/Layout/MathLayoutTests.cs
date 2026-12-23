@@ -359,6 +359,50 @@ public sealed class MathLayoutTests : IDisposable
     }
 
     [Fact]
+    public void GlyphAssembly_PositionsOfTheGlyphs()
+    {
+        // The parts are 10, 5, 5... and 20 font units long and overlap by 1 unit
+        var font = GetArimo();
+        var glyph = font.GetGlyph('|');
+        var other = font.GetGlyph('_');
+        MathAssemblyPart[] parts = [new(glyph, 0, 1, 10, IsExtender: false), new(other, 1, 1, 5, IsExtender: true), new(glyph, 1, 0, 20, IsExtender: false)];
+        var shaped = MathStretchyGlyphs.ShapeAssembly(font, 20, new MathConstruction([], parts, 0, 1), 60, vertical: false);
+        var glyphs = new List<MathPlacedGlyph>();
+        foreach (var placed in shaped.Glyphs)
+        {
+            glyphs.Add(placed);
+        }
+
+        Assert.Equal(shaped.Glyphs.Length, glyphs.Count);
+        Assert.True(glyphs.Count > 5);
+        Assert.Equal(glyph, glyphs[0].Glyph);
+        Assert.Equal(glyph, glyphs[^1].Glyph);
+        Assert.Equal(0, glyphs[0].X);
+        Assert.All(glyphs, placed => Assert.Equal(0, placed.Y));
+        for (var i = 1; i < glyphs.Count - 1; i++)
+        {
+            Assert.Equal(other, glyphs[i].Glyph);
+            Assert.True(glyphs[i].X > glyphs[i - 1].X);
+            Assert.True(i < 3 || Math.Abs((glyphs[i].X - glyphs[i - 1].X) - (glyphs[2].X - glyphs[1].X)) < 1e-9);
+        }
+
+        Assert.Equal(shaped.Width, glyphs[^1].X + (20 * 20d / font.Font.UnitsPerEm), 6);
+    }
+
+    [Fact]
+    public void GlyphAssembly_TheRepetitionsOfAnExtenderAreStoredOnce()
+    {
+        var font = GetArimo();
+        var glyph = font.GetGlyph('|');
+        MathStretchyGlyphs.Shape(font, 20, glyph, '|', vertical: true, 100);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var shaped = MathStretchyGlyphs.Shape(font, 20, glyph, '|', vertical: true, 100_000)!;
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.True(shaped.Glyphs.Length > 1000);
+        Assert.True(allocated < 4096, $"Allocated {allocated} bytes for {shaped.Glyphs.Length} glyphs");
+    }
+
+    [Fact]
     public void GlyphAssembly_TheNumberOfGlyphsIsLimitedWhenTheAssemblyHasManyExtenders()
     {
         // An assembly of 1,000 tiny extenders, each repeated to reach a huge size

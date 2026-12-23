@@ -9,11 +9,109 @@ namespace Meziantou.Framework.WebPlatform.Css.Layout;
 internal readonly record struct MathPlacedGlyph(ushort Glyph, double X, double Y);
 
 /// <summary>
+/// The glyphs of a <see cref="MathShapedGlyph"/> with their origins. The repetitions of an extender of a glyph assembly, which may be
+/// thousands, are stored once: the memory of a stretched operator does not depend on its size.
+/// </summary>
+internal sealed class MathPlacedGlyphs
+{
+    private readonly Run[] _runs;
+    private readonly bool _isVertical;
+    private readonly double _scale;
+
+    /// <summary>Creates the glyphs of an assembly.</summary>
+    /// <param name="runs">The parts of the assembly, in the order of their positions.</param>
+    /// <param name="isVertical">Whether the parts are stacked vertically (from the bottom to the top), else from the left to the right.</param>
+    /// <param name="scale">The size of a font unit, in CSS px.</param>
+    internal MathPlacedGlyphs(Run[] runs, bool isVertical, double scale)
+    {
+        _runs = runs;
+        _isVertical = isVertical;
+        _scale = scale;
+        foreach (var run in runs)
+        {
+            Length += run.Count;
+        }
+    }
+
+    /// <summary>Creates a single glyph at the origin.</summary>
+    internal MathPlacedGlyphs(ushort glyph)
+        : this([new Run(glyph, 1, 0, 0, 0)], isVertical: false, scale: 1)
+    {
+    }
+
+    /// <summary>The number of glyphs.</summary>
+    public int Length { get; }
+
+    /// <summary>The glyph when there is only one, or null.</summary>
+    public ushort? SingleGlyph => Length == 1 ? _runs[0].Glyph : null;
+
+    public Enumerator GetEnumerator() => new(this);
+
+    /// <summary>A part of an assembly: a glyph, its number of repetitions, the position of the first one and the distance between them, and the descent of the glyph (font units).</summary>
+    [StructLayout(LayoutKind.Auto)]
+    internal readonly record struct Run(ushort Glyph, int Count, double Position, double Step, double Descent);
+
+    /// <summary>Enumerates the glyphs in the order of their positions.</summary>
+    [StructLayout(LayoutKind.Auto)]
+    internal struct Enumerator
+    {
+        private readonly MathPlacedGlyphs _glyphs;
+        private int _run;
+        private int _index;
+        private double _position;
+
+        internal Enumerator(MathPlacedGlyphs glyphs)
+        {
+            _glyphs = glyphs;
+            _index = -1;
+            _position = glyphs._runs.Length > 0 ? glyphs._runs[0].Position : 0;
+        }
+
+        public readonly MathPlacedGlyph Current
+        {
+            get
+            {
+                // Vertical: the parts are drawn from the bottom (the alphabetic baseline of the assembly) upwards, the bottom of
+                // their bounding box at the position; horizontal: their origins from the left
+                var run = _glyphs._runs[_run];
+                return _glyphs._isVertical
+                    ? new MathPlacedGlyph(run.Glyph, 0, (-_position - run.Descent) * _glyphs._scale)
+                    : new MathPlacedGlyph(run.Glyph, _position * _glyphs._scale, 0);
+            }
+        }
+
+        public bool MoveNext()
+        {
+            var runs = _glyphs._runs;
+            if (_run >= runs.Length)
+                return false;
+
+            if (++_index < runs[_run].Count)
+            {
+                if (_index > 0)
+                {
+                    _position += runs[_run].Step;
+                }
+
+                return true;
+            }
+
+            _index = 0;
+            if (++_run >= runs.Length)
+                return false;
+
+            _position = runs[_run].Position;
+            return true;
+        }
+    }
+}
+
+/// <summary>
 /// A glyph shaped by the math layout instead of the text layout (a stretched operator, a size variant, a glyph assembly, a
 /// radical symbol): the glyphs and their origins relative to the inline-start edge and the alphabetic baseline of the
 /// shaped glyph, and its box metrics (https://w3c.github.io/mathml-core/#algorithms-for-glyph-stretching).
 /// </summary>
-internal sealed record MathShapedGlyph(MatchedFont Font, double EmSize, MathPlacedGlyph[] Glyphs, double Width, double Ascent, double Descent, double ItalicCorrection)
+internal sealed record MathShapedGlyph(MatchedFont Font, double EmSize, MathPlacedGlyphs Glyphs, double Width, double Ascent, double Descent, double ItalicCorrection)
 {
     /// <summary>The character the glyphs show: the operator, or the radical symbol.</summary>
     public int CodePoint { get; init; }
@@ -88,7 +186,7 @@ internal static class MathStretchyGlyphs
         var scale = emSize / font.Font.UnitsPerEm;
         var (advance, ascent, descent) = GetGlyphMetrics(font.Font, glyph);
         var italicCorrection = font.Font.MathTable?.GetItalicsCorrection(glyph) ?? 0;
-        return new MathShapedGlyph(font, emSize, [new MathPlacedGlyph(glyph, 0, 0)], advance * scale, ascent * scale, descent * scale, italicCorrection * scale);
+        return new MathShapedGlyph(font, emSize, new MathPlacedGlyphs(glyph), advance * scale, ascent * scale, descent * scale, italicCorrection * scale);
     }
 
     /// <summary>
@@ -146,11 +244,11 @@ internal static class MathStretchyGlyphs
     /// <summary>Returns a glyph made of a single glyph with the form that a feature of the font substitutes for it, or the glyph itself.</summary>
     public static MathShapedGlyph Substitute(MathShapedGlyph shaped, uint feature)
     {
-        if (shaped.Glyphs is not [var placed])
+        if (shaped.Glyphs.SingleGlyph is not { } glyph)
             return shaped;
 
-        var substitute = shaped.Font.Font.GetMathSubstitution(placed.Glyph, feature, instance: shaped.Font.GetVariationInstance(shaped.EmSize));
-        return substitute == placed.Glyph ? shaped : ShapeGlyph(shaped.Font, shaped.EmSize, substitute);
+        var substitute = shaped.Font.Font.GetMathSubstitution(glyph, feature, instance: shaped.Font.GetVariationInstance(shaped.EmSize));
+        return substitute == glyph ? shaped : ShapeGlyph(shaped.Font, shaped.EmSize, substitute);
     }
 
     /// <summary>
@@ -268,8 +366,7 @@ internal static class MathStretchyGlyphs
 
         var size = nonExtenderSize + (repetitions * extenderSize) - (overlap * (glyphCount - 1));
         var scale = emSize / openType.UnitsPerEm;
-        var glyphs = new MathPlacedGlyph[Math.Max(0, glyphCount)];
-        var index = 0;
+        var runs = new List<MathPlacedGlyphs.Run>(parts.Length);
         double position = 0;
         double maxWidth = 0;
         double maxAscent = 0;
@@ -281,15 +378,18 @@ internal static class MathStretchyGlyphs
             maxAscent = Math.Max(maxAscent, ascent);
             maxDescent = Math.Max(maxDescent, descent);
             var count = part.IsExtender ? repetitions : 1;
-            for (var r = 0; r < count && index < glyphs.Length; r++)
+            if (count == 0)
+                continue;
+
+            var step = part.FullAdvance - overlap;
+            runs.Add(new MathPlacedGlyphs.Run(part.Glyph, count, position, step, descent));
+            for (var r = 0; r < count; r++)
             {
-                // Vertical: the parts are drawn from the bottom (the alphabetic baseline of the assembly) upwards, the bottom of
-                // their bounding box at the position; horizontal: their origins from the left
-                glyphs[index++] = vertical ? new MathPlacedGlyph(part.Glyph, 0, (-position - descent) * scale) : new MathPlacedGlyph(part.Glyph, position * scale, 0);
-                position += part.FullAdvance - overlap;
+                position += step;
             }
         }
 
+        var glyphs = new MathPlacedGlyphs([.. runs], vertical, scale);
         var italicCorrection = construction.ItalicsCorrection * scale;
         return vertical
             ? new MathShapedGlyph(font, emSize, glyphs, maxWidth * scale, size * scale, 0, italicCorrection)

@@ -238,7 +238,7 @@ internal sealed partial class MathFormattingContext
             Ascent = shaped.Ascent - delta,
             Descent = shaped.Descent + delta,
             ItalicCorrection = shaped.ItalicCorrection,
-            TopAccentAttachment = flattensAccent && shaped.Glyphs is [var accent] ? font.Font.MathTable?.GetTopAccentAttachment(accent.Glyph) * parameters.Scale : null,
+            TopAccentAttachment = flattensAccent && shaped.Glyphs.SingleGlyph is { } accent ? font.Font.MathTable?.GetTopAccentAttachment(accent) * parameters.Scale : null,
         };
         content.SetInkFromLine();
         content.AddItem(new MathItem(0, delta, shaped.Width, 0, shaped with { CodePoint = codePoint }));

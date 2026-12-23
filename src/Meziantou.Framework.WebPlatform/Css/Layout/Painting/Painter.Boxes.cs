@@ -335,11 +335,11 @@ internal sealed partial class Painter
 
             var glyphs = new ushort[glyph.Glyphs.Length];
             var positions = new PhysicalOffset[glyph.Glyphs.Length];
-            for (var i = 0; i < glyphs.Length; i++)
+            var glyphIndex = 0;
+            foreach (var placed in glyph.Glyphs)
             {
-                var placed = glyph.Glyphs[i];
-                glyphs[i] = placed.Glyph;
-                positions[i] = new PhysicalOffset(rect.X + placed.X, rect.Y + item.Baseline + placed.Y);
+                glyphs[glyphIndex] = placed.Glyph;
+                positions[glyphIndex++] = new PhysicalOffset(rect.X + placed.X, rect.Y + item.Baseline + placed.Y);
             }
 
             var run = new GlyphRun(DisplayFont.From(glyph.Font, glyph.EmSize), glyphs, positions, Text: "");

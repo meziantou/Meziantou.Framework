@@ -103,6 +103,85 @@ public sealed class IndexedDBTests : IDisposable
         Assert.Equal("upgrade:0->2,success:2:store,get:b,index:1,count:2,complete", document.Title);
     }
 
+    // The transactions start in the order given by the definition: each one waits for the previous ones that it conflicts with
+    [Fact]
+    public void TransactionScheduler_StartsTheTransactionsOfTheSpecification()
+    {
+        ObjectStoreInfo[] stores = [.. Enumerable.Range(0, 4).Select(id => new ObjectStoreInfo(id, "store" + id, keyPath: null, autoIncrement: false))];
+        for (var seed = 0; seed < 200; seed++)
+        {
+            var random = new Random(seed);
+            var scheduler = new IndexedDBTransactionScheduler();
+            var live = new List<IdbTransaction>();
+            var started = new HashSet<IdbTransaction>();
+            for (var step = 0; step < 100; step++)
+            {
+                IReadOnlyList<IdbTransaction> actual;
+                if (live.Count == 0 || random.Next(5) < 3)
+                {
+                    List<ObjectStoreInfo> scope = [.. stores.Where(_ => random.Next(3) == 0)];
+                    var transaction = new IdbTransaction(connection: null!, random.Next(3) == 0 ? IdbTransactionMode.ReadWrite : IdbTransactionMode.ReadOnly, IdbTransactionDurability.Default, scope, upgradeRequest: null);
+                    live.Add(transaction);
+                    actual = scheduler.Add(transaction) ? [transaction] : [];
+                }
+                else
+                {
+                    // A transaction that is not started can finish too: it is aborted
+                    var transaction = live[random.Next(random.Next(2) == 0 ? live.Count : 1)];
+                    live.Remove(transaction);
+                    actual = scheduler.Remove(transaction);
+                }
+
+                List<IdbTransaction> expected = [.. live.Where((transaction, index) => !started.Contains(transaction) && live.Take(index).All(previous => !IsBlockedBy(transaction, previous)))];
+                Assert.Equal(expected, actual);
+                Assert.All(actual, transaction => Assert.True(transaction.IsStarted));
+                started.UnionWith(expected);
+                Assert.Equal(live.Count, scheduler.Count);
+            }
+        }
+
+        static bool IsBlockedBy(IdbTransaction transaction, IdbTransaction previous)
+        {
+            var overlaps = transaction.Scope.Exists(previous.Scope.Contains);
+            return transaction.Mode == IdbTransactionMode.ReadOnly
+                ? previous.Mode == IdbTransactionMode.ReadWrite && overlaps
+                : previous.Mode == IdbTransactionMode.ReadWrite || overlaps;
+        }
+    }
+
+    [Fact(DisableParallelization = true)]
+    public void TransactionScheduler_ManyTransactions_InLinearTime()
+    {
+        const int Count = 50_000;
+        List<ObjectStoreInfo> scope = [new ObjectStoreInfo(1, "store", keyPath: null, autoIncrement: false)];
+        var startCount = CpuTimeBudget.Run("Scheduling many transactions", TimeSpan.FromSeconds(10), () =>
+        {
+            var scheduler = new IndexedDBTransactionScheduler();
+            var running = new Queue<IdbTransaction>();
+            for (var i = 0; i < 2 * Count; i++)
+            {
+                var transaction = new IdbTransaction(connection: null!, i == Count ? IdbTransactionMode.ReadWrite : IdbTransactionMode.ReadOnly, IdbTransactionDurability.Default, scope, upgradeRequest: null);
+                if (scheduler.Add(transaction))
+                {
+                    running.Enqueue(transaction);
+                }
+            }
+
+            var count = 0;
+            while (running.TryDequeue(out var transaction))
+            {
+                count++;
+                foreach (var next in scheduler.Remove(transaction))
+                {
+                    running.Enqueue(next);
+                }
+            }
+
+            return count;
+        });
+        Assert.Equal(2 * Count, startCount);
+    }
+
     [Fact]
     public void Put_InADeepCallStackOrNestedDeeply_IsCorrectOrThrows()
     {

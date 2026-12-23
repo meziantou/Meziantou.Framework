@@ -74,7 +74,7 @@ internal sealed class IndexedDBDatabaseState(IndexedDBCoordinator coordinator, s
 {
     private readonly LinkedList<IndexedDBConnectionRequest> _queue = [];
     private readonly List<IdbDatabase> _connections = [];
-    private readonly List<IdbTransaction> _transactions = [];
+    private readonly IndexedDBTransactionScheduler _transactions = new();
 
     // The requests that got the state and are not in the queue yet (see IndexedDBCoordinator.GetDatabase)
     private int _reservations;
@@ -194,78 +194,40 @@ internal sealed class IndexedDBDatabaseState(IndexedDBCoordinator coordinator, s
     {
         lock (Lock)
         {
-            return _transactions.Find(transaction => transaction.Mode == IdbTransactionMode.VersionChange && !transaction.IsFinished)?.OldVersion;
+            return _transactions.Writers.FirstOrDefault(transaction => transaction.Mode == IdbTransactionMode.VersionChange && !transaction.IsFinished)?.OldVersion;
         }
     }
 
-    /// <summary>Adds a live transaction (in creation order), and starts the transactions that can start.</summary>
+    /// <summary>Adds a live transaction (in creation order), and starts it when it does not wait for the previous transactions.</summary>
     public void AddTransaction(IdbTransaction transaction)
     {
+        bool start;
         lock (Lock)
         {
-            _transactions.Add(transaction);
+            start = _transactions.Add(transaction);
         }
 
-        ScheduleTransactions();
+        if (start)
+        {
+            transaction.Start();
+        }
     }
 
     /// <summary>Removes a finished transaction, and starts the transactions that can now start.</summary>
     public void OnTransactionFinished(IdbTransaction transaction)
     {
+        IReadOnlyList<IdbTransaction> toStart;
         lock (Lock)
         {
-            _transactions.Remove(transaction);
+            toStart = _transactions.Remove(transaction);
         }
 
-        ScheduleTransactions();
+        foreach (var next in toStart)
+        {
+            next.Start();
+        }
+
         coordinator.ReleaseIfIdle(this);
-    }
-
-    /// <summary>
-    /// https://w3c.github.io/IndexedDB/#transaction-scheduling: a read-only transaction starts when no read/write transaction
-    /// created before it with an overlapping scope is live; a read/write transaction when no transaction created before it
-    /// with an overlapping scope is live, and no other read/write transaction is live (the guarantee given to the backends).
-    /// </summary>
-    public void ScheduleTransactions()
-    {
-        List<IdbTransaction>? toStart = null;
-        lock (Lock)
-        {
-            for (var i = 0; i < _transactions.Count; i++)
-            {
-                var transaction = _transactions[i];
-                if (transaction.IsStarted)
-                    continue;
-
-                var canStart = true;
-                for (var j = 0; j < i && canStart; j++)
-                {
-                    var previous = _transactions[j];
-                    if (transaction.Mode == IdbTransactionMode.ReadOnly)
-                    {
-                        canStart = previous.Mode == IdbTransactionMode.ReadOnly || !previous.Overlaps(transaction);
-                    }
-                    else
-                    {
-                        canStart = previous.Mode == IdbTransactionMode.ReadOnly ? !previous.Overlaps(transaction) : false;
-                    }
-                }
-
-                if (canStart)
-                {
-                    transaction.IsStarted = true;
-                    (toStart ??= []).Add(transaction);
-                }
-            }
-        }
-
-        if (toStart is not null)
-        {
-            foreach (var transaction in toStart)
-            {
-                transaction.Start();
-            }
-        }
     }
 
     /// <summary>Runs a call of the backend for the database (the calls for a database are never concurrent).</summary>

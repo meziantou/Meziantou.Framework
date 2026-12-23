@@ -144,6 +144,108 @@ public sealed class HardeningTests
         Assert.False(SelectorMatcher.MatchesComplex(selector, divs[NestingDepth - 1], document));
     }
 
+    // The parser keeps 256 levels of nested blocks, and the rules and the selectors are parsed, matched and serialized by
+    // recursion: the levels do not fit in a small stack
+    [Theory]
+    [InlineData("@media all {", "p { width: 7px }", "}", true)]
+    [InlineData("@supports (width: 1px) {", "p { width: 7px }", "}", true)]
+    [InlineData("@container (width > 0px) {", "p { width: 7px }", "}", false)]
+    [InlineData("@layer a {", "p { width: 7px }", "}", true)]
+    [InlineData("@scope (p) {", ":scope { width: 7px }", "}", false)]
+    [InlineData("@scope {", "p { width: 7px }", "}", false)]
+    [InlineData("p {", "width: 7px", "}", false)]
+    [InlineData("& {", "width: 7px", "}", false)]
+    [InlineData(":is(", "p", ")", true)]
+    [InlineData(":not(", "p", ")", true)]
+    [InlineData(":nth-child(n of ", "p", ")", true)]
+    [InlineData(":where(*, ", "p", ")", true)]
+    [InlineData(":host(", "p", ")", false)]
+    [InlineData("::slotted(", "p", ")", false)]
+    public void Css_DeeplyNestedRulesAndSelectors_DoNotOverflowTheStack(string before, string innermost, string after, bool applies)
+    {
+        foreach (var levels in new[] { 10, 240, Depth })
+        {
+            var css = string.Concat(Enumerable.Repeat(before, levels)) + innermost + string.Concat(Enumerable.Repeat(after, levels));
+            if (after == ")")
+            {
+                css += " { width: 7px }";
+            }
+
+            string? width = null;
+            string? text = null;
+            var thread = new Thread(() =>
+            {
+                var document = HtmlDocumentParser.ParseDocument("<!DOCTYPE html><style>" + css + "</style><p>");
+                width = document.GetStyleEngine().GetStyle(document.QuerySelector("p")!).GetComputedValue("width");
+                text = string.Concat(document.StyleSheets[0]!.CssRules.Select(rule => rule.CssText));
+            }, 512 * 1024);
+            thread.Start();
+            thread.Join();
+
+            Assert.NotNull(text);
+            if (applies && levels <= 240)
+            {
+                Assert.Equal("7px", width);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("@container ", "((width > 0px) or ", "(width > 0px)")]
+    [InlineData("@container style", "((--a: 1) and ", "(--a: 1)")]
+    [InlineData("@supports ", "((width: 1px) and ", "(width: 1px)")]
+    [InlineData("@supports selector", "(:is", "(p)")]
+    [InlineData("@media ", "((width > 0px) and ", "(width > 0px)")]
+    public void Css_DeeplyNestedConditions_DoNotOverflowTheStack(string rule, string before, string innermost)
+    {
+        foreach (var levels in new[] { 10, 240, Depth })
+        {
+            var css = rule + string.Concat(Enumerable.Repeat(before, levels)) + innermost + new string(')', levels) + " { p { width: 7px } }";
+            string? text = null;
+            var thread = new Thread(() =>
+            {
+                var document = HtmlDocumentParser.ParseDocument("<!DOCTYPE html><style>" + css + "</style><p>");
+                _ = document.GetStyleEngine().GetStyle(document.QuerySelector("p")!).GetComputedValue("width");
+                text = string.Concat(document.StyleSheets[0]!.CssRules.Select(rule => rule.CssText));
+            }, 512 * 1024);
+            thread.Start();
+            thread.Join();
+
+            Assert.NotNull(text);
+        }
+    }
+
+    // The colors are parsed, serialized and computed by recursion
+    [Theory]
+    [InlineData("color", "color-mix(in srgb, ", "blue", ", blue)", "color(srgb 0 0 1)")]
+    [InlineData("color", "rgb(from ", "blue", " r g b)", "color(srgb 0 0 1)")]
+    [InlineData("color", "light-dark(", "blue", ", red)", "rgb(0, 0, 255)")]
+    [InlineData("width", "attr(data-a type(<length>), ", "7px", ")", null)]
+    [InlineData("width", "calc(1px + ", "7px", ")", null)]
+    public void Css_NestedValueFunctions_DoNotOverflowTheStack(string property, string before, string innermost, string after, string? expected)
+    {
+        foreach (var levels in new[] { 10, 240, Depth })
+        {
+            var value = string.Concat(Enumerable.Repeat(before, levels)) + innermost + string.Concat(Enumerable.Repeat(after, levels));
+            string? computed = null;
+            var thread = new Thread(() =>
+            {
+                var document = HtmlDocumentParser.ParseDocument("<!DOCTYPE html><p style=\"" + property + ": " + value + "\">");
+                var element = document.QuerySelector<HtmlElement>("p")!;
+                _ = element.Style.CssText;
+                computed = document.GetStyleEngine().GetStyle(element).GetComputedValue(property);
+            }, 512 * 1024);
+            thread.Start();
+            thread.Join();
+
+            Assert.NotNull(computed);
+            if (levels <= 240 && expected is not null)
+            {
+                Assert.Equal(expected, computed);
+            }
+        }
+    }
+
     [Fact]
     public void Selectors_LongChainOfCompounds_DoNotOverflowTheStack()
     {

@@ -385,12 +385,21 @@ internal sealed partial class CssRuleParser
     // Rules
     // ----------------------------------------------------------------------------------------------------------------
 
-    private CssRule? ConvertRule(CssSyntaxNode node, CssRuleContext context) => node switch
+    private CssRule? ConvertRule(CssSyntaxNode node, CssRuleContext context)
     {
-        CssQualifiedRule qualified => context is CssRuleContext.Page or CssRuleContext.Function ? null : ParseStyleRule(qualified, nested: context == CssRuleContext.Nested),
-        CssAtRule atRule => ParseAtRule(atRule, context),
-        _ => null,
-    };
+        // The nested rules (up to CssParser.MaxNestingDepth levels) are parsed by recursion
+        if (!StackGuard.HasSufficientStack)
+            return ConvertRuleOnNewStack(node, context);
+
+        return node switch
+        {
+            CssQualifiedRule qualified => context is CssRuleContext.Page or CssRuleContext.Function ? null : ParseStyleRule(qualified, nested: context == CssRuleContext.Nested),
+            CssAtRule atRule => ParseAtRule(atRule, context),
+            _ => null,
+        };
+    }
+
+    private CssRule? ConvertRuleOnNewStack(CssSyntaxNode node, CssRuleContext context) => StackGuard.RunOnNewStack(() => ConvertRule(node, context));
 
     private CssStyleRule? ParseStyleRule(CssQualifiedRule rule, bool nested)
     {

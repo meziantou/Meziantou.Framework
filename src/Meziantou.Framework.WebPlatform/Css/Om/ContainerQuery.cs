@@ -186,6 +186,13 @@ internal sealed class ContainerQueryParser
     /// <summary>The boolean syntax shared by the container queries, the style queries and the scroll-state queries.</summary>
     private static (ContainerQueryNode Node, string Text)? ParseBooleanCondition(List<CssComponentValue> tokens, int index, Func<CssComponentValue, (ContainerQueryNode Node, string Text)?> parseInParens, out int end)
     {
+        // The nested conditions are parsed by recursion
+        if (!StackGuard.HasSufficientStack)
+        {
+            (var result, end) = ParseBooleanConditionOnNewStack(tokens, index, parseInParens);
+            return result;
+        }
+
         end = index;
         if (index >= tokens.Count)
             return null;
@@ -228,6 +235,12 @@ internal sealed class ContainerQueryParser
 
         return (combinator == "and" ? new ContainerAndNode([.. nodes]) : new ContainerOrNode([.. nodes]), builder.ToString());
     }
+
+    private static ((ContainerQueryNode Node, string Text)? Result, int End) ParseBooleanConditionOnNewStack(List<CssComponentValue> tokens, int index, Func<CssComponentValue, (ContainerQueryNode Node, string Text)?> parseInParens) => StackGuard.RunOnNewStack(() =>
+    {
+        var result = ParseBooleanCondition(tokens, index, parseInParens, out var end);
+        return (result, end);
+    });
 
     /// <summary>
     /// &lt;query-in-parens&gt; = ( &lt;container-query&gt; ) | ( &lt;size-feature&gt; ) | style( &lt;style-query&gt; )

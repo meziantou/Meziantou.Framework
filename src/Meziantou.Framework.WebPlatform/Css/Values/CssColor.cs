@@ -156,12 +156,15 @@ internal sealed class CssColor
             }
 
             case CssFunction function:
-                return ParseFunction(InfraAscii.ToAsciiLowercase(function.Name), ValueMatcher.RemoveWhitespace(function.Value));
+                return StackGuard.HasSufficientStack ? ParseFunction(InfraAscii.ToAsciiLowercase(function.Name), ValueMatcher.RemoveWhitespace(function.Value)) : ParseOnNewStack(value);
 
             default:
                 return null;
         }
     }
+
+    // The colors of a color function are parsed by recursion
+    private static CssColor? ParseOnNewStack(CssComponentValue value) => CssSerializer.RunOnNewStack(() => Parse(value));
 
     private static CssColor? ParseHex(string value)
     {

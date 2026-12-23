@@ -715,8 +715,14 @@ internal static partial class CssValueComputer
         return result;
     }
 
+    private static CssComponentValue TransformOnNewStack(CssComponentValue value, ComputationContext context) => CssSerializer.RunOnNewStack(() => Transform(value, context));
+
     private static CssComponentValue Transform(CssComponentValue value, ComputationContext context)
     {
+        // The arguments of the functions are computed by recursion
+        if (value is not CssPreservedToken && !StackGuard.HasSufficientStack)
+            return TransformOnNewStack(value, context);
+
         switch (value)
         {
             case CssPreservedToken { Token: var token } preserved:
@@ -2634,8 +2640,14 @@ internal static partial class CssValueComputer
     }
 
     /// <summary>Resolves a color (https://drafts.csswg.org/css-color-4/#resolving-color-values), or returns null when it is not a color or depends on currentcolor (outside the color property).</summary>
+    private static CssColor? ResolveColorOnNewStack(CssComponentValue value, ComputedStyle style, bool isColorProperty) => CssSerializer.RunOnNewStack(() => ResolveColor(value, style, isColorProperty));
+
     private static CssColor? ResolveColor(CssComponentValue value, ComputedStyle style, bool isColorProperty)
     {
+        // The colors of a color function are resolved by recursion
+        if (value is CssFunction && !StackGuard.HasSufficientStack)
+            return ResolveColorOnNewStack(value, style, isColorProperty);
+
         switch (value)
         {
             case CssPreservedToken { Type: CssTokenType.Ident } ident:

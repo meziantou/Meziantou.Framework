@@ -160,6 +160,10 @@ internal static class SelectorMatcher
 
     private static bool MatchesList(SelectorList selectors, Element element, in SelectorContext context)
     {
+        // The selector lists nested in pseudo-classes are matched by recursion
+        if (!StackGuard.HasSufficientStack)
+            return MatchesListOnNewStack(selectors, element, context);
+
         foreach (var selector in selectors.Selectors)
         {
             if (MatchesComplexCore(selector, element, context))
@@ -168,6 +172,9 @@ internal static class SelectorMatcher
 
         return false;
     }
+
+    // The results of the nested selector lists are remembered on the new thread too
+    private static bool MatchesListOnNewStack(SelectorList selectors, Element element, SelectorContext context) => StackGuard.RunOnNewStack(() => Matches(selectors, element, context));
 
     private static bool MatchesComplexCore(ComplexSelector selector, Element element, in SelectorContext context)
     {

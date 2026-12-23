@@ -1,0 +1,6 @@
+a{background-image:cross-fade(cross-fade(cross-fade(cross-fade(cross-fade(cross-fade(cross-fade(cross-fade(cross-fade(cross-fade(cross-fade(cross-fade(foo))))))))))))}
+b{background-image:cross-fade(url(a), cross-fade(url(a), cross-fade(url(a), cross-fade(url(a), cross-fade(url(a), url(b), 50%), 50%), 50%), 50%), 50%)}
+c{background:cross-fade(cross-fade(cross-fade(cross-fade(cross-fade(cross-fade(cross-fade(cross-fade(cross-fade(foo 20%, red) 20%, red) 20%, red) 20%, red) 20%, red) 20%, red) 20%, red) 20%, red) 20%, red)}
+d{width:calc(1px + calc(1px + calc(1px + calc(1px + calc(1px + calc(1px + calc(1px + calc(1px + 1em))))))));top:var(--a, var(--a, var(--a, var(--a, var(--a, var(--a, var(--a, var(--a, 1px))))))));color:color-mix(in srgb, color-mix(in srgb, color-mix(in srgb, color-mix(in srgb, color-mix(in srgb, color-mix(in srgb, blue, red), red), red), red), red), red)}
+e{width:if(media(width > 0px): if(media(width > 0px): if(media(width > 0px): if(media(width > 0px): if(media(width > 0px): if(media(width > 0px): 2px; else: 1px); else: 1px); else: 1px); else: 1px); else: 1px); else: 1px)}
+@supports (((((((width: 1px))))))){:is(:is(:is(:is(:is(:is(p)))))){& &{& &{& &{width:1px}}}}}

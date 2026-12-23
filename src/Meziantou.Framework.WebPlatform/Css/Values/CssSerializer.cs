@@ -718,8 +718,43 @@ internal static partial class CssSerializer
         }
     }
 
+    /// <summary>
+    /// Continues a recursion over the nested component values of a value on a new thread, when the stack of the current one is
+    /// nearly exhausted (see <see cref="StackGuard.RunOnNewStack"/>), with the options of the serialization, the colors and the
+    /// calculations that are set on the current thread.
+    /// </summary>
+    internal static T RunOnNewStack<T>(Func<T> function)
+    {
+        var preserveColors = s_preserveColors;
+        var percentagesAreLengths = s_percentagesAreLengths;
+        var keepsOutOfRangeRgb = CssColor.KeepsOutOfRangeRgb;
+        var keepsInfiniteCalculations = CssValueComputer.KeepsInfiniteCalculations;
+        var paintsUnvisitedColors = ComputedStyle.PaintsUnvisitedColors;
+        return StackGuard.RunOnNewStack(() =>
+        {
+            s_preserveColors = preserveColors;
+            s_percentagesAreLengths = percentagesAreLengths;
+            CssValueComputer.KeepsInfiniteCalculations = keepsInfiniteCalculations;
+            ComputedStyle.PaintsUnvisitedColors = paintsUnvisitedColors;
+            using var scope = new CssColor.OutOfRangeRgbScope(keepsOutOfRangeRgb);
+            return function();
+        });
+    }
+
+    private static void SerializeComponentValueOnNewStack(StringBuilder builder, CssComponentValue value, HashSet<string>? keywords, bool zeroIsLength) => RunOnNewStack(() =>
+    {
+        SerializeComponentValue(builder, value, keywords, zeroIsLength);
+        return true;
+    });
+
     private static void SerializeComponentValue(StringBuilder builder, CssComponentValue value, HashSet<string>? keywords, bool zeroIsLength)
     {
+        if (value is not CssPreservedToken && !StackGuard.HasSufficientStack)
+        {
+            SerializeComponentValueOnNewStack(builder, value, keywords, zeroIsLength);
+            return;
+        }
+
         switch (value)
         {
             case CssFunction function when s_preserveColors && IsColorFunctionName(InfraAscii.ToAsciiLowercase(function.Name)):

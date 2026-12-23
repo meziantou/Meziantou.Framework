@@ -409,10 +409,19 @@ internal static class CssCalc
         /// <summary>True when percentages stand for another type and are not resolved: they block the simplification of the functions.</summary>
         public bool PercentagesAreUnresolved => !_hasBasis && _percentHint != CssCalcType.NoHint;
 
+        private CssCalcNode? ParseFunctionOnNewStack(CssFunction function, CssCalcFunctionKind kind, int depth)
+        {
+            var evaluator = this;
+            return CssSerializer.RunOnNewStack(() => evaluator.ParseFunction(function, kind, depth));
+        }
+
         public CssCalcNode? ParseFunction(CssFunction function, CssCalcFunctionKind kind, int depth)
         {
             if (depth > MaxDepth)
                 return null;
+
+            if (!StackGuard.HasSufficientStack)
+                return ParseFunctionOnNewStack(function, kind, depth);
 
             var values = function.Value;
             if (kind == CssCalcFunctionKind.Calc)

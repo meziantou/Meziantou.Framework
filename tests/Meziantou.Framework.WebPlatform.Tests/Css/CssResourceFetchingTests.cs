@@ -49,6 +49,8 @@ public sealed class CssResourceFetchingTests : IDisposable
             Requests.Add(request);
             DocumentResource? resource = request.Url switch
             {
+                "https://example.com/dir/redirect.css" => new DocumentResource(ReadOnlyMemory<byte>.Empty) { StatusCode = 302, Headers = [new("Location", "https://example.com/other/redirected.css")] },
+                "https://example.com/other/redirected.css" => DocumentResource.Create("@import 'b.css'; #target { background-image: url(a.png) }", "text/css"),
                 "https://other.example/policy.css" => new DocumentResource("@import 'b.css'; #target { background-image: url(a.png); font-family: A } @font-face { font-family: A; src: url(a.woff) }")
                 {
                     Headers = [new("Content-Type", "text/css"), new("Referrer-Policy", "unsafe-url")],
@@ -229,6 +231,37 @@ public sealed class CssResourceFetchingTests : IDisposable
         var request = GetRequest("https://example.com/dir/a.css");
         Assert.Equal(RequestMode.NoCors, request.Mode);
         Assert.Equal("https://example.com", request.Origin);
+    }
+
+    [Theory]
+    [InlineData("link", "<link rel=stylesheet href=redirect.css>")]
+    [InlineData("import", "<style>@import 'redirect.css';</style>")]
+    [InlineData("header", "")]
+    [InlineData("processing instruction", "<?xml-stylesheet href='redirect.css' type='text/css'?>")]
+    public void RedirectedStyleSheet_HrefIsTheRequestedUrlAndTheUrlsAreResolvedAgainstTheResponseUrl(string source, string html)
+    {
+        // https://drafts.csswg.org/cssom/#dom-stylesheet-href: the location is "the absolute-URL string of the first request"
+        var context = _contexts.Create(new BrowsingContextOptions { DocumentLoader = _loader, TimeProvider = _clock });
+        var document = context.Navigate(BaseUrl, _ => source switch
+        {
+            "header" => new DocumentResource("<div id=target>text</div>") { Headers = [new("Content-Type", "text/html"), new("Link", "<redirect.css>; rel=stylesheet")] },
+            "processing instruction" => new DocumentResource(html + "<html xmlns='http://www.w3.org/1999/xhtml'><div id='target'>text</div></html>") { Headers = [new("Content-Type", "application/xhtml+xml")] },
+            _ => new DocumentResource(html + "<div id=target>text</div>") { Headers = [new("Content-Type", "text/html")] },
+        });
+        RenderFrame();
+        RenderFrame();
+
+        var sheet = Assert.Single(document.StyleSheets);
+        if (source == "import")
+        {
+            sheet = ((CssImportRule)sheet.CssRules[0]!).StyleSheet!;
+        }
+
+        Assert.Equal("https://example.com/dir/redirect.css", sheet.Href);
+        Assert.Equal("url(\"https://example.com/other/a.png\")", document.DefaultView!.GetComputedStyle(document.QuerySelector("#target")!).BackgroundImage);
+        Assert.Contains("https://example.com/other/a.png", _loader.Requests.Select(request => request.Url));
+        Assert.Contains("https://example.com/other/b.css", _loader.Requests.Select(request => request.Url));
+        Assert.Equal("https://example.com/other/redirected.css", GetRequest("https://example.com/other/b.css").Referrer);
     }
 
     [Fact]

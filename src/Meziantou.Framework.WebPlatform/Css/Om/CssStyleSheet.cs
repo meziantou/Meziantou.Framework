@@ -222,13 +222,14 @@ public sealed partial class CssStyleSheet : StyleSheet
     /// Creates the style sheet of an xml-stylesheet processing instruction
     /// (https://drafts.csswg.org/cssom/#requirements-on-user-agents-implementing-the-xml-stylesheet-processing-instruction).
     /// </summary>
-    /// <param name="location">The URL of the response (<see cref="StyleSheet.Href"/>), which the relative URLs of the style sheet are resolved against.</param>
-    internal CssStyleSheet(ProcessingInstruction ownerNode, string text, string location, string? media, string? title, bool alternate, bool originClean)
+    /// <param name="location">The URL of the request (<see cref="StyleSheet.Href"/>).</param>
+    /// <param name="baseUrl">The URL of the response, which the relative URLs of the style sheet are resolved against.</param>
+    internal CssStyleSheet(ProcessingInstruction ownerNode, string text, string location, string baseUrl, string? media, string? title, bool alternate, bool originClean)
         : base(new MediaList(media))
     {
         OwnerNode = ownerNode;
         Href = location;
-        BaseUrl = location;
+        BaseUrl = baseUrl;
         Title = string.IsNullOrEmpty(title) ? null : title;
         Alternate = alternate;
         OriginClean = originClean;
@@ -236,13 +237,14 @@ public sealed partial class CssStyleSheet : StyleSheet
     }
 
     /// <summary>Creates the style sheet of a Link header, which has no owner node (https://drafts.csswg.org/cssom/#requirements-on-user-agents-implementing-the-http-link-header).</summary>
-    /// <param name="location">The URL of the response (<see cref="StyleSheet.Href"/>), which the relative URLs of the style sheet are resolved against.</param>
-    internal CssStyleSheet(Document document, string text, string location, string? media, string? title, bool alternate, bool originClean)
+    /// <param name="location">The URL of the request (<see cref="StyleSheet.Href"/>).</param>
+    /// <param name="baseUrl">The URL of the response, which the relative URLs of the style sheet are resolved against.</param>
+    internal CssStyleSheet(Document document, string text, string location, string baseUrl, string? media, string? title, bool alternate, bool originClean)
         : base(new MediaList(media))
     {
         LinkHeaderDocument = document;
         Href = location;
-        BaseUrl = location;
+        BaseUrl = baseUrl;
         Title = string.IsNullOrEmpty(title) ? null : title;
         Alternate = alternate;
         OriginClean = originClean;

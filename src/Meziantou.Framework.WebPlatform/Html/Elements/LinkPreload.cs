@@ -297,7 +297,7 @@ internal static class LinkPreload
             {
                 if (response.ToDocumentResource() is { } resource && CssImportFetching.TryGetStyleSheetText(document, url.Serialize(), resource, document.Encoding, out var text, out var responseUrl, out var sameOrigin))
                 {
-                    var sheet = new CssStyleSheet(document, text, responseUrl, link.GetParameter("media"), link.GetParameter("title"), alternate, sameOrigin)
+                    var sheet = new CssStyleSheet(document, text, url.Serialize(), responseUrl, link.GetParameter("media"), link.GetParameter("title"), alternate, sameOrigin)
                     {
                         ResourceReferrer = CssResourceReferrer.Create(url.Serialize(), responseUrl, resource),
                     };

@@ -156,6 +156,48 @@ public sealed class TextLayoutTests : IDisposable
         Assert.Equal(50, Assert.Single(GetTextFragments(document, "d")).Size.Width);
     }
 
+    [Theory]
+    [InlineData("white-space: normal")]
+    [InlineData("white-space: pre-wrap")]
+    [InlineData("word-break: break-all")]
+    [InlineData("direction: rtl; unicode-bidi: bidi-override; word-break: break-all")]
+    public void UnsafeToBreak_LinesHaveTheGlyphsOfTheirTextAlone(string style)
+    {
+        // The kerning pairs across the breaks ("T " and " V", "AV") are not applied
+        const string Words = "AVAT To Va VAT Way Yes AWAY Type LTAV WAVY Tea Vow ";
+        var document = Load($"<!DOCTYPE html><style>body {{ font: 20px 'Open Sans', sans-serif }}</style><div id=d style='width: 130px; {style}'>{string.Concat(Enumerable.Repeat(Words, 10))}</div>");
+        var lines = GetTextFragments(document, "d");
+        Assert.True(lines.Count > 20);
+        foreach (var line in lines)
+        {
+            var text = line.Run.Data[line.Start..line.End];
+            var single = Assert.Single(GetTextFragments(Load($"<!DOCTYPE html><style>body {{ font: 20px 'Open Sans', sans-serif }}</style><div id=d style='{style}; white-space: pre'>{text}</div>"), "d"));
+            Assert.Equal(single.Glyphs.ToArray().Select(glyph => (glyph.GlyphId, glyph.Advance)), line.Glyphs.ToArray().Select(glyph => (glyph.GlyphId, glyph.Advance)));
+            for (var i = 0; i <= text.Length; i++)
+            {
+                Assert.Equal(single.GetInlineOffset(i), line.GetInlineOffset(line.Start + i), 0.001);
+            }
+        }
+    }
+
+    [Fact]
+    public void UnsafeToBreak_TheLinesDoNotCopyTheGlyphsOfTheParagraph()
+    {
+        // (the first measure loads the fonts)
+        Measure(1_000);
+        var small = Measure(20_000);
+        var large = Measure(80_000);
+        Assert.InRange(large, 0, small * 6);
+
+        long Measure(int length)
+        {
+            var document = Load($"<!DOCTYPE html><style>body {{ font: 20px 'Open Sans', sans-serif }}</style><div id=d style='width: 300px'>{string.Concat(Enumerable.Repeat("To Va VAT Way Yes ", length / 18))}</div>");
+            var allocated = GC.GetAllocatedBytesForCurrentThread();
+            GetRect(document, "d");
+            return GC.GetAllocatedBytesForCurrentThread() - allocated;
+        }
+    }
+
     [Fact(DisableParallelization = true)]
     public void TabSize_ManyTabsOnALine_AreLaidOutInLinearTime()
     {

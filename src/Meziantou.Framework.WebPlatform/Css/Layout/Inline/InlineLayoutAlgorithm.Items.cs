@@ -2435,55 +2435,60 @@ internal sealed partial class InlineLayoutAlgorithm
     }
 
     /// <summary>
-    /// Shapes again the edges of the characters from <paramref name="start"/> to <paramref name="end"/> of a text item (relative
-    /// to the item) on a line, where the text is unsafe to break (https://drafts.csswg.org/css-text-3/#line-breaking, as Chrome
-    /// does): the glyphs from an edge to the next position that is safe to break (e.g. a kerning pair across the break) are
-    /// replaced by the ones of these characters shaped alone. An edge inside a cluster (e.g. a hyphenation opportunity inside a
-    /// ligature: "schiff-fahrt" with an "ff" ligature) splits it: the characters on each side of the edge are shaped alone. The
-    /// joining of the cursive scripts continues across the break
+    /// Returns the glyphs of the characters from <paramref name="start"/> to <paramref name="end"/> of a text item (relative to the
+    /// item) on a line, as a shaped text whose character 0 is <paramref name="start"/>, with their edges shaped again where the text
+    /// is unsafe to break (https://drafts.csswg.org/css-text-3/#line-breaking, as Chrome does): the glyphs from an edge to the next
+    /// position that is safe to break (e.g. a kerning pair across the break) are the ones of these characters shaped alone. An edge
+    /// inside a cluster (e.g. a hyphenation opportunity inside a ligature: "schiff-fahrt" with an "ff" ligature) splits it: the
+    /// characters on each side of the edge are shaped alone. The joining of the cursive scripts continues across the break
     /// (https://drafts.csswg.org/css-text-3/#word-break-shaping: "as if the word were still whole").
     /// </summary>
     private ShapedText ShapeLineEdges(int index, ShapedText shaped, int start, int end, bool isFirstLine)
     {
+        // The part shaped alone at the start of the line, up to the first position that is safe to break
+        ShapedText? startPart = null;
+        var middleStart = start;
         if (start > 0 && shaped.IsUnsafeToBreak(start))
         {
-            shaped = ShapeLinePart(index, shaped, start, FindNextSafeBreak(shaped, start, end), isFirstLine);
+            middleStart = start + 1;
+            while (middleStart < end && !IsSafeToBreak(shaped, middleStart))
+            {
+                middleStart++;
+            }
+
+            startPart = ShapeLinePart(index, start, middleStart, isFirstLine);
         }
 
+        // The part shaped alone at the end of the line, from the last position that is safe to break (in the start part when it
+        // covers the whole line)
+        ShapedText? endPart = null;
+        var middleEnd = end;
         if (end < shaped.Length && shaped.IsUnsafeToBreak(end))
         {
-            // The characters after the end get their own glyphs too, so that the end of the line is a cluster boundary
-            if (!shaped.IsClusterBoundary(end))
+            middleEnd = end - 1;
+            while (middleEnd > start && !(middleEnd < middleStart ? IsSafeToBreak(startPart!, middleEnd - start) : IsSafeToBreak(shaped, middleEnd)))
             {
-                shaped = ShapeLinePart(index, shaped, end, FindNextSafeBreak(shaped, end, shaped.Length), isFirstLine);
+                middleEnd--;
             }
 
-            var safe = end - 1;
-            while (safe > start && !(shaped.IsClusterBoundary(safe) && !shaped.IsUnsafeToBreak(safe)))
+            endPart = ShapeLinePart(index, middleEnd, end, isFirstLine);
+            if (startPart is not null && middleEnd < middleStart)
             {
-                safe--;
+                startPart = middleEnd > start ? startPart.Slice(0, middleEnd - start) : null;
+                middleStart = middleEnd;
             }
-
-            shaped = ShapeLinePart(index, shaped, safe, end, isFirstLine);
         }
 
-        return shaped;
+        if (middleStart == start && middleEnd == end)
+            return shaped.Slice(start, end);
 
-        // The first position after an edge, up to a limit, that is safe to break
-        static int FindNextSafeBreak(ShapedText shaped, int edge, int limit)
-        {
-            var safe = edge + 1;
-            while (safe < limit && !(shaped.IsClusterBoundary(safe) && !shaped.IsUnsafeToBreak(safe)))
-            {
-                safe++;
-            }
+        return ShapedText.Join(shaped.Options, startPart, middleEnd > middleStart ? shaped.Slice(middleStart, middleEnd) : null, endPart);
 
-            return safe;
-        }
+        static bool IsSafeToBreak(ShapedText shaped, int position) => shaped.IsClusterBoundary(position) && !shaped.IsUnsafeToBreak(position);
     }
 
-    /// <summary>Replaces the glyphs of the characters from <paramref name="start"/> to <paramref name="end"/> of a text item by the ones of these characters shaped alone.</summary>
-    private ShapedText ShapeLinePart(int index, ShapedText shaped, int start, int end, bool isFirstLine)
+    /// <summary>Shapes alone the characters from <paramref name="start"/> to <paramref name="end"/> of a text item.</summary>
+    private ShapedText ShapeLinePart(int index, int start, int end, bool isFirstLine)
     {
         ref readonly var item = ref Items[index];
         var style = GetLineStyle(item, isFirstLine);
@@ -2499,8 +2504,7 @@ internal sealed partial class InlineLayoutAlgorithm
             start > 0 ? GetJoiningCharacter(item.Start + start - 1, -1, item.Start) : itemContext.Before,
             item.Start + end < item.End ? GetJoiningCharacter(item.Start + end, 1, item.End) : itemContext.After,
             itemContext.Script);
-        var part = TextShaper.Shape(text, style.Fonts, GetShapingOptions(style, isRightToLeft) with { Context = context });
-        return shaped.Replace(start, end, part);
+        return TextShaper.Shape(text, style.Fonts, GetShapingOptions(style, isRightToLeft) with { Context = context });
     }
 
     /// <summary>Replaces the characters that have a mirrored glyph (https://www.unicode.org/reports/tr9/#L4).</summary>

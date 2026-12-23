@@ -376,75 +376,55 @@ internal sealed class ShapedText
     }
 
     /// <summary>
-    /// Returns this text where the glyphs of the characters from <paramref name="start"/> to <paramref name="end"/> (cluster
-    /// boundaries) are replaced by the glyphs of the same characters shaped alone (<paramref name="part"/>, whose character 0
-    /// is <paramref name="start"/>): the text of a line whose edges are unsafe to break (https://drafts.csswg.org/css-text-3/#line-breaking).
+    /// Returns the glyphs of consecutive parts of a text, shaped separately, as one shaped text whose character 0 is the first one
+    /// of the first part: the text of a line whose edges are unsafe to break (https://drafts.csswg.org/css-text-3/#line-breaking).
     /// </summary>
-    internal ShapedText Replace(int start, int end, ShapedText part)
+    internal static ShapedText Join(TextShapingOptions options, params ReadOnlySpan<ShapedText?> parts)
     {
-        var glyphs = _glyphs;
-        var glyphStart = FindGlyph(glyphs, start);
-        var glyphEnd = FindGlyph(glyphs, end);
-        var partGlyphs = part._glyphs;
-        var result = new ShapedGlyph[glyphStart + partGlyphs.Length + glyphs.Length - glyphEnd];
-        glyphs.AsSpan(0, glyphStart).CopyTo(result);
-        for (var i = 0; i < partGlyphs.Length; i++)
+        var glyphCount = 0;
+        var runCount = 0;
+        var caretCount = 0;
+        foreach (var part in parts)
         {
-            result[glyphStart + i] = partGlyphs[i] with { Cluster = partGlyphs[i].Cluster + start };
+            if (part is null)
+                continue;
+
+            glyphCount += part._glyphs.Length;
+            runCount += part._runs.Length;
+            caretCount += part._carets.Length;
         }
 
-        glyphs.AsSpan(glyphEnd).CopyTo(result.AsSpan(glyphStart + partGlyphs.Length));
-
-        // The font runs: the ones before, the ones of the part, the ones after
-        var runs = new List<ShapedFontRun>(_runs.Length + part._runs.Length);
-        foreach (var run in _runs)
-        {
-            var runEnd = Math.Min(run.GlyphStart + run.GlyphCount, glyphStart);
-            if (runEnd > run.GlyphStart)
-            {
-                runs.Add(run with { GlyphCount = runEnd - run.GlyphStart });
-            }
-        }
-
-        foreach (var run in part._runs)
-        {
-            runs.Add(run with { GlyphStart = run.GlyphStart + glyphStart });
-        }
-
-        var shift = partGlyphs.Length - (glyphEnd - glyphStart);
-        foreach (var run in _runs)
-        {
-            var runStart = Math.Max(run.GlyphStart, glyphEnd);
-            var runEnd = run.GlyphStart + run.GlyphCount;
-            if (runEnd > runStart)
-            {
-                runs.Add(run with { GlyphStart = runStart + shift, GlyphCount = runEnd - runStart });
-            }
-        }
-
+        var glyphs = new ShapedGlyph[glyphCount];
+        var runs = new ShapedFontRun[runCount];
+        var carets = caretCount == 0 ? null : new LigatureCaret[caretCount];
+        var length = 0;
         var width = 0d;
-        foreach (var glyph in result)
+        (glyphCount, runCount, caretCount) = (0, 0, 0);
+        foreach (var part in parts)
         {
-            width += glyph.Advance;
-        }
+            if (part is null)
+                continue;
 
-        // The caret positions inside the ligatures
-        var carets = new List<LigatureCaret>();
-        foreach (var caret in _carets)
-        {
-            if (caret.Index < start || caret.Index >= end)
+            foreach (var run in part._runs)
             {
-                carets.Add(caret);
+                runs[runCount++] = run with { GlyphStart = run.GlyphStart + glyphCount };
             }
+
+            foreach (var glyph in part._glyphs)
+            {
+                glyphs[glyphCount++] = glyph with { Cluster = glyph.Cluster + length };
+                width += glyph.Advance;
+            }
+
+            foreach (var caret in part._carets)
+            {
+                carets![caretCount++] = caret with { Index = caret.Index + length };
+            }
+
+            length += part.Length;
         }
 
-        foreach (var caret in part._carets)
-        {
-            carets.Add(caret with { Index = caret.Index + start });
-        }
-
-        carets.Sort(static (a, b) => a.Index.CompareTo(b.Index));
-        return new ShapedText(Length, result, [.. runs], width, Options, [.. carets]) { IsCombinedUpright = IsCombinedUpright, CombinedScale = CombinedScale };
+        return new ShapedText(length, glyphs, runs, width, options, carets);
     }
 
     /// <summary>The font runs of a range of glyphs, rebased to the start of the range.</summary>

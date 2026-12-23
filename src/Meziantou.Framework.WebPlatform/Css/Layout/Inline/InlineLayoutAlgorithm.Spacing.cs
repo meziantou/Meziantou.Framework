@@ -973,10 +973,11 @@ internal sealed partial class InlineLayoutAlgorithm
             if (leaf.Kind != LineLeafKind.Text || leaf.Shaped is null || !HasLineSpacing(leaf.Start, leaf.End))
                 continue;
 
-            var start = leaf.Start - Items[leaf.Item].Start;
+            var start = leaf.Start - leaf.ShapedStart;
             var length = leaf.End - leaf.Start;
             var shaped = leaf.Shaped.WithSpacing(start, start + length, _spacingBefore.AsSpan(leaf.Start, length), _spacingAfter.AsSpan(leaf.Start, length));
             leaf.Shaped = shaped;
+            leaf.ShapedStart = leaf.Start;
             leaf.GlyphStart = 0;
             leaf.GlyphCount = shaped.Glyphs.Length;
             leaf.Width = shaped.Width;
@@ -1201,8 +1202,8 @@ internal sealed partial class InlineLayoutAlgorithm
             var shaped = leaf.Shaped;
             var glyphs = shaped.Glyphs;
             var end = i == lastLeaf ? leaf.HangStart : leaf.End;
-            var g = ShapedText.FindGlyph(glyphs, leaf.Start - item.Start);
-            while (g < glyphs.Length && glyphs[g].Cluster + item.Start < end)
+            var g = ShapedText.FindGlyph(glyphs, leaf.Start - leaf.ShapedStart);
+            while (g < glyphs.Length && glyphs[g].Cluster + leaf.ShapedStart < end)
             {
                 var cluster = glyphs[g].Cluster;
                 var isSeparator = (glyphs[g].Flags & ShapedGlyphFlags.WordSeparator) != ShapedGlyphFlags.None;
@@ -1213,11 +1214,11 @@ internal sealed partial class InlineLayoutAlgorithm
                     g++;
                 }
 
-                var clusterEnd = (g < glyphs.Length ? glyphs[g].Cluster : shaped.Length) + item.Start;
+                var clusterEnd = (g < glyphs.Length ? glyphs[g].Cluster : shaped.Length) + leaf.ShapedStart;
                 if (i == lastLeaf && clusterEnd >= end)
                     break;
 
-                var position = item.Start + cluster;
+                var position = leaf.ShapedStart + cluster;
                 var expands = textJustify switch
                 {
                     TextJustify.InterWord => isSeparator,

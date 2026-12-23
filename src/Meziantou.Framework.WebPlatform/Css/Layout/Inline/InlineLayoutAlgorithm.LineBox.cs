@@ -103,6 +103,9 @@ internal sealed partial class InlineLayoutAlgorithm
         public double Width;
 
         public ShapedText? Shaped;
+
+        /// <summary>The position in the text of the inline formatting context of the character 0 of <see cref="Shaped"/>.</summary>
+        public int ShapedStart;
         public int GlyphStart;
         public int GlyphCount;
 
@@ -1081,11 +1084,18 @@ internal sealed partial class InlineLayoutAlgorithm
                 if ((start > 0 || end < shaped.Length) && (shaped.IsUnsafeToBreak(start) || shaped.IsUnsafeToBreak(end)) && !item.HasFlag(InlineItemFlags.Tab) && !shaped.IsCombinedUpright)
                 {
                     shaped = ShapeLineEdges(leaf.Item, shaped, start, end, isFirstLine);
+                    leaf.ShapedStart = leaf.Start;
+                    end -= start;
+                    start = 0;
+                }
+                else
+                {
+                    leaf.ShapedStart = item.Start;
                 }
 
                 leaf.Shaped = shaped;
                 leaf.Width = shaped.GetWidth(start, end);
-                hangWidth += shaped.GetWidth(leaf.HangStart - item.Start, end);
+                hangWidth += shaped.GetWidth(leaf.HangStart - leaf.ShapedStart, end);
                 var glyphs = shaped.Glyphs;
                 leaf.GlyphStart = ShapedText.FindGlyph(glyphs, start);
                 leaf.GlyphCount = ShapedText.FindGlyph(glyphs, end) - leaf.GlyphStart;
@@ -1118,7 +1128,7 @@ internal sealed partial class InlineLayoutAlgorithm
             if (!item.HasFlag(InlineItemFlags.HangsSpaces))
                 break;
 
-            width += item.HasFlag(InlineItemFlags.Tab) ? item.InlineSize : leaf.Shaped.GetWidth(leaf.HangStart - item.Start, leaf.End - item.Start);
+            width += item.HasFlag(InlineItemFlags.Tab) ? item.InlineSize : leaf.Shaped.GetWidth(leaf.HangStart - leaf.ShapedStart, leaf.End - leaf.ShapedStart);
             if (leaf.HangStart > leaf.Start)
                 break;
         }

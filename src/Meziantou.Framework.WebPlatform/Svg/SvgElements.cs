@@ -1428,6 +1428,12 @@ public partial class SvgScriptElement
         ((SvgScriptElement)copy).Core.AlreadyStarted = Core.AlreadyStarted;
     }
 
+    internal override void InsertionSteps()
+    {
+        base.InsertionSteps();
+        ClientHints.OnExecutableElementInserted(this);
+    }
+
     internal override void PostConnectionSteps()
     {
         base.PostConnectionSteps();

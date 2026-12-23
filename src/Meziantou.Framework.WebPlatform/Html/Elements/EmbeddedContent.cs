@@ -542,6 +542,12 @@ public partial class HtmlScriptElement
         ((HtmlScriptElement)copy).AlreadyStarted = AlreadyStarted;
     }
 
+    internal override void InsertionSteps()
+    {
+        base.InsertionSteps();
+        ClientHints.OnExecutableElementInserted(this);
+    }
+
     internal override void PostConnectionSteps()
     {
         base.PostConnectionSteps();

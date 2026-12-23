@@ -87,6 +87,7 @@ public partial class HtmlLinkElement
     internal override void InsertionSteps()
     {
         base.InsertionSteps();
+        ClientHints.OnLinkChanged(this);
         UpdateLinkedResource();
         UpdateInternalResourceLink();
         CreatedByParser = false;
@@ -105,6 +106,11 @@ public partial class HtmlLinkElement
         if (@namespace is null && localName == "disabled" && value is null && oldValue is not null)
         {
             _explicitlyEnabled = true;
+        }
+
+        if (@namespace is null && localName == "rel")
+        {
+            ClientHints.OnLinkChanged(this);
         }
 
         if (@namespace is null && localName is "rel" or "href" or "crossorigin" or "type" or "disabled" or "as" or "media" or "referrerpolicy" or "title" or "imagesrcset" or "imagesizes")

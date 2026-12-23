@@ -282,6 +282,36 @@ public sealed class ClientHintsTests : IDisposable
         Assert.Equal(["Sec-CH-UA", "Sec-CH-UA-Mobile"], ClientHintNames(Request("https://example.com/from-frame.png")));
     }
 
+    [Theory]
+    [InlineData("", true)]
+    [InlineData("<link rel=icon href=icon.png>", true)]
+    [InlineData("<template><script></script></template>", true)]
+    [InlineData("<script></script>", false)]
+    [InlineData("<script>document.currentScript.remove();</script>", false)]
+    [InlineData("<style></style>", false)]
+    [InlineData("<svg><style></style></svg>", false)]
+    [InlineData("<link rel='icon STYLESHEET' href=style.css>", false)]
+    [InlineData("<link rel=preload as=image href=preload.png>", false)]
+    [InlineData("<link rel=prefetch href=prefetch.html>", false)]
+    public void Pragma_IsIgnoredAfterAnElementThatExecutesOrFetches(string html, bool applied)
+    {
+        AddPage(PageUrl, html + "<meta http-equiv='Accept-CH' content='Sec-CH-UA-Arch'><img src='a.png'>");
+        Load(CreateContext(new BrowsingContextOptions { ClientHints = Values, ScriptEngine = _engine }));
+
+        Assert.Equal(applied, Header(Request("https://example.com/a.png"), "Sec-CH-UA-Arch") is not null);
+    }
+
+    [Theory]
+    [InlineData("accept-ch", "sec-ch-ua-arch")]
+    [InlineData("delegate-ch", "sec-ch-ua-arch https://cdn.example")]
+    public void ManyPragmas_AreProcessedInLinearTime(string pragma, string content)
+    {
+        AddPage(PageUrl, string.Concat(Enumerable.Repeat($"<meta http-equiv={pragma} content='{content}'>", 150_000)) + "<img src='https://cdn.example/a.png'><img src='a.png'>");
+        CpuTimeBudget.Run("150,000 pragmas", TimeSpan.FromSeconds(20), () => Load(CreateContext()));
+
+        Assert.NotNull(Header(Request(pragma == "accept-ch" ? "https://example.com/a.png" : "https://cdn.example/a.png"), "Sec-CH-UA-Arch"));
+    }
+
     [Fact]
     public void Redirect_HasTheHintsOfTheOriginOfItsUrl()
     {

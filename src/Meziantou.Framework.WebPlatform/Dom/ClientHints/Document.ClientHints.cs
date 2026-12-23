@@ -12,6 +12,9 @@ public partial class Document
 
     /// <summary>Whether the <c>meta</c> elements no longer change the client hints of the document: an element that fetches or executes was inserted.</summary>
     internal bool ClientHintsPragmasAreIgnored { get; set; }
+
+    /// <summary>The declared permissions policy created by the <c>delegate-ch</c> elements of the document, and its allowlists that they created, or null.</summary>
+    internal (DeclaredPermissionsPolicy Declared, HashSet<PermissionsPolicyAllowlist> Allowlists)? ClientHintsDelegation { get; set; }
 }
 
 public partial class HtmlImageElement

@@ -434,6 +434,22 @@ public sealed class PdfPrintTests : IDisposable
     }
 
     [Fact]
+    public void PrintToPdf_LinksToNamedAnchors()
+    {
+        var context = _pages.Load(PageStyle + """
+            <a href="#%0A">1</a> <a href="#a%22b">2</a> <a href="#c%5Cd">3</a> <a href="#e%0Af">4</a> <a href="#missing%0A">5</a> <a href="#caf%C3%A9">6</a>
+            <a name="a&quot;b">x</a> <a name="c\d">x</a> <a name="e&#10;f">x</a> <a name="café">x</a>
+            """);
+
+        var pdf = Reopen(context.PrintToPdf());
+
+        // The links without target have no destination: they are not annotations
+        var links = pdf.Pages[0].Annotations.OfType<PdfLinkAnnotation>().ToList();
+        Assert.Equal(["2", "3", "4", "6"], links.Select(link => link.Contents));
+        Assert.All(links, link => Assert.NotNull(link.Destination));
+    }
+
+    [Fact]
     public void PrintToPdf_LinksAreAnnotations()
     {
         var context = _pages.Load("""

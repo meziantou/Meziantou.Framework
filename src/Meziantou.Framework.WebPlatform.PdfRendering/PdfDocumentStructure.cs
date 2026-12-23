@@ -3,6 +3,7 @@ using System.Text;
 using Meziantou.Framework.Pdf;
 using Meziantou.Framework.Pdf.Objects;
 using Meziantou.Framework.WebPlatform.Css.Layout;
+using Meziantou.Framework.WebPlatform.Css.Selectors;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Html;
 using Meziantou.Framework.WebPlatform.Rendering;
@@ -1320,8 +1321,7 @@ internal sealed class PdfDocumentStructure
         var document = IsDocument(link.NodeDocument) ? link.NodeDocument : _document;
         if (target.Fragment.Length > 1 && IsDocument(document))
         {
-            var id = Uri.UnescapeDataString(target.Fragment[1..]);
-            var element = document.GetElementById(id) ?? document.QuerySelector("a[name=\"" + id.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal) + "\"]");
+            var element = HtmlElementStates.GetIndicatedElement(document, target.Fragment[1..]);
             destination = element is null ? null : GetDestination(element, pages);
             return destination is not null;
         }

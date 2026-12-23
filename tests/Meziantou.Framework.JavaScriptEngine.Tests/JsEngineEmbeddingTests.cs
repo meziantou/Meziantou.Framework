@@ -1240,18 +1240,20 @@ public sealed class JsEngineEmbeddingTests
         Assert.Equal(JsTerminationReason.Canceled, Assert.Throws<JsTerminationException>(() => realm.Evaluate("1")).Reason);
     }
 
-    [Fact]
-    public async Task CreatePromise_FailureOfTheConversionRejectsThePromise()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CreatePromise_FailureOfTheConversionRejectsThePromise(bool exposeExceptionDetails)
     {
-        using var engine = new JsEngine();
+        using var engine = new JsEngine(new JsEngineOptions { ExposeExceptionDetails = exposeExceptionDetails });
         var realm = engine.CreateRealm();
         using var cancellation = new CancellationTokenSource();
-        foreach (var (getResult, expected) in new (Func<JsValue> GetResult, string Message)[]
+        foreach (var (getResult, details) in new (Func<JsValue> GetResult, string Details)[]
         {
-            (() => throw new NotSupportedException("no converter"), "Error: The execution was stopped by a .NET exception: System.NotSupportedException: no converter"),
-            (() => realm.FromDotNet(new Action(() => { })), "Error: The execution was stopped by a .NET exception: System.NotSupportedException: "),
+            (() => throw new NotSupportedException("no converter"), ": System.NotSupportedException: no converter"),
+            (() => realm.FromDotNet(new Action(() => { })), ": System.NotSupportedException: "),
             // The conversion succeeds, but the promise cannot be resolved with the object
-            (() => realm.Execute("({ get then() { fail(); } })"), "Error: The execution was stopped by a .NET exception: System.NotSupportedException: from getter"),
+            (() => realm.Execute("({ get then() { fail(); } })"), ": System.NotSupportedException: from getter"),
         })
         {
             var completion = new TaskCompletionSource<int>();
@@ -1267,7 +1269,15 @@ public sealed class JsEngineEmbeddingTests
             // The failure is an error of the host: it comes out of RunJobs, and the promise is rejected
             await engine.WaitForJobsAsync().WaitAsync(TimeSpan.FromMinutes(1));
             Assert.Throws<NotSupportedException>(engine.RunJobs);
-            Assert.StartsWith(expected, (await engine.RunUntilSettledAsync(handled).WaitAsync(TimeSpan.FromMinutes(1))).AsString());
+            var message = (await engine.RunUntilSettledAsync(handled).WaitAsync(TimeSpan.FromMinutes(1))).AsString();
+            if (exposeExceptionDetails)
+            {
+                Assert.StartsWith("Error: The execution was stopped by a .NET exception" + details, message);
+            }
+            else
+            {
+                Assert.Equal("Error: The execution was stopped by a .NET exception", message);
+            }
         }
 
         // A completed task: the exception goes to the caller, and no promise is rejected

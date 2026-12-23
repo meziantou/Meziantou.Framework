@@ -1536,8 +1536,9 @@ public sealed partial class BrowsingContext : IDisposable
 
         // As in the browsers, only a local file can navigate to a local file: the navigation from another document (of the web,
         // a data: URL, a sandboxed document...) is blocked before the navigate event is fired (the promises of
-        // navigation.navigate() are rejected with an "AbortError" DOMException)
-        if (traversalEntry is null && url.Scheme == "file" && sourceDocument is not null && !IsLocalFileDocument(sourceDocument))
+        // navigation.navigate() are rejected with an "AbortError" DOMException). A navigation without source document is
+        // allowed only when the application starts it.
+        if (traversalEntry is null && url.Scheme == "file" && (sourceDocument is null ? userInvolvement != UserNavigationInvolvement.BrowserUI : !IsLocalFileDocument(sourceDocument)))
         {
             // The navigation ends without document (e.g. the promise of WindowClient.navigate() is rejected)
             NavigationEndedWithoutDocument?.Invoke();

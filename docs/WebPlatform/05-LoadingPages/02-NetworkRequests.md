@@ -191,7 +191,7 @@ Assert.Equal("Inside the frame", frame.ContentDocument!.Body!.TextContent);
 ```
 <!-- endref -->
 
-As in the browsers, the loader receives the `file:` URLs only for the local files: a document whose URL is not a `file:` URL (a page of the web, a `data:` URL, a sandboxed frame...) cannot navigate to a `file:` URL nor load one as an image, a style sheet or a script, unless it is an `about:blank` or `about:srcdoc` frame of a local file. `fetch()` and `XMLHttpRequest` never load a `file:` URL.
+As in the browsers, the loader receives the `file:` URLs only for the local files: a document whose URL is not a `file:` URL (a page of the web, a `data:` URL, a sandboxed frame...) cannot navigate to a `file:` URL nor load one as an image, a style sheet or a script, unless it is an `about:blank` or `about:srcdoc` frame of a local file. `clients.openWindow()` of a service worker rejects a `file:` URL with a `TypeError`. `fetch()` and `XMLHttpRequest` never load a `file:` URL.
 
 ## Responses
 

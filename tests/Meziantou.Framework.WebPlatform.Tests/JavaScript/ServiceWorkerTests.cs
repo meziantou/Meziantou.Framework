@@ -742,6 +742,46 @@ public sealed class ServiceWorkerTests : IDisposable
     }
 
     [Fact]
+    public async Task OpenWindow_LocalFile_IsRejected()
+    {
+        AddScript("https://example.com/dir/sw.js", """
+            self.addEventListener('message', e => {
+              const open = url => clients.openWindow(url).then(client => 'opened ' + client?.url, error => error.name);
+              e.waitUntil((async () => e.source.postMessage([await open('file:///secret.html'), await open('FILE:///C:/secret.html'), await open('opened.html')].join()))());
+            });
+            """);
+        _loader.Resources["file:///secret.html"] = _loader.Resources["file:///C:/secret.html"] = new DocumentResource("<title>secret</title>") { Headers = [new("Content-Type", "text/html")] };
+        AddPage("https://example.com/dir/opened.html", "");
+        var context = CreateContext();
+        var document = Load(context, """
+            <button>Open</button>
+            <script>
+              navigator.serviceWorker.onmessage = e => document.title = e.data;
+              navigator.serviceWorker.register('sw.js');
+              navigator.serviceWorker.ready.then(registration => {
+                document.querySelector('button').onclick = () => registration.active.postMessage('');
+                document.title = 'ready';
+              });
+            </script>
+            """);
+        Assert.Equal("ready", await WaitForTitleAsync(document));
+
+        // The windows are opened with the activation of the click of the user
+        document.Title = "";
+        Window.NotifyActivation(document);
+        ((HtmlElement)document.QuerySelector("button")!).Click();
+        Assert.Equal("TypeError,TypeError,opened https://example.com/dir/opened.html", await WaitForTitleAsync(document));
+        lock (_loader.Requests)
+        {
+            Assert.DoesNotContain(_loader.Requests, request => request.Url.StartsWith("file:", StringComparison.OrdinalIgnoreCase));
+        }
+
+        // The application can navigate to a local file
+        context.Navigate("file:///secret.html");
+        await _contexts.WaitUntilAsync(() => context.Document.Title == "secret", () => context.Document.Url);
+    }
+
+    [Fact]
     public async Task PersistentNotification_ActionFiresTheNotificationClickEvent()
     {
         AddScript("https://example.com/dir/sw.js", """

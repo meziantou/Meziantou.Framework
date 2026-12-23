@@ -46,6 +46,37 @@ internal static class TestFiles
         return document.ToByteArray();
     }
 
+    /// <summary>Adds an entry to a zip file.</summary>
+    public static byte[] AddZipEntry(byte[] zip, string name, byte[] content)
+    {
+        using var stream = new MemoryStream();
+        stream.Write(zip);
+        using (var archive = new System.IO.Compression.ZipArchive(stream, ZipArchiveMode.Update, leaveOpen: true))
+        {
+            using var entry = archive.CreateEntry(name).Open();
+            entry.Write(content);
+        }
+
+        return stream.ToArray();
+    }
+
+    /// <summary>Changes the text of an entry of a zip file.</summary>
+    public static byte[] ReplaceInZipEntry(byte[] zip, string name, Func<string, string> replace)
+    {
+        using var stream = new MemoryStream();
+        stream.Write(zip);
+        using (var archive = new System.IO.Compression.ZipArchive(stream, ZipArchiveMode.Update, leaveOpen: true))
+        {
+            using var entry = archive.GetEntry(name)!.Open();
+            using var reader = new StreamReader(entry);
+            var content = Encoding.UTF8.GetBytes(replace(reader.ReadToEnd()));
+            entry.SetLength(0);
+            entry.Write(content);
+        }
+
+        return stream.ToArray();
+    }
+
     public static byte[] CreatePdfForm(string value)
     {
         var document = new PdfDocument();

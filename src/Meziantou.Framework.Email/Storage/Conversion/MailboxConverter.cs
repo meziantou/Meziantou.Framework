@@ -55,7 +55,7 @@ public static class MailboxConverter
         };
     }
 
-    /// <summary>Converts a mailbox, whose format is detected (see <see cref="DetectFormat"/>), to another format.</summary>
+    /// <summary>Converts a mailbox, whose format is detected (see <see cref="DetectFormat"/>) unless <see cref="MailboxConversionOptions.SourceFormat"/> is set, to another format.</summary>
     /// <param name="sourcePath">The path of the mailbox to read.</param>
     /// <param name="destinationPath">The path of the mailbox to write: the file of an Outlook data file, or the directory of an mbox or a Maildir mailbox. It must not exist, or be an empty directory.</param>
     /// <param name="destinationFormat">The format of the mailbox to write.</param>
@@ -65,11 +65,32 @@ public static class MailboxConverter
     /// <exception cref="IOException">The destination exists, or a file cannot be read or written.</exception>
     /// <exception cref="EmailException">The source is malformed, beyond the messages the converter skips.</exception>
     public static MailboxConversionResult Convert(string sourcePath, string destinationPath, MailboxFormat destinationFormat, MailboxConversionOptions? options = null)
+        => Convert(sourcePath, destinationPath, destinationFormat, options, CancellationToken.None);
+
+    /// <summary>Converts a mailbox, whose format is detected (see <see cref="DetectFormat"/>) unless <see cref="MailboxConversionOptions.SourceFormat"/> is set, to another format.</summary>
+    /// <param name="sourcePath">The path of the mailbox to read.</param>
+    /// <param name="destinationPath">The path of the mailbox to write: the file of an Outlook data file, or the directory of an mbox or a Maildir mailbox. It must not exist, or be an empty directory.</param>
+    /// <param name="destinationFormat">The format of the mailbox to write.</param>
+    /// <param name="options">The options, or <see langword="null"/> for the default options.</param>
+    /// <param name="cancellationToken">The token to cancel the conversion between two messages. A canceled conversion leaves a partial mailbox in <paramref name="destinationPath"/>.</param>
+    /// <returns>The number of folders and messages written, and the folders and messages that could not be converted.</returns>
+    /// <exception cref="ArgumentException">The <see cref="MailboxConversionOptions.SourceFormat"/> is not a format the converter reads.</exception>
+    /// <exception cref="InvalidOperationException">The source is not a mailbox the converter reads.</exception>
+    /// <exception cref="IOException">The destination exists, or a file cannot be read or written.</exception>
+    /// <exception cref="EmailException">The source is malformed, beyond the messages the converter skips.</exception>
+    /// <exception cref="OperationCanceledException">The conversion is canceled.</exception>
+    public static MailboxConversionResult Convert(string sourcePath, string destinationPath, MailboxFormat destinationFormat, MailboxConversionOptions? options, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(sourcePath);
         ArgumentNullException.ThrowIfNull(destinationPath);
         options ??= new MailboxConversionOptions();
-        var sourceFormat = DetectFormat(sourcePath) ?? throw new InvalidOperationException($"'{sourcePath}' is not an Outlook data file, an mbox file, a folder of mbox files or a Maildir folder.");
+        if (options.SourceFormat is not (null or MailboxFormat.Pst or MailboxFormat.Mbox or MailboxFormat.Maildir))
+        {
+            throw new ArgumentException($"The converter does not read the format {options.SourceFormat}.", nameof(options));
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        var sourceFormat = options.SourceFormat ?? DetectFormat(sourcePath) ?? throw new InvalidOperationException($"'{sourcePath}' is not an Outlook data file, an mbox file, a folder of mbox files or a Maildir folder.");
         if (File.Exists(destinationPath) || (Directory.Exists(destinationPath) && Directory.EnumerateFileSystemEntries(destinationPath).Any()))
         {
             throw new IOException($"The destination '{destinationPath}' exists.");
@@ -79,6 +100,7 @@ public static class MailboxConverter
         using var destination = CreateDestination(destinationPath, destinationFormat, options);
         foreach (var folder in ReadSource(sourcePath, sourceFormat, options))
         {
+            cancellationToken.ThrowIfCancellationRequested();
             try
             {
                 destination.EnsureFolder(folder.Path, folder.ContainerClass);
@@ -93,6 +115,8 @@ public static class MailboxConverter
             result.FolderCount++;
             foreach (var load in folder.Messages())
             {
+                cancellationToken.ThrowIfCancellationRequested();
+
                 // A message that cannot be read is reported, and the next messages of the folder are converted
                 SourceMessage? message;
                 try
@@ -134,6 +158,7 @@ public static class MailboxConverter
             }
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
         destination.Complete();
         return result;
     }

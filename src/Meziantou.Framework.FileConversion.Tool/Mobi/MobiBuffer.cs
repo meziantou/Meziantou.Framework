@@ -1,7 +1,7 @@
 namespace Meziantou.Framework.FileConversionTool.Mobi;
 
-/// <summary>The decompressed text of a book, which cannot grow past a maximum length.</summary>
-internal sealed class MobiBuffer(int maxLength)
+/// <summary>The decompressed text of a book, or of a part of it, which cannot grow past a maximum length.</summary>
+internal sealed class MobiBuffer(int maxLength, string name = "text of the book")
 {
     private byte[] _buffer = new byte[Math.Min(maxLength, 4096)];
 
@@ -41,7 +41,7 @@ internal sealed class MobiBuffer(int maxLength)
     private void EnsureCapacity(int count)
     {
         if (count > maxLength - Length)
-            throw new InvalidDataException($"The text of the book is longer than {maxLength.ToString(CultureInfo.InvariantCulture)} bytes");
+            throw new InvalidDataException($"The {name} is longer than {maxLength.ToString(CultureInfo.InvariantCulture)} bytes");
 
         if (Length + count <= _buffer.Length)
             return;

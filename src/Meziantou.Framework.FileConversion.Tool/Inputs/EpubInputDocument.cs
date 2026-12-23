@@ -18,10 +18,9 @@ internal sealed class EpubInputDocument : InputDocument
     private readonly ConversionSettings _settings;
     private readonly bool _renderToPdf;
 
-    // The documents printed to PDF stay alive until their pages are imported into the output
-    private readonly List<PdfDocument> _printedDocuments = [];
+    private readonly Action<string> _warn;
 
-    private EpubInputDocument(FullPath path, ZipArchive archive, EpubPackage package, IReadOnlyList<string>? imagePages, ConversionSettings settings, bool renderToPdf)
+    private EpubInputDocument(FullPath path, ZipArchive archive, EpubPackage package, IReadOnlyList<string>? imagePages, ConversionSettings settings, bool renderToPdf, Action<string> warn)
         : base(path, FileFormat.Epub)
     {
         _archive = archive;
@@ -29,6 +28,7 @@ internal sealed class EpubInputDocument : InputDocument
         _imagePages = imagePages;
         _settings = settings;
         _renderToPdf = renderToPdf;
+        _warn = warn;
     }
 
     public override int? PageCount => _imagePages?.Count;
@@ -40,7 +40,7 @@ internal sealed class EpubInputDocument : InputDocument
     /// <summary>Gets a value indicating whether the pages are the images of the book, rather than rendered pages.</summary>
     public bool UsesImagePages => _imagePages is not null;
 
-    public static EpubInputDocument Open(FullPath path, ConversionSettings settings, FileFormat outputFormat, CancellationToken cancellationToken)
+    public static EpubInputDocument Open(FullPath path, ConversionSettings settings, FileFormat outputFormat, TextWriter error, CancellationToken cancellationToken)
     {
         var archive = ZipFiles.OpenRead(path);
         try
@@ -55,7 +55,7 @@ internal sealed class EpubInputDocument : InputDocument
             }
 
             cancellationToken.ThrowIfCancellationRequested();
-            return new EpubInputDocument(path, archive, package, imagePages, settings, renderToPdf: outputFormat.Kind is FileFormatKind.Pdf);
+            return new EpubInputDocument(path, archive, package, imagePages, settings, renderToPdf: outputFormat.Kind is FileFormatKind.Pdf, message => error.WriteLine($"{path}: {message}"));
         }
         catch
         {
@@ -66,6 +66,11 @@ internal sealed class EpubInputDocument : InputDocument
 
     public override IEnumerable<ConversionPage> GetPages(CancellationToken cancellationToken)
     {
+        foreach (var id in _package.MissingSpineItems)
+        {
+            _warn($"the document '{id}' of the reading order is not in the manifest of the book");
+        }
+
         if (_imagePages is not null)
         {
             for (var i = 0; i < _imagePages.Count; i++)
@@ -77,6 +82,8 @@ internal sealed class EpubInputDocument : InputDocument
         }
 
         var pageNumber = 0;
+        var loader = new EpubDocumentLoader(_archive, _package) { Warn = _warn };
+        var links = new DocumentLinks(EpubDocumentLoader.BaseUrl, url => EpubDocumentLoader.GetPath(url) is { } path ? GetDocumentKey(path) : null);
         foreach (var item in _package.Spine)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -88,25 +95,15 @@ internal sealed class EpubInputDocument : InputDocument
             }
 
             if (_archive.GetEntry(item.Path) is null)
+            {
+                _warn($"the document '{item.Path}' of the reading order does not exist in the book");
                 continue;
-
-            // The pages of a document are rendered together: the images of the pages that are not written are released
-            var pages = RenderDocument(item, pageNumber, cancellationToken);
-            var index = 0;
-            try
-            {
-                for (; index < pages.Count; index++)
-                {
-                    pageNumber++;
-                    yield return pages[index];
-                }
             }
-            finally
+
+            foreach (var page in LayoutRenderer.Render(loader, EpubDocumentLoader.GetUrl(item.Path), _settings.LayoutPageSize ?? PdfSize.A5, _settings, _renderToPdf, pageNumber, links, cancellationToken))
             {
-                for (var i = index; i < pages.Count; i++)
-                {
-                    pages[i].Discard();
-                }
+                pageNumber = page.PageNumber;
+                yield return page;
             }
         }
     }
@@ -129,9 +126,8 @@ internal sealed class EpubInputDocument : InputDocument
         if (format is ImageFormat.Unknown)
             throw new InvalidDataException($"The file '{path}' of the book is not an image of a supported format");
 
-        return new EncodedImagePage(pageNumber, new EncodedImage(data, format));
+        return new EncodedImagePage(pageNumber, new EncodedImage(data, format), path) { DocumentKey = GetDocumentKey(path) };
     }
 
-    private List<ConversionPage> RenderDocument(EpubManifestItem item, int firstPageNumber, CancellationToken cancellationToken)
-        => LayoutRenderer.Render(new EpubDocumentLoader(_archive, _package), EpubDocumentLoader.GetUrl(item.Path), _settings.LayoutPageSize ?? PdfSize.A5, _settings, _renderToPdf, firstPageNumber, _printedDocuments, cancellationToken);
+    private string GetDocumentKey(string path) => Path.Value + "|" + path;
 }

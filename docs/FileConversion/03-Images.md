@@ -14,6 +14,8 @@ Meziantou.Framework.FileConversion.Tool icon.png --output icon.webp --webp-lossl
 
 A multi-page TIFF file gives one image per page: see [Output file names](06-OutputNames.md).
 
+A photo is turned as its EXIF orientation says, so that it looks the same in every format. The other metadata, such as the color profile and the EXIF data, are copied when the output format can store them, and left out otherwise. An animation converted to a format that stores a single image, such as JPEG or PDF, gives its first frame, and the tool prints a warning.
+
 ## Render SVG drawings
 
 The tool reads SVG drawings (`.svg`, and `.svgz` compressed with gzip), and renders them with the [WebPlatform](../WebPlatform/01-Introduction.md) engine, as a browser shows the file. An SVG drawing gives an image of any output format, or a PDF document whose drawing stays vector graphics, so its text can be selected:
@@ -63,4 +65,4 @@ JPEG has no transparency: the transparent pixels are composited over `--backgrou
 Meziantou.Framework.FileConversion.Tool "photos/*.jpg" --output "thumbnails/{name}.webp" --max-width 400 --max-height 400
 ```
 
-They apply to every output: the images of a PDF or comic book output too. A JPEG file that is shrunk is decoded and encoded again.
+They apply to the image as it is shown, after its EXIF orientation, and to every output: the images of a PDF or comic book output too. A JPEG file that is shrunk is decoded and encoded again.

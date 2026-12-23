@@ -20,6 +20,15 @@ internal sealed class LocalFileDocumentLoader(FullPath root, FullPath documentPa
     private const long MaxFileLength = 256L * 1024 * 1024;
 
     private readonly FullPath _resolvedRoot = FileLinks.GetComparisonKey(root);
+    private readonly HashSet<string> _reportedUrls = new(StringComparer.Ordinal);
+
+    /// <summary>Gets the method called with a message, once for each file that the document needs and that is not loaded.</summary>
+    public Action<string>? Warn { get; init; }
+
+    /// <summary>Creates the links between the documents of the folder: the key of a document is its path.</summary>
+    public DocumentLinks CreateLinks() => new(BaseUrl, url => GetFile(url)?.Value, GetFile);
+
+    private FullPath? GetFile(string url) => TryResolvePath(root, url, out var path) ? path : null;
 
     /// <summary>Gets the URL of a file of the root folder.</summary>
     public string GetUrl(FullPath path) => BaseUrl + string.Join('/', path.MakePathRelativeTo(root).Replace('\\', '/').Split('/').Select(Uri.EscapeDataString));
@@ -94,7 +103,10 @@ internal sealed class LocalFileDocumentLoader(FullPath root, FullPath documentPa
     private DocumentResource? Load(string url)
     {
         if (!TryResolvePath(root, url, out var path))
+        {
+            ReportFile(url, url.StartsWith(BaseUrl, StringComparison.Ordinal) ? "it is not a file of the folder of the document" : "the document can only load local files");
             return null;
+        }
 
         if (path == documentPath)
             return new DocumentResource(documentContent) { Headers = [new("Content-Type", documentMediaType)] };
@@ -102,14 +114,23 @@ internal sealed class LocalFileDocumentLoader(FullPath root, FullPath documentPa
         // A link of the path can point outside of the root folder: the file is read from its resolved path
         var resolvedPath = FileLinks.Resolve(path);
         if (!FileLinks.GetComparisonKey(resolvedPath).IsChildOf(_resolvedRoot))
+        {
+            ReportFile(url, $"it is a link to a file out of the folder '{root}'");
             return null;
+        }
 
         var file = new FileInfo(resolvedPath);
         if (!file.Exists)
+        {
+            ReportFile(url, "it does not exist");
             return new DocumentResource("Not found") { StatusCode = 404, Headers = [new("Content-Type", "text/plain")] };
+        }
 
         if (file.Length > MaxFileLength)
+        {
+            ReportFile(url, "it is too large");
             return null;
+        }
 
         byte[] data;
         try
@@ -118,9 +139,20 @@ internal sealed class LocalFileDocumentLoader(FullPath root, FullPath documentPa
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            ReportFile(url, ex.Message);
             return null;
         }
 
         return new DocumentResource(data) { Headers = [new("Content-Type", MediaTypes.FromPath(path))] };
+    }
+
+    private void ReportFile(string url, string reason)
+    {
+        if (Warn is null || !_reportedUrls.Add(url))
+            return;
+
+        // The path of a local file rather than its URL, which only exists in the tool
+        var name = TryResolvePath(root, url, out var path) ? path.Value : url.StartsWith(BaseUrl, StringComparison.Ordinal) ? url[BaseUrl.Length..] : url;
+        Warn($"'{name}' is not loaded: {reason}");
     }
 }

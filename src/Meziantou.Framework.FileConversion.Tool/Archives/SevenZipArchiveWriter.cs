@@ -43,7 +43,7 @@ internal sealed class SevenZipArchiveWriter : ArchiveWriter
         entry.SetUnixFileMode(unixFileMode);
     }
 
-    public override void AddFile(string name, Stream content, DateTimeOffset? lastWriteTime, UnixFileMode? unixFileMode)
+    protected override void AddFile(string name, Stream content, DateTimeOffset? lastWriteTime, UnixFileMode? unixFileMode)
     {
         var entry = _archive.CreateEntry(name);
         entry.SetLastWriteTime(lastWriteTime);

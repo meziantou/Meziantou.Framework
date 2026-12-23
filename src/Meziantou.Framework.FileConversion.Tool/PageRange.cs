@@ -13,6 +13,9 @@ internal sealed class PageRange
     /// <summary>Gets the range that contains every page.</summary>
     public static PageRange All { get; } = new([(1, int.MaxValue)]);
 
+    /// <summary>Gets the last page of the range: no page after it is in the range.</summary>
+    public int Last => _ranges.Max(range => range.End);
+
     /// <summary>Parses a comma-separated list of pages (<c>7</c>) and ranges (<c>1-3</c>, <c>10-</c> for the pages from 10 to the end).</summary>
     /// <exception cref="FormatException">The value is not a valid list of pages.</exception>
     public static PageRange Parse(string value)

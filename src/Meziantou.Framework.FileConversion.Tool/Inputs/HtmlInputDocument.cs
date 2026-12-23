@@ -1,6 +1,7 @@
 using Meziantou.Framework.FileConversionTool.Layout;
 using Meziantou.Framework.Pdf;
 using Meziantou.Framework.WebPlatform;
+using Meziantou.Framework.WebPlatform.Dom;
 
 namespace Meziantou.Framework.FileConversionTool.Inputs;
 
@@ -14,9 +15,6 @@ internal sealed class HtmlInputDocument : InputDocument
     private readonly string _url;
     private readonly ConversionSettings _settings;
     private readonly bool _renderToPdf;
-
-    // The documents printed to PDF stay alive until their pages are imported into the output
-    private readonly List<PdfDocument> _printedDocuments = [];
 
     private HtmlInputDocument(FullPath path, FileFormat format, LocalFileDocumentLoader loader, string url, string? title, ConversionSettings settings, bool renderToPdf)
         : base(path, format)
@@ -32,7 +30,7 @@ internal sealed class HtmlInputDocument : InputDocument
 
     public override string? Title { get; }
 
-    public static HtmlInputDocument Open(FullPath path, FileFormat format, ConversionSettings settings, FileFormat outputFormat)
+    public static HtmlInputDocument Open(FullPath path, FileFormat format, ConversionSettings settings, FileFormat outputFormat, TextWriter error)
     {
         var root = settings.HtmlRoot ?? path.Parent;
         if (!path.IsChildOf(root))
@@ -56,37 +54,21 @@ internal sealed class HtmlInputDocument : InputDocument
             title = settings.HtmlTitle ?? GetTitle(content);
         }
 
-        var loader = new LocalFileDocumentLoader(root, path, content, mediaType);
+        var loader = new LocalFileDocumentLoader(root, path, content, mediaType) { Warn = message => error.WriteLine($"{path}: {message}") };
         return new HtmlInputDocument(path, format, loader, loader.GetUrl(path), title, settings, renderToPdf: outputFormat.Kind is FileFormatKind.Pdf);
     }
 
     public override IEnumerable<ConversionPage> GetPages(CancellationToken cancellationToken)
     {
-        var pageSize = _settings.LayoutPageSize ?? PdfSize.A4;
-        var pages = LayoutRenderer.Render(_loader, _url, pageSize, _settings, _renderToPdf, firstPageNumber: 0, _printedDocuments, cancellationToken);
-
-        // The images of the pages that are not written are released
-        var index = 0;
-        try
-        {
-            for (; index < pages.Count; index++)
-            {
-                yield return pages[index];
-            }
-        }
-        finally
-        {
-            for (var i = index; i < pages.Count; i++)
-            {
-                pages[i].Discard();
-            }
-        }
+        return LayoutRenderer.Render(_loader, _url, _settings.LayoutPageSize ?? PdfSize.A4, _settings, _renderToPdf, firstPageNumber: 0, _loader.CreateLinks(), cancellationToken);
     }
+
+    /// <summary>Parses an HTML file as a browser does: its encoding comes from its byte order mark, its <c>&lt;meta charset&gt;</c>, or is UTF-8.</summary>
+    public static Document Parse(byte[] content) => new HtmlDocumentParser().Parse(content.AsSpan());
 
     private static string? GetTitle(byte[] content)
     {
-        // The bytes are decoded as the renderer decodes them: from the byte order mark, the <meta charset>, or as UTF-8
-        var title = new HtmlDocumentParser().Parse(content.AsSpan()).Title.Trim();
+        var title = Parse(content).Title.Trim();
         return title.Length > 0 ? title : null;
     }
 }

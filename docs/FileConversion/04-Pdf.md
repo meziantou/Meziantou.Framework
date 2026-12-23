@@ -38,7 +38,7 @@ Meziantou.Framework.FileConversion.Tool "scans/*.jpg" --output scans.pdf --page-
 | Option | Description |
 | --- | --- |
 | `--page-size` | `fit` (the size of each image, the default), `A3`, `A4`, `A5`, `Letter`, `Legal`, or a size such as `210x297mm`, `8.5x11in` or `595x842pt` |
-| `--page-margin` | The margin around the images, in millimeters. 0 by default |
+| `--page-margin` | The margin around the images, in millimeters. 0 by default. A margin that leaves no room for the image is an error |
 | `--page-orientation` | `Auto` (the default) turns the page of a landscape image; `Portrait` and `Landscape` keep one orientation |
 | `--pdf-image-encoding` | `Auto` (the default) copies the JPEG files as they are and compresses the other images without loss; `Jpeg` compresses every image as JPEG (with `--jpeg-quality`); `Lossless` compresses every image without loss |
 
@@ -57,10 +57,25 @@ Meziantou.Framework.FileConversion.Tool part1.pdf part2.pdf --output merged.pdf
 Meziantou.Framework.FileConversion.Tool report.pdf --output summary.pdf --pages 1-2
 ```
 
-The structure of a tagged document is not kept, and neither are the form fields of the copied pages: to keep the values of a filled-in form, `--pdf-flatten-forms` draws the fields in the content of their pages first. The values can then no longer be changed.
+What the output keeps depends on whether the document is whole:
+
+| | One document with all its pages | Pages merged, selected with `--pages`, split with `--per-page`, or saved as PDF/A |
+| --- | --- | --- |
+| Bookmarks | Kept | Kept when their page is in the output. When several documents are merged, the bookmarks of each one are under a bookmark with its title |
+| Page labels | Kept | Kept |
+| Attached files | Kept | Kept, except with `--per-page` and in a PDF/A-2 output, which does not allow them |
+| Title, author, subject, keywords, language, viewer settings | Kept | Kept when there is only one input |
+| Form fields | Kept | Not kept: see below |
+| Layers | Kept | Kept |
+| Structure of a tagged document, JavaScript | Kept | Not kept |
+| Signatures | Removed: the output is not the file that was signed | Removed |
+
+The bookmarks and the links of the books, the Markdown documents and the HTML documents are in the output too: a link from a chapter to another one goes to its page.
+
+To keep the values of a filled-in form in the pages of a merged document, `--pdf-flatten-forms` draws the fields in the content of their pages first. The values can then no longer be changed.
 
 ```bash
-Meziantou.Framework.FileConversion.Tool filled-form.pdf --output form-copy.pdf --pdf-flatten-forms
+Meziantou.Framework.FileConversion.Tool filled-form.pdf appendix.pdf --output report.pdf --pdf-flatten-forms
 ```
 
 ## Split a PDF document
@@ -94,6 +109,8 @@ Meziantou.Framework.FileConversion.Tool report.pdf --output report-archive.pdf -
 
 The conversion fixes what it can: it removes the JavaScript and the actions PDF/A does not allow, embeds substitute fonts for the standard fonts that are not embedded, and rebuilds the metadata. When a requirement cannot be met, the tool lists it and writes no file. The colors are declared as sRGB; a document whose colors are CMYK needs the ICC profile of its printing condition, set with `--pdf-output-intent`. The tool checks the requirements it knows: to be sure that a file conforms, check it with a validator such as [veraPDF](https://verapdf.org/).
 
+PDF/A-2 does not allow attached files that are not PDF/A documents: the tool leaves the attached files out. Use `PdfA3B` or `PdfA3U` to keep them.
+
 PDF/A does not allow encryption, so `--pdf-conformance` cannot be used with `--pdf-output-password` and `--pdf-owner-password`.
 
 ### Make the file smaller
@@ -121,6 +138,8 @@ Meziantou.Framework.FileConversion.Tool report.pdf --output protected.pdf --pdf-
 
 Without `--pdf-output-password`, the document opens without a password, and readers allow only the `--pdf-permissions` unless the owner password is given. The permissions are `None`, `Print`, `PrintHighQuality`, `Modify`, `CopyContent`, `Annotate`, `FillForms`, `ExtractForAccessibility`, `Assemble` and `All`, separated by commas. Readers enforce them, not the encryption: they do not protect the content against a tool that ignores them.
 
+These options are an error when the output is not a PDF document, or when the password is empty: the output would not be encrypted.
+
 To remove the password of a document, open it with `--pdf-password`: the output is not encrypted.
 
 ```bash
@@ -137,4 +156,4 @@ Meziantou.Framework.FileConversion.Tool protected.pdf --output report.pdf --pdf-
 | `--pdf-output-password` | Encrypt the document with the password needed to open it |
 | `--pdf-owner-password` | Encrypt the document with the password that allows every operation |
 | `--pdf-permissions` | The operations allowed without the owner password. Needs `--pdf-owner-password` |
-| `--pdf-flatten-forms` | Draw the form fields of the PDF inputs in their pages, so that their values are kept |
+| `--pdf-flatten-forms` | Draw the form fields of the PDF inputs in their pages, so that their values are kept and can no longer be changed |

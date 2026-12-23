@@ -53,6 +53,7 @@ public static partial class WebPlatformFuzzTargets
         var document = context.Navigate("https://example.com/", _ => "<!DOCTYPE html><style>@page { size: 300px 200px; @top-left { content: 'header' } } .alternate::before, .alternate::after { content: '!' / 'Warning' } .decorative::before { content: '!' / '' }</style><body>");
         var body = document.Body!;
         Element parent = body;
+        var elementCount = 0;
         foreach (var c in input)
         {
             if (c == ')')
@@ -68,6 +69,8 @@ public static partial class WebPlatformFuzzTargets
                     element.SetAttribute(attribute, value!);
                 }
 
+                element.SetAttribute("id", elementCount.ToString(CultureInfo.InvariantCulture));
+                elementCount++;
                 parent.AppendChild(element);
                 parent = element;
             }
@@ -77,7 +80,12 @@ public static partial class WebPlatformFuzzTargets
             }
         }
 
-        var pdf = PdfDocument.Open(context.PrintToPdf().ToByteArray());
+        // Each element has a place in the PDF document, unless nothing is painted after it: the ids are in the order of the document
+        var anchors = new List<int>();
+        var printed = context.PrintToPdf(options: new PdfPrintOptions { AnchorCallback = (name, destination) => anchors.Add(int.Parse(name, CultureInfo.InvariantCulture)) });
+        FuzzAssert.True(anchors.SequenceEqual(Enumerable.Range(0, anchors.Count)), $"The place of an element is missing: {string.Join(' ', anchors)} in {body.InnerHtml}");
+
+        var pdf = PdfDocument.Open(printed.ToByteArray());
         var linkCount = 0;
         foreach (var issue in PdfAccessibilityInspector.Inspect(pdf).Issues)
         {

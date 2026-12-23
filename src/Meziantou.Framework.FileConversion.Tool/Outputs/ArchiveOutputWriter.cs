@@ -13,7 +13,7 @@ internal static class ArchiveOutputWriter
         {
             using var writer = ArchiveWriter.Create(stream, outputFormat.ArchiveType, settings, storeByDefault: false);
             Copy(archive, writer, message => error.WriteLine($"{inputPath}: {message}"), cancellationToken);
-        });
+        }, cancellationToken);
     }
 
     /// <summary>Copies the entries of an archive, in order, and returns the number of entries written. The links the output format cannot store are reported and skipped.</summary>
@@ -51,19 +51,30 @@ internal static class ArchiveOutputWriter
                         continue;
                     }
 
-                    using var targetContent = target.Open();
-                    writer.AddFile(name, targetContent, entry.LastWriteTime, entry.UnixFileMode);
+                    AddFile(name, target, entry);
                 }
             }
             else
             {
-                using var content = entry.Open();
-                writer.AddFile(name, content, entry.LastWriteTime, entry.UnixFileMode);
+                AddFile(name, entry, entry);
             }
 
             count++;
         }
 
         return count;
+
+        void AddFile(string name, ArchiveEntry source, ArchiveEntry entry)
+        {
+            try
+            {
+                using var content = source.Open();
+                writer.AddFile(name, content, entry.LastWriteTime, entry.UnixFileMode, cancellationToken);
+            }
+            catch (Exception ex) when (ex is InvalidDataException or NotSupportedException && !ex.Message.Contains(name, StringComparison.Ordinal))
+            {
+                throw new InvalidDataException($"{name}: {ex.Message}", ex);
+            }
+        }
     }
 }

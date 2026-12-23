@@ -92,7 +92,7 @@
   { "project": "Meziantou.Framework.WasmEngine.Fuzz",          "component": "wasm-engine",           "day": 6 },
   { "project": "Meziantou.Framework.WasmEngine.Wasi.Fuzz",     "component": "wasm-engine",           "day": 2 },
   { "project": "Meziantou.Framework.WebPlatform.DevTools.Fuzz", "component": "webplatform",           "day": 3 },
-  { "project": "Meziantou.Framework.WebPlatform.Fuzz",         "component": "webplatform",           "day": 5, "shards": 5 },
+  { "project": "Meziantou.Framework.WebPlatform.Fuzz",         "component": "webplatform",           "day": 5, "shards": 6 },
   { "project": "Meziantou.Framework.WebPlatform.JavaScript.Fuzz", "component": "webplatform",           "day": 6 },
   { "project": "Meziantou.Framework.WebPlatform.SystemCodecs.Fuzz", "component": "webplatform",           "day": 6 },
   { "project": "Meziantou.Framework.WebTransport.Fuzz",        "component": "quic",                  "day": 5 },

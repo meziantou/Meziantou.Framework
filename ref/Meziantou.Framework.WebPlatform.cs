@@ -22314,7 +22314,9 @@ namespace Meziantou.Framework.WebPlatform.Scripting
         TValue Get(TValue obj, TValue key);
         [System.Diagnostics.CodeAnalysis.Experimental("WEBPLATEXP0014", UrlFormat = "https://github.com/meziantou/Meziantou.Framework/blob/main/src/Meziantou.Framework.WebPlatform/docs/experimental-apis.md#{0}")]
         public TValue? GetAbstractModuleSource() => throw null;
+        public object? GetCreationRealm(TValue value) => throw null;
         Meziantou.Framework.WebPlatform.Scripting.JsErrorInformation GetErrorInformation(TValue error);
+        public object? GetFunctionRealm(TValue value) => throw null;
         TValue GetGlobalObject(object realm);
         [System.Diagnostics.CodeAnalysis.Experimental("WEBPLATEXP0014", UrlFormat = "https://github.com/meziantou/Meziantou.Framework/blob/main/src/Meziantou.Framework.WebPlatform/docs/experimental-apis.md#{0}")]
         public object? GetModuleOfNamespace(TValue value) => throw null;
@@ -22335,9 +22337,11 @@ namespace Meziantou.Framework.WebPlatform.Scripting
         bool IsConstructor(TValue value);
         public bool IsCurrentRealm(object realm) => throw null;
         bool IsDate(TValue value);
+        public bool IsLengthTrackingView(TValue value) => throw null;
         bool IsNull(TValue value);
         bool IsNumber(TValue value);
         bool IsObject(TValue value);
+        public bool? IsOrdinaryObject(TValue value) => throw null;
         public bool IsResizableBuffer(TValue value) => throw null;
         public bool IsRevokedProxy(TValue value, out TValue? objectPrototype) => throw null;
         bool IsString(TValue value);
@@ -22489,6 +22493,9 @@ namespace Meziantou.Framework.WebPlatform.Scripting
         WeakMapData = 11,
         WeakSetData = 12,
         PromiseState = 13,
+        ErrorData = 14,
+        RegExpMatcher = 15,
+        TypedArrayName = 16,
     }
 
     public readonly struct JsPropertyDescriptor<TValue> where TValue : class
@@ -22631,6 +22638,7 @@ namespace Meziantou.Framework.WebPlatform.Scripting
         public string Filename { get => throw null; init { } }
         public int LineNumber { get => throw null; init { } }
         public string Message { get => throw null; }
+        public System.Exception? TerminationException { get => throw null; init { } }
         public ScriptError(string message, object? error) { }
         public override string ToString() => throw null;
     }
@@ -22673,6 +22681,7 @@ namespace Meziantou.Framework.WebPlatform.Scripting
         public void DisposeWebAssembly() { }
         public Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue>? GetAssociatedRealm(TValue obj) => throw null;
         public TValue GetExceptionValue(System.Exception exception, Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> fallbackRealm) => throw null;
+        public Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue>? GetFunctionRealm(TValue constructor) => throw null;
         public Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> GetRealm(Meziantou.Framework.WebPlatform.Dom.GlobalScope global) => throw null;
         public Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue>? GetRealm(object engineRealm) => throw null;
         public Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue>? GetRealmByGlobal(TValue global) => throw null;

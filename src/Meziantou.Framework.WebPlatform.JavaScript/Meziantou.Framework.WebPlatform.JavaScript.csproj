@@ -24,5 +24,6 @@
     <InternalsVisibleTo Include="Meziantou.Framework.WebPlatform.Wpt" />
     <InternalsVisibleTo Include="Meziantou.Framework.WebPlatform.Tests" />
     <InternalsVisibleTo Include="Meziantou.Framework.WebPlatform.Benchmarks" />
+    <InternalsVisibleTo Include="Meziantou.Framework.WebPlatform.DevTools" />
   </ItemGroup>
 </Project>

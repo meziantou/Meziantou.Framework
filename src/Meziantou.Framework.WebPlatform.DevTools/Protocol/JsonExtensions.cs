@@ -125,8 +125,14 @@ internal static class JsonExtensions
     /// <see cref="Utf8JsonWriter"/> does for the strings. A node parsed from an escaped lone surrogate throws an
     /// <see cref="InvalidOperationException"/> when it is written.
     /// </summary>
-    /// <exception cref="JsonException">The text is not valid JSON.</exception>
-    public static JsonNode? ParseNode(string json) => JsonNode.Parse(ReplaceLoneSurrogates(json));
+    /// <exception cref="JsonException">The text is not valid JSON, or its values are nested more than <see cref="MaxValueDepth"/> levels.</exception>
+    public static JsonNode? ParseNode(string json) => JsonNode.Parse(ReplaceLoneSurrogates(json), documentOptions: new JsonDocumentOptions { MaxDepth = MaxValueDepth });
+
+    /// <summary>
+    /// The maximum depth of a value of a response: <see cref="Utf8JsonWriter"/> writes at most 1000 levels, and the message has
+    /// a few levels around the value.
+    /// </summary>
+    internal const int MaxValueDepth = 990;
 
     /// <summary>Replaces the lone surrogates of a JSON text, escaped or not, with U+FFFD (the text is returned when it has none).</summary>
     internal static string ReplaceLoneSurrogates(string json)

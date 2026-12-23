@@ -15,12 +15,22 @@ namespace Meziantou.Framework.WebPlatform.DevTools.Protocol;
 /// </summary>
 internal sealed class CdpConnection : IDisposable
 {
+    /// <summary>
+    /// The size of the messages that wait to be sent from which the connection is closed: a client that does not read its
+    /// messages does not make the server keep all of them. It is the size of the send buffer of a DevTools client in Chromium.
+    /// </summary>
+    internal const long MaxOutgoingSize = 256 * 1024 * 1024;
+
+    /// <summary>The time given to the client to read the messages that remain once the connection is closed.</summary>
+    private static readonly TimeSpan CloseTimeout = TimeSpan.FromSeconds(5);
+
     private readonly Dictionary<string, CdpSession> _sessions = new(StringComparer.Ordinal);
     // The UTF-8 messages to send: the channel owns a buffer once it is written to it, and the writer of the messages disposes it
     // once it is sent, or when the connection is closed before.
     private readonly Channel<PooledBufferWriter> _outgoing = Channel.CreateUnbounded<PooledBufferWriter>(new UnboundedChannelOptions { SingleReader = true });
     private readonly CancellationTokenSource _closed = new();
     private readonly List<Task> _pendingCommands = [];
+    private long _outgoingSize;
     private int _isClosed;
 
     public CdpConnection(DevToolsServerOptions options)
@@ -76,7 +86,12 @@ internal sealed class CdpConnection : IDisposable
     public async Task RunAsync(WebSocket webSocket, CancellationToken cancellationToken)
     {
         using var registration = cancellationToken.Register(static state => ((CancellationTokenSource)state!).Cancel(), _closed);
-        var writer = WriteMessagesAsync(webSocket);
+
+        // The client may never read the remaining messages: sending them must not block the end of the connection. The
+        // cancellation of a send aborts the WebSocket.
+        using var abort = new CancellationTokenSource();
+        using var abortRegistration = abort.Token.Register(static state => ((WebSocket)state!).Abort(), webSocket);
+        var writer = WriteMessagesAsync(webSocket, abort.Token);
         try
         {
             await ReadMessagesAsync(webSocket).ConfigureAwait(false);
@@ -84,6 +99,7 @@ internal sealed class CdpConnection : IDisposable
         finally
         {
             Close();
+            abort.CancelAfter(CloseTimeout);
             await writer.ConfigureAwait(false);
             if (webSocket.State is WebSocketState.Open or WebSocketState.CloseReceived)
             {
@@ -126,15 +142,16 @@ internal sealed class CdpConnection : IDisposable
         }
     }
 
-    private async Task WriteMessagesAsync(WebSocket webSocket)
+    private async Task WriteMessagesAsync(WebSocket webSocket, CancellationToken abortToken)
     {
         try
         {
-            await foreach (var message in _outgoing.Reader.ReadAllAsync().ConfigureAwait(false))
+            await foreach (var message in _outgoing.Reader.ReadAllAsync(CancellationToken.None).ConfigureAwait(false))
             {
                 using (message)
                 {
-                    await webSocket.SendAsync(message.WrittenMemory, WebSocketMessageType.Text, endOfMessage: true, CancellationToken.None).ConfigureAwait(false);
+                    Interlocked.Add(ref _outgoingSize, -message.WrittenCount);
+                    await webSocket.SendAsync(message.WrittenMemory, WebSocketMessageType.Text, endOfMessage: true, abortToken).ConfigureAwait(false);
                 }
             }
         }
@@ -186,11 +203,35 @@ internal sealed class CdpConnection : IDisposable
         return session.DispatchAsync(message);
     }
 
-    /// <summary>Sends the response of a command: its result, or the error of its exception.</summary>
+    /// <summary>
+    /// Sends the response of a command. A result that cannot be written (e.g. it is nested too deeply) is an error of the
+    /// command: the client always gets a response.
+    /// </summary>
     public void Complete(CdpMessage message, JsonObject? result)
     {
+        PooledBufferWriter? response = null;
+        if (!IsClosed)
+        {
+            try
+            {
+#pragma warning disable CA2000 // Send gives the buffer to the channel, or disposes it
+                response = Serialize(CreateResponse(message.Id, message.SessionId, result));
+#pragma warning restore CA2000
+            }
+#pragma warning disable CA1031 // The errors of the commands are reported to the client
+            catch (Exception ex)
+#pragma warning restore CA1031
+            {
+                Fail(message, new ProtocolException("Failed to convert response to JSON: " + ex.Message, ex));
+                return;
+            }
+        }
+
         WebPlatformTelemetry.StopDevToolsCommand(message.Telemetry, message.Method, methodExists: true, exception: null);
-        SendResponse(message.Id, message.SessionId, result);
+        if (response is not null)
+        {
+            Send(response);
+        }
     }
 
     public void Fail(CdpMessage message, Exception exception)
@@ -211,7 +252,7 @@ internal sealed class CdpConnection : IDisposable
         }
     }
 
-    public void SendResponse(long id, string? sessionId, JsonObject? result)
+    private static JsonObject CreateResponse(long id, string? sessionId, JsonObject? result)
     {
         var message = new JsonObject { ["id"] = id, ["result"] = result ?? [] };
         if (sessionId is not null)
@@ -219,7 +260,7 @@ internal sealed class CdpConnection : IDisposable
             message["sessionId"] = sessionId;
         }
 
-        Send(message);
+        return message;
     }
 
     public void SendError(long? id, string? sessionId, int code, string errorMessage)
@@ -255,18 +296,27 @@ internal sealed class CdpConnection : IDisposable
         if (IsClosed)
             return;
 
-        PooledBufferWriter? buffer = null;
-        try
+#pragma warning disable CA2000 // Send gives the buffer to the channel, or disposes it
+        Send(Serialize(message));
+#pragma warning restore CA2000
+    }
+
+    /// <summary>Queues a message to send: the channel owns the buffer, or the buffer is disposed when the connection is closed.</summary>
+    private void Send(PooledBufferWriter buffer)
+    {
+        // The size is counted before the writer of the messages can read the message. A large message is sent whatever its size:
+        // only the messages that wait before it are limited.
+        var size = buffer.WrittenCount;
+        var waitingSize = Interlocked.Add(ref _outgoingSize, size) - size;
+        if (!_outgoing.Writer.TryWrite(buffer))
         {
-            buffer = Serialize(message);
-            if (_outgoing.Writer.TryWrite(buffer))
-            {
-                buffer = null; // The channel owns it
-            }
+            buffer.Dispose();
+            return;
         }
-        finally
+
+        if (waitingSize > MaxOutgoingSize)
         {
-            buffer?.Dispose();
+            Close();
         }
     }
 

@@ -1,7 +1,9 @@
 using System.Net.WebSockets;
 using System.Text;
 using Meziantou.Framework.WebPlatform.Dom;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Playwright;
+using WebSocket = System.Net.WebSockets.WebSocket;
 
 namespace Meziantou.Framework.WebPlatform.DevTools.Tests;
 
@@ -307,6 +309,19 @@ public sealed class DevToolsServerTests(DevToolsServerFixture fixture) : IClassF
         await page.Locator("input").SetInputFilesAsync(new FilePayload { Name = "file.txt", MimeType = "text/plain", Buffer = Encoding.UTF8.GetBytes("hello") });
 
         await Expect(page).ToHaveTitleAsync("file.txt:5");
+
+        // Playwright reads the files of the client: the server does not need the access to the files (AllowFileAccess)
+        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".txt");
+        await File.WriteAllTextAsync(path, "content", TestContext.Current.CancellationToken);
+        try
+        {
+            await page.Locator("input").SetInputFilesAsync(path);
+            await Expect(page).ToHaveTitleAsync(Path.GetFileName(path) + ":7");
+        }
+        finally
+        {
+            File.Delete(path);
+        }
     }
 
     [Fact]
@@ -942,7 +957,9 @@ public sealed class DevToolsServerTests(DevToolsServerFixture fixture) : IClassF
         await File.WriteAllBytesAsync(path, [1, 2, 3], TestContext.Current.CancellationToken);
         try
         {
-            using var client = await CdpClient.ConnectAsync(fixture.Server.WebSocketEndpoint);
+            await using var server = new DevToolsServer(new DevToolsServerOptions());
+            await server.StartAsync(TestContext.Current.CancellationToken);
+            using var client = await CdpClient.ConnectAsync(server.WebSocketEndpoint);
             var created = await client.SendAsync("""{"id":1,"method":"Target.createTarget","params":{"url":"about:blank"}}""");
             var targetId = created.GetProperty("result").GetProperty("targetId").GetString();
             var sessionId = (await client.SendAsync("{\"id\":2,\"method\":\"Target.attachToTarget\",\"params\":{\"targetId\":\"" + targetId + "\",\"flatten\":true}}")).GetProperty("result").GetProperty("sessionId").GetString();
@@ -970,7 +987,9 @@ public sealed class DevToolsServerTests(DevToolsServerFixture fixture) : IClassF
         await File.WriteAllTextAsync(Path.Combine(directory, "folder", "a.txt"), "a", TestContext.Current.CancellationToken);
         try
         {
-            using var client = await CdpClient.ConnectAsync(fixture.Server.WebSocketEndpoint);
+            await using var server = new DevToolsServer(new DevToolsServerOptions());
+            await server.StartAsync(TestContext.Current.CancellationToken);
+            using var client = await CdpClient.ConnectAsync(server.WebSocketEndpoint);
             var created = await client.SendAsync("""{"id":1,"method":"Target.createTarget","params":{"url":"about:blank"}}""");
             var targetId = created.GetProperty("result").GetProperty("targetId").GetString();
             var sessionId = (await client.SendAsync("{\"id\":2,\"method\":\"Target.attachToTarget\",\"params\":{\"targetId\":\"" + targetId + "\",\"flatten\":true}}")).GetProperty("result").GetProperty("sessionId").GetString();
@@ -989,6 +1008,186 @@ public sealed class DevToolsServerTests(DevToolsServerFixture fixture) : IClassF
         finally
         {
             Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Protocol_ReturnByValue_NestedValues()
+    {
+        using var client = await CdpClient.ConnectAsync(fixture.Server.WebSocketEndpoint);
+        var sessionId = await client.AttachToNewPageAsync();
+
+        var value = await client.EvaluateAsync(sessionId, "function nest(count) { let value = 1; for (let i = 0; i < count; i++) value = [value]; return value; } nest(200)");
+        var depth = 0;
+        while (value.ValueKind == System.Text.Json.JsonValueKind.Array)
+        {
+            value = value[0];
+            depth++;
+        }
+
+        Assert.Equal(200, depth);
+
+        // A value that is too deep is an error of the command, and the page still answers
+        foreach (var count in (string[])["995", "3000"])
+        {
+            var tooDeep = await client.CallAsync(sessionId, "Runtime.evaluate", "{\"returnByValue\":true,\"expression\":\"nest(" + count + ")\"}");
+            Assert.Equal("Object reference chain is too long", tooDeep.GetProperty("error").GetProperty("message").GetString());
+        }
+
+        Assert.Equal(1, (await client.EvaluateAsync(sessionId, "1")).GetInt32());
+    }
+
+    [Fact]
+    public async Task Protocol_ResponseThatCannotBeWritten_IsAnErrorOfTheCommand()
+    {
+        var (client, connection, run) = await CreateConnectionAsync(new DevToolsServerOptions());
+        using (client)
+        using (connection)
+        {
+            System.Text.Json.Nodes.JsonNode value = new System.Text.Json.Nodes.JsonObject();
+            for (var i = 0; i < 2000; i++)
+            {
+                value = new System.Text.Json.Nodes.JsonArray(value);
+            }
+
+            Assert.True(Protocol.CdpMessage.TryParse("""{"id":12,"method":"Test.deep"}"""u8.ToArray(), out var message, out _, out _, out _));
+            connection.Complete(message, new System.Text.Json.Nodes.JsonObject { ["value"] = value });
+
+            var response = await client.ReceiveResponseAsync(12);
+            Assert.StartsWith("Failed to convert response to JSON", response.GetProperty("error").GetProperty("message").GetString(), StringComparison.Ordinal);
+            await client.CloseOutputAsync();
+            await run.WaitAsync(TimeSpan.FromMinutes(1), TestContext.Current.CancellationToken);
+        }
+    }
+
+    [Fact]
+    public async Task Protocol_ClientThatDoesNotReadItsMessages_IsDisconnected()
+    {
+        using var sent = new SemaphoreSlim(0);
+        var server = new DevToolsServer(new DevToolsServerOptions { DocumentLoader = new CallbackLoader(_ => sent.Release()), MaxConnections = 1 });
+        await server.StartAsync(TestContext.Current.CancellationToken);
+        using var first = await CreateBlockedClientAsync();
+        await first.CloseOutputAsync();
+
+        // The slot of the first client is released, even if it never reads its messages
+        using var second = await CreateBlockedClientAsync();
+        await server.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromMinutes(1), TestContext.Current.CancellationToken);
+
+        // The client reads nothing after the response is queued: it is larger than the buffers of the sockets
+        async Task<CdpClient> CreateBlockedClientAsync()
+        {
+            var client = await CdpClient.ConnectAsync(server.WebSocketEndpoint);
+            var sessionId = await client.AttachToNewPageAsync();
+            await client.PostAsync(sessionId, "Runtime.evaluate", """{"returnByValue":true,"expression":"'x'.repeat(50_000_000)"}""");
+            await client.PostAsync(sessionId, "Runtime.evaluate", """{"expression":"setTimeout(() => fetch('https://test.local/sent'), 500)"}""");
+            Assert.True(await sent.WaitAsync(TimeSpan.FromMinutes(1), TestContext.Current.CancellationToken));
+            return client;
+        }
+    }
+
+    private static async Task AssertEndsAsync(CdpClient client, string method, string targetId, string sessionId, string contextId)
+    {
+        var isPageCommand = method is "Fetch.disable" or "Page.disable" or "Page.close";
+        var parameters = method switch
+        {
+            "Target.closeTarget" => "{\"targetId\":\"" + targetId + "\"}",
+            "Target.disposeBrowserContext" => "{\"browserContextId\":\"" + contextId + "\"}",
+            "Target.detachFromTarget" => "{\"sessionId\":\"" + sessionId + "\"}",
+            _ => "{}",
+        };
+        var response = await client.CallAsync(isPageCommand ? sessionId : null, method, parameters);
+        Assert.True(response.TryGetProperty("result", out _), response.GetRawText());
+
+        // The thread of the context runs the other pages again
+        if (method is not "Target.disposeBrowserContext")
+        {
+            var other = await client.AttachToNewPageAsync(contextId);
+            Assert.Equal(3, (await client.EvaluateAsync(other, "1 + 2")).GetInt32());
+        }
+
+        if (isPageCommand && method is not "Page.close")
+        {
+            Assert.Equal(4, (await client.EvaluateAsync(sessionId, "2 + 2")).GetInt32());
+        }
+    }
+
+    /// <summary>Runs a connection of the protocol over a connected pair of WebSockets, to observe its state.</summary>
+    private static async Task<(CdpClient Client, Protocol.CdpConnection Connection, Task Run)> CreateConnectionAsync(DevToolsServerOptions options)
+    {
+        using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        listener.Start();
+#pragma warning disable CA2000 // The caller disposes the client (and its socket) and the connection
+        var clientSocket = new System.Net.Sockets.TcpClient();
+        var accept = listener.AcceptTcpClientAsync(TestContext.Current.CancellationToken);
+        await clientSocket.ConnectAsync((System.Net.IPEndPoint)listener.LocalEndpoint, TestContext.Current.CancellationToken);
+        var serverSocket = await accept;
+        var client = new CdpClient(WebSocket.CreateFromStream(clientSocket.GetStream(), new WebSocketCreationOptions { IsServer = false }));
+        var connection = new Protocol.CdpConnection(options);
+#pragma warning restore CA2000
+        return (client, connection, RunAsync());
+
+        async Task RunAsync()
+        {
+            using (serverSocket)
+            using (var webSocket = WebSocket.CreateFromStream(serverSocket.GetStream(), new WebSocketCreationOptions { IsServer = true }))
+            {
+                await connection.RunAsync(webSocket, TestContext.Current.CancellationToken);
+            }
+        }
+    }
+
+    /// <summary>A loader that calls a function for each request, and returns an empty response.</summary>
+    private sealed class CallbackLoader(Action<DocumentRequest> callback) : DocumentLoader
+    {
+        public override ValueTask<DocumentResource?> LoadAsync(DocumentRequest request, CancellationToken cancellationToken)
+        {
+            callback(request);
+            return ValueTask.FromResult<DocumentResource?>(new DocumentResource("") { Headers = [new("Access-Control-Allow-Origin", "*")] });
+        }
+    }
+
+    /// <summary>A loader that never answers.</summary>
+    private sealed class HangingLoader(string hangingUrl) : DocumentLoader
+    {
+        public override async ValueTask<DocumentResource?> LoadAsync(DocumentRequest request, CancellationToken cancellationToken)
+        {
+            if (request.Url == hangingUrl)
+            {
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+            }
+
+            return new DocumentResource("<title>Other</title>") { Headers = [new("Content-Type", "text/html")] };
+        }
+    }
+
+    private sealed class ResourceLoader(DocumentResource resource) : DocumentLoader
+    {
+        public override ValueTask<DocumentResource?> LoadAsync(DocumentRequest request, CancellationToken cancellationToken) => ValueTask.FromResult<DocumentResource?>(resource);
+    }
+
+    [Fact]
+    public void ScriptCache_LimitsTheSizeOfTheScripts()
+    {
+        var padding = new string('x', 1_000_000);
+        for (var i = 0; i < 20; i++)
+        {
+            Assert.NotNull(Runtime.ScriptCache.GetOrParse("('" + i + padding + "').length"));
+        }
+
+        Assert.InRange(Runtime.ScriptCache.Scripts.Size, 0, Runtime.ScriptCache.Scripts.Capacity);
+
+        // The scripts that the clients evaluate again are parsed once
+        const string Script = "function injected() { return 'cached script'; } injected()";
+        Assert.Same(Runtime.ScriptCache.GetOrParse(Script), Runtime.ScriptCache.GetOrParse(new string(Script.AsSpan())));
+        Assert.Null(Runtime.ScriptCache.GetOrParse("not a script"));
+    }
+
+    private sealed class ScriptLoader : DocumentLoader
+    {
+        public override ValueTask<DocumentResource?> LoadAsync(DocumentRequest request, CancellationToken cancellationToken)
+        {
+            var isScript = request.Url.EndsWith(".js", StringComparison.Ordinal);
+            return ValueTask.FromResult<DocumentResource?>(new DocumentResource(isScript ? "window.loaded = true;" : "<script src=script.js></script>") { Headers = [new("Content-Type", isScript ? "text/javascript" : "text/html")] });
         }
     }
 
@@ -1230,52 +1429,131 @@ public sealed class DevToolsServerTests(DevToolsServerFixture fixture) : IClassF
     }
 
     /// <summary>A minimal client of the protocol: it sends a message and returns the response of its id (or the error without id).</summary>
-    private sealed class CdpClient : IDisposable
+    private sealed class CdpClient(WebSocket webSocket) : IDisposable
     {
-        private readonly ClientWebSocket _webSocket = new();
+        private const int NoId = -1;
+
+        private readonly Dictionary<int, System.Text.Json.JsonElement> _responses = [];
+        private byte[] _buffer = new byte[1024 * 1024];
+        private int _lastId = 1000;
 
         /// <summary>Gets the events received so far.</summary>
         public List<System.Text.Json.JsonElement> Events { get; } = [];
 
         public static async Task<CdpClient> ConnectAsync(Uri endpoint)
         {
-            var client = new CdpClient();
-            await client._webSocket.ConnectAsync(endpoint, TestContext.Current.CancellationToken);
-            return client;
+#pragma warning disable CA2000 // The returned client disposes it
+            var webSocket = new ClientWebSocket();
+#pragma warning restore CA2000
+            await webSocket.ConnectAsync(endpoint, TestContext.Current.CancellationToken);
+            return new CdpClient(webSocket);
         }
 
         public async Task<System.Text.Json.JsonElement> SendAsync(string message)
         {
             using var request = System.Text.Json.JsonDocument.Parse(message);
             int? id = request.RootElement.TryGetProperty("id", out var idElement) ? idElement.GetInt32() : null;
-            await _webSocket.SendAsync(Encoding.UTF8.GetBytes(message), WebSocketMessageType.Text, endOfMessage: true, TestContext.Current.CancellationToken);
-            var buffer = new byte[1024 * 1024];
-            while (true)
+            await SendTextAsync(message);
+            return await ReceiveResponseAsync(id ?? NoId);
+        }
+
+        /// <summary>Sends a command without waiting for its response, and returns its id. The parameters are a JSON object.</summary>
+        public async Task<int> PostAsync(string? sessionId, string method, string parameters = "{}")
+        {
+            var id = ++_lastId;
+            var session = sessionId is null ? "" : ",\"sessionId\":\"" + sessionId + "\"";
+            await SendTextAsync("{\"id\":" + id.ToString(System.Globalization.CultureInfo.InvariantCulture) + ",\"method\":\"" + method + "\",\"params\":" + parameters + session + "}");
+            return id;
+        }
+
+        /// <summary>Sends a command, and returns its response (with the <c>result</c> or the <c>error</c>).</summary>
+        public async Task<System.Text.Json.JsonElement> CallAsync(string? sessionId, string method, string parameters = "{}") => await ReceiveResponseAsync(await PostAsync(sessionId, method, parameters));
+
+        /// <summary>Evaluates an expression, and returns its value.</summary>
+        public async Task<System.Text.Json.JsonElement> EvaluateAsync(string sessionId, string expression)
+        {
+            var response = await CallAsync(sessionId, "Runtime.evaluate", "{\"returnByValue\":true,\"awaitPromise\":true,\"expression\":" + ToJson(expression) + "}");
+            var result = response.GetProperty("result");
+            Assert.False(result.TryGetProperty("exceptionDetails", out _), response.GetRawText());
+            return result.GetProperty("result").TryGetProperty("value", out var value) ? value : default;
+        }
+
+        /// <summary>Creates a page, and returns the session attached to it.</summary>
+        public async Task<string> AttachToNewPageAsync(string? browserContextId = null) => (await CreatePageAsync(browserContextId)).SessionId;
+
+        public async Task<(string TargetId, string SessionId)> CreatePageAsync(string? browserContextId = null)
+        {
+            var created = await CallAsync(sessionId: null, "Target.createTarget", browserContextId is null ? """{"url":"about:blank"}""" : "{\"url\":\"about:blank\",\"browserContextId\":\"" + browserContextId + "\"}");
+            var targetId = created.GetProperty("result").GetProperty("targetId").GetString()!;
+            var attached = await CallAsync(sessionId: null, "Target.attachToTarget", "{\"targetId\":\"" + targetId + "\",\"flatten\":true}");
+            return (targetId, attached.GetProperty("result").GetProperty("sessionId").GetString()!);
+        }
+
+        /// <summary>Returns the first event received that matches a condition, waiting for it when there is none.</summary>
+        public async Task<System.Text.Json.JsonElement> WaitForEventAsync(string method, Func<System.Text.Json.JsonElement, bool>? predicate = null)
+        {
+            for (var i = 0; ; i++)
             {
-                var length = 0;
-                ValueWebSocketReceiveResult result;
-                do
+                while (i >= Events.Count)
                 {
-                    result = await _webSocket.ReceiveAsync(buffer.AsMemory(length), TestContext.Current.CancellationToken);
-                    length += result.Count;
-                }
-                while (!result.EndOfMessage);
-
-                using var response = System.Text.Json.JsonDocument.Parse(buffer.AsMemory(0, length));
-                var root = response.RootElement;
-                var responseId = root.TryGetProperty("id", out var responseIdElement) ? responseIdElement.GetInt32() : (int?)null;
-                if (root.TryGetProperty("method", out _))
-                {
-                    Events.Add(root.Clone());
-                    continue;
+                    await ReceiveAsync();
                 }
 
-                if (responseId == id)
-                    return root.Clone();
+                if (Events[i].GetProperty("method").GetString() == method && (predicate is null || predicate(Events[i].GetProperty("params"))))
+                    return Events[i].GetProperty("params");
             }
         }
 
-        public void Dispose() => _webSocket.Dispose();
+        public async Task<System.Text.Json.JsonElement> ReceiveResponseAsync(int id)
+        {
+            System.Text.Json.JsonElement response;
+            while (!_responses.Remove(id, out response))
+            {
+                await ReceiveAsync();
+            }
+
+            return response;
+        }
+
+        /// <summary>Sends the close message, without reading the messages of the server.</summary>
+        public Task CloseOutputAsync() => webSocket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, statusDescription: null, TestContext.Current.CancellationToken);
+
+        public static string ToJson(string value) => System.Text.Json.JsonSerializer.Serialize(value);
+
+        private async Task SendTextAsync(string message) => await webSocket.SendAsync(Encoding.UTF8.GetBytes(message), WebSocketMessageType.Text, endOfMessage: true, TestContext.Current.CancellationToken);
+
+        private async Task ReceiveAsync()
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+            timeout.CancelAfter(TimeSpan.FromMinutes(1));
+            var length = 0;
+            ValueWebSocketReceiveResult result;
+            do
+            {
+                if (length == _buffer.Length)
+                {
+                    Array.Resize(ref _buffer, _buffer.Length * 2);
+                }
+
+                result = await webSocket.ReceiveAsync(_buffer.AsMemory(length), timeout.Token);
+                Assert.NotEqual(WebSocketMessageType.Close, result.MessageType);
+                length += result.Count;
+            }
+            while (!result.EndOfMessage);
+
+            using var message = System.Text.Json.JsonDocument.Parse(_buffer.AsMemory(0, length), new System.Text.Json.JsonDocumentOptions { MaxDepth = 2000 });
+            var root = message.RootElement.Clone();
+            if (root.TryGetProperty("method", out _))
+            {
+                Events.Add(root);
+            }
+            else
+            {
+                _responses[root.TryGetProperty("id", out var id) ? id.GetInt32() : NoId] = root;
+            }
+        }
+
+        public void Dispose() => webSocket.Dispose();
     }
 
     [Fact]

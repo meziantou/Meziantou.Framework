@@ -155,7 +155,7 @@ internal static class RemoteObjects
             }
 
             var type = value.IsCallable ? "function" : "object";
-            return new JsonObject { ["type"] = type, ["value"] = JsonExtensions.ParseNode(json) };
+            return new JsonObject { ["type"] = type, ["value"] = ParseValue(json) };
         }
 
         var result = new JsonObject();
@@ -183,6 +183,19 @@ internal static class RemoteObjects
 
         result["objectId"] = registry.Add(context, value, group);
         return result;
+    }
+
+    private static JsonNode? ParseValue(string json)
+    {
+        try
+        {
+            return JsonExtensions.ParseNode(json);
+        }
+        catch (JsonException ex)
+        {
+            // JSON.stringify writes valid JSON: the only error is the depth of the value
+            throw new ProtocolException("Object reference chain is too long", ex);
+        }
     }
 
     private static string GetClassName(ScriptContext context, JsValue value)

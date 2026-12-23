@@ -430,7 +430,7 @@ public static partial class WebPlatformFuzzTargets
 
         var magnitude = values.Aggregate(1d, (max, value) => Math.Max(max, Math.Abs(value)));
         var coordinateTolerance = (Math.Max(expectedSegments.Count, actualSegments.Count) + 2) * 2.4e-7 * magnitude;
-        var arcTolerance = GetScaledArcsTolerance(expectedSegments, coordinateTolerance);
+        var arcTolerance = Math.Max(GetArcsTolerance(expectedSegments, coordinateTolerance), GetArcsTolerance(actualSegments, coordinateTolerance));
         var expectedSubpaths = GetSubpathsWithLength(expectedSegments);
         var actualSubpaths = GetSubpathsWithLength(actualSegments);
         // Several pairs of subpaths can match when they are short, so the search goes back to the other choices when it fails
@@ -506,8 +506,9 @@ public static partial class WebPlatformFuzzTargets
             return null;
         }
 
-        // The error of the length of the arcs whose radii are scaled up: at most the one of the circumference of an ellipse
-        static double GetScaledArcsTolerance(List<(char Type, double[] Values)> segments, double error)
+        // The error of the length of the arcs whose radii are scaled up: at most the one of the circumference of an ellipse. An arc
+        // with a radius smaller than the error of its ends can be any part of its ellipse, or not be drawn when its ends are equal.
+        static double GetArcsTolerance(List<(char Type, double[] Values)> segments, double error)
         {
             var result = 0d;
             SvgPathData.SvgPoint current = default, start = default;
@@ -520,6 +521,11 @@ public static partial class WebPlatformFuzzTargets
                 }
 
                 var end = new SvgPathData.SvgPoint(values[^2], values[^1]);
+                if (type == 'A' && Math.Min(Math.Abs(values[0]), Math.Abs(values[1])) is > 0 and var minRadius && minRadius <= error)
+                {
+                    result += 2 * Math.PI * Math.Max(Math.Abs(values[0]), Math.Abs(values[1]));
+                }
+
                 if (type == 'A' && SvgPathData.SvgArc.TryCreate(current, values[0], values[1], values[2], values[3] != 0, values[4] != 0, end, out var arc))
                 {
                     result += 2 * Math.PI * GetScaledArcError(arc, values, current, end, error);

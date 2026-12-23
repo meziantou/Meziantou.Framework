@@ -18,6 +18,13 @@ internal static class ValueMatcher
     private const int MaxDepth = 64;
 
     /// <summary>
+    /// The most functions nested in each other that a value matches: the arguments of each one are matched by recursion, which
+    /// uses up to 10 KB of stack per function. As for <see cref="MaxRepetitions"/>, a fixed limit makes a value valid or not
+    /// whatever the size of the stack of the thread.
+    /// </summary>
+    internal const int MaxFunctionDepth = 64;
+
+    /// <summary>
     /// The most repetitions of a component a value matches: each repetition nests an enumerator, and a value that does not
     /// match is backtracked through all of them, so the cost grows with the square of the repetitions. A fixed limit makes
     /// a value with more repetitions (e.g. 100,000 tracks) not match in the same way and in the same time on every
@@ -55,7 +62,20 @@ internal static class ValueMatcher
     /// <param name="type">The type whose grammar is matched (e.g. grid-line), which may exclude keywords from &lt;custom-ident&gt;.</param>
     public static bool MatchAll(GrammarNode grammar, List<CssComponentValue> values, List<GrammarCapture>? captures, string? type = null)
     {
-        var context = new MatchContext(values, captures is not null, type is null ? null : CustomIdentExclusions.GetValueOrDefault(type), AcceptsPercentages(grammar), GetKeywords(grammar), GetAnchorFunctions(grammar), IsFlexBasisGrammar(grammar), AcceptsLengthPercentages(grammar));
+        if (MatchAll(grammar, values, captures, type, parent: null, out var exhaustedStack))
+            return true;
+
+        // Whether a value matches does not depend on the stack that is left when it is matched
+        return exhaustedStack && StackGuard.CanRunOnNewStack && MatchAllOnNewStack(grammar, values, captures, type);
+    }
+
+    private static bool MatchAllOnNewStack(GrammarNode grammar, List<CssComponentValue> values, List<GrammarCapture>? captures, string? type)
+        => StackGuard.RunOnNewStack(() => MatchAll(grammar, values, captures, type, parent: null, out _));
+
+    /// <param name="parent">The context of the value that contains the function whose arguments are matched.</param>
+    private static bool MatchAll(GrammarNode grammar, List<CssComponentValue> values, List<GrammarCapture>? captures, string? type, MatchContext? parent, out bool exhaustedStack)
+    {
+        var context = new MatchContext(parent, values, captures is not null, type is null ? null : CustomIdentExclusions.GetValueOrDefault(type), AcceptsPercentages(grammar), GetKeywords(grammar), GetAnchorFunctions(grammar), IsFlexBasisGrammar(grammar), AcceptsLengthPercentages(grammar));
         foreach (var (end, path) in MatchNode(grammar, context, 0, 0, root: true))
         {
             if (end == values.Count)
@@ -71,10 +91,12 @@ internal static class ValueMatcher
                     captures.Reverse();
                 }
 
+                exhaustedStack = false;
                 return true;
             }
         }
 
+        exhaustedStack = context.ExhaustedStack;
         return false;
     }
 
@@ -137,8 +159,55 @@ internal static class ValueMatcher
 
     private sealed record CapturePath(GrammarCapture Capture, CapturePath? Previous);
 
-    private sealed class MatchContext(List<CssComponentValue> values, bool capture, FrozenSet<string>? excludedIdents = null, bool percentagesAllowed = true, HashSet<string>? keywords = null, CssAnchorFunctions anchorFunctions = CssAnchorFunctions.None, bool excludesReferencedAnchorFunctions = false, bool percentagesAreLengths = false)
+    private sealed class MatchContext(MatchContext? parent, List<CssComponentValue> values, bool capture, FrozenSet<string>? excludedIdents = null, bool percentagesAllowed = true, HashSet<string>? keywords = null, CssAnchorFunctions anchorFunctions = CssAnchorFunctions.None, bool excludesReferencedAnchorFunctions = false, bool percentagesAreLengths = false)
     {
+        private readonly MatchContext? _root = parent?._root ?? parent;
+        private Dictionary<(FunctionNode Function, CssFunction Value), bool>? _functionResults;
+        private int _functionDepth;
+        private bool _exhaustedStack;
+
+        /// <summary>Whether the value was not matched entirely because the stack was nearly exhausted.</summary>
+        public bool ExhaustedStack => (_root ?? this)._exhaustedStack;
+
+        /// <summary>Returns whether the stack has enough space for another level of the grammar.</summary>
+        public bool EnsureSufficientStack()
+        {
+            if (StackGuard.HasSufficientStack)
+                return true;
+
+            (_root ?? this)._exhaustedStack = true;
+            return false;
+        }
+
+        /// <summary>
+        /// Returns whether a function matches the arguments of a function of the grammar. The arguments that contain functions
+        /// are matched once in the whole value: a function whose grammar has several alternatives (e.g. cross-fade()) matches
+        /// them with each one, so the work is otherwise multiplied at each level of nested functions.
+        /// </summary>
+        public bool MatchesArguments(FunctionNode function, CssFunction value)
+        {
+            var arguments = RemoveWhitespace(value.Value);
+            if (function.Arguments is null)
+                return arguments.Count == 0;
+
+            // The deeper functions do not match, in the same way whatever the size of the stack of the thread
+            var root = _root ?? this;
+            if (root._functionDepth >= MaxFunctionDepth)
+                return false;
+
+            if (!arguments.Exists(argument => argument is CssFunction))
+                return MatchAll(function.Arguments, arguments, captures: null, type: null, this, out _);
+
+            if (root._functionResults is { } results && results.TryGetValue((function, value), out var result))
+                return result;
+
+            root._functionDepth++;
+            result = MatchAll(function.Arguments, arguments, captures: null, type: null, this, out _);
+            root._functionDepth--;
+            (root._functionResults ??= [])[(function, value)] = result;
+            return result;
+        }
+
         /// <summary>
         /// Whether the percentages of the grammar resolve against lengths (it accepts a &lt;length-percentage&gt;): calc(10% / 1px) is
         /// then a &lt;number&gt; (https://drafts.csswg.org/css-values-4/#calc-type-checking), e.g. in line-height.
@@ -201,7 +270,7 @@ internal static class ValueMatcher
 
     private static IEnumerable<(int End, CapturePath? Path)> MatchNode(GrammarNode node, MatchContext context, int position, int depth, bool root = false, CapturePath? path = null)
     {
-        if (depth > MaxDepth || !System.Runtime.CompilerServices.RuntimeHelpers.TryEnsureSufficientExecutionStack())
+        if (depth > MaxDepth || !context.EnsureSufficientStack())
             return [];
 
         // A component without multiplier matches once: its results are the ones of the component (most components of the
@@ -218,7 +287,7 @@ internal static class ValueMatcher
     {
         // Greedy: try one more repetition first. Each repetition nests the enumerators: a value with more repetitions than
         // MaxRepetitions (e.g. 100,000 tracks) does not match, nor one with more than the stack holds
-        if (count < node.Max && count < MaxRepetitions && System.Runtime.CompilerServices.RuntimeHelpers.TryEnsureSufficientExecutionStack())
+        if (count < node.Max && count < MaxRepetitions && context.EnsureSufficientStack())
         {
             var start = position;
             if (count > 0 && node.CommaSeparated)
@@ -291,8 +360,7 @@ internal static class ValueMatcher
             case FunctionNode function:
                 if (position < context.Values.Count && context.Values[position] is CssFunction value && InfraAscii.EqualsIgnoreAsciiCase(value.Name, function.Name))
                 {
-                    var arguments = RemoveWhitespace(value.Value);
-                    if ((function.Arguments is null ? arguments.Count == 0 : MatchAll(function.Arguments, arguments, captures: null)) && IsValidFunction(value))
+                    if (context.MatchesArguments(function, value) && IsValidFunction(value))
                         return [(position + 1, path)];
                 }
 
@@ -476,7 +544,7 @@ internal static class ValueMatcher
         {
             if (CssPropertyRegistry.Get(type.Name) is { } property && CssPropertyRegistry.GetGrammar(property) is { } propertyGrammar)
             {
-                foreach (var (end, _) in MatchNode(propertyGrammar, new MatchContext(values, capture: false, percentagesAllowed: AcceptsPercentages(propertyGrammar), keywords: context.Keywords, anchorFunctions: context.ExcludesReferencedAnchorFunctions || IsFlexBasisGrammar(propertyGrammar) ? CssAnchorFunctions.None : GetAnchorFunctions(propertyGrammar), excludesReferencedAnchorFunctions: context.ExcludesReferencedAnchorFunctions || IsFlexBasisGrammar(propertyGrammar), percentagesAreLengths: AcceptsLengthPercentages(propertyGrammar)), position, depth + 1))
+                foreach (var (end, _) in MatchNode(propertyGrammar, new MatchContext(context, values, capture: false, percentagesAllowed: AcceptsPercentages(propertyGrammar), keywords: context.Keywords, anchorFunctions: context.ExcludesReferencedAnchorFunctions || IsFlexBasisGrammar(propertyGrammar) ? CssAnchorFunctions.None : GetAnchorFunctions(propertyGrammar), excludesReferencedAnchorFunctions: context.ExcludesReferencedAnchorFunctions || IsFlexBasisGrammar(propertyGrammar), percentagesAreLengths: AcceptsLengthPercentages(propertyGrammar)), position, depth + 1))
                 {
                     yield return end;
                 }
@@ -592,7 +660,7 @@ internal static class ValueMatcher
         // Types defined by the specifications
         if (CssPropertyRegistry.GetTypeGrammar(type.GrammarName) is { } grammar)
         {
-            foreach (var (end, _) in MatchNode(grammar, new MatchContext(values, capture: false, CustomIdentExclusions.GetValueOrDefault(type.Name) ?? context.ExcludedIdents, context.PercentagesAllowed, context.Keywords, context.AnchorFunctions, context.ExcludesReferencedAnchorFunctions, context.PercentagesAreLengths), position, depth + 1))
+            foreach (var (end, _) in MatchNode(grammar, new MatchContext(context, values, capture: false, CustomIdentExclusions.GetValueOrDefault(type.Name) ?? context.ExcludedIdents, context.PercentagesAllowed, context.Keywords, context.AnchorFunctions, context.ExcludesReferencedAnchorFunctions, context.PercentagesAreLengths), position, depth + 1))
             {
                 // The range of the type applies to the numeric values (e.g. <length-percentage [0,∞]>)
                 if (end == position + 1 && (type.RangeMin is not null || type.RangeMax is not null) && values[position] is CssPreservedToken { Token: { Type: CssTokenType.Number or CssTokenType.Percentage or CssTokenType.Dimension } numericToken }

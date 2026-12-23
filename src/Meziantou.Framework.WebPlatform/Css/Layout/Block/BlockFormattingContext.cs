@@ -213,18 +213,6 @@ internal sealed class BlockFormattingContext : FormattingContext
     internal static bool HasCaretLineIfEmpty(ContainerBox box)
         => box is { Kind: ContainerBoxKind.Normal, IsAnonymous: false, PseudoElement: null, Element: HtmlElement element } && Editing.IsEditingHost(element);
 
-    /// <summary>Whether an in-flow box precedes a box in its parent (the out-of-flow boxes and the outside marker are skipped).</summary>
-    private static bool HasInFlowBoxBefore(ContainerBox box)
-    {
-        for (var sibling = box.PreviousSibling; sibling is not null; sibling = sibling.PreviousSibling)
-        {
-            if (sibling is not ContainerBox container || (!container.IsOutOfFlow && !container.IsOutsideMarker))
-                return true;
-        }
-
-        return false;
-    }
-
     /// <summary>
     /// Returns whether the box of a legend element is the rendered legend of its fieldset (https://html.spec.whatwg.org/multipage/rendering.html#rendered-legend):
     /// "the first child of a fieldset element, if it is a legend element, and is not floating or absolutely positioned" (the
@@ -453,9 +441,14 @@ internal sealed class BlockFormattingContext : FormattingContext
             }
         }
 
+        // Whether an in-flow box precedes the current child (the out-of-flow boxes and the outside marker are skipped)
+        var hasInFlowBoxBefore = false;
+        var isInFlow = false;
         foreach (var child in box.Children)
         {
             childIndex++;
+            hasInFlowBoxBefore |= isInFlow;
+            isInFlow = child is not ContainerBox { IsOutOfFlow: true } and not ContainerBox { IsOutsideMarker: true };
 
             // The text runs of a block container with block-level children are collapsible white space (dropped by the box tree)
             if (child is not ContainerBox childBox || childBox.IsOutsideMarker)
@@ -494,7 +487,7 @@ internal sealed class BlockFormattingContext : FormattingContext
                     // The line would be the first line of the block container when no in-flow box precedes the box: its static
                     // position is after the indentation of that line (as in the browsers, WPT
                     // css/css-text/text-indent/text-indent-with-absolute-pos-child.html)
-                    if (!box.IsAnonymous && box.Style.Layout.Text is { TextIndentHanging: false } text && !HasInFlowBoxBefore(childBox))
+                    if (!box.IsAnonymous && box.Style.Layout.Text is { TextIndentHanging: false } text && !hasInFlowBoxBefore)
                     {
                         staticInline += text.TextIndent.Resolve(content.InlineSize);
                     }

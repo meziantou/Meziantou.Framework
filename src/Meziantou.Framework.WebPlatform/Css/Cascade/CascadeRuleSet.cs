@@ -236,6 +236,13 @@ internal sealed class CascadeRuleSet
 
     private readonly List<CascadeRule> _universal = [];
 
+    /// <summary>
+    /// The rules of the named view transition pseudo-elements whose argument has a name (e.g. <c>::view-transition-group(name)</c>,
+    /// not <c>*</c> nor only classes), by this name. All the pseudo-elements of a view transition originate from the same element:
+    /// they would otherwise all be matched with the rules of all the names.
+    /// </summary>
+    private readonly Dictionary<string, List<CascadeRule>> _byViewTransitionName = new(StringComparer.Ordinal);
+
     /// <summary>The rules added to the lists of several tags (e.g. <c>:is(h1, h2)</c>), enumerated once by <see cref="EnumerateRules"/>.</summary>
     private HashSet<CascadeRule>? _multipleTagRules;
 
@@ -392,6 +399,12 @@ internal sealed class CascadeRuleSet
     /// <summary>Adds a rule to the lists of candidates (see <see cref="GetCandidates"/>), by the rightmost compound selector of its selector.</summary>
     private void Index(CascadeRule rule)
     {
+        if (GetViewTransitionName(rule) is { } viewTransitionName)
+        {
+            AddTo(_byViewTransitionName, viewTransitionName, rule);
+            return;
+        }
+
         string? id = null, className = null, tag = null, attribute = null;
         foreach (var simple in rule.Selector.Compounds[^1].Selectors)
         {
@@ -450,6 +463,20 @@ internal sealed class CascadeRuleSet
             _universal.Add(rule);
         }
     }
+
+    /// <summary>Returns the name in the argument of the view transition pseudo-element of a rule, or null (see <see cref="_byViewTransitionName"/>).</summary>
+    private static string? GetViewTransitionName(CascadeRule rule)
+    {
+        if (rule.PseudoElementArgument is not { } argument || !Layout.ViewTransitionPseudoTree.IsViewTransitionPseudoElement(rule.PseudoElement))
+            return null;
+
+        var classes = StyleEngine.FindUnescapedDot(argument, 0);
+        var name = classes < 0 ? argument : argument[..classes];
+        return name is "" or "*" ? null : name;
+    }
+
+    /// <summary>Returns the rules of the view transition pseudo-elements that have a name in their argument, or null. They are not in the candidates of the elements (see <see cref="GetCandidates"/>).</summary>
+    public List<CascadeRule>? GetViewTransitionRules(string name) => _byViewTransitionName.GetValueOrDefault(name);
 
     /// <summary>
     /// Returns the ASCII lowercase local names one of which the subject of a compound selector without type selector must
@@ -568,6 +595,12 @@ internal sealed class CascadeRuleSet
         foreach (var rule in _universal)
             yield return rule;
 
+        foreach (var rules in _byViewTransitionName.Values)
+        {
+            foreach (var rule in rules)
+                yield return rule;
+        }
+
         foreach (var rule in HostRules)
             yield return rule;
 
@@ -627,6 +660,9 @@ internal sealed class CascadeRuleSet
         if (!_pseudoElements.Contains(pseudoElement))
             return false;
 
+        if (_byViewTransitionName.Count > 0 && Layout.ViewTransitionPseudoTree.IsViewTransitionPseudoElement(pseudoElement))
+            return true;
+
         foreach (var rules in GetCandidates(element))
         {
             foreach (var rule in rules)
@@ -678,6 +714,9 @@ internal sealed class CascadeRuleSet
         if (!_animatedPseudoElements.Contains(pseudoElement))
             return false;
 
+        if (_byViewTransitionName.Count > 0 && Layout.ViewTransitionPseudoTree.IsViewTransitionPseudoElement(pseudoElement))
+            return true;
+
         foreach (var rules in GetCandidates(element))
         {
             foreach (var rule in rules)
@@ -703,7 +742,8 @@ internal sealed class CascadeRuleSet
 
     /// <summary>
     /// Returns the lists of the rules that may match the element (the rules whose rightmost compound selector cannot match
-    /// it are skipped): the rules are matched from the lists, without being copied.
+    /// it are skipped): the rules are matched from the lists, without being copied. The rules of
+    /// <see cref="GetViewTransitionRules"/> are not candidates.
     /// </summary>
     public CandidateLists GetCandidates(Element element) => new(this, element);
 

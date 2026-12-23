@@ -24,9 +24,13 @@ internal sealed partial class StyleEngine
     /// <summary>
     /// The names of the pseudo-elements whose styles are computed, by element (to discard them with the style of the element). The
     /// arrays are never modified (a name is added by replacing the array), so the elements share the common ones (see
-    /// <see cref="CommonPseudoElementStyleNames"/>).
+    /// <see cref="CommonPseudoElementStyleNames"/>). The names of an element with many of them (e.g. the root element of a view
+    /// transition) are in a set.
     /// </summary>
-    private readonly Dictionary<Element, string[]> _pseudoElementStyleNames = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<Element, ICollection<string>> _pseudoElementStyleNames = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>The number of names above which the names of the pseudo-elements of an element are in a set.</summary>
+    private const int MaxPseudoElementStyleNameArrayLength = 16;
 
     /// <summary>The names of the pseudo-elements whose styles <see cref="RecalculateStyles"/> computes for every element, in its order.</summary>
     private static readonly string[][] CommonPseudoElementStyleNames =
@@ -52,10 +56,23 @@ internal sealed partial class StyleEngine
     private void AddPseudoElementStyleName(Element element, string pseudoElement)
     {
         ref var names = ref CollectionsMarshal.GetValueRefOrAddDefault(_pseudoElementStyleNames, element, out _);
-        if (names is not null && Array.IndexOf(names, pseudoElement) >= 0)
+        if (names is HashSet<string> set)
+        {
+            set.Add(pseudoElement);
+            return;
+        }
+
+        var array = (string[]?)names;
+        if (array is not null && Array.IndexOf(array, pseudoElement) >= 0)
             return;
 
-        string[] result = names is null ? [pseudoElement] : [.. names, pseudoElement];
+        if (array is { Length: >= MaxPseudoElementStyleNameArrayLength })
+        {
+            names = new HashSet<string>(array, StringComparer.Ordinal) { pseudoElement };
+            return;
+        }
+
+        string[] result = array is null ? [pseudoElement] : [.. array, pseudoElement];
         foreach (var common in CommonPseudoElementStyleNames)
         {
             if (common.AsSpan().SequenceEqual(result))
@@ -67,6 +84,8 @@ internal sealed partial class StyleEngine
 
         names = result;
     }
+
+    private static string[] GetPseudoElementStyleNames(ICollection<string> names) => names as string[] ?? [.. names];
 
     /// <summary>The changes of the document since the last update of the styles (see <see cref="ConsumeElementInvalidations"/>).</summary>
     private sealed class ElementInvalidations
@@ -596,7 +615,7 @@ internal sealed partial class StyleEngine
         if (!_pseudoElementStyleNames.TryGetValue(element, out var names))
             return false;
 
-        foreach (var name in names)
+        foreach (var name in GetPseudoElementStyleNames(names))
         {
             if (name.StartsWith(DetailsContent, StringComparison.Ordinal) || name.StartsWith(SelectPicker, StringComparison.Ordinal) || IsHighlightPseudoElement(name))
                 return true;
@@ -613,7 +632,7 @@ internal sealed partial class StyleEngine
 
         AddBoxTreeChange(element);
         ResourceChanges.Add(element, subtree: false);
-        foreach (var name in names)
+        foreach (var name in GetPseudoElementStyleNames(names))
         {
             if (_styles.Remove((element, name), out var style) && keepBeforeChange)
             {

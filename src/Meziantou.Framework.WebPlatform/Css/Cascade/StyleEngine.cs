@@ -1464,7 +1464,7 @@ internal sealed partial class StyleEngine
         var found = false;
         if (_pseudoElementStyleNames.TryGetValue(element, out var names))
         {
-            foreach (var name in names)
+            foreach (var name in GetPseudoElementStyleNames(names))
             {
                 found |= _styles.TryGetValue((element, name), out var pseudoStyle) && ReferenceEquals(pseudoStyle.Parent, replaced);
             }
@@ -1491,7 +1491,7 @@ internal sealed partial class StyleEngine
 
                 if (_pseudoElementStyleNames.Remove(current, out var pseudoNames))
                 {
-                    foreach (var name in pseudoNames)
+                    foreach (var name in GetPseudoElementStyleNames(pseudoNames))
                     {
                         DiscardStyleOfThisGeneration((current, name));
                     }
@@ -4058,6 +4058,11 @@ internal sealed partial class StyleEngine
         {
             AddMatchingRules(blocks, rules, element, pseudoElement, context, depth);
         }
+
+        if (Layout.ViewTransitionPseudoTree.IsViewTransitionPseudoElement(pseudoElement) && GetPseudoElementArgument(pseudoElement) is { } viewTransitionName && ruleSet.GetViewTransitionRules(viewTransitionName) is { } viewTransitionRules)
+        {
+            AddMatchingRules(blocks, viewTransitionRules, element, pseudoElement, context, depth);
+        }
     }
 
     private void AddMatchingRules(List<MatchedBlock> blocks, List<CascadeRule> rules, Element element, string? pseudoElement, SelectorContext context, int depth)
@@ -4150,7 +4155,7 @@ internal sealed partial class StyleEngine
         }
 
         if (name.StartsWith("view-transition-", StringComparison.Ordinal))
-            return MatchesViewTransitionPseudoElement(rule, element, pseudoElement!);
+            return MatchesViewTransitionPseudoElement(rule, element, pseudoElement!, argument);
 
         return string.Equals(rule.PseudoElementArgument, argument, StringComparison.Ordinal) || (name is "highlight" or "picker::highlight" && rule.PseudoElementArgument == "*");
     }
@@ -4160,9 +4165,10 @@ internal sealed partial class StyleEngine
     /// <c>*</c> or a name, followed by classes) matches a pseudo-element: its view transition name, the classes of its captured
     /// element (<c>view-transition-class</c>), and <c>:only-child</c> in the view transition tree.
     /// </summary>
-    private bool MatchesViewTransitionPseudoElement(CascadeRule rule, Element element, string pseudoElement)
+    /// <param name="name">The view transition name of the pseudo-element (its argument).</param>
+    private bool MatchesViewTransitionPseudoElement(CascadeRule rule, Element element, string pseudoElement, string? name)
     {
-        if (rule.PseudoElementArgument is not { } argument || GetPseudoElementArgument(pseudoElement) is not { } name)
+        if (rule.PseudoElementArgument is not { } argument || name is null)
             return false;
 
         var tree = _document.GetViewTransitionPseudoTree(element);
@@ -4197,23 +4203,24 @@ internal sealed partial class StyleEngine
             return false;
 
         return !rule.PseudoElementOnlyChild || tree?.IsOnlyChild(pseudoElement) == true;
+    }
 
-        static int FindUnescapedDot(string text, int start)
+    /// <summary>Returns the index of the next dot of the argument of a view transition pseudo-element selector that starts a class (the dots of the identifiers are escaped), or -1.</summary>
+    internal static int FindUnescapedDot(string text, int start)
+    {
+        for (var i = start; i < text.Length; i++)
         {
-            for (var i = start; i < text.Length; i++)
+            if (text[i] == '\\')
             {
-                if (text[i] == '\\')
-                {
-                    i++;
-                }
-                else if (text[i] == '.')
-                {
-                    return i;
-                }
+                i++;
             }
-
-            return -1;
+            else if (text[i] == '.')
+            {
+                return i;
+            }
         }
+
+        return -1;
     }
 
     /// <summary>The name of a pseudo-element as stored by the cascade: "picker(select)" → "picker".</summary>

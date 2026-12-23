@@ -1445,6 +1445,91 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData("deriveBits({ name: 'PBKDF2', hash: 'SHA-512', salt: new Uint8Array(1), iterations: 2147483647 }, await key('PBKDF2'), 512)")]
+    [InlineData("deriveBits({ name: 'Argon2id', nonce: new Uint8Array(16), parallelism: 1, memory: 1024, passes: 2147483647 }, await key('Argon2id'), 256)")]
+    [InlineData("generateKey({ name: 'RSA-PSS', hash: 'SHA-256', modulusLength: 16384, publicExponent: new Uint8Array([3]) }, true, ['sign'])")]
+    [InlineData("generateKey({ name: 'RSA-PSS', hash: 'SHA-256', modulusLength: 8192, publicExponent: new Uint8Array([1, 0, 1]) }, true, ['sign'])")]
+    public async Task Limits_WebCryptoOperation(string operation)
+    {
+        const string Key = "const key = name => crypto.subtle.importKey(name === 'PBKDF2' ? 'raw' : 'raw-secret', new Uint8Array(8), name, false, ['deriveBits']);";
+        using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { Timeout = TimeSpan.FromMilliseconds(300) });
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        using var context = _contexts.Create(new BrowsingContextOptions
+        {
+            ScriptEngine = engine,
+            TimeProvider = _clock,
+            UnhandledScriptError = (_, error) =>
+            {
+                _errors.Add(error);
+                if (error.Message.Contains("operation started", StringComparison.Ordinal))
+                {
+                    cancellation.CancelAfter(TimeSpan.FromMilliseconds(500));
+                }
+            },
+        });
+
+        // The timeout stops the operation, and the page goes on
+        var html = $"<script>{Key} (async () => {{ setTimeout(() => {{ document.title += ' timer'; }}); document.title = 'started'; await crypto.subtle.{operation}; document.title = 'ended'; }})()</script>";
+        var document = await context.NavigateAsync("https://example.com/", _ => html, TestContext.Current.CancellationToken);
+        _clock.Advance(TimeSpan.FromMilliseconds(10));
+        await context.EventLoop.RunUntilIdleAsync(TestContext.Current.CancellationToken);
+        Assert.Equal("started timer", document.Title);
+        Assert.Equal(JsTerminationReason.Timeout, Assert.IsType<JsTerminationException>(Assert.Single(_errors).TerminationException).Reason);
+
+        // The token of the event loop stops it too: the operation fails
+        engine.Engine.Options.Timeout = null;
+        document = await context.NavigateAsync("https://example.com/", _ => "<p></p>", TestContext.Current.CancellationToken);
+        TestScriptEngines.Evaluate(engine, document.DefaultView!, $"{Key} setTimeout(async () => {{ const started = () => {{ reportError('operation started'); return crypto.subtle; }}; try {{ await started().{operation}; }} catch (e) {{ document.title = e.name; }} }})");
+        _clock.Advance(TimeSpan.FromMilliseconds(10));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => context.EventLoop.RunUntilIdleAsync(cancellation.Token));
+        await context.EventLoop.RunUntilIdleAsync(TestContext.Current.CancellationToken);
+        Assert.Equal("OperationError", document.Title);
+        Assert.Equal(2, _errors.Count);
+    }
+
+    [Fact]
+    public void Limits_WebCryptoAllocations_AreOperationErrors()
+    {
+        const int MemoryLimit = 64 * 1024 * 1024;
+        using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { MemoryLimit = MemoryLimit });
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        var document = Load("""
+            <script>
+              const results = [];
+              const run = async (name, action) => {
+                try {
+                  const result = await action();
+                  results.push(name + ':' + (result.byteLength ?? result.algorithm.length));
+                } catch (e) {
+                  results.push(name + ':' + e.name);
+                }
+              };
+              const key = name => crypto.subtle.importKey('raw-secret', new Uint8Array(8), name, false, ['deriveBits']);
+              const argon2 = (memory, passes) => async () => crypto.subtle.deriveBits({ name: 'Argon2id', nonce: new Uint8Array(16), parallelism: 1, memory, passes }, await key('Argon2id'), 256);
+              (async () => {
+                await run('memory', argon2(1024 * 1024, 1));
+                await run('max', argon2(0xFFFFFFFF, 0xFFFFFFFF));
+                await run('accepted', argon2(16 * 1024, 2));
+                await run('pbkdf2', async () => crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: new Uint8Array(1), iterations: 1 }, await key('PBKDF2'), 0xFFFFFFF8));
+                await run('cshake', () => crypto.subtle.digest({ name: 'cSHAKE128', outputLength: 0xFFFFFFF8 }, new Uint8Array(1)));
+                for (const name of ['HMAC', 'KMAC128', 'KMAC256']) {
+                  for (const length of [4294967288, 4294967289, 4294967295, 2147483648, 129]) {
+                    await run(name, () => crypto.subtle.generateKey({ name, hash: 'SHA-256', length }, true, ['sign']));
+                  }
+                }
+
+                document.title = results.join();
+              })();
+            </script>
+            """, engine);
+        _contexts.EventLoop.RunUntilIdle();
+        var hmac = string.Join(',', new[] { "HMAC", "KMAC128", "KMAC256" }.Select(name => $"{name}:OperationError,{name}:OperationError,{name}:OperationError,{name}:OperationError,{name}:129"));
+        Assert.Empty(_errors);
+        Assert.Equal($"memory:OperationError,max:OperationError,accepted:32,pbkdf2:OperationError,cshake:OperationError,{hmac}", document.Title);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocated, 0, MemoryLimit);
+    }
+
     [Fact]
     public void Limits_ErrorOfAPage_IsNotATermination()
     {

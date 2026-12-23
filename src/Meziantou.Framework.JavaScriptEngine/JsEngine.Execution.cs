@@ -605,6 +605,34 @@ public sealed partial class JsEngine
     }
 
     /// <summary>
+    /// Gets whether <paramref name="byteCount"/> more bytes can be allocated without exceeding
+    /// <see cref="JsEngineOptions.MemoryLimit"/>, or the memory limit of an execution scope (<see cref="EnterExecutionScope"/>).
+    /// Unlike <see cref="EnsureCanAllocate"/>, it does not stop the script: the host calls it to report an error that the script
+    /// can handle instead.
+    /// </summary>
+    /// <param name="byteCount">The size of the allocation, in bytes.</param>
+    /// <returns><see langword="false"/> when the allocation would exceed the memory limit; <see langword="true"/> otherwise, and when no script is running.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="byteCount"/> is negative.</exception>
+    public bool CanAllocate(long byteCount)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(byteCount);
+        if (!IsExecuting)
+            return true;
+
+        var allocatedBytes = GetAllocatedBytesForCurrentThread();
+        if (Options.MemoryLimit is { } memoryLimit && byteCount > memoryLimit - (allocatedBytes - _executionStartAllocatedBytes))
+            return false;
+
+        foreach (var scope in _executionScopes)
+        {
+            if (scope.Limits.MemoryLimit is { } scopeLimit && byteCount > scopeLimit - (allocatedBytes - scope.StartAllocatedBytes))
+                return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
     /// <see cref="EnsureCanAllocate"/> for the engine of the current thread, when the allocation is large (smaller ones are
     /// covered by the periodic checks).
     /// </summary>

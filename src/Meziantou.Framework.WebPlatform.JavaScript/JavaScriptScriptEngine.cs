@@ -823,6 +823,9 @@ public partial class JavaScriptScriptEngine : ScriptEngine, IDisposable
     /// <summary>Throws when an allocation of the platform would exceed the memory limit of the engine: the running script is terminated.</summary>
     internal override void EnsureCanAllocate(long byteCount) => Engine.EnsureCanAllocate(byteCount);
 
+    /// <summary>Whether an allocation of the platform is within the memory limit of the engine.</summary>
+    internal override bool CanAllocate(long byteCount) => Engine.CanAllocate(byteCount);
+
     /// <summary>Marks the beginning of a call from .NET into JavaScript code (the JavaScript execution context stack is not empty until the scope is disposed).</summary>
     internal ExecutionScope EnterJavaScript()
     {

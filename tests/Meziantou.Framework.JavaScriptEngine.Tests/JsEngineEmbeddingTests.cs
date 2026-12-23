@@ -1114,6 +1114,33 @@ public sealed class JsEngineEmbeddingTests
     }
 
     [Fact]
+    public void CanAllocate_DoesNotStopTheScript()
+    {
+        const long MemoryLimit = 32 * 1024 * 1024;
+        using var engine = new JsEngine(new JsEngineOptions { MemoryLimit = MemoryLimit });
+        var realm = engine.CreateRealm();
+        using (engine.Enter())
+        {
+            realm.GlobalObject.SetProperty("canAllocate", realm.CreateFunction("canAllocate", 1, (_, arguments) => engine.CanAllocate((long)engine.ToNumber(arguments[0]))));
+        }
+
+        Assert.Equal("true,false,false,true", realm.Execute("[canAllocate(1024), canAllocate(2 ** 40), canAllocate(32 * 2 ** 20), canAllocate(16 * 2 ** 20)].join()").AsString());
+
+        // The bytes already allocated count
+        Assert.Equal("false,true", realm.Execute("globalThis.buffer = new Uint8Array(20 * 2 ** 20); [canAllocate(16 * 2 ** 20), canAllocate(1024)].join()").AsString());
+
+        // The limit of a scope
+        using (engine.EnterExecutionScope(new JsExecutionLimits { MemoryLimit = 1024 * 1024 }))
+        {
+            Assert.Equal("true,false", realm.Execute("[canAllocate(1024), canAllocate(2 ** 20)].join()").AsString());
+        }
+
+        // The limits apply to the scripts only
+        Assert.True(engine.CanAllocate(1L << 40));
+        Assert.Throws<ArgumentOutOfRangeException>(() => engine.CanAllocate(-1));
+    }
+
+    [Fact]
     public void Marshalling_ToDotNet_ConvertsASharedReferenceOnce()
     {
         using var engine = new JsEngine(new JsEngineOptions { MemoryLimit = 64 * 1024 * 1024 });

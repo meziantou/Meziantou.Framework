@@ -118,14 +118,23 @@ public sealed class AsymmetricKeyTests
     [Fact]
     public void Rsa_GenerateWithAnyPublicExponent()
     {
-        var key = RsaKey.Generate(512, 3);
+        var key = RsaKey.Generate(512, 3, TestContext.Current.CancellationToken);
         Assert.Equal(512, key.Length);
         Assert.Equal(3, key.E);
         var signature = key.SignPkcs1("SHA-256", Message);
         Assert.True(key.ToPublicKey().VerifyPkcs1("SHA-256", Message, signature));
 
-        Assert.Throws<WebCryptoException>(() => RsaKey.Generate(1024, 65536));
-        Assert.Throws<WebCryptoException>(() => RsaKey.Generate(1024, 1));
+        Assert.Throws<WebCryptoException>(() => RsaKey.Generate(1024, 65536, TestContext.Current.CancellationToken));
+        Assert.Throws<WebCryptoException>(() => RsaKey.Generate(1024, 1, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Rsa_GenerateWithAnyPublicExponent_IsCanceled()
+    {
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        cancellation.CancelAfter(TimeSpan.FromMilliseconds(50));
+        var generation = Task.Run(() => RsaKey.Generate(16384, 3, cancellation.Token), TestContext.Current.CancellationToken);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => generation.WaitAsync(TimeSpan.FromMinutes(2), TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -133,7 +142,7 @@ public sealed class AsymmetricKeyTests
     {
         // 2^modulusLength is not computed for an unsupported length
         var allocated = GC.GetAllocatedBytesForCurrentThread();
-        Assert.Equal("OperationError", Assert.Throws<WebCryptoException>(() => RsaKey.Generate(int.MaxValue, 65537)).Name);
+        Assert.Equal("OperationError", Assert.Throws<WebCryptoException>(() => RsaKey.Generate(int.MaxValue, 65537, TestContext.Current.CancellationToken)).Name);
         Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocated, 0, 1024 * 1024);
     }
 
@@ -150,8 +159,8 @@ public sealed class AsymmetricKeyTests
         Assert.Equal(1024, RsaKey.Create(n, ulong.MaxValue, d: null, p: null, q: null, dp: null, dq: null, qi: null).Length);
 
         // The generation rejects the public exponents that Create rejects, and the generated keys can be created again
-        Assert.Equal("OperationError", Assert.Throws<WebCryptoException>(() => RsaKey.Generate(512, (BigInteger.One << 64) + 1)).Name);
-        var generated = RsaKey.Generate(512, ulong.MaxValue);
+        Assert.Equal("OperationError", Assert.Throws<WebCryptoException>(() => RsaKey.Generate(512, (BigInteger.One << 64) + 1, TestContext.Current.CancellationToken)).Name);
+        var generated = RsaKey.Generate(512, ulong.MaxValue, TestContext.Current.CancellationToken);
         Assert.Equal(512, RsaKey.Create(generated.N, generated.E, generated.D, generated.P, generated.Q, generated.DP, generated.DQ, generated.QI).Length);
     }
 

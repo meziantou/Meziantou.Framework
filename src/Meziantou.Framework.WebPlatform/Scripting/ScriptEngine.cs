@@ -239,6 +239,13 @@ public abstract class ScriptEngine
     }
 
     /// <summary>
+    /// Called, while a script is running (<see cref="IsScriptRunning"/>), before the platform makes a large allocation whose
+    /// size the script chooses, when the specification reports the failure of the allocation to the script: returns whether the
+    /// allocation is within the limits of the running script. The default implementation returns true.
+    /// </summary>
+    internal virtual bool CanAllocate(long byteCount) => true;
+
+    /// <summary>
     /// Gets whether a promise has a handler (its [[PromiseIsHandled]] internal slot). The promises rejected without handler
     /// are given to <see cref="GlobalScope.TrackPromiseRejection"/> by the engine.
     /// </summary>

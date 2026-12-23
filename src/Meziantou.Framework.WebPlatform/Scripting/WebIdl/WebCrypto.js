@@ -889,11 +889,21 @@
 
   const hmacJwkAlgs = { 'SHA-1': 'HS1', 'SHA-256': 'HS256', 'SHA-384': 'HS384', 'SHA-512': 'HS512' };
 
+  // The number of bytes that contain length bits: the lengths go up to 2^32 - 1, beyond the 32-bit integers of the shifts
+  const byteCount = (length) => MathFloor((length + 7) / 8);
+
   // The first length bits of the data (the other bits of the last byte are zero)
   function truncateBits(data, length) {
-    const bytes = sliceBytes(data, 0, (length + 7) >> 3);
+    const bytes = sliceBytes(data, 0, byteCount(length));
     if (length % 8 !== 0) bytes[bytesLength(bytes) - 1] &= (0xFF << (8 - (length % 8))) & 0xFF;
     return bytes;
+  }
+
+  // "Generate a key of length length bits"
+  function generateSecret(length) {
+    const bytes = hooks.randomBytes(byteCount(length));
+    if (bytesLength(bytes) !== byteCount(length)) throw operationError('The key generation failed');
+    return truncateBits(bytes, length);
   }
 
   defineAlgorithm('HMAC', { sign: 'Algorithm', verify: 'Algorithm', generateKey: 'HmacKeyGenParams', importKey: 'HmacImportParams', exportKey: 'Algorithm', 'get key length': 'HmacImportParams' }, {
@@ -909,7 +919,7 @@
       const algorithm = keyAlgorithm('HMAC');
       algorithm.hash = keyAlgorithm(hash);
       algorithm.length = length;
-      return createKey('secret', extractable, algorithm, normalizeUsages(keyUsages), secretHandle(truncateBits(hooks.randomBytes((length + 7) >> 3), length)));
+      return createKey('secret', extractable, algorithm, normalizeUsages(keyUsages), secretHandle(generateSecret(length)));
     },
     importKey(format, keyData, normalizedAlgorithm, extractable, keyUsages) {
       if (normalizedAlgorithm.length === 0) throw dataError('The HMAC key length must not be zero');
@@ -1540,7 +1550,7 @@
         const length = normalizedAlgorithm.length ?? defaultLength;
         const algorithm = keyAlgorithm(name);
         algorithm.length = length;
-        return createKey('secret', extractable, algorithm, normalizeUsages(keyUsages), secretHandle(truncateBits(hooks.randomBytes((length + 7) >> 3), length)));
+        return createKey('secret', extractable, algorithm, normalizeUsages(keyUsages), secretHandle(generateSecret(length)));
       },
       importKey(format, keyData, normalizedAlgorithm, extractable, keyUsages) {
         checkUsages(keyUsages, ['sign', 'verify']);

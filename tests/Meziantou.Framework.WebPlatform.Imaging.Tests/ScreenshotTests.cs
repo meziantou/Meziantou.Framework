@@ -756,6 +756,65 @@ public sealed class ScreenshotTests : IDisposable
         Assert.Equal(Colors.Cyan, screenshot.GetPixel(20, 20));
     }
 
+    [Theory]
+    // The badge is at (170, 10) in the track, whose transform is around the point (150, 50)
+    [InlineData("translateX(-150px)", 20, 10, 80, 70)]
+    [InlineData("translateX(-60px)", 110, 10, 150, 70)]
+    [InlineData("rotate(180deg)", 70, 30, 130, 90)]
+    [InlineData("translateX(-100px) scale(0.5)", 60, 30, 90, 60)]
+    public void OverflowClip_OutsideOfATransformedStackingContext(string transform, int left, int top, int right, int bottom)
+    {
+        // The containing block of the badge is the track: the slide, a stacking context, does not contain it in the fragment tree. The
+        // viewport clips the badge in its own coordinates, not in the ones of the track
+        foreach (var slideStyle in (string[])["", "opacity: 0.999", "isolation: isolate", "will-change: opacity", "filter: brightness(1)", "clip-path: inset(-1000px)", "mix-blend-mode: normal; z-index: 0"])
+        {
+            using var image = _pages.Load($$"""
+                <style>
+                  .viewport { overflow: hidden; width: 150px; height: 100px }
+                  .track { width: 600px; height: 100px; transform-origin: 150px 50px; transform: {{transform}} }
+                  .badge { position: absolute; top: 10px; left: 170px; width: 60px; height: 60px; background: rgb(0, 128, 0) }
+                </style>
+                <div class=viewport><div class=track><div style='{{slideStyle}}'><div class=badge></div></div></div></div>
+                """).TakeScreenshot();
+            AssertGreenRectangle(image, new Rectangle(left, top, right - left, bottom - top));
+        }
+    }
+
+    [Theory]
+    [InlineData("opacity: 0.999")]
+    [InlineData("isolation: isolate")]
+    [InlineData("will-change: opacity")]
+    public void OverflowClip_DoesNotClipABoxWhoseContainingBlockIsOutsideOfTheClippingBox(string slideStyle)
+    {
+        // The containing block of the badge is the outer viewport, which clips it: neither the inner one nor the clip of the slide do
+        using var image = _pages.Load($$"""
+            <style>
+              .outer { position: relative; overflow: hidden; width: 120px; height: 90px; transform: translateX(20px) }
+              .inner, .slide { overflow: hidden; width: 30px; height: 30px }
+              .badge { position: absolute; top: 40px; left: 70px; width: 60px; height: 60px; background: rgb(0, 128, 0) }
+            </style>
+            <div class=outer><div class=inner><div class=slide style='{{slideStyle}}'><div class=badge></div></div></div></div>
+            """).TakeScreenshot();
+        AssertGreenRectangle(image, new Rectangle(90, 40, 50, 50));
+    }
+
+    /// <summary>Asserts that a rectangle is painted in rgb(0, 128, 0), and the other pixels in white.</summary>
+    private static void AssertGreenRectangle(Image<Rgba32> image, Rectangle expected)
+    {
+        for (var y = 0; y < image.Height; y++)
+        {
+            for (var x = 0; x < image.Width; x++)
+            {
+                var color = image.Frames[0][x, y];
+                var isInside = x >= expected.Left && x < expected.Right && y >= expected.Top && y < expected.Bottom;
+                if (isInside ? color.R > 1 || color.G is < 127 or > 129 : color.R < 255)
+                {
+                    Assert.Fail($"The color of the pixel ({x}, {y}) is {color}");
+                }
+            }
+        }
+    }
+
     [Fact]
     public void Svg()
     {

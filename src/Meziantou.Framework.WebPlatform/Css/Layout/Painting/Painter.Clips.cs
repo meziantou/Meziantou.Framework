@@ -14,6 +14,9 @@ internal sealed partial class Painter
     /// <summary>The clips to apply in <see cref="SyncClips"/>, from the innermost.</summary>
     private readonly List<ClipEntry> _addedClips = [];
 
+    /// <summary>The groups of the stacking contexts that are being painted, by their root.</summary>
+    private readonly Dictionary<BoxFragment, Group> _openGroups = new(ReferenceEqualityComparer.Instance);
+
     /// <summary>The number of boxes that have a clip rectangle among a box and its ancestors in the box tree (see <see cref="CountCssClips"/>).</summary>
     private readonly Dictionary<LayoutBox, int> _cssClipCounts = new(ReferenceEqualityComparer.Instance);
 
@@ -67,7 +70,9 @@ internal sealed partial class Painter
     /// containing block chain) that clip their overflow or have a <c>clip</c> rectangle, up to the root of the stacking context (its
     /// clips apply to its descendants), the <c>clip</c> rectangle of the fragment itself (it clips the box and its contents), and
     /// its overflow clip when <paramref name="includeSelf"/> is set (the contents of a replaced box). The clips of the ancestors of
-    /// the stacking context were applied when it started.
+    /// the stacking context were applied when it started. When the containing block of the fragment is outside of the stacking
+    /// context, its clips are the ones up to the root of the enclosing stacking context that contains it: the ones around that
+    /// root were applied when it started, in the coordinates of its parent, and its transform must not apply to them.
     /// </summary>
     private ClipChain? GetClipChain(Fragment fragment, bool includeSelf, bool includeSelfCssClip = true)
     {
@@ -114,8 +119,9 @@ internal sealed partial class Painter
     }
 
     /// <summary>
-    /// Returns the clips of the ancestors of a fragment, up to the root of the current stacking context, and the clips of the
-    /// ancestors of this root that are applied in the stacking context (<see cref="Group.DeferredClips"/>).
+    /// Returns the clips of the ancestors of a fragment, up to the root of the current stacking context or of the enclosing one that
+    /// contains the fragment, and the clips of the ancestors of this root that are applied in its stacking context
+    /// (<see cref="Group.DeferredClips"/>).
     /// </summary>
     /// <remarks>
     /// They are kept by box: a box has the clips of its parent and its own ones, and walking up all the ancestors of each
@@ -163,6 +169,12 @@ internal sealed partial class Painter
                 break;
             }
 
+            if (_openGroups.TryGetValue(box, out var enclosingGroup))
+            {
+                result = new AncestorClips(enclosingGroup.DeferredClips, ReachesGroup: false);
+                break;
+            }
+
             inFloat |= IsFloat(box);
         }
 
@@ -170,7 +182,7 @@ internal sealed partial class Painter
         {
             var (box, isInFloat, tableGrid) = walked[i];
             var chain = result.Clips;
-            if (!ReferenceEquals(box, group.Fragment) && HasCssClip(box))
+            if (!_openGroups.ContainsKey(box) && HasCssClip(box))
             {
                 chain = AddClip(chain, new ClipEntry(box, IsCssClip: true));
             }

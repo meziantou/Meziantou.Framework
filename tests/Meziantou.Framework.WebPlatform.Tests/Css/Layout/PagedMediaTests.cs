@@ -2867,9 +2867,9 @@ public sealed class PagedMediaTests : IDisposable
 
         long Measure(int rows)
         {
-            var document = Parse($"""
-                <style>td {"{ border: 1px solid; padding: 0 }"}</style>
-                <table style='{tableStyle}'><col style='background: silver'><thead><tr><td>A</thead>{string.Concat(Enumerable.Repeat("<tr><td>X<td>Y<td>Z", rows))}</table>
+            var document = Parse($$"""
+                <style>td { border: 1px solid; padding: 0 }</style>
+                <table style='{{tableStyle}}'><col style='background: silver'><thead><tr><td>A</thead>{{string.Concat(Enumerable.Repeat("<tr><td>X<td>Y<td>Z", rows))}}</table>
                 """);
             using var session = document.BeginPrint(Options);
             Assert.True(session.GetPages().Count > rows / 20);

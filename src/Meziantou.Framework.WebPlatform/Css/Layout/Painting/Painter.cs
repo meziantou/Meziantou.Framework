@@ -369,6 +369,9 @@ internal sealed partial class Painter
         /// </summary>
         public ClipChain? DeferredClips { get; init; }
 
+        /// <summary>The group with the same root that contains this one (see <see cref="EndsParentGroup"/>), or null.</summary>
+        public Group? OuterGroupOfFragment { get; set; }
+
         private Dictionary<BoxFragment, AncestorClips>? _childrenClips;
         private Dictionary<BoxFragment, AncestorClips>? _childrenClipsInFloat;
 
@@ -1261,6 +1264,8 @@ internal sealed partial class Painter
         }
 
         var group = new Group(fragment, origin, _group, baseSaveCount, _builder.SaveCount) { IsTransformed = isTransformed, Has3DTransform = has3D, DeferredClips = deferredClips, Translation = translationOffset };
+        group.OuterGroupOfFragment = _openGroups.GetValueOrDefault(fragment);
+        _openGroups[fragment] = group;
         _group = group;
         if (transformOnly)
             return;
@@ -1346,6 +1351,15 @@ internal sealed partial class Painter
         }
 
         _builder.RestoreTo(group.BaseSaveCount);
+        if (group.OuterGroupOfFragment is { } outerGroup)
+        {
+            _openGroups[group.Fragment!] = outerGroup;
+        }
+        else
+        {
+            _openGroups.Remove(group.Fragment!);
+        }
+
         _group = group.Parent!;
         if (group.EndsParentGroup)
         {

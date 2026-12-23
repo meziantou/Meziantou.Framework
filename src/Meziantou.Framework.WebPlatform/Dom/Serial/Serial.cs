@@ -277,6 +277,9 @@ public sealed class SerialPort : EventTarget
     private SerialPortState _portState = SerialPortState.Closed;
     private SerialConnection? _connection;
     private uint _bufferSize;
+
+    /// <summary>The buffer of the last read of the connection, for the next one, or null while a read uses it.</summary>
+    private byte[]? _readBuffer;
     private PlatformReadableStream? _readable;
     private PlatformWritableStream? _writable;
     private CancellationTokenSource? _readCancellation;
@@ -671,7 +674,9 @@ public sealed class SerialPort : EventTarget
             return Task.FromException(PermissionRevokedError());
         }
 
-        var buffer = new byte[_bufferSize];
+        // The host can still write in the buffer of a read that was canceled: this buffer is not used again
+        var buffer = _readBuffer ?? new byte[_bufferSize];
+        _readBuffer = null;
         var cancellation = new CancellationTokenSource();
         _readCancellation = cancellation;
         var result = new TaskCompletionSource();
@@ -695,7 +700,9 @@ public sealed class SerialPort : EventTarget
                 var allowed = _state.IsAllowed(HostPort);
                 if (task.IsCompletedSuccessfully && task.Result > 0 && allowed)
                 {
-                    stream.Enqueue(new JsBufferSource(JsBufferKind.Uint8Array, buffer.AsMemory(0, Math.Min(task.Result, buffer.Length)).ToArray()));
+                    var data = buffer.AsMemory(0, Math.Min(task.Result, buffer.Length)).ToArray();
+                    _readBuffer = buffer;
+                    stream.Enqueue(new JsBufferSource(JsBufferKind.Uint8Array, data));
                     return;
                 }
 
@@ -865,6 +872,7 @@ public sealed class SerialPort : EventTarget
     {
         var connection = _connection;
         _connection = null;
+        _readBuffer = null;
         _readFatal = false;
         _writeFatal = false;
         if (_portState is SerialPortState.Closing or SerialPortState.Opened)

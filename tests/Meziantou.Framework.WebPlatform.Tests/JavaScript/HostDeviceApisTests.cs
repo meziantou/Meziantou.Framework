@@ -2488,6 +2488,90 @@ public sealed class HostDeviceApisTests : IDisposable
             """));
     }
 
+    // A port that receives 64 bytes at each read. The buffers of the reads are the ones that the host gets
+    private sealed class BurstSerialPort : SerialHostPort
+    {
+        public HashSet<Memory<byte>> Buffers { get; } = [];
+
+        public byte Value { get; set; } = 1;
+
+        /// <summary>Gets or sets the pending read that ignores its cancellation token, or null when the reads complete at once.</summary>
+        public TaskCompletionSource<int>? PendingRead { get; set; }
+
+        public override Task<SerialConnection> OpenAsync(SerialConnectionOptions options, CancellationToken cancellationToken) => Task.FromResult<SerialConnection>(new Connection(this));
+
+        private sealed class Connection(BurstSerialPort port) : SerialConnection
+        {
+            public override Task<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken)
+            {
+                port.Buffers.Add(buffer);
+                buffer.Span[..64].Fill(port.Value);
+                return port.PendingRead?.Task ?? Task.FromResult(64);
+            }
+
+            public override Task WriteAsync(ReadOnlyMemory<byte> data, CancellationToken cancellationToken) => Task.CompletedTask;
+
+            public override Task CloseAsync() => Task.CompletedTask;
+        }
+    }
+
+    [Theory]
+    [InlineData(65_536)]
+    [InlineData(16_777_216)]
+    public async Task Serial_Read_UsesOneBuffer(int bufferSize)
+    {
+        var serial = new SerialProvider();
+        var port = new BurstSerialPort();
+        serial.Connect(port);
+        serial.Allow(port, "https://example.com");
+        var document = Load("<script></script>", new BrowsingContextOptions { Serial = new WebSerialOptions { Provider = serial } });
+        Assert.Equal("19200", await RunAsync(document, $$"""
+            (async () => {
+              const [port] = await navigator.serial.getPorts();
+              await port.open({ baudRate: 115200, bufferSize: {{bufferSize}} });
+              const reader = port.readable.getReader();
+              let sum = 0;
+              for (let i = 0; i < 300; i++) sum += (await reader.read()).value.reduce((a, b) => a + b);
+              document.title = sum;
+            })()
+            """));
+
+        Assert.Equal(bufferSize, Assert.Single(port.Buffers).Length);
+    }
+
+    [Fact]
+    public async Task Serial_Read_TheBufferOfACanceledReadIsNotUsedAgain()
+    {
+        var serial = new SerialProvider();
+        var port = new BurstSerialPort { PendingRead = new TaskCompletionSource<int>() };
+        serial.Connect(port);
+        serial.Allow(port, "https://example.com");
+        var document = Load("<script></script>", new BrowsingContextOptions { Serial = new WebSerialOptions { Provider = serial } });
+        await RunAsync(document, """
+            (async () => {
+              window.port = (await navigator.serial.getPorts())[0];
+              await port.open({ baudRate: 115200 });
+              window.reader = port.readable.getReader();
+              reader.read();
+            })()
+            """);
+        var canceled = Assert.Single(port.Buffers);
+
+        // The host still writes in the buffer of the canceled read, before and after its task completes
+        await RunAsync(document, "reader.cancel()");
+        var pendingRead = port.PendingRead;
+        port.PendingRead = null;
+        port.Value = 2;
+        await RunAsync(document, "window.reader = port.readable.getReader(); reader.read().then(r => window.chunk = r.value);");
+        canceled.Span.Fill(9);
+        pendingRead.SetResult(64);
+        await RunAsync(document, "reader.read().then(r => window.nextChunk = r.value);");
+        canceled.Span.Fill(9);
+
+        Assert.Equal("64 2 64 2", await RunAsync(document, "document.title = [chunk.length, ...new Set(chunk), nextChunk.length, ...new Set(nextChunk)].join(' ')"));
+        Assert.Equal(2, port.Buffers.Count);
+    }
+
     [Fact]
     public async Task Serial_Disconnect_ErrorsTheReadableStream()
     {

@@ -271,7 +271,7 @@ public abstract class SerialConnection
     /// <see cref="SerialException"/> for an error of the port (a <see cref="SerialError.Disconnected"/> error, or a result of 0,
     /// makes the readable stream fail with a <c>NetworkError</c>, and the next one is null).
     /// </summary>
-    /// <param name="buffer">The buffer, of the buffer size of the port.</param>
+    /// <param name="buffer">The buffer, of the buffer size of the port. The next read can use the same buffer: do not write in it once the task completes.</param>
     /// <param name="cancellationToken">The token, canceled when the page cancels the readable stream or closes the port.</param>
     /// <returns>The number of bytes read.</returns>
     public abstract Task<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken);

@@ -25,6 +25,7 @@ namespace Meziantou.Framework.WebPlatform.DevTools
 
     public sealed class DevToolsServerOptions
     {
+        public bool AllowFileAccess { get => throw null; set { } }
         public System.Net.IPAddress BindAddress { get => throw null; set { } }
         public Meziantou.Framework.WebPlatform.Dom.DocumentLoader? DocumentLoader { get => throw null; set { } }
         public int? MaxConnections { get => throw null; set { } }

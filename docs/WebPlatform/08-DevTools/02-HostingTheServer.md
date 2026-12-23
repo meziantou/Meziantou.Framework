@@ -38,6 +38,7 @@ var screenshot = await page.ScreenshotAsync();
 | [DocumentLoader](cref:Meziantou.Framework.WebPlatform.Dom.DocumentLoader) | none | The network requests of the pages (see below) |
 | [ScriptEngineOptions](cref:Meziantou.Framework.WebPlatform.DevTools.DevToolsServerOptions.ScriptEngineOptions) | the default limits | The [limits of the scripts](../06-Scripting/04-RunningUntrustedPages.md) |
 | [UseSystemFonts](cref:Meziantou.Framework.WebPlatform.DevTools.DevToolsServerOptions.UseSystemFonts) | false | The pages can use the fonts installed on the machine |
+| [AllowFileAccess](cref:Meziantou.Framework.WebPlatform.DevTools.DevToolsServerOptions.AllowFileAccess) | false | The clients can give the pages the files of the server (see [Security](#security)) |
 | [MaxConnections](cref:Meziantou.Framework.WebPlatform.DevTools.DevToolsServerOptions.MaxConnections) | none | The number of clients connected at the same time |
 
 ## Let the pages use the network
@@ -68,7 +69,7 @@ The requests of the pages go through the loader: filter them as for any page (se
 
 An application can give the server the WebSockets it accepts, instead of a port of its own. The clients then connect to the WebSocket address of the application:
 
-<!-- ref:../../../samples/Meziantou.Framework.WebPlatform.DevTools.Samples/ReadmeExamples.cs;region=DevToolsServer_AspNetCore;format=md-fenced-code-block;dedent=true -->
+<!-- ref:../../../tests/Meziantou.Framework.WebPlatform.DevTools.Tests/DevToolsServerTests.cs;region=DevToolsServer_AspNetCore;format=md-fenced-code-block;dedent=true -->
 ```csharp
 var builder = WebApplication.CreateBuilder(args);
 var app = builder.Build();
@@ -84,18 +85,34 @@ app.Map("/devtools", async context =>
         return;
     }
 
+    // The browsers send the Origin header with the connections of the web pages, the automation clients do not.
+    // Without this check, any web page opened on a machine that can reach the application could use the server.
+    if (context.Request.Headers.ContainsKey("Origin"))
+    {
+        context.Response.StatusCode = StatusCodes.Status403Forbidden;
+        return;
+    }
+
     using var webSocket = await context.WebSockets.AcceptWebSocketAsync();
     await server.HandleConnectionAsync(webSocket, context.RequestAborted);
 });
 
-await app.RunAsync();
+await app.RunAsync(cancellationToken);
 ```
 <!-- endref -->
 
 ## Security
 
-The scripts of the pages run in the process of the server, and a client can make the server request any URL that the [DocumentLoader](cref:Meziantou.Framework.WebPlatform.Dom.DocumentLoader) allows. Expose the server to trusted clients only:
+The scripts of the pages run in the process of the server, and a client can make the server request any URL that the [DocumentLoader](cref:Meziantou.Framework.WebPlatform.Dom.DocumentLoader) allows, and read the responses. Expose the server to trusted clients only:
 
 - The default [BindAddress](cref:Meziantou.Framework.WebPlatform.DevTools.DevToolsServerOptions.BindAddress) is the loopback address.
 - The path of [WebSocketEndpoint](cref:Meziantou.Framework.WebPlatform.DevTools.DevToolsServer.WebSocketEndpoint) is random: a client that does not know it cannot connect.
-- As Chromium, the server rejects the HTTP requests whose `Host` header is not an IP address or `localhost`, so that a web page cannot reach it with a DNS rebinding attack. An application that hosts the server checks its own requests.
+- As Chromium, the server rejects the HTTP requests whose `Host` header is not an IP address or `localhost`, so that a web page cannot reach it with a DNS rebinding attack.
+
+An application that hosts the server checks its own requests: [HandleConnectionAsync](cref:Meziantou.Framework.WebPlatform.DevTools.DevToolsServer.HandleConnectionAsync) trusts the WebSocket it is given. The same-origin policy of the browsers does not apply to the WebSockets: without a check, any web page opened on a machine that can reach the application can connect to it, even when it only listens on the loopback address. Keep the check of the `Origin` header of the example above: the browsers always send it, also in a DNS rebinding attack, and Playwright and Puppeteer do not. When other machines can reach the application, require an authentication too (`app.Map("/devtools", ...).RequireAuthorization()`): a program can omit the header.
+
+### Files of the server
+
+The protocol has commands that give the page a file of the machine of the browser, by its path: `DOM.setFileInputFiles`, and the `files` of `Input.dispatchDragEvent`. A client can then read the content of the file with a script, so these commands let any client read any file that the process can read. They return an error unless you set [AllowFileAccess](cref:Meziantou.Framework.WebPlatform.DevTools.DevToolsServerOptions.AllowFileAccess) to true: only do it when you trust all the clients as much as the process itself.
+
+Playwright does not need this option: `SetInputFilesAsync()` reads the files on the machine of the client, and sends their content. Puppeteer needs it for `elementHandle.uploadFile()` and `fileChooser.accept()`.

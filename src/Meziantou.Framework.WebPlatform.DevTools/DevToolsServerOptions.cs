@@ -35,6 +35,14 @@ public sealed class DevToolsServerOptions
     public bool UseSystemFonts { get; set; }
 
     /// <summary>
+    /// Gets or sets whether the clients can give the pages the files of the disk of the server, by their path
+    /// (<c>DOM.setFileInputFiles</c>, the <c>files</c> of <c>Input.dispatchDragEvent</c>). The default is false: these commands
+    /// return an error. Any client that can connect can then read any file that the process can read: only set it to true when
+    /// all the clients are trusted. Playwright does not need it: it sends the content of the files.
+    /// </summary>
+    public bool AllowFileAccess { get; set; }
+
+    /// <summary>
     /// Gets or sets the maximum number of simultaneous connections. The default is null: no limit. A client that connects
     /// while the limit is reached waits for a connection to close.
     /// </summary>

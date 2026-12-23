@@ -65,7 +65,7 @@ await page.ScreenshotAsync(new() { Path = "example.png", FullPage = true });
 `/json/version` (the clients read the WebSocket endpoint from it), and `WebSocketEndpoint` is the endpoint of the browser.
 An application can also give it the WebSockets it accepts, e.g. in ASP.NET Core:
 
-<!-- ref:../../samples/Meziantou.Framework.WebPlatform.DevTools.Samples/ReadmeExamples.cs;region=DevToolsServer_AspNetCore;format=md-fenced-code-block;dedent=true -->
+<!-- ref:../../tests/Meziantou.Framework.WebPlatform.DevTools.Tests/DevToolsServerTests.cs;region=DevToolsServer_AspNetCore;format=md-fenced-code-block;dedent=true -->
 ```csharp
 var builder = WebApplication.CreateBuilder(args);
 var app = builder.Build();
@@ -81,11 +81,19 @@ app.Map("/devtools", async context =>
         return;
     }
 
+    // The browsers send the Origin header with the connections of the web pages, the automation clients do not.
+    // Without this check, any web page opened on a machine that can reach the application could use the server.
+    if (context.Request.Headers.ContainsKey("Origin"))
+    {
+        context.Response.StatusCode = StatusCodes.Status403Forbidden;
+        return;
+    }
+
     using var webSocket = await context.WebSockets.AcceptWebSocketAsync();
     await server.HandleConnectionAsync(webSocket, context.RequestAborted);
 });
 
-await app.RunAsync();
+await app.RunAsync(cancellationToken);
 ```
 <!-- endref -->
 
@@ -120,13 +128,18 @@ cannot change afterwards.
 - **Not supported:** the screencast (the video recording of Playwright), the coverage (empty), the performance traces of
   Chromium (`Tracing`), the downloads, the interception of the responses (the `Response` stage of the `Fetch` domain), the
   frames of the WebSockets, the WebP screenshots, and the DevTools front end.
+- **Shared thread.** The pages of a browser context share a thread: a dialog or a synchronous request that waits for the
+  client stops the other pages of the context until it ends.
 - **Ignored:** the geolocation and the permissions, the certificate errors and the cache settings (they are options of the
-  `DocumentLoader`), the bypass of the content security policy.
+  `DocumentLoader`), the bypass of the content security policy, and the other commands without effect that the
+  [documentation](https://framework.meziantou.net/webplatform/) lists. The unknown commands are errors.
 - **Network.** The requests of the pages go through `DevToolsServerOptions.DocumentLoader`: the `data:` and `blob:` URLs are
   not reported to the clients, and the bodies of the responses are buffered. The requests of `APIRequestContext` of
   Playwright are sent by the Playwright driver, not by the server.
 - **Security.** The scripts of the pages run in the process (see the
   [threat model of the script engine](../Meziantou.Framework.WebPlatform/docs/scripting.md#threat-model)), and a client can make
-  the server request any URL the `DocumentLoader` allows: expose the server to trusted clients only (the default
-  `BindAddress` is the loopback address, the path of the WebSocket endpoint is random, and the HTTP requests whose `Host`
-  is not an IP address or `localhost` are rejected, as Chromium does).
+  the server request any URL the `DocumentLoader` allows and, with `DevToolsServerOptions.AllowFileAccess` (false by
+  default), read the files of the server: expose the server to trusted clients only (the default `BindAddress` is the
+  loopback address, the path of the WebSocket endpoint is random, and the HTTP requests whose `Host` is not an IP address or
+  `localhost` are rejected, as Chromium does). An application that hosts the server checks its own requests: keep the check
+  of the `Origin` header of the example, that rejects the web pages.

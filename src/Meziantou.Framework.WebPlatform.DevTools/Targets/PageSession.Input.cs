@@ -267,7 +267,11 @@ internal sealed partial class PageSession
             if (!parameters.TryGetPropertyValue("data", out var data) || data.ValueKind != JsonValueKind.Object)
                 throw ProtocolException.InvalidParameters("data: the drag data is required when no drag is in progress");
 
-            input.BeginDragAt(mouse, x, y, ReadDragData(data, static (dragData, path) => dragData.AddFromDisk(path)));
+            input.BeginDragAt(mouse, x, y, ReadDragData(data, (dragData, path) =>
+            {
+                EnsureFileAccess();
+                dragData.AddFromDisk(path);
+            }));
             if (type == "drop")
             {
                 mouse.Up(0);
@@ -295,6 +299,13 @@ internal sealed partial class PageSession
             default:
                 throw ProtocolException.InvalidParameters("type: unknown drag event type");
         }
+    }
+
+    /// <summary>The files of the disk of the server are read only when the server allows it: any client could read them.</summary>
+    private void EnsureFileAccess()
+    {
+        if (!Target.Browser.Options.AllowFileAccess)
+            throw new ProtocolException("Not allowed: the server does not let its clients read the files of its disk (see DevToolsServerOptions.AllowFileAccess)");
     }
 
     /// <summary>

@@ -1,6 +1,8 @@
 using System.Net.WebSockets;
 using System.Text;
 using Meziantou.Framework.WebPlatform.Dom;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Playwright;
 using WebSocket = System.Net.WebSockets.WebSocket;
@@ -957,7 +959,7 @@ public sealed class DevToolsServerTests(DevToolsServerFixture fixture) : IClassF
         await File.WriteAllBytesAsync(path, [1, 2, 3], TestContext.Current.CancellationToken);
         try
         {
-            await using var server = new DevToolsServer(new DevToolsServerOptions());
+            await using var server = new DevToolsServer(new DevToolsServerOptions { AllowFileAccess = true });
             await server.StartAsync(TestContext.Current.CancellationToken);
             using var client = await CdpClient.ConnectAsync(server.WebSocketEndpoint);
             var created = await client.SendAsync("""{"id":1,"method":"Target.createTarget","params":{"url":"about:blank"}}""");
@@ -987,7 +989,7 @@ public sealed class DevToolsServerTests(DevToolsServerFixture fixture) : IClassF
         await File.WriteAllTextAsync(Path.Combine(directory, "folder", "a.txt"), "a", TestContext.Current.CancellationToken);
         try
         {
-            await using var server = new DevToolsServer(new DevToolsServerOptions());
+            await using var server = new DevToolsServer(new DevToolsServerOptions { AllowFileAccess = true });
             await server.StartAsync(TestContext.Current.CancellationToken);
             using var client = await CdpClient.ConnectAsync(server.WebSocketEndpoint);
             var created = await client.SendAsync("""{"id":1,"method":"Target.createTarget","params":{"url":"about:blank"}}""");
@@ -1008,6 +1010,124 @@ public sealed class DevToolsServerTests(DevToolsServerFixture fixture) : IClassF
         finally
         {
             Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ReadmeExample_HostInAspNetCore()
+    {
+        // The application listens on a Unix socket: the test does not have to find a free port
+        var socketPath = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")[..12] + ".sock");
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var application = RunExampleAsync(["--urls", "http://unix:" + socketPath], stop.Token);
+        try
+        {
+            for (var i = 0; i < 600 && !File.Exists(socketPath) && !application.IsCompleted; i++)
+            {
+                await Task.Delay(100, TestContext.Current.CancellationToken);
+            }
+
+            using (var client = await ConnectAsync(origin: null))
+            {
+                var version = await client.CallAsync(sessionId: null, "Browser.getVersion");
+                Assert.StartsWith("HeadlessChrome/", version.GetProperty("result").GetProperty("product").GetString(), StringComparison.Ordinal);
+            }
+
+            // The connections of the web pages: another site, the site of the application itself (a DNS rebinding attack), and
+            // a page without origin (a sandboxed frame, a file)
+            foreach (var origin in (string[])["https://evil.example", "http://devtools.example", "null"])
+            {
+                var exception = await Assert.ThrowsAsync<WebSocketException>(() => ConnectAsync(origin));
+                Assert.Contains("403", exception.Message, StringComparison.Ordinal);
+            }
+        }
+        finally
+        {
+            await stop.CancelAsync();
+            await application.WaitAsync(TimeSpan.FromMinutes(1), CancellationToken.None);
+        }
+
+        async Task<CdpClient> ConnectAsync(string? origin)
+        {
+            using var handler = new SocketsHttpHandler
+            {
+                ConnectCallback = async (_, cancellationToken) =>
+                {
+                    var socket = new System.Net.Sockets.Socket(System.Net.Sockets.AddressFamily.Unix, System.Net.Sockets.SocketType.Stream, System.Net.Sockets.ProtocolType.Unspecified);
+                    await socket.ConnectAsync(new System.Net.Sockets.UnixDomainSocketEndPoint(socketPath), cancellationToken);
+                    return new System.Net.Sockets.NetworkStream(socket, ownsSocket: true);
+                },
+            };
+            using var invoker = new HttpMessageInvoker(handler);
+#pragma warning disable CA2000 // The returned client disposes it
+            var webSocket = new ClientWebSocket();
+#pragma warning restore CA2000
+            if (origin is not null)
+            {
+                webSocket.Options.SetRequestHeader("Origin", origin);
+            }
+
+            await webSocket.ConnectAsync(new Uri("ws://devtools.example/devtools"), invoker, TestContext.Current.CancellationToken);
+            return new CdpClient(webSocket);
+        }
+
+        static async Task RunExampleAsync(string[] args, CancellationToken cancellationToken)
+        {
+            #region DevToolsServer_AspNetCore
+            var builder = WebApplication.CreateBuilder(args);
+            var app = builder.Build();
+            await using var server = new DevToolsServer(new DevToolsServerOptions { DocumentLoader = DocumentLoader.Create() });
+
+            // The clients connect to the WebSocket endpoint: playwright.Chromium.ConnectOverCDPAsync("ws://host/devtools")
+            app.UseWebSockets();
+            app.Map("/devtools", async context =>
+            {
+                if (!context.WebSockets.IsWebSocketRequest)
+                {
+                    context.Response.StatusCode = StatusCodes.Status400BadRequest;
+                    return;
+                }
+
+                // The browsers send the Origin header with the connections of the web pages, the automation clients do not.
+                // Without this check, any web page opened on a machine that can reach the application could use the server.
+                if (context.Request.Headers.ContainsKey("Origin"))
+                {
+                    context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                    return;
+                }
+
+                using var webSocket = await context.WebSockets.AcceptWebSocketAsync();
+                await server.HandleConnectionAsync(webSocket, context.RequestAborted);
+            });
+
+            await app.RunAsync(cancellationToken);
+            #endregion
+        }
+    }
+
+    [Fact]
+    public async Task Protocol_FilesOfTheServer_AreNotReadByDefault()
+    {
+        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".txt");
+        await File.WriteAllTextAsync(path, "secret", TestContext.Current.CancellationToken);
+        try
+        {
+            using var client = await CdpClient.ConnectAsync(fixture.Server.WebSocketEndpoint);
+            var sessionId = await client.AttachToNewPageAsync();
+            var input = await client.CallAsync(sessionId, "Runtime.evaluate", """{"expression":"document.body.appendChild(Object.assign(document.createElement('input'), { type: 'file' }))"}""");
+            var objectId = input.GetProperty("result").GetProperty("result").GetProperty("objectId").GetString();
+
+            var files = "[" + CdpClient.ToJson(path) + "]";
+            var setFiles = await client.CallAsync(sessionId, "DOM.setFileInputFiles", "{\"files\":" + files + ",\"objectId\":\"" + objectId + "\"}");
+            var drag = await client.CallAsync(sessionId, "Input.dispatchDragEvent", "{\"type\":\"drop\",\"x\":10,\"y\":10,\"data\":{\"items\":[],\"files\":" + files + ",\"dragOperationsMask\":1}}");
+
+            Assert.StartsWith("Not allowed", setFiles.GetProperty("error").GetProperty("message").GetString(), StringComparison.Ordinal);
+            Assert.StartsWith("Not allowed", drag.GetProperty("error").GetProperty("message").GetString(), StringComparison.Ordinal);
+            Assert.Equal(0, (await client.EvaluateAsync(sessionId, "document.querySelector('input').files.length")).GetInt32());
+        }
+        finally
+        {
+            File.Delete(path);
         }
     }
 

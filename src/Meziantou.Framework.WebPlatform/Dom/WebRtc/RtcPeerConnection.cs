@@ -25,7 +25,6 @@ public sealed partial class RtcPeerConnection : EventTarget
     private readonly GlobalScope _global;
     private readonly Queue<(Func<Task> Start, Action<Task> Settle)> _operations = new();
     private readonly List<RtcRtpTransceiver> _transceivers = [];
-    private readonly List<RtcDataChannel> _dataChannels = [];
     private RtcConfiguration _configuration;
     private bool _updateNegotiationNeededOnEmptyChain;
     private bool _negotiationNeeded;
@@ -908,17 +907,17 @@ public sealed partial class RtcPeerConnection : EventTarget
             if (RemoteDescriptionState is not { } remote)
                 return Task.FromException(DomException.InvalidState("Failed to execute 'addIceCandidate' on 'RTCPeerConnection': The remote description is not set."));
 
-            var media = remote.Sdp.Media;
+            var candidates = remote.Candidates;
             int index;
             if (candidate.SdpMid is { } mid)
             {
-                index = media.FindIndex(section => GetMid(section) == mid);
+                index = candidates.FindMedia(mid);
                 if (index < 0)
                     return Task.FromException(new DomException("Failed to execute 'addIceCandidate' on 'RTCPeerConnection': The sdpMid does not match a media description.", "OperationError"));
             }
             else if (candidate.SdpMLineIndex is { } lineIndex)
             {
-                if (lineIndex >= media.Count)
+                if (lineIndex >= remote.Sdp.Media.Count)
                     return Task.FromException(new DomException("Failed to execute 'addIceCandidate' on 'RTCPeerConnection': The sdpMLineIndex is out of range.", "OperationError"));
 
                 index = lineIndex;
@@ -928,7 +927,7 @@ public sealed partial class RtcPeerConnection : EventTarget
                 index = -1;
             }
 
-            if (candidate.UsernameFragment is { } ufrag && !remote.Sdp.Media.Exists(section => GetIceAttribute(remote.Sdp, section, "ice-ufrag") == ufrag))
+            if (candidate.UsernameFragment is { } ufrag && !candidates.HasUsernameFragment(ufrag))
                 return Task.FromException(new DomException("Failed to execute 'addIceCandidate' on 'RTCPeerConnection': The usernameFragment does not match a remote ICE username fragment.", "OperationError"));
 
             IceCandidateAttribute? attribute = null;
@@ -1206,18 +1205,18 @@ public sealed partial class RtcPeerConnection : EventTarget
             if (id == 65535)
                 throw new TypeErrorException("Failed to execute 'createDataChannel' on 'RTCPeerConnection': The id is out of range.");
 
-            if (_dataChannels.Exists(channel => channel.Id == id && channel.State != RtcDataChannelState.Closed))
+            if (DataChannels.IsIdUsed(id))
                 throw new DomException("Failed to execute 'createDataChannel' on 'RTCPeerConnection': The id is already used.", "OperationError");
         }
 
         var channel = new RtcDataChannel(this, label, init, RtcDataChannelState.Connecting);
         if (channel.Id is null && (Sctp?.Transport ?? Transport)?.IsClient is { } isClient)
         {
-            channel.Id = AllocateDataChannelId(isClient) ?? throw new DomException("Failed to execute 'createDataChannel' on 'RTCPeerConnection': No identifier is available.", "OperationError");
+            channel.Id = DataChannels.FindFreeId(isClient) ?? throw new DomException("Failed to execute 'createDataChannel' on 'RTCPeerConnection': No identifier is available.", "OperationError");
         }
 
-        var first = _dataChannels.Count == 0 && _dataMid is null;
-        _dataChannels.Add(channel);
+        var first = DataChannels.Count == 0 && _dataMid is null;
+        DataChannels.Add(channel);
         if (Sctp is { State: RtcSctpTransportState.Connected })
         {
             Network.OpenDataChannel(channel);
@@ -1231,26 +1230,14 @@ public sealed partial class RtcPeerConnection : EventTarget
         return channel;
     }
 
-    internal ushort? AllocateDataChannelId(bool isClient)
-    {
-        for (var id = isClient ? 0 : 1; id < 65535; id += 2)
-        {
-            if (!_dataChannels.Exists(channel => channel.Id == id && channel.State != RtcDataChannelState.Closed))
-                return (ushort)id;
-        }
-
-        return null;
-    }
-
-    internal IReadOnlyList<RtcDataChannel> DataChannels => _dataChannels;
+    /// <summary>The data channels that are not closed.</summary>
+    internal RtcDataChannelCollection DataChannels { get; } = new();
 
     internal void AddRemoteDataChannel(RtcDataChannel channel)
     {
-        _dataChannels.Add(channel);
+        DataChannels.Add(channel);
         OpenedDataChannelCount++;
     }
-
-    internal void RemoveDataChannel(RtcDataChannel channel) => _dataChannels.Remove(channel);
 
     /// <summary>Closes the connection (https://w3c.github.io/webrtc-pc/#dom-rtcpeerconnection-close): no event is fired.</summary>
     /// <seealso href="https://w3c.github.io/webrtc-pc/#dom-rtcpeerconnection-close"/>
@@ -1275,12 +1262,12 @@ public sealed partial class RtcPeerConnection : EventTarget
             transceiver.StopTransceiver(disappear: true);
         }
 
-        foreach (var channel in _dataChannels.ToArray())
+        foreach (var channel in DataChannels.ToArray())
         {
             channel.OnConnectionClosed();
         }
 
-        _dataChannels.Clear();
+        DataChannels.Clear();
         Sctp?.SetState(RtcSctpTransportState.Closed, fireEvent: false);
         foreach (var transport in _transports)
         {

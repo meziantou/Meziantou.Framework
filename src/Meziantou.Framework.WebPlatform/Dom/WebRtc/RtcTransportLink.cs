@@ -149,7 +149,7 @@ internal sealed class RtcTransportLink(RtcDtlsTransport transport)
     }
 
     private static bool KnowsCandidateOf(RtcIceTransport transport, RtcIceTransport other)
-        => transport.RemoteCandidates.Exists(remote => other.LocalCandidates.Exists(local => local.Port == remote.Port && local.Address == remote.Address));
+        => other.LocalCandidates.Exists(transport.KnowsRemoteCandidate);
 
     /// <summary>Connects to the remote transport when the credentials and the candidates allow it.</summary>
     public void TryConnect()
@@ -279,7 +279,7 @@ internal sealed class RtcTransportLink(RtcDtlsTransport transport)
 
                 var peerIce = peer.IceTransport;
                 var localCandidate = ice.LocalCandidates.Count > 0 ? ice.LocalCandidates[^1] : null;
-                var remoteCandidate = ice.RemoteCandidates.Find(remote => peerIce.LocalCandidates.Exists(local => local.Port == remote.Port))
+                var remoteCandidate = ice.RemoteCandidates.FirstOrDefault(remote => peerIce.LocalCandidates.Exists(local => local.Port == remote.Port))
                     ?? (peerIce.LocalCandidates.Count > 0 ? peerIce.LocalCandidates[^1] : null);
                 if (localCandidate is not null && remoteCandidate is not null)
                 {

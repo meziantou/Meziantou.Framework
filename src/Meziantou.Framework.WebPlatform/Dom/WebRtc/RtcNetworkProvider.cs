@@ -103,6 +103,7 @@ public abstract class RtcRemotePeer
 {
     private readonly Lock _lock = new();
     private readonly Dictionary<ushort, RtcRemoteDataChannel> _channels = [];
+    private readonly RtcStreamIdAllocator _ids = new();
     private readonly Dictionary<string, RtcRemoteMediaSource> _mediaSources = new(StringComparer.Ordinal);
     private RtcPeerConnection? _connection;
     private bool _closed;
@@ -183,15 +184,7 @@ public abstract class RtcRemotePeer
             if (id is null)
             {
                 // The remote peer has the other DTLS role: the client uses the even identifiers
-                for (var candidate = isClient is false ? 0 : 1; candidate < 65535; candidate += 2)
-                {
-                    if (!_channels.ContainsKey((ushort)candidate) && !connection.Network.IsDataChannelIdReserved((ushort)candidate))
-                    {
-                        id = (ushort)candidate;
-                        break;
-                    }
-                }
-
+                id = _ids.FindFree(even: isClient is false, connection.Network.IsDataChannelIdReserved);
                 if (id is null)
                     return null;
             }
@@ -202,6 +195,7 @@ public abstract class RtcRemotePeer
 
             channel = new RtcRemoteDataChannel(this, id.Value, label, protocol, negotiated: false);
             _channels.Add(id.Value, channel);
+            _ids.Use(id.Value);
         }
 
         connection.Network.OnRemoteDataChannelOpened(channel);
@@ -318,6 +312,7 @@ public abstract class RtcRemotePeer
 
             var channel = new RtcRemoteDataChannel(this, id, label, protocol, negotiated);
             _channels.Add(id, channel);
+            _ids.Use(id);
             return channel;
         }
     }
@@ -330,6 +325,7 @@ public abstract class RtcRemotePeer
                 return false;
 
             _channels.Remove(channel.Id);
+            _ids.Release(channel.Id);
         }
 
         channel.MarkClosed();

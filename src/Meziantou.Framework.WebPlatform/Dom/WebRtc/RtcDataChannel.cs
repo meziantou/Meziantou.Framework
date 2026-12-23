@@ -330,7 +330,7 @@ public sealed partial class RtcDataChannel : EventTarget
 
         OnLeavingOpenState();
         State = RtcDataChannelState.Closed;
-        Connection?.RemoveDataChannel(this);
+        Connection?.DataChannels.Remove(this);
         if (Forward(channel => channel.AnnounceClosed(error)))
             return;
 

@@ -175,9 +175,9 @@ internal sealed class RtcNetwork(RtcPeerConnection connection)
         sctp.SetState(RtcSctpTransportState.Connected);
         foreach (var channel in connection.DataChannels.ToArray())
         {
-            if (channel.Id is null && transport.IsClient is { } isClient)
+            if (transport.IsClient is { } isClient)
             {
-                channel.Id = connection.AllocateDataChannelId(isClient);
+                connection.DataChannels.AssignId(channel, isClient);
             }
 
             if (channel.State == RtcDataChannelState.Connecting)
@@ -260,8 +260,8 @@ internal sealed class RtcNetwork(RtcPeerConnection connection)
         });
     }
 
-    /// <summary>Whether a channel of the page uses an SCTP stream identifier.</summary>
-    public bool IsDataChannelIdReserved(ushort id) => connection.DataChannels.Any(channel => channel.Id == id);
+    /// <summary>Whether a channel of the page uses an SCTP stream identifier. Called from any thread.</summary>
+    public bool IsDataChannelIdReserved(ushort id) => connection.DataChannels.IsIdUsed(id);
 
     /// <summary>A peer outside of the process opened a channel: the page gets a datachannel event. Called from any thread.</summary>
     public void OnRemoteDataChannelOpened(RtcRemoteDataChannel remote)
@@ -284,14 +284,7 @@ internal sealed class RtcNetwork(RtcPeerConnection connection)
     {
         connection.QueueTask(() =>
         {
-            foreach (var channel in connection.DataChannels)
-            {
-                if (channel.Id == id && channel.State is RtcDataChannelState.Open)
-                {
-                    channel.OnMessageReceived(data, isText);
-                    return;
-                }
-            }
+            connection.DataChannels.FindOpen(id)?.OnMessageReceived(data, isText);
         });
     }
 
@@ -300,7 +293,7 @@ internal sealed class RtcNetwork(RtcPeerConnection connection)
     {
         connection.QueueTask(() =>
         {
-            var channel = connection.DataChannels.FirstOrDefault(c => c.Id == id && c.State != RtcDataChannelState.Closed);
+            var channel = connection.DataChannels.Find(id);
             if (channel is null)
                 return;
 
@@ -343,14 +336,7 @@ internal sealed class RtcNetwork(RtcPeerConnection connection)
 
         peer.QueueTask(() =>
         {
-            foreach (var remote in peer.DataChannels)
-            {
-                if (remote.Id == id && remote.State is RtcDataChannelState.Open)
-                {
-                    remote.OnMessageReceived(data, isText);
-                    return;
-                }
-            }
+            peer.DataChannels.FindOpen(id.Value)?.OnMessageReceived(data, isText);
         });
     }
 
@@ -374,7 +360,7 @@ internal sealed class RtcNetwork(RtcPeerConnection connection)
         {
             peer.QueueTask(() =>
             {
-                var remote = peer.DataChannels.FirstOrDefault(c => c.Id == id && c.State != RtcDataChannelState.Closed);
+                var remote = peer.DataChannels.Find(id.Value);
                 if (remote is null)
                     return;
 

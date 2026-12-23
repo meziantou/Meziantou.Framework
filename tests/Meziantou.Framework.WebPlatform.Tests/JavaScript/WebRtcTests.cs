@@ -844,6 +844,53 @@ public sealed class WebRtcTests : IDisposable
     }
 
     [Fact]
+    public void PeerConnection_ManyDataChannelsAndCandidates()
+    {
+        const int Count = 30_000;
+        var context = _contexts.Create();
+        var document = context.Navigate("https://example.com/", _ => "");
+        var pc1 = CreateConnection(document);
+        var pc2 = CreateConnection(document);
+        var channels = Enumerable.Range(0, Count).Select(_ => pc1.CreateDataChannel("")).ToList();
+        Complete(pc1.SetLocalDescription());
+        Complete(pc2.SetRemoteDescription(new RtcSessionDescriptionInit { Type = RtcSdpType.Offer, Sdp = pc1.LocalDescription!.Sdp }));
+
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        var candidates = Enumerable.Range(0, Count).Select(i => pc2.AddIceCandidate(new RtcIceCandidateInit { Candidate = $"candidate:{i + 10} 1 udp 1 10.0.0.1 5000 typ host", SdpMid = "0" })).ToList();
+        Complete(candidates[^1]);
+        Assert.True(candidates.TrueForAll(task => task.IsCompletedSuccessfully));
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocated, 0, 10_000L * Count);
+        Assert.Equal(Count, pc2.RemoteDescription!.Sdp.Split("\r\n").Count(line => line.StartsWith("a=candidate:", StringComparison.Ordinal) && line.Contains("10.0.0.1", StringComparison.Ordinal)));
+
+        // The ids of the channels are the ones of the DTLS role: the answerer is the client
+        Complete(pc2.SetLocalDescription());
+        Complete(pc1.SetRemoteDescription(new RtcSessionDescriptionInit { Type = RtcSdpType.Answer, Sdp = pc2.LocalDescription!.Sdp }));
+        Assert.Equal(Enumerable.Range(0, Count).Select(i => (ushort?)((2 * i) + 1)), channels.Select(channel => channel.Id));
+        _contexts.EventLoop.RunUntilIdle();
+        Assert.True(channels.TrueForAll(channel => channel.ReadyState == RtcDataChannelState.Open));
+        Assert.Equal(Count, pc2.DataChannels.Count);
+
+        // The first free id is used again
+        foreach (var channel in channels.Take(Count - 1))
+        {
+            channel.Close();
+        }
+
+        _contexts.EventLoop.RunUntilIdle();
+        Assert.Equal((ushort?)((2 * Count) - 1), Assert.Single(pc2.DataChannels).Id);
+        Assert.Equal((ushort?)1, pc1.CreateDataChannel("").Id);
+        Assert.Equal((ushort?)3, pc1.CreateDataChannel("").Id);
+        Assert.Equal((ushort?)0, pc2.CreateDataChannel("").Id);
+
+        void Complete(Task task)
+        {
+            _contexts.EventLoop.RunUntilIdle();
+            Assert.Null(task.Exception);
+            Assert.True(task.IsCompleted);
+        }
+    }
+
+    [Fact]
     public void GetStats_ReportsTheConnectionAndTheDataChannels()
     {
         var result = Run(ConnectScript + """

@@ -17,10 +17,88 @@ internal sealed class AppliedDescription(RtcSdpType type, SdpDescription sdp, st
     /// <summary>The object of the description attributes: the same object until the SDP changes (a candidate is added).</summary>
     public RtcSessionDescription Object => _object ??= new RtcSessionDescription(type, Text);
 
+    /// <summary>The index of the candidates of the description, created when a candidate is added.</summary>
+    public SdpCandidateIndex Candidates => field ??= new SdpCandidateIndex(sdp);
+
     public void Invalidate()
     {
         _text = null;
         _object = null;
+    }
+}
+
+/// <summary>
+/// The candidates of an applied description, and the attributes that identify its media descriptions: adding a candidate
+/// (<c>addIceCandidate()</c>) does not read the lines of the description, which has a line for each previous candidate.
+/// </summary>
+internal sealed class SdpCandidateIndex
+{
+    private readonly SdpDescription _description;
+    private readonly Dictionary<string, int> _mediaByMid = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _allUsernameFragments = new(StringComparer.Ordinal);
+    private readonly string?[] _mids;
+    private readonly string?[] _usernameFragments;
+    private readonly HashSet<string>?[] _candidates;
+    private readonly bool[] _hasEndOfCandidates;
+
+    public SdpCandidateIndex(SdpDescription description)
+    {
+        _description = description;
+        _mids = new string?[description.Media.Count];
+        _usernameFragments = new string?[description.Media.Count];
+        _candidates = new HashSet<string>?[description.Media.Count];
+        _hasEndOfCandidates = new bool[description.Media.Count];
+        var sessionUsernameFragment = description.GetSessionAttribute("ice-ufrag");
+        for (var i = 0; i < description.Media.Count; i++)
+        {
+            var section = description.Media[i];
+            if (RtcPeerConnection.GetMid(section) is { } mid)
+            {
+                _mids[i] = mid;
+                _mediaByMid.TryAdd(mid, i);
+            }
+
+            _hasEndOfCandidates[i] = section.HasAttribute("end-of-candidates");
+            _usernameFragments[i] = section.GetAttribute("ice-ufrag") ?? sessionUsernameFragment;
+            if (_usernameFragments[i] is { } usernameFragment)
+            {
+                _allUsernameFragments.Add(usernameFragment);
+            }
+        }
+    }
+
+    /// <summary>The index of the first media description with a mid, or -1.</summary>
+    public int FindMedia(string mid) => _mediaByMid.TryGetValue(mid, out var index) ? index : -1;
+
+    /// <summary>The mid of a media description, or null.</summary>
+    public string? GetMid(int media) => _mids[media];
+
+    /// <summary>Whether a media description has an ICE username fragment.</summary>
+    public bool HasUsernameFragment(string usernameFragment) => _allUsernameFragments.Contains(usernameFragment);
+
+    /// <summary>The ICE username fragment of a media description.</summary>
+    public string? GetUsernameFragment(int media) => _usernameFragments[media];
+
+    /// <summary>Adds a candidate to a media description. Returns false when it already has the candidate.</summary>
+    public bool Add(int media, string candidate)
+    {
+        var section = _description.Media[media];
+        var candidates = _candidates[media] ??= new HashSet<string>(section.GetAttributes("candidate").Select(value => "candidate:" + value), StringComparer.Ordinal);
+        if (!candidates.Add(candidate))
+            return false;
+
+        section.Lines.Add(new SdpLine('a', candidate));
+        return true;
+    }
+
+    /// <summary>Marks the end of the candidates of a media description.</summary>
+    public void End(int media)
+    {
+        if (!_hasEndOfCandidates[media])
+        {
+            _hasEndOfCandidates[media] = true;
+            _description.Media[media].AddAttribute("end-of-candidates");
+        }
     }
 }
 
@@ -626,7 +704,7 @@ public sealed partial class RtcPeerConnection
             sections.Add(CreateMediaSection(transceiver, mid, transceiver.GetOfferedCodecs(), GetOfferedHeaderExtensions(transceiver.Kind), transceiver.DirectionCore, "actpass", Credentials(mid), isOffer: true));
         }
 
-        if (!hasData && _dataChannels.Count > 0)
+        if (!hasData && DataChannels.Count > 0)
         {
             var mid = _dataMid ?? (_proposedDataMid ??= NextMid(used));
             sections.Add(CreateDataSection(mid, "actpass", Credentials(mid)));
@@ -1372,9 +1450,9 @@ public sealed partial class RtcPeerConnection
 
         if (Sctp?.Transport.IsClient is { } isClient)
         {
-            foreach (var channel in _dataChannels)
+            foreach (var channel in DataChannels)
             {
-                channel.Id ??= AllocateDataChannelId(isClient);
+                DataChannels.AssignId(channel, isClient);
             }
         }
     }
@@ -1522,19 +1600,19 @@ public sealed partial class RtcPeerConnection
 
         ice.RemoteUsernameFragment = usernameFragment;
         ice.RemotePassword = password;
-        var remoteCandidates = new HashSet<string>(ice.RemoteCandidates.Select(candidate => candidate.Candidate), StringComparer.Ordinal);
         for (var i = 0; i < description.Media.Count; i++)
         {
             var section = description.Media[i];
             if (!ReferenceEquals(_transportsByMid.GetValueOrDefault(GetMidOrIndex(description, i)), transport) || GetIceAttribute(description, section, "ice-ufrag") != usernameFragment)
                 continue;
 
+            var mid = GetMid(section);
             foreach (var value in section.GetAttributes("candidate"))
             {
                 var text = "candidate:" + value;
-                if (!remoteCandidates.Contains(text) && IceCandidateAttribute.Parse(text) is not null && remoteCandidates.Add(text))
+                if (IceCandidateAttribute.Parse(text) is not null)
                 {
-                    ice.RemoteCandidates.Add(new RtcIceCandidate(new RtcLocalIceCandidateInit { Candidate = text, SdpMid = GetMid(section), SdpMLineIndex = (ushort)i, UsernameFragment = usernameFragment }));
+                    ice.AddRemoteCandidate(new RtcLocalIceCandidateInit { Candidate = text, SdpMid = mid, SdpMLineIndex = (ushort)i, UsernameFragment = usernameFragment });
                 }
             }
         }
@@ -1543,16 +1621,13 @@ public sealed partial class RtcPeerConnection
     /// <summary>Adds a candidate of the remote peer to the remote description and to the ICE transport.</summary>
     private void AddRemoteCandidate(AppliedDescription remote, int index, RtcIceCandidateInit candidate, IceCandidateAttribute? attribute)
     {
-        var media = remote.Sdp.Media;
+        var candidates = remote.Candidates;
         if (attribute is null)
         {
             // The end of the candidates
-            foreach (var section in index >= 0 ? [media[index]] : media)
+            for (var i = Math.Max(index, 0); i < (index >= 0 ? index + 1 : remote.Sdp.Media.Count); i++)
             {
-                if (!section.HasAttribute("end-of-candidates"))
-                {
-                    section.AddAttribute("end-of-candidates");
-                }
+                candidates.End(i);
             }
 
             remote.Invalidate();
@@ -1560,26 +1635,23 @@ public sealed partial class RtcPeerConnection
         }
 
         var text = candidate.Candidate.StartsWith("candidate:", StringComparison.OrdinalIgnoreCase) ? candidate.Candidate : "candidate:" + candidate.Candidate;
-        var target = media[index];
-        if (!target.GetAttributes("candidate").Any(value => "candidate:" + value == text))
+        if (candidates.Add(index, text))
         {
-            target.Lines.Add(new SdpLine('a', text));
             remote.Invalidate();
         }
 
         // The candidates of a media description that is bundled on another transport are not used
-        var usernameFragment = candidate.UsernameFragment ?? GetIceAttribute(remote.Sdp, target, "ice-ufrag");
-        if (_transportsByMid.TryGetValue(GetMidOrIndex(remote.Sdp, index), out var transport)
-            && (transport.IceTransport.RemoteUsernameFragment is null || transport.IceTransport.RemoteUsernameFragment == usernameFragment)
-            && !transport.IceTransport.RemoteCandidates.Exists(c => c.Candidate == text))
+        var usernameFragment = candidate.UsernameFragment ?? candidates.GetUsernameFragment(index);
+        if (_transportsByMid.TryGetValue(candidates.GetMid(index) ?? index.ToString(CultureInfo.InvariantCulture), out var transport)
+            && (transport.IceTransport.RemoteUsernameFragment is null || transport.IceTransport.RemoteUsernameFragment == usernameFragment))
         {
-            transport.IceTransport.RemoteCandidates.Add(new RtcIceCandidate(new RtcLocalIceCandidateInit
+            transport.IceTransport.AddRemoteCandidate(new RtcLocalIceCandidateInit
             {
                 Candidate = text,
-                SdpMid = GetMid(target),
+                SdpMid = candidates.GetMid(index),
                 SdpMLineIndex = (ushort)index,
                 UsernameFragment = usernameFragment,
-            }));
+            });
         }
 
         Network.TryConnect();
@@ -1638,7 +1710,7 @@ public sealed partial class RtcPeerConnection
 
         var local = _currentLocal?.Sdp;
         var remote = _currentRemote?.Sdp;
-        if (_dataChannels.Count > 0 && (local is null || !local.Media.Exists(section => section.Media == "application" && section.Port != 0)))
+        if (DataChannels.Count > 0 && (local is null || !local.Media.Exists(section => section.Media == "application" && section.Port != 0)))
             return true;
 
         foreach (var transceiver in _transceivers)

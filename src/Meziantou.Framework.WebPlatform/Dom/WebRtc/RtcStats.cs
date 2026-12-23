@@ -755,7 +755,7 @@ internal sealed class RtcStatsCollector
         // The username fragment of a peer-reflexive candidate is only exposed once it is signaled
         foreach (var candidate in ice.PeerReflexiveCandidates)
         {
-            if (!ice.RemoteCandidates.Exists(signaled => signaled.Port == candidate.Port && signaled.Address == candidate.Address))
+            if (!ice.KnowsRemoteCandidate(candidate))
             {
                 var id = CollectCandidate(candidate, transportId, local: false);
                 _stats[id].Set("usernameFragment", ice.RemoteUsernameFragment);

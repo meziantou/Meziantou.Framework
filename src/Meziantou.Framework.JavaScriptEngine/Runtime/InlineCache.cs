@@ -93,6 +93,9 @@ internal enum PropertyCacheKind : byte
 
     /// <summary>A property of an object literal added by a transition to <see cref="PropertyCacheEntry.NextShape"/> (CreateDataProperty does not look at the prototypes).</summary>
     Define,
+
+    /// <summary>An export of a module namespace object (the holder): the position is the slot of the binding in <see cref="PropertyCacheEntry.ModuleSlots"/> (Get).</summary>
+    ModuleExport,
 }
 
 /// <summary>An entry of an inline cache (immutable once stored).</summary>
@@ -169,6 +172,9 @@ internal sealed class PropertyCacheEntry
     /// <summary>Gets or initializes the realm of a global access.</summary>
     public JsRealm? Realm { get; init; }
 
+    /// <summary>Gets or initializes the slots of the environment of the module that has the binding (<see cref="PropertyCacheKind.ModuleExport"/>).</summary>
+    public JsValue[]? ModuleSlots { get; init; }
+
     /// <summary>Creates the entry of a site that became megamorphic.</summary>
     public static PropertyCacheEntry CreateMegamorphic(in PropertyKey key) => new() { Kind = PropertyCacheKind.Megamorphic, Map = MegamorphicMap, KeyHash = key.GetHashCode() };
 
@@ -189,11 +195,12 @@ internal sealed class PropertyCacheEntry
     }
 
     /// <summary>Gets whether the entry depends on the epoch of its engine and the epoch changed to <paramref name="epoch"/> (it never matches again).</summary>
-    public bool IsStale(int epoch) => Kind is PropertyCacheKind.OwnTable or PropertyCacheKind.Prototype or PropertyCacheKind.Accessor or PropertyCacheKind.Absent or PropertyCacheKind.Add or PropertyCacheKind.PrimitivePrototype
+    public bool IsStale(int epoch) => Kind is PropertyCacheKind.OwnTable or PropertyCacheKind.Prototype or PropertyCacheKind.Accessor or PropertyCacheKind.Absent or PropertyCacheKind.Add or PropertyCacheKind.PrimitivePrototype or PropertyCacheKind.ModuleExport
         && Epoch != epoch;
 
     /// <summary>Gets whether a new entry of the site applies to the receivers of this entry (it replaces this entry).</summary>
-    public bool IsReplacedBy(PropertyCacheEntry entry) => ReferenceEquals(Map, entry.Map) && ReferenceEquals(Prototype, entry.Prototype) && ReferenceEquals(ElementKey, entry.ElementKey) && (Map is not null || Kind == entry.Kind);
+    public bool IsReplacedBy(PropertyCacheEntry entry) => ReferenceEquals(Map, entry.Map) && ReferenceEquals(Prototype, entry.Prototype) && ReferenceEquals(ElementKey, entry.ElementKey) && (Map is not null || Kind == entry.Kind)
+        && (Kind is not PropertyCacheKind.ModuleExport || ReferenceEquals(Holder, entry.Holder));
 
     /// <summary>Copies the entry without its next entry (the entries are immutable once stored: a new chain copies them).</summary>
     public PropertyCacheEntry CloneWithoutNext()

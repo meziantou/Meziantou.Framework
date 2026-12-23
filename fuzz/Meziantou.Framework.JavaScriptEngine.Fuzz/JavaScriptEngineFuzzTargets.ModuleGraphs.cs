@@ -30,7 +30,7 @@ public static partial class JavaScriptEngineFuzzTargets
     private static void CheckModuleGraph(SpecificationModuleGraph graph, bool completesDuringCall)
     {
         var loader = new GraphModuleLoader(graph, completesDuringCall);
-        using var engine = CreateEngine(loader);
+        using var engine = CreateEngine(loader, options: completesDuringCall ? new() { CompilationThreshold = 1 } : new() { EnableCompilation = false });
         var realm = engine.CreateRealm();
         realm.Execute("globalThis.order = [];");
         var main = loader.GetModule(realm, "m0");
@@ -92,6 +92,8 @@ public static partial class JavaScriptEngineFuzzTargets
             }
         }
 
+        // The same accesses, which have an inline cache, read all the namespaces
+        realm.Execute("const readExports = ns => ({ a: ns.a, b: ns.b, c: ns.c, default: ns.default });");
         foreach (var (name, _) in loader.Modules)
         {
             var index = int.Parse(name.AsSpan(1), CultureInfo.InvariantCulture);
@@ -101,6 +103,7 @@ public static partial class JavaScriptEngineFuzzTargets
                 var actual = realm.Execute($$"""
                     Reflect.ownKeys(ns_{{name}}).filter(key => typeof key === 'string').map(key => {
                       const value = ns_{{name}}[key];
+                      if (readExports(ns_{{name}})[key] !== value) return key + ' is different when it is read by a cached access';
                       return key + '=' + (typeof value === 'string' ? value : Object.keys(globalThis).find(global => global.startsWith('ns_') && globalThis[global] === value));
                     }).join()
                     """).AsString();

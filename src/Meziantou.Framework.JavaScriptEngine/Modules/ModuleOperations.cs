@@ -1354,7 +1354,7 @@ internal static class ModuleOperations
         if (importedNames is null && (deferred ? module.DeferredNamespace : module.Namespace) is { } existing)
             return existing;
 
-        var names = new List<string>();
+        var exports = new List<(string Name, ResolvedBinding Binding)>();
         foreach (var name in module.GetExportedNames())
         {
             // A deferred namespace is not a thenable
@@ -1364,11 +1364,11 @@ internal static class ModuleOperations
             var resolution = module.ResolveExport(name);
             if (resolution is not null && resolution != ResolvedBinding.Ambiguous)
             {
-                names.Add(name);
+                exports.Add((name, resolution));
             }
         }
 
-        var ns = new ModuleNamespaceObject(module, names, deferred);
+        var ns = new ModuleNamespaceObject(module, exports, deferred);
         if (importedNames is null)
         {
             if (deferred)

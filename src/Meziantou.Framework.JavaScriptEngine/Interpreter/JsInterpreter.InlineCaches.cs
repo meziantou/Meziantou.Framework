@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
+using Meziantou.Framework.JavaScriptEngine.Modules;
 
 namespace Meziantou.Framework.JavaScriptEngine.Interpreter;
 
@@ -144,6 +145,8 @@ internal static partial class JsInterpreter
                                 return JsValue.Undefined;
                             case PropertyCacheKind.Accessor when entry.Prototype is null || ReferenceEquals(obj.PrototypeSlot, entry.Prototype):
                                 return CallGetter((entry.Holder ?? obj).GetValueForCache(entry.Position, entry.InTable), target);
+                            case PropertyCacheKind.ModuleExport when ReferenceEquals(obj, entry.Holder):
+                                return entry.ModuleSlots![entry.Position];
                         }
                     }
                 }
@@ -184,6 +187,9 @@ internal static partial class JsInterpreter
                     return true;
                 case PropertyCacheKind.Accessor when entry.Epoch == epoch && (entry.Prototype is null || ReferenceEquals(obj.PrototypeSlot, entry.Prototype)):
                     value = CallGetter((entry.Holder ?? obj).GetValueForCache(entry.Position, entry.InTable), target);
+                    return true;
+                case PropertyCacheKind.ModuleExport when entry.Epoch == epoch && ReferenceEquals(obj, entry.Holder):
+                    value = entry.ModuleSlots![entry.Position];
                     return true;
             }
         }
@@ -318,6 +324,19 @@ internal static partial class JsInterpreter
         {
             if (TryGetFromCache(current, obj, target, frame.Realm.Engine.InlineCacheEpoch, out var value))
                 return value;
+        }
+
+        // The value of an export is read first: it evaluates a deferred module, and throws when the binding is not
+        // initialized (a cached binding is initialized)
+        if (obj is ModuleNamespaceObject ns)
+        {
+            var exportValue = ns.Get(key, target);
+            if (ns.CreateGetEntry(key, frame.Realm.Engine.InlineCacheEpoch) is { } exportEntry)
+            {
+                StoreCacheEntry(frame, cache, exportEntry, key);
+            }
+
+            return exportValue;
         }
 
         if (CreateGetEntry(obj, key, frame.Realm.Engine.InlineCacheEpoch) is { } entry)

@@ -3642,6 +3642,55 @@ public sealed class JsEngineTests
         Assert.Equal("RangeError: Maximum call stack size exceeded, RangeError", result);
     }
 
+    // The same access reads the namespaces: its inline cache must not give the value of another module, nor of a binding that
+    // is not initialized
+    [Theory]
+    [InlineData("import * as ns from 'live'; for (let i = 0; i < 5; i++) { log(read(ns)); ns.increment(); }", "0,1,2,3,4")]
+    [InlineData("import * as a from 'live'; import * as b from 'other'; for (let i = 0; i < 4; i++) { log(read(a), read(b)); a.increment(); }", "0,other,1,other,2,other,3,other")]
+    [InlineData("import * as a from 'live'; import * as b from 'other'; import * as c from 'star'; import data, * as d from 'data'; for (let i = 0; i < 40; i++) { if (read(a) !== 0 || read(b) !== 'other' || read(c) !== 'other' || read(d) !== undefined || read({ x: i }) !== i || read(data) !== 1) throw i; } log('ok');", "ok")]
+    [InlineData("import * as ns from 'cycle'; log(read(ns), ns.early);", "ReferenceError,ReferenceError,done,done,early")]
+    [InlineData("import * as ns from 'nested'; for (let i = 0; i < 4; i++) { log(read(ns.inner), ns.inner === ns.inner); ns.inner.increment(); }", "0,true,1,true,2,true,3,true")]
+    [InlineData("import * as ns from 'late'; for (let i = 0; i < 3; i++) { log(read(ns)); if (i === 0) ns.set(1); if (i === 1) ns.set(undefined); }", "undefined,1,undefined")]
+    [InlineData("import defer * as ns from 'effect'; log('before'); for (let i = 0; i < 3; i++) log(read(ns));", "before,evaluated,1,1,1")]
+    [InlineData("import defer * as ns from 'failure'; for (let i = 0; i < 3; i++) log(read(ns));", "evaluated,Error,Error,Error")]
+    [InlineData("import * as ns from 'live'; ns.missing; for (let i = 0; i < 3; i++) log(ns.missing, ns.toString, Object.isFrozen(ns)); try { ns.x = 1; } catch (e) { log(e.name, read(ns)); }", "undefined,undefined,false,undefined,undefined,false,undefined,undefined,false,TypeError,0")]
+    public void ModuleNamespace_ReadsAreLiveInTheCachedAccesses(string code, string expected)
+    {
+        var files = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["live"] = "export let x = 0; export function increment() { x++; }",
+            ["other"] = "export let x = 'other';",
+            ["star"] = "export * from 'other';",
+            ["cycle"] = "import * as self from 'cycle'; import 'cycle2'; log(read(self)); export const x = 'done'; log(read(self)); export const early = 'early';",
+            ["cycle2"] = "import * as ns from 'cycle'; log(read(ns));",
+            ["nested"] = "export * as inner from 'live';",
+            ["late"] = "export var x; export function set(value) { x = value; }",
+            ["effect"] = "log('evaluated'); export let x = 1;",
+            ["failure"] = "log('evaluated'); export let x = 1; throw new Error('failed');",
+        };
+
+        foreach (var options in (JsEngineOptions[])[new() { EnableCompilation = false }, new() { CompilationThreshold = 1 }])
+        {
+            var loader = new GeneratedModuleLoader(name => files[name], completesDuringCall: true);
+            options.ModuleLoader = loader;
+            using var engine = new JsEngine(options);
+            var realm = engine.CreateRealm();
+            realm.Execute("""
+                var logs = [];
+                function log(...values) { for (const value of values) logs.push(String(value)); }
+                function read(ns) { try { return ns.x; } catch (e) { return e.name; } }
+                """);
+            loader.Modules.Add("data", realm.CreateJsonModule("{ \"x\": 1 }", "data"));
+            var main = realm.ParseModule(code, "main");
+            main.LoadRequestedModules();
+            main.Link();
+            main.Evaluate();
+            engine.RunJobs();
+            Assert.False(main.HasEvaluationError);
+            Assert.Equal(expected, realm.Execute("logs.join()").AsString());
+        }
+    }
+
     [Theory]
     [InlineData(true, "main>a,a>a1,a1>shared,shared>main,a1>a2,a>a2,main>b,b>shared")]
     [InlineData(false, "main>a,main>b,a>a1,a>a2,b>shared,a1>shared,a1>a2,shared>main")]

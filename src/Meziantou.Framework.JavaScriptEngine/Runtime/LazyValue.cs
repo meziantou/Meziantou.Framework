@@ -41,7 +41,7 @@ internal sealed class LazyBuiltinMethod(JsRealm realm, in PropertyKey name, int 
 }
 
 /// <summary>A built-in method of a <see cref="BuiltinMethodTable"/>.</summary>
-internal readonly struct BuiltinMethod(PropertyKey name, int length, BuiltinFunctionCallback callback, PropertyFlags flags = PropertyFlags.BuiltIn)
+internal readonly struct BuiltinMethod(PropertyKey name, int length, BuiltinFunctionCallback callback, PropertyFlags flags = PropertyFlags.BuiltIn, CallForwarding forwarding = CallForwarding.None)
 {
     public PropertyKey Name { get; } = name;
 
@@ -50,6 +50,8 @@ internal readonly struct BuiltinMethod(PropertyKey name, int length, BuiltinFunc
     public BuiltinFunctionCallback Callback { get; } = callback;
 
     public PropertyFlags Flags { get; } = flags;
+
+    public CallForwarding Forwarding { get; } = forwarding;
 }
 
 /// <summary>
@@ -98,6 +100,6 @@ internal sealed class LazyBuiltinMethodTable(JsRealm realm, BuiltinMethod[] meth
     public override JsValue Evaluate(int index)
     {
         ref readonly var method = ref methods[index];
-        return realm.CreateBuiltinFunction(method.Name, method.Length, method.Callback);
+        return realm.CreateBuiltinFunction(method.Name, method.Length, method.Callback, forwarding: method.Forwarding);
     }
 }

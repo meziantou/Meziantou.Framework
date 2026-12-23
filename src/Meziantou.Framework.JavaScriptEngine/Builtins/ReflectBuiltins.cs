@@ -7,7 +7,7 @@ internal static class ReflectBuiltins
 {
     private static readonly BuiltinMethodTable ReflectMethods =
     [
-        new("apply", 3, Apply),
+        new("apply", 3, Apply, forwarding: CallForwarding.ReflectApply),
         new("construct", 2, Construct),
         new("defineProperty", 3, DefineProperty),
         new("deleteProperty", 2, DeleteProperty),

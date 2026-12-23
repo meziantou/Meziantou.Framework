@@ -2312,4 +2312,120 @@ public sealed class InterpreterTests
         thread.Join();
         return (result, error);
     }
+
+    // The interpreter pushes the frame of the function called through a bound function, call, apply or Reflect.apply
+    [Theory]
+    [InlineData("f.call('t', 1, 2)", "t;1,2")]
+    [InlineData("f.call()", "undefined;")]
+    [InlineData("f.apply('t', [1, 2])", "t;1,2")]
+    [InlineData("f.apply('t')", "t;")]
+    [InlineData("f.apply('t', null)", "t;")]
+    [InlineData("f.apply('t', { length: 2, 1: 3 })", "t;,3")]
+    [InlineData("f.apply('t', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10])", "t;1,2,3,4,5,6,7,8,9,10")]
+    [InlineData("Reflect.apply(f, 't', [1, 2])", "t;1,2")]
+    [InlineData("f.bind('t')(1)", "t;1")]
+    [InlineData("f.bind('t', 1).bind('u', 2)(3)", "t;1,2,3")]
+    [InlineData("f.bind('t', 1).call('u', 2)", "t;1,2")]
+    [InlineData("f.call.call(f, 't', 1)", "t;1")]
+    [InlineData("f.call.call(f.call, f, 't', 1)", "t;1")]
+    [InlineData("f.call.apply(f, ['t', 1])", "t;1")]
+    [InlineData("f.apply.apply(f, ['t', [1, 2]])", "t;1,2")]
+    [InlineData("f.apply.call(f, 't', [1, 2])", "t;1,2")]
+    [InlineData("Reflect.apply(f.apply, f, ['t', [1, 2]])", "t;1,2")]
+    [InlineData("f.call.bind(f)('t', 1)", "t;1")]
+    [InlineData("f.call(...['t', 1, 2])", "t;1,2")]
+    [InlineData("f.bind('t')(...[1, 2])", "t;1,2")]
+    [InlineData("sloppy.call(null)", "true")]
+    [InlineData("sloppy.bind(1)()", "false")]
+    [InlineData("((a, b) => a + b).call(null, 1, 2)", "3")]
+    [InlineData("Math.max.apply(null, [1, 3, 2])", "3")]
+    [InlineData("Math.max.bind(null, 5).call(null, 4)", "5")]
+    [InlineData("(function* () { yield 1; }).call(null).next().value", "1")]
+    [InlineData("fail.call(null)", "Error: fail")]
+    [InlineData("f.apply(null, 1)", "TypeError: CreateListFromArrayLike called on non-object")]
+    [InlineData("f.apply(null, { get length() { throw new RangeError('length'); } })", "RangeError: length")]
+    [InlineData("f.call.call(1)", "TypeError: Function.prototype.call was called on a value that is not a function")]
+    [InlineData("f.apply.call({})", "TypeError: Function.prototype.apply was called on a value that is not a function")]
+    [InlineData("Reflect.apply(1)", "TypeError: Reflect.apply target is not a function")]
+    [InlineData("const a = [f.apply]; a.push(a); f.apply.apply(f.apply, a)", "RangeError: Maximum call stack size exceeded")]
+    public void ForwardedCalls(string code, string expected)
+    {
+        var body = code.StartsWith("const a", StringComparison.Ordinal) ? code.Replace("f.apply.apply(f.apply, a)", "return f.apply.apply(f.apply, a)", StringComparison.Ordinal) : "return " + code;
+        Assert.Equal(expected, Run($$"""
+            function f() { "use strict"; return this + ";" + Array.from(arguments).join(); }
+            function sloppy() { return this === globalThis; }
+            function fail() { throw new Error("fail"); }
+            function run() { try { {{body}}; } catch (e) { return String(e); } }
+            for (let i = 0; i < 5; i++) run();
+            run();
+            """));
+    }
+
+    [Theory]
+    [InlineData("new Bound(3)", "Base;1,2,3")]
+    [InlineData("new (Bound.bind(null, 4))(3)", "Base;1,2,4,3")]
+    [InlineData("Reflect.construct(Bound, [3], Other)", "Other;1,2,3")]
+    [InlineData("new Derived(1)", "Derived;1")]
+    [InlineData("new Many()", "Many;1,2,3,4,5")]
+    [InlineData("new Spread(1, 2)", "Spread;1,2")]
+    [InlineData("new Default(1, 2)", "Default;1,2")]
+    [InlineData("new OfBound(3)", "OfBound;1,2,3")]
+    [InlineData("new Arrow(3)", "Arrow;3")]
+    [InlineData("new OfArray(3).length", "3")]
+    [InlineData("new Primitive()", "TypeError: Derived constructors may only return object or undefined")]
+    [InlineData("new Twice()", "ReferenceError: Super constructor may only be called once")]
+    [InlineData("new Missing()", "ReferenceError: Must call super constructor in derived class before accessing 'this' or returning from derived constructor")]
+    [InlineData("new Caught()", "Caught;caught fail")]
+    [InlineData("new OfNull()", "TypeError: Super constructor  of anonymous class is not a constructor")]
+    public void ForwardedConstructs(string code, string expected)
+    {
+        Assert.Equal(expected, Run($$"""
+            class Base { constructor(...args) { if (args[0] === "fail") throw new Error("fail"); this.text = new.target.name + ";" + args.join(); } toString() { return this.text; } }
+            class Other extends Base { }
+            const Bound = Base.bind(null, 1).bind(null, 2);
+            class Derived extends Base { constructor(a) { super(a); } }
+            class Many extends Base { constructor() { super(1, 2, 3, 4, 5); } }
+            class Spread extends Base { constructor(...args) { super(...args); } }
+            class Default extends Base { }
+            const boundParent = Base.bind(null, 1, 2);
+            boundParent.prototype = Base.prototype;
+            class OfBound extends boundParent { constructor(a) { super(a); } }
+            class Arrow extends Base { constructor(a) { (() => super(a))(); } }
+            class OfArray extends Array { constructor(a) { super(a); } }
+            class Primitive extends Base { constructor() { super(); return 1; } }
+            class Twice extends Base { constructor() { super(); super(); } }
+            class Missing extends Base { constructor() { } }
+            class Caught extends Base { constructor() { try { super("fail"); } catch (e) { super("caught " + e.message); } } }
+            class OfNull extends null { constructor() { super(); } }
+            function run() { try { return String({{code}}); } catch (e) { return String(e); } }
+            for (let i = 0; i < 5; i++) run();
+            run();
+            """));
+    }
+
+    // A strict function called through another one stays on the stack during its tail call, and the caller is located at the
+    // call: the traces do not depend on the compilation
+    [Theory]
+    [InlineData("return tail.call(null, 1) + ''", 3, 13)]
+    [InlineData("return tail.apply(null, []) + ''", 3, 13)]
+    [InlineData("return tail.call(...[null, 1]) + ''", 3, 13)]
+    [InlineData("return Reflect.apply(tail, null, []) + ''", 3, 16)]
+    [InlineData("return bound(1, 2) + ''", 3, 8)]
+    [InlineData("return new Bound(1, 2) + ''", 3, 12)]
+    [InlineData("return new Derived(1, 2) + ''", 3, 12)]
+    public void ForwardedCalls_StackTrace(string code, int line, int column)
+    {
+        var stack = Run($$"""
+            function trace() { return new Error().stack; } function tail() { "use strict"; return trace(); } class Base { constructor() { this.trace = trace(); } toString() { return this.trace; } }
+            function run() {
+            {{code}};
+            }
+            class Derived extends Base { constructor(a, b) { super(a, b); } }
+            const bound = tail.bind(null), Bound = Base.bind(null);
+            for (let i = 0; i < 5; i++) run();
+            run();
+            """);
+        Assert.Contains($"at run (<anonymous>:{line}:{column})", stack);
+        Assert.Contains(code.Contains("new", StringComparison.Ordinal) ? "Base" : "at tail (", stack);
+    }
 }

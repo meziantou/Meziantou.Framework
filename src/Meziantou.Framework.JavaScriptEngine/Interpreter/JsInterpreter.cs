@@ -178,6 +178,12 @@ internal static partial class JsInterpreter
     /// the small helpers. The slow paths are calls that take and return values (no <c>ref</c> to the locals of the loop,
     /// which would make them address-exposed).
     /// </summary>
+    /// <remarks>
+    /// Each call that does not push a frame (a callback of a built-in, a getter...) nests this method. The unoptimized code
+    /// that the JIT generates first has a stack slot for each temporary value of each instruction, a frame of 5.5 KB, and a
+    /// deep recursion never leaves it: the method is optimized at once, with a frame about 10 times smaller.
+    /// </remarks>
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static JsValue Execute(ref Frame current, Frame entry, JsEngine engine)
     {
         var frame = current;
@@ -186,6 +192,7 @@ internal static partial class JsInterpreter
         var pc = frame.Pc;
         var sp = frame.Sp;
         JsValue error;
+        Frame? callee;
         if (EnterJitCode(frame.Code, engine))
         {
             RunJitCode(frame, engine);
@@ -915,6 +922,12 @@ internal static partial class JsInterpreter
                         }
 
                         frame.Sp = sp;
+                        if (ForwardsCalls(values[functionIndex].Cell))
+                        {
+                            callee = ForwardCall(frame, pc, functionIndex, values.AsSpan(functionIndex + 2, argumentCount));
+                            goto EnterCallee;
+                        }
+
                         if (!values[functionIndex].IsCallable)
                         {
                             error = CreateNotCallableError(frame);
@@ -958,6 +971,12 @@ internal static partial class JsInterpreter
                         }
 
                         frame.Sp = sp;
+                        if (ForwardsCalls(values[sp].Cell))
+                        {
+                            callee = ForwardCall(frame, pc, sp, arguments);
+                            goto EnterCallee;
+                        }
+
                         values[sp] = CallValue(frame, values[sp], values[sp + 1], arguments);
                         sp++;
                         break;
@@ -1000,10 +1019,24 @@ internal static partial class JsInterpreter
                             break;
                         }
 
+                        if (ForwardsCalls(constructor))
+                        {
+                            callee = ForwardConstruct(frame, pc, sp, constructor, arguments, constructor);
+                            goto EnterCallee;
+                        }
+
                         values[sp] = constructor.Construct(arguments, constructor);
                         sp++;
                         break;
                     }
+
+                case OpCode.SuperCall:
+                case OpCode.SuperCallSpread:
+                case OpCode.SuperCallForward:
+                    callee = EnterSuperCall(frame, sp, op);
+                    pc = frame.Pc;
+                    sp = frame.Sp;
+                    goto EnterCallee;
 
                 // ---- Functions ------------------------------------------------------------------------------------
                 case OpCode.CreateClosure:
@@ -1072,6 +1105,28 @@ internal static partial class JsInterpreter
             RunJitCode(frame, engine);
             pc = frame.Pc;
             sp = frame.Sp;
+            continue;
+
+        // Pushes the frame of the function that an instruction calls, or continues after the instruction when the call is
+        // done (its result is already on the stack)
+        EnterCallee:
+            if (callee is null)
+            {
+                sp++;
+                continue;
+            }
+
+            frame.Pc = pc;
+            frame.Sp = sp;
+            frame = PushInlineFrame(frame, callee, engine);
+            current = frame;
+            code = frame.Code.Code;
+            values = frame.Values;
+            pc = frame.Pc;
+            sp = frame.Sp;
+            if (EnterJitCode(frame.Code, engine))
+                goto RunJit;
+
             continue;
 
         // The frequent TypeErrors of the instructions (a property of null, a call of a value that is not callable) are
@@ -1212,7 +1267,6 @@ internal static partial class JsInterpreter
             OpCode.TailCallEvalSpread => ExecuteCallEval(frame, sp, OpCode.CallEvalSpread),
             OpCode.SuperCall => ExecuteSuperCall(frame, sp, op),
             OpCode.SuperCallSpread => ExecuteSuperCall(frame, sp, op),
-            OpCode.SuperCallForward => ExecuteSuperCall(frame, sp, op),
             OpCode.ImportCall => ExecuteImportCall(frame, sp),
             OpCode.ImportDeferCall => ExecuteImportCall(frame, sp, Modules.ModulePhase.Defer),
             OpCode.ImportSourceCall => ExecuteImportCall(frame, sp, Modules.ModulePhase.Source),

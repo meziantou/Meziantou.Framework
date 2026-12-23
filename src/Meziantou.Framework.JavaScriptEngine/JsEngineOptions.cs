@@ -38,7 +38,11 @@ public sealed class JsEngineOptions
     /// <summary>The minimum value of <see cref="MaxBigIntBitLength"/>: the values of a <c>BigInt64Array</c> must fit.</summary>
     internal const long MinMaxBigIntBitLength = 64;
 
-    /// <summary>Gets or sets the maximum depth of the calls (JavaScript functions and re-entries from .NET); a deeper call throws a RangeError.</summary>
+    /// <summary>
+    /// Gets or sets the maximum depth of the calls (JavaScript functions and re-entries from .NET); a deeper call throws a
+    /// RangeError. The calls that go through .NET (the callback of a built-in, a getter, a generator...) use 1 to 3 KB of the
+    /// stack of the thread each: they throw the same RangeError before the stack overflows, whatever the limit.
+    /// </summary>
     public int RecursionLimit { get; set; } = 10_000;
 
     /// <summary>Gets or sets the maximum duration of an entry into JavaScript (a script, a callback...), or null for no limit.</summary>

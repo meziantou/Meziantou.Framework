@@ -43,4 +43,7 @@ internal enum ObjectFlags
     /// whose other properties are ordinary, e.g. a legacy platform object without named properties).
     /// </summary>
     OrdinaryNonIndexProperties = 1 << 11,
+
+    /// <summary>The object only calls another function (a bound function, or a built-in with a <see cref="CallForwarding"/>): the interpreter can call this function itself.</summary>
+    ForwardsCalls = 1 << 12,
 }

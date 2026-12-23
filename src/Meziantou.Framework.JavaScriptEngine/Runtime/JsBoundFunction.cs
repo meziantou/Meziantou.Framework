@@ -16,7 +16,7 @@ internal sealed class JsBoundFunction : JsObject, IBoundFunction
         BoundTargetFunction = target;
         BoundThis = boundThis;
         BoundArguments = boundArguments;
-        Flags |= ObjectFlags.Callable;
+        Flags |= ObjectFlags.Callable | ObjectFlags.ForwardsCalls;
         if (target.IsConstructor)
         {
             Flags |= ObjectFlags.Constructor;
@@ -44,10 +44,7 @@ internal sealed class JsBoundFunction : JsObject, IBoundFunction
         _engine.EnterRecursion();
         try
         {
-            if (BoundArguments.Length == 0)
-                return BoundTargetFunction.Call(BoundThis, arguments);
-
-            return BoundTargetFunction.Call(BoundThis, ConcatArguments(arguments));
+            return BoundTargetFunction.Call(BoundThis, GetTargetArguments(arguments));
         }
         finally
         {
@@ -65,8 +62,7 @@ internal sealed class JsBoundFunction : JsObject, IBoundFunction
                 newTarget = BoundTargetFunction;
             }
 
-            var args = BoundArguments.Length == 0 ? arguments : ConcatArguments(arguments);
-            return BoundTargetFunction.Construct(args, newTarget);
+            return BoundTargetFunction.Construct(GetTargetArguments(arguments), newTarget);
         }
         finally
         {
@@ -74,8 +70,12 @@ internal sealed class JsBoundFunction : JsObject, IBoundFunction
         }
     }
 
-    private JsValue[] ConcatArguments(ReadOnlySpan<JsValue> arguments)
+    /// <summary>Gets the arguments of the call of the target: the bound arguments, then the arguments of the call.</summary>
+    internal ReadOnlySpan<JsValue> GetTargetArguments(ReadOnlySpan<JsValue> arguments)
     {
+        if (BoundArguments.Length == 0)
+            return arguments;
+
         var args = new JsValue[BoundArguments.Length + arguments.Length];
         BoundArguments.CopyTo(args, 0);
         arguments.CopyTo(args.AsSpan(BoundArguments.Length));

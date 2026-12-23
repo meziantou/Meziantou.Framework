@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using System.Globalization;
 using System.Numerics;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text;
 using Meziantou.Framework.JavaScriptEngine.Samples;
@@ -2258,6 +2259,49 @@ public sealed class JsEngineTests
                 try { recurse(); } catch (e) { [count > 10, e.name].join(); }
                 """).AsString();
             Assert.True(result is "true,RangeError" or "true,TypeError", result);
+        });
+    }
+
+    // The interpreter pushes the frames of these calls: the recursion does not use the .NET stack
+    [Theory]
+    [InlineData(true, "function f(n) { return n === 0 ? 0 : 1 + f.call(null, n - 1); }")]
+    [InlineData(true, "function f(n) { return n === 0 ? 0 : 1 + f.apply(null, [n - 1]); }")]
+    [InlineData(true, "function f(n) { return n === 0 ? 0 : 1 + f.apply(...[null, [n - 1]]); }")]
+    [InlineData(true, "function f(n) { return n === 0 ? 0 : 1 + Reflect.apply(f, null, [n - 1]); }")]
+    [InlineData(true, "const bound = f.bind(null); function f(n) { return n === 0 ? 0 : 1 + bound(n - 1); }")]
+    [InlineData(true, "const Bound = F.bind(null); function F(n) { this.n = n === 0 ? 0 : 1 + new Bound(n - 1).n; } const f = n => new F(n).n;")]
+    [InlineData(false, "class A { constructor(n) { this.n = n === 0 ? 0 : 1 + new B(n - 1).n; } } class B extends A { constructor(n) { super(n); } } const f = n => new B(n).n;")]
+    [InlineData(false, "class A { constructor(n) { this.n = n === 0 ? 0 : 1 + new B(n - 1).n; } } class B extends A { } const f = n => new B(n).n;")]
+    public void DeepRecursionThroughForwardedCallsDoesNotUseTheStack(bool compiled, string functions)
+    {
+        RunOnThread(1024 * 1024, () =>
+        {
+            foreach (var enableCompilation in (bool[])(compiled ? [false, true] : [false]))
+            {
+                using var engine = new JsEngine(new JsEngineOptions { EnableCompilation = enableCompilation, CompilationThreshold = 2 });
+                Assert.Equal("4500,4500,RangeError", engine.CreateRealm().Execute(functions + "; let error; const results = [f(4500), f(4500)]; try { f(1e6); } catch (e) { error = e.name; } [...results, error].join();").AsString());
+            }
+        });
+    }
+
+    // The callbacks of the built-ins nest the interpreter: the frame of its unoptimized code limited the recursion to about
+    // 200 levels. A debug build of the engine is never optimized.
+    [Theory]
+    [InlineData("function f() { count++; [1].map(f); }")]
+    [InlineData("const o = { get p() { count++; return o.p; } }; function f() { o.p; }")]
+    [InlineData("function f() { count++; for (const x of g()); } function* g() { f(); }")]
+    public void DeepRecursionThroughBuiltins(string functions)
+    {
+        if (typeof(JsEngine).Assembly.GetCustomAttribute<DebuggableAttribute>() is { IsJITOptimizerDisabled: true })
+        {
+            global::Xunit.Assert.Skip("The engine is not optimized.");
+        }
+
+        RunOnThread(1536 * 1024, () =>
+        {
+            using var engine = new JsEngine(new JsEngineOptions { EnableCompilation = false });
+            var count = engine.CreateRealm().Execute("let count = 0;" + functions + "try { f(); } catch (e) { e instanceof RangeError ? count : -1 }").AsNumber();
+            Assert.True(count >= 400, $"{count} levels");
         });
     }
 

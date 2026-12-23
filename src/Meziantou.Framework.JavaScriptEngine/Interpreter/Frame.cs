@@ -88,6 +88,7 @@ internal sealed class Frame
         }
 
         IsConstruct = false;
+        IsForwarded = false;
         State = FrameState.Running;
         RethrowLocation = null;
     }
@@ -212,6 +213,13 @@ internal sealed class Frame
 
     /// <summary>Gets or sets whether the frame is a [[Construct]] (the result is this when the function does not return an object).</summary>
     public bool IsConstruct { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether the function was called through another one (a bound function, call, apply: JsInterpreter.ForwardCall):
+    /// a tail call does not replace the frame, so that the stack traces are the ones of the compiled code, where such a call
+    /// is a nested one.
+    /// </summary>
+    public bool IsForwarded { get; set; }
 
     /// <summary>Gets whether the frame comes from the <see cref="FramePool"/> (it is returned to the pool when the call completes).</summary>
     public bool IsPooled { get; init; }

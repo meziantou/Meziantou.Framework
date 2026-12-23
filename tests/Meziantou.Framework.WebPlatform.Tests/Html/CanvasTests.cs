@@ -839,6 +839,45 @@ public sealed class CanvasTests : IDisposable
     private string RunWebGL(string script) => Run(WebGLHelpers + script);
 
     [Fact]
+    public void WebGL2_EmptyLevelOfDetailRange_Draws()
+    {
+        var result = RunWebGL("""
+            const gl = createContext('webgl2');
+            createProgram(gl, pointVertex2, fragment2('uniform sampler2D s; void main() { o = textureLod(s, vec2(0.5), 0.5); }'));
+            createTexture(gl, gl.TEXTURE_2D);
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 2, 2, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(16).fill(255));
+            gl.generateMipmap(gl.TEXTURE_2D);
+            const sampler = gl.createSampler();
+            const values = [5, 1, -3, NaN, Infinity, -Infinity, 3e38];
+            const results = new Set();
+            for (const filter of [gl.NEAREST_MIPMAP_NEAREST, gl.LINEAR_MIPMAP_LINEAR, gl.NEAREST]) {
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+                gl.samplerParameteri(sampler, gl.TEXTURE_MIN_FILTER, filter);
+                for (const min of values) {
+                    for (const max of values) {
+                        for (const useSampler of [false, true]) {
+                            gl.bindSampler(0, useSampler ? sampler : null);
+                            if (useSampler) {
+                                gl.samplerParameterf(sampler, gl.TEXTURE_MIN_LOD, min);
+                                gl.samplerParameterf(sampler, gl.TEXTURE_MAX_LOD, max);
+                            } else {
+                                gl.texParameterf(gl.TEXTURE_2D, gl.TEXTURE_MIN_LOD, min);
+                                gl.texParameterf(gl.TEXTURE_2D, gl.TEXTURE_MAX_LOD, max);
+                            }
+                            gl.clear(gl.COLOR_BUFFER_BIT);
+                            gl.drawArrays(gl.POINTS, 0, 1);
+                            results.add(readPixel(gl));
+                        }
+                    }
+                }
+            }
+            document.title = [...results, gl.getError()].join();
+            """);
+
+        Assert.Equal("255 255 255 255,0", result);
+    }
+
+    [Fact]
     public void WebGL2_TransformFeedback_CapturesThePointSize()
     {
         var result = RunWebGL("""

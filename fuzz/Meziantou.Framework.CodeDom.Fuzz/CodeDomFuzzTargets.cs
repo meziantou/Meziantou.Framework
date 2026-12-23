@@ -10,7 +10,8 @@ namespace Meziantou.Framework.CodeDom.Fuzz;
 /// The text of a comment never escapes the comment: whatever the kind and the place of the comment (comment statement,
 /// line or inline comment before or after a code object, XML documentation), Roslyn reads the same tokens in the generated
 /// code as in the code generated without the comment, and no error. A string literal, and a character literal of each
-/// character, is read back by Roslyn as one literal token whose value is the original value.
+/// character, is read back by Roslyn as one literal token whose value is the original value, after the code is encoded in
+/// UTF-8. A tree of statements and expressions, a type and a name are read back by Roslyn as the same tree, type and name.
 /// </summary>
 public static partial class CodeDomFuzzTargets
 {
@@ -105,6 +106,8 @@ public static partial class CodeDomFuzzTargets
 
     private static SyntaxToken ParseLiteral(string code, SyntaxKind kind)
     {
+        // The generated code is saved to a file: UTF-8 replaces a surrogate that is not in a pair
+        code = Encoding.UTF8.GetString(Encoding.UTF8.GetBytes(code));
         var expression = SyntaxFactory.ParseExpression(code);
         var errors = expression.GetDiagnostics().Where(diagnostic => diagnostic.Severity is DiagnosticSeverity.Error).ToList();
         FuzzAssert.True(errors.Count is 0, $"The literal {FuzzAssert.Format(code)} gives errors: {string.Join("; ", errors)}");

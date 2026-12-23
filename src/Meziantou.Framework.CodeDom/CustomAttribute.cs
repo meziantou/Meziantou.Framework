@@ -27,7 +27,10 @@ public class CustomAttribute : CodeObject, ICommentable
     }
 
     public TypeReference? Type { get; set; }
-    public CustomAttributeTarget? Target { get; }
+
+    /// <summary>Gets or sets the target of the attribute, such as <c>return</c> in <c>[return: NotNull]</c>, or <see langword="null"/> to not write it.</summary>
+    public CustomAttributeTarget? Target { get; set; }
+
     public CodeObjectCollection<CustomAttributeArgument> Arguments { get; }
     public CommentCollection CommentsBefore { get; }
     public CommentCollection CommentsAfter { get; }

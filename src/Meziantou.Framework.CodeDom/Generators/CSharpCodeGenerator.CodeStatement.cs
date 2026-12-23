@@ -6,6 +6,9 @@ public partial class CSharpCodeGenerator
     {
         public bool EndStatement { get; set; } = true;
 
+        /// <summary>Gets a value indicating whether the statement is the initialization of a <c>for</c>.</summary>
+        internal bool IsForInitialization { get; init; }
+
         public void WriteEnd(IndentedTextWriter writer)
         {
             if (EndStatement)
@@ -17,6 +20,7 @@ public partial class CSharpCodeGenerator
 
     private readonly WriteStatementOptions _defaultWriteStatementOptions = new();
     private readonly WriteStatementOptions _inlineStatementWriteStatementOptions = new() { EndStatement = false };
+    private readonly WriteStatementOptions _forInitializationWriteStatementOptions = new() { EndStatement = false, IsForInitialization = true };
 
     protected virtual void WriteStatement(IndentedTextWriter writer, Statement statement)
     {
@@ -40,6 +44,10 @@ public partial class CSharpCodeGenerator
 
             case ReturnStatement o:
                 WriteReturnStatement(writer, o, options);
+                break;
+
+            case MethodExitStatement o:
+                WriteMethodExitStatement(writer, o, options);
                 break;
 
             case YieldReturnStatement o:
@@ -162,6 +170,11 @@ public partial class CSharpCodeGenerator
         writer.WriteLine(";");
     }
 
+    protected virtual void WriteMethodExitStatement(IndentedTextWriter writer, MethodExitStatement statement, WriteStatementOptions options)
+    {
+        writer.WriteLine("return;");
+    }
+
     protected virtual void WriteYieldReturnStatement(IndentedTextWriter writer, YieldReturnStatement statement, WriteStatementOptions options)
     {
         writer.Write("yield return");
@@ -202,8 +215,25 @@ public partial class CSharpCodeGenerator
 
     protected virtual void WriteExpressionStatement(IndentedTextWriter writer, ExpressionStatement statement, WriteStatementOptions options)
     {
-        WriteExpression(writer, statement.Expression);
+        WriteStatementExpression(writer, statement.Expression, options.IsForInitialization);
         options.WriteEnd(writer);
+    }
+
+    /// <summary>Writes an expression used as a statement. An increment or a decrement in parentheses is not a valid statement.</summary>
+    /// <param name="writer">The writer.</param>
+    /// <param name="expression">The expression.</param>
+    /// <param name="isStartOfForInitialization">Whether the expression follows <c>for (</c>, where <c>await a</c> is read as the declaration of a variable of type <c>await</c>.</param>
+    private void WriteStatementExpression(IndentedTextWriter writer, Expression? expression, bool isStartOfForInitialization)
+    {
+        if (expression is UnaryExpression { Operator: UnaryOperator.PreIncrement or UnaryOperator.PreDecrement or UnaryOperator.PostIncrement or UnaryOperator.PostDecrement } ||
+            (isStartOfForInitialization && expression is AwaitExpression { Expression: not null }))
+        {
+            WriteExpressionInAlternateForm(writer, expression);
+        }
+        else
+        {
+            WriteExpression(writer, expression);
+        }
     }
 
     protected virtual void WriteThrowStatement(IndentedTextWriter writer, ThrowStatement statement, WriteStatementOptions options)
@@ -264,7 +294,7 @@ public partial class CSharpCodeGenerator
         writer.Write("for (");
         if (statement.Initialization is not null)
         {
-            WriteStatement(writer, statement.Initialization, _inlineStatementWriteStatementOptions);
+            WriteStatement(writer, statement.Initialization, _forInitializationWriteStatementOptions);
         }
 
         writer.Write("; ");
@@ -298,7 +328,7 @@ public partial class CSharpCodeGenerator
             WriteExpression(writer, statement.RightExpression);
         }
 
-        writer.WriteLine(";");
+        options.WriteEnd(writer);
     }
 
     protected virtual void WriteRemoveEventHandlerStatement(IndentedTextWriter writer, RemoveEventHandlerStatement statement, WriteStatementOptions options)
@@ -315,12 +345,24 @@ public partial class CSharpCodeGenerator
             WriteExpression(writer, statement.RightExpression);
         }
 
-        writer.WriteLine(";");
+        options.WriteEnd(writer);
     }
 
     protected virtual void WriteExpressionCollectionStatement(IndentedTextWriter writer, ExpressionCollectionStatement statement, WriteStatementOptions options)
     {
-        Write(writer, statement, ", ");
+        // A list of expressions is only valid in a "for" statement. Elsewhere, each expression is a statement.
+        var first = true;
+        foreach (var expression in statement)
+        {
+            if (!first && !options.EndStatement)
+            {
+                writer.Write(", ");
+            }
+
+            WriteStatementExpression(writer, expression, first && options.IsForInitialization);
+            options.WriteEnd(writer);
+            first = false;
+        }
     }
 
     protected virtual void WriteCommentStatement(IndentedTextWriter writer, CommentStatement statement, WriteStatementOptions options)

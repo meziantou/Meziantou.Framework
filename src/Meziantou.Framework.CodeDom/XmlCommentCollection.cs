@@ -21,7 +21,7 @@ public class XmlCommentCollection : CodeObjectCollection<XmlComment>
 
     public void AddReturn(string text)
     {
-        Add(new XmlComment(new XElement(XName.Get("return"), text)));
+        Add(new XmlComment(new XElement(XName.Get("returns"), text)));
     }
 
     public void AddParam(string name, string description)

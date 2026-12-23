@@ -411,11 +411,13 @@ public class Visitor
     public virtual void VisitVariableDeclarationStatement(VariableDeclarationStatement variableDeclarationStatement)
     {
         VisitStatement(variableDeclarationStatement);
+        VisitTypeReferenceIfNotNull(variableDeclarationStatement.Type);
         Visit(variableDeclarationStatement.InitExpression);
     }
 
     public virtual void VisitValueTypeTypeParameterConstraint(ValueTypeTypeParameterConstraint valueTypeTypeParameterConstraint)
     {
+        VisitTypeParameterConstraint(valueTypeTypeParameterConstraint);
     }
 
     public virtual void VisitValueArgumentExpression(ValueArgumentExpression valueArgumentExpression)
@@ -437,6 +439,7 @@ public class Visitor
 
     public virtual void VisitUnmanagedTypeParameterConstraint(UnmanagedTypeParameterConstraint unmanagedTypeParameterConstraint)
     {
+        VisitTypeParameterConstraint(unmanagedTypeParameterConstraint);
     }
 
     public virtual void VisitUnaryExpression(UnaryExpression unaryExpression)
@@ -455,10 +458,12 @@ public class Visitor
 
     public virtual void VisitTypeReference(TypeReference typeReference)
     {
+        VisitTypeReferenceCollection(typeReference.GetTypeArguments());
     }
 
     public virtual void VisitTypeReferenceExpression(TypeReferenceExpression typeReference)
     {
+        VisitExpression(typeReference);
         VisitTypeReferenceIfNotNull(typeReference.Type);
     }
 
@@ -511,6 +516,7 @@ public class Visitor
     public virtual void VisitPropertyDeclaration(PropertyDeclaration propertyDeclaration)
     {
         VisitMemberDeclaration(propertyDeclaration);
+        VisitTypeReferenceIfNotNull(propertyDeclaration.Type);
         VisitTypeReferenceIfNotNull(propertyDeclaration.PrivateImplementationType);
         Visit(propertyDeclaration.Getter);
         Visit(propertyDeclaration.Setter);
@@ -518,6 +524,7 @@ public class Visitor
 
     public virtual void VisitPropertyAccessorDeclaration(PropertyAccessorDeclaration propertyAccessorDeclaration)
     {
+        VisitCollection(propertyAccessorDeclaration.CustomAttributes);
         Visit(propertyAccessorDeclaration.Statements);
     }
 
@@ -539,9 +546,7 @@ public class Visitor
     public virtual void VisitNamespaceDeclaration(NamespaceDeclaration namespaceDeclaration)
     {
         VisitCommentable(namespaceDeclaration);
-        VisitCollection(namespaceDeclaration.Namespaces);
-        VisitCollection(namespaceDeclaration.Types);
-        VisitCollection(namespaceDeclaration.Usings);
+        VisitNamespace(namespaceDeclaration);
     }
 
     public virtual void VisitNameofExpression(NameofExpression nameofExpression)
@@ -590,6 +595,7 @@ public class Visitor
     public virtual void VisitMemberReferenceExpression(MemberReferenceExpression memberReferenceExpression)
     {
         VisitExpression(memberReferenceExpression);
+        Visit(memberReferenceExpression.TargetObject);
     }
 
     public virtual void VisitLiteralExpression(LiteralExpression literalExpression)
@@ -641,7 +647,6 @@ public class Visitor
     public virtual void VisitEnumerationMember(EnumerationMember enumerationMember)
     {
         VisitMemberDeclaration(enumerationMember);
-        VisitCollection(enumerationMember.Implements);
         Visit(enumerationMember.Value);
     }
 
@@ -657,12 +662,13 @@ public class Visitor
         VisitTypeDeclaration(delegateDeclaration);
         VisitTypeReferenceIfNotNull(delegateDeclaration.ReturnType);
         VisitCollection(delegateDeclaration.Parameters);
-        VisitCollection(delegateDeclaration.Arguments);
+        VisitMethodArgumentCollection(delegateDeclaration.Arguments);
     }
 
     public virtual void VisitDefaultValueExpression(DefaultValueExpression defaultValueExpression)
     {
         VisitExpression(defaultValueExpression);
+        VisitTypeReferenceIfNotNull(defaultValueExpression.Type);
     }
 
     public virtual void VisitCustomAttributeArgument(CustomAttributeArgument customAttributeArgument)
@@ -692,12 +698,13 @@ public class Visitor
 
     public virtual void VisitConstructorParameterConstraint(ConstructorParameterConstraint constructorParameterConstraint)
     {
+        VisitTypeParameterConstraint(constructorParameterConstraint);
     }
 
     public virtual void VisitConstructorDeclaration(ConstructorDeclaration constructorDeclaration)
     {
         VisitMemberDeclaration(constructorDeclaration);
-        VisitCollection(constructorDeclaration.Arguments);
+        VisitMethodArgumentCollection(constructorDeclaration.Arguments);
         Visit(constructorDeclaration.Statements);
         Visit(constructorDeclaration.Initializer);
     }
@@ -726,6 +733,7 @@ public class Visitor
 
     public virtual void VisitClassTypeParameterConstraint(ClassTypeParameterConstraint classTypeParameterConstraint)
     {
+        VisitTypeParameterConstraint(classTypeParameterConstraint);
     }
 
     public virtual void VisitCatchClause(CatchClause catchClause)
@@ -751,6 +759,8 @@ public class Visitor
 
     public virtual void VisitBaseTypeParameterConstraint(BaseTypeParameterConstraint baseTypeParameterConstraint)
     {
+        VisitTypeParameterConstraint(baseTypeParameterConstraint);
+        VisitTypeReferenceIfNotNull(baseTypeParameterConstraint.Type);
     }
 
     public virtual void VisitBaseExpression(BaseExpression baseExpression)
@@ -807,22 +817,25 @@ public class Visitor
         VisitTypeReferenceIfNotNull(interfaceDeclaration.BaseType);
     }
 
+    /// <summary>Visits a constraint of any kind. The method of each kind of constraint calls it.</summary>
     public virtual void VisitTypeParameterConstraint(TypeParameterConstraint typeParameterConstraint)
     {
     }
 
     public virtual void VisitTypeParameter(TypeParameter typeParameter)
     {
-        VisitCollection(typeParameter.Constraints);
+        VisitTypeParameterConstraintCollection(typeParameter.Constraints);
     }
 
     public virtual void VisitCompilationUnit(CompilationUnit compilationUnit)
     {
+        VisitCommentable(compilationUnit);
         VisitCollection(compilationUnit.Namespaces);
         VisitCollection(compilationUnit.Types);
         VisitCollection(compilationUnit.Usings);
     }
 
+    /// <summary>Visits the content of a namespace, without its comments. <see cref="VisitNamespaceDeclaration"/> calls it.</summary>
     public virtual void VisitNamespace(NamespaceDeclaration namespaceDeclaration)
     {
         VisitCollection(namespaceDeclaration.Namespaces);

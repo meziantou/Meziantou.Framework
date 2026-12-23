@@ -1,6 +1,9 @@
+using System.Runtime.InteropServices;
+
 namespace Meziantou.Framework.WebPlatform.Html.Parsing;
 
 /// <summary>The line (1-based) of a position of an input. The start of the line is negative when it precedes the input.</summary>
+[StructLayout(LayoutKind.Auto)]
 internal readonly record struct HtmlLinePosition(int Position, int Line, int LineStart)
 {
     /// <summary>Returns the same line in an input that starts <paramref name="offset"/> characters after this one.</summary>

@@ -58,8 +58,8 @@ public sealed class DynamicMarkupInsertionTests : IDisposable
         var document = Load("<body><div id=d><script>for (let i = 0; i < 10000; i++) { " + statement + " }</script></div>" + string.Concat(Enumerable.Repeat("<p>text</p>", 50_000)));
         Assert.Empty(_errors);
         var text = document.GetElementById("d")!.TextContent!;
-        Assert.EndsWith(" 9998 9999 ", text);
-        Assert.Contains("0 1 2 3 ", text);
+        Assert.EndsWith(" 9998 9999 ", text, StringComparison.Ordinal);
+        Assert.Contains("0 1 2 3 ", text, StringComparison.Ordinal);
     }
 
     [Fact]

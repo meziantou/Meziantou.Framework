@@ -1359,6 +1359,7 @@ public sealed class FetchTests : IDisposable
     [Fact]
     public void Body_ChunksOfSharedMemory_AreCopied()
     {
+        using var webAssembly = new Wasm.WasmWebAssemblyRuntime();
         // https://streams.spec.whatwg.org/#readablestream-read-all-bytes only rejects the chunks that are not Uint8Array objects
         var document = Load("""
             <script>
@@ -1375,7 +1376,7 @@ public sealed class FetchTests : IDisposable
                 document.title = results.join();
               })().catch(e => document.title = e);
             </script>
-            """, webAssembly: new Wasm.WasmWebAssemblyRuntime());
+            """, webAssembly: webAssembly);
         Assert.Equal("3,true,true,5000,true,true", document.Title);
     }
 

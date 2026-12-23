@@ -1537,9 +1537,14 @@ public sealed class WebAudioTests : IDisposable
                 })];
             }
 
-            protected override void Dispose(bool disposing) => codecs.DisposeCount++;
+            protected override void Dispose(bool disposing)
+            {
+                codecs.DisposeCount++;
+                base.Dispose(disposing);
+            }
         }
     }
+
     private string Evaluate(Document document, string code) => TestScriptEngines.Evaluate(_engine, document.DefaultView!, code) ?? "";
 
     /// <summary>Advances the clock by steps of 5 ms, running the tasks that are due.</summary>

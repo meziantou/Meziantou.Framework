@@ -916,7 +916,7 @@ public sealed class SvgLayoutTests : IDisposable
         // The perspective origin of the parent is in its bounding box, which contains the child transformed in this perspective
         var document = Parse("<svg id=s width=400 height=400><g id=a style='perspective: 100px; transform-box: fill-box; transform: scale(1)'><g id=b style='transform-box: fill-box; transform: rotateY(60deg)'><rect width=10 height=10 /></g></g></svg>");
         var box = Get<SvgGraphicsElement>(document, "a").GetBBox();
-        Assert.Equal((0d, 0d, 5d, 10d), (box.X, box.Y, Math.Round(box.Width, 6), box.Height));
+        Assert.Equal((0d, 0d, 5d, 10d), (box.X, box.Y, Math.Round(box.Width, 6, MidpointRounding.ToEven), box.Height));
         Assert.NotNull(document.GetDisplayList());
     }
 
@@ -1121,7 +1121,7 @@ public sealed class SvgLayoutTests : IDisposable
     {
         var document = Parse("<svg><path id=p d='M0 50H200' /><path id=q d='M0 100H200' pathLength=100 /><text id=t style='font: 10px Ahem'><textPath href='#p' startOffset=10><tspan x='0 40'>ab</tspan></textPath><textPath href='#q' startOffset=10><tspan x='0 40'>cd</tspan></textPath></text></svg>");
         var text = Get<SvgTextContentElement>(document, "t");
-        Assert.Equal([(10d, 50d), (50d, 50d), (20d, 100d), (60d, 100d)], Enumerable.Range(0, 4).Select(i => text.GetStartPositionOfChar((uint)i)).Select(p => (Math.Round(p.X, 3), Math.Round(p.Y, 3))));
+        Assert.Equal([(10d, 50d), (50d, 50d), (20d, 100d), (60d, 100d)], Enumerable.Range(0, 4).Select(i => text.GetStartPositionOfChar((uint)i)).Select(p => (Math.Round(p.X, 3, MidpointRounding.ToEven), Math.Round(p.Y, 3, MidpointRounding.ToEven))));
     }
 
     [Theory]

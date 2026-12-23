@@ -1201,10 +1201,10 @@ internal static partial class ColumnBreaker
                 if (!IsStartShifted())
                     return false;
 
-                var candidates = CollectionsMarshal.AsSpan(_flow.Candidates);
-                for (var i = _startCandidateIndex; i < candidates.Length && candidates[i].Position <= _position + Epsilon; i++)
+                var startCandidates = CollectionsMarshal.AsSpan(_flow.Candidates);
+                for (var i = _startCandidateIndex; i < startCandidates.Length && startCandidates[i].Position <= _position + Epsilon; i++)
                 {
-                    var candidate = candidates[i].ResolveRepeated();
+                    var candidate = startCandidates[i].ResolveRepeated();
                     if (candidate.Position >= _end - Epsilon && !(candidate.Appeal == BreakAppeal.Forced && IsTrackForcedBreak(candidate.Sequence)))
                         break;
 

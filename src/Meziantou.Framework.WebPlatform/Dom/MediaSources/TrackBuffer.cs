@@ -20,6 +20,14 @@ internal readonly record struct BufferedFrame(double PresentationTimestamp, doub
         var result = DecodeTimestamp.CompareTo(other.DecodeTimestamp);
         return result != 0 ? result : Sequence.CompareTo(other.Sequence);
     }
+
+    public static bool operator <(BufferedFrame left, BufferedFrame right) => left.CompareTo(right) < 0;
+
+    public static bool operator <=(BufferedFrame left, BufferedFrame right) => left.CompareTo(right) <= 0;
+
+    public static bool operator >(BufferedFrame left, BufferedFrame right) => left.CompareTo(right) > 0;
+
+    public static bool operator >=(BufferedFrame left, BufferedFrame right) => left.CompareTo(right) >= 0;
 }
 
 /// <summary>The encryption and the data of a frame that waits for its key: the frame is decrypted once a key session of the media element has the key.</summary>
@@ -424,6 +432,14 @@ internal readonly record struct PresentedFrame(double PresentationTimestamp, dou
 
         return result != 0 ? result : Sequence.CompareTo(other.Sequence);
     }
+
+    public static bool operator <(PresentedFrame left, PresentedFrame right) => left.CompareTo(right) < 0;
+
+    public static bool operator <=(PresentedFrame left, PresentedFrame right) => left.CompareTo(right) <= 0;
+
+    public static bool operator >(PresentedFrame left, PresentedFrame right) => left.CompareTo(right) > 0;
+
+    public static bool operator >=(PresentedFrame left, PresentedFrame right) => left.CompareTo(right) >= 0;
 }
 
 /// <summary>Operations on normalized lists of time ranges.</summary>

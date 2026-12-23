@@ -314,17 +314,17 @@ public sealed class CssResourceFetchingTests : IDisposable
         RenderFrame();
         document.QuerySelector(".hidden")!.SetAttribute("style", "background-image: url(h.gif)");
         RenderFrame();
-        Assert.Equal(["a.gif", "c.gif", "d.gif", "e.gif", "f.gif", "g.gif"], GetImages().Select(static url => url[(url.LastIndexOf('/') + 1)..]));
+        Assert.Equal(["a.gif", "c.gif", "d.gif", "e.gif", "f.gif", "g.gif"], GetImages().Select(static url => url[(url.LastIndexOf('/', StringComparison.Ordinal) + 1)..]));
 
         document.GetElementById("h")!.RemoveAttribute("class");
         RenderFrame();
-        Assert.EndsWith("h.gif", GetImages()[^1]);
+        Assert.EndsWith("h.gif", GetImages()[^1], StringComparison.Ordinal);
         Assert.True(changes.ExaminedElementCount - count < Count / 2, $"{changes.ExaminedElementCount - count} elements were examined");
 
         // A change of the style sheets examines all the elements
         document.QuerySelector("style")!.TextContent = "body > p:last-child { background-image: url(i.gif) }";
         RenderFrame();
-        Assert.EndsWith("i.gif", GetImages()[^1]);
+        Assert.EndsWith("i.gif", GetImages()[^1], StringComparison.Ordinal);
 
         List<string> GetImages() => [.. _loader.Requests.Where(static request => request.Url.EndsWith(".gif", StringComparison.Ordinal)).Select(static request => request.Url)];
 
@@ -346,7 +346,7 @@ public sealed class CssResourceFetchingTests : IDisposable
         RenderFrame();
         document.GetElementById("b")!.SetAttribute("style", "background-image: url(a.gif)");
         RenderFrame();
-        Assert.EndsWith("/a.gif", _loader.Requests[^1].Url);
+        Assert.EndsWith("/a.gif", _loader.Requests[^1].Url, StringComparison.Ordinal);
     }
 
     [Fact]

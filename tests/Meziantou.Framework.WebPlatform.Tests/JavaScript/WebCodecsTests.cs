@@ -982,6 +982,7 @@ public sealed class WebCodecsTests : IDisposable
     [Fact]
     public void VideoFrame_ConvertsTheYuvFormatsToRgba()
     {
+#pragma warning disable CA5394 // The inputs are reproducible (seeded), not secret
         var random = new Random(42);
         VideoMatrixCoefficients?[] matrices = [null, VideoMatrixCoefficients.Rgb, VideoMatrixCoefficients.Bt709, VideoMatrixCoefficients.Bt470bg, VideoMatrixCoefficients.Smpte170m, VideoMatrixCoefficients.Bt2020Ncl];
         foreach (var format in Enum.GetValues<VideoPixelFormat>())
@@ -1012,6 +1013,7 @@ public sealed class WebCodecsTests : IDisposable
                 }
             }
         }
+#pragma warning restore CA5394
     }
 
     /// <summary>Converts a pixel of a frame (https://w3c.github.io/webcodecs/#convert-to-rgb-frame).</summary>
@@ -1384,7 +1386,9 @@ internal sealed class TestMediaCodecBackend : PcmCodecBackend
         return base.IsConfigSupported(config);
     }
 
+#pragma warning disable CA2000 // The codec is returned to the library, which disposes it
     public override MediaAudioDecoder? CreateAudioDecoder(AudioDecoderConfig config) => Count(new DisposeCounter(this, base.CreateAudioDecoder(config)!));
+#pragma warning restore CA2000
 
     public override bool IsConfigSupported(VideoDecoderConfig config)
     {
@@ -1392,7 +1396,9 @@ internal sealed class TestMediaCodecBackend : PcmCodecBackend
         return config.Codec == "vp8";
     }
 
+#pragma warning disable CA2000 // The codec is returned to the library, which disposes it
     public override MediaVideoDecoder? CreateVideoDecoder(VideoDecoderConfig config) => Count(new RawVideoDecoder(this));
+#pragma warning restore CA2000
 
     public override bool IsConfigSupported(AudioEncoderConfig config)
     {
@@ -1400,7 +1406,9 @@ internal sealed class TestMediaCodecBackend : PcmCodecBackend
         return config.Codec == "opus" && config.NumberOfChannels is 1 or 2;
     }
 
+#pragma warning disable CA2000 // The codec is returned to the library, which disposes it
     public override MediaAudioEncoder? CreateAudioEncoder(AudioEncoderConfig config) => Count(new RawAudioEncoder(this));
+#pragma warning restore CA2000
 
     public override bool IsConfigSupported(VideoEncoderConfig config)
     {
@@ -1408,7 +1416,9 @@ internal sealed class TestMediaCodecBackend : PcmCodecBackend
         return config.Codec == "vp8" && config.Width <= 4096 && config.Height <= 4096;
     }
 
+#pragma warning disable CA2000 // The codec is returned to the library, which disposes it
     public override MediaVideoEncoder? CreateVideoEncoder(VideoEncoderConfig config) => Count(new RawVideoEncoder(this));
+#pragma warning restore CA2000
 
     private T Count<T>(T codec)
     {

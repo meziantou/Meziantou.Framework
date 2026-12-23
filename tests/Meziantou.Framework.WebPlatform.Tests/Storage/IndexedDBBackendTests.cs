@@ -193,6 +193,7 @@ public abstract class IndexedDBBackendTests : IDisposable
     [Fact]
     public void DeleteRecords_RandomRangesAndAborts()
     {
+#pragma warning disable CA5394 // The inputs are reproducible (seeded), not secret
         using (var transaction = CreateDatabase())
         {
             transaction.Commit();
@@ -271,6 +272,7 @@ public abstract class IndexedDBBackendTests : IDisposable
                 expected.SelectMany(record => record.Value.Select(indexKey => (IndexKey: indexKey, record.Key))).Order().Select(record => Show(Key(record.IndexKey)) + ":" + Show(Key(record.Key))),
                 transaction.GetIndexRecords(2, IndexedDBKeyRange.All, reverse: false, start: null, int.MaxValue).Select(record => Show(record.Key) + ":" + Show(record.PrimaryKey)));
         }
+#pragma warning restore CA5394
     }
 
     [Fact]

@@ -138,7 +138,8 @@ public static partial class WebPlatformFuzzTargets
 
                 case 12 when element.AttributeCount > 0:
                     // The value of the attribute of a list is serialized
-                    _ = element.GetAttribute(element.GetAttributeNames().ElementAt(argument % element.GetAttributeNames().Count()));
+                    var attributeNames = element.GetAttributeNames();
+                    _ = element.GetAttribute(attributeNames[argument % attributeNames.Count]);
                     break;
 
                 default:

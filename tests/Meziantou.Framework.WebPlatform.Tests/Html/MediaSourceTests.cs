@@ -361,6 +361,7 @@ public sealed class MediaSourceTests : IDisposable
     [Fact]
     public void TrackBuffer_IsEquivalentToAList()
     {
+#pragma warning disable CA5394 // The inputs are reproducible (seeded), not secret
         var random = new Random(42);
         for (var iteration = 0; iteration < 200; iteration++)
         {
@@ -425,6 +426,7 @@ public sealed class MediaSourceTests : IDisposable
                 Assert.Equal(model.Frames.Where(frame => frame.IsRandomAccessPoint && frame.PresentationTimestamp <= time).Select(frame => (double?)frame.PresentationTimestamp).LastOrDefault(), buffer.FindRandomAccessPointAtOrBefore(time));
             }
         }
+#pragma warning restore CA5394
     }
 
     /// <summary>The operations of <see cref="TrackBuffer"/> on a list of frames in decode order.</summary>
@@ -530,7 +532,7 @@ public sealed class MediaSourceTests : IDisposable
             done();
             """, MetadataMediaBackend.Instance));
 
-        Assert.Equal("1|" + Math.Round(FrameCount * 1024 / 44100d), WithoutMediaEvents(document.Title));
+        Assert.Equal("1|" + Math.Round(FrameCount * 1024 / 44100d, MidpointRounding.ToEven), WithoutMediaEvents(document.Title));
     }
 
     [Fact]

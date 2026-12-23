@@ -30,7 +30,7 @@ internal sealed class RsaKey
     // The small primes used to sieve the candidates of the key generation
     private static readonly int[] SmallPrimes = GetSmallPrimes(2000);
 
-    private static readonly SemaphoreSlim s_nativeGenerations = new(MaxConcurrentNativeGenerations);
+    private static readonly SemaphoreSlim NativeGenerations = new(MaxConcurrentNativeGenerations);
 
     private RsaKey(BigInteger n, BigInteger e, BigInteger? d, BigInteger? p, BigInteger? q, BigInteger? dp, BigInteger? dq, BigInteger? qi)
     {
@@ -112,7 +112,7 @@ internal sealed class RsaKey
             if (rsa.LegalKeySizes.Any(size => modulusLength >= size.MinSize && modulusLength <= size.MaxSize && (size.SkipSize == 0 || (modulusLength - size.MinSize) % size.SkipSize == 0)))
             {
                 RSAParameters parameters;
-                s_nativeGenerations.Wait(cancellationToken);
+                NativeGenerations.Wait(cancellationToken);
                 try
                 {
                     rsa.KeySize = modulusLength;
@@ -120,7 +120,7 @@ internal sealed class RsaKey
                 }
                 finally
                 {
-                    s_nativeGenerations.Release();
+                    NativeGenerations.Release();
                 }
 
                 return new RsaKey(ToInteger(parameters.Modulus!), ToInteger(parameters.Exponent!), ToInteger(parameters.D!), ToInteger(parameters.P!), ToInteger(parameters.Q!), ToInteger(parameters.DP!), ToInteger(parameters.DQ!), ToInteger(parameters.InverseQ!));

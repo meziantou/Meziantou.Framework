@@ -30,6 +30,7 @@ internal sealed class OpenElementStack
     }
 
     /// <summary>The positions, among an element and the elements below it, of the nearest elements of each category, or -1.</summary>
+    [StructLayout(LayoutKind.Auto)]
     private struct Links
     {
         /// <summary>The nearest HTML element below the element with the same tag.</summary>
@@ -193,22 +194,22 @@ internal sealed class OpenElementStack
 
             if (categories != Categories.None)
             {
-                if ((categories & Categories.Special) != 0)
+                if ((categories & Categories.Special) != Categories.None)
                 {
                     links.LastSpecial = i;
                 }
 
-                if ((categories & Categories.ListItemBoundary) != 0)
+                if ((categories & Categories.ListItemBoundary) != Categories.None)
                 {
                     links.LastListItemBoundary = i;
                 }
 
-                if ((categories & Categories.ScopeBoundary) != 0)
+                if ((categories & Categories.ScopeBoundary) != Categories.None)
                 {
                     links.LastScopeBoundary = i;
                 }
 
-                if ((categories & Categories.InsertionMode) != 0)
+                if ((categories & Categories.InsertionMode) != Categories.None)
                 {
                     links.LastInsertionMode = i;
                 }
@@ -278,7 +279,7 @@ internal sealed class OpenElementStack
     }
 
     /// <summary>https://html.spec.whatwg.org/multipage/parsing.html#special</summary>
-    public static bool IsSpecial(Element element) => element.IsHtmlNamespace ? (HtmlCategories[(int)element.TagId] & Categories.Special) != 0 : IsForeignScopeBoundary(element);
+    public static bool IsSpecial(Element element) => element.IsHtmlNamespace ? (HtmlCategories[(int)element.TagId] & Categories.Special) != Categories.None : IsForeignScopeBoundary(element);
 
     /// <summary>Whether an element that is not an HTML element is special, and ends the search of an element in scope.</summary>
     private static bool IsForeignScopeBoundary(Element element)

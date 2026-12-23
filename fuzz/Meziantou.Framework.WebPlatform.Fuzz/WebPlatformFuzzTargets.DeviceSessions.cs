@@ -747,7 +747,7 @@ public static partial class WebPlatformFuzzTargets
             FuzzAssert.True(connection is not null, "The connection ends twice");
             _connection = null;
             base.OnLastClientDisconnected();
-            _ = sessions.Close(connection!);
+            _ = sessions.Close(connection);
         }
 
         public void LoseConnection()

@@ -62,7 +62,7 @@ internal sealed class YuvConversion
         _greenCr = ToFixed(-2 * _kr * (1 - _kr) / _kg * chroma);
         _bias = ToFixed(_fullRange ? 0 : -16 * luma) + Half;
 
-        static int ToFixed(double value) => (int)Math.Round(value * (1 << FractionalBits));
+        static int ToFixed(double value) => (int)Math.Round(value * (1 << FractionalBits), MidpointRounding.ToEven);
     }
 
     /// <summary>Whether <see cref="ConvertRow"/> can be used: the samples have 8 bits, and are not RGB samples.</summary>

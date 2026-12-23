@@ -296,7 +296,9 @@ public abstract class BaseAudioContext : EventTarget
     /// </summary>
     private Task<AudioBuffer> Decode(ReadOnlyMemory<byte> data, DecodeSuccessCallback? successCallback, DecodeErrorCallback? errorCallback)
     {
+#pragma warning disable CA2000 // The decoding is disposed when it ends (see RunDecoding), or when the document is destroyed
         var decoding = new Decoding(this, data, successCallback, errorCallback);
+#pragma warning restore CA2000
         _decodings.Enqueue(decoding);
         QueueMediaElementTask(RunDecoding);
         return decoding.Completion.Task;
@@ -305,7 +307,9 @@ public abstract class BaseAudioContext : EventTarget
     /// <summary>A task of the decodings: decodes the first file, for a limited time.</summary>
     private void RunDecoding()
     {
+#pragma warning disable CA2000 // The decoding stays in the queue, and is not disposed, when it is paused
         if (!_decodings.TryPeek(out var decoding))
+#pragma warning restore CA2000
             return;
 
         AudioBuffer? buffer = null;

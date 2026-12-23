@@ -107,6 +107,7 @@ public sealed class IndexedDBTests : IDisposable
     [Fact]
     public void TransactionScheduler_StartsTheTransactionsOfTheSpecification()
     {
+#pragma warning disable CA5394 // The inputs are reproducible (seeded), not secret
         ObjectStoreInfo[] stores = [.. Enumerable.Range(0, 4).Select(id => new ObjectStoreInfo(id, "store" + id, keyPath: null, autoIncrement: false))];
         for (var seed = 0; seed < 200; seed++)
         {
@@ -147,6 +148,7 @@ public sealed class IndexedDBTests : IDisposable
                 ? previous.Mode == IdbTransactionMode.ReadWrite && overlaps
                 : previous.Mode == IdbTransactionMode.ReadWrite || overlaps;
         }
+#pragma warning restore CA5394
     }
 
     [Fact(DisableParallelization = true)]

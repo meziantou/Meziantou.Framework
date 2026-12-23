@@ -129,7 +129,7 @@ public sealed class SvgPaintingTests : IDisposable
         var angles = Items(document).OfType<TransformItem>().Select(item => item.Matrix).Where(matrix => matrix.Matrix3d is null).Select(matrix => GetAngle(matrix.Apply(new PhysicalOffset(0, 0)), matrix.Apply(new PhysicalOffset(1, 0))));
         Assert.Equal(expected, angles);
 
-        static double GetAngle(PhysicalOffset origin, PhysicalOffset unit) => Math.Round(Math.Atan2(unit.Y - origin.Y, unit.X - origin.X) * 180 / Math.PI, 6) - 10;
+        static double GetAngle(PhysicalOffset origin, PhysicalOffset unit) => Math.Round(Math.Atan2(unit.Y - origin.Y, unit.X - origin.X) * 180 / Math.PI, 6, MidpointRounding.ToEven) - 10;
     }
 
     [Fact(DisableParallelization = true)]

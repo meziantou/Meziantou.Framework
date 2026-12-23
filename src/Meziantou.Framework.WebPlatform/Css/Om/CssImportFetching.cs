@@ -246,7 +246,9 @@ internal static class CssImportFetching
             return new StyleSheetFetch(request, sharedFetch.Fetch.Response, Timing: null);
         }
 
+#pragma warning disable CA2000 // The source has no timer and no linked token: it has nothing to release. It is canceled when the fetch has no users anymore
         var cancellation = new CancellationTokenSource();
+#pragma warning restore CA2000
         var fetch = StartFetch(document, request, initiatorType, cancellation.Token);
         sharedFetch = new SharedStyleSheetFetch(fetch, cancellation, policyCount);
         sharedFetches[key] = sharedFetch;

@@ -241,7 +241,7 @@ internal static class XPathExpressionRewriter
                             }
 
                             siblingFunctionCount++;
-                            var isHtmlName = htmlPrefix is not null && IsNameStart(nodeTest[0]) && !nodeTest.EndsWith(')');
+                            var isHtmlName = htmlPrefix is not null && IsNameStart(nodeTest[0]) && nodeTest is not [.., ')'];
                             var functionName = (name, isHtmlName) switch
                             {
                                 ("following-sibling", false) => XPathSiblingFunction.FollowingName,

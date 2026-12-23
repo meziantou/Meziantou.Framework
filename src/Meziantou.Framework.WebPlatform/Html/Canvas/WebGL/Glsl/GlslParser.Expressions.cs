@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.InteropServices;
 
 namespace Meziantou.Framework.WebPlatform.Glsl;
 
@@ -312,7 +313,7 @@ internal sealed partial class GlslParser
         if (symbol is GlslVariable variable)
             return MakeVariable(variable, token);
 
-        if (_functions.ContainsKey(token.Text) || GlslBuiltins.IsBuiltinName(token.Text))
+        if (_functions.ContainsKey(token.Text) || GlslBuiltins.IsBuiltinName(token.Text, _version))
             Fail(token, "function name expected to be followed by '('");
 
         if (token.Text.StartsWith("gl_", StringComparison.Ordinal) || token.Text.Contains("__", StringComparison.Ordinal))
@@ -521,6 +522,23 @@ internal sealed partial class GlslParser
         return arguments;
     }
 
+    /// <summary>Finds the overload of a built-in function that the shader has for the types of the arguments.</summary>
+    private GlslBuiltinOverload? FindBuiltin(string name, List<GlslType> types, out bool isNameAvailable)
+    {
+        isNameAvailable = false;
+        foreach (var overload in GlslBuiltins.GetOverloads(name) ?? [])
+        {
+            if (!overload.IsAvailable(_version, _stage, _unit.EnabledExtensions))
+                continue;
+
+            isNameAvailable = true;
+            if (overload.Parameters.AsSpan().SequenceEqual(CollectionsMarshal.AsSpan(types)))
+                return overload;
+        }
+
+        return null;
+    }
+
     private GlslExpression ParseFunctionCall(GlslToken name)
     {
         var arguments = ParseArguments(name);
@@ -530,12 +548,10 @@ internal sealed partial class GlslParser
                 Fail(name, "cannot pass a void value as an argument");
         }
 
-        if (_functions.TryGetValue(name.Text, out var overloads))
+        // The functions of a GLSL ES 1.00 shader can overload the built-in functions
+        var function = _functions.TryGetValue(name.Text, out var overloads) ? overloads.Find(f => f.Parameters.Count == arguments.Count && f.Parameters.Select(p => p.Type).SequenceEqual(arguments.Select(a => a.Type))) : null;
+        if (function is not null)
         {
-            var function = overloads.Find(f => f.Parameters.Count == arguments.Count && f.Parameters.Select(p => p.Type).SequenceEqual(arguments.Select(a => a.Type)));
-            if (function is null)
-                Fail(name, "no matching overloaded function found");
-
             for (var i = 0; i < arguments.Count; i++)
             {
                 if (function.Parameters[i].Storage is GlslStorage.ParameterOut or GlslStorage.ParameterInOut)
@@ -547,36 +563,13 @@ internal sealed partial class GlslParser
             return new GlslCallExpression { Function = function, Arguments = args, Type = function.ReturnType, Line = name.Line, Depth = ComputeDepth(name, args), HasCall = true };
         }
 
-        var builtins = GlslBuiltins.GetOverloads(name.Text);
-        if (builtins is null)
-            Fail(name, "no matching overloaded function found");
-
-        GlslBuiltinOverload? match = null;
-        var available = false;
-        foreach (var overload in builtins)
-        {
-            if (_version < overload.MinVersion || _version > overload.MaxVersion)
-                continue;
-
-            if (overload.Stage is { } stage && stage != _stage)
-                continue;
-
-            if (overload.Extension is not null && !_unit.EnabledExtensions.Contains(overload.Extension))
-                continue;
-
-            available = true;
-            if (overload.Parameters.Length == arguments.Count && overload.Parameters.AsSpan().SequenceEqual(arguments.Select(a => a.Type).ToArray()))
-            {
-                match = overload;
-                break;
-            }
-        }
-
-        if (!available)
-            Fail(name, "no matching overloaded function found (the function is not available in this shader)");
-
+        var match = FindBuiltin(name.Text, arguments.ConvertAll(a => a.Type), out var isNameAvailable);
         if (match is null)
-            Fail(name, "no matching overloaded function found");
+        {
+            Fail(name, overloads is null && !isNameAvailable && GlslBuiltins.GetOverloads(name.Text) is not null
+                ? "no matching overloaded function found (the function is not available in this shader)"
+                : "no matching overloaded function found");
+        }
 
         for (var i = 0; i < arguments.Count; i++)
         {

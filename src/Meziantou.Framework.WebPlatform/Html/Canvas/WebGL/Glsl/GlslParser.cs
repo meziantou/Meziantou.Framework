@@ -960,7 +960,8 @@ internal sealed partial class GlslParser
         if (nameToken.Text.Contains("__", StringComparison.Ordinal))
             Fail(nameToken, "identifiers containing two consecutive underscores (__) are reserved as possible future keywords");
 
-        if (GlslBuiltins.IsBuiltinName(nameToken.Text))
+        // GLSL ES 3.00 reserves the names of the built-in functions; GLSL ES 1.00 only refuses the same parameters, checked below
+        if (_version == 300 && GlslBuiltins.IsBuiltinName(nameToken.Text, _version))
             Fail(nameToken, "redefinition of a built-in function");
 
         if (_scopes[1].Symbols.ContainsKey(nameToken.Text))
@@ -1036,6 +1037,9 @@ internal sealed partial class GlslParser
         }
 
         Expect(")");
+
+        if (FindBuiltin(nameToken.Text, parameters.ConvertAll(p => p.Type), out _) is not null)
+            Fail(nameToken, "redefinition of a built-in function");
 
         if (!_functions.TryGetValue(nameToken.Text, out var overloads))
         {

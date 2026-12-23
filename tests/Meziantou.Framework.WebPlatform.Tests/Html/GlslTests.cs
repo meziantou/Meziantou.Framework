@@ -638,6 +638,55 @@ public sealed class GlslTests
         CompileOk("#version 300 es\nlayout(std140) uniform Block { float a[65535]; float b[1]; } b[2]; void main() { gl_Position = vec4(b[1].b[0]); }", GlslShaderStage.Vertex, WebGL2);
     }
 
+    [Theory]
+    [InlineData("float round(float x) { return x + 100.0; }", "round(1.5)", 101.5f)]
+    [InlineData("float trunc(float x) { return x + 100.0; }", "trunc(1.5)", 101.5f)]
+    [InlineData("float tanh(float x) { return x + 100.0; }", "tanh(1.5)", 101.5f)]
+    [InlineData("bool isnan(float x) { return !(x == x); }", "float(isnan(1.5))", 0f)]
+    [InlineData("vec4 texture(sampler2D s, vec2 p) { return texture2D(s, p); } uniform sampler2D s;", "texture(s, vec2(7.0, 0.0)).x", 7f)]
+    [InlineData("mat4 inverse(mat4 m) { return m * 2.0; }", "inverse(mat4(3.0))[0][0]", 6f)]
+    [InlineData("mat2 transpose(mat2 m) { return m * 2.0; }", "transpose(mat2(3.0))[0][0]", 6f)]
+    [InlineData("float dFdx(float x) { return x + 100.0; }", "dFdx(1.0)", 101f)]
+    [InlineData("float fwidth(float x) { return x + 100.0; }", "fwidth(1.0)", 101f)]
+    [InlineData("vec4 texture2DLodEXT(sampler2D s, vec2 p, float lod) { return vec4(9.0); } uniform sampler2D s;", "texture2DLodEXT(s, vec2(0.0), 0.0).x", 9f)]
+    [InlineData("vec4 textureProjLod(sampler2D s, vec3 p, float lod) { return vec4(9.0); } uniform sampler2D s;", "textureProjLod(s, vec3(0.0), 0.0).x", 9f)]
+    [InlineData("float mod(int a, int b) { return mod(float(a), float(b)) + 100.0; }", "mod(7, 4) + mod(7.0, 4.0)", 106f)]
+    [InlineData("float sin(bool x) { return x ? 5.0 : 6.0; }", "sin(true) + sin(0.0)", 5f)]
+    [InlineData("float mod(int a, int b); float g() { return mod(1, 2); } float mod(int a, int b) { return 3.0; }", "g()", 3f)]
+    public void Run_GlslEs100_FunctionsCanOverloadTheBuiltInFunctions(string declaration, string call, float expected)
+    {
+        foreach (var options in new[] { WebGL1, WebGL2 })
+        {
+            var program = LinkOk(SimpleVertex, $"precision highp float; {declaration} void main() {{ gl_FragColor = vec4({call}); }}", options);
+            AssertColor(new Vector4(expected), RunFragmentColor(program));
+        }
+    }
+
+    [Theory]
+    [InlineData("float sin(float x) { return x; }")]
+    [InlineData("float sin(float x);")]
+    [InlineData("vec3 mix(vec3 a, vec3 b, float c) { return a; }")]
+    [InlineData("vec4 texture2D(sampler2D s, vec2 p) { return vec4(0.0); }")]
+    [InlineData("vec4 texture2D(sampler2D s, vec2 p, float b) { return vec4(0.0); }")]
+    [InlineData("float dFdx(float x) { return x; }")]
+    public void Compile_GlslEs100_BuiltInFunctionsCannotBeRedefined(string declaration)
+    {
+        CompileError("#extension GL_OES_standard_derivatives : enable\nprecision highp float; " + declaration + " void main() { gl_FragColor = vec4(1.0); }", GlslShaderStage.Fragment, new GlslCompileOptions { EnabledExtensions = new HashSet<string>(StringComparer.Ordinal) { "GL_OES_standard_derivatives" } });
+    }
+
+    [Theory]
+    [InlineData("float sin(float x) { return x; }", false)]
+    [InlineData("float sin(bool x) { return 1.0; }", false)]
+    [InlineData("float round(bool x) { return 1.0; }", false)]
+    [InlineData("vec4 texture(float x) { return vec4(1.0); }", false)]
+    [InlineData("vec4 texture2D(float x) { return vec4(1.0); }", true)]
+    [InlineData("vec4 texture2DLodEXT(float x) { return vec4(1.0); }", true)]
+    public void Compile_GlslEs300_FunctionsCannotHaveTheNameOfABuiltInFunction(string declaration, bool isValid)
+    {
+        var shader = Compile("#version 300 es\nprecision highp float; out vec4 o; " + declaration + " void main() { o = vec4(1.0); }", GlslShaderStage.Fragment, WebGL2);
+        Assert.Equal(isValid, shader.Success);
+    }
+
     [Fact]
     public void Robustness_OutOfBoundsIndexing()
     {

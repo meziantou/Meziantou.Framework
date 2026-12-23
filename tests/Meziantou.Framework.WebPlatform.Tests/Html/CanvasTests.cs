@@ -530,9 +530,12 @@ public sealed class CanvasTests : IDisposable
     public async Task WebGL_LosesTheContextWhenADrawCallRunsTooLong()
     {
         await Task.Yield();
+
+        // The script has no time limit: it is wall-clock time, which the draw call exceeds on a loaded CI runner
+        using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { Timeout = null });
         var context = _contexts.Create(new BrowsingContextOptions
         {
-            ScriptEngine = _engine,
+            ScriptEngine = engine,
             UnhandledScriptError = (_, error) => _errors.Add(error),
         });
 

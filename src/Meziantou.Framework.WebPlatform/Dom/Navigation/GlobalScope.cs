@@ -24,6 +24,7 @@ public abstract partial class GlobalScope : EventTarget
     private ConditionalWeakTable<object, object?>? _outstandingRejectedPromises;
     private Performance? _performance;
     private List<WorkerAgent>? _workers;
+    private WebCodecs.MediaCodecRegistry? _mediaCodecs;
 
     private protected GlobalScope(BrowsingContextOptions options, DomEventLoop eventLoop)
     {
@@ -175,6 +176,12 @@ public abstract partial class GlobalScope : EventTarget
         var steps = crossOriginIsolated ? 200 : 10;
         return Math.Floor(milliseconds * steps) / steps;
     }
+
+    /// <summary>The codec implementations used by the objects of the global object, disposed with it.</summary>
+    internal WebCodecs.MediaCodecRegistry MediaCodecs => _mediaCodecs ??= new WebCodecs.MediaCodecRegistry();
+
+    /// <summary>Disposes the codec implementations of the global object, when the document of a window or a worker is destroyed.</summary>
+    internal void ReleaseMediaCodecs() => _mediaCodecs?.OnGlobalDestroyed();
 
     /// <summary>Registers a dedicated worker owned by the global object, terminated with it (<see cref="TerminateWorkers"/>).</summary>
     internal void AddWorker(WorkerAgent worker)

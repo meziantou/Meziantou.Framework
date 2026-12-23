@@ -682,6 +682,108 @@ public sealed class WebCodecsTests : IDisposable
         Assert.Equal(1, backend.DisposedCodecs);
     }
 
+    // Configures the four kinds of codecs, and does not close them
+    private const string UnclosedCodecsScript = """
+        const init = { output: () => {}, error: e => log.push('error ' + e.name) };
+        const codecs = [new AudioDecoder(init), new VideoDecoder(init), new AudioEncoder(init), new VideoEncoder(init)];
+        codecs[0].configure({ codec: 'pcm-s16', sampleRate: 8000, numberOfChannels: 1 });
+        codecs[1].configure({ codec: 'vp8' });
+        codecs[2].configure({ codec: 'opus', sampleRate: 48000, numberOfChannels: 1 });
+        codecs[3].configure({ codec: 'vp8', width: 2, height: 2 });
+
+        // The decoder keeps the frame until the next one
+        codecs[1].decode(new EncodedVideoChunk({ type: 'key', timestamp: 0, data: new Uint8Array([1, 0, 1, 0, 9, 9, 9, 9]) }));
+        """;
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Codecs_AreDisposedWithTheirDocument(bool navigate)
+    {
+        var backend = new TestMediaCodecBackend();
+        var context = _contexts.Create(new BrowsingContextOptions
+        {
+            ScriptEngine = _engine,
+            MediaCodecs = backend,
+
+            // A document kept in the back/forward cache keeps its codecs
+            BackForwardCacheSize = 0,
+            UnhandledScriptError = (_, error) => _errors.Add(error),
+        });
+        var document = context.Navigate("https://example.com/", _ => "<script>window.log = [];" + UnclosedCodecsScript + "window.codecs = codecs;</script>");
+        context.EventLoop.RunUntilIdle();
+        Assert.Equal((4, 0), (backend.CreatedCodecs, backend.DisposedCodecs));
+
+        // A message is queued when the document is destroyed: it does not run
+        TestScriptEngines.Evaluate(_engine, document.DefaultView!, "codecs[1].decode(new EncodedVideoChunk({ type: 'delta', timestamp: 1, data: new Uint8Array(1) })); codecs[1].flush().catch(e => log.push(e.name));");
+        if (navigate)
+        {
+            context.Navigate("https://example.com/other", _ => "<p>");
+            context.EventLoop.RunUntilIdle();
+        }
+        else
+        {
+            context.Dispose();
+        }
+
+        Assert.Equal((4, 4), (backend.CreatedCodecs, backend.DisposedCodecs));
+        Assert.Empty(_errors.Select(error => error.Message));
+    }
+
+    [Fact]
+    public async Task Codecs_AreDisposedWithTheirWorker()
+    {
+        var backend = new TestMediaCodecBackend();
+        var context = _contexts.Create(new BrowsingContextOptions
+        {
+            ScriptEngine = _engine,
+            MediaCodecs = backend,
+            UnhandledScriptError = (_, error) => _errors.Add(error),
+        });
+        var document = context.Navigate("https://example.com/", _ => $$"""
+            <script>
+              const source = `const log = []; {{UnclosedCodecsScript}} self.codecs = codecs; codecs[0].flush().then(() => codecs[3].flush()).then(() => postMessage(log.join() || 'configured'));`;
+              const worker = new Worker(URL.createObjectURL(new Blob([source], { type: 'text/javascript' })));
+              worker.onmessage = e => { document.title = e.data; worker.terminate(); };
+              worker.onerror = e => document.title = e.message;
+            </script>
+            """);
+        await _contexts.WaitUntilAsync(() => document.Title.Length > 0, () => "The worker did not answer");
+        Assert.Equal("configured", document.Title);
+        await _contexts.WaitUntilAsync(() => backend.DisposedCodecs >= 4, () => "The codecs are not disposed: " + backend.DisposedCodecs);
+        Assert.Equal((4, 4), (backend.CreatedCodecs, backend.DisposedCodecs));
+    }
+
+    [Fact]
+    public void CodecRegistry_DisposesTheCodecsOfTheCollectedOwners()
+    {
+        var backend = new TestMediaCodecBackend();
+        var registry = new MediaCodecRegistry();
+        var owner = new CodecOwner();
+        registry.Add(owner, backend.CreateVideoDecoder(new VideoDecoderConfig { Codec = "vp8" })!);
+        AddCodecsOfCollectedOwners(registry, backend, 15);
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+
+        // The owners are checked when the number of codecs reaches a threshold: 16
+        AddCodecsOfCollectedOwners(registry, backend, 1);
+        Assert.Equal((17, 15), (backend.CreatedCodecs, backend.DisposedCodecs));
+
+        registry.OnGlobalDestroyed();
+        Assert.Equal((17, 17), (backend.CreatedCodecs, backend.DisposedCodecs));
+        Assert.Equal(1, owner.DestroyedCount);
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        static void AddCodecsOfCollectedOwners(MediaCodecRegistry registry, TestMediaCodecBackend backend, int count)
+        {
+            for (var i = 0; i < count; i++)
+            {
+                registry.Add(new CodecOwner(), backend.CreateVideoDecoder(new VideoDecoderConfig { Codec = "vp8" })!);
+            }
+        }
+    }
+
     [Fact]
     public void Codecs_IsConfigSupported()
     {
@@ -1014,6 +1116,13 @@ public sealed class WebCodecsTests : IDisposable
     public void WebMWriter_EncodeSize_AvoidsTheReservedValues(long size, byte[] expected)
         => Assert.Equal(expected, WebMWriter.EncodeSize(size));
 
+    private sealed class CodecOwner : IMediaCodecOwner
+    {
+        public int DestroyedCount { get; private set; }
+
+        public void OnGlobalDestroyed() => DestroyedCount++;
+    }
+
     private sealed class EmptyCodecBackend : MediaCodecBackend
     {
     }
@@ -1159,11 +1268,18 @@ internal class PcmCodecBackend : MediaCodecBackend
 /// </summary>
 internal sealed class TestMediaCodecBackend : PcmCodecBackend
 {
+    // The codecs of the workers run on other threads
+    private int _createdCodecs;
+    private int _disposedCodecs;
+
     /// <summary>Gets the configurations given to <c>IsConfigSupported</c>.</summary>
     public List<object> Configs { get; } = [];
 
+    /// <summary>Gets the number of codec implementations that were created.</summary>
+    public int CreatedCodecs => Volatile.Read(ref _createdCodecs);
+
     /// <summary>Gets the number of codec implementations that were disposed.</summary>
-    public int DisposedCodecs { get; private set; }
+    public int DisposedCodecs => Volatile.Read(ref _disposedCodecs);
 
     /// <summary>Gets or sets whether the audio encoders fail to encode.</summary>
     public bool FailAudioEncoding { get; set; }
@@ -1174,7 +1290,7 @@ internal sealed class TestMediaCodecBackend : PcmCodecBackend
         return base.IsConfigSupported(config);
     }
 
-    public override MediaAudioDecoder? CreateAudioDecoder(AudioDecoderConfig config) => new DisposeCounter(this, base.CreateAudioDecoder(config)!);
+    public override MediaAudioDecoder? CreateAudioDecoder(AudioDecoderConfig config) => Count(new DisposeCounter(this, base.CreateAudioDecoder(config)!));
 
     public override bool IsConfigSupported(VideoDecoderConfig config)
     {
@@ -1182,7 +1298,7 @@ internal sealed class TestMediaCodecBackend : PcmCodecBackend
         return config.Codec == "vp8";
     }
 
-    public override MediaVideoDecoder? CreateVideoDecoder(VideoDecoderConfig config) => new RawVideoDecoder(this);
+    public override MediaVideoDecoder? CreateVideoDecoder(VideoDecoderConfig config) => Count(new RawVideoDecoder(this));
 
     public override bool IsConfigSupported(AudioEncoderConfig config)
     {
@@ -1190,7 +1306,7 @@ internal sealed class TestMediaCodecBackend : PcmCodecBackend
         return config.Codec == "opus" && config.NumberOfChannels is 1 or 2;
     }
 
-    public override MediaAudioEncoder? CreateAudioEncoder(AudioEncoderConfig config) => new RawAudioEncoder(this);
+    public override MediaAudioEncoder? CreateAudioEncoder(AudioEncoderConfig config) => Count(new RawAudioEncoder(this));
 
     public override bool IsConfigSupported(VideoEncoderConfig config)
     {
@@ -1198,7 +1314,13 @@ internal sealed class TestMediaCodecBackend : PcmCodecBackend
         return config.Codec == "vp8" && config.Width <= 4096 && config.Height <= 4096;
     }
 
-    public override MediaVideoEncoder? CreateVideoEncoder(VideoEncoderConfig config) => new RawVideoEncoder(this);
+    public override MediaVideoEncoder? CreateVideoEncoder(VideoEncoderConfig config) => Count(new RawVideoEncoder(this));
+
+    private T Count<T>(T codec)
+    {
+        Interlocked.Increment(ref _createdCodecs);
+        return codec;
+    }
 
     /// <summary>Counts the disposal of a decoder of the base backend.</summary>
     private sealed class DisposeCounter(TestMediaCodecBackend backend, MediaAudioDecoder inner) : MediaAudioDecoder
@@ -1207,7 +1329,7 @@ internal sealed class TestMediaCodecBackend : PcmCodecBackend
 
         protected override void Dispose(bool disposing)
         {
-            backend.DisposedCodecs++;
+            Interlocked.Increment(ref backend._disposedCodecs);
             inner.Dispose();
             base.Dispose(disposing);
         }
@@ -1246,7 +1368,7 @@ internal sealed class TestMediaCodecBackend : PcmCodecBackend
 
         protected override void Dispose(bool disposing)
         {
-            backend.DisposedCodecs++;
+            Interlocked.Increment(ref backend._disposedCodecs);
             Reset();
             base.Dispose(disposing);
         }
@@ -1270,7 +1392,7 @@ internal sealed class TestMediaCodecBackend : PcmCodecBackend
 
         protected override void Dispose(bool disposing)
         {
-            backend.DisposedCodecs++;
+            Interlocked.Increment(ref backend._disposedCodecs);
             base.Dispose(disposing);
         }
     }
@@ -1290,7 +1412,7 @@ internal sealed class TestMediaCodecBackend : PcmCodecBackend
 
         protected override void Dispose(bool disposing)
         {
-            backend.DisposedCodecs++;
+            Interlocked.Increment(ref backend._disposedCodecs);
             base.Dispose(disposing);
         }
     }

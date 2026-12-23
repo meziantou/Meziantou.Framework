@@ -4195,6 +4195,7 @@ public sealed partial class BrowsingContext : IDisposable
         if (document.RelevantWindow is { } window && ReferenceEquals(window.Document, document))
         {
             window.TerminateWorkers();
+            window.ReleaseMediaCodecs();
         }
 
         // https://html.spec.whatwg.org/multipage/worklets.html#worklets-lifetime: the global scopes of the worklets of the

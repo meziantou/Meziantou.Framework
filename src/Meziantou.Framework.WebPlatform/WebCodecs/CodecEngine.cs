@@ -11,7 +11,7 @@ namespace Meziantou.Framework.WebPlatform.WebCodecs;
 /// event loop of the codec: the codec implementation runs in its tasks, one operation at a time (the codec is saturated
 /// while an operation is pending), so the operations queued before a reset never deliver their outputs.
 /// </summary>
-internal sealed class CodecEngine<TImplementation>
+internal sealed class CodecEngine<TImplementation> : IMediaCodecOwner
     where TImplementation : MediaCodecImplementation
 {
     /// <summary>The largest number of pending control messages: a page that queues more closes the codec (the inputs it holds would never be released).</summary>
@@ -90,7 +90,7 @@ internal sealed class CodecEngine<TImplementation>
                         return;
 
                     Implementation = null;
-                    previous.Dispose();
+                    ReleaseImplementation(previous);
                 }
 
                 TImplementation? implementation = null;
@@ -104,6 +104,7 @@ internal sealed class CodecEngine<TImplementation>
                 }
 
                 Implementation = implementation;
+                Global?.MediaCodecs.Add(this, implementation);
                 _blocked = false;
                 ProcessQueue();
             });
@@ -253,7 +254,7 @@ internal sealed class CodecEngine<TImplementation>
             }
             finally
             {
-                implementation.Dispose();
+                ReleaseImplementation(implementation);
             }
         }
 
@@ -269,6 +270,27 @@ internal sealed class CodecEngine<TImplementation>
         {
             flush.TrySetException(exception);
         }
+    }
+
+    private void ReleaseImplementation(TImplementation implementation)
+    {
+        if (Global is { } global)
+        {
+            global.MediaCodecs.Release(implementation);
+        }
+        else
+        {
+            implementation.Dispose();
+        }
+    }
+
+    /// <summary>The scripts of the global object do not run anymore: the codec is closed without events or callbacks.</summary>
+    void IMediaCodecOwner.OnGlobalDestroyed()
+    {
+        QueueSize = 0;
+        _pendingFlushes.Clear();
+        ResetCore(new DomException("The global object of the codec is destroyed", "AbortError"));
+        State = CodecState.Closed;
     }
 
     private void EnqueueMessage(Func<bool> message, Action? discard = null)

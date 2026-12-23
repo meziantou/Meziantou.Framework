@@ -581,7 +581,7 @@ public sealed class MediaRecorder : EventTarget
     /// A recording: the encoders of the tracks, the WebM writer, and the sampling of the tracks on the clock of the event
     /// loop. The encoders run in the tasks of the event loop.
     /// </summary>
-    private sealed class Recording
+    private sealed class Recording : IMediaCodecOwner
     {
         private const int AudioTrackNumber = 2;
         private const int DefaultFrameRate = 30;
@@ -694,6 +694,8 @@ public sealed class MediaRecorder : EventTarget
                 if (_audioEncoder is null)
                     return false;
 
+                _recorder._global.MediaCodecs.Add(this, _audioEncoder);
+
                 // https://datatracker.ietf.org/doc/html/rfc7845#section-5.1: the identification header of the stream
                 var head = new byte[19];
                 "OpusHead"u8.CopyTo(head);
@@ -710,7 +712,13 @@ public sealed class MediaRecorder : EventTarget
         private MediaVideoEncoder? CreateVideoEncoder(MediaCodecBackend backend, int width, int height)
         {
             var config = new VideoEncoderConfig { Codec = "vp8", Width = (uint)width, Height = (uint)height, Bitrate = Math.Max(1u, _recorder.VideoBitsPerSecond), Framerate = DefaultFrameRate };
-            return backend.IsConfigSupported(config) ? backend.CreateVideoEncoder(config) : null;
+            var encoder = backend.IsConfigSupported(config) ? backend.CreateVideoEncoder(config) : null;
+            if (encoder is not null)
+            {
+                _recorder._global.MediaCodecs.Add(this, encoder);
+            }
+
+            return encoder;
         }
 
         /// <summary>Starts the sampling of the tracks.</summary>
@@ -846,7 +854,7 @@ public sealed class MediaRecorder : EventTarget
             if ((mediaFrame.Width, mediaFrame.Height) != _videoSize && backend is not null)
             {
                 // The size of the track changed: the frames are encoded with their new size
-                _videoEncoder.Dispose();
+                _recorder._global.MediaCodecs.Release(_videoEncoder);
                 _videoEncoder = CreateVideoEncoder(backend, mediaFrame.Width, mediaFrame.Height);
                 _videoSize = (mediaFrame.Width, mediaFrame.Height);
                 if (_videoEncoder is null)
@@ -967,10 +975,20 @@ public sealed class MediaRecorder : EventTarget
             }
 
             StopGathering();
-            _videoEncoder?.Dispose();
-            _audioEncoder?.Dispose();
-            _videoEncoder = null;
-            _audioEncoder = null;
+            var codecs = _recorder._global.MediaCodecs;
+            if (_videoEncoder is { } videoEncoder)
+            {
+                _videoEncoder = null;
+                codecs.Release(videoEncoder);
+            }
+
+            if (_audioEncoder is { } audioEncoder)
+            {
+                _audioEncoder = null;
+                codecs.Release(audioEncoder);
+            }
         }
+
+        void IMediaCodecOwner.OnGlobalDestroyed() => Close();
     }
 }

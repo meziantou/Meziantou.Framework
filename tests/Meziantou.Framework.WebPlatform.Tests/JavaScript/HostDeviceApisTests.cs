@@ -57,6 +57,7 @@ public sealed class HostDeviceApisTests : IDisposable
             ImageCapture = options.ImageCapture,
             MediaBackend = options.MediaBackend,
             MediaCodecs = options.MediaCodecs,
+            BackForwardCacheSize = options.BackForwardCacheSize,
             ShowNotification = options.ShowNotification,
             CloseNotification = options.CloseNotification,
             Badging = options.Badging,
@@ -3972,6 +3973,43 @@ public sealed class HostDeviceApisTests : IDisposable
     }
 
     [Fact]
+    public void Speech_ResumeBeforeTheUtteranceStarts_StartsItOnce()
+    {
+        var spoken = new List<string>();
+        var document = Load("<script>window.log = [];</script>", new BrowsingContextOptions
+        {
+            Speech = new SpeechOptions
+            {
+                Speak = (_, utterance, _) =>
+                {
+                    spoken.Add(utterance.Text);
+                    return Task.CompletedTask;
+                },
+            },
+        });
+        Activate(document);
+
+        // The task that starts the first utterance is queued when the synthesis is paused and resumed
+        Assert.Equal("start a|end a|start b|end b", Run(document, """
+            for (const text of ['a', 'b']) {
+              const utterance = new SpeechSynthesisUtterance(text);
+              for (const type of ['start', 'end', 'error']) utterance.addEventListener(type, e => { log.push(type + ' ' + text); document.title = log.join('|'); });
+              speechSynthesis.speak(utterance);
+            }
+            speechSynthesis.pause();
+            speechSynthesis.resume();
+            """));
+        Assert.Equal(["a", "b"], spoken);
+
+        // The task runs while the synthesis is paused: resume() starts the utterance
+        spoken.Clear();
+        Run(document, "speechSynthesis.speak(new SpeechSynthesisUtterance('c')); speechSynthesis.pause();");
+        Assert.Empty(spoken);
+        Run(document, "speechSynthesis.resume(); speechSynthesis.pause(); speechSynthesis.resume();");
+        Assert.Equal(["c"], spoken);
+    }
+
+    [Fact]
     public void Speech_Recognition()
     {
         const string Script = """
@@ -7857,6 +7895,28 @@ public sealed class HostDeviceApisTests : IDisposable
         Run(document, "recorder.stop();");
 
         Assert.Equal("recording|start video/webm;codecs=vp8|recording|data video/webm;codecs=vp8 true 0|stop recording|start video/webm;codecs=vp8|data video/webm;codecs=vp8 true 0|stop inactive", Run(document, "done()"));
+    }
+
+    [Fact]
+    public void MediaRecorder_NavigationDuringTheRecording_DisposesTheEncoders()
+    {
+        var clock = new FakeTimeProvider(DateTimeOffset.UnixEpoch);
+        var backend = new TestMediaCodecBackend();
+        var document = Load("<canvas width=4 height=2></canvas><script>" + RecorderScript + "</script>", new BrowsingContextOptions { MediaCodecs = backend, TimeProvider = clock, BackForwardCacheSize = 0 });
+        Run(document, """
+            const context = new AudioContext();
+            const stream = document.querySelector('canvas').captureStream();
+            stream.addTrack(context.createMediaStreamDestination().stream.getAudioTracks()[0]);
+            stream.getVideoTracks()[0].requestFrame();
+            record(stream);
+            """);
+        Advance(clock, document, 50);
+        Assert.Equal((2, 0), (backend.CreatedCodecs, backend.DisposedCodecs));
+
+        document.BrowsingContext!.Navigate("https://example.com/other", _ => "<p>");
+        _contexts.EventLoop.RunUntilIdle();
+        Assert.Equal((2, 2), (backend.CreatedCodecs, backend.DisposedCodecs));
+        Assert.Empty(_errors);
     }
 
     [Fact]

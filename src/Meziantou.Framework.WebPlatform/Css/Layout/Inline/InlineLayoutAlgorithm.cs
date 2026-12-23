@@ -23,6 +23,18 @@ internal sealed partial class InlineLayoutAlgorithm
     private List<InlineItem> _splitItems = [];
     private readonly List<LineBreakOptionsRun> _breakRuns = [];
     private readonly List<ContainerBox> _openBidiBoxes = [];
+
+    /// <summary>
+    /// The number of open boxes whose bidi control codes are opened again after a forced line break. The control codes nested in
+    /// more than 125 other ones do not change the levels (https://www.unicode.org/reports/tr9/#BD2, max_depth).
+    /// </summary>
+    private const int MaxReopenedBidiBoxes = 128;
+
+    /// <summary>
+    /// The end of the range of <see cref="_openBidiBoxes"/>, from <see cref="MaxReopenedBidiBoxes"/>, whose control codes were
+    /// not opened again after the last forced line break.
+    /// </summary>
+    private int _suspendedBidiBoxesEnd;
     private char[] _text = new char[256];
     private int[] _offsets = new int[256];
     private int _length;
@@ -435,6 +447,8 @@ internal sealed partial class InlineLayoutAlgorithm
         _chain.Clear();
         _lineBoxes.Clear();
         _openBoxes.Clear();
+        _openBoxStack.Clear();
+        _leafParents.Clear();
         _fragmentCounts.Clear();
         _firstLineRoot = null;
         _outsideMarker = null;

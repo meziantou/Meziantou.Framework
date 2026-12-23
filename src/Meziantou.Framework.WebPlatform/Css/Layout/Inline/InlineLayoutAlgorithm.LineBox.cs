@@ -16,7 +16,21 @@ internal sealed partial class InlineLayoutAlgorithm
     private readonly List<LineLeaf> _splitLeaves = [];
     private readonly List<LineNode> _nodes = [];
     private readonly List<ContainerBox> _chain = [];
+
+    /// <summary>
+    /// The number of nested inline boxes that always have a fragment on the lines they contain. A box nested deeper only has one
+    /// on the lines where it starts or ends or that have a text, an atomic inline or an out-of-flow box directly in it: the
+    /// number of fragments of a block container would else be the product of its lines and of the depth of its inline boxes.
+    /// </summary>
+    private const int MaxNestedFragments = 256;
+
+    /// <summary>The nodes of the open inline boxes, from the outermost one, and all the open boxes (see <see cref="HasFragmentOnLine"/>).</summary>
     private readonly List<int> _openNodes = [];
+    private readonly List<(ContainerBox Box, bool HasFragment)> _openBoxStack = [];
+
+    /// <summary>The inline boxes that contain a leaf of the line directly (see <see cref="HasFragmentOnLine"/>), collected when a line needs them.</summary>
+    private readonly HashSet<ContainerBox> _leafParents = new(ReferenceEqualityComparer.Instance);
+    private bool _hasLeafParents;
     private readonly List<ContainerBox> _lineBoxes = [];
 
     /// <summary>
@@ -28,6 +42,7 @@ internal sealed partial class InlineLayoutAlgorithm
     private readonly HashSet<ContainerBox> _openTags = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<ContainerBox> _closeTags = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<ContainerBox, int> _fragmentCounts = new(ReferenceEqualityComparer.Instance);
+
     /// <summary>The out-of-flow items of the line being built: their inline offset on the line, and whether in-flow content precedes them on the line.</summary>
     private readonly List<(int Item, double InlineOffset, bool AfterContent, byte Level)> _outOfFlowPositions = [];
     private readonly FragmentBuilder _childrenBuilder = new(WritingDirection.HorizontalLtr);

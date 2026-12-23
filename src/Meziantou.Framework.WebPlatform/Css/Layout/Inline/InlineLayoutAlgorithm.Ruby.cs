@@ -561,8 +561,7 @@ internal sealed partial class InlineLayoutAlgorithm
         CollectRubyRowWhiteSpace(parent, row, rowEnd);
         if (baseContainerBidi != UnicodeBidi.Normal)
         {
-            AddControl(baseContainer!, BidiControls.GetInlineEnd(baseContainerBidi));
-            _openBidiBoxes.RemoveAt(_openBidiBoxes.Count - 1);
+            CloseBidiBox(baseContainer!, baseContainerBidi);
         }
     }
 

@@ -101,6 +101,7 @@ internal sealed partial class InlineLayoutAlgorithm
         _afterCollapsibleSpace = true;
         _inWord = false;
         _openBidiBoxes.Clear();
+        _suspendedBidiBoxesEnd = 0;
 
         var layout = _block.Style.Layout;
         var discardInner = (layout.Text.WhiteSpaceTrim & WhiteSpaceTrim.DiscardInner) != WhiteSpaceTrim.None;
@@ -370,8 +371,7 @@ internal sealed partial class InlineLayoutAlgorithm
         var unicodeBidi = GetUnicodeBidi(box);
         if (unicodeBidi != UnicodeBidi.Normal)
         {
-            AddControl(box, BidiControls.GetInlineEnd(unicodeBidi));
-            _openBidiBoxes.RemoveAt(_openBidiBoxes.Count - 1);
+            CloseBidiBox(box, unicodeBidi);
         }
 
         var whiteSpaceTrim = layout.Text.WhiteSpaceTrim;
@@ -620,40 +620,88 @@ internal sealed partial class InlineLayoutAlgorithm
         AddItem(new InlineItem { Kind = InlineItemKind.Control, Start = start, End = _length, Box = box, Container = box, Style = box.Style });
     }
 
+    /// <summary>Closes the bidi control codes of the innermost open box, when they are open in the current bidi paragraph (see <see cref="AddForcedBreak"/>).</summary>
+    private void CloseBidiBox(ContainerBox box, UnicodeBidi unicodeBidi)
+    {
+        var index = _openBidiBoxes.Count - 1;
+        _openBidiBoxes.RemoveAt(index);
+        if (index < MaxReopenedBidiBoxes || index >= _suspendedBidiBoxesEnd)
+        {
+            AddControl(box, BidiControls.GetInlineEnd(unicodeBidi));
+        }
+        else
+        {
+            _suspendedBidiBoxesEnd = index;
+        }
+    }
+
     /// <summary>
     /// Adds a forced line break. The bidi control codes of the open inline boxes are closed before it and reopened after it,
     /// since a forced line break ends the bidi paragraph (https://drafts.csswg.org/css-writing-modes-4/#bidi-paragraph-breaks).
+    /// Only the <see cref="MaxReopenedBidiBoxes"/> outermost ones are reopened. The codes of each side of the break are in one item.
     /// </summary>
     private void AddForcedBreak(TextRun run, int domOffset)
     {
         RestoreTrailingSeparators();
+        var start = _length;
         for (var i = _openBidiBoxes.Count - 1; i >= 0; i--)
         {
-            AddControl(_openBidiBoxes[i], BidiControls.GetInlineEnd(GetUnicodeBidi(_openBidiBoxes[i])));
+            if (i < MaxReopenedBidiBoxes || i >= _suspendedBidiBoxesEnd)
+            {
+                AppendControlCodes(BidiControls.GetInlineEnd(GetUnicodeBidi(_openBidiBoxes[i])));
+            }
         }
 
         // The override of the block container applies to each of its bidi paragraphs
-        if (_blockBidiEnd.Length > 0)
-        {
-            AddControl(_block, _blockBidiEnd);
-        }
+        AppendControlCodes(_blockBidiEnd);
+        AddOpenBidiBoxesControl(start);
 
-        var start = _length;
+        start = _length;
         AppendChar('\n', domOffset);
         AddItem(new InlineItem { Kind = InlineItemKind.ForcedBreak, Start = start, End = _length, Box = run, Container = run.Parent!, Style = run.Style, DomStart = domOffset, DomEnd = domOffset + 1 });
-        if (_blockBidiStart.Length > 0)
+        start = _length;
+        AppendControlCodes(_blockBidiStart);
+        for (var i = 0; i < Math.Min(_openBidiBoxes.Count, MaxReopenedBidiBoxes); i++)
         {
-            AddControl(_block, _blockBidiStart);
+            var box = _openBidiBoxes[i];
+            AppendControlCodes(BidiControls.GetInlineStart(GetUnicodeBidi(box), box.Style.Layout.Direction == Direction.Rtl));
         }
 
-        foreach (var box in _openBidiBoxes)
-        {
-            AddControl(box, BidiControls.GetInlineStart(GetUnicodeBidi(box), box.Style.Layout.Direction == Direction.Rtl));
-        }
-
+        _suspendedBidiBoxesEnd = _openBidiBoxes.Count;
+        AddOpenBidiBoxesControl(start);
         _afterCollapsibleSpace = true;
         _inWord = false;
         _discardLeadingWhiteSpace = WhiteSpaceDiscard.None;
+
+        void AppendControlCodes(string codes)
+        {
+            foreach (var c in codes)
+            {
+                AppendChar(c, -1);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Adds the item of the control codes of the open boxes on a side of a forced line break, from <paramref name="start"/> to the
+    /// end of the text. Its box is a ruby container only when all the open boxes are, since the line breaking handles its codes differently.
+    /// </summary>
+    private void AddOpenBidiBoxesControl(int start)
+    {
+        if (_length == start)
+            return;
+
+        var box = _block;
+        if (_blockBidiStart.Length == 0)
+        {
+            box = _openBidiBoxes[0];
+            for (var i = 1; i < Math.Min(_openBidiBoxes.Count, MaxReopenedBidiBoxes) && box.Display.Inside == DisplayInside.Ruby; i++)
+            {
+                box = _openBidiBoxes[i];
+            }
+        }
+
+        AddItem(new InlineItem { Kind = InlineItemKind.Control, Start = start, End = _length, Box = box, Container = box, Style = box.Style });
     }
 
     /// <summary>
@@ -1827,9 +1875,10 @@ internal sealed partial class InlineLayoutAlgorithm
                 _itemRemap[oldIndex++] = _splitItems.Count;
             }
 
-            if (!item.HasText)
+            if (!item.HasText || item.Kind == InlineItemKind.Control)
             {
-                // The items without character have the level of the next character
+                // The items without character have the level of the next character. The control codes are not displayed: their
+                // item is not split
                 var copy = item;
                 copy.BidiLevel = item.Start < _length ? levels[item.Start] : GetParagraphLevel(_length - 1);
                 _splitItems.Add(copy);
@@ -1879,7 +1928,7 @@ internal sealed partial class InlineLayoutAlgorithm
     {
         foreach (ref readonly var item in Items)
         {
-            if (item.HasText && levels[item.Start..item.End].IndexOfAnyExcept(levels[item.Start]) >= 0)
+            if (item.HasText && item.Kind != InlineItemKind.Control && levels[item.Start..item.End].IndexOfAnyExcept(levels[item.Start]) >= 0)
                 return true;
         }
 

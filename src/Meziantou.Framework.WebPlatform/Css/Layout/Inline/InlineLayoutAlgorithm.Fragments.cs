@@ -29,6 +29,8 @@ internal sealed partial class InlineLayoutAlgorithm
         _nodes.Clear();
         _openNodes.Clear();
         _openBoxes.Clear();
+        _openBoxStack.Clear();
+        _hasLeafParents = false;
         _rootFirstChild = -1;
         _rootLastChild = -1;
         _rootHasText = false;
@@ -60,7 +62,7 @@ internal sealed partial class InlineLayoutAlgorithm
             var leafIndex = _visualOrder[v];
             var leaf = _leaves[leafIndex];
             var openCount = FindOpenBoxes(leaf);
-            while (_openNodes.Count > openCount)
+            while (_openBoxStack.Count > openCount)
             {
                 CloseNode(ref x);
             }
@@ -132,7 +134,7 @@ internal sealed partial class InlineLayoutAlgorithm
             MarkDirectText(parent);
         }
 
-        while (_openNodes.Count > 0)
+        while (_openBoxStack.Count > 0)
         {
             CloseNode(ref x);
         }
@@ -237,8 +239,13 @@ internal sealed partial class InlineLayoutAlgorithm
     private void OpenNode(ContainerBox box, bool reordered, bool isFirstLine, ref double x)
     {
         // (the line-left edges are on the first fragment of the box on the line)
-        CollectionsMarshal.GetValueRefOrAddDefault(_openBoxes, box, out var hasFragment) = _openNodes.Count;
+        CollectionsMarshal.GetValueRefOrAddDefault(_openBoxes, box, out var hasFragment) = _openBoxStack.Count;
         var isFirst = !hasFragment;
+        if (_openBoxStack.Count >= MaxNestedFragments && !HasFragmentOnLine(box))
+        {
+            _openBoxStack.Add((box, HasFragment: false));
+            return;
+        }
 
         var isLast = true;
         if (reordered && _fragmentCounts.TryGetValue(box, out var remaining))
@@ -283,14 +290,47 @@ internal sealed partial class InlineLayoutAlgorithm
         };
         x += leftBorderPadding + rubyExtra;
         _openNodes.Add(AddNode(node));
+        _openBoxStack.Add((box, HasFragment: true));
+    }
+
+    /// <summary>
+    /// Whether an inline box nested in more than <see cref="MaxNestedFragments"/> other ones has a fragment on the line: it starts
+    /// or ends on it (its first and last fragments have its edges and give its bounds), or has content of the line directly in it.
+    /// </summary>
+    private bool HasFragmentOnLine(ContainerBox box)
+    {
+        if (_openTags.Contains(box) || _closeTags.Contains(box))
+            return true;
+
+        if (!_hasLeafParents)
+        {
+            _hasLeafParents = true;
+            _leafParents.Clear();
+            foreach (ref readonly var leaf in CollectionsMarshal.AsSpan(_leaves))
+            {
+                // (an inline box without content on the line is not a leaf parent, but always has its fragment)
+                var parent = leaf.Kind == LineLeafKind.EmptyBox ? leaf.Box : leaf.Parent;
+                if (parent is not null)
+                {
+                    _leafParents.Add(parent);
+                }
+            }
+        }
+
+        return _leafParents.Contains(box);
     }
 
     private void CloseNode(ref double x)
     {
+        var (box, hasFragment) = _openBoxStack[^1];
+        _openBoxStack.RemoveAt(_openBoxStack.Count - 1);
+        _openBoxes[box] = -1;
+        if (!hasFragment)
+            return;
+
         var index = _openNodes[^1];
         _openNodes.RemoveAt(_openNodes.Count - 1);
         ref var node = ref CollectionsMarshal.AsSpan(_nodes)[index];
-        _openBoxes[node.Box!] = -1;
         if (HasRuby)
         {
             x += OnRubyBoxClosed(ref node, beforeEdges: true, ref x);

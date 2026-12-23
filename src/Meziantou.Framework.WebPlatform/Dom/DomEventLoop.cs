@@ -1613,13 +1613,30 @@ public sealed partial class DomEventLoop
     }
 
     /// <summary>Runs the microtasks and the tasks until both queues are empty.</summary>
-    public void RunUntilIdle()
+    public void RunUntilIdle() => RunTasksUntilIdle(CancellationToken.None);
+
+    /// <summary>
+    /// Runs the microtasks and the tasks until both queues are empty. When the token is canceled, throws an
+    /// <see cref="OperationCanceledException"/> before the next task: the tasks of a page may never end (e.g. an event stream
+    /// whose data is always available).
+    /// </summary>
+    private void RunTasksUntilIdle(CancellationToken cancellationToken)
     {
         PerformMicrotaskCheckpoint();
         PromoteDueTimers();
         while (RunTask())
         {
             PromoteDueTimers();
+            if (cancellationToken.IsCancellationRequested && HasQueuedTasks())
+                throw new OperationCanceledException(cancellationToken);
+        }
+
+        bool HasQueuedTasks()
+        {
+            lock (_tasksLock)
+            {
+                return _tasks.Count > 0;
+            }
         }
     }
 
@@ -1666,7 +1683,7 @@ public sealed partial class DomEventLoop
     {
         while (true)
         {
-            RunUntilIdle();
+            RunTasksUntilIdle(cancellationToken);
 
             Task signal;
             lock (_tasksLock)

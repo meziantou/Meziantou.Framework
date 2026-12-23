@@ -69,6 +69,9 @@ public sealed class EventSource : EventTarget
     private TimeSpan _reconnectionTime = DefaultReconnectionTime;
     private string _lastEventId = "";
 
+    /// <summary>The rest of the body while the events of its last chunk are dispatched, before the next chunk is read (see <see cref="QueueNextRead"/>).</summary>
+    private IAsyncEnumerator<ReadOnlyMemory<byte>>? _waitingChunks;
+
     /// <summary>The number of the connection attempt: the callbacks of the previous fetches are ignored.</summary>
     private int _connectionId;
 
@@ -309,7 +312,7 @@ public sealed class EventSource : EventTarget
             return;
         }
 
-        ReadChunks(connectionId, parser, chunks, response, timing);
+        QueueNextRead(connectionId, parser, chunks, response, timing);
     }
 
     private void Write(EventStreamParser parser, ReadOnlySpan<byte> bytes)
@@ -321,43 +324,58 @@ public sealed class EventSource : EventTarget
     }
 
     /// <summary>
-    /// Reads the rest of the body: the chunks that are available are interpreted at once, and the next one by a task queued
-    /// when it arrives (from any thread).
+    /// Reads the next chunk of the body from a task of the remote event task source: the tasks of the events of the previous
+    /// chunk run before. A stream that sends its data faster than the event loop handles it does not block the event loop, and
+    /// the connection is not read while the events wait, so their number is bounded by the size of a chunk (the server stops
+    /// sending when the buffers of the connection are full).
     /// </summary>
-    private void ReadChunks(int connectionId, EventStreamParser parser, IAsyncEnumerator<ReadOnlyMemory<byte>> chunks, FetchResponse response, ResourceTiming? timing)
+    private void QueueNextRead(int connectionId, EventStreamParser parser, IAsyncEnumerator<ReadOnlyMemory<byte>> chunks, FetchResponse response, ResourceTiming? timing)
     {
-        while (true)
+        _waitingChunks = chunks;
+        QueueRemoteEventTask(() =>
         {
-            ValueTask<bool> next;
-            try
-            {
-                next = chunks.MoveNextAsync();
-            }
+            // The connection was closed before the task runs: the enumerator is disposed
+            if (_waitingChunks != chunks)
+                return;
+
+            _waitingChunks = null;
+            ReadNextChunk(connectionId, parser, chunks, response, timing);
+        });
+    }
+
+    /// <summary>Reads the next chunk of the body, which is interpreted by a task queued when it arrives (from any thread).</summary>
+    private void ReadNextChunk(int connectionId, EventStreamParser parser, IAsyncEnumerator<ReadOnlyMemory<byte>> chunks, FetchResponse response, ResourceTiming? timing)
+    {
+        ValueTask<bool> next;
+        try
+        {
+            next = chunks.MoveNextAsync();
+        }
 #pragma warning disable CA1031 // A failure of the response ends its body
-            catch (Exception ex)
+        catch (Exception ex)
 #pragma warning restore CA1031
-            {
-                next = ValueTask.FromException<bool>(ex);
-            }
+        {
+            next = ValueTask.FromException<bool>(ex);
+        }
 
-            if (!next.IsCompleted)
-            {
-                _ = next.AsTask().ContinueWith(
-                    completed => _eventLoop!.QueueTask(() =>
-                    {
-                        if (OnChunkRead(connectionId, parser, chunks, completed.IsCompletedSuccessfully && completed.Result, response, timing))
-                        {
-                            ReadChunks(connectionId, parser, chunks, response, timing);
-                        }
-                    }),
-                    CancellationToken.None,
-                    TaskContinuationOptions.ExecuteSynchronously,
-                    TaskScheduler.Default);
-                return;
-            }
+        if (next.IsCompleted)
+        {
+            OnRead(next.IsCompletedSuccessfully && next.Result);
+            return;
+        }
 
-            if (!OnChunkRead(connectionId, parser, chunks, next.IsCompletedSuccessfully && next.Result, response, timing))
-                return;
+        _ = next.AsTask().ContinueWith(
+            completed => _eventLoop!.QueueTask(() => OnRead(completed.IsCompletedSuccessfully && completed.Result)),
+            CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
+
+        void OnRead(bool hasChunk)
+        {
+            if (OnChunkRead(connectionId, parser, chunks, hasChunk, response, timing))
+            {
+                QueueNextRead(connectionId, parser, chunks, response, timing);
+            }
         }
     }
 
@@ -378,18 +396,18 @@ public sealed class EventSource : EventTarget
         }
 
         return false;
+    }
 
-        static async Task DisposeAsync(IAsyncEnumerator<ReadOnlyMemory<byte>> chunks)
+    private static async Task DisposeAsync(IAsyncEnumerator<ReadOnlyMemory<byte>> chunks)
+    {
+        try
         {
-            try
-            {
-                await chunks.DisposeAsync().ConfigureAwait(false);
-            }
+            await chunks.DisposeAsync().ConfigureAwait(false);
+        }
 #pragma warning disable CA1031 // The response is not read anymore
-            catch (Exception)
+        catch (Exception)
 #pragma warning restore CA1031
-            {
-            }
+        {
         }
     }
 
@@ -466,6 +484,12 @@ public sealed class EventSource : EventTarget
             _fetchController = null;
             controller.Cancel();
             controller.Dispose();
+        }
+
+        if (_waitingChunks is { } chunks)
+        {
+            _waitingChunks = null;
+            _ = DisposeAsync(chunks);
         }
 
         _fetchGroupRecord?.Dispose();

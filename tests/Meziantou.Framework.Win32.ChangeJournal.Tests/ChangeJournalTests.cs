@@ -198,12 +198,16 @@ public class ChangeJournalTests
         }
     }
 
-    [Fact, RunIf(TestOperatingSystems.Windows)]
-    public void TheJournalGivesTheReasonAndTheDateThatGetEntryDoesNot()
+    [Theory, RunIf(TestOperatingSystems.Windows)]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheJournalGivesTheReasonAndTheDateThatGetEntryDoesNot(bool useOutputFolder)
     {
+        var folder = GetFolderWithAJournal(useOutputFolder);
         Retry(() =>
         {
-            var path = Path.GetTempFileName();
+            var path = Path.Combine(folder, "ChangeJournalTests-" + Guid.NewGuid().ToString("N"));
+            File.WriteAllText(path, "");
             File.AppendAllText(path, "content");
             var entry = ChangeJournal.GetEntry(path);
 
@@ -219,12 +223,16 @@ public class ChangeJournalTests
         });
     }
 
-    [Fact, RunIf(TestOperatingSystems.Windows)]
-    public void GetEntries_ReturnsANewRecordAsSoonAsItIsWritten()
+    [Theory, RunIf(TestOperatingSystems.Windows)]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void GetEntries_ReturnsANewRecordAsSoonAsItIsWritten(bool useOutputFolder)
     {
+        var folder = GetFolderWithAJournal(useOutputFolder);
         Retry(() =>
         {
-            var path = Path.GetTempFileName();
+            var path = Path.Combine(folder, "ChangeJournalTests-" + Guid.NewGuid().ToString("N"));
+            File.WriteAllText(path, "");
             var identifier = FileIdentifier.FromFile(path);
             using var changeJournal = ChangeJournal.Open(new DriveInfo(Path.GetPathRoot(path)!), unprivileged: true);
             var startUsn = changeJournal.Data.NextUSN;
@@ -263,6 +271,105 @@ public class ChangeJournalTests
             thread.Join();
             File.Delete(path);
         });
+    }
+
+    [Theory, RunIf(TestOperatingSystems.Windows)]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void GetEntries_ReadsTheWholeJournal(bool useOutputFolder)
+    {
+        var folder = GetFolderWithAJournal(useOutputFolder);
+        Retry(() =>
+        {
+            var path = Path.Combine(folder, "ChangeJournalTests-" + Guid.NewGuid().ToString("N"));
+            File.WriteAllText(path, "content");
+            var identifier = FileIdentifier.FromFile(path);
+            File.Delete(path);
+
+            using var changeJournal = ChangeJournal.Open(new DriveInfo(Path.GetPathRoot(path)!), unprivileged: true);
+            Assert.True(changeJournal.Data.NextUSN > changeJournal.Data.FirstUSN);
+
+            var records = changeJournal.Entries.OfType<ChangeJournalEntryVersion2or3>().Where(entry => entry.ReferenceNumber == identifier).ToList();
+            Assert.Contains(records, entry => entry.Reason.HasFlag(ChangeReason.FileCreate));
+            Assert.True(records[^1].Reason.HasFlag(ChangeReason.FileDelete));
+            Assert.All(records.Zip(records.Skip(1)), pair => pair.First.UniqueSequenceNumber < pair.Second.UniqueSequenceNumber);
+
+            var deletions = changeJournal.GetEntries(records[0].UniqueSequenceNumber, ChangeReason.FileDelete, returnOnlyOnClose: false, TimeSpan.Zero).OfType<ChangeJournalEntryVersion2or3>().ToList();
+            Assert.All(deletions, entry => entry.Reason.HasFlag(ChangeReason.FileDelete));
+            Assert.Contains(deletions, entry => entry.ReferenceNumber == identifier);
+        });
+    }
+
+    // The output folder can be on another file system than the temporary folder, such as the ReFS of a Dev Drive, whose
+    // journal is not active by default
+    private static string GetFolderWithAJournal(bool useOutputFolder)
+    {
+        if (!useOutputFolder)
+            return Path.GetTempPath();
+
+        using var changeJournal = ChangeJournal.Open(new DriveInfo(Path.GetPathRoot(AppContext.BaseDirectory)!), unprivileged: true);
+        global::Xunit.Assert.SkipUnless(changeJournal.Data.IsActive, "The volume of the output folder has no active change journal");
+        return AppContext.BaseDirectory;
+    }
+
+    [Fact]
+    public void JournalData_ReadsTheVersion1OfTheStructure()
+    {
+        // The version 1 ends with padding where the version 2 has its flags
+        var data = JournalData.Create(CreateNativeJournalData(), length: 64);
+
+        Assert.True(data.IsActive);
+        Assert.Equal(1ul, data.ID);
+        Assert.Equal(new Usn(2), data.FirstUSN);
+        Assert.Equal(new Usn(3), data.NextUSN);
+        Assert.Equal(new Usn(4), data.LowestValidUSN);
+        Assert.Equal(new Usn(5), data.MaximumUSN);
+        Assert.Equal(6ul, data.MaximumSize);
+        Assert.Equal(7ul, data.AllocationDelta);
+        Assert.Equal(2, data.MinSupportedMajorVersion);
+        Assert.Equal(3, data.MaxSupportedMajorVersion);
+        Assert.Equal(default, data.Flags);
+        Assert.Equal(0ul, data.RangeTrackChunkSize);
+        Assert.Equal(0, data.RangeTrackFileSizeThreshold);
+    }
+
+    [Fact]
+    public void JournalData_ReadsTheVersion2OfTheStructure()
+    {
+        var data = JournalData.Create(CreateNativeJournalData(), length: 80);
+
+        Assert.Equal(1ul, data.ID);
+        Assert.Equal(ChangeJournalFlags.TrackModifiedRangesEnable, data.Flags);
+        Assert.Equal(8ul, data.RangeTrackChunkSize);
+        Assert.Equal(9, data.RangeTrackFileSizeThreshold);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(56)] // USN_JOURNAL_DATA_V0
+    [InlineData(63)]
+    public void JournalData_RejectsAStructureSmallerThanTheVersion1(int length)
+    {
+        Assert.Throws<InvalidDataException>(() => JournalData.Create(CreateNativeJournalData(), length));
+    }
+
+    private static Windows.Win32.System.Ioctl.USN_JOURNAL_DATA_V2 CreateNativeJournalData()
+    {
+        return new()
+        {
+            UsnJournalID = 1,
+            FirstUsn = 2,
+            NextUsn = 3,
+            LowestValidUsn = 4,
+            MaxUsn = 5,
+            MaximumSize = 6,
+            AllocationDelta = 7,
+            MinSupportedMajorVersion = 2,
+            MaxSupportedMajorVersion = 3,
+            Flags = (uint)ChangeJournalFlags.TrackModifiedRangesEnable,
+            RangeTrackChunkSize = 8,
+            RangeTrackFileSizeThreshold = 9,
+        };
     }
 
     [Fact, RunIf(TestOperatingSystems.Windows)]

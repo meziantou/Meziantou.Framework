@@ -210,9 +210,9 @@ public sealed class ChangeJournal : IDisposable
         try
         {
             var journalData = new USN_JOURNAL_DATA_V2();
-            Win32DeviceControl.ControlWithOutput(ChangeJournalHandle, Win32ControlCode.QueryUsnJournal, ref journalData);
+            var length = Win32DeviceControl.ControlWithOutput(ChangeJournalHandle, Win32ControlCode.QueryUsnJournal, ref journalData);
 
-            return new JournalData(journalData);
+            return JournalData.Create(journalData, length);
         }
         catch (Win32Exception ex) when (ex.NativeErrorCode == (int)WIN32_ERROR.ERROR_JOURNAL_NOT_ACTIVE)
         {

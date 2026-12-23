@@ -67,8 +67,10 @@ internal static class Win32DeviceControl
         }
     }
 
+    /// <summary>Sends a control code and returns the number of bytes of <paramref name="structure"/> that the driver filled in.</summary>
+    /// <remarks>A driver that only knows an older version of the structure fills in its first members, so the caller must check the length.</remarks>
     [SupportedOSPlatform("windows5.1.2600")]
-    internal static void ControlWithOutput<TStructure>(SafeFileHandle handle, Win32ControlCode code, ref TStructure structure) where TStructure : unmanaged
+    internal static int ControlWithOutput<TStructure>(SafeFileHandle handle, Win32ControlCode code, ref TStructure structure) where TStructure : unmanaged
     {
         unsafe
         {
@@ -81,11 +83,7 @@ internal static class Win32DeviceControl
                 if (!controlResult)
                     throw new Win32Exception(Marshal.GetLastWin32Error());
 
-                // A driver that does not know the whole structure fills in only the prefix it does know and reports how much it
-                // wrote. Ignoring that would hand back a structure whose newer fields are zero, which is indistinguishable from a
-                // driver that really did report zero for them.
-                if (returnedSize < structureLength)
-                    throw new InvalidDataException($"The device returned {returnedSize.ToString(CultureInfo.InvariantCulture)} bytes for a {structureLength.ToString(CultureInfo.InvariantCulture)}-byte structure");
+                return (int)returnedSize;
             }
         }
     }

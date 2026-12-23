@@ -49,6 +49,59 @@ public sealed class DynamicMarkupInsertionTests : IDisposable
         Assert.Equal("x", document.GetElementById("d")!.TextContent);
     }
 
+    // The characters already written are not copied by each call: the page stays under the default memory limit
+    [Theory]
+    [InlineData("document.write(i + ' ');")]
+    [InlineData("document.write('<b'); document.write('>' + i + '</b> ');")]
+    public void Write_ManyCalls_StayUnderTheMemoryLimit(string statement)
+    {
+        var document = Load("<body><div id=d><script>for (let i = 0; i < 10000; i++) { " + statement + " }</script></div>" + string.Concat(Enumerable.Repeat("<p>text</p>", 50_000)));
+        Assert.Empty(_errors);
+        var text = document.GetElementById("d")!.TextContent!;
+        Assert.EndsWith(" 9998 9999 ", text);
+        Assert.Contains("0 1 2 3 ", text);
+    }
+
+    [Fact]
+    public void Write_TextReadAndChangedBetweenTwoCalls_IsAppended()
+    {
+        var document = Load("""
+            <body><script>
+            const log = [];
+            document.write('<p id=p>a');
+            const text = document.getElementById('p').firstChild;
+            for (const c of 'bcd') { document.write(c); log.push(text.data, text.length); }
+            document.write('e');
+            document.write('f');
+            text.data = text.data.toUpperCase();
+            document.write('g');
+            document.write('h');
+            text.deleteData(0, 1);
+            document.write('i</p>');
+            document.title = log.join() + ' ' + document.getElementById('p').textContent;
+            </script>
+            """);
+        Assert.Empty(_errors);
+        Assert.Equal("ab,2,abc,3,abcd,4 BCDEFghi", document.Title);
+    }
+
+    // The attributes of the next html tags are added to the element that the scripts changed
+    [Fact]
+    public void Write_HtmlTagsAfterTheAttributesOfTheElementChanged_AddTheMissingAttributes()
+    {
+        var document = Load("""
+            <html a1=1 a2=1><body><script>
+            document.write('<html b=1 c=1>');
+            document.documentElement.removeAttribute('a1');
+            document.documentElement.removeAttribute('b');
+            document.documentElement.setAttribute('d', '1');
+            document.write('<html a1=2 a2=2 b=2 c=2 d=2 e=2>');
+            </script>
+            """);
+        Assert.Empty(_errors);
+        Assert.Equal("a1=2 a2=1 b=2 c=1 d=1 e=2", string.Join(' ', document.DocumentElement!.Attributes.Select(attribute => attribute.Name + "=" + attribute.Value).Order(StringComparer.Ordinal)));
+    }
+
     [Fact]
     public void Write_LineFeedAfterACarriageReturnOfAnotherCall_IsIgnored()
     {

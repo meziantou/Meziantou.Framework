@@ -525,46 +525,74 @@ public sealed class BrowsingContextTests
             return (document.GetElementById("b")!.TextContent, document.CharacterSet);
         });
         Assert.Equal(("café", "UTF-8"), (text, characterSet));
+    }
 
-        // Runs the tasks of the event loop on the current thread until no task is queued and no asynchronous operation is in progress
-        static void RunUntilIdleOnCurrentThread(DomEventLoop eventLoop)
+    [Theory(DisableParallelization = true)]
+    [InlineData("<p>some text of a paragraph\n")]
+    [InlineData("a")]
+    public void Navigate_StreamedResponse_ManyChunks_AreNotCopiedForEachChunk(string content)
+    {
+        const int Length = 4_000_000;
+        var bytes = Encoding.UTF8.GetBytes("<!DOCTYPE html><body><pre>" + string.Concat(Enumerable.Repeat(content, Length / content.Length)));
+        using var context = new BrowsingContext();
+        var chunks = System.Threading.Channels.Channel.CreateUnbounded<ReadOnlyMemory<byte>>();
+        var document = context.Navigate("https://example.com/", _ => new DocumentResource(bytes.AsMemory(0, 16384))
         {
-            var gate = new object();
-            var signaled = false;
-            eventLoop.WorkSignal = () =>
+            Headers = [new("Content-Type", "text/html; charset=utf-8")],
+            RemainingContentBytes = chunks.Reader.ReadAllAsync(),
+        });
+
+        for (var i = 16384; i < bytes.Length; i += 16384)
+        {
+            chunks.Writer.TryWrite(bytes.AsMemory(i, Math.Min(16384, bytes.Length - i)));
+        }
+
+        chunks.Writer.Complete();
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        RunUntilIdleOnCurrentThread(context.EventLoop);
+        allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+        Assert.Equal(Length / content.Length * content.Replace("<p>", "", StringComparison.Ordinal).Length, document.Body!.TextContent!.Length);
+        Assert.InRange(allocated, 0, 300_000_000);
+    }
+
+    /// <summary>Runs the tasks of the event loop on the current thread until no task is queued and no asynchronous operation is in progress.</summary>
+    private static void RunUntilIdleOnCurrentThread(DomEventLoop eventLoop)
+    {
+        var gate = new object();
+        var signaled = false;
+        eventLoop.WorkSignal = () =>
+        {
+            lock (gate)
             {
+                signaled = true;
+                Monitor.Pulse(gate);
+            }
+        };
+
+        try
+        {
+            while (true)
+            {
+                eventLoop.RunUntilIdle();
+
+                // An operation queues its task before it ends: the operations are checked before the tasks
+                if (!eventLoop.HasPendingOperations && !eventLoop.HasPendingWork)
+                    return;
+
                 lock (gate)
                 {
-                    signaled = true;
-                    Monitor.Pulse(gate);
-                }
-            };
-
-            try
-            {
-                while (true)
-                {
-                    eventLoop.RunUntilIdle();
-
-                    // An operation queues its task before it ends: the operations are checked before the tasks
-                    if (!eventLoop.HasPendingOperations && !eventLoop.HasPendingWork)
-                        return;
-
-                    lock (gate)
+                    while (!signaled)
                     {
-                        while (!signaled)
-                        {
-                            Monitor.Wait(gate);
-                        }
-
-                        signaled = false;
+                        Monitor.Wait(gate);
                     }
+
+                    signaled = false;
                 }
             }
-            finally
-            {
-                eventLoop.WorkSignal = null;
-            }
+        }
+        finally
+        {
+            eventLoop.WorkSignal = null;
         }
     }
 

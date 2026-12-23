@@ -313,7 +313,7 @@ internal sealed class HtmlScriptingParser(Document document, HtmlTreeBuilder bui
 
         var tokenizer = TreeBuilder.Tokenizer;
         var remainingLength = tokenizer.PositionFromEnd;
-        if (_speculativeLength + remainingLength > MaxSpeculativeLength + ((long)MaxSpeculativeLengthPerInputCharacter * tokenizer.Input.Length))
+        if (_speculativeLength + remainingLength > MaxSpeculativeLength + ((long)MaxSpeculativeLengthPerInputCharacter * tokenizer.InputLength))
             return;
 
         _speculativeParser = SpeculativeHtmlParser.Start(Document, TreeBuilder);

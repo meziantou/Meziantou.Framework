@@ -767,7 +767,7 @@ public sealed class HtmlDocumentParser
         {
             builder.MetaElementInsertedInHead = _ =>
             {
-                if (!ReferenceEquals(tokenizer.Input, input))
+                if (tokenizer.IsInputChanged)
                 {
                     builder.MetaElementInsertedInHead = null;
                     return;

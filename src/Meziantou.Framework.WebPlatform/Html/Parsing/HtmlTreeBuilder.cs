@@ -556,7 +556,7 @@ internal sealed partial class HtmlTreeBuilder
 
     private void ParseError(string code)
     {
-        _errorHandler?.Invoke(new HtmlParseErrorInfo(code, _tokenizer.Input, _tokenizer.CurrentTokenEndOffset));
+        _errorHandler?.Invoke(_tokenizer.CreateTokenError(code));
     }
 
     // ----------------------------------------------------------------------------------------------------------------
@@ -1250,7 +1250,7 @@ internal sealed partial class HtmlTreeBuilder
     }
 
     // The text node to which the last characters were appended, and the text nodes whose data is buffered (see
-    // CharacterData.AppendParsedData): the data of the text nodes is a string when Run returns
+    // CharacterData.AppendParsedData): their data is a string when the parser stops
     private Text? _lastAppendedText;
     private List<Text>? _bufferedTexts;
 
@@ -1279,18 +1279,23 @@ internal sealed partial class HtmlTreeBuilder
         }
     }
 
-    /// <summary>Copies the buffered characters to the data of the text nodes (see <see cref="AppendCharacters"/>).</summary>
+    /// <summary>
+    /// Copies the buffered characters to the data of the text nodes (see <see cref="AppendCharacters"/>). When the parser waits
+    /// for more characters, the buffer of the last text node is kept: copying a long text for each chunk of a document, or for
+    /// each call of <c>document.write()</c>, is quadratic. The characters are copied when the data is read.
+    /// </summary>
     private void FlushBufferedTexts()
     {
         if (_bufferedTexts is not { Count: > 0 } texts)
             return;
 
-        foreach (var text in texts)
+        var keepLast = !_stopped && !_abortRequested && ReferenceEquals(texts[^1], _lastAppendedText);
+        for (var i = 0; i < texts.Count - (keepLast ? 1 : 0); i++)
         {
-            text.FlushParsedData();
+            texts[i].FlushParsedData();
         }
 
-        texts.Clear();
+        texts.RemoveRange(0, keepLast ? texts.Count - 1 : texts.Count);
     }
 
     /// <summary>Starts recording the characters that the parser inserts in a script element (see <see cref="TakeParsedScriptText"/>).</summary>

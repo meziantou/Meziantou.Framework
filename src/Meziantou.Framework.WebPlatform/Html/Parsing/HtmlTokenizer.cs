@@ -143,8 +143,29 @@ internal sealed class HtmlTokenizer
         return builder.ToString();
     }
 
+    // The input stream is a list of segments: _input holds the current one, which ends at _end, and _nextSegments holds the
+    // characters that follow it (the characters inserted before the rest of the input, the chunks not read yet). The
+    // positions are indexes of _input, which start at _inputOffset in the input stream; _firstLine is the line of the first
+    // characters of _input, whose previous characters are not kept.
     private string _input;
+    private int _end;
+    private int _inputOffset;
+    private HtmlLinePosition _firstLine = new(Position: 0, Line: 1, LineStart: 0);
+    private readonly List<InputSegment> _nextSegments = [];
+    private int _nextSegmentsLength;
+
+    // The line of the last position given by GetCurrentLineAndColumn, counted incrementally (the characters before the
+    // position of the tokenizer do not change)
+    private HtmlLinePosition _currentLine = new(Position: 0, Line: 1, LineStart: 0);
+
+    private readonly record struct InputSegment(string Text, int Start, int Length);
+
     private readonly Action<HtmlParseErrorInfo>? _errorHandler;
+
+    // The numbers of errors found and reported since the resume point: the characters that follow it are tokenized again when
+    // more characters are inserted
+    private int _errorCount;
+    private int _reportedErrorCount;
     private readonly NameTable _nameTable;
     private int _position;
     private int _tagStart;
@@ -154,6 +175,7 @@ internal sealed class HtmlTokenizer
     // When it can stop before the end of file (_canSuspend), a token that is not complete at the limit is tokenized again
     // from its start when more characters are inserted (see NextTokenSuspendable).
     private int _limit;
+    private bool _isLimitValid;
 
     // The position of the character that follows a carriage return consumed at the limit of the input, or -1
     private int _lineFeedSkipPosition = -1;
@@ -228,7 +250,7 @@ internal sealed class HtmlTokenizer
         _input = input;
         _errorHandler = errorHandler;
         _nameTable = nameTable;
-        UpdateLimit();
+        _end = input.Length;
     }
 
     // ----------------------------------------------------------------------------------------------------------------
@@ -246,7 +268,7 @@ internal sealed class HtmlTokenizer
         set
         {
             _eofInserted = value;
-            UpdateLimit();
+            _isLimitValid = false;
         }
     }
 
@@ -260,47 +282,57 @@ internal sealed class HtmlTokenizer
         set
         {
             _stopFromEnd = value;
-            UpdateLimit();
+            _isLimitValid = false;
         }
     }
 
     /// <summary>Gets the position of the next input character, from the end of the input (the insertion point after a script end tag).</summary>
-    public int PositionFromEnd => _input.Length - _position;
+    public int PositionFromEnd => _end - _position + _nextSegmentsLength;
 
     /// <summary>Gets the characters of the input stream that are not consumed yet (the input of a speculative parser).</summary>
-    public string RemainingInput => _input[_position..];
+    public string RemainingInput => Join(_position, _nextSegments.Count);
 
     /// <summary>
     /// Gets the index in the input of the '&lt;' of the last markup (a tag, a comment, a DOCTYPE...) that does not start in an
     /// escaped script (used by the encoding prescan): the tokenizer may have consumed a tag when it returns the characters
     /// before it.
     /// </summary>
-    public int TagStartPosition => _tagStart;
+    public int TagStartPosition => _inputOffset + _tagStart;
 
     /// <summary>Gets whether a token was consumed after the characters returned by the last call of <see cref="NextToken"/> (it is returned by the next call).</summary>
     public bool HasPendingToken => _pendingTokenType != HtmlTokenType.None;
 
-    /// <summary>Gets the input stream (the characters inserted by <c>document.write()</c> included).</summary>
-    public string Input => _input;
+    /// <summary>Gets the number of characters of the input stream (the consumed ones and the ones inserted by <c>document.write()</c> included).</summary>
+    public int InputLength => _inputOffset + _end + _nextSegmentsLength;
+
+    /// <summary>Gets whether characters were inserted in the input stream, or replaced, since the tokenizer was created.</summary>
+    public bool IsInputChanged { get; private set; }
 
     /// <summary>
-    /// Gets the offset in <see cref="Input"/> of the parse errors of the tree builder: the last character of the current token,
-    /// or the end of the input for the end-of-file token.
+    /// Creates a parse error of the tree builder: its position is the last character of the current token, or the end of the
+    /// input for the end-of-file token.
     /// </summary>
-    public int CurrentTokenEndOffset => TokenType switch
+    public HtmlParseErrorInfo CreateTokenError(string code) => CreateError(code, TokenType switch
     {
         HtmlTokenType.EndOfFile => _position,
 
         // The tokenizer consumed the markup after the characters: they end before its '<'
         HtmlTokenType.Characters when _pendingTokenType is not (HtmlTokenType.None or HtmlTokenType.EndOfFile) => Math.Max(0, _tagStart - 1),
         _ => Math.Max(0, _position - 1),
-    };
+    });
 
-    // The line and the start of the line of a position of the input, counted incrementally (the characters before the
-    // position of the tokenizer do not change)
-    private int _lineCountPosition;
-    private int _lineCountLine = 1;
-    private int _lineCountLineStart;
+    /// <summary>Reports an error, unless it was reported before the tokenizer went back to its resume point.</summary>
+    private void ReportError(HtmlParseErrorInfo error)
+    {
+        _errorCount++;
+        if (_errorCount <= _reportedErrorCount)
+            return;
+
+        _reportedErrorCount = _errorCount;
+        _errorHandler?.Invoke(error);
+    }
+
+    private HtmlParseErrorInfo CreateError(string code, int index) => new(code, _input, index, _inputOffset, _firstLine);
 
     /// <summary>
     /// Gets the line (1-based) and the column (0-based, in UTF-16 code units) of the next input character, e.g. the start of
@@ -308,64 +340,141 @@ internal sealed class HtmlTokenizer
     /// </summary>
     public (int Line, int Column) GetCurrentLineAndColumn()
     {
-        var position = Math.Min(_position, _input.Length);
-        if (position < _lineCountPosition)
+        var position = Math.Min(_position, _end);
+        if (position < _currentLine.Position)
         {
-            _lineCountPosition = 0;
-            _lineCountLine = 1;
-            _lineCountLineStart = 0;
+            _currentLine = _firstLine;
         }
 
+        _currentLine = GetLinePosition(_currentLine, position);
+        return (_currentLine.Line, position - _currentLine.LineStart);
+    }
+
+    /// <summary>Returns the line of a position of the current input, counted from a previous position.</summary>
+    private HtmlLinePosition GetLinePosition(HtmlLinePosition start, int position)
+    {
+        var (_, line, lineStart) = start;
+
         // Fast path: without CR, the lines end at the LF characters
-        var slice = _input.AsSpan(_lineCountPosition, position - _lineCountPosition);
+        var slice = _input.AsSpan(start.Position, position - start.Position);
         if (!slice.Contains('\r'))
         {
             var lineFeedCount = slice.Count('\n');
             if (lineFeedCount > 0)
             {
-                _lineCountLine += lineFeedCount;
-                _lineCountLineStart = _lineCountPosition + slice.LastIndexOf('\n') + 1;
+                line += lineFeedCount;
+                lineStart = start.Position + slice.LastIndexOf('\n') + 1;
             }
 
-            _lineCountPosition = position;
-            return (_lineCountLine, position - _lineCountLineStart);
+            return new HtmlLinePosition(position, line, lineStart);
         }
 
-        for (var i = _lineCountPosition; i < position; i++)
+        for (var i = start.Position; i < position; i++)
         {
             var c = _input[i];
-            if (c == '\n' || (c == '\r' && (i + 1 >= _input.Length || _input[i + 1] != '\n')))
+            if (c == '\n' || (c == '\r' && (i + 1 >= _end || _input[i + 1] != '\n')))
             {
-                _lineCountLine++;
-                _lineCountLineStart = i + 1;
+                line++;
+                lineStart = i + 1;
             }
         }
 
-        _lineCountPosition = position;
-        return (_lineCountLine, position - _lineCountLineStart);
+        return new HtmlLinePosition(position, line, lineStart);
     }
 
     /// <summary>Gets whether the last call of <see cref="NextToken"/> stopped at the limit without a token (it returned <see cref="HtmlTokenType.None"/>).</summary>
     public bool IsWaitingForInput { get; private set; }
 
-    /// <summary>Inserts characters in the input stream, at a position given from the end of the input (https://html.spec.whatwg.org/multipage/dynamic-markup-insertion.html#document-write-steps).</summary>
+    /// <summary>
+    /// Inserts characters in the input stream, at a position given from the end of the input (https://html.spec.whatwg.org/multipage/dynamic-markup-insertion.html#document-write-steps).
+    /// The input is not copied: it is split at this position, and the tokenizer reads the inserted characters when it reaches them.
+    /// </summary>
     public void Insert(int positionFromEnd, string text)
     {
-        _input = _input.Insert(_input.Length - positionFromEnd, text);
-        UpdateLimit();
+        IsInputChanged = true;
+        _isLimitValid = false;
+        if (text.Length == 0)
+            return;
+
+        var index = _nextSegments.Count;
+        var followingLength = 0;
+        while (index > 0 && followingLength < positionFromEnd)
+        {
+            index--;
+            followingLength += _nextSegments[index].Length;
+        }
+
+        if (followingLength > positionFromEnd)
+        {
+            // The position is in the segment at the index
+            var segment = _nextSegments[index];
+            var length = followingLength - positionFromEnd;
+            _nextSegments[index] = segment with { Length = length };
+            index++;
+            _nextSegments.Insert(index, new InputSegment(segment.Text, segment.Start + length, segment.Length - length));
+        }
+        else if (followingLength < positionFromEnd)
+        {
+            // The position is in the current segment, whose next characters become a segment
+            var length = Math.Min(positionFromEnd - followingLength, _end - _position);
+            if (length > 0)
+            {
+                _end -= length;
+                _nextSegments.Insert(0, new InputSegment(_input, _end, length));
+                _nextSegmentsLength += length;
+            }
+
+            index = 0;
+        }
+
+        _nextSegments.Insert(index, new InputSegment(text, 0, text.Length));
+        _nextSegmentsLength += text.Length;
     }
 
     /// <summary>Replaces the characters of the input that are not consumed yet (the parser changes the encoding of the rest of the input).</summary>
     public void ReplaceRemainingInput(string text)
     {
-        _input = string.Concat(_input.AsSpan(0, _position), text);
-        UpdateLimit();
+        _end = _position;
+        _nextSegments.Clear();
+        _nextSegmentsLength = 0;
+        Insert(positionFromEnd: 0, text);
     }
 
+    /// <summary>
+    /// Updates the limit after a change of the input or of the insertion point. The next segments that precede the limit
+    /// become the current one, without the characters already consumed: a document that arrives in many chunks, or that is
+    /// written by many calls of <c>document.write()</c>, is copied a constant number of times.
+    /// </summary>
     private void UpdateLimit()
     {
-        _limit = _input.Length - (_stopFromEnd ?? 0);
+        _isLimitValid = true;
         _canSuspend = _stopFromEnd is not null || !_eofInserted;
+        var remainingLength = _nextSegmentsLength - (_stopFromEnd ?? 0);
+        if (remainingLength > 0)
+        {
+            var count = 0;
+            for (var length = 0; length < remainingLength; count++)
+            {
+                var segment = _nextSegments[count];
+                length += segment.Length;
+                if (length > remainingLength)
+                {
+                    // The limit is in the segment
+                    var following = length - remainingLength;
+                    _nextSegments[count] = segment with { Length = segment.Length - following };
+                    _nextSegments.Insert(count + 1, new InputSegment(segment.Text, segment.Start + segment.Length - following, following));
+                    length = remainingLength;
+                }
+            }
+
+            MoveToNextSegments(count);
+            _nextSegmentsLength -= remainingLength;
+            _limit = _end;
+        }
+        else
+        {
+            _limit = _end + remainingLength;
+        }
 
         // https://html.spec.whatwg.org/multipage/parsing.html#preprocessing-the-input-stream: a line feed that follows a
         // carriage return is ignored, also when they are inserted separately
@@ -378,6 +487,74 @@ internal sealed class HtmlTokenizer
 
             _lineFeedSkipPosition = -1;
         }
+    }
+
+    private void MoveToNextSegments(int count)
+    {
+        // The states look at the previous characters when they reconsume a character or report an error, and the carriage
+        // return before a line feed is not the end of a line
+        string input;
+        int start;
+        int end;
+        var keptLength = _errorHandler is not null || _reconsume || (_position > 0 && _input[_position - 1] == '\r') ? Math.Min(_position - _firstLine.Position, 2) : 0;
+        if (count == 1 && keptLength == 0 && _position == _end)
+        {
+            (input, start, var length) = _nextSegments[0];
+            end = start + length;
+        }
+        else
+        {
+            input = Join(_position - keptLength, count);
+            start = keptLength;
+            end = input.Length;
+        }
+
+        _nextSegments.RemoveRange(0, count);
+
+        // The positions are the ones of the new input
+        var offset = _position - start;
+        var firstPosition = _position - keptLength;
+        _firstLine = GetLinePosition(_currentLine.Position <= firstPosition ? _currentLine : _firstLine, firstPosition).Move(offset);
+        _currentLine = _firstLine;
+        _input = input;
+        _end = end;
+        _inputOffset += offset;
+        _position -= offset;
+        _tagStart -= offset;
+        _streamErrorsReportedUpTo -= offset;
+        _resumePoint.Position -= offset;
+        _resumePoint.StreamErrorsReportedUpTo -= offset;
+        if (_lineFeedSkipPosition >= 0)
+        {
+            _lineFeedSkipPosition -= offset;
+        }
+    }
+
+    /// <summary>Returns the characters of the current segment from a position, and the ones of the next segments.</summary>
+    private string Join(int start, int segmentCount)
+    {
+        if (segmentCount == 0)
+            return _input[start.._end];
+
+        var length = _end - start;
+        for (var i = 0; i < segmentCount; i++)
+        {
+            length += _nextSegments[i].Length;
+        }
+
+        return string.Create(length, (Tokenizer: this, Start: start, SegmentCount: segmentCount), static (span, state) =>
+        {
+            var tokenizer = state.Tokenizer;
+            var current = tokenizer._input.AsSpan(state.Start, tokenizer._end - state.Start);
+            current.CopyTo(span);
+            span = span[current.Length..];
+            for (var i = 0; i < state.SegmentCount; i++)
+            {
+                var (text, segmentStart, segmentLength) = tokenizer._nextSegments[i];
+                text.AsSpan(segmentStart, segmentLength).CopyTo(span);
+                span = span[segmentLength..];
+            }
+        });
     }
 
     /// <summary>Thrown when the tokenizer reaches its limit before the end of the file: the current token is tokenized again later.</summary>
@@ -412,6 +589,8 @@ internal sealed class HtmlTokenizer
             CharacterCount = _characters.Length,
             StreamErrorsReportedUpTo = _streamErrorsReportedUpTo,
         };
+        _reportedErrorCount -= _errorCount;
+        _errorCount = 0;
     }
 
     private void RestoreResumePoint()
@@ -423,6 +602,7 @@ internal sealed class HtmlTokenizer
         _current = _resumePoint.Current;
         _characters.Truncate(_resumePoint.CharacterCount);
         _streamErrorsReportedUpTo = _resumePoint.StreamErrorsReportedUpTo;
+        _errorCount = 0;
     }
 
     private static bool IsTextState(TokenizerState state) => state is TokenizerState.Data or TokenizerState.Rcdata or TokenizerState.Rawtext or TokenizerState.ScriptData or TokenizerState.Plaintext;
@@ -501,6 +681,11 @@ internal sealed class HtmlTokenizer
         {
             ReturnPendingToken();
             return TokenType;
+        }
+
+        if (!_isLimitValid)
+        {
+            UpdateLimit();
         }
 
         if (_canSuspend)
@@ -667,18 +852,18 @@ internal sealed class HtmlTokenizer
 
         if (char.IsHighSurrogate((char)c))
         {
-            if (_position < _input.Length && char.IsLowSurrogate(_input[_position]))
+            if (_position < _end && char.IsLowSurrogate(_input[_position]))
             {
                 var codePoint = char.ConvertToUtf32((char)c, _input[_position]);
                 if ((codePoint & 0xFFFE) == 0xFFFE)
                 {
-                    _errorHandler!(new HtmlParseErrorInfo("noncharacter-in-input-stream", _input, offset));
+                    ReportError(CreateError("noncharacter-in-input-stream", offset));
                 }
 
                 return;
             }
 
-            _errorHandler!(new HtmlParseErrorInfo("surrogate-in-input-stream", _input, offset));
+            ReportError(CreateError("surrogate-in-input-stream", offset));
             return;
         }
 
@@ -687,19 +872,19 @@ internal sealed class HtmlTokenizer
             if (offset > 0 && char.IsHighSurrogate(_input[offset - 1]))
                 return;
 
-            _errorHandler!(new HtmlParseErrorInfo("surrogate-in-input-stream", _input, offset));
+            ReportError(CreateError("surrogate-in-input-stream", offset));
             return;
         }
 
         if (c is (>= 0xFDD0 and <= 0xFDEF) or 0xFFFE or 0xFFFF)
         {
-            _errorHandler!(new HtmlParseErrorInfo("noncharacter-in-input-stream", _input, offset));
+            ReportError(CreateError("noncharacter-in-input-stream", offset));
             return;
         }
 
         if (c is ((>= 0x01 and <= 0x1F) and not ('\t' or '\n' or '\f' or '\r')) or (>= 0x7F and <= 0x9F))
         {
-            _errorHandler!(new HtmlParseErrorInfo("control-character-in-input-stream", _input, offset));
+            ReportError(CreateError("control-character-in-input-stream", offset));
         }
     }
 
@@ -940,13 +1125,13 @@ internal sealed class HtmlTokenizer
             return;
 
         var offset = _current == Eof && !_reconsume ? _position : Math.Max(0, _position - 1);
-        _errorHandler(new HtmlParseErrorInfo(code, _input, offset));
+        ReportError(CreateError(code, offset));
     }
 
     /// <summary>Reports an error at the next input character (used by the states that look ahead and by character references).</summary>
     private void ReportErrorAtNextCharacter(string code)
     {
-        _errorHandler?.Invoke(new HtmlParseErrorInfo(code, _input, _reconsume && _current != Eof ? Math.Max(0, _position - 1) : _position));
+        ReportError(CreateError(code, _reconsume && _current != Eof ? Math.Max(0, _position - 1) : _position));
     }
 
     private void CreateDoctypeToken()

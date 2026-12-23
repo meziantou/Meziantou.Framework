@@ -29,7 +29,7 @@ internal sealed class CodeOwnersPatternMatcher
             pattern = pattern[1..];
         }
 
-        pattern = pattern.Replace("\\ ", " ", StringComparison.Ordinal).Replace("\\\t", " ", StringComparison.Ordinal);
+        pattern = ReplaceEscapedWhitespace(pattern);
         if (!pattern.StartsWith('/', StringComparison.Ordinal))
         {
             pattern = "/**/" + pattern;
@@ -50,18 +50,48 @@ internal sealed class CodeOwnersPatternMatcher
         if (dialect is CodeOwnersDialect.GitLab)
         {
             globDialect = GlobDialect.GitLabCodeOwners;
-
-            // The '!' of an exclusion is not part of the pattern. A line made of a single '!' leaves an empty pattern,
-            // which GitLab normalizes to "/**/**/*": it excludes every path from the section. Globbing rejects an empty
-            // pattern, so use "/", which GitLab normalizes to "/**/*" and matches the same paths.
-            if (IsExclusion(pattern, dialect))
-            {
-                pattern = pattern.Length is 1 ? "/" : pattern[1..];
-            }
+            pattern = GetFnmatchPattern(NormalizeGitLabPattern(escapedPattern));
+            if (pattern is null)
+                return new CodeOwnersPatternMatcher(glob: null);
         }
 
         // A pattern the dialect rejects, such as one holding an empty path segment, never matches
         return new CodeOwnersPatternMatcher(Glob.TryParse(pattern, globDialect, GlobOptions.None, out var glob) ? glob : null);
+    }
+
+    /// <summary>Replaces the escaped whitespace with a space, as GitLab does before it reads the other escape characters: in <c>\\</c> followed by a space, the second <c>\</c> escapes the space.</summary>
+    public static string ReplaceEscapedWhitespace(string pattern)
+    {
+        foreach (var whitespace in (ReadOnlySpan<string>)["\\ ", "\\\t", "\\\r", "\\\v", "\\\f"])
+        {
+            pattern = pattern.Replace(whitespace, " ", StringComparison.Ordinal);
+        }
+
+        return pattern;
+    }
+
+    /// <summary>Rewrites the parts of a normalized pattern that <c>File.fnmatch</c>, which GitLab uses, does not read as Globbing does.</summary>
+    /// <returns>The pattern, or <see langword="null"/> when it does not match the path of a file.</returns>
+    private static string? GetFnmatchPattern(string pattern)
+    {
+        // A '\' that escapes nothing has no effect
+        var backslashCount = pattern.Length - pattern.AsSpan().TrimEnd('\\').Length;
+        if (backslashCount % 2 is 1)
+        {
+            pattern = pattern[..^1];
+
+            // The path of a file does not end with a '/'
+            if (pattern.EndsWith('/', StringComparison.Ordinal))
+                return null;
+        }
+
+        // The '**' of '**\/' is not a globstar: it matches one name, as '*' does
+        while (pattern.Contains("/**\\/", StringComparison.Ordinal))
+        {
+            pattern = pattern.Replace("/**\\/", "/*/", StringComparison.Ordinal);
+        }
+
+        return pattern;
     }
 
     /// <summary>Determines whether the pattern matches the path of a file, relative to the root of the repository and without a leading '/'.</summary>

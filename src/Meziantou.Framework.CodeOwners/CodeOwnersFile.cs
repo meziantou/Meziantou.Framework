@@ -205,12 +205,10 @@ public sealed class CodeOwnersFile
     /// <remarks>The returned <see cref="CodeOwnersFile"/> does not reference <paramref name="content"/>: every value it exposes is copied out of it.</remarks>
     public static CodeOwnersFile Parse(ReadOnlySpan<char> content, CodeOwnersDialect dialect)
     {
-        var context = new CodeOwnersParserContext(content, dialect);
-        var entries = context.Parse();
-        if (context.HasError)
-            throw new CodeOwnersParseException(context.CreateError());
+        if (!TryParse(content, dialect, out var file, out var error))
+            throw new CodeOwnersParseException(error);
 
-        return Create(entries, context, dialect);
+        return file;
     }
 
     /// <summary>Parses the content of a CODEOWNERS file and returns a value indicating whether it is valid.</summary>
@@ -255,7 +253,13 @@ public sealed class CodeOwnersFile
     /// <remarks>The parsed <see cref="CodeOwnersFile"/> does not reference <paramref name="content"/>: every value it exposes is copied out of it.</remarks>
     public static bool TryParse(ReadOnlySpan<char> content, CodeOwnersDialect dialect, [NotNullWhen(true)] out CodeOwnersFile? file, out CodeOwnersParseError error)
     {
-        var context = new CodeOwnersParserContext(content, dialect);
+        if (dialect is CodeOwnersDialect.GitLab)
+        {
+            file = GitLabParser.TryParse(content, out var gitLabEntries, out var sections, out error) ? new CodeOwnersFile(gitLabEntries, sections) : null;
+            return file is not null;
+        }
+
+        var context = new GitHubParser(content);
         var entries = context.Parse();
         if (context.HasError)
         {
@@ -264,23 +268,21 @@ public sealed class CodeOwnersFile
             return false;
         }
 
-        file = Create(entries, context, dialect);
+        file = new CodeOwnersFile(entries, gitLabSections: null);
         error = default;
         return true;
     }
 
-    private static CodeOwnersFile Create(IReadOnlyList<CodeOwnersEntry> entries, in CodeOwnersParserContext context, CodeOwnersDialect dialect)
-    {
-        return new CodeOwnersFile(entries, dialect is CodeOwnersDialect.GitLab ? context.CreateGitLabSections() : null);
-    }
-
-    /// <summary>Compares the owners as the hosts do: the case of the names is ignored.</summary>
+    /// <summary>Compares the owners as the hosts do: the case of the names is ignored, and a role is singular or plural.</summary>
     private sealed class CodeOwnerIgnoreCaseComparer : IEqualityComparer<CodeOwner>
     {
         public static CodeOwnerIgnoreCaseComparer Instance { get; } = new();
 
-        public bool Equals(CodeOwner x, CodeOwner y) => x.Type == y.Type && string.Equals(x.Name, y.Name, StringComparison.OrdinalIgnoreCase);
+        public bool Equals(CodeOwner x, CodeOwner y) => x.Type == y.Type && GetName(x).Equals(GetName(y), StringComparison.OrdinalIgnoreCase);
 
-        public int GetHashCode(CodeOwner obj) => HashCode.Combine(obj.Type, StringComparer.OrdinalIgnoreCase.GetHashCode(obj.Name));
+        public int GetHashCode(CodeOwner obj) => HashCode.Combine(obj.Type, string.GetHashCode(GetName(obj), StringComparison.OrdinalIgnoreCase));
+
+        // '@@owner' and '@@owners' are the same role
+        private static ReadOnlySpan<char> GetName(CodeOwner owner) => owner.Type is CodeOwnerType.Role ? GitLabOwnerCollection.GetSingularRole(owner.Name) : owner.Name;
     }
 }

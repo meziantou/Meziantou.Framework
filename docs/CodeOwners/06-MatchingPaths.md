@@ -7,7 +7,7 @@ description: Find the entries and the owners of a path with the matching rules o
 
 ## Find the owners of a path
 
-[GetOwners](cref:Meziantou.Framework.CodeOwners.CodeOwnersFile.GetOwners) returns the owners of the entries that own a path, without duplicates. The names are compared without case, as the hosts do, so `@User @user` gives the first one only:
+[GetOwners](cref:Meziantou.Framework.CodeOwners.CodeOwnersFile.GetOwners) returns the owners of the entries that own a path, without duplicates. The names are compared without case, as the hosts do, so `@User @user` gives the first one only. So does a role written in the singular and in the plural, such as `@@owner @@owners`:
 
 <!-- ref:../../tests/Meziantou.Framework.CodeOwners.Tests/CodeOwnersParserTests.cs;region=CodeOwnersFile_GetOwners;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -114,6 +114,7 @@ Assert.Empty(file.GetOwners("src/Api/Controller.cs"));
 - A pattern that does not start with a `/` matches at any depth, as if it started with `/**/`: `docs/*.md` matches `src/docs/README.md`.
 - A pattern that ends with a `/` matches every file below the directory. Without the trailing `/`, `/docs` only matches a file named `docs`, not the files of a `docs` directory.
 - `**/` matches any number of directories. A `**` that a `/` does not follow is a `*`: `/src/**` only matches the names directly in `src`.
+- A backslash escapes the next character. A `**` before an escaped `/`, as in `**\/`, is a `*`, and a backslash at the end of the pattern is ignored.
 - `[abc]`, `[a-z]`, `[!abc]` and `[^abc]` are bracket expressions. As in Ruby, a `]` always closes the expression, so `[]` matches nothing, and a reversed range such as `[z-a]` matches its two bounds.
 
 The same file can give other owners with the other dialect:
@@ -155,7 +156,7 @@ Assert.Equal(["vendor-team"], file.GetOwners("vendor/gems/gem.rb").Select(owner 
 ```
 <!-- endref -->
 
-- [FindEntries](cref:Meziantou.Framework.CodeOwners.CodeOwnersFile.FindEntries) never returns an exclusion, and the owners written after an exclusion are ignored.
+- [FindEntries](cref:Meziantou.Framework.CodeOwners.CodeOwnersFile.FindEntries) never returns an exclusion. GitLab ignores the text written after an exclusion, even when it is not an owner, so its [Owners](cref:Meziantou.Framework.CodeOwners.CodeOwnersEntry.Owners) list is empty.
 - An entry with the same pattern, later in the section, replaces the exclusion: after `!*.rb` and `*.rb @ruby-team`, `ruby-team` owns the Ruby files. The documentation of GitLab says that an excluded path cannot be included again, but its code replaces the exclusion in this case.
 - The [Pattern](cref:Meziantou.Framework.CodeOwners.CodeOwnersEntry.Pattern) of an exclusion keeps its `!`. [IsMatch](cref:Meziantou.Framework.CodeOwners.CodeOwnersEntry.IsMatch) tests the pattern without it.
 - `\!` is a pattern that starts with a literal `!`, not an exclusion. With GitHub, `!` is always an ordinary character.

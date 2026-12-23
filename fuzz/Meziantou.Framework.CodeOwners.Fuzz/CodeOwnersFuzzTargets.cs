@@ -10,7 +10,7 @@ namespace Meziantou.Framework.CodeOwners.Fuzz;
 /// agree, and <c>Parse</c> only throws <see cref="CodeOwnersParseException"/>. An error points at a character of the input
 /// that can start the construct it reports, and the lines before it parse. A valid file is made of lines: every prefix
 /// that ends a line parses into a prefix of its entries, and an entry is a non-empty pattern without a line break and
-/// well-formed owners. Both dialects read a file without sections, roles, owners in an inline comment or owners followed by punctuation the same way. Writing the entries back
+/// well-formed owners. Both dialects read a simple file the same way, and the GitLab dialect finds the entries, the owners and the errors that a port of the code of GitLab finds. Writing the entries back
 /// (<see cref="CodeOwnersSection.ToString"/>, <see cref="CodeOwnersEntry.ToString"/>) gives a file that
 /// parses into equal entries whatever its line endings, and writing is a fixed point. <see cref="CodeOwnersFile.FindEntries"/>
 /// agrees with a search of the entries from the end (the last match of the file for GitHub, of each section without a
@@ -25,6 +25,8 @@ public static partial class CodeOwnersFuzzTargets
     private const int MaxEqualityChecks = 16;
     private const int MaxMatchPaths = 16;
 
+    private static readonly char[] GitLabWhitespace = [' ', '\t', '\r', '\n', '\v', '\f'];
+
     private static readonly string[] DefaultPaths = ["README.md", "src/Program.cs", "docs/a/b.md", ".github/CODEOWNERS", "apps/github/app.js", "a"];
 
     private static readonly CodeOwnersDialect[] Dialects = Enum.GetValues<CodeOwnersDialect>();
@@ -34,7 +36,7 @@ public static partial class CodeOwnersFuzzTargets
         "*", "**", "/", "/**/", "*.js", "docs/", "/apps/github", "[abc]", "?", "!", "#", "# comment\n", " ", "  ", "\t", "\n", "\r\n", "\r", "\\", "\\ ", "\\#", "\\[",
         "@", "@@", "@user1", "@org/team-name", "user@example.com", "a@b", "@a@b", "@@developer", "@@developers", "@@maintainer", "@@Maintainers", "@@owner", "@@owners", "@@guest",
         "[", "]", "^", "^[", "[Section]", "^[Optional Section]", "[Test][2]", "[2]", "[0]", "[-1]", "[+3]", "[ 2]", "[abc]", "[2147483648]", "] ", "[Docs] @docs-team\n",
-        "[Docs]@docs-team\n", "[Docs][2]@docs-team\n", "@a.", "@-a", "a@b.com,", "a@@", "[codeowners]\n", "^[codeowners]\n", "[CodeOwners]\n", "^[Docs]\n", "!*.js\n*.js ", "@a,", "@User1", "org/", " # @user1", " #@user1, ", " # ask (user@example.com)",
+        "[Docs]@docs-team\n", "[Docs][2]@docs-team\n", "@a.", "@-a", "a@b.com,", "a@@", "(@a-", "@a.git", "@a.atom/b", "\v", "\f", "\u00A0", "**\\/", "\\\n", "\\\\ ", "[ 2 ]", "[ß]\n[ss]\n", "[codeowners]\n", "^[codeowners]\n", "[CodeOwners]\n", "^[Docs]\n", "!*.js\n*.js ", "@a,", "@User1", "org/", " # @user1", " #@user1, ", " # ask (user@example.com)",
     ];
 
     private static readonly string[] RealWorldFiles =
@@ -81,12 +83,17 @@ public static partial class CodeOwnersFuzzTargets
 
         CheckLinePrefixes(content, dialect, file, error);
 
-        // The dialects only differ on sections, roles, owners in inline comments and owners followed by punctuation
-        if (!content.Contains('[', StringComparison.Ordinal) && !content.Contains("@@", StringComparison.Ordinal) && !SplitLines(content).Any(line => HasInlineCommentWithOwner(line) || OwnerWithPunctuationRegex().IsMatch(line)))
+        if (dialect is CodeOwnersDialect.GitLab)
+        {
+            CheckGitLab(content, file, error);
+        }
+
+        // The dialects read the files made of patterns without escapes and of ordinary owners the same way
+        if (SplitLines(content, CodeOwnersDialect.GitHub).All(line => SimpleLineRegex().IsMatch(line)) && SplitLines(content, CodeOwnersDialect.GitLab).All(line => !line.TrimEnd('\r').Contains('\r', StringComparison.Ordinal)))
         {
             var otherDialect = dialect is CodeOwnersDialect.GitHub ? CodeOwnersDialect.GitLab : CodeOwnersDialect.GitHub;
             var (otherFile, otherError) = ParseEveryWay(content, otherDialect);
-            FuzzAssert.Equal(Describe(file, error), Describe(otherFile, otherError), $"{dialect} and {otherDialect} disagree on a file without sections, roles, owners in inline comments or owners followed by punctuation");
+            FuzzAssert.Equal(Describe(file, error), Describe(otherFile, otherError), $"{dialect} and {otherDialect} disagree on a simple file");
 
             // The dialect is part of the value of an entry: it changes the paths the pattern matches
             if (file is not null && otherFile is not null)
@@ -111,7 +118,8 @@ public static partial class CodeOwnersFuzzTargets
 
         var description = Describe(file.Entries);
         var written = Write(file);
-        foreach (var lineEnding in (string[])["\n", "\r\n", "\r"])
+        // For GitLab, a '\r' does not end a line
+        foreach (var lineEnding in dialect is CodeOwnersDialect.GitLab ? (string[])["\n", "\r\n"] : ["\n", "\r\n", "\r"])
         {
             var text = written.Replace("\n", lineEnding, StringComparison.Ordinal);
             FuzzAssert.True(CodeOwnersFile.TryParse(text, dialect, out var reparsed, out var error), $"The written file does not parse ({error}): {FuzzAssert.Format(text)}");
@@ -150,7 +158,12 @@ public static partial class CodeOwnersFuzzTargets
         FuzzAssert.True(CodeOwnersFile.TryParse(written, dialect, out var reparsed, out var error), $"The written file does not parse ({error}): {FuzzAssert.Format(written)}");
         FuzzAssert.Equal(file.Entries.Count, reparsed.Entries.Count, "The written file has another number of entries");
 
-        var gitLabSections = dialect is CodeOwnersDialect.GitLab ? ReadGitLabSections(content) : [];
+        var gitLabSections = dialect is CodeOwnersDialect.GitLab ? ReadGitLab(content).Sections : [];
+
+        // The port does not have the Unicode case folding
+        if (gitLabSections.Any(section => !section.Name.All(char.IsAscii)))
+            return;
+
         if (dialect is CodeOwnersDialect.GitLab)
         {
             CheckIsOptional(file, gitLabSections);
@@ -237,7 +250,7 @@ public static partial class CodeOwnersFuzzTargets
         FuzzAssert.True(found.SequenceEqual(expected, ReferenceEqualityComparer.Instance), $"FindEntries({FuzzAssert.Format(path)}) returns [{string.Join(", ", found)}] instead of [{string.Join(", ", expected)}]");
 
         var owners = file.GetOwners(path);
-        var expectedOwners = expected.SelectMany(entry => entry.Owners).DistinctBy(owner => (owner.Type, owner.Name.ToUpperInvariant())).ToArray();
+        var expectedOwners = expected.SelectMany(entry => entry.Owners).DistinctBy(owner => (owner.Type, owner.Type is CodeOwnerType.Role && owner.Name[^1] is 's' or 'S' ? owner.Name[..^1].ToUpperInvariant() : owner.Name.ToUpperInvariant())).ToArray();
         FuzzAssert.Equal(Describe(expectedOwners), Describe(owners), $"GetOwners({FuzzAssert.Format(path)}) is not the union of the owners of the entries");
     }
 
@@ -286,22 +299,34 @@ public static partial class CodeOwnersFuzzTargets
         }
     }
 
-    /// <summary>Reads the sections of a valid file as <c>File#get_parsed_data</c> does in the code of GitLab.</summary>
-    private static List<GitLabSection> ReadGitLabSections(string content)
+    /// <summary>Reads a file as <c>File#get_parsed_data</c> does in the code of GitLab, until the first error that the library reports.</summary>
+    private static GitLabFile ReadGitLab(string content)
     {
         var sections = new List<GitLabSection> { new("codeowners") };
+        var entries = new List<GitLabEntry>();
         var currentSection = sections[0];
-        var entryIndex = 0;
-        foreach (var rawLine in SplitLines(content))
+        string? currentName = null;
+        var defaultOwners = "";
+        var lineNumber = 0;
+        foreach (var rawLine in SplitLines(content, CodeOwnersDialect.GitLab))
         {
-            // A backslash alone is not an entry for the library: it has no pattern
-            var line = rawLine.TrimStart(' ', '\t');
-            if (line is "" or "\\" || line.StartsWith('#', StringComparison.Ordinal))
+            lineNumber++;
+            var line = rawLine.Trim(GitLabWhitespace);
+            if (string.IsNullOrWhiteSpace(line) || line[0] is '#')
                 continue;
 
             var header = SectionHeaderRegex().Match(line);
             if (header.Success)
             {
+                // The text that follows the default owners is an error for GitLab, but the library only reports the text that is not a comment or a count
+                currentName = header.Groups["name"].Value;
+                defaultOwners = header.Groups["owners"].Value;
+                var nextText = line[header.Length..];
+                var isNextTextIgnored = nextText is "" || (nextText[0] is '[' or '#' && (defaultOwners is "" || GitLabWhitespace.Contains(defaultOwners[^1])));
+                var count = header.Groups["count"];
+                if (!isNextTextIgnored || (defaultOwners is "" && !count.Success && nextText.StartsWith('[', StringComparison.Ordinal)) || (count.Success && !SingleNumberRegex().IsMatch(count.Value)) || HasInvalidOwner(defaultOwners, ignoreComment: false))
+                    return new GitLabFile(sections, entries, lineNumber);
+
                 // The first header is compared with the default section with case, and the next ones without case
                 var name = header.Groups["name"].Value;
                 var comparison = sections.Count is 1 ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
@@ -316,12 +341,21 @@ public static partial class CodeOwnersFuzzTargets
                 continue;
             }
 
-            currentSection.EntryIndices.Add(entryIndex);
-            currentSection.KeptEntries[NormalizeGitLabPattern(EscapedPatternRegex().Match(line).Value)] = entryIndex;
-            entryIndex++;
+            if (line[0] is '[' || line.StartsWith("^[", StringComparison.Ordinal))
+                return new GitLabFile(sections, entries, lineNumber);
+
+            var pattern = EscapedPatternRegex().Match(line).Value;
+            var owners = line[pattern.Length..];
+            var isExclusion = pattern[0] is '!';
+            if (!isExclusion && HasInvalidOwner(owners, ignoreComment: true))
+                return new GitLabFile(sections, entries, lineNumber);
+
+            currentSection.EntryIndices.Add(entries.Count);
+            currentSection.KeptEntries[NormalizeGitLabPattern(pattern)] = entries.Count;
+            entries.Add(new GitLabEntry(isExclusion, currentName, ExtractReferences(isExclusion ? "" : owners is "" ? defaultOwners : owners)));
         }
 
-        return sections;
+        return new GitLabFile(sections, entries, ErrorLineNumber: 0);
     }
 
     /// <summary>The <c>File#normalize_pattern</c> of GitLab, after it removes the '!' of an exclusion.</summary>
@@ -332,16 +366,60 @@ public static partial class CodeOwnersFuzzTargets
             return "/**/*";
 
         pattern = Regex.Replace(pattern, @"\A\\#", "#", RegexOptions.None, TimeSpan.FromSeconds(10));
-        pattern = Regex.Replace(pattern, @"\\[ \t]+", " ", RegexOptions.None, TimeSpan.FromSeconds(10));
+        pattern = Regex.Replace(pattern, @"\\[ \t\r\n\v\f]+", " ", RegexOptions.None, TimeSpan.FromSeconds(10));
         pattern = pattern.StartsWith('/', StringComparison.Ordinal) ? pattern : "/**/" + pattern;
         return pattern.EndsWith('/', StringComparison.Ordinal) ? pattern + "**/*" : pattern;
     }
 
-    private static bool HasInlineCommentWithOwner(string line)
+    /// <summary>The entries have the owners that GitLab finds, and the first error is on the first line that GitLab reports with an error that it cannot ignore.</summary>
+    private static void CheckGitLab(string content, CodeOwnersFile? file, CodeOwnersParseError error)
     {
-        var index = line.IndexOf('#', StringComparison.Ordinal);
-        return index >= 0 && !line.AsSpan(0, index).Trim(" \t").IsEmpty && line.AsSpan(index).Contains('@');
+        var expected = ReadGitLab(content);
+        FuzzAssert.Equal(expected.ErrorLineNumber, error.LineNumber, "The first error is not on the line where the port of GitLab finds it");
+        if (file is null)
+            return;
+
+        FuzzAssert.Equal(expected.Entries.Count, file.Entries.Count, "The file has another number of entries than with GitLab");
+        foreach (var (entry, expectedEntry) in file.Entries.Zip(expected.Entries))
+        {
+            FuzzAssert.Equal(expectedEntry.IsExclusion, entry.IsExclusion, $"IsExclusion of the entry {entry}");
+            FuzzAssert.Equal(expectedEntry.SectionName, entry.Section?.Name, $"The section of the entry {entry}");
+            foreach (var (type, names) in expectedEntry.Owners)
+            {
+                FuzzAssert.Equal(string.Join(' ', names), string.Join(' ', entry.Owners.Where(owner => owner.Type == type).Select(owner => owner.Name)), $"The owners of type {type} of the entry {entry}");
+            }
+        }
     }
+
+    /// <summary>The <c>ReferenceExtractor</c> of GitLab.</summary>
+    private static Dictionary<CodeOwnerType, string[]> ExtractReferences(string text)
+    {
+        return new()
+        {
+            [CodeOwnerType.EmailAddress] = [.. GitLabEmailRegex().Matches(text).Select(match => match.Value).Distinct(StringComparer.Ordinal)],
+            [CodeOwnerType.Username] = [.. GitLabNameRegex().Matches(text).Select(match => match.Groups["name"].Value).Distinct(StringComparer.Ordinal)],
+            [CodeOwnerType.Role] = [.. GitLabRoleRegex().Matches(text).Select(match => match.Groups["role"].Value).Distinct(StringComparer.Ordinal)],
+        };
+    }
+
+    /// <summary>Determines whether a word is not an owner. The words that follow a '#' are errors for GitLab, but not for the library.</summary>
+    private static bool HasInvalidOwner(string text, bool ignoreComment)
+    {
+        foreach (var word in text.Split(GitLabWhitespace, StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (ignoreComment && word[0] is '#')
+                return false;
+
+            if (ExtractReferences(word).Values.All(names => names.Length is 0))
+                return true;
+        }
+
+        return false;
+    }
+
+    private sealed record GitLabFile(List<GitLabSection> Sections, List<GitLabEntry> Entries, int ErrorLineNumber);
+
+    private sealed record GitLabEntry(bool IsExclusion, string? SectionName, Dictionary<CodeOwnerType, string[]> Owners);
 
     /// <summary>A section as GitLab merges it.</summary>
     private sealed class GitLabSection(string name)
@@ -402,14 +480,14 @@ public static partial class CodeOwnersFuzzTargets
 
     private static void CheckFile(CodeOwnersFile file, string content, CodeOwnersDialect dialect)
     {
-        var lines = SplitLines(content);
+        var lines = SplitLines(content, dialect);
         FuzzAssert.True(file.Entries.Count <= lines.Count, $"{file.Entries.Count} entries come from {lines.Count} lines");
 
         CodeOwnersSection? previousSection = null;
         foreach (var entry in file.Entries)
         {
             var pattern = entry.Pattern;
-            FuzzAssert.True(pattern.Length > 0, "An entry has an empty pattern");
+            FuzzAssert.True(pattern.Length > 0 || (dialect is CodeOwnersDialect.GitLab && entry.ToString() is "\\"), "An entry has an empty pattern");
             FuzzAssert.False(pattern.AsSpan().ContainsAny('\r', '\n'), $"The pattern {FuzzAssert.Format(pattern)} spans several lines");
 
             // Without escapes, a pattern is text of a line
@@ -432,14 +510,14 @@ public static partial class CodeOwnersFuzzTargets
                 FuzzAssert.True(section.RequiredReviewerCount >= 1, $"The section {section} requires {section.RequiredReviewerCount} reviewers");
                 FuzzAssert.Equal(!section.IsOptional, section.IsMandatory, "IsMandatory is not the opposite of IsOptional");
                 FuzzAssert.Equal(section.DefaultOwners.Count > 0, section.HasDefaultOwners, "HasDefaultOwners does not reflect DefaultOwners");
-                FuzzAssert.False(section.Name.AsSpan().ContainsAny(']', '\r', '\n'), $"The section name {FuzzAssert.Format(section.Name)} holds a ']' or a line break");
+                FuzzAssert.False(section.Name.AsSpan().ContainsAny(']', '\n'), $"The section name {FuzzAssert.Format(section.Name)} holds a ']' or a line break");
                 foreach (var owner in section.DefaultOwners)
                 {
                     CheckOwner(owner, dialect);
                 }
 
                 // An entry without owners inherits the default owners of its section, unless a comment follows its pattern
-                FuzzAssert.True(entry.Owners.Count > 0 || !section.HasDefaultOwners || (entry.ToString().EndsWith(" #", StringComparison.Ordinal) && content.Contains('#', StringComparison.Ordinal)), $"The entry {entry} has no owner, but its section {section} has default owners");
+                FuzzAssert.True(entry.Owners.Count > 0 || entry.IsExclusion || !section.HasDefaultOwners || (entry.ToString().EndsWith(" #", StringComparison.Ordinal) && content.Contains('#', StringComparison.Ordinal)), $"The entry {entry} has no owner, but its section {section} has default owners");
                 FuzzAssert.True(section.Equals(section), "A section is not equal to itself");
             }
 
@@ -455,9 +533,12 @@ public static partial class CodeOwnersFuzzTargets
         {
             foreach (var right in entries)
             {
-                FuzzAssert.Equal(left.Equals(right), Describe([left]) == Describe([right]), $"Equals disagrees with the values of {left} and {right}");
+                FuzzAssert.True(left.Equals(right) || Describe([left]) != Describe([right]), $"{left} and {right} have the same values, but are not equal");
                 if (left == right)
                 {
+                    FuzzAssert.Equal(left.Pattern, right.Pattern, "The equal entries have different patterns");
+                    FuzzAssert.Equal(Describe(left.Owners), Describe(right.Owners), "The equal entries have different owners");
+                    FuzzAssert.Equal(left.Section?.Name, right.Section?.Name, "The equal entries have different sections");
                     FuzzAssert.Equal(left.GetHashCode(), right.GetHashCode(), $"The equal entries {left} and {right} have different hash codes");
                 }
 
@@ -473,7 +554,7 @@ public static partial class CodeOwnersFuzzTargets
     private static void CheckEntryToString(CodeOwnersEntry entry, CodeOwnersDialect dialect)
     {
         var line = entry.ToString();
-        FuzzAssert.False(line.AsSpan().ContainsAny('\r', '\n'), $"The entry is written on several lines: {FuzzAssert.Format(line)}");
+        FuzzAssert.False(line.Contains('\n', StringComparison.Ordinal) || (dialect is CodeOwnersDialect.GitHub && line.Contains('\r', StringComparison.Ordinal)), $"The entry is written on several lines: {FuzzAssert.Format(line)}");
         FuzzAssert.False(line[0] is ' ' or '\t', $"The entry is written with leading whitespace: {FuzzAssert.Format(line)}");
         var text = entry.Section is { } section ? section.ToString() + "\n" + line : line;
         FuzzAssert.True(CodeOwnersFile.TryParse(text, dialect, out var reparsed, out var error), $"The written entry does not parse ({error}): {FuzzAssert.Format(text)}");
@@ -528,7 +609,7 @@ public static partial class CodeOwnersFuzzTargets
             FuzzAssert.True(error.Kind is CodeOwnersParseErrorKind.EmptyOwner or CodeOwnersParseErrorKind.InvalidOwner, $"The {dialect} dialect has no section, but reports {error}");
         }
 
-        var lines = SplitLines(content);
+        var lines = SplitLines(content, dialect);
         FuzzAssert.True(error.LineNumber >= 1 && error.LineNumber <= lines.Count, $"The error {error} is not on a line of the input ({lines.Count} lines)");
         var line = lines[error.LineNumber - 1];
         FuzzAssert.True(error.LinePosition >= 1 && error.LinePosition <= line.Length, $"The error {error} is not in its line {FuzzAssert.Format(line)}");
@@ -563,7 +644,7 @@ public static partial class CodeOwnersFuzzTargets
             {
                 i++;
             }
-            else if (content[i] is not ('\r' or '\n'))
+            else if (content[i] is not '\n' && (content[i] is not '\r' || dialect is CodeOwnersDialect.GitLab))
             {
                 continue;
             }
@@ -601,9 +682,12 @@ public static partial class CodeOwnersFuzzTargets
         return sb.ToString();
     }
 
-    /// <summary>Splits the text at CR, LF and CRLF, keeping the empty line that follows a final line break.</summary>
-    private static List<string> SplitLines(string content)
+    /// <summary>Splits the text at CR, LF and CRLF, or only at LF for GitLab, keeping the empty line that follows a final line break.</summary>
+    private static List<string> SplitLines(string content, CodeOwnersDialect dialect)
     {
+        if (dialect is CodeOwnersDialect.GitLab)
+            return [.. content.Split('\n')];
+
         var lines = new List<string>();
         var start = 0;
         for (var i = 0; i < content.Length; i++)
@@ -698,18 +782,28 @@ public static partial class CodeOwnersFuzzTargets
     [GeneratedRegex(@"Content = (?<parts>(?:""(?:[^""\\]|\\.)*""\s*\+\s*)*""(?:[^""\\]|\\.)*"");", RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 10_000)]
     private static partial Regex ConcatenationRegex();
 
-    // The EMAIL_REGEXP of GitLab, without the limits of length and the whitespace, which CheckOwner tests
-    [GeneratedRegex(@"[^@]+@[^@]+(?<![^A-Za-z0-9_])", RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 10_000)]
+    // The regular expressions of GitLab, with the \s and the \w of Ruby, which only match ASCII characters
+    [GeneratedRegex(@"[^@ \t\r\n\v\f]{1,100}@[^@ \t\r\n\v\f]{1,255}(?<![^A-Za-z0-9_])", RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 10_000)]
     private static partial Regex GitLabEmailRegex();
 
-    // '@name.', '@name./name', 'user@example.com,' or 'user@example.com@'
-    [GeneratedRegex(@"(^|[ \t])(@[^ \t@]*\.(/|[ \t]|$)|[^ \t@]+@[^ \t]*(@|[^A-Za-z0-9_ \t]([ \t]|$)))", RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 10_000)]
-    private static partial Regex OwnerWithPunctuationRegex();
+    [GeneratedRegex(@"(?<![A-Za-z0-9_@])@(?<name>(([a-zA-Z0-9_.][a-zA-Z0-9_\-.]{0,254}[a-zA-Z0-9_\-]|[a-zA-Z0-9_])(?<!\.git|\.atom)/){0,20}([a-zA-Z0-9_.][a-zA-Z0-9_\-.]{0,254}[a-zA-Z0-9_\-]|[a-zA-Z0-9_])(?<!\.git|\.atom))", RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 10_000)]
+    private static partial Regex GitLabNameRegex();
 
-    [GeneratedRegex(@"\A\^?\[(?<name>[^\]]*)\]", RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 10_000)]
+    [GeneratedRegex(@"(?<![A-Za-z0-9_@])@@(?<role>([Dd][Ee][Vv][Ee][Ll][Oo][Pp][Ee][Rr]|[Mm][Aa][Ii][Nn][Tt][Aa][Ii][Nn][Ee][Rr]|[Oo][Ww][Nn][Ee][Rr])[Ss]?)(?=[ \t\r\n\v\f]|\z)", RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 10_000)]
+    private static partial Regex GitLabRoleRegex();
+
+    [GeneratedRegex(@"\A[ \t\r\n\v\f]*[0-9]+[ \t\r\n\v\f]*\z", RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 10_000)]
+    private static partial Regex SingleNumberRegex();
+
+    // A blank line, a comment, or a pattern without escapes, sections and exclusions, followed by distinct owners, shorter than the limits of GitLab, that both hosts read as written
+    [GeneratedRegex(@"\A[ \t]*(#.*|[A-Za-z0-9*?./][A-Za-z0-9*?./_-]*([ \t]+(?<owner>@[A-Za-z0-9]{1,39}(/[A-Za-z0-9]{1,39})?|[A-Za-z0-9]{1,39}@[A-Za-z0-9]{1,39})(?![^ \t])(?!.*[ \t]\k<owner>([ \t]|\z)))*[ \t]*([ \t]#[^@]*)?)?\z", RegexOptions.ExplicitCapture | RegexOptions.Singleline, matchTimeoutMilliseconds: 10_000)]
+    private static partial Regex SimpleLineRegex();
+
+    [GeneratedRegex(@"\A\^?\[(?<name>[^\]]*)\](\[(?<count>[0-9 \t\r\n\v\f]*)\])?(?<owners>[A-Za-z0-9_@.\-/ \t\r\n\v\f]*)", RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 10_000)]
     private static partial Regex SectionHeaderRegex();
 
-    [GeneratedRegex(@"\A(\\.|[^ \t\\])*", RegexOptions.ExplicitCapture | RegexOptions.Singleline, matchTimeoutMilliseconds: 10_000)]
+    // The '\' that precedes a whitespace can be escaped
+    [GeneratedRegex(@"\A.*?(?=(?<!\\)[ \t\r\n\v\f]|\z)", RegexOptions.ExplicitCapture | RegexOptions.Singleline, matchTimeoutMilliseconds: 10_000)]
     private static partial Regex EscapedPatternRegex();
 
     [GeneratedRegex(@"""(?<value>(?:[^""\\]|\\.)*)""", RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 10_000)]

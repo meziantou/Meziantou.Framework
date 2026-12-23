@@ -18,15 +18,19 @@ namespace Meziantou.Framework.CodeOwners;
 public sealed class CodeOwnersEntry : IEquatable<CodeOwnersEntry>
 {
     private readonly CodeOwnersDialect _dialect;
+
+    // The text to write instead of the list of owners, when reading this list back does not give the same owners
+    private readonly string? _ownersText;
     private CodeOwnersPatternMatcher? _matcher;
 
-    internal CodeOwnersEntry(string pattern, string escapedPattern, IReadOnlyList<CodeOwner> owners, CodeOwnersSection? section, CodeOwnersDialect dialect)
+    internal CodeOwnersEntry(string pattern, string escapedPattern, IReadOnlyList<CodeOwner> owners, CodeOwnersSection? section, CodeOwnersDialect dialect, string? ownersText = null)
     {
         Pattern = pattern;
         EscapedPattern = escapedPattern;
         Owners = owners;
         Section = section;
         _dialect = dialect;
+        _ownersText = ownersText;
     }
 
     /// <summary>Gets the file pattern (e.g., "*.js", "/docs/*", or "*") that this entry applies to, without its escape characters.</summary>
@@ -35,7 +39,7 @@ public sealed class CodeOwnersEntry : IEquatable<CodeOwnersEntry>
     /// <summary>Gets the file pattern as written in the file, with its escape characters.</summary>
     internal string EscapedPattern { get; }
 
-    /// <summary>Gets the owners of the pattern. Empty when the entry explicitly leaves the pattern unowned.</summary>
+    /// <summary>Gets the owners of the pattern. Empty when the entry explicitly leaves the pattern unowned, and for an exclusion: GitLab ignores the text that follows it.</summary>
     public IReadOnlyList<CodeOwner> Owners { get; }
 
     /// <summary>Gets the section this entry belongs to, or null if not part of a section.</summary>
@@ -86,19 +90,21 @@ public sealed class CodeOwnersEntry : IEquatable<CodeOwnersEntry>
     /// </remarks>
     public override string ToString()
     {
-        var sb = new StringBuilder(EscapedPattern.Length + (Owners.Count * 16));
-        sb.Append(EscapedPattern);
-        foreach (var owner in Owners)
+        if (_dialect is CodeOwnersDialect.GitLab)
         {
-            sb.Append(' ').Append(owner.ToString());
+            // With GitLab, a whitespace that follows a '\' is part of the pattern, so the owners can only be the default ones of the section
+            if (EscapedPattern.EndsWith('\\', StringComparison.Ordinal))
+                return EscapedPattern;
+
+            // GitLab ignores the whitespace at the end of a line, even when it is escaped, and skips the lines made of whitespace
+            if (IsExclusion || Owners.Count is 0)
+                return char.IsWhiteSpace(EscapedPattern[^1]) || (!IsExclusion && Section is { HasDefaultOwners: true }) ? EscapedPattern + " #" : EscapedPattern;
         }
 
-        if (Owners.Count is 0 && Section is { HasDefaultOwners: true })
-        {
-            sb.Append(" #");
-        }
+        if (Owners.Count is 0)
+            return EscapedPattern;
 
-        return sb.ToString();
+        return EscapedPattern + " " + (_ownersText ?? string.Join(' ', Owners));
     }
 
     public override bool Equals([NotNullWhen(true)] object? obj) => Equals(obj as CodeOwnersEntry);

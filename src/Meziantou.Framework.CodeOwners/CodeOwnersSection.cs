@@ -25,12 +25,13 @@ namespace Meziantou.Framework.CodeOwners;
 /// </summary>
 public sealed class CodeOwnersSection : IEquatable<CodeOwnersSection>
 {
-    internal CodeOwnersSection(string name, bool isOptional = false, int requiredReviewerCount = 1, IReadOnlyList<CodeOwner>? defaultOwners = null)
+    internal CodeOwnersSection(string name, bool isOptional = false, int requiredReviewerCount = 1, IReadOnlyList<CodeOwner>? defaultOwners = null, string? defaultOwnersText = null)
     {
         Name = name;
         IsOptional = isOptional;
         RequiredReviewerCount = requiredReviewerCount;
         DefaultOwners = defaultOwners ?? [];
+        DefaultOwnersText = defaultOwnersText;
     }
 
     /// <summary>Gets the name of the section.</summary>
@@ -43,12 +44,15 @@ public sealed class CodeOwnersSection : IEquatable<CodeOwnersSection>
     /// <summary>Gets a value indicating whether the approval of this section's owners is required.</summary>
     public bool IsMandatory => !IsOptional;
 
-    /// <summary>Gets the number of reviewers declared by the section header, or 1 when the header does not declare one.</summary>
+    /// <summary>Gets the number of reviewers declared by the section header, or 1 when the header does not declare one or declares 0: GitLab requires at least one approval.</summary>
     /// <remarks>The value is the one written in the file even when <see cref="IsOptional"/> is <see langword="true"/>, in which case no approval is required regardless of the count.</remarks>
     public int RequiredReviewerCount { get; }
 
     /// <summary>Gets the owners used by the patterns of this section that do not declare any owner.</summary>
     public IReadOnlyList<CodeOwner> DefaultOwners { get; }
+
+    /// <summary>Gets the text to write instead of <see cref="DefaultOwners"/>, when reading this list back does not give the same owners.</summary>
+    internal string? DefaultOwnersText { get; }
 
     /// <summary>Gets a value indicating whether this section has default owners defined.</summary>
     public bool HasDefaultOwners => DefaultOwners.Count > 0;
@@ -65,7 +69,7 @@ public sealed class CodeOwnersSection : IEquatable<CodeOwnersSection>
 
         if (HasDefaultOwners)
         {
-            result += " " + string.Join(' ', DefaultOwners);
+            result += " " + (DefaultOwnersText ?? string.Join(' ', DefaultOwners));
         }
 
         return result;

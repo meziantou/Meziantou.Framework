@@ -92,9 +92,26 @@ Assert.Equal(["ruby-team", "alice"], gitlab.GetOwners("app.rb").Select(owner => 
 ```
 <!-- endref -->
 
-- With GitLab, the words after the `#` never make the file invalid, and the punctuation around an owner is ignored: `# ask (@alice), please` gives the owner `alice`.
+- With GitLab, the words after the `#` never make the file invalid. The owners are found as in the rest of the line, so `# ask @alice, please` gives the owner `alice`: see [Owners with punctuation](#owners-with-punctuation).
 - With GitLab, an entry whose comment has no owners, such as `*.md # nobody`, has no owners, even in a section that has default owners.
-- The `#` must follow a space or a tab. `@user#1` is not a valid owner.
+- The `#` must follow a space or a tab. With GitHub, `@user#1` is not a valid owner. With GitLab, it is the owner `user`.
+
+## Owners with punctuation
+
+GitHub and GitLab do not find the owners of a line the same way. With GitHub, each word is an owner, or an error. GitLab searches the owners in each word, and ignores the rest of the word:
+
+| Text | GitHub | GitLab |
+| --- | --- | --- |
+| `@user,` | Error | `user` |
+| `@org/` | Error | `org` |
+| `docs@example.com,` | `docs@example.com,` | `docs@example.com` |
+| `@user1,@user2` | Error | `user1`, `user1,@user2` and `user2` |
+| `(@user)` | `(@user)` | `(@user` and `user` |
+| `@user.git` | `user.git` | `user.gi` |
+
+- As on GitLab, a `@` in the middle of a word can be both the start of a username and a part of an email address, so `@user1,@user2` also gives the address `user1,@user2`. Separate the owners with spaces.
+- A word where GitLab finds no owner, such as `docs-team` or `@-user`, makes the file invalid, unless it follows a `#`.
+- An owner that is written several times on a line is only once in the list with GitLab.
 
 ## Escaped patterns
 
@@ -114,6 +131,8 @@ Assert.Equal("#notes.txt", file.Entries[1].Pattern);
 <!-- endref -->
 
 GitHub does not support a `\#` at the start of a pattern. The library reads it as a `#` with both dialects: see [Limitations](07-Limitations.md).
+
+With GitLab, a space that follows a backslash is always a part of the pattern, even when this backslash is escaped: `a\\ @user1` is a pattern without owners.
 
 A backslash at the end of a line does not join the next line: an entry never spans several lines. Matching uses the pattern as written, so `\*.md` only matches a file named `*.md`.
 
@@ -141,6 +160,7 @@ Assert.Equal("[Docs][2] @docs-team", entry.Section?.ToString());
 - [CodeOwnersEntry.ToString](cref:Meziantou.Framework.CodeOwners.CodeOwnersEntry.ToString) returns the pattern, as written in the file, and the owners. The section header is not part of the entry: write [CodeOwnersSection.ToString](cref:Meziantou.Framework.CodeOwners.CodeOwnersSection.ToString) on the line before.
 - [CodeOwner.ToString](cref:Meziantou.Framework.CodeOwners.CodeOwner.ToString) returns `@user`, `@@role` or the email address.
 - Comments are not kept, and an entry that got the default owners of its section writes them on its own line.
+- With GitLab, an exclusion such as `!*.md` has no owners, and the text that follows it is not kept: see [Exclusions](06-MatchingPaths.md#exclusions).
 - An entry without owners in a section that has default owners ends with a `#`, as in `*.md #`. Without it, the entry would get the default owners when the text is parsed.
 
 ## Compare entries

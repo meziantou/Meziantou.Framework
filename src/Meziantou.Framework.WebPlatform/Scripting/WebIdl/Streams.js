@@ -24,6 +24,9 @@
     typedArrayBuffer, typedArrayByteOffset, typedArrayByteLength, typedArrayLength, typedArraySet, dataViewBuffer, dataViewByteOffset,
     dataViewByteLength, typedArrayConstructors, stringCharCodeAt: StringPrototypeCharCodeAt, stringSlice,
   } = hooks.intrinsics;
+
+  // The arguments of the calls without argument (the functions receive a copy)
+  const noArguments = [];
   const getter = (o, k) => getOwnPropertyDescriptor(o, k).get;
   // %SharedArrayBuffer% (the global object has no SharedArrayBuffer property when the agent cluster is not cross-origin isolated)
   const sharedArrayBufferByteLength = typeof hooks.SharedArrayBuffer === 'function' ? getter(hooks.SharedArrayBuffer.prototype, 'byteLength') : null;
@@ -123,7 +126,7 @@
 
   // A promise with its resolving functions and its state
   function newPromise() {
-    const deferred = apply(promiseWithResolvers, Promise_, []);
+    const deferred = apply(promiseWithResolvers, Promise_, noArguments);
     deferred.state = 'pending';
     return deferred;
   }
@@ -245,7 +248,7 @@
   function isSharedArrayBuffer(buffer) {
     if (sharedArrayBufferByteLength === null) return false;
     try {
-      apply(sharedArrayBufferByteLength, buffer, []);
+      apply(sharedArrayBufferByteLength, buffer, noArguments);
       return true;
     } catch {
       return false;
@@ -255,26 +258,26 @@
   // The kind of an ArrayBufferView: the name of the typed array, 'DataView', or undefined
   function getViewKind(value) {
     if (!isObject(value)) return undefined;
-    const name = apply(typedArrayName, value, []);
+    const name = apply(typedArrayName, value, noArguments);
     if (name !== undefined) return name;
     try {
-      apply(dataViewBuffer, value, []);
+      apply(dataViewBuffer, value, noArguments);
       return 'DataView';
     } catch {
       return undefined;
     }
   }
 
-  const getViewBuffer = (view) => apply(getViewKind(view) === 'DataView' ? dataViewBuffer : typedArrayBuffer, view, []);
-  const getViewByteOffset = (view) => getViewKind(view) === 'DataView' ? (isDetachedBuffer(getViewBuffer(view)) ? 0 : apply(dataViewByteOffset, view, [])) : apply(typedArrayByteOffset, view, []);
-  const getViewByteLength = (view) => getViewKind(view) === 'DataView' ? (isDetachedBuffer(getViewBuffer(view)) ? 0 : apply(dataViewByteLength, view, [])) : apply(typedArrayByteLength, view, []);
+  const getViewBuffer = (view) => apply(getViewKind(view) === 'DataView' ? dataViewBuffer : typedArrayBuffer, view, noArguments);
+  const getViewByteOffset = (view) => getViewKind(view) === 'DataView' ? (isDetachedBuffer(getViewBuffer(view)) ? 0 : apply(dataViewByteOffset, view, noArguments)) : apply(typedArrayByteOffset, view, noArguments);
+  const getViewByteLength = (view) => getViewKind(view) === 'DataView' ? (isDetachedBuffer(getViewBuffer(view)) ? 0 : apply(dataViewByteLength, view, noArguments)) : apply(typedArrayByteLength, view, noArguments);
 
   // ArrayBufferView (not [AllowShared], not [AllowResizable])
   function convertArrayBufferView(value, context) {
     if (getViewKind(value) === undefined) throw new TypeError_(`${context} is not an ArrayBufferView`);
     const buffer = getViewBuffer(value);
     if (isSharedArrayBuffer(buffer)) throw new TypeError_(`${context} is backed by a SharedArrayBuffer`);
-    if (apply(arrayBufferResizable, buffer, [])) throw new TypeError_(`${context} is backed by a resizable ArrayBuffer`);
+    if (apply(arrayBufferResizable, buffer, noArguments)) throw new TypeError_(`${context} is backed by a resizable ArrayBuffer`);
     return value;
   }
 
@@ -313,13 +316,13 @@
   // ArrayBuffers
   // ------------------------------------------------------------------------------------------------------------------
 
-  const isDetachedBuffer = (buffer) => apply(arrayBufferDetached, buffer, []);
-  const arrayBufferByteLengthOf = (buffer) => apply(arrayBufferByteLength, buffer, []);
+  const isDetachedBuffer = (buffer) => apply(arrayBufferDetached, buffer, noArguments);
+  const arrayBufferByteLengthOf = (buffer) => apply(arrayBufferByteLength, buffer, noArguments);
 
   // https://streams.spec.whatwg.org/#transfer-array-buffer
   function transferArrayBuffer(buffer) {
     if (isDetachedBuffer(buffer)) throw new TypeError_('The ArrayBuffer is detached');
-    return apply(arrayBufferTransfer, buffer, []);
+    return apply(arrayBufferTransfer, buffer, noArguments);
   }
 
   const canTransferArrayBuffer = (buffer) => !isDetachedBuffer(buffer);
@@ -479,7 +482,7 @@
   function isAbortSignal(value) {
     if (!isObject(value)) return false;
     try {
-      apply(abortSignalAborted, value, []);
+      apply(abortSignalAborted, value, noArguments);
       return true;
     } catch {
       return false;
@@ -679,13 +682,13 @@
       const syncMethod = object === undefined || object === null ? undefined : object[SymbolIterator];
       if (syncMethod === undefined || syncMethod === null) throw new TypeError_('The object is not iterable');
       if (typeof syncMethod !== 'function') throw new TypeError_('The @@iterator method is not callable');
-      const syncIterator = apply(syncMethod, object, []);
+      const syncIterator = apply(syncMethod, object, noArguments);
       if (!isObject(syncIterator)) throw new TypeError_('The iterator is not an object');
       return createAsyncFromSyncIterator(syncIterator, syncIterator.next);
     }
 
     if (typeof method !== 'function') throw new TypeError_('The @@asyncIterator method is not callable');
-    const iterator = apply(method, object, []);
+    const iterator = apply(method, object, noArguments);
     if (!isObject(iterator)) throw new TypeError_('The async iterator is not an object');
     const record = ObjectCreate(null);
     record.iterator = iterator;
@@ -698,7 +701,7 @@
     const closeSyncIterator = () => {
       try {
         const returnMethod = syncIterator.return;
-        if (returnMethod !== undefined && returnMethod !== null) apply(returnMethod, syncIterator, []);
+        if (returnMethod !== undefined && returnMethod !== null) apply(returnMethod, syncIterator, noArguments);
       } catch {
         // The completion of the iterator closing is ignored when the original completion is a throw
       }
@@ -722,7 +725,7 @@
     const asyncIterator = {
       next(value) {
         return promiseOperation(() => {
-          const result = arguments.length > 0 ? apply(syncNextMethod, syncIterator, [value]) : apply(syncNextMethod, syncIterator, []);
+          const result = arguments.length > 0 ? apply(syncNextMethod, syncIterator, [value]) : apply(syncNextMethod, syncIterator, noArguments);
           if (!isObject(result)) throw new TypeError_('The iterator result is not an object');
           return continuation(result, true);
         });
@@ -731,7 +734,7 @@
         return promiseOperation(() => {
           const returnMethod = syncIterator.return;
           if (returnMethod === undefined || returnMethod === null) return promiseResolvedWith(createIterResultObject(value, true));
-          const result = arguments.length > 0 ? apply(returnMethod, syncIterator, [value]) : apply(returnMethod, syncIterator, []);
+          const result = arguments.length > 0 ? apply(returnMethod, syncIterator, [value]) : apply(returnMethod, syncIterator, noArguments);
           if (!isObject(result)) throw new TypeError_('The iterator result is not an object');
           return continuation(result, false);
         });
@@ -752,7 +755,7 @@
       let nextResult;
       try {
         if (typeof iteratorRecord.nextMethod !== 'function') throw new TypeError_('The next method of the iterator is not callable');
-        nextResult = apply(iteratorRecord.nextMethod, iteratorRecord.iterator, []);
+        nextResult = apply(iteratorRecord.nextMethod, iteratorRecord.iterator, noArguments);
       } catch (error) {
         return promiseRejectedWith(error);
       }
@@ -881,7 +884,7 @@
         if (min === 0) throw new TypeError_('options.min must be greater than 0');
         const kind = getViewKind(view);
         if (kind !== 'DataView') {
-          if (min > apply(typedArrayLength, view, [])) throw new RangeError_('options.min must be less than or equal to the length of the view');
+          if (min > apply(typedArrayLength, view, noArguments)) throw new RangeError_('options.min must be less than or equal to the length of the view');
         } else if (min > getViewByteLength(view)) {
           throw new RangeError_('options.min must be less than or equal to the byteLength of the view');
         }
@@ -1414,7 +1417,7 @@
 
     if (signal !== undefined) {
       const abortAlgorithm = () => {
-        const error = apply(abortSignalReason, signal, []);
+        const error = apply(abortSignalReason, signal, noArguments);
         const actions = [];
         if (!preventAbort) {
           actions[actions.length] = () => (dest.state === 'writable' ? writableStreamAbort(dest, error) : promiseResolvedWith(undefined));
@@ -1430,7 +1433,7 @@
           return waitForAll(promises);
         }, true, error);
       };
-      if (apply(abortSignalAborted, signal, [])) {
+      if (apply(abortSignalAborted, signal, noArguments)) {
         abortAlgorithm();
         return promise.promise;
       }
@@ -2621,7 +2624,7 @@
     }
 
     get signal() {
-      return apply(abortControllerSignal, thisRecord(this, 'WritableStreamDefaultController').abortController, []);
+      return apply(abortControllerSignal, thisRecord(this, 'WritableStreamDefaultController').abortController, noArguments);
     }
 
     error(e = undefined) {
@@ -3084,17 +3087,17 @@
         if (output !== '') transformStreamDefaultControllerEnqueue(transform.controller, output);
       }, () => {
         // https://encoding.spec.whatwg.org/#flush-and-enqueue
-        const output = apply(textDecoderDecode, decoder, []);
+        const output = apply(textDecoderDecode, decoder, noArguments);
         if (output !== '') transformStreamDefaultControllerEnqueue(transform.controller, output);
       });
       record.transform = transform;
     }
 
-    get encoding() { return apply(textDecoderEncoding, thisRecord(this, 'TextDecoderStream').decoder, []); }
+    get encoding() { return apply(textDecoderEncoding, thisRecord(this, 'TextDecoderStream').decoder, noArguments); }
 
-    get fatal() { return apply(textDecoderFatal, thisRecord(this, 'TextDecoderStream').decoder, []); }
+    get fatal() { return apply(textDecoderFatal, thisRecord(this, 'TextDecoderStream').decoder, noArguments); }
 
-    get ignoreBOM() { return apply(textDecoderIgnoreBOM, thisRecord(this, 'TextDecoderStream').decoder, []); }
+    get ignoreBOM() { return apply(textDecoderIgnoreBOM, thisRecord(this, 'TextDecoderStream').decoder, noArguments); }
 
     get readable() { return thisRecord(this, 'TextDecoderStream').transform.readable.object; }
 
@@ -3425,7 +3428,7 @@
 
   function isArrayBufferObject(value) {
     try {
-      apply(arrayBufferByteLength, value, []);
+      apply(arrayBufferByteLength, value, noArguments);
       return true;
     } catch {
       return false;
@@ -3618,7 +3621,7 @@
   function copyWebSocketMessageBytes(value) {
     if (getViewKind(value) !== undefined) return cloneAsUint8Array(convertArrayBufferView(value, 'The chunk'));
     if (isSharedArrayBuffer(value)) throw new TypeError_('The chunk is a SharedArrayBuffer');
-    if (apply(arrayBufferResizable, value, [])) throw new TypeError_('The chunk is a resizable ArrayBuffer');
+    if (apply(arrayBufferResizable, value, noArguments)) throw new TypeError_('The chunk is a resizable ArrayBuffer');
     return new Uint8Array_(cloneArrayBuffer(value, 0, arrayBufferByteLengthOf(value)));
   }
 
@@ -3678,25 +3681,56 @@
   // callbacks (a promise resolved with the bytes would look up their 'then' property)
   function readAllBytes(stream, successSteps, failureSteps) {
     const reader = acquireReadableStreamDefaultReader(stream);
-    const chunks = [];
+    const parts = [];
+    const partLengths = [];
     let length = 0;
+
+    // The small chunks are copied to a part of the result, whose size grows, instead of a new object for each one
+    const MaxSmallChunkLength = 4096;
+    const MaxPartLength = 65536;
+    let part;
+    let partCapacity = 0;
+    let partLength = 0;
+    const addPart = (bytes, byteLength) => {
+      parts[parts.length] = bytes;
+      partLengths[partLengths.length] = byteLength;
+    };
+    const endPart = () => {
+      if (partLength > 0) addPart(new Uint8Array_(apply(typedArrayBuffer, part, noArguments), 0, partLength), partLength);
+      partCapacity = 0;
+      partLength = 0;
+    };
 
     // The buffers of the chunks of a byte stream were transferred by its controller: the page cannot change them. The chunks
     // of the other streams are objects of the page.
     const areChunksOwned = stream.controller.kind === 'ReadableByteStreamController';
     readContinuously(reader, (chunk) => {
       checkByteChunk(chunk);
-      const bytes = areChunksOwned ? chunk : cloneAsUint8Array(chunk);
-      chunks[chunks.length] = bytes;
-      length += apply(typedArrayByteLength, bytes, []);
+      const byteLength = apply(typedArrayByteLength, chunk, noArguments);
+      if (byteLength > MaxSmallChunkLength) {
+        endPart();
+        addPart(areChunksOwned ? chunk : new Uint8Array_(chunk), byteLength);
+      } else {
+        if (part === undefined || partLength + byteLength > partCapacity) {
+          endPart();
+          partCapacity = MathMin(MathMax(length, byteLength), MaxPartLength);
+          part = new Uint8Array_(partCapacity);
+        }
+
+        apply(typedArraySet, part, [chunk, partLength]);
+        partLength += byteLength;
+      }
+
+      length += byteLength;
     }, () => {
       let bytes;
       try {
+        endPart();
         bytes = new Uint8Array_(length);
         let offset = 0;
-        for (let i = 0; i < chunks.length; i++) {
-          apply(typedArraySet, bytes, [chunks[i], offset]);
-          offset += apply(typedArrayByteLength, chunks[i], []);
+        for (let i = 0; i < parts.length; i++) {
+          apply(typedArraySet, bytes, [parts[i], offset]);
+          offset += partLengths[i];
         }
       } catch (e) {
         failureSteps(e);
@@ -3752,7 +3786,7 @@
       if (canceled) return false;
       if (getViewKind(chunk) !== 'Uint8Array') invalidChunk = true;
       checkByteChunk(chunk);
-      paused = onChunk(cloneAsUint8Array(chunk)) === false;
+      paused = onChunk(new Uint8Array_(chunk)) === false;
       return !paused;
     }, () => {
       if (!canceled) onEnd();
@@ -4277,8 +4311,8 @@
 
     // abort() while a write or the close is in flight: the abort algorithm only runs once it completes, so the stream is
     // reset at once (the controller's signal is aborted synchronously), which fails the operation in flight
-    addAbortAlgorithm(apply(abortControllerSignal, controller.abortController, []), () => {
-      const reason = apply(abortSignalReason, apply(abortControllerSignal, controller.abortController, []), []);
+    addAbortAlgorithm(apply(abortControllerSignal, controller.abortController, noArguments), () => {
+      const reason = apply(abortSignalReason, apply(abortControllerSignal, controller.abortController, noArguments), noArguments);
       send.abortReason = reason;
       if (send.pendingOperation === null) return;
       handle.abortWrite(streamErrorCodeOf(reason));
@@ -4729,7 +4763,7 @@
     const iteratorMethod = value[SymbolIterator];
     if (typeof iteratorMethod !== 'function') throw new TypeError_(`${context} is not iterable`);
     const result = [];
-    for (const item of { [SymbolIterator]: () => apply(iteratorMethod, value, []) }) {
+    for (const item of { [SymbolIterator]: () => apply(iteratorMethod, value, noArguments) }) {
       result[result.length] = `${item}`;
     }
 
@@ -4742,7 +4776,7 @@
     const iteratorMethod = value[SymbolIterator];
     if (typeof iteratorMethod !== 'function') throw new TypeError_(`${context} is not iterable`);
     const result = [];
-    for (const item of { [SymbolIterator]: () => apply(iteratorMethod, value, []) }) {
+    for (const item of { [SymbolIterator]: () => apply(iteratorMethod, value, noArguments) }) {
       convertDictionary(item, 'A WebTransportHash');
       const algorithmValue = getMember(item, 'algorithm');
       if (algorithmValue === undefined) throw new TypeError_("The 'algorithm' member of WebTransportHash is required");

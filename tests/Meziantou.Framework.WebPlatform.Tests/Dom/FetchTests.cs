@@ -1317,6 +1317,44 @@ public sealed class FetchTests : IDisposable
         Assert.Equal("20000,20000,true,20000,20000,20000,20000,2000,TypeErrortrue", document.Title);
     }
 
+    [Theory]
+    [InlineData("undefined")]
+    [InlineData("'bytes'")]
+    public void Body_ChunksOfAnySize_AreJoined(string type)
+    {
+        var document = Load($$"""
+            <script>
+              (async () => {
+                const results = [];
+                for (const sizes of [[], [0], [1], [4096], [4097], [0, 1, 0, 5000, 3, 4096, 4097, 0], [100000, 1, 65536], Array.from({ length: 500 }, (_, i) => i * 131 % 6000)]) {
+                  const expected = [];
+                  const stream = new ReadableStream({
+                    type: {{type}},
+                    start(c) {
+                      for (const size of sizes) {
+                        // An empty chunk is a TypeError for a byte stream
+                        if (size === 0 && {{type}} !== undefined) continue;
+                        const chunk = new Uint8Array(size + 3).subarray(2, 2 + size);
+                        for (let i = 0; i < size; i++) {
+                          chunk[i] = expected.length * 7;
+                          expected.push(chunk[i]);
+                        }
+                        c.enqueue(chunk);
+                      }
+                      c.close();
+                    },
+                  });
+                  const bytes = await new Response(stream).bytes();
+                  results.push(bytes.length === expected.length && bytes.buffer.byteLength === expected.length && bytes.every((value, i) => value === expected[i]));
+                }
+
+                document.title = results.join();
+              })().catch(e => document.title = e);
+            </script>
+            """);
+        Assert.Equal("true,true,true,true,true,true,true,true", document.Title);
+    }
+
     [Fact]
     public void Body_LargeString_IsEncodedInNativeCode()
     {

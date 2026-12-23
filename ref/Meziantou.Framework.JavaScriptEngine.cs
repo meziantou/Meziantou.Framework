@@ -21,6 +21,13 @@ namespace Meziantou.Framework.JavaScriptEngine
         public Meziantou.Framework.JavaScriptEngine.JsValue[] ToArray() => throw null;
     }
 
+    public enum JsBaseClassMembers
+    {
+        Default = 0,
+        None = 1,
+        All = 2,
+    }
+
     public static class JsBinaryData
     {
         public static void DetachArrayBuffer(Meziantou.Framework.JavaScriptEngine.JsValue arrayBuffer, Meziantou.Framework.JavaScriptEngine.JsValue key = default) { }
@@ -219,6 +226,8 @@ namespace Meziantou.Framework.JavaScriptEngine
         public bool RemoveRealm(Meziantou.Framework.JavaScriptEngine.JsRealm realm) => throw null;
         public T RunInRealm<T>(Meziantou.Framework.JavaScriptEngine.JsRealm realm, System.Func<T> action) => throw null;
         public void RunJobs() { }
+        public System.Threading.Tasks.Task<Meziantou.Framework.JavaScriptEngine.JsValue> RunUntilSettledAsync(Meziantou.Framework.JavaScriptEngine.JsValue promise, Meziantou.Framework.JavaScriptEngine.JsExecutionLimits limits) => throw null;
+        [System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
         public System.Threading.Tasks.Task<Meziantou.Framework.JavaScriptEngine.JsValue> RunUntilSettledAsync(Meziantou.Framework.JavaScriptEngine.JsValue promise, System.Threading.CancellationToken cancellationToken = default) => throw null;
         public static bool SameValue(Meziantou.Framework.JavaScriptEngine.JsValue x, Meziantou.Framework.JavaScriptEngine.JsValue y) => throw null;
         public System.Numerics.BigInteger ToBigInt(Meziantou.Framework.JavaScriptEngine.JsValue value) => throw null;
@@ -243,6 +252,7 @@ namespace Meziantou.Framework.JavaScriptEngine
         public string DefaultLocale { get => throw null; set { } }
         public bool EnableCompilation { get => throw null; set { } }
         public bool EnableV8StackTraceApi { get => throw null; set { } }
+        public bool ExposeExceptionDetails { get => throw null; set { } }
         public Meziantou.Framework.JavaScriptEngine.JsHost? Host { get => throw null; set { } }
         public long MaxBigIntBitLength { get => throw null; set { } }
         public long? MaxStatements { get => throw null; set { } }
@@ -314,6 +324,7 @@ namespace Meziantou.Framework.JavaScriptEngine
     [System.AttributeUsage(System.AttributeTargets.Class /* 4 */, AllowMultiple = false, Inherited = false)]
     public sealed class JsExportAttribute : System.Attribute
     {
+        public Meziantou.Framework.JavaScriptEngine.JsBaseClassMembers BaseClassMembers { get => throw null; set { } }
         public string? Name { get => throw null; set { } }
     }
 
@@ -682,14 +693,27 @@ namespace Meziantou.Framework.JavaScriptEngine
         public Meziantou.Framework.JavaScriptEngine.JsObject CreateError(Meziantou.Framework.JavaScriptEngine.JsErrorType type, string message) => throw null;
         public Meziantou.Framework.JavaScriptEngine.JsException CreateException(Meziantou.Framework.JavaScriptEngine.JsErrorType type, string message) => throw null;
         public Meziantou.Framework.JavaScriptEngine.JsFunction CreateFunction(string name, System.Action action) => throw null;
+        public Meziantou.Framework.JavaScriptEngine.JsFunction CreateFunction(string name, System.Func<System.Threading.Tasks.Task> function) => throw null;
         public Meziantou.Framework.JavaScriptEngine.JsFunction CreateFunction(string name, int length, Meziantou.Framework.JavaScriptEngine.JsNativeFunction function) => throw null;
         public Meziantou.Framework.JavaScriptEngine.JsFunction CreateFunction(string name, int length, Meziantou.Framework.JavaScriptEngine.JsNativeFunction function, bool runInCallerRealm) => throw null;
         public Meziantou.Framework.JavaScriptEngine.JsFunction CreateFunction<T1>(string name, System.Action<T1> action) => throw null;
+        public Meziantou.Framework.JavaScriptEngine.JsFunction CreateFunction<TResult>(string name, System.Func<System.Threading.Tasks.Task<TResult>> function) => throw null;
+        public Meziantou.Framework.JavaScriptEngine.JsFunction CreateFunction<T1>(string name, System.Func<T1, System.Threading.Tasks.Task> function) => throw null;
         public Meziantou.Framework.JavaScriptEngine.JsFunction CreateFunction<TResult>(string name, System.Func<TResult> function) => throw null;
         public Meziantou.Framework.JavaScriptEngine.JsFunction CreateFunction<T1, T2>(string name, System.Action<T1, T2> action) => throw null;
+        public Meziantou.Framework.JavaScriptEngine.JsFunction CreateFunction<T1, TResult>(string name, System.Func<T1, System.Threading.Tasks.Task<TResult>> function) => throw null;
+        public Meziantou.Framework.JavaScriptEngine.JsFunction CreateFunction<T1, T2>(string name, System.Func<T1, T2, System.Threading.Tasks.Task> function) => throw null;
         public Meziantou.Framework.JavaScriptEngine.JsFunction CreateFunction<T1, TResult>(string name, System.Func<T1, TResult> function) => throw null;
+        public Meziantou.Framework.JavaScriptEngine.JsFunction CreateFunction<T1, T2, T3>(string name, System.Action<T1, T2, T3> action) => throw null;
+        public Meziantou.Framework.JavaScriptEngine.JsFunction CreateFunction<T1, T2, TResult>(string name, System.Func<T1, T2, System.Threading.Tasks.Task<TResult>> function) => throw null;
+        public Meziantou.Framework.JavaScriptEngine.JsFunction CreateFunction<T1, T2, T3>(string name, System.Func<T1, T2, T3, System.Threading.Tasks.Task> function) => throw null;
         public Meziantou.Framework.JavaScriptEngine.JsFunction CreateFunction<T1, T2, TResult>(string name, System.Func<T1, T2, TResult> function) => throw null;
+        public Meziantou.Framework.JavaScriptEngine.JsFunction CreateFunction<T1, T2, T3, T4>(string name, System.Action<T1, T2, T3, T4> action) => throw null;
+        public Meziantou.Framework.JavaScriptEngine.JsFunction CreateFunction<T1, T2, T3, TResult>(string name, System.Func<T1, T2, T3, System.Threading.Tasks.Task<TResult>> function) => throw null;
+        public Meziantou.Framework.JavaScriptEngine.JsFunction CreateFunction<T1, T2, T3, T4>(string name, System.Func<T1, T2, T3, T4, System.Threading.Tasks.Task> function) => throw null;
         public Meziantou.Framework.JavaScriptEngine.JsFunction CreateFunction<T1, T2, T3, TResult>(string name, System.Func<T1, T2, T3, TResult> function) => throw null;
+        public Meziantou.Framework.JavaScriptEngine.JsFunction CreateFunction<T1, T2, T3, T4, TResult>(string name, System.Func<T1, T2, T3, T4, System.Threading.Tasks.Task<TResult>> function) => throw null;
+        public Meziantou.Framework.JavaScriptEngine.JsFunction CreateFunction<T1, T2, T3, T4, TResult>(string name, System.Func<T1, T2, T3, T4, TResult> function) => throw null;
         public Meziantou.Framework.JavaScriptEngine.JsObject CreateGrowableSharedArrayBuffer(Meziantou.Framework.JavaScriptEngine.JsSharedDataBlock block, System.Action<Meziantou.Framework.JavaScriptEngine.JsObject, int> grow) => throw null;
         public Meziantou.Framework.JavaScriptEngine.JsHostDefinedModule CreateHostDefinedModule(System.Collections.Generic.IEnumerable<string> requestedModules, System.Collections.Generic.IEnumerable<string> exportNames, System.Action<Meziantou.Framework.JavaScriptEngine.JsHostDefinedModule> evaluate, string? url = null, object? hostDefined = null, System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string, string>>? importedNames = null) => throw null;
         public Meziantou.Framework.JavaScriptEngine.JsSyntheticModule CreateJsonModule(string json, string? url = null, object? hostDefined = null) => throw null;

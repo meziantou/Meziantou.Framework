@@ -2443,7 +2443,9 @@ algorithm (see [Grid lanes](#grid-lanes-csslayoutgridgridlayoutalgorithmlanescs)
   aspect ratio is transferred through the ratio to its contributions, as in Blink: `GridItem.TransfersStretchedBlockSize`),
   the other values size an `auto` inline size as `fit-content`. An item is laid out by its formatting context in a
   `ConstraintSpace` whose containing block is its grid area (definite in both axes once the tracks are sized); a stretched size is
-  a `FixedInlineSize`/`FixedBlockSize` clamped by the min/max sizes; the last layout of an item is reused for the same space.
+  a `FixedInlineSize`/`FixedBlockSize` clamped by the min/max sizes (`ClampStretchedSize`: `min-content`, `max-content` and `fit-content`
+  are the automatic block size of the item in its area, the percentages of its children resolving against the size that they do
+  not limit, as for a definite block size); the last layout of an item is reused for the same space.
 - **Contributions** (`GetContributions`, cached per item and axis for the size of its area in the other axis): in the inline
   axis of the item, `IntrinsicSizing.GetContribution` (the containing block is the grid; for an orthogonal item measured in
   the rows, its own writing mode, its block size being the size of its column area); in its block axis, the item laid out with

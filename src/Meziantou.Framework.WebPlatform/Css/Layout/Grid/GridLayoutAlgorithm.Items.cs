@@ -62,12 +62,12 @@ internal sealed partial class GridLayoutAlgorithm
         // (a subgrid fills the area in its subgridded axes: its min and max sizes are ignored)
         if (inlineArea is { } inlineSize && item.StretchesColumns)
         {
-            fixedInline = item.SubgridsColumns ? Math.Max(0, inlineSize - margins.InlineSum()) : CreateItemSizing(item, GridAxis.Columns, inlineArea, blockArea).Clamp(inlineSize - margins.InlineSum());
+            fixedInline = item.SubgridsColumns ? Math.Max(0, inlineSize - margins.InlineSum()) : ClampStretchedSize(item, GridAxis.Columns, inlineSize, blockArea, inlineSize - margins.InlineSum());
         }
 
         if (blockArea is { } blockSize && item.StretchesRows)
         {
-            fixedBlock = item.SubgridsRows ? Math.Max(0, blockSize - margins.BlockSum()) : CreateItemSizing(item, GridAxis.Rows, blockArea, inlineArea).Clamp(blockSize - margins.BlockSum());
+            fixedBlock = item.SubgridsRows ? Math.Max(0, blockSize - margins.BlockSum()) : ClampStretchedSize(item, GridAxis.Rows, blockSize, inlineArea, blockSize - margins.BlockSum());
         }
 
         return new ConstraintSpace
@@ -82,6 +82,30 @@ internal sealed partial class GridLayoutAlgorithm
             FixedBlockSize = fixedBlock,
             AutoInlineSizeIsFitContent = fixedInline is null && !item.FillsColumns,
         };
+    }
+
+    /// <summary>
+    /// Clamps the size of an item stretched in an axis of the grid by its min and max sizes in this axis. In the block axis of the
+    /// item, the ones that depend on its contents (<c>min-content</c>, <c>max-content</c>, <c>fit-content</c>) are its automatic block
+    /// size in its grid area (https://drafts.csswg.org/css-sizing-3/#max-content-block-size), measured when they are used. As in Blink,
+    /// and as for a box with a specified block size, the percentages of its children resolve against the size that these keywords
+    /// do not limit.
+    /// </summary>
+    private double ClampStretchedSize(GridItem item, GridAxis axis, double areaSize, double? otherAreaSize, double size)
+    {
+        var sizing = CreateItemSizing(item, axis, areaSize, otherAreaSize);
+        if (!sizing.IsInlineAxis && (item.Style.Box.GetMinSize(sizing.Horizontal).IsContentBasedInBlockAxis || item.Style.Box.GetMaxSize(sizing.Horizontal).IsContentBasedInBlockAxis))
+        {
+            // (the size of the item in the axis is indefinite in the space: it is not clamped)
+            SetSubgridInput(item);
+            var space = axis == GridAxis.Rows ? CreateItemSpace(item, otherAreaSize, blockArea: null) : CreateItemSpace(item, inlineArea: null, otherAreaSize);
+            double? contentSize = axis == GridAxis.Rows
+                ? _context.TryMeasureAutomaticBlockSize(item.Box, space with { AvailableBlockSize = areaSize, PercentageBlockSize = areaSize, FixedBlockSize = sizing.Clamp(size), MeasuresAutomaticBlockSize = true })
+                : _context.MeasureIntrinsicBlockSize(item.Box, space with { MeasuresIntrinsicBlockSize = true });
+            sizing = sizing with { ContentSize = contentSize };
+        }
+
+        return sizing.Clamp(size);
     }
 
     /// <summary>

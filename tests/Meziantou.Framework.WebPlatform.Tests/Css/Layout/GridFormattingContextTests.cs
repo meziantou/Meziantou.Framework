@@ -872,6 +872,60 @@ public sealed class GridFormattingContextTests : IDisposable
         Assert.Equal(36, GetRect(document, "subgrid").Height);
     }
 
+    [Theory]
+    [InlineData("grid-template-rows: 20px", "min-height", 20, 50)]
+    [InlineData("grid-template-rows: 100px", "min-height", 100, 100)]
+    [InlineData("height: 100px", "max-height", 20, 50)]
+    [InlineData("height: 100px; grid-template-rows: 1fr", "max-height", 20, 50)]
+    [InlineData("height: 100px; grid-template-rows: auto", "max-height", 20, 50)]
+    [InlineData("height: 100px; grid-template-rows: 1fr", "min-height", 100, 100)]
+    [InlineData("grid-template-rows: 20px", "max-height", 20, 20)]
+    public void StretchedItem_IntrinsicMinAndMaxHeight(string gridStyle, string property, double height20, double height50)
+    {
+        foreach (var keyword in new[] { "min-content", "max-content", "fit-content" })
+        {
+            foreach (var (contentHeight, expected) in new[] { (20, height20), (50, height50) })
+            {
+                var document = Parse($"<div style='display: grid; {gridStyle}'><div id=a style='{property}: {keyword}'><div style='height: {contentHeight}px'></div></div></div>");
+                Assert.Equal(expected, GetRect(document, "a").Height);
+            }
+        }
+    }
+
+    // As in Chromium, the percentages of the children resolve against the size that the keywords do not limit
+    [Theory]
+    [InlineData("grid-template-rows: 20px", "min-height", 40)]
+    [InlineData("height: 100px", "min-height", 100)]
+    [InlineData("height: 100px", "max-height", 80)]
+    [InlineData("grid-template-rows: 20px", "max-height", 20)]
+    public void StretchedItem_IntrinsicMinAndMaxHeight_PercentageHeightOfTheChildren(string gridStyle, string property, double expected)
+    {
+        var document = Parse($"<div style='display: grid; {gridStyle}'><div id=a style='{property}: max-content'><div style='height: 50%'></div><div style='height: 30px'></div></div></div>");
+        Assert.Equal(expected, GetRect(document, "a").Height);
+    }
+
+    [Theory]
+    [InlineData("display: grid; height: 100px", "", 40)]
+    [InlineData("", "display: flex; height: 100px", 40)]
+    public void SizeContainment_IntrinsicMaxHeight(string parentStyle, string style, double expected)
+    {
+        var document = Parse($"<div style='{parentStyle}'><div id=a style='{style}; contain: size; contain-intrinsic-height: 40px; max-height: max-content'><div style='height: 50px'></div></div></div>");
+        Assert.Equal(expected, GetRect(document, "a").Height);
+    }
+
+    [Fact]
+    public void StretchedItem_IntrinsicMinAndMaxWidth_OrthogonalItem()
+    {
+        // The columns are the block axis of the item
+        var document = Parse("""
+            <style>.g { display: grid; justify-content: start } .g > div { writing-mode: vertical-rl } i { display: block; width: 50px; height: 10px }</style>
+            <div class=g style='grid-template-columns: 100px'><div id=a style='max-width: max-content'><i></i></div></div>
+            <div class=g style='grid-template-columns: 20px'><div id=b style='min-width: fit-content'><i></i></div></div>
+            """);
+        Assert.Equal(50, GetRect(document, "a").Width);
+        Assert.Equal(50, GetRect(document, "b").Width);
+    }
+
     // The space is distributed to the tracks that are not affected before it exceeds the limits of the affected tracks
     // (https://drafts.csswg.org/css-grid-2/#distribute-extra-space)
     [Theory]

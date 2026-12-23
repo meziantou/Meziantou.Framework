@@ -28,6 +28,11 @@ public partial class StronglyTypedIdSourceGenerator
                     writer.WriteLine($"return default({context.TypeName});");
                 }
 
+                using (writer.BeginBlock($"if (value is {context.TypeName})"))
+                {
+                    writer.WriteLine("return value;");
+                }
+
                 using (writer.BeginBlock($"if (value is {context.ValueTypeCSharpTypeName} typedValue)"))
                 {
                     writer.WriteLine($"return {context.TypeName}.From{context.ValueTypeShortName}(typedValue);");
@@ -69,6 +74,12 @@ public partial class StronglyTypedIdSourceGenerator
                     {
                         writer.WriteLine($"return value;");
                     }
+                }
+
+                // Same as TypeConverter.ConvertTo
+                using (writer.BeginBlock("if (value == null && destinationType == typeof(string))"))
+                {
+                    writer.WriteLine("return \"\";");
                 }
 
                 writer.WriteLine("throw new global::System.InvalidOperationException($\"Cannot convert '{value}' to '{destinationType}'\");");

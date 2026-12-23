@@ -21,7 +21,7 @@ public sealed class StronglyTypedIdSourceGeneratorTests
     // Roslyn reuses the metadata and the assembly symbols only when the compilations share the same reference instances
     private static readonly MetadataReference AnnotationsReference = MetadataReference.CreateFromFile(typeof(StronglyTypedIdAttribute).Assembly.Location);
 
-    private static async Task<Compilation> CreateCompilation(string sourceText, NuGetReference[] nuGetReferences, bool referenceAnnotations = true)
+    private static async Task<Compilation> CreateCompilation(string sourceText, NuGetReference[] nuGetReferences, bool referenceAnnotations = true, LanguageVersion languageVersion = LanguageVersion.Default)
     {
         var references = new List<MetadataReference>();
         if (referenceAnnotations)
@@ -35,27 +35,27 @@ public sealed class StronglyTypedIdSourceGeneratorTests
         }
 
         return CSharpCompilation.Create("compilation",
-            [CSharpSyntaxTree.ParseText(sourceText)],
+            [CSharpSyntaxTree.ParseText(sourceText, new CSharpParseOptions(languageVersion))],
             references,
             new CSharpCompilationOptions(
                 OutputKind.DynamicallyLinkedLibrary,
                 warningLevel: 9999,
                 generalDiagnosticOption: ReportDiagnostic.Error,
-                nullableContextOptions: NullableContextOptions.Enable));
+                nullableContextOptions: languageVersion.MapSpecifiedToEffectiveVersion() >= LanguageVersion.CSharp8 ? NullableContextOptions.Enable : NullableContextOptions.Disable));
     }
 
     private static ISourceGenerator InstantiateGenerator() => new StronglyTypedIdSourceGenerator().AsSourceGenerator();
 
-    private static async Task<(GeneratorDriverRunResult GeneratorResult, Compilation OutputCompilation, byte[]? Assembly, byte[] Symbols)> GenerateFiles(string sourceText, bool mustCompile = true, string? netCoreVersion = null, bool referenceAnnotations = true)
+    private static async Task<(GeneratorDriverRunResult GeneratorResult, Compilation OutputCompilation, byte[]? Assembly, byte[] Symbols)> GenerateFiles(string sourceText, bool mustCompile = true, string? netCoreVersion = null, bool referenceAnnotations = true, LanguageVersion languageVersion = LanguageVersion.Default)
     {
         var compilation = await CreateCompilation(sourceText,
         [
             new NuGetReference("Microsoft.NETCore.App.Ref", netCoreVersion ?? NetCoreVersion, "ref/"),
             new NuGetReference("Newtonsoft.Json", "13.0.4", "lib/netstandard2.0/"),
-        ], referenceAnnotations);
+        ], referenceAnnotations, languageVersion);
         var generator = InstantiateGenerator();
 
-        GeneratorDriver driver = CSharpGeneratorDriver.Create(generators: [generator]);
+        GeneratorDriver driver = CSharpGeneratorDriver.Create(generators: [generator], parseOptions: new CSharpParseOptions(languageVersion));
 
         driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out var outputCompilation, out var diagnostics);
         Assert.Empty(diagnostics);
@@ -80,13 +80,13 @@ public sealed class StronglyTypedIdSourceGeneratorTests
         return (runResult, outputCompilation, result.Success ? outputStream.ToArray() : null, pdbStream.ToArray());
     }
 
-    private static async Task<ImmutableArray<Diagnostic>> Analyze(string sourceText, string? netCoreVersion = null, bool referenceAnnotations = true)
+    private static async Task<ImmutableArray<Diagnostic>> Analyze(string sourceText, string? netCoreVersion = null, bool referenceAnnotations = true, LanguageVersion languageVersion = LanguageVersion.Default)
     {
         var compilation = await CreateCompilation(sourceText,
         [
             new NuGetReference("Microsoft.NETCore.App.Ref", netCoreVersion ?? NetCoreVersion, "ref/"),
             new NuGetReference("Newtonsoft.Json", "12.0.3", "lib/netstandard2.0/"),
-        ], referenceAnnotations);
+        ], referenceAnnotations, languageVersion);
 
         var analyzerOptions = new AnalyzerOptions(ImmutableArray<AdditionalText>.Empty);
         var analyzers = ImmutableArray.Create<DiagnosticAnalyzer>(new StronglyTypedIdAnalyzer());
@@ -266,12 +266,133 @@ public sealed class StronglyTypedIdSourceGeneratorTests
             var from = (MethodInfo)type.GetMember("FromInt32").Single();
             var instance = from.Invoke(null, [10]);
             Assert.Equal("event { Value = 10 }", instance!.ToString());
+            Assert.Equal("event { Value = 10 }", $"{instance}");
+            Assert.Equal("event { Value = 10 }", ((IFormattable)instance).ToString(format: null, CultureInfo.InvariantCulture));
+
+            var utf8Destination = new byte[100];
+            Assert.True(((IUtf8SpanFormattable)instance).TryFormat(utf8Destination, out var bytesWritten, format: default, provider: null));
+            Assert.Equal("event { Value = 10 }", Encoding.UTF8.GetString(utf8Destination.AsSpan(0, bytesWritten)));
             Assert.Equal("10", System.Text.Json.JsonSerializer.Serialize(instance));
             var converterType = type.GetNestedType("eventTypeConverter");
             Assert.NotNull(converterType);
             var converter = (System.ComponentModel.TypeConverter)Activator.CreateInstance(converterType)!;
             Assert.Equal(instance, converter.ConvertFromInvariantString("10"));
         });
+    }
+
+    [Theory]
+    [InlineData("[StronglyTypedId(typeof(int))] [StronglyTypedId<int>] public partial struct Test { }", "StronglyTypedId<int>", "FromInt32")]
+    [InlineData("[StronglyTypedId<int>] [StronglyTypedId(typeof(long))] public partial struct Test { }", "StronglyTypedId(typeof(long))", "FromInt32")]
+    [InlineData("[StronglyTypedId<int>] public partial struct Test { } [StronglyTypedId(typeof(long))] public partial struct Test { }", "StronglyTypedId(typeof(long))", "FromInt32")]
+    [InlineData("[StronglyTypedId<int>] public partial struct Test { } [StronglyTypedId<long>] public partial struct Test { }", "StronglyTypedId<long>", "FromInt32")]
+    public async Task SeveralAttributes_GeneratesTheTypeOnceAndReportsTheOtherAttributes(string declaration, string expectedLocation, string expectedMember)
+    {
+        var sourceCode = $$"""
+            using Meziantou.Framework.Annotations;
+
+            {{declaration}}
+
+            [StronglyTypedId<int>]
+            public partial struct Other { }
+            """;
+
+        // C# reports the attributes that are repeated on several declarations (CS0579)
+        var result = await GenerateFiles(sourceCode, mustCompile: false);
+        Assert.Empty(result.GeneratorResult.Diagnostics);
+        Assert.HasCount(2, result.GeneratorResult.GeneratedTrees);
+        Assert.NotEmpty(result.OutputCompilation.GetTypeByMetadataName("Test")!.GetMembers(expectedMember));
+        Assert.NotEmpty(result.OutputCompilation.GetTypeByMetadataName("Other")!.GetMembers("FromInt32"));
+
+        var diagnostic = Assert.Single(await Analyze(sourceCode));
+        Assert.Equal("MFSTID0005", diagnostic.Id);
+        Assert.Equal(expectedLocation, sourceCode.Substring(diagnostic.Location.SourceSpan.Start, diagnostic.Location.SourceSpan.Length));
+    }
+
+    [Theory]
+    [InlineData("[StronglyTypedId(typeof(int))] public abstract partial class Test { }")]
+    [InlineData("[StronglyTypedId(typeof(int))] public abstract partial record Test { }")]
+    [InlineData("[StronglyTypedId(typeof(int))] public static partial class Test { }")]
+    [InlineData("[StronglyTypedId(typeof(int))] public ref partial struct Test { }")]
+    [InlineData("[StronglyTypedId(typeof(int))] file partial struct Test { }")]
+    [InlineData("file partial class Container { [StronglyTypedId(typeof(int))] public partial struct Test { } }")]
+    [InlineData("[StronglyTypedId(typeof(int))] public partial struct Value { }")]
+    [InlineData("[StronglyTypedId(typeof(int))] public partial struct ValueAsString { }")]
+    [InlineData("[StronglyTypedId(typeof(int))] public partial struct Parse { }")]
+    [InlineData("[StronglyTypedId(typeof(int))] public partial struct TryParse { }")]
+    [InlineData("[StronglyTypedId(typeof(int))] public partial struct TryParseUtf8 { }")]
+    [InlineData("[StronglyTypedId(typeof(int))] public partial struct ToString { }")]
+    [InlineData("[StronglyTypedId(typeof(int))] public partial struct FromInt32 { }")]
+    [InlineData("[StronglyTypedId(typeof(System.Guid))] public partial struct New { }")]
+    [InlineData("[StronglyTypedId(typeof(int))] public partial struct CompareTo : System.IComparable { }")]
+    [InlineData("[StronglyTypedId(typeof(int))] public partial struct CompareTo : System.IComparable<CompareTo> { }")]
+    public async Task UnsupportedDeclaration_ReportedByAnalyzer(string declaration)
+    {
+        var sourceCode = "using Meziantou.Framework.Annotations;\n" + declaration;
+        var result = await GenerateFiles(sourceCode, mustCompile: false);
+        Assert.Empty(result.GeneratorResult.Diagnostics);
+        Assert.Empty(result.GeneratorResult.GeneratedTrees);
+
+        Assert.Equal("MFSTID0006", Assert.Single(await Analyze(sourceCode)).Id);
+    }
+
+    [Theory]
+    [InlineData("[StronglyTypedId(typeof(int))] public partial struct New { }")]
+    [InlineData("[StronglyTypedId(typeof(int))] public partial struct CompareTo { }")]
+    [InlineData("[StronglyTypedId(typeof(int))] public partial struct FromInt64 { }")]
+    [InlineData("[StronglyTypedId(typeof(int))] public partial struct TryFormat { }")]
+    [InlineData("[StronglyTypedId(typeof(System.Guid), GuidGenerationStrategy = GuidGenerationStrategy.None)] public partial struct New { }")]
+    [InlineData("[assembly: StronglyTypedIdDefaults(GuidGenerationStrategy = GuidGenerationStrategy.None)] [StronglyTypedId(typeof(System.Guid))] public partial struct New { }")]
+    [InlineData("public static partial class Container { [StronglyTypedId(typeof(int))] public partial struct Test { } }")]
+    [InlineData("public abstract partial class Container { [StronglyTypedId(typeof(int))] public partial struct Test { } }")]
+    public async Task SupportedDeclaration_NotReportedByAnalyzer(string declaration)
+    {
+        var sourceCode = "using Meziantou.Framework.Annotations;\n" + declaration;
+        var result = await GenerateFiles(sourceCode);
+        Assert.Single(result.GeneratorResult.GeneratedTrees);
+        Assert.Empty(await Analyze(sourceCode));
+    }
+
+    [Fact]
+    public async Task CSharp7_3_ReportedByAnalyzer()
+    {
+        var sourceCode = """
+            [Meziantou.Framework.Annotations.StronglyTypedId(typeof(int))]
+            public partial struct Test { }
+            """;
+
+        var result = await GenerateFiles(sourceCode, languageVersion: LanguageVersion.CSharp7_3);
+        Assert.Empty(result.GeneratorResult.GeneratedTrees);
+        Assert.Equal("MFSTID0007", Assert.Single(await Analyze(sourceCode, languageVersion: LanguageVersion.CSharp7_3)).Id);
+    }
+
+    [Theory]
+    [InlineData("int")]
+    [InlineData("string")]
+    [InlineData("decimal")]
+    [InlineData("System.Guid")]
+    [InlineData("System.Half")]
+    [InlineData("System.Int128")]
+    [InlineData("System.Numerics.BigInteger")]
+    [InlineData("System.DateTime")]
+    [InlineData("System.DateTimeOffset")]
+    public async Task CSharp8_IsSupported(string idType)
+    {
+        foreach (var kind in new[] { "struct", "class" })
+        {
+            var sourceCode = $$"""
+                [Meziantou.Framework.Annotations.StronglyTypedId(typeof({{idType}}))]
+                public partial {{kind}} Test { }
+                """;
+
+            var result = await GenerateFiles(sourceCode, languageVersion: LanguageVersion.CSharp8);
+            Assert.Single(result.GeneratorResult.GeneratedTrees);
+            Assert.Empty(await Analyze(sourceCode, languageVersion: LanguageVersion.CSharp8));
+
+            // The YAML and TOML converters do not compile against the stubs, but they must not use the features of a later version (CS8400)
+            var resultWithStubs = await GenerateFiles(sourceCode + YamlAndTomlStubsSourceCode, mustCompile: false, languageVersion: LanguageVersion.CSharp8);
+            Assert.Contains("TestTomlConverter", Assert.Single(resultWithStubs.GeneratorResult.GeneratedTrees).ToString(), StringComparison.Ordinal);
+            Assert.DoesNotContain("CS8400", resultWithStubs.OutputCompilation.GetDiagnostics(XunitCancellationToken).Select(diagnostic => diagnostic.Id));
+        }
     }
 
     [Fact]
@@ -1360,6 +1481,24 @@ public sealed class StronglyTypedIdSourceGeneratorTests
 
         // '<see>' must always carry a 'cref' or a 'langword' attribute
         Assert.DoesNotContain("<see>", generated);
+    }
+
+    [Fact]
+    public async Task GeneratedXmlDocumentation_ComparisonOperators()
+    {
+        var sourceCode = "[Meziantou.Framework.Annotations.StronglyTypedId(typeof(int))] public partial struct Test : System.IComparable { }";
+        var result = await GenerateFiles(sourceCode);
+        var type = result.OutputCompilation.GetTypeByMetadataName("Test")!;
+        AssertReturns("op_LessThan", " is less than <");
+        AssertReturns("op_LessThanOrEqual", " is less than or equal to <");
+        AssertReturns("op_GreaterThan", " is greater than <");
+        AssertReturns("op_GreaterThanOrEqual", " is greater than or equal to <");
+
+        void AssertReturns(string methodName, string expected)
+        {
+            var syntax = Assert.Single(type.GetMembers(methodName)).DeclaringSyntaxReferences.Single().GetSyntax(XunitCancellationToken);
+            Assert.Contains(expected, syntax.GetLeadingTrivia().ToFullString(), StringComparison.Ordinal);
+        }
     }
 
     [Fact]

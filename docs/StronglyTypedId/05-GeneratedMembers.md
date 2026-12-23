@@ -58,4 +58,4 @@ Assert.Equal("00042", $"{id:D5}");
 
 ## Equality
 
-Two IDs are equal when their values are equal. The values are compared with the equality of the underlying type, and `string` values with an ordinal comparison unless you choose another one with the [`StringComparison` option](07-Options.md#compare-string-values). Two IDs of different types are never equal, even with the same value: `Equals(object?)` checks the type first.
+Two IDs are equal when their values are equal. The values are compared with the equality of the underlying type, and `string` values with an ordinal comparison unless you choose another one with the [`StringComparison` option](07-Options.md#compare-string-values). `NaN` is equal to itself, like with `double.Equals`, so an ID that wraps it can be found in a dictionary. Two IDs of different types are never equal, even with the same value: `Equals(object?)` checks the type first.

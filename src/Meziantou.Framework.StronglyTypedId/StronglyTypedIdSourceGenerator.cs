@@ -30,14 +30,14 @@ public sealed partial class StronglyTypedIdSourceGenerator : IIncrementalGenerat
             .ForAttributeWithMetadataName(
                 StronglyTypedIdAttributeName,
                 predicate: static (syntax, cancellationToken) => IsSyntaxTargetForGeneration(syntax),
-                transform: static (ctx, cancellationToken) => GetNonGenericSemanticTargetForGeneration(ctx, cancellationToken))
+                transform: static (ctx, cancellationToken) => GetSemanticTargetForGeneration(ctx, cancellationToken))
             .Where(static m => m is not null)
             .WithTrackingName("Syntax");
         var genericTypes = context.SyntaxProvider
             .ForAttributeWithMetadataName(
                 StronglyTypedIdGenericAttributeName,
                 predicate: static (syntax, _) => IsSyntaxTargetForGeneration(syntax),
-                transform: static (ctx, cancellationToken) => GetGenericSemanticTargetForGeneration(ctx, cancellationToken))
+                transform: static (ctx, cancellationToken) => GetSemanticTargetForGeneration(ctx, cancellationToken))
             .Where(static m => m is not null)
             .WithTrackingName("Syntax");
         var assemblyDefaults = context.SyntaxProvider
@@ -48,8 +48,12 @@ public sealed partial class StronglyTypedIdSourceGenerator : IIncrementalGenerat
             .Collect()
             .Select(static (options, _) => options.FirstOrDefault() ?? StronglyTypedIdOptions.Empty);
 
-        context.RegisterSourceOutput(nonGenericTypes.Combine(assemblyDefaults), (context, item) => Execute(context, item.Left!.ApplyDefaults(item.Right)));
-        context.RegisterSourceOutput(genericTypes.Combine(assemblyDefaults), (context, item) => Execute(context, item.Left!.ApplyDefaults(item.Right)));
+        // The features do not depend on the IDs, so they are computed once per compilation
+        var features = context.CompilationProvider.Select(static (compilation, _) => CompilationFeatures.Create(compilation));
+        var settings = assemblyDefaults.Combine(features);
+
+        context.RegisterSourceOutput(nonGenericTypes.Combine(settings), static (context, item) => Execute(context, item.Left!.Resolve(item.Right.Left, item.Right.Right)));
+        context.RegisterSourceOutput(genericTypes.Combine(settings), static (context, item) => Execute(context, item.Left!.Resolve(item.Right.Left, item.Right.Right)));
 
         static bool IsSyntaxTargetForGeneration(SyntaxNode syntax)
         {
@@ -81,87 +85,56 @@ public sealed partial class StronglyTypedIdSourceGenerator : IIncrementalGenerat
             }
         }
 
-        static AttributeInfo? GetGenericSemanticTargetForGeneration(GeneratorAttributeSyntaxContext ctx, CancellationToken cancellationToken)
+        static AttributeInfo? GetSemanticTargetForGeneration(GeneratorAttributeSyntaxContext ctx, CancellationToken cancellationToken)
         {
-            foreach (var attribute in ctx.Attributes)
-            {
-                var arguments = attribute.ConstructorArguments;
-                if (attribute.AttributeClass is null)
-                    continue;
-
-                if (arguments.Length != 5 || attribute.AttributeClass.Arity != 1)
-                    continue;
-
-                var type = attribute.AttributeClass.TypeArguments.Single();
-                return GetSemanticTargetForGeneration(ctx, type, attribute.ConstructorArguments.AsSpan(), cancellationToken);
-            }
-
-            return null;
-        }
-
-        static AttributeInfo? GetNonGenericSemanticTargetForGeneration(GeneratorAttributeSyntaxContext ctx, CancellationToken cancellationToken)
-        {
-            foreach (var attribute in ctx.Attributes)
-            {
-                var arguments = attribute.ConstructorArguments;
-                if (arguments.Length != 6)
-                    continue;
-
-                if (arguments[0].Value is ITypeSymbol type)
-                    return GetSemanticTargetForGeneration(ctx, type, arguments.AsSpan()[1..], cancellationToken);
-            }
-
-            return null;
-        }
-
-        static AttributeInfo? GetSemanticTargetForGeneration(GeneratorAttributeSyntaxContext ctx, ITypeSymbol type, ReadOnlySpan<TypedConstant> arguments, CancellationToken cancellationToken)
-        {
-            var semanticModel = ctx.SemanticModel;
-
-            // Generic types are not supported. The analyzer reports MFSTID0004.
-            if (ctx.TargetSymbol is not INamedTypeSymbol targetSymbol || IsGenericTypeOrNestedInGenericType(targetSymbol))
+            // The analyzer reports the declarations that are not supported
+            if (ctx.TargetSymbol is not INamedTypeSymbol targetSymbol || IsGenericTypeOrNestedInGenericType(targetSymbol) || GetUnsupportedDeclarationReason(targetSymbol) is not null)
                 return null;
 
-            foreach (var attribute in ctx.Attributes)
+            // A type can have several attributes (generic and non-generic, or on several partial declarations), but the code must
+            // be generated once: only the first one is used. The analyzer reports the other ones (MFSTID0005).
+            var attribute = targetSymbol.GetAttributes().FirstOrDefault(static attribute => GetIdTypeSymbol(attribute) is not null);
+            if (attribute?.ApplicationSyntaxReference is not { } syntaxReference || !ctx.Attributes.Contains(attribute))
+                return null;
+
+            // ctx.Attributes contains the attributes of all the declarations of the type in the file
+            if (syntaxReference.SyntaxTree != ctx.TargetNode.SyntaxTree || !ctx.TargetNode.Span.Contains(syntaxReference.Span))
+                return null;
+
+            var type = GetIdTypeSymbol(attribute)!;
+            var idType = GetIdType(type);
+            if (idType is IdType.Unknown)
+                return null;
+
+            // The first argument of the non-generic attribute is the type
+            var arguments = attribute.ConstructorArguments.AsSpan();
+            if (attribute.AttributeClass!.Arity is 0)
             {
-                var attributeSyntax = attribute.ApplicationSyntaxReference!.GetSyntax(cancellationToken);
-                var idType = GetIdType(semanticModel.Compilation, type);
-
-                if (idType is IdType.Unknown)
-                {
-                    return null;
-                }
-
-                var explicitConstructorArguments = GetExplicitConstructorArguments(attribute, attributeSyntax);
-                var options = new StronglyTypedIdOptions(
-                    GetConstructorArgument("generateSystemTextJsonConverter", arguments[0]),
-                    GetConstructorArgument("generateNewtonsoftJsonConverter", arguments[1]),
-                    GetConstructorArgument("generateSystemComponentModelTypeConverter", arguments[2]),
-                    GetConstructorArgument("generateMongoDBBsonSerialization", arguments[3]),
-                    GetConstructorArgument("addCodeGeneratedAttribute", arguments[4]),
-                    GetNamedProperty<StringComparison>(attribute, "StringComparison"),
-                    GetNamedProperty<bool>(attribute, "GenerateToStringAsRecord"),
-                    GetNamedProperty<GuidGenerationStrategy>(attribute, GuidGenerationStrategyPropertyName),
-                    GetNamedProperty<bool>(attribute, "GenerateYamlConverter"),
-                    GetNamedProperty<bool>(attribute, "GenerateTomlConverter"));
-
-                bool? GetConstructorArgument(string parameterName, TypedConstant value)
-                {
-                    if (!explicitConstructorArguments.Contains(parameterName))
-                        return null;
-
-                    return value.Value is bool result ? result : null;
-                }
-
-                return new AttributeInfo(
-                    semanticModel.Compilation,
-                    (INamedTypeSymbol)ctx.TargetSymbol,
-                    idType,
-                    type,
-                    options);
+                arguments = arguments[1..];
             }
 
-            return null;
+            var explicitConstructorArguments = GetExplicitConstructorArguments(attribute, syntaxReference.GetSyntax(cancellationToken));
+            var options = new StronglyTypedIdOptions(
+                GetConstructorArgument(explicitConstructorArguments, "generateSystemTextJsonConverter", arguments[0]),
+                GetConstructorArgument(explicitConstructorArguments, "generateNewtonsoftJsonConverter", arguments[1]),
+                GetConstructorArgument(explicitConstructorArguments, "generateSystemComponentModelTypeConverter", arguments[2]),
+                GetConstructorArgument(explicitConstructorArguments, "generateMongoDBBsonSerialization", arguments[3]),
+                GetConstructorArgument(explicitConstructorArguments, "addCodeGeneratedAttribute", arguments[4]),
+                GetNamedProperty<StringComparison>(attribute, "StringComparison"),
+                GetNamedProperty<bool>(attribute, "GenerateToStringAsRecord"),
+                GetNamedProperty<GuidGenerationStrategy>(attribute, GuidGenerationStrategyPropertyName),
+                GetNamedProperty<bool>(attribute, "GenerateYamlConverter"),
+                GetNamedProperty<bool>(attribute, "GenerateTomlConverter"));
+
+            return new AttributeInfo(targetSymbol, idType, type, options);
+
+            static bool? GetConstructorArgument(HashSet<string> explicitConstructorArguments, string parameterName, TypedConstant value)
+            {
+                if (!explicitConstructorArguments.Contains(parameterName))
+                    return null;
+
+                return value.Value is bool result ? result : null;
+            }
         }
 
         static StronglyTypedIdOptions GetAssemblyDefaults(GeneratorAttributeSyntaxContext ctx)
@@ -241,6 +214,10 @@ public sealed partial class StronglyTypedIdSourceGenerator : IIncrementalGenerat
 
     private static void Execute(SourceProductionContext context, AttributeInfo attribute)
     {
+        // The analyzer reports these cases (MFSTID0006 and MFSTID0007)
+        if (!attribute.SupportNullableReferenceTypes || IsNamedAfterGeneratedMember(attribute.Name, attribute.IdType, attribute.GuidGenerationStrategy, attribute.MustImplementComparable()))
+            return;
+
         var writer = new CSharpGeneratedFileWriter();
 
         // Write debug info
@@ -476,9 +453,64 @@ public sealed partial class StronglyTypedIdSourceGenerator : IIncrementalGenerat
         return false;
     }
 
-    internal static IdType GetIdType(Compilation compilation, ITypeSymbol symbol)
+    /// <summary>
+    /// Gets the reason why the generated code cannot be added to the declaration of a type, or <see langword="null"/> when the declaration is supported.
+    /// </summary>
+    internal static string? GetUnsupportedDeclarationReason(INamedTypeSymbol symbol)
     {
-        var result = symbol.SpecialType switch
+        if (symbol.IsStatic)
+            return "it is static";
+
+        if (symbol.IsAbstract)
+            return "it is abstract";
+
+        if (symbol.IsRefLikeType)
+            return "it is a ref struct";
+
+        // The generated code is in another file, where it would declare another type with the same name
+        for (var current = symbol; current is not null; current = current.ContainingType)
+        {
+            if (current.IsFileLocal)
+                return "it is a file-local type or it is nested in a file-local type";
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Indicates whether a type has the name of a member the generator adds to it, which is an error in C# (CS0542).
+    /// The members that are only implemented explicitly do not conflict with the name of the type.
+    /// </summary>
+    internal static bool IsNamedAfterGeneratedMember(string name, IdType idType, GuidGenerationStrategy guidGenerationStrategy, bool isComparable)
+    {
+        return name switch
+        {
+            FieldName or PropertyName or PropertyAsStringName or "Parse" or "TryParse" or TryParseUtf8MethodName or "ToString" or "Equals" or "GetHashCode" => true,
+            "New" => idType is IdType.System_Guid && guidGenerationStrategy is not GuidGenerationStrategy.None,
+            "CompareTo" => isComparable,
+            _ => name == "From" + GetShortName(idType),
+        };
+    }
+
+    /// <summary>
+    /// Gets the underlying type set by a <c>[StronglyTypedId]</c> attribute, or <see langword="null"/> when the attribute is another one or when it is not valid.
+    /// </summary>
+    internal static ITypeSymbol? GetIdTypeSymbol(AttributeData attribute)
+    {
+        if (attribute.AttributeClass is not { Name: "StronglyTypedIdAttribute", ContainingType: null, ContainingNamespace: { Name: "Annotations", ContainingNamespace: { Name: "Framework", ContainingNamespace: { Name: "Meziantou", ContainingNamespace.IsGlobalNamespace: true } } } } attributeClass)
+            return null;
+
+        return attributeClass.Arity switch
+        {
+            0 when attribute.ConstructorArguments is [{ Value: ITypeSymbol type }, _, _, _, _, _] => type,
+            1 when attribute.ConstructorArguments.Length is 5 => attributeClass.TypeArguments[0],
+            _ => null,
+        };
+    }
+
+    internal static IdType GetIdType(ITypeSymbol symbol)
+    {
+        return symbol.SpecialType switch
         {
             SpecialType.System_Boolean => IdType.System_Boolean,
             SpecialType.System_Byte => IdType.System_Byte,
@@ -494,34 +526,78 @@ public sealed partial class StronglyTypedIdSourceGenerator : IIncrementalGenerat
             SpecialType.System_UInt16 => IdType.System_UInt16,
             SpecialType.System_UInt32 => IdType.System_UInt32,
             SpecialType.System_UInt64 => IdType.System_UInt64,
-            _ => IdType.Unknown,
+            _ => GetIdTypeFromName(symbol),
         };
 
-        if (result != IdType.Unknown)
-            return result;
+        // Comparing the names is much cheaper than looking up each type in the compilation for each ID.
+        // A type that does not exist is an error type, which can have the expected name.
+        static IdType GetIdTypeFromName(ITypeSymbol symbol)
+        {
+            if (symbol is not INamedTypeSymbol { TypeKind: TypeKind.Struct, Arity: 0, ContainingType: null } type)
+                return IdType.Unknown;
 
-        if (SymbolEqualityComparer.Default.Equals(symbol, compilation.GetTypeByMetadataName("System.Guid")))
-            return IdType.System_Guid;
+            return (type.ContainingNamespace, type.Name) switch
+            {
+                ({ Name: "System", ContainingNamespace.IsGlobalNamespace: true }, "Guid") => IdType.System_Guid,
+                ({ Name: "System", ContainingNamespace.IsGlobalNamespace: true }, "DateTimeOffset") => IdType.System_DateTimeOffset,
+                ({ Name: "System", ContainingNamespace.IsGlobalNamespace: true }, "Half") => IdType.System_Half,
+                ({ Name: "System", ContainingNamespace.IsGlobalNamespace: true }, "Int128") => IdType.System_Int128,
+                ({ Name: "System", ContainingNamespace.IsGlobalNamespace: true }, "UInt128") => IdType.System_UInt128,
+                ({ Name: "Numerics", ContainingNamespace: { Name: "System", ContainingNamespace.IsGlobalNamespace: true } }, "BigInteger") => IdType.System_Numerics_BigInteger,
+                ({ Name: "Bson", ContainingNamespace: { Name: "MongoDB", ContainingNamespace.IsGlobalNamespace: true } }, "ObjectId") => IdType.MongoDB_Bson_ObjectId,
+                _ => IdType.Unknown,
+            };
+        }
+    }
 
-        if (SymbolEqualityComparer.Default.Equals(symbol, compilation.GetTypeByMetadataName("System.DateTimeOffset")))
-            return IdType.System_DateTimeOffset;
+    /// <summary>Indicates whether a type declares <c>IComparable</c> or <c>IComparable&lt;T&gt;</c> of itself, so the generator adds the comparison members.</summary>
+    internal static bool IsComparable(INamedTypeSymbol symbol) => symbol.AllInterfaces.Any(interfaceSymbol => IsComparableInterface(interfaceSymbol) || IsComparableOfInterface(interfaceSymbol, symbol));
 
-        if (SymbolEqualityComparer.Default.Equals(symbol, compilation.GetTypeByMetadataName("System.Numerics.BigInteger")))
-            return IdType.System_Numerics_BigInteger;
+    private static bool IsComparableInterface(INamedTypeSymbol symbol) => IsSystemType(symbol, "IComparable");
 
-        if (SymbolEqualityComparer.Default.Equals(symbol, compilation.GetTypeByMetadataName("System.Half")))
-            return IdType.System_Half;
+    private static bool IsComparableOfInterface(INamedTypeSymbol symbol, INamedTypeSymbol typeArgument) => IsSystemType(symbol, "IComparable", arity: 1) && SymbolEqualityComparer.Default.Equals(symbol.TypeArguments[0], typeArgument);
 
-        if (SymbolEqualityComparer.Default.Equals(symbol, compilation.GetTypeByMetadataName("System.Int128")))
-            return IdType.System_Int128;
+    /// <summary>Indicates whether a type is the type of the <c>System</c> namespace that has the specified name.</summary>
+    private static bool IsSystemType(ITypeSymbol? symbol, string name, int arity = 0)
+    {
+        return symbol is INamedTypeSymbol { ContainingType: null, ContainingNamespace: { Name: "System", ContainingNamespace.IsGlobalNamespace: true } } type
+            && type.Arity == arity
+            && type.Name == name;
+    }
 
-        if (SymbolEqualityComparer.Default.Equals(symbol, compilation.GetTypeByMetadataName("System.UInt128")))
-            return IdType.System_UInt128;
+    private static bool IsReadOnlySpanOf(ITypeSymbol symbol, SpecialType elementType) => IsSystemType(symbol, "ReadOnlySpan", arity: 1) && ((INamedTypeSymbol)symbol).TypeArguments[0].SpecialType == elementType;
 
-        if (SymbolEqualityComparer.Default.Equals(symbol, compilation.GetTypeByMetadataName("MongoDB.Bson.ObjectId")))
-            return IdType.MongoDB_Bson_ObjectId;
+    private static bool IsSpanOf(ITypeSymbol symbol, SpecialType elementType) => IsSystemType(symbol, "Span", arity: 1) && ((INamedTypeSymbol)symbol).TypeArguments[0].SpecialType == elementType;
 
-        return IdType.Unknown;
+    private static bool IsFormatProvider(ITypeSymbol symbol) => IsSystemType(symbol, "IFormatProvider");
+
+    private static string GetShortName(IdType type)
+    {
+        return type switch
+        {
+            IdType.System_Boolean => "Boolean",
+            IdType.System_Byte => "Byte",
+            IdType.System_DateTime => "DateTime",
+            IdType.System_DateTimeOffset => "DateTimeOffset",
+            IdType.System_Decimal => "Decimal",
+            IdType.System_Double => "Double",
+            IdType.System_Guid => "Guid",
+            IdType.System_Half => "Half",
+            IdType.System_Int16 => "Int16",
+            IdType.System_Int32 => "Int32",
+            IdType.System_Int64 => "Int64",
+            IdType.System_Int128 => "Int128",
+            IdType.System_Numerics_BigInteger => "BigInteger",
+            IdType.System_SByte => "SByte",
+            IdType.System_Single => "Single",
+            IdType.System_String => "String",
+            IdType.System_UInt16 => "UInt16",
+            IdType.System_UInt32 => "UInt32",
+            IdType.System_UInt64 => "UInt64",
+            IdType.System_UInt128 => "UInt128",
+            IdType.MongoDB_Bson_ObjectId => "ObjectId",
+            _ => throw new ArgumentException($"Type '{type}' not supported", nameof(type)),
+        };
     }
 
     private static string GetPrivateOrProtectedModifier(AttributeInfo type)
@@ -534,7 +610,7 @@ public sealed partial class StronglyTypedIdSourceGenerator : IIncrementalGenerat
 
     private sealed class AttributeInfo : IEquatable<AttributeInfo>
     {
-        public AttributeInfo(Compilation compilation, INamedTypeSymbol typeSymbol, IdType idType, ITypeSymbol idTypeSymbol, StronglyTypedIdOptions options)
+        public AttributeInfo(INamedTypeSymbol typeSymbol, IdType idType, ITypeSymbol idTypeSymbol, StronglyTypedIdOptions options)
         {
             Debug.Assert(idType != IdType.Unknown);
 
@@ -546,15 +622,7 @@ public sealed partial class StronglyTypedIdSourceGenerator : IIncrementalGenerat
             IsSealed = typeSymbol.IsSealed;
             IsReferenceType = typeSymbol.IsReferenceType;
             PartialTypeContext = GetContext(typeSymbol);
-            SupportDisallowNullAttribute = compilation.GetBestTypeByMetadataName("System.Diagnostics.CodeAnalysis.DisallowNullAttribute") is not null;
 
-            var readOnlySpanSymbol = compilation.GetTypeByMetadataName("System.ReadOnlySpan`1");
-            var readOnlySpanCharSymbol = readOnlySpanSymbol?.Construct(compilation.GetSpecialType(SpecialType.System_Char));
-            var readOnlySpanByteSymbol = readOnlySpanSymbol?.Construct(compilation.GetSpecialType(SpecialType.System_Byte));
-            var spanSymbol = compilation.GetTypeByMetadataName("System.Span`1");
-            var spanCharSymbol = spanSymbol?.Construct(compilation.GetSpecialType(SpecialType.System_Char));
-            var spanByteSymbol = spanSymbol?.Construct(compilation.GetSpecialType(SpecialType.System_Byte));
-            var formatProviderSymbol = compilation.GetTypeByMetadataName("System.IFormatProvider");
             foreach (var member in typeSymbol.GetMembers())
             {
                 switch (member)
@@ -591,7 +659,7 @@ public sealed partial class StronglyTypedIdSourceGenerator : IIncrementalGenerat
                         IsTryParseDefined_String = true;
                         break;
 
-                    case IMethodSymbol { IsStatic: true, Name: "TryParse", ReturnType.SpecialType: SpecialType.System_Boolean, Parameters: [var param1, ..] } when SymbolEqual(param1.Type, readOnlySpanCharSymbol):
+                    case IMethodSymbol { IsStatic: true, Name: "TryParse", ReturnType.SpecialType: SpecialType.System_Boolean, Parameters: [var param1, ..] } when IsReadOnlySpanOf(param1.Type, SpecialType.System_Char):
                         IsTryParseDefined_ReadOnlySpan = true;
                         break;
 
@@ -599,27 +667,27 @@ public sealed partial class StronglyTypedIdSourceGenerator : IIncrementalGenerat
                         IsParseDefined_String = true;
                         break;
 
-                    case IMethodSymbol { IsStatic: true, Name: "Parse", Parameters: [var param1, ..] } when SymbolEqual(param1.Type, readOnlySpanCharSymbol):
+                    case IMethodSymbol { IsStatic: true, Name: "Parse", Parameters: [var param1, ..] } when IsReadOnlySpanOf(param1.Type, SpecialType.System_Char):
                         IsParseDefined_ReadOnlySpan = true;
                         break;
 
-                    case IMethodSymbol { IsStatic: true, Name: "TryParse", ReturnType.SpecialType: SpecialType.System_Boolean, Parameters: [var param1, { RefKind: RefKind.Out } param2] } when SymbolEqual(param1.Type, readOnlySpanByteSymbol) && SymbolEqual(param2.Type, typeSymbol):
+                    case IMethodSymbol { IsStatic: true, Name: "TryParse", ReturnType.SpecialType: SpecialType.System_Boolean, Parameters: [var param1, { RefKind: RefKind.Out } param2] } when IsReadOnlySpanOf(param1.Type, SpecialType.System_Byte) && SymbolEqual(param2.Type, typeSymbol):
                         IsTryParseDefined_Utf8 = true;
                         break;
 
-                    case IMethodSymbol { IsStatic: true, Name: "Parse", Parameters: [var param1] } when SymbolEqual(param1.Type, readOnlySpanByteSymbol):
+                    case IMethodSymbol { IsStatic: true, Name: "Parse", Parameters: [var param1] } when IsReadOnlySpanOf(param1.Type, SpecialType.System_Byte):
                         IsParseDefined_Utf8 = true;
                         break;
 
-                    case IMethodSymbol { IsStatic: false, Name: "ToString", ReturnType.SpecialType: SpecialType.System_String, Parameters: [{ Type.SpecialType: SpecialType.System_String }, var param2] } when SymbolEqual(param2.Type, formatProviderSymbol):
+                    case IMethodSymbol { IsStatic: false, Name: "ToString", ReturnType.SpecialType: SpecialType.System_String, Parameters: [{ Type.SpecialType: SpecialType.System_String }, var param2] } when IsFormatProvider(param2.Type):
                         IsToStringFormatDefined = true;
                         break;
 
-                    case IMethodSymbol { IsStatic: false, Name: "TryFormat" } method when GetTryFormatSignature(method, spanCharSymbol, readOnlySpanCharSymbol, formatProviderSymbol) is TryFormatSignature.FormatAndProvider:
+                    case IMethodSymbol { IsStatic: false, Name: "TryFormat" } method when GetTryFormatSignature(method, SpecialType.System_Char) is TryFormatSignature.FormatAndProvider:
                         IsTryFormatDefined_Char = true;
                         break;
 
-                    case IMethodSymbol { IsStatic: false, Name: "TryFormat" } method when GetTryFormatSignature(method, spanByteSymbol, readOnlySpanCharSymbol, formatProviderSymbol) is TryFormatSignature.FormatAndProvider:
+                    case IMethodSymbol { IsStatic: false, Name: "TryFormat" } method when GetTryFormatSignature(method, SpecialType.System_Byte) is TryFormatSignature.FormatAndProvider:
                         IsTryFormatDefined_Utf8 = true;
                         break;
 
@@ -657,48 +725,23 @@ public sealed partial class StronglyTypedIdSourceGenerator : IIncrementalGenerat
                 }
             }
 
-            SupportReadOnlySpanChar = readOnlySpanCharSymbol is not null;
-            var stronglyTypedIdSymbol = compilation.GetTypeByMetadataName("Meziantou.Framework.IStronglyTypedId");
-            SupportIStronglyTypedId = stronglyTypedIdSymbol is not null;
-            SupportIStronglyTypedId_UnderlyingType = stronglyTypedIdSymbol is not null && stronglyTypedIdSymbol.GetMembers("UnderlyingType").Length > 0;
-            SupportIStronglyTypedIdOfT = compilation.GetTypeByMetadataName("Meziantou.Framework.IStronglyTypedId`1") is not null;
-            SupportIParsable = compilation.GetTypeByMetadataName("System.IParsable`1") is not null;
-            SupportISpanParsable = compilation.GetTypeByMetadataName("System.ISpanParsable`1") is not null;
-            SupportIUtf8SpanParsable = compilation.GetBestTypeByMetadataName("System.IUtf8SpanParsable`1") is not null && compilation.GetBestTypeByMetadataName("System.Text.Unicode.Utf8") is not null;
-            SupportIFormattable = compilation.GetBestTypeByMetadataName("System.IFormattable") is not null;
-            SupportISpanFormattable = compilation.GetBestTypeByMetadataName("System.ISpanFormattable") is not null;
-            SupportIUtf8SpanFormattable = compilation.GetBestTypeByMetadataName("System.IUtf8SpanFormattable") is not null && compilation.GetBestTypeByMetadataName("System.Text.Unicode.Utf8") is not null;
-            ValueTypeHasToStringFormat = idTypeSymbol.GetMembers("ToString").Any(member => member is IMethodSymbol { IsStatic: false, DeclaredAccessibility: Accessibility.Public, ReturnType.SpecialType: SpecialType.System_String, Parameters: [{ Type.SpecialType: SpecialType.System_String }, var param2] } && SymbolEqual(param2.Type, formatProviderSymbol));
-            ValueTypeTryFormat_Char = GetValueTypeTryFormatSignature(idTypeSymbol, spanCharSymbol, readOnlySpanCharSymbol, formatProviderSymbol);
-            ValueTypeTryFormat_Utf8 = GetValueTypeTryFormatSignature(idTypeSymbol, spanByteSymbol, readOnlySpanCharSymbol, formatProviderSymbol);
-            SupportTypeConverter = compilation.GetTypeByMetadataName("System.ComponentModel.TypeConverter") is not null;
-            SupportSystemTextJsonConverter = compilation.GetTypeByMetadataName("System.Text.Json.Serialization.JsonConverter`1") is not null;
-            SupportNewtonsoftJsonConverter = compilation.GetTypeByMetadataName("Newtonsoft.Json.JsonConverter") is not null;
-            SupportMongoDbConverter = compilation.GetTypeByMetadataName("MongoDB.Bson.Serialization.Serializers.SerializerBase`1") is not null;
-            SupportYamlConverter = compilation.GetTypeByMetadataName("Meziantou.Framework.Yaml.Serialization.YamlConverter`1") is not null;
-            var tomlWriterSymbol = compilation.GetTypeByMetadataName("Meziantou.Framework.Toml.Serialization.TomlWriter");
-            SupportTomlConverter = compilation.GetTypeByMetadataName("Meziantou.Framework.Toml.Serialization.TomlConverter`1") is not null && tomlWriterSymbol is not null;
-            SupportTomlWriteDecimalValue = tomlWriterSymbol is not null && tomlWriterSymbol.GetMembers("WriteDecimalValue").Any(member => member is IMethodSymbol { IsStatic: false, DeclaredAccessibility: Accessibility.Public, Parameters: [{ Type.SpecialType: SpecialType.System_Decimal }] });
+            ValueTypeHasToStringFormat = idTypeSymbol.GetMembers("ToString").Any(static member => member is IMethodSymbol { IsStatic: false, DeclaredAccessibility: Accessibility.Public, ReturnType.SpecialType: SpecialType.System_String, Parameters: [{ Type.SpecialType: SpecialType.System_String }, var param2] } && IsFormatProvider(param2.Type));
+            ValueTypeTryFormat_Char = GetValueTypeTryFormatSignature(idTypeSymbol, SpecialType.System_Char);
+            ValueTypeTryFormat_Utf8 = GetValueTypeTryFormatSignature(idTypeSymbol, SpecialType.System_Byte);
             UserDeclaredConverters = GetUserDeclaredConverters(typeSymbol, Name);
-            SupportNotNullWhenAttribute = compilation.GetTypeByMetadataName("System.Diagnostics.CodeAnalysis.NotNullWhenAttribute") is { } type && compilation.IsSymbolAccessibleWithin(type, compilation.Assembly);
-            SupportStaticInterfaces = compilation.SyntaxTrees.FirstOrDefault()?.Options is CSharpParseOptions { LanguageVersion: >= (LanguageVersion)1100 };
-            SupportGuidCreateVersion7 = compilation.SupportGuidCreateVersion7();
 
-            var icomparableSymbol = compilation.GetTypeByMetadataName("System.IComparable");
-            var icomparableCompareToMember = icomparableSymbol?.GetMembers("CompareTo").FirstOrDefault();
-            if (icomparableSymbol is not null && icomparableCompareToMember is not null)
+            foreach (var interfaceSymbol in typeSymbol.AllInterfaces)
             {
-                ImplementsIComparable = typeSymbol.Implements(icomparableSymbol);
-                ImplementsIComparable_CompareTo = typeSymbol.FindImplementationForInterfaceMember(icomparableCompareToMember) is not null;
-            }
-
-            var icomparableOfTSymbol = compilation.GetTypeByMetadataName("System.IComparable`1");
-            var icomparableOfTypeSymbol = icomparableOfTSymbol?.Construct(typeSymbol);
-            var icomparableOfTCompareToMember = icomparableOfTypeSymbol?.GetMembers("CompareTo").FirstOrDefault();
-            if (icomparableOfTSymbol is not null && icomparableOfTCompareToMember is not null)
-            {
-                ImplementsIComparableOfT = typeSymbol.Implements(icomparableOfTypeSymbol);
-                ImplementsIComparableOfT_CompareTo = typeSymbol.FindImplementationForInterfaceMember(icomparableOfTCompareToMember) is not null;
+                if (IsComparableInterface(interfaceSymbol))
+                {
+                    ImplementsIComparable = true;
+                    ImplementsIComparable_CompareTo = IsCompareToImplemented(typeSymbol, interfaceSymbol);
+                }
+                else if (IsComparableOfInterface(interfaceSymbol, typeSymbol))
+                {
+                    ImplementsIComparableOfT = true;
+                    ImplementsIComparableOfT_CompareTo = IsCompareToImplemented(typeSymbol, interfaceSymbol);
+                }
             }
 
             CSharpNullableTypeName = IsReferenceType ? (TypeName + "?") : TypeName;
@@ -707,6 +750,11 @@ public sealed partial class StronglyTypedIdSourceGenerator : IIncrementalGenerat
             ValueTypeCSharpNullableTypeName = ValueTypeCSharpTypeName + (IsReferenceType ? "?" : "");
 
             static bool SymbolEqual(ITypeSymbol? left, ITypeSymbol? right) => SymbolEqualityComparer.Default.Equals(left, right);
+
+            static bool IsCompareToImplemented(INamedTypeSymbol typeSymbol, INamedTypeSymbol interfaceSymbol)
+            {
+                return interfaceSymbol.GetMembers("CompareTo").FirstOrDefault() is { } compareTo && typeSymbol.FindImplementationForInterfaceMember(compareTo) is not null;
+            }
 
             // The generator cannot see its own output, so a nested type found here is declared by the user.
             // The generated part then has no modifier and the user's declaration sets the accessibility.
@@ -734,14 +782,14 @@ public sealed partial class StronglyTypedIdSourceGenerator : IIncrementalGenerat
                 return result;
             }
 
-            static TryFormatSignature GetValueTypeTryFormatSignature(ITypeSymbol valueType, ITypeSymbol? spanSymbol, ITypeSymbol? readOnlySpanCharSymbol, ITypeSymbol? formatProviderSymbol)
+            static TryFormatSignature GetValueTypeTryFormatSignature(ITypeSymbol valueType, SpecialType destinationElementType)
             {
                 var result = TryFormatSignature.None;
                 foreach (var member in valueType.GetMembers("TryFormat"))
                 {
                     if (member is IMethodSymbol { IsStatic: false, DeclaredAccessibility: Accessibility.Public } method)
                     {
-                        var signature = GetTryFormatSignature(method, spanSymbol, readOnlySpanCharSymbol, formatProviderSymbol);
+                        var signature = GetTryFormatSignature(method, destinationElementType);
                         if (signature > result)
                         {
                             result = signature;
@@ -796,13 +844,14 @@ public sealed partial class StronglyTypedIdSourceGenerator : IIncrementalGenerat
         public bool GenerateToStringAsRecord { get; private set; }
         public GuidGenerationStrategy GuidGenerationStrategy { get; private set; }
 
-        /// <summary>Returns an instance where the options that are not explicitly set on the attribute use the assembly-level default values.</summary>
-        public AttributeInfo ApplyDefaults(StronglyTypedIdOptions defaults)
-        {
-            if (defaults == StronglyTypedIdOptions.Empty)
-                return this;
+        /// <summary>Gets the features of the compilation, set by <see cref="Resolve"/>.</summary>
+        public CompilationFeatures Features { get; private set; } = CompilationFeatures.None;
 
+        /// <summary>Returns an instance for the specified compilation, where the options that are not explicitly set on the attribute use the assembly-level default values.</summary>
+        public AttributeInfo Resolve(StronglyTypedIdOptions defaults, CompilationFeatures features)
+        {
             var result = (AttributeInfo)MemberwiseClone();
+            result.Features = features;
             result.Options = Options.Merge(defaults);
             result.ApplyOptions();
             return result;
@@ -871,30 +920,31 @@ public sealed partial class StronglyTypedIdSourceGenerator : IIncrementalGenerat
         public bool ImplementsIComparableOfT { get; }
         public bool ImplementsIComparableOfT_CompareTo { get; }
 
-        public bool SupportStaticInterfaces { get; }
-        public bool SupportGuidCreateVersion7 { get; }
-        public bool SupportIParsable { get; }
-        public bool SupportISpanParsable { get; }
-        public bool SupportIUtf8SpanParsable { get; }
-        public bool SupportIFormattable { get; }
-        public bool SupportISpanFormattable { get; }
-        public bool SupportIUtf8SpanFormattable { get; }
-        public bool SupportTypeConverter { get; }
-        public bool SupportSystemTextJsonConverter { get; }
-        public bool SupportNewtonsoftJsonConverter { get; }
-        public bool SupportMongoDbConverter { get; }
-        public bool SupportYamlConverter { get; }
-        public bool SupportTomlConverter { get; }
+        public bool SupportNullableReferenceTypes => Features.SupportNullableReferenceTypes;
+        public bool SupportStaticInterfaces => Features.SupportStaticInterfaces;
+        public bool SupportGuidCreateVersion7 => Features.SupportGuidCreateVersion7;
+        public bool SupportIParsable => Features.SupportIParsable;
+        public bool SupportISpanParsable => Features.SupportISpanParsable;
+        public bool SupportIUtf8SpanParsable => Features.SupportIUtf8SpanParsable;
+        public bool SupportIFormattable => Features.SupportIFormattable;
+        public bool SupportISpanFormattable => Features.SupportISpanFormattable;
+        public bool SupportIUtf8SpanFormattable => Features.SupportIUtf8SpanFormattable;
+        public bool SupportTypeConverter => Features.SupportTypeConverter;
+        public bool SupportSystemTextJsonConverter => Features.SupportSystemTextJsonConverter;
+        public bool SupportNewtonsoftJsonConverter => Features.SupportNewtonsoftJsonConverter;
+        public bool SupportMongoDbConverter => Features.SupportMongoDbConverter;
+        public bool SupportYamlConverter => Features.SupportYamlConverter;
+        public bool SupportTomlConverter => Features.SupportTomlConverter;
 
         /// <summary>Gets a value indicating whether <c>TomlWriter.WriteDecimalValue(decimal)</c> is public. Older versions of Meziantou.Framework.Toml do not expose it.</summary>
-        public bool SupportTomlWriteDecimalValue { get; }
-        public bool SupportNotNullWhenAttribute { get; }
-        public bool SupportReadOnlySpanChar { get; }
-        public bool SupportIStronglyTypedId { get; }
-        public bool SupportIStronglyTypedId_UnderlyingType { get; }
-        public bool SupportIStronglyTypedIdOfT { get; }
+        public bool SupportTomlWriteDecimalValue => Features.SupportTomlWriteDecimalValue;
+        public bool SupportNotNullWhenAttribute => Features.SupportNotNullWhenAttribute;
+        public bool SupportReadOnlySpanChar => Features.SupportReadOnlySpanChar;
+        public bool SupportIStronglyTypedId => Features.SupportIStronglyTypedId;
+        public bool SupportIStronglyTypedId_UnderlyingType => Features.SupportIStronglyTypedId_UnderlyingType;
+        public bool SupportIStronglyTypedIdOfT => Features.SupportIStronglyTypedIdOfT;
 
-        public bool SupportDisallowNullAttribute { get; }
+        public bool SupportDisallowNullAttribute => Features.SupportDisallowNullAttribute;
 
         private const string TypeConverterSuffix = "TypeConverter";
         private const string SystemTextJsonConverterSuffix = "JsonConverter";
@@ -945,7 +995,7 @@ public sealed partial class StronglyTypedIdSourceGenerator : IIncrementalGenerat
                 && IdType == other.IdType
                 && TypeName == other.TypeName
                 && Options == other.Options
-                && SupportGuidCreateVersion7 == other.SupportGuidCreateVersion7
+                && Features == other.Features
                 && IsSealed == other.IsSealed
                 && IsCtorDefined == other.IsCtorDefined
                 && IsNewDefined == other.IsNewDefined
@@ -967,29 +1017,10 @@ public sealed partial class StronglyTypedIdSourceGenerator : IIncrementalGenerat
                 && IsToStringFormatDefined == other.IsToStringFormatDefined
                 && IsTryFormatDefined_Char == other.IsTryFormatDefined_Char
                 && IsTryFormatDefined_Utf8 == other.IsTryFormatDefined_Utf8
-                && SupportStaticInterfaces == other.SupportStaticInterfaces
-                && SupportIStronglyTypedId == other.SupportIStronglyTypedId
-                && SupportIStronglyTypedId_UnderlyingType == other.SupportIStronglyTypedId_UnderlyingType
-                && SupportIStronglyTypedIdOfT == other.SupportIStronglyTypedIdOfT
-                && SupportIParsable == other.SupportIParsable
-                && SupportISpanParsable == other.SupportISpanParsable
-                && SupportIUtf8SpanParsable == other.SupportIUtf8SpanParsable
-                && SupportIFormattable == other.SupportIFormattable
-                && SupportISpanFormattable == other.SupportISpanFormattable
-                && SupportIUtf8SpanFormattable == other.SupportIUtf8SpanFormattable
                 && ValueTypeHasToStringFormat == other.ValueTypeHasToStringFormat
                 && ValueTypeTryFormat_Char == other.ValueTypeTryFormat_Char
                 && ValueTypeTryFormat_Utf8 == other.ValueTypeTryFormat_Utf8
-                && SupportTypeConverter == other.SupportTypeConverter
-                && SupportSystemTextJsonConverter == other.SupportSystemTextJsonConverter
-                && SupportNewtonsoftJsonConverter == other.SupportNewtonsoftJsonConverter
-                && SupportMongoDbConverter == other.SupportMongoDbConverter
-                && SupportYamlConverter == other.SupportYamlConverter
-                && SupportTomlConverter == other.SupportTomlConverter
-                && SupportTomlWriteDecimalValue == other.SupportTomlWriteDecimalValue
                 && UserDeclaredConverters == other.UserDeclaredConverters
-                && SupportNotNullWhenAttribute == other.SupportNotNullWhenAttribute
-                && SupportReadOnlySpanChar == other.SupportReadOnlySpanChar
                 && IsOpLessThanDefined == other.IsOpLessThanDefined
                 && IsOpGreaterThanDefined == other.IsOpGreaterThanDefined
                 && IsOpLessThanOrEqualDefined == other.IsOpLessThanOrEqualDefined
@@ -997,8 +1028,7 @@ public sealed partial class StronglyTypedIdSourceGenerator : IIncrementalGenerat
                 && ImplementsIComparable == other.ImplementsIComparable
                 && ImplementsIComparable_CompareTo == other.ImplementsIComparable_CompareTo
                 && ImplementsIComparableOfT == other.ImplementsIComparableOfT
-                && ImplementsIComparableOfT_CompareTo == other.ImplementsIComparableOfT_CompareTo
-                && SupportDisallowNullAttribute == other.SupportDisallowNullAttribute;
+                && ImplementsIComparableOfT_CompareTo == other.ImplementsIComparableOfT_CompareTo;
         }
 
         public override int GetHashCode()
@@ -1009,7 +1039,7 @@ public sealed partial class StronglyTypedIdSourceGenerator : IIncrementalGenerat
             hashcode.Add(IdType);
             hashcode.Add(TypeName, StringComparer.Ordinal);
             hashcode.Add(Options);
-            hashcode.Add(SupportGuidCreateVersion7);
+            hashcode.Add(Features);
             hashcode.Add(IsSealed);
             hashcode.Add(IsCtorDefined);
             hashcode.Add(IsNewDefined);
@@ -1031,29 +1061,10 @@ public sealed partial class StronglyTypedIdSourceGenerator : IIncrementalGenerat
             hashcode.Add(IsToStringFormatDefined);
             hashcode.Add(IsTryFormatDefined_Char);
             hashcode.Add(IsTryFormatDefined_Utf8);
-            hashcode.Add(SupportIStronglyTypedId);
-            hashcode.Add(SupportIStronglyTypedId_UnderlyingType);
-            hashcode.Add(SupportIStronglyTypedIdOfT);
-            hashcode.Add(SupportStaticInterfaces);
-            hashcode.Add(SupportIParsable);
-            hashcode.Add(SupportISpanParsable);
-            hashcode.Add(SupportIUtf8SpanParsable);
-            hashcode.Add(SupportIFormattable);
-            hashcode.Add(SupportISpanFormattable);
-            hashcode.Add(SupportIUtf8SpanFormattable);
             hashcode.Add(ValueTypeHasToStringFormat);
             hashcode.Add(ValueTypeTryFormat_Char);
             hashcode.Add(ValueTypeTryFormat_Utf8);
-            hashcode.Add(SupportTypeConverter);
-            hashcode.Add(SupportSystemTextJsonConverter);
-            hashcode.Add(SupportNewtonsoftJsonConverter);
-            hashcode.Add(SupportMongoDbConverter);
-            hashcode.Add(SupportYamlConverter);
-            hashcode.Add(SupportTomlConverter);
-            hashcode.Add(SupportTomlWriteDecimalValue);
             hashcode.Add(UserDeclaredConverters);
-            hashcode.Add(SupportNotNullWhenAttribute);
-            hashcode.Add(SupportReadOnlySpanChar);
             hashcode.Add(IsOpLessThanDefined);
             hashcode.Add(IsOpGreaterThanDefined);
             hashcode.Add(IsOpLessThanOrEqualDefined);
@@ -1062,7 +1073,6 @@ public sealed partial class StronglyTypedIdSourceGenerator : IIncrementalGenerat
             hashcode.Add(ImplementsIComparable_CompareTo);
             hashcode.Add(ImplementsIComparableOfT);
             hashcode.Add(ImplementsIComparableOfT_CompareTo);
-            hashcode.Add(SupportDisallowNullAttribute);
             return hashcode.ToHashCode();
         }
 
@@ -1159,35 +1169,6 @@ public sealed partial class StronglyTypedIdSourceGenerator : IIncrementalGenerat
                 _ => throw new ArgumentException($"Type '{type}' not supported", nameof(type)),
             };
         }
-
-        private static string GetShortName(IdType type)
-        {
-            return type switch
-            {
-                IdType.System_Boolean => "Boolean",
-                IdType.System_Byte => "Byte",
-                IdType.System_DateTime => "DateTime",
-                IdType.System_DateTimeOffset => "DateTimeOffset",
-                IdType.System_Decimal => "Decimal",
-                IdType.System_Double => "Double",
-                IdType.System_Guid => "Guid",
-                IdType.System_Half => "Half",
-                IdType.System_Int16 => "Int16",
-                IdType.System_Int32 => "Int32",
-                IdType.System_Int64 => "Int64",
-                IdType.System_Int128 => "Int128",
-                IdType.System_Numerics_BigInteger => "BigInteger",
-                IdType.System_SByte => "SByte",
-                IdType.System_Single => "Single",
-                IdType.System_String => "String",
-                IdType.System_UInt16 => "UInt16",
-                IdType.System_UInt32 => "UInt32",
-                IdType.System_UInt64 => "UInt64",
-                IdType.System_UInt128 => "UInt128",
-                IdType.MongoDB_Bson_ObjectId => "ObjectId",
-                _ => throw new ArgumentException($"Type '{type}' not supported", nameof(type)),
-            };
-        }
     }
 
     /// <summary>
@@ -1227,18 +1208,18 @@ public sealed partial class StronglyTypedIdSourceGenerator : IIncrementalGenerat
     /// <summary>
     /// Returns the shape of a <c>TryFormat(Span&lt;T&gt; destination, out int written, ReadOnlySpan&lt;char&gt; format[, IFormatProvider? provider])</c> method.
     /// </summary>
-    private static TryFormatSignature GetTryFormatSignature(IMethodSymbol method, ITypeSymbol? spanSymbol, ITypeSymbol? readOnlySpanCharSymbol, ITypeSymbol? formatProviderSymbol)
+    private static TryFormatSignature GetTryFormatSignature(IMethodSymbol method, SpecialType destinationElementType)
     {
-        if (spanSymbol is null || readOnlySpanCharSymbol is null || method.ReturnType.SpecialType is not SpecialType.System_Boolean)
+        if (method.ReturnType.SpecialType is not SpecialType.System_Boolean)
             return TryFormatSignature.None;
 
         var parameters = method.Parameters;
         if (parameters.Length is not (3 or 4))
             return TryFormatSignature.None;
 
-        if (!SymbolEqualityComparer.Default.Equals(parameters[0].Type, spanSymbol)
+        if (!IsSpanOf(parameters[0].Type, destinationElementType)
             || parameters[1] is not { RefKind: RefKind.Out, Type.SpecialType: SpecialType.System_Int32 }
-            || !SymbolEqualityComparer.Default.Equals(parameters[2].Type, readOnlySpanCharSymbol))
+            || !IsReadOnlySpanOf(parameters[2].Type, SpecialType.System_Char))
         {
             return TryFormatSignature.None;
         }
@@ -1246,7 +1227,7 @@ public sealed partial class StronglyTypedIdSourceGenerator : IIncrementalGenerat
         if (parameters.Length is 3)
             return TryFormatSignature.Format;
 
-        if (formatProviderSymbol is not null && SymbolEqualityComparer.Default.Equals(parameters[3].Type, formatProviderSymbol))
+        if (IsFormatProvider(parameters[3].Type))
             return TryFormatSignature.FormatAndProvider;
 
         return TryFormatSignature.None;

@@ -9,6 +9,9 @@ public partial class StronglyTypedIdSourceGenerator
 
         var idType = context.IdType;
 
+        // Utf8JsonReader has no method to read these types
+        var isReadAsText = idType is IdType.System_Int128 or IdType.System_UInt128 or IdType.System_Numerics_BigInteger or IdType.System_Half or IdType.MongoDB_Bson_ObjectId;
+
         WriteNewMember(writer, context, addNewLine: true, [XmlSummary("Converts ", XmlSeeCref(context.TypeName), " to and from JSON with System.Text.Json.")]);
         using (writer.BeginBlock($"{context.GetConverterModifiers(StronglyTypedIdConverters.System_Text_Json)}partial class {context.SystemTextJsonConverterTypeName} : global::System.Text.Json.Serialization.JsonConverter<{context.TypeName}>"))
         {
@@ -23,7 +26,7 @@ public partial class StronglyTypedIdSourceGenerator
             WriteNewMember(writer, context, addNewLine: true, InheritDocComment);
             using (writer.BeginBlock($"public override {context.TypeName} ReadAsPropertyName(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)"))
             {
-                writer.WriteLine($"return {context.TypeName}.Parse(reader.GetString()!);");
+                writer.WriteLine("return ParseText(reader.GetString()!);");
             }
 
             // public abstract void Write (System.Text.Json.Utf8JsonWriter writer, T value, System.Text.Json.JsonSerializerOptions options);
@@ -131,8 +134,13 @@ public partial class StronglyTypedIdSourceGenerator
 
                         using (writer.BeginBlock("else"))
                         {
-                            writer.WriteLine("reader.Skip();");
-                            writer.WriteLine("reader.Read();");
+                            // Skip() throws when the reader does not have the end of the JSON text, which is the case for a stream.
+                            // The serializer buffers the whole value before calling the converter. The reader of another caller can end before the object:
+                            // both methods then return false without moving, so the loop would never end.
+                            using (writer.BeginBlock("if (!reader.TrySkip() || !reader.Read())"))
+                            {
+                                writer.WriteLine("throw new global::System.Text.Json.JsonException();");
+                            }
                         }
                     }
 
@@ -150,18 +158,57 @@ public partial class StronglyTypedIdSourceGenerator
 
                 ReadValue("return ");
             }
+
+            if (isReadAsText)
+            {
+                WriteNewMember(writer, context, addNewLine: true);
+                using (writer.BeginBlock($"private static {context.TypeName} ReadText(ref global::System.Text.Json.Utf8JsonReader reader)"))
+                {
+                    using (writer.BeginBlock("if (reader.TokenType == global::System.Text.Json.JsonTokenType.String)"))
+                    {
+                        // GetString unescapes the text
+                        writer.WriteLine("return ParseText(reader.GetString()!);");
+                    }
+
+                    if (idType is not IdType.MongoDB_Bson_ObjectId)
+                    {
+                        using (writer.BeginBlock("if (reader.TokenType == global::System.Text.Json.JsonTokenType.Number)"))
+                        {
+                            using (writer.BeginBlock("if (reader.HasValueSequence)"))
+                            {
+                                writer.WriteLine("return ParseText(global::System.Text.EncodingExtensions.GetString(global::System.Text.Encoding.UTF8, reader.ValueSequence));");
+                            }
+
+                            writer.WriteLine("return ParseText(global::System.Text.Encoding.UTF8.GetString(reader.ValueSpan));");
+                        }
+                    }
+
+                    writer.WriteLine("throw new global::System.Text.Json.JsonException();");
+                }
+            }
+
+            WriteNewMember(writer, context, addNewLine: true);
+            using (writer.BeginBlock($"private static {context.TypeName} ParseText(string value)"))
+            {
+                using (writer.BeginBlock("try"))
+                {
+                    writer.WriteLine($"return {context.TypeName}.Parse(value);");
+                }
+
+                // System.Text.Json only adds the path to a JsonException, and ASP.NET Core only answers 400 for this exception.
+                // Without a message, System.Text.Json writes its usual message.
+                using (writer.BeginBlock("catch (global::System.Exception ex) when (ex is global::System.FormatException || ex is global::System.ArgumentException || ex is global::System.OverflowException)"))
+                {
+                    writer.WriteLine("throw new global::System.Text.Json.JsonException(null, ex);");
+                }
+            }
         }
 
         void ReadValue(string? left = null)
         {
-            if (idType is IdType.System_Int128 or IdType.System_UInt128 or IdType.System_Numerics_BigInteger or IdType.System_Half or IdType.MongoDB_Bson_ObjectId)
+            if (isReadAsText)
             {
-                writer.BeginBlock("if (reader.HasValueSequence)");
-                writer.WriteLine($"{left}{context.TypeName}.Parse(global::System.Text.EncodingExtensions.GetString(global::System.Text.Encoding.UTF8, reader.ValueSequence));");
-                writer.EndBlock();
-                writer.BeginBlock("else");
-                writer.WriteLine($"{left}{context.TypeName}.Parse(global::System.Text.Encoding.UTF8.GetString(reader.ValueSpan));");
-                writer.EndBlock();
+                writer.WriteLine($"{left}ReadText(ref reader);");
             }
             else
             {

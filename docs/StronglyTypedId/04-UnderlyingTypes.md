@@ -50,9 +50,11 @@ An ID wraps one value of a supported type. Any other type makes the analyzer rep
 
 `Parse` and `TryParse` read the same representations with the invariant culture:
 
-- Numbers accept any number style (`NumberStyles.Any`): signs, thousands separators, decimal points, exponents and surrounding white space.
+- Numbers accept any number style (`NumberStyles.Any`): signs, thousands separators, decimal points, exponents and surrounding white space. `BigInteger` does not accept exponents: a text as short as `1e100000000` is a number of 100 million digits, which is very slow to compute.
 - `DateTime` and `DateTimeOffset` are adjusted to UTC (`DateTimeStyles.AdjustToUniversal`).
 - `bool` and `Guid` use `bool.TryParse` and `Guid.TryParse`.
 - A `string` ID accepts any string, but not `null`.
+
+The time to parse a `BigInteger` grows faster than its number of digits. Limit the length of the values that you do not trust, for instance with the request size limits of ASP.NET Core.
 
 `ObjectId` IDs have no `Parse(ReadOnlySpan<char>)` overload and do not implement `ISpanParsable<T>`, because `ObjectId` has no such method.

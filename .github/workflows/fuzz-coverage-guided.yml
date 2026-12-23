@@ -76,6 +76,7 @@ on:
           - simple-query-language
           - slug
           - snapshot-testing
+          - strongly-typed-id
           - syntax-highlighting
           - tagged-values
           - tds-server

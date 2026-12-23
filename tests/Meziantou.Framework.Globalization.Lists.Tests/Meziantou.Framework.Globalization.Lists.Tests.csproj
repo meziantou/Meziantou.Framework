@@ -9,4 +9,10 @@
     <ProjectReference Include="../../src/Meziantou.Framework.Globalization.Lists/Meziantou.Framework.Globalization.Lists.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="../../common/GlobalizationTestHelpers.cs" Link="GlobalizationTestHelpers.cs" />
+    <Compile Include="../../common/IcuTexts.cs" Link="IcuTexts.cs" />
+    <EmbeddedResource Include="IcuTexts.br" LogicalName="IcuTexts.br" />
+  </ItemGroup>
+
 </Project>

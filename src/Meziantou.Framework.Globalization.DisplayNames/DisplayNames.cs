@@ -65,7 +65,8 @@ public sealed class DisplayNames
             throw new ArgumentOutOfRangeException(nameof(languageDisplay), languageDisplay, "The language display is not valid.");
 
         var data = CldrPackageData.FindLocale(locale);
-        return Cache.GetOrAdd((data.Name, style, languageDisplay), static (key, data) => new DisplayNames(data, key.Style, key.LanguageDisplay), data);
+        var key = (data.Name, style, languageDisplay);
+        return Cache.TryGetValue(key, out var names) ? names : Cache.GetOrAdd(key, static (key, data) => new DisplayNames(data, key.Style, key.LanguageDisplay), data);
     }
 
     /// <summary>Gets the display names of a culture.</summary>

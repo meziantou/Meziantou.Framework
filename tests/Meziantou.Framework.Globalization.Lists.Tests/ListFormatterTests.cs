@@ -155,4 +155,61 @@ public sealed class ListFormatterTests
     {
         Assert.Equal("49.0.0", ListFormatter.CldrVersion);
     }
+
+    [Fact]
+    public void Format_SameAsIcu()
+    {
+        IcuTexts.AssertSameTexts(ListFormatter.CldrVersion, (locale, parts) =>
+        {
+            var formatter = ListFormatter.Get(locale, Enum.Parse<ListType>(parts[0], ignoreCase: true), Enum.Parse<ListStyle>(parts[1], ignoreCase: true));
+            return parts[2] is "2" ? formatter.Format("a", "b") : formatter.Format("a", "b", "c");
+        },
+        [
+            new("ICU has no data for Coptic", difference => difference.Locale is "cop" or "cop-EG"),
+        ]);
+    }
+
+    [Theory]
+    [MemberData(nameof(GlobalizationTestHelpers.Locales), MemberType = typeof(GlobalizationTestHelpers))]
+    public void Get_FindsTheDataOfTheLocale(string locale, string expected)
+    {
+        Assert.Equal(expected, ListFormatter.Get(locale).Locale);
+    }
+
+    [Fact]
+    [RunIf(globalizationMode: TestGlobalizationMode.NotInvariant)]
+    public void Get_CulturesHaveData()
+    {
+        GlobalizationTestHelpers.AssertCulturesHaveData(culture => ListFormatter.Get(culture).Locale);
+    }
+
+    [Fact]
+    public void Get_NorwegianBokmal()
+    {
+        Assert.Equal("a, b og c", ListFormatter.Get("nb-NO").Format("a", "b", "c"));
+    }
+
+    [Fact]
+    public void Get_AllocatesNothing()
+    {
+        GlobalizationTestHelpers.AssertAllocatesNothing(() => ListFormatter.Get("en-US", ListType.Disjunction, ListStyle.Short));
+    }
+
+    [Fact]
+    public void Format_ManyItems()
+    {
+        var items = Enumerable.Range(0, 20_000).Select(i => i.ToString(CultureInfo.InvariantCulture)).ToArray();
+        foreach (var (locale, last) in new[] { ("en", ", and "), ("zh", "和"), ("ur", "، اور ") })
+        {
+            var formatter = ListFormatter.Get(locale);
+            var start = GC.GetAllocatedBytesForCurrentThread();
+            var text = formatter.Format(items);
+            var allocated = GC.GetAllocatedBytesForCurrentThread() - start;
+            Assert.EndsWith("19998" + last + "19999", text);
+            Assert.Equal(text, string.Concat(formatter.FormatToParts(items).Select(part => part.Value)));
+
+            // 6 GB when each item copies the parts of the previous ones
+            Assert.True(allocated < 50_000_000, "Allocated bytes: " + allocated.ToString(CultureInfo.InvariantCulture));
+        }
+    }
 }

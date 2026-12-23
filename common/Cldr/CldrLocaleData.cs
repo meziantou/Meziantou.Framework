@@ -119,14 +119,29 @@ internal sealed class CldrLocaleData
     /// Finds the locale whose data to use for a language identifier: the locale itself or its alias, else its fallback
     /// (a region implying another script is looked up with that script, e.g. "zh-MO" as "zh-Hant-MO"; then the
     /// variants, the region and the script are removed in turn; a script that is not the likely one of the language
-    /// falls back to the root, as the parentLocales rule "nonlikelyScript" of CLDR).
+    /// falls back to the root, as the parentLocales rule "nonlikelyScript" of CLDR). A script that is the likely one of the
+    /// region changes nothing, as in ICU: "en-Latn-GB" is "en-GB". The Nastaliq style of the Arabic script ("Aran") uses the
+    /// data of the Arabic script: macOS has the cultures "ur-Aran-PK" and "ur-Aran-IN".
     /// </summary>
-    public CldrLocale FindLocale(LanguageId id)
+    public CldrLocale FindLocale(LanguageId id) => FindLocale(id, out _);
+
+    /// <summary>Finds the locale whose data to use for a language identifier, and the name of the available locale that matches: "en-US", an alias of the locale "en", for "en-US-oxendict".</summary>
+    public CldrLocale FindLocale(LanguageId id, out string name)
     {
-        if (TryGetLocale(id.ToString(), out var locale))
+        name = id.ToString();
+        if (TryGetLocale(name, out var locale))
             return locale;
 
+        if (id.Script is "Aran")
+        {
+            id = id.WithScript("Arab");
+            name = id.ToString();
+            if (TryGetLocale(name, out locale))
+                return locale;
+        }
+
         var likely = _supplemental().LikelySubtags;
+        var isImpliedScript = false;
         if (!id.HasScript && id.HasRegion && !id.IsUnknownLanguage)
         {
             var languageScript = likely.AddLikelySubtags(new LanguageId(id.Language, "", "")).Script;
@@ -134,16 +149,33 @@ internal sealed class CldrLocaleData
             if (!string.Equals(languageScript, regionScript, StringComparison.Ordinal) && regionScript.Length > 0)
             {
                 id = id.WithScript(regionScript);
-                if (TryGetLocale(id.ToString(), out locale))
+                isImpliedScript = true;
+                name = id.ToString();
+                if (TryGetLocale(name, out locale))
                     return locale;
             }
         }
 
         while (true)
         {
+            // The name without the script is the one of the data. The fallback goes on with the script: "zh-Hant-MY" uses "zh-Hant", not "zh".
+            if (id.HasScript && id.HasRegion && string.Equals(likely.AddLikelySubtags(new LanguageId(id.Language, "", id.Region)).Script, id.Script, StringComparison.Ordinal))
+            {
+                name = id.WithScript("").ToString();
+                if (TryGetLocale(name, out locale))
+                    return locale;
+            }
+
             if (id.HasVariants)
             {
                 id = id.WithoutVariants();
+                if (isImpliedScript)
+                {
+                    // The tag has no script: "zh-TW-abcde" is "zh-TW", as without its variant, and not "zh-Hant-TW"
+                    name = id.WithScript("").ToString();
+                    if (TryGetLocale(name, out locale))
+                        return locale;
+                }
             }
             else if (id.HasRegion)
             {
@@ -153,16 +185,21 @@ internal sealed class CldrLocaleData
             {
                 var languageScript = likely.AddLikelySubtags(new LanguageId(id.Language, "", "")).Script;
                 if (!string.Equals(languageScript, id.Script, StringComparison.Ordinal))
+                {
+                    name = Root.Name;
                     return Root;
+                }
 
                 id = id.WithScript("");
             }
             else
             {
+                name = Root.Name;
                 return Root;
             }
 
-            if (TryGetLocale(id.ToString(), out locale))
+            name = id.ToString();
+            if (TryGetLocale(name, out locale))
                 return locale;
         }
     }

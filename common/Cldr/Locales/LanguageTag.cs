@@ -417,19 +417,10 @@ internal sealed class LanguageTag
             }
 
             var keywords = new List<KeyValuePair<string, string>>(Keywords.Count);
+            var keys = new HashSet<string>(StringComparer.Ordinal);
             foreach (var keyword in Keywords)
             {
-                var exists = false;
-                foreach (var existing in keywords)
-                {
-                    if (existing.Key == keyword.Key)
-                    {
-                        exists = true;
-                        break;
-                    }
-                }
-
-                if (!exists)
+                if (keys.Add(keyword.Key))
                 {
                     var value = LocaleCanonicalizer.CanonicalizeUnicodeValue(keyword.Key, keyword.Value);
                     keywords.Add(new(keyword.Key, value));

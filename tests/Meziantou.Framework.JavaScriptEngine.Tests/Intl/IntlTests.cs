@@ -837,6 +837,42 @@ public sealed class IntlTests
         Assert.Equal(expected, Evaluate(code));
     }
 
+    [Theory]
+    [InlineData("new Intl.ListFormat('nb-NO').format(['a', 'b', 'c'])", "a, b og c")]
+    [InlineData("new Intl.DisplayNames('nb', { type: 'region' }).of('DE')", "Tyskland")]
+    [InlineData("new Intl.RelativeTimeFormat('nb-NO').format(3, 'day')", "om 3 døgn")]
+    [InlineData("new Intl.NumberFormat('nb-NO').format(1234.5)", "1\u00A0234,5")]
+    [InlineData("new Intl.DateTimeFormat('nb-NO', { dateStyle: 'long', timeZone: 'UTC' }).format(0)", "1. januar 1970")]
+    [InlineData("new Intl.NumberFormat('en', { style: 'unit', unit: 'percent', unitDisplay: 'long' }).format(5)", "5 percent")]
+    [InlineData("new Intl.NumberFormat('en', { style: 'unit', unit: 'percent', unitDisplay: 'long' }).formatRange(1, 2)", "1–2 percent")]
+    [InlineData("new Intl.NumberFormat('en', { style: 'unit', unit: 'percent', unitDisplay: 'short' }).format(5)", "5%")]
+    [InlineData("new Intl.DateTimeFormat('ur-IN', { hour: 'numeric', minute: 'numeric', timeZone: 'UTC' }).format(0)", "۱۲:۰۰ AM")]
+    [InlineData("new Intl.DateTimeFormat('cs', { hour: 'numeric', timeZone: 'Asia/Kathmandu', timeZoneName: 'longOffset' }).format(1767449109000)", "19 GMT+05:45")]
+    [InlineData("new Intl.DateTimeFormat('cs', { hour: 'numeric', timeZone: 'Asia/Kathmandu', timeZoneName: 'shortOffset' }).format(1767449109000)", "19 GMT+5:45")]
+    public void CldrTexts(string code, string expected)
+    {
+        Assert.Equal(expected, Evaluate(code));
+    }
+
+    [Fact]
+    public void LongListsAndLanguageTags()
+    {
+        // These calls take gigabytes or minutes when their cost is quadratic
+        Assert.Equal("119999", Evaluate("new Intl.ListFormat('en', { style: 'narrow', type: 'unit' }).format(Array(6e4).fill('a')).length"));
+        Assert.Equal("true", Evaluate("var tag = 'en-' + Array.from({ length: 1e5 }, (_, i) => 'v' + String(i).padStart(7, '0')).join('-'); Intl.getCanonicalLocales(tag)[0] === tag"));
+        Assert.Equal("en|1,234.5|other|A|true|RangeError", Evaluate("""
+            var variants = Array.from({ length: 1e5 }, (_, i) => 'v' + String(i).padStart(7, '0')).join('-'), tag = 'en-' + variants;
+            [
+                new Intl.DateTimeFormat(tag).resolvedOptions().locale,
+                new Intl.NumberFormat('en-x-' + variants).format(1234.5),
+                new Intl.PluralRules(tag).select(2),
+                'a'.toLocaleUpperCase(tag),
+                new Intl.Locale('en', { variants }).toString() === tag,
+                (() => { try { new Intl.Locale('en', { variants: variants + '-v0000000' }); } catch (e) { return e.name; } })(),
+            ].join('|')
+            """));
+    }
+
     [Fact]
     public void DurationToLocaleStringUsesDurationFormat()
     {

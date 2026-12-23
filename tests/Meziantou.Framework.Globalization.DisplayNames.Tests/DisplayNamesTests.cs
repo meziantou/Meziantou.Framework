@@ -150,4 +150,47 @@ public sealed class DisplayNamesTests
     {
         Assert.Equal("49.0.0", DisplayNames.CldrVersion);
     }
+
+    [Fact]
+    public void Names_SameAsIcu()
+    {
+        IcuTexts.AssertSameTexts(DisplayNames.CldrVersion, (locale, parts) => parts[0] switch
+        {
+            "language" => DisplayNames.Get(locale, languageDisplay: Enum.Parse<LanguageDisplay>(parts[1], ignoreCase: true)).GetLanguageName(parts[2]),
+            "region" => DisplayNames.Get(locale).GetRegionName(parts[1]),
+            "script" => DisplayNames.Get(locale).GetScriptName(parts[1]),
+            _ => throw new InvalidOperationException("Unknown case: " + parts[0]),
+        },
+        [
+            new("ICU has no data for Coptic", difference => difference.Locale is "cop" or "cop-EG"),
+            new("ICU has no data for polytonic Greek", difference => difference.Locale is "el-polyton"),
+            new("ICU gives the code when the locale has no name, the package gives null", difference => difference.Actual is "<null>" && difference.Expected.StartsWith(difference.Case[^1].Split('-')[0], StringComparison.Ordinal)),
+        ]);
+    }
+
+    [Theory]
+    [MemberData(nameof(GlobalizationTestHelpers.Locales), MemberType = typeof(GlobalizationTestHelpers))]
+    public void Get_FindsTheDataOfTheLocale(string locale, string expected)
+    {
+        Assert.Equal(expected, DisplayNames.Get(locale).Locale);
+    }
+
+    [Fact]
+    [RunIf(globalizationMode: TestGlobalizationMode.NotInvariant)]
+    public void Get_CulturesHaveData()
+    {
+        GlobalizationTestHelpers.AssertCulturesHaveData(culture => DisplayNames.Get(culture).Locale);
+    }
+
+    [Fact]
+    public void Get_NorwegianBokmal()
+    {
+        Assert.Equal("Tyskland", DisplayNames.Get("nb-NO").GetRegionName("DE"));
+    }
+
+    [Fact]
+    public void Get_AllocatesNothing()
+    {
+        GlobalizationTestHelpers.AssertAllocatesNothing(() => DisplayNames.Get("en-US", DisplayNameStyle.Short, LanguageDisplay.Standard));
+    }
 }

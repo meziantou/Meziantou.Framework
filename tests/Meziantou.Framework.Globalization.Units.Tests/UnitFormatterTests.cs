@@ -1,4 +1,5 @@
 using System.Globalization;
+using Meziantou.Framework.Globalization.Cldr;
 using Meziantou.Xunit;
 
 namespace Meziantou.Framework.Globalization.Tests;
@@ -124,7 +125,7 @@ public sealed class UnitFormatterTests
         Assert.Equal(expected, UnitFormatter.Get(locale, "meter").Locale);
     }
 
-    [Fact]
+    [Fact(DisableParallelization = true)] // The cache is shared by all the tests
     [RunIf(globalizationMode: TestGlobalizationMode.NotInvariant)]
     public void Get_Culture()
     {
@@ -164,5 +165,134 @@ public sealed class UnitFormatterTests
         Assert.Throws<ArgumentOutOfRangeException>(() => UnitFormatter.Get("en", "meter", digits: new NumberDigits { MinimumFractionDigits = 3, MaximumFractionDigits = 2 }));
         Assert.Throws<ArgumentOutOfRangeException>(() => UnitFormatter.Get("en", "meter", digits: new NumberDigits { MaximumSignificantDigits = 22 }));
         Assert.Throws<ArgumentException>(() => UnitFormatter.Get("en", "meter").FormatRange(double.NaN, 1));
+    }
+
+    [Fact]
+    public void Format_SameAsIcu()
+    {
+        IcuTexts.AssertSameTexts(UnitFormatter.CldrVersion, (locale, parts) =>
+        {
+            if (parts[0] is "compact")
+                return CompactNumberFormatter.Get(locale, Enum.Parse<CompactDisplay>(parts[1], ignoreCase: true)).Format(ParseNumber(parts[2]));
+
+            var formatter = UnitFormatter.Get(locale, parts[2], Enum.Parse<UnitDisplay>(parts[1], ignoreCase: true));
+            return parts[0] is "unit-range" ? formatter.FormatRange(ParseNumber(parts[3]), ParseNumber(parts[4])) : formatter.Format(ParseNumber(parts[3]));
+        },
+        [
+            new("ICU has no data for Coptic", difference => difference.Locale is "cop" or "cop-EG"),
+            new("ICU has no data for Portuguese in France, and uses the plural rules of pt instead of the ones of its parent, pt-PT", difference => difference.Locale is "pt-FR"),
+            new("ICU uses the Latin script of sr-ME, whatever the script of the tag", difference => difference.Locale is "sr-Cyrl-ME"),
+        ]);
+
+        static double ParseNumber(string value) => double.Parse(value, CultureInfo.InvariantCulture);
+    }
+
+    [Theory]
+    [MemberData(nameof(GlobalizationTestHelpers.Locales), MemberType = typeof(GlobalizationTestHelpers))]
+    public void Get_FindsTheDataOfTheLocale(string locale, string expected)
+    {
+        Assert.Equal(expected, UnitFormatter.Get(locale, "meter").Locale);
+    }
+
+    [Fact]
+    [RunIf(globalizationMode: TestGlobalizationMode.NotInvariant)]
+    public void Get_CulturesHaveData()
+    {
+        GlobalizationTestHelpers.AssertCulturesHaveData(culture => UnitFormatter.Get(culture, "meter").Locale);
+    }
+
+    [Fact]
+    public void Get_NorwegianBokmal()
+    {
+        Assert.Equal("1\u00A0234,5 kilogram", UnitFormatter.Get("nb-NO", "kilogram", UnitDisplay.Long).Format(1234.5));
+    }
+
+    [Fact]
+    public void Percent()
+    {
+        #region UnitFormatter_Percent
+        Assert.Equal("5%", UnitFormatter.Get("en", "percent").Format(5));
+        Assert.Equal("5 percent", UnitFormatter.Get("en", "percent", UnitDisplay.Long).Format(5));
+        Assert.Equal("1–2 percent", UnitFormatter.Get("en", "percent", UnitDisplay.Long).FormatRange(1, 2));
+        #endregion
+    }
+
+    [Theory]
+    [InlineData("en", UnitDisplay.Long, "1 percent", "5 percent", "1–2 percent")]
+    [InlineData("en", UnitDisplay.Short, "1%", "5%", "1% – 2%")]
+    [InlineData("en", UnitDisplay.Narrow, "1%", "5%", "1% – 2%")]
+    [InlineData("fr", UnitDisplay.Long, "1 pour cent", "5 pour cent", "1–2 pour cent")]
+    [InlineData("ru", UnitDisplay.Long, "1 процент", "5 процентов", "1–2 процента")]
+    public void Format_Percent(string locale, UnitDisplay display, string one, string five, string range)
+    {
+        var formatter = UnitFormatter.Get(locale, "percent", display);
+        Assert.Equal(one, formatter.Format(1));
+        Assert.Equal(five, formatter.Format(5));
+        Assert.Equal(range, formatter.FormatRange(1, 2));
+    }
+
+    [Fact]
+    public void Get_AllocatesNothing()
+    {
+        var digits = new NumberDigits { MaximumFractionDigits = 1 };
+        GlobalizationTestHelpers.AssertAllocatesNothing(() => UnitFormatter.Get("en-US", "kilometer-per-hour"));
+        GlobalizationTestHelpers.AssertAllocatesNothing(() => UnitFormatter.Get("ar-EG-u-nu-latn", "meter", UnitDisplay.Long, digits));
+    }
+
+    [Fact]
+    public void Format_DoesNotCreateTheDigits()
+    {
+        var latin = UnitFormatter.Get("ar-EG-u-nu-latn", "meter");
+        var arabic = UnitFormatter.Get("ar-EG", "meter");
+        Assert.Equal("١٬٢٣٤٬٥٦٧ مترًا", arabic.Format(1_234_567));
+
+        // The strings of the ten digits take 320 bytes, for each group of digits
+        var difference = GlobalizationTestHelpers.GetAllocatedBytes(() => arabic.Format(1_234_567)) - GlobalizationTestHelpers.GetAllocatedBytes(() => latin.Format(1_234_567));
+        Assert.True(difference < 320, "Additional bytes: " + difference.ToString(CultureInfo.InvariantCulture));
+    }
+
+    [Fact]
+    public void BoundedCache_KeepsTheRecentEntries()
+    {
+        const int Capacity = 10;
+        var cache = new BoundedCache<int, string>(Capacity);
+        var frequent = cache.GetOrAdd(-1, "frequent");
+        for (var i = 0; i < 1000; i++)
+        {
+            var value = i.ToString(CultureInfo.InvariantCulture);
+            Assert.False(cache.TryGetValue(i, out _));
+            Assert.Same(value, cache.GetOrAdd(i, value));
+            Assert.Same(value, cache.GetOrAdd(i, "another value"));
+            Assert.True(cache.Count <= 2 * Capacity);
+
+            // An entry that is used is not removed
+            Assert.True(cache.TryGetValue(-1, out var result));
+            Assert.Same(frequent, result);
+        }
+
+        Assert.False(cache.TryGetValue(0, out _));
+        Parallel.For(0, 10_000, i =>
+        {
+            var key = i % 50;
+            var value = cache.TryGetValue(key, out var existing) ? existing : cache.GetOrAdd(key, key.ToString(CultureInfo.InvariantCulture));
+            Assert.Equal(key.ToString(CultureInfo.InvariantCulture), value);
+        });
+        Assert.True(cache.Count <= 2 * Capacity);
+    }
+
+    [Fact(DisableParallelization = true)] // The cache is shared by all the tests
+    public void Get_MoreArgumentsThanTheCacheKeeps()
+    {
+        var formatter = UnitFormatter.Get("en-AU", "meter");
+        foreach (var locale in new[] { "en", "fr", "ar-EG", "en-u-nu-thai", "ja", "ru", "de", "es", "it", "pl", "sv", "tr", "uk" })
+        {
+            for (var digits = 0; digits <= 100; digits++)
+            {
+                Assert.Equal(digits, UnitFormatter.Get(locale, "meter", UnitDisplay.Short, new NumberDigits { MinimumFractionDigits = digits }).Digits!.MinimumFractionDigits);
+            }
+        }
+
+        Assert.NotSame(formatter, UnitFormatter.Get("en-AU", "meter"));
+        Assert.Equal(formatter.Format(1234.5), UnitFormatter.Get("en-AU", "meter").Format(1234.5));
     }
 }

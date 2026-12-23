@@ -10,6 +10,7 @@ internal sealed class NumberFormatRecord(Func<CldrSupplemental> supplemental)
     private PluralRules? _pluralRules;
     private NumberSymbols? _symbols;
     private string? _digits;
+    private string[]? _digitStrings;
     private string? _currencyDecimal;
     private string? _currencyGroup;
     private int _minimumGroupingDigits = -1;
@@ -67,6 +68,9 @@ internal sealed class NumberFormatRecord(Func<CldrSupplemental> supplemental)
         }
     }
 
+    /// <summary>Gets the strings of the digits of the numbering system (0 to 9), or null when they are the ASCII digits.</summary>
+    public string[]? NumberingSystemDigitStrings => _digitStrings ??= NumberingSystemDigits is { Length: > 0 } digits ? NumberFormatter.GetDigitStrings(digits) : null;
+
     /// <summary>Gets or sets the cached number pattern of the style.</summary>
     public NumberPattern? StylePattern { get; set; }
 
@@ -76,8 +80,8 @@ internal sealed class NumberFormatRecord(Func<CldrSupplemental> supplemental)
     /// <summary>Gets or sets the cached alphaNextToNumber variant of the currency pattern, used next to a digit, or null.</summary>
     public NumberPattern? CurrencyAlphaNextToNumberPattern { get; set; }
 
-    /// <summary>Gets whether the style is "unit" with the unit "percent", formatted with the percent pattern.</summary>
-    public bool IsPercentUnit => Style is "unit" && Unit is "percent";
+    /// <summary>Gets whether the style is "unit" with the unit "percent", formatted with the percent pattern: the long display uses the unit pattern ("5 percent"), as ICU.</summary>
+    public bool IsPercentUnit => Style is "unit" && Unit is "percent" && UnitDisplay is not "long";
 
     /// <summary>Gets the decimal separator of the currencies (currencyDecimal, else decimal).</summary>
     public string CurrencyDecimal => _currencyDecimal ??= GetCurrencySymbol("currencyDecimal") ?? Symbols.Decimal;

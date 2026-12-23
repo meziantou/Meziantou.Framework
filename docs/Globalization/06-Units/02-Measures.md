@@ -34,7 +34,15 @@ Assert.Equal("1,5 дня", days.Format(1.5));
 
 The units are the ones of `Intl.NumberFormat`, such as `meter`, `kilogram`, `celsius`, `byte` or `hour`: [UnitFormatter.SupportedUnits](cref:Meziantou.Framework.Globalization.UnitFormatter.SupportedUnits) lists them. Join two units with `-per-` to make a ratio: `kilometer-per-hour`, `liter-per-kilometer`. `Get` throws an `ArgumentException` for another unit.
 
-The [UnitDisplay](cref:Meziantou.Framework.Globalization.UnitDisplay) selects the length of the name: `Short` (the default, "16 km/h"), `Long` ("16 kilometers per hour") or `Narrow` ("16km/h").
+The [UnitDisplay](cref:Meziantou.Framework.Globalization.UnitDisplay) selects the length of the name: `Short` (the default, "16 km/h"), `Long` ("16 kilometers per hour") or `Narrow` ("16km/h"). The percent is a unit too, whose long name is a word:
+
+<!-- ref:../../../tests/Meziantou.Framework.Globalization.Units.Tests/UnitFormatterTests.cs;region=UnitFormatter_Percent;format=md-fenced-code-block;dedent=true -->
+```csharp
+Assert.Equal("5%", UnitFormatter.Get("en", "percent").Format(5));
+Assert.Equal("5 percent", UnitFormatter.Get("en", "percent", UnitDisplay.Long).Format(5));
+Assert.Equal("1–2 percent", UnitFormatter.Get("en", "percent", UnitDisplay.Long).FormatRange(1, 2));
+```
+<!-- endref -->
 
 ## Digits and ranges
 

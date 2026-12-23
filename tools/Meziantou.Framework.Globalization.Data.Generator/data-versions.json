@@ -18,5 +18,10 @@
   "ucd": {
     "version": "18.0.0",
     "sha256": "f438f532e8737bb8a2702126cdf9c4af5e357c58c7acf9d9eb2fc7c1a1d955d6"
+  },
+  "icu": {
+    "version": "79.1",
+    "cldr": "49.0.0",
+    "sha256": "c4ae1cbadb4187007f76f8b1bcf3a10deb699395ab3c74df01362bfdfa0f1ac2"
   }
 }

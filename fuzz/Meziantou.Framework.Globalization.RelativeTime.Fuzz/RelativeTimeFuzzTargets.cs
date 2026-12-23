@@ -17,6 +17,16 @@ public static class RelativeTimeFuzzTargets
 
     private static readonly string[] TickTokens = ["-", "0", "1", "9", "10000000", "600000000", "36000000000", "864000000000", "6048000000000", "26297460000000", "315569520000000", "9223372036854775807", "-9223372036854775808"];
 
+    // The tags of the unit tests: aliases, likely scripts, other scripts than the one of the data, extensions, and tags that are not well-formed
+    private static readonly string[] LocaleTags =
+    [
+        "en", "EN_us", "en-UK", "en-Latn-GB", "en-GB-oxendict", "en-GB-x-private", "nb-NO", "iw-IL", "sh", "zh-TW", "zh-Hant-MY", "sr-Cyrl-ME", "pa-PK", "ur-Aran-PK", "uz-Cyrl-UZ", "pt-Latn-PT",
+        "ar-EG", "ar-EG-u-nu-latn", "en-u-nu-thai", "en-u-nu", "en-US-u-hc-h23-nu-arab", "en-t-fr-u-nu-deva", "en-a-bbb-x-u-nu-thai", "ja-Latn-hepburn-heploc", "art-lojban", "xx", "und", "", "-",
+        "en-", "en--US", "en-u-attr0-attr1-attr2-nu-beng", "x-private", "Latn", "root", "en-GB-u-" + string.Join('-', Enumerable.Range(0, 40).Select(i => $"attr{i}")),
+    ];
+
+    private static readonly string[] LocaleTokens = ["-", "_", "u", "x", "t", "nu", "ca", "hc", "h23", "latn", "arab", "thai", "en", "UK", "GB", "Latn", "Cyrl", "Hant", "419", "und", "iw", "nb", "gregory"];
+
     /// <summary>
     /// The input is a byte that picks the locale, the style, the numeric option and the unit, then the number. A finite number has a text, the
     /// words of the locale only replace the integers, and the others are rejected.
@@ -83,6 +93,33 @@ public static class RelativeTimeFuzzTargets
             FuzzAssert.Equal(formatted, formatter.Format(TimeSpan.FromTicks(wholeSeconds)), "A fraction of a second changes the text");
     }
 
+    /// <summary>
+    /// The input is the language tag of the locale. Every text has a locale, the root when it is not a well-formed tag, and the formatter does not depend on
+    /// the spelling of the tag: its case, its separators and its private subtags change nothing, and the locale of a formatter gives the same texts.
+    /// </summary>
+    [FuzzTarget("relative-time-locale", MaxLength = 1024)]
+    [FuzzSeedSource(nameof(GetLocaleSeeds))]
+    [FuzzDictionary(nameof(LocaleTokens))]
+    internal static void LocaleTag(string text)
+    {
+        // The formatter of the tag, then the ones of the other spellings
+        var expected = Format(text);
+        FuzzAssert.Equal(expected, Format(ToUpperAscii(text).Replace('-', '_')), "The case or the separator changes the result");
+        FuzzAssert.Equal(expected, Format(text + "-x-private"), "A private subtag changes the result");
+
+        var formatter = RelativeTimeFormatter.Get(text);
+        FuzzAssert.Equal(expected, Format(formatter.Locale + "-u-nu-" + formatter.NumberingSystem), "The locale of the formatter changes the result");
+
+        static string Format(string locale)
+        {
+            var formatter = RelativeTimeFormatter.Get(locale, RelativeTimeStyle.Long, RelativeTimeNumeric.Auto);
+            return string.Join('|', formatter.Locale, formatter.NumberingSystem, formatter.Format(-1, RelativeTimeUnit.Day), formatter.Format(1234.5, RelativeTimeUnit.Hour));
+        }
+    }
+
+    // The tags are ASCII: ToUpperInvariant would also change other letters
+    private static string ToUpperAscii(string text) => string.Concat(text.Select(c => char.IsAsciiLetterLower(c) ? char.ToUpperInvariant(c) : c));
+
     private static IEnumerable<(string Name, byte[] Data)> GetTimeSpanSeeds()
     {
         for (var i = 0; i < Ticks.Length; i++)
@@ -96,6 +133,14 @@ public static class RelativeTimeFuzzTargets
         for (var i = 0; i < Numbers.Length; i++)
         {
             yield return FuzzSeed.FromText($"number-{i}", [(byte)(i * 13)], Numbers[i]);
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetLocaleSeeds()
+    {
+        for (var i = 0; i < LocaleTags.Length; i++)
+        {
+            yield return FuzzSeed.FromText($"locale-{i}", LocaleTags[i]);
         }
     }
 }

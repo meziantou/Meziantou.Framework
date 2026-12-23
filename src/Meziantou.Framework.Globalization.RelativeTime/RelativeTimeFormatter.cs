@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Globalization;
 using Meziantou.Framework.Globalization.Cldr;
 
@@ -28,7 +27,7 @@ public sealed class RelativeTimeFormatter
     private const long TicksPerYear = TimeSpan.TicksPerDay * 3652425 / 10000;
     private const long TicksPerMonth = TicksPerYear / 12;
 
-    private static readonly ConcurrentDictionary<(string Locale, string NumberingSystem, RelativeTimeStyle Style, RelativeTimeNumeric Numeric), RelativeTimeFormatter> Cache = new();
+    private static readonly BoundedCache<(string Locale, string NumberingSystem, RelativeTimeStyle Style, RelativeTimeNumeric Numeric), RelativeTimeFormatter> Cache = new(CldrPackageData.CacheCapacity);
 
     private static readonly string[] UnitNames = ["second", "minute", "hour", "day", "week", "month", "quarter", "year"];
 
@@ -90,8 +89,9 @@ public sealed class RelativeTimeFormatter
         if (numeric is not (RelativeTimeNumeric.Always or RelativeTimeNumeric.Auto))
             throw new ArgumentOutOfRangeException(nameof(numeric), numeric, "The value is not valid.");
 
-        var numberFormat = PackageNumberFormat.Create(locale);
-        return Cache.GetOrAdd((numberFormat.Locale, numberFormat.NumberingSystem, style, numeric), static (key, numberFormat) => new RelativeTimeFormatter(numberFormat, key.Style, key.Numeric), numberFormat);
+        var numberLocale = PackageNumberFormat.GetLocale(locale);
+        var key = (numberLocale.Name, numberLocale.NumberingSystem, style, numeric);
+        return Cache.TryGetValue(key, out var formatter) ? formatter : Cache.GetOrAdd(key, new RelativeTimeFormatter(PackageNumberFormat.CreateRecord(numberLocale), style, numeric));
     }
 
     /// <summary>Gets the formatter of a culture.</summary>

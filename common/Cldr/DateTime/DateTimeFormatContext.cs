@@ -7,7 +7,6 @@ namespace Meziantou.Framework.Globalization.Cldr;
 internal sealed class DateTimeFormatContext
 {
     private string[]? _digits;
-    private string? _timeSeparator;
     private string? _decimalSeparator;
 
     /// <summary>[[Locale]]</summary>
@@ -45,7 +44,4 @@ internal sealed class DateTimeFormatContext
 
     /// <summary>Gets the decimal separator of the numbering system (between the seconds and the fractional seconds).</summary>
     public string DecimalSeparator => _decimalSeparator ??= Data.Locale.GetNumberSymbols(NumberingSystem).Decimal is { Length: > 0 } separator ? separator : ".";
-
-    /// <summary>Gets the time separator of the numbering system.</summary>
-    public string TimeSeparator => _timeSeparator ??= Data.Locale.GetNumberSymbols(NumberingSystem).TimeSeparator is { Length: > 0 } separator ? separator : ":";
 }

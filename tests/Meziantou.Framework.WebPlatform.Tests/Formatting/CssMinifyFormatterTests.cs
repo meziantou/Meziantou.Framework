@@ -50,6 +50,9 @@ public sealed class CssMinifyFormatterTests
     [InlineData("a { color: red; .b { color: blue } }", "a{color:red;& .b{color:blue}}")]
     // The result descriptor of @function is kept as specified, as a custom property (fuzz regression)
     [InlineData("@function --f() { result: calc(0.5px + -0.2px) #ff0000 }", "@function --f(){result:calc(0.5px + -0.2px) #ff0000}")]
+    // A shorthand whose longhands are only known through it: the custom properties whose name is escaped and the descriptors named as a shorthand are kept
+    [InlineData("a { --a\\:b: 1px; margin: var(--m); margin-top: 1px }", "a{--a\\:b:1px;margin:var(--m);margin-top:1px}")]
+    [InlineData("@page { size: 10px 20px; margin: var(--m); margin-top: 1px }", "@page{size:10px 20px;margin:var(--m);margin-top:1px}")]
     // Empty rules
     [InlineData("a { } b { .c { } } @media print { d { } } @supports (display: grid) { } e { color: red }", "e{color:red}")]
     [InlineData("@layer a { } @keyframes k { } @font-face { }", "@layer a{}@keyframes k{}@font-face{}")]

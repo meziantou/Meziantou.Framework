@@ -67,8 +67,11 @@ internal sealed class CssDeclarationEntry(CssLonghandSnapshot snapshot, bool imp
 /// serialized value, empty for a longhand whose value is only known through the shorthand that set it: <paramref name="PendingShorthandName"/>
 /// and <paramref name="PendingShorthandValue"/> are then the name and the serialized value of that shorthand (a
 /// pending-substitution value, https://drafts.csswg.org/css-variables/#variables-in-shorthands, or a system font).
+/// <paramref name="EntryName"/> is the name of the <see cref="CssDeclarationEntry"/> that the declaration serializes alone (the
+/// name of a custom property is not escaped, and the name of a descriptor may be the one of a shorthand property, e.g. the
+/// <c>size</c> of <c>@page</c>), or null for the longhands serialized together and for the declarations that are not entries.
 /// </summary>
-internal readonly record struct CssSerializedDeclaration(string Name, string Value, bool Important, string? PendingShorthandName = null, string? PendingShorthandValue = null);
+internal readonly record struct CssSerializedDeclaration(string Name, string Value, bool Important, string? PendingShorthandName = null, string? PendingShorthandValue = null, string? EntryName = null);
 
 /// <summary>https://drafts.csswg.org/cssom/#the-cssstyledeclaration-interface</summary>
 /// <seealso href="https://drafts.csswg.org/cssom/#cssstyledeclaration"/>
@@ -1493,11 +1496,11 @@ public partial class CssStyleDeclaration : IReadOnlyList<string>
         {
             if (declaration.PendingShorthandName is not null)
             {
-                owners[declaration.Name] = GetShorthandDeclaration(declaration);
+                owners[declaration.EntryName ?? declaration.Name] = GetShorthandDeclaration(declaration);
                 continue;
             }
 
-            foreach (var longhand in GetLonghands(declaration.Name))
+            foreach (var longhand in GetEntryNames(declaration))
             {
                 owners[longhand] = declaration;
             }
@@ -1519,8 +1522,8 @@ public partial class CssStyleDeclaration : IReadOnlyList<string>
 
             // Parsing the shorthand sets all its longhands: it is written before the declarations of the ones that have another
             // value (a declaration set by setProperty() keeps the position of the longhand)
-            var longhands = GetLonghands(shorthand.Name).ToHashSet(StringComparer.Ordinal);
-            var index = result.FindIndex(previous => (shorthand.Important || !previous.Important) && GetLonghands(previous.Name).Any(name => longhands.Contains(name) && owners.TryGetValue(name, out var owner) && owner == previous));
+            var longhands = GetEntryNames(shorthand).ToHashSet(StringComparer.Ordinal);
+            var index = result.FindIndex(previous => (shorthand.Important || !previous.Important) && GetEntryNames(previous).Any(name => longhands.Contains(name) && owners.TryGetValue(name, out var owner) && owner == previous));
             result.Insert(index < 0 ? result.Count : index, shorthand);
         }
 
@@ -1530,7 +1533,7 @@ public partial class CssStyleDeclaration : IReadOnlyList<string>
             parsedOrder.Clear();
             foreach (var declaration in result)
             {
-                foreach (var longhand in GetLonghands(declaration.Name))
+                foreach (var longhand in GetEntryNames(declaration))
                 {
                     if (owners.TryGetValue(longhand, out var owner) && owner == declaration && entries.TryGetValue(longhand, out var entry))
                     {
@@ -1544,7 +1547,9 @@ public partial class CssStyleDeclaration : IReadOnlyList<string>
 
         static CssSerializedDeclaration GetShorthandDeclaration(CssSerializedDeclaration declaration) => new(declaration.PendingShorthandName!, declaration.PendingShorthandValue!, declaration.Important);
 
-        static IReadOnlyList<string> GetLonghands(string name) => CssPropertyRegistry.Get(name) is { IsShorthand: true } shorthand ? CssPropertyRegistry.GetLonghandsRecursive(shorthand) : [name];
+        // The names of the entries that parsing a declaration sets
+        static IReadOnlyList<string> GetEntryNames(CssSerializedDeclaration declaration)
+            => declaration.EntryName is null && CssPropertyRegistry.Get(declaration.Name) is { IsShorthand: true } shorthand ? CssPropertyRegistry.GetLonghandsRecursive(shorthand) : [declaration.EntryName ?? declaration.Name];
     }
 
     /// <param name="parsedOrder">
@@ -1643,8 +1648,8 @@ public partial class CssStyleDeclaration : IReadOnlyList<string>
 
             var longhandValue = declaration.Value;
             result.Add(longhandValue is { Value.Length: 0, ShorthandName: { } pendingShorthandName, ShorthandValue: { } pendingShorthandValue }
-                ? new CssSerializedDeclaration(property, "", declaration.Important, pendingShorthandName, pendingShorthandValue)
-                : new CssSerializedDeclaration(CssPropertyRegistry.IsCustomProperty(property) ? CssSerializer.SerializeIdentifier(property) : property, longhandValue.Value, declaration.Important));
+                ? new CssSerializedDeclaration(property, "", declaration.Important, pendingShorthandName, pendingShorthandValue, EntryName: property)
+                : new CssSerializedDeclaration(CssPropertyRegistry.IsCustomProperty(property) ? CssSerializer.SerializeIdentifier(property) : property, longhandValue.Value, declaration.Important, EntryName: property));
             parsedOrder?.Add(declaration);
             alreadySerialized.Add(property);
         }

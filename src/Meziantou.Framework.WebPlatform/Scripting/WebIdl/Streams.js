@@ -22,7 +22,7 @@
     Set_, SymbolAsyncIterator, SymbolIterator, SymbolToStringTag, ArrayBuffer_, arrayBufferSlice, arrayBufferByteLength,
     arrayBufferDetached, arrayBufferResizable, arrayBufferTransfer, Uint8Array_, DataView_, typedArrayPrototype, typedArrayName,
     typedArrayBuffer, typedArrayByteOffset, typedArrayByteLength, typedArrayLength, typedArraySet, dataViewBuffer, dataViewByteOffset,
-    dataViewByteLength, typedArrayConstructors, stringCharCodeAt: StringPrototypeCharCodeAt, stringSlice,
+    dataViewByteLength, typedArrayConstructors, stringCharCodeAt: StringPrototypeCharCodeAt, stringSlice, uncurryThis,
   } = hooks.intrinsics;
 
   // The arguments of the calls without argument (the functions receive a copy)
@@ -56,6 +56,8 @@
   // parent document). An object created by an algorithm is created in the realm of the stream it is created for (the
   // relevant realm), whose interfaces are in record.realm.
   const internals = hooks.internals;
+  const getInternals = uncurryThis(weakMapGet);
+  const setInternals = uncurryThis(weakMapSet);
   const isObject = (value) => (typeof value === 'object' && value !== null) || typeof value === 'function';
 
   // Creates the record of the internal slots of an object
@@ -64,13 +66,13 @@
     record.kind = kind;
     record.object = object;
     record.realm = objectRealm;
-    apply(weakMapSet, internals, [object, record]);
+    setInternals(internals, object, record);
     return record;
   }
 
   function getRecord(object, kind) {
     if (!isObject(object)) return undefined;
-    const record = apply(weakMapGet, internals, [object]);
+    const record = getInternals(internals, object);
     return record !== undefined && record.kind === kind ? record : undefined;
   }
 
@@ -160,7 +162,7 @@
   // the value when it is a promise), as the conversion of the value returned by a callback to a promise type
   const promiseResolvedWith = (value) => new Promise_((resolve) => resolve(value));
   const promiseRejectedWith = (reason) => apply(promiseRejectFunction, Promise_, [reason]);
-  const performPromiseThen = (promise, onFulfilled, onRejected) => apply(promiseThen, promise, [onFulfilled, onRejected]);
+  const performPromiseThen = uncurryThis(promiseThen);
   const setPromiseIsHandledToTrue = (promise) => { performPromiseThen(promise, undefined, noop); };
   const uponPromise = (promise, onFulfilled, onRejected) => { performPromiseThen(performPromiseThen(promise, onFulfilled, onRejected), undefined, noop); };
   const uponFulfillment = (promise, onFulfilled) => uponPromise(promise, onFulfilled);

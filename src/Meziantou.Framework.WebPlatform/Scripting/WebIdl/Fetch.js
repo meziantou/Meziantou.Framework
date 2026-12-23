@@ -19,7 +19,7 @@
     apply, ObjectCreate, defineProperty, getOwnPropertyDescriptor, ownKeys, MathFloor, TypeError_, RangeError_, Promise_, promiseReject, promiseWithResolvers,
     WeakRef_, weakRefDeref, weakMapGet, weakMapSet, SymbolToStringTag, arrayBufferSlice, Uint8Array_, typedArrayName, typedArrayBuffer,
     typedArrayByteOffset, typedArrayByteLength, typedArraySet, dataViewBuffer, dataViewByteOffset, dataViewByteLength,
-    arrayBufferByteLength, arrayBufferResizable, JSONParse, JSONStringify, stringToWellFormed, RegExpTest,
+    arrayBufferByteLength, arrayBufferResizable, JSONParse, JSONStringify, stringToWellFormed, RegExpTest, uncurryThis,
   } = hooks.intrinsics;
   const getter = (o, k) => getOwnPropertyDescriptor(o, k).get;
   // %SharedArrayBuffer% (the global object has no SharedArrayBuffer property when the agent cluster is not cross-origin isolated)
@@ -34,6 +34,8 @@
   const streams = hooks.streams;
 
   const internals = hooks.internals;
+  const getInternals = uncurryThis(weakMapGet);
+  const setInternals = uncurryThis(weakMapSet);
   const isObject = (value) => (typeof value === 'object' && value !== null) || typeof value === 'function';
 
   // Appends a value to an array of this script without [[Set]], which would run a setter of Array.prototype defined by the
@@ -59,13 +61,13 @@
     record.kind = kind;
     record.object = object;
     record.realm = realm;
-    apply(weakMapSet, internals, [object, record]);
+    setInternals(internals, object, record);
     return record;
   }
 
   function getRecord(object, kind) {
     if (!isObject(object)) return undefined;
-    const record = apply(weakMapGet, internals, [object]);
+    const record = getInternals(internals, object);
     return record !== undefined && record.kind === kind ? record : undefined;
   }
 
@@ -79,7 +81,8 @@
   const promiseRejectedWith = (reason) => apply(promiseReject, Promise_, [reason]);
 
   // A new promise with its resolving functions: { promise, resolve, reject }
-  const newPromise = () => apply(promiseWithResolvers, Promise_, []);
+  const createPromiseWithResolvers = uncurryThis(promiseWithResolvers);
+  const newPromise = () => createPromiseWithResolvers(Promise_);
 
   // Makes the members of a class follow WebIDL: the operations and the attributes are enumerable, and the class has a @@toStringTag
   function defineInterface(constructor, name, lengths) {
@@ -895,7 +898,7 @@
     if (init.status < 200 || init.status > 599) throw new RangeError_(`Failed to construct 'Response': The status provided (${init.status}) is outside the range [200, 599].`);
 
     // https://httpwg.org/specs/rfc9112.html#status.line: reason-phrase = 1*( HTAB / SP / VCHAR / obs-text )
-    if (!apply(RegExpTest, /^[\t\x20-\x7E\x80-\xFF]*$/, [init.statusText])) throw new TypeError_("Failed to construct 'Response': Invalid statusText");
+    if (init.statusText !== '' && !apply(RegExpTest, /^[\t\x20-\x7E\x80-\xFF]*$/, [init.statusText])) throw new TypeError_("Failed to construct 'Response': Invalid statusText");
     record.response.status = init.status;
     record.response.statusText = init.statusText;
     if (init.headers !== undefined) {

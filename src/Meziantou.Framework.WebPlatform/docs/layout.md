@@ -2429,7 +2429,9 @@ algorithm (see [Grid lanes](#grid-lanes-csslayoutgridgridlayoutalgorithmlanescs)
   lines in the search direction, the conflict handling of [§8.3.1](https://drafts.csswg.org/css-grid-2/#grid-placement-errors)),
   then the [grid item placement algorithm](https://drafts.csswg.org/css-grid-2/#auto-placement-algo) on the items in
   order-modified document order (`row`/`column`, `sparse`/`dense`, the occupied cells as intervals per row, the implicit tracks
-  created before and after the explicit grid). The empty repetitions of `auto-fit` are collapsed (fixed size 0; their gutters
+  created before and after the explicit grid). When an area is not free, the search continues after the items that block it, and
+  the dense packing starts the search of an item at the position found for the last item with the same spans: the cells before it
+  cannot be free for the next one. The empty repetitions of `auto-fit` are collapsed (fixed size 0; their gutters
   collapse: a gutter precedes a track that is not collapsed when another one precedes it, so a collapsed track is at the end of
   the previous track).
 - **Items** (`GridItem`): the margins in the axes of the grid (`auto` = 0, distributed by the alignment), the self-alignment

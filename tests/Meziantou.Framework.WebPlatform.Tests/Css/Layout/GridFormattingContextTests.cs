@@ -171,6 +171,194 @@ public sealed class GridFormattingContextTests : IDisposable
         }
     }
 
+    [Fact(Timeout = 60_000)]
+    public async Task AutoPlacement_Dense_LargeSpans_SkipTheRowsWithoutRoom()
+    {
+        await Task.Yield();
+
+        // Two items do not fit side by side: one row at a time from the first row, the search would read
+        // Count^2 * MajorSpan^2 / 2 rows of the grid (1.6 * 10^10). The items of a column that is not full are placed below each other too
+        const int Count = 1600;
+        const int MajorSpan = 6;
+        foreach (var minorIsDefinite in new[] { false, true })
+        {
+            var columns = new GridAxisPlacement[Count];
+            var rows = new GridAxisPlacement[Count];
+            for (var i = 0; i < Count; i++)
+            {
+                columns[i] = minorIsDefinite ? GridAxisPlacement.Definite(0, 3) : GridAxisPlacement.Auto(3);
+                rows[i] = GridAxisPlacement.Auto(MajorSpan);
+            }
+
+            GridPlacement.PlaceItems(columns, rows, explicitColumns: 4, explicitRows: 1, new GridAutoFlow(IsColumn: false, IsDense: true));
+            for (var i = 0; i < Count; i++)
+            {
+                TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+                Assert.Equal(GridAxisPlacement.Definite(0, 3), columns[i]);
+                Assert.Equal(GridAxisPlacement.Definite(i * MajorSpan, (i + 1) * MajorSpan), rows[i]);
+            }
+        }
+    }
+
+#pragma warning disable CA5394 // The inputs are reproducible (seeded), not secret
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AutoPlacement_SameResultAsASearchOfEachCell(bool dense)
+    {
+        var random = new Random(42);
+        for (var iteration = 0; iteration < 3000; iteration++)
+        {
+            var count = random.Next(1, 40);
+            var maxSpan = random.Next(1, 7);
+            var explicitColumns = random.Next(1, 8);
+            var columns = new GridAxisPlacement[count];
+            var rows = new GridAxisPlacement[count];
+            var definiteRate = random.Next(0, 4);
+            for (var i = 0; i < count; i++)
+            {
+                columns[i] = CreatePlacement(explicitColumns);
+                rows[i] = CreatePlacement(12);
+            }
+
+            List<int>? newRows = random.Next(4) == 0 ? [random.Next(0, count)] : null;
+            var (expectedColumns, expectedRows) = ((GridAxisPlacement[])columns.Clone(), (GridAxisPlacement[])rows.Clone());
+            PlaceItemsCellByCell(expectedColumns, expectedRows, explicitColumns, dense, newRows);
+            GridPlacement.PlaceItems(columns, rows, explicitColumns, explicitRows: 1, new GridAutoFlow(IsColumn: false, dense), newRows: newRows);
+            Assert.Equal(expectedColumns, columns);
+            Assert.Equal(expectedRows, rows);
+
+            GridAxisPlacement CreatePlacement(int end)
+            {
+                var span = random.Next(1, maxSpan + 1);
+                var start = random.Next(-1, end);
+                return random.Next(10) < definiteRate ? GridAxisPlacement.Definite(start, start + span) : GridAxisPlacement.Auto(span);
+            }
+        }
+
+        // The auto-placement algorithm as in the specification (https://drafts.csswg.org/css-grid-2/#auto-placement-algo): one cell at a time
+        static void PlaceItemsCellByCell(GridAxisPlacement[] columns, GridAxisPlacement[] rows, int explicitColumns, bool dense, List<int>? newRows)
+        {
+            var occupied = new HashSet<(int Column, int Row)>();
+            var firstColumn = Math.Min(0, columns.Where(column => column.IsDefinite).Select(column => column.Start).DefaultIfEmpty().Min());
+            var firstRow = Math.Min(0, rows.Where(row => row.IsDefinite).Select(row => row.Start).DefaultIfEmpty().Min());
+            for (var i = 0; i < columns.Length; i++)
+            {
+                if (columns[i].IsDefinite && rows[i].IsDefinite)
+                {
+                    Place(i, columns[i].Start, rows[i].Start);
+                }
+            }
+
+            var ends = new Dictionary<int, int>();
+            for (var i = 0; i < columns.Length; i++)
+            {
+                if (rows[i].IsDefinite && !columns[i].IsDefinite)
+                {
+                    var column = dense ? firstColumn : ends.GetValueOrDefault(rows[i].Start, firstColumn);
+                    while (!IsFree(i, column, rows[i].Start))
+                    {
+                        column++;
+                    }
+
+                    Place(i, column, rows[i].Start);
+                    ends[rows[i].Start] = columns[i].End;
+                }
+            }
+
+            var lastColumn = explicitColumns;
+            foreach (var column in columns)
+            {
+                lastColumn = Math.Max(lastColumn, column.IsDefinite ? column.End : firstColumn + column.Span);
+            }
+
+            var (cursorColumn, cursorRow) = (firstColumn, firstRow);
+            var denseRow = firstRow;
+            for (var i = 0; i < columns.Length; i++)
+            {
+                if (newRows?.Contains(i) == true)
+                {
+                    for (var j = 0; j < i; j++)
+                    {
+                        cursorRow = Math.Max(cursorRow, rows[j].End);
+                    }
+
+                    cursorColumn = firstColumn;
+                    denseRow = cursorRow;
+                }
+
+                if (rows[i].IsDefinite)
+                    continue;
+
+                if (columns[i].IsDefinite)
+                {
+                    if (dense)
+                    {
+                        cursorRow = denseRow;
+                    }
+                    else if (columns[i].Start < cursorColumn)
+                    {
+                        cursorRow++;
+                    }
+
+                    cursorColumn = columns[i].Start;
+                    while (!IsFree(i, cursorColumn, cursorRow))
+                    {
+                        cursorRow++;
+                    }
+                }
+                else
+                {
+                    if (dense)
+                    {
+                        (cursorColumn, cursorRow) = (firstColumn, denseRow);
+                    }
+
+                    while (cursorColumn + columns[i].Span > lastColumn || !IsFree(i, cursorColumn, cursorRow))
+                    {
+                        if (++cursorColumn + columns[i].Span > lastColumn)
+                        {
+                            (cursorColumn, cursorRow) = (firstColumn, cursorRow + 1);
+                        }
+                    }
+                }
+
+                Place(i, cursorColumn, cursorRow);
+                if (!dense)
+                {
+                    cursorColumn = columns[i].End;
+                }
+            }
+
+            bool IsFree(int item, int column, int row)
+            {
+                for (var x = 0; x < columns[item].Span; x++)
+                {
+                    for (var y = 0; y < rows[item].Span; y++)
+                    {
+                        if (occupied.Contains((column + x, row + y)))
+                            return false;
+                    }
+                }
+
+                return true;
+            }
+
+            void Place(int item, int column, int row)
+            {
+                (columns[item], rows[item]) = (GridAxisPlacement.Definite(column, column + columns[item].Span), GridAxisPlacement.Definite(row, row + rows[item].Span));
+                for (var x = columns[item].Start; x < columns[item].End; x++)
+                {
+                    for (var y = rows[item].Start; y < rows[item].End; y++)
+                    {
+                        occupied.Add((x, y));
+                    }
+                }
+            }
+        }
+    }
+#pragma warning restore CA5394
+
     [Theory(Timeout = 60_000)]
     [InlineData(false)]
     [InlineData(true)]

@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 
 namespace Meziantou.Framework.Tests;
@@ -768,6 +769,162 @@ public sealed class PooledMemoryStreamTests
     }
 
     [Fact]
+    public void GetBuffer_OnGrowingStream_DoesNotKeepThePreviousArraysAlive()
+    {
+        using var stream = new PooledMemoryStream(new PooledMemoryStreamOptions { BufferSizes = [4241] });
+        var references = GetBufferWhileGrowing(stream);
+
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+
+        // The stream only uses the last array
+        Assert.HasCountGreaterThan(2, references);
+        Assert.All(references.SkipLast(1), reference => Assert.False(reference.TryGetTarget(out _)));
+
+        // Not inlined, so that no local of the test references an array
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static List<WeakReference<byte[]>> GetBufferWhileGrowing(PooledMemoryStream stream)
+        {
+            var result = new List<WeakReference<byte[]>>();
+            byte[]? previous = null;
+            for (var i = 0; i < 20; i++)
+            {
+                stream.Write(CreateData(4241, seed: i));
+                var buffer = stream.GetBuffer();
+                if (!ReferenceEquals(buffer, previous))
+                    result.Add(new WeakReference<byte[]>(buffer));
+
+                previous = buffer;
+            }
+
+            return result;
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void GetBuffer_OnGrowingStream_GrowsGeometrically(bool useBufferWriter)
+    {
+        const int ChunkSize = 1000;
+        const int ChunkCount = 1000;
+
+        using var stream = new PooledMemoryStream(new PooledMemoryStreamOptions { BufferSizes = [64, 4243] });
+        IBufferWriter<byte> writer = stream;
+        using var expected = new MemoryStream();
+        var sizes = new List<int>();
+        for (var i = 0; i < ChunkCount; i++)
+        {
+            var chunk = CreateData(ChunkSize, seed: i);
+            expected.Write(chunk);
+            if (useBufferWriter)
+            {
+                chunk.CopyTo(writer.GetSpan(chunk.Length));
+                writer.Advance(chunk.Length);
+            }
+            else
+            {
+                stream.Write(chunk);
+            }
+
+            var buffer = stream.GetBuffer();
+            if (sizes.Count == 0 || sizes[^1] != buffer.Length)
+                sizes.Add(buffer.Length);
+        }
+
+        Assert.Equal(expected.ToArray(), stream.ToArray());
+        for (var i = 1; i < sizes.Count; i++)
+            Assert.True(sizes[i] >= sizes[i - 1] * 2L);
+
+        // The arrays were all allocated for a contents of at most twice the length, and each one doubles the previous one
+        Assert.True(sizes.Sum(size => (long)size) <= 5L * ChunkSize * ChunkCount);
+    }
+
+    [Fact]
+    public void GetBuffer_WithReservedCapacity_DoesNotCopy()
+    {
+        using var stream = new PooledMemoryStream(SmallTiers());
+        stream.Write(CreateData(10));
+        var buffer = stream.GetBuffer();
+
+        for (var i = 0; i < 10; i++)
+        {
+            stream.Capacity += 1;
+            Assert.Same(buffer, stream.GetBuffer());
+        }
+
+        stream.Write(CreateData(100, seed: 1));
+        Assert.Equal([.. CreateData(10), .. CreateData(100, seed: 1)], stream.ToArray());
+    }
+
+    [Fact]
+    public void GetBuffer_ThenLargerBlockInsertedBeforeIt_HeldBufferIsNotRentedByAnotherStream()
+    {
+        // The region does not fit in the held array, so its block is inserted before it, and has all the contents
+        var options = new PooledMemoryStreamOptions { BufferSizes = [4253, 8513] };
+        var stream = new PooledMemoryStream(options);
+        stream.Write(CreateData(10, seed: 1));
+        var held = stream.GetBuffer();
+
+        stream.SetLength(0);
+        IBufferWriter<byte> writer = stream;
+        writer.GetSpan(5000)[0] = 1;
+        writer.Advance(1);
+        Assert.NotSame(held, stream.GetBuffer());
+        stream.Capacity = 1;
+
+        using var other = new PooledMemoryStream(options);
+        other.Write(CreateData(10, seed: 2));
+        Assert.NotSame(held, other.GetBuffer());
+        Assert.Equal([1], stream.ToArray());
+        stream.Dispose();
+    }
+
+    [Theory]
+    [InlineData(new[] { 4096 }, 4096)]
+    [InlineData(new[] { 16 }, 128)]
+    public void GetBuffer_CalledAgain_ZeroesTheBytesPastTheLength(int[] bufferSizes, int minimumBufferLength)
+    {
+        using var stream = new PooledMemoryStream(new PooledMemoryStreamOptions { BufferSizes = [.. bufferSizes] });
+        stream.Write(CreateData(60));
+        stream.GetBuffer();
+        stream.Write(CreateData(5));
+        var buffer = stream.GetBuffer();
+        Assert.HasCountGreaterThanOrEqual(minimumBufferLength, buffer);
+        AssertZeroedPastTheLength();
+
+        // The end of the block is dirty after a truncation...
+        stream.Write(CreateData(20));
+        stream.SetLength(30);
+        AssertZeroedPastTheLength();
+
+        stream.Write(CreateData(20));
+        stream.SetLength(0);
+        stream.WriteByte(1);
+        AssertZeroedPastTheLength();
+
+        // ...and after a write to a region that is not entirely added to the stream
+        IBufferWriter<byte> writer = stream;
+        writer.GetSpan(50).Fill(0xAB);
+        writer.Advance(3);
+        AssertZeroedPastTheLength();
+
+        // The caller can still write to the region after the call
+        var span = writer.GetSpan(50);
+        AssertZeroedPastTheLength();
+        span.Fill(0xCD);
+        writer.Advance(2);
+        AssertZeroedPastTheLength();
+
+        void AssertZeroedPastTheLength()
+        {
+            Assert.Same(buffer, stream.GetBuffer());
+            Assert.False(buffer.AsSpan((int)stream.Length).ContainsAnyExcept((byte)0));
+        }
+    }
+
+    [Fact]
     public void IBufferWriter_ReservedRegion_ThenShrinkCapacity_IsNotRentedByAnotherStream()
     {
         // Unique tier size so this test owns its pool bucket: before the fix, the empty block holding the region went
@@ -808,10 +965,10 @@ public sealed class PooledMemoryStreamTests
     [Fact]
     public void IBufferWriter_ReservedRegion_ThenGetBuffer_IsNotRentedByAnotherStream()
     {
-        // The data fills a 29-byte block and the region needs more, so it is a second 4201-byte block, which GetBuffer
+        // The data fills two 29-byte blocks and the region needs more, so it is a third 4201-byte block, which GetBuffer
         // consolidates away.
         var options = new PooledMemoryStreamOptions { BufferSizes = [29, 4201] };
-        var data = CreateData(29, seed: 13);
+        var data = CreateData(29 * 2, seed: 13);
 
         using var stream = new PooledMemoryStream(options);
         stream.Write(data);
@@ -947,6 +1104,35 @@ public sealed class PooledMemoryStreamTests
     }
 
     [Fact]
+    public async Task CopyToAsync_GetBufferDuringWrite_ArrayGoesBackToThePoolAfterTheWrite()
+    {
+        var options = new PooledMemoryStreamOptions { BufferSizes = [4259] };
+        var data = CreateData(4259 * 2, seed: 27);
+        await using var stream = new PooledMemoryStream(options);
+        stream.Write(data);
+        stream.Position = 0;
+
+        using var destination = new BlockingWriteStream();
+#pragma warning disable CA2025 // False positive: the copy is awaited before the destination is disposed
+        var copy = stream.CopyToAsync(destination);
+#pragma warning restore CA2025
+        var pending = await destination.WriteStarted;
+        Assert.Equal(data, stream.GetBuffer().AsSpan(0, data.Length).ToArray());
+
+        // Only the second block is in the pool while the write is pending
+        using (var other = new PooledMemoryStream(options))
+        {
+            other.Write(CreateData(4259 * 2, seed: 28));
+        }
+
+        Assert.Equal(data.AsSpan(0, 4259).ToArray(), pending.ToArray());
+
+        destination.CompleteWrite();
+        await copy;
+        Assert.Equal(data, destination.Written.ToArray());
+    }
+
+    [Fact]
     public async Task AsyncReadWrite_RoundTrip()
     {
         var data = CreateData(5000, seed: 8);
@@ -1076,6 +1262,118 @@ public sealed class PooledMemoryStreamTests
         using var stream2 = new PooledMemoryStream(options);
         stream2.Write(CreateData(10));
         Assert.Same(firstBuffer, stream2.GetBuffer());
+    }
+
+    private static PooledBufferPool CreatePool() => new(idleTime: TimeSpan.FromHours(1), idleTimeUnderMemoryPressure: TimeSpan.FromHours(1));
+
+    // Rents until the pool has to allocate: a new array is zeroed, and the returned ones start with a 1
+    private static long GetRetainedBytes(PooledBufferPool pool, int size, bool isOversized)
+    {
+        var result = 0L;
+        while (pool.Rent(size, isOversized)[0] == 1)
+            result += size;
+
+        return result;
+    }
+
+    private static void ReturnArrays(PooledBufferPool pool, int size, int count, bool isOversized, long maxRetainedBytes)
+    {
+        for (var i = 0; i < count; i++)
+        {
+            var array = new byte[size];
+            array[0] = 1;
+            pool.Return(array, isOversized, maxRetainedBytes, clear: false);
+        }
+    }
+
+    [Fact]
+    public void Pool_EachBlockSizeHasItsOwnLimit()
+    {
+        var pool = CreatePool();
+        ReturnArrays(pool, size: 10, count: 20, isOversized: false, maxRetainedBytes: 100);
+        ReturnArrays(pool, size: 30, count: 20, isOversized: false, maxRetainedBytes: 100);
+
+        Assert.Equal(100, GetRetainedBytes(pool, size: 10, isOversized: false));
+        Assert.Equal(90, GetRetainedBytes(pool, size: 30, isOversized: false));
+    }
+
+    [Fact]
+    public void Pool_OversizedArraysShareOneLimit()
+    {
+        var pool = CreatePool();
+        ReturnArrays(pool, size: 10, count: 20, isOversized: false, maxRetainedBytes: 100);
+        for (var size = 20; size <= 200; size += 10)
+            ReturnArrays(pool, size, count: 2, isOversized: true, maxRetainedBytes: 100);
+
+        // The limit has room for two arrays of 20 bytes and two arrays of 30 bytes
+        var retained = 0L;
+        for (var size = 20; size <= 200; size += 10)
+            retained += GetRetainedBytes(pool, size, isOversized: true);
+
+        Assert.Equal(100, retained);
+        Assert.Equal(100, GetRetainedBytes(pool, size: 10, isOversized: false));
+
+        // Renting the arrays made room for others
+        ReturnArrays(pool, size: 50, count: 3, isOversized: true, maxRetainedBytes: 100);
+        Assert.Equal(100, GetRetainedBytes(pool, size: 50, isOversized: true));
+    }
+
+    [Fact]
+    public void Pool_Trim_ReleasesTheUnusedArrays()
+    {
+        var pool = CreatePool();
+        ReturnArrays(pool, size: 10, count: 5, isOversized: false, maxRetainedBytes: 100);
+        ReturnArrays(pool, size: 50, count: 2, isOversized: true, maxRetainedBytes: 100);
+
+        pool.Trim(TimeSpan.FromHours(1));
+        Assert.Equal(50, GetRetainedBytes(pool, size: 10, isOversized: false));
+        Assert.Equal(100, GetRetainedBytes(pool, size: 50, isOversized: true));
+
+        ReturnArrays(pool, size: 10, count: 5, isOversized: false, maxRetainedBytes: 100);
+        ReturnArrays(pool, size: 50, count: 2, isOversized: true, maxRetainedBytes: 100);
+        pool.Trim(TimeSpan.Zero);
+        Assert.Equal(0, GetRetainedBytes(pool, size: 10, isOversized: false));
+        Assert.Equal(0, GetRetainedBytes(pool, size: 50, isOversized: true));
+
+        // The released arrays no longer count toward the limits
+        ReturnArrays(pool, size: 10, count: 20, isOversized: false, maxRetainedBytes: 100);
+        ReturnArrays(pool, size: 50, count: 20, isOversized: true, maxRetainedBytes: 100);
+        Assert.Equal(100, GetRetainedBytes(pool, size: 10, isOversized: false));
+        Assert.Equal(100, GetRetainedBytes(pool, size: 50, isOversized: true));
+    }
+
+    [Fact]
+    public void Pool_GarbageCollection_ReleasesTheUnusedArrays()
+    {
+        var pool = new PooledBufferPool(idleTime: TimeSpan.Zero, idleTimeUnderMemoryPressure: TimeSpan.Zero);
+
+        // Twice: the callback must register itself again
+        for (var i = 0; i < 2; i++)
+        {
+            ReturnArrays(pool, size: 10, count: 5, isOversized: false, maxRetainedBytes: 100);
+            ReturnArrays(pool, size: 50, count: 2, isOversized: true, maxRetainedBytes: 100);
+
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+
+            Assert.Equal(0, GetRetainedBytes(pool, size: 10, isOversized: false));
+            Assert.Equal(0, GetRetainedBytes(pool, size: 50, isOversized: true));
+        }
+    }
+
+    [Fact]
+    public void Pool_ConcurrentReturns_DoNotExceedTheLimit()
+    {
+        var pool = CreatePool();
+        Parallel.For(0, 1000, i =>
+        {
+            ReturnArrays(pool, size: 10 + (10 * (i % 3)), count: 1, isOversized: true, maxRetainedBytes: 100);
+            if (i % 5 == 0)
+                pool.Rent(10, isOversized: true);
+        });
+
+        var retained = GetRetainedBytes(pool, 10, isOversized: true) + GetRetainedBytes(pool, 20, isOversized: true) + GetRetainedBytes(pool, 30, isOversized: true);
+        Assert.InRange(retained, 0, 100);
     }
 
     [Fact]

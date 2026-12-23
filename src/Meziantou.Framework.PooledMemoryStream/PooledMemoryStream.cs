@@ -16,7 +16,7 @@ namespace Meziantou.Framework;
 /// </para>
 /// <para>
 /// Buffers (including the array returned by <see cref="GetBuffer"/> / <see cref="TryGetBuffer"/>, and the spans
-/// returned by the <see cref="IBufferWriter{T}"/> members) are owned by the stream and are returned to the pool when
+/// returned by the <see cref="IBufferWriter{T}"/> members) are owned by the stream and can be returned to the pool when
 /// the stream is disposed. Accessing them after the stream is disposed is undefined behavior.
 /// </para>
 /// <para>
@@ -25,7 +25,10 @@ namespace Meziantou.Framework;
 /// <see cref="MemoryStream"/>, it stays the stream's storage (shrinking the stream with <see cref="SetLength"/> or
 /// <see cref="Capacity"/> keeps it, so later writes overwrite it) until a later <see cref="GetBuffer"/> /
 /// <see cref="TryGetBuffer"/> call has to consolidate several blocks into a new array; from then on it remains valid
-/// but no longer reflects the contents of the stream.
+/// but no longer reflects the contents of the stream. The stream does not reference the replaced array any more and never
+/// returns it to the pool: the garbage collector reclaims it when the caller drops it. The new array is at least twice as
+/// large as the one it replaces, so calling <see cref="GetBuffer"/> regularly on a growing stream copies and allocates a
+/// number of bytes proportional to its length.
 /// </para>
 /// <para>
 /// Because the storage is a chain of blocks rather than one array, the stream is not bounded by
@@ -58,22 +61,26 @@ public sealed class PooledMemoryStream : MemoryStream, IBufferWriter<byte>
     // ever moves forward, so segments before it are frozen and the logical order of the data is the segment order.
     private int _appendIndex;
 
-    // The array last handed out by GetBuffer/TryGetBuffer while it is still part of the chain, and the arrays handed
-    // out earlier that the chain no longer uses. The caller may still hold them, so they must not go back to the
-    // shared pool, where another stream could rent them, until the stream is disposed.
+    // The array last handed out by GetBuffer/TryGetBuffer, which is always part of the chain. The caller may still hold
+    // it, so it must not go back to the shared pool, where another stream could rent it, until the stream is disposed.
+    // When the chain stops using it, it is left to the garbage collector: only the caller knows when it stops reading it.
     private byte[]? _exposedBuffer;
-    private List<byte[]>? _detachedBuffers;
+
+    // The bytes of _exposedBuffer from this offset are zero, except the ones in the used part of the block. GetBuffer
+    // only has to clear up to it, rather than the whole free space each time.
+    private int _exposedBufferDirtyEnd;
 
     // The array of the last region handed out by IBufferWriter.GetMemory/GetSpan. Until Advance, the block holding it
     // is empty, so without this the stream would see an unused block it can give back to the pool while the caller is
-    // still writing to it. It is kept out of the pool like the GetBuffer array.
+    // still writing to it. It is kept out of the pool like the GetBuffer array. The region stops at _writerBufferEnd.
     private byte[]? _writerBuffer;
+    private int _writerBufferEnd;
 
     // The arrays pending CopyToAsync writes are reading, one entry per write (overlapping copies can write the same
     // array). The destination may read an array until its write completes, so nothing gives it back to the shared pool
-    // meanwhile: SetLength and GetBuffer detach it like the GetBuffer array, and Dispose moves it to
-    // _copyBuffersToReturn, from which the last pending write reading it returns it to the pool. A write can complete
-    // on another thread than the one disposing the stream, so both lists are only accessed under _copyBuffersLock.
+    // meanwhile: SetLength, GetBuffer and Dispose move it to _copyBuffersToReturn, from which the last pending write
+    // reading it returns it to the pool. A write can complete on another thread than the one using or disposing the
+    // stream, so both lists are only accessed under _copyBuffersLock.
     private readonly Lock _copyBuffersLock = new();
     private List<byte[]>? _copyBuffers;
     private List<byte[]>? _copyBuffersToReturn;
@@ -522,7 +529,7 @@ public sealed class PooledMemoryStream : MemoryStream, IBufferWriter<byte>
     /// Consolidates the stream contents into a single contiguous array and returns it. The returned array may be
     /// larger than <see cref="Length"/>; only the first <see cref="Length"/> bytes are valid. The array is owned by
     /// the stream and is returned to the pool when the stream is disposed, not before: if a later operation replaces
-    /// it, it stays valid but no longer reflects the contents of the stream.
+    /// it, it stays valid but no longer reflects the contents of the stream, and it never goes back to the pool.
     /// </summary>
     /// <exception cref="InvalidOperationException">The stream is longer than <see cref="Array.MaxLength"/>.</exception>
     public override byte[] GetBuffer()
@@ -552,7 +559,7 @@ public sealed class PooledMemoryStream : MemoryStream, IBufferWriter<byte>
             return;
         }
 
-        if (_appendIndex >= _segments.Count || count > _segments[_appendIndex].Array.Length - _segments[_appendIndex].Used)
+        if (_appendIndex >= _segments.Count || count > GetAdvanceLimit(_segments[_appendIndex]))
             throw new InvalidOperationException("Cannot advance past the end of the reserved buffer.");
 
         // Subtract rather than add: _length + count can overflow long on a stream near Int64.MaxValue.
@@ -575,16 +582,33 @@ public sealed class PooledMemoryStream : MemoryStream, IBufferWriter<byte>
     Memory<byte> IBufferWriter<byte>.GetMemory(int sizeHint)
     {
         var segment = _segments[ReserveTail(sizeHint)];
-        _writerBuffer = segment.Array;
-        return segment.Array.AsMemory(segment.Used);
+        return segment.Array.AsMemory(segment.Used, HandOutWriterRegion(segment, sizeHint));
     }
 
     /// <inheritdoc cref="IBufferWriter{T}.GetSpan" />
     Span<byte> IBufferWriter<byte>.GetSpan(int sizeHint)
     {
         var segment = _segments[ReserveTail(sizeHint)];
+        return segment.Array.AsSpan(segment.Used, HandOutWriterRegion(segment, sizeHint));
+    }
+
+    private int HandOutWriterRegion(in Segment segment, int sizeHint)
+    {
+        var length = _options.GetWriterRegionSize(sizeHint, segment.Array.Length - segment.Used);
         _writerBuffer = segment.Array;
-        return segment.Array.AsSpan(segment.Used);
+        _writerBufferEnd = segment.Used + length;
+
+        // The caller can write to the whole region, whatever the number of bytes it advances by
+        if (ReferenceEquals(segment.Array, _exposedBuffer))
+            _exposedBufferDirtyEnd = Math.Max(_exposedBufferDirtyEnd, _writerBufferEnd);
+
+        return length;
+    }
+
+    private int GetAdvanceLimit(in Segment segment)
+    {
+        var end = ReferenceEquals(segment.Array, _writerBuffer) ? _writerBufferEnd : segment.Array.Length;
+        return end - segment.Used;
     }
 
     /// <inheritdoc />
@@ -598,17 +622,9 @@ public sealed class PooledMemoryStream : MemoryStream, IBufferWriter<byte>
             {
                 foreach (var segment in _segments)
                     ReturnToPoolUnlessCopyIsPending(segment.Array);
-
-                if (_detachedBuffers is not null)
-                {
-                    foreach (var array in _detachedBuffers)
-                        ReturnToPoolUnlessCopyIsPending(array);
-                }
             }
 
             _segments.Clear();
-            _detachedBuffers = null;
-
             _exposedBuffer = null;
             _writerBuffer = null;
             _length = 0;
@@ -761,7 +777,7 @@ public sealed class PooledMemoryStream : MemoryStream, IBufferWriter<byte>
     // Once the source is copied it no longer overlaps the stream, so a write needs at most one copy
     private ReadOnlySpan<byte> Detach(ReadOnlySpan<byte> source, scoped ref byte[]? sourceCopy)
     {
-        sourceCopy = PooledBufferPool.Shared.Rent(_options.GetContiguousBlockSize(source.Length));
+        sourceCopy = RentFromPool(_options.GetContiguousBlockSize(source.Length));
         source.CopyTo(sourceCopy);
         return sourceCopy.AsSpan(0, source.Length);
     }
@@ -843,7 +859,7 @@ public sealed class PooledMemoryStream : MemoryStream, IBufferWriter<byte>
         // The new block belongs at the append point, which is not necessarily the end of the chain: blocks reserved
         // by EnsureCapacityAtLeast sit after it and have to stay usable rather than be stranded behind the new one.
         var index = _appendIndex < _segments.Count && _segments[_appendIndex].Used > 0 ? _appendIndex + 1 : _appendIndex;
-        var array = PooledBufferPool.Shared.Rent(size);
+        var array = RentFromPool(size);
         if (index < _segments.Count)
         {
             // Inserting shifts every later segment, and the cursor caches an index.
@@ -862,7 +878,7 @@ public sealed class PooledMemoryStream : MemoryStream, IBufferWriter<byte>
 
     private void AddReservedSegment(int size)
     {
-        var array = PooledBufferPool.Shared.Rent(size);
+        var array = RentFromPool(size);
         _segments.Add(new Segment(array));
         _capacity += array.Length;
     }
@@ -882,8 +898,7 @@ public sealed class PooledMemoryStream : MemoryStream, IBufferWriter<byte>
         while (_segments.Count > 0)
         {
             // The arrays handed out by GetBuffer and IBufferWriter cannot go back to the pool yet, so keep using them as
-            // storage rather than holding them aside until the stream is disposed: the capacity stays at least the
-            // requested value.
+            // storage rather than leaving them to the garbage collector: the capacity stays at least the requested value.
             var last = _segments[^1];
             if (last.Used != 0 || _capacity - last.Array.Length < targetCapacity || IsHandedOut(last.Array))
                 break;
@@ -923,17 +938,19 @@ public sealed class PooledMemoryStream : MemoryStream, IBufferWriter<byte>
                 for (var j = _segments.Count - 1; j >= firstRemoved; j--)
                 {
                     var array = _segments[j].Array;
+                    var used = _segments[j].Used;
                     _segments.RemoveAt(j);
                     if (IsCopyPending(array))
                     {
                         // Unlike the arrays below, it must not be reused as storage: the next writes would change
                         // the bytes the destination of the copy has not read yet
                         _capacity -= array.Length;
-                        (_detachedBuffers ??= []).Add(array);
+                        ReleaseArray(array);
                     }
                     else if (ReferenceEquals(array, _exposedBuffer))
                     {
                         exposed = array;
+                        _exposedBufferDirtyEnd = Math.Max(_exposedBufferDirtyEnd, used);
                     }
                     else if (ReferenceEquals(array, _writerBuffer))
                     {
@@ -948,6 +965,9 @@ public sealed class PooledMemoryStream : MemoryStream, IBufferWriter<byte>
 
                 if (newUsed > 0)
                 {
+                    if (ReferenceEquals(segment.Array, _exposedBuffer))
+                        _exposedBufferDirtyEnd = Math.Max(_exposedBufferDirtyEnd, segment.Used);
+
                     CollectionsMarshal.AsSpan(_segments)[i].Used = newUsed;
                 }
 
@@ -956,7 +976,7 @@ public sealed class PooledMemoryStream : MemoryStream, IBufferWriter<byte>
 
                 // The arrays handed out by GetBuffer and IBufferWriter cannot go back to the pool yet. Keep them as
                 // empty blocks after the append point instead, like MemoryStream keeps its buffer: the stream reuses
-                // them for the next writes rather than holding one more array per cycle until it is disposed.
+                // them for the next writes rather than allocating one more array per cycle.
                 if (exposed is not null)
                 {
                     _segments.Add(new Segment(exposed));
@@ -980,11 +1000,19 @@ public sealed class PooledMemoryStream : MemoryStream, IBufferWriter<byte>
         if (_length == 0)
             return Array.Empty<byte>();
 
-        if (_segments.Count == 1)
-            return Expose(_segments[0].Array);
+        // The blocks after the first one can be empty: they are only reserved. When one of them is the array of an earlier
+        // call, consolidate anyway, so that the chain never holds two arrays the caller may use.
+        var first = _segments[0];
+        if (first.Used == _length && (_exposedBuffer is null || ReferenceEquals(first.Array, _exposedBuffer)))
+            return Expose(first.Array);
 
-        var size = _options.GetContiguousBlockSize((int)_length);
-        var array = PooledBufferPool.Shared.Rent(size);
+        // The array of an earlier call is too small. Grow geometrically, as MemoryStream does: the total cost of the
+        // copies stays linear when the caller looks at the contents of a growing stream regularly.
+        var minimumSize = _length;
+        if (_exposedBuffer is not null)
+            minimumSize = Math.Clamp(_exposedBuffer.Length * 2L, minimumSize, Array.MaxLength);
+
+        var array = RentFromPool(_options.GetContiguousBlockSize((int)minimumSize));
         CopyAllTo(array);
 
         foreach (var segment in _segments)
@@ -1004,29 +1032,38 @@ public sealed class PooledMemoryStream : MemoryStream, IBufferWriter<byte>
     {
         // GetBuffer/TryGetBuffer hand out the whole array, not just [0, Length). Arrays come from a pool shared by
         // every instance, so the region past Length would otherwise expose whatever its previous tenant wrote.
+        // Clear only what may have changed since the last call: the free space can be as large as the contents, so
+        // clearing all of it each time would make the calls quadratic on a growing stream.
         var length = (int)_length;
-        Array.Clear(array, length, array.Length - length);
+        var dirtyEnd = ReferenceEquals(array, _exposedBuffer) ? _exposedBufferDirtyEnd : array.Length;
+        if (dirtyEnd > length)
+            Array.Clear(array, length, dirtyEnd - length);
 
+        // The caller of GetSpan/GetMemory can still write to its region
+        _exposedBufferDirtyEnd = ReferenceEquals(array, _writerBuffer) ? Math.Max(length, _writerBufferEnd) : length;
         _exposedBuffer = array;
         return array;
     }
 
     // Gives back an array the open stream no longer uses. The ones handed out by GetBuffer/TryGetBuffer and by
-    // IBufferWriter are kept until the stream is disposed instead, since the caller may still be using them.
+    // IBufferWriter are left to the garbage collector instead, since the caller may still be using them. Do not keep a
+    // reference to them to return them later: that would keep every array of a growing stream alive.
     private void ReleaseArray(byte[] array)
     {
-        if (IsHandedOut(array))
-        {
-            (_detachedBuffers ??= []).Add(array);
-            if (ReferenceEquals(array, _exposedBuffer))
-                _exposedBuffer = null;
+        var isExposed = ReferenceEquals(array, _exposedBuffer);
+        if (isExposed)
+            _exposedBuffer = null;
 
-            if (ReferenceEquals(array, _writerBuffer))
-                _writerBuffer = null;
-        }
-        else
+        var isWriterBuffer = ReferenceEquals(array, _writerBuffer);
+        if (isWriterBuffer)
+            _writerBuffer = null;
+
+        if (isExposed || isWriterBuffer)
+            return;
+
+        lock (_copyBuffersLock)
         {
-            ReturnToPool(array);
+            ReturnToPoolUnlessCopyIsPending(array);
         }
     }
 
@@ -1040,8 +1077,8 @@ public sealed class PooledMemoryStream : MemoryStream, IBufferWriter<byte>
         }
     }
 
-    // Called by Dispose, under _copyBuffersLock: a pending CopyToAsync write may still be reading the array, so the last
-    // one to complete returns it to the pool instead
+    // Called under _copyBuffersLock: a pending CopyToAsync write may still be reading the array, so the last one to
+    // complete returns it to the pool instead
     private void ReturnToPoolUnlessCopyIsPending(byte[] array)
     {
         if (_copyBuffers is not null && ContainsReference(_copyBuffers, array))
@@ -1061,7 +1098,8 @@ public sealed class PooledMemoryStream : MemoryStream, IBufferWriter<byte>
         {
             RemoveReference(_copyBuffers!, array);
 
-            // Dispose ran while the destination could still read the array, and left it to the last pending write
+            // The stream stopped using the array while the destination could still read it, and left it to the last
+            // pending write
             if (_copyBuffersToReturn is not null && !ContainsReference(_copyBuffers!, array))
             {
                 returnToPool = RemoveReference(_copyBuffersToReturn, array);
@@ -1114,9 +1152,11 @@ public sealed class PooledMemoryStream : MemoryStream, IBufferWriter<byte>
         }
     }
 
+    private byte[] RentFromPool(int size) => PooledBufferPool.Shared.Rent(size, _options.IsOversized(size));
+
     private void ReturnToPool(byte[] array)
     {
-        PooledBufferPool.Shared.Return(array, _options.MaxRetainedBytesPerBucket, _options.ClearOnReturn);
+        PooledBufferPool.Shared.Return(array, _options.IsOversized(array.Length), _options.MaxRetainedBytesPerBucket, _options.ClearOnReturn);
     }
 
     private void Locate(long position, out int segmentIndex, out int offset)

@@ -141,6 +141,68 @@ public sealed class IndexedDBTests : IDisposable
     }
 
     [Fact]
+    public void Get_HybridKeyStoredWithoutItsExpandedKey_Decapsulates()
+    {
+        // The storages can contain keys that only have their seed: the expanded key is removed from the stored value
+        const string OpenScript = """
+            const open = () => new Promise(resolve => {
+              const request = indexedDB.open('db');
+              request.onupgradeneeded = () => request.result.createObjectStore('store');
+              request.onsuccess = () => resolve(request.result);
+            });
+            """;
+        var backend = new InMemoryIndexedDBBackend();
+        var document = Load($$"""
+            <script>
+              {{OpenScript}}
+              (async () => {
+                const { publicKey, privateKey } = await crypto.subtle.generateKey('MLKEM768-P256', false, ['encapsulateBits', 'decapsulateBits']);
+                const { sharedKey, ciphertext } = await crypto.subtle.encapsulateBits('MLKEM768-P256', publicKey);
+                const db = await open();
+                const transaction = db.transaction('store', 'readwrite');
+                transaction.objectStore('store').put({ privateKey, sharedKey, ciphertext }, 'key');
+                transaction.oncomplete = () => { db.close(); document.title = 'written'; };
+              })().catch(e => { document.title = String(e); });
+            </script>
+            """, backend);
+        Assert.Equal("written", document.Title);
+
+        var origin = "https://example.com";
+        var store = Assert.Single(backend.GetDatabase(origin, "db")!.ObjectStores);
+        using (var transaction = backend.BeginTransaction(origin, "db", IdbTransactionMode.ReadWrite, [store.Id]))
+        {
+            var record = Assert.Single(transaction.GetRecords(store.Id, IndexedDBKeyRange.All, reverse: false, limit: 1));
+            var value = StructuredValueEncoding.Decode(record.Value);
+            Assert.Equal(1, RemoveExpandedKeys(value.Root));
+            transaction.PutRecord(store.Id, record.Key, StructuredValueEncoding.Encode(value), []);
+            transaction.Commit();
+        }
+
+        document = Load($$"""
+            <script>
+              {{OpenScript}}
+              (async () => {
+                const db = await open();
+                db.transaction('store').objectStore('store').get('key').onsuccess = async e => {
+                  const { privateKey, sharedKey, ciphertext } = e.target.result;
+                  const result = await crypto.subtle.decapsulateBits('MLKEM768-P256', privateKey, ciphertext);
+                  document.title = new Uint8Array(result).join() === new Uint8Array(sharedKey).join();
+                };
+              })();
+            </script>
+            """, backend);
+        Assert.Empty(_errors);
+        Assert.Equal("true", document.Title);
+
+        static int RemoveExpandedKeys(object? value) => value switch
+        {
+            object?[] items => items.Sum(RemoveExpandedKeys),
+            ExportedRecord record => record.Fields.RemoveAll(field => field.Key == "expanded") + record.Fields.Sum(field => RemoveExpandedKeys(field.Value)),
+            _ => 0,
+        };
+    }
+
+    [Fact]
     public void Backend_ErrorsDoNotTellTheirMessageToTheScript()
     {
         var document = Load("""

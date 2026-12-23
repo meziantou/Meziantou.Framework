@@ -1793,6 +1793,8 @@
         },
         decapsulate(normalizedAlgorithm, key, ciphertext) {
           requireKeyType(key, 'private');
+          // (a key read from a storage may only have its seed)
+          if (key.handle.expanded === undefined) key.handle = hooks.hybridFromSeed(name, key.handle.seed);
           return hooks.hybridDecapsulate(name, key.handle, ciphertext);
         },
         getSharedKeyLength: () => 256,

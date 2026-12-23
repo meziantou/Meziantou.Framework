@@ -164,10 +164,12 @@ public sealed partial class WriterTests
             await using var writer = ChromiumTracingWriter.Create("trace.json");
             await writer.WriteEventAsync(new ChromiumTracingFlowBeginEvent
             {
+                Id = 1, // The step and end events of the flow have the same Id, name and category
                 Name = "Request Flow",
                 Category = "network",
                 Timestamp = DateTimeOffset.UtcNow,
                 ProcessId = Environment.ProcessId,
+                ThreadId = Environment.CurrentManagedThreadId,
             });
             #endregion
         }
@@ -222,6 +224,26 @@ public sealed partial class WriterTests
         }
 
         Assert.Equal(["N"], await ReadDocumentationTraceEventTypesAsync());
+
+        {
+            #region ChromiumTracingObjectSnapshotEvent_Example
+            await using var writer = ChromiumTracingWriter.Create("trace.json");
+            await writer.WriteEventAsync(new ChromiumTracingObjectSnapshotEvent
+            {
+                Name = "MyObject",
+                Category = "objects",
+                Timestamp = DateTimeOffset.UtcNow,
+                Id = "obj-1",
+                ProcessId = Environment.ProcessId,
+                Snapshot = new Dictionary<string, object?>(StringComparer.Ordinal)
+                {
+                    ["state"] = "active",
+                },
+            });
+            #endregion
+        }
+
+        Assert.Equal(["O"], await ReadDocumentationTraceEventTypesAsync());
     }
 
     private static async Task<string?[]> ReadDocumentationTraceEventTypesAsync()
@@ -317,6 +339,143 @@ public sealed partial class WriterTests
         Assert.Equal(0, document.RootElement.GetArrayLength());
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ACancellationDuringTheWriteOfAnEventKeepsTheDocumentValid(bool firstEvent)
+    {
+        using var stream = new HookedStream();
+        await using (var writer = ChromiumTracingWriter.Create(stream, streamOwned: false))
+        {
+            if (!firstEvent)
+            {
+                await writer.WriteEventAsync(new ChromiumTracingInstantEvent { Name = "a" });
+            }
+
+            // The token is canceled by the first write of the event: the event is already being written, so it is written whole
+            using var cts = new CancellationTokenSource();
+            stream.OnWrite = cts.Cancel;
+            await writer.WriteEventAsync(new ChromiumTracingInstantEvent { Name = "b" }, cts.Token);
+            stream.OnWrite = null;
+
+            await writer.WriteEventAsync(new ChromiumTracingInstantEvent { Name = "c" });
+        }
+
+        using var document = JsonDocument.Parse(stream.ToArray());
+        string[] expected = firstEvent ? ["b", "c"] : ["a", "b", "c"];
+        Assert.Equal(expected, document.RootElement.EnumerateArray().Select(element => element.GetProperty("name").GetString()).ToArray());
+    }
+
+    [Fact]
+    public async Task ACanceledWriteThatWaitsForAnotherOneIsNotWritten()
+    {
+        using var stream = new HookedStream();
+        await using (var writer = ChromiumTracingWriter.Create(stream, streamOwned: false))
+        {
+            stream.PendingWrite = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var pending = writer.WriteEventAsync(new ChromiumTracingInstantEvent { Name = "a" }, XunitCancellationToken);
+
+            using var cts = new CancellationTokenSource();
+            var canceled = writer.WriteEventAsync(new ChromiumTracingInstantEvent { Name = "b" }, cts.Token);
+            await cts.CancelAsync();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => canceled);
+
+            stream.PendingWrite.SetResult();
+            stream.PendingWrite = null;
+            await pending;
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => writer.WriteEventAsync(new ChromiumTracingInstantEvent { Name = "c" }, cts.Token));
+            await writer.WriteEventAsync(new ChromiumTracingInstantEvent { Name = "d" }, XunitCancellationToken);
+        }
+
+        using var document = JsonDocument.Parse(stream.ToArray());
+        Assert.Equal(["a", "d"], document.RootElement.EnumerateArray().Select(element => element.GetProperty("name").GetString()).ToArray());
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public async Task AWriteThatTheStreamRejectsKeepsTheDocumentValid(int failingEvent)
+    {
+        using var stream = new HookedStream();
+        await using (var writer = ChromiumTracingWriter.Create(stream, streamOwned: false))
+        {
+            for (var i = 0; i < 3; i++)
+            {
+                var tracingEvent = new ChromiumTracingInstantEvent { Name = "event", ThreadId = i };
+                if (i == failingEvent)
+                {
+                    stream.OnWrite = () => throw new IOException("The stream cannot be written to");
+                    await Assert.ThrowsAsync<IOException>(() => writer.WriteEventAsync(tracingEvent));
+                    stream.OnWrite = null;
+                }
+                else
+                {
+                    await writer.WriteEventAsync(tracingEvent);
+                }
+            }
+        }
+
+        using var document = JsonDocument.Parse(stream.ToArray());
+        Assert.Equal(Enumerable.Range(0, 3).Where(i => i != failingEvent), document.RootElement.EnumerateArray().Select(element => element.GetProperty("tid").GetInt32()));
+    }
+
+    [Fact]
+    public async Task AnEventIsWrittenWithASingleCallToTheStream()
+    {
+        using var stream = new HookedStream();
+        await using var writer = ChromiumTracingWriter.Create(stream, streamOwned: false);
+
+        var writes = new List<string>();
+        stream.OnBuffer = buffer => writes.Add(Encoding.UTF8.GetString(buffer.Span));
+        await writer.WriteEventAsync(new ChromiumTracingInstantEvent { Name = "a" });
+        await writer.WriteEventAsync(new ChromiumTracingInstantEvent { Name = "b" });
+
+        Assert.Equal(["[\n{\"ph\":\"i\",\"name\":\"a\",\"ts\":0}", ",\n{\"ph\":\"i\",\"name\":\"b\",\"ts\":0}"], writes);
+    }
+
+    [Theory]
+    [InlineData(double.NaN, "NaN")]
+    [InlineData(double.PositiveInfinity, "Infinity")]
+    [InlineData(double.NegativeInfinity, "-Infinity")]
+    public async Task NonFiniteNumbersAreWrittenAsStrings(double value, string expected)
+    {
+        foreach (var context in new JsonSerializerContext?[] { null, CustomJsonContext.Default })
+        {
+            using var stream = new MemoryStream();
+            await using (var writer = ChromiumTracingWriter.Create(stream, streamOwned: false, context))
+            {
+                await writer.WriteEventAsync(new ChromiumTracingCounterEvent
+                {
+                    Name = "c",
+                    Arguments = new Dictionary<string, object?>(StringComparer.Ordinal) { ["double"] = value, ["float"] = (float)value, ["finite"] = 1.5 },
+                });
+            }
+
+            using var document = JsonDocument.Parse(stream.ToArray());
+            var arguments = document.RootElement[0].GetProperty("args");
+            Assert.Equal(expected, arguments.GetProperty("double").GetString());
+            Assert.Equal(expected, arguments.GetProperty("float").GetString());
+            Assert.Equal(1.5, arguments.GetProperty("finite").GetDouble());
+        }
+    }
+
+    [Fact]
+    public async Task NonFiniteNumbersOfACustomTypeAreWrittenAsStrings()
+    {
+        using var stream = new MemoryStream();
+        await using (var writer = ChromiumTracingWriter.Create(stream, streamOwned: false, CustomJsonContext.Default))
+        {
+            await writer.WriteEventAsync(new ChromiumTracingInstantEvent
+            {
+                Name = "c",
+                Arguments = new Dictionary<string, object?>(StringComparer.Ordinal) { ["payload"] = new CustomRatio(double.NaN) },
+            });
+        }
+
+        using var document = JsonDocument.Parse(stream.ToArray());
+        Assert.Equal("NaN", document.RootElement[0].GetProperty("args").GetProperty("payload").GetProperty("Value").GetString());
+    }
+
     public static TheoryData<object> SupportedArgumentValues() => new()
     {
         "text",
@@ -338,6 +497,7 @@ public sealed partial class WriterTests
         new DateTimeOffset(2024, 5, 6, 7, 8, 9, TimeSpan.Zero),
         TimeSpan.FromSeconds(1),
         new Uri("https://example.com"),
+        new Dictionary<string, object?>(StringComparer.Ordinal) { ["nested"] = 1 },
     };
 
     [Theory]
@@ -510,6 +670,65 @@ public sealed partial class WriterTests
         }
     }
 
+    // Runs a callback before each write, which can throw or cancel a token. As a file or a network stream does, it observes
+    // the token it is given both before and after it writes the buffer.
+    private sealed class HookedStream : Stream
+    {
+        private readonly MemoryStream _inner = new();
+
+        public Action? OnWrite { get; set; }
+
+        public Action<ReadOnlyMemory<byte>>? OnBuffer { get; set; }
+
+        public TaskCompletionSource? PendingWrite { get; set; }
+
+        public override bool CanRead => false;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => true;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+        public byte[] ToArray() => _inner.ToArray();
+
+        public override void Flush() { }
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            OnWrite?.Invoke();
+            OnBuffer?.Invoke(buffer);
+            if (PendingWrite is not null)
+            {
+                await PendingWrite.Task;
+            }
+
+            _inner.Write(buffer.Span);
+            cancellationToken.ThrowIfCancellationRequested();
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                _inner.Dispose();
+            }
+
+            base.Dispose(disposing);
+        }
+    }
+
     private sealed class FailingStream : Stream
     {
         public bool Disposed { get; private set; }
@@ -605,9 +824,117 @@ public sealed partial class WriterTests
         var timestamps = document.RootElement.EnumerateArray().Select(element => element.GetProperty("ts").GetInt64()).ToList();
         var threadTimestamps = document.RootElement.EnumerateArray().Select(element => element.GetProperty("tts").GetInt64()).ToList();
 
-        Assert.Equal(utc.UtcTicks / 10, timestamps[0]);
+        Assert.Equal(utc.ToUnixTimeMilliseconds() * 1000, timestamps[0]);
         Assert.Equal(new[] { timestamps[0], timestamps[0], timestamps[0] }, timestamps);
         Assert.Equal(new[] { timestamps[0], timestamps[0], timestamps[0] }, threadTimestamps);
+    }
+
+    [Fact]
+    public async Task TheViewersCanReadTheTimestampsExactly()
+    {
+        var start = new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.Zero);
+
+        using var stream = new MemoryStream();
+        await using (var writer = ChromiumTracingWriter.Create(stream, streamOwned: false))
+        {
+            for (var i = 0; i < 10; i++)
+            {
+                await writer.WriteEventAsync(new ChromiumTracingCompleteEvent { Name = "e", Timestamp = start.AddMicroseconds(i), ThreadTimestamp = start.AddMicroseconds(i), Duration = TimeSpan.FromMicroseconds(1) });
+            }
+        }
+
+        using var document = JsonDocument.Parse(stream.ToArray());
+        foreach (var propertyName in new[] { "ts", "tts" })
+        {
+            // Chromium reads the numbers as doubles, Perfetto converts them to nanoseconds in a 64-bit integer
+            var values = document.RootElement.EnumerateArray().Select(element => element.GetProperty(propertyName)).ToList();
+            Assert.Equal(1796083200000000L, values[0].GetInt64());
+            Assert.Equal(Enumerable.Range(0, 10).Select(i => (double)i), values.Select(value => value.GetDouble() - values[0].GetDouble()));
+            Assert.All(values, value => Assert.True(value.GetInt64() <= long.MaxValue / 1000));
+        }
+    }
+
+    [Theory]
+    [InlineData("0001-01-01T00:00:00+00:00", 0L)] // The default value: an event without a timestamp
+    [InlineData("0001-01-01T00:00:00.0000019+00:00", 1L)] // An elapsed time
+    [InlineData("0001-01-02T00:00:00+00:00", 86_400_000_000L)]
+    [InlineData("0286-06-05T23:47:34.7409929+00:00", 9_007_199_254_740_992L)] // The last elapsed time, 2^53 microseconds
+    [InlineData("0286-06-05T23:47:34.7409930+00:00", -53_128_397_545_259_007L)] // The first date
+    [InlineData("1970-01-01T00:00:00+00:00", 0L)]
+    [InlineData("1970-01-01T00:00:00.0000019+00:00", 1L)]
+    [InlineData("1969-12-31T23:59:59.9999989+00:00", -2L)]
+    public async Task TheTimestampsAreTheMicrosecondsSinceTheUnixEpochOrTheDefaultValue(string timestamp, long expected)
+    {
+        using var stream = new MemoryStream();
+        await using (var writer = ChromiumTracingWriter.Create(stream, streamOwned: false))
+        {
+            await writer.WriteEventAsync(new ChromiumTracingInstantEvent { Timestamp = DateTimeOffset.Parse(timestamp, CultureInfo.InvariantCulture), ThreadTimestamp = DateTimeOffset.Parse(timestamp, CultureInfo.InvariantCulture) });
+        }
+
+        using var document = JsonDocument.Parse(stream.ToArray());
+        Assert.Equal(expected, document.RootElement[0].GetProperty("ts").GetInt64());
+        Assert.Equal(expected, document.RootElement[0].GetProperty("tts").GetInt64());
+    }
+
+    [Fact]
+    public void TheTimestampsRoundTrip()
+    {
+        var timestamp = new DateTimeOffset(2024, 5, 6, 7, 8, 9, TimeSpan.Zero).AddMicroseconds(1);
+        var tracingEvent = new ChromiumTracingInstantEvent { Timestamp = timestamp, ThreadTimestamp = timestamp };
+
+        var result = JsonSerializer.Deserialize<ChromiumTracingInstantEvent>(JsonSerializer.Serialize(tracingEvent));
+
+        Assert.NotNull(result);
+        Assert.Equal(timestamp, result.Timestamp);
+        Assert.Equal(timestamp, result.ThreadTimestamp);
+    }
+
+    [Fact]
+    public async Task TheIdOfTheEventsIsWritten()
+    {
+        using var stream = new MemoryStream();
+        await using (var writer = ChromiumTracingWriter.Create(stream, streamOwned: false))
+        {
+            await writer.WriteEventAsync(new ChromiumTracingFlowBeginEvent { Id = 1 });
+            await writer.WriteEventAsync(new ChromiumTracingFlowStepEvent { Id = 2 });
+            await writer.WriteEventAsync(new ChromiumTracingFlowEndEvent { Id = 0 });
+            await writer.WriteEventAsync(new ChromiumTracingContextBeginEvent { Id = "a" });
+            await writer.WriteEventAsync(new ChromiumTracingContextEndEvent { Id = "b" });
+            await writer.WriteEventAsync(new ChromiumTracingMemoryDumpProcessEvent { Id = "c" });
+            await writer.WriteEventAsync(new ChromiumTracingMemoryDumpGlobalEvent { Id = "d" });
+        }
+
+        using var document = JsonDocument.Parse(stream.ToArray());
+        Assert.Equal(["1", "2", "0", "\"a\"", "\"b\"", "\"c\"", "\"d\""], document.RootElement.EnumerateArray().Select(element => element.GetProperty("id").GetRawText()).ToArray());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task TheSnapshotOfAnObjectIsWrittenInTheArguments(bool snapshotFirst)
+    {
+        var arguments = new Dictionary<string, object?>(StringComparer.Ordinal) { ["other"] = 1 };
+        var snapshot = new Dictionary<string, object?>(StringComparer.Ordinal) { ["state"] = "open" };
+        var tracingEvent = snapshotFirst
+            ? new ChromiumTracingObjectSnapshotEvent { Id = "a", Snapshot = snapshot, Arguments = arguments }
+            : new ChromiumTracingObjectSnapshotEvent { Id = "a", Arguments = arguments, Snapshot = snapshot };
+
+        using var stream = new MemoryStream();
+        await using (var writer = ChromiumTracingWriter.Create(stream, streamOwned: false))
+        {
+            await writer.WriteEventAsync(tracingEvent);
+            await writer.WriteEventAsync(new ChromiumTracingObjectSnapshotEvent { Id = "a", Snapshot = snapshot });
+            await writer.WriteEventAsync(new ChromiumTracingObjectSnapshotEvent { Id = "a", Arguments = arguments });
+            await writer.WriteEventAsync(new ChromiumTracingObjectSnapshotEvent { Id = "a" });
+        }
+
+        using var document = JsonDocument.Parse(stream.ToArray());
+        Assert.Equal("""{"other":1,"snapshot":{"state":"open"}}""", document.RootElement[0].GetProperty("args").GetRawText());
+        Assert.Equal("""{"snapshot":{"state":"open"}}""", document.RootElement[1].GetProperty("args").GetRawText());
+        Assert.Equal("""{"other":1}""", document.RootElement[2].GetProperty("args").GetRawText());
+        Assert.False(document.RootElement[3].TryGetProperty("args", out _));
+        Assert.All(document.RootElement.EnumerateArray(), element => Assert.False(element.TryGetProperty("Snapshot", out _)));
+        Assert.HasCount(1, arguments);
     }
 
     [Fact]
@@ -672,7 +999,7 @@ public sealed partial class WriterTests
             }
         }
 
-        var expectedTimestamp = timestamp.UtcTicks / 10;
+        var expectedTimestamp = timestamp.ToUnixTimeMilliseconds() * 1000;
         var expectedPhases = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             [nameof(ChromiumTracingAsyncBeginEvent)] = "b",
@@ -950,28 +1277,34 @@ public sealed partial class WriterTests
             // Start flow
             await writer.WriteEventAsync(new ChromiumTracingFlowBeginEvent
             {
+                Id = 1, // Unique ID for this flow
                 Name = "Request Flow",
                 Category = "network",
                 Timestamp = DateTimeOffset.UtcNow,
                 ProcessId = Environment.ProcessId,
+                ThreadId = Environment.CurrentManagedThreadId,
             });
 
             // Flow step
             await writer.WriteEventAsync(new ChromiumTracingFlowStepEvent
             {
+                Id = 1, // Same ID as begin event
                 Name = "Request Flow",
                 Category = "network",
                 Timestamp = DateTimeOffset.UtcNow,
                 ProcessId = Environment.ProcessId,
+                ThreadId = Environment.CurrentManagedThreadId,
             });
 
             // End flow
             await writer.WriteEventAsync(new ChromiumTracingFlowEndEvent
             {
+                Id = 1,
                 Name = "Request Flow",
                 Category = "network",
                 Timestamp = DateTimeOffset.UtcNow,
                 ProcessId = Environment.ProcessId,
+                ThreadId = Environment.CurrentManagedThreadId,
             });
             #endregion
         });
@@ -1003,7 +1336,7 @@ public sealed partial class WriterTests
                 Timestamp = DateTimeOffset.UtcNow,
                 Id = "obj-1",
                 ProcessId = Environment.ProcessId,
-                Arguments = new Dictionary<string, object?>
+                Snapshot = new Dictionary<string, object?>
                 {
                     ["state"] = "active",
                 },
@@ -1071,6 +1404,7 @@ public sealed partial class WriterTests
             // Process memory dump
             await writer.WriteEventAsync(new ChromiumTracingMemoryDumpProcessEvent
             {
+                Id = "dump-1", // Unique ID for this memory dump
                 Timestamp = DateTimeOffset.UtcNow,
                 ProcessId = Environment.ProcessId,
             });
@@ -1078,6 +1412,7 @@ public sealed partial class WriterTests
             // Global memory dump
             await writer.WriteEventAsync(new ChromiumTracingMemoryDumpGlobalEvent
             {
+                Id = "dump-1",
                 Timestamp = DateTimeOffset.UtcNow,
             });
             #endregion
@@ -1111,6 +1446,7 @@ public sealed partial class WriterTests
             // Context events (for tracking nested scopes)
             await writer.WriteEventAsync(new ChromiumTracingContextBeginEvent
             {
+                Id = "context-1",
                 Name = "Context",
                 Category = "context",
                 Timestamp = DateTimeOffset.UtcNow,
@@ -1119,6 +1455,7 @@ public sealed partial class WriterTests
 
             await writer.WriteEventAsync(new ChromiumTracingContextEndEvent
             {
+                Id = "context-1", // Same ID as begin event
                 Name = "Context",
                 Category = "context",
                 Timestamp = DateTimeOffset.UtcNow,
@@ -1187,10 +1524,10 @@ public sealed partial class WriterTests
             });
         }
 
-        // Disposing the writer closes the JSON array. Timestamps are in microseconds.
+        // Disposing the writer closes the JSON array. Timestamps are in microseconds since the Unix epoch.
         Assert.Equal("""
             [
-            {"ph":"i","s":"p","name":"Started","ts":63902822400000000,"pid":1,"tid":1}
+            {"ph":"i","s":"p","name":"Started","ts":1767225600000000,"pid":1,"tid":1}
             ]
             """, Encoding.UTF8.GetString(stream.ToArray()));
         #endregion
@@ -1308,6 +1645,29 @@ public sealed partial class WriterTests
     }
 
     [Fact]
+    public async Task Documentation_FlowBetweenThreads()
+    {
+        #region ChromiumTracing_FlowBetweenThreads
+        using var stream = new MemoryStream();
+        await using (var writer = new ChromiumTracingWriter(stream))
+        {
+            var start = DateTimeOffset.UtcNow;
+
+            // Thread 1 queues a work item that thread 2 runs
+            await writer.WriteEventAsync(new ChromiumTracingCompleteEvent { Name = "Queue", Timestamp = start, Duration = TimeSpan.FromMilliseconds(10), ProcessId = 1, ThreadId = 1 });
+            await writer.WriteEventAsync(new ChromiumTracingCompleteEvent { Name = "Run", Timestamp = start.AddMilliseconds(20), Duration = TimeSpan.FromMilliseconds(30), ProcessId = 1, ThreadId = 2 });
+
+            // An arrow from "Queue" to "Run": both events are within the duration they are attached to
+            await writer.WriteEventAsync(new ChromiumTracingFlowBeginEvent { Id = 1, Name = "Work item", Category = "queue", Timestamp = start.AddMilliseconds(5), ProcessId = 1, ThreadId = 1 });
+            await writer.WriteEventAsync(new ChromiumTracingFlowEndEvent { Id = 1, Name = "Work item", Category = "queue", Timestamp = start.AddMilliseconds(20), BindingPoint = BindingPoint.EnclosingSlice, ProcessId = 1, ThreadId = 2 });
+        }
+
+        using var trace = JsonDocument.Parse(stream.ToArray());
+        Assert.Equal(["X", "X", "s", "f"], trace.RootElement.EnumerateArray().Select(item => item.GetProperty("ph").GetString()).ToArray());
+        #endregion
+    }
+
+    [Fact]
     public async Task Documentation_ObjectLifecycle()
     {
         #region ChromiumTracing_ObjectLifecycle
@@ -1323,7 +1683,7 @@ public sealed partial class WriterTests
                 Id = "connection-1",
                 Timestamp = start.AddMilliseconds(10),
                 ProcessId = 1,
-                Arguments = new Dictionary<string, object?>(StringComparer.Ordinal) { ["state"] = "open" },
+                Snapshot = new Dictionary<string, object?>(StringComparer.Ordinal) { ["state"] = "open" },
             });
             await writer.WriteEventAsync(new ChromiumTracingObjectDestroyedEvent { Name = "Connection", Id = "connection-1", Timestamp = start.AddMilliseconds(30), ProcessId = 1 });
         }
@@ -1380,7 +1740,7 @@ public sealed partial class WriterTests
 
         Assert.Equal("""
             [
-            {"ph":"X","dur":1500,"name":"Parse","cat":"compiler,frontend","ts":63902822400000000,"pid":1,"tid":2,"cname":"good","stack":["Program.Main","Compiler.Parse"],"args":{"file":"Program.cs","lines":120}}
+            {"ph":"X","dur":1500,"name":"Parse","cat":"compiler,frontend","ts":1767225600000000,"pid":1,"tid":2,"cname":"good","stack":["Program.Main","Compiler.Parse"],"args":{"file":"Program.cs","lines":120}}
             ]
             """, Encoding.UTF8.GetString(stream.ToArray()));
         #endregion
@@ -1465,9 +1825,12 @@ public sealed partial class WriterTests
 
     private sealed record CustomPayload(int Value);
 
+    private sealed record CustomRatio(double Value);
+
     private sealed class UnserializableArgument;
 
     [JsonSerializable(typeof(CustomPayload))]
+    [JsonSerializable(typeof(CustomRatio))]
     [JsonSourceGenerationOptions(RespectNullableAnnotations = true, RespectRequiredConstructorParameters = true)]
     private sealed partial class CustomJsonContext : JsonSerializerContext
     {

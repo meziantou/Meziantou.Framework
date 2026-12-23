@@ -20,15 +20,15 @@ internal class NodeRareData
     /// </summary>
     public int ChildrenVersion;
 
-    /// <summary>
-    /// For each element child, by its element index: the number of its previous siblings of the same type, then the number of
-    /// element children of its type. It is cached for the :*-of-type() pseudo-classes, and valid when
-    /// <see cref="ChildTypeIndexesStamp"/> is <see cref="ChildrenVersion"/> plus one.
-    /// </summary>
-    public int[]? ChildTypeIndexes;
+    /// <summary>The positions of the children of a node that has many children, until its children change.</summary>
+    public ChildPositions? ChildPositions;
 
-    /// <summary><see cref="ChildrenVersion"/> plus one when <see cref="ChildTypeIndexes"/> was computed, or 0.</summary>
-    public int ChildTypeIndexesStamp;
+    /// <summary>Called when the children of the node change.</summary>
+    public void OnChildrenChanged()
+    {
+        ChildrenVersion++;
+        ChildPositions?.Clear();
+    }
 
     /// <summary>
     /// The number of element children, cached with their indexes (see <see cref="Element.ElementIndex"/>) for :nth-last-child()
@@ -44,6 +44,53 @@ internal class NodeRareData
     /// <summary>Returns the live collection of a <c>getElementsBy*()</c> method of the node (see <see cref="NodeCollectionCache"/>).</summary>
     public HtmlCollection GetCollection(Node root, HtmlCollectionKind kind, string? @namespace, string name)
         => (_collections ??= new()).Get(root, kind, @namespace, name);
+}
+
+/// <summary>The caches of the positions of the children of a node, which are cleared when its children change.</summary>
+internal sealed class ChildPositions
+{
+    /// <summary>
+    /// For each element child, by its element index: the number of its previous siblings of the same type, then the number of
+    /// element children of its type. It is cached for the :*-of-type() pseudo-classes.
+    /// </summary>
+    public int[]? TypeIndexes;
+
+    /// <summary>The position of each child (see <see cref="Node.GetIndex"/>).</summary>
+    public SiblingIndex? SiblingIndex;
+
+    /// <summary>The number of siblings visited to find the position of the children since the children changed.</summary>
+    public int VisitedSiblingCount;
+
+    public void Clear()
+    {
+        TypeIndexes = null;
+        SiblingIndex = null;
+        VisitedSiblingCount = 0;
+    }
+}
+
+/// <summary>The children of a node, by position, and the position of each child.</summary>
+internal sealed class SiblingIndex
+{
+    private readonly Node[] _children;
+    private readonly Dictionary<Node, int> _positions;
+
+    public SiblingIndex(Node parent)
+    {
+        _children = new Node[parent.ChildCount];
+        _positions = new Dictionary<Node, int>(_children.Length, ReferenceEqualityComparer.Instance);
+        var position = 0;
+        for (var child = parent.FirstChild; child is not null; child = child.NextSibling)
+        {
+            _children[position] = child;
+            _positions.Add(child, position);
+            position++;
+        }
+    }
+
+    public Node this[int position] => _children[position];
+
+    public int GetPosition(Node child) => _positions[child];
 }
 
 /// <summary>The methods that return a live collection cached by its node.</summary>

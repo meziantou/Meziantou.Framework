@@ -630,7 +630,7 @@ public abstract partial class Node
         _childCount++;
         if (RareDataOrNull is { } rareData)
         {
-            rareData.ChildrenVersion++;
+            rareData.OnChildrenChanged();
         }
 
         NodeDocument.IncrementTreeVersion(this, node, removed: false);
@@ -670,7 +670,7 @@ public abstract partial class Node
         _childCount--;
         if (RareDataOrNull is { } rareData)
         {
-            rareData.ChildrenVersion++;
+            rareData.OnChildrenChanged();
         }
 
         NodeDocument.IncrementTreeVersion(this, node, removed: true);

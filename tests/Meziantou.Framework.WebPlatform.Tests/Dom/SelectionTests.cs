@@ -1,4 +1,5 @@
 using Meziantou.Framework.WebPlatform.Dom;
+using Range = Meziantou.Framework.WebPlatform.Dom.Range;
 
 namespace Meziantou.Framework.WebPlatform.Tests.Dom;
 
@@ -130,6 +131,278 @@ public sealed class SelectionTests : IDisposable
         var extracted = Assert.IsType<ProcessingInstruction>(range.ExtractContents().FirstChild);
         Assert.Equal(["x"], extracted.GetAttributeNames());
         Assert.Equal(["a"], instruction.GetAttributeNames());
+    }
+
+    [Fact]
+    public void Range_Contents_FollowTheStepsOfTheSpecification()
+    {
+#pragma warning disable CA5394 // The inputs are reproducible (seeded), not secret
+        for (var seed = 0; seed < 1500; seed++)
+        {
+            var (range, root) = CreateRandomRange(seed);
+            var (expectedRange, expectedRoot) = CreateRandomRange(seed);
+            var text = "";
+            if (ReferenceEquals(range.StartContainer, range.EndContainer) && range.StartContainer is Text)
+            {
+                text = ((Text)range.StartContainer).Data.Substring((int)range.StartOffset, (int)(range.EndOffset - range.StartOffset));
+            }
+            else
+            {
+                text += range.StartContainer is Text start ? start.Data.Substring((int)range.StartOffset) : "";
+                text += string.Concat(Descendants(root).Where(node => IsContained(range, node)).OfType<Text>().Select(node => node.Data));
+                text += range.EndContainer is Text end ? end.Data.Substring(0, (int)range.EndOffset) : "";
+            }
+
+            Assert.Equal(text, range.ToString());
+
+            var clone = Describe(range.CloneContents());
+            Assert.Equal(Describe(expectedRoot), Describe(root));
+            var expected = Describe(ExtractBySteps(expectedRange));
+            Assert.Equal(expected, clone);
+            if (seed % 2 == 0)
+            {
+                Assert.Equal(expected, Describe(range.ExtractContents()));
+            }
+            else
+            {
+                range.DeleteContents();
+            }
+
+            Assert.Equal(Describe(expectedRoot), Describe(root));
+            Assert.Equal(DescribeBoundary(expectedRange), DescribeBoundary(range));
+        }
+
+        static (Range Range, Element Root) CreateRandomRange(int seed)
+        {
+            var random = new Random(seed);
+            var document = HtmlDocumentParser.ParseDocument("");
+            var root = document.CreateElement("root");
+            var nodes = new List<Node> { root };
+            for (var i = random.Next(1, 40); i > 0; i--)
+            {
+                Node node = random.Next(6) switch
+                {
+                    0 or 1 => document.CreateTextNode(new string((char)('a' + (i % 26)), random.Next(4))),
+                    2 => document.CreateComment("c" + i),
+                    _ => document.CreateElement("e" + i),
+                };
+                var parents = nodes.Where(parent => parent is Element).ToArray();
+                var target = parents[random.Next(2) == 0 ? ^1 : random.Next(parents.Length)];
+                target.InsertBefore(node, target.ChildNodes.ElementAtOrDefault(random.Next(5)));
+                nodes.Add(node);
+            }
+
+            var range = document.CreateRange();
+            var first = nodes[random.Next(nodes.Count)];
+            var second = nodes[random.Next(nodes.Count)];
+            range.SetStart(first, (uint)random.Next((int)GetNodeLength(first) + 1));
+            var other = document.CreateRange();
+            other.SetStart(second, (uint)random.Next((int)GetNodeLength(second) + 1));
+            if (range.CompareBoundaryPoints(Range.StartToStart, other) <= 0)
+            {
+                range.SetEnd(other.StartContainer, other.StartOffset);
+            }
+            else
+            {
+                range.SetStart(other.StartContainer, other.StartOffset);
+            }
+
+            return (range, root);
+        }
+
+        // https://dom.spec.whatwg.org/#concept-range-extract, step by step
+        static DocumentFragment ExtractBySteps(Range range)
+        {
+            var document = range.StartContainer.OwnerDocument!;
+            var fragment = document.CreateDocumentFragment();
+            if (range.Collapsed)
+                return fragment;
+
+            var (startNode, startOffset, endNode, endOffset) = (range.StartContainer, range.StartOffset, range.EndContainer, range.EndOffset);
+            if (ReferenceEquals(startNode, endNode) && startNode is CharacterData)
+            {
+                fragment.AppendChild(ExtractData(startNode, startOffset, endOffset - startOffset));
+                return fragment;
+            }
+
+            var commonAncestor = startNode;
+            while (!commonAncestor.Contains(endNode))
+            {
+                commonAncestor = commonAncestor.ParentNode!;
+            }
+
+            var children = commonAncestor.ChildNodes.ToArray();
+            var first = startNode.Contains(endNode) ? null : children.First(child => child.Contains(startNode));
+            var last = endNode.Contains(startNode) ? null : children.Last(child => child.Contains(endNode));
+            var contained = children.Where(child => IsContained(range, child)).ToArray();
+            var (newNode, newOffset) = (startNode, startOffset);
+            if (!startNode.Contains(endNode))
+            {
+                var reference = startNode;
+                while (!reference.ParentNode!.Contains(endNode))
+                {
+                    reference = reference.ParentNode;
+                }
+
+                (newNode, newOffset) = (reference.ParentNode, (uint)Array.IndexOf(reference.ParentNode.ChildNodes.ToArray(), reference) + 1);
+            }
+
+            if (first is CharacterData)
+            {
+                fragment.AppendChild(ExtractData(startNode, startOffset, GetNodeLength(startNode) - startOffset));
+            }
+            else if (first is not null)
+            {
+                ExtractSubrange(first, (startNode, startOffset), (first, GetNodeLength(first)));
+            }
+
+            foreach (var child in contained)
+            {
+                fragment.AppendChild(child);
+            }
+
+            if (last is CharacterData)
+            {
+                fragment.AppendChild(ExtractData(endNode, 0, endOffset));
+            }
+            else if (last is not null)
+            {
+                ExtractSubrange(last, (last, 0), (endNode, endOffset));
+            }
+
+            range.SetStart(newNode, newOffset);
+            range.SetEnd(newNode, newOffset);
+            return fragment;
+
+            void ExtractSubrange(Node child, (Node Node, uint Offset) start, (Node Node, uint Offset) end)
+            {
+                var clone = fragment.AppendChild(child.CloneNode());
+                var subrange = document.CreateRange();
+                subrange.SetStart(start.Node, start.Offset);
+                subrange.SetEnd(end.Node, end.Offset);
+                clone.AppendChild(ExtractBySteps(subrange));
+            }
+
+            static Node ExtractData(Node node, uint offset, uint count)
+            {
+                var clone = (CharacterData)node.CloneNode();
+                clone.Data = ((CharacterData)node).SubstringData(offset, count);
+                ((CharacterData)node).ReplaceData(offset, count, "");
+                return clone;
+            }
+        }
+
+        static uint GetNodeLength(Node node) => node is CharacterData data ? data.Length : (uint)node.ChildNodes.Length;
+
+        static bool IsContained(Range range, Node node) => range.ComparePoint(node, 0) == 0 && range.ComparePoint(node, GetNodeLength(node)) == 0
+            && !ReferenceEquals(node, range.StartContainer) && !ReferenceEquals(node, range.EndContainer);
+
+        static IEnumerable<Node> Descendants(Node node) => node.ChildNodes.SelectMany(child => Descendants(child).Prepend(child));
+
+        static string Describe(Node node) => node is CharacterData data ? $"'{data.Data}'" : $"{node.NodeName}({string.Join(",", node.ChildNodes.Select(Describe))})";
+
+        static string DescribeBoundary(Range range) => $"{range.StartContainer.NodeName} {range.StartOffset} {range.EndContainer.NodeName} {range.EndOffset}";
+#pragma warning restore CA5394
+    }
+
+    [Fact]
+    public void Range_ManySiblings()
+    {
+        // Comparing the position of each sibling with the boundary points would take tens of minutes
+        const int Count = 200_000;
+        var document = Load("<body>" + string.Concat(Enumerable.Repeat("a<br>", Count / 2)));
+        var body = document.Body!;
+        var range = document.CreateRange();
+        range.SetStart(body.FirstChild!, 1);
+        range.SetEnd(body, Count - 1);
+        Assert.Equal((Count / 2) - 1, range.ToString().Length);
+        Assert.Equal((uint)(Count - 1), range.CloneContents().ChildNodes.Length);
+
+        document.GetSelection()!.AddRange(range);
+        Assert.Equal((Count / 2) - 1, document.GetSelection()!.ToString().Count(c => c == 'a'));
+
+        range.DeleteContents();
+        Assert.Equal(2u, body.ChildNodes.Length);
+    }
+
+    [Fact]
+    public void Range_DeepTree()
+    {
+        const int Depth = 20_000;
+        var document = HtmlDocumentParser.ParseDocument("");
+        var node = document.CreateElement("i");
+        var innermost = node;
+        for (var i = 0; ; i++)
+        {
+            innermost.AppendChild(document.CreateTextNode("x"));
+            if (i == Depth - 1)
+                break;
+
+            var child = document.CreateElement("i");
+            innermost.AppendChild(child);
+            innermost.AppendChild(document.CreateTextNode("y"));
+            innermost = child;
+        }
+
+        var text = document.CreateTextNode("ab");
+        innermost.AppendChild(text);
+        innermost.AppendChild(document.CreateTextNode("y"));
+
+        var range = document.CreateRange();
+        range.SetStart(node, 0);
+        range.SetEnd(text, 1);
+        Assert.Equal(new string('x', Depth) + "a", range.ToString());
+        Assert.Equal(range.ToString(), range.CloneContents().TextContent);
+        range.DeleteContents();
+        Assert.Equal("b" + new string('y', Depth), node.TextContent);
+
+        range.SetStart(text, 0);
+        range.SetEnd(node, (uint)node.ChildNodes.Length);
+        Assert.Equal("b" + new string('y', Depth), range.ExtractContents().TextContent);
+        Assert.Equal("", node.TextContent);
+    }
+
+    [Fact]
+    public void ChildPositions_FollowTheMutations()
+    {
+#pragma warning disable CA5394 // The inputs are reproducible (seeded), not secret
+        var random = new Random(1);
+        var document = HtmlDocumentParser.ParseDocument("<div></div>");
+        var div = document.QuerySelector("div")!;
+        var expected = new List<Node>();
+        for (var step = 0; step < 400; step++)
+        {
+            for (var i = random.Next(4); i >= 0; i--)
+            {
+                if (expected.Count > 0 && random.Next(4) == 0)
+                {
+                    var index = random.Next(expected.Count);
+                    div.RemoveChild(expected[index]);
+                    expected.RemoveAt(index);
+                }
+                else
+                {
+                    var index = random.Next(expected.Count + 1);
+                    var child = document.CreateElement("i");
+                    div.InsertBefore(child, index == expected.Count ? null : expected[index]);
+                    expected.Insert(index, child);
+                }
+            }
+
+            // The positions are requested once, or often enough to be kept
+            for (var i = random.Next(2) * random.Next(200); i >= 0 && expected.Count > 0; i--)
+            {
+                var a = random.Next(expected.Count);
+                var b = random.Next(expected.Count);
+                Assert.Equal(a, expected[a].GetIndex());
+                Assert.Same(expected[b], div.GetChildAt((uint)b));
+                var expectedPosition = a == b ? 0 : a < b ? Node.DocumentPositionFollowing : Node.DocumentPositionPreceding;
+                Assert.Equal((ushort)expectedPosition, expected[a].CompareDocumentPosition(expected[b]));
+            }
+
+            Assert.Null(div.GetChildAt((uint)expected.Count));
+        }
+#pragma warning restore CA5394
     }
 
     [Fact]

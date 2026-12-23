@@ -126,19 +126,7 @@ internal sealed partial class EditingAlgorithms
         return children;
     }
 
-    private static Node? ChildAt(Node node, int index)
-    {
-        if (index < 0 || index >= node.ChildCount)
-            return null;
-
-        var child = node.FirstChild;
-        while (index-- > 0)
-        {
-            child = child!.NextSibling;
-        }
-
-        return child;
-    }
+    private static Node? ChildAt(Node node, int index) => index < 0 ? null : node.GetChildAt((uint)index);
 
     private static int NodeIndex(Node node) => node.GetIndex();
 

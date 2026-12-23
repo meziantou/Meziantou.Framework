@@ -785,7 +785,7 @@ public sealed partial class Range
     public DocumentFragment CreateContextualFragment(string fragment)
     {
         ArgumentNullException.ThrowIfNull(fragment);
-        return CreateContextualFragmentCore(TrustedTypesAlgorithms.GetCompliantInput(_registeredDocument, fragment, CreateContextualFragmentOptions, "Range createContextualFragment", StartContainer.NodeDocument.IsHtmlDocument, optionsFromAuthor: false));
+        return CreateContextualFragmentCore(TrustedTypesAlgorithms.GetCompliantInput(RegisteredDocument!, fragment, CreateContextualFragmentOptions, "Range createContextualFragment", StartContainer.NodeDocument.IsHtmlDocument, optionsFromAuthor: false));
     }
 
     /// <summary>https://html.spec.whatwg.org/multipage/dynamic-markup-insertion.html#dom-range-createcontextualfragment</summary>
@@ -794,7 +794,7 @@ public sealed partial class Range
     public DocumentFragment CreateContextualFragment(TrustedHtml fragment)
     {
         ArgumentNullException.ThrowIfNull(fragment);
-        return CreateContextualFragmentCore(TrustedTypesAlgorithms.GetCompliantInput(_registeredDocument, fragment, CreateContextualFragmentOptions, "Range createContextualFragment", StartContainer.NodeDocument.IsHtmlDocument, optionsFromAuthor: false));
+        return CreateContextualFragmentCore(TrustedTypesAlgorithms.GetCompliantInput(RegisteredDocument!, fragment, CreateContextualFragmentOptions, "Range createContextualFragment", StartContainer.NodeDocument.IsHtmlDocument, optionsFromAuthor: false));
     }
 
     /// <summary>
@@ -805,7 +805,7 @@ public sealed partial class Range
     /// </summary>
     internal DocumentFragment CreateContextualFragmentForEditing(string fragment)
     {
-        return CreateContextualFragmentCore((TrustedTypesAlgorithms.GetCompliantString(TrustedTypeName.TrustedHtml, _registeredDocument, fragment, "Document execCommand"), default));
+        return CreateContextualFragmentCore((TrustedTypesAlgorithms.GetCompliantString(TrustedTypeName.TrustedHtml, RegisteredDocument!, fragment, "Document execCommand"), default));
     }
 
     /// <summary>The options of <c>createContextualFragment()</c>: the scripts run when the fragment is inserted, unless a default policy disables them.</summary>

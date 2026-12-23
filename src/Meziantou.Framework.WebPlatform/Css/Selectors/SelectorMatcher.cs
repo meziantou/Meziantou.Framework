@@ -1342,15 +1342,8 @@ internal static class SelectorMatcher
         if (stamp == 0)
             return null;
 
-        var rareData = parent.RareData;
-        var typeIndexes = rareData.ChildTypeIndexes;
-        if (rareData.ChildTypeIndexesStamp != stamp || typeIndexes is null)
-        {
-            typeIndexes = ComputeTypeIndexes(parent, stamp);
-            rareData.ChildTypeIndexes = typeIndexes;
-            rareData.ChildTypeIndexesStamp = stamp;
-        }
-
+        var positions = parent.RareData.ChildPositions ??= new ChildPositions();
+        var typeIndexes = positions.TypeIndexes ??= ComputeTypeIndexes(parent, stamp);
         var index = GetElementIndex(element, parent) * 2;
         return (typeIndexes[index], typeIndexes[index + 1]);
     }

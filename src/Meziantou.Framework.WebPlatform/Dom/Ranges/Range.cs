@@ -245,8 +245,6 @@ public sealed partial class Range : NodeRange
     [IdlMember("END_TO_START", "https://dom.spec.whatwg.org/#dom-range-end_to_start")]
     public const ushort EndToStart = 3;
 
-    private Document _registeredDocument;
-
     /// <summary>The selection whose range is this range (https://w3c.github.io/selection-api/#dfn-range), if any.</summary>
     internal Selection? Selection { get; set; }
 
@@ -266,27 +264,28 @@ public sealed partial class Range : NodeRange
     internal Range(Node startContainer, uint startOffset, Node endContainer, uint endOffset)
         : base(startContainer, startOffset, endContainer, endOffset)
     {
-        _registeredDocument = startContainer.NodeDocument;
-        _registeredDocument.RegisterLiveRange(this);
+        startContainer.NodeDocument.RegisterLiveRange(this);
     }
 
-    /// <summary>Live ranges are registered with the document of their boundary points so the mutation algorithms can update them.</summary>
-    private void UpdateRegistration()
-    {
-        var document = StartContainerInternal.NodeDocument;
-        if (!ReferenceEquals(document, _registeredDocument))
-        {
-            _registeredDocument.UnregisterLiveRange(this);
-            _registeredDocument = document;
-            document.RegisterLiveRange(this);
-        }
-    }
+    /// <summary>
+    /// The entry of the range in the live ranges of the document of its boundary points, whose mutation algorithms update it
+    /// (see <see cref="Document.RegisterLiveRange"/>).
+    /// </summary>
+    internal WeakReference<Range>? Registration { get; set; }
+
+    /// <summary>The document that has the range in its live ranges.</summary>
+    internal Document? RegisteredDocument { get; set; }
 
     private void SetStartCore(Node node, uint offset)
     {
         StartContainerInternal = node;
         StartOffsetInternal = offset;
-        UpdateRegistration();
+        var document = node.NodeDocument;
+        if (!ReferenceEquals(document, RegisteredDocument))
+        {
+            document.RegisterLiveRange(this);
+        }
+
         Selection?.OnChanged();
     }
 
@@ -477,15 +476,78 @@ public sealed partial class Range : NodeRange
         };
     }
 
-    /// <summary>https://dom.spec.whatwg.org/#contained</summary>
-    private bool IsContained(Node node) =>
-        ReferenceEquals(node.GetRoot(), Root) &&
-        ComparePoints(node, 0, StartContainerInternal, StartOffsetInternal) == BoundaryPointPosition.After &&
-        ComparePoints(node, GetNodeLength(node), EndContainerInternal, EndOffsetInternal) == BoundaryPointPosition.Before;
+    /// <summary>Returns the child of <paramref name="ancestor"/> that is an inclusive ancestor of <paramref name="descendant"/>.</summary>
+    private static Node GetChildContaining(Node ancestor, Node descendant)
+    {
+        var child = descendant;
+        while (!ReferenceEquals(child.ParentNode, ancestor))
+        {
+            child = child.ParentNode!;
+        }
 
-    /// <summary>https://dom.spec.whatwg.org/#partially-contained</summary>
-    private bool IsPartiallyContained(Node node) =>
-        node.IsInclusiveAncestorOf(StartContainerInternal) != node.IsInclusiveAncestorOf(EndContainerInternal);
+        return child;
+    }
+
+    /// <summary>
+    /// Enumerates the nodes contained in the range (https://dom.spec.whatwg.org/#contained) in tree order. The tree must not be
+    /// changed during the enumeration.
+    /// </summary>
+    private ContainedNodeEnumerator EnumerateContainedNodes() => new(this);
+
+    /// <summary>
+    /// The contained nodes are the nodes that start after the start of the range and end before its end: in tree order, the
+    /// nodes from the start of the range to its end, without the ancestors of its end. They are found without comparing
+    /// the position of each node with the boundary points.
+    /// </summary>
+    private struct ContainedNodeEnumerator
+    {
+        private readonly Node _root;
+        private readonly Node? _stop;
+
+        // The inclusive ancestors of the end container below the common ancestor, which are visited from the outermost one
+        private readonly Stack<Node>? _endAncestors;
+        private Node? _next;
+
+        public ContainedNodeEnumerator(Range range)
+        {
+            _root = range.CommonAncestorContainer;
+            _next = GetNodeAt(_root, range.StartContainerInternal, range.StartOffsetInternal);
+            _stop = GetNodeAt(_root, range.EndContainerInternal, range.EndOffsetInternal);
+            Current = _root;
+            for (var node = range.EndContainerInternal; !ReferenceEquals(node, _root); node = node.ParentNode!)
+            {
+                _endAncestors ??= new Stack<Node>();
+                _endAncestors.Push(node);
+            }
+        }
+
+        public Node Current { get; private set; }
+
+        public bool MoveNext()
+        {
+            while (_next is { } node && !ReferenceEquals(node, _stop))
+            {
+                _next = node.GetNextInTreeOrder(_root);
+                if (_endAncestors is not null && _endAncestors.TryPeek(out var endAncestor) && ReferenceEquals(endAncestor, node))
+                {
+                    _endAncestors.Pop();
+                    continue;
+                }
+
+                Current = node;
+                return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>Skips the descendants of the current node.</summary>
+        public void SkipChildren() => _next = Current.GetNextInTreeOrderSkippingChildren(_root);
+
+        /// <summary>The first node that starts after a boundary point, in tree order.</summary>
+        private static Node? GetNodeAt(Node root, Node container, uint offset)
+            => container.GetChildAt(offset) ?? container.GetNextInTreeOrderSkippingChildren(root);
+    }
 
     /// <summary>https://dom.spec.whatwg.org/#dom-range-deletecontents</summary>
     /// <seealso href="https://dom.spec.whatwg.org/#dom-range-deletecontents"/>
@@ -507,21 +569,14 @@ public sealed partial class Range : NodeRange
         }
 
         var nodesToRemove = new List<Node>();
-        var root = CommonAncestorContainer;
-        for (var node = root.FirstChild; node is not null;)
+        var containedNodes = EnumerateContainedNodes();
+        while (containedNodes.MoveNext())
         {
-            if (IsContained(node))
-            {
-                nodesToRemove.Add(node);
-                node = node.GetNextInTreeOrderSkippingChildren(root);
-            }
-            else
-            {
-                node = node.GetNextInTreeOrder(root);
-            }
+            nodesToRemove.Add(containedNodes.Current);
+            containedNodes.SkipChildren();
         }
 
-        var (newNode, newOffset) = ComputeNewPosition(originalStartNode, originalStartOffset, originalEndNode);
+        var (newNode, newOffset) = ComputeNewPosition(originalStartNode, originalStartOffset);
         SetStartCore(newNode, newOffset);
         SetEndCore(newNode, newOffset);
 
@@ -541,18 +596,13 @@ public sealed partial class Range : NodeRange
         }
     }
 
-    private static (Node Node, uint Offset) ComputeNewPosition(Node originalStartNode, uint originalStartOffset, Node originalEndNode)
+    private (Node Node, uint Offset) ComputeNewPosition(Node originalStartNode, uint originalStartOffset)
     {
-        if (originalStartNode.IsInclusiveAncestorOf(originalEndNode))
+        var commonAncestor = CommonAncestorContainer;
+        if (ReferenceEquals(originalStartNode, commonAncestor))
             return (originalStartNode, originalStartOffset);
 
-        var referenceNode = originalStartNode;
-        while (referenceNode.ParentNode is not null && !referenceNode.ParentNode.IsInclusiveAncestorOf(originalEndNode))
-        {
-            referenceNode = referenceNode.ParentNode;
-        }
-
-        return (referenceNode.ParentNode!, (uint)referenceNode.GetIndex() + 1);
+        return (commonAncestor, (uint)GetChildContaining(commonAncestor, originalStartNode).GetIndex() + 1);
     }
 
     /// <summary>Removes the contents of the range from the tree and returns them in a document fragment.</summary>
@@ -571,198 +621,163 @@ public sealed partial class Range : NodeRange
     /// Extracts (https://dom.spec.whatwg.org/#concept-range-extract) or clones (https://dom.spec.whatwg.org/#concept-range-clone)
     /// the contents of the range. The specification extracts or clones the subrange of a partially contained child recursively,
     /// once per level of the tree between the common ancestor and the boundary point: the subranges are processed in the same
-    /// order with an explicit stack instead, so that deeply nested trees do not overflow the stack of the thread.
+    /// order with an explicit stack instead, so that deeply nested trees do not overflow the stack of the thread. The
+    /// contents of a subrange are appended directly to the clone of its partially contained child, and the ancestors of
+    /// the boundary points are computed once, so that the time is linear in the depth.
     /// </summary>
     private DocumentFragment ProcessContents(bool extract)
     {
-        var parents = new Stack<ContentsOperation>();
-        var operation = new ContentsOperation(this);
-        while (true)
+        var fragment = new DocumentFragment(StartContainerInternal.NodeDocument);
+        if (Collapsed)
+            return fragment;
+
+        var startNode = StartContainerInternal;
+        var startOffset = StartOffsetInternal;
+        var endNode = EndContainerInternal;
+        var endOffset = EndOffsetInternal;
+        if (ReferenceEquals(startNode, endNode) && startNode is CharacterData characterData)
         {
-            var subrange = operation.Range.ProcessContentsStep(operation, extract);
-            if (subrange is not null)
-            {
-                parents.Push(operation);
-                operation = new ContentsOperation(subrange);
-                continue;
-            }
-
-            if (!parents.TryPop(out var parent))
-                return operation.Fragment!;
-
-            // Append the subfragment to the clone of the partially contained child
-            parent.PartiallyContainedChildClone!.AppendChildCore(operation.Fragment!);
-            operation.Range.Detach();
-            operation = parent;
-        }
-    }
-
-    /// <summary>
-    /// Runs the steps of the extraction or cloning of <paramref name="operation"/> until the subrange of a partially contained
-    /// child must be processed (the subrange is returned) or until the operation completes (<see langword="null"/> is returned).
-    /// </summary>
-    private Range? ProcessContentsStep(ContentsOperation operation, bool extract)
-    {
-        if (operation.Stage is ContentsOperationStage.Start)
-        {
-            var fragment = new DocumentFragment(StartContainerInternal.NodeDocument);
-            operation.Fragment = fragment;
-            operation.Stage = ContentsOperationStage.Done;
-            if (Collapsed)
-                return null;
-
-            var originalStartNode = StartContainerInternal;
-            var originalStartOffset = StartOffsetInternal;
-            var originalEndNode = EndContainerInternal;
-            var originalEndOffset = EndOffsetInternal;
-            if (ReferenceEquals(originalStartNode, originalEndNode) && originalStartNode is CharacterData characterData)
-            {
-                var clone = ClonePartOfCharacterData(characterData, originalStartOffset, originalEndOffset - originalStartOffset);
-                fragment.AppendChildCore(clone);
-                if (extract)
-                {
-                    characterData.ReplaceData(originalStartOffset, originalEndOffset - originalStartOffset, "");
-                }
-
-                return null;
-            }
-
-            var (_, firstPartiallyContainedChild, lastPartiallyContainedChild, containedChildren) = ComputeContainment(originalStartNode, originalEndNode);
-            operation.OriginalEndNode = originalEndNode;
-            operation.OriginalEndOffset = originalEndOffset;
-            operation.LastPartiallyContainedChild = lastPartiallyContainedChild;
-            operation.ContainedChildren = containedChildren;
-            if (extract)
-            {
-                var (newNode, newOffset) = ComputeNewPosition(originalStartNode, originalStartOffset, originalEndNode);
-                SetStartCore(newNode, newOffset);
-                SetEndCore(newNode, newOffset);
-            }
-
-            operation.Stage = ContentsOperationStage.AfterFirstPartiallyContainedChild;
-            if (firstPartiallyContainedChild is CharacterData firstData)
-            {
-                var clone = ClonePartOfCharacterData(firstData, originalStartOffset, firstData.Length - originalStartOffset);
-                fragment.AppendChildCore(clone);
-                if (extract)
-                {
-                    firstData.ReplaceData(originalStartOffset, firstData.Length - originalStartOffset, "");
-                }
-            }
-            else if (firstPartiallyContainedChild is not null)
-            {
-                var clone = firstPartiallyContainedChild.Clone(document: null, subtree: false, parent: null, fallbackRegistry: null);
-                fragment.AppendChildCore(clone);
-                operation.PartiallyContainedChildClone = clone;
-                return new Range(originalStartNode, originalStartOffset, firstPartiallyContainedChild, GetNodeLength(firstPartiallyContainedChild));
-            }
+            ProcessCharacterData(characterData, startOffset, endOffset - startOffset, fragment, extract);
+            return fragment;
         }
 
-        if (operation.Stage is ContentsOperationStage.AfterFirstPartiallyContainedChild)
-        {
-            var fragment = operation.Fragment!;
-            operation.Stage = ContentsOperationStage.Done;
-            foreach (var containedChild in operation.ContainedChildren!)
-            {
-                fragment.AppendChildCore(extract ? containedChild : containedChild.Clone(document: null, subtree: true, parent: null, fallbackRegistry: null));
-            }
-
-            var originalEndOffset = operation.OriginalEndOffset;
-            if (operation.LastPartiallyContainedChild is CharacterData lastData)
-            {
-                var clone = ClonePartOfCharacterData(lastData, 0, originalEndOffset);
-                fragment.AppendChildCore(clone);
-                if (extract)
-                {
-                    lastData.ReplaceData(0, originalEndOffset, "");
-                }
-            }
-            else if (operation.LastPartiallyContainedChild is { } lastPartiallyContainedChild)
-            {
-                var clone = lastPartiallyContainedChild.Clone(document: null, subtree: false, parent: null, fallbackRegistry: null);
-                fragment.AppendChildCore(clone);
-                operation.PartiallyContainedChildClone = clone;
-                return new Range(lastPartiallyContainedChild, 0, operation.OriginalEndNode!, originalEndOffset);
-            }
-        }
-
-        operation.Stage = ContentsOperationStage.Done;
-        return null;
-    }
-
-    private enum ContentsOperationStage
-    {
-        Start,
-        AfterFirstPartiallyContainedChild,
-        Done,
-    }
-
-    /// <summary>The state of the extraction or cloning of the contents of a range (or of the subrange of a partially contained child).</summary>
-    private sealed class ContentsOperation(Range range)
-    {
-        public Range Range { get; } = range;
-
-        public ContentsOperationStage Stage { get; set; }
-
-        public DocumentFragment? Fragment { get; set; }
-
-        public Node? OriginalEndNode { get; set; }
-
-        public uint OriginalEndOffset { get; set; }
-
-        public Node? LastPartiallyContainedChild { get; set; }
-
-        public List<Node>? ContainedChildren { get; set; }
-
-        /// <summary>The clone of the partially contained child whose subrange is being processed; the subfragment is appended to it.</summary>
-        public Node? PartiallyContainedChildClone { get; set; }
-    }
-
-    private (Node CommonAncestor, Node? FirstPartiallyContainedChild, Node? LastPartiallyContainedChild, List<Node> ContainedChildren) ComputeContainment(Node originalStartNode, Node originalEndNode)
-    {
+        // The inclusive ancestors of the boundary points below the common ancestor, from the innermost one: the partially
+        // contained nodes
         var commonAncestor = CommonAncestorContainer;
-        Node? firstPartiallyContainedChild = null;
-        if (!originalStartNode.IsInclusiveAncestorOf(originalEndNode))
-        {
-            for (var child = commonAncestor.FirstChild; child is not null; child = child.NextSibling)
-            {
-                if (IsPartiallyContained(child))
-                {
-                    firstPartiallyContainedChild = child;
-                    break;
-                }
-            }
-        }
-
-        Node? lastPartiallyContainedChild = null;
-        if (!originalEndNode.IsInclusiveAncestorOf(originalStartNode))
-        {
-            for (var child = commonAncestor.LastChild; child is not null; child = child.PreviousSibling)
-            {
-                if (IsPartiallyContained(child))
-                {
-                    lastPartiallyContainedChild = child;
-                    break;
-                }
-            }
-        }
-
-        var containedChildren = new List<Node>();
-        for (var child = commonAncestor.FirstChild; child is not null; child = child.NextSibling)
-        {
-            if (IsContained(child))
-            {
-                containedChildren.Add(child);
-            }
-        }
-
-        foreach (var child in containedChildren)
+        var startPath = GetPath(startNode, commonAncestor);
+        var endPath = GetPath(endNode, commonAncestor);
+        var subranges = new Stack<ContentsSubrange>();
+        subranges.Push(new ContentsSubrange(
+            fragment,
+            firstIndex: startPath.Count - 1,
+            lastIndex: endPath.Count - 1,
+            startPath.Count > 0 ? startPath[^1].NextSibling : commonAncestor.GetChildAt(startOffset),
+            endPath.Count > 0 ? endPath[^1] : commonAncestor.GetChildAt(endOffset)));
+        foreach (var child in subranges.Peek().ContainedChildren)
         {
             if (child is DocumentType)
                 throw DomException.HierarchyRequest("A doctype cannot be extracted");
         }
 
-        return (commonAncestor, firstPartiallyContainedChild, lastPartiallyContainedChild, containedChildren);
+        if (extract)
+        {
+            var (newNode, newOffset) = ComputeNewPosition(startNode, startOffset);
+            SetStartCore(newNode, newOffset);
+            SetEndCore(newNode, newOffset);
+        }
+
+        while (subranges.TryPeek(out var subrange))
+        {
+            if (!subrange.IsStartProcessed)
+            {
+                subrange.IsStartProcessed = true;
+                if (subrange.FirstPartiallyContainedChildIndex >= 0)
+                {
+                    var index = subrange.FirstPartiallyContainedChildIndex;
+                    var child = startPath[index];
+                    if (child is CharacterData startData)
+                    {
+                        ProcessCharacterData(startData, startOffset, startData.Length - startOffset, subrange.Target, extract);
+                    }
+                    else
+                    {
+                        // The subrange from the start of the range to the end of the child
+                        subranges.Push(new ContentsSubrange(
+                            CloneInto(child, subrange.Target),
+                            firstIndex: index - 1,
+                            lastIndex: -1,
+                            index > 0 ? startPath[index - 1].NextSibling : child.GetChildAt(startOffset),
+                            stop: null));
+                        continue;
+                    }
+                }
+            }
+
+            subranges.Pop();
+            foreach (var containedChild in subrange.ContainedChildren)
+            {
+                subrange.Target.AppendChildCore(extract ? containedChild : containedChild.Clone(document: null, subtree: true, parent: null, fallbackRegistry: null));
+            }
+
+            if (subrange.LastPartiallyContainedChildIndex >= 0)
+            {
+                var index = subrange.LastPartiallyContainedChildIndex;
+                var child = endPath[index];
+                if (child is CharacterData endData)
+                {
+                    ProcessCharacterData(endData, 0, endOffset, subrange.Target, extract);
+                }
+                else
+                {
+                    // The subrange from the start of the child to the end of the range
+                    subranges.Push(new ContentsSubrange(
+                        CloneInto(child, subrange.Target),
+                        firstIndex: -1,
+                        lastIndex: index - 1,
+                        child.FirstChild,
+                        index > 0 ? endPath[index - 1] : child.GetChildAt(endOffset)));
+                }
+            }
+        }
+
+        return fragment;
+
+        static List<Node> GetPath(Node node, Node ancestor)
+        {
+            var path = new List<Node>();
+            for (; !ReferenceEquals(node, ancestor); node = node.ParentNode!)
+            {
+                path.Add(node);
+            }
+
+            return path;
+        }
+
+        static Node CloneInto(Node node, Node target)
+        {
+            var clone = node.Clone(document: null, subtree: false, parent: null, fallbackRegistry: null);
+            target.AppendChildCore(clone);
+            return clone;
+        }
+
+        static void ProcessCharacterData(CharacterData data, uint offset, uint count, Node target, bool extract)
+        {
+            target.AppendChildCore(ClonePartOfCharacterData(data, offset, count));
+            if (extract)
+            {
+                data.ReplaceData(offset, count, "");
+            }
+        }
+    }
+
+    /// <summary>The part of the contents of a range in a node: the range itself, or the subrange of a partially contained child.</summary>
+    private sealed class ContentsSubrange
+    {
+        public ContentsSubrange(Node target, int firstIndex, int lastIndex, Node? first, Node? stop)
+        {
+            Target = target;
+            FirstPartiallyContainedChildIndex = firstIndex;
+            LastPartiallyContainedChildIndex = lastIndex;
+            for (var child = first; child is not null && !ReferenceEquals(child, stop); child = child.NextSibling)
+            {
+                ContainedChildren.Add(child);
+            }
+        }
+
+        /// <summary>The fragment, or the clone of the partially contained child, that receives the contents.</summary>
+        public Node Target { get; }
+
+        /// <summary>The index of the child that contains the start of the range in the ancestors of the start, or -1.</summary>
+        public int FirstPartiallyContainedChildIndex { get; }
+
+        /// <summary>The index of the child that contains the end of the range in the ancestors of the end, or -1.</summary>
+        public int LastPartiallyContainedChildIndex { get; }
+
+        /// <summary>The children between the boundary points.</summary>
+        public List<Node> ContainedChildren { get; } = [];
+
+        /// <summary>Whether the first partially contained child was processed, or is being processed.</summary>
+        public bool IsStartProcessed { get; set; }
     }
 
     /// <summary>Returns a document fragment containing a copy of the contents of the range.</summary>
@@ -814,11 +829,7 @@ public sealed partial class Range : NodeRange
         }
         else
         {
-            referenceNode = startNode.FirstChild;
-            for (var i = 0u; i < StartOffsetInternal && referenceNode is not null; i++)
-            {
-                referenceNode = referenceNode.NextSibling;
-            }
+            referenceNode = startNode.GetChildAt(StartOffsetInternal);
         }
 
         var parent = referenceNode is null ? startNode : referenceNode.ParentNode!;
@@ -850,12 +861,11 @@ public sealed partial class Range : NodeRange
     {
         using var ceReactions = Html.CEReactionsScope.Enter();
         ArgumentNullException.ThrowIfNull(newParent);
+
+        // The partially contained nodes are the ancestors of only one of the boundary points
         var root = CommonAncestorContainer;
-        for (var node = root.FirstChild; node is not null; node = node.GetNextInTreeOrder(root))
-        {
-            if (node is not Text && IsPartiallyContained(node))
-                throw DomException.InvalidState("A non-Text node is partially contained in the range");
-        }
+        if (HasNonTextInclusiveAncestor(StartContainerInternal, root) || HasNonTextInclusiveAncestor(EndContainerInternal, root))
+            throw DomException.InvalidState("A non-Text node is partially contained in the range");
 
         if (newParent is Document or DocumentType or DocumentFragment)
             throw new DomException("Invalid new parent", "InvalidNodeTypeError");
@@ -869,6 +879,9 @@ public sealed partial class Range : NodeRange
         InsertNodeCore(newParent);
         newParent.AppendNode(fragment);
         SelectNode(newParent);
+
+        static bool HasNonTextInclusiveAncestor(Node node, Node root)
+            => !ReferenceEquals(node, root) && (node is not Text || !ReferenceEquals(node.ParentNode, root));
     }
 
     /// <summary>Returns a new range with the same boundary points as this range.</summary>
@@ -957,10 +970,10 @@ public sealed partial class Range : NodeRange
             builder.Append(startText.Data.AsSpan((int)StartOffsetInternal));
         }
 
-        var root = CommonAncestorContainer;
-        for (var node = root.FirstChild; node is not null; node = node.GetNextInTreeOrder(root))
+        var containedNodes = EnumerateContainedNodes();
+        while (containedNodes.MoveNext())
         {
-            if (node is Text containedText && IsContained(node))
+            if (containedNodes.Current is Text containedText)
             {
                 builder.Append(containedText.Data);
             }

@@ -810,43 +810,49 @@ public sealed partial class Range
             return result;
         }
 
-        var root = CommonAncestorContainer;
-        for (Node? node = root; node is not null; node = node.GetNextInTreeOrder(root))
+        // The selected texts are the contained ones and the containers of the boundary points
+        if (startContainer is Text startText)
         {
-            switch (node)
+            CssomViewGeometry.AddTextQuads(engine, startText, (int)StartOffsetInternal, (int)startText.Length, result);
+        }
+
+        var containedNodes = EnumerateContainedNodes();
+        while (containedNodes.MoveNext())
+        {
+            switch (containedNodes.Current)
             {
                 case Text textNode:
-                    // A text node is selected when the range does not end before it nor start after it
-                    if (ComparePoints(textNode, GetNodeLength(textNode), startContainer, StartOffsetInternal) == BoundaryPointPosition.Before
-                        || ComparePoints(textNode, 0, endContainer, EndOffsetInternal) == BoundaryPointPosition.After)
+                    CssomViewGeometry.AddTextQuads(engine, textNode, 0, (int)textNode.Length, result);
+                    break;
+
+                case Element element:
+                    result.AddRange(CssomViewGeometry.GetClientQuads(element));
+
+                    // Only the texts of a selected element that has a box are added. As in Chromium and Gecko, the boxes of the
+                    // children of a selected element without box (display: contents) are included.
+                    if (element.HasChildNodes() && document.GetStyleEngine().GetStyle(element).GetComputedValue("display") != "contents")
                     {
-                        break;
+                        for (var node = element.FirstChild; node is not null; node = node.GetNextInTreeOrder(element))
+                        {
+                            if (node is Text descendantText)
+                            {
+                                CssomViewGeometry.AddTextQuads(engine, descendantText, 0, (int)descendantText.Length, result);
+                            }
+                        }
+
+                        containedNodes.SkipChildren();
                     }
 
-                    var start = ReferenceEquals(textNode, startContainer) ? (int)StartOffsetInternal : 0;
-                    var end = ReferenceEquals(textNode, endContainer) ? (int)EndOffsetInternal : (int)textNode.Length;
-                    CssomViewGeometry.AddTextQuads(engine, textNode, start, end, result);
-                    break;
-
-                // As in Chromium and Gecko, the boxes of the children of a selected element without box (display: contents) are included
-                case Element element when IsContained(element) && !HasContainedBoxAncestor(element):
-                    result.AddRange(CssomViewGeometry.GetClientQuads(element));
                     break;
             }
+        }
+
+        if (endContainer is Text endText)
+        {
+            CssomViewGeometry.AddTextQuads(engine, endText, 0, (int)EndOffsetInternal, result);
         }
 
         return result;
-
-        bool HasContainedBoxAncestor(Element element)
-        {
-            for (var parent = element.ParentNode; parent is not null && IsContained(parent); parent = parent.ParentNode)
-            {
-                if (parent is not Element parentElement || document.GetStyleEngine().GetStyle(parentElement).GetComputedValue("display") != "contents")
-                    return true;
-            }
-
-            return false;
-        }
     }
 }
 

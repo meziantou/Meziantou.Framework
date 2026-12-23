@@ -359,31 +359,86 @@ public partial class Document : Node
 
     // Live ranges and node iterators (https://dom.spec.whatwg.org/#concept-live-range). Weak references are used so that
     // ranges and iterators that are no longer referenced do not slow down the mutation algorithms forever.
-    // They are shared by all the documents of the thread, as the boundary points of a range and the root of an
-    // iterator can move to another document when a node is adopted.
-    [ThreadStatic]
-    private static List<WeakReference<Range>>? s_liveRangeRegistry;
+    // A document has the ranges whose boundary points are in its trees, and the iterators whose root is in its trees: the
+    // nodes of a tree have the same node document, so the mutations of a tree only have to update the ones of its document.
+    // They move with the nodes adopted by another document (see Adopt).
+    private List<WeakReference<Range>>? _liveRanges;
+    private List<WeakReference<NodeIterator>>? _nodeIterators;
 
-    [ThreadStatic]
-    private static List<WeakReference<NodeIterator>>? s_nodeIteratorRegistry;
+    internal bool HasLiveRanges => _liveRanges is { Count: > 0 };
 
-    private static List<WeakReference<Range>> LiveRangeRegistry => s_liveRangeRegistry ??= [];
-    private static List<WeakReference<NodeIterator>> NodeIteratorRegistry => s_nodeIteratorRegistry ??= [];
+    internal bool HasNodeIterators => _nodeIterators is { Count: > 0 };
 
-    internal bool HasLiveRanges => LiveRangeRegistry.Count > 0;
+    // The entries of the ranges and iterators that were collected are removed when the number of entries doubles
+    private const int MinLiveObjectPruneCount = 64;
+    private int _liveRangePruneCount = MinLiveObjectPruneCount;
+    private int _nodeIteratorPruneCount = MinLiveObjectPruneCount;
 
-    internal bool HasNodeIterators => NodeIteratorRegistry.Count > 0;
+    /// <summary>Adds a range to the live ranges of the document, and removes it from the ones of the document that had it.</summary>
+    internal void RegisterLiveRange(Range range)
+    {
+        range.RegisteredDocument?._liveRanges?.Remove(range.Registration!);
+        range.RegisteredDocument = this;
+        AddLiveObject(_liveRanges ??= [], range.Registration ??= new WeakReference<Range>(range), ref _liveRangePruneCount);
+    }
 
-    internal void RegisterLiveRange(Range range) => LiveRangeRegistry.Add(new WeakReference<Range>(range));
+    internal void RegisterNodeIterator(NodeIterator iterator)
+        => AddLiveObject(_nodeIterators ??= [], new WeakReference<NodeIterator>(iterator), ref _nodeIteratorPruneCount);
 
-    internal void UnregisterLiveRange(Range range) => LiveRangeRegistry.RemoveAll(r => !r.TryGetTarget(out var target) || ReferenceEquals(target, range));
+    private static void AddLiveObject<T>(List<WeakReference<T>> references, WeakReference<T> reference, ref int pruneCount)
+        where T : class
+    {
+        if (references.Count >= pruneCount)
+        {
+            references.RemoveAll(item => !item.TryGetTarget(out _));
+            pruneCount = Math.Max(MinLiveObjectPruneCount, references.Count * 2);
+        }
 
-    internal void RegisterNodeIterator(NodeIterator iterator) => NodeIteratorRegistry.Add(new WeakReference<NodeIterator>(iterator));
+        references.Add(reference);
+    }
+
+    /// <summary>Moves the live ranges and the node iterators of the nodes that were adopted from another document.</summary>
+    private void AdoptLiveRangesAndNodeIterators(Document oldDocument)
+    {
+        if (oldDocument._liveRanges is { Count: > 0 } ranges)
+        {
+            ranges.RemoveAll(reference =>
+            {
+                if (!reference.TryGetTarget(out var range))
+                    return true;
+
+                if (!ReferenceEquals(range.StartContainerInternal.NodeDocument, this))
+                    return false;
+
+                range.RegisteredDocument = this;
+                AddLiveObject(_liveRanges ??= [], reference, ref _liveRangePruneCount);
+                return true;
+            });
+        }
+
+        if (oldDocument._nodeIterators is { Count: > 0 } iterators)
+        {
+            iterators.RemoveAll(reference =>
+            {
+                if (!reference.TryGetTarget(out var iterator))
+                    return true;
+
+                if (!ReferenceEquals(iterator.Root.NodeDocument, this))
+                    return false;
+
+                AddLiveObject(_nodeIterators ??= [], reference, ref _nodeIteratorPruneCount);
+                return true;
+            });
+        }
+    }
 
     internal IEnumerable<Range> GetLiveRanges()
     {
+        if (_liveRanges is null)
+            yield break;
+
         var hasDeadReferences = false;
-        foreach (var reference in LiveRangeRegistry.ToArray())
+        foreach (var reference in _liveRanges.ToArray())
         {
             if (reference.TryGetTarget(out var range))
             {
@@ -397,7 +452,7 @@ public partial class Document : Node
 
         if (hasDeadReferences)
         {
-            LiveRangeRegistry.RemoveAll(r => !r.TryGetTarget(out _));
+            _liveRanges.RemoveAll(r => !r.TryGetTarget(out _));
         }
     }
 
@@ -407,8 +462,7 @@ public partial class Document : Node
     /// </summary>
     internal void UpdateLiveRangesForInsertion(Node parent, Node child, int count)
     {
-        // The index walks the previous siblings: it is computed only for a range that has a boundary point in the parent. The
-        // registry is shared by the documents of the thread, so it often contains only ranges of other documents.
+        // The index walks the siblings: it is computed only for a range that has a boundary point in the parent
         var childIndex = -1;
         foreach (var range in GetLiveRanges())
         {
@@ -429,7 +483,7 @@ public partial class Document : Node
     {
         var parent = node.ParentNode!;
 
-        // The index walks the previous siblings: removing the children one by one would be quadratic if it was computed when
+        // The index walks the siblings: removing the children one by one would be quadratic if it was computed when
         // no range has a boundary point in the parent or in the removed subtree
         var index = -1;
         foreach (var range in GetLiveRanges())
@@ -462,19 +516,25 @@ public partial class Document : Node
     /// <summary>https://dom.spec.whatwg.org/#nodeiterator-pre-removing-steps</summary>
     internal void NodeIteratorPreRemoveSteps(Node node)
     {
-        var registry = NodeIteratorRegistry;
-        foreach (var reference in registry.ToArray())
-        {
-            if (!reference.TryGetTarget(out var iterator))
-            {
-                registry.Remove(reference);
-                continue;
-            }
+        if (_nodeIterators is null)
+            return;
 
-            if (ReferenceEquals(iterator.Root.NodeDocument, node.NodeDocument))
+        var hasDeadReferences = false;
+        foreach (var reference in _nodeIterators.ToArray())
+        {
+            if (reference.TryGetTarget(out var iterator))
             {
                 iterator.PreRemovingSteps(node);
             }
+            else
+            {
+                hasDeadReferences = true;
+            }
+        }
+
+        if (hasDeadReferences)
+        {
+            _nodeIterators.RemoveAll(reference => !reference.TryGetTarget(out _));
         }
     }
 
@@ -912,6 +972,7 @@ public partial class Document : Node
             }
         }
 
+        AdoptLiveRangesAndNodeIterators(oldDocument);
         for (var i = 0; i < count; i++)
         {
             var inclusiveDescendant = nodes is null ? node : nodes[i];

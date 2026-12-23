@@ -911,6 +911,9 @@ public abstract partial class Node : EventTarget, Scripting.IScriptWrapperHolder
 
     internal bool IsAncestorOf(Node other)
     {
+        if (_firstChild is null)
+            return false;
+
         for (var node = other._parent; node is not null; node = node._parent)
         {
             if (ReferenceEquals(node, this))
@@ -977,13 +980,7 @@ public abstract partial class Node : EventTarget, Scripting.IScriptWrapperHolder
             b = b._parent!;
         }
 
-        for (var sibling = a._nextSibling; sibling is not null; sibling = sibling._nextSibling)
-        {
-            if (ReferenceEquals(sibling, b))
-                return true;
-        }
-
-        return false;
+        return a._parent is { } parent && parent.IsChildPreceding(a, b);
     }
 
     private int GetDepth()
@@ -997,16 +994,124 @@ public abstract partial class Node : EventTarget, Scripting.IScriptWrapperHolder
         return depth;
     }
 
+    // ----------------------------------------------------------------------------------------------------------------
+    // Positions of the children. The siblings are visited from the nearest end. The positions of the children of a node
+    // that has many children are computed at once and kept until its children change (see SiblingIndex), when enough
+    // siblings were visited for that: the algorithms that get the position of many children of an unchanged node are
+    // linear, and a node whose positions are not requested, or change each time, has no index.
+    // ----------------------------------------------------------------------------------------------------------------
+
+    /// <summary>The number of children of a node that never has an index.</summary>
+    private const int MaxChildCountWithoutSiblingIndex = 32;
+
+    /// <summary>The time to index a child, in number of visited siblings.</summary>
+    private const int SiblingIndexCostPerChild = 8;
+
+    /// <summary>Returns the positions of the children of this node, if they are known.</summary>
+    private SiblingIndex? SiblingIndexOrNull => _childCount > MaxChildCountWithoutSiblingIndex ? RareDataOrNull?.ChildPositions?.SiblingIndex : null;
+
+    /// <summary>Called after <paramref name="count"/> children of this node were visited to find the position of one of them.</summary>
+    private void OnSiblingsVisited(int count)
+    {
+        if (count == 0 || _childCount <= MaxChildCountWithoutSiblingIndex)
+            return;
+
+        var positions = RareData.ChildPositions ??= new ChildPositions();
+        positions.VisitedSiblingCount += count;
+        if (positions.VisitedSiblingCount / SiblingIndexCostPerChild >= _childCount)
+        {
+            positions.SiblingIndex = new SiblingIndex(this);
+        }
+    }
+
     /// <summary>https://dom.spec.whatwg.org/#concept-tree-index</summary>
     internal int GetIndex()
     {
-        var index = 0;
-        for (var sibling = _previousSibling; sibling is not null; sibling = sibling._previousSibling)
+        if (_parent is not { } parent)
+            return 0;
+
+        if (parent.SiblingIndexOrNull is { } siblingIndex)
+            return siblingIndex.GetPosition(this);
+
+        var count = 0;
+        var previous = _previousSibling;
+        var next = _nextSibling;
+        while (previous is not null && next is not null)
         {
-            index++;
+            count++;
+            previous = previous._previousSibling;
+            next = next._nextSibling;
         }
 
+        var index = previous is null ? count : parent._childCount - 1 - count;
+        parent.OnSiblingsVisited(count);
         return index;
+    }
+
+    /// <summary>Returns the child at a position, or null when the node has fewer children.</summary>
+    internal Node? GetChildAt(uint position)
+    {
+        if (position >= (uint)_childCount)
+            return null;
+
+        if (SiblingIndexOrNull is { } siblingIndex)
+            return siblingIndex[(int)position];
+
+        Node child;
+        var count = (int)position;
+        if (count <= _childCount / 2)
+        {
+            child = _firstChild!;
+            for (var i = 0; i < count; i++)
+            {
+                child = child._nextSibling!;
+            }
+        }
+        else
+        {
+            count = _childCount - 1 - count;
+            child = _lastChild!;
+            for (var i = 0; i < count; i++)
+            {
+                child = child._previousSibling!;
+            }
+        }
+
+        OnSiblingsVisited(count);
+        return child;
+    }
+
+    /// <summary>Returns whether a child of this node precedes another one.</summary>
+    private bool IsChildPreceding(Node child, Node other)
+    {
+        if (SiblingIndexOrNull is { } siblingIndex)
+            return siblingIndex.GetPosition(child) < siblingIndex.GetPosition(other);
+
+        var count = 0;
+        var previous = child._previousSibling;
+        var next = child._nextSibling;
+        bool result;
+        while (true)
+        {
+            if (next is null || ReferenceEquals(previous, other))
+            {
+                result = false;
+                break;
+            }
+
+            if (previous is null || ReferenceEquals(next, other))
+            {
+                result = true;
+                break;
+            }
+
+            count++;
+            previous = previous._previousSibling;
+            next = next._nextSibling;
+        }
+
+        OnSiblingsVisited(count);
+        return result;
     }
 
     /// <summary>Returns the next node in tree order within the subtree rooted at <paramref name="root"/>, or null.</summary>

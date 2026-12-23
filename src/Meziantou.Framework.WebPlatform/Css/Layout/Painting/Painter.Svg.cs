@@ -23,7 +23,7 @@ internal sealed partial class Painter
     /// clip paths and masks, and the feImage primitives, with the element references of the feImage primitives (as librsvg limits
     /// the instantiated elements): the nesting depth alone does not bound the work of a fan-out (k use elements, k marker vertices
     /// or k feImage primitives per level give k^depth instances). The elements over the limit are not painted (a feImage primitive
-    /// is transparent). The hit testing and the bounding boxes limit the elements they hit test or measure as the content of the
+    /// is transparent). A tile of a pattern is painted once for the elements that it fills (see <see cref="GetPatternTile"/>). The hit testing and the bounding boxes limit the elements they hit test or measure as the content of the
     /// use elements the same way.
     /// </summary>
     internal const int MaxSvgElementInstances = 100_000;
@@ -800,6 +800,11 @@ internal sealed partial class Painter
 
         if (value is "context-fill" or "context-stroke")
         {
+            if (_patternTile is not null)
+            {
+                _patternTile.DependsOnContextPaints = true;
+            }
+
             // https://svgwg.org/svg2-draft/painting.html#context-paint: the paint of the context element, in its user space
             if (context.ContextPaints is not { } contextPaints || (value == "context-fill" ? contextPaints.Fill : contextPaints.Stroke) is not { } contextPaint)
                 return null;

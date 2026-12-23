@@ -171,6 +171,83 @@ public sealed class SvgPaintingTests : IDisposable
     }
 
     [Fact]
+    public void Pattern_TileIsPaintedOnceForTheElementsItFills()
+    {
+        // 1,100 shapes and 100 elements by tile: more elements than the limit of the nested contents of a painting
+        var document = Parse($"""
+            <svg width=800 height=600 style='display: block'>
+              <pattern id=p width=8 height=8 patternUnits=userSpaceOnUse>{string.Concat(Enumerable.Repeat("<rect width=8 height=8 fill='rgb(0, 0, 255)'/>", 100))}</pattern>
+              {string.Concat(Enumerable.Range(0, 1100).Select(i => string.Create(CultureInfo.InvariantCulture, $"<rect x={i % 60 * 10} y={i / 60 * 10} width={5 + (i % 3)} height=9 fill='url(#p)'/>")))}
+            </svg>
+            """);
+        var tiles = Items(document).OfType<DrawPathItem>().Select(item => GetTile(item)).ToArray();
+        Assert.Equal(1100, tiles.Length);
+        Assert.All(tiles, tile => Assert.Same(tiles[0], tile));
+        Assert.Equal(100, tiles[0].Items.ToArray().OfType<DrawPathItem>().Count());
+    }
+
+    [Theory]
+    [InlineData("patternUnits=objectBoundingBox width='.5' height='.5'", "<rect width=10 height=10 />")]
+    [InlineData("patternUnits=userSpaceOnUse width=10 height=10 patternContentUnits=objectBoundingBox", "<rect width='.1' height='.1' />")]
+    [InlineData("patternUnits=userSpaceOnUse width=10 height=10", "<rect width=10 height=10 fill='context-fill' />")]
+    [InlineData("patternUnits=userSpaceOnUse width=10 height=10", "<rect width=10 height=10 fill='url(#n)' />")]
+    public void Pattern_TileIsPaintedForTheContextOfTheElement(string attributes, string content)
+    {
+        // The two uses give another bounding box and other context paints to the element filled by the pattern
+        var shape = "<rect width=20 height=20 fill='url(#p)' />";
+        string Svg(string uses) => $"""
+            <svg width=800 height=600 style='display: block'>
+              <pattern id=p {attributes}>{content}</pattern>
+              <pattern id=n width=5 height=5 patternUnits=userSpaceOnUse><rect width=5 height=5 fill='context-fill' /></pattern>
+              <g id=a>{shape}</g><g id=b>{shape.Replace("width=20", "width=40", StringComparison.Ordinal)}</g>{uses}
+            </svg>
+            """;
+        const string First = "<use href='#a' fill='rgb(255, 0, 0)' />";
+        const string Second = "<use href='#b' fill='rgb(0, 0, 255)' />";
+        var expected = new[] { First, Second }.Select(use => GetTile(Items(Parse(Svg(use))).OfType<DrawPathItem>().Last()).Dump());
+        var tiles = Items(Parse(Svg(First + Second))).OfType<DrawPathItem>().TakeLast(2).Select(item => GetTile(item).Dump());
+        Assert.Equal(expected, tiles);
+    }
+
+    [Fact]
+    public void Pattern_TileWithACycleIsNotReusedOutsideOfTheCycle()
+    {
+        // The reference of b to a is only invalid in the content of a
+        var document = Parse("""
+            <svg width=100 height=100 style='display: block'>
+              <pattern id=a width=10 height=10 patternUnits=userSpaceOnUse><rect width=10 height=10 fill='url(#b) rgb(1, 1, 1)'/></pattern>
+              <pattern id=b width=10 height=10 patternUnits=userSpaceOnUse><rect width=10 height=10 fill='url(#a) rgb(2, 2, 2)'/></pattern>
+              <rect width=50 height=50 fill='url(#a)'/><rect width=50 height=50 fill='url(#b)'/><rect width=50 height=50 fill='url(#a)'/>
+            </svg>
+            """);
+        Assert.Equal(["#020202", "#010101", "#020202"], Items(document).OfType<DrawPathItem>().Select(item =>
+        {
+            var nested = GetTile(Assert.Single(GetTile(item).Items.ToArray().OfType<DrawPathItem>()));
+            return nested.Dump().Split("fill ")[1][..7];
+        }));
+    }
+
+    [Fact(DisableParallelization = true)]
+    public void Pattern_ElementsPaintedByNestedPatternsAreLimited()
+    {
+        // Each pattern has 10 rects filled by the previous one: the rendering of the last one draws 10^8 rects
+        var patterns = new StringBuilder("<pattern id=p0 width=9 height=9 patternUnits=userSpaceOnUse><rect width=9 height=9 /></pattern>");
+        for (var i = 1; i <= 8; i++)
+        {
+            patterns.Append(CultureInfo.InvariantCulture, $"<pattern id=p{i} width=9 height=9 patternUnits=userSpaceOnUse>").Insert(patterns.Length, $"<rect width=9 height=9 fill='url(#p{i - 1})' />", 10).Append("</pattern>");
+        }
+
+        var document = Parse($"<svg width=100 height=100 style='display: block'>{patterns}<rect width=100 height=100 fill='url(#p8)' /></svg>");
+        var count = CpuTimeBudget.Run("Painting nested patterns", TimeSpan.FromSeconds(10), () => Count(document.GetDisplayList()!));
+        Assert.InRange(count, 10_000, 300_000);
+
+        static long Count(DisplayList list) => list.Items.ToArray().OfType<DrawPathItem>().Sum(item => 1 + (item.Paint.Shader is TiledShader ? Count(GetTile(item)) : 0));
+    }
+
+    private static DisplayList GetTile(DrawPathItem item)
+        => Assert.IsType<DisplayListShader>(Assert.IsType<TiledShader>(item.Paint.Shader).Content).Content;
+
+    [Fact]
     public void Stroke_PathLengthScalesTheDashes()
     {
         var document = Parse("<svg width=100 height=100 style='display: block'><path d='M0 10H100' pathLength=10 stroke='rgb(0, 0, 0)' stroke-dasharray='1 1'/></svg>");

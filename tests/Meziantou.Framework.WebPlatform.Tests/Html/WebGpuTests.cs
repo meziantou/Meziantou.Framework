@@ -112,6 +112,28 @@ public sealed class WebGpuTests : IDisposable
         }
     }
 
+    private sealed record UnknownCommand : GpuCommand;
+
+    [Fact]
+    public async Task Submit_AnUnexpectedExceptionOfTheBackend_LosesTheDevice()
+    {
+        var context = _contexts.Create(new BrowsingContextOptions());
+        var document = context.Navigate("https://example.com/", _ => "");
+        var adapterTask = document.DefaultView!.Navigator.Gpu.RequestAdapter();
+        _contexts.EventLoop.RunUntilIdle();
+        var deviceTask = (await adapterTask)!.RequestDevice();
+        _contexts.EventLoop.RunUntilIdle();
+        var device = await deviceTask;
+        var encoder = device.CreateCommandEncoder();
+        encoder.Commands.Add(new UnknownCommand());
+        device.Queue.Submit([encoder.Finish()]);
+        _contexts.EventLoop.RunUntilIdle();
+        Assert.True(device.Lost.IsCompleted);
+        var info = await device.Lost;
+        Assert.Equal(GpuDeviceLostReason.Unknown, info.Reason);
+        Assert.Contains(nameof(UnknownCommand), info.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Features_AllowUnalignedCompressedTexturesAnd64BitAtomics()
     {

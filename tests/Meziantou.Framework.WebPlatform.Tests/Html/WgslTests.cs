@@ -776,6 +776,33 @@ public sealed class WgslTests
         Assert.Equal(6f, BitConverter.ToSingle(data, 0));
     }
 
+    [Theory]
+    [InlineData("f32", "f32(sign(n))")]
+    [InlineData("f32", "f32(sign(vec2(n, -3)).y) + 1")]
+    [InlineData("f16", "f32(sign(n))")]
+    [InlineData("f16", "f32(sign(vec3(1, n, -3)).z) + 1")]
+    public void Execute_TheSignOfANaNIsAValue(string type, string expression)
+    {
+        // The value of sign(NaN) is indeterminate (https://gpuweb.github.io/gpuweb/wgsl/#indeterminate-values): the other
+        // components and the next statements are not
+        var data = Execute($$"""
+            enable f16;
+            @group(0) @binding(0) var<storage, read_write> v: array<f32>;
+
+            @compute @workgroup_size(1)
+            fn main() {
+                let z = {{type}}(v[0]);
+                let n = z / z;
+                v[1] = {{expression}};
+                v[2] = f32(sign({{type}}(-2) + z) + 10 * sign(z + 7) + 100 * sign(z));
+                v[3] = 5;
+            }
+            """, 16);
+        Assert.Equal(0f, BitConverter.ToSingle(data, 4));
+        Assert.Equal(9f, BitConverter.ToSingle(data, 8));
+        Assert.Equal(5f, BitConverter.ToSingle(data, 12));
+    }
+
     [Fact]
     public void Execute_BitcastsTheF16VectorsWithInfinities()
     {

@@ -62,7 +62,8 @@ internal static partial class WgslBuiltins
             var abs = Add(new WgslBuiltinFunction { Name = "abs", Float1 = Math.Abs, Int1 = (x, kind) => kind == WgslScalarKind.U32 ? x : Wrap(x == long.MinValue ? x : Math.Abs(x), kind) }, O(WgslScalarSet.Numeric, "T", "T"));
             abs.Evaluate = ComponentWise1(abs);
 
-            var sign = Add(new WgslBuiltinFunction { Name = "sign", Float1 = x => Math.Sign(x), Int1 = (x, _) => Math.Sign(x) }, O(WgslScalarSet.SignedNumeric, "T", "T"));
+            // Math.Sign throws for NaN: the sign of an indeterminate value is any value
+            var sign = Add(new WgslBuiltinFunction { Name = "sign", Float1 = x => x > 0 ? 1 : x < 0 ? -1 : 0, Int1 = (x, _) => Math.Sign(x) }, O(WgslScalarSet.SignedNumeric, "T", "T"));
             sign.Evaluate = ComponentWise1(sign);
 
             var max = Add(new WgslBuiltinFunction { Name = "max", Float2 = Math.Max, Int2 = (x, y, _) => Math.Max(x, y) }, O(WgslScalarSet.Numeric, "T", "T", "T"));

@@ -55,6 +55,13 @@ public sealed class GpuQueue : GpuObjectBase
                 device.Lose(GpuDeviceLostReason.Unknown, "The shaders are too complex for the remaining stack.");
                 return;
             }
+#pragma warning disable CA1031 // The commands are partly executed: a failure of the backend is a loss of the device, as a crash of the GPU process
+            catch (Exception ex)
+#pragma warning restore CA1031
+            {
+                device.Lose(GpuDeviceLostReason.Unknown, $"The backend failed to run the commands ({ex.GetType().Name}: {ex.Message}).");
+                return;
+            }
 
             foreach (var texture in commandBuffer.Resources.Textures)
             {

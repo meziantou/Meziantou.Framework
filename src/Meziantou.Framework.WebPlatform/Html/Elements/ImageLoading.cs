@@ -120,7 +120,11 @@ internal sealed class ImageRequest(string currentUrl, double currentPixelDensity
     /// </summary>
     public bool? IsCorsSameOrigin { get; set; }
 
-    public bool Aborted { get; set; }
+    /// <summary>Whether the request was aborted (see <see cref="Abort"/>): its response is ignored.</summary>
+    public bool Aborted { get; private set; }
+
+    /// <summary>The operation that stops the fetch of the image while it is in progress, or null.</summary>
+    public Action? CancelFetch { get; set; }
 
     /// <summary>The key of the image in the list of available images (its URL, CORS mode and origin), set when it is fetched.</summary>
     public AvailableImageKey? Key { get; set; }
@@ -130,6 +134,18 @@ internal sealed class ImageRequest(string currentUrl, double currentPixelDensity
     /// when its image cannot be obtained, the request is dropped and the current request is kept, without event.
     /// </summary>
     public bool ReactsToEnvironmentChange { get; init; }
+
+    /// <summary>
+    /// Aborts the request (https://html.spec.whatwg.org/multipage/images.html#abort-the-image-request): the fetch in progress is
+    /// canceled, so that the rest of the image is not downloaded.
+    /// </summary>
+    public void Abort()
+    {
+        Aborted = true;
+        var cancelFetch = CancelFetch;
+        CancelFetch = null;
+        cancelFetch?.Invoke();
+    }
 }
 
 /// <summary>
@@ -561,7 +577,7 @@ public partial class HtmlImageElement
         if (src is null)
         {
             // There is no selected source, and no event is fired
-            AbortRequest(_currentRequest);
+            _currentRequest.Abort();
             AbortPendingRequest();
             _currentRequest = new ImageRequest("", 1) { State = ImageRequestState.Broken };
             RejectDecodes();
@@ -577,7 +593,7 @@ public partial class HtmlImageElement
             return false;
 
         // https://html.spec.whatwg.org/multipage/images.html#update-the-image-data, step 6
-        AbortRequest(_currentRequest);
+        _currentRequest.Abort();
         AbortPendingRequest();
         var request = new ImageRequest("", 1) { State = ImageRequestState.CompletelyAvailable, NaturalSize = availableImage.NaturalSize, Image = availableImage.Image, IsCorsSameOrigin = availableImage.IsCorsSameOrigin, Key = key };
         _currentRequest = request;
@@ -650,7 +666,7 @@ public partial class HtmlImageElement
         {
             if (url.Scheme == "data" && urlString != current.CurrentUrl)
             {
-                AbortRequest(current);
+                current.Abort();
                 _currentRequest = new ImageRequest(urlString, density) { Key = GetAvailableImageKey(document, urlString) };
                 FetchImage(document, url, _currentRequest);
             }
@@ -695,7 +711,7 @@ public partial class HtmlImageElement
             // No source: the current request is broken. The specification fires an error event when the element has a src or
             // uses srcset or picture, but the browsers only fire it when the element has a src attribute: not for an empty
             // srcset nor for a picture without source (WPT null-image-source.html)
-            AbortRequest(_currentRequest);
+            _currentRequest.Abort();
             _currentRequest.State = ImageRequestState.Broken;
             AbortPendingRequest();
             RejectDecodes();
@@ -727,7 +743,7 @@ public partial class HtmlImageElement
         var url = Reflection.EncodingParseUrl(document, selectedSource);
         if (url is null)
         {
-            AbortRequest(_currentRequest);
+            _currentRequest.Abort();
             _currentRequest.State = ImageRequestState.Broken;
             AbortPendingRequest();
             RejectDecodes();
@@ -773,7 +789,7 @@ public partial class HtmlImageElement
         var currentRequestChanged = _currentRequest.State is ImageRequestState.Unavailable or ImageRequestState.Broken;
         if (currentRequestChanged)
         {
-            AbortRequest(_currentRequest);
+            _currentRequest.Abort();
             _currentRequest = request;
         }
         else
@@ -823,12 +839,10 @@ public partial class HtmlImageElement
     {
         if (_pendingRequest is { } pending)
         {
-            AbortRequest(pending);
             _pendingRequest = null;
+            pending.Abort();
         }
     }
-
-    private static void AbortRequest(ImageRequest request) => request.Aborted = true;
 
     private void FetchImage(Document document, UrlRecord url, ImageRequest request)
     {
@@ -865,25 +879,31 @@ public partial class HtmlImageElement
         {
             if (!request.Aborted)
             {
-                AbortRequest(request);
-                controller.Cancel();
+                request.Abort();
                 SetDelayingTheLoadEvent(false);
             }
         });
+        request.CancelFetch = () =>
+        {
+            fetchGroupRecord.Dispose();
+            controller.Cancel();
+        };
         Fetching.Fetch(fetchRequest, ProcessFetchResponse, task => QueueImageTask(document, task), controller.Token);
 
         void ProcessFetchResponse(FetchResponse response)
         {
+            request.CancelFetch = null;
             fetchGroupRecord.Dispose();
-            var aborted = controller.IsCancellationRequested;
             controller.Dispose();
-            if (aborted)
-                return;
 
-            if (fetchRequest.IsSentToLoader)
+            // The response of a request that was aborted once its image was downloaded still has a timing entry
+            if (fetchRequest.IsSentToLoader && !response.Aborted)
             {
                 timing?.Report(response);
             }
+
+            if (request.Aborted)
+                return;
 
             if (document.EventLoop is null)
             {

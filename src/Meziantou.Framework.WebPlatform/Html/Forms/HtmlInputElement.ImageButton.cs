@@ -105,8 +105,8 @@ public partial class HtmlInputElement
     {
         if (_imageButtonRequest is { } previous)
         {
-            previous.Aborted = true;
             _imageButtonRequest = null;
+            previous.Abort();
             SetImageButtonDelayingTheLoadEvent(false);
             InvalidateImageButtonRendering();
         }
@@ -148,14 +148,23 @@ public partial class HtmlInputElement
 
         var fetchRequest = SubresourceFetching.CreateRequest(document, url, RequestDestination.Image, cors: false, referrerPolicy: "", this);
         var timing = ResourceTiming.Start(document, fetchRequest, LocalName);
-        Fetching.Fetch(fetchRequest, ProcessFetchResponse, task => document.QueueElementTask(task));
+#pragma warning disable CA2000 // The controller is disposed with the response of the fetch
+        var controller = new CancellationTokenSource();
+#pragma warning restore CA2000
+        request.CancelFetch = controller.Cancel;
+        Fetching.Fetch(fetchRequest, ProcessFetchResponse, task => document.QueueElementTask(task), controller.Token);
 
         void ProcessFetchResponse(FetchResponse response)
         {
-            if (fetchRequest.IsSentToLoader)
+            request.CancelFetch = null;
+            controller.Dispose();
+            if (fetchRequest.IsSentToLoader && !response.Aborted)
             {
                 timing?.Report(response);
             }
+
+            if (request.Aborted)
+                return;
 
             if (document.EventLoop is null)
             {

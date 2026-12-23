@@ -421,7 +421,9 @@ or `picture`, or the document has a content security policy or a connection allo
 source, completed by the default sizing algorithm with a 300x150 default object size). `width`/`height` are the rendered
 size of the image (from the layout), else the natural dimensions replaced by the `width` and `height` attributes. The
 `load` and `error` events are fired, `currentSrc`, `complete` and `decode()` reflect the state of the request (`decode()`
-also rejects when the backend cannot decode the pixels), and the images delay the load event of the document. The images of a document without browsing context are not loaded. The request is a CORS request when the
+also rejects when the backend cannot decode the pixels), and the images delay the load event of the document. Updating the
+image data (e.g. setting or removing `src`) while the previous image is being downloaded cancels its download (the token
+given to the `DocumentLoader`), without event. The images of a document without browsing context are not loaded. The request is a CORS request when the
 element has a `crossorigin` attribute, and its referrer policy is the one of the `referrerpolicy` attribute. The images
 with `loading="lazy"` are fetched when they are about to intersect the viewport and do not delay the load event (see
 [Lazy loading](#lazy-loading)).

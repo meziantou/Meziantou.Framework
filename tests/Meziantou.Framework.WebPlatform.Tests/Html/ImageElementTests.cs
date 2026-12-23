@@ -111,6 +111,47 @@ public sealed class ImageElementTests : IDisposable
     }
 
     [Theory]
+    [InlineData("img.src = 'a.png'", "load a.png,document")]
+    [InlineData("img.removeAttribute('src')", "document")]
+    [InlineData("img.srcset = 'a.png 1x'", "load a.png,document")]
+    [InlineData("img.src = ''", "error ,document")]
+    public void UpdatingTheImageData_CancelsTheDownloadOfThePreviousImage(string script, string expectedEvents)
+    {
+        var document = Load("""
+            <img src=slow.png>
+            <script>
+              const events = [];
+              const img = document.querySelector('img');
+              img.onload = img.onerror = e => events.push(e.type + ' ' + img.currentSrc.replace('https://example.com/', ''));
+              onload = () => events.push('document');
+            </script>
+            """);
+        var token = Assert.Single(_slowRequestTokens);
+        Assert.False(token.IsCancellationRequested);
+
+        TestScriptEngines.Evaluate(_engine, document.DefaultView!, script);
+        _contexts.EventLoop.RunUntilIdle();
+        Assert.True(token.IsCancellationRequested);
+        Assert.Equal(expectedEvents, TestScriptEngines.Evaluate(_engine, document.DefaultView!, "events.join()"));
+    }
+
+    [Fact]
+    public void UpdatingTheImageData_CancelsTheDownloadOfThePendingImage()
+    {
+        // The current image is kept until the pending one is loaded: only the last one is downloaded
+        var document = Load("<img src=a.png>");
+        var image = Image(document);
+        image.Src = "slow.png";
+        _contexts.EventLoop.RunUntilIdle();
+        Assert.Equal("https://example.com/a.png", image.CurrentSrc);
+
+        image.Src = "b.png";
+        _contexts.EventLoop.RunUntilIdle();
+        Assert.Equal("https://example.com/b.png", image.CurrentSrc);
+        Assert.True(Assert.Single(_slowRequestTokens).IsCancellationRequested);
+    }
+
+    [Theory]
     [InlineData("<img src=a.png?dpr=0.5>", 4u, 6u)]
     [InlineData("<img src=a.png?dpr=2>", 1u, 2u)]
     [InlineData("<img srcset='a.png?dpr=0.5 2x'>", 4u, 6u)]

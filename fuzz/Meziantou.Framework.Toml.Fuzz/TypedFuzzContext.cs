@@ -17,3 +17,8 @@ internal sealed partial class TypedFuzzCaseInsensitiveContext : TomlSerializerCo
 [TomlSourceGenerationOptions(PropertyNamingPolicy = TomlKnownNamingPolicy.SnakeCaseLower, UnmappedMemberHandling = TomlUnmappedMemberHandling.Disallow, WriteIndented = true, InlineTablePolicy = TomlInlineTablePolicy.WhenSmall)]
 [TomlSerializable(typeof(TomlTypedFuzzTarget.TypedPayload))]
 internal sealed partial class TypedFuzzSnakeCaseContext : TomlSerializerContext;
+
+/// <summary>The source-generated metadata of the payload of <see cref="TomlTypedFuzzTarget"/>, which adds the values to the existing objects and collections.</summary>
+[TomlSourceGenerationOptions(PreferredObjectCreationHandling = TomlObjectCreationHandling.Populate, DuplicateKeyHandling = TomlDuplicateKeyHandling.LastWins)]
+[TomlSerializable(typeof(TomlTypedFuzzTarget.TypedPayload))]
+internal sealed partial class TypedFuzzPopulateContext : TomlSerializerContext;

@@ -32,6 +32,22 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true);
 
+    private static readonly DiagnosticDescriptor UnsupportedContextDeclaration = new(
+        id: "MFTOML019",
+        title: "Toml serializer context declaration is not supported",
+        messageFormat: "Type '{0}' derives from Meziantou.Framework.Toml.Serialization.TomlSerializerContext and must not {1}",
+        category: "Meziantou.Framework.Toml.SourceGeneration",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    private static readonly DiagnosticDescriptor TypeArgumentsNestedTooDeeply = new(
+        id: "MFTOML020",
+        title: "Type arguments are nested too deeply",
+        messageFormat: "The type arguments of the types that '{0}' references through {1} are nested too deeply. A generic type that references a larger instantiation of itself references an infinite number of types. Write a converter, or ignore the member with [TomlIgnore].",
+        category: "Meziantou.Framework.Toml.SourceGeneration",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
     private static readonly DiagnosticDescriptor InaccessibleType = new(
         id: "MFTOML015",
         title: "Type is not accessible from the generated code",
@@ -67,7 +83,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
     private static readonly DiagnosticDescriptor UnsupportedMemberType = new(
         id: "MFTOML003",
         title: "Unsupported member type",
-        messageFormat: "Type '{0}' contains member '{1}' of unsupported type '{2}'. Add [TomlSerializable(typeof({2}))] to the context or change the member type.",
+        messageFormat: "Type '{0}' contains member '{1}' of unsupported type '{2}'. Write a converter for it and apply it with [TomlConverter], or change the member type.",
         category: "Meziantou.Framework.Toml.SourceGeneration",
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true);
@@ -152,11 +168,14 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true);
 
+    private const string ContextTransformTrackingName = "TomlContextTransform";
     private const string ContextOutputsTrackingName = "TomlContextOutputs";
 
     private const string TomlSerializableAttributeMetadataName = "Meziantou.Framework.Toml.Serialization.TomlSerializableAttribute";
     private const string TomlConverterMetadataName = "Meziantou.Framework.Toml.Serialization.TomlConverter";
     private const string SetsRequiredMembersAttributeMetadataName = "System.Diagnostics.CodeAnalysis.SetsRequiredMembersAttribute";
+    private const string ExperimentalAttributeMetadataName = "System.Diagnostics.CodeAnalysis.ExperimentalAttribute";
+    private const string DynamicallyAccessedMembersAttributeMetadataName = "System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembersAttribute";
     private const string GeneratedCodeTool = "Meziantou.Framework.Toml.SourceGenerator";
     private static readonly string GeneratedCodeVersion = typeof(TomlSerializerContextGenerator).Assembly.GetName().Version?.ToString() ?? "0.0.0.0";
 
@@ -292,10 +311,13 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         var tomlContexts = context.SyntaxProvider.ForAttributeWithMetadataName(
             TomlSerializableAttributeMetadataName,
             static (node, _) => node is ClassDeclarationSyntax,
-            static (ctx, cancellationToken) => CreateContextOutput(ctx, cancellationToken));
+            static (ctx, cancellationToken) => CreateContextOutput(ctx, cancellationToken))
+            .WithTrackingName(ContextTransformTrackingName);
 
-        var outputs = tomlContexts.Collect()
-            .Select(static (contexts, _) => DeduplicateContexts(contexts))
+        var outputs = tomlContexts
+            .Where(static context => context is not null)
+            .Collect()
+            .Select(static (contexts, _) => contexts.Select(static context => context!).ToImmutableEquatableArray())
             .WithTrackingName(ContextOutputsTrackingName);
 
         context.RegisterSourceOutput(outputs, static (spc, outputs) =>
@@ -333,22 +355,6 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         });
     }
 
-    private static ImmutableEquatableArray<ContextOutput> DeduplicateContexts(ImmutableArray<ContextOutput?> contexts)
-    {
-        // A context is found once per attributed partial declaration
-        var emitted = new HashSet<string>(StringComparer.Ordinal);
-        var result = new List<ContextOutput>();
-        foreach (var output in contexts)
-        {
-            if (output is not null && emitted.Add(output.Key))
-            {
-                result.Add(output);
-            }
-        }
-
-        return result.ToImmutableEquatableArray();
-    }
-
     private static ContextOutput? CreateContextOutput(GeneratorAttributeSyntaxContext syntaxContext, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -357,34 +363,55 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
             return null;
         }
 
-        var model = TryCreateContextModel(classSymbol, classDeclaration, syntaxContext.SemanticModel.Compilation);
+        var knownTypes = KnownTypes.Get(syntaxContext.SemanticModel.Compilation);
+        if (!IsFirstAttributedDeclaration(knownTypes, classSymbol, classDeclaration))
+        {
+            return null;
+        }
+
+        var model = TryCreateContextModel(knownTypes, classSymbol, classDeclaration, syntaxContext.SemanticModel.Compilation);
         if (model is null)
         {
             return null;
         }
 
         var output = new GeneratorOutput();
-        EmitContext(output, model);
-        return new ContextOutput(classSymbol.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat), output.HintName, output.Source, output.Diagnostics.ToImmutableEquatableArray());
+        EmitContext(output, model, cancellationToken);
+        return new ContextOutput(output.HintName, output.Source, output.Diagnostics.ToImmutableEquatableArray());
     }
 
-    // typeof(G<string?>) keeps the annotation of the type argument, but the generated code names the type without it, so
-    // the members are read from the unannotated type to have the types the compiler sees. Nullability checks come from
-    // the original definition, so they do not change.
-    private static ITypeSymbol WithoutNullableTypeArguments(ITypeSymbol type)
+    // The transform runs once per attributed partial declaration, at each edit, but the output is the one of the whole context.
+    // The order of the attributes of a symbol does not depend on the declaration, so only one of them creates the output.
+    private static bool IsFirstAttributedDeclaration(KnownTypes knownTypes, INamedTypeSymbol classSymbol, ClassDeclarationSyntax classDeclaration)
     {
-        if (type is not INamedTypeSymbol { IsGenericType: true } named || named.ContainingType is { IsGenericType: true })
+        foreach (var attribute in classSymbol.GetAttributes())
+        {
+            if (IsTomlSerializableAttribute(knownTypes, attribute) && attribute.ApplicationSyntaxReference is { } reference)
+            {
+                return reference.SyntaxTree == classDeclaration.SyntaxTree && classDeclaration.Span.Contains(reference.Span);
+            }
+        }
+
+        return false;
+    }
+
+    // typeof(G<string?>) and a G<string?> member keep the annotation of the type argument, but the generated code names the
+    // type without it, so the members are read from the unannotated type to have the types the compiler sees. Nullability
+    // checks come from the original definition, so they do not change. Constructing a tuple loses the names of its elements, which
+    // are part of the type that a member uses and that a converter handles.
+    private static ITypeSymbol WithoutNullableTypeArguments(ITypeSymbol type, bool keepTupleElementNames)
+    {
+        if (type is not INamedTypeSymbol { IsGenericType: true } named || named.ContainingType is { IsGenericType: true } || (keepTupleElementNames && named.IsTupleType))
         {
             return type.WithNullableAnnotation(NullableAnnotation.NotAnnotated);
         }
 
-        var typeArguments = named.TypeArguments.Select(WithoutNullableTypeArguments).ToImmutableArray();
+        var typeArguments = named.TypeArguments.Select(typeArgument => WithoutNullableTypeArguments(typeArgument, keepTupleElementNames)).ToImmutableArray();
         return named.OriginalDefinition.Construct(typeArguments, typeArguments.Select(static _ => NullableAnnotation.NotAnnotated).ToImmutableArray());
     }
 
-    private static ContextModel? TryCreateContextModel(INamedTypeSymbol classSymbol, ClassDeclarationSyntax classDeclaration, Compilation compilation)
+    private static ContextModel? TryCreateContextModel(KnownTypes knownTypes, INamedTypeSymbol classSymbol, ClassDeclarationSyntax classDeclaration, Compilation compilation)
     {
-        var knownTypes = KnownTypes.Get(compilation);
         if (!DerivesFromTomlSerializerContext(knownTypes, classSymbol))
         {
             return null;
@@ -409,7 +436,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
                     continue;
                 }
 
-                roots.Add(new RootTypeModel(WithoutNullableTypeArguments(typeSymbol), GetTypeInfoPropertyNameOverride(attribute), attribute.ApplicationSyntaxReference?.GetSyntax().GetLocation()));
+                roots.Add(new RootTypeModel(WithoutNullableTypeArguments(typeSymbol, keepTupleElementNames: false), GetTypeInfoPropertyNameOverride(attribute), attribute.ApplicationSyntaxReference?.GetSyntax().GetLocation()));
                 continue;
             }
 
@@ -449,7 +476,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
             knownTypes: knownTypes);
     }
 
-    private static void EmitContext(GeneratorOutput context, ContextModel model)
+    private static void EmitContext(GeneratorOutput context, ContextModel model, CancellationToken cancellationToken)
     {
         if (model.RootTypes.Length == 0)
         {
@@ -469,6 +496,11 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
             return;
         }
 
+        if (!ValidateContextDeclaration(context, model))
+        {
+            return;
+        }
+
         ValidateConverters(context, model);
         ValidateSourceGenerationOptions(context, model);
         if (!ValidateRootAttributes(context, model))
@@ -482,7 +514,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
             return;
         }
 
-        var expanded = ExpandTypeGraph(context, model, derivedTypeMappings);
+        var expanded = ExpandTypeGraph(context, model, derivedTypeMappings, cancellationToken);
         var ordered = expanded
             .OrderBy(static t => t.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat), StringComparer.Ordinal)
             .ToImmutableArray();
@@ -496,11 +528,85 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         s_typeInfoNames = CreateTypeInfoNames(model, ordered);
         try
         {
-            EmitContext(context, model, derivedTypeMappings, ordered);
+            EmitContext(context, model, derivedTypeMappings, ordered, cancellationToken);
         }
         finally
         {
             s_typeInfoNames = null;
+        }
+    }
+
+    // The generated code would not compile
+    private static bool ValidateContextDeclaration(GeneratorOutput context, ContextModel model)
+    {
+        var symbol = model.ContextSymbol;
+        if (symbol.IsAbstract)
+        {
+            Report(symbol, "be abstract, as the generated code creates an instance of it");
+        }
+
+        if (symbol.InstanceConstructors.Any(static constructor => constructor.DeclaringSyntaxReferences.Any(static reference => reference.GetSyntax() is TypeDeclarationSyntax)))
+        {
+            Report(symbol, "have a primary constructor, which the generated constructor cannot call");
+        }
+
+        foreach (var member in GetConflictingMembers(model))
+        {
+            Report(member, ReferenceEquals(member, symbol)
+                ? $"be named '{member.Name}', which is the name of a generated member"
+                : $"declare a member named '{member.Name}', which is the name of a generated member");
+        }
+
+        return context.Diagnostics.Count == 0;
+
+        void Report(ISymbol location, string reason)
+            => context.ReportDiagnostic(DiagnosticInfo.Create(UnsupportedContextDeclaration, GetDiagnosticLocation(model, location), symbol.ToDisplayString(), reason));
+    }
+
+    // The members whose names are always the ones of generated members. A method can still overload a generated method.
+    private static IEnumerable<ISymbol> GetConflictingMembers(ContextModel model)
+    {
+        var symbol = model.ContextSymbol;
+
+        // This field is only generated for the converters of the options
+        var hasConverterTypes = !model.Options.ConverterTypes.IsDefaultOrEmpty;
+        if (IsGeneratedMemberName(symbol.Name))
+        {
+            yield return symbol;
+        }
+
+        foreach (var member in symbol.GetMembers())
+        {
+            var conflicts = member is IMethodSymbol method
+                ? method.Name switch
+                {
+                    "CreateDefaultOptions" => method is { Arity: 0, Parameters.Length: 0 },
+                    "GetTypeInfo" => IsOverrideOfTomlSerializerContext(method),
+                    _ => IsGeneratedMemberName(method.Name),
+                }
+                : IsGeneratedMemberName(member.Name);
+            if (conflicts)
+            {
+                yield return member;
+            }
+        }
+
+        bool IsGeneratedMemberName(string name) => name is "Default" or "GetTypeInfo" or "CreateDefaultOptions" || (hasConverterTypes && name is "s_sourceGenerationConverterTypes");
+
+        // A base class of the context can declare other virtual methods with the same name
+        bool IsOverrideOfTomlSerializerContext(IMethodSymbol method)
+        {
+            if (!method.IsOverride)
+            {
+                return false;
+            }
+
+            while (method.OverriddenMethod is { } overriddenMethod)
+            {
+                method = overriddenMethod;
+            }
+
+            return SymbolEqualityComparer.Default.Equals(method.ContainingType, model.KnownTypes.TomlSerializerContext);
         }
     }
 
@@ -630,7 +736,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         _ => null,
     };
 
-    private static void EmitContext(GeneratorOutput context, ContextModel model, ImmutableArray<DerivedTypeMappingModel> derivedTypeMappings, ImmutableArray<ITypeSymbol> ordered)
+    private static void EmitContext(GeneratorOutput context, ContextModel model, ImmutableArray<DerivedTypeMappingModel> derivedTypeMappings, ImmutableArray<ITypeSymbol> ordered, CancellationToken cancellationToken)
     {
         var builder = new StringBuilder();
         builder.AppendLine("// <auto-generated/>");
@@ -727,6 +833,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
 
         foreach (var type in ordered)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             EmitTypeInfoProperty(builder, context, model, derivedTypeMappings, type);
         }
 
@@ -773,6 +880,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
 
         foreach (var type in ordered)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (!HasStaticOptionsConverter(model.KnownTypes, model.Options, type) && GetDeclaredConverter(model.KnownTypes, type, type) is null && TryGetPocoShape(context, model, type, out var poco))
             {
                 EmitPocoTypeInfo(builder, model, type, poco);
@@ -800,17 +908,30 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         };
     }
 
-    // Two contexts can have the same name in different namespaces or containing types
+    // Two contexts can have the same name in different namespaces or containing types. The compiler ignores the case of the
+    // names of the generated files, and the special characters are replaced, so the hash of the exact name makes them unique.
     private static string GetHintName(INamedTypeSymbol contextSymbol)
     {
         var name = contextSymbol.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat).Replace("global::", "", StringComparison.Ordinal);
-        var builder = new StringBuilder(name.Length + 26);
+        var builder = new StringBuilder(name.Length + 43);
         foreach (var c in name)
         {
             builder.Append(char.IsLetterOrDigit(c) || c is '.' or '_' ? c : '_');
         }
 
-        return builder.Append(".TomlSerializerContext.g.cs").ToString();
+        return builder.Append('.').Append(ComputeStableHash(name).ToString("x16", CultureInfo.InvariantCulture)).Append(".TomlSerializerContext.g.cs").ToString();
+    }
+
+    // FNV-1a. string.GetHashCode changes at each run.
+    private static ulong ComputeStableHash(string value)
+    {
+        var hash = 14695981039346656037UL;
+        foreach (var c in value)
+        {
+            hash = unchecked((hash ^ c) * 1099511628211UL);
+        }
+
+        return hash;
     }
 
     private static void AppendGeneratedTypeAttributes(StringBuilder builder, string indent)
@@ -1336,8 +1457,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         }
         else if (poco.RequiresGeneratedObjectInitializer)
         {
-            var bufferedConstructor = constructor ?? new PocoConstructor(null, ImmutableArray<PocoConstructorParameter>.Empty, null, setsRequiredMembers: poco.ParameterlessConstructorSetsRequiredMembers);
-            EmitPocoReadWithConstructor(builder, model, type, poco, bufferedConstructor, readReturnType, callsOnDeserializing, callsOnDeserialized, useObjectInitializerConstruction: true);
+            EmitPocoReadWithConstructor(builder, model, type, poco, constructor!, readReturnType, callsOnDeserializing, callsOnDeserialized, useObjectInitializerConstruction: true);
             EmitPocoReadIntoExisting(model.KnownTypes, builder, typeName, poco, callsOnDeserializing, callsOnDeserialized, model.Options);
         }
         else if (constructor is { IsValid: true } ctor && !ctor.Parameters.IsDefaultOrEmpty)
@@ -1563,7 +1683,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
     {
         if (poco.UsesConstructorAccessor)
         {
-            EmitConstructorAccessor(builder, model, type, poco.Constructor?.Parameters ?? ImmutableArray<PocoConstructorParameter>.Empty);
+            EmitConstructorAccessor(builder, model, (INamedTypeSymbol)type, poco.Constructor?.Parameters ?? ImmutableArray<PocoConstructorParameter>.Empty);
         }
 
         if (poco.ExtensionData is { SetterAccessorName: { } extensionDataAccessorName, Symbol.ContainingType: { } extensionDataDeclaringType } extensionData)
@@ -1573,13 +1693,9 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
 
         foreach (var member in poco.Members)
         {
-            // UnsafeAccessor cannot target a member of a generic base type, which is set with reflection
-            if (member.SetterAccessorName is not null && member.SetterAccessorIsInitAccessor && CanUseInitAccessor(model, member.DeclaringType))
+            if (member.SetterAccessorName is not null && member.SetterAccessorIsInitAccessor)
             {
-                builder.Append("        [global::System.Runtime.CompilerServices.UnsafeAccessor(global::System.Runtime.CompilerServices.UnsafeAccessorKind.Method, Name = \"set_").Append(EscapeStringLiteral(member.MemberName)).AppendLine("\")]");
-                builder.Append("        private static ").Append(model.UsesUpdatedMemorySafetyRules ? "safe " : "").Append("extern void ").Append(member.SetterAccessorName).Append('(').Append(member.DeclaringType.IsValueType ? "ref " : "").Append(member.DeclaringType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat))
-                    .Append(" __instance, ").Append(member.Type.ToDisplayString(FullyQualifiedNullableFormat)).AppendLine(" __value);");
-                builder.AppendLine();
+                EmitInitAccessor(builder, model, member.SetterAccessorName, member.Symbol, member.Type);
             }
             else if (member.SetterAccessorName is not null)
             {
@@ -1588,30 +1704,81 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
 
             if (member.InitSetterAccessorName is not null)
             {
-                if (CanUseInitAccessor(model, member.DeclaringType))
-                {
-                    builder.Append("        [global::System.Runtime.CompilerServices.UnsafeAccessor(global::System.Runtime.CompilerServices.UnsafeAccessorKind.Method, Name = \"set_").Append(EscapeStringLiteral(member.MemberName)).AppendLine("\")]");
-                    builder.Append("        private static ").Append(model.UsesUpdatedMemorySafetyRules ? "safe " : "").Append("extern void ").Append(member.InitSetterAccessorName).Append('(').Append(member.DeclaringType.IsValueType ? "ref " : "").Append(member.DeclaringType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat))
-                        .Append(" __instance, ").Append(member.Type.ToDisplayString(FullyQualifiedNullableFormat)).AppendLine(" __value);");
-                    builder.AppendLine();
-                }
-                else
-                {
-                    EmitReflectionSetterAccessor(builder, member.InitSetterAccessorName, member.DeclaringType, member.MemberName, member.Type, member.IsField);
-                }
+                EmitInitAccessor(builder, model, member.InitSetterAccessorName, member.Symbol, member.Type);
             }
         }
     }
 
-    // UnsafeAccessor cannot target a constructed generic type, so a generic type is created with reflection
-    private static void EmitConstructorAccessor(StringBuilder builder, ContextModel model, ITypeSymbol type, ImmutableArray<PocoConstructorParameter> parameters)
+    // The init-only members that the construction does not set are set with an [UnsafeAccessor] to their init accessor
+    private static void EmitInitAccessor(StringBuilder builder, ContextModel model, string accessorName, ISymbol? member, ITypeSymbol memberType)
     {
-        var typeName = type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-        var parameterList = string.Join(", ", parameters.Select((parameter, index) => (parameter.IsPassedByReadOnlyReference ? "in " : "") + parameter.ParameterType.ToDisplayString(FullyQualifiedNullableFormat) + " __p" + index.ToString(CultureInfo.InvariantCulture)));
-        if (CanUseInitAccessor(model, type))
+        if (member is not IPropertySymbol property)
         {
-            builder.AppendLine("        [global::System.Runtime.CompilerServices.UnsafeAccessor(global::System.Runtime.CompilerServices.UnsafeAccessorKind.Constructor)]");
-            builder.Append("        private static ").Append(model.UsesUpdatedMemorySafetyRules ? "safe " : "").Append("extern ").Append(typeName).Append(" __CreateInstance(").Append(parameterList).AppendLine(");");
+            throw new InvalidOperationException("Only a property has an init accessor.");
+        }
+
+        var declaringType = property.ContainingType;
+        var attribute = "[global::System.Runtime.CompilerServices.UnsafeAccessor(global::System.Runtime.CompilerServices.UnsafeAccessorKind.Method, Name = \"set_" + EscapeStringLiteral(property.Name) + "\")]";
+        var externModifiers = (model.UsesUpdatedMemorySafetyRules ? "safe " : "") + "extern";
+        var refModifier = declaringType.IsValueType ? "ref " : "";
+        var parameterList = refModifier + declaringType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) + " __instance, " + memberType.ToDisplayString(FullyQualifiedNullableFormat) + " __value";
+        if (!IsInGenericType(declaringType))
+        {
+            builder.Append("        ").AppendLine(attribute);
+            builder.Append("        private static ").Append(externModifiers).Append(" void ").Append(accessorName).Append('(').Append(parameterList).AppendLine(");");
+            builder.AppendLine();
+            return;
+        }
+
+        if (!CanUseGenericAccessor(model, declaringType))
+        {
+            EmitReflectionSetterAccessor(builder, accessorName, declaringType, property.Name, memberType, isField: false);
+            return;
+        }
+
+        var definition = property.OriginalDefinition;
+        var accessorType = EmitGenericAccessorType(
+            builder,
+            accessorName,
+            declaringType,
+            attribute,
+            externModifiers + " void " + GenericAccessorMethodName + "(" + refModifier + definition.ContainingType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) + " __instance, " + definition.Type.ToDisplayString(FullyQualifiedNullableFormat) + " __value)");
+        builder.Append("        private static void ").Append(accessorName).Append('(').Append(parameterList).Append(") => ").Append(accessorType).Append('.').Append(GenericAccessorMethodName).Append('(').Append(refModifier).AppendLine("__instance, __value!);");
+        builder.AppendLine();
+    }
+
+    private static void EmitConstructorAccessor(StringBuilder builder, ContextModel model, INamedTypeSymbol type, ImmutableArray<PocoConstructorParameter> parameters)
+    {
+        const string Attribute = "[global::System.Runtime.CompilerServices.UnsafeAccessor(global::System.Runtime.CompilerServices.UnsafeAccessorKind.Constructor)]";
+        var typeName = type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+        var externModifiers = (model.UsesUpdatedMemorySafetyRules ? "safe " : "") + "extern";
+        var parameterList = string.Join(", ", parameters.Select((parameter, index) => (parameter.IsPassedByReadOnlyReference ? "in " : "") + parameter.ParameterType.ToDisplayString(FullyQualifiedNullableFormat) + " __p" + index.ToString(CultureInfo.InvariantCulture)));
+
+        // A struct that does not declare a parameterless constructor has no constructor to call
+        if (type.IsValueType && parameters.IsEmpty && !type.InstanceConstructors.Any(static constructor => constructor.Parameters.IsEmpty && !constructor.IsImplicitlyDeclared))
+        {
+            builder.Append("        private static ").Append(typeName).AppendLine(" __CreateInstance() => default;");
+            builder.AppendLine();
+            return;
+        }
+
+        if (!IsInGenericType(type))
+        {
+            builder.Append("        ").AppendLine(Attribute);
+            builder.Append("        private static ").Append(externModifiers).Append(' ').Append(typeName).Append(" __CreateInstance(").Append(parameterList).AppendLine(");");
+            builder.AppendLine();
+            return;
+        }
+
+        if (parameters.IsEmpty && CanUseGenericAccessor(model, type))
+        {
+            var accessorType = EmitGenericAccessorType(
+                builder,
+                "__CreateInstance",
+                type,
+                Attribute,
+                externModifiers + " " + type.OriginalDefinition.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) + " " + GenericAccessorMethodName + "()");
+            builder.Append("        private static ").Append(typeName).Append(" __CreateInstance() => ").Append(accessorType).Append('.').Append(GenericAccessorMethodName).AppendLine("();");
             builder.AppendLine();
             return;
         }
@@ -1627,6 +1794,114 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         builder.AppendLine();
     }
 
+    // The accessor type repeats the names of the type parameters of the user, which cannot be the name of one of its members
+    private const string GenericAccessorMethodName = "__Invoke";
+
+    // An [UnsafeAccessor] to a member of a generic type must be declared in a type that has the same type parameters, with the
+    // same constraints. Returns the constructed name of this type.
+    private static string EmitGenericAccessorType(StringBuilder builder, string accessorName, INamedTypeSymbol targetType, string attribute, string method)
+    {
+        var typeParameters = GetAllTypeArguments(targetType.OriginalDefinition).Cast<ITypeParameterSymbol>().ToArray();
+        builder.Append("        private static class ").Append(accessorName).Append("Accessor<").Append(string.Join(", ", typeParameters.Select(static parameter => EscapeIdentifier(parameter.Name)))).AppendLine(">");
+        foreach (var typeParameter in typeParameters)
+        {
+            var constraints = GetTypeParameterConstraints(typeParameter);
+            if (constraints.Length > 0)
+            {
+                builder.Append("            where ").Append(EscapeIdentifier(typeParameter.Name)).Append(" : ").AppendLine(constraints);
+            }
+        }
+
+        builder.AppendLine("        {");
+        builder.Append("            ").AppendLine(attribute);
+        builder.Append("            public static ").Append(method).AppendLine(";");
+        builder.AppendLine("        }");
+        builder.AppendLine();
+        return accessorName + "Accessor<" + string.Join(", ", GetAllTypeArguments(targetType).Select(static argument => argument.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat))) + ">";
+    }
+
+    private static string GetTypeParameterConstraints(ITypeParameterSymbol typeParameter)
+    {
+        var constraints = new List<string>();
+        if (typeParameter.HasUnmanagedTypeConstraint)
+        {
+            constraints.Add("unmanaged");
+        }
+        else if (typeParameter.HasValueTypeConstraint)
+        {
+            constraints.Add("struct");
+        }
+        else if (typeParameter.HasReferenceTypeConstraint)
+        {
+            constraints.Add(typeParameter.ReferenceTypeConstraintNullableAnnotation == NullableAnnotation.Annotated ? "class?" : "class");
+        }
+        else if (typeParameter.HasNotNullConstraint)
+        {
+            constraints.Add("notnull");
+        }
+
+        constraints.AddRange(typeParameter.ConstraintTypes.Select(static type => type.ToDisplayString(FullyQualifiedNullableFormat)));
+        if (typeParameter.HasConstructorConstraint)
+        {
+            constraints.Add("new()");
+        }
+
+        if (typeParameter.AllowsRefLikeType)
+        {
+            constraints.Add("allows ref struct");
+        }
+
+        return string.Join(", ", constraints);
+    }
+
+    // The type parameters of a type nested in a generic type include the ones of its containing types
+    private static IEnumerable<ITypeSymbol> GetAllTypeArguments(INamedTypeSymbol type)
+        => type.ContainingType is null ? type.TypeArguments : GetAllTypeArguments(type.ContainingType).Concat(type.TypeArguments);
+
+    private static bool IsInGenericType(INamedTypeSymbol type) => GetAllTypeArguments(type).Any();
+
+    // The accessor type of a member of a generic type must only have the type parameters of this type, so it cannot be nested in
+    // another generic type. The other cases are type parameters that the accessor type cannot repeat. The member is accessed
+    // with reflection instead.
+    private static bool CanUseGenericAccessor(ContextModel model, INamedTypeSymbol type)
+    {
+        if (IsInGenericType(model.ContextSymbol))
+        {
+            return false;
+        }
+
+        // The type can come from an assembly that uses a more recent version of C#
+        var supportsRefStructConstraint = model.Compilation is CSharpCompilation { LanguageVersion: >= LanguageVersion.CSharp13 };
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var typeParameter in GetAllTypeArguments(type.OriginalDefinition).Cast<ITypeParameterSymbol>())
+        {
+            // The trimmer requires the same [DynamicallyAccessedMembers], and using some of the constraint types is an error
+            if (!names.Add(typeParameter.Name) ||
+                HasAttributeByName(typeParameter, DynamicallyAccessedMembersAttributeMetadataName) ||
+                (typeParameter.AllowsRefLikeType && !supportsRefStructConstraint) ||
+                typeParameter.ConstraintTypes.Any(ContainsTypeWithUsageError))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    // Naming the type is an error when one of its parts is obsolete with an error or experimental
+    private static bool ContainsTypeWithUsageError(ITypeSymbol type)
+        => type switch
+        {
+            ITypeParameterSymbol => false,
+            IArrayTypeSymbol array => ContainsTypeWithUsageError(array.ElementType),
+            _ => IsObsoleteError(type) ||
+                 HasAttributeByName(type, ExperimentalAttributeMetadataName) ||
+                 (type.ContainingAssembly is { } assembly && HasAttributeByName(assembly, ExperimentalAttributeMetadataName)) ||
+                 (type.ContainingModule is { } module && HasAttributeByName(module, ExperimentalAttributeMetadataName)) ||
+                 (type.ContainingType is { } containingType && ContainsTypeWithUsageError(containingType)) ||
+                 (type is INamedTypeSymbol named && named.TypeArguments.Any(ContainsTypeWithUsageError)),
+        };
+
     private static void EmitReflectionSetterAccessor(StringBuilder builder, string accessorName, ITypeSymbol declaringType, string memberName, ITypeSymbol memberType, bool isField)
     {
         var declaringTypeName = declaringType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
@@ -1635,18 +1910,21 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         var bindingFlags = "global::System.Reflection.BindingFlags.Instance | global::System.Reflection.BindingFlags.Public | global::System.Reflection.BindingFlags.NonPublic | global::System.Reflection.BindingFlags.DeclaredOnly";
         var memberLookup = "typeof(" + declaringTypeName + ")." + (isField ? "GetField" : "GetProperty") + "(\"" + EscapeStringLiteral(memberName) + "\", " + bindingFlags + ")!";
         var isValueType = declaringType.IsValueType;
+
+        // Like the reflection resolver and the UnsafeAccessor, an exception of the setter is not wrapped
+        var setValueArguments = isField ? "" : ", global::System.Reflection.BindingFlags.DoNotWrapExceptions, null, null, null";
         builder.Append("        private static void ").Append(accessorName).Append('(').Append(isValueType ? "ref " : "").Append(declaringTypeName).Append(" __instance, ").Append(memberTypeName).AppendLine(" __value)");
         builder.AppendLine("        {");
         if (isValueType)
         {
             // Set the member on a boxed copy, then copy it back
             builder.AppendLine("            object __boxed = __instance;");
-            builder.Append("            ").Append(memberLookup).AppendLine(".SetValue(__boxed, __value);");
+            builder.Append("            ").Append(memberLookup).Append(".SetValue(__boxed, __value").Append(setValueArguments).AppendLine(");");
             builder.Append("            __instance = (").Append(declaringTypeName).AppendLine(")__boxed;");
         }
         else
         {
-            builder.Append("            ").Append(memberLookup).AppendLine(".SetValue(__instance, __value);");
+            builder.Append("            ").Append(memberLookup).Append(".SetValue(__instance, __value").Append(setValueArguments).AppendLine(");");
         }
 
         builder.AppendLine("        }");
@@ -1749,15 +2027,6 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
             var defaultLiteral = GetDefaultLiteral(member.Type);
             builder.Append("            ").Append(memberTypeName).Append(" __memberValue").Append(i.ToString(CultureInfo.InvariantCulture)).Append(" = ").Append(defaultLiteral).AppendLine(";");
             builder.Append("            bool __memberSeen").Append(i.ToString(CultureInfo.InvariantCulture)).AppendLine(" = false;");
-        }
-
-        // A get-only member populated after the object is created: its value is captured when it is read
-        for (var i = 0; i < poco.Members.Length; i++)
-        {
-            if (IsPopulatedAfterConstruction(poco.Members[i], useObjectInitializerConstruction, model.Options))
-            {
-                builder.Append("            global::Meziantou.Framework.Toml.Serialization.TomlReader? __memberCapture").Append(i.ToString(CultureInfo.InvariantCulture)).AppendLine(" = null;");
-            }
         }
 
         PocoExtensionData? extensionData = poco.ExtensionData;
@@ -1946,7 +2215,9 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
 
             if (!member.CanSet && !member.HasSingleOrArray)
             {
-                EmitGetOnlyMemberReadBeforeConstruction(builder, member, i, typeName, "                        ", useObjectInitializerConstruction, model.Options);
+                // The object is created once its members are read, so a get-only member cannot be populated, like in the
+                // reflection resolver. An explicit Populate on it is MFTOML011.
+                builder.AppendLine("                        reader.Skip();");
                 builder.AppendLine("                        continue;");
                 builder.AppendLine("                    }");
                 continue;
@@ -2173,7 +2444,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
                     builder.AppendLine("                                    reader.Read();");
                     if (!member.CanSet && !member.HasSingleOrArray)
                     {
-                        EmitGetOnlyMemberReadBeforeConstruction(builder, member, action.Index, typeName, "                                    ", useObjectInitializerConstruction, model.Options);
+                        builder.AppendLine("                                    reader.Skip();");
                         builder.AppendLine("                                    continue;");
                     }
                     else
@@ -2319,175 +2590,19 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         builder.AppendLine("            ThrowIfDeserializationDiagnostics(reader, __diagnosticCount, tableStart);");
 
         // Construct instance.
-        var initAccessors = new List<(string Name, string SetterName, ITypeSymbol DeclaringType, ITypeSymbol ValueType)>();
-        if (useObjectInitializerConstruction && TryGetInitAccessors(model, poco, ctor, out var initAccessorNames, out var extensionDataInitAccessorName))
+        var initAccessors = new List<(string Name, ISymbol? Member, ITypeSymbol MemberType)>();
+        if (useObjectInitializerConstruction)
         {
-            EmitSingleObjectInitializerConstruction(model.KnownTypes, builder, poco, ctor, typeName, readNonNullableTypeName, extensionData, initAccessorNames, extensionDataInitAccessorName, GetLinkedParameterExpression, callsOnDeserializing, wrapConstructionErrors);
+            var initAccessorNames = GetInitAccessorNames(poco, ctor, out var extensionDataInitAccessorName);
+            EmitObjectInitializerConstruction(model.KnownTypes, builder, poco, ctor, typeName, readNonNullableTypeName, extensionData, initAccessorNames, extensionDataInitAccessorName, GetLinkedParameterExpression, callsOnDeserializing, wrapConstructionErrors);
             foreach (var (index, name) in initAccessorNames)
             {
-                var member = poco.Members[index];
-                initAccessors.Add((name, "set_" + member.MemberName, member.DeclaringType, member.Type));
+                initAccessors.Add((name, poco.Members[index].Symbol, poco.Members[index].Type));
             }
 
-            if (extensionDataInitAccessorName is not null && extensionData?.Symbol is { ContainingType: { } extensionDataDeclaringType })
+            if (extensionDataInitAccessorName is not null)
             {
-                initAccessors.Add((extensionDataInitAccessorName, "set_" + extensionData.MemberName, extensionDataDeclaringType, extensionData.MemberType));
-            }
-        }
-        else if (useObjectInitializerConstruction)
-        {
-            var templateInitializerAssignments = ImmutableArray.CreateBuilder<string>();
-            var finalInitializerAssignments = ImmutableArray.CreateBuilder<string>();
-            var needsTemplate = false;
-
-            for (var i = 0; i < poco.Members.Length; i++)
-            {
-                var member = poco.Members[i];
-                if (!member.CanSet)
-                {
-                    if (member.HasSingleOrArray)
-                    {
-                        var addCollectionExpression = GetSingleOrArrayAddCollectionExpression(model.KnownTypes, member.Type, "__existing", "__memberValue" + i.ToString(CultureInfo.InvariantCulture) + "!");
-                        builder.Append("            if (__memberSeen").Append(i.ToString(CultureInfo.InvariantCulture)).AppendLine(")");
-                        builder.AppendLine("            {");
-                        builder.Append("                var __existing = ").Append(GetMemberReadExpression(member, "value")).AppendLine(";");
-                        builder.Append("                if (!(").Append(GetCollectionHasValueExpression(model.KnownTypes, member.Type, "__existing")).AppendLine("))");
-                        builder.AppendLine("                {");
-                        builder.Append("                    throw CreateConfigurationException($\"Member '").Append(EscapeStringLiteral(member.MemberName))
-                            .Append("' on '{value.GetType().FullName}' uses [TomlSingleOrArray] but the existing collection is null or cannot be populated.\");")
-                            .AppendLine();
-                        builder.AppendLine("                }");
-                        if (addCollectionExpression is null)
-                        {
-                            builder.Append("                throw CreateConfigurationException($\"Member '").Append(EscapeStringLiteral(member.MemberName))
-                                .Append("' on '{value.GetType().FullName}' uses [TomlSingleOrArray] but '")
-                                .Append(GetTypeFullNameInterpolation(member.Type))
-                                .AppendLine("' doesn't support populating the existing collection.\");");
-                        }
-                        else
-                        {
-                            builder.Append("                _ = ").Append(addCollectionExpression).AppendLine(";");
-                        }
-                        builder.AppendLine("            }");
-                    }
-
-                    continue;
-                }
-
-                // A member set by an accessor cannot be in an object initializer; it is set after the construction
-                if (member.SetterAccessorName is not null)
-                {
-                    continue;
-                }
-
-                needsTemplate = true;
-                finalInitializerAssignments.Add(member.Identifier + " = __memberValue" + i.ToString(CultureInfo.InvariantCulture));
-
-                // The template reads the defaults of the members; a [SetsRequiredMembers] constructor sets the required ones
-                if (!member.IsCompilerRequired || ctor.SetsRequiredMembers)
-                {
-                    continue;
-                }
-
-                var templateValueExpression = "__memberValue" + i.ToString(CultureInfo.InvariantCulture);
-                if (GetLinkedParameterExpression(i) is { } linkedParameterExpression)
-                {
-                    templateValueExpression = "__memberSeen" + i.ToString(CultureInfo.InvariantCulture) + " ? __memberValue" + i.ToString(CultureInfo.InvariantCulture) + " : " + linkedParameterExpression;
-                }
-
-                templateInitializerAssignments.Add(member.Identifier + " = " + templateValueExpression);
-            }
-
-            // A required member that is not serialized must still be set by the object initializer
-            if (!ctor.SetsRequiredMembers)
-            {
-                foreach (var unserializedRequiredMember in poco.UnserializedRequiredMembers)
-                {
-                    templateInitializerAssignments.Add(unserializedRequiredMember + " = default!");
-                    finalInitializerAssignments.Add(unserializedRequiredMember + " = default!");
-                }
-            }
-
-            if (extensionData is { CanSet: true, IsSetterAccessible: true })
-            {
-                needsTemplate = true;
-                finalInitializerAssignments.Add(extensionData.Identifier + " = __extensionDataValue");
-                if (extensionData.IsCompilerRequired && !ctor.SetsRequiredMembers)
-                {
-                    templateInitializerAssignments.Add(extensionData.Identifier + " = " + extensionData.CreateExpression);
-                }
-            }
-
-            if (needsTemplate)
-            {
-                builder.Append("            ").Append(readNonNullableTypeName).AppendLine(" __template;");
-                EmitPocoConstructionAssignment(builder, "__template", typeName, ctor.Parameters, templateInitializerAssignments.ToImmutable(), wrapConstructionErrors, poco.UsesConstructorAccessor);
-
-                for (var i = 0; i < poco.Members.Length; i++)
-                {
-                    var member = poco.Members[i];
-                    if (!member.CanSet || member.SetterAccessorName is not null)
-                    {
-                        continue;
-                    }
-
-                    builder.Append("            if (!__memberSeen").Append(i.ToString(CultureInfo.InvariantCulture)).AppendLine(")");
-                    builder.AppendLine("            {");
-                    builder.Append("                __memberValue").Append(i.ToString(CultureInfo.InvariantCulture)).Append(" = ").Append(GetMemberAccess(member, "__template")).AppendLine(";");
-                    builder.AppendLine("            }");
-                }
-
-                if (extensionData is { CanSet: true, IsSetterAccessible: true })
-                {
-                    builder.Append("            var __extensionDataValue = ").Append(GetExtensionDataReadExpression(extensionData, "__template")).AppendLine(";");
-                    builder.AppendLine("            if (__extensionData is not null && __extensionData.Count != 0)");
-                    builder.AppendLine("            {");
-                    builder.AppendLine("                if (__extensionDataValue is null)");
-                    builder.AppendLine("                {");
-                    builder.Append("                    __extensionDataValue = ").Append(extensionData.CreateExpression).AppendLine(";");
-                    builder.AppendLine("                }");
-                    builder.AppendLine("                foreach (var __pair in __extensionData)");
-                    builder.AppendLine("                {");
-                    builder.AppendLine("                    __extensionDataValue[__pair.Key] = __pair.Value;");
-                    builder.AppendLine("                }");
-                    builder.AppendLine("            }");
-                }
-            }
-
-            builder.Append("            ").Append(readNonNullableTypeName).AppendLine(" value;");
-            EmitPocoConstructionAssignment(builder, "value", typeName, ctor.Parameters, finalInitializerAssignments.ToImmutable(), wrapConstructionErrors, poco.UsesConstructorAccessor);
-
-            for (var i = 0; i < poco.Members.Length; i++)
-            {
-                var member = poco.Members[i];
-                if (member.SetterAccessorName is not null)
-                {
-                    builder.Append("            if (__memberSeen").Append(i.ToString(CultureInfo.InvariantCulture)).Append(") ")
-                        .Append(GetSetterAccessorCall(member, "value", "__memberValue" + i.ToString(CultureInfo.InvariantCulture))).AppendLine(";");
-                }
-            }
-
-            if (callsOnDeserializing)
-            {
-                builder.AppendLine("            __OnTomlDeserializing(ref value);");
-            }
-
-            // Without an accessible setter, the member is set after the object is created
-            if (extensionData is not (null or { CanSet: true, IsSetterAccessible: true }))
-            {
-                builder.AppendLine("            if (__extensionData is not null && __extensionData.Count != 0)");
-                builder.AppendLine("            {");
-                builder.Append("                var __target = ").Append(GetExtensionDataReadExpression(extensionData, "value")).AppendLine(";");
-                builder.AppendLine("                if (__target is null)");
-                builder.AppendLine("                {");
-                builder.Append("                    __target = ").Append(extensionData.CreateExpression).AppendLine(";");
-                EmitExtensionDataAssignment(builder, "                    ", extensionData, "__target");
-                builder.AppendLine("                }");
-                builder.AppendLine("                foreach (var __pair in __extensionData)");
-                builder.AppendLine("                {");
-                builder.AppendLine("                    __target[__pair.Key] = __pair.Value;");
-                builder.AppendLine("                }");
-                builder.AppendLine("            }");
+                initAccessors.Add((extensionDataInitAccessorName, extensionData!.Symbol, extensionData.MemberType));
             }
         }
         else
@@ -2545,14 +2660,6 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
             }
         }
 
-        for (var i = 0; i < poco.Members.Length; i++)
-        {
-            if (IsPopulatedAfterConstruction(poco.Members[i], useObjectInitializerConstruction, model.Options))
-            {
-                EmitCapturedMemberPopulate(builder, poco.Members[i], i);
-            }
-        }
-
         builder.AppendLine("            EndPropertiesMetadata(reader, __propertiesMetadata, value);");
         if (callsOnDeserialized)
         {
@@ -2562,132 +2669,37 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         builder.AppendLine("            return value;");
         builder.AppendLine("        }");
 
-        foreach (var (name, setterName, declaringType, valueType) in initAccessors)
+        builder.AppendLine();
+        foreach (var (name, member, memberType) in initAccessors)
         {
-            builder.AppendLine();
-            builder.Append("        [global::System.Runtime.CompilerServices.UnsafeAccessor(global::System.Runtime.CompilerServices.UnsafeAccessorKind.Method, Name = \"").Append(EscapeStringLiteral(setterName)).AppendLine("\")]");
-            builder.Append("        private static ").Append(model.UsesUpdatedMemorySafetyRules ? "safe " : "").Append("extern void ").Append(name).Append('(').Append(declaringType.IsValueType ? "ref " : "").Append(declaringType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat))
-                .Append(" __instance, ").Append(valueType.ToDisplayString(FullyQualifiedNullableFormat)).AppendLine(" __value);");
+            EmitInitAccessor(builder, model, name, member, memberType);
         }
     }
 
-    // An object initializer needs the values of the required members, so the object is created after its members are read. Like
-    // the reflection resolver, which creates the object first, a get-only member is still populated: its value is captured,
-    // then read into the member once the object exists. A type created with a constructor that has parameters cannot do that
-    // either in the reflection resolver, and an explicit Populate on it is MFTOML011.
-    private static bool IsPopulatedAfterConstruction(PocoMember member, bool useObjectInitializerConstruction, SourceGenOptions options)
+    // The init-only members that are not set by the object initializer are set with an accessor, so the constructor runs once
+    private static List<(int Index, string Name)> GetInitAccessorNames(PocoShape poco, PocoConstructor ctor, out string? extensionDataInitAccessorName)
     {
-        return useObjectInitializerConstruction &&
-            !member.CanSet &&
-            !member.HasSingleOrArray &&
-            !member.IsIgnoredOnRead &&
-            !member.Type.IsValueType &&
-            member.ConverterTypeInfoName is null &&
-            GetPopulateConditionExpression(member, options) == "true";
-    }
-
-    private static void EmitGetOnlyMemberReadBeforeConstruction(StringBuilder builder, PocoMember member, int index, string typeName, string indent, bool useObjectInitializerConstruction, SourceGenOptions options)
-    {
-        if (IsPopulatedAfterConstruction(member, useObjectInitializerConstruction, options))
-        {
-            builder.Append(indent).Append("__memberCapture").Append(index.ToString(CultureInfo.InvariantCulture)).AppendLine(" = CaptureValue(reader);");
-            return;
-        }
-
-        // Like the reflection resolver, a value type cannot be populated without a setter
-        if (useObjectInitializerConstruction && member.Type.IsValueType && member.ConverterTypeInfoName is null &&
-            member.HasExplicitObjectCreationHandling && member.ObjectCreationHandling == ObjectCreationHandlingKind.Populate)
-        {
-            builder.Append(indent).Append("throw CreateConfigurationException($\"Member '").Append(EscapeStringLiteral(member.MemberName))
-                .Append("' on '{typeof(").Append(typeName).Append(").FullName}' uses TomlObjectCreationHandling.Populate but requires a setter because '")
-                .Append(GetTypeFullNameInterpolation(member.Type))
-                .AppendLine("' is a value type.\");");
-            return;
-        }
-
-        builder.Append(indent).AppendLine("reader.Skip();");
-    }
-
-    private static void EmitCapturedMemberPopulate(StringBuilder builder, PocoMember member, int index)
-    {
-        var suffix = index.ToString(CultureInfo.InvariantCulture);
-        builder.Append("            if (__memberCapture").Append(suffix).AppendLine(" is not null)");
-        builder.AppendLine("            {");
-        builder.Append("                var __capturedExisting").Append(suffix).Append(" = ").Append(GetMemberReadExpression(member, "value")).AppendLine(";");
-        builder.Append("                if (__capturedExisting").Append(suffix).AppendLine(" is not null)");
-        builder.AppendLine("                {");
-        builder.Append("                    var __capturedPopulated").Append(suffix).Append(" = ").Append(GetMemberTypeInfoAccess(member)).Append(".ReadInto(__memberCapture").Append(suffix).Append(", __capturedExisting").Append(suffix).AppendLine(");");
-        if (member.HasExplicitObjectCreationHandling && member.ObjectCreationHandling == ObjectCreationHandlingKind.Populate)
-        {
-            builder.Append("                    if (!object.ReferenceEquals(__capturedExisting").Append(suffix).Append(", __capturedPopulated").Append(suffix).AppendLine("))");
-            builder.AppendLine("                    {");
-            builder.Append("                        throw CreateConfigurationException($\"Member '").Append(EscapeStringLiteral(member.MemberName))
-                .AppendLine("' on '{value.GetType().FullName}' uses TomlObjectCreationHandling.Populate but it doesn't support populating.\");");
-            builder.AppendLine("                    }");
-        }
-        else
-        {
-            builder.Append("                    _ = __capturedPopulated").Append(suffix).AppendLine(";");
-        }
-
-        builder.AppendLine("                }");
-        builder.AppendLine("            }");
-    }
-
-    // The init-only members that are not set by the object initializer are set with an [UnsafeAccessor] to their init
-    // accessor, so the constructor runs once. An accessor cannot be declared for a member of a generic type, which uses the
-    // template instead.
-    private static bool TryGetInitAccessors(ContextModel model, PocoShape poco, PocoConstructor ctor, out List<(int Index, string Name)> initAccessorNames, out string? extensionDataInitAccessorName)
-    {
-        initAccessorNames = [];
-        extensionDataInitAccessorName = null;
+        var initAccessorNames = new List<(int Index, string Name)>();
         for (var i = 0; i < poco.Members.Length; i++)
         {
             var member = poco.Members[i];
-            if (!member.CanSet || member.SetterAccessorName is not null || !member.IsInitOnly || IsSetByObjectInitializer(member.IsCompilerRequired, ctor))
+            if (member.CanSet && member.SetterAccessorName is null && member.IsInitOnly && !IsSetByObjectInitializer(member.IsCompilerRequired, ctor))
             {
-                continue;
+                initAccessorNames.Add((i, "__Init" + i.ToString(CultureInfo.InvariantCulture)));
             }
-
-            if (!CanUseInitAccessor(model, member.DeclaringType))
-            {
-                return false;
-            }
-
-            initAccessorNames.Add((i, "__Init" + i.ToString(CultureInfo.InvariantCulture)));
         }
 
-        if (poco.ExtensionData is { CanSet: true, IsInitOnly: true } extensionData && !IsSetByObjectInitializer(extensionData.IsCompilerRequired, ctor))
-        {
-            if (extensionData.Symbol?.ContainingType is not { } declaringType || !CanUseInitAccessor(model, declaringType))
-            {
-                return false;
-            }
-
-            extensionDataInitAccessorName = "__InitExtensionData";
-        }
-
-        return true;
+        extensionDataInitAccessorName = poco.ExtensionData is { CanSet: true, IsInitOnly: true } extensionData && !IsSetByObjectInitializer(extensionData.IsCompilerRequired, ctor)
+            ? "__InitExtensionData"
+            : null;
+        return initAccessorNames;
     }
 
     private static bool IsSetByObjectInitializer(bool isCompilerRequired, PocoConstructor ctor) => isCompilerRequired && !ctor.SetsRequiredMembers;
 
-    private static bool CanUseInitAccessor(ContextModel model, ITypeSymbol declaringType)
-    {
-        for (var current = declaringType as INamedTypeSymbol; current is not null; current = current.ContainingType)
-        {
-            if (current.IsGenericType)
-            {
-                return false;
-            }
-        }
-
-        return FindInaccessibleType(model, declaringType) is null && FindLessAccessibleType(model, declaringType) is null;
-    }
-
     // Only the members that must be set by an object initializer, the required members, are in it. The other members are
     // set after the construction when the document has them, so they keep the values set by the constructor otherwise.
-    private static void EmitSingleObjectInitializerConstruction(
+    private static void EmitObjectInitializerConstruction(
         KnownTypes knownTypes,
         StringBuilder builder,
         PocoShape poco,
@@ -4068,9 +4080,12 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
     private static ImmutableArray<ITypeSymbol> ExpandTypeGraph(
         GeneratorOutput context,
         ContextModel model,
-        ImmutableArray<DerivedTypeMappingModel> derivedTypeMappings)
+        ImmutableArray<DerivedTypeMappingModel> derivedTypeMappings,
+        CancellationToken cancellationToken)
     {
         var queue = new Queue<ITypeSymbol>(model.RootTypes.Select(static root => root.Type));
+        var nestedTypes = new Stack<ITypeSymbol>();
+        var isTooDeep = false;
         var seen = new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default);
         var list = new List<ITypeSymbol>();
 
@@ -4080,9 +4095,10 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
             queue.Enqueue(mapping.DerivedType);
         }
 
-        while (queue.Count != 0)
+        while (queue.Count != 0 || nestedTypes.Count != 0)
         {
-            var current = queue.Dequeue();
+            cancellationToken.ThrowIfCancellationRequested();
+            var current = nestedTypes.Count != 0 ? nestedTypes.Pop() : queue.Dequeue();
             if (!seen.Add(current))
             {
                 continue;
@@ -4140,7 +4156,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
             {
                 if (IsSupportedMemberType(model.KnownTypes, enumerableElementType, model.Options, derivedTypeMappings))
                 {
-                    queue.Enqueue(enumerableElementType);
+                    EnqueueReferencedType(current, enumerableElementType, current, "its element type");
                 }
 
                 continue;
@@ -4150,7 +4166,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
             {
                 if (IsSupportedMemberType(model.KnownTypes, dictionaryValueType, model.Options, derivedTypeMappings))
                 {
-                    queue.Enqueue(dictionaryValueType);
+                    EnqueueReferencedType(current, dictionaryValueType, current, "its value type");
                 }
 
                 continue;
@@ -4200,7 +4216,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
                         continue;
                     }
 
-                    queue.Enqueue(member.Type);
+                    EnqueueReferencedType(current, member.Type, member.Symbol, "'" + member.MemberName + "'");
                 }
 
                 if (poco.Constructor is { IsValid: true } ctor)
@@ -4235,7 +4251,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
                             continue;
                         }
 
-                        queue.Enqueue(parameter.ParameterType);
+                        EnqueueReferencedType(current, parameter.ParameterType, parameter.Symbol, "'" + parameter.ParameterName + "'");
                     }
                 }
 
@@ -4252,7 +4268,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
                     }
                     else
                     {
-                        queue.Enqueue(extensionData.ValueType);
+                        EnqueueReferencedType(current, extensionData.ValueType, extensionData.Symbol, "'" + extensionData.MemberName + "'");
                     }
                 }
             }
@@ -4282,6 +4298,75 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         }
 
         return list.ToImmutableArray();
+
+        // A type can reference a larger instantiation of itself, such as Node<List<T>> in Node<T>, and so an infinite number of
+        // types. The nested types are expanded first: when each type references several larger ones, the number of types grows
+        // exponentially with the depth, but following only one of them reaches the limit quickly.
+        void EnqueueReferencedType(ITypeSymbol current, ITypeSymbol type, ISymbol? location, string reference)
+        {
+            if (isTooDeep)
+            {
+                return;
+            }
+
+            type = WithoutNullableTypeArguments(type, keepTupleElementNames: true);
+            var depth = GetTypeArgumentDepth(type);
+            if (depth > MaxTypeArgumentDepth)
+            {
+                context.ReportDiagnostic(DiagnosticInfo.Create(TypeArgumentsNestedTooDeeply, GetDiagnosticLocation(model, location), current.OriginalDefinition.ToDisplayString(), reference));
+
+                // The context is not generated, so the other types are not needed
+                isTooDeep = true;
+                queue.Clear();
+                nestedTypes.Clear();
+            }
+            else if (depth > 4)
+            {
+                nestedTypes.Push(type);
+            }
+            else
+            {
+                queue.Enqueue(type);
+            }
+        }
+    }
+
+    private const int MaxTypeArgumentDepth = 32;
+    private const int MaxTypeArgumentCount = 1000;
+
+    // The depth of List<List<int>> is 2. A type with too many type arguments, such as a Pair<T, T> nested many times, is over the
+    // limit too, as its size grows exponentially with the depth.
+    private static int GetTypeArgumentDepth(ITypeSymbol type)
+    {
+        var count = 0;
+        return GetDepth(type);
+
+        int GetDepth(ITypeSymbol type)
+        {
+            if (++count > MaxTypeArgumentCount)
+            {
+                return MaxTypeArgumentDepth + 1;
+            }
+
+            var depth = 0;
+            if (type is IArrayTypeSymbol array)
+            {
+                depth = GetDepth(array.ElementType) + 1;
+            }
+            else if (type is INamedTypeSymbol named)
+            {
+                foreach (var typeArgument in GetAllTypeArguments(named))
+                {
+                    depth = Math.Max(depth, GetDepth(typeArgument) + 1);
+                    if (count > MaxTypeArgumentCount)
+                    {
+                        break;
+                    }
+                }
+            }
+
+            return depth;
+        }
     }
 
     private static bool ValidateRootAttributes(GeneratorOutput context, ContextModel model)
@@ -4339,7 +4424,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
 
     // The generated code would reference metadata that is not generated for these member types
     private static bool IsMemberTypeError(DiagnosticDescriptor descriptor)
-        => descriptor.Equals(UnserializableMemberType) || descriptor.Equals(UnsupportedMemberType) || descriptor.Equals(UnsupportedDictionaryKeyType);
+        => descriptor.Equals(UnserializableMemberType) || descriptor.Equals(UnsupportedMemberType) || descriptor.Equals(UnsupportedDictionaryKeyType) || descriptor.Equals(TypeArgumentsNestedTooDeeply);
 
     // A type the generated code cannot handle would produce code that does not compile
     private static bool ValidateRootTypes(GeneratorOutput context, ContextModel model, ImmutableArray<DerivedTypeMappingModel> derivedTypeMappings)
@@ -4408,42 +4493,50 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
 
     private static bool IsSupportedMemberType(KnownTypes knownTypes, ITypeSymbol type, SourceGenOptions options, ImmutableArray<DerivedTypeMappingModel> derivedTypeMappings)
     {
-        if (HasStaticOptionsConverter(knownTypes, options, type) || GetDeclaredConverter(knownTypes, type, type) is not null)
+        // A collection is supported when the type of its elements is
+        HashSet<ITypeSymbol>? collectionTypes = null;
+        while (true)
         {
-            return true;
-        }
-
-        if (TryGetNullableUnderlyingType(type, out var nullableUnderlyingType))
-        {
-            return IsSupportedMemberType(knownTypes, nullableUnderlyingType, options, derivedTypeMappings);
-        }
-
-        // v1 generator milestone: built-in scalars/containers and POCOs.
-        if (IsBuiltInType(knownTypes, type) || TryGetComplexPartType(knownTypes, type, out _, out _))
-        {
-            return true;
-        }
-
-        if (TryGetArrayElementType(type, out var arrayElementType))
-        {
-            return IsSupportedMemberType(knownTypes, arrayElementType, options, derivedTypeMappings);
-        }
-
-        if (TryGetSequenceElementType(knownTypes, type, out var enumerableElementType, out _))
-        {
-            return IsSupportedMemberType(knownTypes, enumerableElementType, options, derivedTypeMappings);
-        }
-
-        if (TryGetDictionaryKeyValueTypes(knownTypes, type, out var dictKeyType, out var dictValueType))
-        {
-            if (dictKeyType.SpecialType != SpecialType.System_String)
+            if (HasStaticOptionsConverter(knownTypes, options, type) || GetDeclaredConverter(knownTypes, type, type) is not null)
             {
-                return false;
+                return true;
             }
 
-            return IsSupportedMemberType(knownTypes, dictValueType, options, derivedTypeMappings);
-        }
+            // v1 generator milestone: built-in scalars/containers and POCOs.
+            if (IsBuiltInType(knownTypes, type) || TryGetComplexPartType(knownTypes, type, out _, out _))
+            {
+                return true;
+            }
 
+            if (!TryGetNullableUnderlyingType(type, out var elementType) &&
+                !TryGetArrayElementType(type, out elementType) &&
+                !TryGetSequenceElementType(knownTypes, type, out elementType, out _))
+            {
+                if (!TryGetDictionaryKeyValueTypes(knownTypes, type, out var dictKeyType, out elementType))
+                {
+                    return IsSupportedObjectType(knownTypes, type, derivedTypeMappings);
+                }
+
+                if (dictKeyType.SpecialType != SpecialType.System_String)
+                {
+                    return false;
+                }
+            }
+
+            // A collection can contain itself, such as 'class Tree : List<Tree>', and then only has supported types. When it
+            // contains larger and larger types, the expansion of the type graph reports it.
+            collectionTypes ??= new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default);
+            if (!collectionTypes.Add(type) || GetTypeArgumentDepth(elementType) > MaxTypeArgumentDepth)
+            {
+                return true;
+            }
+
+            type = elementType;
+        }
+    }
+
+    private static bool IsSupportedObjectType(KnownTypes knownTypes, ITypeSymbol type, ImmutableArray<DerivedTypeMappingModel> derivedTypeMappings)
+    {
         // A value tuple has no properties to serialize, and the generated code cannot create it with its tuple syntax
         if (type.IsTupleType)
         {
@@ -4478,7 +4571,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
     }
 
     // The generated source and diagnostics of a context, as equatable values for the incremental pipeline
-    private sealed record ContextOutput(string Key, string? HintName, string? Source, ImmutableEquatableArray<DiagnosticInfo> Diagnostics);
+    private sealed record ContextOutput(string? HintName, string? Source, ImmutableEquatableArray<DiagnosticInfo> Diagnostics);
 
     private sealed record LocationInfo(string FilePath, TextSpan TextSpan, LinePositionSpan LineSpan)
     {
@@ -4740,9 +4833,6 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         public int? DottedKeyHandling { get; }
         public bool DisallowUnmappedMembers { get; set; }
         public string TypeName { get; set; } = "";
-
-        // The parameterless constructor has [SetsRequiredMembers], so the object initializer need not set required members
-        public bool ParameterlessConstructorSetsRequiredMembers { get; set; }
 
         // The instance is created with an [UnsafeAccessor] to its parameterless constructor, which does not require the C#
         // required members to be set, so it is populated like any other instance
@@ -5452,7 +5542,6 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
                 {
                     DisallowUnmappedMembers = disallowUnmappedMembers,
                     TypeName = ownerTypeName,
-                    ParameterlessConstructorSetsRequiredMembers = parameterlessConstructorSetsRequiredMembers,
                     UnserializedRequiredMembers = unserializedRequiredMembers,
                 };
                 AssignInitSetterAccessorNames(membersSoFar);
@@ -5474,18 +5563,13 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         {
             DisallowUnmappedMembers = disallowUnmappedMembers,
             TypeName = ownerTypeName,
-            ParameterlessConstructorSetsRequiredMembers = parameterlessConstructorSetsRequiredMembers,
             UnserializedRequiredMembers = unserializedRequiredMembers,
         };
 
         // An object initializer replaces the values of the members, so they cannot be populated, and it must set every
-        // required member, even one that is not read. When possible, the instance is created without it, like the reflection
-        // resolver does.
-        if (shape.RequiresGeneratedObjectInitializer &&
-            named.TypeKind == TypeKind.Class &&
-            constructorError is null &&
-            selectedConstructor is null or { Parameters.Length: 0 } &&
-            CanUseInitAccessor(model, named))
+        // required member, even one that is not read. A type with a parameterless constructor is created without it, like the
+        // reflection resolver does.
+        if (shape.RequiresGeneratedObjectInitializer && constructorError is null)
         {
             for (var i = 0; i < finalMembers.Length; i++)
             {
@@ -5501,7 +5585,10 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
             }
 
             shape.RequiresGeneratedObjectInitializer = false;
-            shape.UsesConstructorAccessor = !(selectedConstructor is not null ? HasAttributeByName(selectedConstructor, SetsRequiredMembersAttributeMetadataName) : parameterlessConstructorSetsRequiredMembers);
+
+            // The C# compiler requires an object initializer for the required members, but an accessor does not
+            var hasCompilerRequiredMembers = finalMembers.Any(static member => member.IsCompilerRequired) || extensionData?.IsCompilerRequired == true || !unserializedRequiredMembers.IsEmpty;
+            shape.UsesConstructorAccessor = hasCompilerRequiredMembers && !(constructorModel?.SetsRequiredMembers ?? parameterlessConstructorSetsRequiredMembers);
         }
 
         AssignInitSetterAccessorNames(finalMembers);
@@ -5520,10 +5607,10 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         if (shape.RequiresGeneratedObjectInitializer)
         {
             shape.Constructor = new PocoConstructor(
-                shape.Constructor?.Constructor,
-                shape.Constructor?.Parameters ?? ImmutableArray<PocoConstructorParameter>.Empty,
+                shape.Constructor!.Constructor,
+                shape.Constructor.Parameters,
                 "The constructor of type '",
-                shape.Constructor?.SetsRequiredMembers ?? shape.ParameterlessConstructorSetsRequiredMembers,
+                shape.Constructor.SetsRequiredMembers,
                 "' is obsolete with an error: it is called through an accessor, which cannot set its init-only or required members.");
             return;
         }
@@ -6725,7 +6812,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
 
         void Add(ISymbol symbol)
         {
-            if (TryGetAttributeByName(symbol, "System.Diagnostics.CodeAnalysis.ExperimentalAttribute", out var attribute) &&
+            if (TryGetAttributeByName(symbol, ExperimentalAttributeMetadataName, out var attribute) &&
                 attribute.ConstructorArguments is [{ Value: string diagnosticId }] &&
                 SyntaxFacts.IsValidIdentifier(diagnosticId))
             {

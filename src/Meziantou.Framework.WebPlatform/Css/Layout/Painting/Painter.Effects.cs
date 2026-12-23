@@ -1086,6 +1086,16 @@ internal sealed partial class Painter
     /// <summary>How far the clip of a split plane extends beyond the rectangle of the plane (its ink overflow), in its coordinates.</summary>
     private const double SplitClipMargin = 8;
 
+    /// <summary>
+    /// The maximum number of items of the painting order painted again because their planes are split by the planes they intersect
+    /// (each part of a plane paints all the items of the plane), in the whole painting: the number of parts grows with the cube of
+    /// the number of planes. The planes of the contexts that would exceed it are not split: they are sorted by depth.
+    /// </summary>
+    internal const long MaxSplitPlaneItems = 200_000;
+
+    /// <summary>What remains of <see cref="MaxSplitPlaneItems"/>.</summary>
+    private long _remainingSplitPlaneItems = MaxSplitPlaneItems;
+
     /// <summary>A plane of a 3D rendering context: a stacking context that participates in it, with its accumulated transform.</summary>
     private sealed class Plane(BoxFragment fragment, double[] matrix, int order)
     {
@@ -1108,7 +1118,8 @@ internal sealed partial class Painter
     /// Paints a 3D rendering context (https://drafts.csswg.org/css-transforms-2/#3d-rendering-contexts): the root (a stacking context
     /// with <c>transform-style: preserve-3d</c>) and the stacking contexts that participate in it are planes with their accumulated
     /// 3D transforms (their 3D transforms are not flattened into the plane of their parent); the planes are painted from the farthest
-    /// to the nearest (sorted with a BSP tree, see <see cref="PlaneSorting"/>, which splits the intersecting planes), the planes that
+    /// to the nearest (sorted with a BSP tree, see <see cref="PlaneSorting"/>, which splits the intersecting planes within the limit
+    /// of <see cref="MaxSplitPlaneItems"/>), the planes that
     /// show their back face with <c>backface-visibility: hidden</c> are not painted.
     /// </summary>
     private void Paint3DRenderingContext(List<PaintItem> items, int begin, int end)
@@ -1205,10 +1216,15 @@ internal sealed partial class Painter
             }
         }
 
+        // (a part of a plane also has the effects and the clip of the plane)
         List<(Plane Plane, PlaneSorting.Polygon? Polygon)> order;
-        if (polygons is not null && polygons.Count <= 256)
+        if (polygons is not null && polygons.Count <= 256
+            && PlaneSorting.Sort(
+                polygons,
+                (index, x, y) => LayoutTransforms.TryInverseTransformPoint(matrices[index], new PhysicalOffset(x, y), out var local) ? local : null,
+                index => planes[index].Items.Count + 1,
+                ref _remainingSplitPlaneItems) is { } sorted)
         {
-            var sorted = PlaneSorting.Sort(polygons, (index, x, y) => LayoutTransforms.TryInverseTransformPoint(matrices[index], new PhysicalOffset(x, y), out var local) ? local : null);
             order = sorted.ConvertAll(polygon => (planes[polygon.Plane], (PlaneSorting.Polygon?)polygon));
         }
         else

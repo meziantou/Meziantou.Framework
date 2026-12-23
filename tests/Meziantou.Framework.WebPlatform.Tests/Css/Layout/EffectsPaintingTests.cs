@@ -258,6 +258,28 @@ public sealed class EffectsPaintingTests : IDisposable
         Assert.DoesNotContain("clip-path", dump, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(8, true)]
+    [InlineData(64, false)]
+    [InlineData(250, false)]
+    public void Transforms3D_ManyIntersectingPlanesAreNotSplit(int count, bool isSplit)
+    {
+        // The number of parts of the planes that all intersect grows with the cube of their number
+        var html = new System.Text.StringBuilder("<div style='transform-style: preserve-3d; position: relative; width: 200px; height: 200px'>");
+        for (var i = 0; i < count; i++)
+        {
+            html.Append(System.Globalization.CultureInfo.InvariantCulture, $"<div style='position: absolute; inset: 0; background: rgb(255, 0, 0); transform: rotate3d({(i * 37 % 19) - 9}, {(i * 53 % 23) - 11}, {(i * 29 % 17) - 8}, {(i * 71 % 180) + 1}deg) translateZ({i % 7 * 3}px)'>");
+            html.Insert(html.Length, "<i>x</i> ", 50);
+            html.Append("</div>");
+        }
+
+        var items = Parse(html.Append("</div>").ToString()).GetDisplayList()!.Items;
+        var planes = items.ToArray().OfType<DrawRectItem>().Count(item => item.Paint.Color == DisplayColor.FromRgb(255, 0, 0));
+        Assert.Equal(isSplit, planes > count);
+        Assert.InRange(planes, count, 2_000);
+        Assert.InRange(items.Length, 0, 100_000);
+    }
+
     [Fact]
     public void Transforms3D_EdgesCreatedBySplitsAreNotAntialiased()
     {

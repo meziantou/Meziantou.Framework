@@ -50,26 +50,31 @@ internal static class PlaneSorting
 
     /// <summary>
     /// Returns the polygons in painting order (from the farthest). <paramref name="toLocal"/> maps a point of the context to the
-    /// coordinates of a plane (the vertices of the split polygons).
+    /// coordinates of a plane (the vertices of the split polygons). Each split of a polygon takes the cost of its plane from
+    /// <paramref name="splitBudget"/>: the method returns null, and the budget does not change, when it is exceeded.
     /// </summary>
-    public static List<Polygon> Sort(List<Polygon> polygons, Func<int, double, double, PhysicalOffset?> toLocal)
+    public static List<Polygon>? Sort(List<Polygon> polygons, Func<int, double, double, PhysicalOffset?> toLocal, Func<int, int> getSplitCost, ref long splitBudget)
     {
         var result = new List<Polygon>(polygons.Count);
-        Sort(polygons, toLocal, result, depth: 0);
+        var budget = splitBudget;
+        if (!Sort(polygons, toLocal, getSplitCost, ref budget, result, depth: 0))
+            return null;
+
+        splitBudget = budget;
         return result;
     }
 
-    private static void Sort(List<Polygon> polygons, Func<int, double, double, PhysicalOffset?> toLocal, List<Polygon> output, int depth)
+    private static bool Sort(List<Polygon> polygons, Func<int, double, double, PhysicalOffset?> toLocal, Func<int, int> getSplitCost, ref long splitBudget, List<Polygon> output, int depth)
     {
         if (polygons.Count == 0)
-            return;
+            return true;
 
         // The splitter is the first polygon that is not degenerate (a polygon seen edge-on is invisible: it keeps its order)
         var splitterIndex = polygons.FindIndex(polygon => GetPlane(polygon) is not null);
         if (splitterIndex < 0 || depth > 64)
         {
             output.AddRange(polygons);
-            return;
+            return true;
         }
 
         var (normal, d) = GetPlane(polygons[splitterIndex])!.Value;
@@ -89,6 +94,10 @@ internal static class PlaneSorting
 
             if (hasFront && hasBack)
             {
+                splitBudget -= getSplitCost(polygon.Plane);
+                if (splitBudget < 0)
+                    return false;
+
                 Split(polygon, normal, d, toLocal, front, back);
             }
             else if (hasFront)
@@ -107,9 +116,11 @@ internal static class PlaneSorting
 
         // The viewer is on the side of positive z: the half-space it is in is painted last
         var viewerInFront = normal.Z >= 0;
-        Sort(viewerInFront ? back : front, toLocal, output, depth + 1);
+        if (!Sort(viewerInFront ? back : front, toLocal, getSplitCost, ref splitBudget, output, depth + 1))
+            return false;
+
         output.AddRange(coplanar);
-        Sort(viewerInFront ? front : back, toLocal, output, depth + 1);
+        return Sort(viewerInFront ? front : back, toLocal, getSplitCost, ref splitBudget, output, depth + 1);
     }
 
     private static double Distance((double X, double Y, double Z) normal, double d, (double X, double Y, double Z) point) => (normal.X * point.X) + (normal.Y * point.Y) + (normal.Z * point.Z) + d;

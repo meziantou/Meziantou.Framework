@@ -1306,6 +1306,7 @@ namespace Meziantou.Framework.Email.Storage
         public Meziantou.Framework.Email.MimeReadOptions? MimeReadOptions { get => throw null; set { } }
         public Meziantou.Framework.Email.Storage.PstReadOptions? PstReadOptions { get => throw null; set { } }
         public Meziantou.Framework.Email.Storage.PstWriterOptions? PstWriterOptions { get => throw null; set { } }
+        public Meziantou.Framework.Email.Storage.MailboxFormat? SourceFormat { get => throw null; set { } }
     }
 
     public sealed class MailboxConversionResult
@@ -1321,6 +1322,7 @@ namespace Meziantou.Framework.Email.Storage
     public static class MailboxConverter
     {
         public static Meziantou.Framework.Email.Storage.MailboxConversionResult Convert(string sourcePath, string destinationPath, Meziantou.Framework.Email.Storage.MailboxFormat destinationFormat, Meziantou.Framework.Email.Storage.MailboxConversionOptions? options = null) => throw null;
+        public static Meziantou.Framework.Email.Storage.MailboxConversionResult Convert(string sourcePath, string destinationPath, Meziantou.Framework.Email.Storage.MailboxFormat destinationFormat, Meziantou.Framework.Email.Storage.MailboxConversionOptions? options, System.Threading.CancellationToken cancellationToken) => throw null;
         public static Meziantou.Framework.Email.Storage.MailboxFormat? DetectFormat(string path) => throw null;
     }
 

@@ -5,6 +5,7 @@ using Meziantou.Framework.Pdf.Objects;
 using Meziantou.Framework.WebPlatform.Css.Layout;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Html;
+using Meziantou.Framework.WebPlatform.Infra;
 using Meziantou.Framework.WebPlatform.Rendering;
 
 namespace Meziantou.Framework.WebPlatform.PdfRendering;
@@ -66,6 +67,9 @@ internal sealed class PdfDocumentStructure
     private readonly Dictionary<DisplayItem, DisplayItem> _ellipsisTexts = new(ReferenceEqualityComparer.Instance);
     private readonly List<Element> _links = [];
 
+    // For each tree, the painted element after each element that is not painted: the destinations of the empty anchors
+    private readonly Dictionary<Node, Dictionary<Element, Element>> _nextPaintedElements = new(ReferenceEqualityComparer.Instance);
+
     /// <summary>The spans of the cells, as the document sets them.</summary>
     private readonly Dictionary<PdfStructureElement, CellSpan> _cellSpans = new(ReferenceEqualityComparer.Instance);
     private readonly List<PdfStructureElement> _tables = [];
@@ -94,10 +98,14 @@ internal sealed class PdfDocumentStructure
     private DisplayItem? _lastContent;
     private PdfStructureElement? _root;
 
-    public PdfDocumentStructure(Document document, bool tagged)
+    // Whether every page of the document is printed (no page range)
+    private readonly bool _hasAllPages;
+
+    public PdfDocumentStructure(Document document, bool tagged, bool hasAllPages)
     {
         _document = document;
         IsTagged = tagged;
+        _hasAllPages = hasAllPages;
     }
 
     /// <summary>Whether the document is a tagged PDF.</summary>
@@ -506,6 +514,16 @@ internal sealed class PdfDocumentStructure
     /// <param name="contentElement">The structure element of the content that has no structure element of its own, when it is not the one of the nearest element that has one.</param>
     private void Build(Element element, PdfStructureElement parent, HashSet<Element> needed, string? inheritedLanguage, PdfStructureElement? contentElement)
     {
+        if (!StackGuard.HasSufficientStack)
+        {
+            _ = StackGuard.RunOnNewStack(() =>
+            {
+                Build(element, parent, needed, inheritedLanguage, contentElement);
+                return true;
+            });
+            return;
+        }
+
         var role = GetRole(element);
         var childParent = parent;
         var position = _nextPosition++;
@@ -581,6 +599,16 @@ internal sealed class PdfDocumentStructure
     {
         if (!needed.Contains(element))
             return;
+
+        if (!StackGuard.HasSufficientStack)
+        {
+            _ = StackGuard.RunOnNewStack(() =>
+            {
+                BuildHiddenLinks(element, parent, needed, language);
+                return true;
+            });
+            return;
+        }
 
         // (the name of the link is read in the language of its element)
         if (element.GetAttribute("lang") is { Length: > 0 } lang)
@@ -716,6 +744,9 @@ internal sealed class PdfDocumentStructure
 
         if (needed.Contains(element) || _nodes.ContainsKey(element))
             return true;
+
+        if (!StackGuard.HasSufficientStack)
+            return StackGuard.RunOnNewStack(() => IsPainted(node, needed));
 
         foreach (var child in GetChildren(element))
         {
@@ -1025,7 +1056,8 @@ internal sealed class PdfDocumentStructure
     {
         if (!_roles.TryGetValue(element, out var role))
         {
-            role = ComputeRole(element);
+            // The role of an element depends on the roles of its ancestors
+            role = StackGuard.HasSufficientStack ? ComputeRole(element) : StackGuard.RunOnNewStack(() => ComputeRole(element));
             _roles.Add(element, role);
         }
 
@@ -1295,6 +1327,107 @@ internal sealed class PdfDocumentStructure
         return info;
     }
 
+    /// <summary>Calls a method with the destination of each element of the printed document that a fragment of a URL names (see <see cref="PdfPrintOptions.AnchorCallback"/>).</summary>
+    public void ReportAnchors(Action<string, PdfDestination> callback, IReadOnlyList<(PdfPage Page, PhysicalSize Size)> pages)
+    {
+        if (_document.DocumentElement is not { } root)
+            return;
+
+        // The ids come first, as in https://html.spec.whatwg.org/multipage/browsing-the-web.html#find-a-potential-indicated-element
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var element in Descendants(root))
+        {
+            Report(element, element.GetAttribute("id"));
+        }
+
+        foreach (var element in Descendants(root))
+        {
+            if (element is { LocalName: "a", NamespaceUri: "http://www.w3.org/1999/xhtml" })
+            {
+                Report(element, element.GetAttribute("name"));
+            }
+        }
+
+        void Report(Element element, string? name)
+        {
+            if (!string.IsNullOrEmpty(name) && names.Add(name) && GetAnchorDestination(element, pages) is { } destination)
+            {
+                callback(name, destination);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Returns the destination of an element a link goes to: the first area it is painted in, or, for an element that paints
+    /// nothing (an empty <c>a</c> or <c>span</c> element before a paragraph), the one of the content after it. Returns null
+    /// when nothing is painted after it.
+    /// </summary>
+    private PdfDestination? GetAnchorDestination(Element element, IReadOnlyList<(PdfPage Page, PhysicalSize Size)> pages)
+    {
+        if (GetDestination(element, pages) is { } destination)
+            return destination;
+
+        // The element may be on a page that is not printed: the content after it is not its place
+        if (!_hasAllPages)
+            return null;
+
+        var root = element.GetRootNode();
+        if (!_nextPaintedElements.TryGetValue(root, out var nextPaintedElements))
+        {
+            nextPaintedElements = GetNextPaintedElements(root);
+            _nextPaintedElements.Add(root, nextPaintedElements);
+        }
+
+        return nextPaintedElements.TryGetValue(element, out var next) ? GetDestination(next, pages) : null;
+    }
+
+    /// <summary>Gets, for each element of a tree that is not painted, the element painted by the content after it, in one pass from the end of the tree.</summary>
+    private Dictionary<Element, Element> GetNextPaintedElements(Node root)
+    {
+        var result = new Dictionary<Element, Element>(ReferenceEqualityComparer.Instance);
+        var nodes = new List<Node>();
+        for (var node = root; node is not null; node = GetNextNode(node, root))
+        {
+            nodes.Add(node);
+        }
+
+        Element? next = null;
+        for (var i = nodes.Count - 1; i >= 0; i--)
+        {
+            switch (nodes[i])
+            {
+                case Element element when IsPainted(element):
+                    next = element;
+                    break;
+                case Element element when next is not null:
+                    result[element] = next;
+                    break;
+                case Text { ParentElement: { } parent } text when IsPainted(parent) && !string.IsNullOrWhiteSpace(text.Data):
+                    // The text after an empty element of a paragraph is an area of the paragraph
+                    next = parent;
+                    break;
+            }
+        }
+
+        return result;
+
+        bool IsPainted(Element element) => _records.TryGetValue(element, out var record) && record.FirstPage >= 0;
+
+        static Node? GetNextNode(Node node, Node root)
+        {
+            if (node.FirstChild is { } child)
+                return child;
+
+            for (Node? current = node; current is not null && current != root; current = current.ParentNode)
+            {
+                if (current.NextSibling is { } sibling)
+                    return sibling;
+            }
+
+            return null;
+        }
+    }
+
     /// <summary>Returns the destination of the first area an element is painted in, or null when it is not painted.</summary>
     private PdfDestination? GetDestination(Element element, IReadOnlyList<(PdfPage Page, PhysicalSize Size)> pages)
     {
@@ -1322,7 +1455,7 @@ internal sealed class PdfDocumentStructure
         {
             var id = Uri.UnescapeDataString(target.Fragment[1..]);
             var element = document.GetElementById(id) ?? document.QuerySelector("a[name=\"" + id.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal) + "\"]");
-            destination = element is null ? null : GetDestination(element, pages);
+            destination = element is null ? null : GetAnchorDestination(element, pages);
             return destination is not null;
         }
 

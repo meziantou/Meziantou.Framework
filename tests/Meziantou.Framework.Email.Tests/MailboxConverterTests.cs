@@ -84,6 +84,33 @@ public sealed class MailboxConverterTests : IDisposable
     }
 
     [Fact]
+    public void SourceFormat_ReadsAFileThatIsNotRecognized()
+    {
+        var source = Path.Combine(_directory, "source.mbox");
+        File.WriteAllText(source, "\n" + CreateMboxMessage("Hello", header: null));
+        Assert.Null(MailboxConverter.DetectFormat(source));
+        Assert.Throws<InvalidOperationException>(() => MailboxConverter.Convert(source, Path.Combine(_directory, "detected"), MailboxFormat.Eml));
+
+        var result = MailboxConverter.Convert(source, Path.Combine(_directory, "messages"), MailboxFormat.Eml, new MailboxConversionOptions { SourceFormat = MailboxFormat.Mbox });
+        Assert.Equal(1, result.MessageCount);
+        Assert.True(File.Exists(Path.Combine(_directory, "messages", "source", "Hello.eml")));
+
+        Assert.Throws<ArgumentException>("options", () => MailboxConverter.Convert(source, Path.Combine(_directory, "eml"), MailboxFormat.Mbox, new MailboxConversionOptions { SourceFormat = MailboxFormat.Eml }));
+    }
+
+    [Fact]
+    public void Convert_Canceled()
+    {
+        var source = Path.Combine(_directory, "source.mbox");
+        File.WriteAllText(source, CreateMboxMessage("Hello", header: null));
+        using var cancellationTokenSource = new CancellationTokenSource();
+        cancellationTokenSource.Cancel();
+
+        Assert.Throws<OperationCanceledException>(() => MailboxConverter.Convert(source, Path.Combine(_directory, "messages"), MailboxFormat.Eml, options: null, cancellationTokenSource.Token));
+        Assert.False(Directory.Exists(Path.Combine(_directory, "messages")));
+    }
+
+    [Fact]
     public void Mbox_FolderNames_ReadStates()
     {
         // "Project.A" and "Project_A" have the same file name in a Maildir++ tree; the read state is in Status or X-Mozilla-Status

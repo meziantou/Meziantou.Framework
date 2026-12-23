@@ -66,11 +66,13 @@ public sealed class TextDiffOptions
 
     /// <summary>
     /// Gets or sets a value indicating whether line terminators are normalized to <c>"\n"</c> before the texts
-    /// are chunked, so that <c>"\r\n"</c>, <c>"\r"</c> and <c>"\n"</c> compare equal.
+    /// are chunked, so that <c>"\r\n"</c>, <c>"\r"</c>, <c>"\n"</c>, <c>"\u0085"</c> (next line), <c>"\u2028"</c> (line
+    /// separator) and <c>"\u2029"</c> (paragraph separator) compare equal.
     /// </summary>
     /// <remarks>
-    /// The normalization happens before chunking, so the entries of the result carry the normalized text rather
-    /// than the original line terminators.
+    /// These are the terminators <see cref="TextChunker.Lines"/> splits on. Any other character is kept, such as the form
+    /// feed (<c>"\f"</c>). The normalization happens before chunking, so the entries of the result carry the normalized
+    /// text rather than the original line terminators.
     /// </remarks>
     public bool IgnoreEndOfLine { get; set; }
 

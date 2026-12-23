@@ -21,9 +21,6 @@ internal sealed class MobiInputDocument : InputDocument
     private readonly ConversionSettings _settings;
     private readonly bool _renderToPdf;
 
-    // The documents printed to PDF stay alive until their pages are imported into the output
-    private readonly List<PdfDocument> _printedDocuments = [];
-
     private MobiInputDocument(FullPath path, MobiBook book, MobiDocumentLoader loader, IReadOnlyList<string> documentUrls, IReadOnlyList<EncodedImage>? imagePages, EncodedImage? cover, ConversionSettings settings, bool renderToPdf)
         : base(path, FileFormat.Mobi)
     {
@@ -81,7 +78,7 @@ internal sealed class MobiInputDocument : InputDocument
         if (_cover is not null)
         {
             pageNumber++;
-            yield return new EncodedImagePage(pageNumber, _cover);
+            yield return new EncodedImagePage(pageNumber, _cover, "cover");
         }
 
         if (_imagePages is not null)
@@ -89,33 +86,21 @@ internal sealed class MobiInputDocument : InputDocument
             foreach (var image in _imagePages)
             {
                 pageNumber++;
-                yield return new EncodedImagePage(pageNumber, image);
+                yield return new EncodedImagePage(pageNumber, image, "page " + pageNumber.ToString(CultureInfo.InvariantCulture));
             }
 
             yield break;
         }
 
+        // The only document of a MOBI 6 book has no part index: its links stay in the document
+        var links = new DocumentLinks(MobiHtml.BaseUrl, url => Kf8Content.GetPartIndex(url) is { } part ? string.Create(CultureInfo.InvariantCulture, $"{Path}|{part}") : null);
         foreach (var url in _documentUrls)
         {
             cancellationToken.ThrowIfCancellationRequested();
-
-            // The pages of a document are rendered together: the images of the pages that are not written are released
-            var pages = LayoutRenderer.Render(_loader, url, _settings.LayoutPageSize ?? PdfSize.A5, _settings, _renderToPdf, pageNumber, _printedDocuments, cancellationToken);
-            var index = 0;
-            try
+            foreach (var page in LayoutRenderer.Render(_loader, url, _settings.LayoutPageSize ?? PdfSize.A5, _settings, _renderToPdf, pageNumber, links, cancellationToken))
             {
-                for (; index < pages.Count; index++)
-                {
-                    pageNumber++;
-                    yield return pages[index];
-                }
-            }
-            finally
-            {
-                for (var i = index; i < pages.Count; i++)
-                {
-                    pages[i].Discard();
-                }
+                pageNumber = page.PageNumber;
+                yield return page;
             }
         }
     }

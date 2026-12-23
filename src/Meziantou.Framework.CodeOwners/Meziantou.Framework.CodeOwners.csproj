@@ -8,6 +8,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="../Meziantou.Framework.Markdown/Parsing/CaseFolding.cs" Link="CaseFolding.cs" />
+    <Compile Include="../Meziantou.Framework.Markdown/Parsing/CaseFolding.g.cs" Link="CaseFolding.g.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="../Meziantou.Framework.Globbing/Meziantou.Framework.Globbing.csproj" />
     <ProjectReference Include="../Meziantou.Framework.ValueStringBuilder/Meziantou.Framework.ValueStringBuilder.csproj" />
   </ItemGroup>

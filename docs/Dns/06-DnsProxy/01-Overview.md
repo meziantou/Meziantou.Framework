@@ -18,8 +18,11 @@ The proxy handles each query in this order, and stops at the first step that ans
 | 4. Filter lists: a `$dnsrewrite` rule matches | The rewritten answer | `Rewritten` |
 | 5. Cache: the same question was answered recently | The cached answer | `CacheHit` |
 | 6. Upstreams: the first upstream that gives an answer | The upstream answer | `Forwarded`, or `UpstreamFailure` |
+| 7. Aliases: a rule blocks a target of the answer of step 5 or 6 | NXDOMAIN | `Blocked` |
 
 Before these steps, a query with an opcode other than `Query` gets `NotImplemented`, and a query without exactly one question gets `FormError`.
+
+When several clients ask the same question while the upstream has not answered yet, the proxy sends one query, and gives its answer to all of them.
 
 ## Pages
 

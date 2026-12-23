@@ -113,12 +113,13 @@ public static class UnifiedDiff
     /// <returns>The files of the diff, in order. A <c>---</c> line followed by a <c>+++</c> line starts a file.</returns>
     /// <remarks>
     /// The lines outside the files, such as the <c>diff --git</c> and <c>index</c> lines of git, are ignored. The text after
-    /// a tab in a <c>---</c> or <c>+++</c> line, a timestamp, is not part of the name. Binary patches and the renames
-    /// and modes of git are not read.
+    /// a tab in a <c>---</c> or <c>+++</c> line, a timestamp, is not part of the name. A name between quotes, as git writes
+    /// the names with special characters, is read without its quotes and its escapes, unless its bytes are not UTF-8: it is
+    /// then kept as it is written. Binary patches and the renames and modes of git are not read.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="patch"/> is <see langword="null"/>.</exception>
     /// <exception cref="FormatException">A hunk is malformed: an invalid <c>@@</c> line, a line with an unknown prefix,
-    /// or fewer lines than its header gives.</exception>
+    /// fewer lines than its header gives, or a new line after the one marked <c>\ No newline at end of file</c>.</exception>
     public static IReadOnlyList<UnifiedDiffFile> Parse(string patch)
     {
         ArgumentNullException.ThrowIfNull(patch);
@@ -155,13 +156,15 @@ public static class UnifiedDiff
     /// <summary>Applies a unified diff that holds one file to <paramref name="text"/>.</summary>
     /// <param name="text">The text to patch.</param>
     /// <param name="patch">The text of the diff.</param>
+    /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
     /// <returns>The patched text.</returns>
     /// <remarks>See <see cref="UnifiedDiffFile.Apply"/> for how the hunks are matched.</remarks>
     /// <exception cref="ArgumentNullException"><paramref name="text"/> or <paramref name="patch"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="patch"/> does not hold exactly one file.</exception>
     /// <exception cref="FormatException"><paramref name="patch"/> is malformed.</exception>
     /// <exception cref="UnifiedDiffApplyException">A hunk does not match the text.</exception>
-    public static string Apply(string text, string patch)
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> is canceled.</exception>
+    public static string Apply(string text, string patch, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(patch);
@@ -170,7 +173,7 @@ public static class UnifiedDiff
         if (files.Count is not 1)
             throw new ArgumentException($"The patch must hold exactly one file, but it holds {files.Count}.", nameof(patch));
 
-        return files[0].Apply(text);
+        return files[0].Apply(text, cancellationToken);
     }
 
     // A line that reads as a line of the hunk just read, but that its header does not count. The header of the next file
@@ -258,6 +261,9 @@ public static class UnifiedDiff
     private static string ParseFileName(string line)
     {
         var name = TrimLineEnd(line.AsSpan(4));
+        if (UnifiedDiffFileName.TryUnquote(name, out var unquotedName))
+            return unquotedName;
+
         var tab = name.IndexOf('\t');
         if (tab >= 0)
         {
@@ -299,6 +305,7 @@ public static class UnifiedDiff
         var hunkLines = new List<UnifiedDiffLine>();
         var oldRemaining = oldCount;
         var newRemaining = newCount;
+        var newTextEnded = false;
         while (oldRemaining > 0 || newRemaining > 0 || (index < lines.Length && lines[index] is ['\\', ..]))
         {
             if (index >= lines.Length)
@@ -341,6 +348,7 @@ public static class UnifiedDiff
 
                     var previous = hunkLines[^1];
                     hunkLines[^1] = new UnifiedDiffLine(previous.Operation, previous.Text[..^1]);
+                    newTextEnded |= previous.Operation is not TextDiffOperation.Delete;
                     continue;
 
                 default:
@@ -359,6 +367,10 @@ public static class UnifiedDiff
             {
                 if (newRemaining is 0)
                     throw new FormatException($"Line {lineNumber}: the hunk has more new lines than its header gives ({newCount}).");
+
+                // The two lines would be joined in the new text
+                if (newTextEnded)
+                    throw new FormatException($"Line {lineNumber}: a new line follows the last line of the new text ('{NoNewLineMarker}').");
 
                 newRemaining--;
             }

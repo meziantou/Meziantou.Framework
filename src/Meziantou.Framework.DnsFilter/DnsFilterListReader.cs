@@ -16,10 +16,11 @@ namespace Meziantou.Framework.DnsFilter;
 /// </remarks>
 public static class DnsFilterListReader
 {
-    // Only the backtracking fallback needs a deadline; NonBacktracking is bounded by construction.
-    // This is a wall-clock budget, so it must stay well above any plausible thread stall: a match
-    // that costs microseconds of CPU still fails if the thread is descheduled past the deadline.
-    private static readonly TimeSpan BacktrackingRegexTimeout = TimeSpan.FromSeconds(2);
+    // A name has at most 253 characters, so an ordinary expression takes microseconds. The deadline is a wall-clock one:
+    // DnsFilterEngine tries again once before it disables the rule, in case the thread was descheduled.
+    internal static readonly TimeSpan RegexTimeout = TimeSpan.FromMilliseconds(20);
+
+    private const int MaxRegexLength = 4096;
 
     private static readonly string[] LocalhostNames =
     [
@@ -118,8 +119,8 @@ public static class DnsFilterListReader
         if (trimmed.StartsWith('[', StringComparison.Ordinal))
             return LineKind.AdBlockComment;
 
-        // '!' introduces an Adblock comment; '#' a hosts/domains comment. A '##' or '#?#' line is a
-        // cosmetic Adblock rule, which is meaningless for DNS either way.
+        // '!' introduces an Adblock comment; '#' a hosts/domains comment. A line that starts with '##' or
+        // '#?#' can also be a generic cosmetic Adblock rule, which is meaningless for DNS either way.
         if (trimmed.StartsWith('!', StringComparison.Ordinal))
             return LineKind.AdBlockComment;
 
@@ -131,10 +132,17 @@ public static class DnsFilterListReader
         var commentIndex = trimmed.IndexOf('#', StringComparison.Ordinal);
         if (commentIndex >= 0)
         {
+            // Without its end, "example.com##.ads" would be a rule that blocks the whole domain
+            if (IsCosmeticRule(trimmed, commentIndex))
+                return LineKind.CosmeticRule;
+
             trimmed = trimmed[..commentIndex].TrimEnd();
             if (trimmed.Length is 0)
                 return LineKind.Comment;
         }
+
+        if (IsHtmlFilteringRule(trimmed))
+            return LineKind.CosmeticRule;
 
         content = trimmed;
 
@@ -152,6 +160,48 @@ public static class DnsFilterListReader
         return IsHostsEntry(trimmed) ? LineKind.HostsEntry : LineKind.Domain;
     }
 
+    /// <summary>
+    /// Returns whether the first <c>#</c> of a line is the separator of a rule that changes the content of the pages of
+    /// some domains: <c>##</c>, <c>#@#</c>, <c>#?#</c>, <c>#@?#</c>, <c>#$#</c>, <c>#@$#</c>, <c>#$?#</c>,
+    /// <c>#@$?#</c>, <c>#%#</c> or <c>#@%#</c>.
+    /// </summary>
+    private static bool IsCosmeticRule(ReadOnlySpan<char> line, int hashIndex)
+    {
+        // The domains are directly before the separator. After a white space, the '#' starts a comment
+        if (line[..hashIndex].ContainsAny(' ', '\t'))
+            return false;
+
+        var separator = line[(hashIndex + 1)..];
+        if (separator.StartsWith('@'))
+        {
+            separator = separator[1..];
+        }
+
+        return separator.StartsWith('#') ||
+            separator.StartsWith("?#", StringComparison.Ordinal) ||
+            separator.StartsWith("$#", StringComparison.Ordinal) ||
+            separator.StartsWith("$?#", StringComparison.Ordinal) ||
+            separator.StartsWith("%#", StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Returns whether the line is a rule that removes elements from the pages of some domains: <c>example.com$$script</c>,
+    /// or <c>example.com$@$script</c> for an exception.
+    /// </summary>
+    private static bool IsHtmlFilteringRule(ReadOnlySpan<char> line)
+    {
+        var separatorIndex = line.IndexOf('$');
+        if (separatorIndex < 0)
+            return false;
+
+        var separator = line[separatorIndex..];
+        if (!separator.StartsWith("$$", StringComparison.Ordinal) && !separator.StartsWith("$@$", StringComparison.Ordinal))
+            return false;
+
+        // Only domains can be before the separator: this is not the end of a regular expression
+        return !line[..separatorIndex].ContainsAny("/|^@ \t");
+    }
+
     internal static DnsFilterListFormat DetectFormat(IReadOnlyList<string> lines)
     {
         // Count the evidence rather than latching onto the first marker seen: a single odd line in
@@ -166,7 +216,7 @@ public static class DnsFilterListReader
         {
             switch (Classify(line, out _))
             {
-                case LineKind.AdBlockRule: adBlockRules++; break;
+                case LineKind.AdBlockRule or LineKind.CosmeticRule: adBlockRules++; break;
                 case LineKind.HostsEntry: hostsEntries++; break;
                 case LineKind.Domain: domains++; break;
                 case LineKind.AdBlockComment: adBlockComments++; break;
@@ -197,14 +247,26 @@ public static class DnsFilterListReader
         return IPAddress.TryParse(line.AsSpan(0, spaceIndex), out _);
     }
 
+    /// <summary>Classifies a line, and returns whether it can hold a rule. A line with a rule that is not a DNS rule is reported.</summary>
+    private static bool TryReadContent(List<string> lines, int index, List<DnsFilterParseDiagnostic> diagnostics, out string content)
+    {
+        var kind = Classify(lines[index], out content);
+        if (kind is LineKind.CosmeticRule)
+        {
+            diagnostics.Add(new DnsFilterParseDiagnostic(index + 1, lines[index], DnsFilterParseError.UnsupportedRule, "cosmetic rule"));
+        }
+
+        return kind is LineKind.AdBlockRule or LineKind.HostsEntry or LineKind.Domain;
+    }
+
     private static List<DnsFilterRule> ParseHostsFormat(List<string> lines, List<DnsFilterParseDiagnostic> diagnostics)
     {
         var rules = new List<DnsFilterRule>();
+        var address = "";
 
         for (var i = 0; i < lines.Count; i++)
         {
-            var kind = Classify(lines[i], out var content);
-            if (kind is LineKind.Empty or LineKind.Comment or LineKind.AdBlockComment)
+            if (!TryReadContent(lines, i, diagnostics, out var content))
                 continue;
 
             var parts = content.Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries);
@@ -212,6 +274,12 @@ public static class DnsFilterListReader
             {
                 diagnostics.Add(new DnsFilterParseDiagnostic(i + 1, lines[i], DnsFilterParseError.InvalidPattern, "not a hosts entry"));
                 continue;
+            }
+
+            // The lines of a list usually have the same address, which the rules keep: share the string
+            if (parts[0] != address)
+            {
+                address = parts[0];
             }
 
             for (var j = 1; j < parts.Length; j++)
@@ -225,12 +293,7 @@ public static class DnsFilterListReader
                 if (Array.IndexOf(LocalhostNames, domain) >= 0)
                     continue;
 
-                rules.Add(new DnsFilterRule
-                {
-                    OriginalText = content,
-                    Action = DnsFilterAction.Block,
-                    ExactDomain = domain,
-                });
+                rules.Add(DnsFilterRule.CreateHostsEntry(content, address, domain));
             }
         }
 
@@ -243,8 +306,7 @@ public static class DnsFilterListReader
 
         for (var i = 0; i < lines.Count; i++)
         {
-            var kind = Classify(lines[i], out var content);
-            if (kind is LineKind.Empty or LineKind.Comment or LineKind.AdBlockComment)
+            if (!TryReadContent(lines, i, diagnostics, out var content))
                 continue;
 
             if (!DnsDomainName.TryNormalize(content, out var domain))
@@ -253,12 +315,7 @@ public static class DnsFilterListReader
                 continue;
             }
 
-            rules.Add(new DnsFilterRule
-            {
-                OriginalText = content,
-                Action = DnsFilterAction.Block,
-                ExactDomain = domain,
-            });
+            rules.Add(DnsFilterRule.CreateDomain(content, DnsFilterAction.Block, domain, isSuffix: false, options: null));
         }
 
         return rules;
@@ -270,8 +327,7 @@ public static class DnsFilterListReader
 
         for (var i = 0; i < lines.Count; i++)
         {
-            var kind = Classify(lines[i], out var content);
-            if (kind is LineKind.Empty or LineKind.Comment or LineKind.AdBlockComment)
+            if (!TryReadContent(lines, i, diagnostics, out var content))
                 continue;
 
             if (TryParseAdBlockRule(content, out var rule, out var error, out var detail))
@@ -337,7 +393,7 @@ public static class DnsFilterListReader
             }
 
             patternPart = remaining[1..closingSlash].ToString();
-            return TryBuildRegexRule(text, patternPart, action, modifiersPart, GetRegexLiteralPrefix(patternPart) is { } prefix ? [prefix] : null, patternSuffix: null, out rule, out error, out detail);
+            return TryBuildRegexRule(text, patternPart, action, modifiersPart, out rule, out error, out detail);
         }
 
         var dollarIndex = remaining.IndexOf('$');
@@ -388,18 +444,22 @@ public static class DnsFilterListReader
         // used to make '||*.example.com^' fall into the domain branch and be stored as a literal.
         var pattern = patternPart.AsSpan();
         var matchSubdomains = false;
+        var hasStartAnchor = false;
 
         if (pattern.StartsWith("||", StringComparison.Ordinal))
         {
             matchSubdomains = true;
+            hasStartAnchor = true;
             pattern = pattern[2..];
         }
         else if (pattern.StartsWith("|", StringComparison.Ordinal))
         {
             // A leading '|' anchors to the start of the name, which for DNS is implicit.
+            hasStartAnchor = true;
             pattern = pattern[1..];
         }
 
+        var isOpen = hasStartAnchor && pattern.EndsWith(".", StringComparison.Ordinal);
         if (pattern.EndsWith("|", StringComparison.Ordinal))
         {
             pattern = pattern[..^1];
@@ -408,18 +468,29 @@ public static class DnsFilterListReader
         // '^' is a separator/terminator in Adblock syntax; for DNS it only ever means end-of-name.
         pattern = pattern.TrimEnd('^');
 
-        if (pattern.IsEmpty)
+        if (pattern.Trim('.').IsEmpty)
         {
             detail = "empty pattern";
             return false;
         }
 
-        var patternText = pattern.ToString();
+        // '||ads.' has no end anchor and stops in the middle of the name: other labels must follow.
+        // Everywhere else, a final dot is the root label.
+        var patternText = isOpen ? string.Concat(pattern, "*") : pattern.ToString();
 
         if (patternText.Contains('*', StringComparison.Ordinal))
         {
-            var regexPattern = BuildWildcardRegex(patternText, matchSubdomains);
-            return TryBuildRegexRule(text, regexPattern, action, modifiersPart, GetWildcardLiterals(patternText), GetPatternSuffix(patternText), out rule, out error, out detail);
+            if (!DnsDomainName.TryConvertPatternToAscii(patternText.TrimEnd('.'), out var wildcardText))
+            {
+                detail = patternText;
+                return false;
+            }
+
+            if (!TryParseModifiers(modifiersPart, action, out var wildcardModifiers, out error, out detail))
+                return false;
+
+            rule = CreatePatternRule(text, action, new DnsFilterWildcard(wildcardText, matchSubdomains), regex: null, requiredLiteral: null, GetPatternSuffix(wildcardText), wildcardModifiers);
+            return true;
         }
 
         if (!DnsDomainName.TryNormalize(patternText, out var domain))
@@ -428,10 +499,14 @@ public static class DnsFilterListReader
             return false;
         }
 
-        if (!TryParseModifiers(modifiersPart, out var modifiers, out error, out detail))
+        if (!TryParseModifiers(modifiersPart, action, out var modifiers, out error, out detail))
             return false;
 
-        rule = CreateRule(text, action, matchSubdomains ? null : domain, matchSubdomains ? domain : null, pattern: null, requiredLiterals: null, patternSuffix: null, modifiers);
+        // The options are only created for the rules that need them: see DnsFilterRule
+        var options = modifiers.HasModifiers
+            ? CreateOptions(modifiers, DnsFilterRule.CreateBadFilterKey(action, matchSubdomains ? null : domain, matchSubdomains ? domain : null, patternText: null, modifiers.CanonicalSuffix))
+            : null;
+        rule = DnsFilterRule.CreateDomain(text, action, domain, matchSubdomains, options);
         return true;
     }
 
@@ -440,16 +515,21 @@ public static class DnsFilterListReader
         string regexPattern,
         DnsFilterAction action,
         string? modifiersPart,
-        string[]? requiredLiterals,
-        string? patternSuffix,
         [NotNullWhen(true)] out DnsFilterRule? rule,
         out DnsFilterParseError error,
         out string? detail)
     {
         rule = null;
 
-        if (!TryParseModifiers(modifiersPart, out var modifiers, out error, out detail))
+        if (!TryParseModifiers(modifiersPart, action, out var modifiers, out error, out detail))
             return false;
+
+        if (regexPattern.Length > MaxRegexLength)
+        {
+            error = DnsFilterParseError.InvalidRegex;
+            detail = string.Create(CultureInfo.InvariantCulture, $"longer than {MaxRegexLength} characters");
+            return false;
+        }
 
         var regex = TryCreateRegex(regexPattern);
         if (regex is null)
@@ -459,33 +539,45 @@ public static class DnsFilterListReader
             return false;
         }
 
-        rule = CreateRule(text, action, exactDomain: null, domainSuffix: null, regex, requiredLiterals, patternSuffix, modifiers);
+        rule = CreatePatternRule(text, action, wildcard: null, regex, GetRegexLiteralPrefix(regexPattern), patternSuffix: null, modifiers);
         return true;
     }
 
-    private static DnsFilterRule CreateRule(
+    private static DnsFilterRule CreatePatternRule(
         string text,
         DnsFilterAction action,
-        string? exactDomain,
-        string? domainSuffix,
-        Regex? pattern,
-        string[]? requiredLiterals,
+        DnsFilterWildcard? wildcard,
+        Regex? regex,
+        string? requiredLiteral,
         string? patternSuffix,
         ModifierSet modifiers)
     {
-        return new DnsFilterRule
+        // A rule without modifiers derives its key from its pattern when it is needed
+        var badFilterKey = modifiers.CanonicalSuffix.Length is 0
+            ? null
+            : DnsFilterRule.CreateBadFilterKey(action, exactDomain: null, domainSuffix: null, wildcard?.RegexText ?? regex?.ToString(), modifiers.CanonicalSuffix);
+
+        return DnsFilterRule.CreatePattern(text, action, CreateOptions(modifiers, badFilterKey, wildcard, regex, requiredLiteral, patternSuffix));
+    }
+
+    private static DnsFilterRuleOptions CreateOptions(
+        ModifierSet modifiers,
+        string? badFilterKey,
+        DnsFilterWildcard? wildcard = null,
+        Regex? regex = null,
+        string? requiredLiteral = null,
+        string? patternSuffix = null)
+    {
+        return new DnsFilterRuleOptions
         {
-            OriginalText = text,
-            Action = action,
             IsImportant = modifiers.IsImportant,
             IsBadFilter = modifiers.IsBadFilter,
-            ExactDomain = exactDomain,
-            DomainSuffix = domainSuffix,
-            Pattern = pattern,
-            RequiredLiterals = requiredLiterals,
+            IsRewriteException = modifiers.IsRewriteException,
+            Pattern = regex,
+            Wildcard = wildcard,
+            RequiredLiteral = requiredLiteral,
             PatternSuffix = patternSuffix,
-            // A rule without modifiers derives its key from the properties above when it is needed
-            ExplicitBadFilterKey = modifiers.CanonicalSuffix.Length is 0 ? null : DnsFilterRule.CreateBadFilterKey(action, exactDomain, domainSuffix, pattern, modifiers.CanonicalSuffix),
+            ExplicitBadFilterKey = badFilterKey,
             AllowedDnsTypes = modifiers.AllowedDnsTypes,
             ExcludedDnsTypes = modifiers.ExcludedDnsTypes,
             DenyAllowDomains = modifiers.DenyAllowDomains,
@@ -493,41 +585,6 @@ public static class DnsFilterListReader
             ClientSpecs = modifiers.ClientSpecs,
             TagSpec = modifiers.TagSpec,
         };
-    }
-
-    /// <summary>
-    /// Turns an Adblock wildcard pattern into a regex that encodes its anchors, instead of escaping
-    /// them as literal characters.
-    /// </summary>
-    private static string BuildWildcardRegex(string pattern, bool matchSubdomains)
-    {
-        var escaped = Regex.Escape(pattern).Replace("\\*", ".*", StringComparison.Ordinal);
-
-        // '||X' matches X itself and anything under it; every other form is matched against the
-        // whole name, since a DNS query carries nothing but a name to anchor against.
-        return matchSubdomains
-            ? "^(?:.*\\.)?" + escaped + "$"
-            : "^" + escaped + "$";
-    }
-
-    /// <summary>
-    /// Returns every literal run of a wildcard pattern that is long enough to be selective. All of
-    /// them must appear in a name for the pattern to have any chance of matching, so checking them
-    /// up front skips the regex for almost every query.
-    /// </summary>
-    private static string[]? GetWildcardLiterals(string pattern)
-    {
-        List<string>? literals = null;
-        foreach (var part in pattern.Split('*', StringSplitOptions.RemoveEmptyEntries))
-        {
-            if (part.Length >= 3)
-            {
-                literals ??= [];
-                literals.Add(part.ToLowerInvariant());
-            }
-        }
-
-        return literals?.ToArray();
     }
 
     /// <summary>
@@ -642,28 +699,12 @@ public static class DnsFilterListReader
 
     private static Regex? TryCreateRegex(string pattern)
     {
-        // NonBacktracking guarantees linear-time matching, which is what makes a hostile pattern in
-        // a third-party list harmless. The timeout is explicitly infinite there: the engine is
-        // already bounded by the input length, and a wall-clock deadline only adds a way for a match
-        // to spuriously report a non-match when the thread is descheduled mid-match. Passing it
-        // explicitly also pins the behaviour against a host that sets REGEX_DEFAULT_MATCH_TIMEOUT.
-        // Not every construct is supported, so fall back to the backtracking engine, where a
-        // timeout is the only bound.
+        // RegexOptions.NonBacktracking is not used, though it is linear in the length of the name: the constant depends on the
+        // pattern, whose counted repetitions can build an automaton that takes seconds and gigabytes for one name, and it does
+        // not check the timeout while it builds it. The backtracking engine checks it regularly.
         try
         {
-            return new Regex(pattern, RegexOptions.NonBacktracking | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, Regex.InfiniteMatchTimeout);
-        }
-        catch (NotSupportedException)
-        {
-        }
-        catch (ArgumentException)
-        {
-            return null;
-        }
-
-        try
-        {
-            return new Regex(pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, BacktrackingRegexTimeout);
+            return new Regex(pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, RegexTimeout);
         }
         catch (ArgumentException)
         {
@@ -673,6 +714,7 @@ public static class DnsFilterListReader
 
     private static bool TryParseModifiers(
         string? modifiersPart,
+        DnsFilterAction action,
         out ModifierSet modifiers,
         out DnsFilterParseError error,
         out string? detail)
@@ -689,6 +731,7 @@ public static class DnsFilterListReader
 
         var isImportant = false;
         var isBadFilter = false;
+        var isRewriteException = false;
         IReadOnlyCollection<DnsFilterQueryType>? allowedDnsTypes = null;
         IReadOnlyCollection<DnsFilterQueryType>? excludedDnsTypes = null;
         IReadOnlyCollection<string>? denyAllowDomains = null;
@@ -735,9 +778,25 @@ public static class DnsFilterListReader
 
                 canonical.Add("denyallow=" + string.Join('|', denyAllowDomains.Order(StringComparer.Ordinal)));
             }
+            else if (action is DnsFilterAction.Allow &&
+                (mod.Equals("dnsrewrite", StringComparison.OrdinalIgnoreCase) || mod.Equals("dnsrewrite=", StringComparison.OrdinalIgnoreCase)))
+            {
+                // An exception without a value cancels every rewrite
+                isRewriteException = true;
+                rewrite = null;
+                canonical.Add("dnsrewrite");
+            }
+            else if (mod.Equals("dnsrewrite", StringComparison.OrdinalIgnoreCase))
+            {
+                error = DnsFilterParseError.InvalidModifierValue;
+                detail = mod;
+                return false;
+            }
             else if (mod.StartsWith("dnsrewrite=", StringComparison.OrdinalIgnoreCase))
             {
-                var value = mod["dnsrewrite=".Length..];
+                // The backslash only escapes the separator of the modifiers
+                var value = mod["dnsrewrite=".Length..].Replace("\\,", ",", StringComparison.Ordinal);
+                isRewriteException = action is DnsFilterAction.Allow;
                 rewrite = ParseDnsRewrite(value);
                 if (rewrite is null)
                 {
@@ -759,7 +818,7 @@ public static class DnsFilterListReader
                     return false;
                 }
 
-                canonical.Add("client=" + value.ToLowerInvariant());
+                canonical.Add("client=" + CanonicalizeValues(value));
             }
             else if (mod.StartsWith("ctag=", StringComparison.OrdinalIgnoreCase))
             {
@@ -772,7 +831,7 @@ public static class DnsFilterListReader
                     return false;
                 }
 
-                canonical.Add("ctag=" + value.ToLowerInvariant());
+                canonical.Add("ctag=" + CanonicalizeValues(value));
             }
             else
             {
@@ -789,6 +848,7 @@ public static class DnsFilterListReader
         {
             IsImportant = isImportant,
             IsBadFilter = isBadFilter,
+            IsRewriteException = isRewriteException,
             AllowedDnsTypes = allowedDnsTypes,
             ExcludedDnsTypes = excludedDnsTypes,
             DenyAllowDomains = denyAllowDomains,
@@ -800,6 +860,10 @@ public static class DnsFilterListReader
 
         return true;
     }
+
+    /// <summary>Returns the values of a modifier in an order that does not depend on the one of the rule.</summary>
+    private static string CanonicalizeValues(string value)
+        => string.Join('|', SplitRespectingQuotes(value.ToLowerInvariant(), '|').Order(StringComparer.Ordinal));
 
     private static string Canonicalize(IReadOnlyCollection<DnsFilterQueryType>? allowed, IReadOnlyCollection<DnsFilterQueryType>? excluded)
     {
@@ -995,9 +1059,8 @@ public static class DnsFilterListReader
         if (TryParseResponseCode(value, out var shorthandRcode))
             return new DnsFilterRewriteRule { ResponseCode = shorthandRcode };
 
-        // Shorthand IP. Require a '.' or ':' first: IPAddress.TryParse otherwise accepts bare
-        // integers ("1234" becomes 0.0.4.210), which would silently produce a bogus A record.
-        if (LooksLikeIPAddress(value) && IPAddress.TryParse(value, out var address))
+        // Shorthand IP.
+        if (TryParseIPAddress(value, out var address))
             return CreateAddressRewrite(address);
 
         var parts = value.Split(';', 3);
@@ -1027,8 +1090,8 @@ public static class DnsFilterListReader
             };
         }
 
-        // Shorthand domain: a CNAME rewrite.
-        if (DnsDomainName.TryNormalize(value, out var target))
+        // Shorthand domain: a CNAME rewrite. An incomplete or invalid address must not become its target.
+        if (!LooksLikeIPv4Address(value) && DnsDomainName.TryNormalize(value, out var target))
         {
             return new DnsFilterRewriteRule
             {
@@ -1052,8 +1115,23 @@ public static class DnsFilterListReader
         };
     }
 
-    private static bool LooksLikeIPAddress(string value)
-        => value.Contains('.', StringComparison.Ordinal) || value.Contains(':', StringComparison.Ordinal);
+    /// <summary>
+    /// Parses an address. <see cref="IPAddress.TryParse(string, out IPAddress)"/> also accepts the abbreviated, octal and hexadecimal
+    /// forms of an IPv4 address ("1.2" is 1.0.0.2, "1234" is 0.0.4.210), which are typing errors in a list.
+    /// </summary>
+    private static bool TryParseIPAddress(string value, [NotNullWhen(true)] out IPAddress? address)
+    {
+        return IPAddress.TryParse(value, out address) &&
+            (address.AddressFamily is not System.Net.Sockets.AddressFamily.InterNetwork || address.ToString() == value);
+    }
+
+    /// <summary>Returns whether the value has several labels and the last one is a number, so that it is not a domain.</summary>
+    private static bool LooksLikeIPv4Address(string value)
+    {
+        var name = value.AsSpan().TrimEnd('.');
+        var dotIndex = name.LastIndexOf('.');
+        return dotIndex >= 0 && !name[(dotIndex + 1)..].ContainsAnyExceptInRange('0', '9');
+    }
 
     private static bool TryParseResponseCode(string value, out DnsFilterRewriteResponseCode responseCode)
     {
@@ -1094,7 +1172,7 @@ public static class DnsFilterListReader
 
         return recordType switch
         {
-            DnsFilterQueryType.A => IPAddress.TryParse(value, out var v4) && v4.AddressFamily is System.Net.Sockets.AddressFamily.InterNetwork,
+            DnsFilterQueryType.A => TryParseIPAddress(value, out var v4) && v4.AddressFamily is System.Net.Sockets.AddressFamily.InterNetwork,
             DnsFilterQueryType.AAAA => IPAddress.TryParse(value, out var v6) && v6.AddressFamily is System.Net.Sockets.AddressFamily.InterNetworkV6,
             DnsFilterQueryType.CNAME or DnsFilterQueryType.PTR or DnsFilterQueryType.NS or DnsFilterQueryType.DNAME => DnsDomainName.TryNormalize(value, out _),
             _ => true,
@@ -1121,17 +1199,27 @@ public static class DnsFilterListReader
             if (token.Length is 0)
                 return null;
 
-            if (IPAddress.TryParse(token, out var ip))
+            if (TryParseIPAddress(token, out var ip))
             {
-                specs.Add(new DnsFilterClientSpec { IsExclusion = isExclusion, Address = ip });
+                // DnsFilterEngine also converts the address of the client
+                specs.Add(new DnsFilterClientSpec { IsExclusion = isExclusion, Address = ip.IsIPv4MappedToIPv6 ? ip.MapToIPv4() : ip });
                 continue;
             }
+
+            // An incomplete or invalid address is a mistake, not a client name. A number can be a name
+            if (token.Contains('.', StringComparison.Ordinal) && !token.AsSpan().ContainsAnyExcept("0123456789."))
+                return null;
 
             if (token.Contains('/', StringComparison.Ordinal))
             {
                 // A value that looks like a CIDR but does not parse is a mistake, not a client name.
                 if (!IPNetwork.TryParse(token, out var network))
                     return null;
+
+                if (network.BaseAddress.IsIPv4MappedToIPv6 && network.PrefixLength >= 96)
+                {
+                    network = new IPNetwork(network.BaseAddress.MapToIPv4(), network.PrefixLength - 96);
+                }
 
                 specs.Add(new DnsFilterClientSpec { IsExclusion = isExclusion, Network = network });
                 continue;
@@ -1207,6 +1295,7 @@ public static class DnsFilterListReader
         Comment,
         AdBlockComment,
         AdBlockRule,
+        CosmeticRule,
         HostsEntry,
         Domain,
     }
@@ -1215,6 +1304,7 @@ public static class DnsFilterListReader
     {
         public bool IsImportant { get; init; }
         public bool IsBadFilter { get; init; }
+        public bool IsRewriteException { get; init; }
         public IReadOnlyCollection<DnsFilterQueryType>? AllowedDnsTypes { get; init; }
         public IReadOnlyCollection<DnsFilterQueryType>? ExcludedDnsTypes { get; init; }
         public IReadOnlyCollection<string>? DenyAllowDomains { get; init; }
@@ -1222,5 +1312,8 @@ public static class DnsFilterListReader
         public IReadOnlyList<DnsFilterClientSpec>? ClientSpecs { get; init; }
         public DnsFilterTagSpec? TagSpec { get; init; }
         public string CanonicalSuffix { get; init; }
+
+        /// <summary><c>$badfilter</c> is the only modifier that is not in the canonical form.</summary>
+        public bool HasModifiers => IsBadFilter || CanonicalSuffix.Length > 0;
     }
 }

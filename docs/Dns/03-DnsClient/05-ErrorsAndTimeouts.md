@@ -9,9 +9,9 @@ A DNS error code (NXDOMAIN, SERVFAIL, REFUSED, ...) is a response, not an except
 
 | Exception | Cause |
 | --- | --- |
-| `TimeoutException` | No response within [DnsClientOptions.Timeout](cref:Meziantou.Framework.DnsClient.DnsClientOptions.Timeout). |
+| `TimeoutException` | No valid response within [DnsClientOptions.Timeout](cref:Meziantou.Framework.DnsClient.DnsClientOptions.Timeout). Over UDP, the message tells how many invalid datagrams were ignored, and why. |
 | `OperationCanceledException` | The `CancellationToken` you passed was canceled. |
-| [DnsProtocolException](cref:Meziantou.Framework.DnsClient.DnsProtocolException) | The response is malformed, does not answer the query that was sent, or its [TSIG signature or cookie](07-TsigAndCookies.md) is not valid. |
+| [DnsProtocolException](cref:Meziantou.Framework.DnsClient.DnsProtocolException) | The response is malformed, does not answer the query that was sent, or its [TSIG signature or cookie](07-TsigAndCookies.md) is not valid. Over UDP, such a response is ignored instead. |
 | `SocketException`, `IOException` | The transport failed: connection refused, reset, unreachable network (UDP, TCP, TLS, QUIC). |
 | `HttpRequestException` | The DNS over HTTPS request failed, including an HTTP error status. |
 | `AuthenticationException` | The TLS handshake failed, for instance because the certificate does not match the host name (DNS over TLS). |
@@ -33,11 +33,13 @@ await Assert.ThrowsAsync<TimeoutException>(() => client.QueryAsync("slow.example
 ```
 <!-- endref -->
 
-`Timeout.InfiniteTimeSpan` disables the timeout; a zero or negative value throws `ArgumentOutOfRangeException` from the constructor. The client does not retry a query that timed out: catch `TimeoutException` to retry, or to try another server.
+`Timeout.InfiniteTimeSpan` disables the timeout; a zero or negative value throws `ArgumentOutOfRangeException` from the constructor. The timeout also bounds the DNS over HTTPS requests, whose `HttpClient` has no timeout of its own. The client does not retry a query that timed out: catch `TimeoutException` to retry, or to try another server.
 
 ## Response checks
 
-Every response is checked against the query it answers: the transaction ID (always 0 over QUIC), the QR (response) flag, the opcode and the question must match, or the call throws [DnsProtocolException](cref:Meziantou.Framework.DnsClient.DnsProtocolException). Over UDP, the socket is also connected to the server, so the operating system drops datagrams that come from another address. A stray or forged datagram cannot be taken for the answer.
+Every response is checked against the query it answers: the transaction ID (always 0 over QUIC), the QR (response) flag, the opcode and the question must match, or the call throws [DnsProtocolException](cref:Meziantou.Framework.DnsClient.DnsProtocolException).
+
+Over UDP, the operating system drops the datagrams that come from another address, but anyone can send a datagram with the address of the server as its source. A datagram that is malformed, does not answer the query, or whose [TSIG signature or cookie](07-TsigAndCookies.md) is not valid is ignored, and the client waits for the next one until the timeout: a stray or forged datagram is not taken for the answer, and does not make the query fail.
 
 These checks do not authenticate the server. Use an encrypted transport ([Protocols](02-Protocols.md)), a [TSIG key](07-TsigAndCookies.md) or [DNSSEC](04-Dnssec.md) when the answer must be trusted.
 

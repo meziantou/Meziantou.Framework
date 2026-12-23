@@ -14,11 +14,14 @@ public sealed class TextMergeOptions
     public TextMergeConflictStyle ConflictStyle { get; set; }
 
     /// <summary>Gets or sets the label written after the <c>&lt;&lt;&lt;&lt;&lt;&lt;&lt;</c> marker. Defaults to <c>"ours"</c>.</summary>
+    /// <remarks>A label that contains a line terminator makes <see cref="TextMerge.Merge"/> throw an <see cref="ArgumentException"/>.</remarks>
     public string OursLabel { get; set; } = "ours";
 
     /// <summary>Gets or sets the label written after the <c>|||||||</c> marker. Defaults to <c>"base"</c>.</summary>
+    /// <remarks>A label that contains a line terminator makes <see cref="TextMerge.Merge"/> throw an <see cref="ArgumentException"/>.</remarks>
     public string BaseLabel { get; set; } = "base";
 
     /// <summary>Gets or sets the label written after the <c>&gt;&gt;&gt;&gt;&gt;&gt;&gt;</c> marker. Defaults to <c>"theirs"</c>.</summary>
+    /// <remarks>A label that contains a line terminator makes <see cref="TextMerge.Merge"/> throw an <see cref="ArgumentException"/>.</remarks>
     public string TheirsLabel { get; set; } = "theirs";
 }

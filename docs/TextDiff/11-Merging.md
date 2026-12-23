@@ -59,7 +59,7 @@ Assert.Null(conflict.Text);
 <!-- endref -->
 
 - [ConflictStyle](cref:Meziantou.Framework.TextMergeOptions.ConflictStyle) chooses the markers: [Merge](cref:Meziantou.Framework.TextMergeConflictStyle.Merge) writes both versions, [Diff3](cref:Meziantou.Framework.TextMergeConflictStyle.Diff3) also writes the base after a `|||||||` marker, like `merge.conflictStyle=diff3` in git.
-- [OursLabel](cref:Meziantou.Framework.TextMergeOptions.OursLabel), [BaseLabel](cref:Meziantou.Framework.TextMergeOptions.BaseLabel) and [TheirsLabel](cref:Meziantou.Framework.TextMergeOptions.TheirsLabel) are written after the markers. An empty label writes the marker alone.
+- [OursLabel](cref:Meziantou.Framework.TextMergeOptions.OursLabel), [BaseLabel](cref:Meziantou.Framework.TextMergeOptions.BaseLabel) and [TheirsLabel](cref:Meziantou.Framework.TextMergeOptions.TheirsLabel) are written after the markers. An empty label writes the marker alone, and a label that contains a line terminator throws an `ArgumentException`.
 - A marker always starts a line: a line feed is added after a version whose last line has none.
 - Two insertions at the same place are a conflict, even when they do not overlap, since the merge cannot choose their order. So is a line deleted in one version and changed in the other.
 

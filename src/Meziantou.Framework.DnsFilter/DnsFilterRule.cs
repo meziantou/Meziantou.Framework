@@ -8,8 +8,25 @@ namespace Meziantou.Framework.DnsFilter;
 /// </summary>
 public sealed class DnsFilterRule
 {
-    internal DnsFilterRule()
+    // A list can have hundreds of thousands of rules, and almost all of them only have a domain. So the text of the usual
+    // forms is not kept but created from the domain, and everything else is in an optional object.
+    private readonly string? _text;
+    private readonly string? _domain;
+    private readonly DnsFilterRuleOptions? _options;
+    private readonly DnsFilterAction _action;
+    private readonly bool _isSuffix;
+    private readonly TextForm _textForm;
+
+    private DnsFilterRule(DnsFilterAction action, string? domain, bool isSuffix, TextForm textForm, string? text, DnsFilterRuleOptions? options)
     {
+        Debug.Assert(domain is not null || options?.Pattern is not null || options?.Wildcard is not null, "A rule matches an exact domain, a domain suffix or a pattern");
+
+        _action = action;
+        _domain = domain;
+        _isSuffix = isSuffix;
+        _textForm = textForm;
+        _text = text;
+        _options = options;
     }
 
     /// <summary>
@@ -18,73 +35,86 @@ public sealed class DnsFilterRule
     /// <remarks>
     /// This is provided for diagnostics only. It is not the rule's identity: use
     /// <see cref="ExactDomain"/>, <see cref="DomainSuffix"/> or <see cref="PatternText"/> to
-    /// report what the rule actually matches.
+    /// report what the rule actually matches. The text can be created by each call.
     /// </remarks>
-    public required string OriginalText { get; init; }
+    public string OriginalText => _textForm switch
+    {
+        TextForm.Domain => _domain!,
+        TextForm.DomainSuffix => "||" + _domain + "^",
+        TextForm.HostsEntry => _text + " " + _domain,
+        _ => _text!,
+    };
 
     /// <summary>
     /// Gets the action to perform when this rule matches. Always
     /// <see cref="DnsFilterAction.Block"/> or <see cref="DnsFilterAction.Allow"/>.
     /// </summary>
-    public required DnsFilterAction Action { get; init; }
+    public DnsFilterAction Action => _action;
 
     /// <summary>
     /// Gets a value indicating whether this rule has the <c>$important</c> modifier,
     /// which elevates its priority above normal rules and exceptions.
     /// </summary>
-    public bool IsImportant { get; init; }
+    public bool IsImportant => _options is { IsImportant: true };
 
     /// <summary>
     /// Gets a value indicating whether this is a <c>$badfilter</c> rule that
     /// disables another rule matching its pattern and modifiers.
     /// </summary>
-    public bool IsBadFilter { get; init; }
+    public bool IsBadFilter => _options is { IsBadFilter: true };
+
+    /// <summary>
+    /// Gets a value indicating whether this rule is an exception with the <c>$dnsrewrite</c> modifier
+    /// (<c>@@||domain^$dnsrewrite</c>). Such a rule does not allow the domain: it cancels the matching
+    /// rewrites whose value is <see cref="Rewrite"/>, or all of them when <see cref="Rewrite"/> is
+    /// <see langword="null"/>.
+    /// </summary>
+    public bool IsRewriteException => _options is { IsRewriteException: true };
 
     /// <summary>
     /// Gets the exact domain this rule matches, or <see langword="null"/> if it does not match by exact domain.
     /// </summary>
-    public string? ExactDomain { get; init; }
+    public string? ExactDomain => _isSuffix ? null : _domain;
 
     /// <summary>
     /// Gets the domain suffix this rule matches (for <c>||domain^</c> style rules that match the
     /// domain and all its subdomains), or <see langword="null"/>.
     /// </summary>
-    public string? DomainSuffix { get; init; }
+    public string? DomainSuffix => _isSuffix ? _domain : null;
 
     /// <summary>
     /// Gets the regular expression source this rule matches with, or <see langword="null"/>.
     /// Set for <c>/regex/</c> rules and for patterns containing <c>*</c>.
     /// </summary>
-    public string? PatternText => Pattern?.ToString();
+    public string? PatternText => _options is null ? null : _options.Wildcard?.RegexText ?? _options.Pattern?.ToString();
 
     /// <summary>
-    /// Gets the compiled regular expression for pattern-based rules.
+    /// Gets the set of DNS query types this rule applies to (from <c>$dnstype</c> modifier).
+    /// <see langword="null"/> means the rule applies to all query types.
     /// </summary>
-    internal Regex? Pattern { get; init; }
+    public IReadOnlyCollection<DnsFilterQueryType>? AllowedDnsTypes => _options?.AllowedDnsTypes;
 
     /// <summary>
-    /// Gets literal substrings that a matching domain must all contain, used to skip the regex
-    /// entirely for the overwhelming majority of queries. A substring check costs a few nanoseconds
-    /// against roughly 150ns for a non-backtracking regex, so testing several is still far cheaper
-    /// than running one. <see langword="null"/> when no useful literal could be extracted.
+    /// Gets the set of DNS query types this rule does not apply to (from <c>$dnstype=~</c> modifier).
+    /// <see langword="null"/> means no types are excluded.
     /// </summary>
-    internal string[]? RequiredLiterals { get; init; }
+    public IReadOnlyCollection<DnsFilterQueryType>? ExcludedDnsTypes => _options?.ExcludedDnsTypes;
 
     /// <summary>
-    /// Gets the concrete multi-label domain suffix a wildcard pattern is anchored on
-    /// (<c>aliyuncs.com</c> for <c>||ad-host-backup-*.aliyuncs.com^</c>), which lets the engine
-    /// reach the rule through the parent-domain walk instead of testing it against every query.
-    /// <see langword="null"/> when no such suffix exists.
+    /// Gets the set of domains excluded from this rule (from <c>$denyallow</c> modifier).
     /// </summary>
-    internal string? PatternSuffix { get; init; }
+    public IReadOnlyCollection<string>? DenyAllowDomains => _options?.DenyAllowDomains;
 
     /// <summary>
-    /// Gets the <see cref="BadFilterKey"/> of the rules whose key cannot be derived from their
-    /// other properties: rules with modifiers, and rules created by <see cref="CreateBlock"/> or
-    /// <see cref="CreateAllow"/>. <see langword="null"/> for every other rule, which is the
-    /// overwhelming majority of a list, so that loading it does not keep one more string per rule.
+    /// Gets the rewrite directive for this rule (from <c>$dnsrewrite</c> modifier). When
+    /// <see cref="IsRewriteException"/> is <see langword="true"/>, it is the rewrite to cancel.
     /// </summary>
-    internal string? ExplicitBadFilterKey { get; init; }
+    public DnsFilterRewriteRule? Rewrite => _options?.Rewrite;
+
+    /// <summary>
+    /// Gets the pattern and the modifiers of the rule, or <see langword="null"/> for a rule that only has a domain.
+    /// </summary>
+    internal DnsFilterRuleOptions? Options => _options;
 
     /// <summary>
     /// Gets the identity of this rule for <c>$badfilter</c> purposes: its pattern and its modifier
@@ -95,10 +125,10 @@ public sealed class DnsFilterRule
     {
         get
         {
-            if (ExplicitBadFilterKey is not null)
-                return ExplicitBadFilterKey;
+            if (_options?.ExplicitBadFilterKey is { } key)
+                return key;
 
-            var (prefix, body) = GetBadFilterKeyParts(Action, ExactDomain, DomainSuffix, Pattern);
+            var (prefix, body) = GetBadFilterKeyParts(Action, ExactDomain, DomainSuffix, PatternText);
             return string.Concat(prefix, body);
         }
     }
@@ -109,10 +139,10 @@ public sealed class DnsFilterRule
     /// </summary>
     internal bool IsBadFilterKeyIn(HashSet<string>.AlternateLookup<ReadOnlySpan<char>> keys)
     {
-        if (ExplicitBadFilterKey is not null)
-            return keys.Contains(ExplicitBadFilterKey);
+        if (_options?.ExplicitBadFilterKey is { } key)
+            return keys.Contains(key);
 
-        var (prefix, body) = GetBadFilterKeyParts(Action, ExactDomain, DomainSuffix, Pattern);
+        var (prefix, body) = GetBadFilterKeyParts(Action, ExactDomain, DomainSuffix, PatternText);
         var length = prefix.Length + body.Length;
         var buffer = length <= 512 ? stackalloc char[length] : new char[length];
         prefix.CopyTo(buffer);
@@ -125,13 +155,13 @@ public sealed class DnsFilterRule
     /// <c>e:</c> and the exact domain, <c>s:</c> and the domain suffix, or <c>r:</c> and the
     /// regular expression, then the canonical form of its modifiers.
     /// </summary>
-    internal static string CreateBadFilterKey(DnsFilterAction action, string? exactDomain, string? domainSuffix, Regex? pattern, string canonicalModifiers)
+    internal static string CreateBadFilterKey(DnsFilterAction action, string? exactDomain, string? domainSuffix, string? patternText, string canonicalModifiers)
     {
-        var (prefix, body) = GetBadFilterKeyParts(action, exactDomain, domainSuffix, pattern);
+        var (prefix, body) = GetBadFilterKeyParts(action, exactDomain, domainSuffix, patternText);
         return string.Concat(prefix, body, canonicalModifiers);
     }
 
-    private static (string Prefix, string Body) GetBadFilterKeyParts(DnsFilterAction action, string? exactDomain, string? domainSuffix, Regex? pattern)
+    private static (string Prefix, string Body) GetBadFilterKeyParts(DnsFilterAction action, string? exactDomain, string? domainSuffix, string? patternText)
     {
         var isAllow = action is DnsFilterAction.Allow;
         if (exactDomain is not null)
@@ -140,42 +170,9 @@ public sealed class DnsFilterRule
         if (domainSuffix is not null)
             return (isAllow ? "@@s:" : "s:", domainSuffix);
 
-        Debug.Assert(pattern is not null, "A rule matches an exact domain, a domain suffix or a pattern");
-        return (isAllow ? "@@r:" : "r:", pattern.ToString());
+        Debug.Assert(patternText is not null, "A rule matches an exact domain, a domain suffix or a pattern");
+        return (isAllow ? "@@r:" : "r:", patternText);
     }
-
-    /// <summary>
-    /// Gets the set of DNS query types this rule applies to (from <c>$dnstype</c> modifier).
-    /// <see langword="null"/> means the rule applies to all query types.
-    /// </summary>
-    public IReadOnlyCollection<DnsFilterQueryType>? AllowedDnsTypes { get; init; }
-
-    /// <summary>
-    /// Gets the set of DNS query types this rule does not apply to (from <c>$dnstype=~</c> modifier).
-    /// <see langword="null"/> means no types are excluded.
-    /// </summary>
-    public IReadOnlyCollection<DnsFilterQueryType>? ExcludedDnsTypes { get; init; }
-
-    /// <summary>
-    /// Gets the set of domains excluded from this rule (from <c>$denyallow</c> modifier).
-    /// </summary>
-    public IReadOnlyCollection<string>? DenyAllowDomains { get; init; }
-
-    /// <summary>
-    /// Gets the rewrite directive for this rule (from <c>$dnsrewrite</c> modifier).
-    /// </summary>
-    public DnsFilterRewriteRule? Rewrite { get; init; }
-
-    /// <summary>
-    /// Gets the client specifications this rule applies to (from <c>$client</c> modifier).
-    /// Entries can be IP addresses, CIDR ranges, or client names. Prefixed with <c>~</c> for exclusion.
-    /// </summary>
-    internal IReadOnlyList<DnsFilterClientSpec>? ClientSpecs { get; init; }
-
-    /// <summary>
-    /// Gets the client tags this rule applies to (from <c>$ctag</c> modifier).
-    /// </summary>
-    internal DnsFilterTagSpec? TagSpec { get; init; }
 
     /// <summary>
     /// Creates a rule blocking a single domain, and optionally all of its subdomains.
@@ -202,14 +199,60 @@ public sealed class DnsFilterRule
             throw new ArgumentException($"'{domain}' is not a valid domain name.", nameof(domain));
 
         var text = (action is DnsFilterAction.Allow ? "@@" : "") + (includeSubdomains ? "||" + normalized + "^" : normalized);
+        return new DnsFilterRule(action, normalized, includeSubdomains, TextForm.Explicit, text, new DnsFilterRuleOptions { ExplicitBadFilterKey = text });
+    }
 
-        return new DnsFilterRule
+    /// <summary>
+    /// Creates the rule of a hosts entry. The text of the usual form, an address, a space and one name, is not kept.
+    /// </summary>
+    internal static DnsFilterRule CreateHostsEntry(string text, string address, string domain)
+    {
+        var isUsualForm = text.Length == address.Length + 1 + domain.Length &&
+            text[address.Length] is ' ' &&
+            text.StartsWith(address, StringComparison.Ordinal) &&
+            text.EndsWith(domain, StringComparison.Ordinal);
+
+        return new DnsFilterRule(DnsFilterAction.Block, domain, isSuffix: false, isUsualForm ? TextForm.HostsEntry : TextForm.Explicit, isUsualForm ? address : text, options: null);
+    }
+
+    /// <summary>
+    /// Creates a rule that matches a domain, and all its subdomains when <paramref name="isSuffix"/> is <see langword="true"/>.
+    /// </summary>
+    internal static DnsFilterRule CreateDomain(string text, DnsFilterAction action, string domain, bool isSuffix, DnsFilterRuleOptions? options)
+    {
+        var form = TextForm.Explicit;
+        if (text.Equals(domain, StringComparison.Ordinal))
         {
-            OriginalText = text,
-            Action = action,
-            ExactDomain = includeSubdomains ? null : normalized,
-            DomainSuffix = includeSubdomains ? normalized : null,
-            ExplicitBadFilterKey = text,
-        };
+            form = TextForm.Domain;
+        }
+        else if (text.Length == domain.Length + 3 &&
+            text.StartsWith("||", StringComparison.Ordinal) &&
+            text.EndsWith('^', StringComparison.Ordinal) &&
+            text.AsSpan(2, domain.Length).SequenceEqual(domain))
+        {
+            form = TextForm.DomainSuffix;
+        }
+
+        return new DnsFilterRule(action, domain, isSuffix, form, form is TextForm.Explicit ? text : null, options);
+    }
+
+    /// <summary>Creates a rule that matches with the pattern of <paramref name="options"/>.</summary>
+    internal static DnsFilterRule CreatePattern(string text, DnsFilterAction action, DnsFilterRuleOptions options)
+        => new(action, domain: null, isSuffix: false, TextForm.Explicit, text, options);
+
+    /// <summary>How <see cref="OriginalText"/> is created.</summary>
+    private enum TextForm : byte
+    {
+        /// <summary><c>_text</c> is the text.</summary>
+        Explicit,
+
+        /// <summary>The text is the domain.</summary>
+        Domain,
+
+        /// <summary>The text is <c>||domain^</c>.</summary>
+        DomainSuffix,
+
+        /// <summary><c>_text</c> is the address of the entry: the text is the address, a space and the domain.</summary>
+        HostsEntry,
     }
 }

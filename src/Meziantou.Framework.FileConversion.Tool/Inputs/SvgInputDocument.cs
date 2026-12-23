@@ -19,9 +19,6 @@ internal sealed class SvgInputDocument : InputDocument
     private readonly ConversionSettings _settings;
     private readonly bool _renderToPdf;
 
-    // The document printed to PDF stays alive until its page is imported into the output
-    private readonly List<PdfDocument> _printedDocuments = [];
-
     private SvgInputDocument(FullPath path, LocalFileDocumentLoader loader, string url, ConversionSettings settings, bool renderToPdf)
         : base(path, FileFormat.Svg)
     {
@@ -33,10 +30,10 @@ internal sealed class SvgInputDocument : InputDocument
 
     public override int? PageCount => 1;
 
-    public static SvgInputDocument Open(FullPath path, ConversionSettings settings, FileFormat outputFormat)
+    public static SvgInputDocument Open(FullPath path, ConversionSettings settings, FileFormat outputFormat, TextWriter error)
     {
         var content = ReadContent(File.ReadAllBytes(path));
-        var loader = new LocalFileDocumentLoader(path.Parent, path, content, "image/svg+xml");
+        var loader = new LocalFileDocumentLoader(path.Parent, path, content, "image/svg+xml") { Warn = message => error.WriteLine($"{path}: {message}") };
         return new SvgInputDocument(path, loader, loader.GetUrl(path), settings, renderToPdf: outputFormat.Kind is FileFormatKind.Pdf);
     }
 
@@ -65,7 +62,7 @@ internal sealed class SvgInputDocument : InputDocument
     public override IEnumerable<ConversionPage> GetPages(CancellationToken cancellationToken)
     {
         yield return _renderToPdf
-            ? SvgRenderer.RenderToPdf(_loader, _url, Path.Value, pageNumber: 1, _settings, _printedDocuments, cancellationToken)
+            ? SvgRenderer.RenderToPdf(_loader, _url, Path.Value, pageNumber: 1, _settings, _loader.CreateLinks(), cancellationToken)
             : SvgRenderer.RenderToImage(_loader, _url, Path.Value, pageNumber: 1, _settings.SvgWidth, _settings.SvgHeight, cancellationToken);
     }
 }

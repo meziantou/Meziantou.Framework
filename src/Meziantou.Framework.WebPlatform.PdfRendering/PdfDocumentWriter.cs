@@ -19,12 +19,12 @@ internal sealed class PdfDocumentWriter
     private readonly Dictionary<(double Alpha, PdfBlendMode BlendMode), PdfExtGState> _graphicsStates = [];
     private RenderingBackend? _rasterizationBackend;
 
-    public PdfDocumentWriter(Document document, PdfPrintOptions options)
+    public PdfDocumentWriter(Document document, PdfPrintOptions options, bool hasAllPages)
     {
         Document = document;
         Options = options;
         var tagged = options.Tagged || options.PdfUAConformance != PdfUAConformance.None || options.PdfAConformance is PdfAConformance.PdfA1A or PdfAConformance.PdfA2A or PdfAConformance.PdfA3A;
-        Structure = new PdfDocumentStructure(document, tagged);
+        Structure = new PdfDocumentStructure(document, tagged, hasAllPages);
     }
 
     public Document Document { get; }
@@ -73,6 +73,11 @@ internal sealed class PdfDocumentWriter
         if (Options.IncludeOutlines)
         {
             Structure.AddOutlines(Pdf, pdfPages);
+        }
+
+        if (Options.AnchorCallback is { } anchorCallback)
+        {
+            Structure.ReportAnchors(anchorCallback, pdfPages);
         }
 
         return Pdf;

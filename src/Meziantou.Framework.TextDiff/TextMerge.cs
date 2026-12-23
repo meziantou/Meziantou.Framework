@@ -17,6 +17,7 @@ public static class TextMerge
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="baseText"/>, <paramref name="oursText"/> or
     /// <paramref name="theirsText"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">A label of <paramref name="options"/> contains a line terminator.</exception>
     /// <exception cref="ArgumentOutOfRangeException">An option of <paramref name="options"/> is out of range.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> is canceled.</exception>
     public static TextMergeResult Merge(string baseText, string oursText, string theirsText, TextMergeOptions? options = null, CancellationToken cancellationToken = default)
@@ -28,6 +29,8 @@ public static class TextMerge
         options ??= new TextMergeOptions();
         if (!Enum.IsDefined(options.ConflictStyle))
             throw new ArgumentOutOfRangeException(nameof(options), options.ConflictStyle, $"'{nameof(TextMergeOptions.ConflictStyle)}' is not a valid {nameof(TextMergeConflictStyle)} value.");
+
+        ValidateLabels(options);
 
         var diffOptions = TextDiff.ValidateAndGetOptions(options.DiffOptions);
         var comparer = TextDiff.CreateComparer(diffOptions);
@@ -102,6 +105,19 @@ public static class TextMerge
         }
 
         return new TextMergeResult(chunks, hasConflicts, WriteText(chunks, options));
+    }
+
+    // The rest of the label would be read as a line of the merged text
+    private static void ValidateLabels(TextMergeOptions options)
+    {
+        var invalidProperty = HasLineTerminator(options.OursLabel) ? nameof(TextMergeOptions.OursLabel)
+            : HasLineTerminator(options.BaseLabel) ? nameof(TextMergeOptions.BaseLabel)
+            : HasLineTerminator(options.TheirsLabel) ? nameof(TextMergeOptions.TheirsLabel)
+            : null;
+        if (invalidProperty is not null)
+            throw new ArgumentException($"'{invalidProperty}' must not contain a line terminator.", nameof(options));
+
+        static bool HasLineTerminator(string? label) => label.AsSpan().ContainsAny("\r\n\u0085\u2028\u2029");
     }
 
     /// <summary>Returns, for each chunk of the base, the index of the chunk it matches in the other text, or -1.</summary>

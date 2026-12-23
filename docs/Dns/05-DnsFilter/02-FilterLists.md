@@ -17,6 +17,7 @@ description: Load hosts files, domain lists and Adblock-style lists, combine the
 - In a hosts file, the IP address does not matter: every entry is a block, as if it were `0.0.0.0`. To answer with an address, use a `$dnsrewrite` rule. See [Rewrites](05-Rewrites.md).
 - Hosts entries for `localhost`, `localhost.localdomain`, `local`, `broadcasthost` and the `ip6-*` names are skipped, so a standard hosts file does not block them.
 - Empty lines, lines that start with `#` or `!`, and list headers such as `[Adblock Plus 2.0]` are comments. Text after a `#` on a line is a comment too.
+- The rules for the content of web pages, such as the cosmetic rules `example.com##.banner` and `example.com#@#.banner` or the HTML rule `example.com$$script`, are skipped and reported in every format. After a space, `##` starts a comment.
 
 Pass the format when you know it. Auto-detection counts the lines of each kind, so one odd line in a large hosts file does not change the format, but a short or mixed list can be detected as another format than you expect.
 
@@ -71,8 +72,9 @@ Each [DnsFilterParseDiagnostic](cref:Meziantou.Framework.DnsFilter.DnsFilterPars
 | --- | --- |
 | [UnsupportedModifier](cref:Meziantou.Framework.DnsFilter.DnsFilterParseError.UnsupportedModifier) | The rule has a modifier the library does not implement, such as `$third-party` |
 | [InvalidModifierValue](cref:Meziantou.Framework.DnsFilter.DnsFilterParseError.InvalidModifierValue) | A modifier value cannot be parsed, such as `$dnstype=FOO` |
-| [InvalidRegex](cref:Meziantou.Framework.DnsFilter.DnsFilterParseError.InvalidRegex) | A `/regex/` rule is not a valid regular expression |
+| [InvalidRegex](cref:Meziantou.Framework.DnsFilter.DnsFilterParseError.InvalidRegex) | A `/regex/` rule is not a valid regular expression, or is longer than 4,096 characters |
 | [InvalidPattern](cref:Meziantou.Framework.DnsFilter.DnsFilterParseError.InvalidPattern) | The line is not a valid name, hosts entry or pattern |
+| [UnsupportedRule](cref:Meziantou.Framework.DnsFilter.DnsFilterParseError.UnsupportedRule) | The line is a rule for the content of web pages, such as `example.com##.banner` |
 
 [DnsFilterListReader.ParseWithDiagnostics](cref:Meziantou.Framework.DnsFilter.DnsFilterListReader.ParseWithDiagnostics) parses a list without a rule set, and also returns the format that auto-detection chose. [DnsFilterListReader.Parse](cref:Meziantou.Framework.DnsFilter.DnsFilterListReader.Parse) returns the rules only:
 

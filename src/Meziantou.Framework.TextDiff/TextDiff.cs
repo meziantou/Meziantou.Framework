@@ -1,8 +1,12 @@
+using System.Buffers;
+using System.Text;
+
 namespace Meziantou.Framework;
 
 /// <summary>Computes the differences between two texts.</summary>
 public static class TextDiff
 {
+    private static readonly SearchValues<char> LineTerminatorsExceptLineFeed = SearchValues.Create("\r\u0085\u2028\u2029");
 
     /// <summary>Computes the differences between <paramref name="oldText"/> and <paramref name="newText"/>.</summary>
     /// <param name="oldText">The original text.</param>
@@ -276,9 +280,24 @@ public static class TextDiff
         return new TextDiffHierarchyResult(entries, hasDifferences);
     }
 
+    // string.ReplaceLineEndings also replaces the form feed, which does not end a line for TextChunker.Lines
     private static string NormalizeLineEndings(string text)
     {
-        return text.ReplaceLineEndings("\n");
+        var index = text.AsSpan().IndexOfAny(LineTerminatorsExceptLineFeed);
+        if (index < 0)
+            return text;
+
+        var builder = new StringBuilder(text.Length);
+        var remaining = text.AsSpan();
+        while (index >= 0)
+        {
+            builder.Append(remaining[..index]).Append('\n');
+            var length = remaining[index..] is ['\r', '\n', ..] ? 2 : 1;
+            remaining = remaining[(index + length)..];
+            index = remaining.IndexOfAny(LineTerminatorsExceptLineFeed);
+        }
+
+        return builder.Append(remaining).ToString();
     }
 
     private static string[] ToArray(IEnumerable<string> source)

@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using Meziantou.Framework.Compression;
 using Meziantou.Framework.Email.Storage;
+using Meziantou.Framework.FileConversionTool.Inputs;
 using Meziantou.Framework.Imaging;
 using Meziantou.Framework.Imaging.Formats;
 using Meziantou.Framework.Pdf;
@@ -161,20 +162,23 @@ internal sealed class ConversionSettings
     public PstEncryption PstEncryption { get; init; } = PstEncryption.Permute;
 
     /// <summary>Gets the options of the conversion of a mailbox to <paramref name="outputFormat"/>.</summary>
+    /// <param name="outputFormat">The format of the output.</param>
+    /// <param name="inputFormat">The format of the mailbox, or null when the inputs are messages.</param>
     /// <exception cref="ConversionException">The <c>--pst-format</c> is not one of the output format.</exception>
-    public MailboxConversionOptions CreateMailboxOptions(FileFormat outputFormat)
+    public MailboxConversionOptions CreateMailboxOptions(FileFormat outputFormat, FileFormat? inputFormat = null)
     {
         // The Unicode4K format is the format of the OST files: the writer writes the signature of an OST file
         var isOst = outputFormat == FileFormat.Ost;
         var pstFormat = PstFileFormat ?? (isOst ? PstFormat.Unicode4K : PstFormat.Unicode);
         if (isOst && pstFormat is not PstFormat.Unicode4K)
-            throw new ConversionException("An OST file has the Unicode4K format: remove --pst-format");
+            throw new ConversionException("An OST file has the Unicode4K format: remove --pst-format") { IsFatal = true };
 
         if (!isOst && pstFormat is PstFormat.Unicode4K && outputFormat.MailboxFormat is Email.Storage.MailboxFormat.Pst)
-            throw new ConversionException("The Unicode4K format is the format of the OST files: use --output-format ost, or --pst-format Ansi or Unicode");
+            throw new ConversionException("The Unicode4K format is the format of the OST files: use --output-format ost, or --pst-format Ansi or Unicode") { IsFatal = true };
 
         return new MailboxConversionOptions
         {
+            SourceFormat = inputFormat?.MailboxFormat,
             MboxFormat = MboxFormat,
             IncludeNonMailItems = EmailIncludeNonMailItems,
             PstWriterOptions = new PstWriterOptions { Format = pstFormat, Encryption = PstEncryption },
@@ -199,46 +203,130 @@ internal sealed class ConversionSettings
             encoder = ImageEncoder.Create(format);
         }
 
+        // The metadata the output format cannot store (the EXIF profile of a photo in a BMP file) are left out: they must not prevent
+        // the conversion of the pixels
+        const MetadataHandling Handling = MetadataHandling.DiscardUnsupported;
         return encoder switch
         {
             JpegEncoder jpeg => new JpegEncoder
             {
+                MetadataHandling = Handling,
                 Quality = JpegQuality ?? jpeg.Quality,
                 BackgroundColor = Background,
             },
             WebPEncoder webp => new WebPEncoder
             {
+                MetadataHandling = Handling,
                 Compression = WebPLossless ? WebPCompression.Lossless : webp.Compression,
                 Quality = WebPQuality ?? webp.Quality,
             },
             AvifEncoder avif => new AvifEncoder
             {
+                MetadataHandling = Handling,
                 Compression = AvifLossless ? AvifCompression.Lossless : avif.Compression,
                 Quality = AvifQuality ?? avif.Quality,
                 Effort = AvifEffort ?? avif.Effort,
             },
             HeicEncoder heic => new HeicEncoder
             {
+                MetadataHandling = Handling,
                 Quality = HeicQuality ?? heic.Quality,
             },
             JpegXlEncoder jxl => new JpegXlEncoder
             {
+                MetadataHandling = Handling,
                 Compression = JpegXlLossless ? JpegXlCompression.Lossless : jxl.Compression,
                 Quality = JpegXlQuality ?? jxl.Quality,
             },
             PngEncoder png => new PngEncoder
             {
+                MetadataHandling = Handling,
                 AnimationMode = png.AnimationMode,
                 Effort = PngEffort ?? png.Effort,
             },
             TiffEncoder tiff => new TiffEncoder
             {
+                MetadataHandling = Handling,
                 Compression = TiffCompression ?? tiff.Compression,
             },
-            GifEncoder gif => GifMaxColors is { } maxColors ? new GifEncoder { Quantization = new QuantizeOptions { MaxColors = maxColors } } : gif,
+            GifEncoder gif => new GifEncoder
+            {
+                MetadataHandling = Handling,
+                Quantization = GifMaxColors is { } maxColors ? new QuantizeOptions { MaxColors = maxColors } : gif.Quantization,
+            },
+
+            // The formats without options in the command line, with the variant the extension selects
+            PnmEncoder pnm => new PnmEncoder { MetadataHandling = Handling, PixelLayout = pnm.PixelLayout, ColorInterpretation = pnm.ColorInterpretation },
+            Jpeg2000Encoder jpeg2000 => new Jpeg2000Encoder { MetadataHandling = Handling, Container = jpeg2000.Container, BlockCoder = jpeg2000.BlockCoder },
+            PsdEncoder psd => new PsdEncoder { MetadataHandling = Handling, LargeDocument = psd.LargeDocument },
+            IcoEncoder ico => new IcoEncoder { MetadataHandling = Handling, Kind = ico.Kind },
+            AniEncoder => new AniEncoder { MetadataHandling = Handling },
+            BmpEncoder => new BmpEncoder { MetadataHandling = Handling },
+            CineonEncoder => new CineonEncoder { MetadataHandling = Handling },
+            DdsEncoder => new DdsEncoder { MetadataHandling = Handling },
+            DngEncoder => new DngEncoder { MetadataHandling = Handling },
+            DpxEncoder => new DpxEncoder { MetadataHandling = Handling },
+            Ktx2Encoder => new Ktx2Encoder { MetadataHandling = Handling },
+            OpenExrEncoder => new OpenExrEncoder { MetadataHandling = Handling },
+            QoiEncoder => new QoiEncoder { MetadataHandling = Handling },
+            RadianceEncoder => new RadianceEncoder { MetadataHandling = Handling },
+            TgaEncoder => new TgaEncoder { MetadataHandling = Handling },
             _ => encoder,
         };
     }
+
+    /// <summary>
+    /// Renders the image of a page for an encoder: turned as its EXIF orientation says, which many formats cannot store, and resized.
+    /// Only the first frame of an animation is kept when the format stores a single image. The caller owns the image.
+    /// </summary>
+    /// <param name="page">The page.</param>
+    /// <param name="encoder">The encoder of the output.</param>
+    /// <param name="error">The writer of the warnings.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    public Image RenderImage(ConversionPage page, ImageEncoder encoder, TextWriter error, CancellationToken cancellationToken)
+    {
+        var image = page.RenderImage(cancellationToken);
+        try
+        {
+            // Only a PNG output stores the image an animation shows to the readers that do not play it
+            if (encoder is not PngEncoder)
+            {
+                image.RemovePosterFrame();
+            }
+
+            if (image.IsAnimated && !CanStoreAnimation(encoder, image.Frames.Count))
+            {
+                if (image.Frames.Count > 1)
+                {
+                    error.WriteLine($"{page.Location}: the image is animated, and only its first frame is converted: the {encoder.Format} output stores a single image");
+                }
+
+                var frame = image.CloneFrame(0);
+                image.Dispose();
+                image = frame;
+            }
+
+            // The limits of the size apply to the image as it is shown
+            image.AutoOrient(cancellationToken);
+            ResizeImage(image, cancellationToken);
+            return image;
+        }
+        catch
+        {
+            image.Dispose();
+            throw;
+        }
+    }
+
+    private static bool CanStoreAnimation(ImageEncoder encoder, int frameCount) => encoder switch
+    {
+        PngEncoder png => png.AnimationMode is not PngAnimationMode.Static,
+        GifEncoder or WebPEncoder or JpegXlEncoder or AniEncoder => true,
+
+        // An animation of one frame is a still image in these formats
+        AvifEncoder or HeicEncoder => frameCount > 1,
+        _ => false,
+    };
 
     /// <summary>Gets a value indicating whether the command line sets an option of the encoder of an image format, so that an image of this format must be encoded again.</summary>
     public bool HasEncoderOptions(ImageFormat format) => format switch

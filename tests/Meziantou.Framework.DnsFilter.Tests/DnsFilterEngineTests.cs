@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using System.Net;
+using System.Text.RegularExpressions;
 
 namespace Meziantou.Framework.DnsFilter.Tests;
 
@@ -1221,5 +1223,356 @@ public sealed class DnsFilterEngineTests
     public void RuleSet_CreateBlock_RejectsAnInvalidDomain()
     {
         Assert.Throws<ArgumentException>(() => DnsFilterRule.CreateBlock("not a domain"));
+    }
+
+    [Fact]
+    public void Documentation_RewriteException()
+    {
+        #region DnsFilter_RewriteException
+        var ruleSet = new DnsFilterRuleSet();
+        ruleSet.AddFromList("""
+            ||nas.example.com^$dnsrewrite=192.168.1.5
+            ||www.example.com^$dnsrewrite=192.168.1.6
+
+            ! Cancels the rewrites with this value
+            @@||nas.example.com^$dnsrewrite=192.168.1.5
+            @@||www.example.com^$dnsrewrite=192.168.1.99
+
+            ! Cancels all the rewrites
+            ||example.org^
+            ||example.org^$dnsrewrite=192.168.1.7
+            @@||example.org^$dnsrewrite
+            """, DnsFilterListFormat.AdBlock);
+        var engine = new DnsFilterEngine(ruleSet);
+
+        Assert.False(engine.Evaluate("nas.example.com").IsMatched);
+        Assert.Equal(DnsFilterAction.Rewrite, engine.Evaluate("www.example.com").Action);
+
+        // The exception does not allow the domain: the other rules apply
+        Assert.Equal(DnsFilterAction.Block, engine.Evaluate("example.org").Action);
+        #endregion
+    }
+
+    [Theory]
+    [InlineData("192.0.2.1", DnsFilterAction.Block)]
+    [InlineData("NOERROR;A;192.0.2.1", DnsFilterAction.Block)]
+    [InlineData("192.0.2.9", DnsFilterAction.Rewrite)]
+    [InlineData("NXDOMAIN", DnsFilterAction.Rewrite)]
+    [InlineData("example.net", DnsFilterAction.Rewrite)]
+    public void Evaluate_RewriteException_CancelsTheSameValueOnly(string value, DnsFilterAction expected)
+    {
+        var rules = new[] { "||example.com^", "||example.com^$dnsrewrite=192.0.2.1", "@@||example.com^$dnsrewrite=" + value };
+
+        Assert.Equal(expected, CreateEngine(string.Join('\n', rules)).Evaluate("example.com").Action);
+        Assert.Equal(expected, CreateEngine(string.Join('\n', rules.Reverse())).Evaluate("example.com").Action);
+    }
+
+    [Theory]
+    [InlineData("fd00::5", "NOERROR;AAAA;FD00:0::5")]
+    [InlineData("example.net", "NOERROR;CNAME;Example.NET.")]
+    [InlineData("NXDOMAIN", "NXDOMAIN;;")]
+    [InlineData("NOERROR;TXT;hello", "NOERROR;TXT;hello")]
+    public void Evaluate_RewriteException_ComparesTheMeaningOfTheValues(string value, string exceptionValue)
+    {
+        Assert.False(CreateEngine($"||example.com^$dnsrewrite={value}\n@@||example.com^$dnsrewrite={exceptionValue}").Evaluate("example.com").IsMatched);
+    }
+
+    [Theory]
+    [InlineData("||example.com^\n@@||example.com^$dnsrewrite=192.0.2.1", "example.com", DnsFilterAction.Block)]
+    [InlineData("||example.com^\n@@||example.com^$dnsrewrite", "example.com", DnsFilterAction.Block)]
+    [InlineData("@@||example.com^$dnsrewrite", "example.com", DnsFilterAction.None)]
+    [InlineData("||a.example.com^$dnsrewrite=192.0.2.1\n||a.example.com^$dnsrewrite=192.0.2.2\n@@||example.com^$dnsrewrite", "a.example.com", DnsFilterAction.None)]
+    [InlineData("||a.example.com^$dnsrewrite=192.0.2.1\n||a.example.com^$dnsrewrite=192.0.2.2\n@@||example.com^$dnsrewrite=192.0.2.1", "a.example.com", DnsFilterAction.Rewrite)]
+    [InlineData("||a.example.com^$dnsrewrite=192.0.2.1\n@@||b.example.com^$dnsrewrite", "a.example.com", DnsFilterAction.Rewrite)]
+    [InlineData("||a.example.com^$dnsrewrite=192.0.2.1\n@@||a*.example.com^$dnsrewrite", "a.example.com", DnsFilterAction.None)]
+    [InlineData("||a.example.com^$dnsrewrite=192.0.2.1\n@@/^a\\./$dnsrewrite", "a.example.com", DnsFilterAction.None)]
+    [InlineData("||example.com^$dnsrewrite=192.0.2.1\n@@||example.com^$dnsrewrite,dnstype=AAAA", "example.com", DnsFilterAction.Rewrite)]
+    [InlineData("||example.com^$dnsrewrite=192.0.2.1\n@@||example.com^$dnsrewrite,client=192.0.2.200", "example.com", DnsFilterAction.Rewrite)]
+    [InlineData("||example.com^$dnsrewrite=192.0.2.1,important\n@@||example.com^$dnsrewrite", "example.com", DnsFilterAction.Rewrite)]
+    [InlineData("||example.com^$dnsrewrite=192.0.2.1,important\n@@||example.com^$dnsrewrite,important", "example.com", DnsFilterAction.None)]
+    [InlineData("||example.com^$dnsrewrite=192.0.2.1\n@@||example.com^$dnsrewrite\n@@||example.com^$dnsrewrite,badfilter", "example.com", DnsFilterAction.Rewrite)]
+    [InlineData("||example.com^$dnsrewrite=192.0.2.1\n@@||example.com^$dnsrewrite\n@@||example.com^", "example.com", DnsFilterAction.Allow)]
+    public void Evaluate_RewriteException_NeverAllowsTheDomain(string list, string domain, DnsFilterAction expected)
+    {
+        var client = new DnsClientInfo { Address = IPAddress.Parse("192.0.2.100") };
+
+        Assert.Equal(expected, CreateEngine(list).Evaluate(domain, DnsFilterQueryType.A, client).Action);
+    }
+
+    [Fact]
+    public void RewriteException_IsDescribedByTheRule()
+    {
+        var ruleSet = new DnsFilterRuleSet();
+        ruleSet.AddFromList("@@||example.com^$dnsrewrite\n@@||example.com^$dnsrewrite=192.0.2.1\n@@||example.com^\n||example.com^$dnsrewrite=192.0.2.1", DnsFilterListFormat.AdBlock);
+
+        Assert.Equal([true, true, false, false], ruleSet.Rules.Select(rule => rule.IsRewriteException));
+        Assert.Equal([null, "192.0.2.1", null, "192.0.2.1"], ruleSet.Rules.Select(rule => rule.Rewrite?.Value));
+    }
+
+    [Theory]
+    [InlineData("$client=192.0.2.10", true)]
+    [InlineData("$client=::ffff:192.0.2.10", true)]
+    [InlineData("$client=192.0.2.0/24", true)]
+    [InlineData("$client=::ffff:192.0.2.0/120", true)]
+    [InlineData("$client=~192.0.2.10", false)]
+    [InlineData("$client=~::ffff:192.0.2.10", false)]
+    [InlineData("$client=~192.0.2.0/24", false)]
+    [InlineData("$client=192.0.2.11", false)]
+    [InlineData("$client=~192.0.2.11", true)]
+    [InlineData("$client=198.51.100.0/24", false)]
+    [InlineData("$client=2001:db8::1", false)]
+    public void Evaluate_Client_IPv4MappedAddressIsTheIPv4Address(string modifier, bool expected)
+    {
+        var engine = CreateEngine("||example.com^" + modifier);
+
+        foreach (var address in new[] { "192.0.2.10", "::ffff:192.0.2.10" })
+        {
+            Assert.Equal(expected, engine.Evaluate("example.com", DnsFilterQueryType.A, new DnsClientInfo { Address = IPAddress.Parse(address) }).IsMatched);
+        }
+    }
+
+    [Fact]
+    public void Evaluate_Client_IPv4MappedAddressKeepsTheOtherClientInformation()
+    {
+        var client = new DnsClientInfo { Address = IPAddress.Parse("::ffff:192.0.2.10"), Name = "laptop", Tags = ["device_pc"] };
+
+        Assert.True(CreateEngine("||example.com^$client=laptop,ctag=device_pc").Evaluate("example.com", DnsFilterQueryType.A, client).IsMatched);
+    }
+
+    [Theory]
+    [InlineData("||example.com^$client=192.0.2.1|192.0.2.2,badfilter")]
+    [InlineData("||example.com^$client=192.0.2.2|192.0.2.1,badfilter")]
+    [InlineData("||example.org^$ctag=device_pc|~user_child,badfilter")]
+    public void Evaluate_BadFilter_IgnoresTheOrderOfTheValues(string badFilter)
+    {
+        var client = new DnsClientInfo { Address = IPAddress.Parse("192.0.2.1"), Tags = ["device_pc"] };
+        var rule = badFilter.Contains("ctag", StringComparison.Ordinal) ? "||example.org^$ctag=~user_child|device_pc" : "||example.com^$client=192.0.2.2|192.0.2.1";
+        var domain = badFilter.Contains("ctag", StringComparison.Ordinal) ? "example.org" : "example.com";
+
+        Assert.True(CreateEngine(rule).Evaluate(domain, DnsFilterQueryType.A, client).IsMatched);
+        Assert.False(CreateEngine(rule + "\n" + badFilter).Evaluate(domain, DnsFilterQueryType.A, client).IsMatched);
+    }
+
+    [Theory]
+    [InlineData("||ads.", "ads.example.com", true)]
+    [InlineData("||ads.", "x.ads.example.com", true)]
+    [InlineData("||ads.", "ads", false)]
+    [InlineData("||ads.", "x.ads", false)]
+    [InlineData("||ads.", "badads.example.com", false)]
+    [InlineData("||ads-*.", "ads-1.example.com", true)]
+    [InlineData("||ads-*.", "ads-1", false)]
+    [InlineData("|ads.", "ads.example.com", true)]
+    [InlineData("|ads.", "x.ads.example.com", false)]
+    [InlineData("||example.com.^", "www.example.com", true)]
+    [InlineData("||example.com.^", "example.com.example.org", false)]
+    [InlineData("||ads-*.example.com.^", "ads-1.example.com", true)]
+    [InlineData("example.com.", "example.com", true)]
+    [InlineData("example.com.", "example.com.example.org", false)]
+    public void Evaluate_PatternThatEndsWithADot(string rule, string domain, bool expected)
+    {
+        Assert.Equal(expected, CreateEngine(rule).Evaluate(domain).IsMatched);
+    }
+
+    [Theory]
+    [InlineData("||ads-*.пример.example^", "ads-1.пример.example")]
+    [InlineData("||ads-*.пример.example^", "x.ads-1.xn--e1afmkfd.example")]
+    public void Evaluate_InternationalizedWildcardPattern_Matches(string rule, string domain)
+    {
+        Assert.True(CreateEngine(rule).Evaluate(domain).IsMatched);
+    }
+
+    [Theory]
+    [InlineData("||a*b*c^", "abc", true)]
+    [InlineData("||a*b*c^", "x.a.b.c", true)]
+    [InlineData("||a*b*c^", "xa.b.c", false)]
+    [InlineData("||a*b*c^", "acb", false)]
+    [InlineData("||ab*ba^", "aba", false)]
+    [InlineData("||ab*ba^", "abba", true)]
+    [InlineData("|ab*ba|", "x.abba", false)]
+    [InlineData("||*^", "example.com", true)]
+    [InlineData("**ads**", "xadsx.example.com", true)]
+    [InlineData("||ads.*.com^", "ads.example.com", true)]
+    [InlineData("||ads.*.com^", "ads.com", false)]
+    [InlineData("||ADS-*.Example.com^", "ads-1.example.COM", true)]
+    public void Evaluate_Wildcard_MatchesAsItsRegularExpression(string rule, string domain, bool expected)
+    {
+        var engine = CreateEngine(rule);
+
+        Assert.Equal(expected, engine.Evaluate(domain).IsMatched);
+
+        var ruleSet = new DnsFilterRuleSet();
+        ruleSet.AddFromList(rule, DnsFilterListFormat.AdBlock);
+        Assert.Equal(expected, Regex.IsMatch(domain, Assert.Single(ruleSet.Rules).PatternText!, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(10)));
+    }
+
+    [Theory]
+    [InlineData("ads.example.com")]
+    [InlineData("x.ads.example.com")]
+    [InlineData("x=1.ads.example.com")]
+    [InlineData("a b.ads.example.com")]
+    [InlineData(@"a\032b.ads.example.com")]
+    [InlineData("x/y.ads.example.com")]
+    [InlineData("x*.ads.example.com")]
+    [InlineData("x+=.ADS.example.com.")]
+    [InlineData(@"a\.b.ads.example.com")]
+    [InlineData(@"a\\.ads.example.com")]
+    [InlineData(@"a\046b.ads.example.com")]
+    [InlineData(@"\000\010\255.ads.example.com")]
+    [InlineData("a\n.ads.example.com")]
+    [InlineData(@"\097d\s.example.com")]
+    [InlineData(@"x=1.a\d\115.example.com")]
+    [InlineData("x=1.пример.ads.example.com")]
+    [InlineData("\uD800=.ads.example.com")]
+    [InlineData("\uE02E.ads.example.com")]
+    [InlineData("x=1.y=2.z=3.ads.example.com")]
+    public void Evaluate_UnusualLabel_DoesNotBypassTheRules(string domain)
+    {
+        foreach (var rule in new[] { "||ads.example.com^", "||a*s.example.com^", "||ads.*.com^", @"/(^|\.)ads\.example\.com$/" })
+        {
+            Assert.Equal(DnsFilterAction.Block, CreateEngine(rule).Evaluate(domain).Action);
+        }
+
+        Assert.Equal(DnsFilterAction.Allow, CreateEngine("||example.com^\n@@||ads.example.com^").Evaluate(domain).Action);
+        Assert.False(CreateEngine("||example.com^$denyallow=ads.example.com").Evaluate(domain).IsMatched);
+        Assert.Equal(DnsFilterAction.Rewrite, CreateEngine("||ads.example.com^$dnsrewrite=192.0.2.1").Evaluate(domain).Action);
+    }
+
+    [Theory]
+    [InlineData(@"x\.ads.example.com")]
+    [InlineData(@"x\046ads.example.com")]
+    [InlineData(@"x\\\.ads.example.com")]
+    [InlineData(@"=.x\.ads.example.com")]
+    public void Evaluate_EscapedDot_DoesNotSeparateLabels(string domain)
+    {
+        // The name has a label "x.ads", directly under example.com
+        foreach (var rule in new[] { "||ads.example.com^", "||ads*.example.com^", "|ads.example.com^" })
+        {
+            Assert.False(CreateEngine(rule).Evaluate(domain).IsMatched);
+        }
+
+        Assert.Equal(DnsFilterAction.Block, CreateEngine("||example.com^\n@@||ads.example.com^").Evaluate(domain).Action);
+        Assert.True(CreateEngine("||example.com^$denyallow=ads.example.com").Evaluate(domain).IsMatched);
+    }
+
+    [Theory]
+    [InlineData(@"\097ds.example.com")]
+    [InlineData(@"\065ds.example.com")]
+    [InlineData(@"\a\d\s.example.com")]
+    public void Evaluate_EscapedLetters_MatchAnExactRule(string domain)
+    {
+        Assert.True(CreateEngine("|ads.example.com|").Evaluate(domain).IsMatched);
+    }
+
+    [Fact]
+    public void Evaluate_UnusualLabel_RegexSeesOneCharacterForEachOctet()
+    {
+        Assert.True(CreateEngine(@"/^[^.]{4}\.example\.com$/").Evaluate(@"a\.\000\\.example.com").IsMatched);
+        Assert.True(CreateEngine(@"/^a=b c\\\.example\.com$/").Evaluate(@"a=b\032c\\.example.com").IsMatched);
+    }
+
+    [Fact]
+    public void Evaluate_NameOfMaximalLength_Matches()
+    {
+        var engine = CreateEngine("||example.com^");
+        var label = string.Concat(Enumerable.Repeat(@"\255", 63));
+        var name = string.Join('.', label, label, label, string.Concat(Enumerable.Repeat(@"\.", 49)), "example.com");
+
+        Assert.True(engine.Evaluate(name).IsMatched);
+        Assert.False(engine.Evaluate("a" + name).IsMatched);
+    }
+
+    [Theory]
+    [InlineData(".")]
+    [InlineData("=..example.com")]
+    [InlineData(".=.example.com")]
+    [InlineData("..")]
+    [InlineData("\\")]
+    [InlineData(@"\2")]
+    [InlineData(@"\999.example.org")]
+    [InlineData(@"a\")]
+    [InlineData("\uDC00\uD800")]
+    public void Evaluate_MalformedName_DoesNotThrow(string domain)
+    {
+        Assert.False(CreateEngine("||example.com^").Evaluate(domain).IsMatched);
+    }
+
+    [Fact]
+    public void Evaluate_OrdinaryNameThatDoesNotMatch_DoesNotAllocate()
+    {
+        var engine = CreateEngine("||example.com^\n||ads-*.example.net^\n0.example.org");
+        _ = engine.Evaluate("www.example.org");
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < 100; i++)
+        {
+            _ = engine.Evaluate("www.example.org");
+        }
+
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+    }
+
+    [Fact]
+    public void Documentation_DisabledRules()
+    {
+        #region DnsFilter_DisabledRules
+        var ruleSet = new DnsFilterRuleSet();
+        ruleSet.AddFromList("/^(a+)+$/", DnsFilterListFormat.AdBlock);
+        var engine = new DnsFilterEngine(ruleSet);
+
+        // The time of this expression doubles with each "a": the evaluation is stopped, and the rule disabled
+        Assert.False(engine.Evaluate(new string('a', 60) + ".example.com").IsMatched);
+
+        var disabledRule = Assert.Single(engine.DisabledRules);
+        Assert.Equal("/^(a+)+$/", disabledRule.OriginalText);
+        #endregion
+    }
+
+    [Theory]
+    [InlineData("/^(?=a)(a+)+$/", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example.com")]
+    [InlineData("/^(a+)+$/", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example.com")]
+    [InlineData("/^(.*[ab].{0,60}){30}x$/", "abababababababababababababababababababababababababababababababa.abababababababababababababababababababababababababababababababa.abababababababababababababababababababababababababababababababa")]
+    public void Evaluate_RegexThatExceedsTheTimeLimit_IsDisabledUntilReload(string rule, string domain)
+    {
+        var ruleSet = new DnsFilterRuleSet();
+        ruleSet.AddFromList(rule + "\n||ads.example.com^", DnsFilterListFormat.AdBlock);
+        var engine = new DnsFilterEngine(ruleSet);
+        Assert.Empty(engine.DisabledRules);
+
+        // About 40 ms. The limit of the test only tells it from the seconds of an evaluation without limit
+        var stopwatch = Stopwatch.StartNew();
+        Assert.False(engine.Evaluate(domain).IsMatched);
+        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(5), $"The evaluation took {stopwatch.Elapsed}");
+
+        Assert.Equal([rule], engine.DisabledRules.Select(disabledRule => disabledRule.OriginalText));
+        Assert.True(engine.Evaluate("ads.example.com").IsMatched);
+
+        // The rule is not evaluated anymore: these evaluations would take 20 seconds
+        stopwatch.Restart();
+        for (var i = 0; i < 500; i++)
+        {
+            Assert.False(engine.Evaluate(domain).IsMatched);
+        }
+
+        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(5), $"The evaluations took {stopwatch.Elapsed}");
+
+        engine.Reload(ruleSet);
+        Assert.Empty(engine.DisabledRules);
+    }
+
+    [Fact]
+    public void Evaluate_WildcardPatternWithManyWildcards_IsFast()
+    {
+        var engine = CreateEngine("||" + string.Concat(Enumerable.Repeat("a*", 100)) + "b^");
+        var label = new string('a', 62);
+        var domain = string.Join('.', label, label, label, label);
+
+        var stopwatch = Stopwatch.StartNew();
+        for (var i = 0; i < 1000; i++)
+        {
+            Assert.False(engine.Evaluate(domain).IsMatched);
+        }
+
+        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(5), $"The evaluations took {stopwatch.Elapsed}");
+        Assert.Empty(engine.DisabledRules);
     }
 }

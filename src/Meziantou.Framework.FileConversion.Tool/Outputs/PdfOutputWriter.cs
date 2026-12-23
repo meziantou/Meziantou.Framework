@@ -12,27 +12,66 @@ internal static class PdfOutputWriter
     // The size of a pixel when an image has no resolution: 96 DPI, the CSS pixel
     private const double DefaultDpi = 96;
 
-    public static void Write(FullPath outputPath, IEnumerable<ConversionPage> pages, string? title, string? author, ConversionSettings settings, CancellationToken cancellationToken)
+    /// <summary>Writes pages to a new document, with the outlines, the links and the properties of the documents they come from.</summary>
+    /// <param name="outputPath">The path of the document.</param>
+    /// <param name="pages">The pages.</param>
+    /// <param name="source">The only input of the output, whose title and author are copied, or null.</param>
+    /// <param name="copyAttachments">Whether the attached files of the PDF inputs are copied.</param>
+    /// <param name="settings">The settings.</param>
+    /// <param name="error">The writer of the warnings.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    public static void Write(FullPath outputPath, IEnumerable<ConversionPage> pages, InputDocument? source, bool copyAttachments, ConversionSettings settings, TextWriter error, CancellationToken cancellationToken)
     {
         var document = new PdfDocument();
+        var navigation = new PdfNavigationCopier(document, outputPath);
         foreach (var page in pages)
         {
-            if (page.GetPdfPage() is { } pdfPage)
+            try
             {
-                document.Pages.Add(pdfPage);
-                continue;
+                var outputPage = page.GetPdfPage() is { } pdfPage ? document.Pages.Add(pdfPage) : AddImagePage(document, page, settings, error, cancellationToken);
+                navigation.AddPage(page, outputPage);
             }
-
-            AddImagePage(document, page, settings, cancellationToken);
+            catch (Exception ex) when (ConversionErrors.IsFileError(ex))
+            {
+                throw page.CreateError(ex);
+            }
         }
 
         if (document.Pages.Count is 0)
             throw new InvalidOperationException("The inputs have no page to write");
 
-        document.Information.Title = title;
-        document.Information.Author = author;
+        // PDF/A-2 only allows the attached files that are PDF/A documents
+        if (copyAttachments && settings.PdfConformance is PdfConformance.PdfA2B or PdfConformance.PdfA2U)
+        {
+            copyAttachments = false;
+            if (source is PdfInputDocument { Document.EmbeddedFiles.Count: > 0 })
+            {
+                error.WriteLine($"{source.Path}: the attached files are left out, because {GetName(settings.PdfConformance)} does not allow them. Use PDF/A-3 to keep them");
+            }
+        }
+
+        document.Information.Title = source?.Title;
+        document.Information.Author = source?.Author;
+        navigation.Copy(copyAttachments);
+        Save(document, outputPath, settings, cancellationToken);
+    }
+
+    /// <summary>
+    /// Writes a document whose pages are all kept, without copying them to a new document: the output keeps everything the document
+    /// has, such as its structure and its form. The signatures are removed: the output is not the document that was signed.
+    /// </summary>
+    public static void WriteDocument(FullPath outputPath, PdfDocument document, ConversionSettings settings, CancellationToken cancellationToken)
+    {
+        document.RemoveSignatures();
+        document.Encryption = null;
+        Save(document, outputPath, settings, cancellationToken);
+    }
+
+    private static void Save(PdfDocument document, FullPath outputPath, ConversionSettings settings, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
         ApplyOutputSettings(document, settings);
-        ArchiveFiles.WriteAtomically(outputPath, stream => document.Save(stream, new PdfSaveOptions { Linearize = settings.PdfLinearize }));
+        ArchiveFiles.WriteAtomically(outputPath, stream => document.Save(stream, new PdfSaveOptions { Linearize = settings.PdfLinearize }), cancellationToken);
     }
 
     /// <summary>Optimizes the document, converts it to PDF/A, and sets its encryption, as the command line asks.</summary>
@@ -85,7 +124,7 @@ internal static class PdfOutputWriter
         _ => conformance.ToString(),
     };
 
-    private static void AddImagePage(PdfDocument document, ConversionPage page, ConversionSettings settings, CancellationToken cancellationToken)
+    private static PdfPage AddImagePage(PdfDocument document, ConversionPage page, ConversionSettings settings, TextWriter error, CancellationToken cancellationToken)
     {
         PdfImage? pdfImage = null;
         var dpi = (Horizontal: DefaultDpi, Vertical: DefaultDpi);
@@ -113,6 +152,11 @@ internal static class PdfOutputWriter
         if (pdfImage is null)
         {
             using var image = page.RenderImage(cancellationToken);
+            if (image.IsAnimated && image.Frames.Count > 1)
+            {
+                error.WriteLine($"{page.Location}: the image is animated, and only its first frame is converted: a PDF page shows a single image");
+            }
+
             dpi = GetResolution(image.Metadata.Resolution);
             if (IsTurned(image.Metadata.Orientation))
             {
@@ -157,8 +201,11 @@ internal static class PdfOutputWriter
         }
 
         // The image is scaled to fit the area inside the margins, and centered
-        var areaWidth = Math.Max(1, pageSize.Width - (2 * margin));
-        var areaHeight = Math.Max(1, pageSize.Height - (2 * margin));
+        var areaWidth = pageSize.Width - (2 * margin);
+        var areaHeight = pageSize.Height - (2 * margin);
+        if (areaWidth <= 0 || areaHeight <= 0)
+            throw new ConversionException("The --page-margin is larger than the page: set a smaller margin, or a larger --page-size") { IsFatal = true };
+
         var scale = Math.Min(areaWidth / imageWidth, areaHeight / imageHeight);
         var width = imageWidth * scale;
         var height = imageHeight * scale;
@@ -167,6 +214,7 @@ internal static class PdfOutputWriter
 
         var pdfPage = document.Pages.Add(pageSize);
         pdfPage.CreateContentBuilder().DrawImage(pdfImage, x, y, width, height);
+        return pdfPage;
     }
 
     /// <summary>Gets a value indicating whether an orientation turns the image by a quarter turn, which swaps its width and its height.</summary>

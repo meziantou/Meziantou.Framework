@@ -62,4 +62,6 @@ Meziantou.Framework.FileConversion.Tool data.tar.gz --output-format zip --zip-pa
 | `--7z-password` | Encrypt the content of a 7z output with this password (AES-256) |
 | `--7z-encrypt-headers` | Also encrypt the names of the files of a 7z output, so that the archive cannot be listed without the password |
 
+An option that sets a password for a format that is not the one of the output, or an empty password, is an error: the output would not be encrypted. `--7z-encrypt-headers` needs `--7z-password`.
+
 A password on the command line can be read by the other users of the computer, and is saved in the history of the shell.

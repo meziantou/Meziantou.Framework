@@ -15,13 +15,21 @@ namespace Meziantou.Framework.FileConversionTool;
 
 internal static class Program
 {
-    public static Task<int> Main(string[] args)
+    internal const string CanceledMessage = "The conversion is canceled";
+
+    // The exit code of a process that SIGINT ends, for the shells
+    internal const int CanceledExitCode = 130;
+
+    public static async Task<int> Main(string[] args)
     {
         Console.OutputEncoding = Encoding.UTF8;
-        return MainImpl(args, configure: null);
+
+        // The tool handles the signals itself, to delete its temporary files when a step does not stop
+        using var terminationHandler = new TerminationHandler();
+        return await MainImpl(args, configuration => configuration.ProcessTerminationTimeout = null, terminationHandler.Token);
     }
 
-    internal static Task<int> MainImpl(string[] args, Action<InvocationConfiguration>? configure)
+    internal static Task<int> MainImpl(string[] args, Action<InvocationConfiguration>? configure, CancellationToken cancellationToken = default)
     {
         var defaults = new ConversionSettings();
 
@@ -194,7 +202,7 @@ internal static class Program
             Description = "The operations allowed without the owner password, separated by commas: None, Print, PrintHighQuality, Modify, CopyContent, Annotate, FillForms, ExtractForAccessibility, Assemble, All. Needs --pdf-owner-password. Default: All",
             CustomParser = result => Parse(result, ParsePermissions),
         }, format => format.Kind is FileFormatKind.Pdf);
-        var pdfFlattenFormsOption = AddFormatOption(new Option<bool>("--pdf-flatten-forms") { Description = "Draw the form fields of the PDF inputs in the content of their pages, so that their values are kept in the PDF output. Without it, the PDF output leaves the form fields out" }, format => format.Kind is FileFormatKind.Pdf);
+        var pdfFlattenFormsOption = AddFormatOption(new Option<bool>("--pdf-flatten-forms") { Description = "Draw the form fields of the PDF inputs in the content of their pages, so that their values can no longer be changed. The pages that are merged, extracted (--pages, --per-page) or converted to PDF/A lose their form fields without it" }, format => format.Kind is FileFormatKind.Pdf);
 
         // EPUB input
         var epubModeOption = AddFormatOption(new Option<EpubMode>("--epub-mode")
@@ -443,24 +451,26 @@ internal static class Program
 
         var invocationConfiguration = new InvocationConfiguration();
         configure?.Invoke(invocationConfiguration);
-        return rootCommand.Parse(args).InvokeAsync(invocationConfiguration);
+
+        // A value that starts with "@" (a password, "@2x.png") is not the name of a file of arguments
+        var parserConfiguration = new ParserConfiguration { ResponseFileTokenReplacer = null };
+        return rootCommand.Parse(args, parserConfiguration).InvokeAsync(invocationConfiguration, cancellationToken);
     }
 
     private static int Convert(ConversionSettings settings, TextWriter output, TextWriter error, CancellationToken cancellationToken)
     {
         try
         {
-            new Converter(settings, output, error).Convert(cancellationToken);
-            return 0;
+            return new Converter(settings, output, error).Convert(cancellationToken) ? 0 : 1;
         }
-        catch (ConversionException ex)
+        catch (OperationCanceledException)
         {
-            error.WriteLine(ex.Message);
+            error.WriteLine(CanceledMessage);
+            return CanceledExitCode;
         }
-        catch (Exception ex) when (ex is IOException or InvalidDataException or FormatException or ArgumentException or InvalidOperationException or NotSupportedException or UnauthorizedAccessException or ImageException or Pdf.PdfException or Email.EmailException)
+        catch (Exception ex) when (ConversionErrors.IsFileError(ex))
         {
-            // The errors of the files: invalid or unsupported content, files that cannot be read or written
-            error.WriteLine(ex.Message);
+            error.WriteLine(ConversionErrors.GetMessage(ex));
         }
 
         return 1;

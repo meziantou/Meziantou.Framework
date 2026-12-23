@@ -24,7 +24,7 @@ Assert.Equal("docs@example.com", file.Entries[0].Owners[1].Name);
 | [EmailAddress](cref:Meziantou.Framework.CodeOwners.CodeOwnerType.EmailAddress) | `user@example.com` | `user@example.com` |
 | [Role](cref:Meziantou.Framework.CodeOwners.CodeOwnerType.Role) | `@@developer`, `@@maintainer`, `@@owner` (GitLab only) | `developer`, `maintainer`, `owner` |
 
-The parser does not check that a user, a team or an address exists: it only checks the syntax. A token that is neither a username nor an email address makes the file invalid. See [Handling errors](05-HandlingErrors.md).
+The parser does not check that a user, a team or an address exists: it only checks the syntax. A token that is neither a username nor an email address makes the file invalid, and so does a name that no user or team can have: the names are made of ASCII letters, digits, `_`, `-` and `.`, and `/` separates their parts, which do not start with a `-`. For example, `@user1,` is an error, because owners are separated by spaces. GitLab ignores the punctuation after an email address and the `.` after a name, and so does the GitLab dialect: `docs@example.com,` is the address `docs@example.com`, and `@user1.` is the user `user1`. See [Handling errors](05-HandlingErrors.md).
 
 ## Find the owners of a path
 
@@ -69,25 +69,70 @@ Assert.Empty(generated.Owners);
 ```
 <!-- endref -->
 
-- A line that starts with `#` is a comment. A `#` after the pattern starts a comment too.
+- A line that starts with `#` is a comment. With GitHub, a `#` after the pattern starts a comment too. With GitLab, the owners that follow the `#` are read: see [Inline comments](#inline-comments).
 - In a GitLab section that has default owners, an entry without owners gets the default owners of the section instead. See [Default owners](04-GitLabSections.md#default-owners).
+
+## Inline comments
+
+GitHub ignores the text that follows a `#` after the pattern. GitLab does not support inline comments: it reads the owners in the text, and ignores the other words. The parser does the same for each dialect:
+
+<!-- ref:../../tests/Meziantou.Framework.CodeOwners.Tests/CodeOwnersParserTests.cs;region=CodeOwners_InlineComments;format=md-fenced-code-block;dedent=true -->
+```csharp
+const string Content = """
+    *.rb @ruby-team # approved by @alice
+    """;
+
+// GitHub ignores the comment
+var github = CodeOwnersFile.Parse(Content, CodeOwnersDialect.GitHub);
+Assert.Equal(["ruby-team"], github.GetOwners("app.rb").Select(owner => owner.Name));
+
+// GitLab has no inline comments: it reads the owners after the '#'
+var gitlab = CodeOwnersFile.Parse(Content, CodeOwnersDialect.GitLab);
+Assert.Equal(["ruby-team", "alice"], gitlab.GetOwners("app.rb").Select(owner => owner.Name));
+```
+<!-- endref -->
+
+- With GitLab, the words after the `#` never make the file invalid. The owners are found as in the rest of the line, so `# ask @alice, please` gives the owner `alice`: see [Owners with punctuation](#owners-with-punctuation).
+- With GitLab, an entry whose comment has no owners, such as `*.md # nobody`, has no owners, even in a section that has default owners.
+- The `#` must follow a space or a tab. With GitHub, `@user#1` is not a valid owner. With GitLab, it is the owner `user`.
+
+## Owners with punctuation
+
+GitHub and GitLab do not find the owners of a line the same way. With GitHub, each word is an owner, or an error. GitLab searches the owners in each word, and ignores the rest of the word:
+
+| Text | GitHub | GitLab |
+| --- | --- | --- |
+| `@user,` | Error | `user` |
+| `@org/` | Error | `org` |
+| `docs@example.com,` | `docs@example.com,` | `docs@example.com` |
+| `@user1,@user2` | Error | `user1`, `user1,@user2` and `user2` |
+| `(@user)` | `(@user)` | `(@user` and `user` |
+| `@user.git` | `user.git` | `user.gi` |
+
+- As on GitLab, a `@` in the middle of a word can be both the start of a username and a part of an email address, so `@user1,@user2` also gives the address `user1,@user2`. Separate the owners with spaces.
+- A word where GitLab finds no owner, such as `docs-team` or `@-user`, makes the file invalid, unless it follows a `#`.
+- An owner that is written several times on a line is only once in the list with GitLab.
 
 ## Escaped patterns
 
-A backslash escapes the next character of a pattern, so that a pattern can contain a space, start with `#`, or match a `*` literally. The [Pattern](cref:Meziantou.Framework.CodeOwners.CodeOwnersEntry.Pattern) property holds the pattern without the backslashes:
+A backslash escapes the next character of a pattern, so that a pattern can contain a space, start with `#` (GitLab only), or match a `*` literally. The [Pattern](cref:Meziantou.Framework.CodeOwners.CodeOwnersEntry.Pattern) property holds the pattern without the backslashes:
 
 <!-- ref:../../tests/Meziantou.Framework.CodeOwners.Tests/CodeOwnersParserTests.cs;region=CodeOwners_EscapedPattern;format=md-fenced-code-block;dedent=true -->
 ```csharp
 var file = CodeOwnersFile.Parse("""
     /docs/User\ Guide.md @docs-team
     \#notes.txt @user1
-    """, CodeOwnersDialect.GitHub);
+    """, CodeOwnersDialect.GitLab);
 
 // The backslashes are removed from the pattern
 Assert.Equal("/docs/User Guide.md", file.Entries[0].Pattern);
 Assert.Equal("#notes.txt", file.Entries[1].Pattern);
 ```
 <!-- endref -->
+
+GitHub does not support a `\#` at the start of a pattern. The library reads it as a `#` with both dialects: see [Limitations](07-Limitations.md).
+
+With GitLab, a space that follows a backslash is always a part of the pattern, even when this backslash is escaped: `a\\ @user1` is a pattern without owners.
 
 A backslash at the end of a line does not join the next line: an entry never spans several lines. Matching uses the pattern as written, so `\*.md` only matches a file named `*.md`.
 
@@ -115,6 +160,8 @@ Assert.Equal("[Docs][2] @docs-team", entry.Section?.ToString());
 - [CodeOwnersEntry.ToString](cref:Meziantou.Framework.CodeOwners.CodeOwnersEntry.ToString) returns the pattern, as written in the file, and the owners. The section header is not part of the entry: write [CodeOwnersSection.ToString](cref:Meziantou.Framework.CodeOwners.CodeOwnersSection.ToString) on the line before.
 - [CodeOwner.ToString](cref:Meziantou.Framework.CodeOwners.CodeOwner.ToString) returns `@user`, `@@role` or the email address.
 - Comments are not kept, and an entry that got the default owners of its section writes them on its own line.
+- With GitLab, an exclusion such as `!*.md` has no owners, and the text that follows it is not kept: see [Exclusions](06-MatchingPaths.md#exclusions).
+- An entry without owners in a section that has default owners ends with a `#`, as in `*.md #`. Without it, the entry would get the default owners when the text is parsed.
 
 ## Compare entries
 

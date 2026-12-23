@@ -53,6 +53,52 @@ public sealed class PrintTests : IDisposable
     }
 
     [Fact]
+    public void EnumeratePages_RendersThePagesOnDemand()
+    {
+        var context = _pages.Load("""
+            <style>@page { size: 100px 80px; margin: 0 } div { height: 80px }</style>
+            <div style='background: lime'></div><div style='background: blue'></div><div style='background: red'></div>
+            """);
+        var events = new List<string>();
+        context.Window.AddEventListener("beforeprint", e => events.Add(e.Type));
+        context.Window.AddEventListener("afterprint", e => events.Add(e.Type));
+
+        var pages = context.EnumeratePages();
+        Assert.Empty(events);
+
+        // The document is being printed until the enumerator is disposed, even when only the first pages are used
+        using (var enumerator = pages.GetEnumerator())
+        {
+            Assert.True(enumerator.MoveNext());
+            using var first = enumerator.Current;
+            Assert.Equal((100, 80), (first.Width, first.Height));
+            Assert.Equal(Colors.Lime, first.GetPixel(50, 40));
+            Assert.Equal(["beforeprint"], events);
+            Assert.Throws<InvalidOperationException>(() => context.RenderPages());
+
+            Assert.True(enumerator.MoveNext());
+            using var second = enumerator.Current;
+            Assert.Equal(Colors.Blue, second.GetPixel(50, 40));
+        }
+
+        Assert.Equal(["beforeprint", "afterprint"], events);
+
+        // The pages are the ones of RenderPages
+        var expected = context.RenderPages();
+        var actual = context.EnumeratePages().ToList();
+        try
+        {
+            Assert.Equal(3, actual.Count);
+            Assert.Equal(expected.Select(page => page.GetPixel(50, 40)), actual.Select(page => page.GetPixel(50, 40)));
+        }
+        finally
+        {
+            DisposeAll(expected);
+            DisposeAll(actual);
+        }
+    }
+
+    [Fact]
     public void RenderPages_OmitBackground_TheSheetIsTransparent()
     {
         var context = _pages.Load("<style>@page { size: 100px 80px; margin: 10px }</style><div style='height: 20px; background: blue'></div>");

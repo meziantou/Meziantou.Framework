@@ -13,8 +13,9 @@ internal static class ComicOutputWriter
     /// <param name="pages">The pages.</param>
     /// <param name="pageCount">The number of pages, when it is known, to pad the names of the entries.</param>
     /// <param name="settings">The settings.</param>
+    /// <param name="error">The writer of the warnings.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    public static void Write(FullPath outputPath, FileFormat outputFormat, IEnumerable<ConversionPage> pages, int? pageCount, ConversionSettings settings, CancellationToken cancellationToken)
+    public static void Write(FullPath outputPath, FileFormat outputFormat, IEnumerable<ConversionPage> pages, int? pageCount, ConversionSettings settings, TextWriter error, CancellationToken cancellationToken)
     {
         // The names of the entries are padded to at least 4 digits, or to the number of pages, so that they sort in order
         var padding = Math.Max(pageCount?.ToString(CultureInfo.InvariantCulture).Length ?? 0, 4);
@@ -27,18 +28,25 @@ internal static class ComicOutputWriter
             foreach (var page in pages)
             {
                 index++;
-                var (data, format) = GetPageImage(page, settings, cancellationToken);
-                var name = index.ToString(CultureInfo.InvariantCulture).PadLeft(padding, '0') + FileFormat.FromImageFormat(format).DefaultExtension;
-                using var content = new MemoryStream(data.ToArray(), writable: false);
-                writer.AddFile(name, content, lastWriteTime: null, unixFileMode: null);
+                try
+                {
+                    var (data, format) = GetPageImage(page, settings, error, cancellationToken);
+                    var name = index.ToString(CultureInfo.InvariantCulture).PadLeft(padding, '0') + FileFormat.FromImageFormat(format).DefaultExtension;
+                    using var content = new MemoryStream(data.ToArray(), writable: false);
+                    writer.AddFile(name, content, lastWriteTime: null, unixFileMode: null, cancellationToken);
+                }
+                catch (Exception ex) when (ConversionErrors.IsFileError(ex))
+                {
+                    throw page.CreateError(ex);
+                }
             }
 
             if (index is 0)
                 throw new InvalidOperationException("The inputs have no page to write");
-        });
+        }, cancellationToken);
     }
 
-    private static (ReadOnlyMemory<byte> Data, ImageFormat Format) GetPageImage(ConversionPage page, ConversionSettings settings, CancellationToken cancellationToken)
+    private static (ReadOnlyMemory<byte> Data, ImageFormat Format) GetPageImage(ConversionPage page, ConversionSettings settings, TextWriter error, CancellationToken cancellationToken)
     {
         var targetFormat = settings.ComicImageFormat switch
         {
@@ -65,11 +73,10 @@ internal static class ComicOutputWriter
             targetFormat = ImageFormat.Png;
         }
 
-        using var image = page.RenderImage(cancellationToken);
-        image.AutoOrient(cancellationToken);
-        settings.ResizeImage(image, cancellationToken);
+        var encoder = settings.CreateEncoder(targetFormat, extension: null);
+        using var image = settings.RenderImage(page, encoder, error, cancellationToken);
         using var output = new MemoryStream();
-        image.Save(output, settings.CreateEncoder(targetFormat, extension: null));
+        image.Save(output, encoder);
         return (output.ToArray(), targetFormat);
     }
 }

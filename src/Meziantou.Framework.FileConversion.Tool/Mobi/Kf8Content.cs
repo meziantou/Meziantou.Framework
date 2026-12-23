@@ -22,6 +22,9 @@ internal sealed partial class Kf8Content
     private const int FileNumberTag = 3;
     private const int PositionTag = 6;
 
+    // The bytes moved to insert the fragments in their skeletons: a second or so
+    private const long MaxMovedLength = 4L * 1024 * 1024 * 1024;
+
     private Kf8Content(IReadOnlyList<byte[]> parts, IReadOnlyList<bool> partsAreXml, IReadOnlyList<byte[]> flows, IReadOnlySet<int> resourceIndexes, IReadOnlyList<int>? imagePages)
     {
         Parts = parts;
@@ -81,14 +84,15 @@ internal sealed partial class Kf8Content
         for (var i = 1; i < flowRanges.Count; i++)
         {
             var (start, end) = flowRanges[i];
-            flows.Add(ConvertUrls(text.AsSpan(start, end - start).ToArray(), resources, links: null, flows: null, currentPart: -1));
+            flows.Add(ConvertUrls(text.AsSpan(start, end - start).ToArray(), resources, links: null, svgImages: null, currentPart: -1));
         }
 
         var links = new LinkResolver(parts, fragments);
+        var svgImages = new SvgImages(flows);
         var convertedParts = new List<byte[]>(parts.Count);
         for (var i = 0; i < parts.Count; i++)
         {
-            convertedParts.Add(ConvertUrls(parts[i].Data, resources, links, flows, i));
+            convertedParts.Add(ConvertUrls(parts[i].Data, resources, links, svgImages, i));
         }
 
         var partsAreXml = new List<bool>(convertedParts.Count);
@@ -195,6 +199,8 @@ internal sealed partial class Kf8Content
 
         var parts = new List<Part>();
         var fragmentIndex = 0;
+        var totalLength = 0L;
+        var movedLength = 0L;
         foreach (var entry in MobiIndex.Read(book, header.SkeletonIndex))
         {
             var fragmentCount = entry.GetValue(SkeletonFragmentCountTag, 0) ?? 0;
@@ -207,20 +213,43 @@ internal sealed partial class Kf8Content
                 throw new InvalidDataException("A skeleton of the book has more fragments than the fragment index");
 
             // The fragments follow their skeleton in the text, and are inserted into it at their positions
-            var part = new List<byte>(text.Slice((int)start, (int)length).ToArray());
             var position = (long)start + length;
+            var fragmentsLength = 0L;
+            for (var i = 0; i < fragmentCount; i++)
+            {
+                fragmentsLength += fragments[fragmentIndex + i].Length;
+            }
+
+            if (fragmentsLength > text.Length - position)
+                throw new InvalidDataException("A fragment of the book is outside of its skeleton or its text");
+
+            // The skeletons are at distinct places of the text in a valid book: many skeletons at the same place would copy it many times
+            totalLength += length + fragmentsLength;
+            if (totalLength > MobiBook.MaxTextLength)
+                throw new InvalidDataException("The documents of the book are larger than its text");
+
+            var part = new byte[length + fragmentsLength];
+            var partLength = (int)length;
+            text.Slice((int)start, partLength).CopyTo(part);
             for (var i = 0; i < fragmentCount; i++)
             {
                 var fragment = fragments[fragmentIndex++];
                 var insertPosition = fragment.InsertPosition - start;
-                if (fragment.Length > text.Length - position || insertPosition < 0 || insertPosition > part.Count)
+                if (insertPosition < 0 || insertPosition > partLength)
                     throw new InvalidDataException("A fragment of the book is outside of its skeleton or its text");
 
-                part.InsertRange((int)insertPosition, text.Slice((int)position, (int)fragment.Length));
+                // A fragment is usually near the end of the previous one: the end of the skeleton after it is short
+                movedLength += partLength - insertPosition;
+                if (movedLength > MaxMovedLength)
+                    throw new InvalidDataException("The fragments of the book are inserted in too many places");
+
+                part.AsSpan((int)insertPosition, partLength - (int)insertPosition).CopyTo(part.AsSpan((int)insertPosition + (int)fragment.Length));
+                text.Slice((int)position, (int)fragment.Length).CopyTo(part.AsSpan((int)insertPosition));
+                partLength += (int)fragment.Length;
                 position += fragment.Length;
             }
 
-            parts.Add(new Part([.. part], (int)start, (int)position));
+            parts.Add(new Part(part, (int)start, (int)position));
         }
 
         if (parts.Count is 0)
@@ -229,24 +258,16 @@ internal sealed partial class Kf8Content
         return (parts, fragments);
     }
 
-    private static byte[] ConvertUrls(byte[] data, HashSet<int> resources, LinkResolver? links, List<byte[]>? flows, int currentPart)
+    private static byte[] ConvertUrls(byte[] data, HashSet<int> resources, LinkResolver? links, SvgImages? svgImages, int currentPart)
     {
         // Latin-1 maps each byte to one character: the bytes of the UTF-8 text are kept as they are
         var text = Encoding.Latin1.GetString(data);
 
         // An image that is an SVG flow is replaced with the SVG markup, as the Kindle readers do: an SVG image does not load
         // the images it shows, such as the image of a cover
-        if (flows is not null)
+        if (svgImages is not null)
         {
-            text = SvgImageRegex().Replace(text, match =>
-            {
-                if (!TryParseBase32(match.Groups["index"].ValueSpan, out var index) || index is 0 || index >= flows.Count)
-                    return match.Value;
-
-                var flow = Encoding.Latin1.GetString(flows[index]);
-                var start = flow.IndexOf("<svg", StringComparison.OrdinalIgnoreCase);
-                return start >= 0 ? flow[start..] : match.Value;
-            });
+            text = SvgImageRegex().Replace(text, match => (TryParseBase32(match.Groups["index"].ValueSpan, out var index) ? svgImages.GetMarkup(index) : null) ?? match.Value);
         }
 
         text = EmbedRegex().Replace(text, match =>
@@ -326,6 +347,35 @@ internal sealed partial class Kf8Content
     [SuppressMessage("Security", "MA0009:Regular expressions should not be vulnerable to Denial of Service attacks", Justification = "The regex matches in linear time")]
     [GeneratedRegex("""<body\b""", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex BodyRegex();
+
+    /// <summary>The markup of the flows that are SVG images. A flow that many images show is copied for each of them: the total length of the copies is limited.</summary>
+    private sealed class SvgImages(List<byte[]> flows)
+    {
+        private readonly Dictionary<int, string?> _markups = [];
+        private long _totalLength;
+
+        /// <summary>Gets the markup of a flow, or null when it is not an SVG image.</summary>
+        /// <exception cref="InvalidDataException">The images of the book are too large.</exception>
+        public string? GetMarkup(int index)
+        {
+            if (index is 0 || index >= flows.Count)
+                return null;
+
+            if (!_markups.TryGetValue(index, out var markup))
+            {
+                var flow = Encoding.Latin1.GetString(flows[index]);
+                var start = flow.IndexOf("<svg", StringComparison.OrdinalIgnoreCase);
+                markup = start >= 0 ? flow[start..] : null;
+                _markups.Add(index, markup);
+            }
+
+            _totalLength += markup?.Length ?? 0;
+            if (_totalLength > MobiBook.MaxTextLength)
+                throw new InvalidDataException("The SVG images of the book are too large");
+
+            return markup;
+        }
+    }
 
     /// <summary>A document of the book, and the positions of the text it comes from.</summary>
     private sealed record Part(byte[] Data, int Start, int End);

@@ -158,6 +158,55 @@ public sealed class CssTransitionsTests : IDisposable
     }
 
     [Theory]
+    [InlineData("#target { width: 50cqw }")]
+    [InlineData("#target { --w: 50cqw; width: var(--w) }")]
+    [InlineData("@function --f() { result: 50cqw } #target { width: --f() }")]
+    public void ContainerResizedByASibling_StartsTheTransitionsOfTheContainerUnits(string css)
+    {
+        var document = Load("<!DOCTYPE html><style>#flex { display: flex; width: 400px } #sibling { width: 100px } #container { flex: 1; container-type: inline-size } #target { transition: width 1s linear } " + css
+            + "</style><div id=flex><div id=sibling></div><div id=container><div id=target></div></div></div>");
+        var target = document.GetElementById("target")!;
+        Assert.Equal("150px", GetComputed(target, "width"));
+
+        document.GetElementById("sibling")!.SetAttribute("style", "width: 200px");
+        Assert.Equal("150px", GetComputed(target, "width"));
+        Assert.Single(target.GetAnimations());
+        Advance(2000);
+        Assert.Equal("100px", GetComputed(target, "width"));
+    }
+
+    [Theory]
+    [InlineData("#target { width: attr(data-w type(<length>)) }", true)]
+    [InlineData("#target { width: calc(10px * sibling-index()) }", false)]
+    [InlineData("@function --f() { result: attr(data-w type(<length>)) } #target { width: --f() }", true)]
+    [InlineData("@function --f(--w) { result: var(--w) } #target { width: --f(attr(data-w type(<length>))) }", true)]
+    [InlineData("@function --f() { result: --g() } @function --g() { result: attr(data-w type(<length>)) } #target { width: calc(--f() + 0px) }", true)]
+    [InlineData("@function --\\66 () { result: attr(data-w type(<length>)) } #target { width: --\\66 () }", true)]
+    [InlineData("@mixin --m(--w <length>: attr(data-w type(<length>))) { width: var(--w) } #target { @apply --m() }", true)]
+    [InlineData("@function --f() { result: calc(10px * sibling-index()) } #target { width: --f() }", false)]
+    [InlineData("@mixin --m(--w <length>: calc(10px * sibling-index())) { width: var(--w) } #target { @apply --m() }", false)]
+    public void ValueOfTheElementReadByAFunction_StartsATransition(string css, bool changeAttribute)
+    {
+        var document = Load("<!DOCTYPE html><style>#target { transition: width 1s linear } " + css + "</style><div><div id=target data-w=10px></div></div>");
+        var target = document.GetElementById("target")!;
+        Assert.Equal("10px", GetComputed(target, "width"));
+
+        if (changeAttribute)
+        {
+            target.SetAttribute("data-w", "20px");
+        }
+        else
+        {
+            target.ParentNode!.InsertBefore(document.CreateElement("p"), target);
+        }
+
+        Assert.Equal("10px", GetComputed(target, "width"));
+        Assert.Single(target.GetAnimations());
+        Advance(2000);
+        Assert.Equal("20px", GetComputed(target, "width"));
+    }
+
+    [Theory]
     [InlineData("opacity", "opacity: 0.9", 0)]
     [InlineData("opacity", "opacity: inherit", 1)]
     [InlineData("opacity", "--a: inherit; opacity: var(--b, inherit)", 1)]

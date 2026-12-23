@@ -44,12 +44,17 @@ internal sealed class CssLonghandSnapshot(CssLonghandValue value)
             return CssValueDependencies.None;
 
         var result = CssValueDependencies.None;
-        if (Contains(text, "attr(") || Contains(text, "sibling-"))
+        if (Contains(text, "attr(") || Contains(text, "sibling-") || ContainsDashedFunction(text) || (text.Contains('\\', StringComparison.Ordinal) && text.Contains('(', StringComparison.Ordinal)))
         {
             result |= CssValueDependencies.Element;
         }
 
-        if (Contains(text, "cq") || Contains(text, "revert"))
+        if (Contains(text, "cq"))
+        {
+            result |= CssValueDependencies.ContainerSize;
+        }
+
+        if (Contains(text, "revert"))
         {
             result |= CssValueDependencies.StyleSheets;
         }
@@ -57,6 +62,28 @@ internal sealed class CssLonghandSnapshot(CssLonghandValue value)
         return result;
 
         static bool Contains(string text, string value) => text.Contains(value, StringComparison.OrdinalIgnoreCase);
+
+        // The result of a custom function (--name(...)) may depend on the element, which its text does not show (nor the one of a
+        // function whose name is escaped). The name of a custom property (var(--name)) is not a function: the value of the custom
+        // property is compared too.
+        static bool ContainsDashedFunction(string text)
+        {
+            var remaining = text.AsSpan();
+            while (remaining.IndexOf("--", StringComparison.Ordinal) is var start and >= 0)
+            {
+                remaining = remaining[(start + 2)..];
+                var end = remaining.IndexOfAny(" \t\n\r\f,;:!/(){}[]");
+                if (end < 0)
+                    return false;
+
+                if (remaining[end] == '(')
+                    return true;
+
+                remaining = remaining[end..];
+            }
+
+            return false;
+        }
     }
 }
 
@@ -66,14 +93,17 @@ internal enum CssValueDependencies : byte
 {
     None = 0,
 
-    /// <summary>The attributes or the position of the element (<c>attr()</c>, <c>sibling-index()</c>, <c>sibling-count()</c>).</summary>
+    /// <summary>The attributes or the position of the element (<c>attr()</c>, <c>sibling-index()</c>, <c>sibling-count()</c>), directly or in a custom function.</summary>
     Element = 1,
 
     /// <summary>
-    /// The other rules of the style sheets: the size of a query container, and the other declarations of the property
-    /// (a substitution that results in <c>revert</c>, <c>revert-layer</c> or <c>revert-rule</c>).
+    /// The other rules of the style sheets: the other declarations of the property (a substitution that results in <c>revert</c>,
+    /// <c>revert-layer</c> or <c>revert-rule</c>).
     /// </summary>
     StyleSheets = 2,
+
+    /// <summary>The size of a query container (the <c>cqw</c>, <c>cqh</c>... units), which the layout of any element may change.</summary>
+    ContainerSize = 4,
 }
 
 /// <summary>Parses the values of properties, expands the shorthands and serializes them (https://drafts.csswg.org/cssom/#serialize-a-css-value).</summary>

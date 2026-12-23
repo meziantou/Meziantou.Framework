@@ -484,7 +484,43 @@ internal sealed partial class ComputedStyle
     private bool HasSameDeclarationsAs(ComputedStyle other, bool acrossStyleSheets)
     {
         // (the overlay of an element depends on whether it is in the top layer, not on its cascaded values)
-        return ReferenceEquals(Element, other.Element) && PseudoElement == other.PseudoElement && _hasOverlayAutoRule == other._hasOverlayAutoRule && HaveSameCascadedValues(_cascaded, other._cascaded, acrossStyleSheets);
+        if (!ReferenceEquals(Element, other.Element) || PseudoElement != other.PseudoElement || _hasOverlayAutoRule != other._hasOverlayAutoRule)
+            return false;
+
+        // The values that depend on the element (attr(), the tree-counting functions) or on the size of a container are not the same
+        // values because their declarations are the same (the two styles often share their cascaded values)
+        var dependencies = CssValueDependencies.Element | CssValueDependencies.ContainerSize;
+        if (acrossStyleSheets)
+        {
+            dependencies |= CssValueDependencies.StyleSheets;
+        }
+
+        return (CascadeDependencies & dependencies) == CssValueDependencies.None && HaveSameCascadedValues(_cascaded, other._cascaded);
+    }
+
+    private CssValueDependencies? _cascadeDependencies;
+
+    /// <summary>
+    /// What the computed values depend on, other than the cascaded values: found once by style, so the comparison of the styles of
+    /// the descendants of an element (see <see cref="InheritsSameValuesAs"/>) does not enumerate its cascaded values each time.
+    /// </summary>
+    private CssValueDependencies CascadeDependencies
+    {
+        get
+        {
+            if (_cascadeDependencies is { } dependencies)
+                return dependencies;
+
+            dependencies = CssValueDependencies.None;
+            foreach (var value in _cascaded.Values)
+            {
+                // (the arguments of a mixin and its local variables may depend on the element, or on other rules)
+                dependencies |= value.Mixin is null ? value.Dependencies : CssValueDependencies.Element | CssValueDependencies.StyleSheets;
+            }
+
+            _cascadeDependencies = dependencies;
+            return dependencies;
+        }
     }
 
     /// <summary>
@@ -583,7 +619,7 @@ internal sealed partial class ComputedStyle
         return false;
     }
 
-    private static bool HaveSameCascadedValues(Dictionary<string, CascadedValue> a, Dictionary<string, CascadedValue> b, bool acrossStyleSheets)
+    private static bool HaveSameCascadedValues(Dictionary<string, CascadedValue> a, Dictionary<string, CascadedValue> b)
     {
         if (ReferenceEquals(a, b))
             return true;
@@ -591,14 +627,9 @@ internal sealed partial class ComputedStyle
         if (a.Count != b.Count)
             return false;
 
-        var dependencies = acrossStyleSheets ? CssValueDependencies.Element | CssValueDependencies.StyleSheets : CssValueDependencies.Element;
         foreach (var (name, value) in a)
         {
             if (!b.TryGetValue(name, out var other) || !value.Value.Equals(other.Value) || !Equals(value.Source, other.Source) || value.IsImportant != other.IsImportant)
-                return false;
-
-            // The values of attr() and of the tree-counting functions depend on the element, not only on the cascaded value
-            if ((value.Dependencies & dependencies) != CssValueDependencies.None || (acrossStyleSheets && value.Mixin is not null))
                 return false;
         }
 

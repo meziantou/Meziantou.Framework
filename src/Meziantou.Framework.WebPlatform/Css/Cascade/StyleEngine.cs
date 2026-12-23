@@ -197,7 +197,7 @@ internal sealed partial class StyleEngine
     /// <summary>
     /// Whether the style sheets changed since the before-change styles, but not the rules that the computed values depend on (see
     /// <see cref="IsStyleSheetChangeComparable"/>): the before-change styles are also comparable by their cascaded values, except
-    /// for the values that depend on the style sheets (see <see cref="CssValueDependencies.StyleSheets"/>).
+    /// for the values that depend on the style sheets (see <see cref="CssValueDependencies"/>).
     /// </summary>
     internal bool BeforeChangeComparableByCascadeAcrossStyleSheets
     {

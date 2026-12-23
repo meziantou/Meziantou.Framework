@@ -1489,6 +1489,39 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
     }
 
     [Fact]
+    public void WebCrypto_ClonedPrivateKeys_AreUsable()
+    {
+        var document = Load("""
+            <script>
+              const equal = (a, b) => new Uint8Array(a).join() === new Uint8Array(b).join();
+              (async () => {
+                const results = [];
+                for (const name of ['Ed25519', 'Ed448']) {
+                  const { publicKey, privateKey } = await crypto.subtle.generateKey(name, false, ['sign', 'verify']);
+                  const data = new Uint8Array([1, 2, 3]);
+                  const signature = await crypto.subtle.sign(name, structuredClone(privateKey), data);
+                  results.push(equal(signature, await crypto.subtle.sign(name, privateKey, data)), await crypto.subtle.verify(name, structuredClone(publicKey), signature, data));
+                }
+
+                for (const name of ['MLKEM768-P256', 'MLKEM768-X25519', 'MLKEM1024-P384']) {
+                  const { publicKey, privateKey } = await crypto.subtle.generateKey(name, true, ['encapsulateBits', 'decapsulateBits']);
+                  const { sharedKey, ciphertext } = await crypto.subtle.encapsulateBits(name, structuredClone(publicKey));
+                  const imported = await crypto.subtle.importKey('raw-seed', await crypto.subtle.exportKey('raw-seed', privateKey), name, false, ['decapsulateBits']);
+                  for (const key of [privateKey, structuredClone(privateKey), imported]) {
+                    results.push(equal(sharedKey, await crypto.subtle.decapsulateBits(name, key, ciphertext)));
+                  }
+                }
+
+                document.title = results.join();
+              })().catch(e => { document.title = String(e); });
+            </script>
+            """);
+        _contexts.EventLoop.RunUntilIdle();
+        Assert.Equal(string.Join(',', Enumerable.Repeat("true", 13)), document.Title);
+        Assert.Empty(_errors);
+    }
+
+    [Fact]
     public void Limits_WebCryptoAllocations_AreOperationErrors()
     {
         const int MemoryLimit = 64 * 1024 * 1024;

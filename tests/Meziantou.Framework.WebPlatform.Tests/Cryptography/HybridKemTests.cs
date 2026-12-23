@@ -82,7 +82,7 @@ public sealed class HybridKemTests
         var randomness = Enumerable.Repeat((byte)(0x64 + index), HybridKem.GetRandomnessLength(name)).ToArray();
 
         // DeriveKeyPair(seed).ek
-        var encapsulationKey = HybridKem.GetEncapsulationKey(name, seed);
+        var encapsulationKey = GetEncapsulationKey(name, seed);
         Assert.Equal(HybridKem.GetEncapsulationKeyLength(name), encapsulationKey.Length);
         Assert.Equal(expectedEncapsulationKeyHash, Sha256(encapsulationKey));
 
@@ -93,7 +93,18 @@ public sealed class HybridKemTests
         Assert.Equal(expectedSharedKey, Convert.ToHexStringLower(sharedKey));
 
         // Decaps(dk, ct): the ciphertext is the one of the vector (same hash)
-        Assert.Equal(expectedSharedKey, Convert.ToHexStringLower(HybridKem.Decapsulate(name, seed, ciphertext)));
+        Assert.Equal(expectedSharedKey, Convert.ToHexStringLower(Decapsulate(name, seed, ciphertext)));
+    }
+
+    [Theory]
+    [MemberData(nameof(Names))]
+    public void ExpandSeed_DoesNotAllocateForEachBitOfTheScalar(string name)
+    {
+        var seed = new byte[HybridKem.SeedLength];
+        HybridKem.ExpandSeed(name, seed);
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        HybridKem.ExpandSeed(name, seed);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocated, 0, 100_000);
     }
 
     [Theory]
@@ -101,13 +112,13 @@ public sealed class HybridKemTests
     public void Encapsulate_RoundTrip(string name)
     {
         var seed = RandomNumberGenerator.GetBytes(HybridKem.SeedLength);
-        var encapsulationKey = HybridKem.GetEncapsulationKey(name, seed);
-        Assert.Equal(encapsulationKey, HybridKem.GetEncapsulationKey(name, seed));
+        var encapsulationKey = GetEncapsulationKey(name, seed);
+        Assert.Equal(encapsulationKey, GetEncapsulationKey(name, seed));
 
         var (sharedKey, ciphertext) = HybridKem.Encapsulate(name, encapsulationKey);
         Assert.Equal(HybridKem.SharedKeyLength, sharedKey.Length);
         Assert.Equal(HybridKem.GetCiphertextLength(name), ciphertext.Length);
-        Assert.Equal(sharedKey, HybridKem.Decapsulate(name, seed, ciphertext));
+        Assert.Equal(sharedKey, Decapsulate(name, seed, ciphertext));
 
         // Encapsulation is randomized
         var (otherSharedKey, otherCiphertext) = HybridKem.Encapsulate(name, encapsulationKey);
@@ -116,7 +127,7 @@ public sealed class HybridKemTests
 
         // Another decapsulation key gives another shared key (ML-KEM implicit rejection, other scalar)
         var otherSeed = RandomNumberGenerator.GetBytes(HybridKem.SeedLength);
-        Assert.NotEqual(sharedKey, HybridKem.Decapsulate(name, otherSeed, ciphertext));
+        Assert.NotEqual(sharedKey, Decapsulate(name, otherSeed, ciphertext));
     }
 
     [Theory]
@@ -124,13 +135,13 @@ public sealed class HybridKemTests
     public void Decapsulate_ModifiedPqCiphertext_ImplicitRejection(string name)
     {
         var seed = RandomNumberGenerator.GetBytes(HybridKem.SeedLength);
-        var (sharedKey, ciphertext) = HybridKem.Encapsulate(name, HybridKem.GetEncapsulationKey(name, seed));
+        var (sharedKey, ciphertext) = HybridKem.Encapsulate(name, GetEncapsulationKey(name, seed));
 
         // ML-KEM rejects implicitly: a modified ct_PQ gives a pseudorandom shared key, not an error
         ciphertext[0] ^= 1;
-        var rejected = HybridKem.Decapsulate(name, seed, ciphertext);
+        var rejected = Decapsulate(name, seed, ciphertext);
         Assert.NotEqual(sharedKey, rejected);
-        Assert.Equal(rejected, HybridKem.Decapsulate(name, seed, ciphertext));
+        Assert.Equal(rejected, Decapsulate(name, seed, ciphertext));
     }
 
     [Fact]
@@ -139,9 +150,9 @@ public sealed class HybridKemTests
         // Every 32-byte string is a Curve25519 element: a modified ct_T only changes the shared key
         const string Name = "MLKEM768-X25519";
         var seed = RandomNumberGenerator.GetBytes(HybridKem.SeedLength);
-        var (sharedKey, ciphertext) = HybridKem.Encapsulate(Name, HybridKem.GetEncapsulationKey(Name, seed));
+        var (sharedKey, ciphertext) = HybridKem.Encapsulate(Name, GetEncapsulationKey(Name, seed));
         ciphertext[^1] ^= 1;
-        Assert.NotEqual(sharedKey, HybridKem.Decapsulate(Name, seed, ciphertext));
+        Assert.NotEqual(sharedKey, Decapsulate(Name, seed, ciphertext));
     }
 
     [Theory]
@@ -149,28 +160,28 @@ public sealed class HybridKemTests
     public void Decapsulate_InvalidPoint(string name)
     {
         var seed = RandomNumberGenerator.GetBytes(HybridKem.SeedLength);
-        var (_, ciphertext) = HybridKem.Encapsulate(name, HybridKem.GetEncapsulationKey(name, seed));
+        var (_, ciphertext) = HybridKem.Encapsulate(name, GetEncapsulationKey(name, seed));
         var elementOffset = ciphertext.Length - ElementLength(name);
 
         // Not on the curve
         var invalid = ciphertext.ToArray();
         invalid[^1] ^= 1;
-        AssertOperationError(() => HybridKem.Decapsulate(name, seed, invalid));
+        AssertOperationError(() => Decapsulate(name, seed, invalid));
 
         // Compressed or hybrid point prefix
         invalid = ciphertext.ToArray();
         invalid[elementOffset] = 2;
-        AssertOperationError(() => HybridKem.Decapsulate(name, seed, invalid));
+        AssertOperationError(() => Decapsulate(name, seed, invalid));
 
         // Coordinates out of the field
         invalid = ciphertext.ToArray();
         invalid.AsSpan(elementOffset + 1).Fill(0xFF);
-        AssertOperationError(() => HybridKem.Decapsulate(name, seed, invalid));
+        AssertOperationError(() => Decapsulate(name, seed, invalid));
 
         // The identity point cannot be encoded: all zeros is not on the curve
         invalid = ciphertext.ToArray();
         invalid.AsSpan(elementOffset + 1).Clear();
-        AssertOperationError(() => HybridKem.Decapsulate(name, seed, invalid));
+        AssertOperationError(() => Decapsulate(name, seed, invalid));
     }
 
     [Theory]
@@ -178,19 +189,24 @@ public sealed class HybridKemTests
     public void Decapsulate_InvalidLength(string name)
     {
         var seed = RandomNumberGenerator.GetBytes(HybridKem.SeedLength);
-        var (_, ciphertext) = HybridKem.Encapsulate(name, HybridKem.GetEncapsulationKey(name, seed));
-        AssertOperationError(() => HybridKem.Decapsulate(name, seed, ciphertext.AsSpan(1)));
-        AssertOperationError(() => HybridKem.Decapsulate(name, seed, [.. ciphertext, 0]));
-        AssertOperationError(() => HybridKem.Decapsulate(name, seed, []));
-        Assert.Throws<ArgumentException>(() => HybridKem.Decapsulate(name, seed.AsSpan(1), ciphertext));
-        Assert.Throws<ArgumentException>(() => HybridKem.Decapsulate(name, new byte[64], ciphertext));
+        var (_, ciphertext) = HybridKem.Encapsulate(name, GetEncapsulationKey(name, seed));
+        AssertOperationError(() => Decapsulate(name, seed, ciphertext.AsSpan(1)));
+        AssertOperationError(() => Decapsulate(name, seed, [.. ciphertext, 0]));
+        AssertOperationError(() => Decapsulate(name, seed, []));
+        Assert.Throws<ArgumentException>(() => Decapsulate(name, seed.AsSpan(1), ciphertext));
+        Assert.Throws<ArgumentException>(() => Decapsulate(name, new byte[64], ciphertext));
+
+        var (encapsulationKey, expandedDecapsulationKey) = HybridKem.ExpandSeed(name, seed);
+        Assert.Throws<ArgumentException>(() => HybridKem.Decapsulate(name, encapsulationKey.AsSpan(1), expandedDecapsulationKey, ciphertext));
+        Assert.Throws<ArgumentException>(() => HybridKem.Decapsulate(name, encapsulationKey, expandedDecapsulationKey.AsSpan(1), ciphertext));
+        Assert.Throws<ArgumentException>(() => HybridKem.Decapsulate(name, encapsulationKey, [], ciphertext));
     }
 
     [Theory]
     [MemberData(nameof(Names))]
     public void Encapsulate_InvalidEncapsulationKey(string name)
     {
-        var encapsulationKey = HybridKem.GetEncapsulationKey(name, RandomNumberGenerator.GetBytes(HybridKem.SeedLength));
+        var encapsulationKey = GetEncapsulationKey(name, RandomNumberGenerator.GetBytes(HybridKem.SeedLength));
         AssertOperationError(() => HybridKem.Encapsulate(name, encapsulationKey.AsSpan(1)));
         AssertOperationError(() => HybridKem.Encapsulate(name, [.. encapsulationKey, 0]));
         AssertOperationError(() => HybridKem.Encapsulate(name, []));
@@ -206,7 +222,7 @@ public sealed class HybridKemTests
     [MemberData(nameof(NistNames))]
     public void Encapsulate_InvalidPoint(string name)
     {
-        var encapsulationKey = HybridKem.GetEncapsulationKey(name, RandomNumberGenerator.GetBytes(HybridKem.SeedLength));
+        var encapsulationKey = GetEncapsulationKey(name, RandomNumberGenerator.GetBytes(HybridKem.SeedLength));
         var elementOffset = encapsulationKey.Length - ElementLength(name);
 
         var invalid = encapsulationKey.ToArray();
@@ -229,7 +245,7 @@ public sealed class HybridKemTests
         // RandomScalar (concrete draft section 3.1.1) skips the Nscalar-byte blocks that are 0 or >= order: a seed starting
         // with a rejected block gives the scalar of the next block
         var scalarLength = name == "MLKEM768-P256" ? 32 : 48;
-        var encapsulationKey = HybridKem.GetEncapsulationKey(name, new byte[HybridKem.SeedLength]);
+        var encapsulationKey = GetEncapsulationKey(name, new byte[HybridKem.SeedLength]);
         var randomnessLength = HybridKem.GetRandomnessLength(name);
         var reference = Enumerable.Repeat((byte)0x42, randomnessLength).ToArray();
         var expected = HybridKem.Encapsulate(name, encapsulationKey, reference);
@@ -271,7 +287,7 @@ public sealed class HybridKemTests
     [MemberData(nameof(Names))]
     public void Encapsulate_InvalidRandomnessLength(string name)
     {
-        var encapsulationKey = HybridKem.GetEncapsulationKey(name, new byte[HybridKem.SeedLength]);
+        var encapsulationKey = GetEncapsulationKey(name, new byte[HybridKem.SeedLength]);
         Assert.Throws<ArgumentException>(() => HybridKem.Encapsulate(name, encapsulationKey, new byte[HybridKem.GetRandomnessLength(name) - 1]));
         Assert.Throws<ArgumentException>(() => HybridKem.Encapsulate(name, encapsulationKey, new byte[HybridKem.GetRandomnessLength(name) + 1]));
     }
@@ -280,8 +296,16 @@ public sealed class HybridKemTests
     [MemberData(nameof(Names))]
     public void GetEncapsulationKey_InvalidSeedLength(string name)
     {
-        Assert.Throws<ArgumentException>(() => HybridKem.GetEncapsulationKey(name, new byte[31]));
-        Assert.Throws<ArgumentException>(() => HybridKem.GetEncapsulationKey(name, new byte[64]));
+        Assert.Throws<ArgumentException>(() => GetEncapsulationKey(name, new byte[31]));
+        Assert.Throws<ArgumentException>(() => GetEncapsulationKey(name, new byte[64]));
+    }
+
+    private static byte[] GetEncapsulationKey(string name, ReadOnlySpan<byte> seed) => HybridKem.ExpandSeed(name, seed).EncapsulationKey;
+
+    private static byte[] Decapsulate(string name, ReadOnlySpan<byte> seed, ReadOnlySpan<byte> ciphertext)
+    {
+        var (encapsulationKey, expandedDecapsulationKey) = HybridKem.ExpandSeed(name, seed);
+        return HybridKem.Decapsulate(name, encapsulationKey, expandedDecapsulationKey, ciphertext);
     }
 
     private static int ElementLength(string name) => name switch

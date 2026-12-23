@@ -124,7 +124,24 @@ internal readonly struct Edwards25519Point
         return new(Field25519.Multiply(e, f), Field25519.Multiply(g, h), Field25519.Multiply(f, g), Field25519.Multiply(e, h));
     }
 
-    public static Edwards25519Point Double(in Edwards25519Point p)
+    // p + q, q being affine: madd-2008-hwcd-3
+    private static Edwards25519Point Add(in Edwards25519Point p, in AffinePoint q)
+    {
+        var a = Field25519.Multiply(Field25519.Subtract(p._y, p._x), q.YMinusX);
+        var b = Field25519.Multiply(Field25519.Add(p._y, p._x), q.YPlusX);
+        var c = Field25519.Multiply(p._t, q.XY2D);
+        var d = Field25519.Add(p._z, p._z);
+        var e = Field25519.Subtract(b, a);
+        var f = Field25519.Subtract(d, c);
+        var g = Field25519.Add(d, c);
+        var h = Field25519.Add(b, a);
+        return new(Field25519.Multiply(e, f), Field25519.Multiply(g, h), Field25519.Multiply(f, g), Field25519.Multiply(e, h));
+    }
+
+    public static Edwards25519Point Double(in Edwards25519Point p) => Double(p, computeT: true);
+
+    // T is not an input of the doublings: a doubling followed by another one does not need it
+    private static Edwards25519Point Double(in Edwards25519Point p, bool computeT)
     {
         // dbl-2008-hwcd with a = -1
         var a = Field25519.Square(p._x);
@@ -135,28 +152,86 @@ internal readonly struct Edwards25519Point
         var g = Field25519.Subtract(b, a);
         var f = Field25519.Subtract(g, c);
         var h = Field25519.Negate(Field25519.Add(a, b));
-        return new(Field25519.Multiply(e, f), Field25519.Multiply(g, h), Field25519.Multiply(f, g), Field25519.Multiply(e, h));
+        return new(Field25519.Multiply(e, f), Field25519.Multiply(g, h), Field25519.Multiply(f, g), computeT ? Field25519.Multiply(e, h) : default);
     }
 
     /// <summary>
-    /// Computes [k]P, k being a little-endian scalar, with a Montgomery ladder: the same operations are performed for
-    /// every bit, and the points are exchanged with conditional swaps that do not branch on the scalar.
+    /// Computes [k]B for the base point B, k being a little-endian scalar of 32 bytes whose most significant bit is 0, with a
+    /// table of the multiples of B. The same operations are performed for every scalar, and every entry of a row of the table is
+    /// read for each digit: neither the branches nor the addresses depend on the scalar.
     /// </summary>
-    public static Edwards25519Point Multiply(in Edwards25519Point p, ReadOnlySpan<byte> scalar)
+    public static Edwards25519Point MultiplyBase(ReadOnlySpan<byte> scalar)
     {
-        var r0 = Identity;
-        var r1 = p;
-        for (var i = scalar.Length * 8 - 1; i >= 0; i--)
+        if (scalar.Length != EncodedSize)
         {
-            var bit = (ulong)((scalar[i >> 3] >> (i & 7)) & 1);
-            ConditionalSwap(ref r0, ref r1, bit);
-            r1 = Add(r0, r1);
-            r0 = Double(r0);
-            ConditionalSwap(ref r0, ref r1, bit);
+            throw new ArgumentException($"The scalar must be {EncodedSize} bytes long.", nameof(scalar));
         }
 
-        return r0;
+        // k = sum(digits[i] * 16^i): the rows of the table are the multiples of [256^i]B, for the even digits, and the sum of the
+        // odd ones is multiplied by 16
+        Span<sbyte> digits = stackalloc sbyte[2 * EncodedSize];
+        EdwardsScalar.ToSignedRadix16(scalar, digits);
+        var table = BasePointTable.Entries;
+        var result = Identity;
+        for (var i = 1; i < digits.Length; i += 2)
+        {
+            result = Add(result, AffinePoint.Select(table.AsSpan(i / 2 * BasePointTable.RowLength, BasePointTable.RowLength), digits[i]));
+        }
+
+        result = Double(Double(Double(Double(result, computeT: false), computeT: false), computeT: false), computeT: true);
+        for (var i = 0; i < digits.Length; i += 2)
+        {
+            result = Add(result, AffinePoint.Select(table.AsSpan(i / 2 * BasePointTable.RowLength, BasePointTable.RowLength), digits[i]));
+        }
+
+        digits.Clear();
+        return result;
     }
+
+    /// <summary>
+    /// Computes [k]P for a public scalar k and a public point P (the verification of a signature): the time depends on them.
+    /// k is little-endian and its most significant bit is 0.
+    /// </summary>
+    public static Edwards25519Point MultiplyVariableTime(in Edwards25519Point p, ReadOnlySpan<byte> scalar)
+    {
+        Span<sbyte> digits = stackalloc sbyte[8 * EncodedSize];
+        digits = digits[..(8 * scalar.Length)];
+        EdwardsScalar.ToSlidingWindowVariableTime(scalar, digits);
+
+        // [1]P, [3]P... [15]P
+        Span<Edwards25519Point> multiples = stackalloc Edwards25519Point[8];
+        multiples[0] = p;
+        var twoP = Double(p);
+        for (var i = 1; i < multiples.Length; i++)
+        {
+            multiples[i] = Add(multiples[i - 1], twoP);
+        }
+
+        var index = digits.Length - 1;
+        while (index >= 0 && digits[index] == 0)
+        {
+            index--;
+        }
+
+        var result = Identity;
+        for (; index >= 0; index--)
+        {
+            var digit = digits[index];
+            result = Double(result, computeT: digit != 0 || index == 0);
+            if (digit > 0)
+            {
+                result = Add(result, multiples[digit / 2]);
+            }
+            else if (digit < 0)
+            {
+                result = Add(result, Negate(multiples[-digit / 2]));
+            }
+        }
+
+        return result;
+    }
+
+    public static Edwards25519Point Negate(in Edwards25519Point p) => new(Field25519.Negate(p._x), p._y, p._z, Field25519.Negate(p._t));
 
     /// <summary>Returns whether the point is the identity (X = 0 and Y = Z).</summary>
     public bool IsIdentity() => _x.IsZero() && Field25519.AreEqual(_y, _z);
@@ -171,24 +246,6 @@ internal readonly struct Edwards25519Point
             && Field25519.AreEqual(Field25519.Multiply(p._y, q._z), Field25519.Multiply(q._y, p._z));
     }
 
-    private static void ConditionalSwap(ref Edwards25519Point p, ref Edwards25519Point q, ulong swap)
-    {
-        var px = p._x;
-        var py = p._y;
-        var pz = p._z;
-        var pt = p._t;
-        var qx = q._x;
-        var qy = q._y;
-        var qz = q._z;
-        var qt = q._t;
-        Field25519.ConditionalSwap(ref px, ref qx, swap);
-        Field25519.ConditionalSwap(ref py, ref qy, swap);
-        Field25519.ConditionalSwap(ref pz, ref qz, swap);
-        Field25519.ConditionalSwap(ref pt, ref qt, swap);
-        p = new(px, py, pz, pt);
-        q = new(qx, qy, qz, qt);
-    }
-
     private static Edwards25519Point CreateBasePoint()
     {
         // The encoding of B: y = 4/5 = 0x6666...6658, and the sign bit of x is 0
@@ -201,5 +258,95 @@ internal readonly struct Edwards25519Point
         }
 
         return point;
+    }
+
+    /// <summary>A point in affine coordinates, in the form that the addition uses: y + x, y - x and 2dxy.</summary>
+    [StructLayout(LayoutKind.Auto)]
+    private readonly struct AffinePoint(Field25519 yPlusX, Field25519 yMinusX, Field25519 xy2d)
+    {
+        public readonly Field25519 YPlusX = yPlusX;
+        public readonly Field25519 YMinusX = yMinusX;
+        public readonly Field25519 XY2D = xy2d;
+
+        public static AffinePoint Create(in Field25519 x, in Field25519 y)
+        {
+            var dxy = Field25519.Multiply(Field25519.Multiply(x, y), D);
+            return new(Field25519.Add(y, x), Field25519.Subtract(y, x), Field25519.Add(dxy, dxy));
+        }
+
+        /// <summary>[digit]P, for a digit between -8 and 8 and a row that contains [1]P to [8]P: every entry is read, and nothing branches on the digit.</summary>
+        public static AffinePoint Select(ReadOnlySpan<AffinePoint> row, int digit)
+        {
+            var sign = digit >> 31;
+            var absoluteValue = (digit ^ sign) - sign;
+            var yPlusX = Field25519.One;
+            var yMinusX = Field25519.One;
+            var xy2d = Field25519.Zero;
+            for (var i = 0; i < row.Length; i++)
+            {
+                var mask = EdwardsScalar.EqualMask(absoluteValue, i + 1);
+                ref readonly var entry = ref row[i];
+                yPlusX = Field25519.Select(yPlusX, entry.YPlusX, mask);
+                yMinusX = Field25519.Select(yMinusX, entry.YMinusX, mask);
+                xy2d = Field25519.Select(xy2d, entry.XY2D, mask);
+            }
+
+            // -(x, y) = (-x, y)
+            var signMask = (ulong)(long)sign;
+            return new(
+                Field25519.Select(yPlusX, yMinusX, signMask),
+                Field25519.Select(yMinusX, yPlusX, signMask),
+                Field25519.Select(xy2d, Field25519.Negate(xy2d), signMask));
+        }
+    }
+
+    // Created when the base point is multiplied for the first time
+    private static class BasePointTable
+    {
+        public const int RowLength = 8;
+
+        /// <summary>The row i contains [1]P to [8]P with P = [256^i]B.</summary>
+        public static readonly AffinePoint[] Entries = Create();
+
+        private static AffinePoint[] Create()
+        {
+            var points = new Edwards25519Point[EncodedSize * RowLength];
+            var row = BasePoint;
+            for (var i = 0; i < points.Length; i += RowLength)
+            {
+                points[i] = row;
+                for (var j = 1; j < RowLength; j++)
+                {
+                    points[i + j] = Add(points[i + j - 1], row);
+                }
+
+                // [256]P = [2^5]([8]P)
+                row = points[i + RowLength - 1];
+                for (var j = 0; j < 5; j++)
+                {
+                    row = Double(row);
+                }
+            }
+
+            // The inverses of all the Z with one inversion: products[i] is the product of the Z of the points before i
+            var products = new Field25519[points.Length];
+            var product = Field25519.One;
+            for (var i = 0; i < points.Length; i++)
+            {
+                products[i] = product;
+                product = Field25519.Multiply(product, points[i]._z);
+            }
+
+            var entries = new AffinePoint[points.Length];
+            var inverse = Field25519.Invert(product);
+            for (var i = points.Length - 1; i >= 0; i--)
+            {
+                var zInverse = Field25519.Multiply(inverse, products[i]);
+                inverse = Field25519.Multiply(inverse, points[i]._z);
+                entries[i] = AffinePoint.Create(Field25519.Multiply(points[i]._x, zInverse), Field25519.Multiply(points[i]._y, zInverse));
+            }
+
+            return entries;
+        }
     }
 }

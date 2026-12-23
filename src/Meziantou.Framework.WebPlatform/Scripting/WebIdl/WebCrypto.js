@@ -1387,7 +1387,7 @@
         requireKeyType(key, 'private');
         const context = normalizedAlgorithm.context ?? new Uint8Array_(0);
         if (bytesLength(context) > 255) throw operationError('The context must not be longer than 255 bytes');
-        return hooks.okpSign(name, key.handle.priv, message, context);
+        return hooks.okpSign(name, key.handle, message, context);
       },
       verify(normalizedAlgorithm, key, message, signature) {
         requireKeyType(key, 'public');
@@ -1793,7 +1793,7 @@
         },
         decapsulate(normalizedAlgorithm, key, ciphertext) {
           requireKeyType(key, 'private');
-          return hooks.hybridDecapsulate(name, key.handle.seed, ciphertext);
+          return hooks.hybridDecapsulate(name, key.handle, ciphertext);
         },
         getSharedKeyLength: () => 256,
       }, hybridKeys);

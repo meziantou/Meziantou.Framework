@@ -137,6 +137,62 @@ public sealed class AsymmetricKeyTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => generation.WaitAsync(TimeSpan.FromMinutes(2), TestContext.Current.CancellationToken));
     }
 
+    // The public keys of the 50 private keys derived from "<curve> <index>", computed with OpenSSL (Node.js, createECDH)
+    [Theory]
+    [InlineData("P-256", "2875e60d765fbe3195b2882dea95ccbf4da556be2f72c4421bb45d5d3ea8530b")]
+    [InlineData("P-384", "ece0e41877e5ecbf9482eda5bf0e5e7c6bd6e57e41400d814d61ec62ce77bf5d")]
+    [InlineData("P-521", "ce2f58f08d5af338ca518aa3ccab2b431921a41ff61954a868e4563442a6b5a3")]
+    public void Ec_PublicPointsMatchOpenSsl(string name, string expectedHash)
+    {
+        var curve = EcCurve.FromName(name)!;
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        for (var i = 0; i < 50; i++)
+        {
+            var source = SHA512.HashData(System.Text.Encoding.UTF8.GetBytes($"{name} {i}"));
+            var d = new byte[curve.OrderLength];
+            var length = Math.Min(source.Length, d.Length - 1);
+            source.AsSpan(0, length).CopyTo(d.AsSpan(d.Length - length));
+            var key = EcKey.CreatePrivate(curve, d, x: null, y: null);
+            hash.AppendData(key.EncodePublicPoint());
+
+            // Without the blinding
+            var (x, y) = curve.MultiplyGenerator(d);
+            Assert.Equal(key.X, RsaKey.I2Osp(x, curve.FieldLength));
+            Assert.Equal(key.Y, RsaKey.I2Osp(y, curve.FieldLength));
+        }
+
+        Assert.Equal(expectedHash, Convert.ToHexStringLower(hash.GetHashAndReset()));
+    }
+
+    [Theory]
+    [InlineData("P-256")]
+    [InlineData("P-384")]
+    [InlineData("P-521")]
+    public void Ec_GeneratorMultiplication_ExceptionalCases(string name)
+    {
+        var curve = EcCurve.FromName(name)!;
+        var multiplier = new EcGeneratorMultiplier(curve.P, curve.B, curve.G);
+        (BigInteger X, BigInteger Y)? Multiply(BigInteger scalar, (BigInteger X, BigInteger Y)? addend = null) => multiplier.Multiply(RsaKey.I2Osp(scalar, curve.OrderLength), addend);
+
+        var g = curve.G;
+        var minusG = (g.X, curve.P - g.Y);
+        Assert.Equal(g, Multiply(1));
+        Assert.Equal(minusG, Multiply(curve.N - 1));
+        Assert.Null(Multiply(0));
+        Assert.Null(Multiply(curve.N));
+
+        // An addition whose operands are equal, opposite, or the point at infinity
+        var two = Multiply(2)!.Value;
+        Assert.True(curve.IsOnCurve(two));
+        Assert.Equal(two, Multiply(1, g));
+        Assert.Null(Multiply(1, minusG));
+        Assert.Equal(g, Multiply(0, g));
+        Assert.Equal(g, Multiply(2, minusG));
+        Assert.Equal(Multiply(16), Multiply(15, g));
+        Assert.Equal(Multiply(17), Multiply(16, g));
+        Assert.Throws<CryptographicException>(() => curve.MultiplyGenerator(new byte[curve.OrderLength]));
+    }
+
     [Fact]
     public void Rsa_GenerateChecksTheModulusLengthFirst()
     {

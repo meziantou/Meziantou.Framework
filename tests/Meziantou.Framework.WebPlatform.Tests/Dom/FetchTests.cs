@@ -2556,6 +2556,7 @@ public sealed class FetchTests : IDisposable
 
     // The test key of RFC 9421 (https://www.rfc-editor.org/rfc/rfc9421.html#name-example-ed25519-test-key)
     private static readonly byte[] SignatureTestPrivateKey = Convert.FromBase64String("n4Ni+HpISpVObnQMW0wOhCKROaIKqKtW/2ZYb2p9KcU=");
+    private static readonly byte[] SignatureTestPublicKey = global::Meziantou.Framework.WebPlatform.Cryptography.Ed25519.GetPublicKey(SignatureTestPrivateKey);
 
     [Theory]
     [InlineData("tag=\"ed25519-integrity\"", false, true)]
@@ -2570,7 +2571,7 @@ public sealed class FetchTests : IDisposable
         var digest = "sha-256=:" + Convert.ToBase64String(System.Security.Cryptography.SHA256.HashData("body"u8)) + ":";
         var input = "(\"unencoded-digest\";sf \"@path\";req \"@status\");keyid=\"" + keyId + "\";" + extraParameters;
         var signatureBase = "\"unencoded-digest\";sf: " + digest + "\n\"@path\";req: /script.js\n\"@status\": 200\n\"@signature-params\": " + input;
-        var signature = global::Meziantou.Framework.WebPlatform.Cryptography.Ed25519.Sign(SignatureTestPrivateKey, Encoding.UTF8.GetBytes(signatureBase));
+        var signature = global::Meziantou.Framework.WebPlatform.Cryptography.Ed25519.Sign(SignatureTestPrivateKey, SignatureTestPublicKey, Encoding.UTF8.GetBytes(signatureBase));
         if (tamper)
         {
             signature[0] ^= 1;
@@ -2621,7 +2622,7 @@ public sealed class FetchTests : IDisposable
             var digest = "sha-256=:" + Convert.ToBase64String(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(body))) + ":";
             var input = "(\"unencoded-digest\";sf \"accept-signature\";req);keyid=\"" + keyId + "\";tag=\"ed25519-integrity\"";
             var signatureBase = "\"unencoded-digest\";sf: " + digest + "\n\"accept-signature\";req: " + received + "\n\"@signature-params\": " + input;
-            var signature = global::Meziantou.Framework.WebPlatform.Cryptography.Ed25519.Sign(SignatureTestPrivateKey, Encoding.UTF8.GetBytes(signatureBase));
+            var signature = global::Meziantou.Framework.WebPlatform.Cryptography.Ed25519.Sign(SignatureTestPrivateKey, SignatureTestPublicKey, Encoding.UTF8.GetBytes(signatureBase));
             return new DocumentResource(body)
             {
                 Headers = [new("Content-Type", "text/javascript"), new("Unencoded-Digest", digest), new("Signature-Input", "sig=" + input), new("Signature", "sig=:" + Convert.ToBase64String(signature) + ":")],

@@ -220,7 +220,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
                     ? OkpKeys.EncodeSubjectPublicKeyInfo(algorithm, CryptoBytes(args[2]))
                     : OkpKeys.EncodePrivateKeyInfo(algorithm, CryptoBytes(args[2])));
             });
-            Define("okpSign", 4, (_, args) => CryptoResult(OkpKeys.Sign(Adapter.ToString(args[0]), CryptoBytes(args[1]), CryptoBytes(args[2]), CryptoBytes(args[3]))));
+            Define("okpSign", 4, (_, args) => CryptoResult(OkpKeys.Sign(Adapter.ToString(args[0]), CryptoBytes(Adapter.Get(args[1], Key("priv"))), CryptoBytes(Adapter.Get(args[1], Key("pub"))), CryptoBytes(args[2]), CryptoBytes(args[3]))));
             Define("okpVerify", 5, (_, args) => Adapter.FromBoolean(OkpKeys.Verify(Adapter.ToString(args[0]), CryptoBytes(args[1]), CryptoBytes(args[2]), CryptoBytes(args[3]), CryptoBytes(args[4]))));
             Define("okpDerive", 3, (_, args) => CryptoResult(OkpKeys.DeriveSharedSecret(Adapter.ToString(args[0]), CryptoBytes(args[1]), CryptoBytes(args[2]))));
 
@@ -313,11 +313,14 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
             Define("pqSign", 4, (_, args) => CryptoResult(PostQuantumKeys.Sign(Adapter.ToString(args[0]), CryptoBytes(args[1]), CryptoBytes(args[2]), CryptoBytes(args[3]))));
             Define("pqVerify", 5, (_, args) => Adapter.FromBoolean(PostQuantumKeys.Verify(Adapter.ToString(args[0]), CryptoBytes(args[1]), CryptoBytes(args[2]), CryptoBytes(args[3]), CryptoBytes(args[4]))));
 
-            // The hybrid KEMs (https://wicg.github.io/webcrypto-modern-algos/#hybrid-kems): the handles are { pub, seed }
+            // The hybrid KEMs (https://wicg.github.io/webcrypto-modern-algos/#hybrid-kems): the handles are { pub, seed, expanded }
             Define("hybridFromSeed", 2, (_, args) =>
             {
                 var seed = CryptoBytes(args[1]);
-                return FromSeedKey(HybridKem.GetEncapsulationKey(Adapter.ToString(args[0]), seed), seed);
+                var (encapsulationKey, expandedDecapsulationKey) = HybridKem.ExpandSeed(Adapter.ToString(args[0]), seed);
+                var handle = FromSeedKey(encapsulationKey, seed);
+                SetMember(handle, "expanded", CryptoResult(expandedDecapsulationKey));
+                return handle;
             });
             Define("hybridPublicKeyLength", 1, (_, args) => Adapter.FromNumber(HybridKem.GetEncapsulationKeyLength(Adapter.ToString(args[0]))));
             Define("hybridEncapsulate", 2, (_, args) =>
@@ -325,7 +328,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
                 var (sharedKey, ciphertext) = HybridKem.Encapsulate(Adapter.ToString(args[0]), CryptoBytes(args[1]));
                 return FromEncapsulation(sharedKey, ciphertext);
             });
-            Define("hybridDecapsulate", 3, (_, args) => CryptoResult(HybridKem.Decapsulate(Adapter.ToString(args[0]), CryptoBytes(args[1]), CryptoBytes(args[2]))));
+            Define("hybridDecapsulate", 3, (_, args) => CryptoResult(HybridKem.Decapsulate(Adapter.ToString(args[0]), CryptoBytes(Adapter.Get(args[1], Key("pub"))), CryptoBytes(Adapter.Get(args[1], Key("expanded"))), CryptoBytes(args[2]))));
 
             var result = Adapter.Call(EvaluateBuiltIn(script), Adapter.Undefined, [hooks]);
             _webCrypto = result;

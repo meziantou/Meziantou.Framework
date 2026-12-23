@@ -15,8 +15,9 @@ namespace Meziantou.Framework.WebPlatform.Cryptography;
 /// the public key or the point R of the signature is not a valid encoding (including the non-canonical encodings) or is
 /// a point of small order, when S is not less than L, and it checks the cofactorless equation [S]B = R + [k]A.
 /// <para>
-/// The arithmetic modulo L of the signing (the scalars r and S = r + k * s) uses <see cref="ScalarField"/>, whose time
-/// does not depend on the values.
+/// The multiplications of the base point by the secret scalars and the arithmetic modulo L of the signing (the scalars r and
+/// S = r + k * s, see <see cref="ScalarField"/>) run in a time that does not depend on the values. The inputs of the
+/// verification are public: its time depends on them.
 /// </para>
 /// </remarks>
 internal static class Ed448
@@ -47,26 +48,30 @@ internal static class Ed448
     {
         ValidatePrivateKey(privateKey);
         var hash = ExpandPrivateKey(privateKey);
-        var publicKey = Edwards448Point.Multiply(Edwards448Point.BasePoint, hash.AsSpan(0, KeySize)).Encode();
+        var publicKey = Edwards448Point.MultiplyBase(hash.AsSpan(0, KeySize)).Encode();
         CryptographicOperations.ZeroMemory(hash);
         return publicKey;
     }
 
-    /// <summary>Signs a message with a context string of at most 255 bytes (RFC 8032 section 5.2.6).</summary>
-    public static byte[] Sign(ReadOnlySpan<byte> privateKey, ReadOnlySpan<byte> message, ReadOnlySpan<byte> context)
+    /// <summary>
+    /// Signs a message with a context string of at most 255 bytes (RFC 8032 section 5.2.6). <paramref name="publicKey"/> must be
+    /// the result of <see cref="GetPublicKey(ReadOnlySpan{byte})"/> for the private key: two signatures of a message with
+    /// different public keys reveal the private key.
+    /// </summary>
+    public static byte[] Sign(ReadOnlySpan<byte> privateKey, ReadOnlySpan<byte> publicKey, ReadOnlySpan<byte> message, ReadOnlySpan<byte> context)
     {
         ValidatePrivateKey(privateKey);
+        ValidatePublicKey(publicKey);
         ValidateContext(context);
         var hash = ExpandPrivateKey(privateKey);
         var secretScalar = hash.AsSpan(0, KeySize);
         var prefix = hash.AsSpan(KeySize);
-        var publicKey = Edwards448Point.Multiply(Edwards448Point.BasePoint, secretScalar).Encode();
 
         // r = SHAKE256(dom4(0, C) || prefix || M, 114) mod L, R = [r]B
         var nonce = HashWithDomain(context, prefix, [], message);
         Span<byte> rBytes = stackalloc byte[KeySize];
         Scalars.Reduce(nonce, rBytes);
-        var encodedR = Edwards448Point.Multiply(Edwards448Point.BasePoint, rBytes).Encode();
+        var encodedR = Edwards448Point.MultiplyBase(rBytes).Encode();
 
         // k = SHAKE256(dom4(0, C) || R || A || M, 114) mod L, S = (r + k * s) mod L
         Span<byte> kBytes = stackalloc byte[KeySize];
@@ -116,9 +121,17 @@ internal static class Ed448
         Scalars.Reduce(HashWithDomain(context, encodedR, publicKey, message), kBytes);
 
         // [S]B = R + [k]A (cofactorless)
-        var left = Edwards448Point.Multiply(Edwards448Point.BasePoint, encodedS);
-        var right = Edwards448Point.Add(r, Edwards448Point.Multiply(a, kBytes));
+        var left = Edwards448Point.MultiplyBase(encodedS);
+        var right = Edwards448Point.Add(r, Edwards448Point.MultiplyVariableTime(a, kBytes));
         return Edwards448Point.AreEqual(left, right);
+    }
+
+    private static void ValidatePublicKey(ReadOnlySpan<byte> publicKey)
+    {
+        if (publicKey.Length != KeySize)
+        {
+            throw new ArgumentException("The public key must be 57 bytes long.", nameof(publicKey));
+        }
     }
 
     private static void ValidatePrivateKey(ReadOnlySpan<byte> privateKey)

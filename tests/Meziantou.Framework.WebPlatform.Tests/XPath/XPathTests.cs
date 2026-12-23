@@ -1734,6 +1734,23 @@ public sealed class XPathTests
         }
     }
 
+    // The nodes of a key are added once, not once per node of the second argument that has its value
+    [Fact]
+    public void Xslt_Key_ManyNodesWithTheSameValue()
+    {
+        const int Count = 3_000;
+        var processor = CreateProcessor(Stylesheet("""
+            <xsl:output method="text"/>
+            <xsl:key name="k" match="i" use="@c"/>
+            <xsl:template match="/"><xsl:value-of select="count(key('k', //i/@c))"/></xsl:template>
+            """));
+        var source = XmlDocumentParser.ParseDocument("<root>" + string.Concat(Enumerable.Repeat("<i c='a'/><i c='b'/>", Count)) + "</root>");
+        var page = HtmlDocumentParser.ParseDocument("<!DOCTYPE html>");
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Equal((2 * Count).ToString(CultureInfo.InvariantCulture), processor.TransformToFragment(source, page).TextContent);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocated, 0, 50_000_000);
+    }
+
     [Fact]
     public void Xslt_SiblingPositionsAndStringFunctions()
     {

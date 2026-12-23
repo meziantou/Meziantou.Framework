@@ -844,9 +844,12 @@ internal sealed class XsltExecution
         var result = new List<XPathNavigator>();
         if (value is XsltNodeSet nodeSet)
         {
+            // Many nodes can have the same value: the nodes of a key are added once
+            var keys = new HashSet<string>(StringComparer.Ordinal);
             foreach (var node in nodeSet.Nodes)
             {
-                if (index.TryGetValue(node.Value, out var nodes))
+                var key = node.Value;
+                if (index.TryGetValue(key, out var nodes) && keys.Add(key))
                 {
                     result.AddRange(nodes);
                 }

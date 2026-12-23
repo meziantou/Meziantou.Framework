@@ -143,6 +143,51 @@ public sealed class WebAnimationsTests : IDisposable
     }
 
     [Fact]
+    public void Animate_ElementsInsertedInAShadowTree_StillHaveTheEffectsOfTheirAnimations()
+    {
+        var document = Load("<!DOCTYPE html><div id=parent></div>");
+        var host = document.CreateElement("div");
+        var shadowRoot = host.AttachShadow(new ShadowRootInit { Mode = ShadowRootMode.Open });
+        shadowRoot.InnerHtml = "<p><b></b></p>";
+        var target = shadowRoot.QuerySelector("b")!;
+        target.Animate([new Keyframe { Properties = { ["left"] = "0px" } }, new Keyframe { Properties = { ["left"] = "100px" } }], new KeyframeAnimationOptions { Duration = 1000, Iterations = double.PositiveInfinity });
+        Advance(100);
+        Assert.Null(_contexts.EventLoop.PromoteDueTimers()); // (no frame is requested)
+
+        document.GetElementById("parent")!.AppendChild(host);
+        Assert.NotNull(_contexts.EventLoop.PromoteDueTimers());
+        Advance(100);
+        Assert.InRange(double.Parse(document.DefaultView!.GetComputedStyle(target).Left.AsSpan()[..^2], CultureInfo.InvariantCulture), 15, 25);
+    }
+
+    [Fact(DisableParallelization = true)]
+    public void Animate_ManyDisconnectedElements_AreInsertedInLinearTime()
+    {
+        const int Count = 50_000;
+        var document = Load("<!DOCTYPE html><div id=parent></div>");
+        var parent = document.GetElementById("parent")!;
+        var elements = new Element[Count];
+        for (var i = 0; i < elements.Length; i++)
+        {
+            elements[i] = document.CreateElement("p");
+            elements[i].Animate(OpacityKeyframes(), new KeyframeAnimationOptions { Duration = 1000, Iterations = double.PositiveInfinity });
+        }
+
+        Advance(50);
+        Assert.Null(_contexts.EventLoop.PromoteDueTimers()); // (no animation runs)
+        CpuTimeBudget.Run("Inserting many elements whose animations are suspended", TimeSpan.FromSeconds(3), () =>
+        {
+            foreach (var element in elements)
+            {
+                parent.AppendChild(element);
+            }
+
+            return 0;
+        });
+        Assert.Equal(Count, document.GetAnimations().Count);
+    }
+
+    [Fact]
     public void Animate_RemovedElement_FiresTheFinishEvent()
     {
         var document = Load("<!DOCTYPE html><div id=target></div>");

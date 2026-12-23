@@ -276,9 +276,17 @@ public abstract partial class Node
         }
 
         // The animations that never end do not run while their target is not connected
-        if (NodeDocument.AnimationsOrNull is { HasSuspendedAnimations: true } animations && IsConnected)
+        if (NodeDocument.AnimationsOrNull is { HasSuspendedAnimations: true } animations)
         {
-            animations.ResumeSuspendedAnimations();
+            for (var i = 0; i < count; i++)
+            {
+                // (the insertion steps may have removed the node, or moved it to another document)
+                var inserted = nodes is null ? node : nodes[i];
+                if (inserted.IsConnected && ReferenceEquals(inserted.NodeDocument, NodeDocument))
+                {
+                    animations.ResumeSuspendedAnimations(inserted);
+                }
+            }
         }
 
         if (!suppressObservers)

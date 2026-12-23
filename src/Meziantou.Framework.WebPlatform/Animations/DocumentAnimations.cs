@@ -91,7 +91,7 @@ internal sealed class DocumentAnimations
     /// </summary>
     private ConditionalWeakTable<Animation, object?>? _suspendedAnimations;
 
-    /// <summary>Whether animations wait for the insertion of their target (see <see cref="ResumeSuspendedAnimations"/>).</summary>
+    /// <summary>Whether animations wait for the insertion of their target (see <see cref="ResumeSuspendedAnimations(Node)"/>).</summary>
     public bool HasSuspendedAnimations => _suspendedAnimations is not null;
 
     /// <summary>Returns whether an animation only has an effect once its target is connected (see <see cref="_suspendedAnimations"/>).</summary>
@@ -100,29 +100,43 @@ internal sealed class DocumentAnimations
             && ReferenceEquals(target.NodeDocument, _document) && ReferenceEquals(animation.DocumentForTiming, _document)
             && animation.PlayStateValue == AnimationPlayState.Running && animation.EffectivePlaybackRate > 0 && double.IsPositiveInfinity(effect.EndTime);
 
-    /// <summary>Tracks again the animations whose target is connected, after an insertion in the tree (all of them when the target of one is adopted by another document).</summary>
-    public void ResumeSuspendedAnimations(bool all = false)
+    /// <summary>
+    /// Tracks again the suspended animations whose target is in a subtree that was inserted in the tree: only the animations of the
+    /// inserted elements are looked up, so the cost of an insertion does not depend on the number of suspended animations.
+    /// </summary>
+    public void ResumeSuspendedAnimations(Node root)
+    {
+        foreach (var node in root.WalkShadowIncludingInclusiveDescendants())
+        {
+            if (_suspendedAnimations is not { } suspended)
+                return;
+
+            if (node is not Element element || !_targets.TryGetValue(element, out var animations))
+                continue;
+
+            foreach (var effects in animations.EnumerateEffectLists())
+            {
+                foreach (var effect in effects)
+                {
+                    if (effect.Animation is { } animation && suspended.Remove(animation))
+                    {
+                        OnAnimationChanged(animation);
+                    }
+                }
+            }
+        }
+    }
+
+    /// <summary>Tracks again all the suspended animations, when the target of one of them may be adopted by another document.</summary>
+    public void ResumeAllSuspendedAnimations()
     {
         if (_suspendedAnimations is not { } suspended)
             return;
 
-        var remaining = false;
-        foreach (var (animation, _) in suspended.ToArray())
+        _suspendedAnimations = null;
+        foreach (var (animation, _) in suspended)
         {
-            if (all || animation.EffectValue is not KeyframeEffect { TargetElement: { IsConnected: false } })
-            {
-                suspended.Remove(animation);
-                OnAnimationChanged(animation);
-            }
-            else
-            {
-                remaining = true;
-            }
-        }
-
-        if (!remaining)
-        {
-            _suspendedAnimations = null;
+            OnAnimationChanged(animation);
         }
     }
 
@@ -519,6 +533,12 @@ internal sealed class DocumentAnimations
                 _trackedAnimations.Remove(animation);
                 (_suspendedAnimations ??= []).AddOrUpdate(animation, null);
             }
+        }
+
+        // (the animations were resumed by the insertion of their targets, or collected)
+        if (_suspendedAnimations is { } suspended && !suspended.Any())
+        {
+            _suspendedAnimations = null;
         }
 
         if (changed && sampled is not null)

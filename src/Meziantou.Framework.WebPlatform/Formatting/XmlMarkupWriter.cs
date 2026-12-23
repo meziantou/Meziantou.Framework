@@ -521,7 +521,10 @@ internal class XmlMarkupWriter
             if (attributeNamespace is not null)
             {
                 var prefix = element.GetAttributePrefix(i);
-                candidatePrefix = map.RetrievePreferredPrefix(attributeNamespace, prefix);
+
+                // An attribute without prefix is written with the last declared prefix, even when it is bound to another namespace
+                // here, as specified (checked by WPT domparsing/XMLSerializer-serializeToString.html)
+                candidatePrefix = map.RetrievePreferredPrefix(attributeNamespace, prefix, includeRebound: prefix is null);
                 if (attributeNamespace == Namespaces.Xmlns)
                 {
                     if (value == Namespaces.Xml ||
@@ -636,44 +639,54 @@ internal class XmlMarkupWriter
 
     /// <summary>
     /// https://w3c.github.io/DOM-Parsing/#dfn-namespace-prefix-map. The map of an element adds its prefixes to the map of its
-    /// parent: the candidate prefixes of a namespace are the ones of the parent followed by the ones added by the element.
+    /// parent: the candidate prefixes of a namespace are the ones of the parent followed by the ones added by the element. As in
+    /// Chromium, a prefix that the element (or an element between them) binds to another namespace is not a candidate anymore:
+    /// the names written with it would be in the other namespace.
     /// </summary>
     private sealed class NamespacePrefixMap(NamespacePrefixMap? parent)
     {
         private readonly NamespacePrefixMap? _parent = parent;
         private Dictionary<string, List<string>>? _map;
 
+        /// <summary>The key of the namespace of the prefixes that the element adds.</summary>
+        private Dictionary<string, string>? _namespaces;
+
         // The null namespace is represented by a key that is not a valid namespace
         private static string Key(string? ns) => ns ?? "\0";
 
         /// <summary>https://w3c.github.io/DOM-Parsing/#dfn-retrieving-a-preferred-prefix-string</summary>
-        public string? RetrievePreferredPrefix(string? ns, string? preferredPrefix)
+        /// <param name="ns">The namespace.</param>
+        /// <param name="preferredPrefix">The prefix returned when it is bound to the namespace.</param>
+        /// <param name="includeRebound">Whether a prefix that is bound to another namespace by an inner declaration is returned.</param>
+        public string? RetrievePreferredPrefix(string? ns, string? preferredPrefix, bool includeRebound = false)
         {
+            if (preferredPrefix is not null && IsFound(ns, preferredPrefix))
+                return preferredPrefix;
+
+            // The last candidate is the last one added: the one of the innermost map that has candidates
             var key = Key(ns);
-            string? last = null;
             for (var map = this; map is not null; map = map._parent)
             {
-                if (map._map is not null && map._map.TryGetValue(key, out var candidates))
-                {
-                    if (preferredPrefix is not null && candidates.Contains(preferredPrefix))
-                        return preferredPrefix;
+                if (map._map is null || !map._map.TryGetValue(key, out var candidates))
+                    continue;
 
-                    // The last candidate is the last one added: the one of the innermost map that has candidates
-                    last ??= candidates[^1];
+                for (var i = candidates.Count - 1; i >= 0; i--)
+                {
+                    if (includeRebound || IsFound(ns, candidates[i]))
+                        return candidates[i];
                 }
             }
 
-            return last;
+            return null;
         }
 
-        /// <summary>https://w3c.github.io/DOM-Parsing/#dfn-found</summary>
+        /// <summary>Whether the prefix is bound to the namespace (https://w3c.github.io/DOM-Parsing/#dfn-found): the innermost declaration of the prefix applies.</summary>
         public bool IsFound(string? ns, string prefix)
         {
-            var key = Key(ns);
             for (var map = this; map is not null; map = map._parent)
             {
-                if (map._map is not null && map._map.TryGetValue(key, out var candidates) && candidates.Contains(prefix))
-                    return true;
+                if (map._namespaces is not null && map._namespaces.TryGetValue(prefix, out var key))
+                    return key == Key(ns);
             }
 
             return false;
@@ -681,6 +694,7 @@ internal class XmlMarkupWriter
 
         public void Add(string? ns, string prefix)
         {
+            (_namespaces ??= new(StringComparer.Ordinal))[prefix] = Key(ns);
             _map ??= new(StringComparer.Ordinal);
             if (_map.TryGetValue(Key(ns), out var candidates))
             {

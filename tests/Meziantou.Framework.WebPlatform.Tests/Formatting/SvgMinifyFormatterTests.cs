@@ -752,6 +752,16 @@ public sealed class SvgMinifyFormatterTests
     }
 
     [Theory]
+    [InlineData("<r xmlns:p=\"u1\"><c xmlns=\"u1\" xmlns:p=\"u2\"><p:d/><e/></c></r>")]
+    [InlineData("<r xmlns:p=\"u1\"><c xmlns:p=\"u2\"><p:d xmlns:p=\"u1\" p:a=\"1\"/></c></r>")]
+    [InlineData("<r xmlns:p=\"u1\" xmlns:q=\"u1\"><c xmlns:q=\"u2\"><p:d q:a=\"1\"/></c></r>")]
+    public void ToXml_PrefixBoundToAnotherNamespace(string xml)
+    {
+        // The prefix that a descendant binds to another namespace is not used for the names of the namespace of the ancestor
+        Assert.Equal(xml, new DomParser().ParseFromString(xml, DomParserSupportedType.ApplicationXml).ToXml());
+    }
+
+    [Theory]
     [InlineData("<root xmlns=\"urn:a\"><a:b xmlns:a=\"urn:b\" a:c=\"&quot;&lt;\"/><!--x--><?pi data?>text &amp; <![CDATA[<cdata>]]></root>")]
     [InlineData("<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\"><use xlink:href=\"#a\"/></svg>")]
     public void XmlFormatter_Default_MatchesXmlSerializer(string xml)

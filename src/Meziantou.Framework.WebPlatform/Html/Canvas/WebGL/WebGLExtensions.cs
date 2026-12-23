@@ -197,7 +197,7 @@ public sealed class WebGLDebugShadersExtension
     public string GetTranslatedShaderSource(WebGLShader shader)
     {
         ArgumentNullException.ThrowIfNull(shader);
-        if (_context.IsContextLost() || shader.Context != _context)
+        if (_context.IsContextLost() || !_context.IsFromContext(shader))
             return "";
 
         return shader.Compiled is { Success: true } compiled ? compiled.TranslatedSource : "";
@@ -210,23 +210,46 @@ public sealed class WebGLDebugShadersExtension
 public sealed class AngleInstancedArraysExtension
 {
     private readonly WebGLRenderingContextBase _context;
+    private readonly int _generation;
 
-    internal AngleInstancedArraysExtension(WebGLRenderingContextBase context) => _context = context;
+    internal AngleInstancedArraysExtension(WebGLRenderingContextBase context)
+    {
+        _context = context;
+        _generation = context.Generation;
+    }
 
     /// <summary>Draws instances of primitives from the attribute arrays.</summary>
     /// <seealso href="https://registry.khronos.org/webgl/extensions/ANGLE_instanced_arrays/#IDL"/>
     [IdlMember("drawArraysInstancedANGLE", "https://registry.khronos.org/webgl/extensions/ANGLE_instanced_arrays/#IDL")]
-    public void DrawArraysInstancedAngle(uint mode, int first, int count, int primcount) => _context.DrawArraysInstancedCore(mode, first, count, primcount);
+    public void DrawArraysInstancedAngle(uint mode, int first, int count, int primcount)
+    {
+        if (_context.ValidateExtension(_generation))
+        {
+            _context.DrawArraysInstancedCore(mode, first, count, primcount);
+        }
+    }
 
     /// <summary>Draws instances of primitives from the indices of the element array buffer.</summary>
     /// <seealso href="https://registry.khronos.org/webgl/extensions/ANGLE_instanced_arrays/#IDL"/>
     [IdlMember("drawElementsInstancedANGLE", "https://registry.khronos.org/webgl/extensions/ANGLE_instanced_arrays/#IDL")]
-    public void DrawElementsInstancedAngle(uint mode, int count, uint type, long offset, int primcount) => _context.DrawElementsInstancedCore(mode, count, type, offset, primcount);
+    public void DrawElementsInstancedAngle(uint mode, int count, uint type, long offset, int primcount)
+    {
+        if (_context.ValidateExtension(_generation))
+        {
+            _context.DrawElementsInstancedCore(mode, count, type, offset, primcount);
+        }
+    }
 
     /// <summary>Sets the divisor of an attribute: its array advances once per <paramref name="divisor"/> instances.</summary>
     /// <seealso href="https://registry.khronos.org/webgl/extensions/ANGLE_instanced_arrays/#IDL"/>
     [IdlMember("vertexAttribDivisorANGLE", "https://registry.khronos.org/webgl/extensions/ANGLE_instanced_arrays/#IDL")]
-    public void VertexAttribDivisorAngle(uint index, uint divisor) => _context.SetAttributeDivisor(index, divisor);
+    public void VertexAttribDivisorAngle(uint index, uint divisor)
+    {
+        if (_context.ValidateExtension(_generation))
+        {
+            _context.SetAttributeDivisor(index, divisor);
+        }
+    }
 }
 
 /// <summary>The <c>WEBGL_draw_buffers</c> extension of WebGL 1 (https://registry.khronos.org/webgl/extensions/WEBGL_draw_buffers/): the multiple render targets.</summary>
@@ -235,13 +258,24 @@ public sealed class AngleInstancedArraysExtension
 public sealed class WebGLDrawBuffersExtension
 {
     private readonly WebGLRenderingContextBase _context;
+    private readonly int _generation;
 
-    internal WebGLDrawBuffersExtension(WebGLRenderingContextBase context) => _context = context;
+    internal WebGLDrawBuffersExtension(WebGLRenderingContextBase context)
+    {
+        _context = context;
+        _generation = context.Generation;
+    }
 
     /// <summary>Selects the color buffers the fragment outputs are written to.</summary>
     /// <seealso href="https://registry.khronos.org/webgl/extensions/WEBGL_draw_buffers/#IDL"/>
     [IdlMember("drawBuffersWEBGL", "https://registry.khronos.org/webgl/extensions/WEBGL_draw_buffers/#IDL")]
-    public void DrawBuffersWebGL(IReadOnlyList<uint> buffers) => _context.SetDrawBuffers(buffers);
+    public void DrawBuffersWebGL(IReadOnlyList<uint> buffers)
+    {
+        if (_context.ValidateExtension(_generation))
+        {
+            _context.SetDrawBuffers(buffers);
+        }
+    }
 }
 
 /// <summary>The <c>OES_vertex_array_object</c> extension of WebGL 1 (https://registry.khronos.org/webgl/extensions/OES_vertex_array_object/): the vertex array objects.</summary>
@@ -250,28 +284,45 @@ public sealed class WebGLDrawBuffersExtension
 public sealed class OesVertexArrayObjectExtension
 {
     private readonly WebGLRenderingContextBase _context;
+    private readonly int _generation;
 
-    internal OesVertexArrayObjectExtension(WebGLRenderingContextBase context) => _context = context;
+    internal OesVertexArrayObjectExtension(WebGLRenderingContextBase context)
+    {
+        _context = context;
+        _generation = context.Generation;
+    }
 
     /// <summary>Creates a vertex array object.</summary>
     /// <seealso href="https://registry.khronos.org/webgl/extensions/OES_vertex_array_object/#IDL"/>
     [IdlMember("createVertexArrayOES", "https://registry.khronos.org/webgl/extensions/OES_vertex_array_object/#IDL")]
-    public WebGLVertexArrayObjectOes CreateVertexArrayOes() => new(_context) { IsDeleted = _context.IsContextLost() };
+    public WebGLVertexArrayObjectOes CreateVertexArrayOes() => new(_context) { IsDeleted = !_context.ValidateExtension(_generation) || _context.IsContextLost() };
 
     /// <summary>Deletes a vertex array object.</summary>
     /// <seealso href="https://registry.khronos.org/webgl/extensions/OES_vertex_array_object/#IDL"/>
     [IdlMember("deleteVertexArrayOES", "https://registry.khronos.org/webgl/extensions/OES_vertex_array_object/#IDL")]
-    public void DeleteVertexArrayOes(WebGLVertexArrayObjectOes? arrayObject) => _context.DeleteVertexArrayCore(arrayObject);
+    public void DeleteVertexArrayOes(WebGLVertexArrayObjectOes? arrayObject)
+    {
+        if (_context.ValidateExtension(_generation))
+        {
+            _context.DeleteVertexArrayCore(arrayObject);
+        }
+    }
 
     /// <summary>Returns whether a value is a live vertex array object of the context.</summary>
     /// <seealso href="https://registry.khronos.org/webgl/extensions/OES_vertex_array_object/#IDL"/>
     [IdlMember("isVertexArrayOES", "https://registry.khronos.org/webgl/extensions/OES_vertex_array_object/#IDL")]
-    public bool IsVertexArrayOes(WebGLVertexArrayObjectOes? arrayObject) => _context.IsVertexArrayCore(arrayObject);
+    public bool IsVertexArrayOes(WebGLVertexArrayObjectOes? arrayObject) => _context.ValidateExtension(_generation) && _context.IsVertexArrayCore(arrayObject);
 
     /// <summary>Binds a vertex array object; null binds the default one.</summary>
     /// <seealso href="https://registry.khronos.org/webgl/extensions/OES_vertex_array_object/#IDL"/>
     [IdlMember("bindVertexArrayOES", "https://registry.khronos.org/webgl/extensions/OES_vertex_array_object/#IDL")]
-    public void BindVertexArrayOes(WebGLVertexArrayObjectOes? arrayObject) => _context.BindVertexArrayCore(arrayObject);
+    public void BindVertexArrayOes(WebGLVertexArrayObjectOes? arrayObject)
+    {
+        if (_context.ValidateExtension(_generation))
+        {
+            _context.BindVertexArrayCore(arrayObject);
+        }
+    }
 }
 
 /// <summary>A vertex array object of the <c>OES_vertex_array_object</c> extension (https://registry.khronos.org/webgl/extensions/OES_vertex_array_object/).</summary>

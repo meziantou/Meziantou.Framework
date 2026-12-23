@@ -18,6 +18,13 @@ public abstract partial class WebGLRenderingContextBase
     /// </summary>
     private long _textureStorageBytes;
 
+    /// <summary>Forgets the textures of the context, which are invalid after the context was lost.</summary>
+    private void ResetTextureStorage()
+    {
+        _texturesWithImages.Clear();
+        _textureStorageBytes = 0;
+    }
+
     /// <summary>The texels decoded from the data of an upload, in the order of the data (first row first).</summary>
     private protected sealed class DecodedPixels
     {

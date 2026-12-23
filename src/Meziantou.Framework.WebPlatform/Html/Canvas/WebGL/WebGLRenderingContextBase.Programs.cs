@@ -11,7 +11,7 @@ public abstract partial class WebGLRenderingContextBase
     internal WebGLProgram? CurrentProgram { get; private protected set; }
 
     /// <summary>The values of the generic vertex attributes (<c>vertexAttrib*</c>), used when an attribute array is disabled.</summary>
-    internal GlslAttributeValue[] GenericAttributes { get; }
+    internal GlslAttributeValue[] GenericAttributes { get; private set; }
 
     /// <summary>The options of the compilation of the shaders: the version, the enabled extensions and the limits.</summary>
     private GlslCompileOptions GetCompileOptions() => new()
@@ -706,7 +706,7 @@ public abstract partial class WebGLRenderingContextBase
         if (!Begin() || location is null)
             return null;
 
-        if (location.Program.Context != this)
+        if (!IsFromContext(location.Program))
         {
             SynthesizeError(INVALID_OPERATION);
             return null;

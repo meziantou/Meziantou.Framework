@@ -83,6 +83,51 @@ public abstract partial class WebGLRenderingContextBase
 
     internal int UnpackSkipImages { get; private set; }
 
+    /// <summary>Sets the initial values of the state of this file: the ones of its declarations.</summary>
+    private void ResetFixedFunctionState()
+    {
+        Viewport = (0, 0, DrawingBuffer.Width, DrawingBuffer.Height);
+        Scissor = Viewport;
+        ClearColorValue = Vector4.Zero;
+        ClearDepthValue = 1;
+        ClearStencilValue = 0;
+        Array.Fill(ColorWriteMask, value: true);
+        DepthWriteMask = true;
+        StencilWriteMaskFront = uint.MaxValue;
+        StencilWriteMaskBack = uint.MaxValue;
+        StencilFuncFront = (ALWAYS, 0, uint.MaxValue);
+        StencilFuncBack = (ALWAYS, 0, uint.MaxValue);
+        StencilOpFront = (KEEP, KEEP, KEEP);
+        StencilOpBack = (KEEP, KEEP, KEEP);
+        DepthFuncValue = LESS;
+        DepthRangeValue = (0, 1);
+        BlendColorValue = Vector4.Zero;
+        BlendEquationValue = (FUNC_ADD, FUNC_ADD);
+        BlendFuncValue = (ONE, ZERO, ONE, ZERO);
+        CullFaceMode = BACK;
+        FrontFaceMode = CCW;
+        LineWidthValue = 1;
+        PolygonOffsetValue = default;
+        SampleCoverageValue = (1, false);
+        _hints[GENERATE_MIPMAP_HINT] = DONT_CARE;
+        _hints[FRAGMENT_SHADER_DERIVATIVE_HINT] = DONT_CARE;
+        _enabledCapabilities.Clear();
+        _enabledCapabilities.Add(DITHER);
+        PackAlignment = 4;
+        UnpackAlignment = 4;
+        UnpackFlipY = false;
+        UnpackPremultiplyAlpha = false;
+        UnpackColorspaceConversion = BROWSER_DEFAULT_WEBGL;
+        PackRowLength = 0;
+        PackSkipPixels = 0;
+        PackSkipRows = 0;
+        UnpackRowLength = 0;
+        UnpackImageHeight = 0;
+        UnpackSkipPixels = 0;
+        UnpackSkipRows = 0;
+        UnpackSkipImages = 0;
+    }
+
     internal bool IsCapabilityEnabled(uint cap) => _enabledCapabilities.Contains(cap);
 
     private bool IsValidCapability(uint cap) => cap switch

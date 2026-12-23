@@ -51,6 +51,14 @@ internal sealed class WebGLDrawingBuffer
         Allocate(width, height, force: true);
     }
 
+    /// <summary>Replaces the drawing buffer by the one of a new context (after the context is restored).</summary>
+    public void Reset(int width, int height)
+    {
+        _colorFormat = WebGLFormats.Get(_attributes.Alpha ? RGBA8 : RGB8)!;
+        _fixedSize = false;
+        Allocate(width, height, force: true);
+    }
+
     private bool Allocate(int width, int height, bool force = false)
     {
         // A drawing buffer larger than the implementation supports is scaled down, keeping its aspect ratio

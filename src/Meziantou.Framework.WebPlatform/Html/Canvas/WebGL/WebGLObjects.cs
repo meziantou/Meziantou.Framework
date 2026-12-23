@@ -97,10 +97,14 @@ public abstract class WebGLObject
     private protected WebGLObject(WebGLRenderingContextBase context)
     {
         Context = context;
+        ContextGeneration = context.Generation;
     }
 
     /// <summary>The context that created the object: an object is invalid in another context.</summary>
     internal WebGLRenderingContextBase Context { get; }
+
+    /// <summary>The generation of the context that created the object: an object is invalid after the context was lost.</summary>
+    internal int ContextGeneration { get; }
 
     /// <summary>Whether the object was deleted (its invalidated flag).</summary>
     internal bool IsDeleted { get; set; }

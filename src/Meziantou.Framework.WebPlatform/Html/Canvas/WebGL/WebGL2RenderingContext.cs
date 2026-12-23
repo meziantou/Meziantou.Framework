@@ -13,7 +13,7 @@ namespace Meziantou.Framework.WebPlatform.Dom;
 [IdlInterface("WebGL2RenderingContext", WebGLSpecs.WebGL2 + "#3.7")]
 public sealed partial class WebGL2RenderingContext : WebGLRenderingContextBase
 {
-    private readonly WebGLTransformFeedback _defaultTransformFeedback;
+    private WebGLTransformFeedback _defaultTransformFeedback;
     private readonly Dictionary<uint, WebGLQuery> _activeQueries = [];
 
     internal WebGL2RenderingContext(HtmlCanvasElement canvas, WebGLContextAttributes attributes)
@@ -31,6 +31,14 @@ public sealed partial class WebGL2RenderingContext : WebGLRenderingContextBase
     }
 
     internal override bool IsWebGL2 => true;
+
+    private protected override void ResetState()
+    {
+        base.ResetState();
+        _activeQueries.Clear();
+        _defaultTransformFeedback = new WebGLTransformFeedback(this) { WasBound = true };
+        TransformFeedback = _defaultTransformFeedback;
+    }
 
     /// <summary>The bound transform feedback object.</summary>
     internal WebGLTransformFeedback TransformFeedback { get; private set; }

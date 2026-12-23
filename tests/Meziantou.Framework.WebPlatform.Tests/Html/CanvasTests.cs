@@ -1270,6 +1270,134 @@ public sealed class CanvasTests : IDisposable
     }
 
     [Fact]
+    public void WebGL_RestoredContext_HasItsInitialState()
+    {
+        var result = RunWebGL("""
+            const results = [];
+            const canvas = document.getElementById('c');
+            const gl = canvas.getContext('webgl');
+            const extension = gl.getExtension('WEBGL_lose_context');
+            const arrays = gl.getExtension('OES_vertex_array_object');
+            gl.getExtension('OES_texture_float');
+            const program = createProgram(gl, 'attribute vec2 p; uniform float u; void main() { gl_Position = vec4(p, u, 1.0); }', 'precision mediump float; void main() { gl_FragColor = vec4(1.0); }');
+            const uniform = gl.getUniformLocation(program, 'u');
+            const buffer = gl.createBuffer();
+            gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+            gl.bufferData(gl.ARRAY_BUFFER, 64, gl.STATIC_DRAW);
+            gl.enableVertexAttribArray(0);
+            gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+            const vertexArray = arrays.createVertexArrayOES();
+            arrays.bindVertexArrayOES(vertexArray);
+            const texture = createTexture(gl, gl.TEXTURE_2D);
+            const framebuffer = createTarget(gl, gl.RGBA4);
+            gl.clearColor(1, 1, 1, 1);
+            gl.enable(gl.BLEND);
+            gl.depthFunc(gl.GREATER);
+            gl.colorMask(false, false, false, false);
+            gl.lineWidth(1);
+            gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+            gl.activeTexture(gl.TEXTURE3);
+            gl.vertexAttrib4f(1, 5, 6, 7, 8);
+            const names = [];
+            for (const name in gl) {
+                const value = gl[name];
+                if (name === name.toUpperCase() && typeof value === 'number') names.push([name, value]);
+            }
+            const readState = gl => {
+                const state = {};
+                for (const [name, value] of names) {
+                    const parameter = gl.getParameter(value);
+                    if (gl.getError() === gl.NO_ERROR) state[name] = parameter instanceof Object && 'length' in parameter ? Array.from(parameter).join(' ') : parameter;
+                }
+                for (let i = 0; i < 2; i++) {
+                    state['attribute' + i] = [gl.getVertexAttrib(i, gl.VERTEX_ATTRIB_ARRAY_ENABLED), gl.getVertexAttrib(i, gl.VERTEX_ATTRIB_ARRAY_BUFFER_BINDING), Array.from(gl.getVertexAttrib(i, gl.CURRENT_VERTEX_ATTRIB)).join(' ')].join();
+                }
+                return state;
+            };
+            canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); setTimeout(() => extension.restoreContext()); });
+            canvas.addEventListener('webglcontextrestored', () => {
+                results.push(gl.getError(), gl.getParameter(gl.CURRENT_PROGRAM), gl.getParameter(gl.ARRAY_BUFFER_BINDING), Array.from(gl.getParameter(gl.COLOR_CLEAR_VALUE)).join(' '), gl.isEnabled(gl.BLEND));
+
+                // The state is the one of a new context
+                const other = document.createElement('canvas');
+                [other.width, other.height] = [canvas.width, canvas.height];
+                const expected = readState(other.getContext('webgl'));
+                const actual = readState(gl);
+                results.push(Object.keys(expected).length > 60, Object.keys(expected).filter(name => String(expected[name]) !== String(actual[name])).join(' '));
+
+                // The objects are no longer valid
+                results.push(gl.isBuffer(buffer), gl.isProgram(program), gl.isTexture(texture), gl.isFramebuffer(framebuffer));
+                const uses = [
+                    () => gl.bindBuffer(gl.ARRAY_BUFFER, buffer), () => gl.useProgram(program), () => gl.bindTexture(gl.TEXTURE_2D, texture), () => gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer),
+                    () => gl.uniform1f(uniform, 1), () => gl.getProgramParameter(program, gl.LINK_STATUS), () => arrays.bindVertexArrayOES(vertexArray), () => arrays.createVertexArrayOES(), () => gl.deleteBuffer(buffer),
+                ];
+                results.push(uses.map(use => { use(); return gl.getError(); }).join(' '));
+
+                // The extensions are enabled again by getExtension()
+                gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+                gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.FLOAT, null);
+                results.push(gl.getError());
+                gl.getExtension('OES_texture_float');
+                gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.FLOAT, null);
+                results.push(gl.getError(), gl.getExtension('OES_vertex_array_object') === arrays, gl.getExtension('OES_vertex_array_object').isVertexArrayOES(vertexArray));
+                document.title = results.join();
+            });
+            extension.loseContext();
+            """);
+
+        Assert.Equal("0,,,0 0 0 0,false,true,,false,false,false,false,1282 1282 1282 1282 1282 1282 1282 1282 1282,1280,0,false,false", result);
+    }
+
+    [Fact]
+    public void WebGL2_RestoredContext_HasItsInitialState()
+    {
+        var result = RunWebGL("""
+            const results = [];
+            const canvas = document.getElementById('c');
+            const gl = canvas.getContext('webgl2');
+            const extension = gl.getExtension('WEBGL_lose_context');
+            const program = createProgram(gl, '#version 300 es\nout float a; void main() { a = 1.0; gl_Position = vec4(0.0); }', fragment2('void main() { o = vec4(1.0); }'),
+                program => gl.transformFeedbackVaryings(program, ['a'], gl.INTERLEAVED_ATTRIBS));
+            const buffer = gl.createBuffer();
+            gl.bindBufferBase(gl.UNIFORM_BUFFER, 1, buffer);
+            const feedbackBuffer = gl.createBuffer();
+            gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER, 0, feedbackBuffer);
+            gl.bufferData(gl.TRANSFORM_FEEDBACK_BUFFER, 8, gl.STATIC_READ);
+            const sampler = gl.createSampler();
+            gl.bindSampler(0, sampler);
+            const query = gl.createQuery();
+            gl.beginQuery(gl.ANY_SAMPLES_PASSED, query);
+            const vertexArray = gl.createVertexArray();
+            gl.bindVertexArray(vertexArray);
+            const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+            gl.drawBuffers([gl.NONE]);
+            gl.readBuffer(gl.NONE);
+            gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 7);
+            gl.enable(gl.RASTERIZER_DISCARD);
+            gl.beginTransformFeedback(gl.POINTS);
+            canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); setTimeout(() => extension.restoreContext()); });
+            canvas.addEventListener('webglcontextrestored', () => {
+                results.push(gl.getIndexedParameter(gl.UNIFORM_BUFFER_BINDING, 1), gl.getIndexedParameter(gl.TRANSFORM_FEEDBACK_BUFFER_BINDING, 0), gl.getParameter(gl.SAMPLER_BINDING), gl.getQuery(gl.ANY_SAMPLES_PASSED, gl.CURRENT_QUERY),
+                    gl.getParameter(gl.VERTEX_ARRAY_BINDING), gl.getParameter(gl.DRAW_BUFFER0) === gl.BACK, gl.getParameter(gl.READ_BUFFER) === gl.BACK, gl.getParameter(gl.UNPACK_ROW_LENGTH), gl.isEnabled(gl.RASTERIZER_DISCARD), gl.getParameter(gl.TRANSFORM_FEEDBACK_ACTIVE));
+                results.push(gl.isSampler(sampler), gl.isQuery(query), gl.isVertexArray(vertexArray), gl.isSync(sync), gl.getError());
+                gl.endTransformFeedback();
+                results.push(gl.getError());
+                gl.bindSampler(0, sampler);
+                results.push(gl.getError());
+
+                // The context works again
+                createProgram(gl, pointVertex2, fragment2('void main() { o = vec4(1.0); }'));
+                gl.drawArrays(gl.POINTS, 0, 1);
+                results.push(readPixel(gl), gl.getError());
+                document.title = results.join();
+            });
+            extension.loseContext();
+            """);
+
+        Assert.Equal(",,,,,true,true,0,false,false,false,false,false,false,0,1282,1282,255 255 255 255,0", result);
+    }
+
+    [Fact]
     public void WebGL2_SRGBTextures_AreDecodedBeforeTheFiltering()
     {
         var result = RunWebGL("""

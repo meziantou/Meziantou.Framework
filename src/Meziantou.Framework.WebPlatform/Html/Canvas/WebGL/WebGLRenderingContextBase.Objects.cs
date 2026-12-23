@@ -20,9 +20,9 @@ public abstract partial class WebGLRenderingContextBase
 
     internal WebGLBuffer? UniformBufferBinding { get; private protected set; }
 
-    internal WebGLIndexedBinding[] UniformBufferBindings { get; }
+    internal WebGLIndexedBinding[] UniformBufferBindings { get; private set; }
 
-    internal WebGLVertexArrayState DefaultVertexArray { get; }
+    internal WebGLVertexArrayState DefaultVertexArray { get; private set; }
 
     internal WebGLVertexArrayState BoundVertexArray { get; private protected set; }
 
@@ -37,9 +37,9 @@ public abstract partial class WebGLRenderingContextBase
     internal int ActiveTextureUnit { get; private set; }
 
     /// <summary>The textures bound to the units, by unit and target (<see cref="GetTargetIndex"/>).</summary>
-    internal WebGLTexture?[][] TextureUnits { get; }
+    internal WebGLTexture?[][] TextureUnits { get; private set; }
 
-    internal WebGLSampler?[] SamplerUnits { get; }
+    internal WebGLSampler?[] SamplerUnits { get; private set; }
 
     /// <summary>The index of a texture target in <see cref="TextureUnits"/>.</summary>
     internal static int GetTargetIndex(uint target) => target switch

@@ -115,6 +115,9 @@ public sealed class BinaryDataTests
     [InlineData("try { new BigInt64Array(b).with(0, { valueOf() { b.resize(4); return 9n; } }) } catch (e) { e.name }", "RangeError")]
     [InlineData("try { b.resize(16); new BigInt64Array(b).with(0, { valueOf() { b.resize(8); return 9n; } }) } catch (e) { e.name }", "TypeError")]
     [InlineData("var s = new SharedArrayBuffer(4, { maxByteLength: 8 }), t = new Uint8Array(s); [t.indexOf(0, { valueOf() { s.grow(8); return 4; } }), t.indexOf(0, 4), t.includes(1), t.reverse().length].join()", "-1,4,false,8")]
+    [InlineData("var r = a.with(10, { valueOf() { b.resize(12); return 9; } }); [r.length, r.join(''), a.length].join()", "8,00000000,12")]
+    [InlineData("b.resize(0); [a.with(0, { valueOf() { b.resize(8); return 9; } }).length, a.length].join()", "0,8")]
+    [InlineData("a.with(7, { valueOf() { b.resize(12); return 9; } }).join('')", "00000009")]
     public void TypedArray_ResizedWhileTheArgumentsAreConverted(string code, string expected)
     {
         using var engine = new JsEngine();

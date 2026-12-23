@@ -1564,7 +1564,11 @@ internal static class TypedArrayBuiltins
             TypedArrayElements.Fill(target[elements.Length..], encoded[..typedArray.ElementSize]);
         }
 
-        result.SetElement(index, numericValue);
+        // The conversion of the value can grow the buffer: the index is then valid, but it can be after the end of the result
+        if (index < length)
+        {
+            result.SetElement(index, numericValue);
+        }
 
         return result;
     }

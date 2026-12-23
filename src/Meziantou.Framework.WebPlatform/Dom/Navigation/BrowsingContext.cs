@@ -1258,11 +1258,11 @@ public sealed partial class BrowsingContext : IDisposable
     /// </summary>
     /// <param name="url">The URL of the document, resolved against the URL of the active document.</param>
     /// <param name="html">Returns the HTML content of the document, given the resolved URL.</param>
-    /// <param name="cancellationToken">A token to stop waiting for the parser.</param>
+    /// <param name="cancellationToken">A token to stop the parser before its next script, or while it waits, and to stop the microtasks. It does not stop a running script.</param>
     /// <returns>The new active document.</returns>
     public Task<Document> NavigateAsync(string url, Func<Url, string> html, CancellationToken cancellationToken = default)
     {
-        return WaitForParserAsync(Navigate(url, html), cancellationToken);
+        return NavigateAsync(static state => state.Context.Navigate(state.Url, state.Html), (Context: this, Url: url, Html: html), cancellationToken);
     }
 
     /// <summary>
@@ -1272,11 +1272,11 @@ public sealed partial class BrowsingContext : IDisposable
     /// </summary>
     /// <param name="url">The URL of the document, resolved against the URL of the active document.</param>
     /// <param name="resource">Returns the resource of the document, given the resolved URL (null for a network error).</param>
-    /// <param name="cancellationToken">A token to stop waiting for the parser.</param>
+    /// <param name="cancellationToken">A token to stop the parser before its next script, or while it waits, and to stop the microtasks. It does not stop a running script.</param>
     /// <returns>The new active document.</returns>
     public Task<Document> NavigateAsync(string url, Func<Url, DocumentResource?> resource, CancellationToken cancellationToken = default)
     {
-        return WaitForParserAsync(Navigate(url, resource), cancellationToken);
+        return NavigateAsync(static state => state.Context.Navigate(state.Url, state.Resource), (Context: this, Url: url, Resource: resource), cancellationToken);
     }
 
     /// <summary>
@@ -1284,7 +1284,7 @@ public sealed partial class BrowsingContext : IDisposable
     /// and waits until the parser has finished (see <see cref="NavigateAsync(string, Func{Url, string}, CancellationToken)"/>).
     /// </summary>
     /// <param name="html">Returns the HTML content of the document, given its URL (<c>about:blank</c>).</param>
-    /// <param name="cancellationToken">A token to stop waiting for the parser.</param>
+    /// <param name="cancellationToken">A token to stop the parser before its next script, or while it waits, and to stop the microtasks. It does not stop a running script.</param>
     /// <returns>The new active document.</returns>
     public Task<Document> NavigateAsync(Func<Url, string> html, CancellationToken cancellationToken = default) => NavigateAsync(AboutBlank, html, cancellationToken);
 
@@ -1293,9 +1293,25 @@ public sealed partial class BrowsingContext : IDisposable
     /// and waits until the parser has finished (see <see cref="NavigateAsync(string, Func{Url, DocumentResource}, CancellationToken)"/>).
     /// </summary>
     /// <param name="resource">Returns the resource of the document, given its URL (<c>about:blank</c>), or null for a network error.</param>
-    /// <param name="cancellationToken">A token to stop waiting for the parser.</param>
+    /// <param name="cancellationToken">A token to stop the parser before its next script, or while it waits, and to stop the microtasks. It does not stop a running script.</param>
     /// <returns>The new active document.</returns>
     public Task<Document> NavigateAsync(Func<Url, DocumentResource?> resource, CancellationToken cancellationToken = default) => NavigateAsync(AboutBlank, resource, cancellationToken);
+
+    private Task<Document> NavigateAsync<TState>(Func<TState, Document> navigate, TState state, CancellationToken cancellationToken)
+    {
+        Document document;
+        try
+        {
+            using var scope = EventLoop.EnterRun(cancellationToken);
+            document = navigate(state);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return Task.FromCanceled<Document>(cancellationToken);
+        }
+
+        return WaitForParserAsync(document, cancellationToken);
+    }
 
     private static async Task<Document> WaitForParserAsync(Document document, CancellationToken cancellationToken)
     {

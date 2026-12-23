@@ -32,8 +32,15 @@ public sealed class ScriptError
     /// <summary>Gets the column number where the error occurred (1-based), or 0.</summary>
     public int ColumnNumber { get; init; }
 
+    /// <summary>
+    /// Gets the .NET exception that stopped the script when it exceeded a limit of the script engine (e.g. a
+    /// <c>JsTerminationException</c>, whose <c>Reason</c> is the limit), or null for the other errors. The page does not see it.
+    /// </summary>
+    public Exception? TerminationException { get; init; }
+
     /// <summary>Returns the information of a muted error (https://html.spec.whatwg.org/multipage/webappapis.html#muted-errors).</summary>
-    internal static ScriptError Muted() => new("Script error.", error: null);
+    /// <param name="terminationException">The exception that stopped the script, if any: only the host sees it.</param>
+    internal static ScriptError Muted(Exception? terminationException = null) => new("Script error.", error: null) { TerminationException = terminationException };
 
     /// <inheritdoc />
     public override string ToString() => Filename.Length == 0 ? Message : $"{Message} ({Filename}:{LineNumber}:{ColumnNumber})";

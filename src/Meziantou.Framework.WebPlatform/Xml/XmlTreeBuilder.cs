@@ -378,6 +378,7 @@ internal sealed class XmlTreeBuilder
             if (!_fragment && _document.BrowsingContext is { Options.ScriptEngine: not null } browsingContext && !browsingContext.EventLoop.IsScriptRunning)
             {
                 browsingContext.EventLoop.PerformMicrotaskCheckpoint();
+                browsingContext.EventLoop.ThrowIfRunCanceled();
             }
 
             if (Html.Parsing.HtmlTreeBuilder.GetScriptCore(element) is { } script)

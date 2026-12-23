@@ -83,6 +83,8 @@ A .NET function called by a script, which calls JavaScript again (`engine.Call`)
 
 [RunJobs](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.RunJobs) runs each job in its own entry: the limits apply to each job, not to the whole drain. Promise jobs that keep enqueuing jobs (`function f() { Promise.resolve().then(f); }`) keep [RunJobs](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.RunJobs) running forever. Run the jobs in an execution scope to bound the drain as a whole. Once the execution is canceled, [RunJobs](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.RunJobs) throws before it runs the next job, which stays in the queue.
 
+[RunJobsUntil](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.RunJobsUntil) keeps the jobs separate entries, and calls a function before each of them: when it returns true, the next jobs stay in the queue, and the method returns false. An event loop uses it to stop between two jobs, and to run the remaining ones later.
+
 ## Limit a request
 
 [EnterExecutionScope](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.EnterExecutionScope) makes the calls made until the scope is disposed one entry into JavaScript. The [JsExecutionLimits](cref:Meziantou.Framework.JavaScriptEngine.JsExecutionLimits) of the scope apply to them as a whole, in addition to the limits of the options, which apply to the scope as a whole too. It gives a request its own cancellation token and budget without changing the options of a shared engine, and bounds a script together with the jobs it enqueues:

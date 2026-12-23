@@ -90,14 +90,47 @@ public sealed partial class DomEventLoop
     /// </summary>
     public bool IsDisposed => Volatile.Read(ref _isDisposed);
 
-    // The token of the running call of RunUntilIdleAsync
+    // The token of the running call of RunUntilIdleAsync or BrowsingContext.NavigateAsync
     private CancellationToken _runCancellationToken;
+
+    // Whether the last microtask checkpoint left microtasks in the queues, as the event loop was stopping
+    private bool _microtaskCheckpointInterrupted;
 
     /// <summary>
     /// Whether the event loop must stop as soon as possible: it was disposed, or the host canceled the call of
-    /// <see cref="RunUntilIdleAsync"/> that runs the current task. The long operations of the platform read it.
+    /// <see cref="RunUntilIdleAsync"/> or <see cref="BrowsingContext.NavigateAsync(string, Func{Url, string}, CancellationToken)"/>
+    /// that runs the current task. The long operations of the platform read it.
     /// </summary>
-    internal bool IsStopping => IsDisposed || _runCancellationToken.IsCancellationRequested;
+    internal bool IsStopping => IsDisposed || _runCancellationToken.IsCancellationRequested || StopRequested?.Invoke() is true;
+
+    /// <summary>
+    /// Gets or sets a function that a host that runs the event loop with <see cref="PerformMicrotaskCheckpoint"/> and
+    /// <see cref="RunTask"/> stops it with (see <see cref="IsStopping"/>).
+    /// </summary>
+    internal Func<bool>? StopRequested { get; set; }
+
+    /// <summary>
+    /// Makes the token stop the microtasks and the parsers of the event loop until the scope is disposed. A token that cannot be
+    /// canceled keeps the one of the outer scope.
+    /// </summary>
+    internal RunScope EnterRun(CancellationToken cancellationToken)
+    {
+        var scope = new RunScope(this, _runCancellationToken);
+        if (cancellationToken.CanBeCanceled)
+        {
+            _runCancellationToken = cancellationToken;
+        }
+
+        return scope;
+    }
+
+    internal readonly struct RunScope(DomEventLoop eventLoop, CancellationToken outerToken) : IDisposable
+    {
+        public void Dispose() => eventLoop._runCancellationToken = outerToken;
+    }
+
+    /// <summary>Throws an <see cref="OperationCanceledException"/> when the host canceled the running call (see <see cref="IsStopping"/>).</summary>
+    internal void ThrowIfRunCanceled() => _runCancellationToken.ThrowIfCancellationRequested();
 
     private readonly TaskCompletionSource _disposed = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -1542,7 +1575,11 @@ public sealed partial class DomEventLoop
         }
     }
 
-    /// <summary>https://html.spec.whatwg.org/multipage/webappapis.html#perform-a-microtask-checkpoint</summary>
+    /// <summary>
+    /// Runs the microtasks until the queue is empty (https://html.spec.whatwg.org/multipage/webappapis.html#perform-a-microtask-checkpoint).
+    /// Microtasks that queue microtasks can run forever, as in the browsers: the token of <see cref="RunUntilIdleAsync"/> and of
+    /// <see cref="BrowsingContext.NavigateAsync(string, Func{Url, string}, CancellationToken)"/> stops them between two microtasks.
+    /// </summary>
     public void PerformMicrotaskCheckpoint()
     {
         if (_performingMicrotaskCheckpoint)
@@ -1555,22 +1592,10 @@ public sealed partial class DomEventLoop
         var synchronizationContext = SuspendSynchronizationContext();
         try
         {
-            do
-            {
-                for (var i = 0; i < _scriptEngines.Count; i++)
-                {
-                    if (_scriptEngines[i].TryGetTarget(out var engine))
-                    {
-                        engine.PerformMicrotaskCheckpoint();
-                    }
-                }
-
-                while (_microtasks.TryDequeue(out var microtask))
-                {
-                    microtask();
-                }
-            }
-            while (_microtasks.Count > 0);
+            // The microtasks that remain stay in the queues: the next checkpoint runs them, and ends with the steps below
+            _microtaskCheckpointInterrupted = !RunMicrotasks();
+            if (_microtaskCheckpointInterrupted)
+                return;
 
             // https://html.spec.whatwg.org/multipage/webappapis.html#notify-about-rejected-promises
             if (_globalsWithRejectedPromises is { Count: > 0 } globals)
@@ -1604,6 +1629,42 @@ public sealed partial class DomEventLoop
         {
             OnMicrotaskCheckpointCompleted();
         }
+    }
+
+    /// <summary>Whether an exception stops a script of the event loop because it exceeded a limit of its engine, or because the host canceled it.</summary>
+    internal bool IsTerminationException(Exception exception)
+    {
+        foreach (var reference in _scriptEngines)
+        {
+            if (reference.TryGetTarget(out var engine) && engine.IsTerminationException(exception))
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>Runs the microtasks until the queues are empty, or until the event loop must stop. Returns whether the queues are empty.</summary>
+    private bool RunMicrotasks()
+    {
+        do
+        {
+            for (var i = 0; i < _scriptEngines.Count; i++)
+            {
+                if (_scriptEngines[i].TryGetTarget(out var engine) && !engine.TryPerformMicrotaskCheckpoint(this))
+                    return false;
+            }
+
+            while (_microtasks.Count > 0)
+            {
+                if (IsStopping)
+                    return false;
+
+                _microtasks.Dequeue()();
+            }
+        }
+        while (_microtasks.Count > 0);
+
+        return true;
     }
 
     /// <summary>
@@ -1684,32 +1745,27 @@ public sealed partial class DomEventLoop
 
     /// <summary>
     /// Runs the microtasks and the tasks until both queues are empty. When the token is canceled, throws an
-    /// <see cref="OperationCanceledException"/> before the next task: the tasks of a page may never end (e.g. an event stream
-    /// whose data is always available).
+    /// <see cref="OperationCanceledException"/> before the next microtask or the next task: the microtasks and the tasks of a page
+    /// may never end (e.g. an event stream whose data is always available).
     /// </summary>
     private void RunTasksUntilIdle(CancellationToken cancellationToken)
     {
-        var outerToken = _runCancellationToken;
-        if (cancellationToken.CanBeCanceled)
+        using var scope = EnterRun(cancellationToken);
+        PerformMicrotaskCheckpoint();
+        PromoteDueTimers();
+        ThrowIfInterrupted();
+        while (RunTask())
         {
-            _runCancellationToken = cancellationToken;
-        }
-
-        try
-        {
-            PerformMicrotaskCheckpoint();
             PromoteDueTimers();
-            while (RunTask())
-            {
-                PromoteDueTimers();
-                if (cancellationToken.IsCancellationRequested && HasQueuedTasks())
-                    throw new OperationCanceledException(cancellationToken);
-            }
+            ThrowIfInterrupted();
         }
-        finally
-        {
-            _runCancellationToken = outerToken;
-        }
+    }
+
+    /// <summary>Throws an <see cref="OperationCanceledException"/> when the host canceled the running call before the event loop was idle.</summary>
+    private void ThrowIfInterrupted()
+    {
+        if (_runCancellationToken.IsCancellationRequested && (_microtaskCheckpointInterrupted || HasQueuedTasks()))
+            throw new OperationCanceledException(_runCancellationToken);
 
         bool HasQueuedTasks()
         {
@@ -1728,14 +1784,7 @@ public sealed partial class DomEventLoop
     {
         while (!condition())
         {
-            PerformMicrotaskCheckpoint();
-            PromoteDueTimers();
-            while (!condition() && RunTask())
-            {
-                PromoteDueTimers();
-            }
-
-            if (condition())
+            if (RunTasksUntil(condition, cancellationToken))
                 return;
 
             Task signal;
@@ -1755,13 +1804,33 @@ public sealed partial class DomEventLoop
         }
     }
 
+    /// <summary>Runs the microtasks and the tasks until <paramref name="condition"/> is true (it then returns true), or until both queues are empty.</summary>
+    private bool RunTasksUntil(Func<bool> condition, CancellationToken cancellationToken)
+    {
+        using var scope = EnterRun(cancellationToken);
+        PerformMicrotaskCheckpoint();
+        PromoteDueTimers();
+        while (true)
+        {
+            if (condition())
+                return true;
+
+            ThrowIfInterrupted();
+            if (!RunTask())
+                return condition();
+
+            PromoteDueTimers();
+        }
+    }
+
     /// <summary>
     /// Runs the microtasks and the tasks until both queues are empty and no asynchronous operation is in progress (e.g. the
     /// documents loaded by <see cref="BrowsingContextOptions.DocumentLoader"/>).
     /// </summary>
     /// <param name="cancellationToken">
-    /// A token that stops the event loop between two tasks, while it waits for an asynchronous operation, or while a task runs
-    /// WebGPU commands (their device is lost). It does not stop a running script: use the limits of the script engine.
+    /// A token that stops the event loop between two tasks or two microtasks, before a script of a document that is parsed, while
+    /// it waits for an asynchronous operation, or while a task runs WebGPU commands (their device is lost). It does not stop a
+    /// running script: use the limits of the script engine.
     /// </param>
     /// <exception cref="OperationCanceledException">The token was canceled before the event loop was idle.</exception>
     public async Task RunUntilIdleAsync(CancellationToken cancellationToken = default)

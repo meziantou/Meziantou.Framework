@@ -1141,6 +1141,7 @@ internal sealed partial class HtmlTreeBuilder
         if (document.BrowsingContext is { Options.ScriptEngine: not null } browsingContext && !browsingContext.EventLoop.IsScriptRunning)
         {
             browsingContext.EventLoop.PerformMicrotaskCheckpoint();
+            browsingContext.EventLoop.ThrowIfRunCanceled();
         }
     }
 

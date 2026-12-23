@@ -125,6 +125,7 @@ internal sealed class EngineThread : IDisposable
         {
             _eventLoops.Add(eventLoop);
             eventLoop.WorkSignal = Signal;
+            eventLoop.StopRequested = () => _stopped;
         }
     }
 

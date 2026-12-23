@@ -1796,6 +1796,9 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
             AbortSignalException { Reason: var reason } => ToJs(reason),
             ArgumentException => CreateError("TypeError", exception.Message),
 
+            // The limit that the script exceeded
+            _ when Adapter.IsTerminationException(exception) => CreateError("Error", exception.Message),
+
             // As in the browsers, the script does not see the details of an internal error (its message can contain paths,
             // host names or the errors of the network)
             _ => CreateError("Error", "An internal error occurred"),

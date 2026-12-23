@@ -164,6 +164,19 @@ public abstract class ScriptEngine
     protected internal abstract void PerformMicrotaskCheckpoint();
 
     /// <summary>
+    /// <see cref="PerformMicrotaskCheckpoint"/>, until the event loop must stop (<see cref="DomEventLoop.IsStopping"/>):
+    /// microtasks that queue microtasks can run forever. Returns whether the queue is empty.
+    /// </summary>
+    internal virtual bool TryPerformMicrotaskCheckpoint(DomEventLoop eventLoop)
+    {
+        PerformMicrotaskCheckpoint();
+        return true;
+    }
+
+    /// <summary>Whether an exception stops the running script because it exceeded a limit of the engine, or because the host canceled it.</summary>
+    internal virtual bool IsTerminationException(Exception exception) => false;
+
+    /// <summary>
     /// Enters a separate microtask queue: until the returned scope is disposed, the jobs of the engine and the microtasks
     /// queued with <see cref="QueueMicrotask"/> go to a new queue, which <see cref="PerformMicrotaskCheckpoint"/> runs; the
     /// microtasks that were pending are kept, and are not run in the scope. The scopes nest. A script is considered running in

@@ -1336,6 +1336,136 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
     }
 
     [Theory]
+    [InlineData("<script>for(;;);</script>")]
+    [InlineData("<script>setTimeout(() => { for(;;); })</script>")]
+    [InlineData("<script>Promise.resolve().then(() => { for(;;); })</script>")]
+    [InlineData("<script>(async () => { await 0; for(;;); })()</script>")]
+    [InlineData("<script>queueMicrotask(() => { for(;;); })</script>")]
+    [InlineData("<script type=module>await 0; for(;;);</script>")]
+    [InlineData("<script>new ReadableStream({ async pull() { await 0; for(;;); } })</script>")]
+    [InlineData("<script>Promise.resolve().then(() => { const list = []; for(;;) list.push(new Uint8Array(1e6)); })</script>", "The script exceeded its memory limit")]
+    [InlineData("<script>throw Object.defineProperty(new Error, 'message', { get() { for(;;); } })</script>")]
+    [InlineData("<script>throw { toString() { for(;;); } }</script>")]
+    [InlineData("<script>setTimeout(() => { throw { toString() { for(;;); } } })</script>")]
+    [InlineData("<script>queueMicrotask(() => { throw { toString() { for(;;); } } })</script>")]
+    [InlineData("<script>Promise.reject(Object.defineProperty(new Error, 'message', { get() { for(;;); } }))</script>")]
+    [InlineData("<script>Promise.reject({ toString() { for(;;); } })</script>")]
+    [InlineData("<script>(async () => { await (async () => { await 0; for(;;); })(); })()</script>")]
+    [InlineData("<script>(async () => { for(;;); })()</script>")]
+    [InlineData("<p></p><script>new MutationObserver(() => { for(;;); }).observe(document.querySelector('p'), { childList: true }); document.querySelector('p').append('')</script>")]
+    [InlineData("<script>addEventListener('x', () => { for(;;); }); setTimeout(() => dispatchEvent(new Event('x')))</script>")]
+    public void Limits_AreReportedAndThePageGoesOn(string html, string expected = "The script exceeded its time limit")
+    {
+        using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { Timeout = TimeSpan.FromMilliseconds(300), MemoryLimit = 64 * 1024 * 1024 });
+        var document = Load(html + "<script>document.title = 'next'; Promise.resolve().then(() => document.title += ' microtask')</script>", engine);
+        _clock.Advance(TimeSpan.FromMilliseconds(10));
+        _contexts.EventLoop.RunUntilIdle();
+
+        Assert.Equal("next microtask", document.Title);
+        var error = Assert.Single(_errors);
+        Assert.Contains(expected, error.Message, StringComparison.Ordinal);
+        var termination = Assert.IsType<JsTerminationException>(error.TerminationException);
+        Assert.Equal(expected.Contains("memory", StringComparison.Ordinal) ? JsTerminationReason.MemoryLimit : JsTerminationReason.Timeout, termination.Reason);
+    }
+
+    [Fact]
+    public void Limits_InAMicrotask_DoNotStopTheOtherMicrotasks()
+    {
+        using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { Timeout = TimeSpan.FromMilliseconds(300) });
+        var document = Load("""
+            <p></p><iframe srcdoc="<script>top.errors = []; onerror = message => { top.errors.push('frame:' + message); }</script>"></iframe>
+            <script>
+              const log = [];
+              const target = document.querySelector('p');
+              const observe = callback => new MutationObserver(callback).observe(target, { childList: true });
+              onerror = message => { log.push(message); };
+              observe(() => { log.push('first'); });
+              observe(() => { for (;;); });
+              observe(() => { log.push('third'); });
+              target.append('');
+              Promise.resolve().then(() => { log.push('job'); });
+              setTimeout(() => {
+                // The error is reported to the window of the code that was stopped
+                frames[0].eval('Promise.resolve().then(() => { for (;;); })');
+                Promise.resolve().then(() => { log.push('last'); });
+              }, 0);
+              setTimeout(() => { document.title = log.concat(errors).join('|'); }, 5);
+            </script>
+            """, engine);
+        _clock.Advance(TimeSpan.FromMilliseconds(10));
+        _contexts.EventLoop.RunUntilIdle();
+        Assert.Equal("first|Error: The script exceeded its time limit|job|third|last|frame:Error: The script exceeded its time limit", document.Title);
+    }
+
+    [Fact]
+    public void Limits_ErrorOfAPage_IsNotATermination()
+    {
+        Load("<script>throw new Error('The script exceeded its time limit')</script>");
+        Assert.Null(Assert.Single(_errors).TerminationException);
+    }
+
+    [Theory]
+    [InlineData("(function f() { queueMicrotask(f); })();")]
+    [InlineData("(async () => { for (;;) await 0; })();")]
+    [InlineData("const d = document.createElement('p'); new MutationObserver(() => d.append('')).observe(d, { childList: true }); d.append('');")]
+    public async Task EndlessMicrotasks_AreStoppedByTheToken(string script)
+    {
+        using var context = _contexts.Create(new BrowsingContextOptions
+        {
+            ScriptEngine = _engine,
+            TimeProvider = _clock,
+            UnhandledScriptError = (_, error) => _errors.Add(error),
+        });
+
+        // During the navigation: the microtasks run after the script
+        using var navigation = new CancellationTokenSource(TimeSpan.FromMilliseconds(200));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => context.NavigateAsync("https://example.com/", _ => "<script>" + script + "</script><script>window.next = true</script>", navigation.Token));
+
+        // The microtasks stay in the queue
+        using var run = new CancellationTokenSource(TimeSpan.FromMilliseconds(200));
+        var exception = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => context.EventLoop.RunUntilIdleAsync(run.Token));
+        Assert.Equal(run.Token, exception.CancellationToken);
+
+        // In a task (with another engine: the microtasks of the first page are still in the queue of its engine)
+        using var otherEngine = new JavaScriptScriptEngine(TestScriptEngines.DefaultOptions);
+        using var other = _contexts.Create(new BrowsingContextOptions { ScriptEngine = otherEngine, TimeProvider = _clock });
+        await other.NavigateAsync("https://example.com/", _ => "<script>setTimeout(() => {" + script + "}, 1)</script>");
+        _clock.Advance(TimeSpan.FromMilliseconds(10));
+        using var task = new CancellationTokenSource(TimeSpan.FromMilliseconds(200));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => other.EventLoop.RunUntilIdleAsync(task.Token));
+        Assert.Empty(_errors);
+    }
+
+    [Fact]
+    public async Task CanceledMicrotasks_RunWithTheNextCall()
+    {
+        using var source = new CancellationTokenSource();
+        using var context = _contexts.Create(new BrowsingContextOptions { ScriptEngine = _engine, TimeProvider = _clock });
+        var document = context.Navigate("https://example.com/", _ => "<title></title><script>window.run = () => { document.title = 'a'; queueMicrotask(() => { document.title += 'b'; cancel(); queueMicrotask(() => document.title += 'c'); }); }</script>");
+        document.DefaultView!.AddEventListener("cancel", _ => source.Cancel());
+        _engine.Evaluate(document.DefaultView, "window.cancel = () => dispatchEvent(new Event('cancel')); setTimeout(run)");
+        _clock.Advance(TimeSpan.FromMilliseconds(10));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => context.EventLoop.RunUntilIdleAsync(source.Token));
+        Assert.Equal("ab", document.Title);
+
+        await context.EventLoop.RunUntilIdleAsync();
+        Assert.Equal("abc", document.Title);
+    }
+
+    [Fact]
+    public async Task NavigateAsync_CanceledToken_StopsBeforeTheNextScript()
+    {
+        using var source = new CancellationTokenSource();
+        using var context = _contexts.Create(new BrowsingContextOptions
+        {
+            ScriptEngine = _engine,
+            UnhandledScriptError = (_, _) => source.Cancel(),
+        });
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => context.NavigateAsync("https://example.com/", _ => "<script>throw 1</script><p id=p></p><script>document.title = 'next'</script>", source.Token));
+        Assert.Equal("", context.Window.Document.Title);
+    }
+
+    [Theory]
     // The errors and the regular expressions are found by their internal slots, not by a tag that the page defines
     [InlineData("class MyError extends Error { get [Symbol.toStringTag]() { return 'MyError'; } }; return new MyError('m')", "Error Error:m")]
     [InlineData("return Object.setPrototypeOf(new TypeError('m'), null)", "Error Error:m")]

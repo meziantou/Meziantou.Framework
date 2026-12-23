@@ -1805,6 +1805,25 @@ public sealed class JsEngineEmbeddingTests
     }
 
     [Fact]
+    public void RunJobsUntil_KeepsTheNextJobsInTheQueue()
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        var rejections = 0;
+        engine.UnhandledRejection += (_, _) => rejections++;
+        realm.Execute("var count = 0; (async () => { for (;;) { await 0; count++; } })(); Promise.reject(1);");
+        var calls = 0;
+        Assert.False(engine.RunJobsUntil(() => ++calls > 5));
+        Assert.Equal(6, calls);
+        Assert.Equal(5, realm.Execute("count").AsNumber());
+        Assert.Equal(0, rejections);
+
+        // The function is not called when the queue is empty
+        using var other = new JsEngine();
+        Assert.True(other.RunJobsUntil(() => throw new InvalidOperationException()));
+    }
+
+    [Fact]
     public async Task WaitForJobsAsync_CompletesWhenAPromiseJobIsQueued()
     {
         using var engine = new JsEngine();

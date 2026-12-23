@@ -7,7 +7,7 @@ The scripts run in your process. A page you do not control can loop forever, all
 
 ## Bound the scripts
 
-[JavaScriptScriptEngineOptions](cref:Meziantou.Framework.WebPlatform.JavaScript.JavaScriptScriptEngineOptions) limits each entry into JavaScript (a script, an event listener, a timer callback):
+[JavaScriptScriptEngineOptions](cref:Meziantou.Framework.WebPlatform.JavaScript.JavaScriptScriptEngineOptions) limits each entry into JavaScript (a script, an event listener, a timer callback, a microtask):
 
 <!-- ref:../../../tests/Meziantou.Framework.WebPlatform.Tests/JavaScript/JavaScriptScriptEngineTests.cs;region=WebPlatformJavaScript_Limits;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -37,11 +37,14 @@ Assert.NotNull(document.QuerySelector("p"));
 <!-- endref -->
 
 - [Timeout](cref:Meziantou.Framework.WebPlatform.JavaScript.JavaScriptScriptEngineOptions.Timeout) (10 seconds by default), [MemoryLimit](cref:Meziantou.Framework.WebPlatform.JavaScript.JavaScriptScriptEngineOptions.MemoryLimit) (256 MB allocated by default), [RecursionLimit](cref:Meziantou.Framework.WebPlatform.JavaScript.JavaScriptScriptEngineOptions.RecursionLimit) (512 calls by default), [RegexTimeout](cref:Meziantou.Framework.WebPlatform.JavaScript.JavaScriptScriptEngineOptions.RegexTimeout) (2 seconds by default) and [MaxStatements](cref:Meziantou.Framework.WebPlatform.JavaScript.JavaScriptScriptEngineOptions.MaxStatements) (no limit by default) stop the script that exceeds them, and report the error to [UnhandledScriptError](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.UnhandledScriptError). The page goes on.
+- [ScriptError.TerminationException](cref:Meziantou.Framework.WebPlatform.Scripting.ScriptError.TerminationException) tells a script that exceeded a limit from a script that threw an error. With this engine, it is a [JsTerminationException](cref:Meziantou.Framework.JavaScriptEngine.JsTerminationException), whose [Reason](cref:Meziantou.Framework.JavaScriptEngine.JsTerminationException.Reason) is the limit. It is null for the other errors, whatever their message.
 - The engine has no access to .NET: the scripts only see the DOM, the web APIs and the JavaScript built-ins, and the functions you add in [OnRealmCreated](cref:Meziantou.Framework.WebPlatform.JavaScript.JavaScriptScriptEngine.OnRealmCreated).
 
 ## Bound the page
 
-The limits apply to each entry into JavaScript, not to the page: a page can start a timer every millisecond (`setInterval(f, 0)`) and keep the event loop busy forever. Bound the time you run it: pass a `CancellationToken` to [RunUntilIdleAsync()](cref:Meziantou.Framework.WebPlatform.Dom.DomEventLoop.RunUntilIdleAsync) and [WaitForNextTimerAsync()](cref:Meziantou.Framework.WebPlatform.Dom.DomEventLoop.WaitForNextTimerAsync), and stop waiting for the timers after a while. The token stops the event loop between two tasks, while it waits, and while a script runs WebGPU commands ([what stops the commands](../07-Rendering/09-WebGPU.md#configuring-the-backend)); a running script is only stopped by the limits of its engine. Then dispose the browsing context.
+The limits apply to each entry into JavaScript, not to the page: a page can start a timer every millisecond (`setInterval(f, 0)`) and keep the event loop busy forever. Bound the time you run it: pass a `CancellationToken` to [RunUntilIdleAsync()](cref:Meziantou.Framework.WebPlatform.Dom.DomEventLoop.RunUntilIdleAsync) and [WaitForNextTimerAsync()](cref:Meziantou.Framework.WebPlatform.Dom.DomEventLoop.WaitForNextTimerAsync), and stop waiting for the timers after a while. The token stops the event loop between two tasks, between two microtasks, while it waits, and while a script runs WebGPU commands ([what stops the commands](../07-Rendering/09-WebGPU.md#configuring-the-backend)); a running script is only stopped by the limits of its engine. Then dispose the browsing context.
+
+The microtasks run until their queue is empty, as in the browsers: microtasks that queue other microtasks (`(async () => { for (;;) await 0; })()`) run forever. The limits apply to each microtask, not to all of them, so that a page can do long work in small asynchronous steps: only the token stops these microtasks. They also run during the navigation, after each script: pass the token to [NavigateAsync()](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContext.NavigateAsync) too. It stops the microtasks, and the parser before the next script. `Navigate()` and `RunUntilIdle()` have no token: do not call them with a page you do not trust.
 
 The web APIs have limits of their own, as in the browsers:
 

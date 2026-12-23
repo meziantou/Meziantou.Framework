@@ -315,8 +315,14 @@ public sealed class MutationObserver
         var notifySet = eventLoop.PendingMutationObservers.OrderBy(observer => observer._creationIndex).ToArray();
         eventLoop.PendingMutationObservers.Clear();
         var signalSet = eventLoop.TakeSignalSlots();
-        foreach (var mo in notifySet)
+        NotifyMutationObservers(eventLoop, notifySet, signalSet, index: 0);
+    }
+
+    private static void NotifyMutationObservers(DomEventLoop eventLoop, MutationObserver[] notifySet, HtmlSlotElement[] signalSet, int index)
+    {
+        for (; index < notifySet.Length; index++)
         {
+            var mo = notifySet[index];
             var records = mo._recordQueue.ToArray();
             mo._recordQueue.Clear();
             mo.RemoveTransientRegisteredObservers();
@@ -326,6 +332,13 @@ public sealed class MutationObserver
                 try
                 {
                     mo._callback(records, mo);
+                }
+                catch (Exception ex) when (eventLoop.IsTerminationException(ex))
+                {
+                    // The callback exceeded a limit of the script engine, which stops this microtask and reports it: another
+                    // microtask notifies the next observers
+                    eventLoop.QueueMicrotask(() => NotifyMutationObservers(eventLoop, notifySet, signalSet, index + 1));
+                    throw;
                 }
 #pragma warning disable CA1031 // "report the exception": exceptions of callbacks do not stop the notification of the other observers
                 catch (Exception ex)

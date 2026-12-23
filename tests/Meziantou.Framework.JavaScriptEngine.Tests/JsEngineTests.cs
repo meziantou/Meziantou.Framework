@@ -4332,6 +4332,9 @@ public sealed class JsEngineTests
         Assert.True(evaluation.TryGetPromiseState(out var state, out var reason, out _));
         Assert.Equal(JsPromiseState.Rejected, state);
         Assert.Equal("Error: The execution was terminated: The script exceeded its statement limit", engine.ToString(reason));
+        Assert.True(reason.AsObject().TryGetTerminationException(out var termination));
+        Assert.Equal(JsTerminationReason.StatementLimit, termination.Reason);
+        Assert.False(realm.Execute("new Error('The execution was terminated: The script exceeded its statement limit')").AsObject().TryGetTerminationException(out _));
 
         // A later import of the modules is rejected with the same error, and the engine can run code again
         realm.Execute("import('tla.js').catch(e => globalThis.importError = e.message);");

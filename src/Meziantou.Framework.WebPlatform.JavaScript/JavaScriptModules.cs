@@ -158,8 +158,15 @@ public partial class JavaScriptScriptEngine
                 _ => ModuleEvaluationState.Fulfilled,
             };
 
-            // The errors of the evaluation (including a top-level await) are reported
-            Then(evaluation, onFulfilled: null, onRejected: reason => ReportModuleError(script, reason, module.EvaluationErrorLocation));
+            // The errors of the evaluation (including a top-level await) are reported. When a limit stops the code after a
+            // top-level await, the microtask checkpoint reports it
+            Then(evaluation, onFulfilled: null, onRejected: reason =>
+            {
+                if (state is JsPromiseState.Pending && reason.TryGetObject() is { } error && error.TryGetTerminationException(out _))
+                    return;
+
+                ReportModuleError(script, reason, module.EvaluationErrorLocation);
+            });
             return 0;
         });
     }
@@ -170,7 +177,7 @@ public partial class JavaScriptScriptEngine
         if (information.Filename.Length == 0 && ModuleLoader.GetParseErrorLocation(error) is { } parseErrorLocation)
         {
             // A parse error is located in the module that cannot be parsed (the script itself for an inline script)
-            information = new ScriptError(information.Message, information.Error) { Filename = parseErrorLocation.Url ?? script.Url, LineNumber = parseErrorLocation.Line, ColumnNumber = parseErrorLocation.Column };
+            information = new ScriptError(information.Message, information.Error) { TerminationException = information.TerminationException, Filename = parseErrorLocation.Url ?? script.Url, LineNumber = parseErrorLocation.Line, ColumnNumber = parseErrorLocation.Column };
         }
         else if (information.Filename.Length == 0 && location is { Url: { } url } evaluationLocation)
         {
@@ -181,10 +188,10 @@ public partial class JavaScriptScriptEngine
                 return;
             }
 
-            information = new ScriptError(information.Message, information.Error) { Filename = url, LineNumber = evaluationLocation.Line, ColumnNumber = evaluationLocation.Column };
+            information = new ScriptError(information.Message, information.Error) { TerminationException = information.TerminationException, Filename = url, LineNumber = evaluationLocation.Line, ColumnNumber = evaluationLocation.Column };
         }
 
-        script.Global.ReportException(information.Filename.Length > 0 ? information : new ScriptError(information.Message, information.Error) { Filename = script.Url, LineNumber = information.LineNumber, ColumnNumber = information.ColumnNumber });
+        script.Global.ReportException(information.Filename.Length > 0 ? information : new ScriptError(information.Message, information.Error) { TerminationException = information.TerminationException, Filename = script.Url, LineNumber = information.LineNumber, ColumnNumber = information.ColumnNumber });
     }
 
     /// <summary>Calls the then method of a promise with .NET callbacks.</summary>

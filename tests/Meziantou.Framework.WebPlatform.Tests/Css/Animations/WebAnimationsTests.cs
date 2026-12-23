@@ -66,6 +66,98 @@ public sealed class WebAnimationsTests : IDisposable
         Assert.Same(document.Timeline, animation.Timeline);
     }
 
+    [Theory]
+    [InlineData("forwards", false)]
+    [InlineData("forwards", true)]
+    [InlineData("infinite", false)]
+    [InlineData("infinite", true)]
+    [InlineData("scroll", false)]
+    public void Animate_RemovedElement_IsNotKeptByItsAnimation(string kind, bool removedFirst)
+    {
+        var document = Load("<!DOCTYPE html><style>.s { overflow: auto; height: 10px } p { height: 100px }</style><div id=parent></div>");
+        var references = Enumerable.Range(0, 5).Select(_ => AnimateAndRemove()).ToArray();
+        Advance(100);
+        _ = document.DefaultView!.GetComputedStyle(document.DocumentElement!).GetPropertyValue("opacity");
+        Advance(100);
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+
+        // (the last elements may be referenced by the stack or the caches of the last operations)
+        Assert.InRange(references.Count(reference => reference.TryGetTarget(out _)), 0, 1);
+        Assert.Empty(document.GetAnimations());
+        GC.KeepAlive(document);
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        WeakReference<Element> AnimateAndRemove()
+        {
+            var element = document.CreateElement("div");
+            element.ClassName = "s";
+            element.AppendChild(document.CreateElement("p"));
+            document.GetElementById("parent")!.AppendChild(element);
+            Advance(20);
+            if (removedFirst)
+            {
+                element.Remove();
+            }
+
+            var options = kind switch
+            {
+                "infinite" => new KeyframeAnimationOptions { Duration = 10, Iterations = double.PositiveInfinity },
+                "scroll" => new KeyframeAnimationOptions { Timeline = new ScrollTimeline(new ScrollTimelineOptions { Source = element }) },
+                _ => new KeyframeAnimationOptions { Duration = 10, Fill = FillMode.Forwards },
+            };
+            element.Animate([new Keyframe { Properties = { ["opacity"] = "1" } }, new Keyframe { Properties = { ["opacity"] = "0" } }], options);
+            Advance(50);
+            element.Remove();
+            return new WeakReference<Element>(element);
+        }
+    }
+
+    [Fact]
+    public void Animate_ElementRemovedThenInserted_StillHasTheEffectsOfItsAnimations()
+    {
+        var document = Load("<!DOCTYPE html><div id=parent><div id=target></div></div>");
+        var parent = document.GetElementById("parent")!;
+        var target = document.GetElementById("target")!;
+        target.Animate([new Keyframe { Properties = { ["opacity"] = "1" } }, new Keyframe { Properties = { ["opacity"] = "0.25" } }], new KeyframeAnimationOptions { Duration = 10, Fill = FillMode.Forwards });
+        var infinite = target.Animate([new Keyframe { Properties = { ["left"] = "0px" } }, new Keyframe { Properties = { ["left"] = "100px" } }], new KeyframeAnimationOptions { Duration = 1000, Iterations = double.PositiveInfinity });
+        Advance(100);
+        target.Remove();
+        Advance(100);
+        Assert.Equal(2, target.GetAnimations().Count);
+        Assert.Null(_contexts.EventLoop.PromoteDueTimers()); // (no frame is requested)
+
+        parent.AppendChild(target);
+        Advance(20);
+        infinite.CurrentTime = 100;
+        Advance(100);
+        var style = document.DefaultView!.GetComputedStyle(target);
+        Assert.Equal("0.25", style.Opacity);
+        Assert.InRange(GetLeft(), 18, 22);
+        Advance(100);
+        Assert.InRange(GetLeft(), 28, 32);
+        Assert.Equal(2, document.GetAnimations().Count);
+
+        double GetLeft() => double.Parse(style.Left.AsSpan()[..^2], CultureInfo.InvariantCulture);
+    }
+
+    [Fact]
+    public void Animate_RemovedElement_FiresTheFinishEvent()
+    {
+        var document = Load("<!DOCTYPE html><div id=target></div>");
+        var count = 0;
+        Run();
+        Advance(20);
+        document.GetElementById("target")!.Remove();
+        Advance(20);
+        GC.Collect();
+        Advance(200);
+        Assert.Equal(1, count);
+
+        void Run() => document.GetElementById("target")!.Animate([new Keyframe { Properties = { ["opacity"] = "0" } }], new KeyframeAnimationOptions { Duration = 100 }).OnFinish = _ => count++;
+    }
+
     /// <summary>Returns the bytes allocated by the computation of a property of an element, once the code is warmed up.</summary>
     private static long MeasureComputation(Document document, Element element, string property)
     {

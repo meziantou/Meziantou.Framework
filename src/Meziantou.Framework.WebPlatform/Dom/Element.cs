@@ -1464,6 +1464,9 @@ public partial class Element : Node
             }
         }
 
+        // (the document only resumes the animations of its own elements when they are inserted)
+        oldDocument.AnimationsOrNull?.ResumeSuspendedAnimations(all: true);
+
         // The effects that target the element move to the effect stacks of its new document, so they apply to its style there
         if (oldDocument.AnimationsOrNull?.GetElementAnimations(this) is { } elementAnimations)
         {

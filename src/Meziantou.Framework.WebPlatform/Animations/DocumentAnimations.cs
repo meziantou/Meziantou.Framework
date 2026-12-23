@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Scripting;
 
@@ -12,7 +13,14 @@ internal sealed class DocumentAnimations
     private readonly Document _document;
     private readonly HashSet<Animation> _trackedAnimations = [];
     private readonly List<PendingAnimationEvent> _pendingEvents = [];
-    private readonly Dictionary<Element, ElementAnimations> _targets = [];
+
+    /// <summary>
+    /// The effects by target. The table does not keep the targets, nor their effects and animations: the document keeps the targets
+    /// that are in the tree, and a target removed from it is collected when nothing else references it, although its animations stay in
+    /// effect (e.g. with <c>fill: forwards</c>); a script that inserts it again still finds them in effect.
+    /// </summary>
+    private readonly ConditionalWeakTable<Element, ElementAnimations> _targets = [];
+
     private readonly Dictionary<(Element Element, string? PseudoElement), List<CssAnimation>> _cssAnimations = [];
     private readonly Dictionary<(Element Element, string? PseudoElement), ElementTransitions> _transitions = [];
     private int _invalidationSuppression;
@@ -40,9 +48,6 @@ internal sealed class DocumentAnimations
     /// animation): the computed styles are then recomputed.
     /// </summary>
     public int Version { get; private set; }
-
-    /// <summary>Whether effects target the elements of the document.</summary>
-    public bool HasTargets => _targets.Count > 0;
 
     /// <summary>
     /// Returns the time of the document timelines, in milliseconds relative to the time origin of the document: the time of the
@@ -80,9 +85,51 @@ internal sealed class DocumentAnimations
         }
     }
 
+    /// <summary>
+    /// The animations that never end whose target is not connected, or null: nothing changes with the time but their current time (they
+    /// have no style to update and no event to dispatch), so they do not request frames and the table does not keep them.
+    /// </summary>
+    private ConditionalWeakTable<Animation, object?>? _suspendedAnimations;
+
+    /// <summary>Whether animations wait for the insertion of their target (see <see cref="ResumeSuspendedAnimations"/>).</summary>
+    public bool HasSuspendedAnimations => _suspendedAnimations is not null;
+
+    /// <summary>Returns whether an animation only has an effect once its target is connected (see <see cref="_suspendedAnimations"/>).</summary>
+    private bool CanSuspend(Animation animation) =>
+        animation is { HasPendingTask: false, EffectValue: KeyframeEffect { TargetElement: { IsConnected: false } target } effect } and not WorkletAnimation
+            && ReferenceEquals(target.NodeDocument, _document) && ReferenceEquals(animation.DocumentForTiming, _document)
+            && animation.PlayStateValue == AnimationPlayState.Running && animation.EffectivePlaybackRate > 0 && double.IsPositiveInfinity(effect.EndTime);
+
+    /// <summary>Tracks again the animations whose target is connected, after an insertion in the tree (all of them when the target of one is adopted by another document).</summary>
+    public void ResumeSuspendedAnimations(bool all = false)
+    {
+        if (_suspendedAnimations is not { } suspended)
+            return;
+
+        var remaining = false;
+        foreach (var (animation, _) in suspended.ToArray())
+        {
+            if (all || animation.EffectValue is not KeyframeEffect { TargetElement: { IsConnected: false } })
+            {
+                suspended.Remove(animation);
+                OnAnimationChanged(animation);
+            }
+            else
+            {
+                remaining = true;
+            }
+        }
+
+        if (!remaining)
+        {
+            _suspendedAnimations = null;
+        }
+    }
+
     /// <summary>Called when the playback state, the timeline or the effect of an animation changes.</summary>
     public void OnAnimationChanged(Animation animation)
     {
+        _suspendedAnimations?.Remove(animation);
         _trackedAnimations.Add(animation);
         InvalidateStyles(animation);
         RequestFrame();
@@ -467,6 +514,11 @@ internal sealed class DocumentAnimations
                 _trackedAnimations.Remove(animation);
                 (untracked ??= []).Add(animation);
             }
+            else if (CanSuspend(animation))
+            {
+                _trackedAnimations.Remove(animation);
+                (_suspendedAnimations ??= []).AddOrUpdate(animation, null);
+            }
         }
 
         if (changed && sampled is not null)
@@ -548,9 +600,7 @@ internal sealed class DocumentAnimations
     /// </summary>
     private void RemoveReplacedAnimations()
     {
-        if (_targets.Count == 0)
-            return;
-
+        // (the effects of the targets that are not connected are replaced too)
         foreach (var (element, elementAnimations) in _targets.ToArray())
         {
             foreach (var effects in elementAnimations.EnumerateEffectLists())
@@ -732,7 +782,7 @@ internal sealed class DocumentAnimations
     // ----------------------------------------------------------------------------------------------------------------
 
     /// <summary>Returns the animations of the effects that target an element (or one of its pseudo-elements), or null.</summary>
-    public ElementAnimations? GetElementAnimations(Element element) => _targets.GetValueOrDefault(element);
+    public ElementAnimations? GetElementAnimations(Element element) => _targets.TryGetValue(element, out var elementAnimations) ? elementAnimations : null;
 
     /// <summary>Registers an effect that targets an element of the document (or one of its pseudo-elements).</summary>
     public void AddEffect(Element element, string? pseudoElement, KeyframeEffect effect)
@@ -782,7 +832,7 @@ internal sealed class DocumentAnimations
     public List<Animation> GetAnimations(Node root, bool shadowIncluding, Element? subtreeOf = null, string? pseudoElement = null, bool includeSubtree = false)
     {
         var result = new List<Animation>();
-        foreach (var (element, elementAnimations) in _targets)
+        foreach (var (element, elementAnimations) in _targets.ToArray())
         {
             if (subtreeOf is not null)
             {

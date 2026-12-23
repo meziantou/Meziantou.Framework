@@ -168,6 +168,7 @@ public sealed class Navigation : EventTarget
     private readonly Dictionary<string, NavigationApiMethodTracker> _upcomingTraverseApiMethodTrackers = new(StringComparer.Ordinal);
     private int _currentEntryIndex = -1;
     private int _navigateEventNesting;
+    private int _abortedNavigations;
 
     internal Navigation(Window window)
     {
@@ -192,9 +193,11 @@ public sealed class Navigation : EventTarget
 
     /// <summary>
     /// Whether the navigate event is dispatched too many times recursively (e.g. its listener navigates again): as the
-    /// browsers throttle the navigations, the nested navigations are refused.
+    /// browsers throttle the navigations, the nested navigations are refused. The navigations started by the listeners of
+    /// the aborted navigations (<c>navigateerror</c>) are refused too after the same number of aborted navigations: each one
+    /// must be aborted before the operation that aborts the ongoing navigation continues (see <see cref="InformAboutAbortingNavigation"/>).
     /// </summary>
-    internal bool IsNavigateEventNestingTooDeep => _navigateEventNesting >= MaxNavigateEventNesting;
+    internal bool IsNavigateEventNestingTooDeep => _navigateEventNesting >= MaxNavigateEventNesting || _abortedNavigations >= MaxNavigateEventNesting;
 
     /// <summary>https://html.spec.whatwg.org/multipage/nav-history-apis.html#has-entries-and-events-disabled</summary>
     internal bool HasEntriesAndEventsDisabled
@@ -934,9 +937,19 @@ public sealed class Navigation : EventTarget
     /// <summary>https://html.spec.whatwg.org/multipage/nav-history-apis.html#inform-the-navigation-api-about-aborting-navigation</summary>
     internal void InformAboutAbortingNavigation()
     {
-        while (OngoingNavigateEvent is not null)
+        // A listener of the navigateerror event can start another navigation, which is aborted too
+        var abortedNavigations = _abortedNavigations;
+        try
         {
-            AbortOngoingNavigation();
+            while (OngoingNavigateEvent is not null)
+            {
+                _abortedNavigations++;
+                AbortOngoingNavigation();
+            }
+        }
+        finally
+        {
+            _abortedNavigations = abortedNavigations;
         }
     }
 

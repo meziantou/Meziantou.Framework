@@ -59,6 +59,55 @@ public sealed class NavigationApiTests : IDisposable
         Assert.Equal("navigate push true #a,currententrychange push 0,navigatesuccess,true,2,1", document.Title);
     }
 
+    private const string EndlessNavigations = """
+        <script>
+          let n = 0;
+          const go = url => { const { committed, finished } = navigation.navigate(url); committed.catch(() => {}); finished.catch(() => {}); };
+          navigation.onnavigate = e => { if (e.canIntercept) e.intercept({ handler: () => new Promise(() => {}) }); };
+          navigation.onnavigateerror = () => { n++; go('#' + n); };
+          onload = () => setTimeout(() => go('#x'), 0);
+        </script>
+        """;
+
+    [Theory]
+    [InlineData("host")]
+    [InlineData("refresh")]
+    [InlineData("stop")]
+    [InlineData("dispose")]
+    public void NavigationsStartedByNavigateError_DoNotBlockTheAbortOfTheNavigation(string operation)
+    {
+        _loader.Resources["https://example.com/other.html"] = new DocumentResource("<title>other</title>");
+        _loader.Resources["https://example.com/frame.html"] = new DocumentResource(EndlessNavigations);
+        CpuTimeBudget.Run("Abort of a navigation: " + operation, TimeSpan.FromSeconds(30), () =>
+        {
+            var document = Load(operation switch
+            {
+                "dispose" => "<iframe src='frame.html'></iframe>",
+                "refresh" => EndlessNavigations + "<script>setTimeout(() => document.head.append(Object.assign(document.createElement('meta'), { httpEquiv: 'refresh', content: '0;url=other.html' })), 20);</script>",
+                _ => EndlessNavigations,
+            });
+            var context = document.BrowsingContext!;
+            switch (operation)
+            {
+                case "host":
+                    context.Navigate("https://example.com/other.html");
+                    break;
+                case "stop":
+                    document.DefaultView!.Stop();
+                    break;
+                case "dispose":
+                    context.Dispose();
+                    return true;
+            }
+
+            Thread.Sleep(50);
+            _contexts.EventLoop.RunUntilIdle();
+            return true;
+        });
+
+        Assert.Empty(_errors);
+    }
+
     [Fact]
     public void Intercept_ConvertsCrossDocumentNavigationIntoSameDocumentNavigation()
     {

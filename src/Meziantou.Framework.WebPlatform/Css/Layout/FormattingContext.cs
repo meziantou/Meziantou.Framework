@@ -1759,7 +1759,8 @@ internal abstract class FormattingContext
     private static bool UsesAspectRatioCalcSizeMinimum(ContainerBox box, LayoutStyle style, bool horizontal)
         => IsNonReplacedForAspectRatioMinimum(box) && style.Box.GetMinSize(horizontal) is { Kind: SizeKind.CalcSize, BehavesAs: SizeKind.Auto } && (horizontal ? style.OverflowX : style.OverflowY) is OverflowKind.Visible or OverflowKind.Clip;
 
-    private static bool IsNonReplacedForAspectRatioMinimum(ContainerBox box) => box.Kind != ContainerBoxKind.Replaced || (box.PseudoElement is null && box.Element is HtmlSelectElement);
+    /// <summary>Whether a box is not a replaced element for the automatic minimum size of the aspect ratio (see <see cref="UsesAspectRatioAutomaticMinimum"/>).</summary>
+    internal static bool IsNonReplacedForAspectRatioMinimum(ContainerBox box) => box.Kind != ContainerBoxKind.Replaced || (box.PseudoElement is null && box.Element is HtmlSelectElement);
 
     /// <summary>
     /// Returns the offset of the contents of a block container aligned by <c>align-content</c> in its content box

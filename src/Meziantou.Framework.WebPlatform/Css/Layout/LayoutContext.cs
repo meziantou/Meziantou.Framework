@@ -533,26 +533,32 @@ internal sealed class LayoutContext
     /// again with the same space (e.g. by the layouts of its parent with and without a definite size) is not laid out again,
     /// which keeps the cost of nested flex containers linear.
     /// </summary>
-    public double MeasureIntrinsicBlockSize(ContainerBox box, in ConstraintSpace space)
+    public double MeasureIntrinsicBlockSize(ContainerBox box, in ConstraintSpace space) => MeasureWithIntrinsicBlockSize(box, space).IntrinsicBlockSize;
+
+    /// <summary>
+    /// Returns the measure of a box laid out in a constraint space that measures its intrinsic block size (see
+    /// <see cref="MeasureIntrinsicBlockSize"/>): its size is the one it has when its preferred block size behaves as <c>auto</c>.
+    /// </summary>
+    public BoxMeasure MeasureWithIntrinsicBlockSize(ContainerBox box, in ConstraintSpace space)
     {
         Debug.Assert(space.MeasuresIntrinsicBlockSize, "The space must measure the intrinsic block size");
         var cache = box.IntrinsicBlockSizeCache;
         var subgrid = SubgridInput.Get(this, box);
         if (cache is not null && SubgridInput.HaveSameContent(cache.Subgrid, subgrid) && LayoutResultCache.IsSameSpace(this, box, cache.Space, space) && cache.StripLayout == StripLayoutCount && cache.InitialContainingBlockSize == InitialContainingBlockSize && (cache.Pass == Pass || IsCacheOfPreviousPassValid(cache.Generation, cache.InitialContainingBlockSize)))
-            return cache.Size;
+            return cache.Measure;
 
         subgrid = subgrid?.ToSnapshot();
         var preventionCount = LayoutCachingPreventionCount;
-        var size = LayoutBoxToMeasure(box, space).IntrinsicBlockSize;
+        var measure = LayoutBoxToMeasure(box, space);
         cache ??= box.IntrinsicBlockSizeCache = new IntrinsicBlockSizeCache();
         cache.Pass = Pass;
         cache.Space = space;
-        cache.Size = size;
+        cache.Measure = measure;
         cache.Subgrid = subgrid;
         cache.Generation = GetCacheGeneration(preventionCount);
         cache.StripLayout = StripLayoutCount;
         cache.InitialContainingBlockSize = InitialContainingBlockSize;
-        return size;
+        return measure;
     }
 
     /// <summary>

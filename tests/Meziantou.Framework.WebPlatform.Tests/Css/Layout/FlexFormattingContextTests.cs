@@ -523,6 +523,22 @@ public sealed class FlexFormattingContextTests : IDisposable
         Assert.Equal(100, GetRect(document, "c").Width);
     }
 
+    [Theory]
+    [InlineData("aspect-ratio: 2 / 1", 50)]
+    [InlineData("aspect-ratio: 1", 50)]
+    [InlineData("aspect-ratio: 2 / 1; min-height: 0", 5)]
+    [InlineData("aspect-ratio: 2 / 1; overflow: hidden", 5)]
+    [InlineData("aspect-ratio: 2 / 1; max-height: 20px", 20)]
+    [InlineData("aspect-ratio: 2 / 1; padding: 3px; border: 1px solid", 58)]
+    [InlineData("aspect-ratio: 2 / 1; width: 200px", 100)]
+    [InlineData("aspect-ratio: 2 / 1; display: flex", 50)]
+    public void RowContainerInAColumnContainer_ItemWithAnAspectRatio_IsAtLeastAsTallAsItsContents(string style, double height)
+    {
+        var row = $"<div id=a style='display: flex'><div style='{style}'><div style='width: 10px; height: 50px'></div></div></div>";
+        Assert.Equal(height, GetRect(Parse("<div style='display: flex; flex-direction: column'>" + row + "</div>"), "a").Height);
+        Assert.Equal(height, GetRect(Parse("<div>" + row + "</div>"), "a").Height);
+    }
+
     [Fact]
     public void FlexBaseSize_TransferredFromADefiniteCrossSize_IsDefinite()
     {

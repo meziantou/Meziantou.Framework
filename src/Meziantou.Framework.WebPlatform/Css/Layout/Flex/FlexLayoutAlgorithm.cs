@@ -1007,11 +1007,20 @@ internal sealed partial class FlexLayoutAlgorithm
         }
 
         // The cross axis is the block axis of the item: its automatic block size, or its preferred block size, with its min/max sizes
-        var content = _context.MeasureIntrinsicBlockSize(item.Box, CreateItemSpace(item, item.TargetMainSize, crossSize: null, measure: true));
+        var measure = _context.MeasureWithIntrinsicBlockSize(item.Box, CreateItemSpace(item, item.TargetMainSize, crossSize: null, measure: true));
+        var content = measure.IntrinsicBlockSize;
         var crossSizing = item.CrossSizing with { ContentSize = content };
         var preferred = item.Style.Box.GetSize(!_mainIsHorizontal);
-        var size = preferred.IsContentBasedInBlockAxis ? content : crossSizing.Resolve(preferred, SizingProperty.Preferred) ?? content;
-        item.HypotheticalCrossSize = crossSizing.Clamp(size);
+        var specified = preferred.IsContentBasedInBlockAxis ? null : crossSizing.Resolve(preferred, SizingProperty.Preferred);
+        if (specified is null && item.Style.Box.AspectRatio.HasRatio && FormattingContext.IsNonReplacedForAspectRatioMinimum(item.Box))
+        {
+            // The block size transferred through the aspect ratio has an automatic minimum size, the size of the contents
+            // (https://drafts.csswg.org/css-sizing-4/#aspect-ratio-minimum), which its intrinsic block size does not include
+            item.HypotheticalCrossSize = _writingDirection.ToLogical(measure.Size).Block;
+            return;
+        }
+
+        item.HypotheticalCrossSize = crossSizing.Clamp(specified ?? content);
     }
 
     /// <summary>

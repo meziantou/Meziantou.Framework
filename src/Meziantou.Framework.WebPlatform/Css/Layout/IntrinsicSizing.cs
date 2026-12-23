@@ -71,12 +71,12 @@ internal sealed class IntrinsicSizesCache
     public IntrinsicSizesCache? Previous;
 }
 
-/// <summary>The cache of the intrinsic block size of a box (<see cref="ContainerBox.IntrinsicBlockSizeCache"/>): valid during one layout pass (and the next ones, see <see cref="LayoutContext.IsCacheOfPreviousPassValid"/>), for one constraint space.</summary>
+/// <summary>The cache of the measure of the intrinsic block size of a box (<see cref="ContainerBox.IntrinsicBlockSizeCache"/>): valid during one layout pass (and the next ones, see <see cref="LayoutContext.IsCacheOfPreviousPassValid"/>), for one constraint space.</summary>
 internal sealed class IntrinsicBlockSizeCache
 {
     public int Pass;
     public ConstraintSpace Space;
-    public double Size;
+    public BoxMeasure Measure;
 
     /// <summary>The input given by the parent grid when the box is a subgrid, or null.</summary>
     public SubgridInput? Subgrid;

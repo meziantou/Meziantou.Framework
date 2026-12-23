@@ -885,6 +885,28 @@ public sealed class JsEngineTests
         Assert.Equal("invalid.js", error.Url);
     }
 
+    [Theory]
+    [InlineData("return 1; // comment", true)]
+    [InlineData("--> comment", true)]
+    [InlineData("return function () { return {}; }", true)]
+    [InlineData("return `}` + /}/.source + '}'", true)]
+    [InlineData("}, z: x = 1, y: function () {", false)]
+    [InlineData("} }.f, x = 1, { f: function f() {", false)]
+    [InlineData("} }.f; }), (function () { return { f: function f() {", false)]
+    [InlineData("}.name, y: function () {", false)]
+    [InlineData("{", false)]
+    [InlineData("/*", false)]
+    [InlineData("`", false)]
+    public void PreparedScriptWithUnboundFunctionName_TheBodyCannotCloseTheFunction(string body, bool isValid)
+    {
+        const string Prefix = "(function () { return { f: ";
+        var function = "function f() {\n" + body + "\n}";
+        var code = Prefix + function + " }.f; })";
+        Assert.Equal(isValid, JsPreparedScript.TryParse(code, "handler.js", 0, 0, Prefix.Length, Prefix.Length + function.Length, out var script, out var error));
+        Assert.Equal(isValid, script is not null);
+        Assert.Equal(isValid, error is null);
+    }
+
     [Fact]
     public void PreparedModuleCreatesModulesInSeveralEngines()
     {

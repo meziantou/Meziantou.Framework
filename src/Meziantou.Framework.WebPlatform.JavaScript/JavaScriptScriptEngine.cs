@@ -416,11 +416,11 @@ public partial class JavaScriptScriptEngine : ScriptEngine, IDisposable
             return true;
         }
 
-        return TryPrepareCachedScript(script.Global, script.SourceText, script.Url, line, column, unboundNameFunctionStart: -1, out prepared, out error);
+        return TryPrepareCachedScript(script.Global, script.SourceText, script.Url, line, column, unboundNameFunctionStart: -1, unboundNameFunctionEnd: -1, out prepared, out error);
     }
 
     /// <summary>Parses a script, or gets it from <see cref="JavaScriptScriptEngineOptions.ScriptCache"/> when the realm of the global object did not run it.</summary>
-    private bool TryPrepareCachedScript(GlobalScope global, string sourceText, string? url, int line, int column, int unboundNameFunctionStart, [NotNullWhen(true)] out JsPreparedScript? prepared, [NotNullWhen(false)] out JsSyntaxErrorException? error)
+    private bool TryPrepareCachedScript(GlobalScope global, string sourceText, string? url, int line, int column, int unboundNameFunctionStart, int unboundNameFunctionEnd, [NotNullWhen(true)] out JsPreparedScript? prepared, [NotNullWhen(false)] out JsSyntaxErrorException? error)
     {
         var cache = Options.ScriptCache;
         JsPreparedScript? cached = null;
@@ -431,7 +431,7 @@ public partial class JavaScriptScriptEngine : ScriptEngine, IDisposable
             return true;
         }
 
-        if (!JsPreparedScript.TryParse(sourceText, url, line, column, unboundNameFunctionStart, out prepared, out error))
+        if (!JsPreparedScript.TryParse(sourceText, url, line, column, unboundNameFunctionStart, unboundNameFunctionEnd, out prepared, out error))
             return false;
 
         // A script parsed again because the realm ran the cached one does not replace it: the cached one may be compiled
@@ -633,10 +633,12 @@ public partial class JavaScriptScriptEngine : ScriptEngine, IDisposable
         // handler calls the onload function of the global object), so the function expression is parsed as an anonymous
         // function, named by the key of the property definition
         var prefix = "(function (__element, __form, __document) { " + scopes + "return { " + source.Name + ": ";
-        var code = prefix + "function " + source.Name + "(" + string.Join(", ", source.Parameters) + ") {\n" + source.Body + "\n} }." + source.Name + "; })";
-        var function = realm.Run(() =>
+        // "If body is not parsable as FunctionBody", the handler is null: the function must end at the brace that follows the body
+        var function = "function " + source.Name + "(" + string.Join(", ", source.Parameters) + ") {\n" + source.Body + "\n}";
+        var code = prefix + function + " }." + source.Name + "; })";
+        var functionObject = realm.Run(() =>
         {
-            if (!TryPrepareCachedScript(source.Window, code, source.Url, 0, 0, unboundNameFunctionStart: prefix.Length, out var prepared, out var error))
+            if (!TryPrepareCachedScript(source.Window, code, source.Url, 0, 0, unboundNameFunctionStart: prefix.Length, unboundNameFunctionEnd: prefix.Length + function.Length, out var prepared, out var error))
                 throw CreateSyntaxError(realm, error);
 
             var engineRealm = (JsRealm)realm.EngineRealm;
@@ -644,7 +646,7 @@ public partial class JavaScriptScriptEngine : ScriptEngine, IDisposable
             return ToObject(Engine.Call(factory, JsValue.Undefined, ToJsOrNull(realm, source.Element), ToJsOrNull(realm, source.Form), ToJsOrNull(realm, source.Document)));
         });
 
-        return realm.CreateEventHandlerCallback(function, isOnBeforeUnloadEventHandler: source.Name == "onbeforeunload");
+        return realm.CreateEventHandlerCallback(functionObject, isOnBeforeUnloadEventHandler: source.Name == "onbeforeunload");
 
         static JsValue ToJsOrNull(WebIdlRealm<JavaScriptAdapter, object> realm, object? value) => value is null ? JsValue.Null : ToJs(realm.ToJs(value));
     }

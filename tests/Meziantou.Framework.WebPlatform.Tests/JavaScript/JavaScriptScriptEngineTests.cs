@@ -653,6 +653,43 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
         Assert.NotNull(document.Body);
     }
 
+    [Theory]
+    [InlineData("}, z: document.title = 'outside', y: function() {")]
+    [InlineData("} }.onclick, document.title = 'outside', { onclick: function onclick(event) {")]
+    [InlineData("} }.onclick; }), document.title = 'outside', (function () { return { onclick: function onclick(event) {")]
+    [InlineData("}.name, y: function() {")]
+    [InlineData("}")]
+    [InlineData("{")]
+    public void EventHandlerAttribute_BodyThatClosesTheFunction_IsNull(string body)
+    {
+        var document = Load($$"""
+            <title>initial</title>
+            <button onclick="{{body}}"></button>
+            <script>
+              const button = document.querySelector('button');
+              window.result = button.onclick === null && button.onclick === null;
+              button.click();
+            </script>
+            """);
+        Assert.Equal("initial", document.Title);
+        Assert.True(_engine.Evaluate(document.DefaultView!, "result").AsBoolean());
+        Assert.Equal("SyntaxError", TestScriptEngines.GetErrorName(Assert.Single(_errors)));
+    }
+
+    [Theory]
+    [InlineData("document.title = 'done'; // comment")]
+    [InlineData("--> comment\ndocument.title = 'done'")]
+    [InlineData("document.title = 'done'; const f = function () { return '}' + `}` + /}/.source }; return { f }")]
+    public void EventHandlerAttribute_BodyWithCommentsAndBraces(string body)
+    {
+        var document = Load($$"""
+            <button onclick="{{body}}"></button>
+            <script>document.querySelector('button').click();</script>
+            """);
+        Assert.Empty(_errors);
+        Assert.Equal("done", document.Title);
+    }
+
     [Fact]
     public void ScriptCache_ScriptsAreParsedOncePerProcess()
     {

@@ -130,17 +130,7 @@ public partial class HtmlElement
         if (!IsLabelable)
             return null;
 
-        return ElementRareData.Labels ??= new RootedNodeList(this, static (owner, root, list) =>
-        {
-            // The root of a disconnected tree can be a label
-            for (var node = root is Element ? root : root.FirstChild; node is not null; node = node.GetNextInTreeOrder(root))
-            {
-                if (node is HtmlLabelElement label && ReferenceEquals(label.Control, owner))
-                {
-                    list.Add(label);
-                }
-            }
-        });
+        return ElementRareData.Labels ??= new RootedNodeList(this, static (owner, root, list) => list.AddRange(LabelIndex.Get(root).GetLabels((HtmlElement)owner)));
     }
 
     /// <summary>
@@ -382,6 +372,7 @@ internal sealed class RootedNodeList(Node owner, Action<Node, Node, List<Node>> 
 {
     private readonly List<Node> _nodes = [];
     private int _version = -1;
+    private Document? _document;
     private Node? _root;
 
     private List<Node> Nodes
@@ -389,12 +380,14 @@ internal sealed class RootedNodeList(Node owner, Action<Node, Node, List<Node>> 
         get
         {
             var root = owner.GetRoot();
-            var version = owner.NodeDocument.DomVersion;
-            if (version != _version || !ReferenceEquals(root, _root))
+            var document = owner.NodeDocument;
+            var version = document.DomVersion;
+            if (version != _version || !ReferenceEquals(root, _root) || !ReferenceEquals(document, _document))
             {
                 _nodes.Clear();
                 populate(owner, root, _nodes);
                 _version = version;
+                _document = document;
                 _root = root;
             }
 

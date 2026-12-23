@@ -23,6 +23,9 @@ internal class NodeRareData
     /// <summary>The positions of the children of a node that has many children, until its children change.</summary>
     public ChildPositions? ChildPositions;
 
+    /// <summary>The labels of the controls of the tree whose root is the node (see <see cref="LabelIndex.Get"/>).</summary>
+    public LabelIndex? LabelIndex;
+
     /// <summary>Called when the children of the node change.</summary>
     public void OnChildrenChanged()
     {

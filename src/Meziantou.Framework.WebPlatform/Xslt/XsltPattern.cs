@@ -157,7 +157,7 @@ internal sealed class XsltPatternAlternative
                     throw new XsltException(xsltException.Message, xsltException);
             }
 
-            throw new XsltException($"Error while matching the pattern '{_expression.Text}': {ex.Message}", ex);
+            throw new XsltException($"Error while matching the pattern '{_expression.Text}': {Dom.XPathExpression.GetInnermostError(ex).Message}", ex);
         }
     }
 

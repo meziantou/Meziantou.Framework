@@ -394,7 +394,7 @@ internal sealed class XsltExpression
                     throw new XsltException(xsltException.Message, xsltException);
             }
 
-            throw new XsltException($"Error while evaluating '{Text}': {ex.Message}", ex);
+            throw new XsltException($"Error while evaluating '{Text}': {Dom.XPathExpression.GetInnermostError(ex).Message}", ex);
         }
 
         // A chain of variables or parameters that doubles a string reaches gigabytes in a few steps

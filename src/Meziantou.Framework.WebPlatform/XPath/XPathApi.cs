@@ -324,20 +324,30 @@ public sealed class XPathExpression
             RethrowResolverOrDomException(ex);
 
             // System.Xml.XPath wraps the exceptions of the functions, e.g. the interruption of the script
-            var innerException = ex;
-            while (innerException is XPathException)
-            {
-                innerException = innerException.InnerException;
-            }
+            // or their own errors: the innermost one is the error of the expression
+            if (ex is not XPathException xpathException)
+                throw;
 
-            if (ex is XPathException && innerException is not null)
+            xpathException = GetInnermostError(xpathException);
+            if (xpathException.InnerException is { } innerException)
                 ExceptionDispatchInfo.Throw(innerException);
 
-            if (ex is XPathException)
-                throw new TypeErrorException(ex.Message, ex);
-
-            throw;
+            throw new TypeErrorException(xpathException.Message, ex);
         }
+    }
+
+    /// <summary>
+    /// Returns the innermost of the nested errors of System.Xml.XPath: the outer ones say that a function failed, with the name of the
+    /// function, which the expression of the page may not contain (see <see cref="XPathExpressionRewriter"/>).
+    /// </summary>
+    internal static XPathException GetInnermostError(XPathException exception)
+    {
+        while (exception.InnerException is XPathException inner)
+        {
+            exception = inner;
+        }
+
+        return exception;
     }
 
     private static XPathResult CreateResult(object value, ushort type, Node contextNode)

@@ -65,6 +65,9 @@ public sealed class XPathTests
         // A path from a value that is not a node-set (found by fuzzing): the error is reported when the nodes are collected
         Assert.Throws<TypeErrorException>(() => document.Evaluate("0/p", document));
         Assert.Throws<TypeErrorException>(() => document.Evaluate("string(.)/p", document, type: XPathResult.OrderedNodeSnapshotType));
+
+        // The error is the one of the expression, not the one of the function that replaces the last step
+        Assert.Equal("Expression must evaluate to a node-set.", Assert.Throws<TypeErrorException>(() => document.Evaluate("//p[z > translate('a','b','c')//b]/following-sibling::p[1]", document)).Message);
     }
 
     [Fact]
@@ -1749,6 +1752,15 @@ public sealed class XPathTests
         var allocated = GC.GetAllocatedBytesForCurrentThread();
         Assert.Equal((2 * Count).ToString(CultureInfo.InvariantCulture), processor.TransformToFragment(source, page).TextContent);
         Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocated, 0, 50_000_000);
+    }
+
+    // The name of the function that replaces the last step is not in the stylesheet
+    [Fact]
+    public void Xslt_ErrorOfARewrittenFunction()
+    {
+        var processor = CreateProcessor(Stylesheet("""<xsl:template match="/"><xsl:value-of select="//p[z > translate('a', 'b', 'c')//b]/following-sibling::p[1]"/></xsl:template>"""));
+        var exception = Assert.Throws<DomException>(() => processor.TransformToDocument(XmlDocumentParser.ParseDocument("<root><p><z/></p><p/></root>")));
+        Assert.EndsWith(": Expression must evaluate to a node-set.", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]

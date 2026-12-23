@@ -1,3 +1,5 @@
+using Meziantou.Framework.WebPlatform.Infra;
+
 namespace Meziantou.Framework.WebPlatform.Dom;
 
 /// <summary>
@@ -8,7 +10,7 @@ namespace Meziantou.Framework.WebPlatform.Dom;
 /// </summary>
 internal sealed class RtcNetwork(RtcPeerConnection connection)
 {
-    private CancellationTokenSource? _remoteConnecting;
+    private HostSessionOpening<RtcRemotePeer>? _remoteConnecting;
 
     /// <summary>The connection of the data channels of this connection, or null.</summary>
     private RtcPeerConnection? Peer => (connection.Sctp?.Transport ?? connection.Transport)?.Link.ConnectedPeer?.Connection;
@@ -103,8 +105,6 @@ internal sealed class RtcNetwork(RtcPeerConnection connection)
         if (connection.LocalDescription is not { } localDescription || connection.RemoteDescription is not { } remoteDescription)
             return;
 
-        var cancellation = new CancellationTokenSource();
-        _remoteConnecting = cancellation;
         var request = new RtcConnectionRequest(
             CallbackContext.For(global),
             localDescription.Sdp,
@@ -119,38 +119,28 @@ internal sealed class RtcNetwork(RtcPeerConnection connection)
         ice.SetState(RtcIceTransportState.Checking);
         connection.UpdateConnectionStates();
 
-        Task<RtcRemotePeer?> task;
-        try
-        {
-            task = provider.ConnectAsync(request, cancellation.Token);
-        }
-        catch (Exception ex)
-        {
-            task = Task.FromException<RtcRemotePeer?>(ex);
-        }
-
-        _ = task.ContinueWith(completed =>
-        {
-            var peer = completed.IsCompletedSuccessfully ? completed.Result : null;
-            connection.QueueTask(() => OnRemoteConnected(transport, cancellation, peer));
-        }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        // The peer that the provider returns after the connection was closed is told at once
+        _remoteConnecting = HostSessionOpening<RtcRemotePeer>.Start(
+            token => provider.ConnectAsync(request, token)!,
+            new CancellationTokenSource(),
+            static peer => peer.OnConnectionClosed(),
+            connection.QueueTask,
+            (opening, peer, _) =>
+            {
+                if (!opening.IsAbandoned)
+                {
+                    OnRemoteConnected(transport, peer);
+                }
+            });
     }
 
-    private void OnRemoteConnected(RtcDtlsTransport transport, CancellationTokenSource cancellation, RtcRemotePeer? peer)
+    private void OnRemoteConnected(RtcDtlsTransport transport, RtcRemotePeer? peer)
     {
-        if (!ReferenceEquals(_remoteConnecting, cancellation))
-        {
-            // The connection was closed meanwhile
-            peer?.Close();
-            return;
-        }
-
         _remoteConnecting = null;
-        cancellation.Dispose();
         var ice = transport.IceTransport;
-        if (connection.IsClosed || !connection.Transports.Contains(transport))
+        if (!connection.Transports.Contains(transport))
         {
-            peer?.Close();
+            peer?.OnConnectionClosed();
             return;
         }
 
@@ -430,13 +420,8 @@ internal sealed class RtcNetwork(RtcPeerConnection connection)
     public void OnClosed()
     {
         _receivedPackets.Clear();
-        if (_remoteConnecting is { } remoteConnecting)
-        {
-            _remoteConnecting = null;
-            remoteConnecting.Cancel();
-            remoteConnecting.Dispose();
-        }
-
+        _remoteConnecting?.Abandon();
+        _remoteConnecting = null;
         RemotePeer?.OnConnectionClosed();
         foreach (var transport in connection.Transports)
         {

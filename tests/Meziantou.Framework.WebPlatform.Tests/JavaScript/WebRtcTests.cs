@@ -368,6 +368,151 @@ public sealed class WebRtcTests : IDisposable
         Assert.Equal(["open chat  1 False", "closed chat", "connection closed"], peer.Log);
     }
 
+    [Theory]
+    [InlineData("navigation")]
+    [InlineData("frame")]
+    [InlineData("dispose")]
+    public async Task PeerConnection_TheEndOfTheDocumentClosesTheRemoteConnection(string end)
+    {
+        // The second connection waits for its peer
+        var pending = new TaskCompletionSource<RtcRemotePeer?>();
+        var pendingToken = CancellationToken.None;
+        RecordingPeer? pendingPeer = null;
+        RecordingPeer? connectedPeer = null;
+        var network = new DelegateNetwork((request, cancellationToken) =>
+        {
+            var peer = new RecordingPeer(request, closeOnOpen: false);
+            if (connectedPeer is null)
+            {
+                connectedPeer = peer;
+                return Task.FromResult<RtcRemotePeer?>(peer);
+            }
+
+            pendingPeer = peer;
+            pendingToken = cancellationToken;
+            return pending.Task;
+        });
+        var context = _contexts.Create(new BrowsingContextOptions
+        {
+            ScriptEngine = _engine,
+            UnhandledScriptError = (_, error) => _errors.Add(error),
+            DocumentLoader = new SignalingServer(),
+            WebRtc = new WebRtcOptions { Provider = network },
+        });
+        await context.NavigateAsync("https://example.com/", _ => """
+            <iframe></iframe>
+            <script>
+            const target = frames[0];
+            async function connect() {
+              const pc = new target.RTCPeerConnection();
+              pc.createDataChannel('chat');
+              await pc.setLocalDescription();
+              const answer = await fetch('/signal?offer=' + encodeURIComponent(pc.localDescription.sdp));
+              await pc.setRemoteDescription({ type: 'answer', sdp: await answer.text() });
+              return pc;
+            }
+            connect().then(pc => pc.onconnectionstatechange = () => { if (pc.connectionState === 'connected') connect(); });
+            </script>
+            """);
+        await _contexts.EventLoop.RunUntilIdleAsync();
+        Assert.Empty(_errors.Select(error => error.Message));
+        Assert.NotNull(connectedPeer);
+        Assert.NotNull(pendingPeer);
+        Assert.Equal(["open chat  1 False"], connectedPeer.Log);
+        Assert.False(pendingToken.IsCancellationRequested);
+
+        switch (end)
+        {
+            case "navigation":
+                await context.NavigateAsync("https://example.com/other", _ => "");
+                break;
+
+            case "frame":
+                context.Document.QuerySelector("iframe")!.Remove();
+                break;
+
+            default:
+                context.Dispose();
+                break;
+        }
+
+        Assert.Equal(["open chat  1 False", "closed chat", "connection closed"], connectedPeer.Log);
+        Assert.True(pendingToken.IsCancellationRequested);
+        Assert.Empty(pendingPeer.Log);
+
+        // The peer that the provider returns anyway is told that the connection is closed
+        pending.SetResult(pendingPeer);
+        Assert.Equal(["connection closed"], pendingPeer.Log);
+        Assert.True(pendingPeer.IsClosed);
+    }
+
+    private sealed class DelegateNetwork(Func<RtcConnectionRequest, CancellationToken, Task<RtcRemotePeer?>> connect) : RtcNetworkProvider
+    {
+        public override Task<RtcRemotePeer?> ConnectAsync(RtcConnectionRequest request, CancellationToken cancellationToken) => connect(request, cancellationToken);
+    }
+
+    [Fact]
+    public void PeerConnection_TheEndOfTheDocumentClosesTheOtherConnection()
+    {
+        var context = _contexts.Create(new BrowsingContextOptions
+        {
+            ScriptEngine = _engine,
+            UnhandledScriptError = (_, error) => _errors.Add(error),
+        });
+        var document = context.Navigate("https://example.com/", _ => "<iframe></iframe><script>" + ConnectScript + """
+            const log = [];
+            const pc1 = new frames[0].RTCPeerConnection();
+            const pc2 = new RTCPeerConnection();
+            pc1.createDataChannel('');
+            pc2.ondatachannel = e => {
+              e.channel.onclose = () => { log.push('channel closed ' + pc2.sctp.transport.state); document.title = log.join(); };
+              log.push(pc2.connectionState);
+              document.querySelector('iframe').remove();
+              log.push(pc1.connectionState);
+            };
+            connect(pc1, pc2).catch(() => {});
+            </script>
+            """);
+        _contexts.EventLoop.RunUntilIdle();
+
+        Assert.Empty(_errors.Select(error => error.Message));
+        Assert.Equal("connected,closed,channel closed closed", document.Title);
+    }
+
+    [Fact]
+    public void PeerConnection_AnOpenConnectionDoesNotKeepItsPage()
+    {
+        const int Count = 10;
+        var references = new List<WeakReference>();
+        for (var i = 0; i < Count; i++)
+        {
+            references.Add(CreatePage());
+        }
+
+        for (var i = 0; i < 5; i++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+
+        // The last page can still be referenced by the stack or by a static field
+        Assert.True(references.Count(reference => reference.IsAlive) <= 1);
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        static WeakReference CreatePage()
+        {
+            using var context = new BrowsingContext(new BrowsingContextOptions());
+            var document = context.Navigate("https://example.com/", _ => "");
+            var connection = CreateConnection(document);
+            connection.CreateDataChannel("");
+            var operation = connection.SetLocalDescription();
+            context.EventLoop.RunUntilIdle();
+            Assert.Equal(TaskStatus.RanToCompletion, operation.Status);
+            Assert.Equal(RtcIceGatheringState.Complete, connection.IceGatheringState);
+            return new WeakReference(document);
+        }
+    }
+
     [Fact]
     public async Task PeerConnection_RemotePeerFailsToConnect()
     {
@@ -1227,11 +1372,12 @@ public sealed class WebRtcTests : IDisposable
     [Fact]
     public async Task ScriptTransform_TransformsTheEncodedFrames()
     {
+        var codecs = new TestMediaCodecBackend();
         var context = _contexts.Create(new BrowsingContextOptions
         {
             ScriptEngine = _engine,
             UnhandledScriptError = (_, error) => _errors.Add(error),
-            MediaCodecs = new TestMediaCodecBackend(),
+            MediaCodecs = codecs,
         });
         var document = context.Navigate("https://example.com/", _ => "<canvas width=4 height=2></canvas><script>" + ConnectScript + """
             (async () => {
@@ -1281,6 +1427,11 @@ public sealed class WebRtcTests : IDisposable
 
         Assert.Empty(_errors.Select(error => error.Message));
         Assert.Equal("InvalidStateError|sender,RTCEncodedVideoFrame,key,true,4,2,video/VP8|receiver,RTCEncodedVideoFrame,key,true,4,2,video/VP8", document.Title);
+
+        // The codecs are released with the page
+        Assert.Equal((2, 0), (codecs.CreatedCodecs, codecs.DisposedCodecs));
+        context.Dispose();
+        Assert.Equal(codecs.CreatedCodecs, codecs.DisposedCodecs);
     }
 
     [Theory]

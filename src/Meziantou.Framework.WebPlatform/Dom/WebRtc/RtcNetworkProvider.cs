@@ -155,7 +155,12 @@ public abstract class RtcRemotePeer
     {
     }
 
-    /// <summary>The page closed the connection (<c>close()</c>, or its document was unloaded). The default implementation does nothing.</summary>
+    /// <summary>
+    /// The page closed the connection (<c>close()</c>, or its document was unloaded or destroyed). It is called once, unless
+    /// the peer called <see cref="Close"/> first. When the page closed the connection before
+    /// <see cref="RtcNetworkProvider.ConnectAsync"/> returned the peer, it is called by the thread that completes the task. The
+    /// default implementation does nothing.
+    /// </summary>
     protected virtual void OnClosed()
     {
     }

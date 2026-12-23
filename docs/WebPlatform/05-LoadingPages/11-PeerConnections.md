@@ -13,7 +13,7 @@ The network is emulated in the process: there is no UDP socket, STUN or TURN ser
 
 The connections can be in different pages or browsing contexts of the process, and the event loops of these browsing contexts can run on different threads: the connections, their messages and their media reach the other page through tasks of its event loop. Between two event loops, the frames and the audio samples of a track are copied, and the page that receives them gets them once its own event loop runs. A connection whose remote peer is not in the process connects only through a provider (see below); without one, it does not connect.
 
-As in Chromium, a page with a connection that is not closed is not kept in the back/forward cache: the reason reported by `notRestoredReasons` is `rtc`.
+As in Chromium, a page with a connection that is not closed is not kept in the back/forward cache: the reason reported by `notRestoredReasons` is `rtc`. The connections of a page are closed when the page goes away: a navigation, the removal of its frame, or `BrowsingContext.Dispose()`. The other end sees it as a call of `close()`.
 
 <!-- ref:../../../tests/Meziantou.Framework.WebPlatform.Tests/JavaScript/WebRtcTests.cs;region=WebPlatform_WebRtcDataChannel;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -51,8 +51,8 @@ Assert.Equal("HELLO connected", context.Document.Title);
 
 `BrowsingContextOptions.WebRtc` connects the pages to the peers of your application: a WebRTC stack, a media server, or a scripted peer in a test. The library still negotiates the descriptions: the page exchanges them with its own signaling, as in a browser, so your signaling server sees the offer of the page and returns the answer of your peer. When the remote description names a peer that is not in the process and the connection has a remote candidate, `RtcNetworkProvider.ConnectAsync` gets the descriptions, the ICE username fragments, the DTLS fingerprints and roles, and the remote candidates, and returns the `RtcRemotePeer` that plays the remote end:
 
-- The connection is `checking` until the task completes. It is `connected` when the task returns a peer, and `failed` when it returns null or fails. The DTLS fingerprint is not checked: your provider authenticates the peer.
-- The peer gets the data channels of the page (`OnDataChannelOpened`, negotiated channels included), their messages (`OnMessageReceived`) and their closing (`OnDataChannelClosed`), and the closing of the connection (`OnClosed`). These methods run on the thread of the event loop.
+- The connection is `checking` until the task completes. The token of `ConnectAsync` is canceled when the connection is closed first; `OnClosed` is then called on the peer that your provider returns anyway, on the thread that completes the task. It is `connected` when the task returns a peer, and `failed` when it returns null or fails. The DTLS fingerprint is not checked: your provider authenticates the peer.
+- The peer gets the data channels of the page (`OnDataChannelOpened`, negotiated channels included), their messages (`OnMessageReceived`) and their closing (`OnDataChannelClosed`), and the closing of the connection (`OnClosed`), by the page or because the page went away. These methods run on the thread of the event loop.
 - The peer opens channels (`OpenDataChannel`: the page gets a `datachannel` event), sends text and binary messages (`RtcRemoteDataChannel.Send`), closes channels, and closes the connection (`Close`). These methods can be called from any thread: their effects are queued as tasks of the event loop.
 - `SetMediaSource` sends media on a media description: the remote track of the page whose `mid` matches is unmuted, and its sinks (a `video` element, `ImageCapture`, `MediaRecorder`, Web Audio) pull the frames and samples of your `RtcRemoteMediaSource`.
 

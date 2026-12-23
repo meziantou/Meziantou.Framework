@@ -71,6 +71,27 @@ public sealed partial class RtcPeerConnection : EventTarget
         }
     }
 
+    /// <summary>
+    /// The document of the global object is unloaded or destroyed
+    /// (https://w3c.github.io/webrtc-pc/#dom-rtcpeerconnection, the unloading document cleanup steps): its connections are closed.
+    /// </summary>
+    internal static void CloseConnections(GlobalScope global)
+    {
+        RtcPeerConnection[] openConnections;
+        lock (OpenConnections)
+        {
+            if (!OpenConnections.TryGetValue(global, out var connections))
+                return;
+
+            openConnections = [.. connections];
+        }
+
+        foreach (var connection in openConnections)
+        {
+            connection.Close();
+        }
+    }
+
     internal override GlobalScope? RelevantGlobal => _global;
 
     internal GlobalScope? Global => _global;

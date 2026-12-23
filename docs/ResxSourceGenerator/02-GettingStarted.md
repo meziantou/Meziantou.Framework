@@ -19,6 +19,14 @@ The generator processes the `.resx` files that are `AdditionalFiles` of the proj
 </ItemGroup>
 ```
 
+The generated code requires C# 8. This is the default version for .NET Core 3.0, .NET Standard 2.1 and later. For .NET Standard 2.0 and .NET Framework, which use C# 7.3 by default, set the version in the project file:
+
+```xml
+<PropertyGroup>
+  <LangVersion>8.0</LangVersion>
+</PropertyGroup>
+```
+
 The `.resx` files stay `EmbeddedResource` items, as the SDK declares them by default: the generated class reads the resources that MSBuild embeds in the assembly.
 
 When a project already uses the Visual Studio generator (`ResXFileCodeGenerator` and a `.Designer.cs` file), remove it: both would declare the same class.
@@ -56,7 +64,7 @@ The generated code is not written to disk by default. To inspect it, ask the com
 </PropertyGroup>
 ```
 
-Each file starts with a comment that lists the values the generator used (namespace, class name, resource name...), which helps when a class does not have the expected name.
+Each file starts with a comment that lists the values the generator used (files, namespace, class name, resource name...), which helps when a class does not have the expected name. The paths are relative to the project, so the generated code is the same whatever the folder of the project is.
 
 ## Next steps
 

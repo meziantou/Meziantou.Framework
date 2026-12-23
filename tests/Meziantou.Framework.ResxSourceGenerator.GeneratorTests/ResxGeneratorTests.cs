@@ -36,6 +36,18 @@ public class ResxGeneratorTests
         #endregion
     }
 
+    [Fact]
+    public void Documentation_GetStringWithArguments()
+    {
+        #region ResxSourceGenerator_GetStringWithArguments
+        // The second string is the default value, not an argument
+        Assert.Equal("Hello {0}!", Sample.GetString("Hello", "Ann"));
+
+        // The overloads that take a culture have no default value
+        Assert.Equal("Hello Ann!", Sample.GetString(culture: null, "Hello", "Ann"));
+        #endregion
+    }
+
     [Fact, RunIf(globalizationMode: TestGlobalizationMode.NotInvariant)]
     public void Documentation_Culture()
     {
@@ -117,9 +129,15 @@ public class ResxGeneratorTests
     }
 
     [Fact]
-    public void FormatString_InvalidFormat()
+    public void FormatString_AlignmentAndEscapedBraces()
     {
-        Assert.Throws<FormatException>(() => FormatMethods.FormatInvalidFormat(CultureInfo.InvariantCulture, "a"));
+        Assert.Equal("Hello Ann  , you are   3.0 {years}", FormatMethods.FormatLocalizedTextIgnoresAnArgument(CultureInfo.InvariantCulture, "Ann", 3));
+    }
+
+    [Fact, RunIf(globalizationMode: TestGlobalizationMode.NotInvariant)]
+    public void FormatString_LocalizedTextHasFewerArguments()
+    {
+        Assert.Equal("Bonjour Ann", FormatMethods.FormatLocalizedTextIgnoresAnArgument(CultureInfo.GetCultureInfo("fr"), "Ann", 3));
     }
 
     [Fact, RunIf(globalizationMode: TestGlobalizationMode.NotInvariant)]
@@ -193,6 +211,21 @@ public class ResxGeneratorTests
     {
         Assert.Equal("value from Folder1", Folder1.Resource2.Sample);
         Assert.Equal("value from Folder2", Folder2.Resource2.Sample);
+    }
+
+    [Fact]
+    public void ResxFilesWhoseSuffixIsNotACultureAreNeutralResources()
+    {
+        // MSBuild gives the culture of the files to the generator
+        Assert.Equal("value from Messages.Web", Messages_Web.Sample);
+        Assert.Equal("value from Messages.Api", Messages_Api.Sample);
+    }
+
+    [Fact]
+    public void FolderNamesThatAreNotIdentifiers()
+    {
+        Assert.Equal("value from My-Folder/Messages", My_Folder.Messages.Sample);
+        Assert.Equal("value from class/Messages", @class.Messages.Sample);
     }
 
     [Fact]

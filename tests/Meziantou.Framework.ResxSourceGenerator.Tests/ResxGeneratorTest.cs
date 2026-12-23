@@ -1,4 +1,6 @@
 using System.Collections.Immutable;
+using System.Diagnostics;
+using System.Text.Json;
 using System.Xml.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -20,8 +22,13 @@ public sealed class ResxGeneratorTest
         public SyntaxNode GeneratedFileRoot => SyntaxTree.GetRoot();
     }
 
-    private static async Task<Compilation> CreateCompilation(string source = "", bool useNetStandard = false)
+    private static async Task<Compilation> CreateCompilation(string source = "", bool useNetStandard = false, CSharpParseOptions? parseOptions = null, bool useNetFramework = false)
     {
+        if (useNetFramework)
+        {
+            return CreateCompilation(await NuGetHelpers.GetNuGetMetadataReferences("Microsoft.NETFramework.ReferenceAssemblies.net472", "1.0.3", ""));
+        }
+
         if (useNetStandard)
         {
             return CreateCompilation(await NuGetHelpers.GetNuGetMetadataReferences("NETStandard.Library", "2.0.3", "build/netstandard2.0/ref/"));
@@ -33,20 +40,21 @@ public sealed class ResxGeneratorTest
 
         Compilation CreateCompilation(MetadataReference[] references)
             => CSharpCompilation.Create("compilation",
-                [CSharpSyntaxTree.ParseText(source)],
+                [CSharpSyntaxTree.ParseText(source, parseOptions)],
                 references,
                 new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
     }
 
-    private static async Task<GenerationResult> GenerateFiles((string ResxPath, string ResxContent)[] files, OptionProvider optionProvider, bool mustCompile = true, string source = "", bool useNetStandard = false)
+    private static async Task<GenerationResult> GenerateFiles((string ResxPath, string ResxContent)[] files, OptionProvider optionProvider, bool mustCompile = true, string source = "", bool useNetStandard = false, CSharpParseOptions? parseOptions = null, bool useNetFramework = false)
     {
-        var compilation = await CreateCompilation(source, useNetStandard);
+        var compilation = await CreateCompilation(source, useNetStandard, parseOptions, useNetFramework);
         var additionalTexts = files.Select(file => (AdditionalText)new TestAdditionalText(file.ResxPath, file.ResxContent)).ToArray();
 
         var generator = new ResxGenerator().AsSourceGenerator();
         GeneratorDriver driver = CSharpGeneratorDriver.Create(
             generators: [generator],
             additionalTexts: additionalTexts,
+            parseOptions: parseOptions,
             optionsProvider: optionProvider);
 
         driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out var outputCompilation, out var diagnostics);
@@ -56,18 +64,17 @@ public sealed class ResxGeneratorTest
         var result = outputCompilation.Emit(ms);
         if (mustCompile)
         {
-            var diags = string.Join('\n', result.Diagnostics);
-            var generated = (await runResult.GeneratedTrees[0].GetRootAsync()).ToFullString();
-            Assert.True(result.Success);
             Assert.Empty(result.Diagnostics);
+            Assert.True(result.Success);
+            Assert.NotEmpty(runResult.GeneratedTrees);
         }
 
         return new(runResult, ms.ToArray());
     }
 
-    private static async Task<ImmutableArray<Diagnostic>> AnalyzeFiles((string ResxPath, string ResxContent)[] files, OptionProvider optionProvider)
+    private static async Task<ImmutableArray<Diagnostic>> AnalyzeFiles((string ResxPath, string ResxContent)[] files, OptionProvider optionProvider, bool useNetFramework = false)
     {
-        var compilation = await CreateCompilation();
+        var compilation = await CreateCompilation(useNetFramework: useNetFramework);
         var additionalTexts = files.Select(file => (AdditionalText)new TestAdditionalText(file.ResxPath, file.ResxContent)).ToImmutableArray();
         var analyzerOptions = new AnalyzerOptions(additionalTexts, optionProvider);
         var analyzers = ImmutableArray.Create<DiagnosticAnalyzer>(new ResxGeneratorAnalyzer());
@@ -672,8 +679,35 @@ public sealed class ResxGeneratorTest
         Assert.Empty(result.Diagnostics);
         Assert.Empty(result.GeneratedTrees);
 
-        var diagnostics = await AnalyzeFiles(files, options);
-        Assert.Collection(diagnostics, diag => Assert.Equal("MFRG0001", diag.Id));
+        var diagnostic = Assert.Single(await AnalyzeFiles(files, options));
+        Assert.Equal("MFRG0001", diagnostic.Id);
+        Assert.StartsWith("Couldn't parse Resx file 'test.resx': ", diagnostic.GetMessage(CultureInfo.InvariantCulture));
+        Assert.Equal("test.resx", diagnostic.Location.GetLineSpan().Path);
+    }
+
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r")]
+    [InlineData("\r\n")]
+    public async Task WrongResx_WarningHasThePositionOfTheError(string newLine)
+    {
+        // C# ends a line at U+2028, but XML does not
+        var content = "<root>" + newLine + "\u2028<data>" + newLine + "  </error>";
+        var diagnostic = Assert.Single(await AnalyzeFiles([("test.resx", content)], new OptionProvider { ResourceName = "resource", Namespace = "test" }));
+        Assert.Equal("MFRG0001", diagnostic.Id);
+        Assert.Equal(new LinePosition(2, 4), diagnostic.Location.GetLineSpan().StartLinePosition);
+        Assert.Equal(content.IndexOf("error", StringComparison.Ordinal), diagnostic.Location.SourceSpan.Start);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(" ")]
+    [InlineData("\n\n")]
+    public async Task EmptyResx_WarningIsAboutTheFile(string content)
+    {
+        var diagnostic = Assert.Single(await AnalyzeFiles([("test.resx", content)], new OptionProvider { ResourceName = "resource", Namespace = "test" }));
+        Assert.Equal("MFRG0001", diagnostic.Id);
+        Assert.Equal("test.resx", diagnostic.Location.GetLineSpan().Path);
     }
 
     [Fact]
@@ -699,7 +733,9 @@ public sealed class ResxGeneratorTest
         Assert.Empty(result.GeneratedTrees);
 
         var diagnostics = await AnalyzeFiles(files, options);
-        Assert.Collection(diagnostics, diag => Assert.Equal("MFRG0004", diag.Id));
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal("MFRG0004", diagnostic.Id);
+        Assert.Equal("test.fr.resx", diagnostic.Location.GetLineSpan().Path);
     }
 
     [Fact]
@@ -727,6 +763,603 @@ public sealed class ResxGeneratorTest
 
         var diagnostics = await AnalyzeFiles(files, options);
         Assert.Empty(diagnostics);
+    }
+
+    [Theory]
+    [InlineData("\r")]
+    [InlineData("\n")]
+    [InlineData("\u0085")]
+    [InlineData("\u2028")]
+    [InlineData("\u2029")]
+    public async Task TextsCannotAddCodeAfterTheDocumentationComments(string lineTerminator)
+    {
+        var text = "{0}" + lineTerminator + "public static string Injected() => \"\"; //";
+        XNamespace generatorNamespace = "https://meziantou.net/meziantou.framework/resxgenerator";
+        XElement CreateFile(string name) => new("root",
+            new XElement("data",
+                new XAttribute("name", name),
+                new XElement("value", text),
+                new XElement("comment", text),
+                new XElement(generatorNamespace + "parameter", new XAttribute("name", "value"), new XAttribute("comment", text))));
+
+        var result = await GenerateFiles(
+            [
+                ("test.resx", ToXml(CreateFile("Neutral" + text))),
+                ("test.fr.resx", ToXml(CreateFile("Localized" + text))),
+            ], new OptionProvider { Namespace = "test", ResourceName = "test" });
+
+        Assert.Contains(result.GeneratedFileRoot.GetMemberNames(), name => name.StartsWith("Neutral", StringComparison.Ordinal));
+        Assert.Contains(result.GeneratedFileRoot.GetMemberNames(), name => name.StartsWith("Localized", StringComparison.Ordinal));
+        Assert.DoesNotContain("Injected", result.GeneratedFileRoot.GetMemberNames());
+
+        // An XML writer that keeps the line terminators, which XElement.ToString normalizes
+        static string ToXml(XElement element)
+        {
+            using var writer = new StringWriter();
+            using (var xmlWriter = System.Xml.XmlWriter.Create(writer, new System.Xml.XmlWriterSettings { NewLineHandling = System.Xml.NewLineHandling.Entitize, OmitXmlDeclaration = true }))
+            {
+                element.WriteTo(xmlWriter);
+            }
+
+            return writer.ToString();
+        }
+    }
+
+    [Theory]
+    [InlineData("System.Environment+SpecialFolder, mscorlib", "global::System.Environment.SpecialFolder?")]
+    [InlineData("System.Byte[], mscorlib", "global::System.Byte[]?")]
+    [InlineData("System.Int32[,], mscorlib", "global::System.Int32[,]?")]
+    [InlineData("System.Resources.ResXNullRef, System.Windows.Forms", "global::System.Object?")]
+    public async Task ResourceTypes(string type, string expectedType)
+    {
+        var element = new XElement("root", new XElement("data", new XAttribute("name", "Sample"), new XAttribute("type", type), new XElement("value", "")));
+        var files = new[] { ("test.resx", element.ToString()) };
+        var options = new OptionProvider { Namespace = "test", ResourceName = "test" };
+
+        var result = await GenerateFiles(files, options);
+        Assert.Contains("public static " + expectedType + " @Sample", result.GeneratedFileRoot.ToFullString());
+        Assert.Empty(await AnalyzeFiles(files, options));
+    }
+
+    [Theory]
+    [InlineData("int Injected; public static global::System.String", null)]
+    [InlineData("System.Collections.Generic.List`1[[System.String, mscorlib]], mscorlib", null)]
+    [InlineData("System..String", null)]
+    [InlineData("", null)]
+    [InlineData("System.Resources.ResXFileRef, System.Windows.Forms", "a.txt;Foo<Bar>, mscorlib")]
+    [InlineData("System.Resources.ResXFileRef, System.Windows.Forms", "a.txt")]
+    public async Task InvalidResourceTypesAreReported(string type, string? value)
+    {
+        var element = new XElement("root",
+            new XElement("data", new XAttribute("name", "Invalid"), new XAttribute("type", type), new XElement("value", value)),
+            new XElement("data", new XAttribute("name", "Sample"), new XElement("value", "Value")));
+        var files = new[] { ("test.resx", element.ToString()) };
+        var options = new OptionProvider { Namespace = "test", ResourceName = "test", GenerateKeyNamesType = "false" };
+
+        var result = await GenerateFiles(files, options);
+        Assert.Contains("Sample", result.GeneratedFileRoot.GetMemberNames());
+        Assert.DoesNotContain("Invalid", result.GeneratedFileRoot.GetMemberNames());
+        Assert.DoesNotContain("Injected", result.GeneratedFileRoot.GetMemberNames());
+
+        var diagnostic = Assert.Single(await AnalyzeFiles(files, options));
+        Assert.Equal("MFRG0006", diagnostic.Id);
+        Assert.Contains("'Invalid' of 'test.resx'", diagnostic.GetMessage(CultureInfo.InvariantCulture));
+    }
+
+    [Fact]
+    public async Task SerializedObjectsAreNotText()
+    {
+        var element = new XElement("root",
+            new XElement("data", new XAttribute("name", "Blob"), new XAttribute("mimetype", "application/x-microsoft.net.object.binary.base64"), new XElement("value", "AAEC")),
+            new XElement("data", new XAttribute("name", "Image"), new XAttribute("type", "System.Drawing.Bitmap, System.Drawing"), new XAttribute("mimetype", "application/x-microsoft.net.object.bytearray.base64"), new XElement("value", "AAEC")));
+
+        var result = await GenerateFiles([("test.resx", element.ToString())], new OptionProvider { Namespace = "test", ResourceName = "test" });
+        var fileContent = result.GeneratedFileRoot.ToFullString();
+        Assert.Contains("public static global::System.Object? @Blob", fileContent);
+        Assert.Contains("public static global::System.Drawing.Bitmap? @Image", fileContent);
+    }
+
+    [Theory]
+    [InlineData("Value", 0)]
+    [InlineData("{0,10}", 1)]
+    [InlineData("{0,-10:N2}", 1)]
+    [InlineData("{0} {1,-5:N2}", 2)]
+    [InlineData("{0 , -5 :N2}", 1)]
+    [InlineData("{{0}}", 0)]
+    [InlineData("{{{0}}}", 1)]
+    [InlineData("{{{{{2}", 3)]
+    [InlineData("{0:yyyy-MM-dd, HH:mm}", 1)]
+    [InlineData("{0:}", 1)]
+    [InlineData("{007}", 8)]
+    [InlineData("{99}", 100)]
+    public void FormatStringParser_NumberOfArguments(string text, int expected)
+    {
+        Assert.Equal(expected, CompositeFormat.Parse(text).MinimumArgumentCount);
+        Assert.Equal(new FormatStringInfo(FormatStringKind.Valid, expected), FormatStringParser.Parse(text, isNetFramework: false));
+    }
+
+    [Theory]
+    [InlineData("{0,1000000}", true)]
+    [InlineData("{0,-9999999}", true)]
+    [InlineData("{0,10000000}", false)]
+    [InlineData("{0,-99999999}", false)]
+    public void FormatStringParser_AlignmentHasTheLimitOfStringFormat(string text, bool isValid)
+    {
+        var exception = Record.Exception(() => string.Format(CultureInfo.InvariantCulture, text, "value"));
+        Assert.Equal(isValid, exception is null);
+        Assert.Equal(isValid, FormatStringParser.Parse(text, isNetFramework: false).Kind is FormatStringKind.Valid);
+    }
+
+    [Theory]
+    [InlineData("{0} {", nameof(FormatStringKind.InvalidFormat))]
+    [InlineData("{0} }", nameof(FormatStringKind.InvalidFormat))]
+    [InlineData("{ {0}", nameof(FormatStringKind.InvalidFormat))]
+    [InlineData("{0} { 1}", nameof(FormatStringKind.InvalidFormat))]
+    [InlineData("{0} {1,}", nameof(FormatStringKind.InvalidFormat))]
+    [InlineData("{0} {1:a{b}", nameof(FormatStringKind.InvalidFormat))]
+    [InlineData("a { color: red }", nameof(FormatStringKind.NotAFormat))]
+    [InlineData("[a-z]{2,}", nameof(FormatStringKind.NotAFormat))]
+    [InlineData("{", nameof(FormatStringKind.NotAFormat))]
+    [InlineData("{100}", nameof(FormatStringKind.TooManyArguments))]
+    [InlineData("{0} {3000000}", nameof(FormatStringKind.TooManyArguments))]
+    [InlineData("{99999999999}", nameof(FormatStringKind.TooManyArguments))]
+    [InlineData("{1}{977690299811}", nameof(FormatStringKind.TooManyArguments))]
+    public void FormatStringParser_InvalidFormat(string text, string expectedKind)
+    {
+        Assert.Equal(new FormatStringInfo(Enum.Parse<FormatStringKind>(expectedKind), ArgumentCount: 0), FormatStringParser.Parse(text, isNetFramework: false));
+    }
+
+    [Theory]
+    [InlineData("{0:{{N}}}", nameof(FormatStringKind.Valid), 1)] // [string]::Format('{0:{{N}}}', 5) is "{N}" in Windows PowerShell
+    [InlineData("{0:a}}b}", nameof(FormatStringKind.Valid), 1)]
+    [InlineData("{0:{{} {1:}}}", nameof(FormatStringKind.Valid), 2)]
+    [InlineData("{0:N2}}} {1}", nameof(FormatStringKind.Valid), 2)]
+    [InlineData("{0}}} {1}", nameof(FormatStringKind.Valid), 2)]
+    [InlineData("{0:N2}} {1}", nameof(FormatStringKind.InvalidFormat), 0)]
+    [InlineData("{0:{N}}", nameof(FormatStringKind.NotAFormat), 0)]
+    [InlineData("{0{{}", nameof(FormatStringKind.NotAFormat), 0)]
+    public void FormatStringParser_NetFrameworkSupportsEscapedBracesInTheFormatOfAPlaceholder(string text, string expectedKind, int expectedArgumentCount)
+    {
+        Assert.Equal(new FormatStringInfo(Enum.Parse<FormatStringKind>(expectedKind), expectedArgumentCount), FormatStringParser.Parse(text, isNetFramework: true));
+    }
+
+    [Fact]
+    public async Task EscapedBracesInTheFormatOfAPlaceholderDependOnTheFramework()
+    {
+        var files = new[] { ("test.resx", "<root><data name='A'><value>{0:{{N}}}</value></data></root>") };
+        var options = new OptionProvider { Namespace = "test", ResourceName = "test" };
+
+        var result = await GenerateFiles(files, options, useNetFramework: true);
+        Assert.Contains("FormatA", result.GeneratedFileRoot.GetMemberNames());
+        Assert.Empty(await AnalyzeFiles(files, options, useNetFramework: true));
+
+        result = await GenerateFiles(files, options);
+        Assert.DoesNotContain("FormatA", result.GeneratedFileRoot.GetMemberNames());
+        Assert.Equal("MFRG0005", Assert.Single(await AnalyzeFiles(files, options)).Id);
+    }
+
+    [Theory]
+    [InlineData("{0} {")]
+    [InlineData("{100}")]
+    [InlineData("{99999999999}")]
+    public async Task InvalidFormatsAreReportedAndDoNotStopTheGeneration(string value)
+    {
+        var files = new[]
+        {
+            ("test.resx", $"""
+            <root>
+              <data name="Css"><value>a {"{"} color: red {"}"}</value></data>
+              <data name="Invalid"><value>{value}</value></data>
+              <data name="Sample"><value>{"{0}"}</value></data>
+            </root>
+            """),
+        };
+        var options = new OptionProvider { Namespace = "test", ResourceName = "test" };
+
+        var result = await GenerateFiles(files, options);
+        var memberNames = result.GeneratedFileRoot.GetMemberNames();
+        Assert.Contains("Css", memberNames);
+        Assert.Contains("Invalid", memberNames);
+        Assert.DoesNotContain("FormatInvalid", memberNames);
+        Assert.Contains("FormatSample", memberNames);
+
+        var diagnostic = Assert.Single(await AnalyzeFiles(files, options));
+        Assert.Equal("MFRG0005", diagnostic.Id);
+        Assert.Contains("'Invalid' of 'test.resx'", diagnostic.GetMessage(CultureInfo.InvariantCulture));
+        Assert.Equal("test.resx", diagnostic.Location.GetLineSpan().Path);
+        Assert.Equal(new LinePosition(2, 3), diagnostic.Location.GetLineSpan().StartLinePosition);
+    }
+
+    [Theory]
+    [InlineData("fr")] // Before "resx"
+    [InlineData("zh")] // After "resx"
+    public async Task TheNeutralFileIsReadFirst(string culture)
+    {
+        var neutral = """
+            <root>
+              <data name="Hello"><value>Hello {0}, you are {1}</value><comment>Neutral comment</comment></data>
+              <data name="NoComment"><value>Value</value></data>
+              <data name="LocalizedNeedsMore"><value>Hello {0}</value></data>
+              <data name="Typed" type="System.Int32, mscorlib"><value>1</value></data>
+              <data name="Invalid"><value>{0} {</value></data>
+            </root>
+            """;
+        var localized = """
+            <root>
+              <data name="Hello"><value>Localized {0}</value><comment>Localized comment</comment></data>
+              <data name="NoComment"><value>Value</value><comment>Localized comment</comment></data>
+              <data name="LocalizedNeedsMore"><value>Localized {2}</value></data>
+              <data name="Typed"><value>Localized {0}</value></data>
+              <data name="Invalid"><value>Localized {0}</value></data>
+              <data name="OnlyLocalized"><value>Only localized</value></data>
+            </root>
+            """;
+
+        var result = await GenerateFiles([($"test.{culture}.resx", localized), ("test.resx", neutral)], new OptionProvider { Namespace = "test", ResourceName = "test" });
+        var fileContent = result.GeneratedFileRoot.ToFullString();
+        Assert.Contains("FormatHello(object? arg0, object? arg1)", fileContent);
+        Assert.Contains("FormatLocalizedNeedsMore(object? arg0, object? arg1, object? arg2)", fileContent);
+        Assert.Contains("global::System.Int32? @Typed", fileContent);
+        Assert.Contains("Neutral comment", fileContent);
+        Assert.Contains("Only localized", fileContent);
+        Assert.DoesNotContain("Localized {", fileContent);
+        Assert.DoesNotContain("Localized comment", fileContent);
+        Assert.DoesNotContain("FormatTyped", fileContent);
+        Assert.DoesNotContain("FormatInvalid", fileContent);
+    }
+
+    [Fact]
+    public async Task LocalizedTextsThatCannotBeFormattedAreReported()
+    {
+        var files = new[]
+        {
+            ("test.resx", "<root><data name='A'><value>{0}</value></data><data name='B'><value>text</value></data></root>"),
+            ("test.fr.resx", "<root><data name='A'><value>{ 0 }</value></data><data name='B'><value>{ 0 }</value></data></root>"),
+        };
+        var options = new OptionProvider { Namespace = "test", ResourceName = "test" };
+
+        Assert.Contains("FormatA", (await GenerateFiles(files, options)).GeneratedFileRoot.GetMemberNames());
+        var diagnostic = Assert.Single(await AnalyzeFiles(files, options));
+        Assert.Equal("MFRG0005", diagnostic.Id);
+        Assert.Contains("'A' of 'test.fr.resx'", diagnostic.GetMessage(CultureInfo.InvariantCulture));
+    }
+
+    [Theory]
+    [InlineData("text", true)]
+    [InlineData("a { color: red }", false)] // There is no Format method, so the localized texts cannot throw
+    [InlineData("{0} {", false)]
+    public async Task LocalizedTextsThatCannotBeFormattedAreReportedWhateverTheOrderOfTheFiles(string neutralText, bool hasFormatMethod)
+    {
+        static string Content(string text) => new XElement("root", new XElement("data", new XAttribute("name", "A"), new XElement("value", text))).ToString();
+        var files = new[]
+        {
+            ("test.resx", Content(neutralText)),
+            ("test.de.resx", Content("{ x")), // Before the text that has a placeholder
+            ("test.fr.resx", Content("{0}")),
+            ("test.zh.resx", Content("{ x")), // After it
+        };
+        var options = new OptionProvider { Namespace = "test", ResourceName = "test" };
+
+        Assert.Equal(hasFormatMethod, (await GenerateFiles(files, options)).GeneratedFileRoot.GetMemberNames().Contains("FormatA"));
+        var diagnostics = await AnalyzeFiles(files, options);
+        Assert.All(diagnostics, diagnostic => Assert.Equal("MFRG0005", diagnostic.Id));
+        Assert.Equal(
+            hasFormatMethod ? ["test.de.resx", "test.zh.resx"] : [],
+            diagnostics.Select(diagnostic => diagnostic.Location.GetLineSpan().Path).Where(path => path != "test.resx").Order(StringComparer.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("My-Folder", "proj.My_Folder")]
+    [InlineData("My Folder", "proj.My_Folder")]
+    [InlineData("2024", "proj._2024")]
+    [InlineData("class", "proj.@class")]
+    [InlineData("A.B-C", "proj.A.B_C")]
+    [InlineData(".config", "proj.config")]
+    [InlineData("caf\u0065\u0301", "proj.caf\u0065\u0301")]
+    public async Task FolderNamesAreConvertedToNamespaces(string folder, string expectedNamespace)
+    {
+        var project = FullPath.GetTempPath() / "dir" / "proj";
+        var element = new XElement("root", new XElement("data", new XAttribute("name", "Sample"), new XElement("value", "Value {0}")));
+        var result = await GenerateFiles([(project / folder / "Messages.resx", element.ToString())], new OptionProvider { ProjectDir = project, RootNamespace = "proj" });
+        Assert.Equal(expectedNamespace, result.GeneratedFileRoot.GetNamespace());
+
+        // The names of the embedded resources are not the ones of the namespaces
+        Assert.Contains("ResourceManager(\"proj." + folder + ".Messages\"", result.GeneratedFileRoot.ToFullString());
+    }
+
+    [Fact]
+    public async Task RootNamespaceIsConvertedToANamespace()
+    {
+        // The root namespace is the name of the project by default
+        var project = FullPath.GetTempPath() / "My-App";
+        var result = await GenerateFiles([(project / "Messages.resx", "<root />")], new OptionProvider { ProjectDir = project, RootNamespace = "My-App" });
+        Assert.Equal("My_App", result.GeneratedFileRoot.GetNamespace());
+    }
+
+    [Theory]
+    [InlineData("class")]
+    [InlineData("record")]
+    [InlineData("file")]
+    [InlineData("messages")]
+    [InlineData("resourceMan")]
+    [InlineData("ResourceManager")]
+    [InlineData("Culture")]
+    [InlineData("GetObject")]
+    [InlineData("GetStream")]
+    [InlineData("GetString")]
+    [InlineData("GetStringWithDefault")]
+    [InlineData("Sample")]
+    [InlineData("FormatSample")]
+    [InlineData("ToString")]
+    [InlineData("@class")]
+    public async Task ClassNameCanBeAKeywordOrTheNameOfAMember(string name)
+    {
+        var className = name.TrimStart('@');
+        var element = new XElement("root",
+            new XElement("data", new XAttribute("name", "Sample"), new XElement("value", "Value {0}")),
+            new XElement("data", new XAttribute("name", "Image"), new XAttribute("type", "System.Drawing.Bitmap, System.Drawing"), new XElement("value", "")));
+
+        foreach (var useNetStandard in new[] { false, true })
+        {
+            var fromFileName = await GenerateFiles([(className + ".resx", element.ToString())], new OptionProvider { Namespace = "test" }, useNetStandard: useNetStandard, mustCompile: !useNetStandard);
+            var fromMetadata = await GenerateFiles([("test.resx", element.ToString())], new OptionProvider { Namespace = "test", ClassName = name }, useNetStandard: useNetStandard, mustCompile: !useNetStandard);
+            foreach (var result in new[] { fromFileName, fromMetadata })
+            {
+                Assert.Equal([className, className + "Names"], result.GeneratedFileRoot.DescendantNodes().OfType<ClassDeclarationSyntax>().Select(type => type.Identifier.ValueText));
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("ClassName", "My Class")]
+    [InlineData("ClassName", "A.B")]
+    [InlineData("ClassName", "A { } class B")]
+    [InlineData("Namespace", "My-Namespace")]
+    [InlineData("Namespace", "A..B")]
+    [InlineData("Namespace", "global::A")]
+    [InlineData("DefaultResourcesNamespace", "2024")]
+    public async Task InvalidClassNameAndNamespaceAreReported(string propertyName, string value)
+    {
+        var files = new[] { ("test.resx", "<root />") };
+        var options = new OptionProvider { ResourceName = "test" };
+        typeof(OptionProvider).GetProperty(propertyName)!.SetValue(options, value);
+
+        var (result, _) = await GenerateFiles(files, options, mustCompile: false);
+        Assert.Empty(result.Diagnostics);
+        Assert.Empty(result.GeneratedTrees);
+
+        var diagnostic = Assert.Single(await AnalyzeFiles(files, options));
+        Assert.Equal("MFRG0007", diagnostic.Id);
+        Assert.Equal($"The value '{value}' of the property '{propertyName}' for 'test.resx' is not a valid C# name", diagnostic.GetMessage(CultureInfo.InvariantCulture));
+    }
+
+    [Theory]
+    [InlineData("My.class.Namespace", "My.@class.Namespace")]
+    [InlineData("My.@class", "My.@class")]
+    public async Task NamespaceKeywordsAreEscaped(string ns, string expected)
+    {
+        var result = await GenerateFiles([("test.resx", "<root><data name='A'><value>{0}</value></data></root>")], new OptionProvider { Namespace = ns, ResourceName = "test" });
+        Assert.Equal(expected, result.GeneratedFileRoot.GetNamespace());
+    }
+
+    [Fact]
+    public async Task FormatCharactersDoNotMakeAnIdentifierUnique()
+    {
+        // C# ignores the format characters when it compares two identifiers
+        var element = new XElement("root",
+            new XElement("data", new XAttribute("name", "AB"), new XElement("value", "a")),
+            new XElement("data", new XAttribute("name", "A\u200DB"), new XElement("value", "b")),
+            new XElement("data", new XAttribute("name", "\u200D"), new XElement("value", "c")));
+
+        var result = await GenerateFiles([("test.resx", element.ToString())], new OptionProvider { Namespace = "test", ResourceName = "test" });
+        Assert.Contains("AB", result.GeneratedFileRoot.GetMemberNames());
+        Assert.Contains("AB1", result.GeneratedFileRoot.GetMemberNames());
+        Assert.Contains("GetString(\"A\u200DB\")", result.GeneratedFileRoot.ToFullString());
+    }
+
+    [Theory]
+    [InlineData(LanguageVersion.CSharp8)]
+    [InlineData(LanguageVersion.Latest)]
+    public async Task PublicClassesDoNotGiveWarnings(LanguageVersion languageVersion)
+    {
+        var parseOptions = new CSharpParseOptions(languageVersion, DocumentationMode.Diagnose);
+        var element = new XElement("root", new[] { "Sample", "ToString", "Equals", "GetType", "GetHashCode" }
+            .Select(name => new XElement("data", new XAttribute("name", name), new XElement("value", "Value {0} {1}"))));
+
+        // GenerateFiles asserts that the compilation has no warnings
+        var result = await GenerateFiles([("test.resx", element.ToString())], new OptionProvider { Namespace = "test", ResourceName = "test", Visibility = "public" }, parseOptions: parseOptions, useNetStandard: languageVersion is LanguageVersion.CSharp8);
+        Assert.StartsWith("// <auto-generated/>", result.GeneratedFileRoot.ToFullString());
+        Assert.True(result.GeneratedFileRoot.AreTypesPublic());
+    }
+
+    [Fact]
+    public async Task CommentElementIsInTheDocumentation()
+    {
+        // The format that Visual Studio writes
+        var content = """
+            <?xml version="1.0" encoding="utf-8"?>
+            <root>
+              <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+                <xsd:element name="root" msdata:IsDataSet="true" />
+              </xsd:schema>
+              <resheader name="resmimetype">
+                <value>text/microsoft-resx</value>
+              </resheader>
+              <resheader name="version">
+                <value>2.0</value>
+              </resheader>
+              <data name="Title" xml:space="preserve">
+                <value>Home {0}</value>
+                <comment>Shown on the
+            home page</comment>
+              </data>
+              <data name="Attribute" comment="From the attribute" xml:space="preserve">
+                <value>Value</value>
+              </data>
+              <data name="Image" type="System.Resources.ResXFileRef, System.Windows.Forms">
+                <value>Image.png;System.Byte[], mscorlib</value>
+                <comment>Logo of the company</comment>
+              </data>
+            </root>
+            """;
+
+        var result = await GenerateFiles([("test.resx", content)], new OptionProvider { Namespace = "test", ResourceName = "test" });
+        var documentation = result.GeneratedFileRoot.DescendantNodes().OfType<MemberDeclarationSyntax>()
+            .Where(member => member is PropertyDeclarationSyntax or MethodDeclarationSyntax)
+            .Select(member => (Name: member is PropertyDeclarationSyntax property ? property.Identifier.ValueText : ((MethodDeclarationSyntax)member).Identifier.ValueText, Text: member.GetLeadingTrivia().ToFullString()))
+            .ToLookup(member => member.Name, member => member.Text, StringComparer.Ordinal);
+
+        Assert.Contains("<para>Shown on the", Assert.Single(documentation["Title"]));
+        Assert.Contains("/// home page</para>", Assert.Single(documentation["Title"]));
+        Assert.HasCount(2, documentation["FormatTitle"]);
+        Assert.All(documentation["FormatTitle"], text => Assert.Contains("/// home page</para>", text));
+        Assert.Contains("From the attribute", Assert.Single(documentation["Attribute"]));
+        Assert.Contains("Logo of the company", Assert.Single(documentation["Image"]));
+    }
+
+    [Fact]
+    public async Task GeneratedCodeDoesNotDependOnTheFolderOfTheProject()
+    {
+        var element = new XElement("root", new XElement("data", new XAttribute("name", "Sample"), new XElement("value", "Value")));
+        var results = new List<(string FileName, string Content)[]>();
+        foreach (var root in new[] { FullPath.GetTempPath() / "clone1", FullPath.GetTempPath() / "other" / "clone2" })
+        {
+            var result = await GenerateFiles(
+                [
+                    (root / "proj" / "Folder" / "Messages.resx", element.ToString()),
+                    (root / "proj" / "Folder" / "Messages.fr.resx", element.ToString()),
+                    (root / "shared" / "Shared.resx", element.ToString()),
+                ], new OptionProvider { ProjectDir = root / "proj", RootNamespace = "Test" });
+
+            results.Add([.. result.GeneratedTrees.Select(tree => (tree.FilePath, tree.ToString()))]);
+            Assert.All(results[^1], file => Assert.DoesNotContain("clone", file.Content));
+        }
+
+        Assert.HasCount(2, results[0]);
+        Assert.Equal(results[0], results[1]);
+        Assert.Contains("// Files: Folder/Messages.resx, Folder/Messages.fr.resx", results[0][0].Content);
+    }
+
+    [Theory]
+    [InlineData("false", null, new[] { "Messages_Api", "Messages_Web" })]
+    [InlineData(null, null, new[] { "Messages" })] // The metadata is missing: the shape of the name is used
+    [InlineData("true", "WEB", new[] { "Messages", "Messages_Api" })]
+    [InlineData("true", "fr", new[] { "Messages_Api", "Messages_Web" })] // The culture is not in the name of the file
+    public async Task TheCultureComputedByMSBuildGroupsTheFiles(string? withCulture, string? culture, string[] expectedClasses)
+    {
+        var content = "<root><data name='Sample'><value>Value</value></data></root>";
+        var options = new OptionProvider { Namespace = "test", ResourceName = "test", GenerateKeyNamesType = "false" };
+        if (withCulture is not null)
+        {
+            options.PerFileMetadata["Messages.Api.resx"] = new(StringComparer.Ordinal) { ["WithCulture"] = "false" };
+            options.PerFileMetadata["Messages.Web.resx"] = new(StringComparer.Ordinal) { ["WithCulture"] = withCulture, ["Culture"] = culture ?? "" };
+        }
+
+        var result = await GenerateFiles([("Messages.Web.resx", content), ("Messages.Api.resx", content)], options);
+        Assert.Equal(expectedClasses, result.GeneratedTrees
+            .SelectMany(tree => tree.GetRoot(XunitCancellationToken).DescendantNodes().OfType<ClassDeclarationSyntax>())
+            .Select(type => type.Identifier.ValueText)
+            .Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task PropsFile_TheCultureOfAnEmbeddedResourceIsOnlyUsedWhenItIsKnown()
+    {
+        await using var directory = TemporaryDirectory.Create();
+        foreach (var name in new[] { "Unassigned.resx", "Unassigned.fr.resx", "Assigned.resx", "Assigned.fr.resx", "Neutral.fr.resx", "Other.Web.resx" })
+        {
+            directory.CreateEmptyFile(name);
+        }
+
+        // The project that compiles the WPF markup compiles the code before MSBuild assigns the cultures
+        var project = directory.CreateTextFile("test.proj", $"""
+            <Project>
+              <ItemGroup>
+                <AdditionalFiles Include="*.resx" />
+                <EmbeddedResource Include="Unassigned.resx;Unassigned.fr.resx;Other.Web.resx" />
+                <EmbeddedResource Include="Assigned.resx" ManifestResourceName="test.Assigned" WithCulture="false" />
+                <EmbeddedResource Include="Assigned.fr.resx" ManifestResourceName="test.Assigned.fr" WithCulture="true" Culture="fr" />
+                <EmbeddedResource Include="Neutral.fr.resx" WithCulture="false" />
+              </ItemGroup>
+              <Import Project="{Path.Combine(AppContext.BaseDirectory, "Meziantou.Framework.ResxSourceGenerator.props")}" />
+            </Project>
+            """);
+
+        var startInfo = new ProcessStartInfo("dotnet", ["msbuild", project, "-nologo", "-target:AddManifestResourceNameToAdditionalFiles", "-getItem:AdditionalFiles"])
+        {
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            WorkingDirectory = directory.FullPath,
+        };
+        using var process = Process.Start(startInfo)!;
+        var output = await process.StandardOutput.ReadToEndAsync(XunitCancellationToken);
+        await process.WaitForExitAsync(XunitCancellationToken);
+        Assert.True(process.ExitCode is 0, output);
+
+        using var document = JsonDocument.Parse(output);
+        var items = document.RootElement.GetProperty("Items").GetProperty("AdditionalFiles").EnumerateArray()
+            .Select(item => string.Join(' ', new[] { "Identity", "WithCulture", "Culture", "DefaultResourceName" }.Select(name => item.TryGetProperty(name, out var value) ? value.GetString() : "").Where(value => value is not "")))
+            .Order(StringComparer.Ordinal);
+        Assert.Equal(
+            [
+                "Assigned.fr.resx true fr",
+                "Assigned.resx false test.Assigned",
+                "Neutral.fr.resx false fr",
+                "Other.Web.resx false",
+                "Unassigned.fr.resx true fr",
+                "Unassigned.resx false",
+            ], items);
+    }
+
+    [Fact]
+    public async Task EditingAFileOnlyGeneratesItsGroup()
+    {
+        static string Content(string value) => $"<root><data name='Sample'><value>{value}</value></data></root>";
+        var texts = new[] { "A.resx", "A.fr.resx", "B.resx", "C.resx" }.Select(path => (AdditionalText)new TestAdditionalText(path, Content(path))).ToArray();
+        var options = new OptionProvider { Namespace = "test" };
+        var compilation = await CreateCompilation();
+        GeneratorDriver driver = CSharpGeneratorDriver.Create(
+            generators: [new ResxGenerator().AsSourceGenerator()],
+            additionalTexts: texts,
+            optionsProvider: options,
+            driverOptions: new GeneratorDriverOptions(IncrementalGeneratorOutputKind.None, trackIncrementalGeneratorSteps: true));
+        driver = driver.RunGenerators(compilation, XunitCancellationToken);
+
+        // Another value: only the file and its group change
+        driver = driver.ReplaceAdditionalText(texts[1], new TestAdditionalText("A.fr.resx", Content("edited")));
+        AssertReasons(IncrementalStepRunReason.Modified, modifiedOutputs: 1);
+
+        // The same resources, at other positions
+        driver = driver.ReplaceAdditionalText(texts[2], new TestAdditionalText("B.resx", "\n<!-- Comment -->\n" + Content("B.resx")));
+        AssertReasons(IncrementalStepRunReason.Unchanged, modifiedOutputs: 0);
+
+        // The options are read again, but have the same values
+        driver = driver.WithUpdatedAnalyzerConfigOptions(new OptionProvider { Namespace = "test" });
+        AssertReasons(changedGroupReason: null, modifiedOutputs: 0);
+
+        // A new compilation, as after an edit of a C# file
+        compilation = compilation.AddSyntaxTrees(CSharpSyntaxTree.ParseText("class NewClass { }", cancellationToken: XunitCancellationToken));
+        AssertReasons(changedGroupReason: null, modifiedOutputs: 0);
+
+        void AssertReasons(IncrementalStepRunReason? changedGroupReason, int modifiedOutputs)
+        {
+            driver = driver.RunGenerators(compilation, XunitCancellationToken);
+            var result = Assert.Single(driver.GetRunResult().Results);
+            Assert.HasCount(3, result.GeneratedSources);
+
+            var fileReasons = GetReasons(result.TrackedSteps[ResxGenerator.FilesTrackingName]);
+            Assert.HasCount(changedGroupReason is null ? 0 : 1, fileReasons);
+
+            var groupReasons = GetReasons(result.TrackedSteps[ResxGenerator.GroupsTrackingName]);
+            Assert.HasCount(modifiedOutputs, groupReasons.Where(reason => reason is IncrementalStepRunReason.Modified));
+
+            var outputReasons = GetReasons(result.TrackedOutputSteps.SelectMany(step => step.Value));
+            Assert.HasCount(modifiedOutputs, outputReasons);
+        }
+
+        // The steps that did not produce the previous value again
+        static IncrementalStepRunReason[] GetReasons(IEnumerable<IncrementalGeneratorRunStep> steps)
+            => [.. steps.SelectMany(step => step.Outputs).Select(output => output.Reason).Where(reason => reason is not (IncrementalStepRunReason.Cached or IncrementalStepRunReason.Unchanged))];
     }
 
     private sealed class OptionProvider : AnalyzerConfigOptionsProvider

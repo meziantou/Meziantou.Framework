@@ -23,8 +23,8 @@
   <data name="FourArguments" xml:space="preserve">
     <value>{0} {1} {2} {3}</value>
   </data>
-  <data name="InvalidFormat" xml:space="preserve">
-    <value>{0} {</value>
+  <data name="LocalizedTextIgnoresAnArgument" xml:space="preserve">
+    <value>Hello {0,-5}, you are {1,5:N1} {{years}}</value>
   </data>
   <data name="Price" xml:space="preserve">
     <value>Price: {0:N2}</value>

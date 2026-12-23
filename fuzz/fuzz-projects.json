@@ -68,6 +68,7 @@
   { "project": "Meziantou.Framework.ProcessWrapper.Fuzz",      "component": "process-wrapper",       "day": 0 },
   { "project": "Meziantou.Framework.PublicApiGenerator.Fuzz",  "component": "public-api-generator",  "day": 5 },
   { "project": "Meziantou.Framework.RelativeDate.Fuzz",        "component": "relative-date",         "day": 3 },
+  { "project": "Meziantou.Framework.ResxSourceGenerator.Fuzz", "component": "resx-source-generator", "day": 1 },
   { "project": "Meziantou.Framework.RobotsTxt.Fuzz",           "component": "robots-txt",            "day": 0 },
   { "project": "Meziantou.Framework.Roslyn.Fuzz",              "component": "roslyn",                "day": 5 },
   { "project": "Meziantou.Framework.Scheduling.Fuzz",          "component": "scheduling",            "day": 3 },

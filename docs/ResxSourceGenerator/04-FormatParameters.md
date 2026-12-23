@@ -40,4 +40,6 @@ Assert.NotNull(message);
 - A name that is empty, or already used by another parameter, falls back to the default name.
 - The elements can be in the neutral file or in a localized one: the generator uses the first entry of the resource that has elements. Keep them in the neutral file.
 
+The value of `typename` is copied to the generated code, so review it as you review code. The other texts of the `.resx` files cannot add code to the project.
+
 The build and the `ResourceManager` ignore these elements: the resources are read as usual.

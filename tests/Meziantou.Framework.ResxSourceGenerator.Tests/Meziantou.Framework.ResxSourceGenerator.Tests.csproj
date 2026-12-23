@@ -8,7 +8,9 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Meziantou.Framework.FullPath/Meziantou.Framework.FullPath.csproj" />
     <ProjectReference Include="../../src/Meziantou.Framework.ResxSourceGenerator/Meziantou.Framework.ResxSourceGenerator.csproj" />
+    <ProjectReference Include="../../src/Meziantou.Framework.TemporaryDirectory/Meziantou.Framework.TemporaryDirectory.csproj" />
     <Compile Include="../../common/NuGetHelpers.cs" Link="NuGetHelpers.cs" />
+    <None Include="../../src/Meziantou.Framework.ResxSourceGenerator/build/Meziantou.Framework.ResxSourceGenerator.props" Link="Meziantou.Framework.ResxSourceGenerator.props" CopyToOutputDirectory="PreserveNewest" />
     <PackageReference Include="Microsoft.CodeAnalysis" Version="5.12.0" />
   </ItemGroup>
 

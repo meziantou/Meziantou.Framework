@@ -69,6 +69,7 @@ on:
           - process-wrapper
           - public-api-generator
           - relative-date
+          - resx-source-generator
           - robots-txt
           - roslyn
           - scheduling

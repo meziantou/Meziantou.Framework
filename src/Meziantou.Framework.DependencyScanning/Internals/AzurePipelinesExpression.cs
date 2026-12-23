@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Meziantou.Framework.Yaml.Nodes;
 using static Meziantou.Framework.DependencyScanning.Internals.YamlParserUtilities;
 
@@ -14,9 +15,10 @@ internal static class AzurePipelinesExpression
     /// <summary>Gets whether a value contains an expression.</summary>
     public static bool Contains(string value)
     {
+        var finder = new ExpressionFinder(value);
         for (var i = 0; i < value.Length; i++)
         {
-            if (GetExpressionEnd(value, i) >= 0)
+            if (finder.GetExpressionEnd(i) >= 0)
                 return true;
         }
 
@@ -26,9 +28,10 @@ internal static class AzurePipelinesExpression
     /// <summary>Gets whether a value has no other text than expressions.</summary>
     public static bool HasOnlyExpressions(string value)
     {
+        var finder = new ExpressionFinder(value);
         for (var i = 0; i < value.Length; i++)
         {
-            var end = GetExpressionEnd(value, i);
+            var end = finder.GetExpressionEnd(i);
             if (end >= 0)
             {
                 i = end - 1;
@@ -45,9 +48,10 @@ internal static class AzurePipelinesExpression
     /// <summary>Finds a character that is not in an expression.</summary>
     public static int IndexOf(string value, char c)
     {
+        var finder = new ExpressionFinder(value);
         for (var i = 0; i < value.Length; i++)
         {
-            var end = GetExpressionEnd(value, i);
+            var end = finder.GetExpressionEnd(i);
             if (end >= 0)
             {
                 i = end - 1;
@@ -147,32 +151,51 @@ internal static class AzurePipelinesExpression
         }
     }
 
-    private static bool IsTemplateExpression(string key)
+    /// <summary>Gets whether a mapping key is an expression that inserts its value in the parent.</summary>
+    public static bool IsTemplateExpression(string key)
     {
         var trimmedKey = key.AsSpan().Trim();
         return trimmedKey.StartsWith("${{", StringComparison.Ordinal) && trimmedKey.EndsWith("}}", StringComparison.Ordinal);
     }
 
-    /// <summary>Gets the end of the expression that starts at an index, or -1 when there is none.</summary>
-    private static int GetExpressionEnd(string value, int start)
+    /// <summary>Finds the end of the expressions of a value that is read forward.</summary>
+    /// <remarks>It remembers that a closing token is missing, so that a value with many unclosed expressions is read in linear time.</remarks>
+    [StructLayout(LayoutKind.Auto)]
+    private struct ExpressionFinder(string value)
     {
-        if (value[start] is not '$' || start + 1 >= value.Length)
-            return -1;
+        private bool _hasNoMoreTemplateEnd;
+        private bool _hasNoMoreMacroEnd;
+        private int? _runtimeEnd;
 
-        var closing = value.AsSpan(start) switch
+        /// <summary>Gets the end of the expression that starts at an index, or -1 when there is none. The index must not be lower than the one of the previous call.</summary>
+        public int GetExpressionEnd(int start)
         {
-            ['$', '{', '{', ..] => "}}",
-            ['$', '(', ..] => ")",
-            ['$', '[', ..] => "]",
-            _ => null,
-        };
-        if (closing is null)
-            return -1;
+            switch (value.AsSpan(start))
+            {
+                case ['$', '{', '{', ..]:
+                    return FindEnd(start, "}}", ref _hasNoMoreTemplateEnd);
 
-        // A runtime expression is the whole value, and it can contain an index, as in $[ variables['name'] ]
-        var index = closing is "]"
-            ? value.LastIndexOf(closing, StringComparison.Ordinal)
-            : value.IndexOf(closing, start + 2, StringComparison.Ordinal);
-        return index < start + 2 ? -1 : index + closing.Length;
+                case ['$', '(', ..]:
+                    return FindEnd(start, ")", ref _hasNoMoreMacroEnd);
+
+                // A runtime expression is the whole value, and it can contain an index, as in $[ variables['name'] ]
+                case ['$', '[', ..]:
+                    _runtimeEnd ??= value.LastIndexOf("]", StringComparison.Ordinal) + 1;
+                    return _runtimeEnd.Value > start + 2 ? _runtimeEnd.Value : -1;
+
+                default:
+                    return -1;
+            }
+        }
+
+        private readonly int FindEnd(int start, string closing, ref bool hasNoMoreEnd)
+        {
+            if (hasNoMoreEnd)
+                return -1;
+
+            var index = value.IndexOf(closing, start + 2, StringComparison.Ordinal);
+            hasNoMoreEnd = index < 0;
+            return hasNoMoreEnd ? -1 : index + closing.Length;
+        }
     }
 }

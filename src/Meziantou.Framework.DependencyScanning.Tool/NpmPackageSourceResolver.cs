@@ -36,7 +36,7 @@ internal static partial class NpmPackageSourceResolver
         if (!string.IsNullOrWhiteSpace(declaredRegistry) && Uri.TryCreate(declaredRegistry.EndsWith('/', StringComparison.Ordinal) ? declaredRegistry : declaredRegistry + "/", UriKind.Absolute, out var registry))
             return registry;
 
-        if (TryGetScope(packageName) is { } scope && configuration.TryGetValue(NormalizeScopedRegistryKey(scope + ScopedRegistrySuffix), out var scopedRegistry))
+        if (TryGetScope(packageName) is { } scope && configuration.TryGetValue(GetScopedRegistryKey(scope), out var scopedRegistry))
             return NormalizeRegistry(scopedRegistry);
 
         if (configuration.TryGetValue(RegistryKey, out var defaultRegistry))
@@ -100,9 +100,6 @@ internal static partial class NpmPackageSourceResolver
 
             var key = span[..index].Trim().ToString();
             var value = span[(index + 1)..].Trim().ToString();
-            if (string.IsNullOrWhiteSpace(value))
-                continue;
-
             if ((value.Length >= 2 && value[0] == '"' && value[^1] == '"') || (value.Length >= 2 && value[0] == '\'' && value[^1] == '\''))
             {
                 value = value[1..^1];
@@ -133,13 +130,16 @@ internal static partial class NpmPackageSourceResolver
             return RegistryKey;
 
         if (key.EndsWith(ScopedRegistrySuffix, StringComparison.OrdinalIgnoreCase))
-            return NormalizeScopedRegistryKey(key.StartsWith('@', StringComparison.Ordinal) ? key : "@" + key);
+        {
+            var scope = key[..^ScopedRegistrySuffix.Length];
+            return GetScopedRegistryKey(scope.StartsWith('@', StringComparison.Ordinal) ? scope : "@" + scope);
+        }
 
         return key;
     }
 
     // The case of the scopes is ignored on Windows
-    private static string NormalizeScopedRegistryKey(string key) => OperatingSystem.IsWindows() ? key.ToUpperInvariant() : key;
+    private static string GetScopedRegistryKey(string scope) => (OperatingSystem.IsWindows() ? scope.ToUpperInvariant() : scope) + ScopedRegistrySuffix;
 
     /// <summary>Replaces the variables of a value with the syntax of npm: <c>${NAME}</c>, and <c>${NAME?}</c> for a variable that is optional.</summary>
     private static NpmrcValue ExpandEnvironmentVariables(string value, FullPath filePath, ConfigurationFilePolicy policy)

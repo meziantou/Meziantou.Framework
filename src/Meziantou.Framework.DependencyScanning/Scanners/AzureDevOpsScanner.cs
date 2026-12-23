@@ -397,61 +397,83 @@ public sealed class AzureDevOpsScanner : DependencyScanner
 
         foreach (var repository in GetResources(node, "repositories"))
         {
-            var type = GetScalarValue(GetFirstPropertyValue(repository, "type"));
-            if (type is null || !RepositoryTypes.Contains(type, StringComparer.OrdinalIgnoreCase))
-                continue;
-
             // name is the repository name (project/repository for Azure Repos, owner/repository for GitHub and Bitbucket), ref is refs/heads/<branch> or refs/tags/<tag>
-            ReportResource(pipeline, repository, versionPropertyName: "ref", DependencyType.GitReference,
-                KeyValuePair.Create<string, object?>("endpoint", GetScalarValue(GetFirstPropertyValue(repository, "endpoint"))),
-                KeyValuePair.Create<string, object?>("repository", GetScalarValue(GetFirstPropertyValue(repository, "repository"))),
-                KeyValuePair.Create<string, object?>("type", type));
+            ReportResource(pipeline, repository, versionPropertyName: "ref", metadataPropertyNames: ["endpoint", "repository", "type"],
+                static type => RepositoryTypes.Contains(type, StringComparer.OrdinalIgnoreCase) ? DependencyType.GitReference : null);
         }
 
         // https://learn.microsoft.com/en-us/azure/devops/pipelines/yaml-schema/resources-packages-package?view=azure-pipelines&WT.mc_id=DT-MVP-5003978
         foreach (var package in GetResources(node, "packages"))
         {
-            var type = GetScalarValue(GetFirstPropertyValue(package, "type"));
-            DependencyType? dependencyType = type switch
-            {
-                _ when string.Equals(type, "npm", StringComparison.OrdinalIgnoreCase) => DependencyType.Npm,
-                _ when string.Equals(type, "NuGet", StringComparison.OrdinalIgnoreCase) => DependencyType.NuGet,
-                _ => null,
-            };
+            // name is <repository>/<package> on GitHub Packages
+            ReportResource(pipeline, package, versionPropertyName: "version", metadataPropertyNames: ["package", "connection", "type"],
+                static type => type.ToUpperInvariant() switch
+                {
+                    "NPM" => DependencyType.Npm,
+                    "NUGET" => DependencyType.NuGet,
+                    _ => null,
+                });
+        }
+    }
 
-            if (dependencyType is null)
+    /// <summary>Reports a repository or a package. Each branch of an expression can set another name, another version, or both.</summary>
+    private void ReportResource(Pipeline pipeline, YamlNode resource, string versionPropertyName, ReadOnlySpan<string> metadataPropertyNames, Func<string, DependencyType?> getDependencyType)
+    {
+        // A version belongs to the closest name: the one of its branch, or the one of a parent
+        var scopes = AzurePipelinesPropertyScope.Read(resource);
+        var versionScopes = scopes
+            .Where(scope => scope.GetOwnValue(versionPropertyName) is not null)
+            .ToLookup(static scope => scope.FindDeclaringScope("name"));
+
+        // The dependencies that share a value share its location, so that it follows its updates
+        var versionLocations = new Dictionary<YamlNode, Location?>(ReferenceEqualityComparer.Instance);
+        foreach (var nameScope in scopes)
+        {
+            var nameNode = nameScope.GetOwnValue("name");
+            if (GetScalarValue(nameNode) is not { } name || (name.Length > 0 && HasOnlyExpressions(name)))
                 continue;
 
-            // name is <repository>/<package> on GitHub Packages
-            ReportResource(pipeline, package, versionPropertyName: "version", dependencyType.Value,
-                KeyValuePair.Create<string, object?>("package", GetScalarValue(GetFirstPropertyValue(package, "package"))),
-                KeyValuePair.Create<string, object?>("connection", GetScalarValue(GetFirstPropertyValue(package, "connection"))),
-                KeyValuePair.Create<string, object?>("type", type));
+            Location? nameLocation = null;
+
+            // Without a version in its branch, a name uses the version of a parent
+            var isVersionInherited = nameScope.GetOwnValue(versionPropertyName) is null && nameScope.FindDeclaringScope(versionPropertyName) is not null;
+            var dependencyScopes = versionScopes[nameScope];
+            if (isVersionInherited || !dependencyScopes.Any())
+            {
+                dependencyScopes = dependencyScopes.Prepend(nameScope);
+            }
+
+            foreach (var scope in dependencyScopes)
+            {
+                if (GetScalarValue(scope.GetValue("type")) is not { } typeName || getDependencyType(typeName) is not { } type)
+                    continue;
+
+                if (nameLocation is null)
+                {
+                    if (!pipeline.Yaml.TryMarkAsReported(nameNode))
+                        break;
+
+                    nameLocation = AzurePipelinesExpression.Contains(name) ? new NonUpdatableLocation(pipeline.Yaml.Context) : pipeline.Yaml.GetLocation(nameNode);
+                }
+
+                var version = scope.FindDeclaringScope(versionPropertyName)?.GetOwnValue(versionPropertyName);
+                Location? versionLocation = null;
+                if (version is not null && !versionLocations.TryGetValue(version, out versionLocation))
+                {
+                    versionLocation = pipeline.Yaml.GetLocation(version);
+                    versionLocations.Add(version, versionLocation);
+                }
+
+                var metadata = new KeyValuePair<string, object?>[metadataPropertyNames.Length];
+                for (var i = 0; i < metadata.Length; i++)
+                {
+                    metadata[i] = new(metadataPropertyNames[i], GetScalarValue(scope.GetValue(metadataPropertyNames[i])));
+                }
+
+                ReportDependency(pipeline, name, nameLocation, GetScalarValue(version), versionLocation, type, metadata);
+            }
         }
     }
-
-    private void ReportResource(Pipeline pipeline, YamlNode resource, string versionPropertyName, DependencyType type, params ReadOnlySpan<KeyValuePair<string, object?>> metadata)
-    {
-        var nameNode = GetFirstPropertyValue(resource, "name");
-        if (GetScalarValue(nameNode) is not { } name || (name.Length > 0 && HasOnlyExpressions(name)) || !pipeline.Yaml.TryMarkAsReported(nameNode))
-            return;
-
-        // Each branch of an expression can set another version. The dependencies share the location of the name, so that it follows its updates.
-        var nameLocation = AzurePipelinesExpression.Contains(name) ? new NonUpdatableLocation(pipeline.Yaml.Context) : pipeline.Yaml.GetLocation(nameNode);
-        var versions = GetPropertyValues(resource, versionPropertyName);
-        if (versions.Count is 0)
-        {
-            ReportDependency(pipeline, name, nameLocation, version: null, versionLocation: null, type, metadata);
-            return;
-        }
-
-        foreach (var version in versions)
-        {
-            ReportDependency(pipeline, name, nameLocation, GetScalarValue(version), pipeline.Yaml.GetLocation(version), type, metadata);
-        }
-    }
-
-    private static YamlNode? GetFirstPropertyValue(YamlNode node, string propertyName) => GetPropertyValues(node, propertyName).FirstOrDefault();
 
     private sealed record Pipeline(YamlFile Yaml, HashSet<string> ContainerAliases);
 }

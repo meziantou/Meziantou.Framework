@@ -1,5 +1,6 @@
 using System.Text;
 using Meziantou.Framework.Fuzzing;
+using NuGet.Configuration;
 
 namespace Meziantou.Framework.DependencyScanning.Tool.Fuzz;
 
@@ -10,7 +11,13 @@ public static class DependencyScanningToolFuzzTargets
     private const string SecretVariable = "MEZIANTOU_FUZZ_SECRET";
     private const string SecretValue = "k7Qz-secret-value-w3Xj";
 
+    // NuGet reads the credentials of this source from the environment
+    private const string SecretSource = "fuzzsecretsource";
+
     private static readonly FullPath NpmrcPath = FullPath.CurrentDirectory() / "repository" / ".npmrc";
+
+    // NuGet only reads its configuration from the disk
+    private static readonly string NuGetConfigPath = Path.Combine(Path.GetTempPath(), $"meziantou-nuget-config-fuzz-{Environment.ProcessId}.config");
 
     // FullPath.Empty: every file is a file of the repository, which is not trusted
     private static readonly ConfigurationFilePolicy Policy = CreatePolicy();
@@ -29,6 +36,13 @@ public static class DependencyScanningToolFuzzTargets
     [
         "\n", "=", ":", "/", "//", "@", "#", ";", "\"", "'", "\\", "\\\\", "${", "}", "?}", "registry=", ":registry=", "@scope", "https://", "http://", "example.com", ":8080", ":_authToken=", ":_auth=",
         "${" + AllowedVariable + "}", "${" + SecretVariable + "}", "${" + SecretVariable + "?}", "../", "%2f",
+    ];
+
+    private static string[] NuGetConfigTokens =>
+    [
+        "\n", "<configuration>", "</configuration>", "<packageSources>", "</packageSources>", "<packageSourceCredentials>", "</packageSourceCredentials>", "<packageSourceMapping>", "</packageSourceMapping>", "<packageSource key=\"a\">", "</packageSource>",
+        "<package pattern=\"*\" />", "<disabledPackageSources>", "</disabledPackageSources>", "<add key=\"a\" value=\"https://a.test/\" />", "<clear />", "<remove key=\"a\" />", "<a>", "</a>", "key=\"", "value=\"", "Username", "ClearTextPassword", "Password",
+        "ValidAuthenticationTypes", "protocolVersion=\"3\"", "xmlns=\"urn:a\"", "_x0020_", "&#37;", "&#x25;", "%", "%%", SecretSource, "%" + AllowedVariable + "%", "%" + SecretVariable + "%", "%" + SecretVariable, SecretVariable + "%",
     ];
 
     private static string[] VersionTokens => ["\n", ".", "-", "+", "v", "V", "^", "~", ">=", "=", "0", "1", "10", "04", "22.04", "20240101", "202401", "2147483647", "2147483648", "-alpine", "-beta.1", "-rc", "*", "x"];
@@ -60,6 +74,7 @@ public static class DependencyScanningToolFuzzTargets
             return;
         }
 
+        CheckNoSecret(source.PackageUri.ToString());
         CheckNoSecret(source.PackageUri.OriginalString);
         CheckNoSecret(source.PackageUri.AbsoluteUri);
         CheckNoSecret(source.Authorization?.Parameter);
@@ -75,11 +90,66 @@ public static class DependencyScanningToolFuzzTargets
                 FuzzAssert.True(content.Contains("//" + source.PackageUri.Authority, StringComparison.Ordinal), $"The credentials are sent to {FuzzAssert.Format(source.PackageUri.Authority)}, which the file does not declare");
             }
         }
+    }
 
-        static void CheckNoSecret(string? value)
+    /// <summary>
+    /// The first line is the name of the package, the rest is the <c>nuget.config</c> file of the repository. The value of an
+    /// environment variable that is not allowed is neither in a source that can be used nor in a message, and only the
+    /// sources that use a variable are skipped.
+    /// </summary>
+    [FuzzTarget("nuget-config")]
+    [FuzzSeedSource(nameof(GetNuGetConfigSeeds))]
+    [FuzzDictionary(nameof(NuGetConfigTokens))]
+    internal static void ResolveNuGetPackageSources(ReadOnlySpan<byte> data)
+    {
+        var packageName = FuzzText.Decode(FuzzReader.ReadUntil(ref data, (byte)'\n'));
+        var content = FuzzText.Decode(data);
+        if (packageName.Contains(SecretValue, StringComparison.OrdinalIgnoreCase) || content.Contains(SecretValue, StringComparison.OrdinalIgnoreCase) || string.IsNullOrWhiteSpace(packageName))
+            return;
+
+        File.WriteAllBytes(NuGetConfigPath, data);
+        NuGetSourceResolution resolution;
+        try
         {
-            FuzzAssert.True(value is null || !value.Contains(SecretValue, StringComparison.OrdinalIgnoreCase), $"The value of a variable that is not allowed is in {FuzzAssert.Format(value)}");
+            resolution = NuGetPackageSourceResolver.Resolve([NuGetConfigPath], packageName, Policy);
         }
+        catch (Exception ex) when (ex is NuGetConfigurationException or ArgumentException)
+        {
+            // The file is not valid. NuGet throws an ArgumentException for some values, such as an empty name in a source mapping.
+            CheckNoSecret(ex.ToString());
+            return;
+        }
+        finally
+        {
+            File.Delete(NuGetConfigPath);
+        }
+
+        foreach (var source in resolution.AllConfiguredSources)
+        {
+            CheckNoSecret(source.Name);
+            CheckNoSecret(source.Source);
+            CheckNoSecret(source.Credentials?.Username);
+            CheckNoSecret(source.Credentials?.PasswordText);
+            CheckNoSecret(source.Credentials?.ValidAuthenticationTypesText);
+        }
+
+        foreach (var message in resolution.SkippedSources)
+        {
+            CheckNoSecret(message);
+        }
+
+        FuzzAssert.True(resolution.PackageSources.All(resolution.AllConfiguredSources.Contains), "A source of the package is not one of the sources that can be used");
+
+        // A null character is in the files that are not in UTF-8, whose text is not the decoded one
+        if (!content.Contains('\0', StringComparison.Ordinal) && !content.Contains('%', StringComparison.Ordinal) && !content.Contains("&#", StringComparison.Ordinal) && !content.Contains(SecretSource, StringComparison.OrdinalIgnoreCase))
+        {
+            FuzzAssert.Equal(0, resolution.SkippedSources.Count, "A source is skipped, but the file uses no variable");
+        }
+    }
+
+    private static void CheckNoSecret(string? value)
+    {
+        FuzzAssert.True(value is null || !value.Contains(SecretValue, StringComparison.OrdinalIgnoreCase), $"The value of a variable that is not allowed is in {FuzzAssert.Format(value)}");
     }
 
     /// <summary>
@@ -134,6 +204,7 @@ public static class DependencyScanningToolFuzzTargets
     {
         Environment.SetEnvironmentVariable(AllowedVariable, "allowed");
         Environment.SetEnvironmentVariable(SecretVariable, SecretValue);
+        Environment.SetEnvironmentVariable("NuGetPackageSourceCredentials_" + SecretSource, "Username=user;Password=" + SecretValue);
         return new ConfigurationFilePolicy(FullPath.Empty, [AllowedVariable]);
     }
 
@@ -153,6 +224,32 @@ public static class DependencyScanningToolFuzzTargets
         ];
 
         return inputs.Select((input, index) => ("npmrc-" + index, Encoding.UTF8.GetBytes(input)));
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetNuGetConfigSeeds()
+    {
+        const string Password = "<add key=\"Username\" value=\"user\" /><add key=\"ClearTextPassword\" value=\"";
+        string[] inputs =
+        [
+            "<configuration />",
+            CreateFile("<clear /><add key=\"a\" value=\"https://a.test/v3/index.json\" protocolVersion=\"3\" /><add key=\"b\" value=\"packages\" />"),
+            CreateFile("<add key=\"a\" value=\"https://a.test/My%20Feed%20Name/index.json\" />"),
+            CreateFile("<add key=\"a\" value=\"https://a.test/%" + SecretVariable + "%/index.json\" /><add key=\"b\" value=\"https://b.test/\" />"),
+            CreateFile("<add key=\"a\" value=\"https://a.test/%" + AllowedVariable + "%/index.json\" />"),
+            CreateFile("<add key=\"a\" value=\"https://a.test/100%25%" + SecretVariable + "%\" />"),
+            CreateFile("<add key=\"%" + SecretVariable + "%\" value=\"https://a.test/\" />"),
+            CreateFile("<add key=\"" + SecretSource + "\" value=\"https://a.test/\" />"),
+            CreateFile("<add key=\"With Password\" value=\"https://a.test/\" />", "<packageSourceCredentials><With_x0020_Password>" + Password + "%" + SecretVariable + "%\" /></With_x0020_Password></packageSourceCredentials>"),
+            CreateFile("<add key=\"a\" value=\"https://a.test/\" />", "<packageSourceCredentials><A>" + Password + "&#37;" + SecretVariable + "&#x25;\" /></A></packageSourceCredentials>"),
+            CreateFile("<add key=\"a\" value=\"https://a.test/\" />", "<packageSourceCredentials><a>" + Password + "password\" /><add key=\"ValidAuthenticationTypes\" value=\"basic, %" + SecretVariable + "%\" /></a></packageSourceCredentials>"),
+            CreateFile("<add key=\"a\" value=\"https://a.test/\" /><add key=\"b\" value=\"https://b.test/%" + SecretVariable + "%\" />", "<packageSourceMapping><packageSource key=\"a\"><package pattern=\"*\" /></packageSource><packageSource key=\"b\"><package pattern=\"New*\" /></packageSource></packageSourceMapping>"),
+            CreateFile("<add key=\"a\" value=\"https://a.test/%" + SecretVariable + "%\" />", "<packageSourceMapping><packageSource key=\"\"><package pattern=\"*\" /></packageSource></packageSourceMapping>"),
+            CreateFile("<add key=\"a\" value=\"https://a.test/%" + SecretVariable + "%\" />", "<disabledPackageSources><add key=\"a\" value=\"true\" /></disabledPackageSources>"),
+        ];
+
+        return inputs.Select((input, index) => ("nuget-config-" + index, Encoding.UTF8.GetBytes("Newtonsoft.Json\n" + input)));
+
+        static string CreateFile(string sources, string otherSections = "") => $"<configuration><packageSources>{sources}</packageSources>{otherSections}</configuration>";
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetVersionSeeds()

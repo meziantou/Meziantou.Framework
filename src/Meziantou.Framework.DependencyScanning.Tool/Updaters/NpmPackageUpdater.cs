@@ -33,19 +33,13 @@ internal sealed class NpmPackageUpdater(UpdaterContext context) : PackageUpdater
         request.Headers.Authorization = source.Authorization;
         var package = await Context.HttpClient.SendAsync(request, async (response, cancellationToken) =>
         {
-            if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.BadRequest)
-            {
-                // A registry can hide the packages that the user cannot read
-                if (source.CredentialsError is not null)
-                {
-                    Context.Diagnostics.ReportWarning($"The package '{packageName}' was not found on '{source.PackageUri}'. {source.CredentialsError}");
-                }
-
-                return null;
-            }
-
-            if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden && source.CredentialsError is not null)
+            // A registry can answer that the packages that the user cannot read do not exist, so without the credentials
+            // the package is not checked
+            if (source.CredentialsError is not null && response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
                 throw new HttpRequestException($"The registry returned {(int)response.StatusCode} for '{source.PackageUri}'. {source.CredentialsError}", inner: null, response.StatusCode);
+
+            if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.BadRequest)
+                return null;
 
             response.EnsureSuccessStatusCode();
             return await response.Content.ReadFromJsonAsync<NpmPackage>(cancellationToken).ConfigureAwait(false);

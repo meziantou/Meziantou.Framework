@@ -14,7 +14,12 @@ internal static class NuGetPackageSourceResolver
         // Only the configuration files in the folders above the dependency are considered. NuGet would also load
         // the user-wide and machine-wide files, but the tool must resolve the same sources whichever
         // machine it runs on.
-        var configFiles = EnumerateConfigFiles(dependencyFile.Parent);
+        return Resolve(EnumerateConfigFiles(dependencyFile.Parent), packageName, policy);
+    }
+
+    /// <summary>Resolves the sources of a package from the configuration files, nearest first.</summary>
+    internal static NuGetSourceResolution Resolve(List<string> configFiles, string packageName, ConfigurationFilePolicy policy)
+    {
         if (configFiles.Count is 0)
             return new NuGetSourceResolution([], [], HasSourceMappings: false, []);
 

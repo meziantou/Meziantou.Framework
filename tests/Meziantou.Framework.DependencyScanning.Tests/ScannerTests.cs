@@ -7994,6 +7994,107 @@ jobs:
     }
 
     [Fact]
+    public async Task AzureDevOpsConditionalResources_ValuesOfABranchBelongTogether()
+    {
+        AddFile("azure-pipelines.yml", """
+            resources:
+              repositories:
+              - repository: both
+                ${{ if parameters.a }}:
+                  type: git
+                  name: project/a
+                  ref: refs/tags/a1
+                ${{ elseif parameters.b }}:
+                  type: github
+                  endpoint: connection
+                  name: owner/b
+                  ref: refs/tags/b1
+                ${{ else }}:
+                  type: git
+                  name: project/default
+              - repository: split
+                type: git
+                ${{ if parameters.a }}:
+                  name: project/c
+                ${{ else }}:
+                  name: project/d
+                ${{if parameters.a}}:
+                  ref: refs/tags/c1
+                ${{else}}:
+                  ref: refs/tags/d1
+              - repository: shared
+                type: git
+                ref: refs/tags/shared
+                ${{ if parameters.a }}:
+                  name: project/e
+                ${{ else }}:
+                  name: project/f
+              packages:
+              - package: package
+                type: npm
+                ${{ if parameters.a }}:
+                  name: owner/g
+                  version: 1.0.0
+                ${{ else }}:
+                  name: owner/h
+                  version: 2.0.0
+            """);
+
+        var result = await GetDependencies<AzureDevOpsScanner>();
+
+        Assert.Equal(
+            [
+                (DependencyType.GitReference, "project/a", "refs/tags/a1", "git", null),
+                (DependencyType.GitReference, "owner/b", "refs/tags/b1", "github", "connection"),
+                (DependencyType.GitReference, "project/default", null, "git", null),
+                (DependencyType.GitReference, "project/c", "refs/tags/c1", "git", null),
+                (DependencyType.GitReference, "project/d", "refs/tags/d1", "git", null),
+                (DependencyType.GitReference, "project/e", "refs/tags/shared", "git", null),
+                (DependencyType.GitReference, "project/f", "refs/tags/shared", "git", null),
+                (DependencyType.Npm, "owner/g", "1.0.0", "npm", null),
+                (DependencyType.Npm, "owner/h", "2.0.0", "npm", null),
+            ],
+            result.OrderBy(GetLine).Select(dependency => (dependency.Type, dependency.Name, dependency.Version, (string?)dependency.Metadata["type"], dependency.Metadata.TryGetValue("endpoint", out var endpoint) ? (string?)endpoint : null)));
+
+        foreach (var dependency in result.Where(dependency => dependency.Version is not null))
+        {
+            var letter = dependency.Name![^1];
+            await dependency.UpdateVersionAsync(letter is 'e' or 'f' ? "refs/tags/updated" : letter + "-updated", XunitCancellationToken);
+        }
+
+        var lines = File.ReadAllLines(_directory.GetFullPath("azure-pipelines.yml")).Select(line => line.Trim()).ToArray();
+        AssertNextLine("name: project/a", "ref: a-updated");
+        AssertNextLine("name: owner/b", "ref: b-updated");
+        AssertNextLine("${{if parameters.a}}:", "ref: c-updated");
+        AssertNextLine("${{else}}:", "ref: d-updated");
+        AssertNextLine("name: owner/g", "version: g-updated");
+        AssertNextLine("name: owner/h", "version: h-updated");
+        Assert.Contains("ref: refs/tags/updated", lines);
+
+        void AssertNextLine(string line, string nextLine) => Assert.Equal(nextLine, lines[Array.IndexOf(lines, line) + 1]);
+        static int GetLine(Dependency dependency) => ((ILocationLineInfo)dependency.NameLocation!).LineNumber;
+    }
+
+    [Theory]
+    [InlineData("$(")]
+    [InlineData("${{")]
+    [InlineData("$[")]
+    public async Task AzureDevOpsManyUnclosedExpressions(string expression)
+    {
+        AddFile("azure-pipelines.yml", $$"""
+            pool:
+              vmImage: "]})}{{string.Concat(Enumerable.Repeat(expression, 1_000_000))}}"
+            steps:
+            - task: VSBuild@1
+            """);
+
+        var result = await GetDependencies<AzureDevOpsScanner>().WaitAsync(TimeSpan.FromMinutes(1), XunitCancellationToken);
+
+        Assert.HasCount(2, result);
+        Assert.All(result, dependency => Assert.NotNull(dependency.ResolvedVersion));
+    }
+
+    [Fact]
     public async Task HelmChartsDependencies()
     {
         AddFile("Chart.yaml", """

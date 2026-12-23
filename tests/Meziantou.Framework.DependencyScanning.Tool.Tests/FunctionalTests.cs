@@ -1623,7 +1623,8 @@ public sealed class FunctionalTests
         var (exitCode, console) = await RunAsync(services: null, "update", "--directory", tempDir.FullPath, "--minimum-age", "0");
         Assert.Equal(1, exitCode);
         Assert.Contains($"The registry returned 401 for '{server.Url}private'", console.Error);
-        Assert.Contains($"The package 'hidden' was not found on '{server.Url}hidden'", console.Error);
+        Assert.Contains($"The registry returned 404 for '{server.Url}hidden'", console.Error);
+        Assert.Contains("0 dependencies updated, 2 failed", console.Output);
         Assert.Contains($"'--allow-environment-variable {token.Name}'", console.Error);
         Assert.DoesNotContain("fake-secret", console.Error);
         Assert.All(server.Requests, request => Assert.Empty(request.Authorization));
@@ -1696,6 +1697,72 @@ public sealed class FunctionalTests
         var source = NpmPackageSourceResolver.Resolve(packageFile, packageName, declaredRegistry: null, ConfigurationFilePolicy.Strict);
 
         Assert.Equal(expectedResult ? "Bearer fake-token" : null, source.Authorization?.ToString());
+    }
+
+    [Theory]
+    [InlineData("//example.com/:_authToken=", "https://example.com/@acme/a", null)]
+    [InlineData("//example.com/:_authToken = \"\"", "https://example.com/@acme/a", null)]
+    [InlineData("//example.com/:_authToken=''", "https://example.com/@acme/a", null)]
+    [InlineData("//example.com/:_authToken=other", "https://example.com/@acme/a", "other")]
+    [InlineData("//example.com/:_authToken", "https://example.com/@acme/a", "fake-token")]
+    [InlineData("@acme:registry=", "https://default.test/@acme/a", null)]
+    [InlineData("@acme:REGISTRY=", "https://default.test/@acme/a", null)]
+    [InlineData("@acme:registry=\nregistry=", "https://registry.npmjs.org/@acme/a", null)]
+    public async Task NpmPackageSourceResolver_EmptyValueRemovesTheInheritedOne(string entry, string expectedUri, string? expectedToken)
+    {
+        await using var tempDir = TemporaryDirectory.Create();
+        await tempDir.CreateTextFileAsync(".npmrc", "registry=https://default.test/\n@acme:registry=https://example.com/\n//example.com/:_authToken=fake-token\n", XunitCancellationToken);
+        await tempDir.CreateTextFileAsync("child/.npmrc", entry, XunitCancellationToken);
+        var packageFile = await tempDir.CreateTextFileAsync("child/package.json", "{}", XunitCancellationToken);
+
+        var source = NpmPackageSourceResolver.Resolve(packageFile, "@acme/a", declaredRegistry: null, ConfigurationFilePolicy.Strict);
+
+        Assert.Equal(expectedUri, source.PackageUri.AbsoluteUri);
+        Assert.Equal(expectedToken, source.Authorization?.Parameter);
+    }
+
+    [Theory]
+    [InlineData("@acme:REGISTRY")]
+    [InlineData("@acme:Registry")]
+    [InlineData("acme:REGISTRY")]
+    public async Task NpmPackageSourceResolver_CaseOfTheRegistryKeyIsIgnored(string key)
+    {
+        await using var tempDir = TemporaryDirectory.Create();
+        await tempDir.CreateTextFileAsync(".npmrc", key + "=https://example.com/", XunitCancellationToken);
+        var packageFile = await tempDir.CreateTextFileAsync("package.json", "{}", XunitCancellationToken);
+
+        var source = NpmPackageSourceResolver.Resolve(packageFile, "@acme/a", declaredRegistry: null, ConfigurationFilePolicy.Strict);
+
+        Assert.Equal("https://example.com/@acme/a", source.PackageUri.AbsoluteUri);
+    }
+
+    [Theory]
+    [InlineData("update")]
+    [InlineData("list", "--upgradable")]
+    public async Task Npm_HiddenPackageWithoutItsCredentialsIsAFailure(params string[] command)
+    {
+        using var token = new TemporaryEnvironmentVariable("fake-secret");
+        await using var tempDir = TemporaryDirectory.Create();
+        await using var server = await RegistryServer.StartAsync(static context =>
+        {
+            context.Response.StatusCode = StatusCodes.Status404NotFound;
+            return Task.CompletedTask;
+        });
+        await tempDir.CreateTextFileAsync("package.json", """{ "dependencies": { "hidden": "1.0.0" } }""", XunitCancellationToken);
+
+        // The registry has no credentials, so the package does not exist
+        await tempDir.CreateTextFileAsync(".npmrc", $"registry={server.Url}", XunitCancellationToken);
+        var (exitCode, _) = await RunAsync(services: null, [.. command, "--directory", tempDir.FullPath]);
+        Assert.Equal(0, exitCode);
+
+        await tempDir.CreateTextFileAsync(".npmrc", $$"""
+            registry={{server.Url}}
+            //127.0.0.1:{{server.Url.Port}}/:_authToken=${{{token.Name}}}
+            """, XunitCancellationToken);
+        (exitCode, var console) = await RunAsync(services: null, [.. command, "--directory", tempDir.FullPath]);
+        Assert.Equal(1, exitCode);
+        Assert.Contains($"The registry returned 404 for '{server.Url}hidden'", console.Error);
+        Assert.Contains($"'--allow-environment-variable {token.Name}'", console.Error);
     }
 
     [Fact]

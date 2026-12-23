@@ -90,7 +90,7 @@ The new version must be compatible with the current one:
 ## Package sources
 
 - **NuGet**: the tool reads the `nuget.config` files of the folder of the project and of its parent folders, whatever their casing, and ignores the user-wide and machine-wide files, so that the result does not depend on the machine. Package source mapping is applied: a package is only searched on the sources mapped to it.
-- **npm**: the tool reads the `.npmrc` files of the folder of the `package.json` file and of its parent folders. A scoped registry (`@scope:registry=...`) is used for the packages of the scope. A registry declared next to the dependency, such as in a plugin marketplace, wins. A package that was unpublished is a failure.
+- **npm**: the tool reads the `.npmrc` files of the folder of the `package.json` file and of its parent folders. A scoped registry (`@scope:registry=...`) is used for the packages of the scope. An empty value, such as `//npm.example.com/:_authToken=`, removes the one of the parent folders. A registry declared next to the dependency, such as in a plugin marketplace, wins. A package that was unpublished is a failure.
 - **GitHub Actions**: anonymous requests to the GitHub API are rate-limited, and a repository with a few dozen actions can reach the limit in one run, as the [minimum age](#minimum-age) needs a request per version to check. Set the `GITHUB_TOKEN` or `GH_TOKEN` environment variable to send authenticated requests, which have a higher limit. When the API refuses a request, the tool says so on the standard error.
 
 The versions of a package are downloaded once per run, whatever the number of files that reference it.
@@ -108,7 +108,7 @@ A configuration file can use environment variables, with `%NAME%` in `nuget.conf
 
 - a NuGet source whose URL or credentials use a variable is not used, and is reported as a failure. The `NuGetPackageSourceCredentials_<source>` variables follow the same rule. When a package has no other source, it is not searched on nuget.org instead;
 - an npm registry whose URL uses a variable is not used, and each package of this registry is reported as a failure;
-- an npm credential that uses a variable is not sent. The packages that can be read anonymously are still checked.
+- an npm credential that uses a variable is not sent. The packages that can be read anonymously are still checked, and the other ones are reported as failures, including when the registry answers that they do not exist.
 
 On a repository you trust, use `--allow-environment-variable` with the names of the variables that its files can use:
 

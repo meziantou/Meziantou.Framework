@@ -477,16 +477,15 @@ public sealed class WebSocket : EventTarget
             _ => [protocols.ToString() ?? ""],
         };
 
-        for (var i = 0; i < result.Length; i++)
+        // The tokens are ASCII, so the ordinal comparison that ignores the case is the ASCII case-insensitive one
+        var names = new HashSet<string>(result.Length, StringComparer.OrdinalIgnoreCase);
+        foreach (var protocol in result)
         {
-            if (!FetchHeaders.IsToken(result[i]))
-                throw DomException.Syntax("The subprotocol is not valid: " + result[i]);
+            if (!FetchHeaders.IsToken(protocol))
+                throw DomException.Syntax("The subprotocol is not valid: " + protocol);
 
-            for (var j = 0; j < i; j++)
-            {
-                if (InfraAscii.EqualsIgnoreAsciiCase(result[i], result[j]))
-                    throw DomException.Syntax("The subprotocol is specified more than once: " + result[i]);
-            }
+            if (!names.Add(protocol))
+                throw DomException.Syntax("The subprotocol is specified more than once: " + protocol);
         }
 
         return result;

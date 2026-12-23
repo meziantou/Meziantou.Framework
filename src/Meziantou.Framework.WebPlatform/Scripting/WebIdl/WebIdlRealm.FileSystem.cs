@@ -344,14 +344,14 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         var createState = adapter.CreateFunction("createState", 1, (_, _) =>
         {
             var state = CreateObject();
-            Agent.SerializedPlatformObjects.AddOrUpdate(state, new HashSet<string>(StringComparer.Ordinal));
+            Agent.SerializedPlatformObjects.AddOrUpdate(state, new FileSystemDirectoryIterator());
             return state;
         });
         var getNext = adapter.CreateFunction("getNext", 2, (_, args) =>
         {
             var handle = (FileSystemDirectoryHandle)Unwrap(args[0])!;
-            var pastResults = Agent.SerializedPlatformObjects.TryGetValue(args[1], out var value) ? (HashSet<string>)value! : [];
-            var next = handle.GetNextEntry(pastResults);
+            var iterator = Agent.SerializedPlatformObjects.TryGetValue(args[1], out var value) ? (FileSystemDirectoryIterator)value! : new FileSystemDirectoryIterator();
+            var next = handle.GetNextEntry(iterator);
             using var scope = InRelevantRealm(handle, args[0]);
             return ToPromise(next, static (realm, entry) => entry is { } pair
                 ? realm.Adapter.CreateArray([realm.Adapter.FromString(pair.Key), realm.GetWrapper(pair.Value)])

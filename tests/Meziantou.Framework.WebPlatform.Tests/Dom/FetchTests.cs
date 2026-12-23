@@ -1880,6 +1880,27 @@ public sealed class FetchTests : IDisposable
     }
 
     [Fact]
+    public void Integrity_ManyPublicKeys_AreReadInLinearTime()
+    {
+        const int Count = 200_000;
+        static byte[] CreateKey(int index)
+        {
+            var key = new byte[32];
+            BitConverter.TryWriteBytes(key, index);
+            return key;
+        }
+
+        var metadata = string.Join(' ', Enumerable.Range(0, Count).Select(i => "ed25519-" + Convert.ToBase64String(CreateKey(i))));
+        var keys = CpuTimeBudget.Run("200,000 public keys", TimeSpan.FromSeconds(20), () => SubresourceIntegrity.ParsePublicKeys(metadata + " " + metadata));
+        Assert.Equal(Count, keys.Count);
+        Assert.Equal(Convert.ToBase64String(CreateKey(1)), keys[1]);
+
+        Assert.True(SubresourceIntegrity.Matches([], opaque: false, metadata, new IntegritySignatureResult(Failed: false, [CreateKey(-1), CreateKey(Count - 1)])));
+        Assert.False(SubresourceIntegrity.Matches([], opaque: false, metadata, new IntegritySignatureResult(Failed: false, [CreateKey(-1)])));
+        Assert.False(SubresourceIntegrity.Matches([], opaque: false, metadata));
+    }
+
+    [Fact]
     public void IntegritySignatures_RequestComponentsAreTheHeadersThatWereSent()
     {
         // The server signs the Accept-Signature header it received, which the fetch adds to its copy of the request

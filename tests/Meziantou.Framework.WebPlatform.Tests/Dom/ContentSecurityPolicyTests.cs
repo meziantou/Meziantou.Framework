@@ -107,6 +107,19 @@ public sealed class ContentSecurityPolicyTests : IDisposable
     }
 
     [Fact]
+    public void Parse_ManyDirectives_IsLinearAndKeepsTheFirstDirectiveOfAName()
+    {
+        const int Count = 300_000;
+        var serialized = string.Concat(Enumerable.Range(0, Count).Select(i => "d" + i.ToString(System.Globalization.CultureInfo.InvariantCulture) + " first;")) + "D0 second;d1 second";
+        var policy = CpuTimeBudget.Run("A policy with 300,000 directives", TimeSpan.FromSeconds(20), () => ContentSecurityPolicy.Parse(serialized, reportOnly: false, fromMeta: false));
+
+        Assert.Equal(Count, policy.Directives.Count);
+        Assert.Equal("d0", policy.Directives[0].Name);
+        Assert.Equal(["first"], policy.Directives[0].Value);
+        Assert.Equal(["first"], policy.Directives[1].Value);
+    }
+
+    [Fact]
     public void ReportOnly_DoesNotBlock()
     {
         var policy = ContentSecurityPolicy.Parse("img-src 'none'", reportOnly: true, fromMeta: false);

@@ -63,6 +63,7 @@ internal sealed partial class ContentSecurityPolicy
     public static ContentSecurityPolicy Parse(string serialized, bool reportOnly, bool fromMeta)
     {
         var directives = new List<(string Name, List<string> Value)>();
+        var names = new HashSet<string>(StringComparer.Ordinal);
         foreach (var rawToken in serialized.Split(';'))
         {
             var token = InfraAscii.StripLeadingAndTrailingAsciiWhitespace(rawToken).ToString();
@@ -78,11 +79,11 @@ internal sealed partial class ContentSecurityPolicy
 
             var name = InfraAscii.ToAsciiLowercase(values[0]);
 
-            // The first directive with a given name is used
-            if (directives.Exists(directive => directive.Name == name))
+            if (fromMeta && name is "report-uri" or "frame-ancestors" or "sandbox")
                 continue;
 
-            if (fromMeta && name is "report-uri" or "frame-ancestors" or "sandbox")
+            // The first directive with a given name is used
+            if (!names.Add(name))
                 continue;
 
             values.RemoveAt(0);

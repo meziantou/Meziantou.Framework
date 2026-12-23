@@ -173,6 +173,34 @@ public sealed class FileSystemTests : IDisposable
     }
 
     [Fact]
+    public async Task Iteration_ReadsTheDirectoryOnce_AndReturnsTheEntriesAddedMeanwhile()
+    {
+        var document = Load("", scripting: false);
+        var root = await Run(Storage(document).GetDirectory());
+        for (var i = 0; i < 20; i++)
+        {
+            await Run(root.GetFileHandle("f" + i.ToString("00", System.Globalization.CultureInfo.InvariantCulture), new FileSystemGetFileOptions { Create = true }));
+        }
+
+        var names = new List<string>();
+        await foreach (var (name, _) in EnumerateAsync(root))
+        {
+            names.Add(name);
+            if (names.Count == 5)
+            {
+                // An entry that sorts before the current one is returned too; the removed entry is not
+                await Run(root.GetDirectoryHandle("a", new FileSystemGetDirectoryOptions { Create = true }));
+                await Run(root.RemoveEntry("f10"));
+            }
+        }
+
+        Assert.Equal(20, names.Count);
+        Assert.Equal(20, names.Distinct(StringComparer.Ordinal).Count());
+        Assert.Contains("a", names);
+        Assert.DoesNotContain("f10", names);
+    }
+
+    [Fact]
     public async Task DotNetApi_ValidatesTheNamesAndTheKinds()
     {
         var document = Load("", scripting: false);

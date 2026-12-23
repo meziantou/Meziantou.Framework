@@ -1040,7 +1040,6 @@ public sealed class CookieJar
         // Step 2
         var semicolon = setCookieString.IndexOf(';', StringComparison.Ordinal);
         var nameValuePair = semicolon < 0 ? setCookieString : setCookieString[..semicolon];
-        var unparsedAttributes = semicolon < 0 ? "" : setCookieString[semicolon..];
 
         // Steps 3-4
         string name;
@@ -1062,18 +1061,19 @@ public sealed class CookieJar
             return null;
 
         var attributes = new CookieAttributes();
-        while (unparsedAttributes.Length > 0)
+        while (semicolon >= 0)
         {
-            // Steps 2-3
-            unparsedAttributes = unparsedAttributes[1..];
-            var next = unparsedAttributes.IndexOf(';', StringComparison.Ordinal);
-            var cookieAv = next < 0 ? unparsedAttributes : unparsedAttributes[..next];
-            unparsedAttributes = next < 0 ? "" : unparsedAttributes[next..];
+            // Steps 2-3: the attribute is the text between two semicolons
+            var start = semicolon + 1;
+            semicolon = setCookieString.IndexOf(';', start, StringComparison.Ordinal);
+            var cookieAv = setCookieString.AsSpan(start, (semicolon < 0 ? setCookieString.Length : semicolon) - start);
+            if (cookieAv.IsEmpty)
+                continue;
 
             // Steps 4-5
-            var avEquals = cookieAv.IndexOf('=', StringComparison.Ordinal);
-            var attributeName = TrimWhitespace(avEquals < 0 ? cookieAv : cookieAv[..avEquals]);
-            var attributeValue = avEquals < 0 ? "" : TrimWhitespace(cookieAv[(avEquals + 1)..]);
+            var avEquals = cookieAv.IndexOf('=');
+            var attributeName = TrimWhitespace((avEquals < 0 ? cookieAv : cookieAv[..avEquals]).ToString());
+            var attributeValue = avEquals < 0 ? "" : TrimWhitespace(cookieAv[(avEquals + 1)..].ToString());
 
             // Step 6
             if (attributeValue.Length > MaxAttributeValueSize)

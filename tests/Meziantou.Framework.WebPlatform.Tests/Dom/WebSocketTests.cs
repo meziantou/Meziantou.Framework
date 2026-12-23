@@ -320,6 +320,15 @@ public sealed class WebSocketTests : IDisposable
     }
 
     [Fact]
+    public void GetProtocols_ManyProtocols_IsLinear()
+    {
+        string[] protocols = [.. Enumerable.Range(0, 300_000).Select(i => "p" + i.ToString(System.Globalization.CultureInfo.InvariantCulture))];
+
+        Assert.Equal(protocols, CpuTimeBudget.Run("300,000 subprotocols", TimeSpan.FromSeconds(20), () => Meziantou.Framework.WebPlatform.Dom.WebSocket.GetProtocols(protocols)));
+        Assert.Equal("SyntaxError", Assert.Throws<DomException>(() => Meziantou.Framework.WebPlatform.Dom.WebSocket.GetProtocols(protocols.Append("P1"))).Name);
+    }
+
+    [Fact]
     public void Constructor_ValidatesTheUrlAndTheProtocols()
     {
         var context = CreateContext(new StubLoader());

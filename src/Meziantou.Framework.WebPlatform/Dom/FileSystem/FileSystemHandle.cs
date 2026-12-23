@@ -426,8 +426,8 @@ public sealed class FileSystemDirectoryHandle : FileSystemHandle
     [NotInIdl("The .NET form of the async iterable declaration: the bindings define entries(), keys(), values() and @@asyncIterator")]
     public async IAsyncEnumerable<KeyValuePair<string, FileSystemHandle>> GetEntriesAsync()
     {
-        var pastResults = new HashSet<string>(StringComparer.Ordinal);
-        while (await GetNextEntry(pastResults).ConfigureAwait(false) is { } entry)
+        var iterator = new FileSystemDirectoryIterator();
+        while (await GetNextEntry(iterator).ConfigureAwait(false) is { } entry)
         {
             yield return entry;
         }
@@ -435,24 +435,55 @@ public sealed class FileSystemDirectoryHandle : FileSystemHandle
 
     /// <summary>
     /// https://fs.spec.whatwg.org/#filesystemdirectoryhandle-get-the-next-iteration-result: an entry of the directory whose
-    /// name is not in <paramref name="pastResults"/> (the past results of the iterator), or null at the end of the iteration.
+    /// name is not in the past results of the iterator, or null at the end of the iteration. The directory is read again only
+    /// when all the entries read before were returned: the entries added meanwhile are returned then.
     /// </summary>
-    internal Task<KeyValuePair<string, FileSystemHandle>?> GetNextEntry(HashSet<string> pastResults)
+    internal Task<KeyValuePair<string, FileSystemHandle>?> GetNextEntry(FileSystemDirectoryIterator iterator)
         => Invoke<KeyValuePair<string, FileSystemHandle>?>(() =>
         {
-            if (Run(() => Backend.GetEntries(Origin, Path)) is not { } entries)
+            if (Run(() => Backend.GetEntryKind(Origin, Path)) != FileSystemHandleKind.Directory)
                 throw DomException.NotFound("The directory does not exist");
 
-            foreach (var entry in entries)
+            while (true)
             {
-                if (!pastResults.Add(entry.Name))
-                    continue;
+                while (iterator.Entries.TryDequeue(out var entry))
+                {
+                    if (iterator.PastResults.Contains(entry.Name))
+                        continue;
 
-                string[] childPath = [.. Path, entry.Name];
-                FileSystemHandle handle = entry.Kind == FileSystemHandleKind.File ? new FileSystemFileHandle(Global, Backend, Origin, childPath) : new FileSystemDirectoryHandle(Global, Backend, Origin, childPath);
-                return new KeyValuePair<string, FileSystemHandle>(entry.Name, handle);
+                    // An entry removed since the directory was read is not returned
+                    string[] childPath = [.. Path, entry.Name];
+                    if (Run(() => Backend.GetEntryKind(Origin, childPath)) is not { } kind)
+                        continue;
+
+                    iterator.PastResults.Add(entry.Name);
+                    FileSystemHandle handle = kind == FileSystemHandleKind.File ? new FileSystemFileHandle(Global, Backend, Origin, childPath) : new FileSystemDirectoryHandle(Global, Backend, Origin, childPath);
+                    return new KeyValuePair<string, FileSystemHandle>(entry.Name, handle);
+                }
+
+                if (Run(() => Backend.GetEntries(Origin, Path)) is not { } entries)
+                    throw DomException.NotFound("The directory does not exist");
+
+                foreach (var entry in entries)
+                {
+                    if (!iterator.PastResults.Contains(entry.Name))
+                    {
+                        iterator.Entries.Enqueue(entry);
+                    }
+                }
+
+                if (iterator.Entries.Count == 0)
+                    return null;
             }
-
-            return null;
         });
+}
+
+/// <summary>The state of an iteration of the entries of a directory (see <see cref="FileSystemDirectoryHandle.GetNextEntry"/>).</summary>
+internal sealed class FileSystemDirectoryIterator
+{
+    /// <summary>The names of the entries already returned.</summary>
+    public HashSet<string> PastResults { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>The entries read from the directory that are not returned yet.</summary>
+    public Queue<FileSystemEntry> Entries { get; } = new();
 }

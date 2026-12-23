@@ -2010,6 +2010,72 @@ public sealed class JsEngineEmbeddingTests
         Assert.True(allocated < 2 * Limit, $"Allocated: {allocated}");
     }
 
+    /// <summary>The memory used before the operation resumes on another thread, which allocated less than that, is counted.</summary>
+    [Fact]
+    public async Task RunUntilSettledAsync_MemoryLimitIsCheckedAfterEachNativeCallOnAnotherThread()
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var callCount = 0;
+        using (engine.Enter())
+        {
+            realm.GlobalObject.SetProperty("resumed", realm.CreatePromise(resume.Task));
+            realm.GlobalObject.SetProperty("allocate", realm.CreateFunction("allocate", 0, (_, _) =>
+            {
+                callCount++;
+                GC.KeepAlive(new byte[50_000]);
+                return default;
+            }));
+        }
+
+        // 30 MB before the wait, then the 2 MB left (40 calls)
+        var promise = realm.Execute("""
+            (async () => {
+              await undefined;
+              for (let i = 0; i < 600; i++) allocate();
+              await resumed;
+              for (;;) allocate();
+            })()
+            """);
+        var task = engine.RunUntilSettledAsync(promise, new JsExecutionLimits { MemoryLimit = 32_000_000 });
+        Assert.Equal(600, callCount);
+        resume.SetResult();
+        var exception = await Assert.ThrowsAsync<JsTerminationException>(() => task);
+        Assert.Equal(JsTerminationReason.MemoryLimit, exception.Reason);
+        Assert.InRange(callCount, 601, 645);
+    }
+
+    /// <summary>The interrupt requested by the token of the operation is not lost when an entry starts.</summary>
+    [Fact]
+    public async Task RunUntilSettledAsync_CancellationBeforeAnEntryStopsItPromptly()
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        using var cancellation = new CancellationTokenSource();
+        var callCount = 0;
+        using (engine.Enter())
+        {
+            realm.GlobalObject.SetProperty("step", realm.CreateFunction("step", 0, (_, _) =>
+            {
+                callCount++;
+                return default;
+            }));
+        }
+
+        engine.UnhandledRejection += (_, _) =>
+        {
+            cancellation.Cancel();
+            realm.Execute("for (let i = 0; i < 1e5; i++) step();");
+        };
+
+        var promise = realm.Execute("Promise.reject(1); new Promise(() => {})");
+        var limits = new JsExecutionLimits { CancellationToken = cancellation.Token };
+        var exception = await Assert.ThrowsAsync<JsTerminationException>(() => engine.RunUntilSettledAsync(promise, limits));
+        Assert.Equal(JsTerminationReason.Canceled, exception.Reason);
+        Assert.InRange(callCount, 0, 1);
+    }
+
     [Fact]
     public async Task RunUntilSettledAsync_Limits()
     {

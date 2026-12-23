@@ -61,6 +61,54 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
     }
 
     [Fact]
+    public void Dispose_TheEventLoopRunsTheDotNetMicrotasks()
+    {
+        using var engine = new JavaScriptScriptEngine(TestScriptEngines.DefaultOptions);
+        var document = Load("<title>a</title>", engine);
+        var log = new List<string>();
+        var observer = new MutationObserver((records, _) => log.Add("records: " + records.Count));
+        observer.Observe(document.Body!, new MutationObserverInit { ChildList = true });
+
+        // The microtasks queued before the engine is disposed run too, in their order, and those that they queue
+        _contexts.EventLoop.QueueMicrotask(() =>
+        {
+            log.Add("1");
+            _contexts.EventLoop.QueueMicrotask(() => log.Add("3"));
+        });
+        document.Body!.AppendChild(document.CreateElement("p"));
+        engine.Dispose();
+        _contexts.EventLoop.QueueMicrotask(() => log.Add("2"));
+        _contexts.EventLoop.RunUntilIdle();
+        Assert.Equal(["1", "records: 1", "2", "3"], log);
+
+        // The .NET observers are still notified
+        document.Body.AppendChild(document.CreateElement("p"));
+        _contexts.EventLoop.RunUntilIdle();
+        Assert.Equal(["1", "records: 1", "2", "3", "records: 1"], log);
+        Assert.Equal("a", document.Title);
+        Assert.Empty(_errors);
+    }
+
+    [Fact]
+    public void Dispose_InAMicrotask_TheNextDotNetMicrotasksRun()
+    {
+        using var engine = new JavaScriptScriptEngine(TestScriptEngines.DefaultOptions);
+        var document = Load("<title>a</title>", engine);
+        var log = new List<string>();
+        _contexts.EventLoop.QueueMicrotask(engine.Dispose);
+        engine.Engine.EnqueueJob(() => document.Title = "b");
+        _contexts.EventLoop.QueueMicrotask(() => log.Add("1"));
+
+        // A microtask that runs a script is skipped
+        _contexts.EventLoop.QueueMicrotask(() => engine.Evaluate(document.DefaultView!, "document.title = 'c'"));
+        _contexts.EventLoop.QueueMicrotask(() => log.Add("2"));
+        _contexts.EventLoop.RunUntilIdle();
+        Assert.Equal(["1", "2"], log);
+        Assert.Equal("a", document.Title);
+        Assert.Empty(_errors);
+    }
+
+    [Fact]
     public void XsltProcessor_ParametersAndIncludes()
     {
         var loader = new RecordingLoader();

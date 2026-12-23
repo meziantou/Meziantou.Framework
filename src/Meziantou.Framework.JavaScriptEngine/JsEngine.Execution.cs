@@ -210,7 +210,12 @@ public sealed partial class JsEngine
     /// </summary>
     private void StartExecution()
     {
-        ClearInterruptRequest();
+        // A request can be for the limits of the running operation (RunWithLimits): the first interrupt point checks them
+        if (_executionScopes.Count == 0)
+        {
+            ClearInterruptRequest();
+        }
+
         var options = Options;
         if (options.CancellationToken.IsCancellationRequested)
             throw new JsTerminationException(JsTerminationReason.Canceled, "The script was canceled");
@@ -259,10 +264,11 @@ public sealed partial class JsEngine
         {
             // A request made before the write of the threshold must not be lost
             Interlocked.MemoryBarrier();
-            if (_interruptRequested)
-            {
-                _nextInterruptCheck = 0;
-            }
+        }
+
+        if (_interruptRequested)
+        {
+            _nextInterruptCheck = 0;
         }
     }
 
@@ -279,7 +285,8 @@ public sealed partial class JsEngine
 
         return result;
 
-        static long AddSaturating(long start, long limit) => limit > long.MaxValue - start ? long.MaxValue : start + limit;
+        // The start is negative when an operation used more memory on other threads than this thread allocated (see RunWithLimits)
+        static long AddSaturating(long start, long limit) => start > 0 && limit > long.MaxValue - start ? long.MaxValue : start + limit;
     }
 
     /// <summary>

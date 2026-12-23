@@ -110,13 +110,16 @@ public sealed partial class JsEngine
 
     private void ArmTimer(long due)
     {
-        // The only thread of the browser runs the script: the limits are only checked by the counters
-        if (OperatingSystem.IsBrowser())
-            return;
-
-        // The check of the limits stops the script when the time already elapsed
+        // The time already elapsed: the next interrupt point stops the script
         var remaining = due - Stopwatch.GetTimestamp();
         if (remaining <= 0)
+        {
+            RequestInterrupt();
+            return;
+        }
+
+        // The only thread of the browser runs the script: the limits are only checked by the counters
+        if (OperatingSystem.IsBrowser())
             return;
 
         var timer = _interruptTimer ??= CreateInterruptTimer();

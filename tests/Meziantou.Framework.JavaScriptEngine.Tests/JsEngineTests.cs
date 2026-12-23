@@ -1850,6 +1850,41 @@ public sealed class JsEngineTests
         Assert.Throws<ObjectDisposedException>(() => realm.Execute(Code));
     }
 
+    // A timeout that already elapsed arms no timer: the script stops at its first interrupt point
+    [Fact]
+    public void ExecutionLimits_ElapsedTimeoutStopsTheScriptPromptly()
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        var callCount = 0;
+        using (engine.Enter())
+        {
+            realm.GlobalObject.SetProperty("step", realm.CreateFunction("step", 0, (_, _) =>
+            {
+                callCount++;
+                return JsValue.Undefined;
+            }));
+        }
+
+        const string Code = "for (let i = 0; i < 1e5; i++) step();";
+        var exception = Assert.Throws<JsTerminationException>(() =>
+        {
+            using var scope = engine.EnterExecutionScope(new JsExecutionLimits { Timeout = TimeSpan.Zero });
+            realm.Execute(Code);
+        });
+        Assert.Equal(JsTerminationReason.Timeout, exception.Reason);
+        Assert.InRange(callCount, 0, 1);
+
+        callCount = 0;
+        engine.Options.Timeout = TimeSpan.Zero;
+        exception = Assert.Throws<JsTerminationException>(() => realm.Execute(Code));
+        Assert.Equal(JsTerminationReason.Timeout, exception.Reason);
+        Assert.InRange(callCount, 0, 1);
+
+        engine.Options.Timeout = null;
+        Assert.Equal(2, realm.Execute("1 + 1").AsNumber());
+    }
+
     // A timer and a token that live longer than the engine do not keep it alive
     [Fact]
     public void ExecutionLimits_TimerAndTokenDoNotKeepTheEngineAlive()

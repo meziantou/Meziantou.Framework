@@ -94,6 +94,83 @@ public sealed class FetchTests : IDisposable
     }
 
     [Fact]
+    public void Headers_IterationSortsTheHeadersOnce()
+    {
+        var headers = new Headers();
+        for (var i = 0; i < 1000; i++)
+        {
+            headers.Append("X-" + i.ToString(CultureInfo.InvariantCulture), "value");
+        }
+
+        // The iterators of the bindings read one pair at each step
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        var count = 0;
+        while (PairIterable.TryGetPair(headers, count, out _))
+        {
+            count++;
+        }
+
+        allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+        Assert.Equal(1000, count);
+        Assert.True(allocated < 2_000_000, $"{allocated} bytes");
+    }
+
+    [Fact]
+    public void PairIterables_IterationReadsThePairsByIndex()
+    {
+        // Reading the pairs from the first one at each step takes minutes
+        const int Count = 1_000_000;
+        var searchParams = new UrlSearchParams();
+        var formData = new FormData();
+        for (var i = 0; i < Count; i++)
+        {
+            searchParams.Append("a", "b");
+            formData.Append("a", "b");
+        }
+
+        for (var i = 0; i < Count; i++)
+        {
+            Assert.True(PairIterable.TryGetPair(searchParams, i, out _));
+            Assert.True(PairIterable.TryGetPair(formData, i, out _));
+        }
+
+        Assert.False(PairIterable.TryGetPair(searchParams, Count, out _));
+        Assert.False(PairIterable.TryGetPair(formData, Count, out _));
+    }
+
+    [Fact]
+    public void PairIterables_IterationSeesTheChanges()
+    {
+        var document = Load("""
+            <script>
+              const results = [];
+              function iterate(list, change) {
+                const names = [];
+                for (const [name, value] of list) {
+                  names.push(name + value);
+                  if (names.length === 2) change(list);
+                }
+
+                results.push(names.join());
+              }
+
+              for (const create of [() => new Headers([['a', '1'], ['b', '1'], ['d', '1']]), () => new URLSearchParams('a=1&b=1&d=1'), () => { const data = new FormData(); data.append('a', '1'); data.append('b', '1'); data.append('d', '1'); return data; }]) {
+                iterate(create(), list => list.append('e', '1'));
+                iterate(create(), list => list.append('c', '1'));
+                iterate(create(), list => list.set('d', '2'));
+                iterate(create(), list => list.delete('d'));
+                iterate(create(), list => list.delete('a'));
+              }
+
+              document.title = results.join('|');
+            </script>
+            """);
+
+        // The headers are sorted by name: the one added before the position of the iteration moves the others
+        Assert.Equal("a1,b1,d1,e1|a1,b1,c1,d1|a1,b1,d2|a1,b1|a1,b1|a1,b1,d1,e1|a1,b1,d1,c1|a1,b1,d2|a1,b1|a1,b1|a1,b1,d1,e1|a1,b1,d1,c1|a1,b1,d2|a1,b1|a1,b1", document.Title);
+    }
+
+    [Fact]
     public void Headers_InvalidNameOrValue_ThrowsTypeError()
     {
         var headers = new Headers();

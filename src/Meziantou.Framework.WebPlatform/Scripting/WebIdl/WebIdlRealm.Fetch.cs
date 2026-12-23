@@ -124,7 +124,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
             Define("headerList", 1, (_, args) => FromHeaderList(((Headers)Unwrap(args[0])!).List));
             Define("clearHeaders", 1, (_, args) =>
             {
-                ((Headers)Unwrap(args[0])!).List.Clear();
+                ((Headers)Unwrap(args[0])!).Clear();
                 return adapter.Undefined;
             });
             Define("setGuard", 2, (_, args) =>
@@ -655,7 +655,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         return list;
     }
 
-    private TValue FromHeaderList(List<KeyValuePair<string, string>> list)
+    private TValue FromHeaderList(IReadOnlyList<KeyValuePair<string, string>> list)
     {
         var pairs = new TValue[list.Count];
         for (var i = 0; i < list.Count; i++)

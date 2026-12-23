@@ -1,6 +1,7 @@
 using System.Collections;
 using Meziantou.Framework.WebPlatform.Dom.FileApi;
 using Meziantou.Framework.WebPlatform.Infra;
+using Meziantou.Framework.WebPlatform.Scripting;
 using File = Meziantou.Framework.WebPlatform.Dom.FileApi.File;
 
 namespace Meziantou.Framework.WebPlatform.Dom;
@@ -68,7 +69,7 @@ public readonly struct FormDataEntryValue : IUnionValue, IEquatable<FormDataEntr
 /// <summary>https://xhr.spec.whatwg.org/#interface-formdata</summary>
 /// <seealso href="https://xhr.spec.whatwg.org/#interface-formdata"/>
 [IdlInterface("FormData", "https://xhr.spec.whatwg.org/#interface-formdata")]
-public sealed class FormData : IEnumerable<KeyValuePair<string, FormDataEntryValue>>
+public sealed class FormData : IEnumerable<KeyValuePair<string, FormDataEntryValue>>, IIndexedPairIterable<string, FormDataEntryValue>
 {
     private readonly List<KeyValuePair<string, FormDataEntryValue>> _entries = [];
 
@@ -230,6 +231,18 @@ public sealed class FormData : IEnumerable<KeyValuePair<string, FormDataEntryVal
     }
 
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+
+    bool IIndexedPairIterable<string, FormDataEntryValue>.TryGetPair(int index, out KeyValuePair<string, FormDataEntryValue> pair)
+    {
+        if (index >= _entries.Count)
+        {
+            pair = default;
+            return false;
+        }
+
+        pair = _entries[index];
+        return true;
+    }
 }
 
 /// <summary>https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#submitevent</summary>

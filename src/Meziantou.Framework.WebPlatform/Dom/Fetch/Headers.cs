@@ -1,4 +1,5 @@
 using System.Collections;
+using Meziantou.Framework.WebPlatform.Scripting;
 
 namespace Meziantou.Framework.WebPlatform.Dom;
 
@@ -20,8 +21,13 @@ internal enum HeadersGuard
 /// </summary>
 /// <seealso href="https://fetch.spec.whatwg.org/#headers-class"/>
 [IdlInterface("Headers", "https://fetch.spec.whatwg.org/#headers-class")]
-public sealed class Headers : IEnumerable<KeyValuePair<string, string>>
+public sealed class Headers : IEnumerable<KeyValuePair<string, string>>, IIndexedPairIterable<string, string>
 {
+    private readonly List<KeyValuePair<string, string>> _list = [];
+
+    /// <summary>The value pairs to iterate over (see <see cref="GetSortedList"/>), or null when the header list changed since they were computed.</summary>
+    private List<KeyValuePair<string, string>>? _sortedList;
+
     /// <summary>Creates an empty list.</summary>
     /// <seealso href="https://fetch.spec.whatwg.org/#dom-headers"/>
     [IdlMember("constructor", "https://fetch.spec.whatwg.org/#dom-headers")]
@@ -49,12 +55,19 @@ public sealed class Headers : IEnumerable<KeyValuePair<string, string>>
 
     internal Headers(List<KeyValuePair<string, string>> list, HeadersGuard guard)
     {
-        List = list;
+        _list = list;
         Guard = guard;
     }
 
-    /// <summary>https://fetch.spec.whatwg.org/#concept-headers-header-list: shared with the request or the response.</summary>
-    internal List<KeyValuePair<string, string>> List { get; set; } = [];
+    /// <summary>https://fetch.spec.whatwg.org/#concept-headers-header-list. Only the methods of this class change it.</summary>
+    internal IReadOnlyList<KeyValuePair<string, string>> List => _list;
+
+    /// <summary>Removes all the headers.</summary>
+    internal void Clear()
+    {
+        _sortedList = null;
+        _list.Clear();
+    }
 
     /// <summary>https://fetch.spec.whatwg.org/#concept-headers-guard</summary>
     internal HeadersGuard Guard { get; set; }
@@ -99,13 +112,14 @@ public sealed class Headers : IEnumerable<KeyValuePair<string, string>>
 
         if (Guard == HeadersGuard.RequestNoCors)
         {
-            var temporaryValue = HeaderList.Get(List, name);
+            var temporaryValue = HeaderList.Get(_list, name);
             temporaryValue = temporaryValue is null ? value : temporaryValue + ", " + value;
             if (!FetchHeaders.IsNoCorsSafelistedRequestHeader(name, temporaryValue))
                 return;
         }
 
-        FetchHeaders.Append(List, name, value);
+        _sortedList = null;
+        FetchHeaders.Append(_list, name, value);
         if (Guard == HeadersGuard.RequestNoCors)
         {
             RemovePrivilegedNoCorsRequestHeaders();
@@ -124,10 +138,11 @@ public sealed class Headers : IEnumerable<KeyValuePair<string, string>>
         if (Guard == HeadersGuard.RequestNoCors && !FetchHeaders.IsNoCorsSafelistedRequestHeaderName(name) && !FetchHeaders.IsPrivilegedNoCorsRequestHeaderName(name))
             return;
 
-        if (!FetchHeaders.Contains(List, name))
+        if (!FetchHeaders.Contains(_list, name))
             return;
 
-        FetchHeaders.Delete(List, name);
+        _sortedList = null;
+        FetchHeaders.Delete(_list, name);
         if (Guard == HeadersGuard.RequestNoCors)
         {
             RemovePrivilegedNoCorsRequestHeaders();
@@ -143,7 +158,7 @@ public sealed class Headers : IEnumerable<KeyValuePair<string, string>>
         if (!FetchHeaders.IsHeaderName(name))
             throw new TypeErrorException($"'{name}' is not a valid header name");
 
-        return HeaderList.Get(List, name);
+        return HeaderList.Get(_list, name);
     }
 
     /// <summary>Returns the values of the <c>Set-Cookie</c> headers (https://fetch.spec.whatwg.org/#dom-headers-getsetcookie).</summary>
@@ -172,7 +187,7 @@ public sealed class Headers : IEnumerable<KeyValuePair<string, string>>
         if (!FetchHeaders.IsHeaderName(name))
             throw new TypeErrorException($"'{name}' is not a valid header name");
 
-        return FetchHeaders.Contains(List, name);
+        return FetchHeaders.Contains(_list, name);
     }
 
     /// <summary>Replaces the headers with the name (https://fetch.spec.whatwg.org/#dom-headers-set).</summary>
@@ -189,7 +204,8 @@ public sealed class Headers : IEnumerable<KeyValuePair<string, string>>
         if (Guard == HeadersGuard.RequestNoCors && !FetchHeaders.IsNoCorsSafelistedRequestHeader(name, value))
             return;
 
-        FetchHeaders.Set(List, name, value);
+        _sortedList = null;
+        FetchHeaders.Set(_list, name, value);
         if (Guard == HeadersGuard.RequestNoCors)
         {
             RemovePrivilegedNoCorsRequestHeaders();
@@ -199,9 +215,28 @@ public sealed class Headers : IEnumerable<KeyValuePair<string, string>>
     /// <summary>Returns the headers sorted by name, with the values of the headers with the same name combined (https://fetch.spec.whatwg.org/#ref-for-dfn-iterable-1).</summary>
     /// <seealso href="https://fetch.spec.whatwg.org/#headers-class"/>
     [IdlMember("iterable", "https://fetch.spec.whatwg.org/#headers-class")]
-    public IEnumerator<KeyValuePair<string, string>> GetEnumerator() => FetchHeaders.SortAndCombine(List).GetEnumerator();
+    public IEnumerator<KeyValuePair<string, string>> GetEnumerator() => GetSortedList().GetEnumerator();
 
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+
+    bool IIndexedPairIterable<string, string>.TryGetPair(int index, out KeyValuePair<string, string> pair)
+    {
+        var list = GetSortedList();
+        if (index >= list.Count)
+        {
+            pair = default;
+            return false;
+        }
+
+        pair = list[index];
+        return true;
+    }
+
+    /// <summary>
+    /// https://fetch.spec.whatwg.org/#concept-header-list-sort-and-combine: computed once for all the steps of an iteration. A
+    /// change of the header list creates another list at the next step, as the iterations see the current headers.
+    /// </summary>
+    private List<KeyValuePair<string, string>> GetSortedList() => _sortedList ??= FetchHeaders.SortAndCombine(_list);
 
     /// <summary>https://fetch.spec.whatwg.org/#headers-validate</summary>
     private bool Validate(string name, string value)
@@ -225,5 +260,5 @@ public sealed class Headers : IEnumerable<KeyValuePair<string, string>>
     }
 
     /// <summary>https://fetch.spec.whatwg.org/#concept-headers-remove-privileged-no-cors-request-headers</summary>
-    private void RemovePrivilegedNoCorsRequestHeaders() => FetchHeaders.Delete(List, "Range");
+    private void RemovePrivilegedNoCorsRequestHeaders() => FetchHeaders.Delete(_list, "Range");
 }

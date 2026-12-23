@@ -435,7 +435,8 @@ lazy load resumption steps of the element, and the element is observed by the la
 document, an `IntersectionObserver` of the user agent whose scroll margin is 1250px (`LazyLoading.LazyLoadScrollMargin`):
 the steps run when the element intersects the viewport of the top-level browsing context (or a scrollport) expanded by
 this margin, as computed by the layout at a rendering update, or when the attribute changes to `eager`. A document with
-lazy elements is therefore laid out by the rendering updates. With `WebPlatformFeatures.IntersectionObserverEnabled`
+lazy elements is therefore laid out by the rendering updates. The observer does not keep the elements in memory: an
+element that is removed before it loads can be collected, and one that is inserted again loads when it becomes visible. With `WebPlatformFeatures.IntersectionObserverEnabled`
 disabled, the `lazy` elements are loaded at once, as `eager` ones. The `audio` and `video` elements are loaded lazily
 too (see [Media elements](#media-elements)).
 

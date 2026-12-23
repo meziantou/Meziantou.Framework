@@ -184,6 +184,7 @@ public sealed class IntersectionObserver
     private readonly double[] _thresholds;
     private readonly List<IntersectionObserverRegistration> _observationTargets = [];
     private readonly List<IntersectionObserverEntry> _queuedEntries = [];
+    private readonly bool _hasWeakTargets;
     private Document? _document;
 
     /// <summary>
@@ -219,7 +220,11 @@ public sealed class IntersectionObserver
         Sequence = Interlocked.Increment(ref s_lastSequence);
     }
 
-    /// <summary>Creates an observer of the user agent (e.g. the lazy load intersection observer of a document), which belongs to <paramref name="document"/>.</summary>
+    /// <summary>
+    /// Creates an observer of the user agent (e.g. the lazy load intersection observer of a document), which belongs to
+    /// <paramref name="document"/>. The scripts did not ask to observe its targets and cannot stop their observation: it only has
+    /// weak references to them, so that an element that was removed from the document can be collected.
+    /// </summary>
     internal IntersectionObserver(Document document, IntersectionObserverCallback callback, IntersectionMargin scrollMargin)
     {
         _callback = callback;
@@ -227,6 +232,7 @@ public sealed class IntersectionObserver
         _scrollMargin = scrollMargin;
         _thresholds = [0];
         _document = document;
+        _hasWeakTargets = true;
         Sequence = Interlocked.Increment(ref s_lastSequence);
     }
 
@@ -280,7 +286,7 @@ public sealed class IntersectionObserver
             return;
 
         _document ??= target.NodeDocument;
-        _observationTargets.Add(new IntersectionObserverRegistration(target));
+        _observationTargets.Add(new IntersectionObserverRegistration(target, _hasWeakTargets));
         _document.AddIntersectionObserver(this, target);
     }
 
@@ -376,9 +382,18 @@ public sealed class IntersectionObserver
     /// </summary>
     internal bool UpdateObservations(double time, double preciseTime)
     {
+        if (_hasWeakTargets && _observationTargets.RemoveAll(static registration => registration.Target is null) > 0 && _observationTargets.Count == 0)
+        {
+            _document?.RemoveIntersectionObserver(this);
+            return false;
+        }
+
         var skipped = false;
         foreach (var registration in _observationTargets.ToArray())
         {
+            if (registration.Target is not { } target)
+                continue;
+
             if (preciseTime - registration.LastUpdateTime < Delay)
             {
                 skipped = true;
@@ -388,7 +403,6 @@ public sealed class IntersectionObserver
             // As in the browsers, the target of an implicit root observer in a document without browsing context (e.g. created by
             // createHTMLDocument()) is not observed until it is adopted by a document that is rendered (WPT
             // target-in-detached-document.html); the target of an explicit root observer does not intersect
-            var target = registration.Target;
             if (Root is null && !target.NodeDocument.IsFullyActive)
                 continue;
 
@@ -471,9 +485,13 @@ public sealed class IntersectionObserver
     }
 
     /// <summary>An IntersectionObserverRegistration record (https://w3c.github.io/IntersectionObserver/#intersectionobserverregistration).</summary>
-    private sealed class IntersectionObserverRegistration(Element target)
+    private sealed class IntersectionObserverRegistration(Element target, bool isWeak)
     {
-        public Element Target { get; } = target;
+        // An Element or a WeakReference<Element>
+        private readonly object _target = isWeak ? new WeakReference<Element>(target) : target;
+
+        /// <summary>The observed element, or null when the observer does not keep it in memory and it was collected.</summary>
+        public Element? Target => _target as Element ?? (((WeakReference<Element>)_target).TryGetTarget(out var element) ? element : null);
 
         public int PreviousThresholdIndex { get; set; } = -1;
 

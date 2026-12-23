@@ -7,6 +7,12 @@ internal sealed class PrivateElementTable
     private Entry[] _entries = [];
     private int _count;
 
+    /// <summary>
+    /// The entries of the weak collections whose key is the object (<see cref="WeakEntry"/>). They are not private elements:
+    /// they are here because few objects have some, and the other objects would pay for one more field.
+    /// </summary>
+    public WeakEntry? WeakEntries;
+
     private struct Entry
     {
         public PrivateName Name;

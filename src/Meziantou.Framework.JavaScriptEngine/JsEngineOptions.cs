@@ -20,6 +20,7 @@ public sealed class JsEngineOptions
     // The copy of an engine: the options that configure the engine cannot change
     private bool _isEngineCopy;
     private bool _enableV8StackTraceApi;
+    private bool _exposeExceptionDetails;
     private bool _allowStringCompilation = true;
     private bool _enableCompilation = true;
     private int _compilationThreshold = DefaultCompilationThreshold;
@@ -37,7 +38,11 @@ public sealed class JsEngineOptions
     /// <summary>The minimum value of <see cref="MaxBigIntBitLength"/>: the values of a <c>BigInt64Array</c> must fit.</summary>
     internal const long MinMaxBigIntBitLength = 64;
 
-    /// <summary>Gets or sets the maximum depth of the calls (JavaScript functions and re-entries from .NET); a deeper call throws a RangeError.</summary>
+    /// <summary>
+    /// Gets or sets the maximum depth of the calls (JavaScript functions and re-entries from .NET); a deeper call throws a
+    /// RangeError. The calls that go through .NET (the callback of a built-in, a getter, a generator...) use 1 to 3 KB of the
+    /// stack of the thread each: they throw the same RangeError before the stack overflows, whatever the limit.
+    /// </summary>
     public int RecursionLimit { get; set; } = 10_000;
 
     /// <summary>Gets or sets the maximum duration of an entry into JavaScript (a script, a callback...), or null for no limit.</summary>
@@ -109,6 +114,25 @@ public sealed class JsEngineOptions
         {
             EnsureNotEngineCopy();
             _enableV8StackTraceApi = value;
+        }
+    }
+
+    /// <summary>
+    /// Gets or sets whether the scripts can read the type and the message of the .NET exceptions that stop them. When a .NET
+    /// exception that is not a <see cref="JsException"/> stops an async function, an async generator or a module, it goes to
+    /// the host, and the promise that the scripts can observe is rejected with an <c>Error</c>; when it is thrown by the
+    /// <see cref="ModuleLoader"/>, the import is rejected with a TypeError. By default, the message of these errors is
+    /// generic: the message of a .NET exception can contain a path, a connection string or other data that an untrusted
+    /// script must not read. Set it to true to debug scripts that you trust. The default is false.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The options are the ones of an engine (<see cref="JsEngine.Options"/>).</exception>
+    public bool ExposeExceptionDetails
+    {
+        get => _exposeExceptionDetails;
+        set
+        {
+            EnsureNotEngineCopy();
+            _exposeExceptionDetails = value;
         }
     }
 
@@ -293,6 +317,7 @@ public sealed class JsEngineOptions
             ModuleLoader = ModuleLoader,
             Host = Host,
             EnableV8StackTraceApi = EnableV8StackTraceApi,
+            ExposeExceptionDetails = ExposeExceptionDetails,
             AllowStringCompilation = AllowStringCompilation,
             EnableCompilation = EnableCompilation,
             CompilationThreshold = CompilationThreshold,

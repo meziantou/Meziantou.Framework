@@ -158,7 +158,7 @@ public sealed class WebRtcTests : IDisposable
     [Fact]
     public async Task PeerConnection_RemoteOfferWithTheIndexOfAMediaDescriptionAsMid()
     {
-        using var engine = new JavaScriptScriptEngine();
+        using var engine = new JavaScriptScriptEngine(TestScriptEngines.DefaultOptions);
         using var context = new BrowsingContext(new BrowsingContextOptions { ScriptEngine = engine });
 
         // The data channel has no a=mid: its index, 0, is the mid of the rejected audio media description

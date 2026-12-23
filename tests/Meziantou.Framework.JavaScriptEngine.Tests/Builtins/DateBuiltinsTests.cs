@@ -282,6 +282,14 @@ public sealed class DateBuiltinsTests
     [InlineData("2021-03-07T10:00:00-2359", 1615197540000)]
     [InlineData("2021-03-07 10:00:00 z", 1615111200000)]
     [InlineData("2021-03-07 10:00:00+0100", 1615107600000)]
+    [InlineData("Thu Feb 15 -1199 14:13:20 GMT+0000 (UTC)", -1e14)]
+    [InlineData("Thu Feb 15 -1199 14:13:20 GMT+0000", -1e14)]
+    [InlineData("Thu Feb 15 -1199 15:43:20 GMT+0130 (A (nested) name)", -1e14)]
+    [InlineData("Thu Feb 15 -1199 09:13:20 GMT-0500", -1e14)]
+    [InlineData("Thu, 15 Feb -1199 14:13:20 GMT", -1e14)]
+    [InlineData("Fri, 31 Dec -0001 23:59:59 GMT", -62167219201000)]
+    [InlineData("Tue, 20 Apr -271821 00:00:00 GMT", -8.64e15)]
+    [InlineData("Sat, 13 Sep 275760 00:00:00 GMT", 8.64e15)]
     public void Parse_Utc(string value, double expected)
     {
         using var context = CreateContext();
@@ -323,6 +331,25 @@ public sealed class DateBuiltinsTests
     [InlineData("2021-03-07t")]
     [InlineData("2021-03-07T10:00:00 +0100")]
     [InlineData("2021-03-07T10:00:00 z")]
+    [InlineData("Thu Feb 15 -1199")]
+    [InlineData("Thu, 15 Feb -1199")]
+    [InlineData("Feb 15 -1199")]
+    [InlineData("15 Feb -1199")]
+    [InlineData("Feb 15 -1199 14:13:20 GMT")]
+    [InlineData("Thu Feb 15 -1199 14:13:20")]
+    [InlineData("Thu Feb 15 -1199 14:13 GMT+0000")]
+    [InlineData("Thu Feb 15 -199 14:13:20 GMT+0000")]
+    [InlineData("Thu Feb 15 -0000 14:13:20 GMT+0000")]
+    [InlineData("Thu Feb 15 -1234567 14:13:20 GMT+0000")]
+    [InlineData("Thu Feb 15 -1199 14:13:20 GMT+0000 x")]
+    [InlineData("Thu Feb 15 -1199 14:13:20 GMT+0000 (")]
+    [InlineData("Thu Feb 15 -1199 24:00:00 GMT+0000")]
+    [InlineData("Thu Feb 00 -1199 14:13:20 GMT+0000")]
+    [InlineData("Thu Feb 15 -1199 14:13:20 GMT+0060")]
+    [InlineData("Thu, 15 Feb -1199 14:13:20 GMT+0000")]
+    [InlineData("Mon, 19 Apr -271821 23:59:59 GMT")]
+    [InlineData("Feb 15 +1199")]
+    [InlineData("1/2/-2000")]
     public void Parse_Invalid(string value)
     {
         using var context = CreateContext();
@@ -373,6 +400,31 @@ public sealed class DateBuiltinsTests
             Assert.Equal(value, Parse(context, Text(Invoke(date, "toString"))));
             Assert.Equal(value, Parse(context, Text(Invoke(date, "toUTCString"))));
             Assert.Equal(value, Parse(context, Text(Invoke(date, "toISOString"))));
+        }
+    }
+
+    // https://tc39.es/ecma262/#sec-date.parse: the strings of a time value without milliseconds read as the time value
+    [Theory]
+    [InlineData("UTC")]
+    [InlineData("Etc/GMT-14")]
+    [InlineData("Etc/GMT+12")]
+    public void Parse_RoundTrip_AllYears(string timeZone)
+    {
+        using var context = CreateContext(timeZone);
+        var values = new List<double> { -8.64e15, 8.64e15, -62167219200000, -62167219201000, -62198755200000, -62198755201000, 253402300800000, 253402300799000 };
+        for (var value = -8.64e15; value < 8.64e15; value += 86_399_123_457_000)
+        {
+            values.Add(value);
+        }
+
+        foreach (var value in values)
+        {
+            var date = NewDate(context, value);
+            foreach (var method in (string[])["toString", "toUTCString", "toISOString"])
+            {
+                var text = Text(Invoke(date, method));
+                Assert.Equal((text, value), (text, Parse(context, text)));
+            }
         }
     }
 

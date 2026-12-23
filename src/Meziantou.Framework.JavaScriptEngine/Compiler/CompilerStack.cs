@@ -21,6 +21,12 @@ internal static class CompilerStack
         if (!RuntimeHelpers.TryEnsureSufficientExecutionStack())
             ThrowNestedTooDeeply();
 
+        CountNode();
+    }
+
+    /// <summary>Counts a step of a loop whose length is not the one of the source: the limits are checked periodically.</summary>
+    public static void CountNode()
+    {
         if (++s_nodeCount >= InterruptCheckNodes)
         {
             CheckInterrupt();

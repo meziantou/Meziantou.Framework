@@ -48,16 +48,7 @@ internal static partial class JsInterpreter
             };
 
         var source = new SourceText(code, GetEvalUrl(code)) { IsInstrumented = realm.Engine.Options.Debugger is not null };
-        FunctionTemplate template;
-        try
-        {
-            template = ParseAndCompileEval(source, options, context);
-        }
-        catch (JsSyntaxErrorException ex)
-        {
-            throw ThrowHelper.CreateException(ErrorType.SyntaxError, ex.Message);
-        }
-
+        var template = ParseAndCompileEval(source, options, context);
         var environment = caller?.Environment ?? realm.GlobalEnvironment;
         var frame = new Frame(template, realm, environment, [])
         {
@@ -119,16 +110,7 @@ internal static partial class JsInterpreter
         };
 
         var source = new SourceText(code, GetEvalUrl(code)) { IsInstrumented = realm.Engine.Options.Debugger is not null };
-        FunctionTemplate template;
-        try
-        {
-            template = ParseAndCompileEval(source, options, context);
-        }
-        catch (JsSyntaxErrorException ex)
-        {
-            throw ThrowHelper.CreateException(ErrorType.SyntaxError, ex.Message);
-        }
-
+        var template = ParseAndCompileEval(source, options, context);
         var frame = new Frame(template, realm, caller.Environment, [])
         {
             Script = caller.Script,
@@ -150,37 +132,61 @@ internal static partial class JsInterpreter
         engine.HostEnsureCanCompileStrings(evalRealm, [], code, code, JsCompilationType.IndirectEval, [], sourceText);
 
         var source = new SourceText(code, GetEvalUrl(code)) { IsInstrumented = engine.Options.Debugger is not null };
-        FunctionTemplate template;
-        try
-        {
-            // The script goal: new.target, super() and super properties are early errors
-            template = ParseAndCompileEval(source, ParserOptions.Script, context: null);
-        }
-        catch (JsSyntaxErrorException ex)
-        {
-            throw ThrowHelper.CreateException(ErrorType.SyntaxError, ex.Message);
-        }
 
+        // The script goal: new.target, super() and super properties are early errors
+        var template = ParseAndCompileEval(source, ParserOptions.Script, context: null);
         var frame = new Frame(template, evalRealm, evalRealm.GlobalEnvironment, [])
         {
             This = evalRealm.GlobalThis,
         };
 
         JsValue result;
+        JsException? exception = null;
         try
         {
             result = RunWithDepth(engine, frame);
         }
         catch (JsException ex)
         {
-            throw JsWrappedFunction.CreateTypeErrorCopy(callerRealm, ex.Value);
+            // The copy is thrown after the catch block (see JsWrappedFunction.Call)
+            exception = ex;
+            result = default;
         }
+
+        if (exception is not null)
+            throw JsWrappedFunction.CreateTypeErrorCopy(callerRealm, exception.Value);
 
         return JsWrappedFunction.GetWrappedValue(callerRealm, result);
     }
 
     /// <summary>Parses and compiles eval code (measured by the metrics of <see cref="JsEngineTelemetry"/>, without spans: eval can run in a loop).</summary>
     private static FunctionTemplate ParseAndCompileEval(SourceText source, ParserOptions options, EvalContext? context)
+    {
+        JsSyntaxErrorException error;
+        try
+        {
+            return ParseAndCompileEvalCore(source, options, context);
+        }
+        catch (JsSyntaxErrorException ex)
+        {
+            error = ex;
+        }
+
+        throw CreateCompilationError(error);
+    }
+
+    /// <summary>
+    /// The exception of a script that compiles invalid code (eval, new Function). Code nested too deeply for the stack is a
+    /// RangeError, like in V8: the code can be short, when the script calls eval recursively.
+    /// </summary>
+    private static JsException CreateCompilationError(JsSyntaxErrorException error)
+    {
+        return error.Message.StartsWith(CompilerStack.NestedTooDeeplyMessage, StringComparison.Ordinal)
+            ? ThrowHelper.CreateException(ErrorType.RangeError, "Maximum call stack size exceeded")
+            : ThrowHelper.CreateException(ErrorType.SyntaxError, error.Message);
+    }
+
+    private static FunctionTemplate ParseAndCompileEvalCore(SourceText source, ParserOptions options, EvalContext? context)
     {
         var parse = JsEngineTelemetry.StartParse(JsCodeKind.Eval, traced: false);
         Ast.Program program;
@@ -240,6 +246,7 @@ internal static partial class JsInterpreter
         Ast.FunctionNode function;
         SourceText sourceText;
         FunctionTemplate template;
+        JsSyntaxErrorException? error = null;
         try
         {
             var parse = JsEngineTelemetry.StartParse(JsCodeKind.Function, traced: false);
@@ -269,8 +276,12 @@ internal static partial class JsInterpreter
         }
         catch (JsSyntaxErrorException ex)
         {
-            throw ThrowHelper.CreateException(ErrorType.SyntaxError, ex.Message);
+            error = ex;
+            template = null!;
         }
+
+        if (error is not null)
+            throw CreateCompilationError(error);
 
         var fallback = kind switch
         {

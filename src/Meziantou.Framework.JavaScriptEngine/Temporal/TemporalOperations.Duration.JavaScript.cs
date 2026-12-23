@@ -123,6 +123,7 @@ internal static partial class TemporalOperations
     /// <summary>ParseTemporalDurationString(isoString)</summary>
     public static JsDuration ParseTemporalDurationString(string isoString)
     {
+        JsEngine.CountCurrentLongWork(isoString.Length);
         if (!TemporalParser.TryParseDuration(isoString, out var parts))
             return ThrowHelper.ThrowRangeError<JsDuration>("The duration '" + isoString + "' is not valid");
 

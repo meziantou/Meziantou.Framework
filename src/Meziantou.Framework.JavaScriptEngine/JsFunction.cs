@@ -13,6 +13,8 @@ public abstract class JsFunction : JsObject
     /// <summary>Gets the realm of the function ([[Realm]]).</summary>
     public JsRealm Realm { get; }
 
+    internal override JsEngine? InternalOwner => Realm.Engine;
+
     /// <summary>Gets the name given by SetFunctionName ([[InitialName]]), used by <c>Function.prototype.toString</c>.</summary>
     internal string? InitialName { get; set; }
 

@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Numerics;
 
 namespace Meziantou.Framework.JavaScriptEngine;
@@ -79,7 +78,7 @@ internal static class BigIntBuiltins
     private static JsValue ToLocaleString(JsBuiltinFunction function, JsValue thisValue, ReadOnlySpan<JsValue> arguments, JsObject? newTarget)
     {
         var x = ThisBigIntValue(thisValue, "toLocaleString");
-        return x.ToString(CultureInfo.InvariantCulture);
+        return BigIntOperations.ToString(x, 10);
     }
 
     /// <summary>BigInt.prototype.toString(radix)</summary>

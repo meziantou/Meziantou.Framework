@@ -61,6 +61,7 @@ internal static class JsonBuiltins
                 var length = JsOperations.LengthOfArrayLike(replacerObject);
                 for (long k = 0; k < length; k++)
                 {
+                    JsEngine.CountCurrentWork(1);
                     var v = replacerObject.Get(PropertyKey.FromInteger(k));
                     string? item = null;
                     if (v.Cell is JsString str)
@@ -129,6 +130,7 @@ internal static class JsonBuiltins
             ThrowHelper.ThrowSyntaxError("Invalid value for JSON.rawJSON");
         }
 
+        JsEngine.CountCurrentLongWork(jsonString.Length);
         JsonParser.ValidatePrimitive(function.Realm, jsonString);
         return new JsRawJsonObject(jsonString);
     }
@@ -145,9 +147,11 @@ internal static class JsonBuiltins
     internal static List<PropertyKey> EnumerableOwnPropertyKeys(JsObject obj)
     {
         var keys = obj.OwnPropertyKeys();
+        JsEngine.EnsureCurrentCanAllocate((long)keys.Count * System.Runtime.CompilerServices.Unsafe.SizeOf<PropertyKey>());
         var result = new List<PropertyKey>(keys.Count);
         foreach (var key in keys)
         {
+            JsEngine.CountCurrentWork(1);
             if (key.IsSymbol)
                 continue;
 
@@ -167,6 +171,7 @@ internal static class JsonBuiltins
         public JsValue InternalizeProperty(JsObject holder, in PropertyKey name, JsonParseRecord? parseRecord)
         {
             realm.Engine.CheckCallDepth();
+            JsEngine.CountCurrentWork(1);
             var value = holder.Get(name);
             var context = new JsObject(realm.Intrinsics.ObjectPrototype);
             List<JsonParseRecord>? elementRecords = null;

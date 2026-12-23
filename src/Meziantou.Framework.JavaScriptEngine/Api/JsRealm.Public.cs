@@ -1,3 +1,6 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
+
 namespace Meziantou.Framework.JavaScriptEngine;
 
 // The objects created by the host in a realm.
@@ -18,15 +21,39 @@ public sealed partial class JsRealm
 
     /// <summary>Creates an ordinary object (OrdinaryObjectCreate(proto)).</summary>
     /// <param name="prototype">The prototype, or null for an object without prototype.</param>
-    public JsObject CreateObject(JsObject? prototype) => new(prototype);
+    /// <exception cref="InvalidOperationException">The prototype belongs to another engine.</exception>
+    public JsObject CreateObject(JsObject? prototype)
+    {
+        if (prototype is not null)
+        {
+            JsObject.CheckValueOwner(Engine, prototype);
+        }
+
+        return new JsObject(prototype);
+    }
 
     /// <summary>Creates an ordinary object whose prototype is %Object.prototype%.</summary>
     public JsObject CreateObject() => new(Intrinsics.ObjectPrototype);
 
     /// <summary>Creates an array (CreateArrayFromList).</summary>
-    public JsArray CreateArray(ReadOnlySpan<JsValue> items) => JsArray.Create(this, items);
+    /// <exception cref="InvalidOperationException">An item belongs to another engine.</exception>
+    public JsArray CreateArray(ReadOnlySpan<JsValue> items)
+    {
+        foreach (var item in items)
+        {
+            JsObject.CheckValueOwner(Engine, item);
+        }
+
+        return JsArray.Create(this, items);
+    }
 
     /// <summary>Creates a built-in function (CreateBuiltinFunction): its <c>name</c> and <c>length</c> are set; it is not a constructor.</summary>
+    /// <remarks>
+    /// The scripts get the values that <paramref name="function"/> returns and throws. An object of another engine is an error
+    /// of the host: returning it throws an <see cref="InvalidOperationException"/>. When the function throws the
+    /// <see cref="JsException"/> of another engine, the script gets an error of this realm with the same name and the same
+    /// message, whose exception has the original one as its <see cref="Exception.InnerException"/>.
+    /// </remarks>
     public JsFunction CreateFunction(string name, int length, JsNativeFunction function) => CreateFunction(name, length, function, runInCallerRealm: false);
 
     /// <summary>Creates a built-in function (CreateBuiltinFunction): its <c>name</c> and <c>length</c> are set; it is not a constructor.</summary>
@@ -47,6 +74,7 @@ public sealed partial class JsRealm
         var result = CreateBuiltinFunction(name, length, (_, thisValue, arguments, _) =>
         {
             JsValue value;
+            JsException? foreignException = null;
             try
             {
                 value = function(thisValue, arguments);
@@ -55,10 +83,16 @@ public sealed partial class JsRealm
             {
                 throw;
             }
+            catch (JsException exception) when (exception.HasForeignValue(engine))
+            {
+                // Thrown after the catch block, which runs on top of the stack of the exception
+                foreignException = exception;
+                value = default;
+            }
 
             // The function may have caught the termination of a nested call: the script must not continue
             engine.ThrowIfTerminationPending();
-            return value;
+            return CheckNativeResult(engine, value, foreignException);
         });
         result.RunsInCallerRealm = runInCallerRealm;
         return result;
@@ -73,6 +107,7 @@ public sealed partial class JsRealm
         return CreateBuiltinFunction(name, length, (_, thisValue, arguments, newTarget) =>
         {
             JsValue value;
+            JsException? foreignException = null;
             try
             {
                 value = constructor(thisValue, arguments, newTarget);
@@ -81,10 +116,72 @@ public sealed partial class JsRealm
             {
                 throw;
             }
+            catch (JsException exception) when (exception.HasForeignValue(engine))
+            {
+                foreignException = exception;
+                value = default;
+            }
 
             engine.ThrowIfTerminationPending();
-            return value;
+            return CheckNativeResult(engine, value, foreignException);
         }, isConstructor: true);
+    }
+
+    /// <summary>
+    /// Checks what a function of the host gives to the scripts: an object of another engine would give them access to this
+    /// engine. A returned object is an error of the host; a thrown error (e.g. the error of a script that the function runs in
+    /// another engine) becomes an error of the realm.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private JsValue CheckNativeResult(JsEngine engine, JsValue value, JsException? foreignException)
+    {
+        if (foreignException is not null)
+            ThrowLocalException(foreignException);
+
+        JsObject.CheckValueOwner(engine, value);
+        return value;
+    }
+
+    [DoesNotReturn]
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void ThrowLocalException(JsException exception) => throw new JsException(CreateLocalError(exception.Value), Engine.GetCurrentLocation(), exception);
+
+    /// <summary>
+    /// Creates the error of the realm that replaces a value thrown by another engine: an error with the same name and the
+    /// same message, read without running code.
+    /// </summary>
+    internal JsObject CreateLocalError(JsValue foreignValue)
+    {
+        var foreignObject = foreignValue.AsObject();
+        var name = ErrorFormatting.GetDataPropertyString(foreignObject, "name");
+        var message = ErrorFormatting.GetDataPropertyString(foreignObject, "message");
+        if (name is null && message is null)
+        {
+            // Not an error object (e.g. throw {})
+            message = ErrorFormatting.GetDescription(foreignValue);
+        }
+
+        // Another name (a class of the scripts, an AggregateError, which has a list of errors) is the name of an Error
+        ErrorType? nativeType = name switch
+        {
+            null or "Error" => ErrorType.Error,
+            "EvalError" => ErrorType.EvalError,
+            "RangeError" => ErrorType.RangeError,
+            "ReferenceError" => ErrorType.ReferenceError,
+            "SyntaxError" => ErrorType.SyntaxError,
+            "TypeError" => ErrorType.TypeError,
+            "URIError" => ErrorType.URIError,
+            _ => null,
+        };
+        var error = new JsErrorObject(Intrinsics.GetErrorPrototype(nativeType ?? ErrorType.Error));
+        error.DefineBuiltIn("message", message ?? "");
+        if (nativeType is null)
+        {
+            error.DefineBuiltIn("name", name!);
+        }
+
+        error.CaptureStackTrace(Engine);
+        return error;
     }
 
     /// <summary>Creates a native error of the realm, with its stack trace.</summary>

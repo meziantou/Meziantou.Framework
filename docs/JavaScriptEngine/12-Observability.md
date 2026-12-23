@@ -105,7 +105,7 @@ The code compiled while a script runs (`eval`, the `Function` constructor, a fun
 | `module` | A module parsed by [JsRealm.ParseModule](cref:Meziantou.Framework.JavaScriptEngine.JsRealm.ParseModule) or evaluated by [JsModule.Evaluate](cref:Meziantou.Framework.JavaScriptEngine.JsModule.Evaluate) |
 | `eval` | The code of `eval` and of `ShadowRealm.prototype.evaluate` |
 | `function` | A function created by the `Function` constructor (and the async and generator variants) |
-| `lazy_function` | A function compiled on its first call: the engine checks the syntax of the whole source text, but compiles the body of a function when it is called |
+| `lazy_function` | A function compiled on its first call: the engine checks the syntax of the whole source text, but compiles the body of a function when it is called, unless the function is [immediately invoked](04-RunningCode/02-Scripts.md) |
 | `jit` | A hot function compiled from bytecode to .NET code (`compile.duration` only; not with Native AOT) |
 
 The three durations do not overlap: `execution.duration` measures the run of a script without its parsing and its compilation. It includes the functions the script compiles while it runs, which `parse.duration` and `compile.duration` also measure with the `lazy_function`, `eval`, `function` and `jit` kinds. The execution of a module includes the evaluation of the modules it imports. The metrics have no URL, to keep the number of time series small: use the traces to find the slow scripts.

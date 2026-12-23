@@ -54,7 +54,7 @@ internal static class ObjectOperations
         if (constructor.Cell is not JsObject { IsCallable: true } c)
             return false;
 
-        if (c is IBoundFunction bound)
+        if (c is JsBoundFunction bound)
             return InstanceOf(value, new JsValue(bound.BoundTargetFunction));
 
         if (value.Cell is not JsObject obj)
@@ -64,8 +64,10 @@ internal static class ObjectOperations
         if (prototype.Cell is not JsObject prototypeObject)
             return ThrowHelper.ThrowTypeError<bool>("Function has non-object prototype in instanceof check");
 
+        var steps = 0;
         while (true)
         {
+            JsEngine.CountCurrentStep(ref steps);
             var parent = obj.GetPrototypeOf();
             if (parent is null)
                 return false;
@@ -80,26 +82,34 @@ internal static class ObjectOperations
     /// <summary>InstanceofOperator(V, target)</summary>
     public static bool InstanceOf(JsValue value, JsValue target)
     {
-        if (target.Cell is not JsObject)
-            return ThrowHelper.ThrowTypeError<bool>("Right-hand side of 'instanceof' is not an object");
-
-        var instanceOfHandler = JsOperations.GetMethod(target, new PropertyKey(WellKnownSymbols.HasInstance));
-
-        // Function.prototype[@@hasInstance] on a closure: OrdinaryHasInstance without the built-in call. The realm of the
-        // handler must be the current one, as it is the realm of the errors.
-        if (instanceOfHandler is JsBuiltinFunction builtin && ReferenceEquals(builtin.Callback, FunctionBuiltins.HasInstanceCallback)
-            && target.Cell is JsClosure && ReferenceEquals(builtin.Realm, builtin.Realm.Engine.CurrentRealm))
+        while (true)
         {
-            return OrdinaryHasInstance(target, value);
+            if (target.Cell is not JsObject)
+                return ThrowHelper.ThrowTypeError<bool>("Right-hand side of 'instanceof' is not an object");
+
+            var instanceOfHandler = JsOperations.GetMethod(target, new PropertyKey(WellKnownSymbols.HasInstance));
+
+            // Function.prototype[@@hasInstance] on a closure or a bound function: OrdinaryHasInstance without the built-in
+            // call. The realm of the handler must be the current one, as it is the realm of the errors.
+            var isOrdinary = instanceOfHandler is JsBuiltinFunction builtin && ReferenceEquals(builtin.Callback, FunctionBuiltins.HasInstanceCallback)
+                && target.Cell is JsClosure or JsBoundFunction && ReferenceEquals(builtin.Realm, builtin.Realm.Engine.CurrentRealm);
+            if (!isOrdinary)
+            {
+                if (instanceOfHandler is not null)
+                    return JsOperations.ToBoolean(instanceOfHandler.Call(target, [value]));
+
+                if (!target.IsCallable)
+                    return ThrowHelper.ThrowTypeError<bool>("Right-hand side of 'instanceof' is not callable");
+            }
+
+            if (target.Cell is not JsBoundFunction bound)
+                return OrdinaryHasInstance(target, value);
+
+            // OrdinaryHasInstance of a bound function is InstanceofOperator with its target: a loop, as a script can create
+            // a chain of bound functions of any length
+            JsEngine.CountCurrentWork(1);
+            target = new JsValue(bound.BoundTargetFunction);
         }
-
-        if (instanceOfHandler is not null)
-            return JsOperations.ToBoolean(instanceOfHandler.Call(target, [value]));
-
-        if (!target.IsCallable)
-            return ThrowHelper.ThrowTypeError<bool>("Right-hand side of 'instanceof' is not callable");
-
-        return OrdinaryHasInstance(target, value);
     }
 
     /// <summary>SpeciesConstructor(O, defaultConstructor)</summary>

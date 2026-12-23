@@ -82,7 +82,7 @@ internal sealed partial class CodeGenerator
         var hasValue = _builder.DefineLabel();
         _builder.EmitJump(OpCode.JumpIfNotUndefinedKeep, hasValue);
         _builder.Emit(OpCode.Pop);
-        EmitNamedEvaluation(assignment.Right, assignment.Left);
+        EmitNamedEvaluation(assignment.Right, GetNamedEvaluationTarget(assignment, assignment.Left));
         _builder.MarkLabel(hasValue);
     }
 
@@ -257,7 +257,7 @@ internal sealed partial class CodeGenerator
         var handler = _builder.DefineLabel();
         _builder.SetLabelDepth(handler, depth + 1);
         _builder.MarkLabel(handler);
-        _builder.AddHandler(regionStart, regionEnd, handler, depth, environment, rethrows: true);
+        AddIteratorCloseHandler(control, regionStart, regionEnd, handler, depth, environment);
         _builder.Emit(OpCode.LoadLocal, iterator);
         _builder.Emit(OpCode.IteratorCloseOnThrow);
         _builder.Emit(OpCode.Throw);

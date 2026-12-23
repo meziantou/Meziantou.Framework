@@ -19,7 +19,9 @@ internal sealed class BytecodeBuilder
 
     private readonly List<int> _code = [];
     private readonly List<JsValue> _constants = [];
-    private readonly Dictionary<double, int> _numberConstants = [];
+
+    // The keys are the values, not the numbers: the hash code of a double is a function that a script can invert
+    private readonly Dictionary<JsValue, int> _numberConstants = [];
     private readonly Dictionary<string, int> _stringConstants = new(StringComparer.Ordinal);
     private readonly List<PropertyKey> _keys = [];
     private readonly Dictionary<PropertyKey, int> _keyIndices = [];
@@ -111,10 +113,10 @@ internal sealed class BytecodeBuilder
             var number = value.AsNumber();
             if (!double.IsNaN(number) && !(number == 0 && double.IsNegative(number)))
             {
-                if (_numberConstants.TryGetValue(number, out var existing))
+                if (_numberConstants.TryGetValue(value, out var existing))
                     return existing;
 
-                _numberConstants[number] = _constants.Count;
+                _numberConstants[value] = _constants.Count;
             }
         }
         else if (value.IsString)
@@ -421,6 +423,20 @@ internal sealed class BytecodeBuilder
         _handlers.Add(new ExceptionHandler(start, end, target.Id, stackDepth, environmentRegister, rethrows));
     }
 
+    /// <summary>
+    /// Excludes a range from the handlers added until <see cref="EndHandlerExclusion"/>: the code of the range is in their
+    /// regions, but it runs outside of them. The range must be added before the handlers of these regions.
+    /// </summary>
+    /// <returns>The index of the exclusion, for <see cref="EndHandlerExclusion"/>.</returns>
+    public int AddHandlerExclusion(int start, int end)
+    {
+        _handlers.Add(ExceptionHandler.CreateExclusion(start, end));
+        return _handlers.Count - 1;
+    }
+
+    /// <summary>Ends an exclusion: the handlers added from now on catch the exceptions of its range.</summary>
+    public void EndHandlerExclusion(int index) => _handlers[index] = _handlers[index] with { Target = _handlers.Count };
+
     /// <summary>Records the source offset of the next instruction (for the errors and the stack traces).</summary>
     public void SetPosition(int sourceOffset)
     {
@@ -470,7 +486,7 @@ internal sealed class BytecodeBuilder
         for (var i = 0; i < handlers.Length; i++)
         {
             var handler = _handlers[i];
-            handlers[i] = handler with { Target = _labelPositions[handler.Target] };
+            handlers[i] = handler.IsExclusion ? handler : handler with { Target = _labelPositions[handler.Target] };
         }
 
         // The innermost regions first (they are added when the try statement ends, the inner ones first)

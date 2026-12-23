@@ -128,19 +128,26 @@ internal sealed class AsyncFromSyncIterator(JsObject prototype, IteratorRecord s
             return capability.Promise;
         }
 
-        JsPromise valueWrapper;
+        JsPromise? valueWrapper = null;
+        JsValue wrapperError = default;
         try
         {
             valueWrapper = JsPromise.PromiseResolve(realm, value);
         }
         catch (JsException ex)
         {
+            wrapperError = ex.Value;
+        }
+
+        if (valueWrapper is null)
+        {
+            // The iterator is closed after the catch block: the return method would run above the frames of the exception
             if (!done && closeOnRejection)
             {
                 IteratorOperations.IteratorCloseOnThrow(record);
             }
 
-            capability.Reject(ex.Value);
+            capability.Reject(wrapperError);
             return capability.Promise;
         }
 

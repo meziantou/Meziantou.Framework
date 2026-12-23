@@ -40,6 +40,9 @@ internal sealed class JsPromise : JsObject
     /// <summary>[[PromiseIsHandled]]</summary>
     public bool IsHandled { get; set; }
 
+    /// <summary>Gets or sets the position (from 1) of the promise in the rejections that the engine has not reported yet, or 0.</summary>
+    internal int PendingRejectionNumber { get; set; }
+
     /// <summary>Creates a pending promise whose prototype is %Promise.prototype% of the realm.</summary>
     public static JsPromise Create(JsRealm realm) => new(realm.Intrinsics.PromisePrototype);
 
@@ -55,12 +58,15 @@ internal sealed class JsPromise : JsObject
     /// <summary>RejectPromise(promise, reason)</summary>
     public void Reject(JsValue reason)
     {
+        // The reason can come from the host (e.g. the exception of a task that runs a script in another engine)
+        var engine = JsEngine.Current!;
+        reason = engine.GetLocalThrownValue(reason, engine.CurrentRealm);
         var (first, others) = TakeReactions();
         Result = reason;
         State = PromiseState.Rejected;
         if (!IsHandled)
         {
-            JsEngine.Current!.TrackPromiseRejection(this, JsPromiseRejectionOperation.Reject);
+            engine.TrackPromiseRejection(this, JsPromiseRejectionOperation.Reject);
         }
 
         TriggerPromiseReactions(first, others, reason, fulfill: false);

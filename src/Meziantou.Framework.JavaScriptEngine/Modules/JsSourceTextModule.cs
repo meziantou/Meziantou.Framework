@@ -15,6 +15,7 @@ public sealed class JsSourceTextModule : JsCyclicModule
         Source = prepared.Source;
         Code = prepared.Code;
         var entries = prepared.Entries;
+        _entries = entries;
         RequestedModules.AddRange(entries.RequestedModules);
         OptionalIndirectExportEntries.AddRange(entries.OptionalIndirectExportEntries);
         ImportEntries = entries.ImportEntries;
@@ -22,6 +23,8 @@ public sealed class JsSourceTextModule : JsCyclicModule
         IndirectExportEntries = entries.IndirectExportEntries;
         StarExportEntries = entries.StarExportEntries;
     }
+
+    private readonly SourceTextModuleEntries _entries;
 
     internal SourceText Source { get; }
 
@@ -38,6 +41,9 @@ public sealed class JsSourceTextModule : JsCyclicModule
 
     /// <summary>The filtered namespace objects of the <c>export { a } as ns from</c> declarations (the <c>*ns*</c> bindings), created on first use.</summary>
     private Dictionary<ExportEntry, JsObject>? _filteredNamespaceExports;
+
+    /// <summary>The bindings of the names provided by re-exports, once resolved (<see cref="ExportResolver"/>).</summary>
+    internal Dictionary<string, ResolvedBinding> ResolvedExports { get; } = new(StringComparer.Ordinal);
 
     /// <summary>Whether ValidateOwnNamespaceExports(module, ~all~) succeeded (its result does not change).</summary>
     internal bool NamespaceExportsValidated { get; set; }
@@ -67,32 +73,67 @@ public sealed class JsSourceTextModule : JsCyclicModule
     /// <summary>Creates a module record from a module parsed by <see cref="JsPreparedModule.Parse(string, string?, int, int)"/>.</summary>
     internal static JsSourceTextModule Create(JsRealm realm, JsPreparedModule prepared, object? hostDefined) => new(realm, prepared, hostDefined);
 
-    internal override List<string> GetExportedNames(List<JsModule> exportStarSet)
+    /// <summary>
+    /// GetExportedNames(): the names of the module, then the ones of its star exports, in depth-first order (without
+    /// recursion: a chain of star exports can be long).
+    /// </summary>
+    internal override IReadOnlyList<string> GetExportedNames()
     {
-        if (exportStarSet.Contains(this))
-            return [];
+        var names = new List<string>();
+        AddOwnExportedNames(names);
+        if (StarExportEntries.Count == 0)
+            return names;
 
-        exportStarSet.Add(this);
-        var names = GetOwnExportedNames();
-        foreach (var entry in StarExportEntries)
+        var seen = new HashSet<string>(names, StringComparer.Ordinal);
+        var visited = new HashSet<JsModule> { this };
+        var modules = new Stack<JsModule>();
+        PushStarExports(this);
+        while (modules.TryPop(out var module))
         {
-            var requested = GetImportedModule(entry.ModuleRequest!);
-            foreach (var name in requested.GetExportedNames(exportStarSet))
+            if (!visited.Add(module))
+                continue;
+
+            if (module is JsSourceTextModule sourceTextModule)
             {
-                if (name != "default" && !names.Contains(name, StringComparer.Ordinal))
+                var ownNames = new List<string>();
+                sourceTextModule.AddOwnExportedNames(ownNames);
+                AddNames(ownNames);
+                PushStarExports(sourceTextModule);
+            }
+            else
+            {
+                AddNames(module.GetExportedNames());
+            }
+        }
+
+        return names;
+
+        void PushStarExports(JsSourceTextModule module)
+        {
+            for (var i = module.StarExportEntries.Count - 1; i >= 0; i--)
+            {
+                modules.Push(module.GetImportedModule(module.StarExportEntries[i].ModuleRequest!));
+            }
+        }
+
+        void AddNames(IReadOnlyList<string> exportedNames)
+        {
+            JsEngine.CountCurrentWork(exportedNames.Count + 1);
+            foreach (var name in exportedNames)
+            {
+                // export * from does not export the default export
+                if (name != "default" && seen.Add(name))
                 {
                     names.Add(name);
                 }
             }
         }
-
-        return names;
     }
 
     /// <summary>GetOwnExportedNames(module): the names exported by the module, except those of its star exports.</summary>
-    private List<string> GetOwnExportedNames()
+    private void AddOwnExportedNames(List<string> names)
     {
-        var names = new List<string>(LocalExportEntries.Count + IndirectExportEntries.Count + OptionalIndirectExportEntries.Count);
+        names.EnsureCapacity(LocalExportEntries.Count + IndirectExportEntries.Count + _entries.DeferredExports.Count);
         foreach (var entry in LocalExportEntries)
         {
             names.Add(entry.ExportName!);
@@ -110,83 +151,46 @@ public sealed class JsSourceTextModule : JsCyclicModule
                 names.Add(entry.ExportName);
             }
         }
-
-        return names;
     }
 
-    internal override ResolvedBinding? ResolveExport(string exportName, List<(JsModule Module, string ExportName)> resolveSet)
+    internal override ResolvedBinding? ResolveExport(string exportName) => ExportResolver.Resolve(this, exportName);
+
+    /// <summary>Gets the entry of a name exported by the module itself (not by its star exports), or null.</summary>
+    internal ExportEntry? FindOwnExport(string exportName) => _entries.Exports.GetValueOrDefault(exportName) ?? FindDeferredExport(exportName);
+
+    /// <summary>Gets the entry of the <c>export defer</c> declaration that provides a name, or null.</summary>
+    internal ExportEntry? FindDeferredExport(string exportName) => _entries.DeferredExports.GetValueOrDefault(exportName).Entry;
+
+    private bool? _mayExportDeferredBindings;
+
+    /// <summary>
+    /// Gets whether the module, or a module of its star exports, has an <c>export defer</c> declaration. The modules of the
+    /// graph must be loaded.
+    /// </summary>
+    internal bool MayExportDeferredBindings()
     {
-        foreach (var (module, name) in resolveSet)
+        if (_mayExportDeferredBindings is { } result)
+            return result;
+
+        result = false;
+        var visited = new HashSet<JsSourceTextModule> { this };
+        var modules = new Stack<JsSourceTextModule>();
+        modules.Push(this);
+        while (!result && modules.TryPop(out var module))
         {
-            // A circular import request
-            if (module == this && name == exportName)
-                return null;
-        }
-
-        resolveSet.Add((this, exportName));
-        foreach (var entry in LocalExportEntries)
-        {
-            if (entry.ExportName == exportName)
-                return new ResolvedBinding(this, entry.LocalName);
-        }
-
-        if (ResolveIndirectExport(IndirectExportEntries, exportName, resolveSet, out var resolution) || ResolveIndirectExport(OptionalIndirectExportEntries, exportName, resolveSet, out resolution))
-            return resolution;
-
-        // A default export cannot be provided by export *
-        if (exportName == "default")
-            return null;
-
-        ResolvedBinding? starResolution = null;
-        foreach (var entry in StarExportEntries)
-        {
-            var imported = GetImportedModule(entry.ModuleRequest!);
-            resolution = imported.ResolveExport(exportName, resolveSet);
-            if (resolution == ResolvedBinding.Ambiguous)
-                return resolution;
-
-            if (resolution is null)
-                continue;
-
-            if (starResolution is null)
+            result = module._entries.DeferredExports.Count > 0 || (module._mayExportDeferredBindings ?? false);
+            JsEngine.CountCurrentWork(module.StarExportEntries.Count + 1);
+            foreach (var entry in module.StarExportEntries)
             {
-                starResolution = resolution;
-            }
-            else if (resolution.Module != starResolution.Module || !string.Equals(resolution.BindingName, starResolution.BindingName, StringComparison.Ordinal) || resolution.NamespacePhase != starResolution.NamespacePhase)
-            {
-                return ResolvedBinding.Ambiguous;
+                if (module.GetImportedModule(entry.ModuleRequest!) is JsSourceTextModule starModule && visited.Add(starModule))
+                {
+                    modules.Push(starModule);
+                }
             }
         }
 
-        return starResolution;
-    }
-
-    private bool ResolveIndirectExport(List<ExportEntry> entries, string exportName, List<(JsModule Module, string ExportName)> resolveSet, out ResolvedBinding? resolution)
-    {
-        foreach (var entry in entries)
-        {
-            if (entry.ExportName != exportName)
-                continue;
-
-            switch (entry.ImportKind)
-            {
-                case ExportImportKind.All:
-                    resolution = new ResolvedBinding(GetImportedModule(entry.ModuleRequest!), bindingName: null, entry.ModuleRequest!.Phase);
-                    return true;
-
-                case ExportImportKind.FilteredNamespace:
-                    // export { a } as ns from introduces the internal binding *ns* of this module
-                    resolution = new ResolvedBinding(this, "*" + exportName + "*", filteredNamespaceExport: entry);
-                    return true;
-
-                default:
-                    resolution = GetImportedModule(entry.ModuleRequest!).ResolveExport(entry.ImportName!, resolveSet);
-                    return true;
-            }
-        }
-
-        resolution = null;
-        return false;
+        _mayExportDeferredBindings = result;
+        return result;
     }
 
     /// <summary>The value of the internal binding of a filtered namespace export (<c>export { a } as ns from</c>), created on first use.</summary>
@@ -207,57 +211,75 @@ public sealed class JsSourceTextModule : JsCyclicModule
     /// provide <paramref name="importedNames"/> (null for all of them), and of the <c>export * from</c> declarations that
     /// may re-export them from other modules.
     /// </summary>
-    internal override List<ModuleRequest> GetOptionalIndirectExportsModuleRequests(List<string>? importedNames)
+    internal override List<ModuleRequest> GetOptionalIndirectExportsModuleRequests(NameSet? importedNames)
     {
+        if (OptionalIndirectExportEntries.Count == 0 || importedNames is { Count: 0 })
+            return [];
+
+        JsEngine.CountCurrentWork(importedNames?.Count ?? OptionalIndirectExportEntries.Count);
         var requests = new List<ModuleRequest>();
-        if (OptionalIndirectExportEntries.Count == 0)
-            return requests;
+        var requestsByKey = new Dictionary<(ModuleRequest Request, ModulePhase Phase, bool IsStarExport), ModuleRequest>();
 
-        List<string>? ownExportedNames = null;
-        foreach (var entry in OptionalIndirectExportEntries)
+        // export * from: the names that the module does not export itself may be export defer bindings of the module
+        var starNames = importedNames is null ? null : new NameSet(importedNames.Where(name => name != "default" && FindOwnExport(name) is null));
+        foreach (var entry in GetOptionalExports(importedNames))
         {
-            List<string>? direct;
-            List<string>? ns;
+            NameSet? direct;
+            var ns = NameSet.Empty;
             var isStarExport = false;
-            if (entry.ImportKind == ExportImportKind.AllButDefault)
+            switch (entry.ImportKind)
             {
-                // export * from: the names that the module does not export itself may be export defer bindings of the module
-                ownExportedNames ??= GetOwnExportedNames();
-                ns = [];
-                direct = ImportedNames.Exclude(ImportedNames.Exclude(importedNames, ["default"]), ownExportedNames);
-                if (direct is { Count: 0 })
-                    continue;
+                case ExportImportKind.AllButDefault:
+                    if (starNames is { Count: 0 })
+                        continue;
 
-                isStarExport = true;
-            }
-            else if (ImportedNames.Contains(importedNames, entry.ExportName!))
-            {
-                (direct, ns) = entry.ImportKind switch
-                {
-                    ExportImportKind.Name => ([entry.ImportName!], []),
-                    ExportImportKind.FilteredNamespace => ([], entry.NamespaceNamesFilter),
-                    _ => (new List<string>(), (List<string>?)null),
-                };
-            }
-            else
-            {
-                continue;
+                    direct = starNames;
+                    isStarExport = true;
+                    break;
+                case ExportImportKind.Name:
+                    direct = new NameSet([entry.ImportName!]);
+                    break;
+                default:
+                    direct = NameSet.Empty;
+                    ns = entry.ImportKind == ExportImportKind.FilteredNamespace ? entry.NamespaceNamesFilter : null;
+                    break;
             }
 
             var next = entry.ModuleRequest!;
-            var existing = requests.Find(r => r.Equals(next) && r.Phase == next.Phase && r.IsStarExport == isStarExport);
-            if (existing is null)
+            var key = (next, next.Phase, isStarExport);
+            if (requestsByKey.TryGetValue(key, out var existing))
             {
-                requests.Add(new ModuleRequest(next.Specifier, next.Attributes, next.Phase, new ImportedNames(direct, ns)) { IsStarExport = isStarExport });
+                existing.ImportedNames.Add(direct, ns);
             }
             else
             {
-                existing.ImportedNames.Direct = ImportedNames.Merge(existing.ImportedNames.Direct, direct);
-                existing.ImportedNames.Namespace = ImportedNames.Merge(existing.ImportedNames.Namespace, ns);
+                var request = new ModuleRequest(next.Specifier, next.Attributes, next.Phase, new ImportedNames(direct, ns)) { IsStarExport = isStarExport };
+                requestsByKey.Add(key, request);
+                requests.Add(request);
             }
         }
 
         return requests;
+    }
+
+    /// <summary>Gets the entries of [[OptionalIndirectExportEntries]] that may provide some names (null for all the names), in order.</summary>
+    private IEnumerable<ExportEntry> GetOptionalExports(NameSet? importedNames)
+    {
+        if (importedNames is null)
+            return OptionalIndirectExportEntries;
+
+        // The declarations are found by name: a module can have many of them, and be imported many times
+        var entries = new List<(ExportEntry Entry, int Index)>(_entries.OptionalStarExports);
+        foreach (var name in importedNames)
+        {
+            if (_entries.DeferredExports.TryGetValue(name, out var entry))
+            {
+                entries.Add(entry);
+            }
+        }
+
+        entries.Sort(static (a, b) => a.Index.CompareTo(b.Index));
+        return entries.Select(static entry => entry.Entry);
     }
 
     internal override int GetBindingSlot(string bindingName) => Code.Environment.IndexOf(bindingName);

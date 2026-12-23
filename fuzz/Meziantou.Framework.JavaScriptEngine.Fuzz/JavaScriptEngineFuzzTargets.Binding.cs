@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using Meziantou.Framework.Fuzzing;
 
 namespace Meziantou.Framework.JavaScriptEngine.Fuzz;
@@ -8,13 +9,14 @@ namespace Meziantou.Framework.JavaScriptEngine.Fuzz;
 /// The bindings generated for <see cref="JsExportAttribute"/> turn every invalid use of a .NET class by a script into a
 /// JavaScript error: a script that calls the members with any arguments and any <c>this</c>, extends the classes or
 /// replaces their prototypes throws a <see cref="JsException"/> or is stopped by a limit, nothing else. The same .NET
-/// object is always the same JavaScript object, and the JavaScript object of a .NET object converts back to it.
+/// object is always the same JavaScript object, and the JavaScript object of a .NET object converts back to it. No script
+/// reaches a member marked with <see cref="JsIgnoreAttribute"/>.
 /// </summary>
 public static partial class JavaScriptEngineFuzzTargets
 {
     private static readonly string[] BindingTokens =
     [
-        "BindingItem", "BindingBase", "BindingTools", "existing", "new BindingItem(", "BindingItem.create(", "BindingTools.sum(", "BindingTools.echo(", "BindingTools.version",
+        "BindingItem", "BindingBase", "BindingTools", "existing", "hidden", ".remove(", ".secret", ".level", ".erase(", ".shown(", "Reflect.ownKeys(", "Object.getPrototypeOf(", "new BindingItem(", "BindingItem.create(", "BindingTools.sum(", "BindingTools.echo(", "BindingTools.version",
         ".name", ".count", ".ratio", ".big", ".tag", ".text", ".kind()", ".add(", ".concat(", ".child()", ".same(", ".describe(", ".items()", ".map()", ".date(", ".square(", ".laterAsync()", ".toString()", ".parent",
         ".prototype", ".constructor", ".call(", ".apply(", "Reflect.construct(", "Object.getOwnPropertyDescriptor(", "Object.setPrototypeOf(", "Object.freeze(", "extends ", "super(", "super.", "class X extends BindingItem { }",
         "undefined", "null", "NaN", "Infinity", "-0", "2 ** 53", "1.5", "1n", "'x'", "{}", "[]", "() => 1", "Symbol()", "new Date(0)", "new Proxy({}, {})", "const c = {}; c.c = c;",
@@ -30,6 +32,8 @@ public static partial class JavaScriptEngineFuzzTargets
         yield return FuzzSeed.FromText("binding-promise", "existing.laterAsync().then(v => existing.count = v); existing.count");
         yield return FuzzSeed.FromText("binding-prototypes", "Object.setPrototypeOf(BindingItem.prototype, null); Object.freeze(BindingItem); const d = Object.getOwnPropertyDescriptor(BindingBase.prototype, 'kind'); d.value.call(existing)");
         yield return FuzzSeed.FromText("binding-identity", "existing.child()");
+        yield return FuzzSeed.FromText("binding-ignored", "const names = []; for (let o = hidden; o; o = Object.getPrototypeOf(o)) { for (const name of Reflect.ownKeys(o)) { names.push(name); try { hidden[name] = 1; } catch { } try { hidden[name](1); } catch { } } } names");
+        yield return FuzzSeed.FromText("binding-ignored-names", "[typeof hidden.remove, typeof hidden.erase, hidden.secret, hidden.level = 2, hidden.level, hidden.shown(1)]");
     }
 
     // The input is a script that uses the exported classes
@@ -41,6 +45,7 @@ public static partial class JavaScriptEngineFuzzTargets
         using var engine = CreateEngine(loader: null);
         var realm = engine.CreateRealm();
         var existing = new BindingItem("existing", 1);
+        var hidden = new BindingHidden();
         JsValue existingValue;
         using (engine.Enter())
         {
@@ -49,6 +54,7 @@ public static partial class JavaScriptEngineFuzzTargets
             realm.GlobalObject.SetProperty("BindingTools", realm.GetClass(BindingTools.JsClass));
             existingValue = realm.FromDotNet(existing);
             realm.GlobalObject.SetProperty("existing", existingValue);
+            realm.GlobalObject.SetProperty("hidden", realm.FromDotNet(hidden));
         }
 
         var result = JsValue.Undefined;
@@ -66,6 +72,7 @@ public static partial class JavaScriptEngineFuzzTargets
             }
         }
 
+        FuzzAssert.True(hidden.Reached is null, "The script reached the ignored member '" + hidden.Reached + "'");
         FuzzAssert.True(ReferenceEquals(existing, engine.ToDotNet<BindingItem>(existingValue)), "The JavaScript object does not convert back to its .NET object");
     }
 
@@ -124,6 +131,55 @@ public static partial class JavaScriptEngineFuzzTargets
         public override string ToString() => "BindingItem(" + Name + ", " + Count.ToString(CultureInfo.InvariantCulture) + ")";
 
         public static BindingItem Create(string name) => new(name);
+    }
+
+    // The scripts must not reach the ignored members: they are declared, or overridden, at each level of the hierarchy
+    internal abstract class BindingHiddenRoot<T>
+    {
+        [JsIgnore]
+        public string? Reached { get; protected set; }
+
+        public virtual string Remove() => Reach("root");
+
+        public virtual string Remove(T value) => Reach("root");
+
+        public virtual string? Secret { get => Reach("root"); set => Reach("root"); }
+
+        public virtual string Erase() => Reach("root");
+
+        public virtual int Level { get; set; }
+
+        [JsIgnore]
+        public virtual string Shown() => Reach("root");
+
+        public virtual string Shown(int value) => value.ToString(CultureInfo.InvariantCulture);
+
+        protected string Reach(string level, [CallerMemberName] string? name = null) => Reached = level + "." + name;
+    }
+
+    internal abstract class BindingHiddenBase : BindingHiddenRoot<string>
+    {
+        [JsIgnore]
+        public override string Erase() => Reach("base");
+
+        public override int Level { get => 1; [JsIgnore] set => Reach("base"); }
+    }
+
+    [JsExport]
+    internal sealed partial class BindingHidden : BindingHiddenBase
+    {
+        [JsIgnore]
+        public override string Remove() => Reach("derived");
+
+        [JsIgnore]
+        public override string Remove(string value) => Reach("derived");
+
+        [JsIgnore]
+        public override string? Secret { get => Reach("derived"); set => Reach("derived"); }
+
+        public override string Erase() => Reach("derived");
+
+        public override string Shown() => Reach("derived");
     }
 
     [JsExport]

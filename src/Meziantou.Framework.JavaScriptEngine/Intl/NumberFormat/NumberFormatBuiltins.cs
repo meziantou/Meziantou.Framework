@@ -229,7 +229,7 @@ internal static class NumberFormatBuiltins
 
         var primitive = JsOperations.ToPrimitive(value, JsOperations.PreferredType.Number);
         if (primitive.IsBigInt)
-            return IntlDecimal.FromBigInteger(primitive.AsBigInt());
+            return IntlDecimal.FromBigInt(primitive.AsBigInt());
 
         if (primitive.IsString)
             return IntlDecimal.Parse(JsOperations.ToString(primitive));

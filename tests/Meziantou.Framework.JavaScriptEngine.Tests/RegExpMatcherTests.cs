@@ -366,6 +366,18 @@ public sealed class RegExpMatcherTests
     [InlineData("k+$", "iu", "kKKx", 0, null)]
     [InlineData("k+$", "iu", "xkKK", 0, "kKK")]
     [InlineData("\\d+(?:px|em)", "", "12 34pt 56em", 0, "56em")]
+    [InlineData("\\s+?$", "", "   x  ", 0, "  ")]
+    [InlineData("\\s*?$", "", "  x", 0, "")]
+    [InlineData("a{2,}?b", "", "abaab", 0, "aab")]
+    [InlineData("a+?(?<=ba+)c", "", "aaabaac", 0, "aac")]
+    [InlineData("(a+)(?<=ba+)c", "", "aaabaac", 0, "aac")]
+    [InlineData("(a+)(?<!^a+)$", "", "aaxaa", 0, "aa")]
+    [InlineData("(a+)(?<!^a+)$", "", "aa", 0, null)]
+    [InlineData("(a+)b|(a+)c", "", "aaac", 0, "aaac")]
+    [InlineData("(\\s+)$", "y", "  x", 1, null)]
+    [InlineData("(\\s+)$", "gy", "x  ", 1, "  ")]
+    [InlineData("(\\u{1F600}+)$", "u", "\U0001F600\U0001F600x\U0001F600", 0, "\U0001F600")]
+    [InlineData("(?<x>a+)\\k<x>b", "", "aaab", 0, "aab")]
     public void Exec_LeadingGreedyLoop(string pattern, string flags, string input, int lastIndex, string? expected)
     {
         var captures = Exec(pattern, flags, input, lastIndex);
@@ -375,9 +387,36 @@ public sealed class RegExpMatcherTests
     [Theory]
     [InlineData("(\\s+)$", "", "  x  ", new[] { "  ", "  " })]
     [InlineData("(a+)b", "", "aaac aab", new[] { "aab", "aa" })]
+    [InlineData("((a+))b", "", "aaac aab", new[] { "aab", "aa", "aa" })]
+    [InlineData("((a+?)(a*))b", "d", "aaac aab", new[] { "aab", "aa", "a", "a" })]
+    [InlineData("((a+)c)+b", "", "aac aacacb", new[] { "aacacb", "ac", "a" })]
+    [InlineData("(a+)\\1b", "", "caaab", new[] { "aab", "a" })]
+    [InlineData("(a+)(?=\\1b)", "", "caaab", new[] { "a", "a" })]
+    [InlineData("(a+)(?<!^\\1)b", "", "aaab", new[] { "aab", "aa" })]
     public void Exec_LeadingGreedyLoopCaptures(string pattern, string flags, string input, string[] expected)
     {
         Assert.Equal(expected, Exec(pattern, flags, input));
+    }
+
+    // A loop at the start of the pattern, in groups or not, is tried once per run: the match took a time quadratic in the
+    // length of the run
+    [Theory]
+    [InlineData("\\s+$")]
+    [InlineData("\\s+?$")]
+    [InlineData("(\\s+)$")]
+    [InlineData("(\\s+?)$")]
+    [InlineData("((\\s{2,}))$")]
+    [InlineData("(?<a>(?<b>\\s*))c")]
+    [InlineData("(\\s+)(?<!x)$")]
+    public void Exec_LeadingLoopIsLinear(string pattern)
+    {
+        const int Length = 400_000;
+        var input = "a" + new string(' ', Length) + "b";
+        using var engine = new JsEngine(new JsEngineOptions { RegExpTimeout = TimeSpan.FromSeconds(20) });
+        foreach (var flags in new[] { "", "u" })
+        {
+            Assert.Null(Compile(pattern, flags).Exec(input, 0, sticky: false, engine));
+        }
     }
 
     // The searches of a prefix or of the first characters scan the input in chunks of 16384 code units
@@ -624,6 +663,38 @@ public sealed class RegExpMatcherTests
         Assert.NotSame(program, cache.GetOrCompile(large, RegExpFlags.None, out _));
     }
 
+    // The weight is in units of 4 bytes: everything a program keeps counts, whatever the length of its code
+    [Fact]
+    public void Cache_WeightOfThePrograms()
+    {
+        (string Name, Func<int, string> CreatePattern, string Flags, int WeightPerItem)[] cases =
+        [
+            ("characters", count => new string('a', count), "", 1),
+            ("ranges", count => "[" + string.Concat(Enumerable.Range(0, count).Select(i => (char)(0x4E00 + (i * 2)))) + "]", "", 2),
+            ("classes", count => string.Concat(Enumerable.Range(0, count).Select(i => "[a" + (char)(0x4E00 + i) + "]")), "", 64),
+            ("groups", count => string.Concat(Enumerable.Repeat("()", count)), "", 6),
+            ("named groups", count => string.Concat(Enumerable.Range(0, count).Select(i => "(?<a" + i.ToString(System.Globalization.CultureInfo.InvariantCulture) + ">)")), "", 20),
+            ("lookarounds", count => string.Concat(Enumerable.Repeat("(?=)", count)), "", 7),
+            ("backreferences", count => "()" + string.Concat(Enumerable.Repeat("\\1", count)), "", 10),
+        ];
+
+        foreach (var (name, createPattern, flags, weightPerItem) in cases)
+        {
+            var small = RegExpProgramCache.GetWeight(Compile(createPattern(10), flags));
+            var large = RegExpProgramCache.GetWeight(Compile(createPattern(1010), flags));
+            Assert.True(large - small >= 1000 * weightPerItem, $"{name}: {small}, {large}");
+        }
+
+        // A short pattern can have thousands of ranges: the cache keeps a part of the programs
+        var cache = new RegExpProgramCache(maxSize: 1000, maxWeight: 10_000);
+        for (var i = 0; i < 100; i++)
+        {
+            Assert.NotNull(cache.GetOrCompile("\\p{L}" + i.ToString(System.Globalization.CultureInfo.InvariantCulture), RegExpFlags.Unicode, out _));
+        }
+
+        Assert.InRange(cache.Count, 0, 10);
+    }
+
     [Fact]
     public void Cache_InvalidPattern()
     {
@@ -684,6 +755,68 @@ public sealed class RegExpMatcherTests
         Assert.Null(Exec("(a|b)*d", "", input[..2000]));
     }
 
+    // The matcher checks the limits after a number of steps, and a step whose cost depends on the length of a capture or on
+    // the number of groups counts for several ones: these matches have a few steps, and exceed the time limit
+    [Fact]
+    public void Exec_StepsOnLargeCapturesCheckTheLimits()
+    {
+        var literal = new string('a', 500_000);
+        var groups = string.Concat(Enumerable.Repeat("()", 100_000));
+        (string Name, string Pattern, string Input)[] cases =
+        [
+            ("backreference", $"({literal})\\1\\1\\1", new string('a', 2_000_000)),
+            ("backreference that ignores the case", $"({literal})(?i:\\1)", new string('a', 1_000_000)),
+            ("literals", $"^(?:{literal}b|{literal}c|{literal}d|{literal}e)", literal),
+            ("starts", $"a(?:b|c{groups})", new string('a', 20)),
+            ("iterations", $"^(?:a|b{groups})*c", "aaaa"),
+            ("lookarounds", $"^(?=a|b{groups})(?=a)(?=a|b{groups})(?=a|b{groups})(?!b{groups})c", "a"),
+        ];
+
+        foreach (var (name, pattern, input) in cases)
+        {
+            foreach (var flags in new[] { "", "u" })
+            {
+                var program = Compile(pattern, flags);
+                Exception? exception = null;
+
+                // A new thread has a new matcher, that did not count any step
+                var thread = new Thread(() =>
+                {
+                    using var engine = new JsEngine(new JsEngineOptions { RegExpTimeout = TimeSpan.FromTicks(1) });
+                    exception = Record.Exception(() => program.Exec(input, 0, sticky: false, engine));
+                });
+                thread.Start();
+                thread.Join();
+                Assert.True(exception is JsTerminationException { Reason: JsTerminationReason.Timeout }, $"{name} (flags: '{flags}'): {exception}");
+            }
+        }
+    }
+
+    // The search of a long prefix uses smaller chunks
+    [Fact]
+    public void Exec_LongPrefix()
+    {
+        var literal = string.Concat(Enumerable.Repeat("abc", 10_000));
+        foreach (var start in new[] { 0, 1, 2235, 2236, 2237, 2238, 4473, 50_000 })
+        {
+            var padding = new string('x', start);
+            Assert.Equal(start, Index(literal, "", padding + literal + "x"));
+            Assert.Equal(start, Index(literal + "d", "", padding + literal + "d"));
+            Assert.Equal(start, Index(literal + "d", "i", padding + literal + "D"));
+            Assert.Equal(-1, Index(literal + "d", "", padding + literal + "abc"));
+        }
+
+        // The first and the last characters of the prefix are found at each position, and its middle is not
+        var half = new string('a', 3_000_000);
+        var program = Compile(half + "b" + half.Replace('a', 'c'), "");
+        var input = half + half + half.Replace('a', 'c') + half.Replace('a', 'c');
+        using var engine = new JsEngine(new JsEngineOptions { RegExpTimeout = TimeSpan.FromMilliseconds(50) });
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        var exception = Assert.Throws<JsTerminationException>(() => program.Exec(input, 0, sticky: false, engine));
+        Assert.Equal(JsTerminationReason.Timeout, exception.Reason);
+        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(20), $"Elapsed: {stopwatch.Elapsed}");
+    }
+
     [Fact]
     public void Exec_DeepNesting()
     {
@@ -724,6 +857,79 @@ public sealed class RegExpMatcherTests
         Assert.Null(Exec("a{1001,}", "", new string('a', 1000)));
         Assert.Null(Exec("(?:a|b){4294967295}", "", "ab"));
         Assert.Equal("", Exec("a{0,4294967295}?", "", "aaa")?[0]);
+    }
+
+    // The mandatory iterations that match the empty string are not run one by one: the backtracking stack of these patterns exceeded its limit
+    [Theory]
+    [InlineData("(?:){2147483647}", "ab", new[] { "" })]
+    [InlineData("(?:a?){2147483647}", "aab", new[] { "aa" })]
+    [InlineData("(?:a?){2147483647,}b", "aab", new[] { "aab" })]
+    [InlineData("(a?){2000000000}", "aab", new[] { "aa", "" })]
+    [InlineData("(a?){2000000000}?b", "aab", new[] { "aab", "" })]
+    [InlineData("(?:(a)|b|){2000000000}$", "ab", new[] { "ab", null })]
+    [InlineData("(?:\\b){2000000000}a", "-a", new[] { "a" })]
+    [InlineData("(?:(?=(a))){2000000000}", "-a", new[] { "", "a" })]
+    [InlineData("(?:(?:a?){50000}b?){50000}", "aabab", new[] { "aabab" })]
+    [InlineData("(?<=(a?){2000000000})b", "aab", new[] { "b", "" })]
+    [InlineData("(?:x*){2000000000}y", "xxz", null)]
+    [InlineData("(b)(?:\\1|){2000000000}c", "abbbc", new[] { "bbbc", "b" })]
+    public void Exec_LargeQuantifiers_EmptyIterations(string pattern, string input, string?[]? expected)
+    {
+        using var engine = new JsEngine(new JsEngineOptions { RegExpTimeout = TimeSpan.FromSeconds(20) });
+        foreach (var flags in new[] { "", "u" })
+        {
+            var captures = Compile(pattern, flags).Exec(input, 0, sticky: false, engine);
+            Assert.Equal(expected, captures?.Chunk(2).Select(range => range[0] < 0 ? null : input[range[0]..range[1]]).ToArray());
+        }
+    }
+
+    // The expected results are the ones of V8
+    [Theory]
+    [InlineData("^(?:|a|aab){2}(?=$|b)", "aab", new[] { "aab" })]
+    [InlineData("^(?:|(a)){3}$", "a", new[] { "a", "a" })]
+    [InlineData("^(?:(a)|){3}$", "a", new[] { "a", null })]
+    [InlineData("^(?:a|()){3}\\1$", "a", new[] { "a", "" })]
+    [InlineData("^(?:(a)|){2}\\1b", "aab", new[] { "aab", "a" })]
+    public void Exec_EmptyIterationsBelowTheMinimum(string pattern, string input, string?[]? expected)
+    {
+        Assert.Equal(expected, Exec(pattern, "", input));
+    }
+
+    // The programs without the shortcuts run every iteration
+    [Fact]
+    public void Exec_EmptyIterationsBelowTheMinimum_MatchUnoptimizedPrograms()
+    {
+        string[] bodies =
+        [
+            "", "a?", "a??", "a*", "|a", "a|", "a||b", "(a)|", "|(a)", "(a?)", "(a??)", "(a)?", "(a)?(b)?", "(|a)(b|)", "a|(b)|", "a|b?", "ab|a|", "ab|b|a|", "|ab|b", "(ab|a|)b?",
+            "\\b", "\\b|a", "a|\\b", "^", "^|a", "(?=a)", "(?=(a))", "(?=(a)|)", "(?!a)", "(?!a)|a", "(?:(?=(a))|b)?", "(?<=a)|a", "(?<=(a)|)a?", "(?:a?){2}", "(?:(a)?){2,3}", "(?:a|){2}b?", "(?:(a)|b|){3}",
+            "\\1", "\\1|", "\\1|a", "(a?)\\1", "(a|)\\2?", "(?:\\1|(a))?", "()", "()|a", "a|()",
+        ];
+        string[] quantifiers = ["{2}", "{3}", "{4}", "{2}?", "{3,}", "{3,}?", "{2,3}", "{3,5}", "{3,5}?"];
+        string[] contexts = ["%", "^%$", "^%b", "%(?=$|b)", "(b|)%\\1$", "^%\\1b", "(?<=%)b", "(?<=^%)b", "(?:%b|a)*$", "(?=%b)a", "^(?:%|.)c"];
+        string[] inputs = ["", "a", "b", "aab", "abab", "baac", "aaaaab", "abbaab"];
+        var comparisons = 0;
+        foreach (var body in bodies)
+        {
+            foreach (var quantifier in quantifiers)
+            {
+                foreach (var context in contexts)
+                {
+                    var pattern = context.Replace("%", $"(?:{body}){quantifier}", StringComparison.Ordinal);
+                    var optimized = RegExpProgram.Compile(pattern, RegExpFlags.None, out _)!;
+                    var unoptimized = RegExpProgram.CompileUnoptimized(pattern, RegExpFlags.None, out _)!;
+                    foreach (var input in inputs)
+                    {
+                        comparisons++;
+                        var expected = unoptimized.Exec(input, 0, sticky: false, engine: null);
+                        var actual = optimized.Exec(input, 0, sticky: false, engine: null);
+                        Assert.True(expected is null ? actual is null : actual is not null && expected.AsSpan().SequenceEqual(actual), $"/{pattern}/ on \"{input}\"");
+                    }
+                }
+            }
+        }
+
+        Assert.Equal(bodies.Length * quantifiers.Length * contexts.Length * inputs.Length, comparisons);
     }
 
     /// <summary>
@@ -1065,15 +1271,154 @@ public sealed class RegExpMatcherTests
         Assert.Equal(["uuu"], Exec("\\u{3}", "", "uuu"));
     }
 
+    // Two groups may have the same name when at most one of them participates in a match. V8 gives the same results
+    [Theory]
+    [InlineData("(?<a>x)|(?<a>y)", true)]
+    [InlineData("(?<a>x)(?<a>y)", false)]
+    [InlineData("(?:(?<a>x)|(?<a>y))(?<a>z)", false)]
+    [InlineData("(?:(?<a>x)|(?<a>y))|(?<a>z)", true)]
+    [InlineData("(?<a>(?<a>x))", false)]
+    [InlineData("(?<a>x(?:b|(?<a>y)))", false)]
+    [InlineData("(?:(?<a>x)|(?:(?<a>y)|(?<a>z)))|(?<a>w)", true)]
+    [InlineData("(?:(?:(?<a>x)|b)c|d)(?<a>e)", false)]
+    [InlineData("(?:(?:(?<a>x)|b)c|(?<a>e))", true)]
+    [InlineData("(?<a>x)|(?<b>y)(?<a>z)|(?<b>w)", true)]
+    [InlineData("(?<a>x)|(?<b>y)|(?<a>z)(?<b>w)(?<b>v)", false)]
+    [InlineData("(?=(?<a>x))|(?<a>y)", true)]
+    [InlineData("(?=(?<a>x))(?<a>y)", false)]
+    [InlineData("(?:(?<a>1)|2)|(?:(?<a>3)|(?:4|(?<a>5)))", true)]
+    [InlineData("(?:(?<a>1)|(?:(?<a>3)|(?:4|(?<a>5)))6)(?<a>7)|8", false)]
+
+    // V8 accepts this one, although both groups participate in the match of "xe" (MightBothParticipate)
+    [InlineData("(?:(?<a>x)|b)(?:c|(?<a>e))", false)]
+    public void Parse_DuplicateGroupNames(string pattern, bool expected)
+    {
+        Assert.Equal(expected, RegExpParser.TryParse(pattern, RegExpFlags.None, out _, out _));
+        Assert.Equal(expected, RegExpParser.TryParse(pattern, RegExpFlags.UnicodeSets, out _, out _));
+    }
+
+    // The parser shares the sets of the escapes and of the properties: an operation must not change them. The expected results
+    // are the ones of V8
+    [Theory]
+    [InlineData("[\\p{L}--[a-z]--[A-Y]]+", "v", "abZY\u00E9", "Z")]
+    [InlineData("[[a-z]&&[b-y]&&[c-x]]+", "v", "abcxyz", "cx")]
+    [InlineData("[\\q{ab|cd|e}&&\\q{ab|e}&&\\q{e|ab|x}]+", "v", "cdabex", "abe")]
+    [InlineData("[\\q{ab|cd|e}--\\q{ab|x}--e]+", "v", "abecd", "cd")]
+    [InlineData("[\\w!]\\w", "v", "!!a", "!a")]
+    [InlineData("[\\w!]\\w", "iv", "!!\u017F", "!\u017F")]
+    [InlineData("[\\w--[a-y]]\\w", "iv", "ab_ab", "_a")]
+    [InlineData("[^\\W]\\W", "iv", "!a!", "a!")]
+    [InlineData("[\\p{Lu}x]\\p{Lu}", "iv", "xXa", "xX")]
+    [InlineData("[\\p{Lu}x]\\p{Lu}", "v", "xxA", "xA")]
+    [InlineData("[\\p{RGI_Emoji}--\\q{\U0001F468\u200D\U0001F469\u200D\U0001F467}]\\p{RGI_Emoji}", "v", "\U0001F468\u200D\U0001F469\u200D\U0001F467\U0001F600\U0001F468\u200D\U0001F469\u200D\U0001F467", "\U0001F469\u200D\U0001F467\U0001F600")]
+    [InlineData("[\\p{RGI_Emoji}&&\\q{\U0001F468\u200D\U0001F469\u200D\U0001F467|a}]+", "v", "a\U0001F600\U0001F468\u200D\U0001F469\u200D\U0001F467", "\U0001F468\u200D\U0001F469\u200D\U0001F467")]
+    [InlineData("[\\s\\d\\s\\dx]+\\s", "", "1 x 2 ", "1 x 2 ")]
+    [InlineData("[z-|b-da-cx-y]+", "", "xabcd", "xabcd")]
+    [InlineData("[\\u{10400}-\\u{10410}\\u212A]+", "iv", "k\U00010428K", "k\U00010428K")]
+    public void Exec_ClassSetOperations(string pattern, string flags, string input, string expected)
+    {
+        Assert.Equal(expected, Exec(pattern, flags, input)?[0]);
+        Assert.Equal(expected, Exec($"(?:{pattern}|{pattern}){{1}}", flags, input)?[0]);
+    }
+
+    // The compilation of these patterns took a time and a memory quadratic in their length, or thousands of times the ones
+    // of their first element
+    [Fact]
+    public void Compile_LargePatterns()
+    {
+        var characters = string.Concat(Enumerable.Range(0, 60_000).Select(i => (char)(0x4E00 + (i * 7919 % 20_000))));
+        (string Name, string Pattern, string Flags, int MaxMegabytes)[] cases =
+        [
+            ("characters", "[" + characters + "]", "", 50),
+            ("characters in a set", "[" + characters + "]", "v", 50),
+            ("characters in a set that ignores the case", "[" + characters + "]", "iv", 50),
+            ("strings", "[\\q{" + string.Join('|', characters.AsEnumerable()) + "}]", "v", 50),
+            ("properties of strings", string.Concat(Enumerable.Repeat("\\p{RGI_Emoji}", 500)), "v", 200),
+            ("differences", "[\\p{RGI_Emoji}" + string.Concat(Enumerable.Repeat("--\\p{RGI_Emoji}", 500)) + "]", "v", 50),
+            ("group names", string.Join('|', Enumerable.Repeat("(?<a>)", 150_000)), "", 200),
+            ("named backreferences", string.Join('|', Enumerable.Repeat("(?<a>)", 10_000)) + string.Concat(Enumerable.Repeat("\\k<a>", 10_000)), "", 100),
+            ("escapes", string.Concat(Enumerable.Repeat("\\W", 20_000)), "iv", 50),
+            ("nested sequences", string.Concat(Enumerable.Repeat("(?:", 200)) + string.Concat(Enumerable.Repeat("a*", 50_000)) + string.Concat(Enumerable.Repeat("a*)", 200)), "", 100),
+        ];
+
+        foreach (var (name, pattern, flags, maxMegabytes) in cases)
+        {
+            // The first use of a property creates its tables
+            Compile("\\p{RGI_Emoji}\\W[\\p{L}a]", "iv");
+            var allocatedBytes = GC.GetAllocatedBytesForCurrentThread();
+            var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+            Compile(pattern, flags);
+            allocatedBytes = GC.GetAllocatedBytesForCurrentThread() - allocatedBytes;
+            Assert.True(allocatedBytes < maxMegabytes * 1024L * 1024L, $"{name}: {allocatedBytes / 1024 / 1024} MB");
+            Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(20), $"{name}: {stopwatch.Elapsed}");
+        }
+    }
+
     [Fact]
     public void Parse_TooDeep()
     {
-        var pattern = new string('(', 300) + new string(')', 300);
+        var pattern = new string('(', 1501) + new string(')', 1501);
         Assert.False(RegExpParser.TryParse(pattern, RegExpFlags.None, out _, out var error));
         Assert.Equal(RegExpParser.TooLargeMessage, error);
 
-        pattern = new string('(', 200) + new string(')', 200);
-        Assert.True(RegExpParser.TryParse(pattern, RegExpFlags.None, out var result, out _));
-        Assert.Equal(200, result!.GroupCount);
+        // The default size of the stack of a thread depends on the platform, and the frames are larger in Debug
+        pattern = new string('(', 1500) + new string(')', 1500);
+        var groupCount = 0;
+        var thread = new Thread(() => groupCount = RegExpParser.TryParse(pattern, RegExpFlags.None, out var result, out _) ? result!.GroupCount : -1, maxStackSize: 16 * 1024 * 1024);
+        thread.Start();
+        thread.Join();
+        Assert.Equal(1500, groupCount);
+    }
+
+    // The nesting that the browsers accept is compiled and matched. On a small stack, the pattern is rejected instead of
+    // overflowing the stack
+    [Theory]
+    [InlineData("(", "a", ")", "", "a", "a")]
+    [InlineData("(?:", "a", ")", "", "a", "a")]
+    [InlineData("(?:", "a", ")+", "", "aa", "aa")]
+    [InlineData("(?:", "a", "|b)", "", "a", "a")]
+    [InlineData("(?:x|", "a", ")", "", "a", "a")]
+    [InlineData("(?:", "a", ")??", "", "a", "")]
+    [InlineData("(?:", "a", "b?)", "", "a", "a")]
+    [InlineData("(?=", "a", ")", "", "a", "")]
+    [InlineData("(?!(?!", "a", "))", "", "a", "")]
+    [InlineData("(?<=", "a", ")", "", "a", "")]
+    [InlineData("(?i:", "a", ")", "", "A", "A")]
+    [InlineData("(", "^a", ")", "", "a", "a")]
+    [InlineData("[", "a", "]", "v", "a", "a")]
+    [InlineData("[^", "a", "]", "v", "a", "a")]
+    public void Compile_DeepNesting(string open, string body, string close, string flags, string input, string expected)
+    {
+        var levels = 1500 / open.Count(c => c is '(' or '[');
+        var pattern = string.Concat(Enumerable.Repeat(open, levels)) + body + string.Concat(Enumerable.Repeat(close, levels));
+
+        RunOnThread(16 * 1024 * 1024, () => Assert.Equal(expected, Exec(pattern, flags, input)![0]));
+        RunOnThread(256 * 1024, () =>
+        {
+            if (RegExpProgram.Compile(pattern, ParseFlags(flags), out var error) is null)
+            {
+                Assert.Equal(RegExpParser.TooLargeMessage, error);
+            }
+
+            if (RegExpProgram.CompileUnoptimized(pattern, ParseFlags(flags), out error) is null)
+            {
+                Assert.Equal(RegExpParser.TooLargeMessage, error);
+            }
+        });
+
+        static RegExpFlags ParseFlags(string flags)
+        {
+            Assert.True(RegExpFlagsExtensions.TryParse(flags, out var result));
+            return result;
+        }
+
+        static void RunOnThread(int stackSize, Action action)
+        {
+            Exception? exception = null;
+            var thread = new Thread(() => exception = Record.Exception(action), stackSize);
+            thread.Start();
+            thread.Join();
+            Assert.Null(exception);
+        }
     }
 }

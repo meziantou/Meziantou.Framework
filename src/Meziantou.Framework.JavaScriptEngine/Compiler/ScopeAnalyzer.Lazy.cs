@@ -7,7 +7,8 @@ namespace Meziantou.Framework.JavaScriptEngine.Compiler;
 /// needs to know what the function can reference, to store these bindings in the environments (the names of its
 /// identifiers, and the this, new.target and super of its enclosing function for an arrow function). The function is
 /// compiled on its first call, in the scopes that enclose it (<see cref="ScopeSnapshot"/>). A function that contains a
-/// direct eval is analyzed with its enclosing code: the eval code can see everything.
+/// direct eval is analyzed with its enclosing code (the eval code can see everything), and so is a function that is
+/// immediately invoked.
 /// </summary>
 internal sealed partial class ScopeAnalyzer
 {
@@ -20,12 +21,29 @@ internal sealed partial class ScopeAnalyzer
     /// <summary>Gets or sets the function compiled with the program (the function of a dynamic function).</summary>
     private FunctionNode? _eagerFunction;
 
-    /// <summary>Visits a nested function: it is compiled on its first call, unless it contains a direct eval.</summary>
+    // The analysis and the generation of the code recurse for each nested function that is not compiled on its first call:
+    // the other ones start a new compilation, with an empty stack
+    private const int MaxImmediatelyInvokedNesting = 16;
+
+    private int _immediatelyInvokedNesting;
+
+    /// <summary>
+    /// Visits a nested function: it is compiled on its first call, unless it is immediately invoked (its body would be
+    /// parsed and analyzed again at once, and once more for each enclosing function) or it contains a direct eval.
+    /// </summary>
     private void VisitNestedFunction(FunctionNode function, Scope parentScope, FunctionInfoKind kind)
     {
         if (ReferenceEquals(function, _eagerFunction) || IsDebuggable)
         {
             VisitFunction(function, parentScope, kind);
+            return;
+        }
+
+        if (function.IsImmediatelyInvoked && _immediatelyInvokedNesting < MaxImmediatelyInvokedNesting)
+        {
+            _immediatelyInvokedNesting++;
+            VisitFunction(function, parentScope, kind);
+            _immediatelyInvokedNesting--;
             return;
         }
 
@@ -88,6 +106,7 @@ internal sealed partial class ScopeAnalyzer
         {
             for (var current = scope; current is not null; current = current.Parent)
             {
+                CompilerStack.CountNode();
                 if (current.Kind != ScopeKind.With && current.Find(name) is { } variable)
                 {
                     CheckNotRegisterOfEnclosingFunction(variable);

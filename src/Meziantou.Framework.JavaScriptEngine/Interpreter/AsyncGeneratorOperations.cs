@@ -1,3 +1,5 @@
+using System.Diagnostics;
+
 namespace Meziantou.Framework.JavaScriptEngine.Interpreter;
 
 /// <summary>The abstract operations of the async generators (https://tc39.es/ecma262/#sec-asyncgenerator-abstract-operations).</summary>
@@ -38,8 +40,7 @@ internal static class AsyncGeneratorOperations
         generator.Queue.Enqueue(new AsyncGeneratorRequest(kind, value, capability));
         if (kind == 2 && state is GeneratorState.SuspendedStart or GeneratorState.Completed)
         {
-            generator.State = GeneratorState.AwaitingReturn;
-            AwaitReturn(generator);
+            DrainQueue(generator);
         }
         else if (state is GeneratorState.SuspendedStart or GeneratorState.SuspendedYield)
         {
@@ -49,90 +50,105 @@ internal static class AsyncGeneratorOperations
         return capability.Promise;
     }
 
+    /// <summary>How <see cref="Run"/> resumes the frame of a generator.</summary>
+    private enum ResumeMode
+    {
+        /// <summary>The body starts.</summary>
+        Start,
+
+        /// <summary>A yield receives the completion of a request.</summary>
+        Yield,
+
+        /// <summary>An await receives the value of a promise.</summary>
+        AwaitFulfilled,
+
+        /// <summary>An await receives the exception of a promise.</summary>
+        AwaitRejected,
+    }
+
     /// <summary>AsyncGeneratorResume: runs the frame with the completion of a request.</summary>
     private static void Resume(JsAsyncGenerator generator, AsyncGeneratorRequest request)
     {
-        var wasStart = generator.State == GeneratorState.SuspendedStart;
+        var mode = generator.State == GeneratorState.SuspendedStart ? ResumeMode.Start : ResumeMode.Yield;
         generator.State = GeneratorState.Executing;
-        JsValue result;
-        try
-        {
-            if (wasStart)
-            {
-                generator.Frame.State = FrameState.Running;
-                result = JsInterpreter.RunGeneratorFrame(generator.Frame);
-            }
-            else
-            {
-                result = JsInterpreter.ResumeGenerator(generator.Frame, request.Value, request.Kind);
-            }
-        }
-        catch (JsException ex)
-        {
-            Complete(generator, ex.Value, isThrow: true);
-            return;
-        }
-        catch (Exception ex)
-        {
-            Abort(generator, ex);
-            throw;
-        }
-
-        HandleFrameOutcome(generator, result);
+        Run(generator, mode, request.Value, request.Kind);
     }
 
-    /// <summary>The frame stopped: it awaits, yields or completed.</summary>
-    private static void HandleFrameOutcome(JsAsyncGenerator generator, JsValue result)
+    /// <summary>
+    /// Runs the frame until an await registers its continuations, until a yield finds no other request, or until the body
+    /// completes. The body resumes in this loop, not in nested calls, after an await whose operand throws and after a yield
+    /// when there are other requests: a script can chain any number of them.
+    /// </summary>
+    private static void Run(JsAsyncGenerator generator, ResumeMode mode, JsValue value, int kind)
     {
         var frame = generator.Frame;
-        switch (frame.State)
+        while (true)
         {
-            case FrameState.SuspendedAwait:
-                JsInterpreter.AwaitInFrame(frame, result, generator, static (state, value) => ResumeAfterAwait((JsAsyncGenerator)state!, value, isThrow: false), static (state, value) => ResumeAfterAwait((JsAsyncGenerator)state!, value, isThrow: true));
+            JsValue result;
+            var isThrow = false;
+            Exception? abort = null;
+            try
+            {
+                switch (mode)
+                {
+                    case ResumeMode.Start:
+                        frame.State = FrameState.Running;
+                        result = JsInterpreter.RunGeneratorFrame(frame);
+                        break;
+                    case ResumeMode.Yield:
+                        result = JsInterpreter.ResumeGenerator(frame, value, kind);
+                        break;
+                    default:
+                        result = JsInterpreter.Resume(frame, value, isThrow: mode == ResumeMode.AwaitRejected);
+                        break;
+                }
+
+                if (frame.State == FrameState.SuspendedAwait)
+                {
+                    if (JsInterpreter.TryAwait(frame, result, generator, static (state, v) => Run((JsAsyncGenerator)state!, ResumeMode.AwaitFulfilled, v, kind: 0), static (state, v) => Run((JsAsyncGenerator)state!, ResumeMode.AwaitRejected, v, kind: 0), out value))
+                        return;
+
+                    mode = ResumeMode.AwaitRejected;
+                    continue;
+                }
+            }
+            catch (JsException ex)
+            {
+                result = ex.Value;
+                isThrow = true;
+                abort = null;
+            }
+            catch (Exception ex) when (JsInterpreter.RecordAbort(ex, out abort))
+            {
+                throw new UnreachableException();
+            }
+            finally
+            {
+                if (abort is not null)
+                {
+                    Abort(generator, abort);
+                }
+            }
+
+            if (isThrow || frame.State != FrameState.SuspendedYield)
+            {
+                Complete(generator, result, isThrow);
                 return;
-            case FrameState.SuspendedYield:
-                Yield(generator, result);
+            }
+
+            // AsyncGeneratorYield: resolves the current request; the next request resumes the generator
+            CompleteStep(generator, result, isThrow: false, done: false, frame.Realm);
+            if (generator.Queue.Count == 0)
+            {
+                generator.State = GeneratorState.SuspendedYield;
                 return;
-            default:
-                Complete(generator, result, isThrow: false);
-                return;
-        }
-    }
+            }
 
-    private static void ResumeAfterAwait(JsAsyncGenerator generator, JsValue value, bool isThrow)
-    {
-        JsValue result;
-        try
-        {
-            result = JsInterpreter.Resume(generator.Frame, value, isThrow);
+            var request = generator.Queue.Peek();
+            mode = ResumeMode.Yield;
+            value = request.Value;
+            kind = request.Kind;
         }
-        catch (JsException ex)
-        {
-            Complete(generator, ex.Value, isThrow: true);
-            return;
-        }
-        catch (Exception ex)
-        {
-            Abort(generator, ex);
-            throw;
-        }
-
-        HandleFrameOutcome(generator, result);
-    }
-
-    /// <summary>AsyncGeneratorYield: resolves the current request; the next request resumes the generator.</summary>
-    private static void Yield(JsAsyncGenerator generator, JsValue value)
-    {
-        var realm = generator.Frame.Realm;
-        CompleteStep(generator, value, isThrow: false, done: false, realm);
-        if (generator.Queue.Count > 0)
-        {
-            generator.State = GeneratorState.SuspendedYield;
-            Resume(generator, generator.Queue.Peek());
-            return;
-        }
-
-        generator.State = GeneratorState.SuspendedYield;
     }
 
     /// <summary>A termination or a .NET exception stopped the body: the generator is completed, the current request is rejected.</summary>
@@ -170,49 +186,41 @@ internal static class AsyncGeneratorOperations
         while (generator.Queue.Count > 0)
         {
             var request = generator.Queue.Peek();
-            if (request.Kind == 2)
+            switch (request.Kind)
             {
-                generator.State = GeneratorState.AwaitingReturn;
-                AwaitReturn(generator);
-                return;
-            }
+                case 2:
+                    generator.State = GeneratorState.AwaitingReturn;
+                    if (TryAwaitReturn(generator, request.Value, out var error))
+                        return;
 
-            if (request.Kind == 1)
-            {
-                CompleteStep(generator, request.Value, isThrow: true, done: true, generator.Frame.Realm);
-            }
-            else
-            {
-                CompleteStep(generator, default, isThrow: false, done: true, generator.Frame.Realm);
+                    generator.State = GeneratorState.Completed;
+                    CompleteStep(generator, error, isThrow: true, done: true, generator.Frame.Realm);
+                    break;
+                case 1:
+                    CompleteStep(generator, request.Value, isThrow: true, done: true, generator.Frame.Realm);
+                    break;
+                default:
+                    CompleteStep(generator, default, isThrow: false, done: true, generator.Frame.Realm);
+                    break;
             }
         }
     }
 
-    /// <summary>AsyncGeneratorAwaitReturn: awaits the value of a return request.</summary>
-    private static void AwaitReturn(JsAsyncGenerator generator)
+    /// <summary>
+    /// AsyncGeneratorAwaitReturn: awaits the value of a return request. False when PromiseResolve throws: the caller rejects
+    /// the request and continues with the next one (in a loop: a script can queue any number of such requests).
+    /// </summary>
+    private static bool TryAwaitReturn(JsAsyncGenerator generator, JsValue value, out JsValue error)
     {
-        var request = generator.Queue.Peek();
-        var realm = generator.Frame.Realm;
-        JsPromise promise;
-        try
-        {
-            promise = JsPromise.PromiseResolve(realm, request.Value);
-        }
-        catch (JsException ex)
-        {
-            generator.State = GeneratorState.Completed;
-            CompleteStep(generator, ex.Value, isThrow: true, done: true, realm);
-            DrainQueue(generator);
-            return;
-        }
-
-        JsPromise.PerformPromiseThen(
-            promise,
-            static (state, value) =>
+        return JsInterpreter.TryAwait(
+            generator.Frame,
+            value,
+            generator,
+            static (state, v) =>
             {
                 var g = (JsAsyncGenerator)state!;
                 g.State = GeneratorState.Completed;
-                CompleteStep(g, value, isThrow: false, done: true, g.Frame.Realm);
+                CompleteStep(g, v, isThrow: false, done: true, g.Frame.Realm);
                 DrainQueue(g);
             },
             static (state, reason) =>
@@ -222,6 +230,6 @@ internal static class AsyncGeneratorOperations
                 CompleteStep(g, reason, isThrow: true, done: true, g.Frame.Realm);
                 DrainQueue(g);
             },
-            generator);
+            out error);
     }
 }

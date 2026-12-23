@@ -1,5 +1,3 @@
-using System.Runtime.CompilerServices;
-
 namespace Meziantou.Framework.JavaScriptEngine;
 
 /// <summary>The WeakMap constructor and WeakMap.prototype (https://tc39.es/ecma262/#sec-weakmap-objects).</summary>
@@ -73,7 +71,7 @@ internal static class WeakMapBuiltins
     {
         var map = ThisWeakMap(thisValue, "delete");
         var key = GetArgument(arguments, 0);
-        return WeakReferences.CanBeHeldWeakly(key) && map.Data.Remove(key.Cell!);
+        return WeakReferences.CanBeHeldWeakly(key) && map.Remove(key.Cell!);
     }
 
     /// <summary>WeakMap.prototype.get(key)</summary>
@@ -81,8 +79,8 @@ internal static class WeakMapBuiltins
     {
         var map = ThisWeakMap(thisValue, "get");
         var key = GetArgument(arguments, 0);
-        if (WeakReferences.CanBeHeldWeakly(key) && map.Data.TryGetValue(key.Cell!, out var box))
-            return box.Value;
+        if (WeakReferences.CanBeHeldWeakly(key) && map.TryGetValue(key.Cell!, out var value))
+            return value;
 
         return JsValue.Undefined;
     }
@@ -92,11 +90,11 @@ internal static class WeakMapBuiltins
     {
         var map = ThisWeakMap(thisValue, "getOrInsert");
         var key = RequireWeakKey(GetArgument(arguments, 0));
-        if (map.Data.TryGetValue(key, out var box))
-            return box.Value;
+        if (map.TryGetValue(key, out var value))
+            return value;
 
-        var value = GetArgument(arguments, 1);
-        map.Data.Add(key, new StrongBox<JsValue>(value));
+        value = GetArgument(arguments, 1);
+        map.SetValue(key, value);
         return value;
     }
 
@@ -110,13 +108,13 @@ internal static class WeakMapBuiltins
 
         var keyValue = GetArgument(arguments, 0);
         var key = RequireWeakKey(keyValue);
-        if (map.Data.TryGetValue(key, out var box))
-            return box.Value;
+        if (map.TryGetValue(key, out var value))
+            return value;
 
-        var value = callback.AsObject().Call(JsValue.Undefined, [keyValue]);
+        value = callback.AsObject().Call(JsValue.Undefined, [keyValue]);
 
         // The callback may have modified the map: an entry it added is overwritten
-        SetValue(map, key, value);
+        map.SetValue(key, value);
         return value;
     }
 
@@ -125,7 +123,7 @@ internal static class WeakMapBuiltins
     {
         var map = ThisWeakMap(thisValue, "has");
         var key = GetArgument(arguments, 0);
-        return WeakReferences.CanBeHeldWeakly(key) && map.Data.TryGetValue(key.Cell!, out _);
+        return WeakReferences.CanBeHeldWeakly(key) && map.TryGetValue(key.Cell!, out _);
     }
 
     /// <summary>WeakMap.prototype.set(key, value)</summary>
@@ -133,20 +131,8 @@ internal static class WeakMapBuiltins
     {
         var map = ThisWeakMap(thisValue, "set");
         var key = RequireWeakKey(GetArgument(arguments, 0));
-        SetValue(map, key, GetArgument(arguments, 1));
+        map.SetValue(key, GetArgument(arguments, 1));
         return map;
-    }
-
-    private static void SetValue(JsWeakMap map, JsCell key, JsValue value)
-    {
-        if (map.Data.TryGetValue(key, out var box))
-        {
-            box.Value = value;
-        }
-        else
-        {
-            map.Data.Add(key, new StrongBox<JsValue>(value));
-        }
     }
 }
 
@@ -213,7 +199,7 @@ internal static class WeakSetBuiltins
         if (!WeakReferences.CanBeHeldWeakly(value))
             return ThrowHelper.ThrowTypeError<JsValue>($"Invalid value used in weak set: {JsOperations.DescribeForError(value)}");
 
-        set.Data.TryAdd(value.Cell!, JsWeakSet.Present);
+        set.Add(value.Cell!);
         return set;
     }
 
@@ -222,7 +208,7 @@ internal static class WeakSetBuiltins
     {
         var set = ThisWeakSet(thisValue, "delete");
         var value = GetArgument(arguments, 0);
-        return WeakReferences.CanBeHeldWeakly(value) && set.Data.Remove(value.Cell!);
+        return WeakReferences.CanBeHeldWeakly(value) && set.Remove(value.Cell!);
     }
 
     /// <summary>WeakSet.prototype.has(value)</summary>
@@ -230,6 +216,6 @@ internal static class WeakSetBuiltins
     {
         var set = ThisWeakSet(thisValue, "has");
         var value = GetArgument(arguments, 0);
-        return WeakReferences.CanBeHeldWeakly(value) && set.Data.TryGetValue(value.Cell!, out _);
+        return WeakReferences.CanBeHeldWeakly(value) && set.Contains(value.Cell!);
     }
 }

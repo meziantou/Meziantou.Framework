@@ -43,20 +43,34 @@ Assert.Equal("RangeError", realm.Execute("function f() { return 1 + f(); } try {
 
 - The limits are off by default, except [RecursionLimit](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.RecursionLimit) and [MaxBigIntBitLength](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.MaxBigIntBitLength).
 - A [JsTerminationException](cref:Meziantou.Framework.JavaScriptEngine.JsTerminationException) cannot be caught by JavaScript code: neither the `catch` nor the `finally` blocks of the script run. The realm can still run code afterwards, but the state that the stopped script left may be incomplete: discard the realm when the script is not trusted. The generators, async functions and modules that it stopped are completed: the promises of the async functions and of the modules are rejected with an error such as `Error: The execution was terminated: The script exceeded its time limit`.
-- `MemoryLimit` counts what the thread allocates, not the memory that the script keeps: a script that allocates and drops many objects reaches it too, and so does the allocation of your .NET functions. The built-ins check it before they create a large string or array, and the regular expressions check it before they grow their backtracking stack.
-- The regular expressions use a backtracking matcher: some patterns, such as `/^(a+)+$/`, take an exponential time on some strings. The matcher checks the limits and the cancellation while it backtracks and while it scans the string for the position where a match can start, so `Timeout`, [RegExpTimeout](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.RegExpTimeout) and the [CancellationToken](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.CancellationToken) stop a long match, even one that never backtracks.
+- `MemoryLimit` counts what the thread allocates, not the memory that the script keeps: a script that allocates and drops many objects reaches it too, and so does the allocation of your .NET functions. The built-ins check it before they create a large string or array, and the regular expressions check it before they grow their backtracking stack. A substring of at least 256 characters (`slice`, `substring`, `trim`...) shares the characters of the original string when it holds at least half of them, so a tokenizer that removes the start of a long string at each step does not copy the rest each time. An operation that needs the whole substring as a .NET string, such as `toUpperCase` or reading the value from .NET, copies it then.
+- The regular expressions use a backtracking matcher: some patterns, such as `/^(a+)+$/`, take an exponential time on some strings. The matcher checks the limits and the cancellation while it backtracks and while it scans the string for the position where a match can start, so `Timeout`, [RegExpTimeout](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.RegExpTimeout) and the [CancellationToken](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.CancellationToken) stop a long match, even one that never backtracks. The compilation of the pattern checks `Timeout`, `MemoryLimit` and the cancellation, not `RegExpTimeout`.
 - A BigInt has at most [MaxBigIntBitLength](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.MaxBigIntBitLength) bits, 2^30 by default as in V8: a larger result is a `RangeError`, thrown before the result is computed (`**`, `*`, `<<`, `+`, `-`, `BigInt.asUintN`, and the conversion of a string, such as `BigInt("123...")`). The powers of `0n`, `1n` and `-1n` are exact whatever the exponent. A large value takes seconds to compute: `6n ** 30n ** 5n` has 63 million bits, within the default limit. Set a lower limit, such as the 2^20 bits of SpiderMonkey, to bound the work of every BigInt operation to a few milliseconds instead of relying on `Timeout` to stop it. The BigInt literals of the source code are not limited: the size of the source bounds them.
 - The operations on large BigInt values check the limits too. The multiplications, the exponentiations and the conversions from and to strings are split into parts of about 100 ms, and the limits are checked between the parts. The other operations take a time proportional to the size of the values, except a division or a remainder, which runs at once: a division of two numbers of hundreds of millions of bits can exceed `Timeout` by minutes. A large multiplication allocates temporary values, which count toward `MemoryLimit`. On .NET 11, splitting an operation makes it up to 50% slower, so when no `Timeout`, `MemoryLimit` or cancellation token applies, the engine computes it at once with `BigInteger`. On .NET 10, only the parsing is faster at once: there, the split multiplications, powers and decimal conversions to strings are as fast as `BigInteger` or faster.
-- A call with a list of arguments (`f.apply(thisArg, list)`, `Reflect.apply`, `Reflect.construct`) takes at most 500,000 arguments, the limit of SpiderMonkey: a longer list, such as `Math.max.apply(null, { length: 1e7 })`, is a `RangeError`, thrown before its elements are read. V8 and JavaScriptCore throw a `RangeError` for fewer arguments.
-- The interpreter and the compiled code of the hot functions do not use the .NET stack for JavaScript calls, so a deep recursion of JavaScript code never overflows the stack of the thread; a recursion through .NET functions throws a `RangeError` before it does.
+- A call with a list of arguments (`f.apply(thisArg, list)`, `Reflect.apply`, `Reflect.construct`) takes at most 500,000 arguments, the limit of SpiderMonkey: a longer list, such as `Math.max.apply(null, { length: 1e7 })`, is a `RangeError`, thrown before its elements are read. The same limit applies to the captures that a custom `exec` method returns to `replace` with a replacer function. V8 and JavaScriptCore throw a `RangeError` for fewer arguments.
+- The calls of JavaScript functions by JavaScript code do not use the .NET stack, including the ones through `call`, `apply`, `Reflect.apply` and a bound function: [RecursionLimit](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.RecursionLimit) bounds their depth. The other calls are nested .NET calls: the callback of a built-in (`array.map(f)`, `sort`, `replace`, `JSON.stringify`), a getter, a setter, `toString`, a generator, an async function, a proxy, a .NET function that calls the script, and `super()` once the constructor is compiled. A recursion through them throws the same `RangeError` before the stack of the thread overflows, often long before [RecursionLimit](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.RecursionLimit).
+- A nested call takes 1 to 3 KB of stack: a recursion through `array.map` or a getter reaches about 1,000 levels on a thread with a stack of 1.5 MB, and about 300 with 500 KB. To run scripts that need more, such as a recursive visitor of a deep tree, run the engine on a thread created with a larger stack (`new Thread(start, maxStackSize)`).
+- The length of a chain of imports or re-exports does not use the stack either. The module that a deferred namespace (`import defer`) evaluates when it is read runs in a nested call, which counts in the `RecursionLimit`.
+
+### When the limits are checked
+
+The running script counts its loop iterations, its calls and the work of its built-ins, and checks the limits every 1,024 iterations or calls and every 65,536 units of work. This is not often enough when each call is slow: 1,024 calls of a function that takes 10 ms last 10 seconds. The engine therefore checks the limits at other moments too:
+
+- When `Timeout` elapses or when the execution is canceled, a timer and the cancellation token request a check, and the script stops at its next loop iteration or call. The timer is created by the first entry that has a `Timeout`, and the next entries share it. [Dispose](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.Dispose) releases it. On the browser (WebAssembly), the script runs on the only thread, where no timer can fire: only the counters check the limits.
+- When a built-in or one of your .NET functions returns, `MemoryLimit` is checked. The built-ins check it before their large allocations, so a script exceeds the limit by a few small allocations, or by the allocations of one of your functions.
+
+`MaxStatements` does not depend on the time: a script stops at the same statement each time it runs. `Timeout` measures the elapsed time of the machine, not the time of the [TimeProvider](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.TimeProvider).
+
+The operations whose duration depends on the size of a value count their work, so they check the limits while they run: searching, filling, reversing, sorting or encoding a typed array; comparing a long string, changing its case or converting it to a number; listing or copying the properties of a large object (`Object.keys`, `{ ...o }`, `for...in`); walking a long chain of prototypes; the arithmetic of the large BigInt values... A few operations count their work before they start, but cannot stop in the middle: the division of two large BigInt values, the formatting of a large BigInt by `Intl.NumberFormat`, the conversion of a string of millions of digits to a number, and a single copy or fill of memory. Lower [MaxBigIntBitLength](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.MaxBigIntBitLength) to bound the first two.
 
 ### What the limits cover
 
 An entry includes everything the engine does for it, not only the JavaScript code:
 
-- The parsing and the compilation of the source of [Execute](cref:Meziantou.Framework.JavaScriptEngine.JsRealm.Execute), [ParseModule](cref:Meziantou.Framework.JavaScriptEngine.JsRealm.ParseModule), `eval` and `new Function`: the parser and the compiler check the limits periodically, so a huge source is stopped by `Timeout`, `MemoryLimit` or the cancellation like a long loop. [JsPreparedScript.Parse](cref:Meziantou.Framework.JavaScriptEngine.JsPreparedScript.Parse) runs outside any entry: parse it in an execution scope (below) to bound it. Bound the length of the source yourself when you do not want to parse a huge one at all.
+- The parsing and the compilation of the source of [Execute](cref:Meziantou.Framework.JavaScriptEngine.JsRealm.Execute), [Evaluate](cref:Meziantou.Framework.JavaScriptEngine.JsRealm.Evaluate), [ParseModule](cref:Meziantou.Framework.JavaScriptEngine.JsRealm.ParseModule), [CreateJsonModule](cref:Meziantou.Framework.JavaScriptEngine.JsRealm.CreateJsonModule), `eval` and `new Function`: the parser and the compiler check the limits periodically, so a huge source is stopped by `Timeout`, `MemoryLimit` or the cancellation like a long loop. [JsPreparedScript.Parse](cref:Meziantou.Framework.JavaScriptEngine.JsPreparedScript.Parse) runs outside any entry: parse it in an execution scope (below) to bound it. Bound the length of the source yourself when you do not want to parse a huge one at all.
+- The conversions to .NET values with [ToDotNet](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.ToDotNet), and the arguments of the typed functions: each element counts, so a sparse array or a huge object is stopped by `Timeout` or `MemoryLimit`.
 - The built-ins called by .NET: `engine.Call(repeat, "abcd", 1 << 26)` is stopped by `MemoryLimit` as `'abcd'.repeat(1 << 26)` is in a script.
-- The long operations of the built-ins (sorting a large typed array, normalizing or splitting a long string, joining or searching a large array, reading the list of arguments of `apply`...), which check the limits while they run.
+- The long operations of the built-ins (sorting a large array or an array of long strings, searching in a long string, normalizing or splitting it, joining, searching, reversing or splicing a large array, skipping its holes, parsing a long JSON text, compiling the pattern of `new RegExp`, reading the list of arguments of `apply`...), which check the limits while they run.
 - `Atomics.wait`: a blocking wait is bounded by the time left to the entry, and stops when the execution is canceled. Set [CanBlock](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.CanBlock) to `false` to forbid the blocking waits: `Atomics.wait` then throws a `TypeError`, as on the main thread of a browser. When the engine itself runs on the browser (WebAssembly), it never blocks, whatever the value.
 
 The straight-line code between two loops or calls is not counted by `MaxStatements`: it is bounded by the length of the source, whose parsing is checked.
@@ -104,6 +118,41 @@ Assert.Equal(2, realm.Execute("1 + 1").AsNumber());
 - The token of the scope can be canceled from any thread. The engine and the .NET functions that call `engine.CheckInterrupt()` check it with the limits.
 - The scopes nest: an inner scope adds its limits until it is disposed. Dispose them in the reverse order, on the thread that entered them.
 - A scope also makes the engine the engine of the thread, as [Enter](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.Enter) does.
+- A scope belongs to one thread: do not `await` in it (see [Threads](03-EnginesAndRealms.md#threads)).
+
+### Limit asynchronous work
+
+[RunUntilSettledAsync](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.RunUntilSettledAsync) runs the jobs on several threads, and waits between them. Give it a [JsExecutionLimits](cref:Meziantou.Framework.JavaScriptEngine.JsExecutionLimits) to bound the whole operation:
+
+<!-- ref:../../tests/Meziantou.Framework.JavaScriptEngine.Tests/JsEngineEmbeddingTests.cs;region=JavaScriptEngine_AsyncLimits;format=md-fenced-code-block;dedent=true -->
+```csharp
+using var engine = new JsEngine();
+var realm = engine.CreateRealm();
+using (engine.Enter())
+{
+    realm.GlobalObject.SetProperty("delay", realm.CreateFunction("delay", 1, (_, arguments) =>
+        realm.CreatePromise(Task.Delay(TimeSpan.FromMilliseconds(engine.ToNumber(arguments[0]))))));
+}
+
+// The jobs keep enqueuing jobs, each one after a .NET task: the limits apply to all of them, on any thread
+var promise = realm.Execute("(async () => { for (;;) await delay(1); })()");
+var limits = new JsExecutionLimits { MaxStatements = 20, Timeout = TimeSpan.FromMinutes(1) };
+var exception = await Assert.ThrowsAsync<JsTerminationException>(() => engine.RunUntilSettledAsync(promise, limits));
+Assert.Equal(JsTerminationReason.StatementLimit, exception.Reason);
+
+// The timeout includes the waits
+promise = realm.Execute("new Promise(() => {})");
+limits = new JsExecutionLimits { Timeout = TimeSpan.FromMilliseconds(50) };
+exception = await Assert.ThrowsAsync<JsTerminationException>(() => engine.RunUntilSettledAsync(promise, limits));
+Assert.Equal(JsTerminationReason.Timeout, exception.Reason);
+```
+<!-- endref -->
+
+- `Timeout` includes the waits for the .NET tasks and for the timers.
+- `MemoryLimit` and [MaxStatements](cref:Meziantou.Framework.JavaScriptEngine.JsExecutionLimits.MaxStatements) count the jobs that the operation runs, on every thread. They do not count the code that you run yourself between the jobs.
+- The limits of the options still apply to each job.
+- The exception is a [JsTerminationException](cref:Meziantou.Framework.JavaScriptEngine.JsTerminationException), also when the token of the limits is canceled. The overload that takes a `CancellationToken` throws an `OperationCanceledException`.
+- The promise stays pending when the operation stops during a wait: another call can wait for it.
 
 ## Change the limits of an engine
 
@@ -214,7 +263,7 @@ Assert.Equal(JsTerminationReason.Canceled, exception.Reason);
 The limits are cooperative, not an isolation of the process:
 
 - The engine checks them while JavaScript code runs and while the built-ins work. Your .NET functions are not interrupted: call `engine.CheckInterrupt()` in the long ones, and bound the work they do for a script.
-- They apply to each entry into JavaScript. [RunJobs](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.RunJobs) runs each job as an entry, so a script that keeps enqueuing short jobs never exceeds them: bound the whole work with the cancellation token, and bound the number of times your event loop runs the jobs.
+- They apply to each entry into JavaScript. [RunJobs](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.RunJobs) runs each job as an entry, so a script that keeps enqueuing short jobs never exceeds them: bound the whole work with the cancellation token or with the limits of [RunUntilSettledAsync](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.RunUntilSettledAsync), and bound the number of times your event loop runs the jobs.
 - The memory limit counts the allocations of the thread; it does not protect the process from a script that keeps a lot of memory alive in the realm between two entries. Discard the realm, or the engine, once the work is done.
 - A stack overflow or an out-of-memory condition of the process cannot be caught: to contain a script completely, run it in another process.
 
@@ -224,6 +273,7 @@ To run code you do not trust:
 - Lower [MaxBigIntBitLength](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.MaxBigIntBitLength) (2^20 bits, the limit of SpiderMonkey, is enough for most scripts), so that one BigInt operation cannot run for seconds.
 - Set [AllowStringCompilation](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.AllowStringCompilation) to false, unless the scripts need `eval`.
 - Expose the smallest API you can, and validate every argument of your .NET functions as you would validate the input of a web API.
+- Do not disclose the messages of your exceptions. The .NET exceptions that stop a script go to your code, and the scripts only see a generic error in the promises that these exceptions reject: keep [ExposeExceptionDetails](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.ExposeExceptionDetails) to `false`, its default. The messages that you give to the scripts yourself are not filtered: the ones of [CreateException](cref:Meziantou.Framework.JavaScriptEngine.JsRealm.CreateException), of [JsException](cref:Meziantou.Framework.JavaScriptEngine.JsException), and of the exceptions of a task converted to a promise (see [Async code and promises](06-AsyncAndPromises.md)).
 - Give each user or tenant its own realm, or its own engine, so that a script cannot see or change what another one left in the global object or the built-ins.
 - Removing a global property, such as `eval`, does not remove the feature: the scripts can reach the constructors through the prototypes (`(function () {}).constructor`). Use the host methods instead, as above.
 - Catch [JsTerminationException](cref:Meziantou.Framework.JavaScriptEngine.JsTerminationException) and [JsException](cref:Meziantou.Framework.JavaScriptEngine.JsException) around the calls into JavaScript, and let the other exceptions, which come from your .NET code, go to your error handling.

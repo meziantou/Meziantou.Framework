@@ -718,6 +718,240 @@ public sealed class ArrayBuiltinsTests
         Assert.Equal("threelast,last,three,false,false,2,getter,added,1,3", result);
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("Object.defineProperty(a, 4, { get() { return 'g'; }, set() { }, configurable: true });")]
+    public void Holes_MovingMethods_ScaleLinearly(string setup)
+    {
+        // The upper half of the array and one element out of two of its lower half are holes: the search of the next
+        // element used to read the holes of the upper half again for each element of the lower half
+        var result = BuiltinsTestContext.ExecuteWithinBudget($$"""
+            const n = 400000;
+            const create = () => {
+              const a = Array(n).fill(1);
+              for (let i = 0; i < n; i++) if (i >= n / 2 || i % 2 === 0) delete a[i];
+              {{setup}}
+              return a;
+            };
+            const count = a => { let c = 0; for (const key in a) c++; return c; };
+            const reversed = create().reverse();
+            const spliced = reversed.slice();
+            const deleted = spliced.splice(1, n / 2);
+            const inserted = create();
+            inserted.splice(1, 0, 'x', 'y');
+            const copied = create();
+            copied.copyWithin(n / 2, 0);
+            [reversed.length, count(reversed) >= n / 4, n - 2 in reversed, 0 in reversed, spliced.length, count(deleted) + count(spliced) === count(reversed),
+             inserted.length, inserted[1], inserted[2], 3 in inserted, count(copied) >= n / 2, n - 1 in copied].join()
+            """);
+        Assert.Equal("400000,true,true,false,200000,true,400002,x,y,true,true,true", result);
+    }
+
+    [Fact]
+    public void Holes_SkippedSlotsAreCountedOnceAsWork()
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        realm.Execute("""
+            const n = 200000;
+            const holes = Array(n).fill(1);
+            for (let i = 0; i < n; i++) if (i >= n / 2 || i % 2 === 0) delete holes[i];
+            const arrayLike = { length: n };
+            for (const i in holes) arrayLike[i] = 1;
+
+            // Elements in the property table (they are not enumerable) before a hole at each index of the dense storage
+            const mixed = Array(n).fill(1);
+            for (let i = 0; i < n - 1; i++) delete mixed[i];
+            for (let i = 0; i < n - 1; i += 4) Object.defineProperty(mixed, i, { value: 2, configurable: true });
+            """);
+        foreach (var code in (string[])[
+            "Array.prototype.reverse.call(arrayLike)",
+            "Array.prototype.splice.call(arrayLike, 0, 1000)",
+            "Array.prototype.copyWithin.call(arrayLike, 0, n / 2)",
+            "mixed.indexOf(-1)",
+            "mixed.forEach(() => { })",
+            "holes.forEach(() => { })",
+            "holes.reverse()"])
+        {
+            var start = engine.WorkCounter;
+            realm.Execute(code);
+            Assert.InRange(engine.WorkCounter - start, 50_000, 2_000_000);
+        }
+    }
+
+    [Fact]
+    public void Sparse_MovingMethods_ScaleLinearly()
+    {
+        // The indices of the property table are added and removed in the middle of the sorted ones
+        var result = BuiltinsTestContext.ExecuteWithinBudget("""
+            const n = 400000;
+            const a = [];
+            for (let i = 0; i < n; i++) a[1e6 + i * 1000] = i;
+            a.reverse();
+            const first = a[0];
+            a.splice(0, 1, 'x', 'y', 'z');
+            let sorted = true, previous = -1, count = 0;
+            for (const key in a) { sorted &&= previous < +key; previous = +key; count++; }
+            [first, a[0], a[1], a[2], a[1002], a.length, sorted, count, a.at(-1), a.lastIndexOf(0)].join()
+            """);
+        Assert.Equal("399999,x,y,z,399998,400999003,true,400002,,399999002", result);
+    }
+
+    [Fact]
+    public void MovingMethods_MatchTheGeneralAlgorithm()
+    {
+        // The same operations on an array (dense elements, holes, sparse elements, accessors that change the array) and on
+        // a proxy of another array, which uses the general algorithm (the fuzz target javascript-array-algorithms has more operations)
+        using var engine = new JsEngine();
+        var result = engine.CreateRealm().Execute("""
+            let seed = 1;
+            const random = n => ((seed = (seed * 1103515245 + 12345) % 2147483648) >>> 8) % n;
+            const describe = a => a.length + ':' + Reflect.ownKeys(a).map(k => { const d = Object.getOwnPropertyDescriptor(a, k); return k + '=' + (d.get ? 'get' : typeof d.value + d.value) + d.configurable; }).join();
+            const methods = ['reverse', 'splice', 'shift', 'unshift', 'copyWithin', 'push', 'pop', 'fill', 'indexOf', 'lastIndexOf'];
+            const run = () => {
+              const arrays = [[], []];
+              const targets = [arrays[0], new Proxy(arrays[1], {})];
+              const logs = [[], []];
+              for (let step = 0; step < 40; step++) {
+                const kind = random(8), x = random(10) < 8 ? random(40) : random(1500), y = random(40), value = random(2) ? step : 's' + step;
+                const method = methods[random(methods.length)];
+                const args = method === 'splice' ? [x, y, ...Array(random(4)).fill(value)] : method === 'copyWithin' ? [x, y, y + random(100)] : method === 'fill' ? [value, y, x] : [value, x].slice(0, random(3));
+                const results = targets.map((t, i) => {
+                  try {
+                    if (kind < 3) for (let k = x; k < x + y; k++) t[k] = value;
+                    else if (kind < 5) for (let k = 0; k < x + y; k++) if (k % (2 + (y % 3))) delete t[k];
+                    if (kind === 6) Object.defineProperty(t, x, { get() { logs[i].push('get' + x); if (y % 3 === 0) t[y] = 'added'; if (y % 3 === 1) delete t[y]; return value; }, set(v) { logs[i].push('set' + x + v); }, configurable: y % 10 !== 0, enumerable: true });
+                    if (kind === 7 && y === 0) Object.freeze(t);
+                    const r = Array.prototype[method].apply(t, args);
+                    return Array.isArray(r) ? describe(r) : typeof r + r;
+                  } catch (e) { return e.name; }
+                });
+                const expected = [results[1], describe(arrays[1]), logs[1].join()].join(' ');
+                const actual = [results[0], describe(arrays[0]), logs[0].join()].join(' ');
+                if (actual !== expected) return step + ' ' + method + '(' + args.join() + '): ' + actual + ' / ' + expected;
+              }
+            };
+            const errors = [];
+            for (let i = 0; i < 40 && errors.length < 3; i++) { const error = run(); if (error) errors.push(error); }
+            errors.join('\n')
+            """);
+        Assert.Equal("", engine.ToString(result));
+    }
+
+    [Fact]
+    public void Length_DecreaseVisitsOnlyTheDeletedElements()
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        realm.Execute("""
+            const accessor = Array(100000).fill(1);
+            Object.defineProperty(accessor, 5, { get() { return 1; }, configurable: true });
+            const sparse = [];
+            for (let i = 0; i < 100000; i++) sparse[1e6 + i * 1000] = i;
+            sparse.pop();
+            """);
+        var allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
+        realm.Execute("for (let i = 0; i < 5000; i++) { accessor.pop(); sparse.pop(); sparse.length -= 999; }");
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - allocatedBefore;
+
+        // Listing the keys allocated 1.6 MB for each call
+        Assert.InRange(allocated, 0, 50_000_000);
+        Assert.Equal("95000,95999000,94998", realm.Execute("[accessor.length, sparse.length, sparse.at(-1000)].join()").AsString());
+    }
+
+    [Theory]
+    [InlineData("a.length = 0")]
+    [InlineData("Object.defineProperty(a, 'length', { value: 3, writable: false })")]
+    [InlineData("while (true) a.pop()")]
+    public void Length_StopsAtANonConfigurableElement(string code)
+    {
+        using var engine = new JsEngine();
+        var result = engine.CreateRealm().Execute($$"""
+            'use strict';
+            const results = [];
+            for (const index of [10, 5000]) {
+              const a = Array.from({ length: 20 }, (_, i) => i);
+              Object.defineProperty(a, 4, { value: 'low', configurable: false });
+              Object.defineProperty(a, index, { get() { return 'high'; }, configurable: false });
+              Object.defineProperty(a, index + 2, { get() { return 'deleted'; }, configurable: true });
+              a[8000] = 'sparse';
+              let error;
+              try { {{code}}; } catch (e) { error = e.name; }
+              results.push([error, a.length, a[index], a[4], a[9], index + 1 in a, index + 2 in a, Object.getOwnPropertyDescriptor(a, 'length').writable].join());
+            }
+            results.join(' / ')
+            """);
+        var writable = code.Contains("writable: false", StringComparison.Ordinal) ? "false" : "true";
+        Assert.Equal($"TypeError,11,high,low,9,false,false,{writable} / TypeError,5001,high,low,9,false,false,{writable}", result.AsString());
+    }
+
+    [Fact]
+    public void Length_ElementsAreDenseAgainOnceTheSparseOnesAreDeleted()
+    {
+        using var engine = new JsEngine();
+        var result = engine.CreateRealm().Execute("""
+            const a = [];
+            a.name = 'kept';
+            a[1e6] = 1;
+            Object.defineProperty(a, 2, { get() { return 'g'; }, configurable: true });
+            a.length = 0;
+            for (let i = 0; i < 100; i++) a.push(i);
+            a
+            """);
+        using (engine.Enter())
+        {
+            var array = (JsArray)result.AsObject();
+            Assert.True(array.HasOnlyDenseElements);
+            Assert.InRange(array.DenseCapacity, 100, 1000);
+            Assert.Equal(99, array.Get(new PropertyKey(99)).AsNumber());
+            Assert.Equal("kept", array.Get(new PropertyKey("name")).AsString());
+        }
+    }
+
+    [Theory]
+    [InlineData("i")]
+    [InlineData("'s' + i")]
+    [InlineData("i % 2 ? i : 's'")]
+    public void Length_DecreaseReleasesALargeStorage(string value)
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        using var scope = engine.Enter();
+        var array = (JsArray)realm.Execute($"var a = []; for (let i = 0; i < 200000; i++) a.push({value}); delete a[50]; a").AsObject();
+        Assert.True(array.DenseCapacity >= 200000, $"DenseCapacity: {array.DenseCapacity}");
+
+        // The storage keeps room for a growth
+        realm.Execute("a.length = 100");
+        Assert.InRange(array.DenseCapacity, 100, 1000);
+        Assert.Equal("true", realm.Execute($"String(a.length === 100 && !(50 in a) && Object.keys(a).length === 99 && a.every((v, i) => v === ({value})))").AsString());
+
+        // The storage takes the kind of the next elements
+        realm.Execute($"for (let i = 100; i < 200000; i++) a.push({value}); a.length = 0;");
+        Assert.Equal(0, array.DenseCapacity);
+        Assert.Equal("true,1,x,1.5", realm.Execute("a[0] = 'x'; a[2] = 1.5; [!(1 in a), a.indexOf(undefined) + 2, a[0], a[2]].join()").AsString());
+
+        // The elements removed at the front, by splice or by shift
+        realm.Execute($"a = []; for (let i = 0; i < 200000; i++) a.push({value}); a.splice(5, 199980);");
+        Assert.InRange(((JsArray)realm.Execute("a").AsObject()).DenseCapacity, 15, 1000);
+        Assert.Equal("true", realm.Execute($"String(a.length === 20 && a.every((v, k) => {{ const i = k < 5 ? k : k + 199980; return v === ({value}); }}))").AsString());
+        realm.Execute($"for (let i = 20; i < 100000; i++) a.push({value}); while (a.length > 10) a.shift();");
+        Assert.InRange(((JsArray)realm.Execute("a").AsObject()).DenseCapacity, 10, 70_000);
+    }
+
+    [Fact]
+    public void Length_ChangesAroundABoundaryDoNotReallocateTheStorage()
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        realm.Execute("var a = Array(400000).fill(1); a.length = 100001;");
+        var allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
+
+        // 100,000 is a quarter of the storage
+        realm.Execute("for (let i = 0; i < 2000; i++) { a.length = 99999; a.push(1, 2, 3); a.pop(); a.shift(); a.unshift(1); }");
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - allocatedBefore;
+        Assert.InRange(allocated, 0, 20_000_000);
+    }
+
     [Fact]
     public void Packed_ShiftUnshiftSplice_ScaleLinearly()
     {
@@ -990,5 +1224,40 @@ public sealed class ArrayBuiltinsTests
         Assert.Equal(["a", "b"], BuiltinsTestContext.Iterate(stringIterator).Select(v => v.AsString()).ToArray());
         context.AssertThrows("TypeError", () => CallArray(context, "values", JsValue.Undefined));
         context.AssertThrows("TypeError", () => context.Realm.Intrinsics.ArrayIteratorPrototype.Get(new PropertyKey("next")).AsObject().Call(context.Object(), []));
+    }
+
+    // The strings are compared many times, and share a long prefix: the length compared is work, checked by the limits (#7050)
+    [Theory]
+    [InlineData("items.slice().sort()")]
+    [InlineData("items.toSorted()")]
+    [InlineData("items.map(s => ({ toString: () => s })).sort().map(String)")]
+    public void Sort_CountsTheLengthOfTheComparisons(string code)
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        realm.Execute("var prefix = 'a'.repeat(100000), strings = ['3', '1', '', '2', '1x'].map(s => prefix + s), items = Array.from({ length: 100 }, (_, i) => strings[i % 5])");
+        var start = engine.WorkCounter;
+        Assert.Equal(Repeat("", 20) + Repeat("1", 20) + Repeat("1x", 20) + Repeat("2", 20) + Repeat("3", 20), realm.Execute(code + ".map(s => s.slice(100000) + ',').join('')").AsString());
+        Assert.True(engine.WorkCounter - start > 100 * 90_000, $"Work: {engine.WorkCounter - start}");
+
+        // Comparing a string to itself costs nothing
+        start = engine.WorkCounter;
+        realm.Execute("Array.from({ length: 100 }, () => strings[0]).sort()");
+        Assert.True(engine.WorkCounter - start < 90_000, $"Work: {engine.WorkCounter - start}");
+
+        static string Repeat(string value, int count) => string.Concat(Enumerable.Repeat(value + ",", count));
+    }
+
+    [Fact]
+    public void Sort_WithABuiltinComparer_CountsTheComparisons()
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        realm.Execute("var items = Array.from({ length: 1000 }, (_, i) => i * 7919 % 1000)");
+        var start = engine.WorkCounter;
+        realm.Execute("items.sort(Math.max)");
+
+        // Reading and writing the elements counts 2,000
+        Assert.True(engine.WorkCounter - start >= 5000, $"Work: {engine.WorkCounter - start}");
     }
 }

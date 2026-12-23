@@ -22,6 +22,7 @@ public sealed class JsHostDefinedModule : JsCyclicModule
     private readonly string[] _exportNames;
     private readonly string[] _requestedModules;
     private readonly KeyValuePair<string, string>[] _importedNames;
+    private readonly Dictionary<string, ModuleRequest> _requestsBySpecifier;
     private readonly ScopeInfo _environmentInfo;
     private readonly Action<JsHostDefinedModule> _evaluationSteps;
 
@@ -31,21 +32,25 @@ public sealed class JsHostDefinedModule : JsCyclicModule
         _requestedModules = [.. requestedModules.Distinct(StringComparer.Ordinal)];
         _exportNames = [.. exportNames.Distinct(StringComparer.Ordinal)];
         _importedNames = importedNames is null ? [] : [.. importedNames.Distinct()];
+        _requestsBySpecifier = new Dictionary<string, ModuleRequest>(_requestedModules.Length, StringComparer.Ordinal);
+        foreach (var specifier in _requestedModules)
+        {
+            // The evaluation steps can read any name of the module: all of them may be used
+            var request = ModuleRequest.Create(specifier, [], ModulePhase.Evaluation, new ImportedNames(direct: null, NameSet.Empty));
+            _requestsBySpecifier.Add(specifier, request);
+            RequestedModules.Add(request);
+        }
+
         foreach (var (specifier, importName) in _importedNames)
         {
             ArgumentNullException.ThrowIfNull(specifier, nameof(importedNames));
             ArgumentNullException.ThrowIfNull(importName, nameof(importedNames));
-            if (!_requestedModules.Contains(specifier, StringComparer.Ordinal))
+            if (!_requestsBySpecifier.ContainsKey(specifier))
                 throw new ArgumentException("The module does not request the module '" + specifier + "' of an imported name", nameof(importedNames));
         }
 
         _environmentInfo = new ScopeInfo(ScopeKind.Module, [.. _exportNames], Enumerable.Repeat(ScopeSlotFlags.Immutable | ScopeSlotFlags.Uninitialized, _exportNames.Length).ToArray(), isVarScope: true);
         _evaluationSteps = evaluationSteps;
-        foreach (var specifier in _requestedModules)
-        {
-            // The evaluation steps can read any name of the module: all of them may be used
-            RequestedModules.Add(ModuleRequest.Create(specifier, [], ModulePhase.Evaluation, new ImportedNames(direct: null, [])));
-        }
     }
 
     /// <summary>Gets the names of the exports of the module.</summary>
@@ -110,14 +115,14 @@ public sealed class JsHostDefinedModule : JsCyclicModule
     }
 
     private ModuleRequest FindRequest(string specifier)
-        => RequestedModules.Find(r => string.Equals(r.Specifier, specifier, StringComparison.Ordinal))
+        => _requestsBySpecifier.GetValueOrDefault(specifier)
             ?? throw new ArgumentException("The module does not request the module '" + specifier + "'", nameof(specifier));
 
     /// <summary>ResolveExport of an imported name: a SyntaxError when the requested module does not export it, or exports it ambiguously.</summary>
     private ResolvedBinding ResolveImport(ModuleRequest request, string importName)
     {
         var imported = GetImportedModule(request);
-        var resolution = imported.ResolveExport(importName, []);
+        var resolution = imported.ResolveExport(importName);
         if (resolution is null || resolution == ResolvedBinding.Ambiguous)
             ThrowHelper.ThrowSyntaxError(ModuleOperations.GetResolutionError(importName, resolution, imported));
 
@@ -154,9 +159,9 @@ public sealed class JsHostDefinedModule : JsCyclicModule
     /// <summary>ExecuteModule(): runs the evaluation steps of the host.</summary>
     internal void ExecuteModule() => _evaluationSteps(this);
 
-    internal override List<string> GetExportedNames(List<JsModule> exportStarSet) => [.. _exportNames];
+    internal override IReadOnlyList<string> GetExportedNames() => _exportNames;
 
-    internal override ResolvedBinding? ResolveExport(string exportName, List<(JsModule Module, string ExportName)> resolveSet)
+    internal override ResolvedBinding? ResolveExport(string exportName)
         => _environmentInfo.IndexOf(exportName) >= 0 ? new ResolvedBinding(this, exportName) : null;
 
     internal override int GetBindingSlot(string bindingName) => _environmentInfo.IndexOf(bindingName);

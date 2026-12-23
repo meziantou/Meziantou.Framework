@@ -842,4 +842,86 @@ public sealed class IntlTests
     {
         Assert.Equal("1 hr, 2 min", Evaluate("new Temporal.Duration(0, 0, 0, 0, 1, 2).toLocaleString('en')"));
     }
+
+    // The formats are cached for the process, and a script can use any combination of the options
+    [Fact]
+    public void DateTimeFormat_CacheOfTheFormatsIsBounded()
+    {
+        const string Script = """
+            const result = [];
+            for (const locale of ["en", "fr", "de", "ja"])
+              for (const weekday of [undefined, "long", "short", "narrow"])
+                for (const month of ["numeric", "2-digit", "long", "short", "narrow"])
+                  for (const day of ["numeric", "2-digit"])
+                    for (const year of [undefined, "numeric", "2-digit"])
+                      for (const hour of [undefined, "numeric", "2-digit"])
+                        for (const timeZoneName of [undefined, "short"])
+                          result.push(new Intl.DateTimeFormat(locale, { weekday, month, day, year, hour, timeZoneName, timeZone: "UTC" }).format(0));
+            result.join("|")
+            """;
+        var result = Evaluate(Script);
+        Assert.InRange(Meziantou.Framework.Globalization.Cldr.DateTimeFormatSelection.CachedFormatCount, 1, 2100);
+
+        // The formats created after the cache was cleared are the same
+        Assert.Equal(result, Evaluate(Script));
+        Assert.StartsWith("1/1|1/1, UTC|", result);
+    }
+
+    // The recursive definition of CreatePartsFromList, on the patterns of every locale
+    [Fact]
+    public void ListFormat_PartsOfEveryLocale()
+    {
+        string[] items = ["a", "b", "i", "o"];
+        foreach (var name in IntlOperations.Data.Locales.AvailableLocales)
+        {
+            foreach (var type in new[] { "conjunction", "disjunction", "unit" })
+            {
+                foreach (var style in new[] { "long", "short", "narrow" })
+                {
+                    var patterns = new ListPatterns(IntlOperations.Data.FindLocale(name), type, style);
+                    foreach (var pattern in new[] { patterns.Start, patterns.Middle, patterns.GetEnd("a") })
+                    {
+                        Assert.Equal(1, pattern.Split("{1}").Length - 1);
+                    }
+
+                    for (var count = 3; count <= items.Length; count++)
+                    {
+                        var list = items[..count];
+                        var expected = list[^1];
+                        for (var i = count - 2; i >= 0; i--)
+                        {
+                            var pattern = i == 0 ? patterns.Start : i < count - 2 ? patterns.Middle : patterns.GetEnd(list[^1]);
+                            expected = pattern.Replace("{1}", expected, StringComparison.Ordinal).Replace("{0}", list[i], StringComparison.Ordinal);
+                        }
+
+                        var parts = ListFormatting.CreatePartsFromList(patterns, list);
+                        Assert.Equal(expected, string.Concat(parts.Select(part => part.Value)));
+                        Assert.Equal(list, parts.Where(part => part.Type is "element").Select(part => part.Value));
+                    }
+                }
+            }
+        }
+    }
+
+    // Each of these calls allocated gigabytes, or took minutes (#7050)
+    [Theory]
+    [InlineData("new Intl.ListFormat('en').format(Array(100000).fill('a')).length", "300002")]
+    [InlineData("new Intl.ListFormat('en').formatToParts(Array(100000).fill('a')).length", "199999")]
+    [InlineData("Intl.getCanonicalLocales('en-' + Array.from({ length: 300000 }, (_, i) => 'a' + (999999 - i)).join('-'))[0].slice(0, 17)", "en-a700000-a70000")]
+    [InlineData("Intl.getCanonicalLocales('en-t-en-' + Array.from({ length: 300000 }, (_, i) => 'a' + (999999 - i)).join('-'))[0].slice(0, 15)", "en-t-en-a700000")]
+    [InlineData("Intl.getCanonicalLocales('en-u-' + Array.from({ length: 300000 }, (_, i) => 'a' + (999999 - i % 150000)).join('-'))[0].length", "1200004")]
+    [InlineData("Intl.getCanonicalLocales(Array.from({ length: 50000 }, (_, i) => 'en-a' + (100000 + i))).length", "50000")]
+    [InlineData("new Intl.NumberFormat('en-' + Array.from({ length: 50000 }, (_, i) => 'a' + (100000 + i)).join('-')).format(1234)", "1,234")]
+    public void LargeInputs(string code, string expected)
+    {
+        Assert.Equal(expected, Evaluate(code, new JsEngineOptions { MemoryLimit = 512 * 1024 * 1024 }));
+    }
+
+    [Theory]
+    [InlineData("en-abcde-fghij-abcde")]
+    [InlineData("en-t-en-abcde-fghij-abcde")]
+    public void DuplicateVariants(string tag)
+    {
+        Assert.Equal("RangeError", Evaluate($"try {{ Intl.getCanonicalLocales('{tag}'); 'valid' }} catch (e) {{ e.name }}"));
+    }
 }

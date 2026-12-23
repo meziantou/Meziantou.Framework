@@ -1,7 +1,10 @@
 using System.Runtime.CompilerServices;
 using System.Text;
+using Meziantou.Framework.JavaScriptEngine.Ast;
 using Meziantou.Framework.JavaScriptEngine.Compiler;
 using Meziantou.Framework.JavaScriptEngine.Interpreter;
+using Meziantou.Framework.JavaScriptEngine.Parsing;
+using Meziantou.Framework.JavaScriptEngine.Text;
 
 namespace Meziantou.Framework.JavaScriptEngine.Tests.Interpreter;
 
@@ -196,6 +199,46 @@ public sealed class InterpreterTests
     }
 
     [Fact]
+    public void ShapeTransitions_DoNotKeepTheUnusedShapes()
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        using var scope = engine.Enter();
+        realm.Execute("function create(...names) { const o = {}; for (const name of names) o[name] = name; return o; }");
+        var kept = realm.Evaluate("globalThis.kept = create('kept1', 'kept2')").AsObject();
+        var shapes = CreateShapes(realm);
+        for (var i = 0; i < 20 && CountAlive(shapes) > 300; i++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+
+        // The first transitions of the engine are strong
+        Assert.True(CountAlive(shapes) <= 300, $"{CountAlive(shapes)} shapes are alive");
+
+        // The shapes in use are still shared, and the collected ones are created again
+        Assert.Same(kept.Map, realm.Evaluate("create('kept1', 'kept2')").AsObject().Map);
+        Assert.Same(realm.Evaluate("globalThis.a = create('id4999', 'x')").AsObject().Map, realm.Evaluate("create('id4999', 'x')").AsObject().Map);
+        Assert.Equal("id4999,x,kept1,kept2", realm.Evaluate("Object.keys(a).concat(Object.keys(kept)).join()").AsString());
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static List<WeakReference<Shape>> CreateShapes(JsRealm realm)
+        {
+            var result = new List<WeakReference<Shape>>();
+            for (var i = 0; i < 5000; i++)
+            {
+                var name = i.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                result.Add(new((Shape)realm.Evaluate($"create('id{name}', 'value')").AsObject().Map!));
+            }
+
+            return result;
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static int CountAlive(List<WeakReference<Shape>> shapes) => shapes.Count(static shape => shape.TryGetTarget(out _));
+    }
+
+    [Fact]
     public void LazyFunctionPrototype_HostReads()
     {
         using var engine = new JsEngine();
@@ -220,6 +263,8 @@ public sealed class InterpreterTests
     [InlineData("var o = { a: 1, get b() { return this.a + 1; } }; o.b", "2")]
     [InlineData("var r; try { throw new Error('x'); } catch (e) { r = e.message; } finally { r += '!'; } r", "x!")]
     [InlineData("function f() { try { return 1; } finally { g = 2; } } var g; f() + g", "3")]
+    [InlineData("var log = []; a: for (var i = 0; i < 6; i++) { b: for (var j = 0; j < 2; j++) { try { try { if (i === 0) break b; if (i === 1) continue a; if (i === 2) break b; if (i === 3) continue b; if (i === 4) continue a; if (i === 5) break a; } finally { log.push('f' + i + j); } } finally { log.push('g' + i + j); } log.push('end'); } log.push('b' + i); } log.join()", "f00,g00,b0,f10,g10,f20,g20,b2,f30,g30,f31,g31,b3,f40,g40,f50,g50")]
+    [InlineData("var log = []; function f(n) { a: { b: { using r = { [Symbol.dispose]() { log.push('d' + n); } }; if (n === 0) break a; if (n === 1) break b; if (n === 2) break a; if (n === 3) return 'r'; log.push('n'); } log.push('b'); } return 'e'; } for (var i = 0; i < 5; i++) log.push(f(i)); log.join()", "d0,e,d1,b,e,d2,e,d3,r,n,d4,b,e")]
     [InlineData("class A { #x = 1; static s = 5; get x() { return this.#x; } } new A().x + A.s", "6")]
     [InlineData("class A { constructor(v) { this.v = v; } } class B extends A { constructor() { super(3); } m() { return this.v; } } new B().m()", "3")]
     [InlineData("class R { constructor(o) { return o; } } class F extends R { #x = 1; } try { new F(Object.preventExtensions({})); 'added' } catch (e) { e.constructor.name }", "TypeError")]
@@ -309,6 +354,8 @@ public sealed class InterpreterTests
     // Polymorphic sites (up to 4 receivers) and megamorphic sites (the cache of the engine): the entries are validated like a single entry
     [InlineData("function get(o) { return o.x; } var p = { x: 'p' }; var a = Object.create(p); a.a = 1; var b = Object.create(p); b.b = 1; var c = { x: 'c' }; var r = [get(a), get(b), get(c), get(a), get(b), get(c)]; p.x = 'q'; r.push(get(a), get(b), get(c)); Object.defineProperty(p, 'x', { get() { return 'g' + this.a; } }); r.push(get(a), get(b)); delete p.x; r.push(get(a)); r.join()", "p,p,c,p,p,c,q,q,c,g1,gundefined,")]
     [InlineData("class A { get v() { return 'A' + this.n; } } class B { get v() { return 'B' + this.n; } } function get(o) { return o.v; } var a = new A(); a.n = 1; var b = new B(); b.n = 2; var r = [get(a), get(b), get(a), get(b)]; Object.setPrototypeOf(b, A.prototype); r.push(get(b)); r.join()", "A1,B2,A1,B2,A2")]
+    [InlineData("class C { m() { return 'a'; } } var P = C.prototype; function call(o) { return o.m(); } var o = new C(); var r = ''; for (var i = 0; i < 400; i++) { if (i < 60 || i % 70 === 0) P['x' + i] = i; if (i === 50) P.m = () => 'b'; if (i === 150) delete P.m; if (i === 150) P.m = () => 'c'; if (i === 300) o.m = () => 'd'; r += call(o); } r.replace(/(.)\\1*/g, m => m[0] + m.length)", "a50b100c150d100")]
+    [InlineData("var P = { x: 1 }; var a = Object.create(P), b = Object.create(P); b.b = 1; function get(o) { return o.x; } function set(o, v) { o.y = v; } var s = 0; var log = 0; for (var i = 0; i < 300; i++) { if (i < 80) P['z' + i] = i; if (i === 100) P.x = 2; if (i === 200) Object.defineProperty(P, 'y', { set(v) { log++; }, configurable: true }); s += get(i & 1 ? a : b); set(Object.create(P), i); } [s, log].join()", "500,100")]
     [InlineData("function get(o) { return o.x; } function make(i) { var o = Object.create(i % 3 ? p : q); o['k' + i] = i; if (i % 3 === 0) o.x = i; return o; } var p = { x: 'p' }; var q = {}; var objs = []; for (var i = 0; i < 30; i++) objs.push(make(i)); var r = [objs.map(get).join(''), objs.map(get).join('')]; p.x = 'P'; q.x = 'Q'; r.push(objs.map(get).join('')); Object.setPrototypeOf(objs[1], q); Object.defineProperty(p, 'x', { get() { return this.k2 === undefined ? '-' : '+'; } }); r.push(objs.map(get).join('')); r.join()", "0pp3pp6pp9pp12pp15pp18pp21pp24pp27pp,0pp3pp6pp9pp12pp15pp18pp21pp24pp27pp,0PP3PP6PP9PP12PP15PP18PP21PP24PP27PP,0Q+3--6--9--12--15--18--21--24--27--")]
     [InlineData("function set(o, v) { o.x = v; } function make(i) { var o = Object.create(p); o['k' + i] = i; return o; } var p = {}; var objs = []; for (var i = 0; i < 30; i++) objs.push(make(i)); objs.forEach(o => set(o, 1)); objs.forEach(o => set(o, 2)); var fresh = []; for (var i = 0; i < 30; i++) fresh.push(make(i)); fresh.slice(0, 10).forEach(o => set(o, 3)); var log = []; Object.defineProperty(p, 'x', { set(v) { log.push(v); }, configurable: true }); fresh.forEach(o => set(o, 4)); [objs.every(o => o.x === 2), fresh.filter(o => Object.hasOwn(o, 'x')).length, log.length].join()", "true,10,20")]
     [InlineData("function set(o, v) { 'use strict'; o.x = v; } var objs = []; for (var i = 0; i < 30; i++) { var o = {}; o['k' + i] = i; o.x = 0; objs.push(o); } objs.forEach(o => set(o, 1)); Object.freeze(objs[3]); var r; try { objs.forEach(o => set(o, 2)); } catch (e) { r = e.constructor.name; } [r, objs[3].x, objs[2].x, objs[4].x].join()", "TypeError,1,2,1")]
@@ -985,6 +1032,78 @@ public sealed class InterpreterTests
         Assert.Contains(engine1.GetInlineCaches(script.Template), entry => entry is not null);
     }
 
+    [Theory]
+    [InlineData("o.m")]
+    [InlineData("(i & 1 ? o : o2).m")]
+    [InlineData("o.missing")]
+    [InlineData("o.accessor")]
+    [InlineData("o.accessor = i")]
+    [InlineData("o['m']")]
+    [InlineData("'abc'.ownMethod")]
+    [InlineData("dictionary.m")]
+    public void InlineCaches_AChangeOfAPrototypeDoesNotDisableTheSite(string access)
+    {
+        var script = JsPreparedScript.Parse($$"""
+            var o = globalThis.o ??= (() => {
+              class C { get accessor() { return 1; } set accessor(value) { } }
+              C.prototype.m = 1;
+              String.prototype.ownMethod = 1;
+              globalThis.o2 = Object.assign(new C(), { other: 1 });
+              globalThis.dictionary = Object.assign(Object.create(C.prototype), { a: 1 });
+              delete dictionary.a;
+              var changes = 0;
+              globalThis.change = () => { C.prototype['x' + changes] = 1; String.prototype['x' + changes++] = 1; };
+              return new C();
+            })();
+            for (var i = 0; i < 1000; i++) {
+              if (i % period === 0) change();
+              {{access}};
+            }
+            """);
+        foreach (var options in (JsEngineOptions[])[new() { EnableCompilation = false }, new() { CompilationThreshold = 1 }])
+        {
+            using var engine = new JsEngine(options);
+            var realm = engine.CreateRealm();
+
+            // The prototype gets 100 properties, while the site always sees the same objects
+            for (var i = 0; i < 10; i++)
+            {
+                Execute(period: 100);
+            }
+
+            Assert.Equal(0, CountSuspendedSites());
+
+            // The prototype changes before each access: the site does not fill its cache each time
+            Execute(period: 1);
+            Assert.True(CountSuspendedSites() > 0);
+
+            // The cache is used again once the prototype is stable
+            Execute(period: 10000);
+            Assert.Equal(0, CountSuspendedSites());
+
+            void Execute(int period)
+            {
+                realm.Execute($"var period = {period}");
+                realm.Execute(script);
+            }
+
+            int CountSuspendedSites() => engine.GetInlineCaches(script.Template).Count(entry => entry is { Kind: PropertyCacheKind.Megamorphic });
+        }
+    }
+
+    [Fact]
+    public void InlineCaches_ASiteThatKeepsSeeingNewReceiversIsMegamorphic()
+    {
+        var script = JsPreparedScript.Parse("for (var i = 0; i < 200; i++) { objects[i % objects.length].x; }");
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        realm.Execute("var prototype = { x: 1 }; var objects = Array.from({ length: 20 }, (_, i) => { var o = Object.create(prototype); o['p' + i] = 1; return o; });");
+        realm.Execute(script);
+        realm.Execute("objects.length = 1;");
+        realm.Execute(script);
+        Assert.Contains(engine.GetInlineCaches(script.Template), entry => entry is { Kind: PropertyCacheKind.Megamorphic, IsSuspended: false });
+    }
+
     [Fact]
     public void InlineCaches_InvalidationIsScopedToTheEngine()
     {
@@ -1119,6 +1238,7 @@ public sealed class InterpreterTests
     [InlineData("var inner; try { @((v) => { inner = v; }) class T { static m() { return T; } } } catch (e) { } typeof inner.m()", "function")]
     [InlineData("var r = []; class C { @((v, c) => { try { C; } catch (e) { r.push(e.constructor.name); } c.addInitializer(function () { r.push(C === this); }); }) static m() {} } r.join()", "ReferenceError,true")]
     [InlineData("var d = Object.getOwnPropertyDescriptor(Symbol, 'metadata'); [typeof Symbol.metadata, Symbol.metadata.description, d.writable, d.configurable].join()", "symbol,Symbol.metadata,false,false")]
+    [InlineData("var r = []; function d(v, c) { r.push(c.kind + ':' + c.name); } function* g() { yield @d class {}; var x = yield @d @((v) => v) class A { @d m() {} }; r.push(typeof x); yield, @d class {}; yield\n@d class B {} } var i = g(); r.push(typeof i.next().value, i.next().value.name, i.next(1).value, i.next().value, i.next().done); r.join()", "class:,method:m,class:A,number,class:,class:B,function,A,,,true")]
     public void Evaluate_Decorators(string code, string expected)
     {
         Assert.Equal(expected, Run(code));
@@ -1154,6 +1274,8 @@ public sealed class InterpreterTests
     [InlineData("class C { accessor #x; accessor #x; }")]
     [InlineData("class C { accessor #x; get #x() {} }")]
     [InlineData("class C { static accessor prototype; }")]
+    [InlineData("function* g() { yield @d; }")]
+    [InlineData("function* g() { yield @d function () {}; }")]
     [InlineData("class C { accessor constructor; }")]
     public void Decorators_SyntaxErrors(string code)
     {
@@ -1209,6 +1331,79 @@ public sealed class InterpreterTests
         Assert.Equal(1, engine.CreateRealm().Execute(script).AsNumber());
         Assert.True(templates["called"].IsCompiled);
         Assert.False(templates["notCalled"].IsCompiled);
+    }
+
+    [Theory]
+    [InlineData("(function f() { })()", true)]
+    [InlineData("(function f() { }())", true)]
+    [InlineData("!function f() { }()", true)]
+    [InlineData("var x = function f() { }()", true)]
+    [InlineData("new function f() { }", true)]
+    [InlineData("(function f() { }).call(this)", true)]
+    [InlineData("g((function f() { }))", true)]
+    [InlineData("(async function* f() { })()", true)]
+    [InlineData("var f = (() => { })", true)]
+    [InlineData("(async () => { })()", true)]
+    [InlineData("g(function f() { })", false)]
+    [InlineData("var x = function f() { }", false)]
+    [InlineData("var f = () => { }", false)]
+    [InlineData("(0, function f() { })()", false)]
+    [InlineData("function f() { } f()", false)]
+    public void LazyCompilation_ImmediatelyInvokedFunctionsAreCompiledWithTheirEnclosingCode(string code, bool isCompiled)
+    {
+        var script = JsPreparedScript.Parse(code);
+        var template = Assert.Single(script.Template.Objects.OfType<JavaScriptEngine.Compiler.FunctionTemplate>());
+        Assert.Equal(isCompiled, template.IsCompiled);
+    }
+
+    [Theory]
+    [InlineData("(function () {", "})();")]
+    [InlineData("(() => {", "})();")]
+    [InlineData("!function () {", "}();")]
+    public void LazyCompilation_NestedImmediatelyInvokedFunctions(string start, string end)
+    {
+        // The body was parsed and analyzed again for each enclosing function (about 200 KB of memory each time)
+        var body = string.Concat(Enumerable.Range(0, 1_000).Select(i => "if (n < 0) { n += " + i + "; }\n")) + "n++;";
+        long Execute(int depth)
+        {
+            using var engine = new JsEngine();
+            var realm = engine.CreateRealm();
+            var allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
+            var result = realm.Execute("var n = 0;" + string.Concat(Enumerable.Repeat(start, depth)) + body + string.Concat(Enumerable.Repeat(end, depth)) + "n");
+            var allocated = GC.GetAllocatedBytesForCurrentThread() - allocatedBefore;
+            Assert.Equal(1, result.AsNumber());
+            return allocated;
+        }
+
+        _ = Execute(1);
+        var single = Execute(1);
+        Assert.InRange(Execute(10), 0, single * 2);
+
+        // The nesting of the functions compiled together is limited: the others start a new compilation
+        Assert.InRange(Execute(40), 0, single * 6);
+    }
+
+    [Theory]
+    [InlineData("var r = []; (function outer(a) { var v = 1; let l = 2; (function () { v++; l++; (() => { r.push(this === globalThis, a, v, l, arguments.length, typeof outer); })(); })(5, 6); r.push(v, l); })('a'); r.join()", "true,a,2,3,2,function,2,3")]
+    [InlineData("var fs = []; for (let i = 0; i < 3; i++) { (function () { fs.push(() => i); })(); } fs.map(f => f()).join()", "0,1,2")]
+    [InlineData("var fs = []; for (var i = 0; i < 3; i++) { (function (i) { fs.push(function () { return i++; }); })(i); } fs.map(f => f() + f()).join()", "1,3,5")]
+    [InlineData("(function () { return typeof hoisted + (function () { return hoisted(); })(); function hoisted() { return 'h'; } })()", "functionh")]
+    [InlineData("(function f(n) { return n === 0 ? 'end' : f(n - 1); })(5)", "end")]
+    [InlineData("(function f() { f = 1; return typeof f; })()", "function")]
+    [InlineData("(function () { try { (function () { x; })(); let x = 1; } catch (e) { return e.name; } })()", "ReferenceError")]
+    [InlineData("(function (a) { (function () { a = 2; })(); return arguments[0] + a; })(1)", "4")]
+    [InlineData("(function (a) { 'use strict'; (() => { a = 2; })(); return arguments[0] + a; })(1)", "3")]
+    [InlineData("(function (a, b = (() => a + 1)()) { var a; return a + b; })(1)", "3")]
+    [InlineData("class A { x = 1; m() { return (() => super.toString === Object.prototype.toString && this.x)(); } } new A().m()", "1")]
+    [InlineData("var o = new function () { this.a = new.target !== undefined; (() => { this.b = new.target !== undefined; })(); }; o.a + ',' + o.b", "true,true")]
+    [InlineData("[...(function* () { yield 1; yield* (function* () { yield 2; })(); })()].join()", "1,2")]
+    [InlineData("var x = 'global'; (function () { var x = 'local'; return (function () { return eval('x'); })() + (0, eval)('x'); })()", "localglobal")]
+    [InlineData("(function () { with ({ w: 1 }) { return (function () { return w; })(); } })()", "1")]
+    [InlineData("(function  named ( a ) { return a; }).toString()", "function  named ( a ) { return a; }")]
+    [InlineData("var f = (function () { }); var g = (() => { }); f.name + g.name", "fg")]
+    public void ImmediatelyInvokedFunctions(string code, string expected)
+    {
+        Assert.Equal(expected, Run(code));
     }
 
     [Fact]
@@ -2024,6 +2219,154 @@ public sealed class InterpreterTests
         Assert.Equal(("undefined", null), RunOnThread("var x = 3; String(eval(\"if (x === 1) 'a'; else if (x === 2) 'b';\"))", maxStackSize: 256 * 1024));
     }
 
+    // A break, a continue or a return closes the iterators of the loops it leaves once the body completed: no handler of the
+    // body catches the errors of return() (ForIn/OfBodyEvaluation), neither does the one that closes the iterator
+    [Theory]
+    [InlineData("try { for (var x of it('throw')) { try { break; } catch (e) { log.push('inner:' + e); } } } catch (e) { log.push('outer:' + e); }", "ret,outer:R")]
+    [InlineData("try { for (var x of it('get')) { try { break; } catch (e) { log.push('inner:' + e); } } } catch (e) { log.push('outer:' + e); }", "outer:G")]
+    [InlineData("try { for (var x of it('obj')) { try { break; } catch (e) { log.push('inner:' + e.name); } } } catch (e) { log.push('outer:' + e.name); }", "ret,outer:TypeError")]
+    [InlineData("try { l: for (var i = 0; i < 2; i++) { for (var x of it('throw')) { try { continue l; } catch (e) { log.push('inner:' + e); } } } } catch (e) { log.push('outer:' + e + i); }", "ret,outer:R0")]
+    [InlineData("function f() { for (var x of it('throw')) { try { return 1; } catch (e) { log.push('inner:' + e); } } return 2; } try { log.push(f()); } catch (e) { log.push('outer:' + e); }", "ret,outer:R")]
+    [InlineData("function f() { try { for (var x of it('throw')) { try { try { return 1; } catch (e) { log.push('1:' + e); } } catch (e) { log.push('2:' + e); } finally { log.push('f'); } } } catch (e) { log.push('3:' + e); return 3; } } log.push(f())", "f,ret,3:R,3")]
+    [InlineData("function f() { try { for (var x of it('throw')) { try { for (var y of it('throw')) { try { return 1; } catch (e) { log.push('1:' + e); } } } catch (e) { log.push('2:' + e); break; } } } catch (e) { log.push('3:' + e); } return 4; } log.push(f())", "ret,2:R,ret,3:R,4")]
+    [InlineData("function f() { try { for (var x of it('throw')) { try { for (var y of it('')) { try { return 1; } catch (e) { log.push('1:' + e); } } } catch (e) { log.push('2:' + e); } } } catch (e) { log.push('3:' + e); return 5; } } log.push(f())", "ret,ret,3:R,5")]
+    [InlineData("try { for (var x of it('throw')) { try { if (x < 3) throw 'B' + x; if (x === 3) continue; break; } catch (e) { log.push('inner:' + e); } } } catch (e) { log.push('outer:' + e); }", "inner:B0,inner:B1,inner:B2,ret,outer:R")]
+    [InlineData("try { for (var x of it('throw')) { try { try { break; } finally { log.push('f'); } } catch (e) { log.push('inner:' + e); } } } catch (e) { log.push('outer:' + e); }", "f,ret,outer:R")]
+    [InlineData("function f() { for (var x of it('throw')) { try { try { return 1; } catch (e) { log.push('1:' + e); } finally { log.push('f1'); } } catch (e) { log.push('2:' + e); } finally { log.push('f2'); } } } try { f(); } catch (e) { log.push('3:' + e); }", "f1,f2,ret,3:R")]
+    [InlineData("try { l: { for (var x of it('throw')) { try { break l; } catch (e) { log.push('inner:' + e); } } } } catch (e) { log.push('outer:' + e); }", "ret,outer:R")]
+    [InlineData("try { l: switch (1) { case 1: for (var x of it('throw')) { try { switch (x) { case 0: break l; } } catch (e) { log.push('inner:' + e); } } } } catch (e) { log.push('outer:' + e); }", "ret,outer:R")]
+    [InlineData("try { for (let x of it('throw')) { let y = x; try { let z = () => x + y; log.push(z()); break; } catch (e) { log.push('inner:' + e); } } } catch (e) { let w = 5; log.push('outer:' + e + (() => w)()); }", "0,ret,outer:R5")]
+    [InlineData("try { for (var x of it('throw')) { with ({ q: 1 }) { try { break; } catch (e) { log.push('inner:' + e); } } } } catch (e) { log.push('outer:' + e + typeof q); }", "ret,outer:Rundefined")]
+    [InlineData("try { for (var x of it('throw')) { try { try { throw 1; } catch { break; } } catch (e) { log.push('inner:' + e); } } } catch (e) { log.push('outer:' + e); }", "ret,outer:R")]
+    [InlineData("class B extends Object { constructor() { super(); const f = () => this; for (var x of it('throw')) { try { return; } catch (e) { log.push('inner:' + e); } } } } try { new B(); } catch (e) { log.push('outer:' + e); }", "ret,outer:R")]
+    [InlineData("function f() { var n = 0; for (var i = 0; i < 50; i++) { try { for (var x of it('throw')) { try { if (x === 2) break; n++; } catch (e) { return 'inner'; } } } catch (e) { n += 100; } } return n; } log = [f()]", "5100")]
+    [InlineData("function* g() { for (var x of it('throw')) { try { yield x; } catch (e) { log.push('inner:' + e); } } } var i = g(); i.next(); try { i.return(5); } catch (e) { log.push('outer:' + e); } log.push(i.next().done)", "ret,outer:R,true")]
+    [InlineData("function* g() { for (var x of it('')) { try { yield x; } catch (e) { log.push('inner:' + e); } } } var i = g(); i.next(); log.push(i.return(5).value); log.push(i.next().done)", "ret,5,true")]
+    [InlineData("function* g() { for (var x of it('throw')) { try { yield x; } catch (e) { log.push('inner:' + e); } } } var i = g(); i.next(); log.push(i.throw('T').value); try { i.return(5); } catch (e) { log.push('outer:' + e); }", "inner:T,1,ret,outer:R")]
+    [InlineData("function* g() { try { for (var x of it('throw')) { try { yield x; } catch (e) { log.push('inner:' + e); } } } catch (e) { log.push('mid:' + e); yield 'm'; } } var i = g(); i.next(); log.push(i.return(5).value, i.next().done)", "ret,mid:R,m,true")]
+    [InlineData("function* g() { for (var x of it('throw')) { try { yield* [1, 2]; } catch (e) { log.push('inner:' + e); } } } var i = g(); i.next(); try { i.return(5); } catch (e) { log.push('outer:' + e); }", "ret,outer:R")]
+    [InlineData("function* g() { for (var x of it('')) { try { yield* it('throw'); } catch (e) { log.push('inner:' + e); return 9; } } } var i = g(); i.next(); log.push(i.return(5).value)", "ret,inner:R,ret,9")]
+    [InlineData("function* g() { var a; try { [a = yield] = it('throw'); } catch (e) { log.push('mid:' + e); } } var i = g(); i.next()", "ret,mid:R")]
+    [InlineData("var o = { [Symbol.iterator]() { return { next() { return { done: false, value: undefined }; }, return() { log.push('ret'); throw 'R'; } }; } }; function* g() { for (var q of it('throw')) { try { var a; [a = yield 1] = o; } catch (e) { log.push('inner:' + e); break; } } } var i = g(); i.next(); try { i.return(5); } catch (e) { log.push('outer:' + e); }", "ret,inner:R,ret,outer:R")]
+    [InlineData("try { for (var x of it('')) { try { var [a] = it('throw'); } catch (e) { log.push('inner:' + e); break; } } } catch (e) { log.push('outer:' + e); }", "ret,inner:R,ret")]
+    [InlineData("function* g() { for (var [a = yield] of [it2()]) { } } function it2() { return { [Symbol.iterator]() { return { next() { return { done: false }; }, return() { throw 'R'; } }; } }; } var i = g(); i.next(); try { i.return(1); } catch (e) { log.push('outer:' + e); }", "outer:R")]
+    [InlineData("(async () => { try { for await (var x of ait('throw')) { try { break; } catch (e) { log.push('inner:' + e); } } } catch (e) { log.push('outer:' + e); } })()", "ret,outer:R")]
+    [InlineData("var o = { [Symbol.asyncIterator]() { return { next() { return { value: 1, done: false }; }, return() { return Promise.reject('R'); } }; } }; (async () => { try { for await (var x of o) { try { break; } catch (e) { log.push('inner:' + e); } } } catch (e) { log.push('outer:' + e); } })()", "outer:R")]
+    [InlineData("(async () => { try { for await (var x of ait('obj')) { try { return 1; } catch (e) { log.push('inner:' + e.name); } } } catch (e) { log.push('outer:' + e.name); } })()", "ret,outer:TypeError")]
+    [InlineData("(async () => { for await (var x of ait('throw')) { try { return 1; } catch (e) { log.push('inner:' + e); } } })().then(v => log.push('v:' + v), e => log.push('e:' + e))", "ret,e:R")]
+    [InlineData("(async () => { for (var x of it('throw')) { try { await 1; return await 2; } catch (e) { log.push('inner:' + e); } } })().then(v => log.push('v:' + v), e => log.push('e:' + e))", "ret,e:R")]
+    [InlineData("async function* g() { for await (var x of ait('throw')) { try { yield x; } catch (e) { log.push('inner:' + e); } } } var i = g(); i.next().then(() => i.return(5)).then(v => log.push('v:' + v.value), e => log.push('e:' + e))", "ret,e:R")]
+    [InlineData("async function* g() { for await (var x of ait('')) { try { yield x; } catch (e) { log.push('inner:' + e); break; } } } var i = g(); i.next().then(() => i.return(Promise.reject('P'))).then(v => log.push('v:' + v.value), e => log.push('e:' + e))", "inner:P,ret,v:undefined")]
+    [InlineData("try { for (using r of [{ [Symbol.dispose]() { log.push('d'); throw 'D'; } }]) { try { break; } catch (e) { log.push('inner:' + e); } } } catch (e) { log.push('outer:' + e); }", "d,outer:D")]
+    [InlineData("try { for (var x of it('throw')) { try { using r = { [Symbol.dispose]() { log.push('d'); } }; break; } catch (e) { log.push('inner:' + e); } } } catch (e) { log.push('outer:' + e); }", "d,ret,outer:R")]
+    [InlineData("try { for (var x of it('throw')) { try { using r = { [Symbol.dispose]() { log.push('d'); throw 'D'; } }; break; } catch (e) { log.push('inner:' + e); if (x === 1) break; } } } catch (e) { log.push('outer:' + e); }", "d,inner:D,d,inner:D,ret,outer:R")]
+    [InlineData("(async () => { try { for (var x of it('throw')) { try { await using r = { [Symbol.asyncDispose]() { log.push('d'); } }; return 1; } catch (e) { log.push('inner:' + e); } } } catch (e) { log.push('outer:' + e); } })()", "d,ret,outer:R")]
+    public void IteratorClosedByAJump_ErrorsAreThrownOutsideOfTheLoop(string code, string expected)
+    {
+        const string Helpers = """
+            function make(m, symbol) {
+              return {
+                i: 0,
+                [symbol]() { return this; },
+                next() { return { value: this.i, done: this.i++ > 5 }; },
+                get return() {
+                  if (m === 'get') throw 'G';
+                  return () => { log.push('ret'); if (m === 'throw') throw 'R'; return m === 'obj' ? 1 : {}; };
+                },
+              };
+            }
+            function it(m) { return make(m, Symbol.iterator); }
+            function ait(m) { return make(m, Symbol.asyncIterator); }
+            var log = [];
+
+            """;
+        foreach (var options in (JsEngineOptions[])[new() { EnableCompilation = false }, new() { CompilationThreshold = 1 }, new() { CompilationThreshold = 10 }])
+        {
+            using var engine = new JsEngine(options);
+            var realm = engine.CreateRealm();
+            realm.Execute(Helpers + code);
+            engine.RunJobs();
+            Assert.Equal(expected, realm.Evaluate("log.join()").AsString());
+        }
+    }
+
+    // The table of the handlers grows with the number of jumps, not with the number of jumps times the nested try blocks
+    [Fact]
+    public void IteratorClosedByAJump_ManyJumpsInNestedTryBlocks()
+    {
+        const int Depth = 100;
+        const int Jumps = 300;
+        var builder = new StringBuilder("var calls = 0; function f(n) { for (var x of { [Symbol.iterator]() { return { next() { return { done: false, value: 1 }; }, return() { calls++; throw 'R'; } }; } }) { ");
+        builder.Insert(builder.Length, "try { ", Depth);
+        for (var i = 0; i < Jumps; i++)
+        {
+            builder.Append("if (n === ").Append(i).Append(") ").Append(i % 2 == 0 ? "break; " : "return 1; ");
+        }
+
+        builder.Insert(builder.Length, "} catch { return 'caught'; } ", Depth);
+        builder.Append("} }");
+        var source = new SourceText(builder.ToString(), "script.js");
+        var function = ((FunctionDeclaration)JsParser.ParseScript(source, ParserOptions.Script).Body[1]).Function;
+
+        // The return statements of the catch blocks leave the loop too
+        Assert.HasCount(1 + Depth + Jumps + Depth, CodeGenerator.CompileDynamicFunction(function, source).Handlers);
+
+        builder.Append(" var r = []; for (var n = 0; n < " + Jumps + "; n++) { try { r.push(f(n)); } catch (e) { r.push(e); } } calls + ':' + [...new Set(r)].join()");
+        Assert.Equal("300:R", Run(builder.ToString()));
+    }
+
+    // IsIdentifierRef of a parenthesized expression is false: it does not name an anonymous function
+    [Theory]
+    [InlineData("var a; [(a) = function () {}] = []; a.name", "")]
+    [InlineData("var a; ({ x: (a) = () => {} } = {}); a.name", "")]
+    [InlineData("var a; ({ x: ((a)) = class {} } = {}); a.name", "")]
+    [InlineData("var a; [[(a) = class {}]] = [[]]; a.name", "")]
+    [InlineData("var a; [{ x: [(a) = () => {}] }] = [{ x: [] }]; a.name", "")]
+    [InlineData("var a; for ([(a) = () => {}] of [[]]); a.name", "")]
+    [InlineData("var a; for ({ x: (a) = () => {} } of [[]]); a.name", "")]
+    [InlineData("var a; for ((a) of [() => {}]); a.name", "")]
+    [InlineData("var a; [/* c */ (a) = () => {}] = []; Object.hasOwn(a, 'name') + a.name", "true")]
+    [InlineData("var a; [(a) = class { static name = 'n'; }] = []; a.name", "n")]
+    [InlineData("with ({ q: 1 }) { [(q) = () => {}] = []; q.name }", "")]
+    [InlineData("var a; (a) = () => {}; a.name", "")]
+    [InlineData("var a; (a) ??= () => {}; a.name", "")]
+    [InlineData("var a; (a) ||= class {}; a.name", "")]
+    [InlineData("var a = 1; (a) &&= function () {}; a.name", "")]
+    [InlineData("var a; a ??= () => {}; a.name", "a")]
+    [InlineData("var a; [/* c */ a = () => {}] = []; a.name", "a")]
+    [InlineData("var a; [a = (() => {})] = []; a.name", "a")]
+    [InlineData("var a, b; ({ a = class {}, x: b = function () {} } = {}); a.name + b.name", "ab")]
+    [InlineData("var a, b; [a = () => {}, ...[(b) = () => {}]] = []; a.name + '|' + b.name", "a|")]
+    [InlineData("with ({ q: 1 }) { [q = () => {}] = []; q.name }", "q")]
+    [InlineData("(({ a = () => {}, b: c = () => {} }, [d = () => {}], e = class {}) => a.name + c.name + d.name + e.name)({}, [])", "acde")]
+    public void AnonymousFunctionName_ParenthesizedTarget(string code, string expected)
+    {
+        Assert.Equal(expected, Run(code));
+    }
+
+    // Code nested too deeply for the stack is a RangeError for the script that compiles it, like in V8
+    [Theory]
+    [InlineData("function f() { return eval('f()'); } f()")]
+    [InlineData("function f() { return (0, eval)('f()'); } f()")]
+    [InlineData("function f() { return new Function('return f()')(); } f()")]
+    [InlineData("function f() { return eval('(() => { with ({}) { return [f()]; } })()'); } f()")]
+    [InlineData("eval('('.repeat(100000) + '1' + ')'.repeat(100000))")]
+    [InlineData("new Function('return ' + '('.repeat(100000) + '1' + ')'.repeat(100000))")]
+    public void RecursiveCompilation_RangeError(string code)
+    {
+        var script = "var r; try { " + code + "; r = 'no error'; } catch (e) { r = (e instanceof RangeError) + ':' + e.name + ': ' + e.message; } r";
+        Assert.Equal(("true:RangeError: Maximum call stack size exceeded", null), RunOnThread(script, maxStackSize: 1024 * 1024));
+    }
+
+    [Theory]
+    [InlineData("eval('(')")]
+    [InlineData("new Function('(')")]
+    [InlineData("new ShadowRealm().evaluate('(')")]
+    public void InvalidDynamicCode_SyntaxError(string code)
+    {
+        Assert.Equal("SyntaxError", Run("var r; try { " + code + "; } catch (e) { r = e.constructor.name; } r"));
+    }
+
     private static (string? Result, Exception? Error) RunOnThread(string code, int maxStackSize)
     {
         string? result = null;
@@ -2043,5 +2386,121 @@ public sealed class InterpreterTests
         thread.Start();
         thread.Join();
         return (result, error);
+    }
+
+    // The interpreter pushes the frame of the function called through a bound function, call, apply or Reflect.apply
+    [Theory]
+    [InlineData("f.call('t', 1, 2)", "t;1,2")]
+    [InlineData("f.call()", "undefined;")]
+    [InlineData("f.apply('t', [1, 2])", "t;1,2")]
+    [InlineData("f.apply('t')", "t;")]
+    [InlineData("f.apply('t', null)", "t;")]
+    [InlineData("f.apply('t', { length: 2, 1: 3 })", "t;,3")]
+    [InlineData("f.apply('t', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10])", "t;1,2,3,4,5,6,7,8,9,10")]
+    [InlineData("Reflect.apply(f, 't', [1, 2])", "t;1,2")]
+    [InlineData("f.bind('t')(1)", "t;1")]
+    [InlineData("f.bind('t', 1).bind('u', 2)(3)", "t;1,2,3")]
+    [InlineData("f.bind('t', 1).call('u', 2)", "t;1,2")]
+    [InlineData("f.call.call(f, 't', 1)", "t;1")]
+    [InlineData("f.call.call(f.call, f, 't', 1)", "t;1")]
+    [InlineData("f.call.apply(f, ['t', 1])", "t;1")]
+    [InlineData("f.apply.apply(f, ['t', [1, 2]])", "t;1,2")]
+    [InlineData("f.apply.call(f, 't', [1, 2])", "t;1,2")]
+    [InlineData("Reflect.apply(f.apply, f, ['t', [1, 2]])", "t;1,2")]
+    [InlineData("f.call.bind(f)('t', 1)", "t;1")]
+    [InlineData("f.call(...['t', 1, 2])", "t;1,2")]
+    [InlineData("f.bind('t')(...[1, 2])", "t;1,2")]
+    [InlineData("sloppy.call(null)", "true")]
+    [InlineData("sloppy.bind(1)()", "false")]
+    [InlineData("((a, b) => a + b).call(null, 1, 2)", "3")]
+    [InlineData("Math.max.apply(null, [1, 3, 2])", "3")]
+    [InlineData("Math.max.bind(null, 5).call(null, 4)", "5")]
+    [InlineData("(function* () { yield 1; }).call(null).next().value", "1")]
+    [InlineData("fail.call(null)", "Error: fail")]
+    [InlineData("f.apply(null, 1)", "TypeError: CreateListFromArrayLike called on non-object")]
+    [InlineData("f.apply(null, { get length() { throw new RangeError('length'); } })", "RangeError: length")]
+    [InlineData("f.call.call(1)", "TypeError: Function.prototype.call was called on a value that is not a function")]
+    [InlineData("f.apply.call({})", "TypeError: Function.prototype.apply was called on a value that is not a function")]
+    [InlineData("Reflect.apply(1)", "TypeError: Reflect.apply target is not a function")]
+    [InlineData("const a = [f.apply]; a.push(a); f.apply.apply(f.apply, a)", "RangeError: Maximum call stack size exceeded")]
+    public void ForwardedCalls(string code, string expected)
+    {
+        var body = code.StartsWith("const a", StringComparison.Ordinal) ? code.Replace("f.apply.apply(f.apply, a)", "return f.apply.apply(f.apply, a)", StringComparison.Ordinal) : "return " + code;
+        Assert.Equal(expected, Run($$"""
+            function f() { "use strict"; return this + ";" + Array.from(arguments).join(); }
+            function sloppy() { return this === globalThis; }
+            function fail() { throw new Error("fail"); }
+            function run() { try { {{body}}; } catch (e) { return String(e); } }
+            for (let i = 0; i < 5; i++) run();
+            run();
+            """));
+    }
+
+    [Theory]
+    [InlineData("new Bound(3)", "Base;1,2,3")]
+    [InlineData("new (Bound.bind(null, 4))(3)", "Base;1,2,4,3")]
+    [InlineData("Reflect.construct(Bound, [3], Other)", "Other;1,2,3")]
+    [InlineData("new Derived(1)", "Derived;1")]
+    [InlineData("new Many()", "Many;1,2,3,4,5")]
+    [InlineData("new Spread(1, 2)", "Spread;1,2")]
+    [InlineData("new Default(1, 2)", "Default;1,2")]
+    [InlineData("new OfBound(3)", "OfBound;1,2,3")]
+    [InlineData("new Arrow(3)", "Arrow;3")]
+    [InlineData("new OfArray(3).length", "3")]
+    [InlineData("new Primitive()", "TypeError: Derived constructors may only return object or undefined")]
+    [InlineData("new Twice()", "ReferenceError: Super constructor may only be called once")]
+    [InlineData("new Missing()", "ReferenceError: Must call super constructor in derived class before accessing 'this' or returning from derived constructor")]
+    [InlineData("new Caught()", "Caught;caught fail")]
+    [InlineData("new OfNull()", "TypeError: Super constructor  of anonymous class is not a constructor")]
+    public void ForwardedConstructs(string code, string expected)
+    {
+        Assert.Equal(expected, Run($$"""
+            class Base { constructor(...args) { if (args[0] === "fail") throw new Error("fail"); this.text = new.target.name + ";" + args.join(); } toString() { return this.text; } }
+            class Other extends Base { }
+            const Bound = Base.bind(null, 1).bind(null, 2);
+            class Derived extends Base { constructor(a) { super(a); } }
+            class Many extends Base { constructor() { super(1, 2, 3, 4, 5); } }
+            class Spread extends Base { constructor(...args) { super(...args); } }
+            class Default extends Base { }
+            const boundParent = Base.bind(null, 1, 2);
+            boundParent.prototype = Base.prototype;
+            class OfBound extends boundParent { constructor(a) { super(a); } }
+            class Arrow extends Base { constructor(a) { (() => super(a))(); } }
+            class OfArray extends Array { constructor(a) { super(a); } }
+            class Primitive extends Base { constructor() { super(); return 1; } }
+            class Twice extends Base { constructor() { super(); super(); } }
+            class Missing extends Base { constructor() { } }
+            class Caught extends Base { constructor() { try { super("fail"); } catch (e) { super("caught " + e.message); } } }
+            class OfNull extends null { constructor() { super(); } }
+            function run() { try { return String({{code}}); } catch (e) { return String(e); } }
+            for (let i = 0; i < 5; i++) run();
+            run();
+            """));
+    }
+
+    // A strict function called through another one stays on the stack during its tail call, and the caller is located at the
+    // call: the traces do not depend on the compilation
+    [Theory]
+    [InlineData("return tail.call(null, 1) + ''", 3, 13)]
+    [InlineData("return tail.apply(null, []) + ''", 3, 13)]
+    [InlineData("return tail.call(...[null, 1]) + ''", 3, 13)]
+    [InlineData("return Reflect.apply(tail, null, []) + ''", 3, 16)]
+    [InlineData("return bound(1, 2) + ''", 3, 8)]
+    [InlineData("return new Bound(1, 2) + ''", 3, 12)]
+    [InlineData("return new Derived(1, 2) + ''", 3, 12)]
+    public void ForwardedCalls_StackTrace(string code, int line, int column)
+    {
+        var stack = Run($$"""
+            function trace() { return new Error().stack; } function tail() { "use strict"; return trace(); } class Base { constructor() { this.trace = trace(); } toString() { return this.trace; } }
+            function run() {
+            {{code}};
+            }
+            class Derived extends Base { constructor(a, b) { super(a, b); } }
+            const bound = tail.bind(null), Bound = Base.bind(null);
+            for (let i = 0; i < 5; i++) run();
+            run();
+            """);
+        Assert.Contains($"at run (<anonymous>:{line}:{column})", stack);
+        Assert.Contains(code.Contains("new", StringComparison.Ordinal) ? "Base" : "at tail (", stack);
     }
 }

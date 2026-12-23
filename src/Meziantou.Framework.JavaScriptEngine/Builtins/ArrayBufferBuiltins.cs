@@ -217,7 +217,7 @@ internal static class ArrayBufferBuiltins
         if (first < currentLength)
         {
             var count = (int)Math.Min(newLength, currentLength - first);
-            buffer.GetSpan().Slice((int)first, count).CopyTo(newBuffer.GetSpan());
+            TypedArrayElements.Copy(buffer.GetSpan().Slice((int)first, count), newBuffer.GetSpan());
         }
 
         return newBuffer;
@@ -386,7 +386,7 @@ internal static class ArrayBufferBuiltins
             return ThrowHelper.ThrowTypeError<JsValue>("The species constructor of SharedArrayBuffer.prototype.slice returned a too small SharedArrayBuffer");
 
         // A growable buffer never shrinks: the bytes [first, first + newLength) are still in the buffer
-        buffer.GetSpan().Slice((int)first, (int)newLength).CopyTo(newBuffer.GetSpan());
+        TypedArrayElements.Copy(buffer.GetSpan().Slice((int)first, (int)newLength), newBuffer.GetSpan());
         return newBuffer;
     }
 }

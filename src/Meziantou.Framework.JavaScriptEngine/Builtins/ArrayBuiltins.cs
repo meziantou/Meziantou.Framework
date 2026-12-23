@@ -339,6 +339,14 @@ internal static class ArrayBuiltins
 
         while (count > 0)
         {
+            // Copying a hole over a hole is not observable when reading it is not
+            var skipped = ArrayOperations.CountHolePairs(obj, from, (int)direction, to, (int)direction, count);
+            from += skipped * direction;
+            to += skipped * direction;
+            count -= skipped;
+            if (count == 0)
+                break;
+
             if (ArrayOperations.TryGetElement(obj, from, out var fromValue))
             {
                 ArrayOperations.SetElement(obj, to, fromValue);
@@ -857,29 +865,21 @@ internal static class ArrayBuiltins
     {
         var obj = JsOperations.ToObject(thisValue);
         var length = JsOperations.LengthOfArrayLike(obj);
-        if (ArrayOperations.IsPackedArray(obj, length, out var packed))
+        if (ArrayOperations.IsDenseArray(obj, length, out var dense) && length <= dense.DenseCapacity)
         {
-            packed.ReverseDenseElements((int)length);
+            dense.ReverseDenseElements((int)length);
             return obj;
         }
 
         var middle = length / 2;
         for (long lower = 0; lower < middle; lower++)
         {
+            // Skip the pairs whose elements are both holes (when reading a hole is not observable)
+            lower += ArrayOperations.CountHolePairs(obj, lower, 1, length - lower - 1, -1, middle - lower);
+            if (lower >= middle)
+                break;
+
             var upper = length - lower - 1;
-            if (!ArrayOperations.TryGetDenseElement(obj, lower, out _) && !ArrayOperations.TryGetDenseElement(obj, upper, out _))
-            {
-                // Skip the pairs whose elements are both holes (when reading a hole is not observable): the next pair has
-                // an element at its lower index, or at its upper index
-                var nextLower = ArrayOperations.SkipHoles(obj, lower, middle);
-                var previousUpper = ArrayOperations.SkipHolesBackward(obj, upper);
-                lower = Math.Min(nextLower, length - 1 - previousUpper);
-                if (lower >= middle)
-                    break;
-
-                upper = length - lower - 1;
-            }
-
             var lowerExists = ArrayOperations.TryGetElement(obj, lower, out var lowerValue);
             var upperExists = ArrayOperations.TryGetElement(obj, upper, out var upperValue);
             if (lowerExists && upperExists)
@@ -1046,11 +1046,11 @@ internal static class ArrayBuiltins
         if (itemCount == actualDeleteCount)
             return;
 
-        // Fast path: an array without holes, extensible, whose prototypes have no elements
-        if (length + itemCount < Array.MaxLength / 2 && ArrayOperations.IsPackedArray(obj, length, out var packed))
+        // Fast path: an extensible array whose elements are all in the dense storage, and whose prototypes have no elements
+        if (length + itemCount <= uint.MaxValue && ArrayOperations.IsDenseArray(obj, length, out var dense) && dense.DenseCapacity + itemCount < Array.MaxLength / 2)
         {
-            packed.SpliceDenseElements((int)length, (int)actualStart, (int)actualDeleteCount, (int)itemCount);
-            ArrayOperations.SetLength(packed, length - actualDeleteCount + itemCount);
+            dense.SpliceDenseElements(length, actualStart, actualDeleteCount, (int)itemCount);
+            ArrayOperations.SetLength(dense, length - actualDeleteCount + itemCount);
             return;
         }
 
@@ -1060,9 +1060,7 @@ internal static class ArrayBuiltins
             for (var k = actualStart; k < end; k++)
             {
                 // Skip the indices whose source and target are both holes (when that is not observable)
-                var nextSource = ArrayOperations.SkipHoles(obj, k + actualDeleteCount, length) - actualDeleteCount;
-                var nextTarget = ArrayOperations.SkipHoles(obj, k + itemCount, end + itemCount) - itemCount;
-                k = Math.Min(nextSource, nextTarget);
+                k += ArrayOperations.CountHolePairs(obj, k + actualDeleteCount, 1, k + itemCount, 1, end - k);
                 if (k >= end)
                     break;
 
@@ -1091,9 +1089,7 @@ internal static class ArrayBuiltins
         {
             for (var k = length - actualDeleteCount; k > actualStart; k--)
             {
-                var previousSource = ArrayOperations.SkipHolesBackward(obj, k + actualDeleteCount - 1) - actualDeleteCount + 1;
-                var previousTarget = ArrayOperations.SkipHolesBackward(obj, k + itemCount - 1) - itemCount + 1;
-                k = Math.Max(previousSource, previousTarget);
+                k -= ArrayOperations.CountHolePairs(obj, k + actualDeleteCount - 1, -1, k + itemCount - 1, -1, k - actualStart);
                 if (k <= actualStart)
                     break;
 

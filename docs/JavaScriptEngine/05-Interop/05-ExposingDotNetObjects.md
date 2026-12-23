@@ -90,11 +90,12 @@ Assert.True(realm.Execute("sameCounter === counter").AsBoolean());
 
 The members of the JavaScript class:
 
-- The public constructor is the constructor of the class: the scripts call it with `new`, and a call without `new` throws a `TypeError`. With several public constructors, mark one with [JsConstructorAttribute](cref:Meziantou.Framework.JavaScriptEngine.JsConstructorAttribute). An abstract class, or a class without public constructor, cannot be created by the scripts (`new` throws a `TypeError`), but its objects can be returned to them.
+- The public constructor is the constructor of the class: the scripts call it with `new`, and a call without `new` throws a `TypeError`. With several public constructors, mark one with [JsConstructorAttribute](cref:Meziantou.Framework.JavaScriptEngine.JsConstructorAttribute). The attribute can also be on a constructor that is not public: the scripts can call it, but not the other .NET assemblies. An abstract class, or a class without public or marked constructor, cannot be created by the scripts (`new` throws a `TypeError`), but its objects can be returned to them.
 - The public instance methods are methods of the prototype, and the public instance properties and fields are accessors of the prototype: a read-only property, an `init` property or a `readonly` field has no setter. As for the members of a JavaScript class, they are not enumerable.
 - The public static members are properties of the constructor.
-- The names are converted to camelCase (`IncrementLaterAsync` is `incrementLaterAsync`). [JsNameAttribute](cref:Meziantou.Framework.JavaScriptEngine.JsNameAttribute) sets another name, and [JsIgnoreAttribute](cref:Meziantou.Framework.JavaScriptEngine.JsIgnoreAttribute) hides a member. `ToString`, `Equals` and `GetHashCode` are exposed only with `[JsName]`, as `toString` in the example.
+- The names are converted to camelCase (`IncrementLaterAsync` is `incrementLaterAsync`). [JsNameAttribute](cref:Meziantou.Framework.JavaScriptEngine.JsNameAttribute) sets another name, and [JsIgnoreAttribute](cref:Meziantou.Framework.JavaScriptEngine.JsIgnoreAttribute) hides a member, or one accessor of a property: a property whose setter is ignored is read-only for the scripts. `ToString`, `Equals` and `GetHashCode` are exposed only with `[JsName]`, as `toString` in the example.
 - The indexers, the operators, the events and the write-only properties are not exposed.
+- A member marked with `[Obsolete]` is exposed, unless the attribute makes its use an error (`error: true`): the C# code cannot use such a member, and neither can the scripts. This applies to the constructors and to the accessors of the properties too. A member marked with `[Experimental]`, or whose type is, is exposed: the generated code disables the diagnostic.
 - The scripts can extend the class with `extends`, and a method called with another `this` (`Counter.prototype.increment.call({})`) throws a `TypeError`.
 
 ### Arguments and results
@@ -110,6 +111,7 @@ The arguments are converted as [ToDotNet\<T\>](cref:Meziantou.Framework.JavaScri
 | Arrays, collections and dictionaries with string keys of these types | | yes |
 | `void`, `Task`, `ValueTask` | | `undefined`, a promise |
 | `Task<T>`, `ValueTask<T>` | | a promise of the result |
+| A `Task` or a `Task<T>` that is `null` | | `null` |
 | [JsRealm](cref:Meziantou.Framework.JavaScriptEngine.JsRealm) | the realm of the function | |
 
 - A missing argument is `undefined`. A parameter that has a default value gets it when the argument is missing or `undefined`. The `length` of a function counts the parameters before the first one that has a default value.
@@ -117,6 +119,58 @@ The arguments are converted as [ToDotNet\<T\>](cref:Meziantou.Framework.JavaScri
 - An argument that cannot be converted throws a `TypeError` or a `RangeError` to the script, which can catch it. An exception thrown by the .NET code is not a JavaScript error: throw a [JsException](cref:Meziantou.Framework.JavaScriptEngine.JsException) to throw an error to the script.
 - A `JsRealm` parameter is not an argument of the script: it receives the realm of the function, to create objects.
 - A promise settles when the host runs the jobs of the engine. See [Async code and promises](../06-AsyncAndPromises.md).
+
+### Collections are copied
+
+The conversion of a collection creates a new JavaScript array or object: a member that returns an array, a list or a dictionary gives a copy to the scripts at each call or read. A change of the copy does not change the .NET collection, and does not fail:
+
+<!-- ref:../../../tests/Meziantou.Framework.JavaScriptEngine.Tests/JsEngineEmbeddingTests.cs;region=JavaScriptEngine_ExportCollectionsDeclaration;format=md-fenced-code-block;dedent=true -->
+```csharp
+[JsExport]
+public sealed partial class Article
+{
+    private readonly List<string> _tags = ["new"];
+
+    // Each read creates a JavaScript array: a copy of the list
+    public IReadOnlyList<string> Tags => _tags;
+
+    public void AddTag(string tag) => _tags.Add(tag);
+
+    // The setter receives a List<object?>: a new list with the values of the JavaScript array
+    public object? Authors { get; set; } = new List<object?> { "Alice" };
+}
+```
+<!-- endref -->
+
+<!-- ref:../../../tests/Meziantou.Framework.JavaScriptEngine.Tests/JsEngineEmbeddingTests.cs;region=JavaScriptEngine_ExportCollections;format=md-fenced-code-block;dedent=true -->
+```csharp
+using var engine = new JsEngine();
+var realm = engine.CreateRealm();
+var article = new Article();
+using (engine.Enter())
+{
+    realm.GlobalObject.SetProperty("article", realm.FromDotNet(article));
+}
+
+// The script changes a copy: the .NET list does not change
+Assert.Equal("new", realm.Execute("article.tags.push('lost'); article.tags.join()").AsString());
+
+// A method changes the .NET list
+Assert.Equal("new,draft", realm.Execute("article.addTag('draft'); article.tags.join()").AsString());
+
+// A script changes its copy, then assigns it
+realm.Execute("const authors = article.authors; authors.push('Bob'); article.authors = authors;");
+Assert.Equal(["Alice", "Bob"], (List<object?>)article.Authors!);
+
+// Read the property once before a loop: each read converts the whole list
+Assert.Equal("NEW,DRAFT", realm.Execute("const tags = article.tags; let text = []; for (let i = 0; i < tags.length; i++) text.push(tags[i].toUpperCase()); text.join()").AsString());
+```
+<!-- endref -->
+
+- To let the scripts change the collection, expose methods such as `addTag`, or a property with a setter, to which the script assigns its modified copy. The type of such a property is `object`, `JsValue` or `JsObject`, because the members do not accept collections as arguments.
+- Each read converts the whole collection, so `for (let i = 0; i < article.tags.length; i++) use(article.tags[i])` takes a time quadratic in its length. Read the property once, before the loop, or expose a method that returns one element for a large collection.
+- Two reads give two arrays: `article.tags === article.tags` is `false`.
+- To expose a live view of a collection, return a [JsHostObject](cref:Meziantou.Framework.JavaScriptEngine.JsHostObject) that reads the .NET collection on each access. See [Implement an object in .NET](#implement-an-object-in-net).
 
 ### Objects of the class
 
@@ -176,7 +230,46 @@ The `Name` of the attribute is the name of the class, or the `Symbol.toStringTag
 
 ### Inheritance
 
-A class derived from an exported class can be exported too. Its constructor and its prototype inherit from the ones of the base class, so `instanceof` works, and the methods of the base class are defined once, on the base prototype: an override runs when a script calls the method of the base class. The public members of the base classes that are not exported are members of the derived class: an override with `[JsName]` gives such a member its JavaScript name.
+A class derived from an exported class can be exported too. Its constructor and its prototype inherit from the ones of the base class, so `instanceof` works, and the methods of the base class are defined once, on the base prototype: an override runs when a script calls the method of the base class. The public members of the base classes that are not exported are members of the derived class, except the members of the classes of .NET: a class derived from `Exception` does not give its `StackTrace`, `Data` or `Source` to the scripts. [BaseClassMembers](cref:Meziantou.Framework.JavaScriptEngine.JsExportAttribute.BaseClassMembers) changes the base classes whose members are exposed:
+
+| Value | Members of the non-exported base classes |
+| --- | --- |
+| [Default](cref:Meziantou.Framework.JavaScriptEngine.JsBaseClassMembers.Default) | The members of all the base classes, except the ones of .NET: the classes of other assemblies in the `System` and `Microsoft` namespaces, and in the namespaces they contain. |
+| [None](cref:Meziantou.Framework.JavaScriptEngine.JsBaseClassMembers.None) | None: the scripts see only the members of the class itself. |
+| [All](cref:Meziantou.Framework.JavaScriptEngine.JsBaseClassMembers.All) | The members of all the base classes, including the ones of .NET. Check what they give to the scripts before you use it with untrusted code. |
+
+<!-- ref:../../../tests/Meziantou.Framework.JavaScriptEngine.Tests/JsExportGeneratorTests.cs;region=JavaScriptEngine_ExportBaseClassMembersDeclaration;format=md-fenced-code-block;dedent=true -->
+```csharp
+// The scripts see "line" and "message": the other members of Exception are not exposed
+[JsExport]
+public sealed partial class OrderException(string message, int line) : Exception(message)
+{
+    public int Line => line;
+
+    [JsName("message")]
+    public override string Message => base.Message;
+}
+
+// The scripts see the members of ObservableCollection<int> too: "items.add(1)", "items.count"
+[JsExport(BaseClassMembers = JsBaseClassMembers.All)]
+public sealed partial class OrderItems : ObservableCollection<int>
+{
+    public int Sum() => Enumerable.Sum(this);
+}
+```
+<!-- endref -->
+
+- To expose one member of a base class whose members are left out, override it with `[JsName]`, as `Message` in the example. When it is not virtual, declare a member that calls it.
+- You cannot add an attribute to the members of a base class of another assembly, so the ones that cannot be exposed are left out without an error: the members whose type is not supported, the generic methods, and the overloads of a method when several of them could be exposed.
+- An error about a member of another assembly, such as the name of a member of your class that is also the name of a member of the base class, is reported on the exported class.
+
+An override has the attributes of the member that it overrides, unless it has its own:
+
+- When the base class that declares the member is not exported, `[JsName]` on the override gives the member its JavaScript name, and `[JsIgnore]` hides it. When several classes override the member, the attribute of the most derived class applies. The other overloads of the member are not affected.
+- When an exported base class exposes the member, the scripts call the override through the prototype of this base class, so `[JsIgnore]` on the override cannot hide it: this is the error `MFJS007`. Put the attribute on the member of the base class.
+- For the same reason, `[JsName]` on the override cannot rename a member that an exported base class exposes: another name is the error `MFJS007`. When the exported base class hides the member with `[JsIgnore]`, an override with `[JsName]` exposes it in the derived class.
+
+A member declared with `new` and `[JsIgnore]` hides all the members of the non-exported base classes that have its name.
 
 ### Build errors
 
@@ -188,8 +281,10 @@ The generator reports what it cannot expose as a build error:
 | `MFJS002` | The class is generic, nested in a generic type, or file-local. |
 | `MFJS003` | A member has a type that cannot be converted, is generic, or has a `ref`, `out`, `in` or `params` parameter; or the constructor does not set the `required` members. Hide the member with `[JsIgnore]`. |
 | `MFJS004` | Two members have the same JavaScript name, such as the overloads of a method. Rename one with `[JsName]`, or hide it with `[JsIgnore]`. |
-| `MFJS005` | The class has several public constructors and none, or more than one, is marked with `[JsConstructor]`. |
+| `MFJS005` | The class has several public constructors and none is marked with `[JsConstructor]`, or several constructors are marked. |
 | `MFJS006` | A `[JsName]` or the `Name` of `[JsExport]` is empty. |
+| `MFJS007` | An attribute has no effect: `[JsIgnore]` or `[JsName]` is on an override of a member that an exported base class exposes (put it on the member of the base class), `[JsName]` is on an accessor (put it on the property), or `[JsConstructor]` is on a constructor that is obsolete with an error. |
+| `MFJS008` | The class, or one of its members, is named `JsClass` or `__JsExportClass`: the generated code declares members that have these names in the class. |
 
 ## Expose a class by hand
 

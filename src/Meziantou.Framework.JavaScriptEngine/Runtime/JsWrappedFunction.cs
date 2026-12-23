@@ -23,13 +23,14 @@ internal sealed class JsWrappedFunction : JsFunction
         try
         {
             FunctionBuiltins.CopyNameAndLength(wrapped, target);
+            return wrapped;
         }
         catch (JsException)
         {
-            ThrowHelper.ThrowTypeError("The function cannot be wrapped: reading its length or its name threw an exception");
+            // The TypeError is thrown after the catch block (see Call)
         }
 
-        return wrapped;
+        return ThrowHelper.ThrowTypeError<JsWrappedFunction>("The function cannot be wrapped: reading its length or its name threw an exception");
     }
 
     /// <summary>GetWrappedValue(callerRealm, value): a primitive value, or a wrapped function of the realm for a callable object.</summary>
@@ -84,14 +85,22 @@ internal sealed class JsWrappedFunction : JsFunction
 
             var wrappedThisArgument = GetWrappedValue(targetRealm, thisValue);
             JsValue result;
+            JsException? exception = null;
             try
             {
                 result = target.Call(wrappedThisArgument, wrappedArguments);
             }
             catch (JsException ex)
             {
-                throw CreateTypeErrorCopy(callerRealm, ex.Value);
+                // The copy is thrown after the catch block: an exception thrown in a catch block is dispatched above the
+                // frames of the exception being handled, which overflows the stack when the error goes through nested
+                // wrapped functions
+                exception = ex;
+                result = default;
             }
+
+            if (exception is not null)
+                throw CreateTypeErrorCopy(callerRealm, exception.Value);
 
             return GetWrappedValue(callerRealm, result);
         }

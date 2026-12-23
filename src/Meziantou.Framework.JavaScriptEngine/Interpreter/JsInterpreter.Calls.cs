@@ -55,21 +55,15 @@ internal static partial class JsInterpreter
     /// <summary>
     /// Whether the frame of a tail call can replace the frame of its caller (positioned after the call): not the entry
     /// frame of the run (its result is returned to .NET), not a [[Construct]] (its result is checked once it returns),
-    /// and no handler of the caller covers the call (a call in a try block: the handler catches the exceptions of the callee).
+    /// not a call through another function (<see cref="Frame.IsForwarded"/>), and no handler of the caller covers the call (a
+    /// call in a try block: the handler catches the exceptions of the callee).
     /// </summary>
     private static bool CanReplaceFrame(Frame caller, Frame entry)
     {
-        if (ReferenceEquals(caller, entry) || caller.IsConstruct)
+        if (ReferenceEquals(caller, entry) || caller.IsConstruct || caller.IsForwarded)
             return false;
 
-        var pc = caller.Pc - 1;
-        foreach (var handler in caller.Code.Handlers)
-        {
-            if (pc >= handler.Start && pc < handler.End)
-                return false;
-        }
-
-        return true;
+        return ExceptionHandler.Find(caller.Code.Handlers, caller.Pc - 1) < 0;
     }
 
     /// <summary>PrepareForOrdinaryCall and OrdinaryCallBindThis: the frame of a call of a closure (from the pool of the engine, except the frames that outlive the call: generators, async functions).</summary>
@@ -233,6 +227,188 @@ internal static partial class JsInterpreter
         }
     }
 
+    // The largest number of functions that ForwardCall and ForwardConstruct go through (a call can forward itself without
+    // end: with a = [apply, a], apply.apply(apply, a)): the next ones are nested .NET calls, which the limits stop
+    private const int MaxForwardedCalls = 64;
+
+    /// <summary>Whether the call of an object only calls another function (see <see cref="ForwardCall"/>).</summary>
+    private static bool ForwardsCalls(object? callee) => callee is JsObject function && (function.Flags & ObjectFlags.ForwardsCalls) != 0;
+
+    /// <summary>
+    /// Calls a function that only calls another one (a bound function, call, apply), whose slot and the one of its this value
+    /// are at <paramref name="functionIndex"/>. When the last function is a closure, returns the frame that the caller pushes:
+    /// a recursion through these functions does not use the .NET stack. Otherwise, the result replaces the function.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Frame? ForwardCall(Frame frame, int nextPc, int functionIndex, ReadOnlySpan<JsValue> arguments)
+    {
+        var pc = frame.Pc;
+        frame.Pc = nextPc;
+        try
+        {
+            return ForwardCallCore(frame, functionIndex, arguments);
+        }
+        catch (Exception) when (RestorePosition(frame, pc))
+        {
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Restores the position of a frame when an exception leaves the call it runs, in an exception filter that does not catch
+    /// it: the position is after the call while the callee runs (the stack traces, as for the frames pushed by the
+    /// interpreter), and at the call when the run of the frame searches a handler (its filter runs after this one).
+    /// </summary>
+    private static bool RestorePosition(Frame caller, int pc)
+    {
+        caller.Pc = pc;
+        return false;
+    }
+
+    private static Frame? ForwardCallCore(Frame frame, int functionIndex, ReadOnlySpan<JsValue> arguments)
+    {
+        ref var slot = ref frame.Values[functionIndex];
+        var callee = (JsObject)slot.Cell!;
+        var thisValue = frame.Values[functionIndex + 1];
+
+        // The callee copies the arguments: a short list does not need an array
+        var buffer = default(JitFrameBuffers.Buffer8);
+        scoped var args = arguments;
+        JsRealm? callerRealm = null;
+        for (var i = 0; i < MaxForwardedCalls && (callee.Flags & ObjectFlags.ForwardsCalls) != 0; i++)
+        {
+            if (callee is JsBoundFunction bound)
+            {
+                callee = bound.BoundTargetFunction;
+                thisValue = bound.BoundThis;
+                args = bound.GetTargetArguments(args);
+                continue;
+            }
+
+            // The built-in throws the TypeError of a value that is not callable
+            var builtin = (JsBuiltinFunction)callee;
+            var isReflectApply = builtin.Forwarding is CallForwarding.ReflectApply;
+            if ((isReflectApply ? GetArgument(args, 0) : thisValue).Cell is not JsObject { IsCallable: true } target)
+                break;
+
+            if (builtin.Forwarding is CallForwarding.FunctionCall)
+            {
+                thisValue = GetArgument(args, 0);
+                args = args.Length > 1 ? args[1..] : [];
+            }
+            else
+            {
+                thisValue = GetArgument(args, isReflectApply ? 1 : 0);
+                var list = GetArgument(args, isReflectApply ? 2 : 1);
+                args = !isReflectApply && list.IsNullOrUndefined ? [] : CreateArgumentList(builtin, list, buffer);
+            }
+
+            callee = target;
+            callerRealm = builtin.Realm;
+        }
+
+        if (callee is JsClosure closure && CanRunInline(closure))
+        {
+            var calleeFrame = CreateCallFrame(closure, thisValue, args, newTarget: null);
+            calleeFrame.IsForwarded = true;
+            return calleeFrame;
+        }
+
+        // The caller of the function is the last built-in: a function of the host or a proxy can use its realm (a bound function
+        // does not have an execution context)
+        var engine = frame.Realm.Engine;
+        var previousRealm = engine.CurrentRealm;
+        if (callerRealm is null || ReferenceEquals(callerRealm, previousRealm))
+        {
+            slot = callee.Call(thisValue, args);
+            return null;
+        }
+
+        engine.SwitchRealm(callerRealm);
+        try
+        {
+            slot = callee.Call(thisValue, args);
+        }
+        finally
+        {
+            engine.SwitchRealm(previousRealm);
+        }
+
+        return null;
+
+        static JsValue GetArgument(ReadOnlySpan<JsValue> arguments, int index) => arguments.Length > index ? arguments[index] : default;
+
+        // The getters of the list run, and its errors are created, as in a call of the built-in
+        static ReadOnlySpan<JsValue> CreateArgumentList(JsBuiltinFunction builtin, JsValue list, Span<JsValue> buffer)
+        {
+            var engine = builtin.Realm.Engine;
+            var previousRealm = engine.EnterNativeCall(builtin.Realm);
+            try
+            {
+                return PropertyOperations.CreateListFromArrayLike(list, buffer);
+            }
+            finally
+            {
+                engine.ExitNativeCall(previousRealm);
+            }
+        }
+    }
+
+    /// <summary>
+    /// [[Construct]] for an instruction (super(...), or new with a bound function): as <see cref="ForwardCall"/>, returns the
+    /// frame that the caller pushes, or stores the result at <paramref name="resultIndex"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Frame? ForwardConstruct(Frame frame, int nextPc, int resultIndex, JsObject constructor, ReadOnlySpan<JsValue> arguments, JsObject newTarget)
+    {
+        var pc = frame.Pc;
+        frame.Pc = nextPc;
+        try
+        {
+            return ForwardConstructCore(frame, resultIndex, constructor, arguments, newTarget);
+        }
+        catch (Exception) when (RestorePosition(frame, pc))
+        {
+            throw;
+        }
+    }
+
+    private static Frame? ForwardConstructCore(Frame frame, int resultIndex, JsObject constructor, ReadOnlySpan<JsValue> arguments, JsObject newTarget)
+    {
+        for (var i = 0; i < MaxForwardedCalls && constructor is JsBoundFunction bound; i++)
+        {
+            if (ReferenceEquals(newTarget, bound))
+            {
+                newTarget = bound.BoundTargetFunction;
+            }
+
+            constructor = bound.BoundTargetFunction;
+            arguments = bound.GetTargetArguments(arguments);
+        }
+
+        if (constructor is not JsClosure closure || !CanConstructInline(closure))
+        {
+            frame.Values[resultIndex] = constructor.Construct(arguments, newTarget);
+            return null;
+        }
+
+        // The prototype of new.target is read in the realm of the constructor, as in ConstructClosure
+        var engine = closure.Realm.Engine;
+        var previousRealm = engine.CurrentRealm;
+        if (ReferenceEquals(previousRealm, closure.Realm))
+            return CreateConstructFrame(closure, arguments, newTarget);
+
+        engine.SwitchRealm(closure.Realm);
+        try
+        {
+            return CreateConstructFrame(closure, arguments, newTarget);
+        }
+        finally
+        {
+            engine.SwitchRealm(previousRealm);
+        }
+    }
+
     private static void ThrowNotCallable(Frame frame, JsValue value)
     {
         ThrowHelper.ThrowTypeError($"{DescribeCallee(frame)} is not a function");
@@ -393,12 +569,29 @@ internal static partial class JsInterpreter
     /// super(...args) (https://tc39.es/ecma262/#sec-super-keyword-runtime-semantics-evaluation): the result is the new this.
     /// The super constructor (GetSuperConstructor) is read before the arguments are evaluated.
     /// </summary>
-    private static JsValue SuperCall(JsValue superConstructor, JsValue newTarget, ReadOnlySpan<JsValue> arguments)
+    private static JsValue SuperCall(Frame frame, int nextPc, JsValue superConstructor, JsValue newTarget, ReadOnlySpan<JsValue> arguments)
+    {
+        var constructor = GetSuperConstructor(superConstructor);
+        var pc = frame.Pc;
+        frame.Pc = nextPc;
+        try
+        {
+            var result = constructor.Construct(arguments, newTarget.AsObject());
+            frame.Pc = pc;
+            return result;
+        }
+        catch (Exception) when (RestorePosition(frame, pc))
+        {
+            throw;
+        }
+    }
+
+    private static JsObject GetSuperConstructor(JsValue superConstructor)
     {
         if (superConstructor.Cell is not JsObject { IsConstructor: true } constructor)
-            return ThrowHelper.ThrowTypeError<JsValue>("Super constructor " + (superConstructor.IsNull ? "null" : "") + " of anonymous class is not a constructor");
+            return ThrowHelper.ThrowTypeError<JsObject>("Super constructor " + (superConstructor.IsNull ? "null" : "") + " of anonymous class is not a constructor");
 
-        return constructor.Construct(arguments, newTarget.AsObject());
+        return constructor;
     }
 
     /// <summary>Binds the this value of a derived constructor to the result of super(...).</summary>

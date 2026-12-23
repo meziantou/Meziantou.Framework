@@ -120,25 +120,29 @@ internal sealed class RegExpProgram
     internal RegExpSearchInfo Search { get; }
 
     /// <summary>Compiles a pattern.</summary>
-    public static RegExpProgram? Compile(string pattern, RegExpFlags flags, out string? error)
+    public static RegExpProgram? Compile(string pattern, RegExpFlags flags, out string? error) => Compile(pattern, flags, optimize: true, out error);
+
+    private static RegExpProgram? Compile(string pattern, RegExpFlags flags, bool optimize, out string? error)
     {
         if (!RegExpParser.TryParse(pattern, flags, out var parsed, out error))
             return null;
 
-        return RegExpCodeGenerator.Generate(parsed!, flags, pattern);
+        try
+        {
+            return RegExpCodeGenerator.Generate(parsed!, flags, pattern, optimize);
+        }
+        catch (RegExpSyntaxException exception)
+        {
+            error = exception.Message;
+            return null;
+        }
     }
 
     /// <summary>
     /// Compiles a pattern without the shortcuts of the matchers (see <see cref="RegExpCodeGenerator.Generate"/>): a slower
     /// program that must give the same results, the reference of the differential tests.
     /// </summary>
-    internal static RegExpProgram? CompileUnoptimized(string pattern, RegExpFlags flags, out string? error)
-    {
-        if (!RegExpParser.TryParse(pattern, flags, out var parsed, out error))
-            return null;
-
-        return RegExpCodeGenerator.Generate(parsed!, flags, pattern, optimize: false);
-    }
+    internal static RegExpProgram? CompileUnoptimized(string pattern, RegExpFlags flags, out string? error) => Compile(pattern, flags, optimize: false, out error);
 
     /// <summary>
     /// Finds the first match at or after <paramref name="lastIndex"/> (only at <paramref name="lastIndex"/> when
@@ -155,12 +159,22 @@ internal sealed class RegExpProgram
     /// <returns>
     /// The capture slots (start and end of each group, -1 when undefined), or null when there is no match.
     /// </returns>
-    public int[]? Exec(string input, int lastIndex, bool sticky, JsEngine? engine, int[]? destination = null)
+    public int[]? Exec(string input, int lastIndex, bool sticky, JsEngine? engine, int[]? destination = null) => Exec(input, 0, input.Length, lastIndex, sticky, engine, destination);
+
+    /// <inheritdoc cref="Exec(string, int, bool, JsEngine?, int[])"/>
+    /// <remarks>A sliced string is not flattened.</remarks>
+    public int[]? Exec(JsString input, int lastIndex, bool sticky, JsEngine? engine, int[]? destination = null)
+    {
+        input.GetSegment(out var text, out var offset);
+        return Exec(text, offset, input.Length, lastIndex, sticky, engine, destination);
+    }
+
+    private int[]? Exec(string inputText, int inputOffset, int inputLength, int lastIndex, bool sticky, JsEngine? engine, int[]? destination)
     {
         var runner = RegExpRunner.Rent();
         try
         {
-            return runner.Exec(this, input, lastIndex, sticky, engine, destination);
+            return runner.Exec(this, inputText, inputOffset, inputLength, lastIndex, sticky, engine, destination);
         }
         finally
         {

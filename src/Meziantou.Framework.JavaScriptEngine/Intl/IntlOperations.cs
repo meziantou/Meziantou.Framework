@@ -77,9 +77,12 @@ internal static class IntlOperations
             o = JsOperations.ToObject(locales);
         }
 
+        var unique = new HashSet<string>(StringComparer.Ordinal);
         var length = JsOperations.ToLength(o.Get(LengthKey));
         for (double k = 0; k < length; k++)
         {
+            // A missing element is cheap, the canonicalization of a tag is not
+            JsEngine.CountCurrentWork(1);
             var pk = JsOperations.ToPropertyKey(k);
             if (!o.HasProperty(pk))
                 continue;
@@ -98,8 +101,9 @@ internal static class IntlOperations
                 tag = JsOperations.ToString(kValue);
             }
 
+            JsEngine.CountCurrentWork(16 + tag.Length + (seen.Count / 4));
             var canonicalized = CanonicalizeLanguageTag(tag) ?? ThrowHelper.ThrowRangeError<string>("Incorrect locale information provided: " + tag);
-            if (!seen.Contains(canonicalized))
+            if (unique.Add(canonicalized))
             {
                 seen.Add(canonicalized);
             }
@@ -153,24 +157,23 @@ internal static class IntlOperations
     /// <summary>LookupMatchingLocaleByPrefix for one locale without its Unicode extension: the longest available prefix, or null.</summary>
     public static string? LookupMatchingLocaleByPrefix(string locale, Func<string, bool>? isAvailable = null)
     {
-        var prefix = locale;
-        while (prefix.Length > 0)
+        var length = locale.Length;
+        while (length > 0)
         {
-            if (isAvailable is null ? IsAvailableLocale(prefix) : isAvailable(prefix))
-                return prefix;
-
-            var pos = prefix.LastIndexOf('-', StringComparison.Ordinal);
-            if (pos < 0)
+            // The available locales are short: the prefixes of a tag with thousands of subtags are not all copied
+            const int MaxAvailableLocaleLength = 256;
+            if (length <= MaxAvailableLocaleLength)
             {
-                pos = 0;
+                var prefix = locale[..length];
+                if (isAvailable is null ? IsAvailableLocale(prefix) : isAvailable(prefix))
+                    return prefix;
             }
 
-            while (pos >= 2 && prefix[pos - 2] == '-')
+            length = Math.Max(locale.AsSpan(0, length).LastIndexOf('-'), 0);
+            while (length >= 2 && locale[length - 2] == '-')
             {
-                pos -= 2;
+                length -= 2;
             }
-
-            prefix = prefix[..pos];
         }
 
         return null;

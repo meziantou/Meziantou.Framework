@@ -8,11 +8,18 @@ namespace Meziantou.Framework.JavaScriptEngine;
 // The execution context stack and the limits of the running scripts.
 public sealed partial class JsEngine
 {
-    // The limits are checked every InterruptCheckInterval interrupt points (the backward jumps and the calls)
+    // The limits are checked every InterruptCheckInterval interrupt points (the backward jumps and the calls), and when another
+    // thread requests it (see JsEngine.Interrupts.cs)
     private const long InterruptCheckInterval = 1024;
 
     // The limits are checked every WorkCheckInterval units of work of the built-in functions (CountWork)
     private const long WorkCheckInterval = 1 << 16;
+
+    // The work that CountCurrentLongWork counts (a power of 2)
+    private const long MinLongWork = 1024;
+
+    // The bytes that a vectorized operation processes for one unit of work
+    internal const int BytesPerWorkUnit = 16;
 
     // The allocations checked before they are made (EnsureCurrentCanAllocate): the size of the large object heap
     internal const long LargeAllocationBytes = 85_000;
@@ -29,6 +36,10 @@ public sealed partial class JsEngine
     private long _executionStartCounter;
     private long _executionStartAllocatedBytes;
 
+    // The allocated bytes of the thread (GetAllocatedBytesForCurrentThread) that exceed a memory limit, as of the last check of
+    // the limits, or long.MaxValue without memory limit
+    private long _maxAllocatedBytes = long.MaxValue;
+
     // The native memory allocated by the thread for the engines (see CountCurrentNativeAllocation)
     [ThreadStatic]
     private static long s_nativeAllocatedBytes;
@@ -42,6 +53,9 @@ public sealed partial class JsEngine
 
     // The scopes of EnterExecutionScope, the innermost last
     private readonly List<JsExecutionScope> _executionScopes = [];
+
+    // The scopes of _executionScopes that are not entries: they only hold the limits of an operation (RunWithLimits)
+    private int _operationScopeCount;
 
     /// <summary>Gets whether a script is running (the execution context stack is not empty).</summary>
     public bool IsScriptRunning => _frames.Count > 0;
@@ -77,6 +91,7 @@ public sealed partial class JsEngine
     /// not only to the JavaScript frames. A call made while JavaScript runs (from a host function) is part of the running entry.
     /// </summary>
     /// <exception cref="JsTerminationException">The running entry was terminated, or the execution is canceled.</exception>
+    /// <exception cref="ObjectDisposedException">The engine is disposed (the code that disposes the engine it runs in goes on).</exception>
     internal HostEntryScope EnterHostEntry()
     {
         // Another thread must not change the state of the engine: the ownership is checked first
@@ -89,6 +104,7 @@ public sealed partial class JsEngine
             }
             else
             {
+                ObjectDisposedException.ThrowIf(_isDisposed, this);
                 StartExecution();
             }
         }
@@ -194,6 +210,12 @@ public sealed partial class JsEngine
     /// </summary>
     private void StartExecution()
     {
+        // A request can be for the limits of the running operation (RunWithLimits): the first interrupt point checks them
+        if (_executionScopes.Count == 0)
+        {
+            ClearInterruptRequest();
+        }
+
         var options = Options;
         if (options.CancellationToken.IsCancellationRequested)
             throw new JsTerminationException(JsTerminationReason.Canceled, "The script was canceled");
@@ -204,7 +226,7 @@ public sealed partial class JsEngine
         _executionStart = options.Timeout is null ? 0 : Stopwatch.GetTimestamp();
         _executionStartCounter = _interruptCounter;
         _executionStartAllocatedBytes = options.MemoryLimit is null ? 0 : GetAllocatedBytesForCurrentThread();
-        _nextInterruptCheck = GetNextInterruptCheck(options);
+        ScheduleChecks(options);
     }
 
     /// <summary>
@@ -223,7 +245,71 @@ public sealed partial class JsEngine
     }
 
     /// <summary>Ends the outermost entry: the next entry is not terminated by the termination of this one.</summary>
-    private void EndExecution() => _pendingTermination = null;
+    private void EndExecution()
+    {
+        _pendingTermination = null;
+        ClearKeptObjectsAfterSequence();
+    }
+
+    /// <summary>
+    /// Schedules the next checks of the limits: after some interrupt points (at most until <paramref name="maxNextInterruptCheck"/>),
+    /// and when another thread requests it.
+    /// </summary>
+    private void ScheduleChecks(JsEngineOptions options, long maxNextInterruptCheck = long.MaxValue)
+    {
+        ScheduleInterrupts(options);
+        _maxAllocatedBytes = GetMaxAllocatedBytes(options);
+        _nextInterruptCheck = Math.Min(GetNextInterruptCheck(options), maxNextInterruptCheck);
+        if (_interruptTarget is not null)
+        {
+            // A request made before the write of the threshold must not be lost
+            Interlocked.MemoryBarrier();
+        }
+
+        if (_interruptRequested)
+        {
+            _nextInterruptCheck = 0;
+        }
+    }
+
+    private long GetMaxAllocatedBytes(JsEngineOptions options)
+    {
+        var result = options.MemoryLimit is { } memoryLimit ? AddSaturating(_executionStartAllocatedBytes, memoryLimit) : long.MaxValue;
+        foreach (var scope in _executionScopes)
+        {
+            if (scope.Limits.MemoryLimit is { } scopeMemoryLimit)
+            {
+                result = Math.Min(result, AddSaturating(scope.StartAllocatedBytes, scopeMemoryLimit));
+            }
+        }
+
+        return result;
+
+        // The start is negative when an operation used more memory on other threads than this thread allocated (see RunWithLimits)
+        static long AddSaturating(long start, long limit) => start > 0 && limit > long.MaxValue - start ? long.MaxValue : start + limit;
+    }
+
+    /// <summary>
+    /// Checks the memory limits when a built-in function returns: the result of a call can be large, and the periodic checks
+    /// would let a script keep the results of <see cref="InterruptCheckInterval"/> calls.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal void CheckNativeCallAllocations()
+    {
+        if (_maxAllocatedBytes != long.MaxValue)
+        {
+            CheckAllocations();
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void CheckAllocations()
+    {
+        if (GetAllocatedBytesForCurrentThread() > _maxAllocatedBytes)
+        {
+            CheckLimits();
+        }
+    }
 
     private long GetNextInterruptCheck(JsEngineOptions options)
     {
@@ -283,8 +369,9 @@ public sealed partial class JsEngine
     [MethodImpl(MethodImplOptions.NoInlining)]
     private void CheckLimits()
     {
+        ClearInterruptRequest();
         var options = Options;
-        _nextInterruptCheck = GetNextInterruptCheck(options);
+        ScheduleChecks(options);
         ThrowIfTerminationPending();
         if (options.CancellationToken.IsCancellationRequested)
             ThrowTermination(JsTerminationReason.Canceled, "The script was canceled");
@@ -456,7 +543,12 @@ public sealed partial class JsEngine
         var entry = EnterHostEntry();
         var scope = new JsExecutionScope(this, entry.Previous, entry.OwnsEngine, limits, limits.Timeout is null ? 0 : Stopwatch.GetTimestamp(), _interruptCounter, limits.MemoryLimit is null ? 0 : GetAllocatedBytesForCurrentThread());
         _executionScopes.Add(scope);
-        _nextInterruptCheck = GetNextInterruptCheck(Options);
+        if (limits.CancellationToken.CanBeCanceled)
+        {
+            scope.InterruptRegistration = RegisterInterrupt(limits.CancellationToken);
+        }
+
+        ScheduleChecks(Options);
         return scope;
     }
 
@@ -465,8 +557,24 @@ public sealed partial class JsEngine
         if (_executionScopes.Count == 0 || !ReferenceEquals(_executionScopes[^1], scope))
             throw new InvalidOperationException("The execution scopes must be exited in the reverse order they were entered");
 
+        scope.InterruptRegistration.Unregister();
         _executionScopes.RemoveAt(_executionScopes.Count - 1);
         ExitHostEntry(scope.PreviousEngine, scope.OwnsEngine);
+    }
+
+    /// <summary>
+    /// Ends the entry of the outermost execution scope, disposed on another thread than the one that entered it. Returns false
+    /// when code runs in the scope, or when it has an inner scope that is not disposed.
+    /// </summary>
+    private bool TryAbandonExecutionScope(JsExecutionScope scope)
+    {
+        if (_frames.Count > 0 || _hostEntryDepth != 1 || _executionScopes.Count != 1 || !ReferenceEquals(_executionScopes[0], scope))
+            return false;
+
+        _executionScopes.Clear();
+        _hostEntryDepth--;
+        EndExecution();
+        return true;
     }
 
     /// <summary>
@@ -539,6 +647,37 @@ public sealed partial class JsEngine
     /// <summary><see cref="CountWork"/> for the engine of the current thread.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static void CountCurrentWork(long units) => s_current?.CountWork(units);
+
+    /// <summary>
+    /// <see cref="CountCurrentWork"/> for a frequent operation whose work is proportional to a length (comparing two strings,
+    /// copying a part of a string or of a buffer...): the short lengths are not counted, because the interrupt points bound
+    /// the number of these operations.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void CountCurrentLongWork(long units)
+    {
+        if (units >= MinLongWork)
+        {
+            CountCurrentWork(units);
+        }
+    }
+
+    /// <summary>
+    /// Counts a step of a loop whose steps cost a few nanoseconds (the walk of a prototype chain): the work is counted every
+    /// <see cref="MinLongWork"/> steps, so a short loop pays for a local counter only.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void CountCurrentStep(ref int steps)
+    {
+        if ((++steps & ((int)MinLongWork - 1)) == 0)
+        {
+            CountCurrentWork(MinLongWork);
+        }
+    }
+
+    /// <summary><see cref="CountCurrentLongWork"/> for a copy, a comparison or a search of bytes with vectorized code.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void CountCurrentVectorizedWork(long byteCount) => CountCurrentLongWork(byteCount / BytesPerWorkUnit);
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private void CheckWorkLimits()

@@ -253,36 +253,12 @@ public sealed class JsArray : JsObject
         if (!ValidateLengthDescriptor(descriptor))
             return false;
 
-        // Delete the elements from the end; stop at a non-configurable element. The dense elements are all configurable.
-        if (HasOnlyDenseElements)
+        // Delete the elements from the end; stop at a non-configurable element (the dense elements are all configurable).
+        // Only the deleted elements are visited: pop decreases the length of an array by 1.
+        var notDeleted = DeleteTableIndicesFrom(newLength);
+        if (notDeleted >= 0)
         {
-            TruncateElements(newLength, _length);
-            _length = newLength;
-            if (!newWritable)
-            {
-                _lengthWritable = false;
-            }
-
-            return true;
-        }
-
-        var keys = OrdinaryOwnPropertyKeys();
-        for (var i = keys.Count - 1; i >= 0; i--)
-        {
-            var key = keys[i];
-            if (!key.IsArrayIndex || key.ArrayIndex < newLength)
-                continue;
-
-            if (!OrdinaryDelete(key))
-            {
-                _length = key.ArrayIndex + 1;
-                if (!newWritable)
-                {
-                    _lengthWritable = false;
-                }
-
-                return false;
-            }
+            newLength = (uint)notDeleted + 1;
         }
 
         TruncateElements(newLength, _length);
@@ -292,7 +268,7 @@ public sealed class JsArray : JsObject
             _lengthWritable = false;
         }
 
-        return true;
+        return notDeleted < 0;
     }
 
     private bool ValidateLengthDescriptor(in PropertyDescriptor descriptor)

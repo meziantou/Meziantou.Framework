@@ -281,7 +281,7 @@ public readonly struct JsValue : IEquatable<JsValue>
         return Kind switch
         {
             JsValueKind.Undefined => 0,
-            JsValueKind.Number => _number.GetHashCode(),
+            JsValueKind.Number => KeyHash.FromNumber(_number),
             JsValueKind.String => AsJsString().GetHashCode(),
             JsValueKind.BigInt => AsBigInt().GetHashCode(),
             _ => RuntimeHelpers.GetHashCode(Cell!),

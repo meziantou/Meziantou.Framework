@@ -79,7 +79,11 @@ internal static class PromiseBuiltins
         return promise;
     }
 
-    /// <summary>IfAbruptRejectPromise(value, capability): rejects the promise of the capability with the thrown value and returns the promise.</summary>
+    /// <summary>
+    /// IfAbruptRejectPromise(value, capability): rejects the promise of the capability with the thrown value and returns the
+    /// promise. It is called after the catch block of the exception (see <see cref="Construct"/>): the reject function can be
+    /// a function of the script.
+    /// </summary>
     private static JsValue RejectCapability(PromiseCapability capability, JsException exception)
     {
         capability.Reject(exception.Value);
@@ -93,31 +97,25 @@ internal static class PromiseBuiltins
     {
         var capability = PromiseCapability.Create(thisValue);
         var constructor = thisValue.AsObject();
-        JsValue promiseResolve;
-        IteratorRecord iteratorRecord;
+        IteratorRecord? iteratorRecord = null;
+        JsException exception;
         try
         {
-            promiseResolve = PromiseCapability.GetPromiseResolve(constructor);
+            var promiseResolve = PromiseCapability.GetPromiseResolve(constructor);
             iteratorRecord = IteratorOperations.GetIterator(iterable);
-        }
-        catch (JsException exception)
-        {
-            return RejectCapability(capability, exception);
-        }
-
-        try
-        {
             return perform(function, iteratorRecord, constructor, capability, promiseResolve);
         }
-        catch (JsException exception)
+        catch (JsException ex)
         {
-            if (!iteratorRecord.Done)
-            {
-                IteratorOperations.IteratorCloseOnThrow(iteratorRecord);
-            }
-
-            return RejectCapability(capability, exception);
+            exception = ex;
         }
+
+        if (iteratorRecord is { Done: false })
+        {
+            IteratorOperations.IteratorCloseOnThrow(iteratorRecord);
+        }
+
+        return RejectCapability(capability, exception);
     }
 
     /// <summary>Promise.all(iterable)</summary>
@@ -244,30 +242,23 @@ internal static class PromiseBuiltins
     {
         var capability = PromiseCapability.Create(thisValue);
         var constructor = thisValue.AsObject();
-        JsValue promiseResolve;
+        JsException? exception = null;
         try
         {
-            promiseResolve = PromiseCapability.GetPromiseResolve(constructor);
+            var promiseResolve = PromiseCapability.GetPromiseResolve(constructor);
+            if (promises.Cell is JsObject promisesObject)
+                return PerformPromiseAllKeyed(promisesObject, constructor, capability, promiseResolve, settled);
         }
-        catch (JsException exception)
+        catch (JsException ex)
         {
-            return RejectCapability(capability, exception);
+            exception = ex;
         }
 
-        if (promises.Cell is not JsObject promisesObject)
-        {
-            capability.Reject(function.Realm.CreateError(ErrorType.TypeError, $"{JsOperations.DescribeForError(promises)} is not an object"));
-            return capability.Promise;
-        }
-
-        try
-        {
-            return PerformPromiseAllKeyed(promisesObject, constructor, capability, promiseResolve, settled);
-        }
-        catch (JsException exception)
-        {
+        if (exception is not null)
             return RejectCapability(capability, exception);
-        }
+
+        capability.Reject(function.Realm.CreateError(ErrorType.TypeError, $"{JsOperations.DescribeForError(promises)} is not an object"));
+        return capability.Promise;
     }
 
     /// <summary>PerformPromiseAllKeyed(variant, promises, constructor, resultCapability, promiseResolve)</summary>
@@ -279,6 +270,7 @@ internal static class PromiseBuiltins
         var index = 0;
         foreach (var key in allKeys)
         {
+            JsEngine.CountCurrentWork(1);
             if (!promises.GetOwnProperty(key, out var descriptor) || !descriptor.Enumerable)
                 continue;
 
@@ -409,15 +401,21 @@ internal static class PromiseBuiltins
             return ThrowHelper.ThrowTypeError<JsValue>("Promise.try called on non-object");
 
         JsValue result;
+        JsException? exception = null;
         try
         {
             result = JsOperations.Call(GetArgument(arguments, 0), JsValue.Undefined, arguments.Length > 1 ? arguments[1..] : []);
         }
-        catch (JsException exception)
+        catch (JsException ex)
+        {
+            exception = ex;
+            result = default;
+        }
+
+        if (exception is not null)
         {
             var capability = PromiseCapability.Create(constructor);
-            capability.Reject(exception.Value);
-            return capability.Promise;
+            return RejectCapability(capability, exception);
         }
 
         return JsPromise.PromiseResolve(constructor, result);

@@ -64,6 +64,7 @@ internal sealed class JsArrayBuffer : JsObject
             return ThrowHelper.ThrowRangeError<JsArrayBuffer>("Array buffer allocation failed");
 
         JsEngine.EnsureCurrentCanAllocate((long)byteLength);
+        JsEngine.CountCurrentVectorizedWork((long)byteLength);
         byte[] array;
         try
         {
@@ -93,7 +94,7 @@ internal sealed class JsArrayBuffer : JsObject
     public static JsArrayBuffer CreateImmutable(JsRealm realm, double byteLength, ReadOnlySpan<byte> source)
     {
         var result = Create(realm.Intrinsics.ArrayBufferPrototype, byteLength);
-        source.CopyTo(result.GetSpan());
+        TypedArrayElements.Copy(source, result.GetSpan());
         result.IsImmutable = true;
         return result;
     }
@@ -241,6 +242,8 @@ internal sealed class JsArrayBuffer : JsObject
         {
             if (newByteLength < _byteLength)
             {
+                JsEngine.CountCurrentVectorizedWork(_byteLength - newByteLength);
+
                 // The bytes beyond the length must read as zero if the buffer grows again
                 array.AsSpan(newByteLength, _byteLength - newByteLength).Clear();
             }
@@ -254,6 +257,7 @@ internal sealed class JsArrayBuffer : JsObject
         {
             var capacity = (int)Math.Min(Math.Max((long)array.Length * 2, newByteLength), MaxByteLength ?? newByteLength);
             JsEngine.EnsureCurrentCanAllocate(capacity);
+            JsEngine.CountCurrentVectorizedWork((long)capacity + _byteLength);
             newArray = new byte[capacity];
         }
         catch (OutOfMemoryException)
@@ -280,6 +284,7 @@ internal sealed class JsArrayBuffer : JsObject
             // Move the data: the bytes between the new length and the old length must read as zero
             if (newByteLength < _byteLength)
             {
+                JsEngine.CountCurrentVectorizedWork(_byteLength - newByteLength);
                 array.AsSpan(newByteLength, _byteLength - newByteLength).Clear();
             }
 
@@ -295,7 +300,7 @@ internal sealed class JsArrayBuffer : JsObject
         {
             result = Create(realm.Intrinsics.ArrayBufferPrototype, newByteLength, newMaxByteLength);
             var source = GetSpan();
-            source[..Math.Min(source.Length, newByteLength)].CopyTo(result.GetSpan());
+            TypedArrayElements.Copy(source[..Math.Min(source.Length, newByteLength)], result.GetSpan());
             result.IsImmutable = immutable;
         }
 

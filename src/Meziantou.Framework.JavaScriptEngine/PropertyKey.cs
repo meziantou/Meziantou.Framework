@@ -126,7 +126,7 @@ internal readonly struct PropertyKey : IEquatable<PropertyKey>
     public override int GetHashCode()
     {
         if (_index != NotAnIndex)
-            return (int)_index;
+            return KeyHash.FromIndex(_index);
 
         return _value is string value ? string.GetHashCode(value, StringComparison.Ordinal) : RuntimeHelpers.GetHashCode(_value!);
     }

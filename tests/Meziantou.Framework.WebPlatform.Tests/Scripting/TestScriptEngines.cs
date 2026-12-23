@@ -12,6 +12,16 @@ namespace Meziantou.Framework.WebPlatform.Tests.Scripting;
 /// <remarks>This file is linked into the other test projects that run scripts.</remarks>
 internal static class TestScriptEngines
 {
+    /// <summary>
+    /// Gets the maximum duration of an entry into JavaScript in the tests that do not check this limit. It is wall-clock time:
+    /// on a loaded CI runner, a script of a few milliseconds can wait for a core for longer than the default limit of the
+    /// engine (10 seconds). The limit only stops the scripts that do not end, before the test host kills the test run.
+    /// </summary>
+    public static TimeSpan DefaultTimeout { get; } = TimeSpan.FromMinutes(5);
+
+    /// <summary>Gets the default options of the engine, with <see cref="DefaultTimeout"/>.</summary>
+    public static JavaScriptScriptEngineOptions DefaultOptions { get; } = new() { Timeout = DefaultTimeout };
+
     /// <summary>Creates a script engine. Dispose it with <see cref="Dispose(ScriptEngine)"/>.</summary>
     /// <param name="options">The options, or null for the default options.</param>
     public static ScriptEngine Create(TestScriptEngineOptions? options = null) => new JavaScriptScriptEngine(ToJavaScriptOptions(options));
@@ -54,7 +64,7 @@ internal static class TestScriptEngines
 
     private static JavaScriptScriptEngineOptions ToJavaScriptOptions(TestScriptEngineOptions? options)
     {
-        var defaults = new JavaScriptScriptEngineOptions();
+        var defaults = DefaultOptions;
         if (options is null)
         {
             return defaults;
@@ -70,7 +80,7 @@ internal static class TestScriptEngines
     }
 }
 
-/// <summary>The settings of a test script engine. A null value is the default of the engine.</summary>
+/// <summary>The settings of a test script engine. A null value is the one of <see cref="TestScriptEngines.DefaultOptions"/>.</summary>
 internal sealed record TestScriptEngineOptions
 {
     /// <summary>Gets the maximum duration of an entry into JavaScript (a script, an event listener, a timer callback...).</summary>

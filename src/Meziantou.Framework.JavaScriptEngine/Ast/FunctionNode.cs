@@ -40,5 +40,11 @@ internal sealed class FunctionNode : Node
     /// <summary>Gets or sets whether the concise body of an arrow function was parsed without the <c>in</c> operator (the head of a for statement).</summary>
     public bool ExcludesIn { get; set; }
 
+    /// <summary>
+    /// Gets or sets whether the function is certainly or probably called at once: a parenthesized function expression, or the
+    /// function of a call (<c>!function () { }()</c>). It is compiled with its enclosing code instead of on its first call.
+    /// </summary>
+    public bool IsImmediatelyInvoked { get; set; }
+
     public override NodeType Type => NodeType.FunctionNode;
 }

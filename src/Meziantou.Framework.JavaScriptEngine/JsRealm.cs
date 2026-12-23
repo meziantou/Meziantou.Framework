@@ -221,7 +221,8 @@ public sealed partial class JsRealm
     /// <exception cref="JsException">The text is not valid JSON (a SyntaxError).</exception>
     public JsSyntheticModule CreateJsonModule(string json, string? url = null, object? hostDefined = null)
     {
-        using var scope = Engine.Enter();
+        // The parsing is an entry into JavaScript: the limits apply to it
+        using var entry = Engine.EnterHostEntry();
         var previousRealm = Engine.CurrentRealm;
         Engine.CurrentRealm = this;
         try
@@ -306,7 +307,8 @@ public sealed partial class JsRealm
     /// <exception cref="JsException">The code threw an exception (a SyntaxError for invalid code).</exception>
     public JsValue Evaluate(string code)
     {
-        using var scope = Engine.Enter();
+        // The parsing and the compilation are part of the entry: the limits apply to them
+        using var entry = Engine.EnterHostEntry();
         var previousRealm = Engine.CurrentRealm;
         Engine.CurrentRealm = this;
         try
@@ -329,9 +331,9 @@ public sealed partial class JsRealm
     }
 
     /// <summary>CreateBuiltinFunction: a function of this realm implemented by a .NET callback.</summary>
-    internal JsBuiltinFunction CreateBuiltinFunction(PropertyKey name, int length, BuiltinFunctionCallback callback, bool isConstructor = false, JsObject? prototype = null, string? prefix = null)
+    internal JsBuiltinFunction CreateBuiltinFunction(PropertyKey name, int length, BuiltinFunctionCallback callback, bool isConstructor = false, JsObject? prototype = null, string? prefix = null, CallForwarding forwarding = CallForwarding.None)
     {
-        var function = new JsBuiltinFunction(this, callback, isConstructor, prototype ?? Intrinsics.FunctionPrototype);
+        var function = new JsBuiltinFunction(this, callback, isConstructor, prototype ?? Intrinsics.FunctionPrototype) { Forwarding = forwarding };
 
         // Most built-in functions only have their length and their name
         function.ReserveSlots(2);

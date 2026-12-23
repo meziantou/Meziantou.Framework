@@ -101,6 +101,8 @@ Assert.Equal("Test/Zone", realm.Execute("Temporal.Now.timeZoneId()").AsString())
 - a lowercase `t` separator or `z` designator: `2026-10-29t13:00:00z`;
 - an offset without colon: `2026-10-29T13:00:00.000+0100`.
 
+A negative year is read in the date time string format (`-001199-02-15T14:13:20Z`) and in the exact formats of `toString` and `toUTCString` (`Thu, 15 Feb -1199 14:13:20 GMT`), as the specification requires. Node.js returns `NaN` for the latter two, and like Node.js, the other legacy formats do not accept it.
+
 A string without offset is in the local time zone, except a date alone (`2026-10-29`), which is UTC. The parsing does not depend on the culture of .NET: a string that Node.js does not read, such as `29/10/2026`, is `NaN`.
 
 ## The same results on every machine

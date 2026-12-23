@@ -190,18 +190,28 @@ internal static class RegExpBuiltins
     {
         if (!RegExpFlagsExtensions.TryParse(flags, out var parsedFlags))
         {
-            ThrowHelper.ThrowSyntaxError($"Invalid regular expression flags '{flags}'");
+            ThrowHelper.ThrowSyntaxError($"Invalid regular expression flags '{TruncateForMessage(flags)}'");
         }
 
         var program = RegExpProgramCache.Shared.GetOrCompile(pattern, parsedFlags, out var error);
         if (program is null)
         {
-            ThrowHelper.ThrowSyntaxError($"Invalid regular expression: /{pattern}/{flags}: {error}");
+            ThrowHelper.ThrowSyntaxError($"Invalid regular expression: /{TruncateForMessage(pattern)}/{flags}: {error}");
         }
 
         obj.Initialize(pattern, flags, parsedFlags, program);
         obj.Set(LastIndexKey, 0, throwOnFailure: true);
         return obj;
+    }
+
+    /// <summary>
+    /// Gets a pattern or flags to include in an error message: the start of a long one, as a message with a string of the
+    /// maximum length could not be created.
+    /// </summary>
+    internal static string TruncateForMessage(string value)
+    {
+        const int MaxLength = 1000;
+        return value.Length <= MaxLength ? value : string.Concat(value.AsSpan(0, MaxLength), "...");
     }
 
     /// <summary>IsRegExp(argument)</summary>
@@ -271,10 +281,13 @@ internal static class RegExpBuiltins
         if (!value.IsString)
             return ThrowHelper.ThrowTypeError<JsValue>("RegExp.escape requires a string");
 
+        // The result can be 6 times longer than the string: it grows with the checks of the limits and of the length
         var text = value.AsString();
-        var builder = new StringBuilder(text.Length * 2);
+        var builder = new StringBuilder(Math.Min(text.Length, MaxInitialCapacity) * 2);
+        var nextCheck = 0;
         for (var i = 0; i < text.Length; i++)
         {
+            CheckBuilder(builder, i, ref nextCheck);
             int codePoint = text[i];
             if (char.IsHighSurrogate(text[i]) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
             {
@@ -297,7 +310,29 @@ internal static class RegExpBuiltins
             }
         }
 
+        StringOperations.CheckLength(builder.Length);
         return builder.ToString();
+    }
+
+    // The initial capacity of the builders whose final length is unknown
+    private const int MaxInitialCapacity = 1024;
+
+    /// <summary>
+    /// Checks the length of a string built one character of the input at a time, and the limits of the running script,
+    /// every few hundreds of characters.
+    /// </summary>
+    /// <param name="builder">The string.</param>
+    /// <param name="index">The index of the character of the input.</param>
+    /// <param name="nextCheck">The index of the next check, 0 at the start.</param>
+    private static void CheckBuilder(StringBuilder builder, int index, ref int nextCheck)
+    {
+        const int Interval = 512;
+        if (index >= nextCheck)
+        {
+            nextCheck = index + Interval;
+            StringOperations.CheckLength(builder.Length);
+            JsEngine.CountCurrentWork(Interval);
+        }
     }
 
     /// <summary>EncodeForRegExpEscape(codePoint)</summary>
@@ -375,25 +410,21 @@ internal static class RegExpBuiltins
         if (thisValue.Cell is not JsRegExpObject { Matcher: not null } regexp)
             return ThrowHelper.ThrowTypeError<JsValue>("RegExp.prototype.exec requires that 'this' be a RegExp object");
 
-        var argument = arguments.Length > 0 ? arguments[0] : default;
-        var input = JsOperations.ToString(argument);
-
-        // A string argument is S: the input property of the result gets the same string value
-        return BuiltinExec(function.Realm, regexp, input, argument.IsString ? argument : default);
+        return BuiltinExec(function.Realm, regexp, JsOperations.ToJsString(arguments.Length > 0 ? arguments[0] : default));
     }
 
     /// <summary>RegExpBuiltinExec(R, S)</summary>
     /// <param name="realm">The realm of the exec function.</param>
     /// <param name="regexp">R</param>
     /// <param name="input">S</param>
-    /// <param name="inputValue">S as a string value, when the caller has one; undefined otherwise.</param>
-    private static JsValue BuiltinExec(JsRealm realm, JsRegExpObject regexp, string input, JsValue inputValue = default)
+    private static JsValue BuiltinExec(JsRealm realm, JsRegExpObject regexp, JsString input)
     {
         var captures = BuiltinExecCore(realm, regexp, input);
         if (captures is null)
             return JsValue.Null;
 
-        return CreateMatchResult(realm, regexp, input, captures, inputValue);
+        // No code of the script ran since the match: the matcher is the one that produced the captures
+        return CreateMatchResult(realm, regexp, input, captures);
     }
 
     /// <summary>RegExpBuiltinExec(R, S) without creating the result array: the capture slots, or null.</summary>
@@ -404,7 +435,7 @@ internal static class RegExpBuiltins
     /// Whether the slots can be written to the array of the thread (<see cref="GetScratchCaptures"/>): the caller reads
     /// them before the next match, and does not keep them.
     /// </param>
-    private static int[]? BuiltinExecCore(JsRealm currentRealm, JsRegExpObject regexp, string input, bool scratch = false)
+    private static int[]? BuiltinExecCore(JsRealm currentRealm, JsRegExpObject regexp, JsString input, bool scratch = false)
     {
         var length = input.Length;
         var lastIndex = JsOperations.ToLength(regexp.Get(LastIndexKey));
@@ -448,14 +479,17 @@ internal static class RegExpBuiltins
         if (captures is null || captures.Length != program.SlotCount)
         {
             captures = new int[program.SlotCount];
-            s_scratchCaptures = captures;
+            if (captures.Length <= RegExpRunner.MaxCachedSlotCount)
+            {
+                s_scratchCaptures = captures;
+            }
         }
 
         return captures;
     }
 
     /// <summary>The legacy static properties of %RegExp% follow the successful matches of the regular expressions of its realm.</summary>
-    private static void UpdateLegacyStaticProperties(JsRealm currentRealm, JsRegExpObject regexp, string input, int[] captures)
+    private static void UpdateLegacyStaticProperties(JsRealm currentRealm, JsRegExpObject regexp, JsString input, int[] captures)
     {
         if (ReferenceEquals(currentRealm, regexp.Realm))
         {
@@ -475,8 +509,7 @@ internal static class RegExpBuiltins
     /// <param name="regexp">R</param>
     /// <param name="input">S</param>
     /// <param name="captures">The capture slots of the match.</param>
-    /// <param name="inputValue">S as a string value, when the caller has one (the value of the input property); undefined otherwise.</param>
-    private static JsArray CreateMatchResult(JsRealm realm, JsRegExpObject regexp, string input, int[] captures, JsValue inputValue = default)
+    private static JsArray CreateMatchResult(JsRealm realm, JsRegExpObject regexp, JsString input, int[] captures)
     {
         var program = regexp.Matcher!;
         var groupCount = captures.Length / 2;
@@ -502,7 +535,7 @@ internal static class RegExpBuiltins
         var shape = hasIndices ? engine.RegExpMatchWithIndicesShape : engine.RegExpMatchShape;
         var slots = new JsValue[shape.GetSlotsLength(0)];
         slots[0] = captures[0];
-        slots[1] = inputValue.IsUndefined ? input : inputValue;
+        slots[1] = JsValue.FromJsString(input);
         slots[2] = groupValues is null ? JsValue.Undefined : CreateGroupsObject(engine, regexp, program, groupValues);
         if (hasIndices)
         {
@@ -591,18 +624,18 @@ internal static class RegExpBuiltins
         return array;
     }
 
-    private static JsValue GetCapture(string input, int[] captures, int index)
+    private static JsValue GetCapture(JsString input, int[] captures, int index)
     {
         var start = captures[index * 2];
         var end = captures[(index * 2) + 1];
         if (start < 0 || end < 0)
             return JsValue.Undefined;
 
-        return input.Substring(start, end - start);
+        return JsValue.FromJsString(input.Slice(start, end - start));
     }
 
     /// <summary>RegExpExec(R, S)</summary>
-    public static JsValue RegExpExec(JsObject regexp, string input)
+    public static JsValue RegExpExec(JsObject regexp, JsString input)
     {
         if (TryGetBuiltinExec(regexp, out var builtin))
             return BuiltinExec(builtin.Realm, builtin, input);
@@ -610,7 +643,7 @@ internal static class RegExpBuiltins
         var exec = regexp.Get(ExecKey);
         if (exec.IsCallable)
         {
-            var result = exec.AsObject().Call(regexp, [input]);
+            var result = exec.AsObject().Call(regexp, [JsValue.FromJsString(input)]);
             if (!result.IsObject && !result.IsNull)
                 return ThrowHelper.ThrowTypeError<JsValue>("The result of exec must be an object or null");
 
@@ -645,23 +678,27 @@ internal static class RegExpBuiltins
         return true;
     }
 
-    /// <summary>RegExpExec(R, S) when the intrinsic exec runs: the capture slots, or null; otherwise the result object.</summary>
+    /// <summary>
+    /// RegExpExec(R, S) when the intrinsic exec runs: the capture slots and the program that matched, or null; otherwise
+    /// the result object. The program must be kept with the slots when code of the script can run before they are read:
+    /// RegExp.prototype.compile changes the program of R.
+    /// </summary>
     /// <param name="regexp">R</param>
     /// <param name="input">S</param>
     /// <param name="scratch">Whether the caller reads the capture slots before the next match, and does not keep them.</param>
-    private static (int[]? Captures, JsValue Result) RegExpExecRaw(JsObject regexp, string input, bool scratch = false)
+    private static (int[]? Captures, RegExpProgram? Program, JsValue Result) RegExpExecRaw(JsObject regexp, JsString input, bool scratch = false)
     {
         if (TryGetBuiltinExec(regexp, out var builtin))
         {
             var captures = BuiltinExecCore(builtin.Realm, builtin, input, scratch);
-            return (captures, captures is null ? JsValue.Null : default);
+            return captures is null ? (null, null, JsValue.Null) : (captures, builtin.Matcher, default);
         }
 
-        return (null, RegExpExec(regexp, input));
+        return (null, null, RegExpExec(regexp, input));
     }
 
     /// <summary>AdvanceStringIndex(S, index, unicode)</summary>
-    public static double AdvanceStringIndex(string input, double index, bool unicode)
+    public static double AdvanceStringIndex(ReadOnlySpan<char> input, double index, bool unicode)
     {
         if (!unicode || index + 1 >= input.Length)
             return index + 1;
@@ -740,10 +777,12 @@ internal static class RegExpBuiltins
             return pattern;
 
         var unicodeSets = (flags & RegExpFlags.UnicodeSets) != 0;
-        var builder = new StringBuilder(pattern.Length + 8);
+        var builder = new StringBuilder(Math.Min(pattern.Length, MaxInitialCapacity) + 8);
         var classDepth = 0;
+        var nextCheck = 0;
         for (var i = 0; i < pattern.Length; i++)
         {
+            CheckBuilder(builder, i, ref nextCheck);
             var c = pattern[i];
             switch (c)
             {
@@ -785,6 +824,7 @@ internal static class RegExpBuiltins
             }
         }
 
+        StringOperations.CheckLength(builder.Length);
         return builder.ToString();
 
         static void AppendEscaped(StringBuilder builder, char c, bool afterBackslash)
@@ -820,8 +860,8 @@ internal static class RegExpBuiltins
         if (thisValue.Cell is not JsObject regexp)
             return ThrowHelper.ThrowTypeError<JsValue>("RegExp.prototype.test called on a non-object");
 
-        var input = JsOperations.ToString(arguments.Length > 0 ? arguments[0] : default);
-        var (captures, result) = RegExpExecRaw(regexp, input, scratch: true);
+        var input = JsOperations.ToJsString(arguments.Length > 0 ? arguments[0] : default);
+        var (captures, _, result) = RegExpExecRaw(regexp, input, scratch: true);
         return captures is not null || result.IsObject;
     }
 
@@ -833,6 +873,9 @@ internal static class RegExpBuiltins
 
         var pattern = JsOperations.ToString(regexp.Get(SourceKey));
         var flags = GetFlagsString(regexp);
+        var length = 2L + pattern.Length + flags.Length;
+        StringOperations.CheckLength(length);
+        JsEngine.EnsureCurrentCanAllocate(length * sizeof(char));
         return "/" + pattern + "/" + flags;
     }
 
@@ -867,7 +910,7 @@ internal static class RegExpBuiltins
         if (thisValue.Cell is not JsObject regexp)
             return ThrowHelper.ThrowTypeError<JsValue>("RegExp.prototype[Symbol.match] called on a non-object");
 
-        var input = JsOperations.ToString(arguments.Length > 0 ? arguments[0] : default);
+        var input = JsOperations.ToJsString(arguments.Length > 0 ? arguments[0] : default);
         var flags = GetFlagsString(regexp);
         if (!flags.Contains('g', StringComparison.Ordinal))
             return RegExpExec(regexp, input);
@@ -880,26 +923,27 @@ internal static class RegExpBuiltins
 
         while (true)
         {
-            var (captures, result) = RegExpExecRaw(regexp, input, scratch: true);
-            string matched;
+            JsEngine.CountCurrentWork(1);
+            var (captures, _, result) = RegExpExecRaw(regexp, input, scratch: true);
+            JsString matched;
             if (captures is not null)
             {
-                matched = input[captures[0]..captures[1]];
+                matched = input.Slice(captures[0], captures[1] - captures[0]);
             }
             else if (result.Cell is JsObject resultObject)
             {
-                matched = JsOperations.ToString(resultObject.Get(ZeroKey));
+                matched = JsOperations.ToJsString(resultObject.Get(ZeroKey));
             }
             else
             {
                 return array.Length == 0 ? JsValue.Null : array;
             }
 
-            array.Push(matched);
+            array.Push(JsValue.FromJsString(matched));
             if (matched.Length == 0)
             {
                 var thisIndex = JsOperations.ToLength(regexp.Get(LastIndexKey));
-                regexp.Set(LastIndexKey, AdvanceStringIndex(input, thisIndex, fullUnicode), throwOnFailure: true);
+                regexp.Set(LastIndexKey, AdvanceStringIndex(input.AsSpan(), thisIndex, fullUnicode), throwOnFailure: true);
             }
         }
     }
@@ -910,7 +954,7 @@ internal static class RegExpBuiltins
         if (thisValue.Cell is not JsObject regexp)
             return ThrowHelper.ThrowTypeError<JsValue>("RegExp.prototype[Symbol.matchAll] called on a non-object");
 
-        var input = JsOperations.ToString(arguments.Length > 0 ? arguments[0] : default);
+        var input = JsOperations.ToJsString(arguments.Length > 0 ? arguments[0] : default);
         var intrinsics = function.Realm.Intrinsics;
         var constructor = ObjectOperations.SpeciesConstructor(regexp, intrinsics.RegExp);
         var flags = GetFlagsString(regexp);
@@ -950,7 +994,7 @@ internal static class RegExpBuiltins
         {
             var regexp = iterator.IteratingRegExp;
             var thisIndex = JsOperations.ToLength(regexp.Get(LastIndexKey));
-            regexp.Set(LastIndexKey, AdvanceStringIndex(iterator.IteratedString, thisIndex, iterator.FullUnicode), throwOnFailure: true);
+            regexp.Set(LastIndexKey, AdvanceStringIndex(iterator.IteratedString.AsSpan(), thisIndex, iterator.FullUnicode), throwOnFailure: true);
         }
 
         return IteratorOperations.CreateIteratorResultObject(realm, match, done: false);
@@ -962,7 +1006,8 @@ internal static class RegExpBuiltins
         if (thisValue.Cell is not JsObject regexp)
             return ThrowHelper.ThrowTypeError<JsValue>("RegExp.prototype[Symbol.replace] called on a non-object");
 
-        var input = JsOperations.ToString(arguments.Length > 0 ? arguments[0] : default);
+        var inputString = JsOperations.ToJsString(arguments.Length > 0 ? arguments[0] : default);
+        var input = inputString.ToString();
         var length = input.Length;
         var replaceValue = arguments.Length > 1 ? arguments[1] : default;
         var functionalReplace = replaceValue.IsCallable;
@@ -980,24 +1025,24 @@ internal static class RegExpBuiltins
             regexp.Set(LastIndexKey, 0, throwOnFailure: true);
         }
 
-        // The results: the capture slots of the intrinsic exec, or the objects of a custom exec
-        var results = new List<(int[]? Captures, JsObject? Object)>();
+        // The results: the capture slots of the intrinsic exec with the program that matched, or the objects of a custom exec
+        var results = new List<(int[]? Captures, RegExpProgram? Program, JsObject? Object)>();
         if (global && TryGetBuiltinExec(regexp, out var builtin) && (builtin.RecordFlags & RegExpFlags.Global) != 0)
         {
-            CollectGlobalMatches(builtin, input, fullUnicode, results);
+            CollectGlobalMatches(builtin, inputString, fullUnicode, results);
         }
         else
         {
-            CollectMatches(regexp, input, global, fullUnicode, results);
+            CollectMatches(regexp, inputString, global, fullUnicode, results);
         }
 
         // Nothing is replaced: the result is the input
         if (results.Count == 0)
-            return input;
+            return JsValue.FromJsString(inputString);
 
         var builder = new StringBuilder();
         var nextSourcePosition = 0;
-        foreach (var (captures, resultObject) in results)
+        foreach (var (captures, program, resultObject) in results)
         {
             string matched;
             int position;
@@ -1010,14 +1055,13 @@ internal static class RegExpBuiltins
                 captureValues = new JsValue[(captures.Length / 2) - 1];
                 for (var i = 0; i < captureValues.Length; i++)
                 {
-                    captureValues[i] = GetCapture(input, captures, i + 1);
+                    captureValues[i] = GetCapture(inputString, captures, i + 1);
                 }
 
-                // The groups object is only read by the replacer function and by "$<"
-                var regexpObject = (JsRegExpObject)regexp;
-                var program = regexpObject.Matcher!;
-                namedCaptures = program.HasNamedGroups && (functionalReplace || replaceTemplate!.Contains("$<", StringComparison.Ordinal))
-                    ? CreateGroups(regexpObject, program, captureValues)
+                // The groups object is only read by the replacer function and by "$<". The replacer function can compile
+                // another pattern in the RegExp: the groups are the ones of the program that matched
+                namedCaptures = program!.HasNamedGroups && (functionalReplace || replaceTemplate!.Contains("$<", StringComparison.Ordinal))
+                    ? CreateGroups((JsRegExpObject)regexp, program, captureValues)
                     : JsValue.Undefined;
             }
             else
@@ -1025,16 +1069,25 @@ internal static class RegExpBuiltins
                 var result = resultObject!;
                 var resultLength = JsOperations.LengthOfArrayLike(result);
                 var capturesCount = Math.Max(resultLength - 1, 0);
+
+                // The script chooses the length: as for the lists of arguments, a RangeError before the elements are read
+                if (capturesCount > (functionalReplace ? PropertyOperations.MaxArgumentListLength : MaxCustomCaptures))
+                {
+                    ThrowHelper.ThrowRangeError("Too many captures in the result of exec");
+                }
+
                 matched = JsOperations.ToString(result.Get(ZeroKey));
                 var positionValue = JsOperations.ToIntegerOrInfinity(result.Get(IndexKey));
                 position = (int)Math.Clamp(positionValue, 0, length);
-                captureValues = new JsValue[capturesCount];
+                var captureList = new List<JsValue>((int)Math.Min(capturesCount, 16));
                 for (var i = 0; i < capturesCount; i++)
                 {
+                    JsEngine.CountCurrentWork(1);
                     var capture = result.Get(PropertyKey.FromInteger(i + 1));
-                    captureValues[i] = capture.IsUndefined ? capture : JsOperations.ToString(capture);
+                    captureList.Add(capture.IsUndefined ? capture : JsOperations.ToString(capture));
                 }
 
+                captureValues = [.. captureList];
                 namedCaptures = result.Get(GroupsKey);
             }
 
@@ -1044,7 +1097,7 @@ internal static class RegExpBuiltins
                 var replacerArguments = new List<JsValue>(captureValues.Length + 4) { matched };
                 replacerArguments.AddRange(captureValues);
                 replacerArguments.Add(position);
-                replacerArguments.Add(input);
+                replacerArguments.Add(JsValue.FromJsString(inputString));
                 if (!namedCaptures.IsUndefined)
                 {
                     replacerArguments.Add(namedCaptures);
@@ -1073,13 +1126,17 @@ internal static class RegExpBuiltins
         return builder.ToString();
     }
 
+    // The maximum number of captures read from the result of a custom exec: the specification has no limit, but the script
+    // chooses the length (up to 2^53 - 1)
+    private const int MaxCustomCaptures = 1 << 24;
+
     /// <summary>
     /// The matches of a global RegExp whose exec is the intrinsic one (the loop of RegExp.prototype[%Symbol.replace%]): no code of
     /// the script runs between the matches, so lastIndex (a writable data property, that the caller just set to 0) is not read
     /// and written for each one. The state after the loop is the same: lastIndex is 0 (the last match failed), and the legacy
     /// static properties are the ones of the last successful match.
     /// </summary>
-    private static void CollectGlobalMatches(JsRegExpObject regexp, string input, bool fullUnicode, List<(int[]? Captures, JsObject? Object)> results)
+    private static void CollectGlobalMatches(JsRegExpObject regexp, JsString input, bool fullUnicode, List<(int[]? Captures, RegExpProgram? Program, JsObject? Object)> results)
     {
         var matcher = regexp.Matcher!;
         var sticky = (regexp.RecordFlags & RegExpFlags.Sticky) != 0;
@@ -1092,9 +1149,9 @@ internal static class RegExpBuiltins
             if (captures is null)
                 break;
 
-            results.Add((captures, null));
+            results.Add((captures, matcher, null));
             lastCaptures = captures;
-            lastIndex = captures[1] == captures[0] ? AdvanceStringIndex(input, captures[1], fullUnicode) : captures[1];
+            lastIndex = captures[1] == captures[0] ? AdvanceStringIndex(input.AsSpan(), captures[1], fullUnicode) : captures[1];
         }
 
         regexp.Set(LastIndexKey, 0, throwOnFailure: true);
@@ -1108,7 +1165,7 @@ internal static class RegExpBuiltins
     /// The matched substrings of a global RegExp whose exec is the intrinsic one (the loop of RegExp.prototype[%Symbol.match%]),
     /// with the same shortcut as <see cref="CollectGlobalMatches"/>.
     /// </summary>
-    private static JsValue MatchGlobal(JsRegExpObject regexp, string input, bool fullUnicode, JsArray array)
+    private static JsValue MatchGlobal(JsRegExpObject regexp, JsString input, bool fullUnicode, JsArray array)
     {
         var matcher = regexp.Matcher!;
         var sticky = (regexp.RecordFlags & RegExpFlags.Sticky) != 0;
@@ -1119,10 +1176,10 @@ internal static class RegExpBuiltins
         while (lastIndex <= input.Length && matcher.Exec(input, (int)lastIndex, sticky, engine, captures) is not null)
         {
             var (start, end) = (captures[0], captures[1]);
-            array.Push(input[start..end]);
+            array.Push(JsValue.FromJsString(input.Slice(start, end - start)));
             lastCaptures ??= new int[captures.Length];
             captures.CopyTo(lastCaptures, 0);
-            lastIndex = start == end ? AdvanceStringIndex(input, end, fullUnicode) : end;
+            lastIndex = start == end ? AdvanceStringIndex(input.AsSpan(), end, fullUnicode) : end;
         }
 
         regexp.Set(LastIndexKey, 0, throwOnFailure: true);
@@ -1134,16 +1191,17 @@ internal static class RegExpBuiltins
     }
 
     /// <summary>The matches of the loop of RegExp.prototype[%Symbol.replace%], with the steps of RegExpExec for each one.</summary>
-    private static void CollectMatches(JsObject regexp, string input, bool global, bool fullUnicode, List<(int[]? Captures, JsObject? Object)> results)
+    private static void CollectMatches(JsObject regexp, JsString input, bool global, bool fullUnicode, List<(int[]? Captures, RegExpProgram? Program, JsObject? Object)> results)
     {
         while (true)
         {
-            var (captures, result) = RegExpExecRaw(regexp, input);
+            JsEngine.CountCurrentWork(1);
+            var (captures, program, result) = RegExpExecRaw(regexp, input);
             if (captures is null && result.Cell is not JsObject)
                 break;
 
             var resultObject = result.Cell as JsObject;
-            results.Add((captures, resultObject));
+            results.Add((captures, program, resultObject));
             if (!global)
                 break;
 
@@ -1151,7 +1209,7 @@ internal static class RegExpBuiltins
             if (matchedLength == 0)
             {
                 var thisIndex = JsOperations.ToLength(regexp.Get(LastIndexKey));
-                regexp.Set(LastIndexKey, AdvanceStringIndex(input, thisIndex, fullUnicode), throwOnFailure: true);
+                regexp.Set(LastIndexKey, AdvanceStringIndex(input.AsSpan(), thisIndex, fullUnicode), throwOnFailure: true);
             }
         }
     }
@@ -1182,6 +1240,10 @@ internal static class RegExpBuiltins
 
         var builder = new StringBuilder(template.Length + matched.Length);
         builder.Append(template, 0, dollar);
+
+        // Without named groups, "$<" is a literal. Once no ">" is left, it is one until the end of the template: the rest
+        // of the template is not searched again for each "$<"
+        var canReferenceNamedCapture = namedCaptures is not null;
         var i = dollar;
         while (i < template.Length)
         {
@@ -1248,16 +1310,17 @@ internal static class RegExpBuiltins
 
                 case '<':
                     {
-                        var greaterThan = template.IndexOf('>', i, StringComparison.Ordinal);
-                        if (greaterThan < 0 || namedCaptures is null)
+                        var greaterThan = canReferenceNamedCapture ? template.IndexOf('>', i, StringComparison.Ordinal) : -1;
+                        if (greaterThan < 0)
                         {
+                            canReferenceNamedCapture = false;
                             builder.Append("$<");
                             i += 2;
                             break;
                         }
 
                         var groupName = template[(i + 2)..greaterThan];
-                        var capture = namedCaptures.Get(groupName);
+                        var capture = namedCaptures!.Get(groupName);
                         if (!capture.IsUndefined)
                         {
                             StringOperations.Append(builder, JsOperations.ToString(capture));
@@ -1283,14 +1346,14 @@ internal static class RegExpBuiltins
         if (thisValue.Cell is not JsObject regexp)
             return ThrowHelper.ThrowTypeError<JsValue>("RegExp.prototype[Symbol.search] called on a non-object");
 
-        var input = JsOperations.ToString(arguments.Length > 0 ? arguments[0] : default);
+        var input = JsOperations.ToJsString(arguments.Length > 0 ? arguments[0] : default);
         var previousLastIndex = regexp.Get(LastIndexKey);
         if (!JsOperations.SameValue(previousLastIndex, 0))
         {
             regexp.Set(LastIndexKey, 0, throwOnFailure: true);
         }
 
-        var (captures, result) = RegExpExecRaw(regexp, input, scratch: true);
+        var (captures, _, result) = RegExpExecRaw(regexp, input, scratch: true);
         var index = captures?[0];
         var currentLastIndex = regexp.Get(LastIndexKey);
         if (!JsOperations.SameValue(currentLastIndex, previousLastIndex))
@@ -1313,13 +1376,20 @@ internal static class RegExpBuiltins
         if (thisValue.Cell is not JsObject regexp)
             return ThrowHelper.ThrowTypeError<JsValue>("RegExp.prototype[Symbol.split] called on a non-object");
 
-        var input = JsOperations.ToString(arguments.Length > 0 ? arguments[0] : default);
+        var inputString = JsOperations.ToJsString(arguments.Length > 0 ? arguments[0] : default);
+        var input = inputString.ToString();
         var limit = arguments.Length > 1 ? arguments[1] : default;
         var realm = function.Realm;
         var constructor = ObjectOperations.SpeciesConstructor(regexp, realm.Intrinsics.RegExp);
         var flags = GetFlagsString(regexp);
         var unicodeMatching = flags.Contains('u', StringComparison.Ordinal) || flags.Contains('v', StringComparison.Ordinal);
-        var newFlags = flags.Contains('y', StringComparison.Ordinal) ? flags : flags + "y";
+        var newFlags = flags;
+        if (!flags.Contains('y', StringComparison.Ordinal))
+        {
+            StringOperations.CheckLength(flags.Length + 1L);
+            newFlags = flags + "y";
+        }
+
         var splitter = JsOperations.Construct(constructor, [regexp, newFlags]).AsObject();
         var array = new JsArray(realm.Intrinsics.ArrayPrototype);
         var lim = limit.IsUndefined ? uint.MaxValue : JsOperations.ToUint32(limit);
@@ -1329,7 +1399,7 @@ internal static class RegExpBuiltins
         var size = input.Length;
         if (size == 0)
         {
-            var (captures, result) = RegExpExecRaw(splitter, input);
+            var (captures, _, result) = RegExpExecRaw(splitter, inputString);
             if (captures is null && result.IsNull)
             {
                 array.Push(input);
@@ -1360,12 +1430,12 @@ internal static class RegExpBuiltins
                     break;
 
                 searchIndex = captures[0];
-                UpdateLegacyStaticProperties(builtinSplitter.Realm, builtinSplitter, input, captures);
+                UpdateLegacyStaticProperties(builtinSplitter.Realm, builtinSplitter, inputString, captures);
             }
             else
             {
                 splitter.Set(LastIndexKey, searchIndex, throwOnFailure: true);
-                (captures, result) = RegExpExecRaw(splitter, input);
+                (captures, _, result) = RegExpExecRaw(splitter, inputString);
                 if (captures is null && result.IsNull)
                 {
                     searchIndex = (int)AdvanceStringIndex(input, searchIndex, unicodeMatching);
@@ -1389,7 +1459,7 @@ internal static class RegExpBuiltins
             {
                 for (var i = 1; i < captures.Length / 2; i++)
                 {
-                    array.Push(GetCapture(input, captures, i));
+                    array.Push(GetCapture(inputString, captures, i));
                     if (array.Length == lim)
                         return array;
                 }
@@ -1398,8 +1468,9 @@ internal static class RegExpBuiltins
             {
                 var resultObject = result.AsObject();
                 var numberOfCaptures = Math.Max(JsOperations.LengthOfArrayLike(resultObject) - 1, 0);
-                for (var i = 1; i <= numberOfCaptures; i++)
+                for (long i = 1; i <= numberOfCaptures; i++)
                 {
+                    JsEngine.CountCurrentWork(1);
                     array.Push(resultObject.Get(PropertyKey.FromInteger(i)));
                     if (array.Length == lim)
                         return array;
@@ -1452,7 +1523,7 @@ internal static class RegExpBuiltins
     }
 
     /// <summary>GetLegacyRegExpStaticProperty(%RegExp%, thisValue, internalSlotName)</summary>
-    private static JsValue GetLegacy(JsBuiltinFunction function, JsValue thisValue, Func<RegExpLegacyStaticProperties, string?> slot)
+    private static JsValue GetLegacy(JsBuiltinFunction function, JsValue thisValue, Func<RegExpLegacyStaticProperties, JsString?> slot)
     {
         var intrinsics = function.Realm.Intrinsics;
         if (thisValue.Cell != intrinsics.RegExp)
@@ -1462,7 +1533,7 @@ internal static class RegExpBuiltins
         if (value is null)
             return ThrowHelper.ThrowTypeError<JsValue>("The legacy RegExp static properties are not available after a match of a RegExp subclass");
 
-        return value;
+        return JsValue.FromJsString(value);
     }
 
     private static JsValue GetLegacyInput(JsBuiltinFunction function, JsValue thisValue, ReadOnlySpan<JsValue> arguments, JsObject? newTarget)
@@ -1477,7 +1548,7 @@ internal static class RegExpBuiltins
         if (thisValue.Cell != intrinsics.RegExp)
             return ThrowHelper.ThrowTypeError<JsValue>("The legacy RegExp static properties are only available on RegExp itself");
 
-        intrinsics.RegExpLegacyStatics.Input = JsOperations.ToString(arguments.Length > 0 ? arguments[0] : default);
+        intrinsics.RegExpLegacyStatics.Input = JsOperations.ToJsString(arguments.Length > 0 ? arguments[0] : default);
         return JsValue.Undefined;
     }
 }
@@ -1485,7 +1556,7 @@ internal static class RegExpBuiltins
 /// <summary>A RegExp String Iterator (https://tc39.es/ecma262/#sec-regexp-string-iterator-objects).</summary>
 internal sealed class JsRegExpStringIterator : JsObject
 {
-    public JsRegExpStringIterator(JsObject prototype, JsObject regexp, string input, bool global, bool fullUnicode)
+    public JsRegExpStringIterator(JsObject prototype, JsObject regexp, JsString input, bool global, bool fullUnicode)
         : base(prototype)
     {
         IteratingRegExp = regexp;
@@ -1498,7 +1569,7 @@ internal sealed class JsRegExpStringIterator : JsObject
     public JsObject IteratingRegExp { get; }
 
     /// <summary>[[IteratedString]]</summary>
-    public string IteratedString { get; }
+    public JsString IteratedString { get; }
 
     /// <summary>[[Global]]</summary>
     public bool Global { get; }

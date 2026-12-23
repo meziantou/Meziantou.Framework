@@ -246,6 +246,9 @@ internal sealed class JsTypedArray : JsObject, IArrayIteratorSource
         return CanonicalNumericIndexString(key.AsString(), out index);
     }
 
+    // "-0." with 5 zeros and 17 digits
+    private const int MaxCanonicalNumericStringLength = 25;
+
     /// <summary>CanonicalNumericIndexString(argument): the number whose ToString is the string, or -0 for "-0".</summary>
     internal static bool CanonicalNumericIndexString(string value, out double index)
     {
@@ -263,6 +266,10 @@ internal sealed class JsTypedArray : JsObject, IArrayIteratorSource
             index = -0.0;
             return true;
         }
+
+        // The longest canonical numeric strings have 25 characters
+        if (value.Length > MaxCanonicalNumericStringLength)
+            return false;
 
         var number = NumberParsing.StringToNumber(value);
         if (!string.Equals(NumberFormatting.ToString(number), value, StringComparison.Ordinal))
@@ -420,6 +427,7 @@ internal sealed class JsTypedArray : JsObject, IArrayIteratorSource
         if (!TryGetLength(out var length) || length == 0)
             return ordinaryKeys;
 
+        CountOwnPropertyKeys((long)length + ordinaryKeys.Count);
         var keys = new List<PropertyKey>(length + ordinaryKeys.Count);
         for (var i = 0; i < length; i++)
         {

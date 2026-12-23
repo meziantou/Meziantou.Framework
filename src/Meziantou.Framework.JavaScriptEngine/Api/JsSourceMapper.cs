@@ -12,13 +12,28 @@ namespace Meziantou.Framework.JavaScriptEngine;
 /// <remarks>
 /// The source map of a script is found by the URL of the script (the URL given to <see cref="JsRealm.Execute(string, string?)"/>
 /// or to <see cref="JsRealm.ParseModule(string, string?, object?)"/>): added with <see cref="Add"/>, or returned by the
-/// resolver of the constructor, which is called once per URL. A position whose script has no source map, or that no
-/// mapping of the source map contains, is not changed. The methods can be called from any thread.
+/// resolver of the constructor. A position whose script has no source map, or that no mapping of the source map contains, is
+/// not changed. The methods can be called from any thread.
+/// <para>
+/// The URLs are not trusted: a script chooses the URL of the code it gives to <c>eval</c> with a <c>//# sourceURL=</c>
+/// comment, and can write any text in the <c>stack</c> of an error. A resolver must not open the file or the address that the
+/// URL names: it looks the URL up in the scripts that the application runs.
+/// </para>
 /// </remarks>
 public sealed class JsSourceMapper
 {
+    // The scripts choose the URLs given to the resolver: the results that are kept are bounded
+    private const int MaxResolvedUrls = 256;
+    private const int MaxResolvedUrlLength = 4096;
+
     private readonly Func<string, JsSourceMap?>? _resolver;
-    private readonly ConcurrentDictionary<string, JsSourceMap?> _sourceMaps = new(StringComparer.Ordinal);
+
+    // The source maps given to Add
+    private readonly ConcurrentDictionary<string, JsSourceMap> _sourceMaps = new(StringComparer.Ordinal);
+
+    // The last results of the resolver, from the oldest to the newest
+    private readonly Lock _resolvedLock = new();
+    private readonly OrderedDictionary<string, JsSourceMap?> _resolved = new(StringComparer.Ordinal);
 
     /// <summary>Initializes a new instance of the <see cref="JsSourceMapper"/> class whose source maps are added with <see cref="Add"/>.</summary>
     public JsSourceMapper()
@@ -27,9 +42,11 @@ public sealed class JsSourceMapper
 
     /// <summary>Initializes a new instance of the <see cref="JsSourceMapper"/> class that gets the source maps from a resolver.</summary>
     /// <param name="resolver">
-    /// Returns the source map of the script of a URL, or null when it has none (e.g. it reads the file of the
-    /// <c>//# sourceMappingURL=</c> comment of the script). It is called once per URL; an exception it throws goes to the
-    /// caller of the method that maps the position, and the resolver is called again for the next position of the URL.
+    /// Returns the source map of the script of a URL, or null when it has none (e.g. it is not a script of the application).
+    /// The URL is not trusted (see the remarks of the class), and neither is a <c>//# sourceMappingURL=</c> comment read from
+    /// the code of a script. The last results are kept, so the resolver is usually called once per URL, but it can be called
+    /// again for a URL when the scripts use many of them. An exception it throws goes to the caller of the method that maps
+    /// the position, and the resolver is called again for the next position of the URL.
     /// </param>
     public JsSourceMapper(Func<string, JsSourceMap?> resolver)
     {
@@ -142,6 +159,26 @@ public sealed class JsSourceMapper
         if (_resolver is null)
             return null;
 
-        return _sourceMaps.GetOrAdd(url, _resolver);
+        lock (_resolvedLock)
+        {
+            if (_resolved.TryGetValue(url, out sourceMap))
+                return sourceMap;
+        }
+
+        sourceMap = _resolver(url);
+        if (url.Length <= MaxResolvedUrlLength)
+        {
+            lock (_resolvedLock)
+            {
+                if (_resolved.Count >= MaxResolvedUrls && !_resolved.ContainsKey(url))
+                {
+                    _resolved.RemoveAt(0);
+                }
+
+                _resolved[url] = sourceMap;
+            }
+        }
+
+        return sourceMap;
     }
 }

@@ -3,9 +3,13 @@ using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using System.Globalization;
 using System.Numerics;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text;
+using Meziantou.Framework.JavaScriptEngine.Compiler;
+using Meziantou.Framework.JavaScriptEngine.Parsing;
 using Meziantou.Framework.JavaScriptEngine.Samples;
+using Meziantou.Framework.JavaScriptEngine.Text;
 
 namespace Meziantou.Framework.JavaScriptEngine.Tests;
 
@@ -1007,6 +1011,39 @@ public sealed class JsEngineTests
         Assert.Same(first, calledRealm);
     }
 
+    // call, apply and Reflect.apply are the callers of the function they call: it runs in their realm, not in the one of the script
+    [Theory]
+    [InlineData("callerRealm()", false)]
+    [InlineData("callerRealm.call()", true)]
+    [InlineData("callerRealm.apply()", true)]
+    [InlineData("callerRealm.apply(null, [1])", true)]
+    [InlineData("other.Reflect.apply(callerRealm, null, [])", true)]
+    [InlineData("other.Function.prototype.call.bind(callerRealm)()", true)]
+    [InlineData("callerRealm.bind(null)()", false)]
+    [InlineData("callerRealm.bind(null).call()", true)]
+    [InlineData("Function.prototype.call.call(callerRealm)", false)]
+    [InlineData("callerRealm.call.call(callerRealm)", true)]
+    [InlineData("Reflect.apply(callerRealm.call, callerRealm, [])", true)]
+    [InlineData("callerRealm.call.call(Function.prototype.call, callerRealm)", false)]
+    public void CreateFunction_RunInCallerRealm_ForwardedCalls(string code, bool isOtherRealm)
+    {
+        using var engine = new JsEngine();
+        var first = engine.CreateRealm();
+        var second = engine.CreateRealm();
+        JsRealm? calledRealm = null;
+        using var scope = engine.Enter();
+        first.GlobalObject.SetProperty("other", second.GlobalObject);
+        first.GlobalObject.SetProperty("callerRealm", second.CreateFunction("callerRealm", 0, (_, _) => { calledRealm = engine.CurrentRealm; return default; }, runInCallerRealm: true));
+
+        // A tail call too, and the current realm of the script does not change after the call
+        foreach (var script in new[] { $"{code}; [] instanceof Array", $"(function() {{ 'use strict'; return {code}; }})(); [] instanceof Array" })
+        {
+            calledRealm = null;
+            Assert.True(first.Execute(script).AsBoolean());
+            Assert.Same(isOtherRealm ? second : first, calledRealm);
+        }
+    }
+
     [Fact]
     public void HostObjectsOverrideTheInternalMethods()
     {
@@ -1432,6 +1469,12 @@ public sealed class JsEngineTests
     [InlineData("encodeURIComponent('\\u0800'.repeat(1 << 22))")]
     [InlineData("'x'.link('\"'.repeat(1 << 22))")]
     [InlineData("'\\uFDFA'.repeat(1 << 20).normalize('NFKD')")]
+    [InlineData("RegExp.escape('\\u2028'.repeat(1 << 21))")]
+    [InlineData("new RegExp('\\u2028'.repeat(1 << 20)).source")]
+    [InlineData("RegExp.prototype.toString.call({ source: 'a'.repeat(1 << 22), flags: 'a'.repeat(1 << 21) })")]
+    [InlineData("const re = /a/; re.exec = () => ({ length: 1 << 23, 0: 'a', index: 0 }); 'a'.replace(re, 'b')")]
+    [InlineData("const re = /a/g; re.exec = () => ({ length: 1, 0: 'a', index: 0 }); 'a'.replace(re, 'b')")]
+    [InlineData("class C extends RegExp { exec() { return { length: 1 << 23 }; } } 'ab'.split(new C('a'))")]
     [InlineData("Array.from({ length: 1e8 })")]
     [InlineData("Array(1e8).fill(0)")]
     [InlineData("new ArrayBuffer(2e9)")]
@@ -1447,6 +1490,39 @@ public sealed class JsEngineTests
         using var engine = new JsEngine(new JsEngineOptions { MemoryLimit = 16 * 1024 * 1024 });
         var exception = Assert.Throws<JsTerminationException>(() => engine.CreateRealm().Execute(code));
         Assert.Equal(JsTerminationReason.MemoryLimit, exception.Reason);
+    }
+
+    // The parsers check the limits while they run, not only once their result is allocated
+    [Theory]
+    [InlineData("JSON.parse('['.repeat(1 << 22))")]
+    [InlineData("JSON.parse('[' + '0,'.repeat(1 << 22) + '0]')")]
+    [InlineData("JSON.parse('[' + '[],'.repeat(1 << 21) + '0]')")]
+    [InlineData("JSON.parse('['.repeat(1 << 21) + '0' + ']'.repeat(1 << 21), (key, value) => value)")]
+    [InlineData("JSON.parse('\"' + '\\\\n'.repeat(1 << 22) + '\"')")]
+    [InlineData("new RegExp('(?:)|'.repeat(1 << 21))")]
+    [InlineData("new RegExp('\\\\p{RGI_Emoji}'.repeat(1 << 14), 'v')")]
+    [InlineData("new RegExp('[\\\\W\\\\D]'.repeat(1 << 16), 'iv')")]
+    [InlineData("eval('/' + '[\\\\W\\\\D]'.repeat(1 << 16) + '/iv')")]
+    public void ExecutionLimits_LimitsStopTheParsers(string code)
+    {
+        // The strings take up to 26 MB
+        using (var engine = new JsEngine(new JsEngineOptions { MemoryLimit = 48 * 1024 * 1024 }))
+        {
+            var realm = engine.CreateRealm();
+            var allocatedBytes = GC.GetAllocatedBytesForCurrentThread();
+            var exception = Assert.Throws<JsTerminationException>(() => realm.Execute(code));
+            Assert.Equal(JsTerminationReason.MemoryLimit, exception.Reason);
+            Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocatedBytes, 0, 80L * 1024 * 1024);
+        }
+
+        using (var engine = new JsEngine(new JsEngineOptions { Timeout = TimeSpan.FromMilliseconds(5) }))
+        {
+            var realm = engine.CreateRealm();
+            var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+            var exception = Assert.Throws<JsTerminationException>(() => realm.Execute(code));
+            Assert.Equal(JsTerminationReason.Timeout, exception.Reason);
+            Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(20), $"Elapsed: {stopwatch.Elapsed}");
+        }
     }
 
     [Fact]
@@ -1682,6 +1758,159 @@ public sealed class JsEngineTests
         Assert.Equal(JsTerminationReason.Timeout, exception.Reason);
     }
 
+    // The cancellation requests a check: the script stops at its next interrupt point, not 1,024 points later
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ExecutionLimits_CancellationStopsTheScriptAtTheNextInterruptPoint(bool useScope)
+    {
+        foreach (var enableCompilation in new[] { true, false })
+        {
+            using var cancellation = new CancellationTokenSource();
+            using var engine = new JsEngine(new JsEngineOptions { EnableCompilation = enableCompilation, CompilationThreshold = 1, CancellationToken = useScope ? CancellationToken.None : cancellation.Token });
+            var realm = engine.CreateRealm();
+            using (engine.Enter())
+            {
+                realm.GlobalObject.SetProperty("cancel", realm.CreateFunction("cancel", 0, (_, _) =>
+                {
+                    var thread = new Thread(cancellation.Cancel);
+                    thread.Start();
+                    thread.Join();
+                    return JsValue.Undefined;
+                }));
+            }
+
+            realm.Execute("var count = 0; function run(max) { for (let i = 0; i < max; i++) { count++; if (count === 5000) cancel(); } }");
+            realm.Execute("run(10); run(10); count = 0;");
+            var exception = Assert.Throws<JsTerminationException>(() =>
+            {
+                using var scope = useScope ? engine.EnterExecutionScope(new JsExecutionLimits { CancellationToken = cancellation.Token }) : null;
+                realm.Execute("run(1e9)");
+            });
+            Assert.Equal(JsTerminationReason.Canceled, exception.Reason);
+
+            // The tokens can be replaced: a canceled scope does not stop the entries that follow it
+            engine.Options.CancellationToken = CancellationToken.None;
+            Assert.Equal(5000, realm.Execute("count").AsNumber());
+            realm.Execute("count = 0; run(3000);");
+            Assert.Equal(3000, realm.Execute("count").AsNumber());
+        }
+    }
+
+    // The timeout requests a check: a script whose operations are slow does not run 1,024 of them after the timeout. Each
+    // script has fewer interrupt points than that and would complete in 10 seconds.
+    [Fact]
+    public void ExecutionLimits_TimeoutStopsAScriptWithFewInterruptPoints()
+    {
+        const string Code = "for (let i = 0; i < 500; i++) sleep();";
+        using var engine = new JsEngine(new JsEngineOptions { Timeout = TimeSpan.FromMilliseconds(50) });
+        var realm = engine.CreateRealm();
+        using (engine.Enter())
+        {
+            realm.GlobalObject.SetProperty("sleep", realm.CreateFunction("sleep", 0, (_, _) =>
+            {
+                Thread.Sleep(20);
+                return JsValue.Undefined;
+            }));
+        }
+
+        // The timer is armed again for each entry that needs it
+        for (var i = 0; i < 3; i++)
+        {
+            Assert.Equal(JsTerminationReason.Timeout, Assert.Throws<JsTerminationException>(() => realm.Execute(Code)).Reason);
+            Thread.Sleep(i * 50);
+        }
+
+        // A shorter timeout replaces the timer of a longer one
+        engine.Options.Timeout = TimeSpan.FromHours(1);
+        Assert.Equal(2, realm.Execute("1 + 1").AsNumber());
+        engine.Options.Timeout = TimeSpan.FromMilliseconds(50);
+        Assert.Equal(JsTerminationReason.Timeout, Assert.Throws<JsTerminationException>(() => realm.Execute(Code)).Reason);
+
+        engine.Options.Timeout = TimeSpan.MaxValue;
+        var exception = Assert.Throws<JsTerminationException>(() =>
+        {
+            using var scope = engine.EnterExecutionScope(new JsExecutionLimits { Timeout = TimeSpan.FromMilliseconds(50) });
+            realm.Execute(Code);
+        });
+        Assert.Equal(JsTerminationReason.Timeout, exception.Reason);
+
+        // The script that runs when the engine is disposed goes on, with its limits
+        using (engine.Enter())
+        {
+            realm.GlobalObject.SetProperty("dispose", realm.CreateFunction("dispose", 0, (_, _) =>
+            {
+                engine.Dispose();
+                return JsValue.Undefined;
+            }));
+        }
+
+        engine.Options.Timeout = TimeSpan.FromMilliseconds(50);
+        Assert.Equal(JsTerminationReason.Timeout, Assert.Throws<JsTerminationException>(() => realm.Execute("dispose();" + Code)).Reason);
+        Assert.Throws<ObjectDisposedException>(() => realm.Execute(Code));
+    }
+
+    // A timeout that already elapsed arms no timer: the script stops at its first interrupt point
+    [Fact]
+    public void ExecutionLimits_ElapsedTimeoutStopsTheScriptPromptly()
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        var callCount = 0;
+        using (engine.Enter())
+        {
+            realm.GlobalObject.SetProperty("step", realm.CreateFunction("step", 0, (_, _) =>
+            {
+                callCount++;
+                return JsValue.Undefined;
+            }));
+        }
+
+        const string Code = "for (let i = 0; i < 1e5; i++) step();";
+        var exception = Assert.Throws<JsTerminationException>(() =>
+        {
+            using var scope = engine.EnterExecutionScope(new JsExecutionLimits { Timeout = TimeSpan.Zero });
+            realm.Execute(Code);
+        });
+        Assert.Equal(JsTerminationReason.Timeout, exception.Reason);
+        Assert.InRange(callCount, 0, 1);
+
+        callCount = 0;
+        engine.Options.Timeout = TimeSpan.Zero;
+        exception = Assert.Throws<JsTerminationException>(() => realm.Execute(Code));
+        Assert.Equal(JsTerminationReason.Timeout, exception.Reason);
+        Assert.InRange(callCount, 0, 1);
+
+        engine.Options.Timeout = null;
+        Assert.Equal(2, realm.Execute("1 + 1").AsNumber());
+    }
+
+    // A timer and a token that live longer than the engine do not keep it alive
+    [Fact]
+    public void ExecutionLimits_TimerAndTokenDoNotKeepTheEngineAlive()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var reference = CreateEngine(cancellation.Token);
+        for (var i = 0; i < 50 && reference.IsAlive; i++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+
+        Assert.False(reference.IsAlive);
+        cancellation.Cancel();
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static WeakReference CreateEngine(CancellationToken cancellationToken)
+        {
+#pragma warning disable CA2000 // The engine is not disposed: its finalization releases the timer and the registration
+            var engine = new JsEngine(new JsEngineOptions { Timeout = TimeSpan.FromHours(1), CancellationToken = cancellationToken });
+#pragma warning restore CA2000
+            Assert.Equal(2, engine.CreateRealm().Execute("1 + 1").AsNumber());
+            return new WeakReference(engine);
+        }
+    }
+
     // A long built-in checks the limits while it runs: the timeout of the scope elapses during the operation (nothing
     // else runs in the scope), and the script stops before the operation completes
     [Theory]
@@ -1747,6 +1976,245 @@ public sealed class JsEngineTests
                 return JsValue.Undefined;
             }));
         }
+    }
+
+    private const string LongBuiltins_String = "var s = 'aB'.repeat(1 << 17), t = 'aB'.repeat(1 << 17);";
+    private const string LongBuiltins_Digits = "var s = '1'.repeat(1 << 18);";
+    private const string LongBuiltins_Spaces = "var s = ' '.repeat(1 << 18);";
+    private const string LongBuiltins_Object = "var o = {}; for (let i = 0; i < 70000; i++) o['k' + i] = { value: i };";
+    private const string LongBuiltins_Array = "var a = new Array(1 << 17).fill(1);";
+    private const string LongBuiltins_Typed = "var a = new Uint8Array(1 << 21), f = new Float64Array(1 << 18), b = new BigInt64Array(1 << 18), c = new Uint16Array(1 << 18);";
+    private const string LongBuiltins_Big = "var x = 1n << 10000000n, y = -x;";
+    private const string LongBuiltins_Chain = "var p = {}; for (let i = 0; i < 70000; i++) p = Object.create(p);";
+
+    // The operations whose cost is proportional to the size of a value count their work: they check the limits at least
+    // once every 65,536 units, so a single operation, or a loop of a few of them, cannot run for long after a limit
+    [Theory]
+    [InlineData(LongBuiltins_String, "s.toLowerCase()")]
+    [InlineData(LongBuiltins_String, "s.toUpperCase()")]
+    [InlineData(LongBuiltins_String, "s.toLocaleUpperCase('tr')")]
+    [InlineData(LongBuiltins_String, "s.toLocaleLowerCase('lt')")]
+    [InlineData(LongBuiltins_String, "s === t")]
+    [InlineData(LongBuiltins_String, "s < t")]
+    [InlineData(LongBuiltins_String, "s == t")]
+    [InlineData(LongBuiltins_String, "[s].includes(t)")]
+    [InlineData(LongBuiltins_String, "({})[s]")]
+    [InlineData(LongBuiltins_String, "s in {}")]
+    [InlineData(LongBuiltins_String, "new Error(s).toString().at(-1)")]
+    [InlineData(LongBuiltins_String, "s.startsWith(t)")]
+    [InlineData(LongBuiltins_String, "s.endsWith(t)")]
+    [InlineData(LongBuiltins_String, "s.isWellFormed()")]
+    [InlineData(LongBuiltins_String, "(s + '\\uD800').toWellFormed()")]
+    [InlineData(LongBuiltins_String, "'x'.padEnd(1 << 18, s)")]
+    [InlineData(LongBuiltins_String, "s.anchor('x')")]
+    [InlineData(LongBuiltins_String, "encodeURI(s)")]
+    [InlineData(LongBuiltins_String, "decodeURI(s)")]
+    [InlineData(LongBuiltins_String, "escape(s)")]
+    [InlineData(LongBuiltins_String, "unescape(s)")]
+    [InlineData(LongBuiltins_String, "Symbol.for(s)")]
+    [InlineData(LongBuiltins_String, "s.localeCompare(t + 'x')")]
+    [InlineData(LongBuiltins_String, "new Intl.Collator('fr').compare(s, t + 'x')")]
+    [InlineData(LongBuiltins_String, "JSON.rawJSON('\"' + s + '\"')")]
+    [InlineData(LongBuiltins_String, "Object.keys(s)")]
+    [InlineData(LongBuiltins_String, "new Intl.Segmenter('fr').segment(s).containing(5)")]
+    [InlineData(LongBuiltins_String, "try { Intl.getCanonicalLocales(s) } catch { }")]
+    [InlineData(LongBuiltins_Digits, "+s")]
+    [InlineData(LongBuiltins_Digits, "parseFloat(s)")]
+    [InlineData(LongBuiltins_Digits, "Number(s)")]
+    [InlineData(LongBuiltins_Digits, "isNaN(s)")]
+    [InlineData(LongBuiltins_Digits, "s == 1")]
+    [InlineData(LongBuiltins_Digits, "s < 1")]
+    [InlineData(LongBuiltins_Digits, "BigInt(s)")]
+    [InlineData(LongBuiltins_Digits, "new Date(s)")]
+    [InlineData(LongBuiltins_Digits, "Date.parse(s)")]
+    [InlineData(LongBuiltins_Digits, "Uint8Array.fromHex(s)")]
+    [InlineData(LongBuiltins_Digits, "Uint8Array.fromBase64(s)")]
+    [InlineData(LongBuiltins_Digits, "new Uint8Array(8).setFromBase64(' '.repeat(1 << 18))")]
+    [InlineData(LongBuiltins_Digits, "new Intl.NumberFormat('fr').format('0.' + s)")]
+    [InlineData(LongBuiltins_Digits, "try { Temporal.Instant.from(s) } catch { }")]
+    [InlineData(LongBuiltins_Digits, "try { Temporal.Duration.from('PT' + s + 'S') } catch { }")]
+    [InlineData(LongBuiltins_Spaces, "s.trim()")]
+    [InlineData(LongBuiltins_Spaces, "s.trimStart()")]
+    [InlineData(LongBuiltins_Spaces, "s.trimEnd()")]
+    [InlineData(LongBuiltins_Spaces, "+s")]
+    [InlineData(LongBuiltins_Spaces, "parseFloat(s)")]
+    [InlineData(LongBuiltins_Spaces, "Date.parse(s)")]
+    [InlineData(LongBuiltins_Object, "Object.getOwnPropertyDescriptors(o)")]
+    [InlineData(LongBuiltins_Object, "Object.defineProperties({}, o)")]
+    [InlineData(LongBuiltins_Object, "Object.create(null, o)")]
+    [InlineData(LongBuiltins_Object, "for (const k in o) break;")]
+    [InlineData(LongBuiltins_Object, "for (const k in Object.create(o)) break;")]
+    [InlineData(LongBuiltins_Object, "Object.freeze({ ...o })")]
+    [InlineData(LongBuiltins_Object, "Object.seal({ ...o })")]
+    [InlineData(LongBuiltins_Object, "Object.freeze(o); Object.isFrozen(o)")]
+    [InlineData(LongBuiltins_Object, "({ ...o })")]
+    [InlineData(LongBuiltins_Object, "Object.assign({}, o)")]
+    [InlineData(LongBuiltins_Object, "{ const { k1, ...rest } = o; }")]
+    [InlineData(LongBuiltins_Object, "Object.keys(o)")]
+    [InlineData(LongBuiltins_Object, "Object.values(o)")]
+    [InlineData(LongBuiltins_Object, "Object.entries(o)")]
+    [InlineData(LongBuiltins_Object, "Object.getOwnPropertyNames(o)")]
+    [InlineData(LongBuiltins_Object, "Object.getOwnPropertySymbols(o)")]
+    [InlineData(LongBuiltins_Object, "Reflect.ownKeys(o)")]
+    [InlineData(LongBuiltins_Object, "JSON.stringify(o, null)")]
+    [InlineData(LongBuiltins_Array, "Object.freeze(a)")]
+    [InlineData(LongBuiltins_Array, "Object.keys(a)")]
+    [InlineData(LongBuiltins_Array, "({ ...a })")]
+    [InlineData(LongBuiltins_Array, "Object.getOwnPropertyDescriptors(a)")]
+    [InlineData(LongBuiltins_Array, "new Uint8Array(a)")]
+    [InlineData(LongBuiltins_Array, "Uint8Array.from({ length: 1 << 17 })")]
+    [InlineData(LongBuiltins_Array, "new Uint8Array({ length: 1 << 17 })")]
+    [InlineData(LongBuiltins_Array, "new Uint8Array(1 << 17).set(a)")]
+    [InlineData(LongBuiltins_Typed, "a.indexOf(1)")]
+    [InlineData(LongBuiltins_Typed, "a.lastIndexOf(1)")]
+    [InlineData(LongBuiltins_Typed, "a.includes(1)")]
+    [InlineData(LongBuiltins_Typed, "f.indexOf(1)")]
+    [InlineData(LongBuiltins_Typed, "f.indexOf(0, 1 << 18) + f.includes(NaN)")]
+    [InlineData(LongBuiltins_Typed, "f.lastIndexOf(1)")]
+    [InlineData(LongBuiltins_Typed, "b.indexOf(1n)")]
+    [InlineData(LongBuiltins_Typed, "b.includes(1n)")]
+    [InlineData(LongBuiltins_Typed, "a.reverse()")]
+    [InlineData(LongBuiltins_Typed, "f.reverse()")]
+    [InlineData(LongBuiltins_Typed, "a.toReversed()")]
+    [InlineData(LongBuiltins_Typed, "a.with(0, 1)")]
+    [InlineData(LongBuiltins_Typed, "f.fill(1)")]
+    [InlineData(LongBuiltins_Typed, "a.fill(1)")]
+    [InlineData(LongBuiltins_Typed, "a.slice()")]
+    [InlineData(LongBuiltins_Typed, "a.copyWithin(1, 0)")]
+    [InlineData(LongBuiltins_Typed, "new Uint8Array(a)")]
+    [InlineData(LongBuiltins_Typed, "new Uint8Array(1 << 21).set(a)")]
+    [InlineData(LongBuiltins_Typed, "new Float32Array(f)")]
+    [InlineData(LongBuiltins_Typed, "f.set(c)")]
+    [InlineData(LongBuiltins_Typed, "a.toBase64()")]
+    [InlineData(LongBuiltins_Typed, "a.toHex()")]
+    [InlineData(LongBuiltins_Typed, "new Uint8Array(1 << 21)")]
+    [InlineData(LongBuiltins_Typed, "new SharedArrayBuffer(1 << 21)")]
+    [InlineData(LongBuiltins_Typed, "a.buffer.slice()")]
+    [InlineData(LongBuiltins_Typed, "a.buffer.transfer(1 << 22)")]
+    [InlineData(LongBuiltins_Typed, "new ArrayBuffer(1, { maxByteLength: 1 << 21 }).resize(1 << 21)")]
+    [InlineData(LongBuiltins_Typed, "Reflect.ownKeys(a)")]
+    [InlineData(LongBuiltins_Typed, "Object.keys(a)")]
+    [InlineData(LongBuiltins_Typed, "for (const k in a) break;")]
+    [InlineData(LongBuiltins_Typed, "c.sort((x, y) => 0)")]
+    [InlineData(LongBuiltins_Typed, "c.sort(Math.max)")]
+    [InlineData(LongBuiltins_Typed, "c.toSorted(Math.max)")]
+    [InlineData(LongBuiltins_Big, "x & y")]
+    [InlineData(LongBuiltins_Big, "x | y")]
+    [InlineData(LongBuiltins_Big, "x ^ y")]
+    [InlineData(LongBuiltins_Big, "~x")]
+    [InlineData(LongBuiltins_Big, "-x")]
+    [InlineData(LongBuiltins_Big, "x + y")]
+    [InlineData(LongBuiltins_Big, "x - y")]
+    [InlineData(LongBuiltins_Big, "x >> 1n")]
+    [InlineData(LongBuiltins_Big, "x << 1n")]
+    [InlineData(LongBuiltins_Big, "x / 3n")]
+    [InlineData(LongBuiltins_Big, "x % 3n")]
+    [InlineData(LongBuiltins_Big, "x == y - 1n")]
+    [InlineData(LongBuiltins_Big, "x < -y")]
+    [InlineData(LongBuiltins_Big, "BigInt.asIntN(5, x)")]
+    [InlineData(LongBuiltins_Big, "BigInt.asUintN(5, x)")]
+    [InlineData(LongBuiltins_Big, "BigInt.asUintN(5000000, y)")]
+    [InlineData(LongBuiltins_Big, "Number(x)")]
+    [InlineData(LongBuiltins_Big, "new BigInt64Array(1).fill(x)")]
+    [InlineData(LongBuiltins_Big, "new Intl.NumberFormat('fr').format(1n << 200000n)")]
+    [InlineData(LongBuiltins_Chain, "p.missing")]
+    [InlineData(LongBuiltins_Chain, "'missing' in p")]
+    [InlineData(LongBuiltins_Chain, "p.missing = 1")]
+    [InlineData(LongBuiltins_Chain, "p instanceof Array")]
+    [InlineData(LongBuiltins_Chain, "Array.prototype.isPrototypeOf(p)")]
+    [InlineData(LongBuiltins_Chain, "p.__lookupGetter__('missing')")]
+    [InlineData(LongBuiltins_Chain, "for (const k in p);")]
+    [InlineData(LongBuiltins_Chain, "Object.setPrototypeOf({}, p)")]
+    [InlineData(LongBuiltins_Chain, "const key = ['m1', 'm2']; p[key[0]] || p[key[1]]")]
+    public void LongBuiltins_CountTheirWork(string setup, string code)
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        realm.Execute(setup);
+        var script = JsPreparedScript.Parse(code);
+        var work = engine.WorkCounter;
+        realm.Execute(script);
+        Assert.True(engine.WorkCounter - work >= 1 << 16, $"Work: {engine.WorkCounter - work}");
+    }
+
+    // The memory limit is checked before each large allocation, and when a native function returns: the size of the
+    // allocations of a script is bounded
+    [Theory]
+    [InlineData("const a = new Uint8Array(2e6), r = []; for (let i = 0; i < 200; i++) r.push(a.toBase64())")]
+    [InlineData("const a = new Uint8Array(2e6), r = []; for (let i = 0; i < 200; i++) r.push(a.toHex())")]
+    [InlineData("const s = 'A'.repeat(2e6), r = []; for (let i = 0; i < 200; i++) r.push(s.toLowerCase())")]
+    [InlineData("const s = 'i'.repeat(2e6), r = []; for (let i = 0; i < 200; i++) r.push(s.toLocaleUpperCase('tr'))")]
+    [InlineData("const s = 'QUJD'.repeat(5e5), r = []; for (let i = 0; i < 200; i++) r.push(Uint8Array.fromBase64(s))")]
+    [InlineData("Object.keys(new Uint8Array(1e7))")]
+    [InlineData("Object.entries(new Uint8Array(1e7))")]
+    [InlineData("Reflect.ownKeys(new Uint8Array(1e7))")]
+    [InlineData("for (const k in new Uint8Array(1e7)) break;")]
+    [InlineData("({ ...new Uint8Array(1e7) })")]
+    [InlineData("new Uint8Array(1e7).sort((a, b) => 0)")]
+    [InlineData("new Uint8Array(1e7).toSorted((a, b) => 0)")]
+    [InlineData("new Uint8Array(new Array(1e6).fill(0)).sort((a, b) => 0); Object.keys('a'.repeat(1e7))")]
+    [InlineData("Object.freeze(new Array(1 << 20).fill(1))")]
+    [InlineData("const f = Math.max.bind(null, ...new Array(4e5).fill(1)); for (let i = 0; i < 200; i++) f()")]
+    public void ExecutionLimits_MemoryLimitBoundsTheAllocationsOfBuiltins(string code)
+    {
+        const long Limit = 32 * 1024 * 1024;
+        using var engine = new JsEngine(new JsEngineOptions { MemoryLimit = Limit });
+        var realm = engine.CreateRealm();
+        var script = JsPreparedScript.Parse(code);
+        var start = GC.GetAllocatedBytesForCurrentThread();
+        var exception = Assert.Throws<JsTerminationException>(() => realm.Execute(script));
+        Assert.Equal(JsTerminationReason.MemoryLimit, exception.Reason);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - start;
+        Assert.True(allocated < 2 * Limit, $"Allocated: {allocated}");
+    }
+
+    // A long string is converted by chunks: the result is the one of a single conversion, whatever the characters around
+    // the boundaries of the chunks
+    [Fact]
+    public void LongBuiltins_LocaleCaseConversionSameResults()
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+
+        // The letters whose mapping depends on the characters around them, case-ignorable characters, combining marks...
+        string[] pieces = ["i", "I", "\u0130", "\u0131", "\u0307", "\u0323", "\u0300", "\u03A3", "\u03C3", "a", "B", " ", "'", ".", "\u00AD", "\u0345", "J", "\u012E", "\u00CC", "\u00DF", "\uFB01", "\uD801\uDC00", "\uD801\uDC28", "\uD800", "\uDC00"];
+        foreach (var hasSigma in new[] { true, false })
+        {
+            var builder = new StringBuilder();
+            var seed = 42u;
+            while (builder.Length < 200_000)
+            {
+                seed = (seed * 1103515245) + 12345;
+                var piece = pieces[(seed >> 16) % pieces.Length];
+                if (hasSigma || piece != "\u03A3")
+                {
+                    builder.Append(piece);
+                }
+            }
+
+            var text = builder.ToString();
+            using (engine.Enter())
+            {
+                realm.GlobalObject.SetProperty("text", text);
+            }
+
+            foreach (var language in new[] { "tr", "az", "lt" })
+            {
+                Assert.Equal(UnicodeCaseMapping.ToUpper(text, language), realm.Execute($"text.toLocaleUpperCase('{language}')").AsString());
+                Assert.Equal(UnicodeCaseMapping.ToLower(text, language), realm.Execute($"text.toLocaleLowerCase('{language}')").AsString());
+            }
+
+            // Without change
+            Assert.Equal(200_000, realm.Execute("' '.repeat(200000).toLocaleUpperCase('tr').length").AsNumber());
+        }
+    }
+
+    // The indices of a String object, then the ones of its properties, then the other properties
+    [Fact]
+    public void LongBuiltins_StringObjectOwnKeys()
+    {
+        using var engine = new JsEngine();
+        Assert.Equal("0,1,2,5,10,length,b,a", engine.CreateRealm().Execute("var s = new String('abc'); s.b = 1; s[10] = 1; s.a = 1; s[5] = 1; Reflect.ownKeys(s).join()").AsString());
     }
 
     // The sort of the large typed arrays works on runs that it merges: the results are the ones of a single sort
@@ -2148,6 +2616,216 @@ public sealed class JsEngineTests
             function recurse() { {{operation}} }
             try { recurse(); } catch (e) { e.name }
             """).AsString());
+    }
+
+    // A termination or a .NET exception leaves nested calls of async functions and async generators, whose promises are
+    // rejected, without a dispatch of the exception nested in each level, which overflows the stack
+    [Theory]
+    [InlineData("async function f(n) { if (n === 0) { stop(); } f(n - 1); } const start = n => f(n);")]
+    [InlineData("async function* f(n) { if (n === 0) { stop(); } f(n - 1).next(); } const start = n => { f(n).next(); };")]
+    [InlineData("async function f(n) { if (n === 0) { stop(); } await { get then() { f(n - 1); } }; } const start = n => f(n);")]
+    public void DeepAsyncCalls_TerminationAndHostExceptionPropagate(string functions)
+    {
+        // The deepest calls that the stack accepts are measured first
+        var code = "let depth = 0; let stop = () => { };" + functions + """
+            for (let i = 1; ; i = Math.ceil(i * 1.1) + 1) {
+              let reached = false;
+              stop = () => { reached = true; };
+              start(i);
+              if (!reached) break;
+              depth = Math.floor(i * 0.8);
+            }
+            """;
+        RunOnThread(1024 * 1024, () =>
+        {
+            using var engine = new JsEngine(new JsEngineOptions { RecursionLimit = int.MaxValue, MaxStatements = 1_000_000 });
+            var realm = engine.CreateRealm();
+            using (engine.Enter())
+            {
+                realm.GlobalObject.SetProperty("boom", realm.CreateFunction("boom", 0, (_, _) => throw new IOException("Boom")));
+            }
+
+            realm.Execute(code);
+            Assert.True(realm.Execute("depth").AsNumber() >= 8);
+            Assert.Throws<IOException>(() => realm.Execute("stop = boom; start(depth);"));
+            Assert.Throws<JsTerminationException>(() => realm.Execute("stop = () => { while (true); }; start(depth);"));
+            Assert.Equal(3, realm.Execute("1 + 2").AsNumber());
+        });
+    }
+
+    // The error that replaces an exception at the boundary of a ShadowRealm is not thrown from the catch block of the
+    // exception: the errors through nested wrapped functions do not overflow the stack
+    [Theory]
+    [InlineData("const wrap = new ShadowRealm().evaluate('f => f'); function recurse() { count++; wrap(recurse)(); }")]
+    [InlineData("function recurse() { count++; new ShadowRealm().evaluate('f => f()')(recurse); }")]
+    [InlineData("const wrap = new ShadowRealm().evaluate('f => 1'); function recurse() { count++; wrap(Object.defineProperty(() => { }, 'length', { get: recurse })); }")]
+    public void DeepRecursionThroughWrappedFunctionsThrowsATypeError(string functions)
+    {
+        RunOnThread(1024 * 1024, () =>
+        {
+            using var engine = new JsEngine(new JsEngineOptions { RecursionLimit = int.MaxValue });
+            Assert.Equal("true,TypeError", engine.CreateRealm().Execute("let count = 0;" + functions + "try { recurse(); } catch (e) { [count > 10, e.name].join(); }").AsString());
+        });
+    }
+
+    // The reject function of a capability can be a function of the script: it is not called from the catch block of the
+    // exception. The error is a TypeError when the stack ends in the constructor of the capability
+    [Theory]
+    [InlineData("P.try(recurse);")]
+    [InlineData("P.all({ get [Symbol.iterator]() { return recurse(); } });")]
+    [InlineData("P.race({ [Symbol.iterator]() { return { next: recurse }; } });")]
+    [InlineData("P.all({ [Symbol.iterator]() { return { next: recurse, return: recurse }; } });")]
+    public void DeepRecursionThroughPromiseCapabilitiesThrowsAnError(string operation)
+    {
+        RunOnThread(1024 * 1024, () =>
+        {
+            using var engine = new JsEngine(new JsEngineOptions { RecursionLimit = int.MaxValue });
+            var result = engine.CreateRealm().Execute($$"""
+                class P extends Promise { constructor(executor) { super(resolve => executor(resolve, e => { throw e; })); } }
+                let count = 0;
+                function recurse() { if (count++ > 5000) throw new RangeError(); {{operation}} }
+                try { recurse(); } catch (e) { [count > 10, e.name].join(); }
+                """).AsString();
+            Assert.True(result is "true,RangeError" or "true,TypeError", result);
+        });
+    }
+
+    // The interpreter pushes the frames of these calls: the recursion does not use the .NET stack
+    [Theory]
+    [InlineData(true, "function f(n) { return n === 0 ? 0 : 1 + f.call(null, n - 1); }")]
+    [InlineData(true, "function f(n) { return n === 0 ? 0 : 1 + f.apply(null, [n - 1]); }")]
+    [InlineData(true, "function f(n) { return n === 0 ? 0 : 1 + f.apply(...[null, [n - 1]]); }")]
+    [InlineData(true, "function f(n) { return n === 0 ? 0 : 1 + Reflect.apply(f, null, [n - 1]); }")]
+    [InlineData(true, "const bound = f.bind(null); function f(n) { return n === 0 ? 0 : 1 + bound(n - 1); }")]
+    [InlineData(true, "const Bound = F.bind(null); function F(n) { this.n = n === 0 ? 0 : 1 + new Bound(n - 1).n; } const f = n => new F(n).n;")]
+    [InlineData(false, "class A { constructor(n) { this.n = n === 0 ? 0 : 1 + new B(n - 1).n; } } class B extends A { constructor(n) { super(n); } } const f = n => new B(n).n;")]
+    [InlineData(false, "class A { constructor(n) { this.n = n === 0 ? 0 : 1 + new B(n - 1).n; } } class B extends A { } const f = n => new B(n).n;")]
+    public void DeepRecursionThroughForwardedCallsDoesNotUseTheStack(bool compiled, string functions)
+    {
+        RunOnThread(1024 * 1024, () =>
+        {
+            foreach (var enableCompilation in (bool[])(compiled ? [false, true] : [false]))
+            {
+                using var engine = new JsEngine(new JsEngineOptions { EnableCompilation = enableCompilation, CompilationThreshold = 2 });
+                Assert.Equal("4500,4500,RangeError", engine.CreateRealm().Execute(functions + "; let error; const results = [f(4500), f(4500)]; try { f(1e6); } catch (e) { error = e.name; } [...results, error].join();").AsString());
+            }
+        });
+    }
+
+    // The callbacks of the built-ins nest the interpreter: the frame of its unoptimized code limited the recursion to about
+    // 200 levels. A debug build of the engine is never optimized.
+    [Theory]
+    [InlineData("function f() { count++; [1].map(f); }")]
+    [InlineData("const o = { get p() { count++; return o.p; } }; function f() { o.p; }")]
+    [InlineData("function f() { count++; for (const x of g()); } function* g() { f(); }")]
+    public void DeepRecursionThroughBuiltins(string functions)
+    {
+        if (typeof(JsEngine).Assembly.GetCustomAttribute<DebuggableAttribute>() is { IsJITOptimizerDisabled: true })
+        {
+            global::Xunit.Assert.Skip("The engine is not optimized.");
+        }
+
+        RunOnThread(1536 * 1024, () =>
+        {
+            using var engine = new JsEngine(new JsEngineOptions { EnableCompilation = false });
+            var count = engine.CreateRealm().Execute("let count = 0;" + functions + "try { f(); } catch (e) { e instanceof RangeError ? count : -1 }").AsNumber();
+            Assert.True(count >= 400, $"{count} levels");
+        });
+    }
+
+    // OrdinaryHasInstance and InstanceofOperator call each other for each bound function: a loop, as a script can create a
+    // chain of any length
+    [Theory]
+    [InlineData("null")]
+    [InlineData("Function.prototype")]
+    public void InstanceOf_LongChainOfBoundFunctions(string prototype)
+    {
+        RunOnThread(256 * 1024, () =>
+        {
+            using var engine = new JsEngine();
+            Assert.Equal("true,false,true,false", engine.CreateRealm().Execute($$"""
+                const bind = Function.prototype.bind;
+                const target = Object.setPrototypeOf(function () { }, {{prototype}});
+                let f = target;
+                for (let i = 0; i < 50_000; i++) f = bind.call(f);
+                const hasInstance = Function.prototype[Symbol.hasInstance];
+                [new target() instanceof f, {} instanceof f, hasInstance.call(f, new target()), hasInstance.call(f, {})].join();
+                """).AsString());
+        });
+    }
+
+    [Fact]
+    public void InstanceOf_BoundFunction_UsesTheHasInstanceMethodOfEachTarget()
+    {
+        using var engine = new JsEngine();
+        Assert.Equal("true,true,false,TypeError", engine.CreateRealm().Execute("""
+            class Even { static [Symbol.hasInstance](n) { return n % 2 === 0; } }
+            const bound = Even.bind().bind();
+            const own = Object.defineProperty((function () { }).bind(), Symbol.hasInstance, { value: () => 1 });
+            const results = [2 instanceof bound, 0 instanceof own.bind(), 3 instanceof bound];
+            try { ({}) instanceof (() => { }).bind(); } catch (e) { results.push(e.name); }
+            results.join();
+            """).AsString());
+    }
+
+    // An await whose operand throws (the constructor getter of a promise) throws in the function, which resumes in a loop
+    [Theory]
+    [InlineData("(async () => { let n = 0; for (let i = 0; i < 20_000; i++) { try { await p; } catch (e) { n += e; } } result = n; })();")]
+    [InlineData("(async function* () { let n = 0; for (let i = 0; i < 20_000; i++) { try { await p; } catch (e) { n += e; } } result = n; })().next();")]
+    [InlineData("(async function* () { let n = 0; for (let i = 0; i < 20_000; i++) { try { yield p; } catch (e) { n += e; } } result = n; })().next();")]
+    [InlineData("(async () => { let n = 0; for (let i = 0; i < 20_000; i++) { try { for await (const x of [p]); } catch (e) { n += e; } } result = n; })();")]
+    [InlineData("const g = (async function* () { })(); g.next(); for (let i = 0; i < 20_000; i++) g.return(p).catch(e => { result += e; });")]
+    [InlineData("const g = (async function* () { while (true) yield 1; })(); for (let i = 0; i < 20_000; i++) g.next().then(r => { result += r.value; });")]
+    public void Await_ThrowingOperand_ResumesInALoop(string code)
+    {
+        RunOnThread(512 * 1024, () =>
+        {
+            using var engine = new JsEngine();
+            var realm = engine.CreateRealm();
+            realm.Execute("""
+                globalThis.result = 0;
+                const p = Promise.resolve(1);
+                Object.defineProperty(p, 'constructor', { get() { throw 1; } });
+                """ + code);
+            engine.RunJobs();
+            Assert.Equal(20_000, realm.Execute("result").AsNumber());
+        });
+    }
+
+    [Fact]
+    public void Await_OperandStoppedByATermination_RejectsTheAsyncFunction()
+    {
+        using var engine = new JsEngine(new JsEngineOptions { MaxStatements = 10_000 });
+        var realm = engine.CreateRealm();
+        realm.Execute("""
+            globalThis.r = [];
+            const p = Promise.resolve(1);
+            Object.defineProperty(p, 'constructor', { get() { while (true); } });
+            async function f() { await 0; try { await p; } finally { r.push('finally'); } }
+            f().catch(e => r.push(e.message));
+            """);
+        Assert.Throws<JsTerminationException>(engine.RunJobs);
+        engine.RunJobs();
+        Assert.Equal("The execution was terminated: The script exceeded its statement limit", realm.Execute("r.join()").AsString());
+    }
+
+    private static void RunOnThread(int maxStackSize, Action action)
+    {
+        System.Runtime.ExceptionServices.ExceptionDispatchInfo? error = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                action();
+            }
+            catch (Exception ex)
+            {
+                error = System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(ex);
+            }
+        }, maxStackSize);
+        thread.Start();
+        thread.Join();
+        error?.Throw();
     }
 
     // [[Get]], [[Set]] and [[HasProperty]] walk a long chain of ordinary prototypes in a loop, without using the .NET stack
@@ -2861,6 +3539,105 @@ public sealed class JsEngineTests
         }
     }
 
+    // Each iteration of the loops raises an event: the events do not postpone the checks of the limits
+    [Theory]
+    [InlineData("{ let s = 0; while (true) { s++ } }")]
+    [InlineData("function f() { let s = 0; s++; } while (true) { f(); }")]
+    public void Debugger_DoesNotPreventTheLimitsFromStoppingTheScript(string code)
+    {
+        // The debugger bounds the test when a limit does not stop the script
+        static JsDebugger CreateDebugger()
+        {
+            var stopwatch = Stopwatch.StartNew();
+            return new DelegateDebugger(_ =>
+            {
+                if (stopwatch.Elapsed > TimeSpan.FromMinutes(1))
+                    throw new InvalidOperationException("The limits did not stop the script");
+            });
+        }
+
+        using (var engine = new JsEngine(new JsEngineOptions { Timeout = TimeSpan.FromMilliseconds(50), Debugger = CreateDebugger() }))
+        {
+            var exception = Assert.Throws<JsTerminationException>(() => engine.CreateRealm().Execute(code));
+            Assert.Equal(JsTerminationReason.Timeout, exception.Reason);
+        }
+
+        using (var engine = new JsEngine(new JsEngineOptions { Debugger = CreateDebugger() }))
+        {
+            var realm = engine.CreateRealm();
+            var exception = Assert.Throws<JsTerminationException>(() =>
+            {
+                using var scope = engine.EnterExecutionScope(new JsExecutionLimits { Timeout = TimeSpan.FromMilliseconds(50) });
+                realm.Execute(code);
+            });
+            Assert.Equal(JsTerminationReason.Timeout, exception.Reason);
+
+            exception = Assert.Throws<JsTerminationException>(() =>
+            {
+                using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(50));
+                using var scope = engine.EnterExecutionScope(new JsExecutionLimits { CancellationToken = cancellation.Token });
+                realm.Execute(code);
+            });
+            Assert.Equal(JsTerminationReason.Canceled, exception.Reason);
+        }
+    }
+
+    [Fact]
+    public void Debugger_CancellationDuringACallbackKeepsTheDebugger()
+    {
+        var count = 0;
+        using var cancellation = new CancellationTokenSource();
+        using var engine = new JsEngine(new JsEngineOptions { CancellationToken = cancellation.Token, Debugger = new DelegateDebugger(_ => count++) });
+        var realm = engine.CreateRealm();
+        DefineCancel(realm, cancellation);
+        var exception = Assert.Throws<JsTerminationException>(() => realm.Execute("1; cancel(); 2; 3;"));
+        Assert.Equal(JsTerminationReason.Canceled, exception.Reason);
+        Assert.Equal(2, count);
+
+        // The debugger is still called once a new token replaces the canceled one
+        engine.Options.CancellationToken = CancellationToken.None;
+        Assert.Equal(5, realm.Execute("4; 5").AsNumber());
+        Assert.Equal(4, count);
+    }
+
+    [Fact]
+    public void Debugger_TerminationOfTheCodeOfACallback()
+    {
+        // The code run by the callback exceeds its limit, and the callback handles it: the script continues
+        var reasons = new List<JsTerminationReason>();
+        var debugger = new DelegateDebugger(e => reasons.Add(Assert.Throws<JsTerminationException>(() => e.Realm.Execute("while (true) { }")).Reason));
+        using (var engine = new JsEngine(new JsEngineOptions { MaxStatements = 100, Debugger = debugger }))
+        {
+            Assert.Equal(10, engine.CreateRealm().Execute("let s = 0; for (let i = 0; i < 10; i++) s++; s").AsNumber());
+            Assert.HasCount(13, reasons);
+            Assert.True(reasons.TrueForAll(reason => reason == JsTerminationReason.StatementLimit));
+        }
+
+        // The debugger stops the script: a host function that catches the termination cannot let the script continue
+        using (var engine = new JsEngine(new JsEngineOptions { Debugger = new DelegateDebugger(e => { if (e.Location.Line == 2) throw new JsTerminationException(JsTerminationReason.Canceled, "Stopped by the debugger"); }) }))
+        {
+            var realm = engine.CreateRealm();
+            using (engine.Enter())
+            {
+                realm.GlobalObject.SetProperty("tryCall", realm.CreateFunction("tryCall", 1, (_, arguments) =>
+                {
+                    try
+                    {
+                        return engine.Call(arguments[0], JsValue.Undefined);
+                    }
+                    catch (JsTerminationException)
+                    {
+                        return JsValue.Undefined;
+                    }
+                }));
+            }
+
+            var exception = Assert.Throws<JsTerminationException>(() => realm.Execute("var x = 0; tryCall(() => {\n1;\n}); x = 1;"));
+            Assert.Equal("Stopped by the debugger", exception.Message);
+            Assert.Equal(0, realm.Execute("x").AsNumber());
+        }
+    }
+
     [Fact]
     public void Debugger_AsyncAndGeneratorStatementsRaiseEventsWhenTheyRun()
     {
@@ -2948,6 +3725,47 @@ public sealed class JsEngineTests
     }
 
     [Fact]
+    public void SourceMaps_TheUrlsOfTheScriptsAreNotKeptForever()
+    {
+        var calls = new List<string>();
+        var mapper = new JsSourceMapper(url =>
+        {
+            calls.Add(url);
+            return null;
+        });
+        mapper.Add("added.js", JsSourceMap.Parse("""{"version":3,"sources":["a.js"],"mappings":"AAAA"}"""));
+
+        // A script chooses the URL of the code of eval: the resolver receives it as is
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        var exception = Assert.Throws<JsException>(() => realm.Execute("eval('throw new Error(1)//# sourceURL=../../../etc/passwd')"));
+        mapper.MapLocation(exception.Location);
+        Assert.Equal(["../../../etc/passwd"], calls);
+
+        // The results are kept for a bounded number of URLs: the first one is resolved again
+        for (var i = 0; i < 10_000; i++)
+        {
+            mapper.MapLocation(new JsSourceLocation("script" + i.ToString(CultureInfo.InvariantCulture), 1, 1));
+        }
+
+        calls.Clear();
+        mapper.MapLocation(new JsSourceLocation("script9999", 1, 1));
+        Assert.Empty(calls);
+        mapper.MapLocation(new JsSourceLocation("script0", 1, 1));
+        Assert.Equal(["script0"], calls);
+
+        // The result of a URL of an unreasonable length is not kept
+        calls.Clear();
+        var longUrl = new string('a', 100_000);
+        mapper.MapLocation(new JsSourceLocation(longUrl, 1, 1));
+        mapper.MapLocation(new JsSourceLocation(longUrl, 1, 1));
+        Assert.Equal([longUrl, longUrl], calls);
+
+        // The source maps given to Add are always kept
+        Assert.Equal(new JsSourceLocation("a.js", 1, 1), mapper.MapLocation(new JsSourceLocation("added.js", 1, 1)));
+    }
+
+    [Fact]
     public void SourceMaps_SectionsAndSourceUrls()
     {
         var sourceMap = JsSourceMap.Parse("""
@@ -3024,10 +3842,16 @@ public sealed class JsEngineTests
         Assert.Equal(2, calls);
     }
 
-    [Fact]
-    public void ModuleLoader_ExceptionFailsStaticImport()
+    [Theory]
+    [InlineData(false, "TypeError: Cannot load the module './dep.js'")]
+    [InlineData(true, "TypeError: Cannot load the module './dep.js': Could not find file 'dep.js'")]
+    public void ModuleLoader_ExceptionFailsStaticImport(bool exposeExceptionDetails, string expected)
     {
-        using var engine = new JsEngine(new JsEngineOptions { ModuleLoader = new DelegateModuleLoader(request => throw new FileNotFoundException("Could not find file 'dep.js'")) });
+        using var engine = new JsEngine(new JsEngineOptions
+        {
+            ModuleLoader = new DelegateModuleLoader(request => throw new FileNotFoundException("Could not find file 'dep.js'")),
+            ExposeExceptionDetails = exposeExceptionDetails,
+        });
         var realm = engine.CreateRealm();
         var module = realm.ParseModule("import './dep.js';", "main.js");
 
@@ -3036,7 +3860,7 @@ public sealed class JsEngineTests
 
         Assert.True(loading.TryGetPromiseState(out var state, out var reason, out _));
         Assert.Equal(JsPromiseState.Rejected, state);
-        Assert.Equal("TypeError: Cannot load the module './dep.js': Could not find file 'dep.js'", engine.ToString(reason));
+        Assert.Equal(expected, engine.ToString(reason));
         Assert.Equal(JsModuleStatus.New, module.Status);
     }
 
@@ -3054,6 +3878,7 @@ public sealed class JsEngineTests
 
                 throw new IOException("Disk error");
             }),
+            ExposeExceptionDetails = true,
         });
         var realm = engine.CreateRealm();
 
@@ -3171,6 +3996,295 @@ public sealed class JsEngineTests
         Assert.True(realm.Execute("started").AsBoolean());
     }
 
+    // The quadratic algorithms allocated hundreds of megabytes for these sources
+    [Theory]
+    [InlineData("jumps through finally")]
+    [InlineData("jumps through using")]
+    [InlineData("private names")]
+    [InlineData("imports")]
+    [InlineData("import and export")]
+    public void Compilation_AllocatedMemoryIsLinear(string name)
+    {
+        static string Repeat(int count, Func<int, string> getText) => string.Concat(Enumerable.Range(0, count).Select(getText));
+        var code = name switch
+        {
+            "jumps through finally" => "a: {" + Repeat(200, _ => "try {") + Repeat(10_000, _ => "break a;") + Repeat(200, _ => "} finally { }") + "}",
+            "jumps through using" => "a: {" + Repeat(200, i => "{ using r" + i + " = null;") + Repeat(10_000, _ => "break a;") + Repeat(200, _ => "}") + "}",
+            "private names" => "class A { #x; m() {" + Repeat(400, _ => "class A { m() {") + Repeat(50_000, _ => "this.#x;") + Repeat(400, _ => "} }") + "} }",
+            "imports" => "import {" + Repeat(20_000, i => "a" + i + ",") + "} from 'lib';",
+            "import and export" => "import {" + Repeat(20_000, i => "a" + i + ",") + "} from 'lib'; export {" + Repeat(20_000, i => "a" + i + ",") + "};",
+            _ => throw new ArgumentOutOfRangeException(nameof(name)),
+        };
+
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        var allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
+        if (name.StartsWith("import", StringComparison.Ordinal))
+        {
+            _ = realm.ParseModule(code, "main");
+        }
+        else
+        {
+            realm.Execute(code);
+        }
+
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - allocatedBefore;
+        Assert.True(allocated < 100_000_000, "allocated: " + allocated.ToString(CultureInfo.InvariantCulture));
+    }
+
+    [Fact]
+    public void Compilation_ManyParameters()
+    {
+        // A search of each parameter in the list of the parameters would take minutes
+        using var engine = new JsEngine(new JsEngineOptions { Timeout = TimeSpan.FromMinutes(1) });
+        var realm = engine.CreateRealm();
+        var result = realm.Execute("Function(Array.from({ length: 400_000 }, (_, i) => 'a' + i).join(), 'return a399999 + arguments.length')()");
+        Assert.True(double.IsNaN(result.AsNumber()));
+    }
+
+    [Fact]
+    public void Compilation_ResolutionOfTheNamesChecksTheLimits()
+    {
+        // The source has fewer nodes than the period of the checks, but each name is searched in all the scopes
+        var code = string.Concat(Enumerable.Range(0, 200).Select(i => "{ let a" + i + ";")) + string.Concat(Enumerable.Repeat("x;", 500)) + new string('}', 200);
+        using var cancellation = new CancellationTokenSource();
+        using var engine = new JsEngine(new JsEngineOptions { CancellationToken = cancellation.Token });
+        var realm = engine.CreateRealm();
+        var isCanceled = false;
+        using (engine.Enter())
+        {
+            realm.GlobalObject.SetProperty("analyze", realm.CreateFunction("analyze", 0, (_, _) =>
+            {
+                var program = JsParser.ParseScript(new SourceText(code), ParserOptions.Script);
+                cancellation.Cancel();
+                try
+                {
+                    ScopeAnalyzer.Analyze(program, ProgramKind.Script, isStrict: false, isDebuggable: false);
+                }
+                catch (JsTerminationException)
+                {
+                    isCanceled = true;
+                }
+
+                return JsValue.Undefined;
+            }));
+        }
+
+        Assert.Throws<JsTerminationException>(() => realm.Execute("analyze()"));
+        Assert.True(isCanceled);
+    }
+
+    // Each module of the chain imports the next one: a recursive algorithm needs much more than the stack of the thread. The
+    // process terminates when one of them overflows the stack
+    [Theory]
+    [InlineData("import 'm{0}'; globalThis.count++;", "globalThis.count++;", true, "10001")]
+    [InlineData("import 'm{0}'; globalThis.count++;", "globalThis.count++;", false, "10001")]
+    [InlineData("import 'm{0}'; globalThis.count++;", "import 'm0'; globalThis.count++;", false, "10001")]
+    [InlineData("import 'm{0}'; globalThis.count++;", "await 0; globalThis.count++;", false, "10001")]
+    [InlineData("import 'm{0}'; globalThis.count++;", "await 0; throw new Error('failed');", false, "Error: failed")]
+    [InlineData("import 'm{0}'; globalThis.count++;", "throw new Error('failed');", false, "Error: failed")]
+    [InlineData("export * from 'm{0}';", "export let x = 1; globalThis.count = 'x';", false, "x")]
+    [InlineData("export {{ x }} from 'm{0}';", "export let x = 1; globalThis.count = 'x';", false, "x")]
+    [InlineData("export {{ x }} from 'm{0}';", "export let y = 1;", false, "SyntaxError: The requested module 'm9999' does not provide an export named 'x'")]
+    [InlineData("export defer {{ x }} from 'm{0}';", "export let x = 1; globalThis.count = 'x';", false, "x")]
+    public void Module_LongChainDoesNotOverflowTheStack(string source, string lastSource, bool completesDuringCall, string expected)
+    {
+        const int Length = 10_000;
+        var result = RunWithSmallStack(() =>
+        {
+            using var engine = new JsEngine(new JsEngineOptions
+            {
+                ModuleLoader = new GeneratedModuleLoader(name =>
+                {
+                    var index = int.Parse(name.AsSpan(1), CultureInfo.InvariantCulture);
+                    return index < Length ? string.Format(CultureInfo.InvariantCulture, source, index + 1) : lastSource;
+                }, completesDuringCall),
+            });
+
+            var realm = engine.CreateRealm();
+            realm.Execute("""
+                var count = 0;
+                import('m0').then(ns => { if (Object.keys(ns).length > 0 && ns.x !== 1) count = 'ns.x is ' + ns.x; }, e => { count = String(e); });
+                """);
+            engine.RunJobs();
+            return realm.Execute("String(count)").AsString();
+        });
+
+        Assert.Equal(expected, result);
+    }
+
+    [Theory]
+    [InlineData("import 'm{0}';", true)]
+    [InlineData("import 'm{0}';", false)]
+    [InlineData("import defer * as ns from 'm{0}'; export {{ ns }};", false)]
+    [InlineData("export * from 'm{0}';", false)]
+    public void Module_DeferredLongChainDoesNotOverflowTheStack(string source, bool completesDuringCall)
+    {
+        const int Length = 10_000;
+        var result = RunWithSmallStack(() =>
+        {
+            using var engine = new JsEngine(new JsEngineOptions
+            {
+                ModuleLoader = new GeneratedModuleLoader(name =>
+                {
+                    var index = int.Parse(name.AsSpan(1), CultureInfo.InvariantCulture);
+                    return index < Length ? string.Format(CultureInfo.InvariantCulture, source, index + 1) + "globalThis.count++; export let own = " + name[1..] : "globalThis.count++;";
+                }, completesDuringCall),
+            });
+
+            var realm = engine.CreateRealm();
+            realm.Execute("var count = 0; var ns; import.defer('m0').then(value => { ns = value; }, e => { count = String(e); });");
+            engine.RunJobs();
+            return realm.Execute("count + ',' + ns.own + ',' + count").AsString();
+        });
+
+        Assert.Equal(source.Contains("defer", StringComparison.Ordinal) ? "0,0,1" : "0,0,10001", result);
+    }
+
+    [Fact]
+    public void Module_NestedEvaluationOfDeferredModulesThrowsRangeError()
+    {
+        // The body of each module evaluates the next one: the evaluations nest, as function calls do
+        var result = RunWithSmallStack(() =>
+        {
+            using var engine = new JsEngine(new JsEngineOptions
+            {
+                ModuleLoader = new GeneratedModuleLoader(name => "import defer * as ns from 'm" + (int.Parse(name.AsSpan(1), CultureInfo.InvariantCulture) + 1) + "'; globalThis.count++; export let x = ns.x;", completesDuringCall: false, maxCount: 5_000),
+            });
+
+            var realm = engine.CreateRealm();
+            realm.Execute("var count = 0; var result; import('m0').then(value => { result = 'fulfilled'; }, e => { result = String(e); });");
+            engine.RunJobs();
+            Assert.InRange(realm.Execute("count").AsNumber(), 10, 4_999);
+
+            // The engine can still run code, and the error of the module is kept
+            realm.Execute("import('m0').catch(e => { result += ', ' + e.name; });");
+            engine.RunJobs();
+            return realm.Execute("result").AsString();
+        });
+
+        Assert.Equal("RangeError: Maximum call stack size exceeded, RangeError", result);
+    }
+
+    // The same access reads the namespaces: its inline cache must not give the value of another module, nor of a binding that
+    // is not initialized
+    [Theory]
+    [InlineData("import * as ns from 'live'; for (let i = 0; i < 5; i++) { log(read(ns)); ns.increment(); }", "0,1,2,3,4")]
+    [InlineData("import * as a from 'live'; import * as b from 'other'; for (let i = 0; i < 4; i++) { log(read(a), read(b)); a.increment(); }", "0,other,1,other,2,other,3,other")]
+    [InlineData("import * as a from 'live'; import * as b from 'other'; import * as c from 'star'; import data, * as d from 'data'; for (let i = 0; i < 40; i++) { if (read(a) !== 0 || read(b) !== 'other' || read(c) !== 'other' || read(d) !== undefined || read({ x: i }) !== i || read(data) !== 1) throw i; } log('ok');", "ok")]
+    [InlineData("import * as ns from 'cycle'; log(read(ns), ns.early);", "ReferenceError,ReferenceError,done,done,early")]
+    [InlineData("import * as ns from 'nested'; for (let i = 0; i < 4; i++) { log(read(ns.inner), ns.inner === ns.inner); ns.inner.increment(); }", "0,true,1,true,2,true,3,true")]
+    [InlineData("import * as ns from 'late'; for (let i = 0; i < 3; i++) { log(read(ns)); if (i === 0) ns.set(1); if (i === 1) ns.set(undefined); }", "undefined,1,undefined")]
+    [InlineData("import defer * as ns from 'effect'; log('before'); for (let i = 0; i < 3; i++) log(read(ns));", "before,evaluated,1,1,1")]
+    [InlineData("import defer * as ns from 'failure'; for (let i = 0; i < 3; i++) log(read(ns));", "evaluated,Error,Error,Error")]
+    [InlineData("import * as ns from 'live'; ns.missing; for (let i = 0; i < 3; i++) log(ns.missing, ns.toString, Object.isFrozen(ns)); try { ns.x = 1; } catch (e) { log(e.name, read(ns)); }", "undefined,undefined,false,undefined,undefined,false,undefined,undefined,false,TypeError,0")]
+    public void ModuleNamespace_ReadsAreLiveInTheCachedAccesses(string code, string expected)
+    {
+        var files = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["live"] = "export let x = 0; export function increment() { x++; }",
+            ["other"] = "export let x = 'other';",
+            ["star"] = "export * from 'other';",
+            ["cycle"] = "import * as self from 'cycle'; import 'cycle2'; log(read(self)); export const x = 'done'; log(read(self)); export const early = 'early';",
+            ["cycle2"] = "import * as ns from 'cycle'; log(read(ns));",
+            ["nested"] = "export * as inner from 'live';",
+            ["late"] = "export var x; export function set(value) { x = value; }",
+            ["effect"] = "log('evaluated'); export let x = 1;",
+            ["failure"] = "log('evaluated'); export let x = 1; throw new Error('failed');",
+        };
+
+        foreach (var options in (JsEngineOptions[])[new() { EnableCompilation = false }, new() { CompilationThreshold = 1 }])
+        {
+            var loader = new GeneratedModuleLoader(name => files[name], completesDuringCall: true);
+            options.ModuleLoader = loader;
+            using var engine = new JsEngine(options);
+            var realm = engine.CreateRealm();
+            realm.Execute("""
+                var logs = [];
+                function log(...values) { for (const value of values) logs.push(String(value)); }
+                function read(ns) { try { return ns.x; } catch (e) { return e.name; } }
+                """);
+            loader.Modules.Add("data", realm.CreateJsonModule("{ \"x\": 1 }", "data"));
+            var main = realm.ParseModule(code, "main");
+            main.LoadRequestedModules();
+            main.Link();
+            main.Evaluate();
+            engine.RunJobs();
+            Assert.False(main.HasEvaluationError);
+            Assert.Equal(expected, realm.Execute("logs.join()").AsString());
+        }
+    }
+
+    [Theory]
+    [InlineData(true, "main>a,a>a1,a1>shared,shared>main,a1>a2,a>a2,main>b,b>shared")]
+    [InlineData(false, "main>a,main>b,a>a1,a>a2,b>shared,a1>shared,a1>a2,shared>main")]
+    public void ModuleLoader_RequestsAreInTheOrderOfTheSpecification(bool completesDuringCall, string expected)
+    {
+        var files = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["main"] = "import 'a'; import 'b';",
+            ["a"] = "import 'a1'; import 'a2';",
+            ["a1"] = "import 'shared'; import 'a2';",
+            ["a2"] = "",
+            ["b"] = "import 'shared';",
+            ["shared"] = "import 'main';",
+        };
+
+        var loader = new GeneratedModuleLoader(name => files[name], completesDuringCall);
+        using var engine = new JsEngine(new JsEngineOptions { ModuleLoader = loader });
+        var realm = engine.CreateRealm();
+        var main = realm.ParseModule(files["main"], "main");
+        loader.Modules.Add("main", main);
+        main.LoadRequestedModules();
+        engine.RunJobs();
+        Assert.Equal(JsModuleStatus.Unlinked, main.Status);
+        Assert.Equal(expected, string.Join(',', loader.Log));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Module_FailedLinkCanBeRetried(bool terminate)
+    {
+        // The initialization of an environment runs code (the function declarations): the limits can stop it
+        var files = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["a"] = "import 'b'; export let x = 1;",
+            ["b"] = "import 'main'; export * from 'lib'; export function f() { }",
+            ["lib"] = string.Concat(Enumerable.Range(0, 200_000).Select(i => "export{y as y" + i + "};")) + "let y = 1;",
+        };
+
+        var loader = new GeneratedModuleLoader(name => files[name], completesDuringCall: false);
+        using var engine = new JsEngine(new JsEngineOptions { ModuleLoader = loader });
+        var realm = engine.CreateRealm();
+        var main = realm.ParseModule("import { x } from 'a'; import * as ns from 'b';" + (terminate ? "" : "import { missing } from 'a';"), "main");
+        loader.Modules.Add("main", main);
+        main.LoadRequestedModules();
+        engine.RunJobs();
+        for (var i = 0; i < 2; i++)
+        {
+            if (terminate)
+            {
+                using (engine.EnterExecutionScope(new JsExecutionLimits { MemoryLimit = 1 }))
+                {
+                    Assert.Throws<JsTerminationException>(main.Link);
+                }
+            }
+            else
+            {
+                Assert.StartsWith("SyntaxError", Assert.Throws<JsException>(main.Link).Message, StringComparison.Ordinal);
+            }
+
+            Assert.Equal(JsModuleStatus.Unlinked, main.Status);
+        }
+
+        if (terminate)
+        {
+            main.Link();
+            Assert.Equal(JsModuleStatus.Linked, main.Status);
+        }
+    }
+
     [Fact]
     public void Module_TerminationDuringTopLevelAwaitFailsTheModuleAndItsImporters()
     {
@@ -3247,10 +4361,13 @@ public sealed class JsEngineTests
         Assert.Equal("1,2", realm.Execute("function* h() { yield 1; yield 2; } [...h()].join()").AsString());
     }
 
-    [Fact]
-    public void HostException_RejectsTheAsyncFunctionAndTheAsyncGenerator()
+    // The message of a .NET exception can contain a path or a secret: the scripts read it only when the host allows it
+    [Theory]
+    [InlineData(false, "The execution was stopped by a .NET exception")]
+    [InlineData(true, "The execution was stopped by a .NET exception: System.InvalidOperationException: Boom")]
+    public void HostException_RejectsTheAsyncFunctionAndTheAsyncGenerator(bool exposeExceptionDetails, string expected)
     {
-        using var engine = new JsEngine();
+        using var engine = new JsEngine(new JsEngineOptions { ExposeExceptionDetails = exposeExceptionDetails });
         var realm = engine.CreateRealm();
         using (engine.Enter())
         {
@@ -3264,9 +4381,9 @@ public sealed class JsEngineTests
             """);
 
         // The exception of the continuation goes to the caller of RunJobs; the promise of the async function is rejected
-        Assert.Throws<InvalidOperationException>(engine.RunJobs);
+        Assert.Equal("Boom", Assert.Throws<InvalidOperationException>(engine.RunJobs).Message);
         engine.RunJobs();
-        Assert.Equal("The execution was stopped by a .NET exception: System.InvalidOperationException: Boom", realm.Execute("r.join()").AsString());
+        Assert.Equal(expected, realm.Execute("r.join()").AsString());
 
         realm.Execute("""
             globalThis.r = [];
@@ -3276,9 +4393,29 @@ public sealed class JsEngineTests
             it.next().then(v => r.push('fulfilled'), e => r.push(e.message));
             it.next().then(v => r.push(v.done));
             """);
-        Assert.Throws<InvalidOperationException>(engine.RunJobs);
+        Assert.Equal("Boom", Assert.Throws<InvalidOperationException>(engine.RunJobs).Message);
         engine.RunJobs();
-        Assert.Equal("1,The execution was stopped by a .NET exception: System.InvalidOperationException: Boom,true", realm.Execute("r.join()").AsString());
+        Assert.Equal("1," + expected + ",true", realm.Execute("r.join()").AsString());
+    }
+
+    [Theory]
+    [InlineData(false, "Error: The execution was stopped by a .NET exception")]
+    [InlineData(true, "Error: The execution was stopped by a .NET exception: System.InvalidOperationException: Boom")]
+    public void HostException_EvaluationErrorOfTheModule(bool exposeExceptionDetails, string expected)
+    {
+        using var engine = new JsEngine(new JsEngineOptions { ExposeExceptionDetails = exposeExceptionDetails });
+        var realm = engine.CreateRealm();
+        using (engine.Enter())
+        {
+            realm.GlobalObject.SetProperty("boom", realm.CreateFunction("boom", 0, (_, _) => throw new InvalidOperationException("Boom")));
+        }
+
+        var module = realm.ParseModule("boom();", "main.js");
+        module.LoadRequestedModules();
+        module.Link();
+        Assert.Equal("Boom", Assert.Throws<InvalidOperationException>(() => module.Evaluate()).Message);
+        Assert.Equal(expected, engine.ToString(module.EvaluationError));
+        Assert.Throws<InvalidOperationException>(() => engine.Options.ExposeExceptionDetails = true);
     }
 
     // The examples of the documentation site (docs/JavaScriptEngine)
@@ -4826,6 +5963,75 @@ public sealed class JsEngineTests
             {
                 module = request.Realm.ParseModule(code, name);
                 _modules[name] = module;
+            }
+
+            request.Complete(module);
+        }
+    }
+
+    private static T RunWithSmallStack<T>(Func<T> action)
+    {
+        T result = default!;
+        Exception? exception = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                result = action();
+            }
+            catch (Exception ex)
+            {
+                exception = ex;
+            }
+        }, maxStackSize: 512 * 1024);
+        thread.Start();
+        thread.Join();
+        if (exception is not null)
+            throw new InvalidOperationException("The action failed: " + exception, exception);
+
+        return result;
+    }
+
+    /// <summary>Loads modules generated from their name, during the request or when the jobs run.</summary>
+    private sealed class GeneratedModuleLoader(Func<string, string> getSource, bool completesDuringCall, int maxCount = int.MaxValue) : JsModuleLoader
+    {
+        private readonly Queue<JsModuleLoadRequest> _requests = [];
+
+        public Dictionary<string, JsModule> Modules { get; } = new(StringComparer.Ordinal);
+
+        public List<string> Log { get; } = [];
+
+        protected internal override void LoadImportedModule(JsModuleLoadRequest request)
+        {
+            Log.Add(request.ReferrerUrl + ">" + request.Specifier);
+            if (completesDuringCall)
+            {
+                Complete(request);
+                return;
+            }
+
+            _requests.Enqueue(request);
+            if (_requests.Count == 1)
+            {
+                request.Realm.Engine.EnqueueJob(CompleteRequests);
+            }
+        }
+
+        private void CompleteRequests()
+        {
+            while (_requests.TryPeek(out var request))
+            {
+                Complete(request);
+                _requests.Dequeue();
+            }
+        }
+
+        private void Complete(JsModuleLoadRequest request)
+        {
+            if (!Modules.TryGetValue(request.Specifier, out var module))
+            {
+                module = request.Realm.ParseModule(Modules.Count < maxCount ? getSource(request.Specifier) : "export let x = 1;", request.Specifier);
+                Modules.Add(request.Specifier, module);
             }
 
             request.Complete(module);

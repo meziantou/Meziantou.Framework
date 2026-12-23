@@ -59,7 +59,7 @@ Assert.Equal([55, 89, 144, 233], results);
 ```
 <!-- endref -->
 
-[Parse](cref:Meziantou.Framework.JavaScriptEngine.JsPreparedScript.Parse) reports the syntax errors of the whole script. The body of a nested function is compiled on its first call, once for all the engines.
+[Parse](cref:Meziantou.Framework.JavaScriptEngine.JsPreparedScript.Parse) reports the syntax errors of the whole script. The body of a nested function is compiled on its first call, once for all the engines. A function that the script calls at once, or a parenthesized function expression (`(function () { ... })()`, `!function () { ... }()`, `(() => { ... })()`), is compiled with the code that contains it: the engine does not parse it twice.
 
 `realm.Execute(string)` parses and compiles its code on every call, and keeps no cache. The functions of each call are new: the hot ones are [compiled to .NET code](#how-the-code-runs) again, and the .NET JIT optimizes each of them fully, which can cost more than the parsing. When the same code runs often, parse it once and keep the [JsPreparedScript](cref:Meziantou.Framework.JavaScriptEngine.JsPreparedScript) yourself, for instance in a field or in a dictionary of the scripts of your application. Bound the dictionary when the scripts come from your users: the engine does not evict anything.
 

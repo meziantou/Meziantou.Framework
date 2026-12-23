@@ -21,7 +21,8 @@ public sealed partial class JsEngine
         if (Options.Debugger is not { } debugger || _isInDebuggerCallback)
             return;
 
-        _isInDebuggerCallback = true;
+        // The callback must not restart an entry that was terminated (a host function caught the termination)
+        ThrowIfTerminationPending();
 
         // The callback (e.g. a debugger paused by the user, or the code it evaluates) does not count in the limits of the
         // script: it has its own limits, like a new entry into JavaScript
@@ -30,9 +31,13 @@ public sealed partial class JsEngine
         var executionStartCounter = _executionStartCounter;
         var executionStartAllocatedBytes = _executionStartAllocatedBytes;
         var interruptCounter = _interruptCounter;
+        var nextInterruptCheck = _nextInterruptCheck;
+
+        // An entry canceled before it starts does not run: the debugger is not called, and the script stops
         StartExecution();
         var callbackStart = executionStart == 0 ? 0 : Stopwatch.GetTimestamp();
         var callbackAllocatedBytes = _executionStartAllocatedBytes;
+        _isInDebuggerCallback = true;
         try
         {
             var debugEvent = new JsDebugEvent(this, frame, _debugEventVersion, _frames.Count);
@@ -44,15 +49,27 @@ public sealed partial class JsEngine
             {
                 debugger.OnStatement(debugEvent);
             }
+
+            // The callback caught the termination of the code it ran (e.g. an expression that exceeded the time limit): it
+            // is not the one of the script
+            _pendingTermination = null;
+        }
+        catch (JsTerminationException exception) when (RecordTermination(exception))
+        {
+            throw;
         }
         finally
         {
             _isInDebuggerCallback = false;
             _debugEventVersion++;
+            var callbackInterruptPoints = _interruptCounter - interruptCounter;
             _executionStart = executionStart == 0 ? 0 : executionStart + (Stopwatch.GetTimestamp() - callbackStart);
-            _executionStartCounter = executionStartCounter + (_interruptCounter - interruptCounter);
+            _executionStartCounter = executionStartCounter + callbackInterruptPoints;
             _executionStartAllocatedBytes = options.MemoryLimit is null ? executionStartAllocatedBytes : executionStartAllocatedBytes + (GetAllocatedBytesForCurrentThread() - callbackAllocatedBytes);
-            _nextInterruptCheck = GetNextInterruptCheck(options);
+
+            // The next check stays at the distance it had before the callback: a loop that contains a statement raises an
+            // event at each iteration, so a check postponed by each event would never happen
+            ScheduleChecks(options, _pendingTermination is null ? nextInterruptCheck + callbackInterruptPoints : 0);
         }
     }
 }

@@ -33,21 +33,23 @@ internal sealed class RegExpSearchInfo
     public bool AnchoredAtStart { get; }
 
     /// <summary>
-    /// Gets whether the program starts with an unbounded greedy loop of one character, and has no backreference: when the
-    /// match fails at a position, it fails at every position of the run of characters the loop consumed, and at the end
-    /// of that run. From a later start in the run, the loop ends at the same position, and gives characters back down to
-    /// a later position, so what follows the loop is tried at a subset of the positions already tried, in the same state.
+    /// Gets the index of the instruction of the unbounded loop of one character the program starts with (after the starts of
+    /// the groups that contain it), when the program has no backreference, or -1: when the match fails at a position, it
+    /// fails at every position of the run of characters the loop can consume, and at the end of that run. From a later
+    /// start in the run, the loop stops at a subset of the positions already tried, and what follows the loop fails in the
+    /// same state (only the captures, which nothing reads, are different).
     /// </summary>
-    public bool SkipLeadingRun { get; init; }
+    public int LeadingLoop { get; init; } = -1;
 
     public static RegExpSearchInfo Create(RegExpNode root, bool unicode)
     {
-        var anchored = IsAnchored(root);
+        var anchored = IsAnchored(root, depth: 0);
         var (prefix, prefixIgnoreCase) = GetPrefix(root, unicode);
         RegExpCharClass? first = null;
         if (prefix is null && !anchored)
         {
-            var (set, canBeEmpty) = GetFirstCharacters(root, unicode, depth: 0);
+            var budget = FirstCharactersBudget;
+            var (set, canBeEmpty) = GetFirstCharacters(root, unicode, depth: 0, ref budget);
             if (!canBeEmpty && set is not null)
             {
                 first = new RegExpCharClass(set);
@@ -57,14 +59,23 @@ internal sealed class RegExpSearchInfo
         return new RegExpSearchInfo(prefix, first, anchored, prefixIgnoreCase);
     }
 
-    private static bool IsAnchored(RegExpNode node)
+    // The searches below only read the start of the tree: the shortcuts are not used for a pattern nested deeper
+    private const int MaxDepth = 64;
+
+    /// <summary>The number of nodes and ranges that <see cref="GetFirstCharacters"/> can read: the result is unknown after that.</summary>
+    public const int FirstCharactersBudget = 100_000;
+
+    private static bool IsAnchored(RegExpNode node, int depth)
     {
+        if (depth > MaxDepth)
+            return false;
+
         return node switch
         {
             RegExpAssertionNode { Kind: RegExpAssertionKind.Start, Multiline: false } => true,
-            RegExpSequenceNode sequence => sequence.Items.Length > 0 && IsAnchored(sequence.Items[0]),
-            RegExpAlternationNode alternation => Array.TrueForAll(alternation.Alternatives, IsAnchored),
-            RegExpGroupNode group => IsAnchored(group.Body),
+            RegExpSequenceNode sequence => sequence.Items.Length > 0 && IsAnchored(sequence.Items[0], depth + 1),
+            RegExpAlternationNode alternation => Array.TrueForAll(alternation.Alternatives, alternative => IsAnchored(alternative, depth + 1)),
+            RegExpGroupNode group => IsAnchored(group.Body, depth + 1),
             _ => false,
         };
     }
@@ -137,9 +148,9 @@ internal sealed class RegExpSearchInfo
     }
 
     /// <summary>Gets the first code units of the matches of a node (null for any), and whether the node can match the empty string.</summary>
-    public static (CodePointSet? Set, bool CanBeEmpty) GetFirstCharacters(RegExpNode node, bool unicode, int depth)
+    public static (CodePointSet? Set, bool CanBeEmpty) GetFirstCharacters(RegExpNode node, bool unicode, int depth, ref int budget)
     {
-        if (depth > 64)
+        if (depth > MaxDepth || --budget < 0)
             return (null, true);
 
         switch (node)
@@ -160,6 +171,7 @@ internal sealed class RegExpSearchInfo
 
             case RegExpSetNode setNode:
                 {
+                    budget -= setNode.Set.RangeCount;
                     var set = setNode.IgnoreCase ? RegExpCaseFolding.AddCaseEquivalents(setNode.Set, unicode) : setNode.Set;
                     if (setNode.Invert)
                     {
@@ -170,14 +182,14 @@ internal sealed class RegExpSearchInfo
                 }
 
             case RegExpGroupNode group:
-                return GetFirstCharacters(group.Body, unicode, depth + 1);
+                return GetFirstCharacters(group.Body, unicode, depth + 1, ref budget);
 
             case RegExpQuantifierNode quantifier:
                 {
                     if (quantifier.Max == 0)
                         return (new CodePointSet(), true);
 
-                    var (set, canBeEmpty) = GetFirstCharacters(quantifier.Body, unicode, depth + 1);
+                    var (set, canBeEmpty) = GetFirstCharacters(quantifier.Body, unicode, depth + 1, ref budget);
                     return (set, canBeEmpty || quantifier.Min == 0);
                 }
 
@@ -186,10 +198,11 @@ internal sealed class RegExpSearchInfo
                     var result = new CodePointSet();
                     foreach (var item in sequence.Items)
                     {
-                        var (set, canBeEmpty) = GetFirstCharacters(item, unicode, depth + 1);
+                        var (set, canBeEmpty) = GetFirstCharacters(item, unicode, depth + 1, ref budget);
                         if (set is null)
                             return (null, false);
 
+                        budget -= set.RangeCount;
                         result.AddSet(set);
                         if (!canBeEmpty)
                             return (result, false);
@@ -204,10 +217,11 @@ internal sealed class RegExpSearchInfo
                     var canBeEmpty = false;
                     foreach (var alternative in alternation.Alternatives)
                     {
-                        var (set, empty) = GetFirstCharacters(alternative, unicode, depth + 1);
+                        var (set, empty) = GetFirstCharacters(alternative, unicode, depth + 1, ref budget);
                         if (set is null)
                             return (null, false);
 
+                        budget -= set.RangeCount;
                         result.AddSet(set);
                         canBeEmpty |= empty;
                     }

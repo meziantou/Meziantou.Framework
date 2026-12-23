@@ -52,6 +52,8 @@ internal sealed class ForInEnumerator(JsObject target) : JsCell(JsValueKind.Unde
                         key = new JsValue(shape.GetKeyString(slot));
                         return true;
                     }
+
+                    JsEngine.CountCurrentWork(1);
                 }
             }
             else
@@ -59,7 +61,9 @@ internal sealed class ForInEnumerator(JsObject target) : JsCell(JsValueKind.Unde
                 var keys = _keys!;
                 while (_index < keys.Count)
                 {
+                    // The keys that are not visited have no interrupt point
                     var candidate = keys[_index++];
+                    JsEngine.CountCurrentWork(1);
                     if (candidate.IsSymbol || (_visited is not null && !_visited.Add(candidate)))
                         continue;
 
@@ -117,6 +121,7 @@ internal sealed class ForInEnumerator(JsObject target) : JsCell(JsValueKind.Unde
             }
             else if (keys is not null)
             {
+                JsEngine.CountCurrentLongWork(keys.Count);
                 foreach (var key in keys)
                 {
                     if (key.IsString)
@@ -131,8 +136,10 @@ internal sealed class ForInEnumerator(JsObject target) : JsCell(JsValueKind.Unde
     /// <summary>Gets whether an object or one of its prototypes may have an enumerable string key (true when it cannot tell: exotic objects).</summary>
     private static bool HasEnumerableKeysInChain(JsObject obj)
     {
+        var steps = 0;
         for (var current = obj; current is not null; current = current.PrototypeSlot)
         {
+            JsEngine.CountCurrentStep(ref steps);
             if (current.IsExotic || current.MayHaveEnumerableStringKeys())
                 return true;
         }

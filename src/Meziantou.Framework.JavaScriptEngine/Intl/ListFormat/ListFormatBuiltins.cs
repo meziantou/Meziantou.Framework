@@ -79,7 +79,7 @@ internal static class ListFormatBuiltins
         var builder = new StringBuilder();
         foreach (var part in ListFormatting.CreatePartsFromList(listFormat.Templates, list))
         {
-            builder.Append(part.Value);
+            StringOperations.Append(builder, part.Value);
         }
 
         return builder.ToString();

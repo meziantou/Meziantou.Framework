@@ -263,6 +263,11 @@ public partial class JavaScriptScriptEngine : ScriptEngine, IDisposable
         };
     }
 
+    private bool _isDisposed;
+
+    // The microtasks of the .NET code that have not run yet: the job queue of the engine does not run them once it is disposed
+    private readonly LinkedList<Action> _microtasks = new();
+
     /// <summary>Releases the engine.</summary>
     public void Dispose()
     {
@@ -276,6 +281,7 @@ public partial class JavaScriptScriptEngine : ScriptEngine, IDisposable
         if (disposing)
         {
             Agent.DisposeWebAssembly();
+            _isDisposed = true;
             Engine.Dispose();
         }
     }
@@ -693,19 +699,50 @@ public partial class JavaScriptScriptEngine : ScriptEngine, IDisposable
     }
 
     /// <inheritdoc/>
-    protected internal override void QueueMicrotask(Action microtask) => Engine.EnqueueJob(microtask);
+    protected internal override void QueueMicrotask(Action microtask)
+    {
+        var node = new LinkedListNode<Action>(microtask);
+        if (!_isDisposed)
+        {
+            Engine.EnqueueJob(() => RunMicrotask(node));
+        }
+
+        _microtasks.AddLast(node);
+    }
+
+    private void RunMicrotask(LinkedListNode<Action> microtask)
+    {
+        _microtasks.Remove(microtask);
+        microtask.Value();
+    }
 
     /// <inheritdoc/>
     protected internal override void PerformMicrotaskCheckpoint()
     {
         using var scope = EnterJavaScript();
-        try
+        if (!_isDisposed)
         {
-            Engine.RunJobs();
+            try
+            {
+                Engine.RunJobs();
+            }
+            catch (JsException ex)
+            {
+                ReportException(Agent.CurrentRealm, ex);
+            }
         }
-        catch (JsException ex)
+
+        // The page can live longer than the engine: its .NET code still needs its microtasks, but no script runs
+        while (_isDisposed && _microtasks.First is { } microtask)
         {
-            ReportException(Agent.CurrentRealm, ex);
+            try
+            {
+                RunMicrotask(microtask);
+            }
+            catch (ObjectDisposedException ex) when (ex.ObjectName == typeof(JsEngine).FullName)
+            {
+                // The microtask runs a script: it is skipped
+            }
         }
     }
 

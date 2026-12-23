@@ -77,7 +77,9 @@ public static partial class JavaScriptEngineFuzzTargets
 
         private static readonly string[] DurationSeeds = ["P1Y2M3W4DT5H6M7.123456789S", "PT0S", "-P1D", "+PT1H", "P1D", "PT1.5H", "PT0.000000001S", "P9999999999999999999D", "PT36H", "pt1m", "P", "PT", "P1Y1H", "PT1,5S"];
 
-        private static readonly string[] DateParseSeeds = ["2026-10-21", "2026-10-21T15:04:05.123Z", "+275760-09-13T00:00:00.000Z", "-271821-04-20T00:00:00.000Z", "Wed Oct 21 2026 15:04:05 GMT+0000 (Coordinated Universal Time)", "Wed, 21 Oct 2026 15:04:05 GMT", "Oct 21, 2026", "21 October 2026 3:04 PM", "2026/10/21 15:04:05", "10/21/2026", "Thu Jan 01 -1000 00:00:00 GMT+0000", "2026-10-21T15:04:05+05:30", "2026-10-21T24:00:00Z", "December 17, 1995 03:24:00 PST", "1e3", "-000000-01-01T00:00:00Z", "2026-W43-3"];
+        private static readonly string[] DateParseSeeds = ["2026-10-21", "2026-10-21T15:04:05.123Z", "+275760-09-13T00:00:00.000Z", "-271821-04-20T00:00:00.000Z", "Wed Oct 21 2026 15:04:05 GMT+0000 (Coordinated Universal Time)", "Wed, 21 Oct 2026 15:04:05 GMT", "Oct 21, 2026", "21 October 2026 3:04 PM", "2026/10/21 15:04:05", "10/21/2026", "Thu Jan 01 -1000 00:00:00 GMT+0000", "Thu Feb 15 -1199 15:43:20 GMT+0130 (Zone)", "Thu, 15 Feb -1199 14:13:20 GMT", "Tue, 20 Apr -271821 00:00:00 GMT", "2026-10-21T15:04:05+05:30", "2026-10-21T24:00:00Z", "December 17, 1995 03:24:00 PST", "1e3", "-000000-01-01T00:00:00Z", "2026-W43-3"];
+
+        private static readonly string[] TimeValueSeeds = ["0", "-1e14", "-8.64e15", "8.64e15", "-62167219200000", "-62167219200001", "-62198755200000", "253402300800000", "-59011459200000", "1e13", "a", "xyz"];
 
         private static readonly string[] LocaleSeeds = ["en", "en-US", "zh-Hant-TW", "de-latn-de-fonipa-1996-u-ca-gregory-co-phonebk-hc-h23-kf-true", "sr-Cyrl-RS", "und", "x-private", "en-u-ca-japanese-nu-arab", "en-t-ja-m0-names", "en-a-foo-b-bar", "art-lojban", "zh-min-nan", "i-klingon", "EN-us-POSIX", "sgn-BE-FR", "aar", "ja-JP-u-ca-japanese-x-linux", "en-US-u-va-posix", "root", "en_US", "es-419", "und-Latn-AQ", "cel-gaulish", "hy-arevela"];
 
@@ -113,10 +115,8 @@ public static partial class JavaScriptEngineFuzzTargets
                 if (Date.parse(date.toISOString()) !== value)
                   return "FAIL: " + date.toISOString() + " reads as " + Date.parse(date.toISOString());
 
-                // Like V8, the legacy formats do not read a year before 0 or after 9999 ("Tue Apr 20 -271821 ...")
                 const seconds = new Date(value - (((value % 1000) + 1000) % 1000));
-                const year = seconds.getUTCFullYear();
-                for (const text of year >= 0 && year <= 9999 ? [seconds.toString(), seconds.toUTCString()] : []) {
+                for (const text of [seconds.toString(), seconds.toUTCString()]) {
                   if (Date.parse(text) !== seconds.getTime())
                     return "FAIL: " + text + " reads as " + Date.parse(text) + ", not " + seconds.getTime();
                 }
@@ -157,6 +157,31 @@ public static partial class JavaScriptEngineFuzzTargets
 
                 return "ok:" + value[0].resolvedOptions().locale;
                 """, FormatSeeds),
+
+            // The same property as Date.parse, for the time values: a text that is not a number is hashed to one of them
+            ("Date strings", "input", """
+                let time = Number(input);
+                if (Number.isNaN(new Date(time).getTime())) {
+                  let hash = 0n;
+                  for (let i = 0; i < input.length; i++)
+                    hash = BigInt.asUintN(64, (hash ^ BigInt(input.charCodeAt(i))) * 1099511628211n);
+
+                  time = Number(hash % 17280000000001n) - 8640000000000;
+                  time *= 1000;
+                }
+
+                const date = new Date(time);
+                const seconds = new Date(Math.floor(date.getTime() / 1000) * 1000);
+                if (Number.isNaN(seconds.getTime()))
+                  return "nan";
+
+                for (const [text, expected] of [[date.toISOString(), date], [seconds.toString(), seconds], [seconds.toUTCString(), seconds]]) {
+                  if (Date.parse(text) !== expected.getTime())
+                    return "FAIL: " + text + " reads as " + Date.parse(text) + ", not " + expected.getTime();
+                }
+
+                return "ok:" + time;
+                """, TimeValueSeeds),
         ];
 
         public static readonly string[] Tokens =

@@ -146,17 +146,26 @@ internal sealed class LanguageTag
             index++;
         }
 
+        if (!ParseVariants(subtags, ref index, result))
+            return false;
+
+        // The next subtag must be a singleton
+        return index >= subtags.Length || subtags[index].Length == 1;
+    }
+
+    // Returns false for a duplicate variant
+    private static bool ParseVariants(string[] subtags, ref int index, LanguageTag result)
+    {
+        var start = index;
         while (index < subtags.Length && IsVariantSubtag(subtags[index]))
         {
-            if (result.Variants.Contains(subtags[index]))
-                return false;
-
             result.Variants.Add(subtags[index]);
             index++;
         }
 
-        // The next subtag must be a singleton
-        return index >= subtags.Length || subtags[index].Length == 1;
+        // Nearly every tag has no variant, or a single one
+        var count = index - start;
+        return count < 2 || new HashSet<string>(result.Variants, StringComparer.Ordinal).Count == count;
     }
 
     private static bool ParseUnicodeExtension(string[] subtags, ref int index, LanguageTag result)
@@ -239,14 +248,8 @@ internal sealed class LanguageTag
             result.Region = subtags[index++];
         }
 
-        while (index < subtags.Length && IsVariantSubtag(subtags[index]))
-        {
-            if (result.Variants.Contains(subtags[index]))
-                return false;
-
-            result.Variants.Add(subtags[index]);
-            index++;
-        }
+        if (!ParseVariants(subtags, ref index, result))
+            return false;
 
         return index >= subtags.Length || subtags[index].Length == 1 || IsTransformedKey(subtags[index]);
     }
@@ -405,18 +408,13 @@ internal sealed class LanguageTag
         if (HasUnicodeExtension)
         {
             // Duplicate attributes and keywords: the first one is kept
-            var attributes = new List<string>(Attributes.Count);
-            foreach (var attribute in Attributes)
+            if (Attributes.Count > 1)
             {
-                if (!attributes.Contains(attribute))
-                {
-                    attributes.Add(attribute);
-                }
+                var attributes = new List<string>(new HashSet<string>(Attributes, StringComparer.Ordinal));
+                attributes.Sort(StringComparer.Ordinal);
+                Attributes.Clear();
+                Attributes.AddRange(attributes);
             }
-
-            attributes.Sort(StringComparer.Ordinal);
-            Attributes.Clear();
-            Attributes.AddRange(attributes);
 
             var keywords = new List<KeyValuePair<string, string>>(Keywords.Count);
             foreach (var keyword in Keywords)

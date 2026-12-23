@@ -42,6 +42,8 @@ public sealed class JsProxy : JsObject, IProxyTarget
         }
     }
 
+    internal override JsEngine? InternalOwner => _engine;
+
     /// <summary>Gets the target of the proxy ([[ProxyTarget]]), or null when the proxy is revoked.</summary>
     public JsObject? Target => _target;
 
@@ -442,6 +444,7 @@ public sealed class JsProxy : JsObject, IProxyTarget
             var uncheckedResultKeys = new HashSet<PropertyKey>(trapResult.Count);
             foreach (var key in trapResult)
             {
+                JsEngine.CountCurrentWork(1);
                 if (!uncheckedResultKeys.Add(key))
                     return ThrowHelper.ThrowTypeError<List<PropertyKey>>($"'ownKeys' on proxy: trap returned duplicate entries ('{key}')");
             }
@@ -452,6 +455,8 @@ public sealed class JsProxy : JsObject, IProxyTarget
             List<PropertyKey>? targetNonconfigurableKeys = null;
             foreach (var key in targetKeys)
             {
+                // Its removal from the set is counted too
+                JsEngine.CountCurrentWork(2);
                 if (target.GetOwnProperty(key, out var desc) && !desc.Configurable)
                 {
                     (targetNonconfigurableKeys ??= []).Add(key);

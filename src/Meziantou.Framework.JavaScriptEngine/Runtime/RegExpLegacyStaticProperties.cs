@@ -8,8 +8,8 @@ namespace Meziantou.Framework.JavaScriptEngine;
 internal sealed class RegExpLegacyStaticProperties
 {
     // null: the slot is empty (InvalidateLegacyRegExpStaticProperties)
-    private string? _input = "";
-    private string? _matchInput = "";
+    private JsString? _input = JsString.Empty;
+    private JsString? _matchInput = JsString.Empty;
     private int[]? _captures;
 
     // The array of the last match: the slots are copied, as the matcher can reuse its array
@@ -18,7 +18,7 @@ internal sealed class RegExpLegacyStaticProperties
     /// <summary>UpdateLegacyRegExpStaticProperties(%RegExp%, S, startIndex, endIndex, capturedValues)</summary>
     /// <param name="input">S</param>
     /// <param name="captures">The capture slots of the match: the start index, the end index, then the groups.</param>
-    public void Update(string input, int[] captures)
+    public void Update(JsString input, int[] captures)
     {
         _input = input;
         _matchInput = input;
@@ -40,17 +40,17 @@ internal sealed class RegExpLegacyStaticProperties
     }
 
     /// <summary>[[RegExpInput]], or null when it is empty.</summary>
-    public string? Input
+    public JsString? Input
     {
         get => _input;
         set => _input = value;
     }
 
     /// <summary>Gets [[RegExpLastMatch]], or null when it is empty.</summary>
-    public string? LastMatch => _matchInput is null ? null : _captures is null ? "" : _matchInput[_captures[0].._captures[1]];
+    public JsString? LastMatch => _matchInput is null ? null : _captures is null ? JsString.Empty : _matchInput[_captures[0].._captures[1]];
 
     /// <summary>Gets [[RegExpLastParen]], or null when it is empty.</summary>
-    public string? LastParen
+    public JsString? LastParen
     {
         get
         {
@@ -58,34 +58,34 @@ internal sealed class RegExpLegacyStaticProperties
                 return null;
 
             if (_captures is null || _captures.Length <= 2)
-                return "";
+                return JsString.Empty;
 
             return GetCapture((_captures.Length / 2) - 1);
         }
     }
 
     /// <summary>Gets [[RegExpLeftContext]], or null when it is empty.</summary>
-    public string? LeftContext => _matchInput is null ? null : _captures is null ? "" : _matchInput[.._captures[0]];
+    public JsString? LeftContext => _matchInput is null ? null : _captures is null ? JsString.Empty : _matchInput[.._captures[0]];
 
     /// <summary>Gets [[RegExpRightContext]], or null when it is empty.</summary>
-    public string? RightContext => _matchInput is null ? null : _captures is null ? "" : _matchInput[_captures[1]..];
+    public JsString? RightContext => _matchInput is null ? null : _captures is null ? JsString.Empty : _matchInput[_captures[1]..];
 
     /// <summary>Gets [[RegExpParen<paramref name="index"/>]] (1 to 9), or null when it is empty.</summary>
-    public string? GetParen(int index)
+    public JsString? GetParen(int index)
     {
         if (_matchInput is null)
             return null;
 
         if (_captures is null || index >= _captures.Length / 2)
-            return "";
+            return JsString.Empty;
 
         return GetCapture(index);
     }
 
-    private string GetCapture(int index)
+    private JsString GetCapture(int index)
     {
         var start = _captures![index * 2];
         var end = _captures[(index * 2) + 1];
-        return start < 0 || end < 0 ? "" : _matchInput![start..end];
+        return start < 0 || end < 0 ? JsString.Empty : _matchInput![start..end];
     }
 }

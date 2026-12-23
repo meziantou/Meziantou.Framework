@@ -534,10 +534,71 @@ internal static partial class JsInterpreter
         if (callee.Cell is JsClosure closure ? CanRunInline(closure) : !callee.IsCallable)
             return false;
 
-        frame.Sp = functionIndex;
         var arguments = unsafe(MemoryMarshal.CreateReadOnlySpan(ref Unsafe.Add(ref function, 2), argumentCount));
+        if (ForwardsCalls(callee.Cell))
+            return JitForwardedCall(frame, ref function, arguments, functionIndex, operandCount: 1);
+
+        frame.Sp = functionIndex;
         function = CallValue(frame, callee, unsafe(Unsafe.Add(ref function, 1)), arguments);
         return true;
+    }
+
+    /// <summary>
+    /// The call of a function that only calls another one (<see cref="ForwardCall"/>), without leaving the compiled code;
+    /// false when these calls are too nested: the interpreter then pushes the frames, which does not use the .NET stack.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static bool JitForwardedCall(Frame frame, ref JsValue function, ReadOnlySpan<JsValue> arguments, int functionIndex, int operandCount)
+    {
+        var engine = frame.Realm.Engine;
+        if (engine.DirectCallDepth >= MaxDirectCallDepth)
+            return false;
+
+        var pc = frame.Pc;
+        frame.Pc = pc + 1 + operandCount;
+        frame.Sp = functionIndex;
+        engine.DirectCallDepth++;
+        try
+        {
+            function = ((JsObject)function.Cell!).Call(unsafe(Unsafe.Add(ref function, 1)), arguments);
+            return true;
+        }
+        catch (Exception) when (RestorePosition(frame, pc))
+        {
+            throw;
+        }
+        finally
+        {
+            engine.DirectCallDepth--;
+        }
+    }
+
+    /// <summary>As <see cref="JitForwardedCall"/>, for new with a bound function.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static bool JitForwardedNew(Frame frame, ref JsValue constructorSlot, ReadOnlySpan<JsValue> arguments, int constructorIndex, int operandCount)
+    {
+        var engine = frame.Realm.Engine;
+        if (engine.DirectCallDepth >= MaxDirectCallDepth)
+            return false;
+
+        var constructor = GetConstructor(frame, constructorSlot);
+        var pc = frame.Pc;
+        frame.Pc = pc + 1 + operandCount;
+        frame.Sp = constructorIndex;
+        engine.DirectCallDepth++;
+        try
+        {
+            constructorSlot = constructor.Construct(arguments, constructor);
+            return true;
+        }
+        catch (Exception) when (RestorePosition(frame, pc))
+        {
+            throw;
+        }
+        finally
+        {
+            engine.DirectCallDepth--;
+        }
     }
 
     /// <summary>
@@ -575,13 +636,6 @@ internal static partial class JsInterpreter
         static bool ReturnFrame(JsEngine engine, Frame frame)
         {
             engine.FramePool.ReturnLeaf(frame, completed: false);
-            return false;
-        }
-
-        // The filter runs before the one of the run of the caller, which searches a handler
-        static bool RestorePosition(Frame caller, int pc)
-        {
-            caller.Pc = pc;
             return false;
         }
     }
@@ -708,6 +762,9 @@ internal static partial class JsInterpreter
             return false;
 
         var arguments = GetSpreadArguments(unsafe(Unsafe.Add(ref function, 2))).Values;
+        if (ForwardsCalls(callee.Cell))
+            return JitForwardedCall(frame, ref function, arguments, functionIndex, operandCount: 0);
+
         frame.Sp = functionIndex;
         function = CallValue(frame, callee, unsafe(Unsafe.Add(ref function, 1)), arguments);
         return true;
@@ -748,6 +805,9 @@ internal static partial class JsInterpreter
             constructorSlot = CallLeafFromCompiledCode(frame, CreateConstructFrame(closure!, arguments, closure!), leaf, operandCount: 1 - spread);
             return true;
         }
+
+        if (ForwardsCalls(constructorSlot.Cell))
+            return JitForwardedNew(frame, ref constructorSlot, arguments, constructorIndex, operandCount: 1 - spread);
 
         var constructor = GetConstructor(frame, constructorSlot);
         constructorSlot = constructor.Construct(arguments, constructor);
@@ -799,7 +859,7 @@ internal static partial class JsInterpreter
     internal static void JitSuperCallForward(Frame frame, ref JsValue superConstructor, JsValue newTarget, int stackPointer)
     {
         frame.Sp = stackPointer;
-        superConstructor = SuperCall(superConstructor, newTarget, frame.Arguments);
+        superConstructor = SuperCall(frame, frame.Pc + 1, superConstructor, newTarget, frame.Arguments);
     }
 
     /// <summary>superConstructor newTarget argument1..N -> this, for N up to <see cref="JitCompiler.MaxInlineSuperCallArguments"/> (the arguments after N are not used).</summary>
@@ -807,7 +867,7 @@ internal static partial class JsInterpreter
     {
         frame.Sp = stackPointer;
         ReadOnlySpan<JsValue> arguments = [argument1, argument2, argument3];
-        superConstructor = SuperCall(superConstructor, newTarget, arguments[..argumentCount]);
+        superConstructor = SuperCall(frame, frame.Pc + 2, superConstructor, newTarget, arguments[..argumentCount]);
     }
 
     // ---- Properties, iterations and destructuring ----------------------------------------------------------------------

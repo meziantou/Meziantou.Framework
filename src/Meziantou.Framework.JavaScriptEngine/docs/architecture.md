@@ -125,6 +125,11 @@ versions `ThrowTypeError<T>` for expressions): they create the error object in t
 entry point), `engine.CurrentRealm` is the realm of the running execution context. A call into a built-in function
 switches the current realm to the realm of the function (`JsBuiltinFunction.Call`), and checks the recursion limit.
 
+The thread that enters the engine owns it (`_ownerThreadId`) until it leaves its outermost scope. `JsEngine.Current` alone
+does not prove it: a scope disposed on another thread (an `await` in the scope) releases the engine, but the first thread
+keeps it in `Current`. The entry points check the owner (`AcquireOwnership`), and the public members that need a scope use
+`JsEngine.CurrentEntered`.
+
 `JsRealm` owns the `Intrinsics` and the global object. `Intrinsics` is a partial class: the intrinsics
 are created on first use, and the globals are listed in `Intrinsics.Globals.cs`. `JsRealm.GlobalThis` is the this
 value of the global code ([[GlobalThisValue]]): the global object, unless the host sets another object with
@@ -176,6 +181,9 @@ from any thread) / `EnqueueTimeoutJob` go through the host hooks (`JsHost`, `eng
 implementations queue the jobs in the engine. `engine.RunJobs()` runs the promise jobs first, then the generic jobs and
 the due timeout jobs (on the `TimeProvider` of the options), until the queue is empty; it clears the WeakRef kept
 objects after each job. A job exception goes to `JsHost.ReportJobException` (default: rethrown by `RunJobs`).
+`WaitForJobsAsync` waits for a signal, completed when a job comes from outside the engine, or when a thread leaves the
+engine with jobs in the queue (`ReleaseOwnership`): not when a promise job is queued, because the waiter would run the jobs
+while the script still uses the engine.
 `EnterNestedJobQueue()` redirects the new jobs to a separate queue until it is disposed. A host that has its own event
 loop overrides `EnqueueGenericJob` / `EnqueueTimeoutJob`: it gets a `JsHostJob`, which it runs later with `Run()` (in
 the realm of the job; the promise jobs it enqueues wait for the next `RunJobs`). The other hooks:

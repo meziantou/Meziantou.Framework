@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Globalization;
 using System.Text;
 
@@ -62,6 +63,31 @@ internal static class StringOperations
         return JsString.Concat(left, right);
     }
 
+    /// <summary>Compares the code units of two strings.</summary>
+    public static int Compare(string x, string y)
+    {
+        JsEngine.CountCurrentLongWork(Math.Min(x.Length, y.Length));
+        return string.CompareOrdinal(x, y);
+    }
+
+    /// <summary>SymbolDescriptiveString(sym)</summary>
+    public static JsValue GetDescriptiveString(JsSymbol symbol)
+    {
+        return Concat(JsString.Create("Symbol("), JsString.Create(symbol.Description ?? ""), JsString.Create(")"));
+    }
+
+    /// <summary>Concatenates three strings: the long strings are not copied.</summary>
+    public static JsValue Concat(JsString x, JsString y, JsString z)
+    {
+        if ((long)x.Length + y.Length + z.Length < MaxCopiedLength)
+            return x.ToString() + y.ToString() + z.ToString();
+
+        return JsValue.FromJsString(Concat(Concat(x, y), z));
+    }
+
+    // A shorter string is copied by the concatenations that build a string of a few parts
+    private const int MaxCopiedLength = 1024;
+
     /// <summary>CodePointAt(string, position): the code point at the position and its length in code units (a lone surrogate is a code point).</summary>
     public static int CodePointAt(string value, int position, out int codeUnitCount)
     {
@@ -99,7 +125,11 @@ internal static class StringOperations
     }
 
     /// <summary>IsStringWellFormedUnicode(string): the string has no lone surrogate.</summary>
-    public static bool IsWellFormed(string value) => IndexOfLoneSurrogate(value, 0) < 0;
+    public static bool IsWellFormed(string value)
+    {
+        JsEngine.CountCurrentLongWork(value.Length);
+        return IndexOfLoneSurrogate(value, 0) < 0;
+    }
 
     /// <summary>The index of the first lone surrogate at or after the position, or -1.</summary>
     public static int IndexOfLoneSurrogate(string value, int start)
@@ -125,10 +155,13 @@ internal static class StringOperations
     /// <summary>String.prototype.toWellFormed: the lone surrogates are replaced by U+FFFD.</summary>
     public static string ToWellFormed(string value)
     {
+        JsEngine.CountCurrentLongWork(value.Length);
         var index = IndexOfLoneSurrogate(value, 0);
         if (index < 0)
             return value;
 
+        // The characters, and the string
+        JsEngine.EnsureCurrentCanAllocate(value.Length * 2L * sizeof(char));
         var chars = value.ToCharArray();
         while (index >= 0)
         {
@@ -140,13 +173,16 @@ internal static class StringOperations
     }
 
     /// <summary>TrimString(string, where) with the WhiteSpace and LineTerminator code points.</summary>
-    public static string Trim(string value, bool start, bool end)
+    public static JsString Trim(JsString str, bool start, bool end)
     {
+        var value = str.AsSpan();
         var first = 0;
+        var steps = 0;
         if (start)
         {
             while (first < value.Length && NumberParsing.IsWhiteSpaceOrLineTerminator(value[first]))
             {
+                JsEngine.CountCurrentStep(ref steps);
                 first++;
             }
         }
@@ -156,11 +192,12 @@ internal static class StringOperations
         {
             while (last > first && NumberParsing.IsWhiteSpaceOrLineTerminator(value[last - 1]))
             {
+                JsEngine.CountCurrentStep(ref steps);
                 last--;
             }
         }
 
-        return first == 0 && last == value.Length ? value : value[first..last];
+        return str.Slice(first, last - first);
     }
 
     /// <summary>Normalizes a string (NFC, NFD, NFKC or NFKD) with the normalization of Meziantou.Framework.Unicode.</summary>
@@ -351,27 +388,107 @@ internal static class StringOperations
         return length;
     }
 
+    // The conversions count their work by chunks of this length
+    private const int CaseConversionChunkLength = 1 << 12;
+
+    // The ASCII characters that the conversions do not change
+    private static readonly SearchValues<char> UnchangedByLowerCase = CreateAsciiSearchValues(static c => !char.IsAsciiLetterUpper(c));
+    private static readonly SearchValues<char> UnchangedByUpperCase = CreateAsciiSearchValues(static c => !char.IsAsciiLetterLower(c));
+
+    private static SearchValues<char> CreateAsciiSearchValues(Func<char, bool> predicate) => SearchValues.Create([.. Enumerable.Range(0, 0x80).Select(c => (char)c).Where(predicate)]);
+
+    /// <summary>
+    /// Converts the case of a string with the mappings of a language (SpecialCasing.txt). A long string is converted by chunks,
+    /// so that the limits of the running entry are checked between them.
+    /// </summary>
+    public static string ConvertCase(string value, string language, bool upper)
+    {
+        if (value.Length <= LocaleCaseConversionChunkLength)
+            return ConvertChunk(value);
+
+        JsEngine.EnsureCurrentCanAllocate(value.Length * 2L * sizeof(char));
+        var hasSigma = value.Contains('\u03A3', StringComparison.Ordinal);
+        StringBuilder? builder = null;
+        var start = 0;
+        while (start < value.Length)
+        {
+            var end = Math.Min(start + LocaleCaseConversionChunkLength, value.Length);
+            while (end < value.Length && !IsCaseConversionBoundary(value, end, hasSigma))
+            {
+                end++;
+            }
+
+            // The conversion of a character with a language costs much more than a unit of work
+            JsEngine.CountCurrentWork((end - start) * 4L);
+            var chunk = value[start..end];
+            var converted = ConvertChunk(chunk);
+            if (builder is null && !ReferenceEquals(converted, chunk))
+            {
+                builder = new StringBuilder(value.Length);
+                builder.Append(value, 0, start);
+            }
+
+            if (builder is not null)
+            {
+                builder.Append(converted);
+                CheckLength((long)builder.Length + (value.Length - end));
+            }
+
+            start = end;
+        }
+
+        return builder?.ToString() ?? value;
+
+        string ConvertChunk(string text) => upper ? UnicodeCaseMapping.ToUpper(text, language) : UnicodeCaseMapping.ToLower(text, language);
+    }
+
+    private const int LocaleCaseConversionChunkLength = 1 << 14;
+
+    /// <summary>
+    /// Whether the case conversion of a string can be split at <paramref name="index"/>: no mapping of a character depends on a
+    /// character of the other side. The conditions of SpecialCasing.txt read the combining marks that follow or precede a
+    /// letter (the dots of the Turkish and Lithuanian i), and the letters around a capital sigma, ignoring the case-ignorable
+    /// characters between them.
+    /// </summary>
+    private static bool IsCaseConversionBoundary(string value, int index, bool hasSigma)
+    {
+        var next = value[index];
+        if (char.IsLowSurrogate(next) && char.IsHighSurrogate(value[index - 1]))
+            return false;
+
+        var nextCodePoint = CodePointAt(value, index, out _);
+        if (nextCodePoint >= 0x80 && UnicodeProperties.GetCanonicalCombiningClass(nextCodePoint) != 0)
+            return false;
+
+        if (!hasSigma)
+            return true;
+
+        var previousCodePoint = CodePointBefore(value, index, out _);
+        return previousCodePoint != 0x03A3 && nextCodePoint != 0x03A3 && !UnicodeProperties.IsCaseIgnorable(previousCodePoint) && !UnicodeProperties.IsCaseIgnorable(nextCodePoint);
+    }
+
     /// <summary>Converts a string to lower case with the full, locale-insensitive mappings of the Unicode Character Database (including Final_Sigma).</summary>
     public static string ToLowerCase(string value)
     {
-        var i = 0;
-        while (i < value.Length)
-        {
-            var c = value[i];
-            if (c >= 0x80 || c is >= 'A' and <= 'Z')
-                break;
-
-            i++;
-        }
-
-        if (i == value.Length)
+        var i = value.AsSpan().IndexOfAnyExcept(UnchangedByLowerCase);
+        JsEngine.CountCurrentVectorizedWork((i < 0 ? value.Length : i) * (long)sizeof(char));
+        if (i < 0)
             return value;
 
+        // The builder, and its string
+        JsEngine.EnsureCurrentCanAllocate(value.Length * 2L * sizeof(char));
+        var nextCount = i + CaseConversionChunkLength;
         var builder = new StringBuilder(value.Length);
         builder.Append(value, 0, i);
         Span<int> mapping = stackalloc int[UnicodeProperties.MaxCaseMappingLength];
         while (i < value.Length)
         {
+            if (i >= nextCount)
+            {
+                JsEngine.CountCurrentWork(CaseConversionChunkLength);
+                nextCount += CaseConversionChunkLength;
+            }
+
             var c = value[i];
             if (c < 0x80)
             {
@@ -406,24 +523,25 @@ internal static class StringOperations
     /// <summary>Converts a string to upper case with the full, locale-insensitive mappings of the Unicode Character Database.</summary>
     public static string ToUpperCase(string value)
     {
-        var i = 0;
-        while (i < value.Length)
-        {
-            var c = value[i];
-            if (c >= 0x80 || c is >= 'a' and <= 'z')
-                break;
-
-            i++;
-        }
-
-        if (i == value.Length)
+        var i = value.AsSpan().IndexOfAnyExcept(UnchangedByUpperCase);
+        JsEngine.CountCurrentVectorizedWork((i < 0 ? value.Length : i) * (long)sizeof(char));
+        if (i < 0)
             return value;
 
+        // The builder, and its string
+        JsEngine.EnsureCurrentCanAllocate(value.Length * 2L * sizeof(char));
+        var nextCount = i + CaseConversionChunkLength;
         var builder = new StringBuilder(value.Length);
         builder.Append(value, 0, i);
         Span<int> mapping = stackalloc int[UnicodeProperties.MaxCaseMappingLength];
         while (i < value.Length)
         {
+            if (i >= nextCount)
+            {
+                JsEngine.CountCurrentWork(CaseConversionChunkLength);
+                nextCount += CaseConversionChunkLength;
+            }
+
             var c = value[i];
             if (c < 0x80)
             {

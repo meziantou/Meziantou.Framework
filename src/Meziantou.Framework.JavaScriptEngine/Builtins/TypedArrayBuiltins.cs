@@ -247,6 +247,7 @@ internal static class TypedArrayBuiltins
         var firstArgument = arguments[0];
         if (firstArgument.Cell is JsObject firstObject)
         {
+            var steps = 0;
             var typedArray = AllocateTypedArray(realm, type, newTarget, length: null);
             switch (firstObject)
             {
@@ -267,6 +268,7 @@ internal static class TypedArrayBuiltins
                         AllocateTypedArrayBuffer(realm, typedArray, values.Count);
                         for (var k = 0; k < values.Count; k++)
                         {
+                            JsEngine.CountCurrentStep(ref steps);
                             typedArray.SetElementFromValue(k, values[k]);
                         }
                     }
@@ -276,6 +278,7 @@ internal static class TypedArrayBuiltins
                         AllocateTypedArrayBuffer(realm, typedArray, length);
                         for (var k = 0L; k < length; k++)
                         {
+                            JsEngine.CountCurrentStep(ref steps);
                             var value = firstObject.Get(PropertyKey.FromInteger(k));
                             typedArray.SetElementFromValue(k, value);
                         }
@@ -301,6 +304,9 @@ internal static class TypedArrayBuiltins
         var length = (int)array.Length;
 
         // The elements are read before they are converted: a conversion (valueOf) can change the array
+        JsEngine.EnsureCurrentCanAllocate((long)length * System.Runtime.CompilerServices.Unsafe.SizeOf<JsValue>());
+        JsEngine.CountCurrentLongWork(length);
+        var steps = 0;
         var values = System.Buffers.ArrayPool<JsValue>.Shared.Rent(length);
         try
         {
@@ -308,6 +314,7 @@ internal static class TypedArrayBuiltins
             AllocateTypedArrayBuffer(realm, typedArray, length);
             for (var k = 0; k < length; k++)
             {
+                JsEngine.CountCurrentStep(ref steps);
                 typedArray.SetElementFromValue(k, values[k]);
             }
         }
@@ -331,7 +338,7 @@ internal static class TypedArrayBuiltins
         var data = JsArrayBuffer.Create(realm, byteLength);
         if (typedArray.ElementType == source.ElementType)
         {
-            source.GetSpan().CopyTo(data.GetSpan());
+            TypedArrayElements.Copy(source.GetSpan(), data.GetSpan());
         }
         else
         {
@@ -356,12 +363,14 @@ internal static class TypedArrayBuiltins
         if (BinaryDataOperations.IsBigIntElementType(sourceType))
         {
             // BigInt64 <-> BigUint64: the bits are the same
-            source[..(count * sourceSize)].CopyTo(target);
+            TypedArrayElements.Copy(source[..(count * sourceSize)], target);
             return;
         }
 
+        var steps = 0;
         for (var i = 0; i < count; i++)
         {
+            JsEngine.CountCurrentStep(ref steps);
             var value = BinaryDataOperations.RawBytesToNumeric(sourceType, source[(i * sourceSize)..], littleEndian);
             BinaryDataOperations.NumberToRawBytes(targetType, value.NumberValue, target[(i * targetSize)..], littleEndian);
         }
@@ -452,6 +461,7 @@ internal static class TypedArrayBuiltins
             mapperFunction = RequireCallable(mapper);
         }
 
+        var steps = 0;
         var usingIterator = JsOperations.GetMethod(source, new PropertyKey(WellKnownSymbols.Iterator));
         if (usingIterator is not null)
         {
@@ -459,6 +469,7 @@ internal static class TypedArrayBuiltins
             var target = TypedArrayCreateFromConstructor(constructor, [values.Count], write: true);
             for (var k = 0; k < values.Count; k++)
             {
+                JsEngine.CountCurrentStep(ref steps);
                 var value = values[k];
                 if (mapperFunction is not null)
                 {
@@ -476,6 +487,7 @@ internal static class TypedArrayBuiltins
         var targetObject = TypedArrayCreateFromConstructor(constructor, [(double)length], write: true);
         for (var k = 0L; k < length; k++)
         {
+            JsEngine.CountCurrentStep(ref steps);
             var key = PropertyKey.FromInteger(k);
             var value = arrayLike.Get(key);
             if (mapperFunction is not null)
@@ -496,6 +508,7 @@ internal static class TypedArrayBuiltins
             return ThrowHelper.ThrowTypeError<JsValue>($"{JsOperations.DescribeForError(thisValue)} is not a constructor");
 
         var length = arguments.Length;
+        JsEngine.CountCurrentLongWork(length);
         var items = arguments.ToArray();
         var newObject = TypedArrayCreateFromConstructor(constructor, [length], write: true);
         for (var k = 0; k < length; k++)
@@ -582,6 +595,7 @@ internal static class TypedArrayBuiltins
                 var elementSize = typedArray.ElementSize;
                 var byteOffset = typedArray.ByteOffset;
                 var span = typedArray.ViewedArrayBuffer.GetSpan();
+                JsEngine.CountCurrentVectorizedWork(count * elementSize);
                 span.Slice((int)((startIndex * elementSize) + byteOffset), (int)(count * elementSize)).CopyTo(span[(int)((targetIndex * elementSize) + byteOffset)..]);
             }
         }
@@ -674,18 +688,7 @@ internal static class TypedArrayBuiltins
             Span<byte> encoded = stackalloc byte[8];
             BinaryDataOperations.NumericToRawBytes(typedArray.ElementType, value, encoded, BinaryDataOperations.IsLittleEndian);
             var span = typedArray.ViewedArrayBuffer.GetSpan().Slice(typedArray.ByteOffset + ((int)startIndex * elementSize), (int)(endIndex - startIndex) * elementSize);
-            if (elementSize == 1)
-            {
-                span.Fill(encoded[0]);
-            }
-            else
-            {
-                var element = encoded[..elementSize];
-                for (var i = 0; i < span.Length; i += elementSize)
-                {
-                    element.CopyTo(span[i..]);
-                }
-            }
+            TypedArrayElements.Fill(span, encoded[..elementSize]);
         }
 
         return typedArray;
@@ -708,6 +711,7 @@ internal static class TypedArrayBuiltins
         }
 
         var result = TypedArraySpeciesCreate(function.Realm, typedArray, [kept.Count], write: true);
+        JsEngine.CountCurrentLongWork(kept.Count);
         for (var n = 0; n < kept.Count; n++)
         {
             result.SetElementFromValue(n, kept[n]);
@@ -766,6 +770,16 @@ internal static class TypedArrayBuiltins
         return FindViaPredicate(typedArray, length, ascending: false, arguments, out _);
     }
 
+    /// <summary>The bytes of the elements [start, end) that are still in the bounds of the typed array, and its current length (0 when it is out of bounds).</summary>
+    private static ReadOnlySpan<byte> GetElementsFrom(JsTypedArray typedArray, long start, long end, out int currentLength)
+    {
+        var bytes = typedArray.GetSpan();
+        var elementSize = typedArray.ElementSize;
+        currentLength = bytes.Length / elementSize;
+        end = Math.Min(end, currentLength);
+        return start >= end ? [] : bytes.Slice((int)start * elementSize, (int)(end - start) * elementSize);
+    }
+
     /// <summary>%TypedArray%.prototype.includes(searchElement [, fromIndex])</summary>
     private static JsValue Includes(JsBuiltinFunction function, JsValue thisValue, ReadOnlySpan<JsValue> arguments, JsObject? newTarget)
     {
@@ -779,13 +793,12 @@ internal static class TypedArrayBuiltins
 
         var k = n >= 0 ? (long)n : (long)Math.Max(length + n, 0);
         var searchElement = Arg(arguments, 0);
-        for (; k < length; k++)
-        {
-            if (JsOperations.SameValueZero(searchElement, GetElement(typedArray, k)))
-                return true;
-        }
+        if (k >= length)
+            return false;
 
-        return false;
+        // The conversion of the index may have shrunk or detached the buffer: the elements that are not valid anymore are undefined
+        var elements = GetElementsFrom(typedArray, k, length, out var currentLength);
+        return (searchElement.IsUndefined && currentLength < length) || TypedArrayElements.IndexOf(typedArray.ElementType, elements, searchElement, findNaN: true) >= 0;
     }
 
     /// <summary>%TypedArray%.prototype.indexOf(searchElement [, fromIndex])</summary>
@@ -801,14 +814,12 @@ internal static class TypedArrayBuiltins
 
         var k = n >= 0 ? (long)n : (long)Math.Max(length + n, 0);
         var searchElement = Arg(arguments, 0);
-        for (; k < length; k++)
-        {
-            // HasProperty(O, Pk) is false for the indices beyond the current length
-            if (typedArray.IsValidIntegerIndex(k, out var index) && JsOperations.IsStrictlyEqual(searchElement, typedArray.GetElement(index)))
-                return k;
-        }
+        if (k >= length)
+            return -1;
 
-        return -1;
+        // HasProperty(O, Pk) is false for the indices beyond the current length
+        var index = TypedArrayElements.IndexOf(typedArray.ElementType, GetElementsFrom(typedArray, k, length, out _), searchElement, findNaN: false);
+        return index < 0 ? -1 : k + index;
     }
 
     /// <summary>%TypedArray%.prototype.lastIndexOf(searchElement [, fromIndex])</summary>
@@ -824,13 +835,11 @@ internal static class TypedArrayBuiltins
 
         var k = n >= 0 ? (long)Math.Min(n, length - 1) : (long)(length + n);
         var searchElement = Arg(arguments, 0);
-        for (; k >= 0; k--)
-        {
-            if (typedArray.IsValidIntegerIndex(k, out var index) && JsOperations.IsStrictlyEqual(searchElement, typedArray.GetElement(index)))
-                return k;
-        }
+        if (k < 0)
+            return -1;
 
-        return -1;
+        // HasProperty(O, Pk) is false for the indices beyond the current length
+        return TypedArrayElements.IndexOf(typedArray.ElementType, GetElementsFrom(typedArray, 0, k + 1, out _), searchElement, findNaN: false, last: true);
     }
 
     /// <summary>%TypedArray%.prototype.join(separator)</summary>
@@ -906,6 +915,7 @@ internal static class TypedArrayBuiltins
         {
             var required = (long)_length + additional;
             StringOperations.CheckLength(required);
+            JsEngine.EnsureCurrentCanAllocate(required * sizeof(char));
             var grown = System.Buffers.ArrayPool<char>.Shared.Rent((int)Math.Min(Math.Max(required, (long)_buffer.Length * 2), JsString.MaxLength));
             _buffer.AsSpan(0, _length).CopyTo(grown);
             System.Buffers.ArrayPool<char>.Shared.Return(_buffer);
@@ -915,6 +925,7 @@ internal static class TypedArrayBuiltins
         public readonly override string ToString()
         {
             StringOperations.CheckLength(_length);
+            JsEngine.EnsureCurrentCanAllocate((long)_length * sizeof(char));
             return new string(_buffer, 0, _length);
         }
 
@@ -1004,18 +1015,7 @@ internal static class TypedArrayBuiltins
     private static JsValue Reverse(JsBuiltinFunction function, JsValue thisValue, ReadOnlySpan<JsValue> arguments, JsObject? newTarget)
     {
         var typedArray = ValidateTypedArray(thisValue, "reverse", out var length, write: true);
-        var elementSize = typedArray.ElementSize;
-        var span = typedArray.ViewedArrayBuffer.GetSpan().Slice(typedArray.ByteOffset, length * elementSize);
-        Span<byte> temp = stackalloc byte[8];
-        for (int lower = 0, upper = length - 1; lower < upper; lower++, upper--)
-        {
-            var lowerBytes = span.Slice(lower * elementSize, elementSize);
-            var upperBytes = span.Slice(upper * elementSize, elementSize);
-            lowerBytes.CopyTo(temp);
-            upperBytes.CopyTo(lowerBytes);
-            temp[..elementSize].CopyTo(upperBytes);
-        }
-
+        TypedArrayElements.Reverse(typedArray.ViewedArrayBuffer.GetSpan().Slice(typedArray.ByteOffset, length * typedArray.ElementSize), typedArray.ElementSize);
         return typedArray;
     }
 
@@ -1075,12 +1075,13 @@ internal static class TypedArrayBuiltins
         if (source.ElementType == target.ElementType)
         {
             // CopyTo handles the overlapping ranges of the same buffer (as if the source was cloned first)
-            sourceSpan.CopyTo(targetSpan);
+            TypedArrayElements.Copy(sourceSpan, targetSpan);
             return;
         }
 
         if (source.ViewedArrayBuffer.HasSameData(target.ViewedArrayBuffer))
         {
+            JsEngine.EnsureCurrentCanAllocate(sourceSpan.Length);
             sourceSpan = sourceSpan.ToArray();
         }
 
@@ -1104,8 +1105,10 @@ internal static class TypedArrayBuiltins
             return;
         }
 
+        var steps = 0;
         for (var k = 0L; k < sourceLength; k++)
         {
+            JsEngine.CountCurrentStep(ref steps);
             var value = sourceObject.Get(PropertyKey.FromInteger(k));
             target.SetElementFromValue(targetOffset + k, value);
         }
@@ -1139,6 +1142,7 @@ internal static class TypedArrayBuiltins
                     if (typedArray.ViewedArrayBuffer.HasSameData(result.ViewedArrayBuffer) && sourceByteIndex < targetByteIndex && targetByteIndex < sourceByteIndex + countBytes)
                     {
                         // The bytes are copied one by one, in ascending order
+                        JsEngine.CountCurrentLongWork(countBytes);
                         for (var i = 0; i < countBytes; i++)
                         {
                             targetSpan[targetByteIndex + i] = sourceSpan[sourceByteIndex + i];
@@ -1146,15 +1150,17 @@ internal static class TypedArrayBuiltins
                     }
                     else
                     {
-                        sourceSpan.Slice(sourceByteIndex, countBytes).CopyTo(targetSpan[targetByteIndex..]);
+                        TypedArrayElements.Copy(sourceSpan.Slice(sourceByteIndex, countBytes), targetSpan[targetByteIndex..]);
                     }
                 }
             }
             else
             {
                 var n = 0;
+                var steps = 0;
                 for (var k = startIndex; k < endIndex; k++, n++)
                 {
+                    JsEngine.CountCurrentStep(ref steps);
                     var value = GetElement(typedArray, k);
                     result.SetElementFromValue(n, value);
                 }
@@ -1179,12 +1185,18 @@ internal static class TypedArrayBuiltins
         }
 
         var sorted = SortWithComparator(typedArray, length, comparator.AsObject());
-        for (var j = 0; j < sorted.Length; j++)
-        {
-            typedArray.SetElementFromValue(j, sorted[j]);
-        }
-
+        SetElements(typedArray, sorted);
         return typedArray;
+    }
+
+    private static void SetElements(JsTypedArray typedArray, JsValue[] values)
+    {
+        var steps = 0;
+        for (var i = 0; i < values.Length; i++)
+        {
+            JsEngine.CountCurrentStep(ref steps);
+            typedArray.SetElementFromValue(i, values[i]);
+        }
     }
 
     /// <summary>%TypedArray%.prototype.toSorted(comparator)</summary>
@@ -1199,26 +1211,26 @@ internal static class TypedArrayBuiltins
         if (comparator.IsUndefined)
         {
             var target = result.GetSpan();
-            typedArray.ViewedArrayBuffer.GetSpan().Slice(typedArray.ByteOffset, length * typedArray.ElementSize).CopyTo(target);
+            TypedArrayElements.Copy(typedArray.ViewedArrayBuffer.GetSpan().Slice(typedArray.ByteOffset, target.Length), target);
             SortDefault(result.ElementType, target);
             return result;
         }
 
         var sorted = SortWithComparator(typedArray, length, comparator.AsObject());
-        for (var j = 0; j < sorted.Length; j++)
-        {
-            result.SetElementFromValue(j, sorted[j]);
-        }
-
+        SetElements(result, sorted);
         return result;
     }
 
     /// <summary>SortIndexedProperties(obj, len, SortCompare, read-through-holes) with a comparator (CompareTypedArrayElements): a stable merge sort.</summary>
     private static JsValue[] SortWithComparator(JsTypedArray typedArray, int length, JsObject comparator)
     {
+        // The elements, and the buffer of the merge sort
+        JsEngine.EnsureCurrentCanAllocate(2L * length * System.Runtime.CompilerServices.Unsafe.SizeOf<JsValue>());
         var items = new JsValue[length];
+        var steps = 0;
         for (var k = 0; k < length; k++)
         {
+            JsEngine.CountCurrentStep(ref steps);
             items[k] = GetElement(typedArray, k);
         }
 
@@ -1237,6 +1249,7 @@ internal static class TypedArrayBuiltins
         var buffer = new JsValue[items.Length];
         for (var width = 1; width < items.Length; width *= 2)
         {
+            JsEngine.CountCurrentLongWork(items.Length);
             for (var start = 0; start < items.Length; start += 2 * width)
             {
                 var middle = Math.Min(start + width, items.Length);
@@ -1513,6 +1526,7 @@ internal static class TypedArrayBuiltins
             }
         }
 
+        JsEngine.EnsureCurrentCanAllocate((long)builder.Length * sizeof(char));
         return builder.ToString();
     }
 
@@ -1521,14 +1535,9 @@ internal static class TypedArrayBuiltins
     {
         var typedArray = ValidateTypedArray(thisValue, "toReversed", out var length);
         var result = TypedArrayCreateSameType(function.Realm, typedArray, length);
-        var elementSize = typedArray.ElementSize;
-        var source = typedArray.ViewedArrayBuffer.GetSpan().Slice(typedArray.ByteOffset, length * elementSize);
         var target = result.GetSpan();
-        for (var k = 0; k < length; k++)
-        {
-            source.Slice((length - k - 1) * elementSize, elementSize).CopyTo(target[(k * elementSize)..]);
-        }
-
+        TypedArrayElements.Copy(typedArray.ViewedArrayBuffer.GetSpan().Slice(typedArray.ByteOffset, target.Length), target);
+        TypedArrayElements.Reverse(target, typedArray.ElementSize);
         return result;
     }
 
@@ -1539,14 +1548,26 @@ internal static class TypedArrayBuiltins
         var relativeIndex = JsOperations.ToIntegerOrInfinity(Arg(arguments, 0));
         var actualIndex = relativeIndex >= 0 ? relativeIndex : length + relativeIndex;
         var numericValue = BinaryDataOperations.ToNumericForElementType(typedArray.ElementType, Arg(arguments, 1));
-        if (!typedArray.IsValidIntegerIndex(actualIndex, out _))
+        if (!typedArray.IsValidIntegerIndex(actualIndex, out var index))
             return ThrowHelper.ThrowRangeError<JsValue>("Invalid typed array index");
 
         var result = TypedArrayCreateSameType(function.Realm, typedArray, length);
-        for (var k = 0; k < length; k++)
+        var elements = GetElementsFrom(typedArray, 0, length, out var currentLength);
+        var target = result.GetSpan();
+        TypedArrayElements.Copy(elements, target);
+        if (currentLength < length)
         {
-            var fromValue = k == actualIndex ? numericValue : GetElement(typedArray, k);
-            result.SetElementFromValue(k, fromValue);
+            // The conversion of the value shrunk the buffer: the other elements are undefined (a TypeError for a BigInt type)
+            var undefinedValue = BinaryDataOperations.ToNumericForElementType(typedArray.ElementType, JsValue.Undefined);
+            Span<byte> encoded = stackalloc byte[8];
+            BinaryDataOperations.NumericToRawBytes(typedArray.ElementType, undefinedValue, encoded, BinaryDataOperations.IsLittleEndian);
+            TypedArrayElements.Fill(target[elements.Length..], encoded[..typedArray.ElementSize]);
+        }
+
+        // The conversion of the value can grow the buffer: the index is then valid, but it can be after the end of the result
+        if (index < length)
+        {
+            result.SetElement(index, numericValue);
         }
 
         return result;

@@ -16,7 +16,8 @@ internal sealed class RegExpParser
     /// <summary>The message of the error reported for a pattern nested too deeply to be parsed on the stack.</summary>
     public const string TooLargeMessage = "Regular expression too large";
 
-    private const int MaxNestingDepth = 256;
+    // The same limit as the nesting of the code. A shallower pattern is rejected when the stack of the thread is too small
+    internal const int MaxNestingDepth = Parser.MaxNestingDepth;
 
     // The punctuators a backslash may escape in a class of the "v" flag (ClassSetReservedPunctuator)
     private const string ClassSetReservedPunctuators = "&-!#%,:;<=>@`~";
@@ -26,18 +27,30 @@ internal sealed class RegExpParser
 
     private static CodePointSet? s_unicodeSetsIgnoreCaseAllCharacters;
     private static CodePointSet? s_whiteSpace;
+    private static CodePointSet? s_unicodeIgnoreCaseWordCharacters;
+
+    // The nested sequences longer than this are not merged in the sequence that contains them: it would copy them at each level
+    private const int MaxMergedSequenceLength = 256;
 
     private readonly string _pattern;
     private readonly bool _unicode;
     private readonly bool _unicodeSets;
     private readonly Dictionary<string, List<int>> _namedGroups = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, List<(int Disjunction, int Alternative)[]>> _declaredNames = new(StringComparer.Ordinal);
-    private readonly List<(int Disjunction, int Alternative)> _alternativePath = [];
+
+    // The values that several nodes share, created on first use: a pattern can use the same escape or the same name
+    // thousands of times
+    private Dictionary<string, int[]>? _backreferenceGroups;
+    private Dictionary<(string Text, bool Negated, bool IgnoreCase), PropertyValue>? _propertyValues;
+    private Dictionary<(char Letter, bool IgnoreCase), CodePointSet>? _classEscapeSets;
+
+    // The alternative of the last group of each name, and the alternative being parsed (null when the pattern has no name)
+    private Dictionary<string, AlternativeScope>? _declaredNames;
+    private AlternativeScope? _alternative;
+    private int _uncheckedWork;
     private int _position;
     private int _totalGroupCount;
     private bool _hasNamedGroups;
     private int _groupCount;
-    private int _disjunctionCount;
     private int _depth;
     private bool _ignoreCase;
     private bool _multiline;
@@ -102,6 +115,23 @@ internal sealed class RegExpParser
         }
 
         return new RegExpParseResult(root, _groupCount, groupNames);
+    }
+
+    /// <summary>
+    /// Counts the work of the parser (a term, a range of a set, a string of a property...), and checks the limits of the
+    /// running script periodically: a short pattern can need a lot of work, such as thousands of <c>\p{RGI_Emoji}</c>.
+    /// </summary>
+    private void CountWork(int units) => CountWork(ref _uncheckedWork, units);
+
+    internal static void CountWork(ref int uncheckedWork, int units)
+    {
+        const int CheckInterval = 4096;
+        uncheckedWork += units;
+        if (uncheckedWork >= CheckInterval)
+        {
+            uncheckedWork = 0;
+            JsEngine.Current?.CheckCompilationInterrupt();
+        }
     }
 
     private static RegExpSyntaxException Error(string message) => new(message);
@@ -192,15 +222,15 @@ internal sealed class RegExpParser
     /// <summary>Disjunction :: Alternative ( | Alternative )*</summary>
     private RegExpNode ParseDisjunction()
     {
-        var disjunction = ++_disjunctionCount;
+        var parent = _alternative;
+        var disjunction = _hasNamedGroups ? new DisjunctionScope() : null;
         RegExpNode? first = null;
         List<RegExpNode>? alternatives = null;
-        var index = 0;
         while (true)
         {
-            _alternativePath.Add((disjunction, index));
+            _alternative = disjunction is null ? null : new AlternativeScope(disjunction, parent);
             var alternative = ParseAlternative();
-            _alternativePath.RemoveAt(_alternativePath.Count - 1);
+            _alternative?.IsClosed = true;
             if (first is null)
             {
                 first = alternative;
@@ -215,9 +245,10 @@ internal sealed class RegExpParser
                 break;
 
             _position++;
-            index++;
         }
 
+        disjunction?.IsClosed = true;
+        _alternative = parent;
         return alternatives is null ? first : new RegExpAlternationNode([.. alternatives]);
     }
 
@@ -228,7 +259,7 @@ internal sealed class RegExpParser
         while (!IsAtEnd && Current is not ('|' or ')'))
         {
             var node = ParseTerm();
-            if (node is RegExpSequenceNode nested)
+            if (node is RegExpSequenceNode { Items.Length: <= MaxMergedSequenceLength } nested)
             {
                 items ??= [];
                 items.AddRange(nested.Items);
@@ -250,6 +281,7 @@ internal sealed class RegExpParser
 
     private RegExpNode ParseTerm()
     {
+        CountWork(1);
         var c = Current;
         switch (c)
         {
@@ -480,7 +512,7 @@ internal sealed class RegExpParser
 
                     _position++;
                     var index = ++_groupCount;
-                    if (!_namedGroups.TryGetValue(name, out var numbers) || !numbers.Contains(index))
+                    if (!_namedGroups.TryGetValue(name, out var numbers) || numbers.BinarySearch(index) < 0)
                         throw Error("Invalid capture group");
 
                     DeclareGroupName(name);
@@ -496,34 +528,58 @@ internal sealed class RegExpParser
     /// Two groups may have the same name only when they are in different alternatives of a disjunction, so at most one
     /// of them participates in a match (MightBothParticipate).
     /// </summary>
+    /// <remarks>
+    /// Only the last group of the name is compared. The deepest node of the tree of the pattern that contains two groups is
+    /// a disjunction when at most one participates, and an alternative otherwise. For three groups in order, the node of the
+    /// first and the third ones is the highest of the nodes of the consecutive ones: when these are disjunctions, it is one too.
+    /// </remarks>
     private void DeclareGroupName(string name)
     {
-        var path = _alternativePath.ToArray();
-        if (!_declaredNames.TryGetValue(name, out var declared))
-        {
-            _declaredNames.Add(name, [path]);
-            return;
-        }
+        var current = _alternative!;
+        _declaredNames ??= new Dictionary<string, AlternativeScope>(StringComparer.Ordinal);
+        if (_declaredNames.TryGetValue(name, out var last) && MightBothParticipate(last))
+            throw Error("Duplicate capture group name");
 
-        foreach (var other in declared)
-        {
-            if (MightBothParticipate(other, path))
-                throw Error("Duplicate capture group name");
-        }
-
-        declared.Add(path);
+        _declaredNames[name] = current;
     }
 
-    private static bool MightBothParticipate((int Disjunction, int Alternative)[] left, (int Disjunction, int Alternative)[] right)
+    /// <summary>Gets whether a group of an alternative parsed before can participate in a match with a group at the current position.</summary>
+    private static bool MightBothParticipate(AlternativeScope alternative)
     {
-        var length = Math.Min(left.Length, right.Length);
-        for (var i = 0; i < length; i++)
+        // The current position is in the alternative
+        if (!alternative.IsClosed)
+            return true;
+
+        // Find the highest closed alternative that contains it: the current position is in the parent of this one, so it is in
+        // another alternative of the same disjunction, unless the disjunction is closed too. The closed alternatives stay
+        // closed: the parents that were read are skipped the next time.
+        while (alternative.Parent is { IsClosed: true } parent)
         {
-            if (left[i] != right[i])
-                return left[i].Disjunction != right[i].Disjunction;
+            if (parent.Parent is { IsClosed: true } grandparent)
+            {
+                alternative.Parent = grandparent;
+            }
+
+            alternative = parent;
         }
 
-        return true;
+        return alternative.Disjunction.IsClosed;
+    }
+
+    /// <summary>A disjunction, closed when its last alternative is parsed.</summary>
+    private sealed class DisjunctionScope
+    {
+        public bool IsClosed { get; set; }
+    }
+
+    /// <summary>An alternative of a disjunction, and the alternative that contains the disjunction.</summary>
+    private sealed class AlternativeScope(DisjunctionScope disjunction, AlternativeScope? parent)
+    {
+        public DisjunctionScope Disjunction { get; } = disjunction;
+
+        public AlternativeScope? Parent { get; set; } = parent;
+
+        public bool IsClosed { get; set; }
     }
 
     /// <summary><c>(?ims-ims:Disjunction)</c></summary>
@@ -768,8 +824,8 @@ internal sealed class RegExpParser
             case 'p' or 'P' when _unicode:
                 {
                     _position += 2;
-                    var (set, strings) = ParsePropertyEscape(negated: c == 'P', _ignoreCase, out _);
-                    return CreateClassMatcher(set, strings, invert: false, _ignoreCase);
+                    var property = ParsePropertyEscape(negated: c == 'P', _ignoreCase);
+                    return property.Matcher ??= CreateClassMatcher(property.Value, _ignoreCase);
                 }
 
             case 'k' when _unicode || _hasNamedGroups:
@@ -786,7 +842,14 @@ internal sealed class RegExpParser
                     if (!_namedGroups.TryGetValue(name, out var numbers))
                         throw Error("Invalid named capture referenced");
 
-                    return new RegExpBackreferenceNode([.. numbers], _ignoreCase);
+                    _backreferenceGroups ??= new Dictionary<string, int[]>(StringComparer.Ordinal);
+                    if (!_backreferenceGroups.TryGetValue(name, out var groups))
+                    {
+                        groups = [.. numbers];
+                        _backreferenceGroups.Add(name, groups);
+                    }
+
+                    return new RegExpBackreferenceNode(groups, _ignoreCase);
                 }
         }
 
@@ -932,7 +995,7 @@ internal sealed class RegExpParser
     /// Reads <c>{Name}</c> or <c>{Name=Value}</c> after <c>\p</c> or <c>\P</c>, and returns its characters (the
     /// complement for <c>\P</c>) and, under the "v" flag, the strings of a property of strings.
     /// </summary>
-    private (CodePointSet Set, IReadOnlyCollection<string> Strings) ParsePropertyEscape(bool negated, bool ignoreCase, out bool mayContainStrings)
+    private PropertyValue ParsePropertyEscape(bool negated, bool ignoreCase)
     {
         if (Current != '{')
             throw Error("Invalid property name");
@@ -961,11 +1024,23 @@ internal sealed class RegExpParser
         var text = _pattern[start..end];
         _position = end + 1;
 
+        _propertyValues ??= [];
+        if (_propertyValues.TryGetValue((text, negated, ignoreCase), out var result))
+            return result;
+
+        result = CreatePropertyValue(text, negated, ignoreCase);
+        CountWork(result.Value.Size);
+        _propertyValues.Add((text, negated, ignoreCase), result);
+        return result;
+    }
+
+    private PropertyValue CreatePropertyValue(string text, bool negated, bool ignoreCase)
+    {
         var kind = RegExpUnicodeProperties.Resolve(text, _unicodeSets, out var set, out var strings);
         if (kind == RegExpUnicodeProperties.PropertyKind.Unknown)
             throw Error("Invalid property name");
 
-        mayContainStrings = kind == RegExpUnicodeProperties.PropertyKind.Strings;
+        var mayContainStrings = kind == RegExpUnicodeProperties.PropertyKind.Strings;
         if (negated)
         {
             if (mayContainStrings)
@@ -973,22 +1048,26 @@ internal sealed class RegExpParser
 
             // CharacterComplement(rer, CompileToCharSet of UnicodePropertyValueExpression)
             var expression = kind == RegExpUnicodeProperties.PropertyKind.GeneralCategory ? set : MaybeSimpleCaseFolding(set, ignoreCase);
-            return (CharacterComplement(expression, ignoreCase), []);
+            return new PropertyValue(new ClassSetValue(CharacterComplement(expression, ignoreCase)), mayContainStrings);
         }
 
-        if (kind == RegExpUnicodeProperties.PropertyKind.GeneralCategory)
-            return (set, []);
-
-        if (strings.Length == 0)
-            return (MaybeSimpleCaseFolding(set, ignoreCase), []);
-
-        var foldedStrings = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var value in strings)
+        var value = new ClassSetValue(kind == RegExpUnicodeProperties.PropertyKind.GeneralCategory ? set : MaybeSimpleCaseFolding(set, ignoreCase));
+        foreach (var item in strings)
         {
-            foldedStrings.Add(MaybeSimpleCaseFolding(value, ignoreCase));
+            value.Add(MaybeSimpleCaseFolding(item, ignoreCase));
         }
 
-        return (MaybeSimpleCaseFolding(set, ignoreCase), foldedStrings);
+        return new PropertyValue(value, mayContainStrings);
+    }
+
+    /// <summary>The characters and the strings of a property escape, which must not be modified, and the node that matches them.</summary>
+    private sealed class PropertyValue(ClassSetValue value, bool mayContainStrings)
+    {
+        public ClassSetValue Value { get; } = value;
+
+        public bool MayContainStrings { get; } = mayContainStrings;
+
+        public RegExpNode? Matcher { get; set; }
     }
 
     /// <summary>Enumerates the characters of a value: the code points under "u" or "v", else the code units.</summary>
@@ -1035,7 +1114,7 @@ internal sealed class RegExpParser
     /// <summary>CharacterComplement(rer, set)</summary>
     private CodePointSet CharacterComplement(CodePointSet set, bool ignoreCase) => CodePointSet.Subtract(AllCharacters(ignoreCase), set);
 
-    /// <summary>MaybeSimpleCaseFolding(rer, set) for the single characters.</summary>
+    /// <summary>MaybeSimpleCaseFolding(rer, set) for the single characters; the result can be the same set.</summary>
     private CodePointSet MaybeSimpleCaseFolding(CodePointSet set, bool ignoreCase)
     {
         if (!_unicodeSets || !ignoreCase)
@@ -1043,23 +1122,35 @@ internal sealed class RegExpParser
 
         // scf only changes the code points that have a mapping; the others stay
         var (codePoints, folded) = RegExpCaseFolding.GetSimpleCaseFoldings();
-        var result = set.Clone();
-        var changed = new CodePointSet();
-        var removed = new CodePointSet();
-        for (var i = 0; i < codePoints.Length; i++)
+        CodePointSet? changed = null;
+        CodePointSet? removed = null;
+
+        // Both the ranges and the mappings are sorted: the cost depends on the size of the set, usually one character
+        var index = 0;
+        var rangeCount = set.RangeCount;
+        for (var i = 0; i < rangeCount; i++)
         {
-            if (set.Contains(codePoints[i]))
+            var end = set.GetRangeEnd(i);
+            index = Array.BinarySearch(codePoints, index, codePoints.Length - index, set.GetRangeStart(i));
+            if (index < 0)
             {
-                removed.Add(codePoints[i]);
-                changed.Add(folded[i]);
+                index = ~index;
+            }
+
+            for (; index < codePoints.Length && codePoints[index] <= end; index++)
+            {
+                removed ??= new CodePointSet();
+                removed.Add(codePoints[index]);
+                changed ??= new CodePointSet();
+                changed.Add(folded[index]);
             }
         }
 
-        if (removed.IsEmpty)
-            return result;
+        if (removed is null)
+            return set;
 
-        result = CodePointSet.Subtract(result, removed);
-        result.AddSet(changed);
+        var result = CodePointSet.Subtract(set, removed);
+        result.AddSet(changed!);
         return result;
     }
 
@@ -1089,22 +1180,32 @@ internal sealed class RegExpParser
         }
     }
 
-    /// <summary>WordCharacters(rer): the ASCII word characters, and the characters whose canonical value is one of them.</summary>
+    /// <summary>
+    /// WordCharacters(rer): the ASCII word characters, and the characters whose canonical value is one of them (a shared set: it
+    /// must not be modified).
+    /// </summary>
     private CodePointSet WordCharacters(bool ignoreCase)
     {
+        if (!_unicode || !ignoreCase)
+            return CreateBasicWordCharacters();
+
+        return Volatile.Read(ref s_unicodeIgnoreCaseWordCharacters) ?? CreateUnicodeIgnoreCaseWordCharacters();
+    }
+
+    private static CodePointSet CreateUnicodeIgnoreCaseWordCharacters()
+    {
         var set = CreateBasicWordCharacters();
-        if (_unicode && ignoreCase)
+        var (codePoints, folded) = RegExpCaseFolding.GetSimpleCaseFoldings();
+        for (var i = 0; i < codePoints.Length; i++)
         {
-            var (codePoints, folded) = RegExpCaseFolding.GetSimpleCaseFoldings();
-            for (var i = 0; i < codePoints.Length; i++)
+            if (IsBasicWordCharacter(folded[i]) && !IsBasicWordCharacter(codePoints[i]))
             {
-                if (IsBasicWordCharacter(folded[i]) && !IsBasicWordCharacter(codePoints[i]))
-                {
-                    set.Add(codePoints[i]);
-                }
+                set.Add(codePoints[i]);
             }
         }
 
+        _ = set.RangeCount;
+        Volatile.Write(ref s_unicodeIgnoreCaseWordCharacters, set);
         return set;
     }
 
@@ -1151,8 +1252,20 @@ internal sealed class RegExpParser
         return set;
     }
 
-    /// <summary>CompileToCharSet of CharacterClassEscape :: d, D, s, S, w, W</summary>
+    /// <summary>CompileToCharSet of CharacterClassEscape :: d, D, s, S, w, W (a shared set: it must not be modified)</summary>
     private CodePointSet GetClassEscapeSet(char letter, bool ignoreCase)
+    {
+        _classEscapeSets ??= [];
+        if (!_classEscapeSets.TryGetValue((letter, ignoreCase), out var set))
+        {
+            set = CreateClassEscapeSet(letter, ignoreCase);
+            _classEscapeSets.Add((letter, ignoreCase), set);
+        }
+
+        return set;
+    }
+
+    private CodePointSet CreateClassEscapeSet(char letter, bool ignoreCase)
     {
         return letter switch
         {
@@ -1188,7 +1301,7 @@ internal sealed class RegExpParser
                 return new RegExpSetNode(CharacterComplement(value.Singles, ignoreCase), invert: false, ignoreCase);
             }
 
-            return CreateClassMatcher(value.Singles, value.Strings, invert: false, ignoreCase);
+            return CreateClassMatcher(value, ignoreCase);
         }
 
         var set = new CodePointSet();
@@ -1223,6 +1336,7 @@ internal sealed class RegExpParser
                 if (start > end)
                     throw Error("Range out of order in character class");
 
+                CountWork(1);
                 set.AddRange(start, end);
                 continue;
             }
@@ -1233,14 +1347,16 @@ internal sealed class RegExpParser
         return new RegExpSetNode(set, negated, ignoreCase);
     }
 
-    private static void AddClassAtom(CodePointSet set, int value, CodePointSet? values)
+    private void AddClassAtom(CodePointSet set, int value, CodePointSet? values)
     {
         if (values is null)
         {
+            CountWork(1);
             set.Add(value);
         }
         else
         {
+            CountWork(values.RangeCount);
             set.AddSet(values);
         }
     }
@@ -1270,7 +1386,7 @@ internal sealed class RegExpParser
 
             case 'p' or 'P' when _unicode:
                 _position += 2;
-                set = ParsePropertyEscape(negated: c == 'P', ignoreCase, out _).Set;
+                set = ParsePropertyEscape(negated: c == 'P', ignoreCase).Value.Singles;
                 return 0;
 
             default:
@@ -1294,7 +1410,9 @@ internal sealed class RegExpParser
         var result = ParseClassSetOperand(ignoreCase, allowRange: true, out mayContainStrings, out var isRange);
         if (!isRange && IsAt("&&"))
         {
-            // ClassIntersection: may contain strings when all its operands may
+            // ClassIntersection: may contain strings when all its operands may. The characters that are not in an operand are
+            // removed once, at the end
+            var excluded = new CodePointSet();
             while (IsAt("&&"))
             {
                 _position += 2;
@@ -1302,19 +1420,28 @@ internal sealed class RegExpParser
                     throw Error("Invalid set operation in character class");
 
                 var operand = ParseClassSetOperand(ignoreCase, allowRange: false, out var operandMayContainStrings, out _);
-                result = ClassSetValue.Intersect(result, operand);
+                CountWork(operand.Size);
+                excluded.AddSet(operand.Singles.Complement(CodePointSet.MaxCodePoint));
+                result.IntersectStringsWith(operand);
                 mayContainStrings &= operandMayContainStrings;
             }
+
+            result.RemoveSingles(excluded);
         }
         else if (!isRange && IsAt("--"))
         {
             // ClassSubtraction: may contain strings when its first operand may
+            var excluded = new CodePointSet();
             while (IsAt("--"))
             {
                 _position += 2;
                 var operand = ParseClassSetOperand(ignoreCase, allowRange: false, out _, out _);
-                result = ClassSetValue.Subtract(result, operand);
+                CountWork(operand.Size);
+                excluded.AddSet(operand.Singles);
+                result.RemoveStrings(operand);
             }
+
+            result.RemoveSingles(excluded);
         }
         else
         {
@@ -1325,6 +1452,7 @@ internal sealed class RegExpParser
                     throw Error("Invalid set operation in character class");
 
                 var operand = ParseClassSetOperand(ignoreCase, allowRange: true, out var operandMayContainStrings, out _);
+                CountWork(operand.Size);
                 result.UnionWith(operand);
                 mayContainStrings |= operandMayContainStrings;
             }
@@ -1391,14 +1519,9 @@ internal sealed class RegExpParser
                 case 'p' or 'P':
                     {
                         _position += 2;
-                        var (set, strings) = ParsePropertyEscape(negated: letter == 'P', ignoreCase, out mayContainStrings);
-                        var result = new ClassSetValue(set);
-                        foreach (var value in strings)
-                        {
-                            result.Add(value);
-                        }
-
-                        return result;
+                        var property = ParsePropertyEscape(negated: letter == 'P', ignoreCase);
+                        mayContainStrings = property.MayContainStrings;
+                        return new ClassSetValue(property.Value);
                     }
             }
         }
@@ -1481,38 +1604,42 @@ internal sealed class RegExpParser
                 continue;
             }
 
+            CountWork(1);
             AppendCodePoint(builder, ParseClassSetCharacter());
             length++;
         }
     }
 
     /// <summary>Atom :: CharacterClass under the "v" flag: the strings, longest first, then the single characters, then the empty string.</summary>
-    private static RegExpNode CreateClassMatcher(CodePointSet singles, IReadOnlyCollection<string> strings, bool invert, bool ignoreCase)
+    private RegExpNode CreateClassMatcher(ClassSetValue value, bool ignoreCase)
     {
-        if (strings.Count == 0)
-            return new RegExpSetNode(singles, invert, ignoreCase);
+        var singles = value.Singles;
+        var strings = value.Strings;
+        if (strings is null)
+            return new RegExpSetNode(singles, invert: false, ignoreCase);
 
         var sequences = new List<int[]>();
         var hasEmpty = false;
-        foreach (var value in strings)
+        foreach (var text in strings)
         {
-            if (value.Length == 0)
+            CountWork(1 + text.Length);
+            if (text.Length == 0)
             {
                 hasEmpty = true;
                 continue;
             }
 
             var codePoints = new List<int>();
-            for (var i = 0; i < value.Length; i++)
+            for (var i = 0; i < text.Length; i++)
             {
-                if (char.IsHighSurrogate(value[i]) && i + 1 < value.Length && char.IsLowSurrogate(value[i + 1]))
+                if (char.IsHighSurrogate(text[i]) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
                 {
-                    codePoints.Add(char.ConvertToUtf32(value[i], value[i + 1]));
+                    codePoints.Add(char.ConvertToUtf32(text[i], text[i + 1]));
                     i++;
                 }
                 else
                 {
-                    codePoints.Add(value[i]);
+                    codePoints.Add(text[i]);
                 }
             }
 
@@ -1530,7 +1657,7 @@ internal sealed class RegExpParser
                 items[i] = new RegExpCharNode(sequence[i], ignoreCase);
             }
 
-            alternatives.Add(items.Length == 1 ? items[0] : new RegExpSequenceNode(items));
+            alternatives.Add(items.Length == 1 ? items[0] : new RegExpSequenceNode(items) { IsShared = true });
         }
 
         alternatives.Add(new RegExpSetNode(singles, invert: false, ignoreCase));
@@ -1542,12 +1669,20 @@ internal sealed class RegExpParser
         return new RegExpAlternationNode([.. alternatives]);
     }
 
-    /// <summary>A CharSet under the "v" flag: single characters, and the strings that are not one character long.</summary>
+    /// <summary>
+    /// A CharSet under the "v" flag: single characters, and the strings that are not one character long. It shares the sets it
+    /// is created from, and copies them when it changes them.
+    /// </summary>
     private sealed class ClassSetValue
     {
+        private HashSet<string>? _strings;
+        private bool _ownsSingles;
+        private bool _ownsStrings;
+
         public ClassSetValue()
-            : this(new CodePointSet())
         {
+            Singles = new CodePointSet();
+            _ownsSingles = true;
         }
 
         public ClassSetValue(CodePointSet singles)
@@ -1555,85 +1690,112 @@ internal sealed class RegExpParser
             Singles = singles;
         }
 
+        public ClassSetValue(ClassSetValue other)
+        {
+            Singles = other.Singles;
+            _strings = other._strings;
+        }
+
         public CodePointSet Singles { get; private set; }
 
-        public HashSet<string> Strings { get; } = new(StringComparer.Ordinal);
+        /// <summary>Gets the strings, or null when there is none.</summary>
+        public HashSet<string>? Strings => _strings is { Count: > 0 } ? _strings : null;
+
+        /// <summary>Gets the number of ranges and strings.</summary>
+        public int Size => Singles.RangeCount + (_strings?.Count ?? 0);
+
+        private CodePointSet GetOwnedSingles()
+        {
+            if (!_ownsSingles)
+            {
+                Singles = Singles.Clone();
+                _ownsSingles = true;
+            }
+
+            return Singles;
+        }
+
+        private HashSet<string> GetOwnedStrings()
+        {
+            if (!_ownsStrings || _strings is null)
+            {
+                _strings = _strings is null ? new HashSet<string>(StringComparer.Ordinal) : new HashSet<string>(_strings, StringComparer.Ordinal);
+                _ownsStrings = true;
+            }
+
+            return _strings;
+        }
 
         public void Add(string value)
         {
             if (value.Length == 1)
             {
-                AddSingle(value[0]);
+                GetOwnedSingles().Add(value[0]);
             }
             else if (value.Length == 2 && char.IsSurrogatePair(value[0], value[1]))
             {
-                AddSingle(char.ConvertToUtf32(value[0], value[1]));
+                GetOwnedSingles().Add(char.ConvertToUtf32(value[0], value[1]));
             }
             else
             {
-                Strings.Add(value);
+                GetOwnedStrings().Add(value);
             }
-        }
-
-        private void AddSingle(int value)
-        {
-            Singles = Singles.Clone();
-            Singles.Add(value);
         }
 
         public void UnionWith(ClassSetValue other)
         {
-            Singles = CodePointSet.Union(Singles, other.Singles);
-            Strings.UnionWith(other.Strings);
+            GetOwnedSingles().AddSet(other.Singles);
+            if (other.Strings is { } strings)
+            {
+                GetOwnedStrings().UnionWith(strings);
+            }
         }
 
-        public static ClassSetValue Intersect(ClassSetValue left, ClassSetValue right)
+        public void RemoveSingles(CodePointSet singles)
         {
-            var result = new ClassSetValue(CodePointSet.Intersect(left.Singles, right.Singles));
-            foreach (var value in left.Strings)
-            {
-                if (right.Strings.Contains(value))
-                {
-                    result.Strings.Add(value);
-                }
-            }
-
-            return result;
+            Singles = CodePointSet.Subtract(Singles, singles);
+            _ownsSingles = true;
         }
 
-        public static ClassSetValue Subtract(ClassSetValue left, ClassSetValue right)
+        public void RemoveStrings(ClassSetValue other)
         {
-            var result = new ClassSetValue(CodePointSet.Subtract(left.Singles, right.Singles));
-            foreach (var value in left.Strings)
+            if (Strings is not null && other.Strings is { } strings)
             {
-                if (!right.Strings.Contains(value))
-                {
-                    result.Strings.Add(value);
-                }
+                GetOwnedStrings().ExceptWith(strings);
             }
+        }
 
-            return result;
+        public void IntersectStringsWith(ClassSetValue other)
+        {
+            if (other.Strings is not { } strings)
+            {
+                _strings = null;
+            }
+            else if (Strings is not null)
+            {
+                GetOwnedStrings().IntersectWith(strings);
+            }
         }
     }
+}
 
-    /// <summary>Stops the parsing at the first early error of the pattern.</summary>
-#pragma warning disable CA1064 // It never leaves the parser: TryParse returns its message
-    private sealed class RegExpSyntaxException : Exception
+/// <summary>Stops the compilation at the first early error of the pattern, or when it is nested too deeply for the stack.</summary>
+#pragma warning disable CA1064 // It never leaves the compiler of the patterns, which returns its message
+internal sealed class RegExpSyntaxException : Exception
 #pragma warning restore CA1064
+{
+    public RegExpSyntaxException()
     {
-        public RegExpSyntaxException()
-        {
-        }
+    }
 
-        public RegExpSyntaxException(string message)
-            : base(message)
-        {
-        }
+    public RegExpSyntaxException(string message)
+        : base(message)
+    {
+    }
 
-        public RegExpSyntaxException(string message, Exception innerException)
-            : base(message, innerException)
-        {
-        }
+    public RegExpSyntaxException(string message, Exception innerException)
+        : base(message, innerException)
+    {
     }
 }
 

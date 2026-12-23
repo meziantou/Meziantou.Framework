@@ -43,13 +43,14 @@ internal sealed class JsStringObject : JsObject
 
     internal override List<PropertyKey> OwnPropertyKeys()
     {
-        var keys = new List<PropertyKey>();
+        CountOwnPropertyKeys(StringData.Length);
+        var keys = new List<PropertyKey>(StringData.Length);
         for (var i = 0; i < StringData.Length; i++)
         {
-            JsEngine.CountCurrentWork(1);
             keys.Add(new PropertyKey((uint)i));
         }
 
+        // The indices of the ordinary properties are sorted, and follow the ones of the string
         foreach (var key in OrdinaryOwnPropertyKeys())
         {
             if (key.IsArrayIndex && key.ArrayIndex < (uint)StringData.Length)
@@ -58,9 +59,6 @@ internal sealed class JsStringObject : JsObject
             keys.Add(key);
         }
 
-        // The integer indices of the ordinary properties are sorted after the indices of the string
-        var indexCount = keys.FindLastIndex(k => k.IsArrayIndex) + 1;
-        keys.Sort(0, indexCount, Comparer<PropertyKey>.Create(static (a, b) => a.ArrayIndex.CompareTo(b.ArrayIndex)));
         return keys;
     }
 }

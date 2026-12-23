@@ -14,9 +14,9 @@ internal static class FunctionBuiltins
 
     private static readonly BuiltinMethodTable PrototypeMethods =
     [
-        new("apply", 2, Apply),
+        new("apply", 2, Apply, forwarding: CallForwarding.FunctionApply),
         new("bind", 1, Bind),
-        new("call", 1, Call),
+        new("call", 1, Call, forwarding: CallForwarding.FunctionCall),
         new("toString", 0, ToString),
         new(WellKnownSymbols.HasInstance, 1, HasInstanceCallback, PropertyFlags.None),
     ];

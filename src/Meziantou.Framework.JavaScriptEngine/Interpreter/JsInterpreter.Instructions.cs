@@ -1004,15 +1004,37 @@ internal static partial class JsInterpreter
         return sp;
     }
 
+    /// <summary>super(...) for the compiled code: the constructor runs in a nested call (the interpreter uses <see cref="EnterSuperCall"/>).</summary>
     private static int ExecuteSuperCall(Frame frame, int sp, OpCode op)
     {
+        var arguments = ReadSuperCall(frame, op, ref sp, out var pc);
         var values = frame.Values;
-        var code = frame.Code.Code;
-        var pc = frame.Pc + 1;
+        values[sp] = SuperCall(frame, pc, values[sp], values[sp + 1], arguments);
+        frame.Pc = pc;
+        return sp + 1;
+    }
+
+    /// <summary>
+    /// super(...) for the interpreter: returns the frame of the constructor, which the caller pushes, or stores the result.
+    /// frame.Pc and frame.Sp are then the ones after the instruction, without its result.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Frame? EnterSuperCall(Frame frame, int sp, OpCode op)
+    {
+        var arguments = ReadSuperCall(frame, op, ref sp, out var pc);
+        var values = frame.Values;
+        return ForwardConstruct(frame, pc, sp, GetSuperConstructor(values[sp]), arguments, values[sp + 1].AsObject());
+    }
+
+    /// <summary>Gets the arguments of super(...), the position of the next instruction, and the index of the super constructor, which new.target follows.</summary>
+    private static ReadOnlySpan<JsValue> ReadSuperCall(Frame frame, OpCode op, ref int sp, out int nextPc)
+    {
+        var values = frame.Values;
+        nextPc = frame.Pc + 1;
         ReadOnlySpan<JsValue> arguments;
         if (op == OpCode.SuperCall)
         {
-            var argumentCount = code[pc++];
+            var argumentCount = frame.Code.Code[nextPc++];
             sp -= argumentCount;
             arguments = values.AsSpan(sp, argumentCount);
         }
@@ -1025,12 +1047,9 @@ internal static partial class JsInterpreter
             arguments = GetSpreadArguments(values[--sp]).Values;
         }
 
-        var newTarget = values[--sp];
-        var superConstructor = values[--sp];
+        sp -= 2;
         frame.Sp = sp;
-        values[sp++] = SuperCall(superConstructor, newTarget, arguments);
-        frame.Pc = pc;
-        return sp;
+        return arguments;
     }
 
     private static int ExecuteImportCall(Frame frame, int sp, Modules.ModulePhase phase = Modules.ModulePhase.Evaluation)

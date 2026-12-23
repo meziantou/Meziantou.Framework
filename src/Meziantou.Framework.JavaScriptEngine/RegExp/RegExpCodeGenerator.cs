@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Text;
 
 namespace Meziantou.Framework.JavaScriptEngine;
@@ -10,9 +11,18 @@ internal sealed class RegExpCodeGenerator
     private readonly List<string> _strings = [];
     private readonly List<RegExpLookaroundInfo> _lookarounds = [];
     private readonly List<RegExpBackreferenceInfo> _backreferences = [];
+
+    // A pattern with a few classes compares them, and has no dictionary
+    private const int MaxComparedClasses = 8;
+    private readonly List<CodePointSet> _classSets = [];
+    private Dictionary<CodePointSet, int>? _classIndexes;
+    private Dictionary<(CodePointSet Set, bool Invert, bool IgnoreCase), CodePointSet>? _matchSets;
+    private Dictionary<RegExpSequenceNode, int>? _sharedLiterals;
     private readonly bool _unicode;
     private readonly bool _optimize;
+    private readonly List<int> _skippableRepeatsWithGroups = [];
     private int _registerCount;
+    private int _uncheckedWork;
 
     private RegExpCodeGenerator(bool unicode, bool optimize)
     {
@@ -36,15 +46,19 @@ internal sealed class RegExpCodeGenerator
         var generator = new RegExpCodeGenerator(unicode, optimize);
         generator.Emit(parsed.Root, backward: false);
         generator._code.Add(RegExpOpCode.Match);
+        if (generator._backreferences.Count == 0)
+        {
+            foreach (var position in generator._skippableRepeatsWithGroups)
+            {
+                generator._code[position] = RegExpEmptyCheck.SkipMandatoryIterations;
+            }
+        }
 
         var search = optimize ? RegExpSearchInfo.Create(parsed.Root, unicode) : new RegExpSearchInfo(prefix: null, firstCharacters: null, anchoredAtStart: false);
-        var code = generator._code;
-        // A leading greedy loop gives characters back, but the positions where it gives them back from a later start in
-        // the run are a subset of the positions tried from the first start: without backreferences, what follows the
-        // loop sees the same state at these positions, so it fails there too (/\s+$/ is linear instead of quadratic)
-        if (optimize && code[0] is RegExpOpCode.StarPossessive or RegExpOpCode.StarGreedy && code[2] == RegExpQuantifierNode.Infinite && (code[4] & 1) == 0 && generator._backreferences.Count == 0)
+        var leadingLoop = optimize ? generator.FindLeadingLoop() : -1;
+        if (leadingLoop >= 0)
         {
-            search = new RegExpSearchInfo(search.Prefix, search.FirstCharacters, search.AnchoredAtStart, search.PrefixIgnoreCase) { SkipLeadingRun = true };
+            search = new RegExpSearchInfo(search.Prefix, search.FirstCharacters, search.AnchoredAtStart, search.PrefixIgnoreCase) { LeadingLoop = leadingLoop };
         }
 
         return new RegExpProgram(
@@ -61,10 +75,45 @@ internal sealed class RegExpCodeGenerator
             search);
     }
 
+    /// <summary>
+    /// Gets the index of the instruction of the unbounded loop of one character the program starts with, or -1. The loop
+    /// gives characters back (or takes them one at a time when it is lazy), but the positions where it stops from a later
+    /// start in the run are a subset of the positions tried from the first start. What follows the loop sees the same
+    /// state at these positions, except the captures: the groups opened before the loop start at another position. Only a
+    /// backreference reads the captures (an assertion does not, and a lookbehind reads the input, not the start of the
+    /// match), so without backreferences it fails there too: <c>/\s+$/</c> and <c>/(\s+)$/</c> are linear instead of
+    /// quadratic.
+    /// </summary>
+    private int FindLeadingLoop()
+    {
+        if (_backreferences.Count > 0)
+            return -1;
+
+        var pc = 0;
+        while (_code[pc] == RegExpOpCode.Save)
+        {
+            pc += 2;
+        }
+
+        // The single-character matcher of the loop is after its 4 values; the odd ones match backward
+        if (_code[pc] is RegExpOpCode.StarPossessive or RegExpOpCode.StarGreedy or RegExpOpCode.StarLazy && _code[pc + 2] == RegExpQuantifierNode.Infinite && (_code[pc + 4] & 1) == 0)
+            return pc;
+
+        return -1;
+    }
+
     private int Position => _code.Count;
+
+    /// <summary>Counts the work, and checks the limits of the running script periodically.</summary>
+    private void CountWork(int units) => RegExpParser.CountWork(ref _uncheckedWork, units);
 
     private void Emit(RegExpNode node, bool backward)
     {
+        // The parser limits the nesting, but this pass can need more stack for a level than the parser
+        if (!RuntimeHelpers.TryEnsureSufficientExecutionStack())
+            throw new RegExpSyntaxException(RegExpParser.TooLargeMessage);
+
+        CountWork(1);
         switch (node)
         {
             case RegExpEmptyNode:
@@ -133,6 +182,14 @@ internal sealed class RegExpCodeGenerator
     {
         var items = sequence.Items;
         var count = items.Length;
+        if (sequence.IsShared && _sharedLiterals is not null && _sharedLiterals.TryGetValue(sequence, out var literal))
+        {
+            // \p{RGI_Emoji} has thousands of sequences each time it is used
+            _code.Add(backward ? RegExpOpCode.StringBack : RegExpOpCode.String);
+            _code.Add(literal);
+            return;
+        }
+
         for (var i = 0; i < count; i++)
         {
             var index = backward ? count - 1 - i : i;
@@ -162,8 +219,15 @@ internal sealed class RegExpCodeGenerator
                 }
 
                 _code.Add(backward ? RegExpOpCode.StringBack : RegExpOpCode.String);
+                if (sequence.IsShared && runLength == count)
+                {
+                    _sharedLiterals ??= [];
+                    _sharedLiterals.Add(sequence, _strings.Count);
+                }
+
                 _code.Add(_strings.Count);
                 _strings.Add(builder.ToString());
+                CountWork(runLength);
                 i += runLength - 1;
                 continue;
             }
@@ -184,7 +248,9 @@ internal sealed class RegExpCodeGenerator
     /// </summary>
     private bool CannotStartWith(RegExpNode node, RegExpNode character)
     {
-        var (follow, canBeEmpty) = RegExpSearchInfo.GetFirstCharacters(node, _unicode, depth: 0);
+        var budget = RegExpSearchInfo.FirstCharactersBudget;
+        var (follow, canBeEmpty) = RegExpSearchInfo.GetFirstCharacters(node, _unicode, depth: 0, ref budget);
+        CountWork(RegExpSearchInfo.FirstCharactersBudget - budget);
         if (follow is null || canBeEmpty)
             return false;
 
@@ -209,6 +275,22 @@ internal sealed class RegExpCodeGenerator
     }
 
     private CodePointSet GetMatchSet(RegExpSetNode set)
+    {
+        if (!set.Invert && !set.IgnoreCase)
+            return set.Set;
+
+        var key = (set.Set, set.Invert, set.IgnoreCase);
+        _matchSets ??= [];
+        if (_matchSets.TryGetValue(key, out var result))
+            return result;
+
+        CountWork(set.Set.RangeCount);
+        result = CreateMatchSet(set);
+        _matchSets.Add(key, result);
+        return result;
+    }
+
+    private CodePointSet CreateMatchSet(RegExpSetNode set)
     {
         var matchSet = set.IgnoreCase ? RegExpCaseFolding.AddCaseEquivalents(set.Set, _unicode) : set.Set;
         if (set.Invert)
@@ -354,9 +436,40 @@ internal sealed class RegExpCodeGenerator
 
     private int GetClassIndex(CodePointSet set)
     {
-        var index = _classes.Count;
-        _classes.Add(new RegExpCharClass(set));
+        var index = FindClass(set);
+        if (index < 0)
+        {
+            index = _classes.Count;
+            _classes.Add(new RegExpCharClass(set));
+            _classSets.Add(set);
+            _classIndexes?.Add(set, index);
+        }
+
         return index;
+    }
+
+    /// <summary>Gets the index of a class of the program that has the same characters, or -1.</summary>
+    private int FindClass(CodePointSet set)
+    {
+        if (_classIndexes is not null)
+            return _classIndexes.TryGetValue(set, out var index) ? index : -1;
+
+        for (var i = 0; i < _classSets.Count; i++)
+        {
+            if (CodePointSet.ValueComparer.Equals(_classSets[i], set))
+                return i;
+        }
+
+        if (_classSets.Count >= MaxComparedClasses)
+        {
+            _classIndexes = new Dictionary<CodePointSet, int>(CodePointSet.ValueComparer);
+            for (var i = 0; i < _classSets.Count; i++)
+            {
+                _classIndexes.Add(_classSets[i], i);
+            }
+        }
+
+        return -1;
     }
 
     private void EmitQuantifier(RegExpQuantifierNode quantifier, bool backward)
@@ -457,10 +570,53 @@ internal sealed class RegExpCodeGenerator
         _code.Add(RegExpOpCode.RepeatEnd);
         _code.Add(register);
         _code.Add(min);
-        _code.Add(body.MinLength == 0 ? 1 : 0);
+        if (_optimize && min >= 2 && (body.AlwaysMatchesEmpty || body.IsZeroWidth))
+        {
+            if (quantifier.GroupCount == 0)
+            {
+                _code.Add(RegExpEmptyCheck.SkipMandatoryIterations);
+            }
+            else
+            {
+                // The backreferences of the whole pattern are known at the end
+                _skippableRepeatsWithGroups.Add(Position);
+                _code.Add(RegExpEmptyCheck.RejectOptionalIteration);
+            }
+        }
+        else
+        {
+            _code.Add(body.MinLength == 0 ? RegExpEmptyCheck.RejectOptionalIteration : RegExpEmptyCheck.None);
+        }
+
         _code.Add(branch);
         _code[exitPatch] = Position;
     }
+}
+
+/// <summary>What the end of an iteration of a RepeatMatcher does when the iteration matched the empty string.</summary>
+internal static class RegExpEmptyCheck
+{
+    /// <summary>The iterations always consume a character.</summary>
+    public const int None = 0;
+
+    /// <summary>An iteration after the minimum fails: "If min = 0 and y's endIndex = x's endIndex, return failure".</summary>
+    public const int RejectOptionalIteration = 1;
+
+    /// <summary>
+    /// The same, and an iteration below the minimum can be the last mandatory one: the next iterations start in the same
+    /// state (each one clears the captures of the loop), and match the empty string again, so <c>(?:a?){1000000000}</c>
+    /// does not run them. This is right only when:
+    /// <list type="bullet">
+    /// <item>The iteration has no choice point left: another way to match it would also be tried for the next ones.</item>
+    /// <item>
+    /// The ways to match the iteration that were tried before this one, and failed after the loop, would also fail when the
+    /// next iterations try them. <c>(empty, x)</c> consumes the same characters as <c>(x, empty)</c>, which was tried
+    /// before when the body can match the empty string everywhere, and all the orders are the same when the body
+    /// is zero-width. The captures can differ, so no backreference may read the ones of the loop.
+    /// </item>
+    /// </list>
+    /// </summary>
+    public const int SkipMandatoryIterations = 2;
 }
 
 /// <summary>A lookaround of a program: its polarity, the register that holds its marker, the capture slots it contains, and the instruction after it.</summary>

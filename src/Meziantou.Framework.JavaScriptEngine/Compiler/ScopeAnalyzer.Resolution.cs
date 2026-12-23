@@ -172,9 +172,11 @@ internal sealed partial class ScopeAnalyzer
             }
         }
 
+        // The parameters only matter for a mapped arguments object, which a function with a default value or a pattern does
+        // not have: the only references before the body are the declarations
         static bool IsParameterDeclaration(Variable parameter, Node node)
         {
-            return parameter.Scope.Function.FunctionNode?.Params.Contains(node) == true;
+            return parameter.Scope.Function.FunctionNode is { } function && node.Start < function.Body.Start;
         }
 
         static bool ParametersMayChange(FunctionInfo function, HashSet<Variable>? changedParameters)
@@ -194,6 +196,7 @@ internal sealed partial class ScopeAnalyzer
     {
         while (!function.HasOwnThis && function.Parent is not null)
         {
+            CompilerStack.CountNode();
             function = function.Parent;
         }
 
@@ -276,6 +279,7 @@ internal sealed partial class ScopeAnalyzer
         var dynamic = false;
         for (var scope = pending.Scope; scope is not null; scope = scope.Parent)
         {
+            CompilerStack.CountNode();
             if (scope.Kind == ScopeKind.With)
             {
                 dynamic = true;

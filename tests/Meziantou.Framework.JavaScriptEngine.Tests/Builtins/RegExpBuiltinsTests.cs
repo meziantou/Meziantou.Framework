@@ -516,6 +516,47 @@ public sealed class RegExpBuiltinsTests
             """)));
     }
 
+    // The replacer function can compile another pattern in the RegExp: the groups of the matches are the ones of the
+    // pattern that matched
+    [Theory]
+    [InlineData("var re = /(?<a>.)(?<b>.)/g; 'abcdef'.replace(re, () => { re.compile('(?<x>.)', 'g'); return '-'; })", "---")]
+    [InlineData("var re = /(?<a>.)(?<b>.)/g, o = []; 'abcd'.replace(re, (...args) => { re.compile('.', 'g'); o.push(JSON.stringify(args.at(-1))); return ''; }); o.join()", """{"a":"a","b":"b"},{"a":"c","b":"d"}""")]
+    [InlineData("var re = /./g, o = []; 'ab'.replace(re, (...args) => { re.compile('(?<x>.)', 'g'); o.push(args.length); return ''; }); o.join()", "3,3")]
+    public void Replace_CompileInTheReplacer(string code, string expected)
+    {
+        using var context = new Context();
+        Assert.Equal(expected, JsOperations.ToString(context.Realm.Execute(code)));
+    }
+
+    // The script chooses the length of the result of a custom exec
+    [Fact]
+    public void CustomExec_LengthOfTheResult()
+    {
+        using var context = new Context();
+        Assert.Equal("RangeError,RangeError,RangeError,0,b,500003", JsOperations.ToString(context.Realm.Execute("""
+            let reads = 0;
+            const replace = (length, replacement) => {
+              const re = /a/;
+              re.exec = () => ({ length, get 0() { reads++; return 'a'; }, index: 0 });
+              try { return 'a'.replace(re, replacement); } catch (e) { return e.name; }
+            };
+            const tooLong = [replace(2 ** 40, 'b'), replace(2 ** 53, () => 'b'), replace(500_002, () => 'b')];
+            const tooLongReads = reads;
+            [...tooLong, tooLongReads, replace(600_000, 'b'), replace(500_001, (...args) => args.length)].join()
+            """)));
+    }
+
+    [Fact]
+    public void InvalidPatternOrFlags_LongMessageIsTruncated()
+    {
+        using var context = new Context();
+        Assert.Equal("SyntaxError,true,SyntaxError,true,SyntaxError,true", JsOperations.ToString(context.Realm.Execute("""
+            const error = (f) => { try { f(); } catch (e) { return [e.name, e.message.length > 1000 && e.message.length < 1100]; } };
+            const long = 'x'.repeat(100_000);
+            [error(() => new RegExp('a', long)), error(() => new RegExp('(' + long)), error(() => eval('/(' + long + '/'))].join()
+            """)));
+    }
+
     [Fact]
     public void CustomExec()
     {
@@ -533,5 +574,38 @@ public sealed class RegExpBuiltinsTests
 
         regexp.CreateDataPropertyOrThrow(new PropertyKey("exec"), context.Realm.CreateBuiltinFunction("exec", 1, (_, _, _, _) => 1));
         Assert.Equal("TypeError", ErrorName(() => Context.Invoke(regexp, "test", "a")));
+    }
+
+    // Searching the > of each $< until the end of the template took minutes (#7050)
+    [Theory]
+    [InlineData("(?<n>x)", "'$<'.repeat(4e6)", "'$<'.repeat(4e6)")]
+    [InlineData("(?<n>x)", "'$<n>' + '$<'.repeat(4e6)", "'x' + '$<'.repeat(4e6)")]
+    [InlineData("x", "'$<'.repeat(4e6) + '>'", "'$<'.repeat(4e6) + '>'")]
+    [InlineData("(?<n>x)", "'$<n>$<$<n>$<m>$<n'", "'x$<n'")]
+    public void Replace_TemplateWithManyNamedReferences(string pattern, string template, string expected)
+    {
+        using var engine = new JsEngine();
+        Assert.True(engine.CreateRealm().Execute($"'x'.replace(/{pattern}/, {template}) === {expected}").AsBoolean());
+    }
+
+    // The matcher reads the characters of a slice in the original string: it must not see the characters around them
+    [Theory]
+    [InlineData("/^b/.exec(s).index", "0")]
+    [InlineData("/b$/.exec(s).index", "599")]
+    [InlineData("/(?<=a)b/.exec(s).index", "599")]
+    [InlineData("/(?<!a)b/.exec(s).index", "0")]
+    [InlineData("/b(?!a)(?!c)/.exec(s).index", "599")]
+    [InlineData("/b(?=c)/.exec(s)", "null")]
+    [InlineData("[...s.matchAll(/\\b/g)].map(m => m.index).join()", "0,600")]
+    [InlineData("/(b)a+\\1/.exec(s)[0] === s", "true")]
+    [InlineData("var re = /b/y; re.lastIndex = 600; re.test(s)", "false")]
+    [InlineData("var re = /b/g; re.lastIndex = 1; re.exec(s).index", "599")]
+    [InlineData("/a+/.exec(s); [RegExp.leftContext, RegExp.rightContext, RegExp.lastMatch.length, RegExp.input === s].join()", "b,b,598,true")]
+    [InlineData("s.match(/a+/g).join('') + s.replace(/a+/, '-') + s.split(/a+/).join()", null)]
+    public void SlicedString_IsMatchedAlone(string code, string? expected)
+    {
+        using var context = new BuiltinsTestContext();
+        context.Realm.Execute("var s = ('ab' + 'a'.repeat(598) + 'bc').slice(1, -1)");
+        Assert.Equal(expected ?? new string('a', 598) + "b-bb,b", JsOperations.ToString(context.Realm.Execute(code)));
     }
 }

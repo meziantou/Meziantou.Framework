@@ -15,7 +15,7 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
     private readonly BrowsingContextScope _contexts = new();
     private readonly FakeTimeProvider _clock = new();
     private readonly List<ScriptError> _errors = [];
-    private readonly JavaScriptScriptEngine _engine = new();
+    private readonly JavaScriptScriptEngine _engine = new(TestScriptEngines.DefaultOptions);
 
     public void Dispose()
     {
@@ -37,6 +37,75 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
         var document = context.Navigate("https://example.com/", _ => html);
         _contexts.EventLoop.RunUntilIdle();
         return document;
+    }
+
+    [Fact]
+    public void Dispose_TheEventLoopRunsItsNextTasks()
+    {
+        using var engine = new JavaScriptScriptEngine(TestScriptEngines.DefaultOptions);
+        var document = Load("<title>a</title>", engine);
+
+        // The event loop performs a microtask checkpoint after the task that disposes the engine, and after the next ones
+        var tasks = 0;
+        _contexts.EventLoop.QueueTask(engine.Dispose);
+        _contexts.EventLoop.QueueTask(() =>
+        {
+            engine.Engine.EnqueueJob(() => document.Title = "b");
+            tasks++;
+        });
+        _contexts.EventLoop.QueueTask(() => tasks++);
+        _contexts.EventLoop.RunUntilIdle();
+        Assert.Equal(2, tasks);
+        Assert.Equal("a", document.Title);
+        Assert.Empty(_errors);
+    }
+
+    [Fact]
+    public void Dispose_TheEventLoopRunsTheDotNetMicrotasks()
+    {
+        using var engine = new JavaScriptScriptEngine(TestScriptEngines.DefaultOptions);
+        var document = Load("<title>a</title>", engine);
+        var log = new List<string>();
+        var observer = new MutationObserver((records, _) => log.Add("records: " + records.Count));
+        observer.Observe(document.Body!, new MutationObserverInit { ChildList = true });
+
+        // The microtasks queued before the engine is disposed run too, in their order, and those that they queue
+        _contexts.EventLoop.QueueMicrotask(() =>
+        {
+            log.Add("1");
+            _contexts.EventLoop.QueueMicrotask(() => log.Add("3"));
+        });
+        document.Body!.AppendChild(document.CreateElement("p"));
+        engine.Dispose();
+        _contexts.EventLoop.QueueMicrotask(() => log.Add("2"));
+        _contexts.EventLoop.RunUntilIdle();
+        Assert.Equal(["1", "records: 1", "2", "3"], log);
+
+        // The .NET observers are still notified
+        document.Body.AppendChild(document.CreateElement("p"));
+        _contexts.EventLoop.RunUntilIdle();
+        Assert.Equal(["1", "records: 1", "2", "3", "records: 1"], log);
+        Assert.Equal("a", document.Title);
+        Assert.Empty(_errors);
+    }
+
+    [Fact]
+    public void Dispose_InAMicrotask_TheNextDotNetMicrotasksRun()
+    {
+        using var engine = new JavaScriptScriptEngine(TestScriptEngines.DefaultOptions);
+        var document = Load("<title>a</title>", engine);
+        var log = new List<string>();
+        _contexts.EventLoop.QueueMicrotask(engine.Dispose);
+        engine.Engine.EnqueueJob(() => document.Title = "b");
+        _contexts.EventLoop.QueueMicrotask(() => log.Add("1"));
+
+        // A microtask that runs a script is skipped
+        _contexts.EventLoop.QueueMicrotask(() => engine.Evaluate(document.DefaultView!, "document.title = 'c'"));
+        _contexts.EventLoop.QueueMicrotask(() => log.Add("2"));
+        _contexts.EventLoop.RunUntilIdle();
+        Assert.Equal(["1", "2"], log);
+        Assert.Equal("a", document.Title);
+        Assert.Empty(_errors);
     }
 
     [Fact]
@@ -539,8 +608,9 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
     public void Bindings_PropertyIndexedKeyframesAreMergedInLinearTime()
     {
         // Each value has its own offset: a keyframe is created for each of them
-        // The script has no time limit: it is wall-clock time, which a loaded CI runner exceeds
-        using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { Timeout = null });
+        // The script has no time limit: it is wall-clock time, which a loaded CI runner exceeds. It has no memory limit either:
+        // the keyframes take more than the default one
+        using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { Timeout = null, MemoryLimit = null });
         var document = CpuTimeBudget.Run("Merging property-indexed keyframes", TimeSpan.FromSeconds(15), () => Load("""
             <div id=target></div>
             <script>
@@ -556,7 +626,7 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
     [Fact]
     public void MaxStatements_StopsTheScript()
     {
-        using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { MaxStatements = 1000 });
+        using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { Timeout = TestScriptEngines.DefaultTimeout, MaxStatements = 1000 });
         var document = Load("<script>function f(n) { return n < 2 ? n : f(n - 1) + f(n - 2); } f(40);</script><script>document.title = 'next'</script>", engine);
         Assert.Equal("next", document.Title);
         Assert.NotEmpty(_errors);
@@ -614,7 +684,7 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
         for (var i = 0; i < 2; i++)
         {
             // Each document has its own engine, as in ScriptBenchmarks
-            using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { ScriptCache = cache });
+            using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { Timeout = TestScriptEngines.DefaultTimeout, ScriptCache = cache });
             var context = _contexts.Create(new BrowsingContextOptions { ScriptEngine = engine, UnhandledScriptError = (_, error) => _errors.Add(error) });
             var document = context.Navigate(DocumentUrl, _ => Html);
             context.EventLoop.RunUntilIdle();
@@ -677,7 +747,7 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
         const string Code = "globalThis.runs = (globalThis.runs ?? 0) + 1; document.title = 'module ' + runs;";
         for (var i = 0; i < 3; i++)
         {
-            using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { ScriptCache = cache });
+            using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { Timeout = TestScriptEngines.DefaultTimeout, ScriptCache = cache });
             using var context = new BrowsingContext(new BrowsingContextOptions { ScriptEngine = engine });
 
             // Each module script is a new module record, evaluated in its document
@@ -693,7 +763,7 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
     [Fact]
     public void ScriptCache_Null_ScriptsRun()
     {
-        using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { ScriptCache = null });
+        using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { Timeout = TestScriptEngines.DefaultTimeout, ScriptCache = null });
         var document = Load("<script>document.title = 'loaded'</script>", engine);
         Assert.Equal("loaded", document.Title);
         Assert.Empty(_errors);
@@ -923,7 +993,7 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
     private static WeakReference<JavaScriptScriptEngine> LoadPageThatReadsSharedFrozenArrays()
     {
         using var contexts = new BrowsingContextScope();
-        var engine = new JavaScriptScriptEngine();
+        var engine = new JavaScriptScriptEngine(TestScriptEngines.DefaultOptions);
         var context = contexts.Create(new BrowsingContextOptions { ScriptEngine = engine });
         var document = context.Navigate("https://example.com/", _ => """
             <script>
@@ -972,15 +1042,15 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
     private static (WeakReference<JavaScriptScriptEngine> Engine, WeakReference<BrowsingContext> Context) LoadPageAndDispose(string script)
     {
         var errors = new List<string>();
-        var engine = new JavaScriptScriptEngine();
+        var engine = new JavaScriptScriptEngine(TestScriptEngines.DefaultOptions);
         BrowsingContext context;
         using (var contexts = new BrowsingContextScope())
         {
             context = contexts.Create(new BrowsingContextOptions { ScriptEngine = engine, UnhandledScriptError = (_, error) => errors.Add(error.ToString()) });
             var document = context.Navigate("https://example.com/", _ => "<body><script>" + script + "\ndocument.title = 'done';</script>");
             contexts.EventLoop.RunUntilIdle();
-            Assert.Equal("done", document.Title);
             Assert.Empty(errors);
+            Assert.Equal("done", document.Title);
         }
 
         engine.Dispose();
@@ -1786,7 +1856,7 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
     [Fact]
     public void BrowsingContext_TheEngineReleasesTheRealmOfADisposedBrowsingContext()
     {
-        using var engine = new JavaScriptScriptEngine();
+        using var engine = new JavaScriptScriptEngine(TestScriptEngines.DefaultOptions);
         for (var i = 0; i < 3; i++)
         {
             using var context = new BrowsingContext(new BrowsingContextOptions { ScriptEngine = engine, TimeProvider = _clock });

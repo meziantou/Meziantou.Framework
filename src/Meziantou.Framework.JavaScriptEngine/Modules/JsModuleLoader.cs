@@ -16,9 +16,9 @@ public abstract class JsModuleLoader
     /// </summary>
     /// <remarks>
     /// An exception thrown by this method before the request is completed fails the request: a <see cref="JsException"/>
-    /// with its value, any other exception (e.g. a <see cref="FileNotFoundException"/>) with a TypeError that contains its
-    /// message. A <see cref="JsTerminationException"/>, or an exception thrown after the request is completed, goes to
-    /// the caller.
+    /// with its value, any other exception (e.g. a <see cref="FileNotFoundException"/>) with a TypeError (which contains
+    /// its message only when <see cref="JsEngineOptions.ExposeExceptionDetails"/> is true). A
+    /// <see cref="JsTerminationException"/>, or an exception thrown after the request is completed, goes to the caller.
     /// </remarks>
     protected internal abstract void LoadImportedModule(JsModuleLoadRequest request);
 
@@ -87,7 +87,8 @@ public sealed class JsModuleLoadRequest
     /// <summary>Completes the request with the loaded module (FinishLoadingImportedModule).</summary>
     /// <remarks>
     /// On the thread of the engine (a thread that has entered it, e.g. in <see cref="JsModuleLoader.LoadImportedModule"/>,
-    /// or the last thread that entered it), the loading continues now. On another thread (e.g. the continuation of a
+    /// or the last thread that entered it), the loading continues now, or once the call of
+    /// <see cref="JsModuleLoader.LoadImportedModule"/> that completes the request returns. On another thread (e.g. the continuation of a
     /// download), the completion is queued and the loading continues on the thread of the engine, from the next
     /// <see cref="JsEngine.RunJobs"/>.
     /// </remarks>
@@ -126,17 +127,13 @@ public sealed class JsModuleLoadRequest
         {
             loader.LoadImportedModule(this);
         }
-        catch (JsTerminationException)
-        {
-            throw;
-        }
         catch (JsException ex) when (TryMarkCompleted())
         {
             FinishOnEngineThread(module: null, ex.Value, errorMessage: null);
         }
-        catch (Exception ex) when (TryMarkCompleted())
+        catch (Exception ex) when (ex is not JsTerminationException && TryMarkCompleted())
         {
-            FinishOnEngineThread(module: null, default, "Cannot load the module '" + Specifier + "': " + ex.Message);
+            FinishOnEngineThread(module: null, default, "Cannot load the module '" + Specifier + "'" + (Realm.Engine.Options.ExposeExceptionDetails ? ": " + ex.Message : ""));
         }
     }
 
@@ -154,7 +151,7 @@ public sealed class JsModuleLoadRequest
     {
         var engine = Realm.Engine;
         var current = JsEngine.Current;
-        if (current == engine || (current is null && System.Environment.CurrentManagedThreadId == engine.LastEnteredThreadId))
+        if (JsEngine.CurrentEntered == engine || (current is null && System.Environment.CurrentManagedThreadId == engine.LastEnteredThreadId))
         {
             using var scope = engine.Enter();
             FinishCore(module, error, errorMessage);

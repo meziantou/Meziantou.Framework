@@ -81,7 +81,7 @@ internal sealed class CodePointSet
 
         if (_count + 2 > _ranges.Length)
         {
-            Array.Resize(ref _ranges, _ranges.Length * 2);
+            Grow();
         }
 
         if (_count > 0 && start <= _ranges[_count - 1] + 1)
@@ -103,6 +103,19 @@ internal sealed class CodePointSet
         _ranges[_count] = start;
         _ranges[_count + 1] = end;
         _count += 2;
+    }
+
+    /// <summary>
+    /// Makes room for new ranges. The ranges added in any order are merged first: the size depends on the characters of the
+    /// set, not on the number of ranges that were added.
+    /// </summary>
+    private void Grow()
+    {
+        Normalize();
+        if (_count > _ranges.Length / 2 || _count + 2 > _ranges.Length)
+        {
+            Array.Resize(ref _ranges, Math.Max(_ranges.Length * 2, 8));
+        }
     }
 
     public void AddSet(CodePointSet other)
@@ -220,6 +233,37 @@ internal sealed class CodePointSet
         right.Normalize();
         var max = Math.Max(MaxCodePoint, right._count == 0 ? 0 : right._ranges[right._count - 1]);
         return Intersect(left, right.Complement(max));
+    }
+
+    /// <summary>Compares the sets by their values.</summary>
+    public static IEqualityComparer<CodePointSet> ValueComparer { get; } = new RangesComparer();
+
+    private sealed class RangesComparer : IEqualityComparer<CodePointSet>
+    {
+        public bool Equals(CodePointSet? x, CodePointSet? y)
+        {
+            if (ReferenceEquals(x, y))
+                return true;
+
+            return x is not null && y is not null && x.GetRanges().SequenceEqual(y.GetRanges());
+        }
+
+        public int GetHashCode(CodePointSet obj)
+        {
+            var hash = new HashCode();
+            foreach (var value in obj.GetRanges())
+            {
+                hash.Add(value);
+            }
+
+            return hash.ToHashCode();
+        }
+    }
+
+    private ReadOnlySpan<int> GetRanges()
+    {
+        Normalize();
+        return _ranges.AsSpan(0, _count);
     }
 
     public int[] ToRangeArray()

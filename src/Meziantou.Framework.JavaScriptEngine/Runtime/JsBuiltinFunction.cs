@@ -18,6 +18,20 @@ internal sealed class JsBuiltinFunction : JsFunction
     /// <summary>Gets the .NET implementation of the function.</summary>
     internal BuiltinFunctionCallback Callback => _callback;
 
+    /// <summary>Gets or initializes whether the function only calls a function it receives.</summary>
+    internal CallForwarding Forwarding
+    {
+        get;
+        init
+        {
+            field = value;
+            if (value is not CallForwarding.None)
+            {
+                Flags |= ObjectFlags.ForwardsCalls;
+            }
+        }
+    }
+
     /// <summary>Gets or sets a value associated with the function (e.g. the [[Promise]] of a resolving function).</summary>
     public object? State { get; set; }
 
@@ -34,7 +48,9 @@ internal sealed class JsBuiltinFunction : JsFunction
         var previousRealm = engine.EnterNativeCall(Realm);
         try
         {
-            return IteratorStep!(this, thisValue, out value);
+            var hasValue = IteratorStep!(this, thisValue, out value);
+            engine.CheckNativeCallAllocations();
+            return hasValue;
         }
         finally
         {
@@ -56,7 +72,9 @@ internal sealed class JsBuiltinFunction : JsFunction
 
         try
         {
-            return _callback(this, thisValue, arguments, newTarget: null);
+            var result = _callback(this, thisValue, arguments, newTarget: null);
+            engine.CheckNativeCallAllocations();
+            return result;
         }
         finally
         {
@@ -75,7 +93,9 @@ internal sealed class JsBuiltinFunction : JsFunction
 
         try
         {
-            return _callback(this, JsValue.Undefined, arguments, newTarget);
+            var result = _callback(this, JsValue.Undefined, arguments, newTarget);
+            engine.CheckNativeCallAllocations();
+            return result;
         }
         finally
         {

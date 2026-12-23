@@ -301,6 +301,20 @@ public sealed class JsParserTests
         Assert.Throws<JsSyntaxErrorException>(() => ParseModule(code));
     }
 
+    [Theory]
+    [InlineData("class A { m() { this.#a; } }", 'a', 22)]
+    [InlineData("class A { #x; m() { this.#x; this.#b; this.#a; this.#b; } }", 'b', 35)]
+    [InlineData("class A { m() { class B { #a; m() { this.#a; this.#b; } } this.#a; } }", 'b', 51)]
+    [InlineData("class A { #b; m() { class B { #a; m() { this.#a; this.#b; } } this.#a; } }", 'a', 68)]
+    [InlineData("class A { m() { this.#c; class B { m() { this.#a; this.#b; } } this.#a; } }", 'c', 22)]
+    [InlineData("class A { m() { class B { m() { this.#a; this.#b; } } this.#c; this.#d; this.#e; } }", 'a', 38)]
+    public void UndeclaredPrivateName_ErrorIsTheFirstUse(string code, char name, int column)
+    {
+        var exception = AssertSyntaxError(code);
+        Assert.Contains("'#" + name + "' must be declared in an enclosing class", exception.Message);
+        Assert.Equal(column, exception.Column);
+    }
+
     [Fact]
     public void ErrorLocation()
     {
@@ -429,5 +443,33 @@ public sealed class JsParserTests
         Assert.Throws<JsSyntaxErrorException>(() => JsParser.ParseScript(new SourceText("this.#y"), new ParserOptions { PrivateNames = ["x"] }));
         Assert.Throws<JsSyntaxErrorException>(() => JsParser.ParseScript(new SourceText("arguments"), new ParserOptions { InClassFieldInitializer = true }));
         JsParser.ParseScript(new SourceText("(function () { arguments; })"), new ParserOptions { InClassFieldInitializer = true });
+    }
+
+    // The results of the validation of the patterns are shared by the parsers of the process: the cache does not keep the
+    // patterns of all the scripts
+    [Theory]
+    [InlineData(100_000, 20, 0)]
+    [InlineData(50_000, 200, 40)]
+    public void RegExpValidationCache_IsBoundedByTheLengthOfThePatterns(int length, int count, int maxCached)
+    {
+        var references = Validate(length, count);
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        Assert.InRange(references.Count(reference => reference.IsAlive), 0, maxCached);
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        static List<WeakReference> Validate(int length, int count)
+        {
+            var result = new List<WeakReference>();
+            for (var i = 0; i < count; i++)
+            {
+                var pattern = new string((char)('a' + (i % 26)), length + i);
+                Assert.Null(Parser.ValidateRegularExpression(pattern, ""));
+                result.Add(new WeakReference(pattern));
+            }
+
+            return result;
+        }
     }
 }

@@ -675,7 +675,18 @@ internal sealed partial class Parser
     private sealed class PrivateNameScope
     {
         public readonly Dictionary<string, PrivateNameKind> Declared = new(StringComparer.Ordinal);
-        public readonly List<PrivateIdentifier> Used = [];
+
+        /// <summary>The names used by the class and by the classes it contains, with the offset of their first use.</summary>
+        public Dictionary<string, int>? Used;
+
+        public void Use(string name, int start)
+        {
+            Used ??= new Dictionary<string, int>(StringComparer.Ordinal);
+            if (!Used.TryGetValue(name, out var existing) || start < existing)
+            {
+                Used[name] = start;
+            }
+        }
     }
 
     private readonly List<PrivateNameScope> _privateNameScopes = [];
@@ -692,19 +703,51 @@ internal sealed partial class Parser
         var scope = _privateNameScopes[^1];
         _privateNameScopes.RemoveAt(_privateNameScopes.Count - 1);
         var parent = _privateNameScopes.Count > 0 ? _privateNameScopes[^1] : null;
-        foreach (var used in scope.Used)
-        {
-            if (scope.Declared.ContainsKey(used.Name))
-                continue;
+        if (scope.Used is not { } usedNames)
+            return;
 
-            if (parent is not null)
+        foreach (var name in scope.Declared.Keys)
+        {
+            usedNames.Remove(name);
+        }
+
+        if (parent is not null)
+        {
+            // The smaller set is added to the larger one: a name is not copied at each level of the nested classes
+            if (parent.Used is null || parent.Used.Count < usedNames.Count)
             {
-                parent.Used.Add(used);
+                (parent.Used, usedNames) = (usedNames, parent.Used);
             }
-            else if (!_options.IsLazyFunction && (_options.PrivateNames is null || !_options.PrivateNames.Contains(used.Name)))
+
+            if (usedNames is not null)
             {
-                Raise(used.Start, "Private field '#" + used.Name + "' must be declared in an enclosing class");
+                foreach (var (name, start) in usedNames)
+                {
+                    parent.Use(name, start);
+                }
             }
+
+            return;
+        }
+
+        if (_options.IsLazyFunction)
+            return;
+
+        // The error is the one of the first use in the source
+        string? undeclaredName = null;
+        var undeclaredStart = int.MaxValue;
+        foreach (var (name, start) in usedNames)
+        {
+            if (start < undeclaredStart && _options.PrivateNames?.Contains(name) != true)
+            {
+                undeclaredName = name;
+                undeclaredStart = start;
+            }
+        }
+
+        if (undeclaredName is not null)
+        {
+            Raise(undeclaredStart, "Private field '#" + undeclaredName + "' must be declared in an enclosing class");
         }
     }
 
@@ -742,7 +785,7 @@ internal sealed partial class Parser
         }
         else
         {
-            _privateNameScopes[^1].Used.Add(identifier);
+            _privateNameScopes[^1].Use(name, start);
         }
 
         return identifier;

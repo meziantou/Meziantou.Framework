@@ -39,6 +39,9 @@ internal sealed partial class CodeGenerator
 
         public bool IsAsyncIterator { get; init; }
 
+        /// <summary>Gets the code that closes the iterator in the jumps out of the loop: the exceptions of return() are thrown outside of the loop (<see cref="ExceptionHandler.IsExclusion"/>).</summary>
+        public List<int> HandlerExclusions { get; } = [];
+
         // Finally
         public int TypeRegister { get; init; } = -1;
 
@@ -106,14 +109,11 @@ internal sealed partial class CodeGenerator
 
                 EmitPopScopesTo(control.BreakScope);
                 _scope = control.BreakScope;
-                _builder.Emit(OpCode.LoadLocal, control.IteratorRegister);
-                EmitIteratorClose(control.IsAsyncIterator);
+                EmitIteratorCloseOfJump(control);
             }
             else if (control.Kind == ControlKind.Finally)
             {
-                var id = CompletionFirstJump + control.Jumps.Count;
-                control.Jumps.Add((target, isContinue, id));
-                _builder.EmitPushNumber(id);
+                _builder.EmitPushNumber(GetJumpId(control, target, isContinue));
                 _builder.Emit(OpCode.StoreLocal, control.TypeRegister);
                 _builder.EmitJump(OpCode.Jump, control.FinallyLabel);
                 _scope = savedScope;
@@ -125,6 +125,20 @@ internal sealed partial class CodeGenerator
         EmitPopScopesTo(targetScope);
         _builder.EmitJump(OpCode.Jump, isContinue ? target.ContinueLabel : target.BreakLabel);
         _scope = savedScope;
+    }
+
+    /// <summary>Gets the completion type of a jump through a finally block or a disposal: the jumps to the same target share it.</summary>
+    private static int GetJumpId(ControlScope control, ControlScope target, bool isContinue)
+    {
+        foreach (var jump in control.Jumps)
+        {
+            if (jump.Target == target && jump.IsContinue == isContinue)
+                return jump.Id;
+        }
+
+        var id = CompletionFirstJump + control.Jumps.Count;
+        control.Jumps.Add((target, isContinue, id));
+        return id;
     }
 
     /// <summary>Emits a return of the value on the stack: through the finally blocks and the for-of loops.</summary>
@@ -139,8 +153,7 @@ internal sealed partial class CodeGenerator
                 _builder.Emit(OpCode.StoreLocal, value);
                 EmitPopScopesTo(control.BreakScope);
                 _scope = control.BreakScope;
-                _builder.Emit(OpCode.LoadLocal, control.IteratorRegister);
-                EmitIteratorClose(control.IsAsyncIterator);
+                EmitIteratorCloseOfJump(control);
                 _builder.Emit(OpCode.LoadLocal, value);
             }
             else if (control.Kind == ControlKind.Finally)
@@ -258,15 +271,35 @@ internal sealed partial class CodeGenerator
         _builder.MarkLabel(hasValue);
     }
 
-    private void EmitIteratorClose(bool isAsync)
+    /// <summary>
+    /// Closes the iterator of a for-of loop (or of a destructuring) that a break, a continue or a return leaves. The code is
+    /// in the try regions of the body, but the iterator is closed after the body completed: no handler of the loop catches
+    /// the exceptions of return().
+    /// </summary>
+    private void EmitIteratorCloseOfJump(ControlScope control)
     {
-        if (!isAsync)
+        var start = _builder.Position;
+        _builder.Emit(OpCode.LoadLocal, control.IteratorRegister);
+        if (control.IsAsyncIterator)
+        {
+            EmitAsyncIteratorClose();
+        }
+        else
         {
             _builder.Emit(OpCode.IteratorClose);
-            return;
         }
 
-        EmitAsyncIteratorClose();
+        control.HandlerExclusions.Add(_builder.AddHandlerExclusion(start, _builder.Position));
+    }
+
+    /// <summary>Adds the handler that closes the iterator of a for-of loop (or of a destructuring) and rethrows; the jumps out of the loop are not in its region, nor in the ones of the body.</summary>
+    private void AddIteratorCloseHandler(ControlScope control, int regionStart, int regionEnd, Label handler, int depth, int environment)
+    {
+        _builder.AddHandler(regionStart, regionEnd, handler, depth, environment, rethrows: true);
+        foreach (var exclusion in control.HandlerExclusions)
+        {
+            _builder.EndHandlerExclusion(exclusion);
+        }
     }
 
     private ControlScope? FindBreakTarget(string? label)
@@ -906,7 +939,7 @@ internal sealed partial class CodeGenerator
         // The exception handler: close the iterator and rethrow
         _builder.SetLabelDepth(handlerLabel, depth + 1);
         _builder.MarkLabel(handlerLabel);
-        _builder.AddHandler(regionStart, regionEnd, handlerLabel, depth, environment, rethrows: true);
+        AddIteratorCloseHandler(control, regionStart, regionEnd, handlerLabel, depth, environment);
         _scope = outerScope;
         _builder.Emit(OpCode.LoadLocal, iterator);
         if (forOf.IsAwait)

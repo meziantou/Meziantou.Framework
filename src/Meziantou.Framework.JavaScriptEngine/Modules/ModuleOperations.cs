@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using Meziantou.Framework.JavaScriptEngine.Interpreter;
 
 namespace Meziantou.Framework.JavaScriptEngine.Modules;
@@ -16,6 +17,35 @@ internal sealed class GraphLoadingState(PromiseCapability capability, object? ho
     public PreviouslyImportedNames Visited { get; } = new();
 
     public object? HostDefined { get; } = hostDefined;
+
+    /// <summary>The modules whose dependencies are being loaded, the innermost last (a chain of modules can be long: no recursion).</summary>
+    public Stack<ModuleLoading> Path { get; } = new();
+
+    /// <summary>
+    /// Whether the dependencies of <see cref="Path"/> are being loaded: the modules that the loader completes during its
+    /// call are added to <see cref="CompletedRequests"/>, and their dependencies are loaded once it returns.
+    /// </summary>
+    public bool IsRunning { get; set; }
+
+    public List<ModuleLoading> CompletedRequests { get; } = [];
+}
+
+/// <summary>A module whose dependencies are loaded (InnerModuleLoading), or the error of a request when the module is null.</summary>
+internal sealed class ModuleLoading(JsModule? module, JsValue error, NameSet? importedNames, bool loadDependencies)
+{
+    public JsModule? Module { get; } = module;
+
+    public JsValue Error { get; } = error;
+
+    public NameSet? ImportedNames { get; } = importedNames;
+
+    /// <summary>Gets whether the dependencies of the module are loaded (not for a source phase import).</summary>
+    public bool LoadDependencies { get; } = loadDependencies;
+
+    /// <summary>Gets or sets the requests of the module, or null when their loading is not started.</summary>
+    public List<ModuleRequest>? Requests { get; set; }
+
+    public int NextRequest { get; set; }
 }
 
 /// <summary>The payload of the loading of the module of an <c>import()</c> or <c>import.defer()</c> call.</summary>
@@ -42,7 +72,7 @@ internal static class ModuleOperations
     // ------------------------------------------------------------------------------------------------------------------
 
     /// <summary>LoadRequestedModules([importedNames], [hostDefined]): <paramref name="importedNames"/> is null for all the names.</summary>
-    public static JsValue LoadRequestedModules(JsModule module, object? hostDefined, List<string>? importedNames = null)
+    public static JsValue LoadRequestedModules(JsModule module, object? hostDefined, NameSet? importedNames = null)
     {
         var capability = PromiseCapability.CreateIntrinsic(module.Realm);
         if (module is not JsCyclicModule)
@@ -52,47 +82,99 @@ internal static class ModuleOperations
         }
 
         var state = new GraphLoadingState(capability, hostDefined);
-        InnerModuleLoading(state, module, importedNames);
+        ContinueModuleLoading(state, module, error: default, importedNames);
         return capability.Promise;
     }
 
-    /// <summary>
-    /// InnerModuleLoading(state, module, importedNames): the dependencies of the module of a source phase import are not
-    /// loaded. A module is visited once, but the <c>export defer</c> declarations that provide new imported names are
-    /// loaded on each visit.
-    /// </summary>
-    private static void InnerModuleLoading(GraphLoadingState state, JsModule module, List<string>? importedNames, bool loadDependencies = true)
+    /// <summary>ContinueModuleLoading(state, moduleCompletion)</summary>
+    private static void ContinueModuleLoading(GraphLoadingState state, JsModule? module, JsValue error, NameSet? importedNames, bool loadDependencies = true)
     {
-        if (loadDependencies && module is JsCyclicModule cyclic)
+        if (!state.IsLoading)
+            return;
+
+        var loading = new ModuleLoading(module, error, importedNames, loadDependencies);
+        if (state.IsRunning)
         {
-            List<ModuleRequest> requestsToLoad = [];
-            if (state.Visited.TryAdd(cyclic) && cyclic.Status == JsModuleStatus.New)
+            state.CompletedRequests.Add(loading);
+            return;
+        }
+
+        state.IsRunning = true;
+        try
+        {
+            state.Path.Push(loading);
+            while (state.IsLoading && state.Path.TryPeek(out var current))
             {
-                requestsToLoad.AddRange(cyclic.RequestedModules);
+                InnerModuleLoadingStep(state, current);
             }
+        }
+        finally
+        {
+            // An exception of the loader leaves the loading incomplete
+            state.IsRunning = false;
+            state.Path.Clear();
+            state.CompletedRequests.Clear();
+        }
+    }
 
-            requestsToLoad.AddRange(GetNewOptionalIndirectExportsModuleRequests(cyclic, new ImportedNames(importedNames, []), state.Visited));
-            state.PendingModulesCount += requestsToLoad.Count;
-            foreach (var request in requestsToLoad)
+    /// <summary>
+    /// A step of InnerModuleLoading(state, module, importedNames) for the innermost module of the path: starts it, loads its
+    /// next request, or completes it. The dependencies of the module of a source phase import are not loaded. A module is
+    /// visited once, but the <c>export defer</c> declarations that provide new imported names are loaded on each visit.
+    /// </summary>
+    private static void InnerModuleLoadingStep(GraphLoadingState state, ModuleLoading loading)
+    {
+        if (loading.Module is not { } module)
+        {
+            FailModuleLoading(state, loading.Error);
+            return;
+        }
+
+        JsEngine.CountCurrentWork(1);
+        var cyclic = loading.LoadDependencies ? module as JsCyclicModule : null;
+        if (loading.Requests is null)
+        {
+            loading.Requests = [];
+            if (cyclic is not null)
             {
-                if (!AllImportAttributesSupported(request.Attributes))
+                if (state.Visited.TryAdd(cyclic) && cyclic.Status == JsModuleStatus.New)
                 {
-                    ContinueModuleLoading(state, module: null, module.Realm.CreateError(ErrorType.SyntaxError, "Unsupported import attribute"), importedNames: null);
-                }
-                else if (FindLoadedModule(cyclic, request) is { } loaded)
-                {
-                    InnerModuleLoading(state, loaded, request.ImportedNames.All, request.Phase != ModulePhase.Source);
-                }
-                else
-                {
-                    HostLoadImportedModule(cyclic.Realm, cyclic.Realm, cyclic, request, state.HostDefined, state);
+                    loading.Requests.AddRange(cyclic.RequestedModules);
                 }
 
-                if (!state.IsLoading)
-                    return;
+                loading.Requests.AddRange(GetNewOptionalIndirectExportsModuleRequests(cyclic, loading.ImportedNames, NameSet.Empty, state.Visited));
+                state.PendingModulesCount += loading.Requests.Count;
             }
         }
 
+        if (loading.NextRequest < loading.Requests.Count)
+        {
+            var request = loading.Requests[loading.NextRequest++];
+            if (!AllImportAttributesSupported(request.Attributes))
+            {
+                FailModuleLoading(state, module.Realm.CreateError(ErrorType.SyntaxError, "Unsupported import attribute"));
+            }
+            else if (cyclic!.LoadedModules.TryGetValue(request, out var loaded))
+            {
+                state.Path.Push(new ModuleLoading(loaded, error: default, request.ImportedNames.All, request.Phase != ModulePhase.Source));
+            }
+            else
+            {
+                HostLoadImportedModule(cyclic.Realm, cyclic.Realm, cyclic, request, state.HostDefined, state);
+
+                // The dependencies of the modules completed by the loader are requested before the next request
+                for (var i = state.CompletedRequests.Count - 1; i >= 0; i--)
+                {
+                    state.Path.Push(state.CompletedRequests[i]);
+                }
+
+                state.CompletedRequests.Clear();
+            }
+
+            return;
+        }
+
+        state.Path.Pop();
         state.PendingModulesCount--;
         if (state.PendingModulesCount == 0)
         {
@@ -109,32 +191,10 @@ internal static class ModuleOperations
         }
     }
 
-    /// <summary>ContinueModuleLoading(state, moduleCompletion)</summary>
-    private static void ContinueModuleLoading(GraphLoadingState state, JsModule? module, JsValue error, List<string>? importedNames, bool loadDependencies = true)
+    private static void FailModuleLoading(GraphLoadingState state, JsValue error)
     {
-        if (!state.IsLoading)
-            return;
-
-        if (module is not null)
-        {
-            InnerModuleLoading(state, module, importedNames, loadDependencies);
-        }
-        else
-        {
-            state.IsLoading = false;
-            state.Capability.Reject(error);
-        }
-    }
-
-    private static JsModule? FindLoadedModule(JsCyclicModule referrer, ModuleRequest request)
-    {
-        foreach (var (loadedRequest, module) in referrer.LoadedModules)
-        {
-            if (loadedRequest.Equals(request))
-                return module;
-        }
-
-        return null;
+        state.IsLoading = false;
+        state.Capability.Reject(error);
     }
 
     /// <summary>AllImportAttributesSupported(attributes): the only supported attribute is <c>type</c>.</summary>
@@ -167,15 +227,8 @@ internal static class ModuleOperations
     {
         if (module is not null && referrer is JsCyclicModule referrerModule)
         {
-            if (FindLoadedModule(referrerModule, request) is { } existing)
-            {
-                if (existing != module)
-                    throw new InvalidOperationException("The module loader returned a different module for the same request");
-            }
-            else
-            {
-                referrerModule.LoadedModules.Add((request, module));
-            }
+            if (!referrerModule.LoadedModules.TryAdd(request, module) && referrerModule.LoadedModules[request] != module)
+                throw new InvalidOperationException("The module loader returned a different module for the same request");
         }
 
         if (payload is GraphLoadingState state)
@@ -193,7 +246,7 @@ internal static class ModuleOperations
     // ------------------------------------------------------------------------------------------------------------------
 
     /// <summary>Link([importedNames]): <paramref name="importedNames"/> is null for all the names.</summary>
-    public static void Link(JsModule module, List<string>? importedNames = null)
+    public static void Link(JsModule module, NameSet? importedNames = null)
     {
         if (module is JsSyntheticModule synthetic)
         {
@@ -208,21 +261,22 @@ internal static class ModuleOperations
         var stack = new List<JsCyclicModule>();
         try
         {
-            InnerModuleLinking(cyclic, stack, 0);
+            InnerModuleLinking(cyclic, stack);
         }
-        catch (JsException) when (ResetLinkingModules(stack))
+        catch (Exception) when (ResetLinkingModules(stack))
         {
             throw new UnreachableException();
         }
 
         // The modules of the export defer declarations that provide the imported names (https://tc39.es/proposal-deferred-reexports/)
         var optionalRequests = cyclic.GetOptionalIndirectExportsModuleRequests(importedNames);
-        var linkingList = new List<JsModule>();
+        var linkingList = new OrderedSet<JsModule>();
         var previouslyImportedNames = new PreviouslyImportedNames();
         BuildLinkingList(linkingList, cyclic, optionalRequests, previouslyImportedNames);
         foreach (var required in linkingList)
         {
-            Link(required, importedNames: []);
+            // Without imported names, the link of a module does not link other modules this way: the recursion is bounded
+            Link(required, importedNames: NameSet.Empty);
         }
 
         ValidateAllRequestedOptionalNamespaceExports(previouslyImportedNames);
@@ -247,58 +301,130 @@ internal static class ModuleOperations
         return false;
     }
 
-    /// <summary>InnerModuleLinking(module, stack, index)</summary>
-    private static int InnerModuleLinking(JsModule module, List<JsCyclicModule> stack, int index)
+    /// <summary>A module of the path of a depth-first traversal of the graph (linking and evaluation).</summary>
+    private sealed class ModuleVisit(JsCyclicModule module, OrderedSet<JsModule> requiredModules, PreviouslyImportedNames previouslyImportedNames)
     {
-        if (module is not JsCyclicModule cyclic)
-        {
-            ((JsSyntheticModule)module).LinkCore();
-            return index;
-        }
+        public JsCyclicModule Module { get; } = module;
 
-        if (cyclic.Status is JsModuleStatus.Linking or JsModuleStatus.Linked or JsModuleStatus.EvaluatingAsync or JsModuleStatus.Evaluated)
-            return index;
+        public OrderedSet<JsModule> RequiredModules { get; } = requiredModules;
 
-        cyclic.Status = JsModuleStatus.Linking;
-        cyclic.DfsIndex = index;
-        cyclic.DfsAncestorIndex = index;
-        index++;
-        stack.Add(cyclic);
-        var linkingList = new List<JsModule>();
-        var previouslyImportedNames = new PreviouslyImportedNames();
-        BuildLinkingList(linkingList, cyclic, cyclic.RequestedModules, previouslyImportedNames);
-        foreach (var required in linkingList)
+        public PreviouslyImportedNames PreviouslyImportedNames { get; } = previouslyImportedNames;
+
+        public int NextRequiredModule { get; set; }
+    }
+
+    /// <summary>
+    /// InnerModuleLinking(module, stack, index), without recursion: a chain of modules can be long. The modules of
+    /// <paramref name="stack"/> are the ones whose strongly connected component is not linked yet.
+    /// </summary>
+    private static void InnerModuleLinking(JsCyclicModule root, List<JsCyclicModule> stack)
+    {
+        if (IsLinkingStarted(root))
+            return;
+
+        var index = 0;
+        var path = new Stack<ModuleVisit>();
+        path.Push(StartVisit(root));
+        while (path.TryPeek(out var visit))
         {
-            index = InnerModuleLinking(required, stack, index);
-            if (required is JsCyclicModule { Status: JsModuleStatus.Linking } requiredCyclic)
+            JsEngine.CountCurrentWork(1);
+            var cyclic = visit.Module;
+            if (visit.NextRequiredModule < visit.RequiredModules.Count)
             {
-                cyclic.DfsAncestorIndex = Math.Min(cyclic.DfsAncestorIndex, requiredCyclic.DfsAncestorIndex);
+                var required = visit.RequiredModules[visit.NextRequiredModule++];
+                if (required is not JsCyclicModule requiredCyclic)
+                {
+                    ((JsSyntheticModule)required).LinkCore();
+                }
+                else if (IsLinkingStarted(requiredCyclic))
+                {
+                    UpdateAncestorIndex(cyclic, requiredCyclic);
+                }
+                else
+                {
+                    path.Push(StartVisit(requiredCyclic));
+                }
+
+                continue;
+            }
+
+            if (cyclic is JsSourceTextModule sourceTextModule)
+            {
+                InitializeEnvironment(sourceTextModule);
+            }
+            else
+            {
+                ((JsHostDefinedModule)cyclic).InitializeEnvironment();
+            }
+
+            ValidateAllRequestedOptionalNamespaceExports(visit.PreviouslyImportedNames);
+            if (cyclic.DfsAncestorIndex == cyclic.DfsIndex)
+            {
+                JsCyclicModule linked;
+                do
+                {
+                    linked = stack[^1];
+                    stack.RemoveAt(stack.Count - 1);
+                    linked.Status = JsModuleStatus.Linked;
+                }
+                while (linked != cyclic);
+            }
+
+            path.Pop();
+            if (path.TryPeek(out var parent))
+            {
+                UpdateAncestorIndex(parent.Module, cyclic);
             }
         }
 
-        if (cyclic is JsSourceTextModule sourceTextModule)
-        {
-            InitializeEnvironment(sourceTextModule);
-        }
-        else
-        {
-            ((JsHostDefinedModule)cyclic).InitializeEnvironment();
-        }
+        // A module that is being evaluated is linked: a host function that it calls can link a module that imports it
+        static bool IsLinkingStarted(JsCyclicModule module) => module.Status is not (JsModuleStatus.New or JsModuleStatus.Unlinked);
 
-        ValidateAllRequestedOptionalNamespaceExports(previouslyImportedNames);
-        if (cyclic.DfsAncestorIndex == cyclic.DfsIndex)
+        static void UpdateAncestorIndex(JsCyclicModule module, JsCyclicModule required)
         {
-            JsCyclicModule required;
-            do
+            if (required.Status == JsModuleStatus.Linking)
             {
-                required = stack[^1];
-                stack.RemoveAt(stack.Count - 1);
-                required.Status = JsModuleStatus.Linked;
+                module.DfsAncestorIndex = Math.Min(module.DfsAncestorIndex, required.DfsAncestorIndex);
             }
-            while (required != cyclic);
         }
 
-        return index;
+        ModuleVisit StartVisit(JsCyclicModule module)
+        {
+            module.Status = JsModuleStatus.Linking;
+            module.DfsIndex = index;
+            module.DfsAncestorIndex = index;
+            index++;
+            stack.Add(module);
+            var linkingList = new OrderedSet<JsModule>();
+            var previouslyImportedNames = new PreviouslyImportedNames();
+            BuildLinkingList(linkingList, module, module.RequestedModules, previouslyImportedNames);
+            return new ModuleVisit(module, linkingList, previouslyImportedNames);
+        }
+    }
+
+    /// <summary>
+    /// The requests of a module being processed by a depth-first traversal: the requests of the <c>export defer</c>
+    /// declarations of the requested modules are processed after each request. The traversals do not recurse, because a
+    /// chain of re-exports can be long.
+    /// </summary>
+    private sealed class RequestList(JsCyclicModule referrer, List<ModuleRequest> requests)
+    {
+        private int _nextRequest;
+
+        public JsCyclicModule Referrer { get; } = referrer;
+
+        public bool TryGetNext([NotNullWhen(true)] out ModuleRequest? request)
+        {
+            if (_nextRequest == requests.Count)
+            {
+                request = null;
+                return false;
+            }
+
+            JsEngine.CountCurrentWork(1);
+            request = requests[_nextRequest++];
+            return true;
+        }
     }
 
     /// <summary>
@@ -306,27 +432,30 @@ internal static class ModuleOperations
     /// requests, and for the <c>export defer</c> declarations that provide the names they import. The module of a source
     /// phase import is not linked.
     /// </summary>
-    private static void BuildLinkingList(List<JsModule> linkingList, JsCyclicModule referrer, List<ModuleRequest> moduleRequests, PreviouslyImportedNames previouslyImportedNames)
+    private static void BuildLinkingList(OrderedSet<JsModule> linkingList, JsCyclicModule referrer, List<ModuleRequest> moduleRequests, PreviouslyImportedNames previouslyImportedNames)
     {
-        foreach (var request in moduleRequests)
+        var path = new Stack<RequestList>();
+        path.Push(new RequestList(referrer, moduleRequests));
+        while (path.TryPeek(out var list))
         {
+            if (!list.TryGetNext(out var request))
+            {
+                path.Pop();
+                continue;
+            }
+
             if (request.Phase == ModulePhase.Source)
                 continue;
 
-            var required = referrer.GetImportedModule(request);
-            if (!linkingList.Contains(required))
-            {
-                linkingList.Add(required);
-                if (required is JsCyclicModule cyclicRequired)
-                {
-                    previouslyImportedNames.TryAdd(cyclicRequired);
-                }
-            }
-
+            var required = list.Referrer.GetImportedModule(request);
+            linkingList.Add(required);
             if (required is JsCyclicModule requiredCyclic)
             {
-                var optionalRequests = GetNewOptionalIndirectExportsModuleRequests(requiredCyclic, request.ImportedNames, previouslyImportedNames);
-                BuildLinkingList(linkingList, requiredCyclic, optionalRequests, previouslyImportedNames);
+                var optionalRequests = GetNewOptionalIndirectExportsModuleRequests(requiredCyclic, request.ImportedNames.Direct, request.ImportedNames.Namespace, previouslyImportedNames);
+                if (optionalRequests.Count > 0)
+                {
+                    path.Push(new RequestList(requiredCyclic, optionalRequests));
+                }
             }
         }
     }
@@ -350,7 +479,7 @@ internal static class ModuleOperations
     /// ValidateOwnNamespaceExports(module, names): the names of a namespace object of the module (null for all of them)
     /// must be resolvable; the names of a filtered namespace must not be ambiguous.
     /// </summary>
-    private static void ValidateOwnNamespaceExports(JsModule module, List<string>? names)
+    private static void ValidateOwnNamespaceExports(JsModule module, NameSet? names)
     {
         if (names is null)
         {
@@ -359,7 +488,10 @@ internal static class ModuleOperations
             if (module is not JsSourceTextModule { NamespaceExportsValidated: false, OptionalIndirectExportEntries.Count: > 0 } cyclic)
                 return;
 
-            foreach (var name in cyclic.GetExportedNames([]))
+            if (TryValidateNamespaceExports(cyclic))
+                return;
+
+            foreach (var name in cyclic.GetExportedNames())
             {
                 EnsureResolvableBinding(cyclic, name, allowAmbiguous: true);
             }
@@ -375,26 +507,82 @@ internal static class ModuleOperations
     }
 
     /// <summary>
+    /// Validates the names of the namespace objects of a module and of all the modules of its star exports at once: they
+    /// are valid when each module resolves the names it exports itself, because a name that a star export resolves can be
+    /// resolved from the module too. Returns false when a name cannot be resolved: it can still be valid (another star
+    /// export can provide it).
+    /// </summary>
+    private static bool TryValidateNamespaceExports(JsSourceTextModule module)
+    {
+        var visited = new HashSet<JsSourceTextModule> { module };
+        var modules = new Stack<JsSourceTextModule>();
+        modules.Push(module);
+        while (modules.TryPop(out var current))
+        {
+            JsEngine.CountCurrentWork(current.IndirectExportEntries.Count + current.OptionalIndirectExportEntries.Count + 1);
+            foreach (var entry in current.IndirectExportEntries)
+            {
+                if (current.ResolveExport(entry.ExportName!) is null)
+                    return false;
+            }
+
+            foreach (var entry in current.OptionalIndirectExportEntries)
+            {
+                if (entry.ExportName is not null && current.ResolveExport(entry.ExportName) is null)
+                    return false;
+            }
+
+            foreach (var entry in current.StarExportEntries)
+            {
+                if (current.GetImportedModule(entry.ModuleRequest!) is JsSourceTextModule { NamespaceExportsValidated: false } starModule && visited.Add(starModule))
+                {
+                    modules.Push(starModule);
+                }
+            }
+        }
+
+        foreach (var validated in visited)
+        {
+            validated.NamespaceExportsValidated = true;
+        }
+
+        return true;
+    }
+
+    /// <summary>
     /// ValidateRequestedOptionalIndirectExports(module, importedNames): the <c>export defer</c> declarations that provide
     /// <paramref name="importedNames"/> (null for all the names) must be resolvable.
     /// </summary>
-    private static void ValidateRequestedOptionalIndirectExports(JsCyclicModule module, List<string>? importedNames)
+    private static void ValidateRequestedOptionalIndirectExports(JsCyclicModule module, NameSet? importedNames)
     {
         if (module.OptionalIndirectExportEntries.Count == 0)
             return;
 
-        foreach (var name in importedNames ?? module.GetExportedNames([]))
+        if (importedNames is null)
         {
-            foreach (var request in module.GetOptionalIndirectExportsModuleRequests([name]))
+            foreach (var entry in module.OptionalIndirectExportEntries)
             {
-                if (request.IsStarExport)
-                    continue;
+                ValidateDeferredExport(module, entry);
+            }
 
-                EnsureResolvableBinding(module, name, allowAmbiguous: false);
-                if (request.ImportedNames.Namespace is { } filter)
-                {
-                    ValidateOwnNamespaceExports(module.GetImportedModule(request), filter);
-                }
+            return;
+        }
+
+        foreach (var name in importedNames)
+        {
+            ValidateDeferredExport(module, (module as JsSourceTextModule)?.FindDeferredExport(name));
+        }
+
+        static void ValidateDeferredExport(JsCyclicModule module, ExportEntry? entry)
+        {
+            // Not an entry of an export * from declaration
+            if (entry?.ExportName is not { } name)
+                return;
+
+            EnsureResolvableBinding(module, name, allowAmbiguous: false);
+            if (entry.ImportKind == ExportImportKind.FilteredNamespace)
+            {
+                ValidateOwnNamespaceExports(module.GetImportedModule(entry.ModuleRequest!), entry.NamespaceNamesFilter);
             }
         }
     }
@@ -402,7 +590,7 @@ internal static class ModuleOperations
     /// <summary>EnsureResolvableBinding(module, name, onAmbiguous): throws a SyntaxError when the module does not export the name.</summary>
     private static void EnsureResolvableBinding(JsModule module, string name, bool allowAmbiguous)
     {
-        var resolution = module.ResolveExport(name, []);
+        var resolution = module.ResolveExport(name);
         if (resolution is null || (!allowAmbiguous && resolution == ResolvedBinding.Ambiguous))
             ThrowHelper.ThrowSyntaxError(GetResolutionError(name, resolution, module));
     }
@@ -435,6 +623,7 @@ internal static class ModuleOperations
         module.Environment = environment;
         foreach (var entry in module.ImportEntries)
         {
+            JsEngine.CountCurrentWork(1);
             var imported = module.GetImportedModule(entry.ModuleRequest);
             var slot = module.GetBindingSlot(entry.LocalName);
             if (entry.IsNamespace)
@@ -450,7 +639,7 @@ internal static class ModuleOperations
                 continue;
             }
 
-            var resolution = imported.ResolveExport(entry.ImportName!, []);
+            var resolution = imported.ResolveExport(entry.ImportName!);
             if (resolution is null || resolution == ResolvedBinding.Ambiguous)
                 ThrowHelper.ThrowSyntaxError(GetResolutionError(entry.ImportName!, resolution, imported));
 
@@ -504,24 +693,33 @@ internal static class ModuleOperations
         var stack = new List<JsCyclicModule>();
         var capability = PromiseCapability.CreateIntrinsic(cyclic.Realm);
         cyclic.TopLevelCapability = capability;
+        Exception? abort = null;
         try
         {
-            InnerModuleEvaluation(cyclic, stack, 0);
+            InnerModuleEvaluation(cyclic, stack);
         }
         catch (JsException ex)
         {
+            abort = null;
             SetEvaluationError(stack, ex.Value, ex.Location);
             capability.Reject(ex.Value);
             return capability.Promise;
         }
-        catch (Exception ex)
+        catch (Exception ex) when (JsInterpreter.RecordAbort(ex, out abort))
         {
-            // A termination or a .NET exception: the modules being evaluated cannot complete, they are evaluated with an
-            // error that describes it, and the exception goes to the host
-            var error = JsInterpreter.CreateAbortError(cyclic.Realm, ex);
-            SetEvaluationError(stack, error, location: null);
-            capability.Reject(error);
-            throw;
+            throw new UnreachableException();
+        }
+        finally
+        {
+            if (abort is not null)
+            {
+                // A termination or a .NET exception: the modules being evaluated cannot complete, they are evaluated with an
+                // error that describes it, and the exception goes to the host (not caught and rethrown: the evaluation of a
+                // module can evaluate other modules, through the deferred namespaces)
+                var error = JsInterpreter.CreateAbortError(cyclic.Realm, abort);
+                SetEvaluationError(stack, error, location: null);
+                capability.Reject(error);
+            }
         }
 
         if (!cyclic.IsAsyncEvaluation)
@@ -546,109 +744,122 @@ internal static class ModuleOperations
         }
     }
 
-    /// <summary>InnerModuleEvaluation(module, stack, index)</summary>
-    private static int InnerModuleEvaluation(JsModule module, List<JsCyclicModule> stack, int index)
+    /// <summary>
+    /// InnerModuleEvaluation(module, stack, index), without recursion: a chain of modules can be long. The modules of
+    /// <paramref name="stack"/> are the ones whose strongly connected component is not evaluated yet.
+    /// </summary>
+    private static void InnerModuleEvaluation(JsCyclicModule root, List<JsCyclicModule> stack)
     {
-        if (module is not JsCyclicModule cyclic)
+        // A module evaluated as a dependency of another one
+        if (root.Status is JsModuleStatus.EvaluatingAsync or JsModuleStatus.Evaluated)
         {
-            var promise = (JsPromise)((JsSyntheticModule)module).EvaluateCore();
-            if (promise.State == PromiseState.Rejected)
-                throw new JsException(promise.Result);
+            if (root.HasEvaluationError)
+                throw new JsException(root.EvaluationError);
 
-            return index;
+            return;
         }
 
-        if (cyclic.Status is JsModuleStatus.EvaluatingAsync or JsModuleStatus.Evaluated)
+        var index = 0;
+        var path = new Stack<ModuleVisit>();
+        path.Push(StartVisit(root));
+        while (path.TryPeek(out var visit))
         {
-            if (cyclic.HasEvaluationError)
-                throw new JsException(cyclic.EvaluationError);
-
-            return index;
-        }
-
-        if (cyclic.Status == JsModuleStatus.Evaluating)
-            return index;
-
-        cyclic.Status = JsModuleStatus.Evaluating;
-        cyclic.DfsIndex = index;
-        cyclic.DfsAncestorIndex = index;
-        cyclic.PendingAsyncDependencies = 0;
-        index++;
-        stack.Add(cyclic);
-
-        // The deferred modules are not evaluated, only their asynchronous dependencies (https://tc39.es/proposal-defer-import-eval/),
-        // and the modules of the export defer declarations that provide the imported names are evaluated after the module
-        // that re-exports them (https://tc39.es/proposal-deferred-reexports/)
-        var evaluationList = new List<JsModule>(cyclic.RequestedModules.Count);
-        BuildEvaluationList(evaluationList, cyclic, cyclic.RequestedModules, new PreviouslyImportedNames(), DeferredNamespaceHandling.GatherAsyncDependencies);
-
-        foreach (var required in evaluationList)
-        {
-            index = InnerModuleEvaluation(required, stack, index);
-            if (required is JsCyclicModule requiredCyclic)
+            JsEngine.CountCurrentWork(1);
+            var cyclic = visit.Module;
+            if (visit.NextRequiredModule < visit.RequiredModules.Count)
             {
-                if (requiredCyclic.Status == JsModuleStatus.Evaluating)
+                var required = visit.RequiredModules[visit.NextRequiredModule++];
+                if (required is not JsCyclicModule requiredCyclic)
                 {
-                    cyclic.DfsAncestorIndex = Math.Min(cyclic.DfsAncestorIndex, requiredCyclic.DfsAncestorIndex);
+                    var promise = (JsPromise)((JsSyntheticModule)required).EvaluateCore();
+                    if (promise.State == PromiseState.Rejected)
+                        throw new JsException(promise.Result);
+                }
+                else if (requiredCyclic.Status is JsModuleStatus.EvaluatingAsync or JsModuleStatus.Evaluated or JsModuleStatus.Evaluating)
+                {
+                    if (requiredCyclic.HasEvaluationError)
+                        throw new JsException(requiredCyclic.EvaluationError);
+
+                    CompleteRequiredModule(cyclic, requiredCyclic);
                 }
                 else
                 {
-                    requiredCyclic = requiredCyclic.CycleRoot!;
-                    if (requiredCyclic.HasEvaluationError)
-                        throw new JsException(requiredCyclic.EvaluationError);
+                    path.Push(StartVisit(requiredCyclic));
                 }
 
-                if (requiredCyclic.IsAsyncEvaluation)
+                continue;
+            }
+
+            if (cyclic.PendingAsyncDependencies > 0 || cyclic.HasTopLevelAwait)
+            {
+                cyclic.AsyncEvaluationOrder = ++cyclic.Realm.Engine.ModuleAsyncEvaluationCount;
+                if (cyclic.PendingAsyncDependencies == 0)
                 {
-                    cyclic.PendingAsyncDependencies++;
-                    requiredCyclic.AsyncParentModules.Add(cyclic);
+                    ExecuteAsyncModule((JsSourceTextModule)cyclic);
                 }
             }
-        }
-
-        if (cyclic.PendingAsyncDependencies > 0 || cyclic.HasTopLevelAwait)
-        {
-            cyclic.AsyncEvaluationOrder = ++cyclic.Realm.Engine.ModuleAsyncEvaluationCount;
-            if (cyclic.PendingAsyncDependencies == 0)
+            else
             {
-                ExecuteAsyncModule((JsSourceTextModule)cyclic);
+                ExecuteModule(cyclic);
+            }
+
+            if (cyclic.DfsAncestorIndex == cyclic.DfsIndex)
+            {
+                JsCyclicModule evaluated;
+                do
+                {
+                    evaluated = stack[^1];
+                    stack.RemoveAt(stack.Count - 1);
+                    evaluated.Status = evaluated.IsAsyncEvaluation ? JsModuleStatus.EvaluatingAsync : JsModuleStatus.Evaluated;
+                    evaluated.CycleRoot = cyclic;
+                }
+                while (evaluated != cyclic);
+            }
+
+            path.Pop();
+            if (path.TryPeek(out var parent))
+            {
+                CompleteRequiredModule(parent.Module, cyclic);
             }
         }
-        else
+
+        ModuleVisit StartVisit(JsCyclicModule module)
         {
-            ExecuteModule(cyclic);
+            module.Status = JsModuleStatus.Evaluating;
+            module.DfsIndex = index;
+            module.DfsAncestorIndex = index;
+            module.PendingAsyncDependencies = 0;
+            index++;
+            stack.Add(module);
+
+            // The deferred modules are not evaluated, only their asynchronous dependencies (https://tc39.es/proposal-defer-import-eval/),
+            // and the modules of the export defer declarations that provide the imported names are evaluated after the module
+            // that re-exports them (https://tc39.es/proposal-deferred-reexports/)
+            var evaluationList = new OrderedSet<JsModule>();
+            var previouslyImportedNames = new PreviouslyImportedNames();
+            BuildEvaluationList(evaluationList, module, module.RequestedModules, previouslyImportedNames, DeferredNamespaceHandling.GatherAsyncDependencies);
+            return new ModuleVisit(module, evaluationList, previouslyImportedNames);
         }
 
-        if (cyclic.DfsAncestorIndex == cyclic.DfsIndex)
+        // The steps of InnerModuleEvaluation after the evaluation of a required module
+        static void CompleteRequiredModule(JsCyclicModule module, JsCyclicModule required)
         {
-            JsCyclicModule required;
-            do
+            if (required.Status == JsModuleStatus.Evaluating)
             {
-                required = stack[^1];
-                stack.RemoveAt(stack.Count - 1);
-                required.Status = required.IsAsyncEvaluation ? JsModuleStatus.EvaluatingAsync : JsModuleStatus.Evaluated;
-                required.CycleRoot = cyclic;
+                module.DfsAncestorIndex = Math.Min(module.DfsAncestorIndex, required.DfsAncestorIndex);
             }
-            while (required != cyclic);
-        }
+            else
+            {
+                required = required.CycleRoot!;
+                if (required.HasEvaluationError)
+                    throw new JsException(required.EvaluationError);
+            }
 
-        return index;
-    }
-
-    private static void AddUnique(List<JsModule> list, JsModule module)
-    {
-        if (!list.Contains(module))
-        {
-            list.Add(module);
-        }
-    }
-
-    /// <summary>ListAppendUnique(list1, list2)</summary>
-    private static void AddUnique(List<JsModule> list, List<JsModule> modules)
-    {
-        foreach (var module in modules)
-        {
-            AddUnique(list, module);
+            if (required.IsAsyncEvaluation)
+            {
+                module.PendingAsyncDependencies++;
+                required.AsyncParentModules.Add(module);
+            }
         }
     }
 
@@ -658,23 +869,31 @@ internal static class ModuleOperations
     /// provide the names they import. The asynchronous dependencies of the deferred modules are gathered, or the deferred
     /// requests are ignored, depending on <paramref name="onDeferredNamespace"/>.
     /// </summary>
-    private static void BuildEvaluationList(List<JsModule> evaluationList, JsCyclicModule referrer, List<ModuleRequest> moduleRequests, PreviouslyImportedNames previouslyImportedNames, DeferredNamespaceHandling onDeferredNamespace)
+    private static void BuildEvaluationList(OrderedSet<JsModule> evaluationList, JsCyclicModule referrer, List<ModuleRequest> moduleRequests, PreviouslyImportedNames previouslyImportedNames, DeferredNamespaceHandling onDeferredNamespace)
     {
-        foreach (var request in moduleRequests)
+        var path = new Stack<RequestList>();
+        path.Push(new RequestList(referrer, moduleRequests));
+        while (path.TryPeek(out var list))
         {
+            if (!list.TryGetNext(out var request))
+            {
+                path.Pop();
+                continue;
+            }
+
             if (request.Phase == ModulePhase.Source || (request.Phase == ModulePhase.Defer && onDeferredNamespace == DeferredNamespaceHandling.Ignore))
                 continue;
 
-            var required = referrer.GetImportedModule(request);
+            var required = list.Referrer.GetImportedModule(request);
             if (request.Phase == ModulePhase.Defer)
             {
                 // The names requested while gathering the asynchronous dependencies are recorded in a copy: a later request
                 // with the evaluation phase for the same names must still add their modules to the list
-                AddUnique(evaluationList, GatherAsynchronousTransitiveDependencies(required, [], previouslyImportedNames.Copy()));
+                GatherAsynchronousTransitiveDependencies(evaluationList, required, previouslyImportedNames.Copy());
             }
             else
             {
-                AddUnique(evaluationList, required);
+                evaluationList.Add(required);
             }
 
             if (required is not JsCyclicModule requiredCyclic)
@@ -685,23 +904,27 @@ internal static class ModuleOperations
             {
                 // The export defer declarations reached through a namespace object are evaluated on access: only their
                 // asynchronous dependencies are evaluated now
-                var namespaceRequests = GetNewOptionalIndirectExportsModuleRequests(requiredCyclic, new ImportedNames([], request.ImportedNames.Namespace), previouslyImportedNames);
+                var namespaceRequests = GetNewOptionalIndirectExportsModuleRequests(requiredCyclic, NameSet.Empty, request.ImportedNames.Namespace, previouslyImportedNames);
                 if (namespaceRequests.Count > 0)
                 {
-                    AddUnique(evaluationList, GatherAsynchronousTransitiveDependenciesForRequests(requiredCyclic, namespaceRequests, [], previouslyImportedNames.Copy()));
+                    GatherAsynchronousTransitiveDependenciesForRequests(evaluationList, requiredCyclic, namespaceRequests, [], previouslyImportedNames.Copy());
                 }
             }
 
-            var optionalRequests = GetNewOptionalIndirectExportsModuleRequests(requiredCyclic, new ImportedNames(request.ImportedNames.Direct, []), previouslyImportedNames);
-            BuildEvaluationList(evaluationList, requiredCyclic, optionalRequests, previouslyImportedNames, onDeferredNamespace);
+            var optionalRequests = GetNewOptionalIndirectExportsModuleRequests(requiredCyclic, request.ImportedNames.Direct, NameSet.Empty, previouslyImportedNames);
+            if (optionalRequests.Count > 0)
+            {
+                path.Push(new RequestList(requiredCyclic, optionalRequests));
+            }
         }
     }
 
     /// <summary>
     /// GetNewOptionalIndirectExportsModuleRequests(module, importedNames, previouslyImportedNames): the requests of the
-    /// <c>export defer</c> declarations for the names that were not already requested from the module, which are recorded.
+    /// <c>export defer</c> declarations for the names (imported directly and through a namespace) that were not already
+    /// requested from the module, which are recorded.
     /// </summary>
-    private static List<ModuleRequest> GetNewOptionalIndirectExportsModuleRequests(JsCyclicModule module, ImportedNames importedNames, PreviouslyImportedNames previouslyImportedNames)
+    private static List<ModuleRequest> GetNewOptionalIndirectExportsModuleRequests(JsCyclicModule module, NameSet? directNames, NameSet? namespaceNames, PreviouslyImportedNames previouslyImportedNames)
     {
         previouslyImportedNames.TryAdd(module);
 
@@ -711,56 +934,84 @@ internal static class ModuleOperations
             return [];
 
         var previous = previouslyImportedNames.Get(module);
-        var newDirect = ImportedNames.Exclude(importedNames.Direct, previous.Direct);
-        var newNamespace = ImportedNames.Exclude(importedNames.Namespace, previous.Namespace);
-        previous.Direct = ImportedNames.Merge(previous.Direct, newDirect);
-        previous.Namespace = ImportedNames.Merge(previous.Namespace, newNamespace);
-        var names = ImportedNames.Merge(newDirect, newNamespace);
-        if (names is { Count: 0 })
-            return [];
-
-        return module.GetOptionalIndirectExportsModuleRequests(names);
+        var newDirect = ImportedNames.Exclude(directNames, previous.Direct);
+        var newNamespace = ImportedNames.Exclude(namespaceNames, previous.Namespace);
+        previous.Add(newDirect, newNamespace);
+        return module.GetOptionalIndirectExportsModuleRequests(ImportedNames.Merge(newDirect, newNamespace));
     }
 
     /// <summary>
-    /// GatherAsynchronousTransitiveDependencies(module, [seen], [previouslyImportedNames]): the modules with a top-level
-    /// await that a deferred module depends on, including through the export defer declarations that it uses.
+    /// GatherAsynchronousTransitiveDependencies(module, [seen], [previouslyImportedNames]): adds to
+    /// <paramref name="result"/> the modules with a top-level await that a deferred module depends on, including through
+    /// the export defer declarations that it uses.
     /// </summary>
-    private static List<JsModule> GatherAsynchronousTransitiveDependencies(JsModule module, List<JsModule>? seen = null, PreviouslyImportedNames? previouslyImportedNames = null)
+    private static void GatherAsynchronousTransitiveDependencies(OrderedSet<JsModule> result, JsModule module, PreviouslyImportedNames previouslyImportedNames)
     {
-        seen ??= [];
-        if (seen.Contains(module))
-            return [];
+        var seen = new HashSet<JsModule>();
+        if (GetModuleToGather(result, module, seen) is { } cyclic)
+        {
+            GatherAsynchronousTransitiveDependenciesForRequests(result, cyclic, cyclic.RequestedModules, seen, previouslyImportedNames);
+        }
+    }
 
-        seen.Add(module);
-        if (module is not JsCyclicModule cyclic || cyclic.Status == JsModuleStatus.Evaluating || IsModuleSccEvaluated(cyclic))
-            return [];
+    /// <summary>
+    /// The first steps of GatherAsynchronousTransitiveDependencies: adds a module with a top-level await to the result, or
+    /// returns the module when the dependencies of its requests must be gathered.
+    /// </summary>
+    private static JsCyclicModule? GetModuleToGather(OrderedSet<JsModule> result, JsModule module, HashSet<JsModule> seen)
+    {
+        if (!seen.Add(module) || module is not JsCyclicModule cyclic || cyclic.Status == JsModuleStatus.Evaluating || IsModuleSccEvaluated(cyclic))
+            return null;
 
         if (cyclic.HasTopLevelAwait)
-            return [cyclic];
+        {
+            result.Add(cyclic);
+            return null;
+        }
 
-        return GatherAsynchronousTransitiveDependenciesForRequests(cyclic, cyclic.RequestedModules, seen, previouslyImportedNames ?? new PreviouslyImportedNames());
+        return cyclic;
     }
 
     /// <summary>GatherAsynchronousTransitiveDependenciesForRequests(referrer, moduleRequests, seen, previouslyImportedNames)</summary>
-    private static List<JsModule> GatherAsynchronousTransitiveDependenciesForRequests(JsCyclicModule referrer, List<ModuleRequest> moduleRequests, List<JsModule> seen, PreviouslyImportedNames previouslyImportedNames)
+    private static void GatherAsynchronousTransitiveDependenciesForRequests(OrderedSet<JsModule> result, JsCyclicModule referrer, List<ModuleRequest> moduleRequests, HashSet<JsModule> seen, PreviouslyImportedNames previouslyImportedNames)
     {
-        var result = new List<JsModule>();
-        foreach (var request in moduleRequests)
+        // The optional requests of a requested module are processed after its own requests: they are computed at this time
+        var path = new Stack<(RequestList? Requests, JsCyclicModule? OptionalRequestsModule, ImportedNames? ImportedNames)>();
+        path.Push((new RequestList(referrer, moduleRequests), null, null));
+        while (path.TryPeek(out var current))
         {
+            if (current.Requests is not { } list)
+            {
+                path.Pop();
+                var optionalRequests = GetNewOptionalIndirectExportsModuleRequests(current.OptionalRequestsModule!, current.ImportedNames!.Direct, current.ImportedNames.Namespace, previouslyImportedNames);
+                if (optionalRequests.Count > 0)
+                {
+                    path.Push((new RequestList(current.OptionalRequestsModule!, optionalRequests), null, null));
+                }
+
+                continue;
+            }
+
+            if (!list.TryGetNext(out var request))
+            {
+                path.Pop();
+                continue;
+            }
+
             if (request.Phase == ModulePhase.Source)
                 continue;
 
-            var required = referrer.GetImportedModule(request);
-            AddUnique(result, GatherAsynchronousTransitiveDependencies(required, seen, previouslyImportedNames));
+            var required = list.Referrer.GetImportedModule(request);
             if (required is JsCyclicModule requiredCyclic)
             {
-                var optionalRequests = GetNewOptionalIndirectExportsModuleRequests(requiredCyclic, request.ImportedNames, previouslyImportedNames);
-                AddUnique(result, GatherAsynchronousTransitiveDependenciesForRequests(requiredCyclic, optionalRequests, seen, previouslyImportedNames));
+                path.Push((null, requiredCyclic, request.ImportedNames));
+            }
+
+            if (GetModuleToGather(result, required, seen) is { } cyclic)
+            {
+                path.Push((new RequestList(cyclic, cyclic.RequestedModules), null, null));
             }
         }
-
-        return result;
     }
 
     /// <summary>IsModuleSCCEvaluated(module): whether the whole strongly connected component of the module is evaluated.</summary>
@@ -770,44 +1021,90 @@ internal static class ModuleOperations
     /// ReadyForSyncExecution(module, importedNames, onDeferredNamespace, [seen]): whether a module, and the export defer
     /// declarations that provide <paramref name="importedNames"/> (null for all of them), can be evaluated synchronously.
     /// </summary>
-    private static bool ReadyForSyncExecution(JsModule module, List<string>? importedNames, DeferredNamespaceHandling onDeferredNamespace, PreviouslyImportedNames? seen = null)
+    private static bool ReadyForSyncExecution(JsModule module, NameSet? importedNames, DeferredNamespaceHandling onDeferredNamespace)
     {
-        if (module is not JsCyclicModule cyclic)
+        if (module is not JsCyclicModule root)
             return true;
 
-        seen ??= new PreviouslyImportedNames();
-        if (seen.TryAdd(cyclic) && !IsModuleSccEvaluated(cyclic))
+        // A module is not ready when one of its dependencies is not: the traversal stops at the first one
+        var path = new Stack<ReadinessCheck>();
+        path.Push(new ReadinessCheck(root, importedNames, onDeferredNamespace, new PreviouslyImportedNames()));
+        while (path.TryPeek(out var check))
         {
-            if (cyclic.Status is JsModuleStatus.Evaluating or JsModuleStatus.EvaluatingAsync || cyclic.HasTopLevelAwait)
-                return false;
-
-            var seenForAsyncDependencies = onDeferredNamespace == DeferredNamespaceHandling.GatherAsyncDependencies ? seen : new PreviouslyImportedNames();
-            foreach (var request in cyclic.RequestedModules)
+            var cyclic = check.Module;
+            if (check.Requests is null)
             {
-                if (request.Phase != ModulePhase.Source && !ReadyForSyncExecution(cyclic.GetImportedModule(request), request.ImportedNames.All, DeferredNamespaceHandling.GatherAsyncDependencies, seenForAsyncDependencies))
-                    return false;
-            }
-        }
+                check.Requests = new RequestList(cyclic, []);
+                if (check.Seen.TryAdd(cyclic) && !IsModuleSccEvaluated(cyclic))
+                {
+                    if (cyclic.Status is JsModuleStatus.Evaluating or JsModuleStatus.EvaluatingAsync || cyclic.HasTopLevelAwait)
+                        return false;
 
-        foreach (var request in GetNewOptionalIndirectExportsModuleRequests(cyclic, new ImportedNames(importedNames, []), seen))
-        {
+                    check.Requests = new RequestList(cyclic, cyclic.RequestedModules);
+                    check.SeenByRequests = check.OnDeferredNamespace == DeferredNamespaceHandling.GatherAsyncDependencies ? check.Seen : new PreviouslyImportedNames();
+                }
+            }
+
+            if (check.Requests.TryGetNext(out var request))
+            {
+                if (request.Phase != ModulePhase.Source && cyclic.GetImportedModule(request) is JsCyclicModule required)
+                {
+                    path.Push(new ReadinessCheck(required, request.ImportedNames.All, DeferredNamespaceHandling.GatherAsyncDependencies, check.SeenByRequests!));
+                }
+
+                continue;
+            }
+
+            check.OptionalRequests ??= new RequestList(cyclic, GetNewOptionalIndirectExportsModuleRequests(cyclic, check.ImportedNames, NameSet.Empty, check.Seen));
+            if (!check.OptionalRequests.TryGetNext(out request))
+            {
+                path.Pop();
+                continue;
+            }
+
             if (request.Phase == ModulePhase.Evaluation)
             {
-                if (!ReadyForSyncExecution(cyclic.GetImportedModule(request), request.ImportedNames.All, onDeferredNamespace, seen))
-                    return false;
+                if (cyclic.GetImportedModule(request) is JsCyclicModule required)
+                {
+                    path.Push(new ReadinessCheck(required, request.ImportedNames.All, check.OnDeferredNamespace, check.Seen));
+                }
+
+                continue;
             }
-            else if (onDeferredNamespace == DeferredNamespaceHandling.GatherAsyncDependencies)
+
+            var asyncDependencies = new OrderedSet<JsModule>();
+            if (check.OnDeferredNamespace == DeferredNamespaceHandling.GatherAsyncDependencies)
             {
-                if (GatherAsynchronousTransitiveDependenciesForRequests(cyclic, [request], [], seen.Copy()).Count > 0)
-                    return false;
+                GatherAsynchronousTransitiveDependenciesForRequests(asyncDependencies, cyclic, [request], [], check.Seen.Copy());
             }
-            else if (GatherAsynchronousTransitiveDependencies(cyclic.GetImportedModule(request)).Count > 0)
+            else
             {
+                GatherAsynchronousTransitiveDependencies(asyncDependencies, cyclic.GetImportedModule(request), new PreviouslyImportedNames());
+            }
+
+            if (asyncDependencies.Count > 0)
                 return false;
-            }
         }
 
         return true;
+    }
+
+    /// <summary>A call of ReadyForSyncExecution, whose requests are checked one by one (without recursion: a chain of modules can be long).</summary>
+    private sealed class ReadinessCheck(JsCyclicModule module, NameSet? importedNames, DeferredNamespaceHandling onDeferredNamespace, PreviouslyImportedNames seen)
+    {
+        public JsCyclicModule Module { get; } = module;
+
+        public NameSet? ImportedNames { get; } = importedNames;
+
+        public DeferredNamespaceHandling OnDeferredNamespace { get; } = onDeferredNamespace;
+
+        public PreviouslyImportedNames Seen { get; } = seen;
+
+        public PreviouslyImportedNames? SeenByRequests { get; set; }
+
+        public RequestList? Requests { get; set; }
+
+        public RequestList? OptionalRequests { get; set; }
     }
 
     /// <summary>
@@ -816,16 +1113,19 @@ internal static class ModuleOperations
     /// </summary>
     public static void EvaluateModuleSync(JsModule module, ImportedNames? importedNames = null)
     {
+        // The code of a module can access the namespace of another deferred module, which is evaluated by a nested call
+        module.Realm.Engine.CheckCallDepth();
         importedNames ??= ImportedNames.Empty();
         if (!ReadyForSyncExecution(module, importedNames.All, DeferredNamespaceHandling.Ignore))
             ThrowHelper.ThrowTypeError("The deferred module '" + module.Url + "' cannot be evaluated synchronously: it or one of its dependencies is being evaluated or has a top-level await");
 
-        var evaluationList = new List<JsModule> { module };
+        var evaluationList = new OrderedSet<JsModule>();
+        evaluationList.Add(module);
         if (module is JsCyclicModule cyclic)
         {
             var previouslyImportedNames = new PreviouslyImportedNames();
             previouslyImportedNames.TryAdd(cyclic);
-            var optionalRequests = GetNewOptionalIndirectExportsModuleRequests(cyclic, new ImportedNames(importedNames.Direct, []), previouslyImportedNames);
+            var optionalRequests = GetNewOptionalIndirectExportsModuleRequests(cyclic, importedNames.Direct, NameSet.Empty, previouslyImportedNames);
             BuildEvaluationList(evaluationList, cyclic, optionalRequests, previouslyImportedNames, DeferredNamespaceHandling.Ignore);
         }
 
@@ -849,32 +1149,34 @@ internal static class ModuleOperations
     /// EnsureDeferredExportEvaluated(module, exportName, seen): evaluates the <c>export defer</c> declaration that provides
     /// an export of a namespace object, on access (https://tc39.es/proposal-deferred-reexports/).
     /// </summary>
-    public static void EnsureDeferredExportEvaluated(JsSourceTextModule module, string exportName, List<JsSourceTextModule>? seen = null)
+    public static void EnsureDeferredExportEvaluated(JsSourceTextModule module, string exportName)
     {
-        if (module.OptionalIndirectExportEntries.Count == 0)
+        if (!module.MayExportDeferredBindings())
             return;
 
-        seen ??= [];
-        if (seen.Contains(module))
-            return;
-
-        seen.Add(module);
-        foreach (var request in module.GetOptionalIndirectExportsModuleRequests([exportName]))
+        var names = new NameSet([exportName]);
+        var seen = new HashSet<JsModule> { module };
+        var path = new Stack<RequestList>();
+        path.Push(new RequestList(module, module.GetOptionalIndirectExportsModuleRequests(names)));
+        while (path.TryPeek(out var list))
         {
+            if (!list.TryGetNext(out var request))
+            {
+                path.Pop();
+                continue;
+            }
+
             if (request.Phase != ModulePhase.Evaluation)
                 continue;
 
-            var requested = module.GetImportedModule(request);
-            if (request.IsStarExport)
-            {
-                if (requested is JsSourceTextModule requestedCyclic)
-                {
-                    EnsureDeferredExportEvaluated(requestedCyclic, exportName, seen);
-                }
-            }
-            else
+            var requested = list.Referrer.GetImportedModule(request);
+            if (!request.IsStarExport)
             {
                 EvaluateModuleSync(requested, request.ImportedNames);
+            }
+            else if (requested is JsSourceTextModule { OptionalIndirectExportEntries.Count: > 0 } requestedModule && seen.Add(requestedModule))
+            {
+                path.Push(new RequestList(requestedModule, requestedModule.GetOptionalIndirectExportsModuleRequests(names)));
             }
         }
     }
@@ -893,7 +1195,7 @@ internal static class ModuleOperations
             Script = module,
         };
 
-        JsInterpreter.Run(frame);
+        JsInterpreter.RunWithDepth(module.Realm.Engine, frame);
     }
 
     /// <summary>ExecuteAsyncModule(module)</summary>
@@ -914,24 +1216,36 @@ internal static class ModuleOperations
         JsInterpreter.StartAsyncBlock(frame, capability, module);
     }
 
-    /// <summary>GatherAvailableAncestors(module, execList)</summary>
-    private static void GatherAvailableAncestors(JsCyclicModule module, List<JsCyclicModule> execList)
+    /// <summary>
+    /// GatherAvailableAncestors(module, execList): the modules that were only waiting for <paramref name="module"/>, in any
+    /// order (the caller sorts them).
+    /// </summary>
+    private static List<JsCyclicModule> GatherAvailableAncestors(JsCyclicModule module)
     {
-        foreach (var m in module.AsyncParentModules)
+        var execList = new List<JsCyclicModule>();
+        var completed = new Stack<JsCyclicModule>();
+        completed.Push(module);
+        while (completed.TryPop(out var current))
         {
-            if (!execList.Contains(m) && !m.CycleRoot!.HasEvaluationError)
+            foreach (var parent in current.AsyncParentModules)
             {
-                m.PendingAsyncDependencies--;
-                if (m.PendingAsyncDependencies == 0)
+                // A module of the list has no pending dependency: it is not added twice
+                if (parent.PendingAsyncDependencies == 0 || parent.CycleRoot!.HasEvaluationError)
+                    continue;
+
+                parent.PendingAsyncDependencies--;
+                if (parent.PendingAsyncDependencies == 0)
                 {
-                    execList.Add(m);
-                    if (!m.HasTopLevelAwait)
+                    execList.Add(parent);
+                    if (!parent.HasTopLevelAwait)
                     {
-                        GatherAvailableAncestors(m, execList);
+                        completed.Push(parent);
                     }
                 }
             }
         }
+
+        return execList;
     }
 
     /// <summary>AsyncModuleExecutionFulfilled(module)</summary>
@@ -944,8 +1258,7 @@ internal static class ModuleOperations
         module.Status = JsModuleStatus.Evaluated;
         module.TopLevelCapability?.Resolve(default);
 
-        var execList = new List<JsCyclicModule>();
-        GatherAvailableAncestors(module, execList);
+        var execList = GatherAvailableAncestors(module);
         execList.Sort(static (a, b) => a.AsyncEvaluationOrder.CompareTo(b.AsyncEvaluationOrder));
         for (var i = 0; i < execList.Count; i++)
         {
@@ -989,19 +1302,25 @@ internal static class ModuleOperations
     /// <summary>AsyncModuleExecutionRejected(module, error)</summary>
     internal static void AsyncModuleExecutionRejected(JsCyclicModule module, JsValue error)
     {
-        if (module.Status == JsModuleStatus.Evaluated)
-            return;
-
-        module.EvaluationError = error;
-        module.HasEvaluationError = true;
-        module.Status = JsModuleStatus.Evaluated;
-        module.AsyncEvaluationOrder = -1;
-
-        // The promise of the module is rejected before the ones of the modules that depend on it
-        module.TopLevelCapability?.Reject(error);
-        foreach (var m in module.AsyncParentModules)
+        // The modules that depend on the module are rejected in depth-first order
+        var modules = new Stack<JsCyclicModule>();
+        modules.Push(module);
+        while (modules.TryPop(out var current))
         {
-            AsyncModuleExecutionRejected(m, error);
+            if (current.Status == JsModuleStatus.Evaluated)
+                continue;
+
+            current.EvaluationError = error;
+            current.HasEvaluationError = true;
+            current.Status = JsModuleStatus.Evaluated;
+            current.AsyncEvaluationOrder = -1;
+
+            // The promise of the module is rejected before the ones of the modules that depend on it
+            current.TopLevelCapability?.Reject(error);
+            for (var i = current.AsyncParentModules.Count - 1; i >= 0; i--)
+            {
+                modules.Push(current.AsyncParentModules[i]);
+            }
         }
     }
 
@@ -1029,27 +1348,27 @@ internal static class ModuleOperations
     /// GetModuleNamespace(module, phase, importedNames): the namespace object of the module, or a filtered namespace with
     /// some of its exports (https://tc39.es/proposal-deferred-reexports/), which is a new object for each call.
     /// </summary>
-    public static JsObject GetModuleNamespace(JsModule module, ModulePhase phase = ModulePhase.Evaluation, List<string>? importedNames = null)
+    public static JsObject GetModuleNamespace(JsModule module, ModulePhase phase = ModulePhase.Evaluation, NameSet? importedNames = null)
     {
         var deferred = phase == ModulePhase.Defer;
         if (importedNames is null && (deferred ? module.DeferredNamespace : module.Namespace) is { } existing)
             return existing;
 
-        var names = new List<string>();
-        foreach (var name in module.GetExportedNames([]))
+        var exports = new List<(string Name, ResolvedBinding Binding)>();
+        foreach (var name in module.GetExportedNames())
         {
             // A deferred namespace is not a thenable
             if (!ImportedNames.Contains(importedNames, name) || (deferred && name == "then"))
                 continue;
 
-            var resolution = module.ResolveExport(name, []);
+            var resolution = module.ResolveExport(name);
             if (resolution is not null && resolution != ResolvedBinding.Ambiguous)
             {
-                names.Add(name);
+                exports.Add((name, resolution));
             }
         }
 
-        var ns = new ModuleNamespaceObject(module, names, deferred);
+        var ns = new ModuleNamespaceObject(module, exports, deferred);
         if (importedNames is null)
         {
             if (deferred)
@@ -1100,13 +1419,13 @@ internal static class ModuleOperations
                 return Reject(capability, realm, "Unsupported import attribute");
 
             // The exports option lists the names of a filtered namespace (https://tc39.es/proposal-deferred-reexports/)
-            List<string>? importedNames = null;
+            NameSet? importedNames = null;
             if (options.TryGetObject() is { } optionsObj && optionsObj.Get(ExportsKey) is { IsUndefined: false } exports)
             {
                 if (!exports.IsObject)
                     return Reject(capability, realm, "The 'exports' option of import() must be an iterable object");
 
-                importedNames = [];
+                importedNames = new NameSet();
                 var iterator = IteratorOperations.GetIterator(exports);
                 while (IteratorOperations.IteratorStepValue(iterator, out var next))
                 {
@@ -1118,14 +1437,11 @@ internal static class ModuleOperations
                         return capability.Promise;
                     }
 
-                    if (!importedNames.Contains(next.AsString(), StringComparer.Ordinal))
-                    {
-                        importedNames.Add(next.AsString());
-                    }
+                    importedNames.Add(next.AsString());
                 }
             }
 
-            request = ModuleRequest.Create(specifierString, attributes, phase, new ImportedNames([], importedNames));
+            request = ModuleRequest.Create(specifierString, attributes, phase, new ImportedNames(NameSet.Empty, importedNames));
         }
         catch (JsException ex)
         {
@@ -1144,7 +1460,7 @@ internal static class ModuleOperations
     }
 
     /// <summary>ContinueDynamicImport(payload, moduleCompletion, importedNames)</summary>
-    private static void ContinueDynamicImport(DynamicImportPayload payload, JsModule? module, JsValue error, List<string>? importedNames)
+    private static void ContinueDynamicImport(DynamicImportPayload payload, JsModule? module, JsValue error, NameSet? importedNames)
     {
         var capability = payload.Capability;
         if (module is null)
@@ -1190,7 +1506,7 @@ internal static class ModuleOperations
         {
             foreach (var name in importedNames)
             {
-                var resolution = module.ResolveExport(name, []);
+                var resolution = module.ResolveExport(name);
                 if (resolution is null || resolution == ResolvedBinding.Ambiguous)
                 {
                     state.Capability.Reject(module.Realm.CreateError(ErrorType.ReferenceError, GetResolutionError(name, resolution, module)));
@@ -1201,11 +1517,20 @@ internal static class ModuleOperations
 
         // import.defer(): only the asynchronous dependencies are evaluated. The export defer declarations are evaluated on
         // access to the namespace, only their asynchronous dependencies are evaluated now
-        var evaluationList = state.Phase == ModulePhase.Defer ? GatherAsynchronousTransitiveDependencies(module) : [module];
+        var evaluationList = new OrderedSet<JsModule>();
+        if (state.Phase == ModulePhase.Defer)
+        {
+            GatherAsynchronousTransitiveDependencies(evaluationList, module, new PreviouslyImportedNames());
+        }
+        else
+        {
+            evaluationList.Add(module);
+        }
+
         if (module is JsCyclicModule cyclic)
         {
             var optionalRequests = cyclic.GetOptionalIndirectExportsModuleRequests(state.ImportedNames);
-            AddUnique(evaluationList, GatherAsynchronousTransitiveDependenciesForRequests(cyclic, optionalRequests, [], new PreviouslyImportedNames()));
+            GatherAsynchronousTransitiveDependenciesForRequests(evaluationList, cyclic, optionalRequests, [], new PreviouslyImportedNames());
         }
 
         if (evaluationList.Count == 0)
@@ -1254,7 +1579,7 @@ internal static class ModuleOperations
             state);
     }
 
-    private sealed record DynamicImportState(PromiseCapability Capability, JsModule Module, ModulePhase Phase, List<string>? ImportedNames);
+    private sealed record DynamicImportState(PromiseCapability Capability, JsModule Module, ModulePhase Phase, NameSet? ImportedNames);
 
     private sealed class PromiseAllState(PromiseCapability capability, int remaining)
     {

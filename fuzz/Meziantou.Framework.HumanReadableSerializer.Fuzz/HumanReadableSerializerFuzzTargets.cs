@@ -1,4 +1,7 @@
+using System.Buffers;
+using System.Collections.Immutable;
 using System.Globalization;
+using System.Text;
 using Meziantou.Framework.Fuzzing;
 using Meziantou.Framework.HumanReadable;
 
@@ -19,6 +22,8 @@ public static class HumanReadableSerializerFuzzTargets
     [
         " ", "  ", "\t", "\r", "\n", "\r\n", "\f", "\0", "\u007F", "\u0085", "\u00A0", "\u00AD", "\u2028", "\u2029", "\u200B", "\u200C", "\u200D", "\u2060", "\uFEFF", "\u202E", "\u3000",
         "\uD83D\uDC68", "\uD83D\uDC69", "\u2764\uFE0F", "\uD83C\uDFFD", "\u0915\u094D", "a", "-", ":", "~",
+        "\uFE0F", "\uFE0E", "\u20E3", "\u3164", "\u115F", "\u034F", "\u180B", "\u2800", "\uD800", "\uDC00", "\uDB40\uDC61", "\uDB40\uDC7F", "\uDB40\uDD00", "\uD83C\uDFF4\uDB40\uDC67\uDB40\uDC62\uDB40\uDC73\uDB40\uDC63\uDB40\uDC74\uDB40\uDC7F",
+        "<null>", "[]", "{}", "1", "true", "\"", "\\", "- ", ": ", "<1; 2>",
     ];
 
     // The texts of the unit tests about invisible characters and line breaks
@@ -30,6 +35,9 @@ public static class HumanReadableSerializerFuzzTargets
         "a\u200Db", "\uD83D\uDC68\u200Db", "a\u200D\uD83D\uDC69", "\uD83D\uDC68\u200D", "\u200D\uD83D\uDC69", "\u0915\u094D\u200D\u0937", "a\u200Cb", "\uD83D\uDC68\u200C\uD83D\uDC69",
         "  The quick brown fox jumps over the lazy dog\u00ADThe quick brown fox jumps over the lazy dog\t\uD83D\uDC68\u200D\uD83D\uDC69The quick brown fox\u200D~ ",
         "\uD800", "a\uDC00b",
+        "a\uDB40\uDC61b", "a\uDB40\uDD00b", "a\u3164b\uFFA0\u115F\u1160\u034F\u180B\u17B4", "a \u2800", "1\uFE0F\u20E3 1\uFE0F", "\u2764\uFE0F\uFE0F", "a\uFE00",
+        "\uD83C\uDFF4\uDB40\uDC67\uDB40\uDC62\uDB40\uDC73\uDB40\uDC63\uDB40\uDC74\uDB40\uDC7F!", "\uD83C\uDFF4\uDB40\uDC67\uDB40\uDC62",
+        "<null>", "[]", "{}", "1", "-1.5E+20", "true", "B: 1\nC: 2", "- a\n- b", "\"1\"", "C:\\a: \"b\"", "<1; 2.5>",
     ];
 
     private static readonly HumanReadableSerializerOptions ExceptionOptions = CreateExceptionOptions(showInvisibleCharacters: false);
@@ -162,17 +170,166 @@ public static class HumanReadableSerializerFuzzTargets
         foreach (var line in output.Split('\n'))
         {
             FuzzAssert.False(line.Length > 0 && ((!isIndented && line[0] is ' ') || line[^1] is ' '), "A line starts or ends with a space: " + FuzzAssert.Format(line));
-            for (var i = 0; i < line.Length; i++)
+            Rune? previous = null;
+            var isInFlag = false;
+            for (var i = 0; i < line.Length;)
             {
-                var c = line[i];
-                if (c is ' ' or ZeroWidthJoiner)
-                    continue;
+                FuzzAssert.True(Rune.DecodeFromUtf16(line.AsSpan(i), out var rune, out var charsConsumed) is OperationStatus.Done, "An unpaired surrogate is left in the output");
+                i += charsConsumed;
 
-                var category = char.GetUnicodeCategory(c);
-                FuzzAssert.False(char.IsWhiteSpace(c) || category is UnicodeCategory.Control or UnicodeCategory.Format or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator,
-                    "An invisible character is left in the output: U+" + ((int)c).ToString("X4", CultureInfo.InvariantCulture));
+                var isTag = rune.Value is >= 0xE0020 and <= 0xE007F;
+                isInFlag = rune.Value is 0x1F3F4 || (isInFlag && isTag);
+                var isAllowed = rune.Value is ' ' or ZeroWidthJoiner || (isTag && isInFlag);
+                if (rune.Value is 0xFE0E or 0xFE0F)
+                {
+                    // Only allowed after an emoji: a symbol, a keycap or a punctuation mark
+                    isAllowed = previous is { } emoji && !IsInvisible(emoji) && (emoji.Value is 0x2139 || !Rune.IsLetter(emoji)) && (!Rune.IsDigit(emoji) || (i < line.Length && line[i] is '\u20E3'));
+                }
+
+                FuzzAssert.False(!isAllowed && IsInvisible(rune), $"An invisible character is left in the output: U+{rune.Value:X4}");
+                previous = rune;
             }
         }
+
+        static bool IsInvisible(Rune rune)
+        {
+            return Rune.IsWhiteSpace(rune)
+                || Rune.GetUnicodeCategory(rune) is UnicodeCategory.Control or UnicodeCategory.Format or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator
+                || rune.Value is 0x034F or 0x115F or 0x1160 or 0x17B4 or 0x17B5 or (>= 0x180B and <= 0x180F) or 0x2800 or 0x3164 or (>= 0xFE00 and <= 0xFE0F) or 0xFFA0 or (>= 0xE0000 and <= 0xE0FFF);
+        }
+    }
+
+    /// <summary>
+    /// The input is a text. With <see cref="HumanReadableSerializerOptions.QuoteAmbiguousStrings"/>, a string is written as is or quoted, and the string that has the text
+    /// of another value (an object, a list or a number built from the input) is always quoted.
+    /// </summary>
+    [FuzzTarget("human-readable-serializer-quote")]
+    [FuzzSeedSource(nameof(GetTextSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void QuoteAmbiguousStrings(string text)
+    {
+        var normalizedText = text.ReplaceLineEndings("\n");
+        var output = HumanReadableSerializer.Serialize(text, QuoteOptions);
+        if (output is ['"', ..])
+        {
+            FuzzAssert.True(output is ['"', .., '"'], "The closing quote is missing");
+            FuzzAssert.Equal(normalizedText, Unquote(output[1..^1]), "The quoted string is not the original one");
+        }
+        else
+        {
+            FuzzAssert.Equal(normalizedText, output, "A string that is not quoted is not written as is");
+        }
+
+        var multiDimensionalArray = Array.CreateInstance(typeof(string), 1, 1);
+        multiDimensionalArray.SetValue(text, 0, 0);
+
+        object?[] values =
+        [
+            null,
+            new object(),
+            Array.Empty<int>(),
+            text.Length,
+            text.Length / 7d,
+            text.Length % 2 is 0,
+            new System.Numerics.Complex(text.Length, 1),
+            new[] { text },
+            multiDimensionalArray,
+            new Dictionary<string, string>(StringComparer.Ordinal) { [text] = text },
+            new { Value = text },
+        ];
+        foreach (var value in values)
+        {
+            var valueText = HumanReadableSerializer.Serialize(value, QuoteOptions);
+            FuzzAssert.True(HumanReadableSerializer.Serialize(valueText, QuoteOptions) is ['"', ..], "A string is written as another value: " + FuzzAssert.Format(valueText));
+        }
+
+        static string Unquote(string value)
+        {
+            var sb = new StringBuilder();
+            for (var i = 0; i < value.Length; i++)
+            {
+                FuzzAssert.False(value[i] is '"', "A quote is not escaped");
+                if (value[i] is '\\')
+                {
+                    i++;
+                    FuzzAssert.True(i < value.Length && value[i] is '"' or '\\', "Invalid escape sequence");
+                }
+
+                sb.Append(value[i]);
+            }
+
+            return sb.ToString();
+        }
+    }
+
+    /// <summary>
+    /// The input is a text whose items are separated by commas. An <see cref="ImmutableHashSet{T}"/> or an <see cref="ImmutableDictionary{TKey, TValue}"/> is written the same way
+    /// whatever the hash codes of its items, and has the same lines as a list.
+    /// </summary>
+    [FuzzTarget("human-readable-serializer-unordered")]
+    [FuzzSeedSource(nameof(GetUnorderedSeeds))]
+    [FuzzDictionary(nameof(UnorderedTokens))]
+    internal static void SerializeUnorderedCollections(string text)
+    {
+        var items = text.Split(',').Distinct(StringComparer.Ordinal).ToArray();
+        var comparers = new[] { new SeededComparer(1), new SeededComparer(-7919) };
+
+        var sets = comparers.Select(comparer => HumanReadableSerializer.Serialize(new { Items = new object[] { ImmutableHashSet.Create(comparer, items), 1 } })).ToArray();
+        FuzzAssert.Equal(sets[0], sets[1], "The output of a set depends on the hash codes");
+        var list = HumanReadableSerializer.Serialize(new { Items = new object[] { items, 1 } });
+        FuzzAssert.Equal(SortLines(list), SortLines(sets[0]), "The items of the set are not written as the items of a list");
+
+        var dictionaries = comparers.Select(comparer => HumanReadableSerializer.Serialize(new { Items = items.ToImmutableDictionary(item => item, item => item.Length, comparer) })).ToArray();
+        FuzzAssert.Equal(dictionaries[0], dictionaries[1], "The output of a dictionary depends on the hash codes");
+        var sortedDictionary = new SortedDictionary<string, int>(items.ToDictionary(item => item, item => item.Length, StringComparer.Ordinal), StringComparer.Ordinal);
+        FuzzAssert.Equal(HumanReadableSerializer.Serialize(new { Items = sortedDictionary }), dictionaries[0], "The keys of the dictionary are not sorted");
+
+        // The marker of the first item is on the line of the parent item
+        static string SortLines(string value) => string.Join('\n', value.Split('\n').Select(line => line.TrimStart(' ', '-')).Order(StringComparer.Ordinal));
+    }
+
+    private static readonly string[] UnorderedTokens = [",", "\n", " ", "- ", "a", "b", "aa"];
+
+    private static readonly HumanReadableSerializerOptions QuoteOptions = CreateQuoteOptions();
+
+    private static HumanReadableSerializerOptions CreateQuoteOptions()
+    {
+        var options = new HumanReadableSerializerOptions { QuoteAmbiguousStrings = true };
+        options.MakeReadOnly();
+        return options;
+    }
+
+    // The order of the immutable collections depends on the hash codes, which this comparer changes without starting another process
+    private sealed class SeededComparer(int seed) : IEqualityComparer<string>
+    {
+        public bool Equals(string? x, string? y) => string.Equals(x, y, StringComparison.Ordinal);
+
+        public int GetHashCode(string obj)
+        {
+            var hash = seed;
+            foreach (var c in obj)
+            {
+                hash = unchecked((hash * 31) + (c * seed));
+            }
+
+            return hash;
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetTextSeeds()
+    {
+        for (var i = 0; i < Examples.Length; i++)
+        {
+            yield return FuzzSeed.FromText("text-" + i.ToString(CultureInfo.InvariantCulture), [], Examples[i]);
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetUnorderedSeeds()
+    {
+        yield return FuzzSeed.FromText("words", [], "eps,beta,alpha,gamma,delta");
+        yield return FuzzSeed.FromText("single", [], "a");
+        yield return FuzzSeed.FromText("empty-item", [], "b,,a");
+        yield return FuzzSeed.FromText("multi-line-items", [], "c\nd,b\n\na,\n,a");
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetSeeds()

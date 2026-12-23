@@ -19,6 +19,7 @@ using System.Net.Http.Json;
 using System.Numerics;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Runtime.Intrinsics;
 using System.Xml;
 using Meziantou.Framework.HumanReadable.Converters;
 using Meziantou.Framework.HumanReadableSerializer.FSharp.Tests;
@@ -4157,6 +4158,401 @@ public sealed partial class SerializerTests : SerializerTestsBase
             - [6]: 2
             - [7]: 3
             """);
+    }
+
+    [Fact]
+    public void MultiDimensionalArray_Cycle()
+    {
+        var data = new object[2, 2];
+        data[1, 0] = new { Parent = data };
+
+        var exception = Assert.Throws<HumanReadableSerializerException>(() => HumanReadableSerializer.Serialize(data));
+        Assert.Equal("Cycle detected: $[1, 0].Parent refers to $ (object[,]).", exception.Message);
+
+        var arrayWithLowerBounds = Array.CreateInstance(typeof(object), lengths: [2, 3], lowerBounds: [5, -1]);
+        arrayWithLowerBounds.SetValue(new object[] { arrayWithLowerBounds }, 6, 1);
+        exception = Assert.Throws<HumanReadableSerializerException>(() => HumanReadableSerializer.Serialize(arrayWithLowerBounds));
+        Assert.StartsWith("Cycle detected: $[6, 1][0] refers to $ ", exception.Message);
+    }
+
+    [Fact]
+    public void MultiDimensionalArray_NestedValues()
+    {
+        AssertSerialization(new { Data = new object?[,] { { "a\nb", null }, { new { X = 1, Y = 2 }, "" } } }, """
+            Data:
+              - [0, 0]: a
+                b
+              - [0, 1]: <null>
+              - [1, 0]: X: 1
+                Y: 2
+              - [1, 1]:
+            """);
+    }
+
+    [Fact]
+    public void MultiDimensionalArray_DoesNotAllocateTheIndices()
+    {
+        var expected = GetAllocatedBytes(new int[100_000]);
+        var actual = GetAllocatedBytes(new int[100, 1000]);
+
+        // The difference is the text of the indices in the output
+        Assert.InRange(actual, 0, expected * 3);
+    }
+
+    [Fact]
+    public void Dictionary_ScalarKeys_DoesNotAllocateAWriterPerKey()
+    {
+        var expected = GetAllocatedBytes(Enumerable.Range(0, 20_000).ToDictionary(i => i.ToString(CultureInfo.InvariantCulture), StringComparer.Ordinal));
+        var actual = GetAllocatedBytes(Enumerable.Range(0, 20_000).ToDictionary(i => i));
+        Assert.InRange(actual, 0, expected * 5);
+    }
+
+    private static long GetAllocatedBytes(object value, HumanReadableSerializerOptions? options = null)
+    {
+        // The first calls create the converters and set the initial size of the buffer
+        for (var i = 0; i < 3; i++)
+        {
+            HumanReadableSerializer.Serialize(value, options);
+        }
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        HumanReadableSerializer.Serialize(value, options);
+        return GC.GetAllocatedBytesForCurrentThread() - before;
+    }
+
+    [Fact]
+    public void Dictionary_ScalarKeys_ConverterThrows()
+    {
+        var options = new HumanReadableSerializerOptions();
+        options.Converters.Add(new UnbalancedInt32Converter());
+
+        // The writer of the keys is reused, but not the state that the converter left
+        AssertSerialization(new Dictionary<int, string> { [1] = "a", [2] = "b" }, options, "1: a\n2: b");
+        Assert.Throws<InvalidOperationException>(() => HumanReadableSerializer.Serialize(new Dictionary<int, string> { [1] = "a", [-1] = "b" }, options));
+        AssertSerialization(new Dictionary<int, string> { [1] = "a", [2] = "b" }, options, "1: a\n2: b");
+    }
+
+    private sealed class UnbalancedInt32Converter : HumanReadableConverter<int>
+    {
+        protected override void WriteValue(HumanReadableTextWriter writer, int value, HumanReadableSerializerOptions options)
+        {
+            writer.StartObject();
+            writer.WriteValue(value.ToString(CultureInfo.InvariantCulture));
+            if (value < 0)
+                throw new InvalidOperationException();
+        }
+    }
+
+    [Fact]
+    public void ImmutableArray_Default()
+    {
+        AssertSerialization(new { Items = default(ImmutableArray<int>), Name = "a" }, "Items: <null>\nName: a");
+        AssertSerialization(new { Items = ImmutableArray<int>.Empty, Name = "a" }, "Items: []\nName: a");
+        AssertSerialization(new { Items = default(ImmutableArray<KeyValuePair<string, int>>), Name = "a" }, "Items: <null>\nName: a");
+        AssertSerialization(default(ImmutableArray<string>), options: null, typeof(IEnumerable<object>), "<null>");
+        AssertSerialization(default(ImmutableArray<string>), options: null, typeof(IEnumerable), "<null>");
+        AssertSerialization(new[] { default, ImmutableArray.Create(1) }, "- <null>\n- - 1");
+    }
+
+    [Fact]
+    public void ArraySegment_Default()
+    {
+        AssertSerialization(new { Items = default(ArraySegment<int>), Name = "a" }, "Items: <null>\nName: a");
+        AssertSerialization(new { Items = new ArraySegment<int>([1, 2, 3], 1, 0), Name = "a" }, "Items: []\nName: a");
+        AssertSerialization(new { Items = new ArraySegment<int>([1, 2, 3], 1, 1), Name = "a" }, "Items:\n  - 2\nName: a");
+    }
+
+    [Theory]
+    [InlineData(HumanReadableIgnoreCondition.Never, "Array: <null>\nSegment: <null>\nEmpty: []\nName: a")]
+    [InlineData(HumanReadableIgnoreCondition.WhenWritingDefault, "Empty: []\nName: a")]
+    [InlineData(HumanReadableIgnoreCondition.WhenWritingEmptyCollection, "Array: <null>\nSegment: <null>\nName: a")]
+    [InlineData(HumanReadableIgnoreCondition.WhenWritingDefaultOrEmptyCollection, "Name: a")]
+    public void DefaultCollections_IgnoreCondition(HumanReadableIgnoreCondition condition, string expected)
+    {
+        var value = new { Array = default(ImmutableArray<int>), Segment = default(ArraySegment<int>), Empty = ImmutableArray<int>.Empty, Name = "a" };
+        AssertSerialization(value, new HumanReadableSerializerOptions { DefaultIgnoreCondition = condition }, expected);
+    }
+
+    [Fact]
+    public void ByRefLikeMembers_AreIgnored()
+    {
+        AssertSerialization(new WithSpan(), "Name: a");
+        AssertSerialization(new WithSpan(), new HumanReadableSerializerOptions { DefaultIgnoreCondition = HumanReadableIgnoreCondition.WhenWritingDefault }, "Name: a");
+    }
+
+    [Fact]
+    public void ByRefLikeMembers_ExplicitlyIncluded()
+    {
+        var options = new HumanReadableSerializerOptions();
+        options.AddAttribute(typeof(WithSpan), nameof(WithSpan.Data), new HumanReadableIncludeAttribute());
+
+        var exception = Assert.Throws<NotSupportedException>(() => HumanReadableSerializer.Serialize(new WithSpan(), options));
+        Assert.Contains("WithSpan.Data", exception.Message, StringComparison.Ordinal);
+
+        var ignoreOptions = options with { };
+        ignoreOptions.IgnoreMembersThatThrow();
+        AssertSerialization(new WithSpan(), ignoreOptions, "Name: a");
+    }
+
+    private sealed class WithSpan
+    {
+        public string Name => "a";
+        public ReadOnlySpan<byte> Data => "abc"u8;
+        public Span<int> Items => new int[1];
+    }
+
+    [Fact]
+    public void Encoding_WebName()
+    {
+        AssertSerialization(new { Utf8 = Encoding.UTF8, Utf16 = Encoding.Unicode, Ascii = Encoding.ASCII, Null = (Encoding?)null }, """
+            Utf8: utf-8
+            Utf16: utf-16
+            Ascii: us-ascii
+            Null: <null>
+            """);
+        AssertSerialization(new CustomEncoding(), "Meziantou.Framework.HumanReadable.Tests.SerializerTests+CustomEncoding");
+    }
+
+    private sealed class CustomEncoding : Encoding
+    {
+        public override int GetByteCount(char[] chars, int index, int count) => 0;
+        public override int GetBytes(char[] chars, int charIndex, int charCount, byte[] bytes, int byteIndex) => 0;
+        public override int GetCharCount(byte[] bytes, int index, int count) => 0;
+        public override int GetChars(byte[] bytes, int byteIndex, int byteCount, char[] chars, int charIndex) => 0;
+        public override int GetMaxByteCount(int charCount) => 0;
+        public override int GetMaxCharCount(int byteCount) => 0;
+    }
+
+    private static readonly string[] UnorderedKeys = ["eps", "beta", "alpha", "gamma", "delta", "Zeta", "10", "9"];
+
+    [Fact]
+    public void ImmutableDictionary_StringKeys_AreSorted()
+    {
+        const string Expected = "10: 2\n9: 1\nZeta: 4\nalpha: 5\nbeta: 4\ndelta: 5\neps: 3\ngamma: 5";
+        var value = UnorderedKeys.ToImmutableDictionary(key => key, key => key.Length, StringComparer.Ordinal);
+        AssertSerialization(value, Expected);
+        AssertSerialization(value.ToBuilder(), Expected);
+        AssertSerialization(value, new HumanReadableSerializerOptions { DictionaryKeyOrder = StringComparer.OrdinalIgnoreCase }, "10: 2\n9: 1\nalpha: 5\nbeta: 4\ndelta: 5\neps: 3\ngamma: 5\nZeta: 4");
+    }
+
+    [Fact]
+    public void ImmutableDictionary_ScalarKeys_AreSorted()
+    {
+        var value = new[] { "b", "a", "c" }.ToImmutableDictionary(key => new Uri("https://example.com/" + key), key => key);
+        AssertSerialization(value, """
+            https://example.com/a: a
+            https://example.com/b: b
+            https://example.com/c: c
+            """);
+    }
+
+    [Fact]
+    public void ImmutableDictionary_ObjectKeys_AreSorted()
+    {
+        var value = new[] { "b", "a", "c" }.ToImmutableDictionary(key => new UnorderedKey(key), key => key + "\n" + key);
+        AssertSerialization(new { Value = value }, """
+            Value:
+              - Key:
+                  Name: a
+                Value:
+                  a
+                  a
+              - Key:
+                  Name: b
+                Value:
+                  b
+                  b
+              - Key:
+                  Name: c
+                Value:
+                  c
+                  c
+            """);
+    }
+
+    private sealed record UnorderedKey(string Name);
+
+    [Fact]
+    public void ImmutableHashSet_AreSorted()
+    {
+        const string Expected = "- 10\n- 9\n- Zeta\n- alpha\n- beta\n- delta\n- eps\n- gamma";
+        var value = UnorderedKeys.ToImmutableHashSet(StringComparer.Ordinal);
+        AssertSerialization(value, Expected);
+        AssertSerialization(value.ToBuilder(), Expected);
+        AssertSerialization(ImmutableHashSet<string>.Empty, "[]");
+        AssertSerialization(ImmutableHashSet.Create("a"), "- a");
+        Assert.Equal(Expected.Replace("\n", "\r\n", StringComparison.Ordinal), HumanReadableSerializer.Serialize(value, new HumanReadableSerializerOptions { NewLine = "\r\n" }));
+    }
+
+    [Fact]
+    public void ImmutableHashSet_NestedAndMultiLineItems()
+    {
+        var value = new
+        {
+            Items = new object[]
+            {
+                ImmutableHashSet.Create("c", "b\nb", "", "a"),
+                ImmutableHashSet.Create<object>(ImmutableHashSet.Create(3, 1), ImmutableHashSet.Create(2, 4)),
+            },
+            Name = "a",
+        };
+
+        AssertSerialization(value, """
+            Items:
+              - -
+                - a
+                - b
+                  b
+                - c
+              - - - 1
+                  - 3
+                - - 2
+                  - 4
+            Name: a
+            """);
+    }
+
+    [Fact]
+    public void ImmutableHashSet_Cycle()
+    {
+        var parent = new CycleNode { Name = "root" };
+        var value = new { Set = ImmutableHashSet.Create(new object[] { new { Name = "b", Parent = parent }, new { Name = "a", Parent = parent } }) };
+        parent.Next = new CycleNode { Name = "child", Next = parent };
+
+        // The path does not contain the index of the item, which is not deterministic
+        AssertSerialization(value, new HumanReadableSerializerOptions { CycleHandling = HumanReadableCycleHandling.WriteMarker }, """
+            Set:
+              - Name: a
+                Parent:
+                  Name: root
+                  Next:
+                    Name: child
+                    Next: <cycle: $.Set[*].Parent>
+              - Name: b
+                Parent:
+                  Name: root
+                  Next:
+                    Name: child
+                    Next: <cycle: $.Set[*].Parent>
+            """);
+    }
+
+    [Fact]
+    public void ImmutableSortedCollections_KeepTheOrderOfTheirComparer()
+    {
+        var comparer = Comparer<string>.Create((a, b) => StringComparer.Ordinal.Compare(b, a));
+        AssertSerialization(ImmutableSortedSet.Create(comparer, "a", "c", "b"), "- c\n- b\n- a");
+        AssertSerialization(new[] { "a", "c", "b" }.ToImmutableSortedDictionary(key => key, _ => 1, comparer), "c: 1\nb: 1\na: 1");
+    }
+
+    [Fact]
+    public void NumericsVectors()
+    {
+        var value = new
+        {
+            Vector2 = new Vector2(1, 2.5f),
+            Vector3 = new Vector3(1, 2, -3),
+            Vector4 = new Vector4(1, 2, 3, float.NaN),
+            Quaternion = new Quaternion(1, 2, 3, 4),
+            Plane = new Plane(1, 2, 3, 4),
+            Matrix3x2 = new Matrix3x2(1, 2, 3, 4, 5, 6),
+            Matrix4x4 = new Matrix4x4(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16),
+        };
+
+        AssertSerialization(value, """
+            Vector2: <1; 2.5>
+            Vector3: <1; 2; -3>
+            Vector4: <1; 2; 3; NaN>
+            Quaternion: <1; 2; 3; 4>
+            Plane:
+              Normal: <1; 2; 3>
+              D: 4
+            Matrix3x2:
+              - <1; 2>
+              - <3; 4>
+              - <5; 6>
+            Matrix4x4:
+              - <1; 2; 3; 4>
+              - <5; 6; 7; 8>
+              - <9; 10; 11; 12>
+              - <13; 14; 15; 16>
+            """);
+    }
+
+    [Fact]
+    public void HardwareVectors()
+    {
+        AssertSerialization(Vector64.Create(1, 2), "<1; 2>");
+        AssertSerialization(Vector128.Create(1.5d, 2), "<1.5; 2>");
+        AssertSerialization(Vector256.Create(1L, 2, 3, 4), "<1; 2; 3; 4>");
+        AssertSerialization(Vector512.Create(1L, 2, 3, 4, 5, 6, 7, 8), "<1; 2; 3; 4; 5; 6; 7; 8>");
+        AssertSerialization(new Vector<long>(3), "<" + string.Join("; ", Enumerable.Repeat("3", Vector<long>.Count)) + ">");
+    }
+
+    [Fact]
+    public void HardwareVectors_UnsupportedElementType()
+    {
+        // The members of these types throw
+        var value = new
+        {
+            Vector = default(Vector<bool>),
+            Vector64 = default(Vector64<char>),
+            Vector128 = default(Vector128<DayOfWeek>),
+            Vector256 = default(Vector256<decimal>),
+            Vector512 = default(Vector512<bool>),
+            Name = "a",
+        };
+
+        AssertSerialization(value, """
+            Vector: {}
+            Vector64: {}
+            Vector128: {}
+            Vector256: {}
+            Vector512: {}
+            Name: a
+            """);
+    }
+
+    [Theory]
+    [InlineData("a\uDB40\uDC61b", "a<U+E0061>b")] // Tag
+    [InlineData("a\uDB40\uDC01b", "a<U+E0001>b")] // Language tag
+    [InlineData("a\uDB40\uDD00b", "a<U+E0100>b")] // Variation selector 17
+    [InlineData("\uD834\uDD73", "<U+1D173>")] // Musical symbol begin beam
+    [InlineData("a\u3164b", "a<U+3164>b")]
+    [InlineData("a\uFFA0b", "a<U+FFA0>b")]
+    [InlineData("\u115F\u1160", "<U+115F><U+1160>")]
+    [InlineData("a\u034Fb", "a<U+034F>b")]
+    [InlineData("\u180B\u180C\u180D\u180E\u180F", "<U+180B><U+180C><U+180D><U+180E><U+180F>")]
+    [InlineData("\u17B4\u17B5", "<U+17B4><U+17B5>")]
+    [InlineData("a\uFE00b\uFE0F", "a<U+FE00>b<U+FE0F>")]
+    [InlineData("\uFE0F", "<U+FE0F>")]
+    [InlineData("a \u2800", "a <U+2800>")]
+    [InlineData("\u2764\uFE0F\uFE0F", "\u2764\uFE0F<U+FE0F>")]
+    [InlineData("1\uFE0F", "1<U+FE0F>")]
+    // Emoji sequences
+    [InlineData("\u2764\uFE0F", "\u2764\uFE0F")]
+    [InlineData("\u2764\uFE0E", "\u2764\uFE0E")]
+    [InlineData("1\uFE0F\u20E3 #\uFE0F\u20E3", "1\uFE0F\u20E3 #\uFE0F\u20E3")] // Keycaps
+    [InlineData("\u2139\uFE0F\u203C\uFE0F\u3030\uFE0F", "\u2139\uFE0F\u203C\uFE0F\u3030\uFE0F")]
+    [InlineData("\uD83C\uDFF3\uFE0F\u200D\uD83C\uDF08", "\uD83C\uDFF3\uFE0F\u200D\uD83C\uDF08")] // Rainbow flag
+    [InlineData("\uD83C\uDFF4\uDB40\uDC67\uDB40\uDC62\uDB40\uDC73\uDB40\uDC63\uDB40\uDC74\uDB40\uDC7F!", "\uD83C\uDFF4\uDB40\uDC67\uDB40\uDC62\uDB40\uDC73\uDB40\uDC63\uDB40\uDC74\uDB40\uDC7F!")] // Scotland (gbsct)
+    // Black flags followed by tags that are not a subdivision
+    [InlineData("\uD83C\uDFF4\uDB40\uDC67\uDB40\uDC62", "\uD83C\uDFF4<U+E0067><U+E0062>")]
+    [InlineData("\uD83C\uDFF4\uDB40\uDC67\uDB40\uDC62\uDB40\uDC7F", "\uD83C\uDFF4<U+E0067><U+E0062><U+E007F>")]
+    public void String_InvisibleChar_NoGlyph(string value, string expected)
+    {
+        AssertSerialization(value, new HumanReadableSerializerOptions { ShowInvisibleCharactersInValues = true }, expected);
+        AssertSerialization(value, value);
+    }
+
+    [Fact]
+    public void String_InvisibleChar_LoneSurrogates()
+    {
+        // Not a theory: an invalid string cannot be the argument of a test
+        var options = new HumanReadableSerializerOptions { ShowInvisibleCharactersInValues = true };
+        AssertSerialization("a\uD800b", options, "a<U+D800>b");
+        AssertSerialization("\uDC61\uD83D", options, "<U+DC61><U+D83D>");
+        AssertSerialization("\uD83D\uD83D\uDC68", options, "<U+D83D>\uD83D\uDC68");
     }
 
     [Fact]

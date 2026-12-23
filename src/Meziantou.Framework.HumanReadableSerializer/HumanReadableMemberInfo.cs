@@ -2,6 +2,7 @@ using System.Collections;
 using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.ExceptionServices;
+using Meziantou.Framework.HumanReadable.Utils;
 
 namespace Meziantou.Framework.HumanReadable;
 
@@ -163,8 +164,18 @@ internal sealed class HumanReadableMemberInfo
         if (ignoreAttributes is null)
             return null;
 
+        // PropertyInfo.GetValue dereferences the value of a ref-returning property (e.g. ref int Value => ref _value)
+        var memberType = member.PropertyType.IsByRef ? member.PropertyType.GetElementType()! : member.PropertyType;
+
+        // Reflection cannot read the value of a ref struct (e.g. Span<T>), so these members are only kept when they are explicitly included, to report the error
+        if (memberType.IsByRefLike && options.GetCustomAttribute<HumanReadableIncludeAttribute>(type, member) is null)
+            return null;
+
         object? GetValue(object? instance)
         {
+            if (memberType.IsByRefLike)
+                throw new NotSupportedException($"The value of the member '{member.DeclaringType}.{member.Name}' cannot be read because its type '{memberType}' is a ref struct.");
+
             try
             {
                 return member.GetValue(instance);
@@ -180,8 +191,6 @@ internal sealed class HumanReadableMemberInfo
             }
         }
 
-        // PropertyInfo.GetValue dereferences the value of a ref-returning property (e.g. ref int Value => ref _value)
-        var memberType = member.PropertyType.IsByRef ? member.PropertyType.GetElementType()! : member.PropertyType;
         return Create(type, member, memberType, GetValue, ignoreAttributes, options);
     }
 
@@ -360,7 +369,8 @@ internal sealed class HumanReadableMemberInfo
 
         static bool IsEmptyCollection(object? value)
         {
-            if (value is IEnumerable enumerable)
+            // A default ImmutableArray<T> is written as a null value, which is not an empty collection
+            if (value is IEnumerable enumerable && !CollectionUtils.IsDefault(value))
             {
                 var enumerator = enumerable.GetEnumerator();
                 try

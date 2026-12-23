@@ -46,11 +46,12 @@ internal sealed class ScalarKeyDictionaryConverterFactory : HumanReadableConvert
             if (keys is null)
             {
                 // A key cannot be written as a property name
-                EnumerableConverter<KeyValuePair<TKey, TValue>>.WriteValueCore(writer, entries, options);
+                EnumerableConverter<KeyValuePair<TKey, TValue>>.WriteValueCore(writer, value, options);
                 return;
             }
 
-            DictionaryKeyFormatter.WriteMap(writer, keys, Array.ConvertAll(entries, entry => entry.Value), options);
+            var keyOrder = options.DictionaryKeyOrder ?? (CollectionUtils.IsOrderedByHashCode(value) ? StringComparer.Ordinal : null);
+            DictionaryKeyFormatter.WriteMap(writer, keys, Array.ConvertAll(entries, entry => entry.Value), keyOrder, options);
         }
     }
 }

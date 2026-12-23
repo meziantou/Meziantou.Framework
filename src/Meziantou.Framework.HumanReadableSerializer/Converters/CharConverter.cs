@@ -5,7 +5,7 @@ internal sealed class CharConverter : HumanReadableConverter<char>
     protected override void WriteValue(HumanReadableTextWriter writer, char value, HumanReadableSerializerOptions options)
     {
         ReadOnlySpan<char> buffer = [value];
-        writer.WriteValue(buffer);
+        writer.WriteTextValue(buffer);
     }
 }
 

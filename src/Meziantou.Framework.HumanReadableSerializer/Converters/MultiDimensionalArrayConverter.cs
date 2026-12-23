@@ -12,7 +12,16 @@ internal sealed class MultiDimensionalArrayConverter : HumanReadableConverter
         Debug.Assert(value is not null);
 
         var array = (Array)value;
-        var index = 0L;
+        var lowerBounds = new int[array.Rank];
+        var upperBounds = new int[array.Rank];
+        for (var dimension = 0; dimension < lowerBounds.Length; dimension++)
+        {
+            lowerBounds[dimension] = array.GetLowerBound(dimension);
+            upperBounds[dimension] = array.GetUpperBound(dimension);
+        }
+
+        // The array enumerates its items with the last index changing first
+        var indices = lowerBounds.ToArray();
 
         var hasItem = false;
         foreach (var item in array)
@@ -23,28 +32,20 @@ internal sealed class MultiDimensionalArrayConverter : HumanReadableConverter
                 hasItem = true;
             }
 
-            var indexStr = "";
-            var index2 = index;
-            for (var rank = array.Rank - 1; rank >= 0; rank--)
-            {
-                if (indexStr.Length > 0)
-                {
-                    indexStr = ", " + indexStr;
-                }
-
-                var length = array.GetLongLength(rank);
-                var rankIndex = index2 % length;
-                index2 /= length;
-
-                indexStr = (rankIndex + array.GetLowerBound(rank)).ToString(CultureInfo.InvariantCulture) + indexStr;
-            }
-
-            indexStr = "[" + indexStr + "]: ";
-            writer.StartArrayItem(indexStr);
+            writer.StartArrayItem(indices);
             HumanReadableSerializer.Serialize(writer, item, options);
             writer.EndArrayItem();
 
-            index++;
+            for (var dimension = indices.Length - 1; dimension >= 0; dimension--)
+            {
+                if (indices[dimension] < upperBounds[dimension])
+                {
+                    indices[dimension]++;
+                    break;
+                }
+
+                indices[dimension] = lowerBounds[dimension];
+            }
         }
 
         if (hasItem)

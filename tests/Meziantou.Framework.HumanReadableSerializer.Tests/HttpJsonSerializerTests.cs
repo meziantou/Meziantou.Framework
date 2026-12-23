@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Meziantou.Framework.HumanReadable.ValueFormatters;
 
 namespace Meziantou.Framework.HumanReadable.Tests;
@@ -242,5 +243,117 @@ public sealed class HttpJsonSerializerTests : SerializerTestsBase
               negative: -12.5
               zero: 0
             """);
+    }
+
+    [Fact]
+    public void SerializeAsClassicObject_QuoteAmbiguousStrings()
+    {
+        var options = new HumanReadableSerializerOptions { QuoteAmbiguousStrings = true }.AddJsonFormatter(new JsonFormatterOptions { FormatAsStandardObject = true });
+
+        // Only the strings are quoted, including when a number cannot be represented by a decimal
+        AssertSerialization(JsonNode.Parse("""{"a":1e-30,"b":"1e-30","c":[1.5e300,1,"1"],"d":0.12345678901234567890123456789012,"e":"a"}"""), options, """
+            a: 1e-30
+            b: "1e-30"
+            c:
+              - 1.5e300
+              - 1
+              - "1"
+            d: 0.12345678901234567890123456789012
+            e: a
+            """);
+    }
+
+    [Fact]
+    public void SerializeAsClassicObject_NestedValues()
+    {
+        var options = new HumanReadableSerializerOptions().AddJsonFormatter(new JsonFormatterOptions { FormatAsStandardObject = true });
+
+        AssertSerialization(JsonNode.Parse("""{"a":[],"b":{},"c":null,"d":[null,[1,"x\ny"],{"e":true}],"f":false}"""), options, """
+            a: []
+            b: {}
+            c: <null>
+            d:
+              - <null>
+              - - 1
+                - x
+                  y
+              - e: true
+            f: false
+            """);
+    }
+
+    [Fact]
+    public void SerializeAsClassicObject_MaxDepth()
+    {
+        var options = new HumanReadableSerializerOptions { MaxDepth = 3 }.AddJsonFormatter(new JsonFormatterOptions { FormatAsStandardObject = true });
+        AssertSerialization(JsonNode.Parse("""{"a":{"b":{"c":1}}}"""), options, "a:\n  b:\n    c: 1");
+        Assert.Throws<HumanReadableSerializerException>(() => HumanReadableSerializer.Serialize(JsonNode.Parse("""{"a":{"b":{"c":[1]}}}"""), options));
+    }
+
+    [Fact]
+    public void SerializeAsClassicObject_CustomNodeConverters()
+    {
+        var options = new HumanReadableSerializerOptions().AddJsonFormatter(new JsonFormatterOptions { FormatAsStandardObject = true });
+        options.Converters.Add(new CustomJsonArrayConverter());
+        using var httpContent = new StringContent("""{"a":{"b":[1,2]}}""", encoding: null, "application/json");
+        AssertSerialization(httpContent, options, """
+            Headers:
+              Content-Type: application/json; charset=utf-8
+            Value:
+              a:
+                b: 2 items
+            """);
+
+        // The formatter of the nested nodes is the one registered for application/json
+        var formatter = new JsonFormatter(new JsonFormatterOptions { FormatAsStandardObject = true });
+        var otherOptions = new HumanReadableSerializerOptions();
+        otherOptions.AddFormatter("text/x-custom", formatter);
+        using var customContent = new StringContent("""{"a":{"b":1}}""", encoding: null, "text/x-custom");
+        AssertSerialization(customContent, otherOptions, """
+            Headers:
+              Content-Type: text/x-custom; charset=utf-8
+            Value:
+              a:
+                {
+                  "b": 1
+                }
+            """);
+    }
+
+    private sealed class CustomJsonArrayConverter : HumanReadableConverter<JsonArray>
+    {
+        protected override void WriteValue(HumanReadableTextWriter writer, JsonArray? value, HumanReadableSerializerOptions options)
+        {
+            writer.WriteValue(value!.Count.ToString(CultureInfo.InvariantCulture) + " items");
+        }
+    }
+
+    [Fact]
+    public void SerializeAsClassicObject_AllocationsDoNotDependOnDepth()
+    {
+        var options = new HumanReadableSerializerOptions().AddJsonFormatter(new JsonFormatterOptions { FormatAsStandardObject = true });
+        var expected = GetAllocatedBytes(depth: 1);
+        var actual = GetAllocatedBytes(depth: 40);
+
+        // The indentation makes the output larger
+        Assert.InRange(actual, 0, expected * 6);
+
+        long GetAllocatedBytes(int depth)
+        {
+            JsonNode node = new JsonArray([.. Enumerable.Range(0, 5000).Select(i => (JsonNode)i.ToString(CultureInfo.InvariantCulture))]);
+            for (var i = 0; i < depth; i++)
+            {
+                node = new JsonObject { ["a"] = node };
+            }
+
+            for (var i = 0; i < 3; i++)
+            {
+                HumanReadableSerializer.Serialize(node, options);
+            }
+
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            HumanReadableSerializer.Serialize(node, options);
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
     }
 }

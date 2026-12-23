@@ -195,8 +195,8 @@ public sealed class CssImportTests : IDisposable
         };
         var document = Parse("<style>@import 'a.css'; @import 'b.css'; @import 'common.css'; @import 'missing.css'; @import 'missing.css';</style><style>@import 'common.css';</style><div id=target></div>", loader);
 
-        // The referrer of the rules differs: the style sheet is requested by the document, by a.css and by b.css
-        Assert.Equal(["a.css", "b.css", "common.css", "common.css", "common.css", "missing.css"], loader.Requests.Select(r => r.Url["https://example.com/dir/".Length..]).Order(StringComparer.Ordinal));
+        // The referrer of the rules differs: the style sheet is requested by the document, by a.css and by b.css. A fetch that failed is not shared.
+        Assert.Equal(["a.css", "b.css", "common.css", "common.css", "common.css", "missing.css", "missing.css"], loader.Requests.Select(r => r.Url["https://example.com/dir/".Length..]).Order(StringComparer.Ordinal));
         Assert.Equal("rgb(0, 128, 0)", GetStyle(document, "color"));
 
         // Each rule has its own style sheet
@@ -211,6 +211,37 @@ public sealed class CssImportTests : IDisposable
         document.StyleSheets[1].InsertRule("@import 'common.css';");
         _contexts.EventLoop.RunUntilIdle();
         Assert.Equal(count + 1, loader.Requests.Count);
+    }
+
+    [Fact]
+    public async Task Import_FailedFetch_IsOnlySharedWhileItIsInProgress()
+    {
+        var completion = new TaskCompletionSource<DocumentResource?>();
+        var loader = new FileLoader { Pending = completion.Task };
+        var document = Parse("<style>@import 'a.css';</style><style>@import 'a.css';</style><div id=target></div>", loader);
+        Assert.Single(loader.Requests);
+
+        // The document is still loading: the rules inserted once the fetch failed request the style sheet again
+        completion.SetResult(null);
+        var sheet = document.StyleSheets[0]!;
+        document.QuerySelector("style")!.AddEventListener("error", _ => Import());
+        while (_contexts.EventLoop.HasPendingOperations)
+        {
+            await Task.Delay(1, TestContext.Current.CancellationToken);
+            _contexts.EventLoop.RunUntilIdle();
+        }
+
+        _contexts.EventLoop.RunUntilIdle();
+        Assert.Equal(2, loader.Requests.Count);
+        Assert.Equal("rgb(0, 128, 0)", GetStyle(document, "color"));
+
+        void Import()
+        {
+            Assert.NotEqual(DocumentReadyState.Complete, document.ReadyState);
+            loader.Pending = null;
+            loader["https://example.com/dir/a.css"] = "#target { color: green }";
+            sheet.InsertRule("@import 'a.css';");
+        }
     }
 
     [Fact]
@@ -469,7 +500,7 @@ public sealed class CssImportTests : IDisposable
         public KeyValuePair<string, string>[] ExtraHeaders { get; init; } = [];
 
         /// <summary>When set, the loader completes asynchronously with this task.</summary>
-        public Task<DocumentResource?>? Pending { get; init; }
+        public Task<DocumentResource?>? Pending { get; set; }
 
         public string this[string url]
         {

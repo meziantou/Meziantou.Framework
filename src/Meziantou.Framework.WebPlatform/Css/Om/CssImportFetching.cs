@@ -53,6 +53,12 @@ internal sealed class SharedStyleSheetFetch(StyleSheetFetch fetch, CancellationT
 
     public bool IsCanceled => cancellation.IsCancellationRequested;
 
+    /// <summary>
+    /// Whether the fetch completed without a style sheet that another rule can use: a network error or an error status. A rule that
+    /// requests the style sheet later (e.g. a script that tries again) fetches it again, as the errors are not kept by the browsers.
+    /// </summary>
+    public bool HasFailed => Fetch.Response.IsCompleted && Fetching.GetResult(Fetch.Response).ToDocumentResource() is not { IsOkStatus: true };
+
     /// <summary>Adds a user of the fetch, until its token is canceled. The registration is disposed when the fetch completes.</summary>
     public CancellationTokenRegistration AddUser(CancellationToken token)
     {
@@ -225,8 +231,9 @@ internal static class CssImportFetching
     /// <summary>
     /// Starts the fetch of an @import rule, or returns the fetch of the same request (its URL, mode, credentials mode,
     /// integrity metadata and referrer) that another @import rule of the document already started. As in the browsers, a style
-    /// sheet is fetched once while the document loads, even when its response cannot be stored; once the document is
-    /// loaded, only the requests in progress at the same time are shared (see <see cref="Document.ReleaseSharedStyleSheetFetches"/>).
+    /// sheet is fetched once while the document loads, even when its response cannot be stored, unless the fetch failed (see
+    /// <see cref="SharedStyleSheetFetch.HasFailed"/>); once the document is loaded, only the requests in progress at the same time
+    /// are shared (see <see cref="Document.ReleaseSharedStyleSheetFetches"/>).
     /// The timing of a shared request is reported once. The request is checked for each rule, e.g. against the content security
     /// policies of the document.
     /// </summary>
@@ -234,7 +241,7 @@ internal static class CssImportFetching
     {
         var policyCount = document.ContentSecurityPoliciesOrNull?.Count ?? 0;
         var key = string.Join(' ', Document.GetPreloadKey(request), request.ReferrerPolicy, request.Referrer, initiatorType, request.Integrity);
-        if (sharedFetches.TryGetValue(key, out var sharedFetch) && !sharedFetch.IsCanceled && sharedFetch.PolicyCount == policyCount)
+        if (sharedFetches.TryGetValue(key, out var sharedFetch) && !sharedFetch.IsCanceled && !sharedFetch.HasFailed && sharedFetch.PolicyCount == policyCount)
         {
             if (!Fetching.UpgradeAndCheckRequest(request))
             {

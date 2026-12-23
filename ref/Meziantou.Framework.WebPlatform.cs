@@ -14138,6 +14138,7 @@ namespace Meziantou.Framework.WebPlatform.Dom
 
     public sealed class PresentationDisplayRequest
     {
+        public System.Threading.CancellationToken CancellationToken { get => throw null; }
         public Meziantou.Framework.WebPlatform.Dom.CallbackContext Context { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WebPlatform.Dom.PresentationDisplay> Displays { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<string> Urls { get => throw null; }

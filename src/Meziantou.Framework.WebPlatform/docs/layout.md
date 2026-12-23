@@ -4210,8 +4210,9 @@ positioning), `StickyPosition` the sticky positioning and `StackingContexts` the
   the root at the scroll positions 0 (the containing block of a box whose containing block is a scroll container is its
   scrollable contents, as in Blink; the anonymous block boxes around the inline content of a block container are skipped: the
   containing block of a sticky inline box is the block container). A box in a fixed positioned box of the viewport is
-  constrained by the viewport without its scroll position (it does not move when the viewport scrolls). `ComputeOffset(scrollPositions)` gives the offset (the end edges first, then the start edges computed on
-  the box shifted by them, so that the start edges win, limited by the containing block, as in Blink) for the current scroll positions of the scroll containers; it is added to the `Offset` of
+  constrained by the viewport without its scroll position (it does not move when the viewport scrolls). `ComputeOffset(scrollPositions)` gives the offset (when the box is larger than the
+  sticky view rectangle, the inset of the end edge is first reduced until the box fits, `GetEffectiveInsets`; then the box is
+  moved by its end edges and its start edges, limited by the containing block) for the current scroll positions of the scroll containers; it is added to the `Offset` of
   the fragment (`StickyOffset`). `Apply` runs again after each scroll (the previous offsets are removed first). Nested sticky
   boxes are constrained at the shifted position of their ancestors. The absolutely positioned boxes whose containing block is
   a sticky inline box move with its first fragment (their fragments are children of its block container). The sticky offset

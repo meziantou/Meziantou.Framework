@@ -61,6 +61,7 @@ internal sealed class StickyPositionConstraints
     {
         var view = Scrollport.Translate(scrollPosition);
         var box = StickyBox;
+        var insets = GetEffectiveInsets();
         var dx = 0d;
         var dy = 0d;
 
@@ -92,7 +93,7 @@ internal sealed class StickyPositionConstraints
 
         void ApplyRight(ref double dx)
         {
-            if (Insets.Right is { } right)
+            if (insets.Right is { } right)
             {
                 var delta = Math.Min(0, view.Right - right - (box.Right + dx));
                 dx += Math.Max(delta, Math.Min(0, ContainingBlock.Left - (box.Left + dx)));
@@ -101,7 +102,7 @@ internal sealed class StickyPositionConstraints
 
         void ApplyLeft(ref double dx)
         {
-            if (Insets.Left is { } left)
+            if (insets.Left is { } left)
             {
                 var delta = Math.Max(0, view.Left + left - (box.Left + dx));
                 dx += Math.Min(delta, Math.Max(0, ContainingBlock.Right - (box.Right + dx)));
@@ -110,7 +111,7 @@ internal sealed class StickyPositionConstraints
 
         void ApplyBottom(ref double dy)
         {
-            if (Insets.Bottom is { } bottom)
+            if (insets.Bottom is { } bottom)
             {
                 var delta = Math.Min(0, view.Bottom - bottom - (box.Bottom + dy));
                 dy += Math.Max(delta, Math.Min(0, ContainingBlock.Top - (box.Top + dy)));
@@ -119,12 +120,48 @@ internal sealed class StickyPositionConstraints
 
         void ApplyTop(ref double dy)
         {
-            if (Insets.Top is { } top)
+            if (insets.Top is { } top)
             {
                 var delta = Math.Max(0, view.Top + top - (box.Top + dy));
                 dy += Math.Min(delta, Math.Max(0, ContainingBlock.Bottom - (box.Bottom + dy)));
             }
         }
+    }
+
+    /// <summary>
+    /// Returns the insets that give the sticky view rectangle: "If this results in a sticky view rectangle size in any axis less
+    /// than the size of the border box of the sticky box in that axis, then the effective end-edge inset in the affected axis is
+    /// reduced (possibly becoming negative) to bring the sticky view rectangle's size up to the size of the border box in that
+    /// axis" (https://drafts.csswg.org/css-position-3/#stickypos-insets; the end edge is the one of the containing block).
+    /// </summary>
+    private Sides<double?> GetEffectiveInsets()
+    {
+        var (top, right, bottom, left) = (Insets.Top, Insets.Right, Insets.Bottom, Insets.Left);
+        if (left + right + StickyBox.Width - Scrollport.Width is > 0 and var horizontalExcess)
+        {
+            if (StartSides.Horizontal == PhysicalSide.Right)
+            {
+                left -= horizontalExcess;
+            }
+            else
+            {
+                right -= horizontalExcess;
+            }
+        }
+
+        if (top + bottom + StickyBox.Height - Scrollport.Height is > 0 and var verticalExcess)
+        {
+            if (StartSides.Vertical == PhysicalSide.Bottom)
+            {
+                top -= verticalExcess;
+            }
+            else
+            {
+                bottom -= verticalExcess;
+            }
+        }
+
+        return new Sides<double?>(top, right, bottom, left);
     }
 }
 

@@ -349,8 +349,8 @@ public sealed class PositionedLayoutTests : IDisposable
     [Fact]
     public void Sticky_OverconstrainedStartEdgeWins()
     {
-        // The sticky view rectangle (20px to 100px) is smaller than the box: the bottom edge moves the box up, then the top edge
-        // moves it down again to 20px below the top of the scrollport
+        // The sticky view rectangle (20px to 100px) is smaller than the box: the bottom inset is reduced to give it the size of the
+        // box, 20px below the top of the scrollport
         var document = Parse("""
             <div id=s style='overflow: auto; height: 100px; position: relative'>
               <div style='height: 200px'></div>
@@ -359,6 +359,19 @@ public sealed class PositionedLayoutTests : IDisposable
             </div>
             """);
         Assert.Equal(20, ((HtmlElement)document.GetElementById("a")!).OffsetTop);
+    }
+
+    [Theory]
+    [InlineData("overflow: auto; height: 150px", "height: 60px", "height: 50px", "top: 50px; bottom: 50px; height: 60px", 0, 50)]
+    [InlineData("overflow: auto; width: 150px; height: 20px; display: flex", "display: flex; width: 60px; flex: none", "flex: 0 0 50px", "left: 50px; right: 50px; flex: 0 0 60px; height: 10px", 50, 0)]
+    [InlineData("overflow: auto; width: 150px; height: 20px; display: flex; direction: rtl", "display: flex; width: 60px; flex: none", "flex: 0 0 50px", "left: 50px; right: 50px; flex: 0 0 60px; height: 10px", 40, 0)]
+    public void Sticky_BoxThatDoesNotFitBetweenItsInsets_StaysAtItsStartInset(string scroller, string box, string space, string sticky, double x, double y)
+    {
+        // https://drafts.csswg.org/css-position-3/#stickypos-insets: the end inset is reduced until the box fits: the box, which
+        // overflows its containing block, is already in the sticky view rectangle
+        var document = Parse($"<div style='{scroller}'><div style='{box}'><div style='{space}'></div><div id=a style='position: sticky; {sticky}'></div></div></div>");
+        var rect = GetRect(document, "a");
+        Assert.Equal((x, y), (rect.X, rect.Y));
     }
 
     [Fact]

@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using AssertionsAssert = Meziantou.Framework.Assertions.Assert;
 
 namespace Meziantou.Framework.Assertions.Tests;
@@ -456,5 +457,63 @@ public sealed class AssertAllTests
         Assert.All(numbers, (n, index) => Assert.Equal((index + 1) * 2, n));
         Assert.DoesNotAll(numbers, n => n > 5);                       // at least one item does not match
         #endregion
+    }
+
+    [Fact]
+    public async Task Predicate_EveryOverloadChecksTheResult()
+    {
+        int[] array = [1, 2, 3];
+        List<int> list = [1, 2, 3];
+        System.Collections.ArrayList nonGeneric = [1, 2, 3];
+
+        AssertionsAssert.All(array, x => x > 0);
+        AssertionsAssert.All(array, (x, index) => x == index + 1);
+        AssertionsAssert.All(array.AsSpan(), x => x > 0);
+        AssertionsAssert.All((ReadOnlySpan<int>)array, (x, index) => x == index + 1);
+        AssertionsAssert.All(list, (x, index) => x == index + 1);
+        AssertionsAssert.All(nonGeneric, x => x is int);
+        AssertionsAssert.All(nonGeneric, (x, index) => x is int value && value == index + 1);
+        await AssertionsAssert.All(ToAsync(list), x => x > 0);
+        await AssertionsAssert.All(ToAsync(list), (x, index) => x == index + 1);
+
+        AssertionsAssert.Throws<AssertionException>(() => AssertionsAssert.All(array, x => x < 3));
+        AssertionsAssert.Throws<AssertionException>(() => AssertionsAssert.All(array, (x, index) => x == index));
+        AssertionsAssert.Throws<AssertionException>(() => AssertionsAssert.All((ReadOnlySpan<int>)array, x => x < 3));
+        AssertionsAssert.Throws<AssertionException>(() => AssertionsAssert.All((ReadOnlySpan<int>)array, (x, index) => x == index));
+        AssertionsAssert.Throws<AssertionException>(() => AssertionsAssert.All(list, (x, index) => x == index));
+        AssertionsAssert.Throws<AssertionException>(() => AssertionsAssert.All(nonGeneric, x => x is string));
+        AssertionsAssert.Throws<AssertionException>(() => AssertionsAssert.All(nonGeneric, (x, index) => x is string));
+        await AssertionsAssert.ThrowsAsync<AssertionException>(() => AssertionsAssert.All(ToAsync(list), x => x < 3));
+        await AssertionsAssert.ThrowsAsync<AssertionException>(() => AssertionsAssert.All(ToAsync(list), (x, index) => x == index));
+
+        static async IAsyncEnumerable<int> ToAsync(IEnumerable<int> values, [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            foreach (var value in values)
+            {
+                await Task.Yield();
+                yield return value;
+            }
+        }
+    }
+
+    [Fact]
+    public void Predicate_WithIndexReportsTheItem()
+    {
+        AssertionTestHelpers.Validate(() => AssertionsAssert.All(new[] { 1, 2, 5 }, (x, index) => x == index + 1), """
+            Assert.All() assertion failed: Item at index 2 did not satisfy the predicate.
+            Expression:           new[] { 1, 2, 5 }
+            Predicate expression: (x, index) => x == index + 1
+            Actual: [1, 2, 5̲]
+            """);
+    }
+
+    [Fact]
+    public void Predicate_AssertionLambdasStillBindToTheAssertion()
+    {
+        AssertionsAssert.All(new[] { 1, 2 }, x => AssertionsAssert.True(x > 0));
+        AssertionsAssert.All(new[] { 1, 2 }, (x, index) => AssertionsAssert.Equal(index + 1, x));
+        AssertionsAssert.All(new[] { 1, 2 }, x => { AssertionsAssert.True(x > 0); });
+        var exception = AssertionsAssert.Throws<AssertionException>(() => AssertionsAssert.All(new[] { 1, 2 }, x => AssertionsAssert.True(x < 2)));
+        AssertionsAssert.Contains("Assertion expression", exception.Message);
     }
 }

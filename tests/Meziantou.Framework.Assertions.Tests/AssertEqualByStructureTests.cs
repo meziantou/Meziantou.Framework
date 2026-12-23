@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -1452,5 +1453,185 @@ public sealed class AssertEqualByStructureTests
         // JSON is compared by content: the order of the properties does not matter
         Assert.Equivalent(JsonNode.Parse("""{ "roles": ["admin"], "name": "Alice" }"""), actual);
         #endregion
+    }
+
+    [Fact]
+    public void NestedDictionariesThatDifferAtTheDeepestLevel_AreComparedInLinearTime()
+    {
+        var options = new JsonDocumentOptions { MaxDepth = 100 };
+        var expectedPath = "$" + string.Concat(Enumerable.Repeat("[\"a\"]", 60));
+        var json = AssertionsAssert.Throws<AssertionException>(() => AssertionsAssert.Equivalent(CreateJson(1), CreateJson(2)));
+        AssertionsAssert.Contains("Path: " + expectedPath, json.Message);
+        AssertionsAssert.NotEquivalent(CreateJson(1), CreateJson(2));
+
+        var dictionary = AssertionsAssert.Throws<AssertionException>(() => AssertionsAssert.Equivalent(CreateDictionary(1), CreateDictionary(2)));
+        AssertionsAssert.Contains("Path: " + expectedPath, dictionary.Message);
+        AssertionsAssert.NotEquivalent(CreateDictionary(1), CreateDictionary(2), new EquivalentOptions { IgnoreStringCase = true });
+
+        JsonNode CreateJson(int value) => JsonNode.Parse(string.Concat(Enumerable.Repeat("{\"a\":", 60)) + value + new string('}', 60), documentOptions: options)!;
+
+        static object CreateDictionary(object value)
+        {
+            for (var i = 0; i < 60; i++)
+            {
+                value = new Dictionary<string, object> { ["a"] = value };
+            }
+
+            return value;
+        }
+    }
+
+    [Fact]
+    public void DictionaryKeysThatDifferByCase_AreComparedInPolynomialTime()
+    {
+        var options = new EquivalentOptions { IgnoreStringCase = true };
+        AssertionsAssert.Equivalent(Create(1, "a", "A"), Create(1, "A", "a"), options);
+        AssertionsAssert.NotEquivalent(Create(1, "a", "A"), Create(2, "a", "A"), options);
+        AssertionsAssert.Throws<AssertionException>(() => AssertionsAssert.Equivalent(Create(1, "a", "A"), Create(2, "a", "A"), options));
+
+        static object Create(object value, string key, string otherKey)
+        {
+            for (var i = 0; i < 25; i++)
+            {
+                value = new Dictionary<string, object> { [key] = value, [otherKey] = 0 };
+            }
+
+            return value;
+        }
+    }
+
+    [Fact]
+    public void DeeplyNestedValues_DoNotOverflowTheStack()
+    {
+        AssertionsAssert.Equivalent(Create(1), Create(1));
+        var exception = AssertionsAssert.Throws<AssertionException>(() => AssertionsAssert.Equivalent(Create(1), Create(2)));
+        AssertionsAssert.Contains("omitted", exception.Message);
+        AssertionsAssert.HasCountLessThan(10_000, exception.Message);
+
+        static LinkedItem Create(int value)
+        {
+            var result = new LinkedItem { Value = value };
+            for (var i = 0; i < 100_000; i++)
+            {
+                result = new LinkedItem { Next = result };
+            }
+
+            return result;
+        }
+    }
+
+    private sealed class LinkedItem
+    {
+        public int Value { get; set; }
+        public LinkedItem? Next { get; set; }
+    }
+
+    [Fact]
+    public void SetsOfDifferentNumericTypes()
+    {
+        AssertionsAssert.Equivalent(Enumerable.Range(0, 20_000).ToHashSet(), Enumerable.Range(0, 20_000).Reverse().Select(i => (long)i).ToHashSet());
+        AssertionsAssert.NotEquivalent(new HashSet<long> { (1L << 53) + 1 }, new HashSet<double> { 1L << 53 });
+        AssertionsAssert.Equivalent(new Dictionary<int, int> { [1] = 1, [2] = 2 }, new Dictionary<long, int> { [2] = 2, [1] = 1 });
+    }
+
+    [Fact]
+    public void UnorderedItemsWithOnlyACollectionMember()
+    {
+        var options = new EquivalentOptions { IgnoreCollectionOrder = true };
+        AssertionsAssert.Equivalent(new[] { new { Items = new[] { 1, 2 } }, new { Items = new[] { 3 } } }, new[] { new { Items = new[] { 3 } }, new { Items = new[] { 2, 1 } } }, options);
+        AssertionsAssert.NotEquivalent(new[] { new { Items = new[] { 1, 2 } } }, new[] { new { Items = new[] { 1, 3 } } }, options);
+
+        // The type of the collection is not part of the comparison
+        AssertionsAssert.Equivalent(new[] { new { Items = (IEnumerable<int>)[1, 2] } }.ToHashSet(), new[] { new { Items = (IEnumerable<int>)new HashSet<int> { 2, 1 } } }.ToHashSet());
+        AssertionsAssert.Equivalent(new[] { new { Items = (IEnumerable<int>)new[] { 1, 2 } } }.ToHashSet(), new[] { new { Items = (IEnumerable<int>)new List<int> { 1, 2 } } }.ToHashSet());
+        AssertionsAssert.Equivalent(new[] { new { Items = (int[]?)null } }.ToHashSet(), new[] { new { Items = (int[]?)null } }.ToHashSet());
+    }
+
+    [Fact]
+    public void JsonStringsWithALoneSurrogate()
+    {
+        var json = """{ "a": "\ud800" }""";
+        AssertionsAssert.Equivalent(JsonNode.Parse(json), JsonNode.Parse(json));
+        AssertionsAssert.Equivalent(JsonDocument.Parse(json).RootElement, JsonNode.Parse(json));
+        AssertionsAssert.Throws<AssertionException>(() => AssertionsAssert.Equivalent(JsonNode.Parse(json), JsonNode.Parse("""{ "a": "\ud801" }""")));
+        AssertionsAssert.Throws<AssertionException>(() => AssertionsAssert.Equivalent(JsonNode.Parse(json), JsonNode.Parse("""{ "a": "b" }""")));
+    }
+
+    [Fact]
+    public void JsonStringsWithALoneSurrogate_AreComparedAsTheTextTheyEscape()
+    {
+        AssertionsAssert.Equivalent(ParseJson("""["\ud800\n\u0061\/"]"""), ParseJson("""["\uD800\u000aa/"]"""));
+        AssertionsAssert.Equivalent(ParseJson("""["\ud800a"]"""), ParseJson("""["\ud800A"]"""), new EquivalentOptions { IgnoreStringCase = true });
+        AssertionsAssert.Equivalent(JsonValue.Create("\ud800"), ParseJson("\"\\ud800\""));
+        AssertionsAssert.NotEquivalent(ParseJson("""["\ud800"]"""), ParseJson("""["\\ud800"]"""));
+    }
+
+    [Fact]
+    public void JsonPropertyNamesWithALoneSurrogate()
+    {
+        AssertionsAssert.Equivalent(ParseJson("""{ "\ud800": 1 }"""), ParseJson("""{ "\uD800": 1.0 }"""));
+        AssertionsAssert.NotEquivalent(ParseJson("""{ "\ud800": 1 }"""), ParseJson("""{ "\ud801": 1 }"""));
+
+        // JsonObject does not give access to such a name
+        var node = JsonNode.Parse("""{ "\ud800": 1 }""");
+        AssertionsAssert.Equivalent(node, node);
+        var exception = AssertionsAssert.Throws<AssertionException>(() => AssertionsAssert.Equivalent(node, JsonNode.Parse("""{ "\ud800": 1 }""")));
+        AssertionsAssert.Contains("Reason: The names of the properties of a JSON object cannot be read", exception.Message);
+    }
+
+    [Fact]
+    public void JsonNull_IsEquivalentToANullNode()
+    {
+        var jsonNull = JsonDocument.Parse("null").RootElement;
+        AssertionsAssert.Equivalent(new { A = jsonNull }, new { A = (JsonNode?)null });
+        AssertionsAssert.Equivalent(new { A = (JsonNode?)null }, new { A = jsonNull });
+        AssertionsAssert.Equivalent(jsonNull, null);
+        AssertionsAssert.Equivalent(jsonNull, JsonDocument.Parse("null").RootElement);
+        AssertionsAssert.Throws<AssertionException>(() => AssertionsAssert.Equivalent(JsonDocument.Parse("0").RootElement, null));
+    }
+
+    [Fact]
+    public void StreamsAndHttpContents_AreNotEquivalentWhenTheirContentIsNotKnown()
+    {
+        AssertionsAssert.Equivalent(new MemoryStream([1, 2, 3]), new MemoryStream([1, 2, 3]));
+        AssertionsAssert.Throws<AssertionException>(() => AssertionsAssert.Equivalent(new MemoryStream([1, 2, 3]), new MemoryStream([4, 5, 6])));
+
+        using var expected = new StringContent("abc");
+        using var actual = new StringContent("xyz");
+        AssertionsAssert.Equivalent(expected, expected);
+        var exception = AssertionsAssert.Throws<AssertionException>(() => AssertionsAssert.Equivalent(new { Content = expected }, new { Content = actual }));
+        AssertionsAssert.Contains("Path: $.Content", exception.Message);
+        AssertionsAssert.Contains("Assert.Equivalent does not read HTTP contents.", exception.Message);
+
+        using var expectedStream = new BufferedStream(new MemoryStream([1]));
+        using var actualStream = new BufferedStream(new MemoryStream([1]));
+        AssertionsAssert.Contains("Assert.Equivalent does not read streams.", AssertionsAssert.Throws<AssertionException>(() => AssertionsAssert.Equivalent(expectedStream, actualStream)).Message);
+    }
+
+    [Fact]
+    public void DefaultImmutableArrays()
+    {
+        ImmutableArray<int> value = default;
+        AssertionsAssert.Equivalent(new { X = value }, new { X = value });
+        AssertionsAssert.Throws<AssertionException>(() => AssertionsAssert.Equivalent(new { X = value }, new { X = ImmutableArray<int>.Empty }));
+        AssertionsAssert.NotEquivalent(value, ImmutableArray.Create(1));
+    }
+
+    [Fact]
+    public void DictionaryKeyWhoseToStringThrowsOrContainsALineBreak()
+    {
+        var throwing = new Dictionary<ThrowingKey, int> { [new ThrowingKey()] = 1 };
+        var exception = AssertionsAssert.Throws<AssertionException>(() => AssertionsAssert.Equivalent(throwing, new Dictionary<ThrowingKey, int>()));
+        AssertionsAssert.Contains("Path: $[<ToString() threw System.NotSupportedException", exception.Message);
+
+        exception = AssertionsAssert.Throws<AssertionException>(() => AssertionsAssert.Equivalent(new Dictionary<char, int> { ['\n'] = 1 }, new Dictionary<char, int>()));
+        AssertionsAssert.Contains("Path: $[\\n]", exception.Message);
+    }
+
+    private sealed class ThrowingKey
+    {
+        public int Id { get; set; }
+
+        public override string ToString() => throw new NotSupportedException();
     }
 }

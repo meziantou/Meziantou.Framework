@@ -79,4 +79,20 @@ public sealed class FormatterOptions
             field = value;
         }
     } = 10_000;
+
+    /// <summary>Gets or sets the approximate number of characters of a collection to format before truncating it, nested values included.</summary>
+    /// <remarks>
+    /// The limit applies to each collection, dictionary or tuple of the message with everything it contains. When it is reached, an ellipsis replaces the remaining items at every level.
+    /// The highlighted item is always written, even when the items before it already reach the limit, so the text can be slightly longer than this value.
+    /// Without this limit, a small object graph that references the same objects several times could produce a message of hundreds of millions of characters.
+    /// </remarks>
+    public int MaxFormattedValueLength
+    {
+        get;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, 1);
+            field = value;
+        }
+    } = 250_000;
 }

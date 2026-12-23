@@ -26,6 +26,8 @@ public partial class Assert
     /// <param name="comparer">The comparer used to compare items. When <see langword="null"/>, items are compared like <c>Assert.Equal</c> compares two values.</param>
     public static void EqualUnordered<T>(IEnumerable<T>? expected, [NotNullIfNotNull(nameof(expected))] IEnumerable<T>? actual, IEqualityComparer<T>? comparer, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null, [CallerArgumentExpression(nameof(expected))] string? expectedExpression = null)
     {
+        expected = NullIfDefaultImmutableArray(expected);
+        actual = NullIfDefaultImmutableArray(actual);
         if (expected is null || actual is null)
         {
             EqualUnorderedNull(expected, actual, message, actualExpression, expectedExpression);
@@ -33,15 +35,9 @@ public partial class Assert
         }
 
         // Lists often hold the same items in the same order. Pairing each item with the one at the same index is then a
-        // complete pairing, found with a single in-order comparison rather than by hashing every item. A default
-        // ImmutableArray<T> would read as an empty list, so it keeps the general path.
-        if (GetUnorderedItemComparerKind(comparer) is UnorderedItemComparerKind.Default
-            && expected is not ImmutableArray<T> { IsDefault: true }
-            && actual is not ImmutableArray<T> { IsDefault: true }
-            && DefaultComparerListsEqual(expected, actual))
-        {
+        // complete pairing, found with a single in-order comparison rather than by hashing every item.
+        if (GetUnorderedItemComparerKind(comparer) is UnorderedItemComparerKind.Default && DefaultComparerListsEqual(expected, actual))
             return;
-        }
 
         using var actualSnapshot = CollectionSnapshot.Create<T>(actual);
         using var expectedSnapshot = CollectionSnapshot.Create<T>(expected);
@@ -57,6 +53,8 @@ public partial class Assert
     [OverloadResolutionPriority(-1)]
     public static void EqualUnordered<TExpected, TActual>(IEnumerable<TExpected>? expected, [NotNullIfNotNull(nameof(expected))] IEnumerable<TActual>? actual, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null, [CallerArgumentExpression(nameof(expected))] string? expectedExpression = null)
     {
+        expected = NullIfDefaultImmutableArray(expected);
+        actual = NullIfDefaultImmutableArray(actual);
         if (expected is null || actual is null)
         {
             EqualUnorderedNull(expected, actual, message, actualExpression, expectedExpression);
@@ -148,12 +146,12 @@ public partial class Assert
         {
             await using var expectedSnapshot = CollectionSnapshot.Create<TExpected>(expected!);
             await expectedSnapshot.EnsureCompleteAsync().ConfigureAwait(false);
-            throw new AssertionException(ErrorFormatter.Format(new NullActualAssertionError<IReadOnlyList<TExpected>>(nameof(EqualUnordered), "Expected expression", "Expected", expectedSnapshot.Items, actualExpression, expectedExpression, message)));
+            throw new AssertionException(ErrorFormatter.Format(new NullActualAssertionError<IReadOnlyList<TExpected>>(nameof(EqualUnordered), "Expected expression", "Expected", expectedSnapshot.GetReportedItems(), actualExpression, expectedExpression, message)));
         }
 
         await using var actualSnapshot = CollectionSnapshot.Create<TActual>(actual);
         await actualSnapshot.EnsureCompleteAsync().ConfigureAwait(false);
-        throw new AssertionException(ErrorFormatter.Format(new NullExpectedAssertionError<IReadOnlyList<TActual>>(nameof(EqualUnordered), actualSnapshot.Items, actualExpression, expectedExpression, message)));
+        throw new AssertionException(ErrorFormatter.Format(new NullExpectedAssertionError<IReadOnlyList<TActual>>(nameof(EqualUnordered), actualSnapshot.GetReportedItems(), actualExpression, expectedExpression, message)));
     }
 
     public static void EqualUnordered(System.Collections.IEnumerable? expected, [NotNullIfNotNull(nameof(expected))] System.Collections.IEnumerable? actual, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null, [CallerArgumentExpression(nameof(expected))] string? expectedExpression = null)
@@ -163,6 +161,8 @@ public partial class Assert
 
     public static void EqualUnordered(System.Collections.IEnumerable? expected, [NotNullIfNotNull(nameof(expected))] System.Collections.IEnumerable? actual, System.Collections.IEqualityComparer? comparer, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null, [CallerArgumentExpression(nameof(expected))] string? expectedExpression = null)
     {
+        expected = NullIfDefaultImmutableArray(expected);
+        actual = NullIfDefaultImmutableArray(actual);
         if (expected is null || actual is null)
         {
             EqualUnorderedNull(expected, actual, message, actualExpression, expectedExpression);
@@ -261,15 +261,31 @@ public partial class Assert
     /// <c>Assert.Equal</c> for every pair of <typeparamref name="T"/> values, so the cheaper comparer can be used.
     /// </summary>
     /// <remarks>
-    /// The value comparison only differs when a value is a collection, compared by content, or when two values have
-    /// different runtime types, such as boxed numbers or types with implicit conversions. A value type other than
-    /// <see cref="Nullable{T}"/> and a sealed class have a single runtime type, so only collections are left. A string is
-    /// a collection of characters, but both comparisons compare it ordinally.
+    /// The value comparison only differs when a value is a collection or memory, compared by content, or when two values
+    /// have different runtime types, such as boxed numbers or types with implicit conversions. A value type other than
+    /// <see cref="Nullable{T}"/> and a sealed class have a single runtime type, so only collections and memory are left,
+    /// and the pairs and tuples that contain a value of another type. A string is a collection of characters, but both
+    /// comparisons compare it ordinally.
     /// </remarks>
     private static class DefaultEqualityMatchesValueEquality<T>
     {
-        public static readonly bool Value = typeof(T) == typeof(string)
-            || ((typeof(T).IsValueType || typeof(T).IsSealed) && !typeof(System.Collections.IEnumerable).IsAssignableFrom(Nullable.GetUnderlyingType(typeof(T)) ?? typeof(T)));
+        public static readonly bool Value = DefaultEqualityMatchesValueEqualityOf(typeof(T));
+    }
+
+    private static bool DefaultEqualityMatchesValueEqualityOf(Type type)
+    {
+        if (type == typeof(string))
+            return true;
+
+        type = Nullable.GetUnderlyingType(type) ?? type;
+        if ((!type.IsValueType && !type.IsSealed) || typeof(System.Collections.IEnumerable).IsAssignableFrom(type) || IsMemoryType(type))
+            return false;
+
+        if (!type.IsConstructedGenericType)
+            return true;
+
+        var definition = type.GetGenericTypeDefinition();
+        return (definition != typeof(KeyValuePair<,>) && !IsTupleTypeDefinition(definition)) || Array.TrueForAll(type.GetGenericArguments(), DefaultEqualityMatchesValueEqualityOf);
     }
 
     /// <summary>
@@ -567,8 +583,8 @@ public partial class Assert
 
     /// <summary>
     /// Computes a hash code that agrees with the value comparison of <c>Assert.Equal</c> in the common cases, so equal
-    /// items land in the same bucket: numbers of different types that are equal as values, and collections with equal
-    /// items in the same order.
+    /// items land in the same bucket: numbers of different types that are equal as values, collections with equal items in
+    /// the same order, and pairs and tuples with equal components.
     /// </summary>
     /// <remarks>
     /// The hash code only proposes pairs, so a disagreement only costs time. Values equal through an implicit conversion
@@ -585,43 +601,63 @@ public partial class Assert
             case string text:
                 return StringComparer.Ordinal.GetHashCode(text);
 
-            // Assert.Equal compares numbers of different types as double when one of them is a floating-point number, and
-            // as decimal otherwise. Equal decimals are also equal as double, so hashing the double value agrees with both.
+            // Numbers of different types that are equal have the same double value, even when it is rounded.
             case int number:
                 return ((double)number).GetHashCode();
 
             case long number:
                 return ((double)number).GetHashCode();
 
-            case double number:
-                return number.GetHashCode();
-
-            case nint pointer:
-                return ((double)pointer).GetHashCode();
-
-            case nuint pointer:
-                return ((double)pointer).GetHashCode();
-
             case System.Collections.IEnumerable enumerable:
-                var hashCode = new HashCode();
-                if (depth < MaxHashedNestingDepth)
-                {
-                    foreach (var item in enumerable)
-                    {
-                        if (remainingItems-- <= 0)
-                            break;
+                return IsDefaultImmutableArray(enumerable) ? 0 : GetItemsHashCode(enumerable, depth, ref remainingItems);
+        }
 
-                        hashCode.Add(GetValueHashCode(item, depth + 1, ref remainingItems));
-                    }
-                }
+        if (Number.TryCreate(value, out var numericValue))
+            return numericValue.GetHashCode();
 
-                return hashCode.ToHashCode();
+        // Memory, pairs and tuples are the generic types whose content the value comparison reads.
+        var type = value.GetType();
+        if (!type.IsGenericType)
+            return EqualityComparer<T>.Default.GetHashCode(value);
 
-            // Every numeric type implements IConvertible, which rules out most other values without reading their type
-            case IConvertible convertible when value is not Enum && Type.GetTypeCode(value.GetType()) is >= TypeCode.SByte and <= TypeCode.Decimal:
-                return convertible.ToDouble(CultureInfo.InvariantCulture).GetHashCode();
+        if (TryGetMemoryItems(value, out var memoryItems))
+            return GetItemsHashCode(memoryItems, depth, ref remainingItems);
+
+        var definition = type.GetGenericTypeDefinition();
+        if (definition == typeof(KeyValuePair<,>))
+        {
+            var (pairKey, pairValue) = KeyValuePairAccessors.GetOrAdd(type, CreateKeyValuePairAccessor).GetKeyAndValue(value);
+            return depth < MaxHashedNestingDepth ? HashCode.Combine(GetValueHashCode(pairKey, depth + 1, ref remainingItems), GetValueHashCode(pairValue, depth + 1, ref remainingItems)) : 0;
+        }
+
+        if (value is ITuple tuple && IsTupleTypeDefinition(definition))
+        {
+            var hashCode = new HashCode();
+            for (var i = 0; i < tuple.Length && depth < MaxHashedNestingDepth && remainingItems-- > 0; i++)
+            {
+                hashCode.Add(GetValueHashCode(tuple[i], depth + 1, ref remainingItems));
+            }
+
+            return hashCode.ToHashCode();
         }
 
         return EqualityComparer<T>.Default.GetHashCode(value);
+
+        static int GetItemsHashCode(System.Collections.IEnumerable items, int depth, ref int remainingItems)
+        {
+            var hashCode = new HashCode();
+            if (depth < MaxHashedNestingDepth)
+            {
+                foreach (var item in items)
+                {
+                    if (remainingItems-- <= 0)
+                        break;
+
+                    hashCode.Add(GetValueHashCode(item, depth + 1, ref remainingItems));
+                }
+            }
+
+            return hashCode.ToHashCode();
+        }
     }
 }

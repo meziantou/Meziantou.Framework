@@ -21,6 +21,14 @@ public partial class Assert
     // unchanged, otherwise the skip request turns into a test failure.
     private static bool IsXunitSkipException(Exception exception)
     {
-        return exception.Message.StartsWith(XunitDynamicSkipToken, StringComparison.Ordinal);
+        try
+        {
+            return exception.Message.StartsWith(XunitDynamicSkipToken, StringComparison.Ordinal);
+        }
+        catch (Exception)
+        {
+            // Message runs user code. It must not replace the exception being inspected.
+            return false;
+        }
     }
 }

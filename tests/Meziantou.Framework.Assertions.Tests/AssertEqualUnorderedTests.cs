@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using AssertionsAssert = Meziantou.Framework.Assertions.Assert;
 
 namespace Meziantou.Framework.Assertions.Tests;
@@ -647,8 +648,10 @@ public sealed class AssertEqualUnorderedTests
     [Fact]
     public void DefaultImmutableArrays()
     {
-        AssertionsAssert.Throws<InvalidOperationException>(() => AssertionsAssert.EqualUnordered(default(ImmutableArray<int>), default(ImmutableArray<int>)));
-        AssertionsAssert.Throws<InvalidOperationException>(() => AssertionsAssert.EqualUnordered(default(ImmutableArray<int>), ImmutableArray<int>.Empty));
+        AssertionsAssert.EqualUnordered(default(ImmutableArray<int>), default(ImmutableArray<int>));
+        AssertionsAssert.Throws<AssertionException>(() => AssertionsAssert.EqualUnordered(default(ImmutableArray<int>), ImmutableArray<int>.Empty));
+        AssertionsAssert.Throws<AssertionException>(() => AssertionsAssert.EqualUnordered(ImmutableArray<int>.Empty, default(ImmutableArray<int>)));
+        AssertionsAssert.Throws<AssertionException>(() => AssertionsAssert.NotEqualUnordered(default(ImmutableArray<int>), default(ImmutableArray<int>)));
     }
 
     [Fact]
@@ -870,5 +873,30 @@ public sealed class AssertEqualUnorderedTests
         await Assert.HasCount(3, GetValuesAsync());
         await Assert.Contains(new[] { 2, 3 }, GetValuesAsync());
         #endregion
+    }
+
+    [Fact]
+    public void PairsAndTuplesOfCollections()
+    {
+        KeyValuePair<string, int[]>[] expectedPairs = [new("a", [1]), new("b", [2])];
+        KeyValuePair<string, int[]>[] actualPairs = [new("b", [2]), new("a", [1])];
+        AssertionsAssert.EqualUnordered(expectedPairs, actualPairs);
+        AssertionsAssert.Throws<AssertionException>(() => AssertionsAssert.NotEqualUnordered(expectedPairs, actualPairs));
+
+        (int Id, List<string> Names)[] expectedTuples = [(1, ["a"]), (2, ["b"])];
+        (int Id, List<string> Names)[] actualTuples = [(2, ["b"]), (1, ["a"])];
+        AssertionsAssert.EqualUnordered(expectedTuples, actualTuples);
+        AssertionsAssert.Throws<AssertionException>(() => AssertionsAssert.NotEqualUnordered(expectedTuples, actualTuples));
+
+        Tuple<int[], int>[] expectedNested = [Tuple.Create(new[] { 1 }, 1), Tuple.Create(new[] { 2 }, 2)];
+        Tuple<int[], int>[] actualNested = [Tuple.Create(new[] { 2 }, 2), Tuple.Create(new[] { 1 }, 3)];
+        AssertionsAssert.NotEqualUnordered(expectedNested, actualNested);
+    }
+
+    [Fact]
+    public void LargeIntegersAndFloatingPointNumbers()
+    {
+        AssertionsAssert.EqualUnordered(new object[] { 1L << 53, 1 }, new object[] { 1d, (double)(1L << 53) });
+        AssertionsAssert.NotEqualUnordered(new object[] { (1L << 53) + 1 }, new object[] { (double)(1L << 53) });
     }
 }

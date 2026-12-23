@@ -14,6 +14,11 @@ internal partial class AssertionFormatter
     private const int MaxFormattingDepth = 16;
     private const string MaxDepthMarker = "<max depth reached>";
 
+    private const int MaxUserCodeExceptionMessageLength = 10_000;
+
+    // Number of items read to locate a nested difference. The assertion already read them, but the sequence can be endless.
+    private const int MaxNestedDifferenceItemCount = 1_000_000;
+
     private static readonly MethodInfo FormatBoxedMemoryValueMethod = typeof(AssertionFormatter).GetMethod(nameof(FormatBoxedMemoryValue), BindingFlags.NonPublic | BindingFlags.Instance)!;
 
     // Exceptions thrown by a lazy sequence while the formatter reads more of it, keyed by the snapshot's item list.
@@ -89,6 +94,13 @@ internal partial class AssertionFormatter
     {
         get => Options.MaxFormattedStringLength;
         set => Options.MaxFormattedStringLength = value;
+    }
+
+    /// <summary>Gets or sets the approximate number of characters of a collection to format before truncating it, nested values included.</summary>
+    public int MaxFormattedValueLength
+    {
+        get => Options.MaxFormattedValueLength;
+        set => Options.MaxFormattedValueLength = value;
     }
 
     /// <summary>Uses <paramref name="options"/> instead of the global options for the current asynchronous flow, until the returned scope is disposed.</summary>
@@ -533,8 +545,8 @@ internal partial class AssertionFormatter
                 ($"Expected {error.ExpectedSetRole} expression", error.ExpectedExpression),
                 ("Actual expression", error.ActualExpression))
             .AppendGroup(
-                ($"Expected {error.ExpectedSetRole}", FormatValue(context, error.ExpectedValue.Items)),
-                ("Actual", FormatValue(context, error.ActualValue.Items)))
+                ($"Expected {error.ExpectedSetRole}", FormatValue(context, error.ExpectedValue.GetReportedItems())),
+                ("Actual", FormatValue(context, error.ActualValue.GetReportedItems())))
             .ToString();
     }
 
@@ -557,7 +569,7 @@ internal partial class AssertionFormatter
         builder.AppendGroup(
             ("Expected", expected),
             ("Actual", actual));
-        AppendIdenticalFormattingDetails(builder, expected, actual, error.ExpectedValue?.GetType(), error.ActualValue?.GetType(), "type");
+        AppendDifferenceDetails(context, builder, expected, actual, error.ExpectedValue, error.ActualValue, index: null, "type");
         return builder.ToString();
     }
 
@@ -609,7 +621,7 @@ internal partial class AssertionFormatter
             .AppendGroup(
                 ("Expected item", expected),
                 ("Actual item", actual));
-        AppendIdenticalFormattingDetails(builder, expected, actual, GetItemType(error.ExpectedValue, error.FirstDifferenceIndex), GetItemType(error.ActualValue, error.FirstDifferenceIndex), "item type");
+        AppendDifferenceDetails(context, builder, expected, actual, GetItem(error.ExpectedValue, error.FirstDifferenceIndex), GetItem(error.ActualValue, error.FirstDifferenceIndex), error.FirstDifferenceIndex, "item type");
         return builder.ToString();
     }
 
@@ -657,7 +669,7 @@ internal partial class AssertionFormatter
                 ("Actual expression", error.ActualExpression))
             .AppendGroup(
                 ("Expected prefix", FormatValue(context, error.ExpectedValue)),
-                ("Actual", FormatValue(context, error.ActualValue.Items, error.ActualValue.Items.Count > 0 ? 0 : null)))
+                ("Actual", FormatValue(context, error.ActualValue.GetReportedItems(), error.ActualValue.Items.Count > 0 ? 0 : null)))
             .ToString();
     }
 
@@ -689,7 +701,7 @@ internal partial class AssertionFormatter
 
         return CreateMessage("Assert.Empty() assertion failed.", error.Message)
             .Append("Expression", error.ActualExpression)
-            .Append("Actual", FormatValue(context, error.ActualValue.Items, error.ActualValue.Items.Count > 0 ? 0 : null))
+            .Append("Actual", FormatValue(context, error.ActualValue.GetReportedItems(), error.ActualValue.Items.Count > 0 ? 0 : null))
             .ToString();
     }
 
@@ -701,7 +713,7 @@ internal partial class AssertionFormatter
 
         return CreateMessage("Assert.Empty() assertion failed.", error.Message)
             .Append("Expression", error.ActualExpression)
-            .Append("Actual", FormatValue(context, error.ActualValue.Items, error.ActualValue.Items.Count > 0 ? 0 : null))
+            .Append("Actual", FormatValue(context, error.ActualValue.GetReportedItems(), error.ActualValue.Items.Count > 0 ? 0 : null))
             .ToString();
     }
 
@@ -733,7 +745,7 @@ internal partial class AssertionFormatter
 
         return CreateMessage("Assert.Single() assertion failed.", error.Message)
             .Append("Expression", error.ActualExpression)
-            .Append("Actual", FormatValue(context, error.ActualValue.Items, GetSingleFailureHighlightedIndex(error.ActualValue.Items.Count)))
+            .Append("Actual", FormatValue(context, error.ActualValue.GetReportedItems(), GetSingleFailureHighlightedIndex(error.ActualValue.Items.Count)))
             .ToString();
     }
 
@@ -747,7 +759,7 @@ internal partial class AssertionFormatter
             .AppendGroup(
                 ("Expression", error.ActualExpression),
                 ("Predicate expression", error.PredicateExpression))
-            .Append("Matching items", FormatValue(context, error.MatchingValues.Items, GetSingleFailureHighlightedIndex(error.MatchingValues.Items.Count)))
+            .Append("Matching items", FormatValue(context, error.MatchingValues.GetReportedItems(), GetSingleFailureHighlightedIndex(error.MatchingValues.Items.Count)))
             .ToString();
     }
 
@@ -761,7 +773,7 @@ internal partial class AssertionFormatter
             .AppendGroup(
                 ("Expression", error.ActualExpression),
                 ("Predicate expression", error.PredicateExpression))
-            .Append("Matching items", FormatValue(context, error.MatchingValues.Items))
+            .Append("Matching items", FormatValue(context, error.MatchingValues.GetReportedItems()))
             .ToString();
     }
 
@@ -802,7 +814,7 @@ internal partial class AssertionFormatter
                 ("Predicate expression", error.PredicateExpression))
             .AppendGroup(
                 ("Not expected", "any matching item"),
-                ("Matching items", FormatValue(context, error.MatchingValues.Items)))
+                ("Matching items", FormatValue(context, error.MatchingValues.GetReportedItems())))
             .ToString();
     }
 
@@ -814,7 +826,7 @@ internal partial class AssertionFormatter
 
         return CreateMessage("Assert.Single() assertion failed.", error.Message)
             .Append("Expression", error.ActualExpression)
-            .Append("Actual", FormatValue(context, error.ActualValue.Items, GetSingleFailureHighlightedIndex(error.ActualValue.Items.Count)))
+            .Append("Actual", FormatValue(context, error.ActualValue.GetReportedItems(), GetSingleFailureHighlightedIndex(error.ActualValue.Items.Count)))
             .ToString();
     }
 
@@ -829,7 +841,7 @@ internal partial class AssertionFormatter
             .AppendGroup(
                 ("Expected count", error.ExpectedCount.ToString(CultureInfo.InvariantCulture)),
                 ("Actual count", error.ActualCount))
-            .Append("Actual", FormatValue(context, error.ActualValue.Items))
+            .Append("Actual", FormatValue(context, error.ActualValue.GetReportedItems()))
             .ToString();
     }
 
@@ -841,7 +853,7 @@ internal partial class AssertionFormatter
 
         return CreateMessage($"Assert.Collection() assertion failed: Item at index {error.Index} failed.", error.Message)
             .Append("Expression", error.ActualExpression)
-            .Append("Actual", FormatValue(context, error.ActualValue.Items, error.Index))
+            .Append("Actual", FormatValue(context, error.ActualValue.GetReportedItems(), error.Index))
             .Append("Exception", FormatException(error.Exception))
             .ToString();
     }
@@ -869,7 +881,7 @@ internal partial class AssertionFormatter
             .AppendGroup(
                 ("Expression", error.ActualExpression),
                 ("Predicate expression", error.PredicateExpression))
-            .Append("Actual", FormatValue(context, error.ActualValue.Items, error.Index))
+            .Append("Actual", FormatValue(context, error.ActualValue.GetReportedItems(), error.Index))
             .ToString();
     }
 
@@ -883,7 +895,7 @@ internal partial class AssertionFormatter
             .AppendGroup(
                 ("Expression", error.ActualExpression),
                 ("Predicate expression", error.PredicateExpression))
-            .Append("Actual", FormatValue(context, error.ActualValue.Items))
+            .Append("Actual", FormatValue(context, error.ActualValue.GetReportedItems()))
             .ToString();
     }
 
@@ -897,7 +909,7 @@ internal partial class AssertionFormatter
             .AppendGroup(
                 ("Expression", error.ActualExpression),
                 ("Assertion expression", error.AssertionExpression))
-            .Append("Actual", FormatValue(context, error.ActualValue.Items, error.Index))
+            .Append("Actual", FormatValue(context, error.ActualValue.GetReportedItems(), error.Index))
             .Append("Exception", FormatException(error.Exception))
             .ToString();
     }
@@ -912,8 +924,22 @@ internal partial class AssertionFormatter
             .AppendGroup(
                 ("Expression", error.ActualExpression),
                 ("Assertion expression", error.AssertionExpression))
-            .Append("Actual", FormatValue(context, error.ActualValue.Items, error.Index))
+            .Append("Actual", FormatValue(context, error.ActualValue.GetReportedItems(), error.Index))
             .Append("Exception", FormatException(error.Exception))
+            .ToString();
+    }
+
+    public virtual async Task<string> FormatAsync<T>(AsyncCollectionAllPredicateAssertionError<T> error)
+    {
+        var context = CreateContext();
+
+        await EnsureObservedItemsAsync(error.ActualValue, context.GetMaxFormattedIndex(error.Index)).ConfigureAwait(false);
+
+        return CreateMessage($"Assert.All() assertion failed: Item at index {error.Index} did not satisfy the predicate.", error.Message)
+            .AppendGroup(
+                ("Expression", error.ActualExpression),
+                ("Predicate expression", error.PredicateExpression))
+            .Append("Actual", FormatValue(context, error.ActualValue.GetReportedItems(), error.Index))
             .ToString();
     }
 
@@ -941,7 +967,7 @@ internal partial class AssertionFormatter
             .AppendGroup(
                 ("First index", error.FirstIndex.ToString(CultureInfo.InvariantCulture)),
                 ("Duplicate index", error.DuplicateIndex.ToString(CultureInfo.InvariantCulture)))
-            .Append("Actual", FormatValue(context, error.ActualValue.Items, error.DuplicateIndex))
+            .Append("Actual", FormatValue(context, error.ActualValue.GetReportedItems(), error.DuplicateIndex))
             .ToString();
     }
 
@@ -956,7 +982,7 @@ internal partial class AssertionFormatter
             .AppendGroup(
                 ("First index", error.FirstIndex.ToString(CultureInfo.InvariantCulture)),
                 ("Duplicate index", error.DuplicateIndex.ToString(CultureInfo.InvariantCulture)))
-            .Append("Actual", FormatValue(context, error.ActualValue.Items, error.DuplicateIndex))
+            .Append("Actual", FormatValue(context, error.ActualValue.GetReportedItems(), error.DuplicateIndex))
             .ToString();
     }
 
@@ -997,7 +1023,7 @@ internal partial class AssertionFormatter
             .AppendGroup(
                 ("Expected count", error.ExpectedCount.ToString(CultureInfo.InvariantCulture)),
                 ("Actual count", error.ActualCount))
-            .Append("Actual", FormatValue(context, error.ActualValue.Items))
+            .Append("Actual", FormatValue(context, error.ActualValue.GetReportedItems()))
             .ToString();
     }
 
@@ -1012,7 +1038,7 @@ internal partial class AssertionFormatter
             .AppendGroup(
                 ("Expected count", error.ExpectedCount.ToString(CultureInfo.InvariantCulture)),
                 ("Actual count", error.ActualCount))
-            .Append("Actual", FormatValue(context, error.ActualValue.Items))
+            .Append("Actual", FormatValue(context, error.ActualValue.GetReportedItems()))
             .ToString();
     }
 
@@ -1042,7 +1068,7 @@ internal partial class AssertionFormatter
                 ("Actual expression", error.ActualExpression))
             .AppendGroup(
                 ("Expected item", FormatValue(context, error.ExpectedValue)),
-                ("Actual", FormatValue(context, error.ActualValue.Items)))
+                ("Actual", FormatValue(context, error.ActualValue.GetReportedItems())))
             .ToString();
     }
 
@@ -1084,7 +1110,7 @@ internal partial class AssertionFormatter
                 ("Actual expression", error.ActualExpression))
             .AppendGroup(
                 ("Expected key", FormatValue(context, error.ExpectedKey)),
-                ("Actual", FormatKeyValuePairs(context, error.ActualValue.Items)))
+                ("Actual", FormatKeyValuePairs(context, error.ActualValue.GetReportedItems())))
             .ToString();
     }
 
@@ -1157,8 +1183,8 @@ internal partial class AssertionFormatter
                 ("Expected expression", error.ExpectedExpression),
                 ("Actual expression", error.ActualExpression))
             .AppendGroup(
-                ("Expected", FormatValue(context, error.ExpectedValue.Items)),
-                ("Actual", FormatValue(context, error.ActualValue.Items)))
+                ("Expected", FormatValue(context, error.ExpectedValue.GetReportedItems())),
+                ("Actual", FormatValue(context, error.ActualValue.GetReportedItems())))
             .ToString();
     }
 
@@ -1173,8 +1199,8 @@ internal partial class AssertionFormatter
                 ("Expected expression", error.ExpectedExpression),
                 ("Actual expression", error.ActualExpression))
             .AppendGroup(
-                ("Expected", FormatValue(context, error.ExpectedValue.Items)),
-                ("Actual", FormatValue(context, error.ActualValue.Items)))
+                ("Expected", FormatValue(context, error.ExpectedValue.GetReportedItems())),
+                ("Actual", FormatValue(context, error.ActualValue.GetReportedItems())))
             .ToString();
     }
 
@@ -1204,7 +1230,7 @@ internal partial class AssertionFormatter
                 ("Actual expression", error.ActualExpression))
             .AppendGroup(
                 ("Expected suffix", FormatValue(context, error.ExpectedValue)),
-                ("Actual", FormatValue(context, error.ActualValue.Items, highlightedIndex)))
+                ("Actual", FormatValue(context, error.ActualValue.GetReportedItems(), highlightedIndex)))
             .ToString();
     }
 
@@ -1214,7 +1240,7 @@ internal partial class AssertionFormatter
 
         var actualIndex = GetActualSuffixIndex(error.ExpectedValue.Length, error.ActualValue.Length, error.FirstDifferenceIndex);
 
-        return CreateMessage("Assert.EndsWith() assertion failed.", error.Message)
+        return CreateEndsWithMessage(error.ExpectedValue.Length, error.ActualValue.Length, error.Message)
             .AppendGroup(
                 ("Expected expression", error.ExpectedExpression),
                 ("Actual expression", error.ActualExpression))
@@ -1231,7 +1257,7 @@ internal partial class AssertionFormatter
 
         var actualIndex = GetActualSuffixIndex(error.ExpectedValue.Length, error.ActualValue.Length, error.FirstDifferenceIndex);
 
-        return CreateMessage("Assert.EndsWith() assertion failed.", error.Message)
+        return CreateEndsWithMessage(error.ExpectedValue.Length, error.ActualValue.Length, error.Message)
             .AppendGroup(
                 ("Expected expression", error.ExpectedExpression),
                 ("Actual expression", error.ActualExpression))
@@ -1250,14 +1276,14 @@ internal partial class AssertionFormatter
         await EnsureObservedItemsAsync(error.ActualValue, int.MaxValue - 1).ConfigureAwait(false);
         var actualIndex = GetActualSuffixIndex(error.ExpectedValue.Items.Count, error.ActualValue.Items.Count, error.FirstDifferenceIndex);
 
-        return CreateMessage("Assert.EndsWith() assertion failed.", error.Message)
+        return CreateEndsWithMessage(error.ExpectedValue.Items.Count, error.ActualValue.Items.Count, error.Message)
             .AppendGroup(
                 ("Expected expression", error.ExpectedExpression),
                 ("Actual expression", error.ActualExpression))
             .Append("Index of first difference", error.FirstDifferenceIndex.ToString(CultureInfo.InvariantCulture))
             .AppendGroup(
-                ("Expected suffix", FormatValue(context, error.ExpectedValue.Items, error.FirstDifferenceIndex < error.ExpectedValue.Items.Count ? error.FirstDifferenceIndex : null)),
-                ("Actual", FormatValue(context, error.ActualValue.Items, actualIndex)))
+                ("Expected suffix", FormatValue(context, error.ExpectedValue.GetReportedItems(), error.FirstDifferenceIndex < error.ExpectedValue.Items.Count ? error.FirstDifferenceIndex : null)),
+                ("Actual", FormatValue(context, error.ActualValue.GetReportedItems(), actualIndex)))
             .ToString();
     }
 
@@ -1267,14 +1293,14 @@ internal partial class AssertionFormatter
 
         var actualIndex = GetActualSuffixIndex(error.ExpectedValue.Items.Count, error.ActualValue.Items.Count, error.FirstDifferenceIndex);
 
-        return CreateMessage("Assert.EndsWith() assertion failed.", error.Message)
+        return CreateEndsWithMessage(error.ExpectedValue.Items.Count, error.ActualValue.Items.Count, error.Message)
             .AppendGroup(
                 ("Expected expression", error.ExpectedExpression),
                 ("Actual expression", error.ActualExpression))
             .Append("Index of first difference", error.FirstDifferenceIndex.ToString(CultureInfo.InvariantCulture))
             .AppendGroup(
-                ("Expected suffix", FormatValue(context, error.ExpectedValue.Items, error.FirstDifferenceIndex < error.ExpectedValue.Items.Count ? error.FirstDifferenceIndex : null)),
-                ("Actual", FormatValue(context, error.ActualValue.Items, actualIndex)))
+                ("Expected suffix", FormatValue(context, error.ExpectedValue.GetReportedItems(), error.FirstDifferenceIndex < error.ExpectedValue.Items.Count ? error.FirstDifferenceIndex : null)),
+                ("Actual", FormatValue(context, error.ActualValue.GetReportedItems(), actualIndex)))
             .ToString();
     }
 
@@ -1324,8 +1350,8 @@ internal partial class AssertionFormatter
                 ("Actual expression", error.ActualExpression))
             .Append("Index of first difference", error.FirstDifferenceIndex.ToString(CultureInfo.InvariantCulture))
             .AppendGroup(
-                ("Expected prefix", FormatValue(context, error.ExpectedValue.Items, error.FirstDifferenceIndex)),
-                ("Actual", FormatValue(context, error.ActualValue.Items, error.FirstDifferenceIndex < error.ActualValue.Items.Count ? error.FirstDifferenceIndex : null)))
+                ("Expected prefix", FormatValue(context, error.ExpectedValue.GetReportedItems(), error.FirstDifferenceIndex)),
+                ("Actual", FormatValue(context, error.ActualValue.GetReportedItems(), error.FirstDifferenceIndex < error.ActualValue.Items.Count ? error.FirstDifferenceIndex : null)))
             .ToString();
     }
 
@@ -1343,8 +1369,8 @@ internal partial class AssertionFormatter
                 ("Actual expression", error.ActualExpression))
             .Append("Index of first difference", error.FirstDifferenceIndex.ToString(CultureInfo.InvariantCulture))
             .AppendGroup(
-                ("Expected prefix", FormatValue(context, error.ExpectedValue.Items, error.FirstDifferenceIndex)),
-                ("Actual", FormatValue(context, error.ActualValue.Items, error.FirstDifferenceIndex < error.ActualValue.Items.Count ? error.FirstDifferenceIndex : null)))
+                ("Expected prefix", FormatValue(context, error.ExpectedValue.GetReportedItems(), error.FirstDifferenceIndex)),
+                ("Actual", FormatValue(context, error.ActualValue.GetReportedItems(), error.FirstDifferenceIndex < error.ActualValue.Items.Count ? error.FirstDifferenceIndex : null)))
             .ToString();
     }
 
@@ -1357,8 +1383,8 @@ internal partial class AssertionFormatter
         var hasActualItem = error.ActualValue.TryGetItem(error.FirstDifferenceIndex, out var actualItem);
         var itemDiffers = hasExpectedItem && hasActualItem;
 
-        var expected = FormatValue(context, error.ExpectedValue, error.FirstDifferenceIndex);
-        var actual = FormatValue(context, error.ActualValue, error.FirstDifferenceIndex);
+        var expected = FormatValue(context, error.ExpectedValue.GetReportedItems(), error.FirstDifferenceIndex);
+        var actual = FormatValue(context, error.ActualValue.GetReportedItems(), error.FirstDifferenceIndex);
         var builder = CreateMessage(GetCollectionEqualHeader(itemDiffers, error.FirstDifferenceIndex), error.Message)
             .AppendGroup(
                 ("Expected expression", error.ExpectedExpression),
@@ -1367,7 +1393,7 @@ internal partial class AssertionFormatter
             .AppendGroup(
                 ("Expected", expected),
                 ("Actual", actual));
-        AppendIdenticalFormattingDetails(builder, expected, actual, hasExpectedItem ? expectedItem?.GetType() : null, hasActualItem ? actualItem?.GetType() : null, "item type");
+        AppendDifferenceDetails(context, builder, expected, actual, hasExpectedItem ? expectedItem : null, hasActualItem ? actualItem : null, error.FirstDifferenceIndex, "item type");
         return builder.ToString();
     }
 
@@ -1390,8 +1416,8 @@ internal partial class AssertionFormatter
             builder.Append("Unexpected actual item index", error.UnexpectedActualIndex.Value.ToString(CultureInfo.InvariantCulture));
         }
 
-        var expected = FormatValue(context, error.ExpectedValue.Items, error.MissingExpectedIndex);
-        var actual = FormatValue(context, error.ActualValue.Items, error.UnexpectedActualIndex);
+        var expected = FormatValue(context, error.ExpectedValue.GetReportedItems(), error.MissingExpectedIndex);
+        var actual = FormatValue(context, error.ActualValue.GetReportedItems(), error.UnexpectedActualIndex);
         builder.AppendGroup(
             ("Expected", expected),
             ("Actual", actual));
@@ -1408,8 +1434,8 @@ internal partial class AssertionFormatter
         await EnsureObservedItemsAsync(error.ActualValue, maxIndex).ConfigureAwait(false);
         var itemDiffers = error.ExpectedValue.Items.Count > error.FirstDifferenceIndex && error.ActualValue.Items.Count > error.FirstDifferenceIndex;
 
-        var expected = FormatValue(context, error.ExpectedValue.Items, error.FirstDifferenceIndex);
-        var actual = FormatValue(context, error.ActualValue.Items, error.FirstDifferenceIndex);
+        var expected = FormatValue(context, error.ExpectedValue.GetReportedItems(), error.FirstDifferenceIndex);
+        var actual = FormatValue(context, error.ActualValue.GetReportedItems(), error.FirstDifferenceIndex);
         var builder = CreateMessage(GetCollectionEqualHeader(itemDiffers, error.FirstDifferenceIndex), error.Message)
             .AppendGroup(
                 ("Expected expression", error.ExpectedExpression),
@@ -1418,7 +1444,7 @@ internal partial class AssertionFormatter
             .AppendGroup(
                 ("Expected", expected),
                 ("Actual", actual));
-        AppendIdenticalFormattingDetails(builder, expected, actual, GetItemType(error.ExpectedValue.Items, error.FirstDifferenceIndex), GetItemType(error.ActualValue.Items, error.FirstDifferenceIndex), "item type");
+        AppendDifferenceDetails(context, builder, expected, actual, GetItem(error.ExpectedValue.Items, error.FirstDifferenceIndex), GetItem(error.ActualValue.Items, error.FirstDifferenceIndex), error.FirstDifferenceIndex, "item type");
         return builder.ToString();
     }
 
@@ -1441,8 +1467,8 @@ internal partial class AssertionFormatter
             builder.Append("Unexpected actual item index", error.UnexpectedActualIndex.Value.ToString(CultureInfo.InvariantCulture));
         }
 
-        var expected = FormatValue(context, error.ExpectedValue.Items, error.MissingExpectedIndex);
-        var actual = FormatValue(context, error.ActualValue.Items, error.UnexpectedActualIndex);
+        var expected = FormatValue(context, error.ExpectedValue.GetReportedItems(), error.MissingExpectedIndex);
+        var actual = FormatValue(context, error.ActualValue.GetReportedItems(), error.UnexpectedActualIndex);
         builder.AppendGroup(
             ("Expected", expected),
             ("Actual", actual));
@@ -1460,26 +1486,95 @@ internal partial class AssertionFormatter
     private string FormatValue(FormattingContext context, object? value, int? highlightedIndex = null)
     {
         if (value is null)
-            return "<null>";
+            return context.Consume("<null>");
 
         if (value is string stringValue)
-            return FormatStringValue(context, stringValue, highlightedIndex);
+            return context.Consume(FormatStringValue(context, stringValue, highlightedIndex));
 
         if (value is char charValue)
-            return FormatCharValue(charValue);
+            return context.Consume(FormatCharValue(charValue));
 
         if (TryFormatMemoryValue(context, value, highlightedIndex, out var memoryValue))
             return memoryValue;
 
         if (value is System.Collections.IEnumerable enumerable)
         {
+            (enumerable as IReportedCollection)?.IgnoreDisposeError();
+
+            if (Assert.IsDefaultImmutableArray(enumerable))
+                return context.Consume("<default>");
+
+            // The items of these sequences are only a part of their content.
+            switch (Assert.GetSequenceContentKind(enumerable))
+            {
+                case Assert.SequenceContentKind.XmlNode:
+                    return context.Consume(FormatXmlNode(context, enumerable));
+
+                case Assert.SequenceContentKind.NameValueCollection:
+                    return FormatKeyValuePairs(context, Assert.GetNameValueCollectionEntries(enumerable));
+
+                case Assert.SequenceContentKind.Grouping when highlightedIndex is null:
+                    return FormatGrouping(context, enumerable);
+            }
+
             return FormatEnumerableValue(context, enumerable, highlightedIndex);
         }
 
         if (TryFormatKeyValuePairOrTupleValue(context, value, out var structuredValue))
             return structuredValue;
 
-        return FormatScalarValue(context, value);
+        return context.Consume(FormatScalarValue(context, value));
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static string FormatXmlNode(FormattingContext context, object value)
+    {
+        string text;
+        try
+        {
+            text = ((System.Xml.XmlNode)value).OuterXml;
+        }
+        catch (Exception exception)
+        {
+            return FormatUserCodeException("OuterXml", exception);
+        }
+
+        return FormatUnquotedText(context, text);
+    }
+
+    private string FormatGrouping(FormattingContext context, System.Collections.IEnumerable value)
+    {
+        object? key;
+        try
+        {
+            key = Assert.GetGroupingKey(value);
+        }
+        catch (Exception exception)
+        {
+            return context.Consume(FormatUserCodeException("Key", exception)) + ": " + FormatEnumerableValue(context, value, highlightedIndex: null);
+        }
+
+        context.EnterContainer();
+        try
+        {
+            return FormatValue(context, key) + ": " + FormatEnumerableValue(context, value, highlightedIndex: null);
+        }
+        finally
+        {
+            context.ExitContainer();
+        }
+    }
+
+    /// <summary>Formats a key of a path, such as the one of an entry of a dictionary.</summary>
+    internal static string FormatPathKey(object? key)
+    {
+        var context = Assert.ErrorFormatter.CreateContext();
+        return key switch
+        {
+            null => "<null>",
+            string value => FormatStringValue(context, value, highlightedIndex: null),
+            _ => FormatScalarValue(context, key),
+        };
     }
 
     private static string FormatScalarValue(FormattingContext context, object value)
@@ -1543,7 +1638,7 @@ internal partial class AssertionFormatter
         return result.ToString();
     }
 
-    private static string FormatUserCodeException(string operation, Exception exception)
+    internal static string FormatUserCodeException(string operation, Exception exception)
     {
         string? message;
         try
@@ -1560,7 +1655,17 @@ internal partial class AssertionFormatter
         if (!string.IsNullOrEmpty(message))
         {
             result.Append(": ");
-            AppendEscapedText(result, message, highlightedIndex: null, quote: null);
+            var end = message.Length;
+            if (end > MaxUserCodeExceptionMessageLength)
+            {
+                (_, end) = GetTextWindow(message, MaxUserCodeExceptionMessageLength, highlightedIndex: null);
+            }
+
+            AppendEscapedText(result, message.AsSpan(0, end), highlightedIndex: null, quote: null);
+            if (end < message.Length)
+            {
+                result.Append(Ellipsis);
+            }
         }
 
         result.Append('>');
@@ -1581,7 +1686,7 @@ internal partial class AssertionFormatter
         // A boxed memory can be reached again through its own content (object[] holding a boxed memory over itself).
         if (!context.Visited.Add(value))
         {
-            result = "<circular reference>";
+            result = context.Consume("<circular reference>");
             return true;
         }
 
@@ -1618,7 +1723,7 @@ internal partial class AssertionFormatter
 
         if (!context.TryEnterNestedValue())
         {
-            result = MaxDepthMarker;
+            result = context.Consume(MaxDepthMarker);
             return true;
         }
 
@@ -1628,7 +1733,7 @@ internal partial class AssertionFormatter
             {
                 var key = type.GetProperty(nameof(KeyValuePair<,>.Key))!.GetValue(value);
                 var pairValue = type.GetProperty(nameof(KeyValuePair<,>.Value))!.GetValue(value);
-                result = "[" + FormatValue(context, key) + ", " + FormatValue(context, pairValue) + "]";
+                result = "[" + FormatValue(context, key) + ", " + (context.IsLengthLimitReached ? Ellipsis : FormatValue(context, pairValue)) + "]";
                 return true;
             }
 
@@ -1641,6 +1746,12 @@ internal partial class AssertionFormatter
                     builder.Append(", ");
                 }
 
+                if (context.IsLengthLimitReached)
+                {
+                    builder.Append(Ellipsis);
+                    break;
+                }
+
                 builder.Append(FormatValue(context, tuple[i]));
             }
 
@@ -1651,15 +1762,6 @@ internal partial class AssertionFormatter
         finally
         {
             context.ExitNestedValue();
-        }
-
-        static bool IsSystemTupleType(Type type)
-        {
-            if (!type.IsConstructedGenericType || type.Assembly != typeof(object).Assembly)
-                return false;
-
-            var name = type.GetGenericTypeDefinition().FullName;
-            return name is not null && (name.StartsWith("System.ValueTuple`", StringComparison.Ordinal) || name.StartsWith("System.Tuple`", StringComparison.Ordinal));
         }
     }
 
@@ -1697,10 +1799,194 @@ internal partial class AssertionFormatter
         return index is int i && i >= 0 && i < items.Count ? items[i]?.GetType() : null;
     }
 
-    private static Type? GetItemType<T>(ReadOnlySpan<T> items, int index)
+    private static object? GetItem<T>(IReadOnlyList<T> items, int index)
     {
-        return index >= 0 && index < items.Length ? items[index]?.GetType() : null;
+        return index >= 0 && index < items.Count ? items[index] : null;
     }
+
+    private static object? GetItem<T>(ReadOnlySpan<T> items, int index)
+    {
+        return index >= 0 && index < items.Length ? items[index] : null;
+    }
+
+    /// <summary>
+    /// Explains two values that differ but whose texts are identical. The difference is often in a nested collection, past
+    /// the items that are displayed, so it is located first.
+    /// </summary>
+    private void AppendDifferenceDetails(FormattingContext context, AssertionMessageBuilder builder, string expectedText, string actualText, object? expectedValue, object? actualValue, int? index, string typeLabel)
+    {
+        if (!string.Equals(expectedText, actualText, StringComparison.Ordinal))
+            return;
+
+        if (!TryFindNestedDifference(context, expectedValue, actualValue, out var difference))
+        {
+            AppendIdenticalFormattingDetails(builder, expectedText, actualText, expectedValue?.GetType(), actualValue?.GetType(), typeLabel);
+            return;
+        }
+
+        var expectedNestedText = FormatValue(context, difference.ExpectedContainer, difference.Index);
+        var actualNestedText = FormatValue(context, difference.ActualContainer, difference.Index);
+        builder.Append("Path of the nested difference", index is int i ? "[" + i.ToString(CultureInfo.InvariantCulture) + "]" + difference.Path : difference.Path)
+            .AppendGroup(
+                ("Expected nested value", expectedNestedText),
+                ("Actual nested value", actualNestedText));
+        AppendIdenticalFormattingDetails(builder, expectedNestedText, actualNestedText, difference.ExpectedValue?.GetType(), difference.ActualValue?.GetType(), "nested type");
+    }
+
+    /// <summary>Finds the deepest container whose content differs, and where. Returns <see langword="false"/> when the values are not containers.</summary>
+    private static bool TryFindNestedDifference(FormattingContext context, object? expected, object? actual, [NotNullWhen(true)] out NestedDifference? difference)
+    {
+        difference = null;
+        var path = new StringBuilder();
+        try
+        {
+            // The values can be endless, such as a sequence that returns itself.
+            for (var depth = 0; depth < MaxFormattingDepth && expected is not null && actual is not null; depth++)
+            {
+                if (expected is string expectedString && actual is string actualString)
+                {
+                    if (Assert.IndexOfFirstDifference(expectedString, actualString) is var characterIndex and >= 0)
+                    {
+                        path.Append('[').Append(characterIndex.ToString(CultureInfo.InvariantCulture)).Append(']');
+                        difference = new NestedDifference(path.ToString(), expectedString, actualString, characterIndex, expectedString, actualString);
+                    }
+
+                    break;
+                }
+
+                if (TryGetComponents(expected, out var expectedComponents) && TryGetComponents(actual, out var actualComponents) && expectedComponents.Length == actualComponents.Length)
+                {
+                    var componentIndex = 0;
+                    while (componentIndex < expectedComponents.Length && Assert.ObjectValuesEqual(expectedComponents[componentIndex].Value, actualComponents[componentIndex].Value))
+                    {
+                        componentIndex++;
+                    }
+
+                    if (componentIndex == expectedComponents.Length)
+                        break;
+
+                    var (name, expectedComponent) = expectedComponents[componentIndex];
+                    var actualComponent = actualComponents[componentIndex].Value;
+                    path.Append('.').Append(name);
+                    difference = new NestedDifference(path.ToString(), expectedComponent, actualComponent, Index: null, expectedComponent, actualComponent);
+                    expected = expectedComponent;
+                    actual = actualComponent;
+                    continue;
+                }
+
+                if (!Assert.TryGetItems(expected, out var expectedItems) || !Assert.TryGetItems(actual, out var actualItems))
+                    break;
+
+                if (!TryFindItemDifference(context, expectedItems, actualItems, out var observedExpectedItems, out var observedActualItems, out var index))
+                    break;
+
+                path.Append('[').Append(index.ToString(CultureInfo.InvariantCulture)).Append(']');
+                expected = GetItem(observedExpectedItems, index);
+                actual = GetItem(observedActualItems, index);
+                difference = new NestedDifference(path.ToString(), observedExpectedItems, observedActualItems, index, expected, actual);
+            }
+        }
+        catch (Exception)
+        {
+            // Locating the difference runs user code again. The failure is reported with what was found so far.
+        }
+
+        return difference is not null;
+
+        static bool TryGetComponents(object value, [NotNullWhen(true)] out (string Name, object? Value)[]? components)
+        {
+            var type = value.GetType();
+            if (type.IsConstructedGenericType && type.GetGenericTypeDefinition() == typeof(KeyValuePair<,>))
+            {
+                components =
+                [
+                    (nameof(KeyValuePair<,>.Key), type.GetProperty(nameof(KeyValuePair<,>.Key))!.GetValue(value)),
+                    (nameof(KeyValuePair<,>.Value), type.GetProperty(nameof(KeyValuePair<,>.Value))!.GetValue(value)),
+                ];
+                return true;
+            }
+
+            if (value is ITuple tuple && IsSystemTupleType(type))
+            {
+                components = new (string, object?)[tuple.Length];
+                for (var i = 0; i < components.Length; i++)
+                {
+                    components[i] = ("Item" + (i + 1).ToString(CultureInfo.InvariantCulture), tuple[i]);
+                }
+
+                return true;
+            }
+
+            components = null;
+            return false;
+        }
+    }
+
+    private static bool TryFindItemDifference(FormattingContext context, System.Collections.IEnumerable expected, System.Collections.IEnumerable actual, out List<object?> expectedItems, out List<object?> actualItems, out int index)
+    {
+        expectedItems = [];
+        actualItems = [];
+        index = -1;
+        var expectedEnumerator = expected.GetEnumerator();
+        System.Collections.IEnumerator? actualEnumerator = null;
+        try
+        {
+            actualEnumerator = actual.GetEnumerator();
+            var maxIndex = int.MaxValue;
+            for (var i = 0; i <= maxIndex && i < MaxNestedDifferenceItemCount; i++)
+            {
+                var expectedHasItem = expectedEnumerator.MoveNext();
+                var actualHasItem = actualEnumerator.MoveNext();
+                if (expectedHasItem)
+                {
+                    expectedItems.Add(expectedEnumerator.Current);
+                }
+
+                if (actualHasItem)
+                {
+                    actualItems.Add(actualEnumerator.Current);
+                }
+
+                if (!expectedHasItem && !actualHasItem)
+                    break;
+
+                if (index < 0 && (expectedHasItem != actualHasItem || !Assert.ObjectValuesEqual(expectedItems[i], actualItems[i])))
+                {
+                    index = i;
+
+                    // The items after the difference are displayed too, with one more to know whether the sequence continues.
+                    maxIndex = context.GetMaxFormattedIndex(i);
+                    if (maxIndex < int.MaxValue)
+                    {
+                        maxIndex++;
+                    }
+                }
+
+                // A sequence that has ended cannot be moved again.
+                if (expectedHasItem != actualHasItem)
+                    break;
+            }
+        }
+        finally
+        {
+            DisposeEnumerator(expectedEnumerator);
+            DisposeEnumerator(actualEnumerator);
+        }
+
+        return index >= 0;
+    }
+
+    private static bool IsSystemTupleType(Type type)
+    {
+        if (!type.IsConstructedGenericType || type.Assembly != typeof(object).Assembly)
+            return false;
+
+        var name = type.GetGenericTypeDefinition().FullName;
+        return name is not null && (name.StartsWith("System.ValueTuple`", StringComparison.Ordinal) || name.StartsWith("System.Tuple`", StringComparison.Ordinal));
+    }
+
+    /// <summary>A difference inside two values: the containers that hold it, the index of the item that differs, and the two items.</summary>
+    private sealed record NestedDifference(string Path, object? ExpectedContainer, object? ActualContainer, int? Index, object? ExpectedValue, object? ActualValue);
 
     private static string GetCollectionEqualHeader(bool itemDiffers, int firstDifferenceIndex)
     {
@@ -1729,11 +2015,11 @@ internal partial class AssertionFormatter
         if (typeof(T) == typeof(char))
         {
             var chars = unsafe(System.Runtime.InteropServices.MemoryMarshal.CreateReadOnlySpan(ref System.Runtime.CompilerServices.Unsafe.As<T, char>(ref System.Runtime.InteropServices.MemoryMarshal.GetReference(value)), value.Length));
-            return FormatStringValue(context, chars, highlightedIndex);
+            return context.Consume(FormatStringValue(context, chars, highlightedIndex));
         }
 
         if (!context.TryEnterNestedValue())
-            return MaxDepthMarker;
+            return context.Consume(MaxDepthMarker);
 
         try
         {
@@ -1743,7 +2029,7 @@ internal partial class AssertionFormatter
             var hasSkippedItems = false;
             for (var index = 0; index < value.Length; index++)
             {
-                if (index > window.MaxIndex)
+                if (index > window.MaxIndex || (context.IsLengthLimitReached && index > highlightedIndex.GetValueOrDefault(-1)))
                 {
                     items.Add(Ellipsis);
                     hasSkippedItems = false;
@@ -1754,6 +2040,17 @@ internal partial class AssertionFormatter
                 {
                     hasSkippedItems = true;
                     index = window.FocusStartIndex - 1;
+                    continue;
+                }
+
+                if (index == highlightedIndex)
+                {
+                    context.ReserveLengthForHighlightedItem();
+                }
+                else if (context.IsLengthLimitReached)
+                {
+                    hasSkippedItems = true;
+                    index = highlightedIndex.GetValueOrDefault() - 1;
                     continue;
                 }
 
@@ -1795,6 +2092,7 @@ internal partial class AssertionFormatter
         var items = new List<string>();
         var index = 0;
         var isTruncated = false;
+        context.EnterContainer();
         var enumerator = GetEnumerator(value, out var enumerationError, useDictionaryEnumerator);
         try
         {
@@ -1803,7 +2101,7 @@ internal partial class AssertionFormatter
                 if (!TryMoveNext(enumerator, out var item, out enumerationError))
                     break;
 
-                if (index >= context.MaxFormattedItems)
+                if (index >= context.MaxFormattedItems || context.IsLengthLimitReached)
                 {
                     items.Add(Ellipsis);
                     isTruncated = true;
@@ -1811,18 +2109,19 @@ internal partial class AssertionFormatter
                 }
 
                 var (key, entryValue) = getEntry(item);
-                items.Add(FormatValue(context, key) + ": " + FormatValue(context, entryValue));
+                items.Add(FormatValue(context, key) + ": " + (context.IsLengthLimitReached ? Ellipsis : FormatValue(context, entryValue)));
                 index++;
+            }
+
+            if (!isTruncated)
+            {
+                AddEnumerationError(context, items, value, enumerationError);
             }
         }
         finally
         {
             DisposeEnumerator(enumerator);
-        }
-
-        if (!isTruncated)
-        {
-            AddEnumerationError(items, value, enumerationError);
+            context.ExitContainer();
         }
 
         return $"[{string.Join(", ", items)}]";
@@ -1831,14 +2130,14 @@ internal partial class AssertionFormatter
     private string FormatEnumerableValue(FormattingContext context, System.Collections.IEnumerable value, int? highlightedIndex)
     {
         if (!context.Visited.Add(value))
-            return "<circular reference>";
+            return context.Consume("<circular reference>");
 
         System.Collections.IEnumerator? enumerator = null;
         var isNested = false;
         try
         {
             if (!context.TryEnterNestedValue())
-                return MaxDepthMarker;
+                return context.Consume(MaxDepthMarker);
 
             isNested = true;
             var items = new List<string>();
@@ -1853,14 +2152,19 @@ internal partial class AssertionFormatter
                 if (!TryMoveNext(enumerator, out var item, out enumerationError))
                     break;
 
-                if (index > window.MaxIndex)
+                if (index > window.MaxIndex || (context.IsLengthLimitReached && index > highlightedIndex.GetValueOrDefault(-1)))
                 {
                     items.Add(Ellipsis);
                     isTruncated = true;
                     break;
                 }
 
-                if (window.IsVisible(index))
+                if (index == highlightedIndex)
+                {
+                    context.ReserveLengthForHighlightedItem();
+                }
+
+                if (window.IsVisible(index) && !context.IsLengthLimitReached)
                 {
                     if (hasSkippedItems)
                     {
@@ -1886,7 +2190,7 @@ internal partial class AssertionFormatter
                     items.Add(Ellipsis);
                 }
 
-                AddEnumerationError(items, value, enumerationError);
+                AddEnumerationError(context, items, value, enumerationError);
             }
 
             return $"[{string.Join(", ", items)}]";
@@ -1949,12 +2253,21 @@ internal partial class AssertionFormatter
         }
     }
 
-    private static void AddEnumerationError(List<string> items, System.Collections.IEnumerable value, Exception? exception)
+    private static void AddEnumerationError(FormattingContext context, List<string> items, System.Collections.IEnumerable value, Exception? exception)
     {
         if (exception is not null || ObservationExceptions.TryGetValue(value, out exception))
         {
-            items.Add(FormatUserCodeException("enumeration", exception));
+            items.Add(context.Consume(FormatUserCodeException("enumeration", exception)));
         }
+    }
+
+    private static AssertionMessageBuilder CreateEndsWithMessage(int expectedLength, int actualLength, string? message)
+    {
+        return CreateMessage(
+            actualLength < expectedLength
+                ? "Assert.EndsWith() assertion failed: The actual value is shorter than the expected suffix."
+                : "Assert.EndsWith() assertion failed.",
+            message);
     }
 
     private static int? GetActualSuffixIndex(int expectedLength, int actualLength, int firstDifferenceIndex)
@@ -2003,7 +2316,7 @@ internal partial class AssertionFormatter
     {
         EnsureObservedItems(snapshot, CreateContext().MaxFormattedItems - 1);
 
-        return snapshot.Items;
+        return snapshot.GetReportedItems();
     }
 
     /// <inheritdoc cref="GetFormattedItems{T}(CollectionSnapshot{T})"/>
@@ -2011,7 +2324,7 @@ internal partial class AssertionFormatter
     {
         await EnsureObservedItemsAsync(snapshot, CreateContext().MaxFormattedItems - 1).ConfigureAwait(false);
 
-        return snapshot.Items;
+        return snapshot.GetReportedItems();
     }
 
     private static void EnsureObservedItems<T>(CollectionSnapshot<T> snapshot, int maxIndex)
@@ -2253,10 +2566,23 @@ internal partial class AssertionFormatter
 
         public int MaxFormattedStringLength { get; } = options.MaxFormattedStringLength;
 
+        public int MaxFormattedValueLength { get; } = options.MaxFormattedValueLength;
+
         /// <summary>Gets the sequences being formatted, to detect circular references.</summary>
         public HashSet<object> Visited { get; } = new(ReferenceEqualityComparer.Instance);
 
         private int Depth { get; set; }
+
+        /// <summary>Gets the number of containers being formatted, including the ones that do not count as a level of nesting.</summary>
+        private int ContainerCount { get; set; }
+
+        private long RemainingLength { get; set; }
+
+        /// <summary>
+        /// Gets whether the value being formatted is as long as <see cref="MaxFormattedValueLength"/> allows. The number of
+        /// items and the depth are limited too, but their product is not a limit: 20 items on 6 levels are 64 million values.
+        /// </summary>
+        public bool IsLengthLimitReached => RemainingLength <= 0;
 
         public bool TryEnterNestedValue()
         {
@@ -2264,12 +2590,44 @@ internal partial class AssertionFormatter
                 return false;
 
             Depth++;
+            EnterContainer();
             return true;
         }
 
         public void ExitNestedValue()
         {
             Depth--;
+            ExitContainer();
+        }
+
+        /// <summary>Starts formatting the content of a container. The limit applies to the outermost one, with everything it contains.</summary>
+        public void EnterContainer()
+        {
+            if (ContainerCount is 0)
+            {
+                RemainingLength = MaxFormattedValueLength;
+            }
+
+            ContainerCount++;
+            RemainingLength -= 4;
+        }
+
+        public void ExitContainer()
+        {
+            ContainerCount--;
+        }
+
+        /// <summary>Counts the text of a value that is not a container, and returns it.</summary>
+        public string Consume(string text)
+        {
+            RemainingLength -= text.Length + 2;
+            return text;
+        }
+
+        /// <summary>Makes sure that the highlighted item can be written, as it is the one that matters, even when the items before it are too long.</summary>
+        public void ReserveLengthForHighlightedItem()
+        {
+            RemainingLength = Math.Max(RemainingLength, Math.Max(1, MaxFormattedValueLength / 10));
         }
 
         public int GetMaxFormattedIndex(int? highlightedIndex)

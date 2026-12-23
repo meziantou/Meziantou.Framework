@@ -20,8 +20,9 @@ Assert.Equivalent(expected, actual);
 - **Objects** are compared member by member, by name. Each member of `expected` must exist in `actual`, and each member of `actual` must exist in `expected`: a missing or an extra member fails the assertion. Private members are ignored.
 - **Collections** are compared item by item, in order. **Dictionaries** are compared by key, and **sets** regardless of order. Multidimensional arrays are compared by their dimensions, then their items.
 - **Scalars** are compared by value: strings, numbers (`42` is equivalent to `42L`), dates, `Uri`, `Version`, `IPAddress`, `CultureInfo`, and reflection objects such as `Type`. Other .NET types that define their own equality, such as `Encoding` or `XName`, are compared with it.
-- Some .NET types are compared by content: a `StringBuilder` by its text, a `FileSystemInfo` by its full name, a `Regex` by its pattern and options, and an `XNode` with `XNode.DeepEquals`.
-- **JSON**: `JsonElement` and `JsonNode` are compared by content: objects as dictionaries of their properties, arrays as collections, strings as strings.
+- Some .NET types are compared by content: a `StringBuilder` by its text, a `FileSystemInfo` by its full name, a `Regex` by its pattern and options, an `XNode` with `XNode.DeepEquals`, and an `XmlNode` by its XML. A `NameValueCollection` is compared as a dictionary, and an `IGrouping<TKey, TElement>` by its key and its items.
+- **Streams and HTTP contents** are not read, as reading them would change their state: a `Stream` or an `HttpContent` is only equivalent to itself, except a `MemoryStream`, which is compared by its bytes. To compare another stream, read it in the test and compare the result.
+- **JSON**: `JsonElement` and `JsonNode` are compared by content: objects as dictionaries of their properties, arrays as collections, strings as strings. A JSON `null` is equivalent to `null`, which is how `JsonNode` represents it.
 - Your own types are always walked member by member, even when they override `Equals`: a record or an entity whose equality only compares an identifier is still compared on all its members.
 - A property whose getter throws is compared by the type of the exception. Object graphs with cycles are supported.
 

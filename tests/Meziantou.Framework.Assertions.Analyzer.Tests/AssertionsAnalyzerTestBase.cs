@@ -143,6 +143,11 @@ public abstract partial class AssertionsAnalyzerTestBase
                 {
                     results[i] = calls[i] + " fails";
                 }
+                catch (ArgumentOutOfRangeException ex) when (ex.ParamName is "low")
+                {
+                    // Assert.InRange rejects a lower bound greater than the upper bound, a condition that is always false
+                    results[i] = calls[i] + " fails";
+                }
             }
 
             return results;

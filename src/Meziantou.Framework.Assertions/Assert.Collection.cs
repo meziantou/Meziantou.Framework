@@ -6,6 +6,7 @@ public partial class Assert
 {
     public static void Collection<T>([NotNull] IEnumerable<T>? actual, Action<T>[] inspectors, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null)
     {
+        actual = NullIfDefaultImmutableArray(actual);
         if (actual is null)
         {
             ThrowNullCollection(nameof(Collection), actualExpression, message, "Expected count", inspectors.Length.ToString(CultureInfo.InvariantCulture));

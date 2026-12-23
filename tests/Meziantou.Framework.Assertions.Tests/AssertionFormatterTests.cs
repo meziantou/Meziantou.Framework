@@ -1,4 +1,6 @@
+using System.Collections.Specialized;
 using System.Runtime.CompilerServices;
+using System.Xml;
 using Meziantou.Xunit;
 using AssertionsAssert = Meziantou.Framework.Assertions.Assert;
 
@@ -128,6 +130,7 @@ public sealed class AssertionFormatterTests
         AssertionsAssert.Throws<ArgumentOutOfRangeException>(() => options.SuffixItemCount = -1);
         AssertionsAssert.Throws<ArgumentOutOfRangeException>(() => options.HighlightedContextItemCount = -1);
         AssertionsAssert.Throws<ArgumentOutOfRangeException>(() => options.MaxFormattedStringLength = 0);
+        AssertionsAssert.Throws<ArgumentOutOfRangeException>(() => options.MaxFormattedValueLength = 0);
     }
 
     [Fact]
@@ -140,6 +143,7 @@ public sealed class AssertionFormatterTests
         AssertionsAssert.Equal(0, options.SuffixItemCount);
         AssertionsAssert.Equal(4, options.HighlightedContextItemCount);
         AssertionsAssert.Equal(10_000, options.MaxFormattedStringLength);
+        AssertionsAssert.Equal(250_000, options.MaxFormattedValueLength);
     }
 
     [Fact]
@@ -515,7 +519,7 @@ public sealed class AssertionFormatterTests
             Assert.Equal() assertion failed.
             Expected expression: "a😀"
             Actual expression:   "a😁"
-            Index of first difference: 2
+            Index of first difference: 1
             Expected: "a😀̲"
             Actual:   "a😁̲"
             """);
@@ -796,5 +800,57 @@ public sealed class AssertionFormatterTests
             Actual:   [1, 5̲, 3]
             """, exception.Message);
         #endregion
+    }
+
+    [Fact]
+    public void ValuesThatShareReferences_ProduceABoundedMessage()
+    {
+        object value = 1;
+        for (var i = 0; i < 12; i++)
+        {
+            value = Enumerable.Repeat(value, 20).ToArray();
+        }
+
+        Validate(() => AssertionsAssert.Null(value));
+        Validate(() => AssertionsAssert.Null(new Dictionary<int, object> { [1] = value }));
+        Validate(() => AssertionsAssert.Null((object)(value, value)));
+        Validate(() => AssertionsAssert.Null((object)KeyValuePair.Create(value, value)));
+        Validate(() => AssertionsAssert.Equal(new object[] { value, 1 }, new object[] { value, 2 }));
+
+        static void Validate(Action action)
+        {
+            var message = AssertionsAssert.Throws<AssertionException>(action).Message;
+            AssertionsAssert.InRange(message.Length, 100_000, 700_000);
+        }
+    }
+
+    [Fact]
+    public void MaxFormattedValueLength_KeepsTheHighlightedItem()
+    {
+        using var scope = AssertionsAssert.UseFormatterOptions(new FormatterOptions { MaxFormattedValueLength = 30 });
+        string[] expected = ["aaaaaaaaaa", "bbbbbbbbbb", "cccccccccc", "dddddddddd", "eeeeeeeeee"];
+        string[] actual = ["aaaaaaaaaa", "bbbbbbbbbb", "cccccccccc", "x", "eeeeeeeeee"];
+
+        AssertionTestHelpers.Validate(() => AssertionsAssert.Equal(expected, actual), """
+            Assert.Equal() assertion failed: Item at index 3 differs.
+            Expected expression: expected
+            Actual expression:   actual
+            Index of first difference: 3
+            Expected item: ["aaaaaaaaaa", "bbbbbbbbbb", ..., "̲d̲d̲d̲d̲d̲d̲d̲d̲d̲d̲"̲, ...]
+            Actual item:   ["aaaaaaaaaa", "bbbbbbbbbb", ..., "̲x̲"̲, ...]
+            """);
+    }
+
+    [Fact]
+    public void SequencesWhoseItemsAreOnlyAPartOfTheContent()
+    {
+        var document = new XmlDocument();
+        document.LoadXml("<a><b /></a>");
+        var values = new NameValueCollection { { "a", "1" }, { "a", "2" } };
+        var grouping = new[] { 1, 2 }.GroupBy(_ => "key").Single();
+
+        AssertionsAssert.Contains("Actual:   <a><b /></a>", AssertionsAssert.Throws<AssertionException>(() => AssertionsAssert.Null(document)).Message);
+        AssertionsAssert.Contains("Actual:   [\"a\": [\"1\", \"2\"]]", AssertionsAssert.Throws<AssertionException>(() => AssertionsAssert.Null(values)).Message);
+        AssertionsAssert.Contains("Actual:   \"key\": [1, 2]", AssertionsAssert.Throws<AssertionException>(() => AssertionsAssert.Null(grouping)).Message);
     }
 }

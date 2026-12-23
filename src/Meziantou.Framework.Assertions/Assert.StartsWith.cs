@@ -66,6 +66,7 @@ public partial class Assert
     [OverloadResolutionPriority(1)]
     public static void StartsWith<T>(T expected, [NotNull] IEnumerable<T>? actual, IEqualityComparer<T>? comparer = null, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null, [CallerArgumentExpression(nameof(expected))] string? expectedExpression = null)
     {
+        actual = NullIfDefaultImmutableArray(actual);
         if (actual is null)
         {
             throw new AssertionException(ErrorFormatter.Format(new NullActualAssertionError<T>(nameof(StartsWith), "Expected expression", "Expected prefix", expected, actualExpression, expectedExpression, message)));
@@ -88,6 +89,7 @@ public partial class Assert
     [OverloadResolutionPriority(-1)]
     public static void StartsWith(object? expected, [NotNull] System.Collections.IEnumerable? actual, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null, [CallerArgumentExpression(nameof(expected))] string? expectedExpression = null)
     {
+        actual = NullIfDefaultImmutableArray(actual);
         if (actual is null)
         {
             throw new AssertionException(ErrorFormatter.Format(new NullActualAssertionError<object?>(nameof(StartsWith), "Expected expression", "Expected prefix", expected, actualExpression, expectedExpression, message)));
@@ -143,10 +145,13 @@ public partial class Assert
     [OverloadResolutionPriority(2)]
     public static void StartsWith<T>(IEnumerable<T> expected, [NotNull] IEnumerable<T>? actual, IEqualityComparer<T>? comparer = null, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null, [CallerArgumentExpression(nameof(expected))] string? expectedExpression = null)
     {
+        actual = NullIfDefaultImmutableArray(actual);
         if (actual is null)
         {
             throw new AssertionException(ErrorFormatter.Format(new NullActualAssertionError<IEnumerable<T>>(nameof(StartsWith), "Expected expression", "Expected prefix", expected, actualExpression, expectedExpression, message)));
         }
+
+        ThrowIfDefaultImmutableArray(expected, nameof(StartsWith), actual, message, actualExpression, expectedExpression);
 
         comparer ??= EqualityComparer<T>.Default;
         using var expectedSnapshot = CollectionSnapshot.Create<T>(expected);
@@ -230,6 +235,8 @@ public partial class Assert
             throw new AssertionException(ErrorFormatter.Format(new NullActualAssertionError<IEnumerable<T>>(nameof(StartsWith), "Expected expression", "Expected prefix", expected, actualExpression, expectedExpression, message)));
         }
 
+        ThrowIfDefaultImmutableArray(expected, nameof(StartsWith), actual, message, actualExpression, expectedExpression);
+
         comparer ??= EqualityComparer<T>.Default;
 
         await using var actualSnapshot = CollectionSnapshot.Create<T>(actual);
@@ -255,13 +262,10 @@ public partial class Assert
 
     private static int GetFirstDifferenceIndex(ReadOnlySpan<char> expected, ReadOnlySpan<char> actual, StringComparison comparison)
     {
-        for (var i = 0; i < expected.Length; i++)
-        {
-            if (i >= actual.Length || !actual.Slice(i, 1).Equals(expected.Slice(i, 1), comparison))
-                return i;
-        }
+        var length = Math.Min(expected.Length, actual.Length);
+        var differenceIndex = GetFirstCharacterDifferenceIndex(expected[..length], actual[..length], comparison);
 
-        return expected.Length;
+        return differenceIndex >= 0 ? differenceIndex : GetCharacterStartIndex(expected, actual, length);
     }
 
     /// <summary>
@@ -331,10 +335,13 @@ public partial class Assert
     /// <param name="expectedExpression">The expression that produced the expected value.</param>
     public static void StartsWith(System.Collections.IEnumerable expected, [NotNull] System.Collections.IEnumerable? actual, System.Collections.IEqualityComparer? comparer = null, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null, [CallerArgumentExpression(nameof(expected))] string? expectedExpression = null)
     {
+        actual = NullIfDefaultImmutableArray(actual);
         if (actual is null)
         {
             throw new AssertionException(ErrorFormatter.Format(new NullActualAssertionError<System.Collections.IEnumerable>(nameof(StartsWith), "Expected expression", "Expected prefix", expected, actualExpression, expectedExpression, message)));
         }
+
+        ThrowIfDefaultImmutableArray(expected, nameof(StartsWith), actual, message, actualExpression, expectedExpression);
 
         // A string is itself an IEnumerable, so without this guard it binds here rather than to the object overload
         // and is compared as a char prefix of a collection whose elements are not chars. That comparison can only

@@ -647,4 +647,33 @@ public sealed class AssertCountTests
         Assert.Contains(new[] { 5, 6 }, Naturals());    // stops at the first match
         #endregion
     }
+
+    [Fact]
+    public async Task NegativeExpectedCount_Throws()
+    {
+        int[] array = [1];
+        List<int> list = [1];
+        System.Collections.ArrayList nonGeneric = [1];
+
+        Validate(() => AssertionsAssert.HasCount(-1, array));
+        Validate(() => AssertionsAssert.HasCount(-1, "a"));
+        Validate(() => AssertionsAssert.HasCount(-1, list));
+        Validate(() => AssertionsAssert.HasCount(-1, nonGeneric));
+        Validate(() => AssertionsAssert.HasCountGreaterThan(-1, list));
+        Validate(() => AssertionsAssert.HasCountGreaterThanOrEqual(-1, list));
+        Validate(() => AssertionsAssert.HasCountLessThan(-1, list));
+        Validate(() => AssertionsAssert.HasCountLessThanOrEqual(-1, list));
+        Validate(() => AssertionsAssert.DoesNotHaveCount(-1, array));
+        Validate(() => AssertionsAssert.DoesNotHaveCount(-1, "a"));
+        Validate(() => AssertionsAssert.DoesNotHaveCount(-1, list));
+        Validate(() => AssertionsAssert.DoesNotHaveCount(-1, nonGeneric));
+
+        await AssertionsAssert.ThrowsAsync<ArgumentOutOfRangeException>(() => AssertionsAssert.DoesNotHaveCount(-1, AsyncEnumerable.Range(0, 1)));
+
+        static void Validate(Action action)
+        {
+            var exception = AssertionsAssert.Throws<ArgumentOutOfRangeException>(action);
+            AssertionsAssert.Equal("expectedCount", exception.ParamName);
+        }
+    }
 }

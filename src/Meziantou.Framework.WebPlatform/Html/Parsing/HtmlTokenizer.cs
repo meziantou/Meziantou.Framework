@@ -391,11 +391,11 @@ internal sealed class HtmlTokenizer
     /// </summary>
     public void Insert(int positionFromEnd, string text)
     {
-        IsInputChanged = true;
         _isLimitValid = false;
         if (text.Length == 0)
             return;
 
+        IsInputChanged = true;
         var index = _nextSegments.Count;
         var followingLength = 0;
         while (index > 0 && followingLength < positionFromEnd)
@@ -437,6 +437,7 @@ internal sealed class HtmlTokenizer
         _end = _position;
         _nextSegments.Clear();
         _nextSegmentsLength = 0;
+        IsInputChanged = true;
         Insert(positionFromEnd: 0, text);
     }
 

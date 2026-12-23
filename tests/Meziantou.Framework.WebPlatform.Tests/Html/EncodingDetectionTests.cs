@@ -4,6 +4,7 @@ using System.Threading.Channels;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Encodings;
 using Meziantou.Framework.WebPlatform.Html;
+using Meziantou.Framework.WebPlatform.Tests.Scripting;
 using Microsoft.Extensions.Time.Testing;
 
 namespace Meziantou.Framework.WebPlatform.Tests.Html;
@@ -108,6 +109,24 @@ public sealed class EncodingDetectionTests : IDisposable
         document = Parse(Encode(head + "</head><body><meta charset=windows-1251><p>" + Russian, "KOI8-U"));
         Assert.Equal("KOI8-U", document.CharacterSet);
         Assert.Equal(Russian, document.QuerySelector("p")!.TextContent);
+    }
+
+    // The characters written by document.write() move the declaration found by the prescan, but an empty string writes none.
+    // Without the declaration, the encoding is the detected one
+    [Theory]
+    [InlineData("''", "KOI8-U")]
+    [InlineData("", "KOI8-U")]
+    [InlineData("' '", "windows-1251")]
+    public void Navigate_MetaInTheHeadAfterTheFirstKilobyte_DocumentWrite(string arguments, string expected)
+    {
+        using var engine = new WebPlatform.JavaScript.JavaScriptScriptEngine(TestScriptEngines.DefaultOptions);
+        var context = _contexts.Create(new BrowsingContextOptions { ScriptEngine = engine });
+        var document = context.Navigate("https://example.com/", _ => new DocumentResource(Encode("<head><script>document.write(" + arguments + ")</script><!--" + new string(' ', 1024) + "--><meta charset=koi8-u><title>" + Russian + "</title>", "windows-1251"))
+        {
+            Headers = [new("Content-Type", "text/html")],
+        });
+        Assert.Equal(expected, document.CharacterSet);
+        Assert.Equal(expected == "windows-1251", document.Title == Russian);
     }
 
     [Fact]

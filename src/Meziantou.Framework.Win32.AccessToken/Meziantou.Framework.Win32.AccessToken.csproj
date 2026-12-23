@@ -13,6 +13,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Meziantou.Framework.Win32.AccessToken.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Compile Include="../Meziantou.Framework/SafeHandleValue.cs" Link="SafeHandleValue.cs" />
   </ItemGroup>
 

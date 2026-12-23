@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 
 namespace Meziantou.Framework.Win32.ProjectedFileSystem;
 
@@ -447,12 +448,210 @@ public sealed class ProjectedFileSystemTests
         }
     }
 
+    [Theory]
+    [InlineData("b/c.txt")]
+    [InlineData("b\\c.txt")]
+    [InlineData("b:c")]
+    [InlineData("b*")]
+    [InlineData("b?")]
+    [InlineData("b<c")]
+    [InlineData("b>c")]
+    [InlineData("b\"c")]
+    [InlineData("b|c")]
+    [InlineData("b\0c")]
+    [InlineData("\u001F")]
+    [InlineData("")]
+    [InlineData(".")]
+    [InlineData("..")]
+    public void EntryRejectsAnInvalidName(string name)
+    {
+        Assert.Throws<ArgumentException>(() => ProjectedFileSystemEntry.File(name, length: 1));
+        Assert.Throws<ArgumentException>(() => ProjectedFileSystemEntry.Directory(name));
+    }
+
+    [Fact]
+    public void EntryRejectsANameThatIsTooLong()
+    {
+        Assert.HasCount(255, ProjectedFileSystemEntry.File(new string('a', 255), length: 1).Name);
+        Assert.Throws<ArgumentException>(() => ProjectedFileSystemEntry.File(new string('a', 256), length: 1));
+        Assert.Throws<ArgumentException>(() => ProjectedFileSystemEntry.Directory(new string('a', 256)));
+    }
+
+    [Fact]
+    public void EntryRejectsANullName()
+    {
+        Assert.Throws<ArgumentNullException>(() => ProjectedFileSystemEntry.File(null!, length: 1));
+        Assert.Throws<ArgumentNullException>(() => ProjectedFileSystemEntry.Directory(null!));
+    }
+
+    [Fact]
+    public void EntryRejectsANegativeLength()
+    {
+        Assert.Equal(0, ProjectedFileSystemEntry.File("file.txt", length: 0).Length);
+        Assert.Equal(long.MaxValue, ProjectedFileSystemEntry.File("file.txt", long.MaxValue).Length);
+        Assert.Throws<ArgumentOutOfRangeException>(() => ProjectedFileSystemEntry.File("file.txt", length: -1));
+    }
+
+    /// <summary>
+    /// Windows ends the listing at the first entry it rejects. The provider must see an exception and the application an error:
+    /// a listing that succeeds with missing entries looks complete. The names are at the start and in the middle of the listing.
+    /// </summary>
+    [ProjectedFileSystemTheory]
+    [InlineData("b/c.txt")]
+    [InlineData("b*")]
+    [InlineData("b:c")]
+    [InlineData("b\0c")]
+    [InlineData("")]
+    [InlineData("!*")]
+    public void AnInvalidNameFailsTheListingInsteadOfTruncatingIt(string name)
+    {
+        // The entries can be computed when the provider is called, or when the listing reads them
+        foreach (var lazy in new[] { false, true })
+        {
+            RunWithFileSystem(root => new EntriesVirtualFileSystem(root, () => GetEntries(name, lazy)), root =>
+            {
+                Assert.ThrowsAny<IOException>(() => Directory.GetFiles(root));
+
+                // An application that ignores the first error must not get the end of the listing afterwards
+                using var directory = NativeDirectoryEnumerator.Open(root);
+                var names = new List<string>();
+                Assert.NotEqual(0, directory.Query(restartScan: true, searchExpression: null, names, bufferSize: 65536).Value);
+                Assert.NotEqual(0, directory.Query(restartScan: false, searchExpression: null, names, bufferSize: 65536).Value);
+                Assert.Empty(names);
+            });
+        }
+
+        static IEnumerable<ProjectedFileSystemEntry> GetEntries(string name, bool lazy)
+        {
+            var entries = new[] { "a.txt", name, "d.txt", "e.txt" }.Select(name => ProjectedFileSystemEntry.File(name, length: 1));
+            return lazy ? entries : entries.ToArray();
+        }
+    }
+
+    // Windows gives the callback a buffer that holds at least one entry, whatever the buffer of the application, so a listing
+    // cannot reach all these cases
+    [Fact]
+    [System.Runtime.Versioning.SupportedOSPlatform("windows10.0.17763")]
+    public void OnlyAFullBufferInterruptsTheEnumerationWithoutAnError()
+    {
+        Assert.Equal(HResult.S_OK, ProjectedFileSystemBase.GetInterruptedEnumerationResult(HResult.ERROR_INSUFFICIENT_BUFFER, hasEntry: true));
+        Assert.Equal(HResult.ERROR_INSUFFICIENT_BUFFER, ProjectedFileSystemBase.GetInterruptedEnumerationResult(HResult.ERROR_INSUFFICIENT_BUFFER, hasEntry: false));
+        Assert.Equal(HResult.E_INVALIDARG, ProjectedFileSystemBase.GetInterruptedEnumerationResult(HResult.E_INVALIDARG, hasEntry: true));
+        Assert.Equal(HResult.E_INVALIDARG, ProjectedFileSystemBase.GetInterruptedEnumerationResult(HResult.E_INVALIDARG, hasEntry: false));
+    }
+
+    [ProjectedFileSystemFact]
+    public void AListingThatNeedsSeveralBuffersReturnsEveryEntryOnce()
+    {
+        var expected = Enumerable.Range(0, 200).Select(i => $"file{i:D4}.txt").ToArray();
+        RunWithFileSystem(root => new EntriesVirtualFileSystem(root, () => expected.Select(name => ProjectedFileSystemEntry.File(name, 1))), root =>
+        {
+            using var directory = NativeDirectoryEnumerator.Open(root);
+            var names = new List<string>();
+            var restartScan = true;
+            while (directory.Query(restartScan, searchExpression: null, names, bufferSize: 512).Value is 0)
+            {
+                restartScan = false;
+            }
+
+            Assert.Equal(expected, names.Where(name => name is not "." and not ".."));
+        });
+    }
+
+    [ProjectedFileSystemFact]
+    public void TheNameOnTheDiskIsTheNameOfTheEntry()
+    {
+        RunWithFileSystem(root => new CasingVirtualFileSystem(root), root =>
+        {
+            Assert.Equal("content", File.ReadAllText(Path.Combine(root, "README.TXT")));
+            Assert.Equal("content", File.ReadAllText(Path.Combine(root, "subdir", "NESTED", "INNER.TXT")));
+
+            Assert.Equal(["ReadMe.txt", "SubDir"], GetNames(root));
+            Assert.Equal(["Nested"], GetNames(Path.Combine(root, "SubDir")));
+            Assert.Equal(["Inner.txt"], GetNames(Path.Combine(root, "SubDir", "Nested")));
+
+            // The placeholder is the entry of the provider: Windows does not list both
+            static string[] GetNames(string path) => [.. Directory.GetFileSystemEntries(path).Select(path => Path.GetFileName(path)!).Order(StringComparer.Ordinal)];
+        });
+    }
+
+    [ProjectedFileSystemFact]
+    public void AnEntryWithAnotherNameKeepsThePathOfTheApplication()
+    {
+        RunWithFileSystem(root => new AliasVirtualFileSystem(root), root =>
+        {
+            Assert.Equal("content", File.ReadAllText(Path.Combine(root, "alias.txt")));
+            Assert.True(ProjectedFileSystemBase.GetOnDiskFileState(Path.Combine(root, "alias.txt")).HasFlag(PRJ_FILE_STATE.PRJ_FILE_STATE_HYDRATED_PLACEHOLDER));
+        });
+    }
+
+    [ProjectedFileSystemTheory]
+    [InlineData(1)]
+    [InlineData(100)]
+    [InlineData(1000)]
+    [InlineData(4096)]
+    [InlineData(65536)]
+    public void UnbufferedReadSucceedsWithAnyBufferSize(int bufferSize)
+    {
+        const FileOptions NoBuffering = (FileOptions)0x20000000;
+
+        RunWithFileSystem(root => new LargeFileVirtualFileSystem(root, bufferSize), root =>
+        {
+            // The offset, the length and the address of an unbuffered read must be aligned
+            const int Alignment = 4096;
+            var buffer = GC.AllocateArray<byte>((4 * Alignment) + Alignment, pinned: true);
+            var start = (int)((Alignment - (unsafe(Marshal.UnsafeAddrOfPinnedArrayElement(buffer, 0)) % Alignment)) % Alignment);
+
+            using var handle = File.OpenHandle(Path.Combine(root, "largefile.bin"), FileMode.Open, FileAccess.Read, FileShare.Read, NoBuffering);
+            var length = RandomAccess.Read(handle, buffer.AsSpan(start, 4 * Alignment), fileOffset: 0);
+
+            Assert.Equal(10000, length);
+            for (var i = 0; i < length; i++)
+            {
+                Assert.Equal((byte)(i % 256), buffer[start + i]);
+            }
+        });
+    }
+
+    // Reading the content makes Windows write the whole file to the disk, so this test only checks the length
+    [ProjectedFileSystemFact]
+    public void AFileCanBeLargerThan4Gigabytes()
+    {
+        const long FileSize = (5L * 1024 * 1024 * 1024) + 12345;
+
+        RunWithFileSystem(root => new EntriesVirtualFileSystem(root, () => [ProjectedFileSystemEntry.File("huge.bin", FileSize)]), root =>
+        {
+            var file = Assert.Single(new DirectoryInfo(root).GetFiles());
+            Assert.Equal(FileSize, file.Length);
+
+            using var handle = File.OpenHandle(file.FullName);
+            Assert.Equal(FileSize, RandomAccess.GetLength(handle));
+        });
+    }
+
+    private static void RunWithFileSystem(Func<string, ProjectedFileSystemBase> create, Action<string> test)
+    {
+        var fullPath = Path.Combine(Path.GetTempPath(), "projFS", Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(fullPath);
+            using var vfs = create(fullPath);
+            vfs.Start(options: null);
+            test(fullPath);
+        }
+        finally
+        {
+            try { Directory.Delete(fullPath, recursive: true); } catch { }
+        }
+    }
+
     [Fact]
     public void BufferSizeRejectsZeroAndNegativeValues()
     {
         // The constructor only resolves the path, so this needs no ProjFS instance
         using var vfs = new BufferSizeVirtualFileSystem(Path.GetTempPath());
 
+        Assert.Equal(65536, vfs.GetBufferSize());
         Assert.Throws<ArgumentOutOfRangeException>(() => vfs.SetBufferSize(0));
         Assert.Throws<ArgumentOutOfRangeException>(() => vfs.SetBufferSize(-1));
 

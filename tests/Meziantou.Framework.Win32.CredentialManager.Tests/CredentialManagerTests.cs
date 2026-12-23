@@ -436,6 +436,57 @@ public sealed class CredentialManagerTests
         }
     }
 
+    [Theory, RunIf(TestOperatingSystems.Windows)]
+    [InlineData("CredentialManagerTests", (CredentialType)99)]
+    [InlineData("", CredentialType.Generic)]
+    public void CredentialManager_ReadCredential_ThrowsWhenTheCredentialCannotBeRead(string applicationName, CredentialType type)
+    {
+        const int ERROR_INVALID_PARAMETER = 87;
+
+        var exception = Assert.Throws<Win32Exception>(() => CredentialManager.ReadCredential(applicationName, type));
+        Assert.Equal(ERROR_INVALID_PARAMETER, exception.NativeErrorCode);
+    }
+
+    [Theory]
+    [InlineData(CredentialSaveOption.Hidden, false)]
+    [InlineData(CredentialSaveOption.Unselected, true)]
+    [InlineData(CredentialSaveOption.Selected, true)]
+    public void CredentialManager_ConsolePrompt_AlwaysAsksAndNeverStoresTheCredential(CredentialSaveOption saveCredential, bool asksToSave)
+    {
+        var flags = CredentialManager.GetConsolePromptFlags(saveCredential);
+
+        Assert.True(flags.HasFlag(CREDUI_FLAGS.CREDUI_FLAGS_DO_NOT_PERSIST));
+        Assert.False(flags.HasFlag(CREDUI_FLAGS.CREDUI_FLAGS_PERSIST));
+        Assert.True(flags.HasFlag(CREDUI_FLAGS.CREDUI_FLAGS_ALWAYS_SHOW_UI));
+        Assert.True(flags.HasFlag(CREDUI_FLAGS.CREDUI_FLAGS_GENERIC_CREDENTIALS));
+        Assert.Equal(asksToSave, flags.HasFlag(CREDUI_FLAGS.CREDUI_FLAGS_SHOW_SAVE_CHECK_BOX));
+    }
+
+    [Fact]
+    public void CredentialManager_ClearSecrets_ErasesTheSecretOfEachCredential()
+    {
+        unsafe
+        {
+            byte[] secret1 = [1, 2, 3];
+            byte[] secret2 = [4, 5, 6, 7];
+            fixed (byte* secret1Ptr = secret1)
+            fixed (byte* secret2Ptr = secret2)
+            {
+                var credential1 = new CREDENTIALW { CredentialBlob = secret1Ptr, CredentialBlobSize = 3 };
+                var credentialWithoutSecret = new CREDENTIALW();
+                var credential2 = new CREDENTIALW { CredentialBlob = secret2Ptr, CredentialBlobSize = 3 };
+                var credentials = stackalloc CREDENTIALW*[] { &credential1, &credentialWithoutSecret, &credential2 };
+
+                CredentialManager.ClearSecrets(credentials, count: 3);
+            }
+
+            Assert.Equal([0, 0, 0], secret1);
+
+            // Only the bytes of the secret are written
+            Assert.Equal([0, 0, 0, 7], secret2);
+        }
+    }
+
     /// <summary>Stores a credential whose blob is arbitrary bytes, the way another application could.</summary>
     private static void WriteRawCredential(string targetName, string userName, byte[] blob)
     {

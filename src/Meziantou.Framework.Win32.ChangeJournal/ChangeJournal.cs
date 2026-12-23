@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using Meziantou.Framework.Win32.Natives;
@@ -140,6 +139,13 @@ public sealed class ChangeJournal : IDisposable
     /// <summary>Gets the change journal entry for a specific file or directory by path.</summary>
     /// <param name="path">The path to the file or directory.</param>
     /// <returns>The change journal entry for the specified file or directory.</returns>
+    /// <remarks>
+    /// Windows does not set the reason, the date and the source of the change for a single file: <see cref="ChangeJournalEntryVersion2or3.Reason"/>,
+    /// <see cref="ChangeJournalEntryVersion2or3.TimeStamp"/> and <see cref="ChangeJournalEntryVersion2or3.Source"/> have no meaning in the returned entry.
+    /// To get them, read the journal from the <see cref="ChangeJournalEntryVersion2or3.UniqueSequenceNumber"/> of the entry with
+    /// <see cref="GetEntries(Usn, ChangeReason, bool, TimeSpan)"/>: the first record is the last one written for the file. Windows deletes the
+    /// oldest records of the journal, so this record only exists when the sequence number is not 0 and is not lower than <see cref="JournalData.FirstUSN"/>.
+    /// </remarks>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="path"/> is <see langword="null"/>.</exception>
     /// <exception cref="Win32Exception">Thrown when the operation fails.</exception>
     public static ChangeJournalEntryVersion2or3 GetEntry(string path)
@@ -151,6 +157,13 @@ public sealed class ChangeJournal : IDisposable
     /// <summary>Gets the change journal entry for a specific file or directory by handle.</summary>
     /// <param name="handle">A handle to the file or directory.</param>
     /// <returns>The change journal entry for the specified file or directory.</returns>
+    /// <remarks>
+    /// Windows does not set the reason, the date and the source of the change for a single file: <see cref="ChangeJournalEntryVersion2or3.Reason"/>,
+    /// <see cref="ChangeJournalEntryVersion2or3.TimeStamp"/> and <see cref="ChangeJournalEntryVersion2or3.Source"/> have no meaning in the returned entry.
+    /// To get them, read the journal from the <see cref="ChangeJournalEntryVersion2or3.UniqueSequenceNumber"/> of the entry with
+    /// <see cref="GetEntries(Usn, ChangeReason, bool, TimeSpan)"/>: the first record is the last one written for the file. Windows deletes the
+    /// oldest records of the journal, so this record only exists when the sequence number is not 0 and is not lower than <see cref="JournalData.FirstUSN"/>.
+    /// </remarks>
     /// <exception cref="Win32Exception">Thrown when the operation fails.</exception>
     public static ChangeJournalEntryVersion2or3 GetEntry(SafeFileHandle handle)
     {
@@ -158,24 +171,19 @@ public sealed class ChangeJournal : IDisposable
         {
             using var handleScope = new SafeHandleValue(handle);
 
+            // Without this input, Windows returns a version 2 record. Its identifiers have 64 bits, so they are not the ones of
+            // the file and its directory on ReFS, where they have 128 bits.
+            var acceptedVersions = new READ_FILE_USN_DATA { MinMajorVersion = 2, MaxMajorVersion = 3 };
+
             var buffer = new byte[USN_RECORD_V3.SizeOf(MaximumFileNameLength)];
             while (true)
             {
                 uint returnedSize;
                 fixed (void* bufferPointer = buffer)
                 {
-                    if (PInvoke.DeviceIoControl((HANDLE)handleScope.Value, PInvoke.FSCTL_READ_FILE_USN_DATA, lpInBuffer: null, 0, bufferPointer, (uint)buffer.Length, &returnedSize, lpOverlapped: null))
+                    if (PInvoke.DeviceIoControl((HANDLE)handleScope.Value, PInvoke.FSCTL_READ_FILE_USN_DATA, &acceptedVersions, (uint)sizeof(READ_FILE_USN_DATA), bufferPointer, (uint)buffer.Length, &returnedSize, lpOverlapped: null))
                     {
-                        // The record must fit in what was actually read. Without this the record could claim any length, and the
-                        // file name bound inside GetBufferedEntry would be checked against a length the buffer does not have.
-                        if (returnedSize < sizeof(USN_RECORD_COMMON_HEADER))
-                            throw new InvalidDataException($"The change journal returned {returnedSize} bytes, which is too short to hold a record header");
-
-                        var header = Unsafe.ReadUnaligned<USN_RECORD_COMMON_HEADER>(bufferPointer);
-                        if (header.RecordLength > returnedSize)
-                            throw new InvalidDataException($"The change journal returned a record of length {header.RecordLength}, which does not fit in the {returnedSize} bytes that were read");
-
-                        return (ChangeJournalEntryVersion2or3)ChangeJournalEntries.GetBufferedEntry((nint)bufferPointer, header);
+                        return (ChangeJournalEntryVersion2or3)ChangeJournalRecordParser.ReadEntry(buffer.AsSpan(0, (int)returnedSize), out _);
                     }
                 }
 
@@ -241,7 +249,7 @@ public sealed class ChangeJournal : IDisposable
                 : USN_DELETE_FLAGS.USN_DELETE_FLAG_DELETE,
         };
 
-        Win32DeviceControl.ControlWithInput(ChangeJournalHandle, Win32ControlCode.DeleteUsnJournal, ref deletionData, initialBufferLength: 0);
+        Win32DeviceControl.ControlWithInput(ChangeJournalHandle, Win32ControlCode.DeleteUsnJournal, ref deletionData);
         RefreshJournalData();
     }
 
@@ -256,7 +264,7 @@ public sealed class ChangeJournal : IDisposable
             MaximumSize = maximumSize,
         };
 
-        Win32DeviceControl.ControlWithInput(ChangeJournalHandle, Win32ControlCode.CreateUsnJournal, ref creationData, initialBufferLength: 0);
+        Win32DeviceControl.ControlWithInput(ChangeJournalHandle, Win32ControlCode.CreateUsnJournal, ref creationData);
         RefreshJournalData();
     }
 
@@ -275,7 +283,7 @@ public sealed class ChangeJournal : IDisposable
             MaximumSize = (ulong)maximumSize,
         };
 
-        Win32DeviceControl.ControlWithInput(ChangeJournalHandle, Win32ControlCode.CreateUsnJournal, ref creationData, initialBufferLength: 0);
+        Win32DeviceControl.ControlWithInput(ChangeJournalHandle, Win32ControlCode.CreateUsnJournal, ref creationData);
         RefreshJournalData();
     }
 
@@ -291,7 +299,7 @@ public sealed class ChangeJournal : IDisposable
             ChunkSize = chunkSize,
             FileSizeThreshold = fileSizeThreshold,
         };
-        Win32DeviceControl.ControlWithInput(ChangeJournalHandle, Win32ControlCode.TrackModifiedRanges, ref trackData, initialBufferLength: 0);
+        Win32DeviceControl.ControlWithInput(ChangeJournalHandle, Win32ControlCode.TrackModifiedRanges, ref trackData);
         RefreshJournalData();
     }
 }

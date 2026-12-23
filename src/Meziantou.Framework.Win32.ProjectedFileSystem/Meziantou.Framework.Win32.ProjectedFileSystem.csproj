@@ -6,7 +6,7 @@
     <IsTrimmable>false</IsTrimmable>
     <Description>.NET wrapper for Windows Projected File System (ProjFS)</Description>
     <PackageTags>windows, win32, projfs, virtual-file-system, file-system</PackageTags>
-    <Version>3.0.15</Version>
+    <Version>4.0.0</Version>
   </PropertyGroup>
 
   <ItemGroup>

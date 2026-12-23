@@ -1,7 +1,7 @@
 using System.Buffers.Binary;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Meziantou.Xunit;
-using Windows.Win32.System.Ioctl;
 
 namespace Meziantou.Framework.Win32.Tests;
 
@@ -174,6 +174,97 @@ public class ChangeJournalTests
         Assert.True(entry.Attributes.HasFlag(FileAttributes.Directory));
     }
 
+    // The output folder can be on another file system than the temporary folder, such as the ReFS of a Dev Drive
+    [Theory, RunIf(TestOperatingSystems.Windows)]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void GetEntry_ReturnsTheIdentifiersOfTheFileAndItsDirectory(bool useOutputFolder)
+    {
+        var root = useOutputFolder ? AppContext.BaseDirectory : Path.GetTempPath();
+        var directory = Directory.CreateDirectory(Path.Combine(root, "ChangeJournalTests-" + Guid.NewGuid().ToString("N"))).FullName;
+        try
+        {
+            var path = Path.Combine(directory, "file.txt");
+            File.WriteAllText(path, "content");
+
+            var entry = ChangeJournal.GetEntry(path);
+            Assert.Equal("file.txt", entry.Name);
+            Assert.Equal(FileIdentifier.FromFile(path), entry.ReferenceNumber);
+            Assert.Equal(FileIdentifier.FromFile(directory), entry.ParentReferenceNumber);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact, RunIf(TestOperatingSystems.Windows)]
+    public void TheJournalGivesTheReasonAndTheDateThatGetEntryDoesNot()
+    {
+        Retry(() =>
+        {
+            var path = Path.GetTempFileName();
+            File.AppendAllText(path, "content");
+            var entry = ChangeJournal.GetEntry(path);
+
+            using var changeJournal = ChangeJournal.Open(new DriveInfo(Path.GetPathRoot(path)!), unprivileged: true);
+            var record = Assert.IsType<ChangeJournalEntryVersion2or3>(changeJournal.GetEntries(entry.UniqueSequenceNumber, ChangeReason.All, returnOnlyOnClose: false, TimeSpan.Zero).First());
+
+            Assert.Equal(entry.UniqueSequenceNumber, record.UniqueSequenceNumber);
+            Assert.Equal(entry.ReferenceNumber, record.ReferenceNumber);
+            Assert.True(record.Reason.HasFlag(ChangeReason.DataExtend));
+            Assert.True((DateTime.UtcNow - record.TimeStamp).Duration() < TimeSpan.FromHours(1));
+
+            File.Delete(path);
+        });
+    }
+
+    [Fact, RunIf(TestOperatingSystems.Windows)]
+    public void GetEntries_ReturnsANewRecordAsSoonAsItIsWritten()
+    {
+        Retry(() =>
+        {
+            var path = Path.GetTempFileName();
+            var identifier = FileIdentifier.FromFile(path);
+            using var changeJournal = ChangeJournal.Open(new DriveInfo(Path.GetPathRoot(path)!), unprivileged: true);
+            var startUsn = changeJournal.Data.NextUSN;
+
+            // The wait cannot be cancelled, so it runs on a thread that does not prevent the process from exiting
+            using var found = new ManualResetEventSlim();
+            var thread = new Thread(() =>
+            {
+                try
+                {
+                    foreach (var change in changeJournal.GetEntries(startUsn, ChangeReason.All, returnOnlyOnClose: false, Timeout.InfiniteTimeSpan))
+                    {
+                        if (change is ChangeJournalEntryVersion2or3 entry && entry.ReferenceNumber == identifier)
+                        {
+                            found.Set();
+                            return;
+                        }
+                    }
+                }
+                catch (Exception exception) when (exception is ObjectDisposedException or System.ComponentModel.Win32Exception)
+                {
+                    // The test ended before the thread
+                }
+            })
+            {
+                IsBackground = true,
+            };
+            thread.Start();
+
+            // The buffer of the read is much larger than the record, but the read does not wait until it is full
+            Assert.False(found.Wait(TimeSpan.FromMilliseconds(500)));
+            var stopwatch = Stopwatch.StartNew();
+            File.AppendAllText(path, "new content");
+            Assert.True(found.Wait(TimeSpan.FromSeconds(20)), "The record was not returned after " + stopwatch.Elapsed);
+
+            thread.Join();
+            File.Delete(path);
+        });
+    }
+
     [Fact, RunIf(TestOperatingSystems.Windows)]
     public void ReadChangesSinceLastRunDocumentationExample()
     {
@@ -314,7 +405,7 @@ public class ChangeJournalTests
     }
 
     [Fact]
-    public void GetBufferedEntry_ParsesAVersion2Record()
+    public void ReadEntry_ParsesAVersion2Record()
     {
         var buffer = CreateVersion2Record("test.txt");
 
@@ -332,7 +423,7 @@ public class ChangeJournalTests
     }
 
     [Fact]
-    public void GetBufferedEntry_ParsesAVersion3Record()
+    public void ReadEntry_ParsesAVersion3Record()
     {
         var buffer = CreateVersion3Record("example.log");
 
@@ -346,7 +437,7 @@ public class ChangeJournalTests
     }
 
     [Fact]
-    public void GetBufferedEntry_ParsesAVersion4Record()
+    public void ReadEntry_ParsesAVersion4Record()
     {
         var buffer = CreateVersion4Record(extentCount: 2);
 
@@ -364,7 +455,104 @@ public class ChangeJournalTests
     }
 
     [Fact]
-    public void GetBufferedEntry_RejectsAFileNamePastTheEndOfTheRecord()
+    public void ReadEntry_Keeps128BitIdentifiers()
+    {
+        var file = new UInt128(upper: 0x0102030405060708, lower: 0x1122334455667788);
+        var directory = new UInt128(upper: 0x1112131415161718, lower: 0x8877665544332211);
+
+        var version3 = CreateVersion3Record("example.log");
+        BinaryPrimitives.WriteUInt128LittleEndian(version3.AsSpan(8), file);
+        BinaryPrimitives.WriteUInt128LittleEndian(version3.AsSpan(24), directory);
+        var entry3 = Assert.IsType<ChangeJournalEntryVersion2or3>(ParseRecord(version3));
+        Assert.Equal(new FileIdentifier(file), entry3.ReferenceNumber);
+        Assert.Equal(new FileIdentifier(directory), entry3.ParentReferenceNumber);
+        Assert.Equal("01020304050607081122334455667788", entry3.ReferenceNumber.ToString());
+
+        var version4 = CreateVersion4Record(extentCount: 1);
+        BinaryPrimitives.WriteUInt128LittleEndian(version4.AsSpan(8), file);
+        BinaryPrimitives.WriteUInt128LittleEndian(version4.AsSpan(24), directory);
+        var entry4 = Assert.IsType<ChangeJournalEntryVersion4>(ParseRecord(version4));
+        Assert.Equal(new FileIdentifier(file), entry4.ReferenceNumber);
+        Assert.Equal(new FileIdentifier(directory), entry4.ParentReferenceNumber);
+    }
+
+    [Theory]
+    [InlineData(16)]
+    [InlineData(0)]
+    public void ReadEntry_ParsesAVersion4RecordWithoutExtents(int extentSize)
+    {
+        // The native structure declares one extent, so this record is smaller than it
+        var record = TrimRecord(CreateVersion4Record(extentCount: 0, extentSize));
+        Assert.HasCount(Version4ExtentsOffset, record);
+
+        var entry = Assert.IsType<ChangeJournalEntryVersion4>(ParseRecord(record));
+
+        Assert.Empty(entry.Extents);
+        Assert.Equal(new Usn(16384), entry.UniqueSequenceNumber);
+        Assert.Equal(3u, entry.RemainingExtents);
+    }
+
+    [Theory]
+    [InlineData(-1L)]
+    [InlineData(long.MinValue)]
+    [InlineData(long.MaxValue)]
+    [InlineData(2650467744000000000L)] // One tick after DateTime.MaxValue
+    public void ReadEntry_RejectsAnInvalidTimeStamp(long timeStamp)
+    {
+        var version2 = CreateVersion2Record("test.txt");
+        BinaryPrimitives.WriteInt64LittleEndian(version2.AsSpan(32), timeStamp);
+        Assert.Throws<InvalidDataException>(() => ParseRecord(version2));
+
+        var version3 = CreateVersion3Record("test.txt");
+        BinaryPrimitives.WriteInt64LittleEndian(version3.AsSpan(48), timeStamp);
+        Assert.Throws<InvalidDataException>(() => ParseRecord(version3));
+    }
+
+    [Fact]
+    public void ReadEntry_KeepsUnpairedSurrogatesInTheName()
+    {
+        var entry = Assert.IsType<ChangeJournalEntryVersion2or3>(ParseRecord(CreateVersion3Record("a\uD800b")));
+
+        Assert.Equal("a\uD800b", entry.Name);
+    }
+
+    [Fact]
+    public void ReadEntries_ReadsTheRecordsOfABuffer()
+    {
+        byte[] buffer = [.. TrimRecord(CreateVersion2Record("a.txt")), .. TrimRecord(CreateVersion4Record(extentCount: 2)), .. TrimRecord(CreateVersion3Record("b.txt"))];
+
+        var entries = new List<ChangeJournalEntry>();
+        ChangeJournalRecordParser.ReadEntries(buffer, entries);
+
+        Assert.HasCount(3, entries);
+        Assert.Equal("a.txt", Assert.IsType<ChangeJournalEntryVersion2or3>(entries[0]).Name);
+        Assert.HasCount(2, Assert.IsType<ChangeJournalEntryVersion4>(entries[1]).Extents);
+        Assert.Equal("b.txt", Assert.IsType<ChangeJournalEntryVersion2or3>(entries[2]).Name);
+    }
+
+    [Theory]
+    [InlineData(0u)]
+    [InlineData(7u)]
+    [InlineData(513u)]
+    [InlineData(uint.MaxValue)]
+    public void ReadEntries_RejectsARecordThatDoesNotFitInTheBuffer(uint recordLength)
+    {
+        var buffer = CreateVersion2Record("test.txt");
+        BinaryPrimitives.WriteUInt32LittleEndian(buffer, recordLength);
+
+        Assert.Throws<InvalidDataException>(() => ChangeJournalRecordParser.ReadEntries(buffer, []));
+    }
+
+    [Fact]
+    public void ReadEntries_RejectsTrailingBytes()
+    {
+        byte[] buffer = [.. TrimRecord(CreateVersion2Record("test.txt")), 1, 2, 3];
+
+        Assert.Throws<InvalidDataException>(() => ChangeJournalRecordParser.ReadEntries(buffer, []));
+    }
+
+    [Fact]
+    public void ReadEntry_RejectsAFileNamePastTheEndOfTheRecord()
     {
         var buffer = CreateVersion2Record("test.txt");
 
@@ -375,7 +563,7 @@ public class ChangeJournalTests
     }
 
     [Fact]
-    public void GetBufferedEntry_RejectsExtentsPastTheEndOfTheRecord()
+    public void ReadEntry_RejectsExtentsPastTheEndOfTheRecord()
     {
         var buffer = CreateVersion4Record(extentCount: 2);
 
@@ -385,7 +573,7 @@ public class ChangeJournalTests
     }
 
     [Fact]
-    public void GetBufferedEntry_RejectsAnExtentSmallerThanTheNativeStructure()
+    public void ReadEntry_RejectsAnExtentSmallerThanTheNativeStructure()
     {
         var buffer = CreateVersion4Record(extentCount: 2);
 
@@ -398,8 +586,8 @@ public class ChangeJournalTests
     [Theory]
     [InlineData(2, 40)]     // USN_RECORD_V2 is 64 bytes
     [InlineData(3, 70)]     // USN_RECORD_V3 is 80 bytes
-    [InlineData(4, 40)]     // USN_RECORD_V4 is 80 bytes
-    public void GetBufferedEntry_RejectsARecordSmallerThanTheStructureItDeclares(int majorVersion, int recordLength)
+    [InlineData(4, 40)]     // USN_RECORD_V4 is 64 bytes without its extents
+    public void ReadEntry_RejectsARecordSmallerThanTheStructureItDeclares(int majorVersion, int recordLength)
     {
         var buffer = majorVersion switch
         {
@@ -419,7 +607,7 @@ public class ChangeJournalTests
     }
 
     [Fact]
-    public void GetBufferedEntry_RejectsAnUnsupportedRecordVersion()
+    public void ReadEntry_RejectsAnUnsupportedRecordVersion()
     {
         var buffer = CreateVersion2Record("test.txt");
 
@@ -519,21 +707,7 @@ public class ChangeJournalTests
     // The change journal aligns records on 8 byte boundaries.
     private static int AlignRecordLength(int length) => (length + 7) & ~7;
 
-    private static ChangeJournalEntry ParseRecord(byte[] buffer)
-    {
-        unsafe
-        {
-            var handle = GCHandle.Alloc(buffer, GCHandleType.Pinned);
-            try
-            {
-                var pointer = handle.AddrOfPinnedObject();
-                var header = Marshal.PtrToStructure<USN_RECORD_COMMON_HEADER>(pointer);
-                return ChangeJournalEntries.GetBufferedEntry(pointer, header);
-            }
-            finally
-            {
-                handle.Free();
-            }
-        }
-    }
+    private static ChangeJournalEntry ParseRecord(byte[] buffer) => ChangeJournalRecordParser.ReadEntry(buffer, out _);
+
+    private static byte[] TrimRecord(byte[] buffer) => buffer[..(int)BinaryPrimitives.ReadUInt32LittleEndian(buffer)];
 }

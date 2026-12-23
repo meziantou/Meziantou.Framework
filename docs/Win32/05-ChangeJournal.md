@@ -19,7 +19,9 @@ Assert.Equal(Path.GetFileName(path), entry.Name);
 ```
 <!-- endref -->
 
-Its [UniqueSequenceNumber](cref:Meziantou.Framework.Win32.ChangeJournalEntryVersion2or3.UniqueSequenceNumber) is the position of that record in the journal: comparing it with a saved value tells whether the file changed since then. [FileIdentifier.FromFile](cref:Meziantou.Framework.Win32.FileIdentifier.FromFile) returns the identifier of a file, which stays the same when the file is renamed or moved on the volume.
+Its [UniqueSequenceNumber](cref:Meziantou.Framework.Win32.ChangeJournalEntryVersion2or3.UniqueSequenceNumber) is the position of that record in the journal: comparing it with a saved value tells whether the file changed since then. [FileIdentifier.FromFile](cref:Meziantou.Framework.Win32.FileIdentifier.FromFile) returns the identifier of a file, which stays the same when the file is renamed or moved on the volume. It equals the [ReferenceNumber](cref:Meziantou.Framework.Win32.ChangeJournalEntryVersion2or3.ReferenceNumber) of the entry.
+
+Windows does not give the [Reason](cref:Meziantou.Framework.Win32.ChangeJournalEntryVersion2or3.Reason), the [TimeStamp](cref:Meziantou.Framework.Win32.ChangeJournalEntryVersion2or3.TimeStamp) and the [Source](cref:Meziantou.Framework.Win32.ChangeJournalEntryVersion2or3.Source) of the change in this entry: do not use these properties. To get them, read the journal from the position of the entry, as in [Read the changes since the last run](#read-the-changes-since-the-last-run): the first record is the last one written for the file. Windows deletes the oldest records of the journal, so this record does not exist anymore for a file that did not change recently: its position is lower than [FirstUSN](cref:Meziantou.Framework.Win32.JournalData.FirstUSN), or 0, and [GetEntries](cref:Meziantou.Framework.Win32.ChangeJournal.GetEntries) throws an `ArgumentOutOfRangeException` for a position outside the journal.
 
 ## Read the records of a volume
 

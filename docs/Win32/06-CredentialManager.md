@@ -38,7 +38,7 @@ CredentialManager.DeleteCredential(applicationName: "CredentialManagerTests");
 
 - The application name identifies the credential: it is the "Internet or network address" shown by the Credential Manager of the Control Panel. Prefix it with the name of your application, such as `MyApp:https://api.example.com`, so it does not collide with the credentials of other applications.
 - [WriteCredential](cref:Meziantou.Framework.Win32.CredentialManager.WriteCredential) replaces the credential that has the same name and type.
-- [ReadCredential](cref:Meziantou.Framework.Win32.CredentialManager.ReadCredential) returns `null` when the credential does not exist.
+- [ReadCredential](cref:Meziantou.Framework.Win32.CredentialManager.ReadCredential) returns `null` when the credential does not exist, and only in this case. It throws a `Win32Exception` when the credential cannot be read, for instance `ERROR_NO_SUCH_LOGON_SESSION` (1312) in a session that has no credential store, such as a network logon.
 - [DeleteCredential](cref:Meziantou.Framework.Win32.CredentialManager.DeleteCredential) throws a `Win32Exception` when the credential does not exist. [TryDeleteCredential](cref:Meziantou.Framework.Win32.CredentialManager.TryDeleteCredential) returns `false` instead:
 
 <!-- ref:../../samples/Meziantou.Framework.Win32.CredentialManagerConsole/CredentialManagerExamples.cs;region=CredentialManager_TryDelete;format=md-fenced-code-block;dedent=true -->
@@ -137,6 +137,8 @@ if (result is not null)
 }
 ```
 <!-- endref -->
+
+The console prompt does not store anything either, and always asks the user, even when a credential exists for the target. [Selected](cref:Meziantou.Framework.Win32.CredentialSaveOption.Selected) and [Unselected](cref:Meziantou.Framework.Win32.CredentialSaveOption.Unselected) ask the same yes or no question in the console, and [CredentialResult.CredentialSaved](cref:Meziantou.Framework.Win32.CredentialResult.CredentialSaved) gives the answer.
 
 ## Security
 

@@ -88,7 +88,7 @@ In the code of a WPF `Window`, [DialogResult](cref:Meziantou.Framework.Win32.Dia
 
 ## Handle errors
 
-[ShowDialog](cref:Meziantou.Framework.Win32.OpenFolderDialog.ShowDialog) returns [DialogResult.Cancel](cref:Meziantou.Framework.Win32.DialogResult.Cancel) when the user closes the dialog, and [DialogResult.Abort](cref:Meziantou.Framework.Win32.DialogResult.Abort) when the dialog cannot be shown. It does not throw: [LastHResult](cref:Meziantou.Framework.Win32.OpenFolderDialog.LastHResult) gives the error code of the last call, which `Marshal.GetExceptionForHR` turns into an exception:
+[ShowDialog](cref:Meziantou.Framework.Win32.OpenFolderDialog.ShowDialog) returns [DialogResult.Cancel](cref:Meziantou.Framework.Win32.DialogResult.Cancel) when the user closes the dialog, and [DialogResult.Abort](cref:Meziantou.Framework.Win32.DialogResult.Abort) when the dialog cannot be created, configured or shown, or when the path of the selected folder cannot be read. It does not throw: [LastHResult](cref:Meziantou.Framework.Win32.OpenFolderDialog.LastHResult) gives the error code of the last call, which `Marshal.GetExceptionForHR` turns into an exception:
 
 <!-- ref:../../samples/Meziantou.Framework.Win32.DialogsSamples/OpenFolderDialogExamples.cs;region=OpenFolderDialog_HandleErrors;format=md-fenced-code-block;dedent=true -->
 ```csharp

@@ -30,6 +30,10 @@ public sealed class Perceived
     private const int MaximumCachedExtensionLength = 24;
     private const int MaximumCacheSize = 4096;
 
+    // ConcurrentDictionary.Count acquires all the locks of the dictionary, which is slow and blocks the other threads,
+    // so the entries are counted separately. The extensions registered through AddPerceived are not counted.
+    private static int s_cachedExtensionCount;
+
     private Perceived(string extension, PerceivedType perceivedType, PerceivedTypeSource perceivedTypeSource)
     {
         Extension = extension;
@@ -135,10 +139,17 @@ public sealed class Perceived
             ? new Perceived(extension, PerceivedType.Unspecified, PerceivedTypeSource.Undefined)
             : new Perceived(extension, (PerceivedType)perceivedType, (PerceivedTypeSource)flag);
 
-        if (!ShouldCache(extension, PerceivedTypes.Count))
+        if (!TryReserveCacheEntry(extension, ref s_cachedExtensionCount))
             return perceived;
 
-        return PerceivedTypes.GetOrAdd(extension, perceived);
+        var cached = PerceivedTypes.GetOrAdd(extension, perceived);
+        if (!ReferenceEquals(cached, perceived))
+        {
+            // Another thread added the extension first
+            Interlocked.Decrement(ref s_cachedExtensionCount);
+        }
+
+        return cached;
     }
 
     /// <summary>
@@ -157,14 +168,23 @@ public sealed class Perceived
         return OperatingSystem.IsWindows();
     }
 
-    /// <summary>Determines whether a type resolved through the operating system is worth remembering.</summary>
+    /// <summary>Determines whether a type resolved through the operating system is worth remembering, and counts it when it is.</summary>
     /// <remarks>
     /// Extensions registered explicitly through <see cref="AddPerceived(string, PerceivedType)"/> are never subject
     /// to these limits. Refusing to cache only makes a later lookup slower; it never changes the result.
     /// </remarks>
-    internal static bool ShouldCache(string extension, int currentCount)
+    internal static bool TryReserveCacheEntry(string extension, ref int cachedExtensionCount)
     {
-        return extension.Length <= MaximumCachedExtensionLength && currentCount < MaximumCacheSize;
+        // Once the cache is full, every lookup of an unknown extension gets here: only read the counter in that case,
+        // so the threads do not compete to write it.
+        if (extension.Length > MaximumCachedExtensionLength || Volatile.Read(ref cachedExtensionCount) >= MaximumCacheSize)
+            return false;
+
+        if (Interlocked.Increment(ref cachedExtensionCount) <= MaximumCacheSize)
+            return true;
+
+        Interlocked.Decrement(ref cachedExtensionCount);
+        return false;
     }
 
     internal static bool IsExtensionCached(string extension)

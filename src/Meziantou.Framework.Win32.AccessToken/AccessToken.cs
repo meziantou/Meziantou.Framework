@@ -65,9 +65,19 @@ public sealed class AccessToken : IDisposable
     /// A restricted token has restricted security identifiers (SIDs) added to it. These restrictions
     /// limit the resources that can be accessed with the token.
     /// </remarks>
+    /// <exception cref="Win32Exception">The token could not be queried, for instance because it was opened without the <see cref="TokenAccessLevels.Query"/> access right.</exception>
     public bool IsRestricted()
     {
-        return PInvoke.IsTokenRestricted(Token);
+        if (PInvoke.IsTokenRestricted(Token))
+            return true;
+
+        // IsTokenRestricted returns FALSE for an unrestricted token and for an error. The last error, which is reset
+        // before the call, tells them apart.
+        var error = Marshal.GetLastWin32Error();
+        if (error != (int)WIN32_ERROR.ERROR_SUCCESS)
+            throw new Win32Exception(error);
+
+        return false;
     }
 
     /// <summary>Gets the type of the token (primary or impersonation).</summary>

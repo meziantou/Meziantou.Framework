@@ -31,9 +31,10 @@ internal static class ValueConverter
             return false;
         }
 
+        // The dates without a year, a month or a day are rejected, instead of being completed with the date of the system clock
         if (type == typeof(DateTimeOffset))
         {
-            if (DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal | DateTimeStyles.AllowWhiteSpaces, out var parsedValue))
+            if (DateText.HasYearMonthAndDay(value) && DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal | DateTimeStyles.AllowWhiteSpaces, out var parsedValue))
             {
                 result = (TValue)(object)parsedValue;
                 return true;
@@ -45,7 +46,7 @@ internal static class ValueConverter
 
         if (type == typeof(DateTime))
         {
-            if (DateTime.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal | DateTimeStyles.AllowWhiteSpaces, out var parsedValue))
+            if (DateText.HasYearMonthAndDay(value) && DateTime.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal | DateTimeStyles.AllowWhiteSpaces, out var parsedValue))
             {
                 result = (TValue)(object)parsedValue;
                 return true;
@@ -57,7 +58,7 @@ internal static class ValueConverter
 
         if (type == typeof(DateOnly))
         {
-            if (DateOnly.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AllowWhiteSpaces, out var parsedValue))
+            if (DateText.HasYearMonthAndDay(value) && DateOnly.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AllowWhiteSpaces, out var parsedValue))
             {
                 result = (TValue)(object)parsedValue;
                 return true;
